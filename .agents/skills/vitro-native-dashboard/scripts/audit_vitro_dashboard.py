@@ -1375,24 +1375,41 @@ def _spills(css: str) -> bool:
 
 
 def _button_card_declarations(entries: list) -> dict:
-    own = {}
+    # Object.assign merges exact keys first. CSS names and priorities apply to the result.
+    raw = {}
     for entry in entries:
-        for k, v in (entry.items() if isinstance(entry, dict) else ()):
-            own.pop(k, None)
-            if v is not None and not _spills(str(v)):
-                own[k] = re.sub(r"!important$", "", strip_css_comments(str(v)).strip().rstrip("; ")).strip().lower()
-    return own
+        if isinstance(entry, dict):
+            raw.update(entry)
+    out = {}
+    important = set()
+    for key, value in raw.items():
+        if not isinstance(key, str) or value is None or _spills(str(value)):
+            continue
+        name = key.strip()
+        if not name.startswith("--"):
+            name = name.lower()
+        css = strip_css_comments(str(value)).strip().rstrip("; ").lower()
+        v = css.removesuffix("!important").strip()
+        if not v:
+            continue
+        if v != css:
+            important.add(name)
+        elif name in important:
+            continue
+        out[name] = v
+    return out
 
 
 def _button_card_part(texts: list, part: str, field: str | None = None) -> dict:
     """A part's styles as a render merges them, the card's then a state's (ButtonCardCss.part)."""
-    out = {}
+    entries = []
     for t in texts:
         styles = t.get("styles") if isinstance(t.get("styles"), dict) else {}
         fields = styles.get("custom_fields") if isinstance(styles.get("custom_fields"), dict) else {}
-        entries = styles.get(part) if field is None else fields.get(field)
-        out.update(_button_card_declarations(entries or []))
-    return out
+        items = styles.get(part) if field is None else fields.get(field)
+        if isinstance(items, list):
+            entries.extend(items)
+    return _button_card_declarations(entries)
 
 
 def _button_card_wrapped_text(texts: list) -> bool:

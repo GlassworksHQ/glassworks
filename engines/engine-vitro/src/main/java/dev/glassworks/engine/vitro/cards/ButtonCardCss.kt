@@ -41,45 +41,46 @@ object ButtonCardCss {
         else -> null
     }
 
-    /**
-     * A style part's list (`styles.card: [{color: red}, …]`) as declarations, later entries winning, or null when
-     * it isn't a list (button-card would throw spreading it, and HA would show an error).
-     */
+    /** One style list for the compatibility check. A non-list that button-card can't spread gives null. */
     fun declarations(list: Any?): List<Decl>? {
         if (list == null || list == JSONObject.NULL) return emptyList()
         if (list !is JSONArray) return null
-        val out = LinkedHashMap<String, Decl>()
-        for (i in 0 until list.length()) {
-            val entry = list.opt(i) as? JSONObject ?: continue
-            for (k in entry.keys()) {
-                val raw = entry.opt(k)
-                // `Object.assign` keeps a null; lit's styleMap then removes the property.
-                if (raw == null || raw == JSONObject.NULL) {
-                    out.remove(k)
-                    continue
-                }
-                val text = ButtonCardJs.value(if (raw is String) raw else jsString(raw)) as String
-                out.remove(k)
-                out[k] = toDecl(k, text) ?: continue
-            }
-        }
-        return out.values.toList()
+        return merged(list, null).values.toList()
     }
 
-    /**
-     * A part's declarations for one render: the config's, then the matched `state:` entry's over them
-     * (`_buildStyleGeneric`). [field] picks one `custom_fields` list.
-     */
+    /** The card's style part and its matched state's, as in _buildStyleGeneric and the custom field lists. */
     fun part(config: JSONObject, state: JSONObject?, part: String, field: String? = null): Map<String, Decl> {
-        fun of(o: JSONObject?): List<Decl> {
-            val styles = o?.optJSONObject("styles") ?: return emptyList()
-            val list = if (field != null) styles.optJSONObject("custom_fields")?.opt(field) else styles.opt(part)
-            return declarations(list).orEmpty()
+        fun of(o: JSONObject?): JSONArray? {
+            val styles = o?.optJSONObject("styles") ?: return null
+            return if (field == null) styles.optJSONArray(part) else styles.optJSONObject("custom_fields")?.optJSONArray(field)
         }
+        return merged(of(config), of(state))
+    }
+
+    private fun merged(base: JSONArray?, state: JSONArray?): Map<String, Decl> {
+        if (base == null && state == null) return emptyMap()
+        // Object.assign keeps an exact key's first position and last value, even null or an empty string.
+        val raw = LinkedHashMap<String, Any>()
+        fun append(list: JSONArray?) {
+            if (list == null) return
+            for (i in 0 until list.length()) {
+                val entry = list.optJSONObject(i) ?: continue
+                for (k in entry.keys()) raw[k] = entry.get(k)
+            }
+        }
+        append(base)
+        append(state)
+        // Only now does lit write CSS. Different spellings can name the same property, except for custom properties.
         val out = LinkedHashMap<String, Decl>()
-        // A later declaration moves to the end, so the map keeps the order the browser applies them in.
-        for (d in of(config)) { out.remove(d.name); out[d.name] = d }
-        for (d in of(state)) { out.remove(d.name); out[d.name] = d }
+        for ((key, value) in raw) {
+            if (value == JSONObject.NULL) continue
+            val name = key.trim().let { if (it.startsWith("--")) it else it.lowercase(Locale.ROOT) }
+            val text = ButtonCardJs.value(if (value is String) value else jsString(value)) as String
+            val d = toDecl(name, text) ?: continue
+            if (!d.important && out[name]?.important == true) continue
+            out.remove(name)
+            out[name] = d
+        }
         return out
     }
 
@@ -90,12 +91,12 @@ object ButtonCardCss {
         // `24px;`: the attribute text lit's first render writes is `width:24px;;`, where the empty declaration is nothing.
         trailingSemicolon(v)?.let { v = it } ?: return null
         var important = false
-        if (v.endsWith("!important")) {
+        if (v.endsWith("!important", ignoreCase = true)) {
             important = true
-            v = v.removeSuffix("!important").trim()
+            v = v.dropLast("!important".length).trim()
         }
         if (v.isEmpty() || !balanced(v)) return null
-        return Decl(name.trim(), v, important)
+        return Decl(name, v, important)
     }
 
     /**

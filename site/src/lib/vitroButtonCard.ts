@@ -270,8 +270,7 @@ function checkList(list: unknown, part: string, where: string, out: string[]) {
     out.push(`\`${where}\` isn't a list of styles`);
     return;
   }
-  const decls = new Map<string, string>();
-  for (const e of list) if (isObj(e)) for (const [k, v] of Object.entries(e)) if (v !== null && v !== undefined) decls.set(k, typeof v === "string" ? v : String(v));
+  const decls = declarations([list]);
   let spills = false;
   for (const e of list) {
     if (!isObj(e)) continue;
@@ -283,16 +282,36 @@ function checkList(list: unknown, part: string, where: string, out: string[]) {
     }
   }
   if (spills) out.push(`\`${where}\` has a value that sets more after its \`;\``);
-  for (const [k, raw] of decls) {
-    // Comments first, quote-aware (ButtonCardCss.toDecl): a quoted `/*` is text, not a comment.
-    const text = stripCssComments(raw).trim();
-    const at = topLevelSemicolon(text);
-    // `24px;` is `24px`.
-    const v = (at >= 0 && !/[^;\s]/.test(text.slice(at)) ? text.slice(0, at) : text).trim().replace(/!important$/, "").trim();
-    if (!v || !valid(v) || isJs(raw)) continue;
+  for (const [k, v] of decls) {
+    if (isJs(v)) continue;
     const p = problem(part, k, v);
     if (p) out.push(`\`${where}\` ${p}`);
   }
+}
+
+// Object.assign merges exact keys before styleMap writes the CSS (ButtonCardCss.merged).
+function declarations(lists: unknown[]): Map<string, string> {
+  const raw = new Map<string, unknown>();
+  for (const list of lists) {
+    if (Array.isArray(list)) for (const entry of list) if (isObj(entry)) {
+      for (const [key, value] of Object.entries(entry)) raw.set(key, value);
+    }
+  }
+  const out = new Map<string, string>();
+  const important = new Set<string>();
+  for (const [key, value] of raw) {
+    if (value === null || value === undefined) continue;
+    const k = key.trim().startsWith("--") ? key.trim() : key.trim().toLowerCase();
+    const text = stripCssComments(String(value)).trim();
+    const at = topLevelSemicolon(text);
+    const css = (at >= 0 && !/[^;\s]/.test(text.slice(at)) ? text.slice(0, at) : text).trim();
+    const v = css.replace(/!important$/i, "").trim();
+    if (!v || !valid(v)) continue;
+    if (v !== css) important.add(k);
+    else if (important.has(k)) continue;
+    out.set(k, v);
+  }
+  return out;
 }
 
 function checkStyles(styles: unknown, where: string, out: string[]) {
@@ -313,24 +332,12 @@ function checkStyles(styles: unknown, where: string, out: string[]) {
 
 /** A part's styles as a render merges them: the config's, then a state's over them (ButtonCardCss.part). */
 function partStyles(config: Obj, state: Obj | null, part: string, field?: string): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const o of [config, state]) {
+  const lists = [config, state].map((o) => {
     const styles = o && isObj(o.styles) ? o.styles : {};
-    const list = field === undefined ? styles[part] : isObj(styles.custom_fields) ? styles.custom_fields[field] : undefined;
-    const own = new Map<string, string>();
-    for (const e of Array.isArray(list) ? list : []) {
-      if (!isObj(e)) continue;
-      for (const [k, raw] of Object.entries(e)) {
-        own.delete(k);
-        if (raw === null || raw === undefined) continue;
-        const text = stripCssComments(String(raw)).trim();
-        const at = topLevelSemicolon(text);
-        const v = (at >= 0 && !/[^;\s]/.test(text.slice(at)) ? text.slice(0, at) : text).trim().replace(/!important$/, "").trim();
-        if (v && valid(v)) own.set(k, v.toLowerCase());
-      }
-    }
-    for (const [k, v] of own) out.set(k, v);
-  }
+    return field === undefined ? styles[part] : isObj(styles.custom_fields) ? styles.custom_fields[field] : undefined;
+  });
+  const out = declarations(lists);
+  for (const [k, value] of out) out.set(k, value.toLowerCase());
   return out;
 }
 

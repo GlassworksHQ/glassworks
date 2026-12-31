@@ -158,6 +158,37 @@ class ButtonCardFlexAndLayoutTest {
             "state":[{"value":"off","styles":{"grid":[{"align-content":"START !important"}]}}]""")
     }
 
+    /** Firefox 159, button-card 7.1.1. A half share takes 90 of the 180 px left after sizing the field. */
+    private fun checkRows(host: Activity, dp: Float, grid: String, name: Int, field: Int, state: String = "") {
+        val options = """"name":"Desk","entity":"light.desk","section_mode":true,"show_icon":false,"custom_fields":{"f":"Field"},
+            "styles":{"card":[{"height":"200px","border":"none","padding":"0"}],
+            "grid":[{"grid-template-areas":"'n' 'f'","grid-template-rows":"0.5fr auto","grid-template-columns":"1fr"},$grid],
+            "name":[{"height":"20px"}],"custom_fields":{"f":[{"height":"20px"}]}}$state"""
+        val card = buildCard(host, options, (200 * dp).roundToInt())
+        for ((label, top) in listOf("Desk" to name, "Field" to field)) {
+            val y = posIn(text(card, label), card).second / dp.toDouble()
+            assertEquals("$label at $dp, $grid $state", top.toDouble(), y, 1.0)
+        }
+    }
+
+    @Test
+    fun aStateCanClearAnAlignmentAndCssNamesIgnoreCase() = atPanelDensities { host, dp ->
+        for (value in listOf("null", "\"\"")) {
+            checkRows(host, dp, """{"align-content":"end"}""", 80, 135,
+                ""","state":[{"value":"off","styles":{"grid":[{"align-content":$value}]}}]""")
+        }
+        checkRows(host, dp, """{"Align-Content":"end"}""", 125, 180)
+        checkRows(host, dp, """{"align-content":"end"},{"Align-Content":"start"},{"align-content":"center"}""", 35, 90)
+        checkRows(host, dp, """{"align-content":"end !IMPORTANT"},{"Align-Content":"start"}""", 125, 180)
+    }
+
+    @Test
+    fun stretchGivesAutoRowsWhatFractionalTracksLeave() = atPanelDensities { host, dp ->
+        checkRows(host, dp, """{"align-content":"stretch"}""", 35, 135)
+        checkRows(host, dp, """{"align-content":"normal"}""", 35, 135)
+        checkRows(host, dp, """{"align-content":"start"}""", 35, 90)
+    }
+
     private fun solidBitmap(w: Int, h: Int, color: Int, natW: Int = w, natH: Int = h): Bitmap =
         Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
             eraseColor(color)

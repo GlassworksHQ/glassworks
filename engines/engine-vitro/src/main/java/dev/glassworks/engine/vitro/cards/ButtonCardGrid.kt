@@ -445,7 +445,8 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             val room = definiteH - rg * (nRows - 1)
             rowsShare = share(rs, rTracks, room, least)
             // Fractional tracks grow before alignment. Only stretch gives spare height to auto tracks.
-            if (frSum > 0f || alignContent == ButtonCardCss.RowAlignment.STRETCH) distribute(rs, rTracks, room - rs.sum(), least)
+            val stretch = alignContent == ButtonCardCss.RowAlignment.STRETCH
+            if (frSum > 0f || stretch) distribute(rs, rTracks, room - rs.sum(), least, stretch)
         } else if (frSum > 0f) {
             // The browser's "find the size of an fr" with an open height: the largest share any item needs.
             var unit = 0f
@@ -484,24 +485,27 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     }
 
     /**
-     * Free space to fr tracks (`1fr` each share, the sum taken as at least 1), else evenly to `auto` tracks. An fr track
+     * Free space to fr tracks (the sum taken as at least 1), then any remainder to stretched `auto` tracks. An fr track
      * whose share is under its [least] size has that, and the others share what it leaves.
      */
-    private fun distribute(sizes: FloatArray, tracks: List<CssGridSpec.Track>, free: Float, least: FloatArray) {
+    private fun distribute(sizes: FloatArray, tracks: List<CssGridSpec.Track>, free: Float, least: FloatArray, stretch: Boolean = true) {
         var flexible = tracks.indices.filter { tracks[it].fr > 0f }
-        if (flexible.isNotEmpty()) {
-            var room = free
-            while (true) {
-                val unit = max(0f, room) / max(flexible.sumOf { tracks[it].fr.toDouble() }.toFloat(), 1f)
-                val (held, rest) = flexible.partition { least[it] > unit * tracks[it].fr }
+        var room = free
+        while (flexible.isNotEmpty()) {
+            val shares = flexible.sumOf { tracks[it].fr.toDouble() }.toFloat()
+            val unit = max(0f, room) / max(shares, 1f)
+            val (held, rest) = flexible.partition { least[it] > unit * tracks[it].fr }
+            if (held.isEmpty()) {
                 for (i in rest) sizes[i] = unit * tracks[i].fr
-                for (i in held) { sizes[i] = least[i]; room -= least[i] }
-                if (held.isEmpty() || rest.isEmpty()) return
-                flexible = rest
+                room -= unit * shares
+                break
             }
-        } else if (free > 0f) {
+            for (i in held) { sizes[i] = least[i]; room -= least[i] }
+            flexible = rest
+        }
+        if (stretch && room > 0f) {
             val auto = tracks.indices.filter { tracks[it].content == "auto" }
-            auto.forEach { sizes[it] += free / auto.size }
+            auto.forEach { sizes[it] += room / auto.size }
         }
     }
 

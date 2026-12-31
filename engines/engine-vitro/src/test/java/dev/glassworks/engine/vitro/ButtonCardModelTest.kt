@@ -322,6 +322,23 @@ class ButtonCardModelTest {
     }
 
     @Test
+    fun styleKeysMergeBeforeCssNamesAndPrioritiesApply() {
+        val base = JSONObject("""{"styles":{"name":[{"Color":"red"},{"color":"blue"},{"Color":"green"},
+            {"--Ink":"red","--ink":"blue"},{"Width":"4px !IMPORTANT"},{"width":"1px"},{"padding":"0"},{"margin":"1px"}],
+            "custom_fields":{"f":[{"height":"20px"},{"color":"green"}]}}}""")
+        val state = JSONObject("""{"styles":{"name":[{"padding":null},{"margin":""},{"Color":"black"}],
+            "custom_fields":{"f":[{"height":null}]}}}""")
+        val name = ButtonCardCss.part(base, state, "name")
+        assertEquals("blue", name["color"]?.value)
+        assertEquals("red", name["--Ink"]?.value)
+        assertEquals("blue", name["--ink"]?.value)
+        assertEquals(ButtonCardCss.Decl("width", "4px", true), name["width"])
+        assertFalse("padding" in name || "margin" in name)
+        assertEquals(setOf("color"), ButtonCardCss.part(base, state, "custom_fields", "f").keys)
+        assertEquals("green", ButtonCardCss.part(base, JSONObject("""{"styles":{"name":[{"color":null}]}}"""), "name")["color"]?.value)
+    }
+
+    @Test
     fun theGridSheetCascadesByCssSpecificity() {
         val vertical = ButtonCardSheet.resolve(setOf("vertical", "no-state", "no-label"))
         assertEquals(listOf(listOf("i"), listOf("n"), listOf("s"), listOf("l")), vertical.areas)
