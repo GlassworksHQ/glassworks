@@ -31,13 +31,13 @@ internal class DefaultPanel(
     data class Answer(val path: String, val settled: Boolean, val gone: Boolean = false)
 
     /** One of the two defaults on this connection. */
-    private class Choice(val scope: String) {
+    private class Choice(val feed: String) {
         @Volatile var known = false
         @Volatile var path: String? = null
     }
 
-    private val user = Choice("user")
-    private val system = Choice("system")
+    private val user = Choice("frontend/subscribe_user_data")
+    private val system = Choice("frontend/subscribe_system_data")
     @Volatile private var told: Answer? = null
 
     /** A connection authenticated: asked just before the panels. */
@@ -53,7 +53,7 @@ internal class DefaultPanel(
                 check()
             }
             transport.subscribeWithId(
-                JSONObject().put("type", "frontend/subscribe_${choice.scope}_data").put("key", "core"), onError = { set(null) }, expectedGen = gen,
+                JSONObject().put("type", choice.feed).put("key", "core"), onError = { set(null) }, expectedGen = gen,
             ) { _, event -> set(event.optJSONObject("value")?.opt("default_panel") as? String) }
         }
     }

@@ -279,7 +279,7 @@ internal class WarmDashboardCache(
     private fun dashboardFile(key: Key, path: String?) =
         File(dir, "d-${key.digest}-${sha256(path.orEmpty()).take(PATH_HEX)}.cfg")
 
-    private fun rootFile(home: String) = File(dir, "r-${sha256("vitro-root\u0000$home").take(KEY_HEX)}.txt")
+    private fun rootFile(home: String) = File(dir, "r-" + sha256("vitro-root\u0000$home").take(KEY_HEX) + ".txt")
 
     private fun readServer(key: Key): JSONObject? {
         val file = serverFile(key)
