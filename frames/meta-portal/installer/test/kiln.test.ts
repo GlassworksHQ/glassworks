@@ -217,6 +217,24 @@ describe('install safeguards', () => {
     expect(await currentHome(dev, 29)).toBe(STOCK_PORTAL_HOME);
   });
 
+  it.each([
+    ['checking Home', ASK_HOME, 2],
+    ['restoring Home', `cmd package set-home-activity ${STOCK_PORTAL_HOME}`, 1],
+  ] as const)('keeps the install failure and points to Undo if USB drops while %s', async (_, command, count) => {
+    const dev = new SimMetaPortal();
+    interrupt(dev, `pm list packages -e --user 0 ${GENERIC.package}`, 1, 1, 'Package service unavailable');
+    interrupt(dev, command, count);
+    await expect(installMetaPortal(dev, { apk: portalApk(), sleep: noSleep, handoff: false })).rejects.toMatchObject({
+      message: expect.stringMatching(/Package service unavailable.*Home.*Reconnect.*Undo install/s),
+      cause: expect.objectContaining({ message: expect.stringContaining('Package service unavailable') }),
+    });
+    expect(dev.secure.get(PREV_HOME_KEY)).toBe(STOCK_PORTAL_HOME);
+    expect(dev.installed).toBeDefined();
+    await undoMetaPortal(dev, { sleep: noSleep });
+    expect(await currentHome(dev, 29)).toBe(STOCK_PORTAL_HOME);
+    expect(dev.secure.has(PREV_HOME_KEY)).toBe(false);
+  });
+
   it('reports an unsuccessful rollback and retains the backup for Undo', async () => {
     const dev = new SimMetaPortal({ refuseAnySetHome: true });
     await expect(installMetaPortal(dev, { apk: portalApk(), sleep: noSleep, handoff: false })).rejects.toThrow(/restore Meta's Home/);
@@ -251,17 +269,19 @@ describe('undo order and error surfacing', () => {
     expect(dev.cmds.lastIndexOf(ASK_HOME)).toBeLessThan(deleteKeyIdx);
   });
 
-  it.each([
+  it.each<[string, string, number, number, string?]>([
     ['initial package check', APP_PATH, 1, -1],
     ['initial policy check', 'dumpsys device_policy', 1, 1],
     ['empty policy', 'dumpsys device_policy', 1, 0],
+    ['missing policy service', 'dumpsys device_policy', 1, 0, "Can't find service: device_policy"],
+    ['denied policy read-back', 'dumpsys device_policy', 2, 0, 'Permission Denial: cannot dump device_policy'],
     ['lost policy read-back', 'dumpsys device_policy', 2, -1],
     ['failed policy read-back', 'dumpsys device_policy', 2, 1],
     ['uninstall confirmation', APP_PATH, 2, -1],
     ['final Home check', ASK_HOME, 2, -1],
-  ] as const)('keeps the restore point on a failed %s and can retry', async (_, cmd, count, code) => {
+  ])('keeps the restore point and allows a retry after a problem with %s', async (_, cmd, count, code, out) => {
     const dev = new SimMetaPortal({ installed: 700, secure: [[PREV_HOME_KEY, STOCK_PORTAL_HOME]] });
-    interrupt(dev, cmd, count, code);
+    interrupt(dev, cmd, count, code, out);
     await expect(undoMetaPortal(dev, { sleep: noSleep })).rejects.toThrow();
     expect(dev.secure.get(PREV_HOME_KEY)).toBe(STOCK_PORTAL_HOME);
     if (cmd === 'dumpsys device_policy' || (cmd === APP_PATH && count === 1)) {

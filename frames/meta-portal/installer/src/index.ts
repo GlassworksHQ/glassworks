@@ -56,6 +56,11 @@ function sameComponent(a: string | undefined, b: string): boolean {
   return !!a && canonicalComponent(a) === canonicalComponent(b);
 }
 
+function failureReason(error: unknown): string {
+  if (error instanceof Refused) return error.why;
+  return error instanceof Error ? error.message : String(error);
+}
+
 const GLASSWORKS_PKGS = new Set<string>([...APPS.map((a) => a.package), 'dev.glassworks.play']);
 
 function isGlassworksComponent(c: string): boolean {
@@ -258,11 +263,15 @@ export async function installMetaPortal(connection: PanelShell, o: UsbInstallOpt
     },
   }).catch(async (error: unknown) => {
     // A failed start or grant can leave the chooser active before set-home-activity ever runs.
-    if (savedHome && !restorationAttempted) {
+    if (!savedHome || restorationAttempted) throw error;
+    try {
       const active = await currentHome(mustAnswer(shell), portal.sdk);
       if (!active || (!isValidHomeComponent(active) && !isGlassworksComponent(active))) {
         await restoreMetaHome(shell, portal.sdk, savedHome, steps);
       }
+    } catch (rollbackError) {
+      steps.detail(failureReason(rollbackError));
+      throw new Error(`${failureReason(error)} Kiln couldn't confirm Meta Home. Reconnect the Portal and choose “Undo install” in Kiln.`, { cause: error });
     }
     throw error;
   });
@@ -282,7 +291,8 @@ function undoShell(connection: PanelShell): PanelShell {
     ...strict,
     async run(cmd, signal) {
       const result = await strict.run(cmd, signal);
-      if (cmd === 'dumpsys device_policy' && (result.code !== 0 || !result.out.trim())) {
+      // dumpsys can report a missing service or denied access with exit code zero.
+      if (cmd === 'dumpsys device_policy' && (result.code !== 0 || !/^[ \t]*Current Device Policy Manager state:/im.test(result.out))) {
         throw new Error('Could not check device admin on this Portal. Reconnect and try Undo again.');
       }
       return result;
