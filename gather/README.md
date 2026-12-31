@@ -97,9 +97,22 @@ stays too. An open device step or a live Kiln install has to end first, because 
 
 A maintainer stays signed in while Gather is in use. GitHub's token lasts eight hours, and the Worker renews it when
 needed. A login ends when you sign out, when GitHub refuses it, after six months without use by you or an agent, or
-400 days after signing in. Browsers keep the cookie no longer than that. Signing in again in the same browser replaces
-the old login and ends its agents' access. When GitHub is down or limits requests, access pauses after ten minutes and
-comes back by itself.
+400 days after signing in. Browsers keep the cookie no longer than that. When GitHub is down, limits requests or sends an
+incomplete answer, access pauses after ten minutes and comes back by itself.
+
+When GitHub says that the role is gone, the login ends at once. A 401, 403 or 404 can be a mistake: access stops at once,
+and the login asks again half a minute later. A good answer brings access back and a second refusal ends the login. So
+does an hour without a clear answer.
+
+Signing in again in the same browser gives it a new cookie and ends the old one. If it's the same person, the login goes
+on with the new tokens and keeps its agents. GitHub has to confirm the old login right then, or have done so within the
+last minute. Agents wait until the browser first uses the new cookie. If that takes over ten minutes, the login and its
+agents end. For anybody else, the old login ends with its agents, unless it can't be renewed and has a fixed end: to end
+one of those and its agents right away, press **Sign out** first.
+
+An older cookie of a login opens nothing by itself. A browser can come back with one, for example after a crash. Signing
+in again there takes the login over in the same way, but not within ten minutes of its last sign-in. Signing out with
+any cookie of a login ends it.
 
 ## Kiln inbox
 
@@ -434,10 +447,13 @@ All threads using that installation share the grant.
 
 Access stays until you revoke it or sign out of Gather. To revoke it, go to **Agent access** or use `gather_access` with
 action `revoke`. An 11th agent replaces the oldest one. Access also ends with the login that approved it, for example
-when you lose the GitHub role, after six months without use, or 400 days after signing in. **Agent access** only lists
-agents approved from the current login. If you lost that browser or cleared its cookies, revoke from the agent itself.
-You can also revoke the Gather app under **Settings > Applications > Authorized GitHub Apps** on GitHub, which ends all
-your Gather logins and their agents.
+when you lose the GitHub role or after six months without use, and at the latest 400 days after it was approved. Signing
+in again in the same browser keeps it. **Agent access** only lists agents approved from the current login. If you lost
+that browser or cleared its cookies, revoke from the agent itself. You can also revoke the Gather app under
+**Settings > Applications > Authorized GitHub Apps** on GitHub, which ends all your Gather logins and their agents.
+
+After access ended, `gather_access` with action `status` says why and when, for 30 days. The server keeps only a reason
+from a fixed list and the time, and shows them only to somebody with that agent's key.
 
 The Worker checks the parent login and current grant on every API request. A connected room has a
 one-minute authorization lease and also checks the grant before applying messages. A grant cannot create
