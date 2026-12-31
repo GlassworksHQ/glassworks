@@ -38,6 +38,9 @@ data class ViewBuildTag(
     /** The view's own resolved theme (`hui-view-container`), which `hui-grid-section`'s `haStyle` inherits. */
     val viewTheme: ResolvedTheme? = null,
 ) {
+    /** Set only during a single idle slice of a stack or list. */
+    internal var parts: CardParts? = null
+
     /** Shared by sibling tiles only for the life of this build. Never holds a card or its context. */
     internal var tileLines: dev.glassworks.engine.vitro.cards.TileInfoStyle.Lines? = null
 }

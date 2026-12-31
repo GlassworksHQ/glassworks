@@ -2220,7 +2220,7 @@ class IdleViewPreparerTest {
     @Test fun skipsUnboundedWorkAndPreparesTheNextLink() {
         val vv = makeVitro(EntityStore())
         val pins = List(20) { markdownCard("Pin $it").put("card_mod", JSONObject().put("style", ":host { position: fixed; }")) }
-        val rows = JSONObject().put("type", "entities").put("entities", JSONArray(List(50) { "sensor.item_$it" }))
+        val rows = JSONObject().put("type", "glance").put("entities", JSONArray(List(50) { "sensor.item_$it" }))
         val built = mutableListOf<Int>()
         vv.idlePreparer.onTiming = { phase, index, _ -> if (phase == "buildView") built += index }
         vv.setDashboard(dashboard(listOf(

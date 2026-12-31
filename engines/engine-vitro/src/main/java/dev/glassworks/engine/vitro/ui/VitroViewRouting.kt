@@ -229,7 +229,7 @@ internal fun VitroView.buildView(
     baseCtx.session.cardModSizes.buildStarted(index)
     viewCache.staleViews -= index
     if (viewGate != null) viewCache.viewGates[index] = viewGate
-    if (nativeOnly && !foreground) viewCache.preparedNative[index] = PreparedViewInputs(isAdminForBuild())
+    if (nativeOnly && !foreground) viewCache.preparedNative[index] = PreparedViewInputs(isAdminForBuild(), cardCtx.scope.build)
     scheduler.buildingIndex = index
     val layers = CardLayerBudget(layerPool.budgetBytes())
     layerPool.buildingLayers = layers
@@ -448,7 +448,7 @@ private fun VitroView.promoteFirstScreen(index: Int, viewRoot: View, unfinished:
             val step = iter.next()
             if (!(first?.get(step.card) ?: step.firstScreen)) continue
             iter.remove()
-            made += step to step.make()
+            made += step to step.finishCard()
         }
     } finally {
         android.os.Trace.endSection()
@@ -464,7 +464,7 @@ private fun VitroView.promoteFirstScreen(index: Int, viewRoot: View, unfinished:
         }
         return
     }
-    for ((step, card) in made) step.place(card)
+    for ((step, card) in made) step.placeCard(card, viewCache.cardsHidden[viewRoot] == true)
     unfinished.partial?.opened({ first?.get(it) == true }, unfinished.steps)
     if (viewCache.cardsHidden[viewRoot] == true) {
         for ((_, card) in made) setWaiting(card, true)
@@ -550,7 +550,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     if (!scrollBg) applyBackdrop(theme)
     val iconWebChanged = !previousIcons.sameCards(iconWeb)
     val inputs = viewCache.preparedNative[index]
-    val outdated = inputs?.matches(store, isAdminForBuild()) == false || inputs?.stillFits?.invoke() == false
+    val outdated = inputs != null && (!inputs.matches(store, isAdminForBuild()) || inputs.stillFits?.invoke() == false || staleCardParts(index))
     // Nobody has seen it. If it's built now anyway, it waits for its states as a page opened for the first time does.
     if (inputs != null && (outdated || inputs.partial != null) && scheduler.wouldHoldForStates(index, viewCfg)) {
         dropView(index, keepIslands = false)

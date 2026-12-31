@@ -26,14 +26,14 @@ private val madeOnOpening = setOf(
 )
 
 /** What one step may build. A tap that comes meanwhile waits for it, so it's about one long list. */
-private const val MOST_AT_ONCE = 8
+internal const val MOST_AT_ONCE = 8
 private const val ROWS_PER_CARD = 3
 
 /** The cards a step builds with this one, a list counted by its rows; over [MOST_AT_ONCE] when one can't be built ahead. */
 private fun CardConfig.stepSize(): Int {
     if (type in madeOnOpening || CardSpecs[type] == null) return MOST_AT_ONCE + 1
-    if (childCards.isNotEmpty()) return childCards.sumOf(CardConfig::stepSize)
-    if (BuildScheduler.isHeavyCard(this) || namesCamera(raw)) return MOST_AT_ONCE + 1
+    if (type != "entities" && childCards.isNotEmpty()) return childCards.sumOf(CardConfig::stepSize)
+    if (BuildScheduler.isHeavyCard(this) || namesCamera(raw) || childCards.any { !it.readyAhead() }) return MOST_AT_ONCE + 1
     val rows = raw.optJSONArray("entities")?.length() ?: 0
     return ((rows + ROWS_PER_CARD - 1) / ROWS_PER_CARD).coerceAtLeast(1)
 }
@@ -47,7 +47,19 @@ private fun namesCamera(value: Any?): Boolean = when (value) {
 }
 
 /** Whether idle time builds this card before its page opens. */
-internal fun CardConfig.readyAhead(): Boolean = stepSize() <= MOST_AT_ONCE
+internal fun CardConfig.readyAhead(): Boolean {
+    if (stepSize() <= MOST_AT_ONCE) return true
+    if (!splittableContainer() || type == "entities" && namesCamera(raw)) return false
+    return childCards.all(CardConfig::readyAhead)
+}
+
+internal fun CardConfig.needsParts(): Boolean = splittableContainer() && stepSize() > MOST_AT_ONCE
+
+// A wrapper that finishes by inspecting or restyling its children must still fit in one step.
+internal fun CardConfig.splittableContainer(): Boolean = when (type) {
+    "vertical-stack", "horizontal-stack", "grid", "conditional", "entities" -> true
+    else -> false
+}
 
 /**
  * The cards of this page idle time builds. A section with conditions waits as a whole, as it may not show at all, but
@@ -77,7 +89,7 @@ internal fun VitroView.canPrepare(view: ViewConfig): Boolean {
     }
     // Built with the page's frame, before its first step.
     val frame = view.badges + listOfNotNull(view.header.card, view.footer.card)
-    if (!frame.all { it.readyAhead() && !pinned(it) }) return false
+    if (!frame.all { it.stepSize() <= MOST_AT_ONCE && !pinned(it) }) return false
     fun allowed(card: CardConfig): Boolean =
         card.type != "iframe" && !mayHideItself(card) && !pinned(card) && card.childCards.all(::allowed)
 
@@ -93,7 +105,7 @@ internal fun VitroView.idleInputs(view: ViewConfig): ViewConfig {
 }
 
 /** Controls are chosen when a card is built. Rebuild on first open if that choice could have changed. */
-internal class PreparedViewInputs(val admin: Boolean) {
+internal class PreparedViewInputs(val admin: Boolean, val tag: ViewBuildTag) {
     /** Null when idle time builds every card. */
     var partial: PreparedPartial? = null
 

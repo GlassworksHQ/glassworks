@@ -411,7 +411,12 @@ class VitroView(
         androidTheme.changed()
         viewportChanged()
     }
-    override fun viewportChanged() = screenChecks.toList().forEach { it.run() }.also { layoutGridsResized(); backdropController.onViewportChanged() }
+    override fun viewportChanged() {
+        discardCardParts()
+        screenChecks.toList().forEach { it.run() }
+        layoutGridsResized()
+        backdropController.onViewportChanged()
+    }
 
     /** Time and user conditions also re-check just after each minute boundary. */
     internal val periodicChecks = LinkedHashSet<PeriodicCheck>()
@@ -623,6 +628,7 @@ class VitroView(
     internal fun applyThemeConfig(config: org.json.JSONObject) {
         val warning = ProfileTheme.warning(config)
         val before = drawnConfig.also { drawnConfig = config }
+        if (before !== config) discardCardParts()
         val changed = HaRelease.drawnBy(before) != HaRelease.drawnBy(config)
         // Nothing to draw again, but only a known release can say that a view needs Home Assistant's page.
         if (!changed && HaRelease.knownVersion(before) == null) leaveForFrontend()
@@ -782,6 +788,7 @@ class VitroView(
      * (the cards' and the sheet's) try again what failed while it was down.
      */
     fun connectionRestored() {
+        discardCardParts()
         sidebar.connectionRestored()
         header.readResourceMode(reconnected = true)
         moreInfo?.takeIf { !it.isDismissed }?.reconnected()
@@ -1210,6 +1217,7 @@ class VitroView(
     }
 
     override fun onDetachedFromWindow() {
+        discardCardParts()
         idlePreparer.stop()
         backdropController.releaseForDetach()
         scheduler.onDetached()

@@ -173,8 +173,12 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val timing = onTiming
         val t0 = if (timing != null) System.nanoTime() else 0L
         owner.trackOffscreenFontAsks(index) { preLayoutPrepared(index, cull = false) }
-        if (!memory.measure(index, currentBudget())) scheduleLater(NEXT_VIEW_DELAY_MS)
+        checkCardMemory(index)
         if (timing != null) timing("preLayout", index, System.nanoTime() - t0)
+    }
+
+    fun checkCardMemory(index: Int) {
+        if (!memory.measure(index, currentBudget())) scheduleLater(NEXT_VIEW_DELAY_MS)
     }
 
     /** An off-screen prepared view finished all of its slices. */
