@@ -18,7 +18,10 @@ it.each(dashboards)("offers one prompt, the original $title YAML and a manual se
   const path = `/dashboards/examples/${d.slug}/dashboard.yaml`;
   expect(html).toContain(`href="${path}"`);
   const audit = auditDashboard(readFileSync(join(__dirname, "../../public", path), "utf8"));
-  expect(audit.views).toHaveLength(d.slug === "rooms" || d.slug === "loft" ? 5 : 1);
+  const expectedViews: Record<string, number> = {
+    rooms: 5, loft: 5, forma: 5, harbor: 7, nightshift: 5, postmark: 6,
+  };
+  expect(audit.views).toHaveLength(expectedViews["family" in d ? d.family : d.slug] ?? 1);
   expect(audit.isFullyNative).toBe(true);
   const prompt = html.match(/<pre[^>]*><code>([\s\S]*?)<\/code><\/pre>/)?.[1] ?? "";
   for (const file of ["dashboard.yaml", d.theme, "README.md"]) {

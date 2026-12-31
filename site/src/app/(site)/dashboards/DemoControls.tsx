@@ -140,7 +140,8 @@ export function DemoDetails({ id, states, change, close }: Panel & { id: string;
     open: "Close blind", closed: "Open blind",
   };
   const brightness = entity.state === "on" ? Math.round(Number(entity.attributes.brightness ?? 255) / 2.55) : 0;
-  const label = id === "binary_sensor.patio_door" ? (entity.state === "on" ? "Close door" : "Open door") : verbs[entity.state];
+  const label = id === "binary_sensor.patio_door" ? (entity.state === "on" ? "Close door" : "Open door")
+    : id.startsWith("vacuum.") && entity.state === "paused" ? "Start cleaning" : verbs[entity.state];
   return (
     <dialog ref={ref} aria-labelledby="device-name" className={s.details} onCancel={close}
       onClick={event => { if (event.target === event.currentTarget) close(); }}>
@@ -153,7 +154,10 @@ export function DemoDetails({ id, states, change, close }: Panel & { id: string;
           <input type="range" min="0" max="100" value={brightness} onChange={e => change(setBrightness(states, id, Number(e.target.value)))} />
         </label>}
         {id === "sensor.price" && <p>{states["sensor.price_range"].state} öre</p>}
-        {id === "sensor.outdoor_temperature" && <p>{states["sensor.weather_summary"].state} · {states["sensor.weather_range"].state}</p>}
+        {id === "sensor.outdoor_temperature" && (
+          <p>{[states["sensor.weather_summary"], states["sensor.weather_range"], states["sensor.sky_short"]]
+            .filter(Boolean).map(sensor => sensor.state).join(" · ")}</p>
+        )}
         {label && <button type="button" onClick={() => { change(toggle(states, id)); close(); }}>{label}</button>}
         <small>{t("gallery.demo.local")}</small>
       </div>

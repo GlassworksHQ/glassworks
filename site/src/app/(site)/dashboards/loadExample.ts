@@ -1,7 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { cache } from "react";
 import { imageSize } from "image-size";
+import { dashboards } from "@/lib/dashboards";
 import { parseYaml } from "@/lib/vitroCompat";
 import { matches, type Control, type Example, type Layer, type Layout } from "./sampleHome";
 
@@ -26,6 +27,15 @@ const control = ({ entity, name, icon, tap_action, hold_action }: Control): Cont
 // Read the checked-in YAML on the server. Leave the compatibility checker, unused layouts and HACS styles out of the client.
 export const loadExample = cache((slug: Example["slug"]): Example => {
   const dir = join(process.cwd(), "public/dashboards/examples", slug);
+  const item = dashboards.find(d => d.slug === slug)!;
+  const { artwork } = item;
+  const stillImages: Record<string, string> = {};
+  for (const file of readdirSync(join(dir, "www", artwork))) {
+    if (!file.endsWith("-still.webp")) continue;
+    const path = `/local/${artwork}/${file}`;
+    stillImages[path.replace(/-still\.webp$/, ".webp")] = path;
+  }
+  if (slug === "lake-house") stillImages["/local/lakehouse/smoke.webp"] = "/local/lakehouse/smoke.png";
   const read = (path: string) => readFileSync(join(dir, path), "utf8");
   const { views, button_card_templates } = parseYaml(read("dashboard.yaml")) as {
     views: View[];
@@ -33,10 +43,19 @@ export const loadExample = cache((slug: Example["slug"]): Example => {
   };
   const example: Example = {
     slug,
+    stillImages,
     states: JSON.parse(read("demo/states.json")),
     scenes: JSON.parse(read("demo/scenes.json")),
     views: {},
   };
+
+  if ("family" in item) {
+    type Palette = { "primary-text-color": string };
+    const themes = parseYaml(read(item.theme)) as Record<string, { modes: { light: Palette; dark: Palette } }>;
+    const { light, dark } = themes[item.title].modes;
+    example.ink = { light: light["primary-text-color"], dark: dark["primary-text-color"] };
+    example.family = item.family;
+  }
 
   function layout(view: View, phone: boolean): Layout {
     const cards = view.sections

@@ -1,7 +1,7 @@
 import { links, SITE } from "./links";
 
 // Source of the snapshots in public/dashboards (see site/README.md).
-const revision = "7e5433e28b1c1cd0495d0056b2561e71817edd99";
+const revision = "592c832d3520b34bffd7836c3a6881da74c66130";
 export const themeRepo = `${links.org}/glassworks-theme/tree/${revision}`;
 const raw = `https://raw.githubusercontent.com/GlassworksHQ/glassworks-theme/${revision}`;
 
@@ -22,6 +22,35 @@ export const loftSource = {
   license: "/dashboards/examples/loft/www/loft/LICENSE.txt",
 };
 
+export const designCredits = {
+  sidea: [],
+  opal: [],
+  postmark: [{ author: "u/rubenhak", url: "https://www.reddit.com/r/homeassistant/comments/1ypqe6w/idiots_dream_came_true/" }],
+  harbor: [
+    { author: "u/rodyon009", url: "https://www.reddit.com/r/homeassistant/comments/1yq7o31/i_finally_got_my_home_assistant_dashboard_the_way/" },
+    { author: "Origami by hazymorning", url: "https://github.com/hazymorning/origami" },
+  ],
+  forma: [{ author: "u/Anxious-Inevitable97", url: "https://www.reddit.com/r/homeassistant/comments/1yvyh4i/my_attempt_at_building_my_own_set_of_cards_and/" }],
+  nightshift: [],
+} as const;
+
+export const postmarkStyles = [
+  { slug: "postmark", style: "Postage", title: "Postmark" },
+  { slug: "postmark-pop", style: "Pop", title: "Postmark Pop" },
+  { slug: "postmark-linen", style: "Linen", title: "Postmark Linen" },
+  { slug: "postmark-estate", style: "Estate", title: "Postmark Estate" },
+] as const;
+
+// The four Postmark looks share one gallery entry. Each has its own files and permanent URL.
+const illustratedDashboards = [
+  { slug: "sidea", family: "sidea", title: "Side A", cover: "demo/playing-tablet" },
+  { slug: "opal", family: "opal", title: "Opal", cover: "demo/morning-tablet" },
+  ...postmarkStyles.map(d => ({ ...d, family: "postmark", cover: "demo/afternoon-tablet" } as const)),
+  { slug: "harbor", family: "harbor", title: "Harbor", cover: "demo/afternoon-tablet" },
+  { slug: "forma", family: "forma", title: "Forma", cover: "demo/studio-tablet" },
+  { slug: "nightshift", family: "nightshift", title: "Night Shift", cover: "demo/night-tablet" },
+] as const;
+
 export const dashboards = [
   {
     slug: "loft",
@@ -38,6 +67,7 @@ export const dashboards = [
     artwork: "dollhouse",
     inspiration: dollhouseInspiration,
   },
+  ...illustratedDashboards.map(d => ({ ...d, artwork: d.slug, theme: `${d.slug}-theme.yaml` })),
   {
     slug: "rooms",
     title: "Rooms",
@@ -55,6 +85,7 @@ export const dashboards = [
 ] as const;
 
 export type Dashboard = (typeof dashboards)[number];
+export const galleryEntries = dashboards.filter(d => !("style" in d) || d.slug === "postmark");
 
 const loft = `Keep the original dashboard and artwork credit to ${loftSource.author} (LazyAdmin.nl), ${loftSource.url}, the MIT notice in www/loft/LICENSE.txt, and Handj’s wall concept ${loftSource.design}. Keep the four view_columns and orientation layouts in each retained view, the separate phone composition, and relative navigation. Use Home Assistant 2026.10 or later with core sections and picture-elements only.
 
@@ -80,6 +111,21 @@ git clone ${links.org}/glassworks-theme
 git -C glassworks-theme checkout ${revision}`;
 
 const instructions = { loft, rooms, "lake-house": lakeHouse, dollhouse };
+
+function illustratedInstructions(d: (typeof illustratedDashboards)[number]) {
+  const notes = {
+    sidea: "Map the record, tonearm, level meters, labels, playback, track and volume actions to the same player. The two lamps are independent. The meters illustrate playback. They do not measure audio.",
+    opal: "Check the thermostat units, target range and 19, 21 and 23 °C presets. Keep the glass dial, fan, lamp, filter and blind aligned with their switches. Use short date and outdoor text sensors.",
+    postmark: "Keep this Postmark style throughout. Keep its art view and the action that returns home. A room illustration opens its room. Its bulb only switches the light.",
+    harbor: "Preserve the all-lights page and the energy view. Confirm the charger switch and kW units. Keep the entry lock tap as more-info.",
+    forma: "Keep the room dock and thermostat presets. Confirm the shared player's volume, playback and track controls. Keep the entry lock tap as more-info.",
+    nightshift: "Keep the pixel house, room cycle, animated fans and vacuum. Each heart counts one active room light. Check the charger switch and battery percentage.",
+  };
+  const credits = designCredits[d.family].map(c => `${c.author} (${c.url})`).join(", ");
+  return `Keep ${d.title}’s artwork and MIT credit.${credits ? ` Preserve the inspiration credit to ${credits}.` : ""} ${notes[d.family]}
+
+Use only core sections and picture-elements. Keep all four view_columns and orientation layouts in each retained view (Home Assistant 2026.10 or later). Keep the picture layers, conditions and transparent tap targets aligned. Use the sibling dashboard-still.yaml if I prefer no motion. Check service targets, any presets and relative links after changing rooms. Confirm every device in a group action.`;
+}
 
 export function dashboardPrompt(d: Dashboard) {
   const source = `${raw}/examples/${d.slug}`;
@@ -109,7 +155,7 @@ Theme: ${source}/${d.theme}
 Setup and helpers: ${source}/README.md
 Artwork: ${themeRepo}/examples/${d.slug}/www/${d.artwork}
 
-${instructions[d.slug]}
+${"family" in d ? illustratedInstructions(d) : instructions[d.slug]}
 
 4. Edit the original YAML with file tools if available. Map rooms, lights, climate, media and sensors consistently across cards, conditions, entity lists and action targets. Remove unsupported controls and empty containers instead of inventing devices. Preserve YAML types, aliases and the original card types. Parse the result and check every reference against the confirmed IDs.
 If you have the skill from step 1:

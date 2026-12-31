@@ -1,0 +1,30 @@
+Postmark Pop:
+  ha-card-border-width: 0px
+  ha-card-border-radius: 12px
+  ha-card-background: transparent
+  ha-card-box-shadow: none
+  ha-font-family-body: Inter, Roboto, system-ui, sans-serif
+  ha-view-sections-column-min-width: 304px
+  ha-view-sections-column-max-width: 415px
+  ha-view-sections-column-gap: 12px
+  ha-view-sections-narrow-column-gap: 8px
+  ha-view-sections-row-gap: 12px
+  modes:
+    light:
+      primary-background-color: '#fde557'
+      lovelace-background: '#fde557'
+      primary-text-color: '#20203b'
+      secondary-text-color: '#373452'
+      card-background-color: '#fde557'
+      primary-color: '#dd3462'
+      app-header-background-color: '#fde557'
+      app-header-text-color: '#20203b'
+    dark:
+      primary-background-color: '#211c3d'
+      lovelace-background: '#211c3d'
+      primary-text-color: '#fffceb'
+      secondary-text-color: '#e1dbee'
+      card-background-color: '#211c3d'
+      primary-color: '#ffcf17'
+      app-header-background-color: '#211c3d'
+      app-header-text-color: '#fffceb'

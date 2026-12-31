@@ -1,5 +1,23 @@
 .entry { align-self: stretch; }
 
+.styles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 12px;
+}
+
+.styles a {
+  padding: 10px 13px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.styles a:hover { background: var(--hover); }
+.styles a[aria-current] { background: var(--fg); color: var(--bg); }
+
 .entry img,
 .shots img,
 .previews img {

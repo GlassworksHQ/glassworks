@@ -15,8 +15,8 @@ export type Action = {
   action: "none" | "navigate" | "toggle" | "perform-action" | "more-info";
   navigation_path?: string;
   perform_action?: string;
-  target?: { entity_id: string };
-  data?: { brightness_step_pct?: number; brightness_pct?: number; temperature?: number; option?: string };
+  target?: { entity_id: string | string[] };
+  data?: { brightness_step_pct?: number; brightness_pct?: number; temperature?: number; option?: string; volume_level?: number };
 };
 
 type Condition = {
@@ -66,6 +66,9 @@ export type Layout = {
 };
 export type Example = {
   slug: Dashboard["slug"];
+  family?: string;
+  ink?: { light: string; dark: string };
+  stillImages: Record<string, string>;
   states: States;
   scenes: Scene[];
   views: Record<string, { phone: Layout; tablet: Layout }>;
@@ -104,6 +107,27 @@ export function sceneStates(initial: States, scene: Scene): States {
   return next;
 }
 
+// Postmark, Harbor, Forma and Night Shift share a simulated four-room home.
+const rooms = ["living", "kitchen", "bedroom", "studio"];
+
+function refreshReadings(next: States) {
+  if (!next["sensor.lights_on"]) return;
+  const count = (domain: string, state: string) =>
+    rooms.filter(room => next[domain + "." + room]?.state === state).length;
+  const lights = count("light", "on");
+  const fans = count("fan", "on");
+  const charger = next["switch.charger"]?.state === "on" ? 3.6 : 0;
+  const readings = {
+    "sensor.lights_on": lights,
+    "sensor.fans_on": fans,
+    "sensor.blinds_open": count("cover", "open"),
+    "sensor.demand_kw": (1.1 + lights * 0.07 + fans * 0.05 + charger).toFixed(1),
+  };
+  for (const [id, value] of Object.entries(readings)) {
+    if (next[id]) next[id] = { ...next[id], state: String(value) };
+  }
+}
+
 export function update(states: States, id: string, state: string, attributes: Attributes = {}): States {
   const entity = states[id];
   const changed = { state, attributes: { ...entity.attributes, ...attributes } };
@@ -124,6 +148,7 @@ export function update(states: States, id: string, state: string, attributes: At
     const level = state === "on" ? Number(changed.attributes.brightness || 255) : 0;
     if (next[sensor]) next[sensor] = { ...next[sensor], state: String(Math.round(100 * level / 255)) };
   }
+  refreshReadings(next);
   return next;
 }
 
@@ -166,9 +191,28 @@ function loftScene(states: States, scene: string) {
   return next;
 }
 
+function roomScene(states: States, evening: boolean) {
+  let next = states;
+  for (const [i, room] of rooms.entries()) {
+    next = setBrightness(next, "light." + room, evening ? [60, 25, 25, 0][i] : 0);
+    const fan = room === "bedroom" || (evening && room === "living");
+    next = update(next, "fan." + room, fan ? "on" : "off", { percentage: fan ? 65 : 0 });
+    next = update(next, "cover." + room, "closed", { current_position: 0 });
+  }
+  return next;
+}
+
+const studioTracks = [["Afterglow", "Mira Sol"], ["Daybreak", "Koko Pier"], ["Sea Glass", "Lumi West"]];
+const records = [["Tangerine Sky", "Cora Vale"], ["Soft Focus", "Echo Terrace"], ["Last Ferry", "Elliot North"]];
+
 export function perform(states: States, action: Action): States {
-  const id = action.target?.entity_id;
-  if (!id || !states[id]) return states;
+  const targets = action.target?.entity_id;
+  if (!targets) return states;
+  const ids = Array.isArray(targets) ? targets : [targets];
+  return ids.reduce((next, id) => next[id] ? applyAction(next, id, action) : next, states);
+}
+
+function applyAction(states: States, id: string, action: Action): States {
   const entity = states[id];
   switch (action.perform_action) {
     case "light.turn_on": {
@@ -181,10 +225,34 @@ export function perform(states: States, action: Action): States {
       const temperature = action.data?.temperature;
       return temperature === undefined ? states : update(states, id, entity.state, { temperature });
     }
-    case "scene.turn_on": return loftScene(states, id);
+    case "scene.turn_on":
+      if (id === "scene.evening" || id === "scene.good_night") return roomScene(states, id === "scene.evening");
+      return loftScene(states, id);
+    case "fan.turn_off": return update(states, id, "off", { percentage: 0 });
+    case "cover.close_cover": return update(states, id, "closed", { current_position: 0 });
+    case "cover.open_cover": return update(states, id, "open", { current_position: 100 });
     case "vacuum.start": return update(states, id, "cleaning");
+    case "vacuum.pause": return update(states, id, "paused");
     case "vacuum.return_to_base": return update(states, id, "docked");
     case "media_player.media_play_pause": return toggle(states, id);
+    case "media_player.volume_up":
+    case "media_player.volume_down": {
+      const step = action.perform_action === "media_player.volume_up" ? 10 : -10;
+      const current = Math.round(Number(entity.attributes.volume_level) * 100);
+      return update(states, id, entity.state, { volume_level: Math.min(100, Math.max(0, current + step)) / 100 });
+    }
+    case "media_player.volume_set": {
+      const volume = action.data?.volume_level;
+      return volume === undefined ? states : update(states, id, entity.state, { volume_level: volume });
+    }
+    case "media_player.media_previous_track":
+    case "media_player.media_next_track": {
+      const playlist = id === "media_player.den" ? records : studioTracks;
+      const offset = action.perform_action === "media_player.media_next_track" ? 1 : -1;
+      const i = playlist.findIndex(([title]) => title === entity.attributes.media_title);
+      const [media_title, media_artist] = playlist[(i + offset + playlist.length) % playlist.length];
+      return update(states, id, "playing", { media_title, media_artist });
+    }
     default: return states;
   }
 }

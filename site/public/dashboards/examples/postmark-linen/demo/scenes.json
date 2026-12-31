@@ -1,0 +1,71 @@
+[
+  {
+    "id": "afternoon",
+    "view": "home",
+    "dark": false,
+    "changes": {}
+  },
+  {
+    "id": "living",
+    "view": "living",
+    "dark": true,
+    "changes": {
+      "sensor.time": "21:17",
+      "light.living": {
+        "state": "on",
+        "attributes": {
+          "brightness": 64
+        }
+      },
+      "cover.living": {
+        "state": "closed",
+        "attributes": {
+          "current_position": 0
+        }
+      },
+      "vacuum.pip": "paused",
+      "sensor.blinds_open": "2"
+    }
+  },
+  {
+    "id": "night",
+    "view": "home",
+    "dark": true,
+    "changes": {
+      "sensor.time": "21:17",
+      "light.kitchen": {
+        "state": "off",
+        "attributes": {
+          "brightness": 0
+        }
+      },
+      "light.bedroom": {
+        "state": "on",
+        "attributes": {
+          "brightness": 64
+        }
+      },
+      "light.studio": {
+        "state": "off",
+        "attributes": {
+          "brightness": 0
+        }
+      },
+      "cover.bedroom": {
+        "state": "open",
+        "attributes": {
+          "current_position": 100
+        }
+      },
+      "vacuum.pip": "paused",
+      "sensor.lights_on": "2",
+      "sensor.blinds_open": "4"
+    }
+  },
+  {
+    "id": "art",
+    "view": "art",
+    "dark": false,
+    "changes": {}
+  }
+]

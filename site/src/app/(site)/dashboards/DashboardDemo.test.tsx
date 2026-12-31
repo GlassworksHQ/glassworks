@@ -3,17 +3,17 @@ import { join } from "node:path";
 import { imageSize } from "image-size";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { dashboardPrompt, dashboards, dollhouseInspiration, loftSource } from "@/lib/dashboards";
-import { DashboardDetailPage } from "./[slug]/DashboardDetailPage";
+import { dashboardPrompt, dashboards, designCredits, dollhouseInspiration, galleryEntries, loftSource, postmarkStyles } from "@/lib/dashboards";
+import { dashboardDetailMetadata, DashboardDetailPage } from "./[slug]/DashboardDetailPage";
 import { DemoPicture } from "./DemoPicture";
 import { GalleryPage } from "./GalleryPage";
 import { loadExample } from "./loadExample";
-import { perform, sceneStates, setBrightness, toggle, update, type Example, type States } from "./sampleHome";
+import { perform, sceneStates, setBrightness, toggle, update, type Example, type Layer, type States } from "./sampleHome";
 
 function picture(example: Example, states: States, phone: boolean, view = example.scenes[0].view, motion = true, dark = false) {
   const layout = example.views[view][phone ? "phone" : "tablet"];
   return renderToStaticMarkup(
-    <DemoPicture root="/demo" act={() => {}} {...{ layout, states, dark, phone, motion }} />
+    <DemoPicture root="/demo" stillImages={example.stillImages} act={() => {}} {...{ layout, states, dark, phone, motion }} />
   );
 }
 
@@ -31,7 +31,7 @@ it.each(dashboards)("pairs each $title scene with the actual Vitro phone and tab
     for (const phone of [true, false]) {
       const file = `${scene.id}-${phone ? "phone" : "tablet"}.jpg`;
       expect(imageSize(readFileSync(join(folder, "demo", file)))).toMatchObject(
-        phone ? { width: 1080, height: 2340 } : { width: 1280, height: 800 }
+        phone ? { width: 1080, height: 2340 } : { width: 1280, height: "family" in d ? 809 : 800 }
       );
       const html = picture(example, states, phone, scene.view, true, scene.dark);
       expect(html).not.toMatch(/undefined|NaN|https?:\/\//);
@@ -174,4 +174,115 @@ it("Lake House uses the same lights for compact buttons and windows, and links e
     expect(stopped).toContain("/blind.png");
     expect(stopped).not.toContain("/smoke");
   }
+});
+
+function elements(layers: Layer[]): Layer[] {
+  return layers.flatMap(layer => layer.elements ? elements(layer.elements) : [layer]);
+}
+
+it("gives each dashboard and Postmark style a distinct search description", () => {
+  const descriptions = dashboards.map(d => dashboardDetailMetadata("en", d.slug).description);
+  expect(new Set(descriptions).size).toBe(dashboards.length);
+});
+
+it("lists each design once and links all four Postmark downloads from the style picker", () => {
+  const index = renderToStaticMarkup(<GalleryPage lang="en" />);
+  for (const d of galleryEntries) expect(index).toContain(`href="/dashboards/${d.slug}"`);
+  for (const { slug } of postmarkStyles) {
+    if (slug !== "postmark") expect(index).not.toContain(`href="/dashboards/${slug}"`);
+    const page = renderToStaticMarkup(<DashboardDetailPage lang="es" slug={slug} />);
+    for (const look of postmarkStyles) expect(page).toContain(`href="/es/dashboards/${look.slug}"`);
+    expect(page).toContain(`download="${slug}.yaml"`);
+    expect(page).toContain(`/examples/${slug}/dashboard-still.yaml`);
+    expect(page).toContain(`/examples/${slug}/${slug}-theme.yaml`);
+  }
+  for (const d of dashboards) {
+    if (!("family" in d) || !designCredits[d.family].length) continue;
+    const detail = renderToStaticMarkup(<DashboardDetailPage lang="en" slug={d.slug} />);
+    const yaml = readFileSync(`public/dashboards/examples/${d.slug}/dashboard.yaml`, "utf8");
+    for (const { url } of designCredits[d.family]) {
+      for (const source of [index, detail, dashboardPrompt(d), yaml]) expect(source).toContain(url);
+    }
+  }
+});
+
+it.each(dashboards)("resolves every $title view, action target and reduced-motion asset locally", d => {
+  const example = loadExample(d.slug);
+  const file = (src: string) => join("public/dashboards/examples", d.slug, src.replace(/^\/local\//, "www/"));
+  for (const views of Object.values(example.views)) {
+    for (const layout of Object.values(views)) {
+      for (const layer of elements(layout.elements)) {
+        const action = layer.tap_action;
+        if (action?.navigation_path) expect(example.views[action.navigation_path]).toBeDefined();
+        const targets = action?.target?.entity_id;
+        if (targets) for (const entity of [targets].flat()) expect(example.states[entity], entity).toBeDefined();
+        if (layer.entity) expect(example.states[layer.entity], layer.entity).toBeDefined();
+      }
+    }
+  }
+  const stillFiles = Object.values(example.stillImages);
+  if (d.slug !== "rooms") expect(stillFiles.length).toBeGreaterThan(0);
+  for (const [animated, still] of Object.entries(example.stillImages)) {
+    expect(readFileSync(file(animated)).subarray(0, 100).includes("ANIM"), animated).toBe(true);
+    expect(readFileSync(file(still)).subarray(0, 100).includes("ANIM"), still).toBe(false);
+  }
+});
+
+it.each(["phone", "tablet"] as const)("runs the actual Side A transport and volume actions on a %s", device => {
+  const side = loadExample("sidea");
+  const start = side.states;
+  const tap = (title: string, states = start) =>
+    perform(states, side.views.home[device].elements.find(layer => layer.title === title)!.tap_action!);
+  const phone = device === "phone";
+  expect(picture(side, start, phone)).toContain("record-day.webp");
+  expect(picture(side, start, phone, "home", false)).toContain("record-day-still.webp");
+  const paused = tap("Play or pause the record");
+  const html = picture(side, paused, phone);
+  expect(html).toContain("rest-day.webp");
+  expect(html).not.toContain("levels-day.webp");
+  expect(tap("Play or pause", paused)["media_player.den"].state).toBe("playing");
+  const next = tap("Next track");
+  expect(picture(side, next, phone)).toContain("Soft Focus");
+  expect(tap("Previous track", next)["media_player.den"].attributes.media_title).toBe("Tangerine Sky");
+  expect(tap("Volume up")["media_player.den"].attributes.volume_level).toBe(0.65);
+  expect(tap("Volume down")["media_player.den"].attributes.volume_level).toBe(0.45);
+  expect(start["media_player.den"].attributes.volume_level).toBe(0.55);
+});
+
+it("Opal changes temperature without changing its fan or the initial preset", () => {
+  const opal = loadExample("opal");
+  const set = opal.views.home.phone.elements.find(layer => layer.title === "Set 23 degrees")!;
+  const hotter = perform(opal.states, set.tap_action!);
+  expect(hotter["climate.living"].attributes.temperature).toBe(23);
+  expect(opal.states["climate.living"].attributes.temperature).toBe(21);
+  expect(picture(opal, hotter, true)).toContain("blades-day.webp");
+  expect(picture(opal, toggle(hotter, "fan.living"), true)).not.toContain("blades-day.webp");
+});
+
+it("updates room counts, media and energy from the controls in the downloaded dashboards", () => {
+  function tap(d: Example, view: string, name: string, start = d.states) {
+    const el = elements(d.views[view].tablet.elements).find(layer => layer.title === name)!;
+    return el.tap_action!.action === "toggle" ? toggle(start, el.entity!) : perform(start, el.tap_action!);
+  }
+  const post = loadExample("postmark");
+  const off = tap(post, "home", "All lights off");
+  expect(off["sensor.lights_on"].state).toBe("0");
+  expect(post.states["sensor.lights_on"].state).toBe("3");
+  expect(tap(post, "home", "Stop all fans")["sensor.fans_on"].state).toBe("0");
+  expect(tap(post, "home", "Close all blinds")["sensor.blinds_open"].state).toBe("0");
+  expect(tap(post, "home", "Open all blinds")["sensor.blinds_open"].state).toBe("4");
+  const harbor = loadExample("harbor");
+  const charging = tap(harbor, "power", "Toggle car charger");
+  expect(charging["sensor.demand_kw"].state).toBe("5.0");
+  expect(harbor.states["sensor.demand_kw"].state).toBe("1.4");
+  const forma = loadExample("forma");
+  expect(tap(forma, "studio", "Volume 80%")["media_player.stereo"].attributes.volume_level).toBe(0.8);
+  expect(tap(forma, "studio", "Next")["media_player.stereo"].attributes.media_artist).toBe("Koko Pier");
+  const night = loadExample("nightshift");
+  const asleep = tap(night, "home", "Good night scene");
+  expect(asleep["sensor.lights_on"].state).toBe("0");
+  expect(asleep["fan.bedroom"].state).toBe("on");
+  const paused = tap(night, "home", "Pause vacuum");
+  expect(paused["vacuum.pip"].state).toBe("paused");
+  expect(tap(night, "home", "Start vacuum", paused)["vacuum.pip"].state).toBe("cleaning");
 });

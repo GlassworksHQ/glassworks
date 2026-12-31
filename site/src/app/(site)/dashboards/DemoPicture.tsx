@@ -11,6 +11,7 @@ type PictureProps = {
   dark: boolean;
   phone: boolean;
   motion: boolean;
+  stillImages: Record<string, string>;
   act: Act;
 };
 
@@ -79,22 +80,8 @@ export function Target({ layer, style, act, states, children }: {
   );
 }
 
-const stillImages: Record<string, string> = {
-  "/local/dollhouse/fan.webp": "/local/dollhouse/fan-still.webp",
-  "/local/dollhouse/cleaning.webp": "/local/dollhouse/cleaning-still.webp",
-  "/local/lakehouse/smoke-sunset.webp": "/local/lakehouse/smoke-sunset-still.webp",
-  "/local/lakehouse/smoke.webp": "/local/lakehouse/smoke.png",
-};
-
-function stillImage(src: string) {
-  if (src.startsWith("/local/loft/") && /-(vacuum-trail|fan-blades)-/.test(src)) {
-    return src.replace(/\.webp$/, "-still.webp");
-  }
-  return stillImages[src] ?? src;
-}
-
 /** The actual positions, action targets, conditions and illustrations in the downloadable picture-elements card. */
-export function DemoPicture({ root, layout, states, dark, phone, motion, act }: PictureProps) {
+export function DemoPicture({ root, layout, states, dark, phone, motion, stillImages, act }: PictureProps) {
   const file = (src: string) => root + src.replace(/^\/local\//, "/www/");
   function draw(layers: Layer[]): ReactNode {
     return layers.map((layer, i) => {
@@ -113,11 +100,12 @@ export function DemoPicture({ root, layout, states, dark, phone, motion, act }: 
       let body: ReactNode;
       if (layer.type === "image") {
         const src = layer.state_image?.[entity?.state] ?? (dark ? layer.dark_mode_image : undefined) ?? layer.image!;
-        const image = motion ? src : stillImage(src);
+        const image = motion ? src : stillImages[src] ?? src;
         style.aspectRatio = layer.aspect_ratio?.replace(":", " / ");
         if (!/\/(?:none|clear)\.png$/.test(image)) style.backgroundImage = `url("${file(image)}")`;
       } else if (layer.type === "state-label") {
         style.padding = unit(8);
+        if (pos.overflow === "hidden") style.overflow = "hidden";
         body = (layer.prefix ?? "") + (layer.attribute ? entity.attributes[layer.attribute] : display(entity)) + (layer.suffix ?? "");
       } else {
         body = <SymbolIcon name={layer.icon!} />;

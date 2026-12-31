@@ -1,0 +1,30 @@
+Side A:
+  ha-card-border-width: 0px
+  ha-card-border-radius: 12px
+  ha-card-background: transparent
+  ha-card-box-shadow: none
+  ha-font-family-body: Inter, Roboto, system-ui, sans-serif
+  ha-view-sections-column-min-width: 304px
+  ha-view-sections-column-max-width: 415px
+  ha-view-sections-column-gap: 12px
+  ha-view-sections-narrow-column-gap: 8px
+  ha-view-sections-row-gap: 12px
+  modes:
+    light:
+      primary-background-color: '#e9e3da'
+      lovelace-background: '#e9e3da'
+      primary-text-color: '#212625'
+      secondary-text-color: '#2b3331'
+      card-background-color: '#e9e3da'
+      primary-color: '#ad3515'
+      app-header-background-color: '#e9e3da'
+      app-header-text-color: '#212625'
+    dark:
+      primary-background-color: '#17181a'
+      lovelace-background: '#17181a'
+      primary-text-color: '#f8eedf'
+      secondary-text-color: '#ffcc95'
+      card-background-color: '#17181a'
+      primary-color: '#ff8046'
+      app-header-background-color: '#17181a'
+      app-header-text-color: '#f8eedf'

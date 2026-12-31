@@ -29,15 +29,20 @@ instructions to the detail page, and a prompt that links to the original files. 
 a fictional home and check that the result preserves the layout and uses only confirmed entity IDs.
 Cover the prompt and original YAML download in `dashboards.test.tsx`.
 
-Loft, Rooms, Lake House and Dollhouse come from [glassworks-theme](https://github.com/GlassworksHQ/glassworks-theme).
+The gallery’s dashboards, presets and artwork come from [glassworks-theme](https://github.com/GlassworksHQ/glassworks-theme).
 Loft adapts [Rudy Mens’s dashboard and artwork](https://github.com/ruudmens/home-assistant-dashboard).
 Keep his MIT notice in `examples/loft/www/loft/LICENSE.txt` and the credit to Handj for the wall design.
+Keep design credits with the YAML, gallery, detail page and adaptation prompt. Postmark has four
+styles. Each has a separate example folder and URL, with one gallery entry for the collection.
 The example's `demo/states.json` holds fictional entities. Each entry in `demo/scenes.json` picks a view,
 light or dark mode and changes from that starting state. The server reads the downloaded YAML for
 the pictures, actions and controls. The browser simulates those controls in memory in each tab. It
 doesn't connect to Home Assistant, run custom card code or need a shared test server. The matching
-`demo/<scene>-phone.jpg` and `demo/<scene>-tablet.jpg` files are actual Vitro captures. Loft uses
-Robolectric’s native Android graphics, and the other three use the Vitro test app on Android emulators.
+`demo/<scene>-phone.jpg` and `demo/<scene>-tablet.jpg` files are actual Vitro captures. Rooms,
+Lake House and Dollhouse use the Vitro test app on Android emulators. The others use Robolectric’s
+native Android graphics. The tablet captures include any content below the 800 px viewport.
+An animated WebP can ship with a matching `-still.webp` for the Motion control and reduced motion.
+The simulator reads the illustrated examples’ foreground colors from their theme YAML.
 
 To refresh the snapshots from a clean checkout of that repository, run this from `site/` in a POSIX
 shell. Set `revision` in `src/lib/dashboards.ts` to the same commit, verify the license still covers the pictures and examples,
@@ -46,7 +51,9 @@ and review changes to the entities, artwork and setup before merging.
 ```sh
 git -C "$THEME_CHECKOUT" archive "$COMMIT" LICENSE 'examples/*/dashboard.yaml' \
   'examples/*/www/*' 'examples/*/demo/*' 'examples/rooms/*-home-*.jpg' \
-  'examples/lake-house/*.jpg' | tar -x -C public/dashboards
+  'examples/lake-house/*.jpg' 'examples/sidea/*-theme.yaml' 'examples/opal/*-theme.yaml' \
+  'examples/postmark*/*-theme.yaml' 'examples/harbor/*-theme.yaml' 'examples/forma/*-theme.yaml' \
+  'examples/nightshift/*-theme.yaml' | tar -x -C public/dashboards
 mv public/dashboards/LICENSE public/dashboards/LICENSE.txt
 ```
 

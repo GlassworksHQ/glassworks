@@ -21,7 +21,7 @@ function preset(example: Example, index: number) {
 
 export function DashboardDemo({ example }: { example: Example }) {
   const t = useT();
-  const { slug, scenes, views, lake } = example;
+  const { slug, scenes, views, lake, stillImages } = example;
   const root = `/dashboards/examples/${slug}`;
   const [home, setHome] = useState(() => preset(example, 0));
   const { states, index, view, dark } = home;
@@ -70,8 +70,9 @@ export function DashboardDemo({ example }: { example: Example }) {
     const phone = kind === "phone";
     return (
       <div className={s[kind]} data-selected={kind === device} role="group" aria-label={t(`gallery.demo.${kind}`)}>
-        <div className={s.surface} data-example={slug} data-dark={dark} lang="en">
-          <DemoPicture {...{ root, layout, states, dark, phone, motion, act }} />
+        <div className={s.surface} data-example={slug} data-dark={dark} lang="en"
+          data-illustrated={example.family ? "" : undefined} style={{ color: example.ink?.[dark ? "dark" : "light"] }}>
+          <DemoPicture {...{ root, layout, states, dark, phone, motion, stillImages, act }} />
           {layout.tiles.length > 0 && <TileControls tiles={layout.tiles} states={states} change={change} />}
           {lake && <LakeControls {...{ lake, phone, states, change, act }} />}
         </div>
@@ -117,7 +118,7 @@ export function DashboardDemo({ example }: { example: Example }) {
           {button("tablet", () => setDevice("tablet"), device === "tablet")}
         </div>
       </div>
-      <p className={s.hint}>{t(`gallery.demo.hint.${slug}`)}</p>
+      <p className={s.hint}>{t(`gallery.demo.hint.${example.family ?? slug}`)}</p>
       <div className={s.screens}
         onTouchStart={e => {
           const finger = e.touches[0];

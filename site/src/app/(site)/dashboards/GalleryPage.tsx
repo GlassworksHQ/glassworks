@@ -5,10 +5,10 @@ import { ListCard, PageHead, manage as m } from "@/components/Manage";
 import { linkIn } from "@/i18n/langs";
 import { rich } from "@/i18n/rich";
 import { textFor } from "@/i18n/text";
-import { CREDIT, dashboards, dollhouseInspiration, loftSource } from "@/lib/dashboards";
+import { CREDIT, dollhouseInspiration, galleryEntries, loftSource } from "@/lib/dashboards";
 import { links } from "@/lib/links";
 import { breadcrumbLd, pageMetadata } from "@/lib/seo";
-import { LoftCredit } from "./LoftCredit";
+import { DesignCredit, LoftCredit } from "./LoftCredit";
 import s from "./gallery.module.css";
 
 export function galleryMetadata(lang: string) {
@@ -34,19 +34,19 @@ export function GalleryPage({ lang }: { lang: string }) {
         lede={t("gallery.lede")}
       />
       <div className={m.cols2}>
-        {dashboards.map(d => (
+        {galleryEntries.map(d => (
           <Link key={d.slug} href={at(`/dashboards/${d.slug}`)} className={`${m.tile} ${s.entry}`}>
             <Image
               src={`/dashboards/examples/${d.slug}/${d.cover}.jpg`}
               unoptimized
               width={1280}
-              height={800}
+              height={"family" in d ? 809 : 800}
               alt={t("gallery.card.alt", { title: d.title })}
             />
-            <small>{t(`gallery.item.${d.slug}.screen`)}{d.slug === "loft" && ` · ${loftSource.author}`}</small>
+            <small>{t(`gallery.item.${"family" in d ? "panel" : d.slug}.screen`)}{d.slug === "loft" && ` · ${loftSource.author}`}</small>
             <h2>{d.title} ›</h2>
             <p>{t(`gallery.item.${d.slug}.description`)}</p>
-            <small>{t(`gallery.item.${d.slug}.cards`)}</small>
+            <small>{t(`gallery.item.${"family" in d ? "panel" : d.slug}.cards`)}</small>
           </Link>
         ))}
       </div>
@@ -54,6 +54,7 @@ export function GalleryPage({ lang }: { lang: string }) {
         <LoftCredit t={t} />{" "}
         {rich(t, "gallery.note", { license: <a href="/dashboards/LICENSE.txt">{t("gallery.license")}</a> }, { credit: CREDIT })}{" "}
         {rich(t, "gallery.inspiration", { author: <a href={dollhouseInspiration.url}>{dollhouseInspiration.author}</a> })}
+        {galleryEntries.map(d => "family" in d && <DesignCredit key={d.slug} d={d} t={t} />)}
       </p>
       <ListCard title={t("gallery.contribute.title")} id="contribute">
         <p className={s.body}>

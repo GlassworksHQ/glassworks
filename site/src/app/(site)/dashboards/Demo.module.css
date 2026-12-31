@@ -52,8 +52,12 @@
   touch-action: pan-y pinch-zoom;
 }
 
-/* Loft's wall display is wider than the other tablets. Align both screens at the bottom too. */
+/* Match the two preview heights using each dashboard's phone and tablet aspect ratios. */
 @media (min-width: 821px) {
+  .screens:has([data-illustrated]) {
+    grid-template-columns: minmax(0, 15fr) minmax(0, 44fr);
+  }
+
   .screens:has(.surface[data-example="loft"]) {
     grid-template-columns: minmax(0, 3fr) minmax(0, 13.1fr);
   }
@@ -107,6 +111,16 @@
 .phone .surface[data-example="loft"] {
   aspect-ratio: 480 / 1040;
   --u: calc(100cqw / 351);
+}
+
+.surface[data-illustrated] {
+  --u: calc(100cqw / 1040);
+  font-family: Roboto, Arial, sans-serif;
+}
+
+.phone .surface[data-illustrated] {
+  --u: calc(100cqw / 351);
+  aspect-ratio: 480 / 880;
 }
 
 .surface[data-example="dollhouse"] {

@@ -9,10 +9,10 @@ import { ClientText } from "@/i18n/ClientText";
 import { linkIn } from "@/i18n/langs";
 import { rich } from "@/i18n/rich";
 import { textFor, type T } from "@/i18n/text";
-import { CREDIT, dashboardPrompt, dashboards, skillUrl, themeRepo } from "@/lib/dashboards";
+import { CREDIT, dashboardPrompt, dashboards, designCredits, postmarkStyles, skillUrl, themeRepo } from "@/lib/dashboards";
 import { breadcrumbLd, pageMetadata } from "@/lib/seo";
 import { DashboardDemo } from "../DashboardDemo";
-import { LoftCredit } from "../LoftCredit";
+import { DesignCredit, LoftCredit } from "../LoftCredit";
 import { loadExample } from "../loadExample";
 import s from "../gallery.module.css";
 
@@ -24,8 +24,8 @@ export function dashboardDetailMetadata(lang: string, slug: string) {
   const d = findDashboard(slug);
   const t = textFor(lang);
   return pageMetadata({
-    title: t(`gallery.item.${d.slug}.searchTitle`),
-    description: t(`gallery.item.${d.slug}.searchDescription`),
+    title: "family" in d ? t("gallery.item.panel.searchTitle", { title: d.title }) : t(`gallery.item.${d.slug}.searchTitle`),
+    description: "family" in d ? t(`gallery.item.${d.slug}.description`) : t(`gallery.item.${d.slug}.searchDescription`),
     path: `/dashboards/${d.slug}`,
     lang,
   });
@@ -79,6 +79,10 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
   const loft = d.slug === "loft";
   const rooms = d.slug === "rooms";
   const lake = d.slug === "lake-house";
+  const illustrated = "family" in d;
+  const design = illustrated ? d.family : d.slug;
+  const panel = illustrated ? "panel" : d.slug;
+  const theme = lake ? "lake" : design;
   const example = loadExample(d.slug);
   const source = `${themeRepo}/examples/${d.slug}`;
   const file = `/dashboards/examples/${d.slug}/dashboard.yaml`;
@@ -116,13 +120,22 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
           {rich(t, "gallery.inspiration", { author: <a href={d.inspiration.url}>{d.inspiration.author}</a> })}
         </p>
       )}
+      {illustrated && designCredits[d.family].length > 0 && <p className={s.note}><DesignCredit d={d} t={t} /></p>}
       <ListCard id="demo" title={t("gallery.demo.title")}>
+        {design === "postmark" && (
+          <nav className={s.styles} aria-label={t("gallery.styles")}>
+            {postmarkStyles.map(look => (
+              <Link key={look.slug} href={at(`/dashboards/${look.slug}`)} scroll={false} prefetch={false}
+                aria-current={look.slug === d.slug ? "page" : undefined}>{look.style}</Link>
+            ))}
+          </nav>
+        )}
         <ClientText lang={lang} ns="gallery.demo">
-          <DashboardDemo example={example} />
+          <DashboardDemo key={d.slug} example={example} />
         </ClientText>
         <details className={s.captures}>
           <summary>{t("gallery.demo.originals")}</summary>
-          <p className={s.note}>{t(loft ? "gallery.detail.loft.note" : "gallery.detail.note", { sizes: "1080 × 2340, 1280 × 800" })}</p>
+          <p className={s.note}>{t(loft || illustrated ? "gallery.detail.loft.note" : "gallery.detail.note", { sizes: illustrated ? "1080 × 2340, 1280 × 809" : "1080 × 2340, 1280 × 800" })}</p>
           <div className={s.shots}>
             {example.scenes.map(scene => (
               <figure key={scene.id}>
@@ -132,7 +145,7 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
                     const alt = [d.title, t(`gallery.demo.scene.${scene.id}`), t(`gallery.demo.${kind}`)].join(" · ");
                     return (
                       <a key={kind} href={src} aria-label={t("gallery.detail.openFull", { alt })}>
-                        <Image src={src} unoptimized alt={alt} width={kind === "phone" ? 1080 : 1280} height={kind === "phone" ? 2340 : 800} />
+                        <Image src={src} unoptimized alt={alt} width={kind === "phone" ? 1080 : 1280} height={kind === "phone" ? 2340 : illustrated ? 809 : 800} />
                       </a>
                     );
                   })}
@@ -154,12 +167,12 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
       <Tiles cols={3} className={m.trio}>
         <Tile
           label={t("gallery.detail.tile.screen")}
-          value={t(`gallery.item.${d.slug}.screen`)}
-          sub={t(`gallery.detail.${lake ? "lake" : d.slug}.screenSub`)}
+          value={t(`gallery.item.${panel}.screen`)}
+          sub={t(`gallery.detail.${illustrated ? "loft" : theme}.screenSub`)}
         />
         <Tile
           label="Home Assistant"
-          value={t(`gallery.item.${d.slug}.cards`)}
+          value={t(`gallery.item.${panel}.cards`)}
           sub={!lake ? t("gallery.detail.rooms.cardsSub") : rich(t, "gallery.detail.lake.cardsSub", {
             button: <a href="https://github.com/custom-cards/button-card">button-card</a>,
             graph: <a href="https://github.com/kalkih/mini-graph-card">mini-graph-card</a>,
@@ -169,8 +182,8 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
         />
         <Tile
           label={t("gallery.detail.tile.theme")}
-          value={t(`gallery.detail.${lake ? "lake" : d.slug}.themeValue`)}
-          sub={t(`gallery.detail.${lake ? "lake" : d.slug}.themeSub`)}
+          value={illustrated ? d.title : t(`gallery.detail.${theme}.themeValue`)}
+          sub={t(`gallery.detail.${theme}.themeSub`)}
         />
       </Tiles>
       <ListCard id="use" className={s.setup} title={t("gallery.detail.ai.title")} aside={<CopyPromptButton prompt={prompt} labels={copyLabels} />}>
@@ -188,6 +201,7 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
           </details>
           <div className={s.files}>
             <a className={m.btn} href={file} download={`${d.slug}.yaml`}>{t("gallery.detail.ai.download")}</a>
+            {illustrated && <a href={`${source.replace("/tree/", "/blob/")}/dashboard-still.yaml`}>{t("gallery.still")}</a>}
             <a href={source}>{t("gallery.detail.ai.source")}</a>
           </div>
           <details>
@@ -217,8 +231,10 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
                   include: <code>themes: !include_dir_merge_named themes</code>,
                   frontend: <code>frontend:</code>,
                   reload: <strong>{t("gallery.detail.manual.reload")}</strong>,
-                  time: <strong>{t("gallery.detail.manual.time")}</strong>,
                 })}
+                {example.states["sensor.time"] && <>{" "}{rich(t, "gallery.detail.manual.enableTime", {
+                  time: <strong>{t("gallery.detail.manual.time")}</strong>,
+                })}</>}
               </li>
               <li>
                 {rooms
@@ -230,6 +246,8 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
                     dateLine: <code>sensor.date_line</code>,
                     houseLine: <code>sensor.house_line</code>,
                     mood: <code>input_select.mood</code>,
+                  }) : illustrated ? rich(t, "gallery.detail.manual.step3Panel", {
+                    guide: <a href={`${source}#entity-notes`}>{t("gallery.detail.manual.entities")}</a>,
                   }) : loft ? rich(t, "gallery.detail.manual.step3Loft", {
                     helpers: <a href={`${source}#helpers`}>{t("gallery.detail.manual.loftHelpers")}</a>,
                   }) : rich(t, "gallery.detail.manual.step3Dollhouse", {
@@ -252,7 +270,7 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
       <ListCard id="checks" title={t("gallery.detail.checks.title")}>
         <div className={s.body}>
           <p>
-            {rich(t, rooms ? "gallery.detail.checks.p1Rooms" : lake ? "gallery.detail.checks.p1Lake" : loft ? "gallery.detail.checks.p1Loft" : "gallery.detail.checks.p1Dollhouse", {
+            {rich(t, rooms ? "gallery.detail.checks.p1Rooms" : lake ? "gallery.detail.checks.p1Lake" : illustrated ? "gallery.detail.checks.p1Panel" : loft ? "gallery.detail.checks.p1Loft" : "gallery.detail.checks.p1Dollhouse", {
               checker: <Link prefetch={false} href={at("/vitro#vitro-check")}>{t("gallery.detail.checks.checker")}</Link>,
             })}
           </p>
