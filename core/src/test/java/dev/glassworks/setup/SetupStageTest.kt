@@ -804,6 +804,48 @@ class SetupStageTest {
         ShadowChoreographer.setPaused(false)
     }
 
+    /** Pocket's setup ends with what comes along: it can't wait for frames that Android ended, and slow ones aren't cut short. */
+    @Test fun whatComesAlongAlsoArrivesWithoutFrames() {
+        val frames = SetupStage::class.java.getDeclaredField("frames").apply { isAccessible = true }.get(stage) as android.animation.ValueAnimator
+        fun later(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        var done = 0
+        var far = 0f
+        fun go() { done = 0; far = 0f; stage.along(900f, { far = it }) { done++ } }
+        stage.show(SetupStage.Scene(plates = 2))
+        pass(3_000)
+
+        go()
+        pass(400)
+        assertTrue("on its way: $far", far in .3f.. .6f)
+        frames.cancel()
+        later(1_000)
+        assertEquals("not at once", 0, done)
+        later(4_000)
+        assertEquals("and then once", 1, done)
+
+        go()
+        pass(400)
+        stage.awake = false
+        later(10_000)
+        assertEquals("it waits for the screen", 0, done)
+        stage.awake = true
+        pass(200)
+        assertTrue("and goes on from there: $far", done == 0 && far in .5f.. .9f)
+        pass(1_000)
+        assertEquals(1, done)
+
+        go()
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(200))
+        // Robolectric ends even an infinite animator after two rounds: a flash starts it anew.
+        fun slowly() { repeat(6) { later(200) }; stage.flash() }
+        repeat(3) { slowly() }
+        assertTrue("a frame every 200 ms is slow, and after 3.6 s it's still on its way: $far", done == 0 && far in .6f.. .95f)
+        repeat(3) { slowly() }
+        assertEquals(1, done)
+        later(10_000)
+        assertEquals("never twice", 1, done)
+    }
+
     /** What a dashboard looks like is known a moment after its name: its picture comes up through the blank one, not at once. */
     @Test fun aPictureThatIsKnownLaterFadesIn() {
         fun of(color: Int) = Bitmap.createBitmap(96, 48, Bitmap.Config.ARGB_8888).also { it.eraseColor(color) }

@@ -108,13 +108,16 @@ internal data class HeaderActions(
 internal class HeaderButtons(private val owner: VitroView, private val theme: ResolvedTheme, private val panel: Boolean = false) : MirrorLinearLayout(owner.context) {
     private var shown: HeaderActions? = null
     private var words = -1L
+    private var rtl = false
 
     fun bind(narrow: Boolean): Int {
         val actions = HeaderActions.forView(owner, narrow)
         val side = owner.px(48f)
-        if (shown != actions || words != HaText.version) {
+        val isRtl = pageRtl()
+        if (shown != actions || words != HaText.version || rtl != isRtl) {
             shown = actions
             words = HaText.version
+            rtl = isRtl
             removeAllViews()
             for (item in actions.buttons) {
                 val entries = when (item) {

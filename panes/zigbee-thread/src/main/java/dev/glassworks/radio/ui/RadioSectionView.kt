@@ -629,12 +629,14 @@ class RadioSectionView(
         note.text = c.note.orEmpty()
         note.visibility = if (c.note == null) GONE else VISIBLE
 
-        moreToggle.visibility = if (c.more.isEmpty()) GONE else VISIBLE
+        // Support can read the controller's exact report in Settings, behind the disclosure.
+        val more = if (failed && !inSetup) c.more + f.status else c.more
+        moreToggle.visibility = if (more.isEmpty()) GONE else VISIBLE
         moreToggle.text = radioText("radio.more") + if (moreOpen) "  ˅" else "  ›"
-        if (c.more != moreFor) {
-            moreFor = c.more
+        if (more != moreFor) {
+            moreFor = more
             moreBox.removeAllViews()
-            c.more.forEach { l -> moreBox.addView(s.text(14.5f, SetupStyle.MU, SetupStyle.REGULAR).apply { text = l; setLineSpacing(0f, 1.3f) }, lp(top = 6f)) }
+            more.forEach { l -> moreBox.addView(s.text(14.5f, SetupStyle.MU, SetupStyle.REGULAR).apply { text = l; setLineSpacing(0f, 1.3f) }, lp(top = 6f)) }
         }
         moreBox.visibility = if (moreOpen) VISIBLE else GONE
     }

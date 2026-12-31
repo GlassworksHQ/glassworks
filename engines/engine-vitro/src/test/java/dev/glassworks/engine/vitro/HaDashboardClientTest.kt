@@ -6438,4 +6438,212 @@ class HaDashboardClientTest {
             caught.isNotEmpty() && !c.hasPendingEntitySnapshots() && settled.get() == 1
         }
     }
+
+    @Test
+    fun languageChangeRegeneratesOriginalStatesAndDefaultConfigWithoutDoubleRegenAtStart() {
+        // 1. Security panel: profile language arriving before HaText must not double-regenerate,
+        // and an in-flight old-language generation must not deliver after language changes mid-run.
+        server.haConfig.put("state", "RUNNING")
+        server.otherPanels = mapOf("security" to "security", "home" to "home")
+        server.initialEntities = JSONObject()
+        server.entityRegistryDisplay = JSONObject().put("entities", JSONArray()).put("entity_categories", JSONObject())
+        server.deviceRegistry = JSONArray()
+        server.areaRegistry = JSONArray()
+        HaText.install("en", mapOf("panel.security" to "Security", "ui.panel.lovelace.editor.section.default_section_title" to "New section"))
+        val admin = server.currentUser ?: JSONObject().put("id", "admin").put("is_admin", true)
+        val c = newClient(connect = userDataConnect(admin, null)).also { it.start("security") }
+        awaitCondition("initial security panel delivered") { listener.configs.count { it.first == "security" } == 1 }
+        c.roundTrip()
+        val beforeLang = listener.configs.count { it.first == "security" }
+        // Profile language changes to Hebrew before HaText arrives: no wasted regeneration yet.
+        val langSub = requireNotNull(
+            server.sockets.last().received.lastOrNull {
+                it.optString("type") == "frontend/subscribe_user_data" && it.optString("key") == "language"
+            }?.getInt("id"),
+        ) { "language subscription missing" }
+        server.pushEvent(langSub, JSONObject().put("value", JSONObject().put("language", "he")))
+        awaitCondition("profile language applied") { dev.glassworks.engine.vitro.data.HaLocale.current.language == "he" }
+        c.roundTrip()
+        assertEquals("no double regen before HaText arrives", beforeLang, listener.configs.count { it.first == "security" })
+        // Once Hebrew strings arrive, exactly one regeneration runs with the Hebrew title.
+        HaText.install("he", mapOf("panel.security" to "אבטחה", "ui.panel.lovelace.editor.section.default_section_title" to "מקטע חדש"))
+        generatedOf(c).configChanged()
+        awaitCondition("security panel regenerates once in Hebrew") { listener.configs.count { it.first == "security" } == beforeLang + 1 }
+        assertEquals("אבטחה", listener.configs.last().second.views.single().title)
+        c.close()
+
+        // 2. Old-language generated answer is suppressed when language changes while generation is in flight.
+        listener.configs.clear()
+        HaText.install("en", mapOf("panel.security" to "Security"))
+        val statesBeforeInFlight = server.commands("get_states").size
+        server.holdTypes += "get_states"
+        val inFlight = started("security")
+        awaitCondition("first security get_states in flight") { server.commands("get_states").size > statesBeforeInFlight }
+        // Switch language to Hebrew while the English generation is still waiting for get_states.
+        HaText.install("he", mapOf("panel.security" to "אבטחה"))
+        generatedOf(inFlight).configChanged()
+        server.release("get_states")
+        awaitCondition("Hebrew security panel delivered") { listener.configs.any { it.first == "security" && it.second.views.single().title == "אבטחה" } }
+        inFlight.roundTrip()
+        assertEquals("old English answer was not delivered once Hebrew rerun was queued", listOf("אבטחה"), listener.configs.map { it.second.views.single().title })
+        inFlight.close()
+
+        // 3. OriginalStates strategy dashboard regenerates when language strings change.
+        listener.configs.clear()
+        HaText.install("en", mapOf("ui.panel.lovelace.strategy.original-states.empty_state_title" to "No entities"))
+        server.dashboardConfig = JSONObject().put("strategy", JSONObject().put("type", "original-states"))
+        val orig = started("wall-test")
+        awaitCondition("initial original-states delivered") { listener.configs.count { it.first == "wall-test" } == 1 }
+        HaText.install("he", mapOf("ui.panel.lovelace.strategy.original-states.empty_state_title" to "אין ישויות"))
+        generatedOf(orig).configChanged()
+        awaitCondition("original-states regenerated in Hebrew") { listener.configs.count { it.first == "wall-test" } == 2 }
+        orig.close()
+
+        // 4. No-config default dashboard: strings arriving AFTER config on first start do NOT double-deliver;
+        // a real language change through ensureStrings refetches on the normal path and delivers in Hebrew.
+        listener.configs.clear()
+        HaText.reset()
+        HaFrontend.reset()
+        val wordsGate = java.util.concurrent.CountDownLatch(1)
+        val origin = FakeHaServer.BASE
+        val served = mapOf(
+            "$origin/" to """<html><script type="module" crossorigin src="/frontend_latest/app.def123.js"></script></html>""",
+            "$origin/frontend_latest/app.def123.js" to
+                """const r=JSON.parse('{"fragments":[],"translations":{"en":{"nativeName":"English","hash":"e1"},"he":{"nativeName":"עברית","isRTL":true,"hash":"h1"}}}');""",
+            "$origin/static/translations/en-e1.json" to """{"ui":{"panel":{"lovelace":{"editor":{"section":{"default_section_title":"New section"}}}}}}""",
+            "$origin/static/translations/he-h1.json" to """{"ui":{"panel":{"lovelace":{"editor":{"section":{"default_section_title":"מקטע חדש"}}}}}}""",
+        )
+        HaFrontend.fetch = { url -> wordsGate.await(10, TimeUnit.SECONDS); served[url]?.toByteArray() }
+        server.missingDashboards = setOf("wall-test")
+        val def = newClient(connect = userDataConnect(admin, null)).also { it.start("wall-test") }
+        awaitCondition("initial defaultConfig delivered before HaText arrives") { listener.configs.count { it.first == "wall-test" } == 1 }
+        assertEquals("default", listener.configs.last().second.strategyPanel)
+        val fetchesBeforeWords = server.commands("lovelace/config").size
+
+        // Now English words arrive AFTER the config on first start: must NOT double-deliver.
+        wordsGate.countDown()
+        assertTrue("English strings installed", HaFrontend.awaitIdle())
+        def.roundTrip()
+        assertEquals("en", HaText.language)
+        assertEquals("no double delivery when first-start words arrive after config", 1, listener.configs.count { it.first == "wall-test" })
+        assertEquals("no extra lovelace/config fetch on first-start words", fetchesBeforeWords, server.commands("lovelace/config").size)
+
+        // Real profile language change to Hebrew through subscribe_user_data + HaFrontend.ensure -> refetches on normal path!
+        awaitCondition("default client subscribed to language") {
+            server.sockets.last().received.any { it.optString("type") == "frontend/subscribe_user_data" && it.optString("key") == "language" }
+        }
+        val defLangSub = requireNotNull(
+            server.sockets.last().received.lastOrNull {
+                it.optString("type") == "frontend/subscribe_user_data" && it.optString("key") == "language"
+            }?.getInt("id"),
+        ) { "default client language subscription missing" }
+        server.pushEvent(defLangSub, JSONObject().put("value", JSONObject().put("language", "he")))
+        awaitCondition("defaultConfig refetched and delivered in Hebrew") {
+            listener.configs.count { it.first == "wall-test" } == 2
+        }
+        assertEquals("refetched via normal lovelace/config path", fetchesBeforeWords + 1, server.commands("lovelace/config").size)
+        assertEquals("מקטע חדש", listener.configs.last().second.views.single().sections.single().cards.single().raw.optString("heading"))
+        def.close()
+    }
+
+    @Test
+    fun originalStatesFirstLoadGeneratesOnceAcrossArrivalOrdersAndNoOpPanelsUpdated() {
+        server.haConfig.put("state", "RUNNING")
+        server.initialEntities = JSONObject()
+        server.entityRegistryDisplay = JSONObject().put("entities", JSONArray()).put("entity_categories", JSONObject())
+        server.deviceRegistry = JSONArray()
+        server.areaRegistry = JSONArray()
+        server.dashboardConfig = JSONObject().put("strategy", JSONObject().put("type", "original-states"))
+
+        // Order A: core config and panels arrive AFTER original-states has generated; still only 1 generation.
+        HaText.install("en", mapOf("ui.panel.lovelace.strategy.original-states.empty_state_title" to "No entities"))
+        server.holdTypes += "get_config"
+        val first = started("wall-test")
+        awaitCondition("order A initial original-states delivered") { listener.configs.count { it.first == "wall-test" } == 1 }
+        val statesBeforeConfig = server.commands("get_states").size
+        server.release("get_config")
+        first.roundTrip()
+        assertEquals("late get_config does not re-generate original-states", 1, listener.configs.count { it.first == "wall-test" })
+        assertEquals("late get_config sends no extra get_states", statesBeforeConfig, server.commands("get_states").size)
+        first.close()
+
+        // Order B: config, panels, and strings arrive normally, then panels_updated without a change does nothing.
+        listener.configs.clear()
+        val statesAtStart = server.commands("get_states").size
+        val second = started("wall-test")
+        awaitCondition("order B initial original-states delivered") { listener.configs.count { it.first == "wall-test" } == 1 }
+        awaitCondition("second client subscribed to panels_updated") { server.eventSubscriptionId("panels_updated") != null }
+        second.roundTrip()
+        val statesAfterFirst = server.commands("get_states").size
+        assertEquals("exactly one get_states on first load", 1, statesAfterFirst - statesAtStart)
+        val panelsSub = requireNotNull(server.eventSubscriptionId("panels_updated"))
+        val panelsBefore = server.commands("get_panels").size
+        server.pushEvent(panelsSub, JSONObject())
+        awaitCondition("panels_updated triggered get_panels") { server.commands("get_panels").size > panelsBefore }
+        second.roundTrip()
+        assertEquals("no-op panels_updated delivers nothing", 1, listener.configs.count { it.first == "wall-test" })
+        assertEquals("no-op panels_updated sends no extra get_states", statesAfterFirst, server.commands("get_states").size)
+
+        // Language change later regenerates original-states once in Hebrew.
+        HaText.install("he", mapOf("ui.panel.lovelace.strategy.original-states.empty_state_title" to "אין ישויות"))
+        generatedOf(second).configChanged()
+        awaitCondition("original-states regenerated in Hebrew (configs=${listener.configs.size}, states=${server.commands("get_states").size})") {
+            listener.configs.count { it.first == "wall-test" } == 2
+        }
+        assertEquals("אין ישויות", listener.configs.last().second.views.single().cards.single().raw.optString("title"))
+        second.close()
+    }
+
+    @Test
+    fun defaultConfigRefetchesWhenWordsArriveAfterEmptyDeliveryWithoutClasspathEnglish() {
+        HaText.useClasspathEnglish = false
+        try {
+            listener.configs.clear()
+            HaText.reset()
+            HaFrontend.reset()
+            val wordsGate = java.util.concurrent.CountDownLatch(1)
+            val origin = FakeHaServer.BASE
+            val served = mapOf(
+                "$origin/" to """<html><script type="module" crossorigin src="/frontend_latest/app.def123.js"></script></html>""",
+                "$origin/frontend_latest/app.def123.js" to
+                    """const r=JSON.parse('{"fragments":[],"translations":{"en":{"nativeName":"English","hash":"e1"},"he":{"nativeName":"עברית","isRTL":true,"hash":"h1"}}}');""",
+                "$origin/static/translations/en-e1.json" to """{"ui":{"panel":{"lovelace":{"editor":{"section":{"default_section_title":"New section"}}}}}}""",
+                "$origin/static/translations/he-h1.json" to """{"ui":{"panel":{"lovelace":{"editor":{"section":{"default_section_title":"מקטע חדש"}}}}}}""",
+            )
+            HaFrontend.fetch = { url -> wordsGate.await(10, TimeUnit.SECONDS); served[url]?.toByteArray() }
+            server.missingDashboards = setOf("wall-test")
+            val admin = server.currentUser ?: JSONObject().put("id", "admin").put("is_admin", true)
+            val c = newClient(connect = userDataConnect(admin, null)).also { it.start("wall-test") }
+            awaitCondition("initial empty-heading defaultConfig delivered") { listener.configs.count { it.first == "wall-test" } == 1 }
+            assertEquals("no classpath English: initial heading is empty", "", listener.configs.last().second.views.single().sections.single().cards.single().raw.optString("heading"))
+
+            // English words arrive for the same language ("en"): heading changed "" -> "New section", so it MUST refetch.
+            wordsGate.countDown()
+            assertTrue("English strings installed", HaFrontend.awaitIdle())
+            awaitCondition("refetched defaultConfig with English heading") { listener.configs.count { it.first == "wall-test" } == 2 }
+            assertEquals("New section", listener.configs.last().second.views.single().sections.single().cards.single().raw.optString("heading"))
+            val fetchesAfterEnglish = server.commands("lovelace/config").size
+
+            // Normal start when heading is already "New section": strings arriving unchanged do NOT double-deliver.
+            c.roundTrip()
+            assertEquals("no extra delivery once heading matches", 2, listener.configs.count { it.first == "wall-test" })
+            assertEquals("no extra lovelace/config fetch once heading matches", fetchesAfterEnglish, server.commands("lovelace/config").size)
+
+            // Real language change to Hebrew: refetches once and delivers Hebrew heading.
+            awaitCondition("client subscribed to language") {
+                server.sockets.last().received.any { it.optString("type") == "frontend/subscribe_user_data" && it.optString("key") == "language" }
+            }
+            val langSub = requireNotNull(
+                server.sockets.last().received.lastOrNull {
+                    it.optString("type") == "frontend/subscribe_user_data" && it.optString("key") == "language"
+                }?.getInt("id"),
+            ) { "language subscription missing" }
+            server.pushEvent(langSub, JSONObject().put("value", JSONObject().put("language", "he")))
+            awaitCondition("defaultConfig refetched in Hebrew") { listener.configs.count { it.first == "wall-test" } == 3 }
+            assertEquals("מקטע חדש", listener.configs.last().second.views.single().sections.single().cards.single().raw.optString("heading"))
+            c.close()
+        } finally {
+            HaText.useClasspathEnglish = true
+        }
+    }
 }

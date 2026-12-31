@@ -135,7 +135,9 @@ internal class KeptViews(private val owner: VitroView) {
         // An unshown prepared view has no user scroll or typed text to save.
         if (index in cache.preparedViews) return
         val key = owner.dashboard?.views?.getOrNull(index)?.let(cache::viewKey) ?: return
-        scrollOf(cache[index])?.scrollY?.takeIf { it > 0 }?.let { cache.droppedScrolls[key] = it }
+        val scroll = scrollOf(cache[index])
+        val scrollY = (scroll as? ViewportCull.Scroller)?.restoreTargetY?.takeIf { it > 0 } ?: scroll?.scrollY ?: 0
+        if (scrollY > 0) cache.droppedScrolls[key] = scrollY
         // Of a view still being built, nobody can tell yet how many cards are alike ([drafts]).
         if (owner.scheduler.building?.index == index) return
         val drafts = drafts(index).filterValues { it.draft.isNotBlank() }.mapValues { it.value.draft }

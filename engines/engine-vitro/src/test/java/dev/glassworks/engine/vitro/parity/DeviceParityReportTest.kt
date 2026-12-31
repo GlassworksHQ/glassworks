@@ -20,6 +20,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.TreeMap
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -310,7 +312,12 @@ class DeviceParityReportTest {
         // device.mjs lists a screen as drawn only once its batch.json is written: one listed without it is a folder that
         // lost what the run drew, never a screen to leave unjudged (Codacy on #2947).
         missingScreens(dir, drawn)?.let { errors += it }
-        for (b in dir.listFiles().orEmpty().filter { File(it, "batch.json").isFile && it.name in drawn }.sortedBy { it.name }) {
+        val screens = dir.listFiles().orEmpty().filter { File(it, "batch.json").isFile && it.name in drawn }.sortedBy { it.name }
+        // Several screens at once, each with lists of its own, joined below in the screens' order.
+        val judged = InOrder.map(screens, SCREENS_AT_ONCE) { b ->
+            val cards = ArrayList<Card>()
+            val skipped = LinkedHashMap<String, String>()
+            val images = ArrayList<Pair<File, File>>()
             val batch = JSONObject(File(b, "batch.json").readText())
             val web = JSONObject(File(b, "web.json").readText())
             val vit = JSONObject(File(b, "vitro.json").readText())
@@ -322,19 +329,16 @@ class DeviceParityReportTest {
             val isActionDialog = batch.has("dialog") && !batch.has("more_info")
             val wantTab = batch.optString("more_info_tab").ifBlank { null }
             val panel = batch.has("panel")
-            val chromeMode = batch.has("chrome")
             val toast = batch.has("toast")
             // A pop-up opened over the view (`popup`, #3362): the screen's one slot, as a toast is.
             val popup = batch.has("popup")
             val overlay = if (popup) "pop-up" else "toast"
             val viewport = batch.optString("viewport").ifBlank { null }
-            val sections = if (dialog || panel || chromeMode || toast || popup) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
-            val units: List<Triple<String, Int?, Int?>> = sections?.mapIndexed { si, s -> Triple(s.getString("case"), s.getInt("width"), si) }
-                ?: listOf(Triple(batch.getJSONArray("cases").getString(0), null, null))
+            val units = unitsOf(batch)
             // A viewport screen drawn at the wrong wm size (dropped wm size or resize timeout) must never pass silently (#2122).
             viewportSizeError(batch, web, vit, wb?.width ?: 0, wb?.height ?: 0, vb?.width ?: 0, vb?.height ?: 0)?.let { vpErr ->
                 units.forEach { (id, width, _) -> cards += Card(id, width, b.name, null, null, emptyList(), error = vpErr, dialog = dialog, viewport = viewport) }
-                continue
+                return@map Screen(cards, skipped, images)
             }
             val wpx = pixels(wb!!); val vpx = pixels(vb!!)
             val density = web.getJSONObject("screen").getDouble("density").toFloat()
@@ -680,7 +684,10 @@ class DeviceParityReportTest {
                     image = "img/$unit/$id.png"
                     val caption = slotCaption(unit, best.index, pairCount, best.type, best.pixel, best.ink, best.inkAll)
                     val side = ParityDiff.sideBySide(best.web, best.vitro, best.pixel.image, caption, density, listOf("Web (GeckoView)", "Vitro", "Diff"))
-                    File(outDir, image).apply { parentFile?.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    // Under the screen's name until the lists are joined: where two screens hold a case at one width, the later one's stays.
+                    val file = File(outDir, "$image.${b.name}").apply { parentFile?.mkdirs() }
+                    file.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    images += file to File(outDir, image)
                     side.recycle()
                     best.recycle()
                 }
@@ -725,6 +732,20 @@ class DeviceParityReportTest {
                 }
                 val shift = unshifted?.takeIf { slotFinding == null && moves.isNotEmpty() && it.checks().isEmpty() }?.let { PixelShift.Accepted(it, moves) }
                 cards += card(gates, image, notes, finding = slotFinding, unsettled = unsettled, covered = covered, shift = shift, onlyWarns = onlyWarns)
+            }
+            Screen(cards, skipped, images)
+        }
+        for ((b, result) in screens.zip(judged)) {
+            result.onSuccess {
+                cards += it.cards
+                skipped += it.skipped
+                for ((from, to) in it.images) Files.move(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }.onFailure { e ->
+                // Its cards are in the report as cards that couldn't be compared, which fails the run: report_issues.py
+                // takes a report as whole, and one that lacks a card's width could close that card's issue.
+                cards += crashedCards(b, e)
+                File(outDir, "img").walk().filter { it.name.endsWith(".png.${b.name}") }.forEach { it.delete() }
+                println("Vitro device parity: comparing ${b.name} crashed: " + e.stackTraceToString())
             }
         }
         cards += unsettled
@@ -1254,6 +1275,29 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
     }
 
     companion object {
+        /** A CI runner has four cores. Each screen's pictures take a few hundred MB. */
+        private const val SCREENS_AT_ONCE = 3
+
+        /** A screen's cards: each one's case, width and section, or the one case a screen without sections draws. */
+        private fun unitsOf(batch: JSONObject): List<Triple<String, Int?, Int?>> {
+            val whole = listOf("more_info", "dialog", "panel", "chrome", "toast", "popup").any(batch::has)
+            val sections = if (whole) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            return sections?.mapIndexed { si, s -> Triple(s.getString("case"), s.getInt("width"), si) }
+                ?: listOf(Triple(batch.getJSONArray("cases").getString(0), null, null))
+        }
+
+        /** Every card of a screen whose comparison threw [e]. */
+        private fun crashedCards(screen: File, e: Throwable): List<Card> {
+            val batch = JSONObject(File(screen, "batch.json").readText())
+            return unitsOf(batch).map { (id, width) ->
+                Card(id, width, screen.name, null, null, emptyList(), "comparing its screen, ${screen.name}, crashed: $e",
+                    dialog = batch.has("more_info") || batch.has("dialog"), viewport = batch.optString("viewport").ifBlank { null })
+            }
+        }
+
+        /** What one screen gave: its cards, the cases it leaves out, and its pictures with where each one goes. */
+        private class Screen(val cards: List<Card>, val skipped: Map<String, String>, val images: List<Pair<File, File>>)
+
         // A neighbouring spill masks a check, and so does a row's end: a known difference may be in what's left out, so
         // the rest can't retire it. A low-contrast run leaves its measured siblings usable.
         internal fun weightUnmeasured(leftOut: Int, measured: Int, unjudged: Int): Boolean =

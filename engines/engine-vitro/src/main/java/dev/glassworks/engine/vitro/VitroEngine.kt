@@ -995,6 +995,7 @@ class VitroEngine(
             if (visit != PageVisit.REPLACE) prevUrl?.let { if (it != pageUrl) history.rememberPage(it) }
             currentUrl = pageUrl
 
+            NativePanels.forgetBrowsedIfGone(vitroView, currentUrl, history)
             NativePanels.closeUnlessItMoves(vitroView, url)
             // Only the panel's own Home Assistant has dashboards; `?edit=1` opens HA's editor directly.
             if (!dash || linkState.editView != null) {
@@ -1240,6 +1241,7 @@ class VitroEngine(
                 load(prev)
                 return true
             }
+            NativePanels.forgetBrowsedIfGone(vitroView, currentUrl, history)
             return false
         }
 
@@ -1351,6 +1353,7 @@ class VitroEngine(
         private fun clearForSignOut(base: String?) {
             pageSignIn = null
             handBack.clear(); linkState.clear(); history.clear(); toolbarVisit = null; lastNativeUrl = null; currentUrl = null
+            NativePanels.forgetBrowsedIfGone(vitroView, null, emptyList())
             assist.close(); readyOnBuild = null; clarity.stop(); curtain.finish(runSettle = false)
             fallbackPage?.let { fp -> LoadWhenSized.cancel(fp.view); fp.close(); container.removeView(fp.view) }
             fallbackPage = null; fallbackFront = false; fallbackLocation = null; fallbackFresh = true
@@ -1769,7 +1772,7 @@ class VitroEngine(
                     labs.forgetNative()
                     vitroView.viewCache.forgetViewState()
                 }
-                if (sameHome) vitroView.keptViews.rememberAll()
+                if (!anotherDashboard) vitroView.keptViews.rememberAll()
                 vitroView.setDashboard(config, pendingViewPath)
                 labs.publish()
                 // A kept config isn't HA's answer (a refetch skipped meanwhile is still owed), but it's delivered as one for
