@@ -254,6 +254,7 @@ export interface IgnoredOptions {
   anyCard: Record<string, string>;
   anyCardExcept: string[];
   haActions: Record<string, string>;
+  haActionsCustom?: Record<string, string>;
   cards: Record<string, Record<string, string>>;
 }
 
@@ -276,7 +277,8 @@ function ignoredKeys(list: IgnoredOptions, type: string, card: Obj): (path: stri
     const parent = path.replace(/\[\d+\]/g, "[]");
     if (has(own, parent === "" ? key : `${parent}.${key}`)) return true;
     if (parent === "") return (anywhere && has(list.anyCard, key)) || markdown(key);
-    return !type.startsWith("custom:") && parent.endsWith("_action") && has(list.haActions, key);
+    const haActionCard = !type.startsWith("custom:") || (list.haActionsCustom != null && has(list.haActionsCustom, type));
+    return haActionCard && parent.endsWith("_action") && has(list.haActions, key);
   };
 }
 

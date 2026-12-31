@@ -10,9 +10,9 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 
-/** `setLayout`, but for the two grids of sub-buttons: `card_layout`, else `large` outside a masonry view. [pinned]: sub-buttons along the bottom, which leave no `normal` one. */
+/** `setLayout` (`tools/utils.js:1125`): `card_layout`, else `large` outside a masonry view. [pinned]: sub-buttons along the bottom, which leave no `normal` one. */
 internal fun bubbleIsLarge(ctx: VitroCardContext, raw: JSONObject, pinned: Boolean): Boolean = when (raw.text("card_layout")) {
-    "large" -> true
+    "large", "large-2-rows", "large-sub-buttons-grid" -> true
     "normal" -> pinned
     else -> pinned || ctx.viewType != null && ctx.viewType != "masonry"
 }

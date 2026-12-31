@@ -55,6 +55,12 @@ internal class BubblePopUpSheet(
     private val canHostCameraOrWeb: Boolean = false,
     /** Active view's layer budget; the slide layer is only enabled when it fits inside this budget. */
     private val slideLayerBudget: LayerPool.CardLayerBudget? = null,
+    /** User touched or pressed a key inside the sheet (`resetCloseTimeout`, `cards/pop-up/helpers.js:1364`). */
+    private val onInteraction: () -> Unit = {},
+    /** Sheet reattached to the window (e.g. panel wake): resume timers without re-running `open_action`. */
+    private val onAttached: () -> Unit = {},
+    /** Sheet left the window: cancel timers so nothing keeps the view alive. */
+    private val onDetached: () -> Unit = {},
 ) : MoreInfoGuardFrame(ctx.context) {
     private val raw = popUp.card.raw
     private val scriptColors = BubblePopUpColors(ctx.bubblePageTheme, raw)
@@ -172,6 +178,8 @@ internal class BubblePopUpSheet(
     /** True from [dismiss] on: it takes every touch and does nothing with it. */
     internal var dismissed = false
         private set
+    private var detaching = false
+    internal val alive: Boolean get() = !dismissed && !detaching && isAttachedToWindow
     private val drag = SheetDrag(this, shell, ctx.dp) { onClose() }
 
     init {
@@ -180,9 +188,9 @@ internal class BubblePopUpSheet(
         shell.setPaneTitle(raw.text("name")?.let(dev.glassworks.engine.vitro.compat.ButtonCardCompat::decodeName) ?: raw.text("entity")?.let { ctx.store[it]?.friendlyName ?: it } ?: popUp.hash.removePrefix("#"))
     }
 
-    /** `_hasHeaderContent` (create.js): without an entity, a name, an icon or a sub-button the header holds the close button alone. */
+    /** `_hasHeaderContent` (create.js:19-26): without an entity, a name, an icon or a sub-button the header holds the close button alone. */
     private fun hasHeader() = raw.optBoolean("show_header", true) &&
-        (listOf("entity", "name", "icon").any { raw.text(it) != null } || BubbleSubButtons.of(raw) != null)
+        (listOf("entity", "name", "icon").any { raw.text(it) != null } || BubbleSubButtons.of(raw) != null || BubbleSubButtons.hasBottomEntries(raw))
 
     // ---- colors (tools/style.js `convertToRGBA`, and the shell's custom properties)
 
@@ -234,7 +242,7 @@ internal class BubblePopUpSheet(
 
     private fun place(w: Float, h: Float) {
         header?.measure(MeasureSpec.makeMeasureSpec(dpx(w), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        val button = if (bubbleIsLarge(ctx, raw, pinned = false)) bubbleRowHeight(ctx) ?: 56f else 50f
+        val button = if (bubbleIsLarge(ctx, raw, pinned = BubbleSubButtons.hasTruthyBottom(raw))) bubbleRowHeight(ctx) ?: 56f else 50f
         val contentGap = look.popUpGap(old = false) ?: BubblePopUpShape.CONTENT_GAP
         val s = BubblePopUpShape(
             raw, popUp.old, w, h,
@@ -381,16 +389,36 @@ internal class BubblePopUpSheet(
         finish()
     }
 
+    override fun onAttachedToWindow() {
+        detaching = false
+        super.onAttachedToWindow()
+        onAttached()
+    }
+
     /** A detach cuts the slide short, and a cancelled one never calls back: it ends here, open or closed. */
     override fun onDetachedFromWindow() {
+        detaching = true
         cancelMotion()
         opened() // a slide that hadn't started yet says nothing
+        onDetached()
         super.onDetachedFromWindow()
         // Posted: the window may be in the middle of taking its views away.
         if (dismissed) ctx.main.post(::finish) else { shell.translationY = 0f; scrim.alpha = scrimAlpha }
     }
 
     // ---- touches
+
+    override fun dispatchGuardedKey(event: android.view.KeyEvent): Boolean {
+        if (!dismissed) onInteraction()
+        return super.dispatchGuardedKey(event)
+    }
+
+    override fun dispatchGuardedTouch(ev: MotionEvent): Boolean {
+        if (!dismissed && onShell(ev) && (ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_UP)) {
+            onInteraction()
+        }
+        return super.dispatchGuardedTouch(ev)
+    }
 
     /** `slide_to_close`: anywhere on the sheet, on its header alone (`header`), or not at all. */
     private fun slides(ev: MotionEvent): Boolean = when (raw.opt("slide_to_close")?.toString()) {

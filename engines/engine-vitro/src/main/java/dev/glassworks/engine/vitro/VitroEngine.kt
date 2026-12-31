@@ -1760,6 +1760,7 @@ class VitroEngine(
                 if (anotherDashboard) {
                     dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView) // what was opened on the old one meanwhile
                     labs.forgetNative()
+                    vitroView.popUps.reset()
                     vitroView.viewCache.forgetViewState()
                 }
                 if (!anotherDashboard) vitroView.keptViews.rememberAll()
