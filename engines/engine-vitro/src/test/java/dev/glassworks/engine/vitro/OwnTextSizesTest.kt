@@ -729,7 +729,7 @@ class OwnTextSizesTest {
         var deliver: ((String) -> Unit)? = null
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         val session = vv.useTestSession(subscribeTemplate = { _, answer -> deliver = answer; { deliver = null } })
-        val json = """{"type":"custom:button-card","entity":"light.hall","name":"Hall","styles":{"card":[{"padding":"1em"}]},"card_mod":{"style":"ha-card { {{ 'color: red;' }} }"}}"""
+        val json = """{"type":"custom:button-card","entity":"light.hall","name":"Hall","styles":{"card":[{"padding":"1em"}]},"card_mod":{"style":"ha-card { {{ 'opacity: 0.95;' }} }"}}"""
         val card = vv.buildCard(LovelaceParser.parseCard(JSONObject(json)), testContext(activity, store, theme = theme(), session = session), false)
         var layoutRequests = 0
         val host = object : android.widget.FrameLayout(activity) {
@@ -740,7 +740,7 @@ class OwnTextSizesTest {
         }
         host.addView(card)
         activity.setContentView(host)
-        deliver!!.invoke("ha-card { color: red; }")
+        deliver!!.invoke("ha-card { opacity: 0.95; }")
         ShadowLooper.idleMainLooper()
         fun layoutHost() {
             host.measure(MeasureSpec.makeMeasureSpec(200, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
@@ -751,9 +751,9 @@ class OwnTextSizesTest {
         assertEquals("initial 1em at 16.8px (+1px border)", 17 + 1, surface.paddingTop)
 
         layoutRequests = 0
-        deliver!!.invoke("ha-card { color: blue; }")
+        deliver!!.invoke("ha-card { opacity: 0.9; }")
         ShadowLooper.idleMainLooper()
-        deliver!!.invoke("ha-card { background: rgb(10, 20, 30); }")
+        deliver!!.invoke("ha-card { opacity: 0.85; }")
         ShadowLooper.idleMainLooper()
         assertEquals("unchanged em does not request layout", 0, layoutRequests)
 
@@ -764,7 +764,7 @@ class OwnTextSizesTest {
         assertEquals("updated 1em at 28px (+1px border)", 28 + 1, surface.paddingTop)
 
         layoutRequests = 0
-        deliver!!.invoke("ha-card { font-size: 28px !important; color: green; }")
+        deliver!!.invoke("ha-card { font-size: 28px !important; opacity: 0.8; }")
         ShadowLooper.idleMainLooper()
         assertEquals("same winning em again does not request layout", 0, layoutRequests)
     }

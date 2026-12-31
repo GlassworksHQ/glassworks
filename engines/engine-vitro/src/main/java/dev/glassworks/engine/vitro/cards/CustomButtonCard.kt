@@ -929,8 +929,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
                 applying = false
             }
             picture.putOn()
-            // Padding is the card's own (percentages of its width), set on every measure.
-            super.setPadding(pad[0], pad[1], pad[2], pad[3])
+            // Padding is the card's own (percentages of its width), set on every measure; only restore if card_mod changed it.
+            val b = contentInsets
+            if (paddingLeft != pad[0] + b[0] || paddingTop != pad[1] + b[1] || paddingRight != pad[2] + b[2] || paddingBottom != pad[3] + b[3]) {
+                super.setPadding(pad[0], pad[1], pad[2], pad[3])
+            }
             if (measuredEm.isFinite() && surfaceCardEm() != measuredEm &&
                 (cardPadding.any { it.unit == "em" } || cardHeight?.unit == "em" || cardMinHeight?.unit == "em")
             ) requestLayout()
