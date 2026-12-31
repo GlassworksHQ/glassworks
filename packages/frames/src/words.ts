@@ -49,7 +49,7 @@ const plain = (v: unknown): v is Record<string, unknown> =>
  * numbers, a list the patch doesn't match) stays as it is, so a stale or partial file never breaks a frame.
  */
 export function overlay<T>(english: T, patch: unknown): T {
-  return applyWords(english, patch, false);
+  return applyWords(english, patch, false, false);
 }
 
 // As in tools/i18n/check.py, word files can never supply data, even from a stale translation.
@@ -57,18 +57,19 @@ const data = new Set(['$comment', 'why', 'pick', 'picks', 'felPick', 'listed', '
   'id', 'action', 'guide', 'line', 'abi', 'board', 'assets', 'storage', 'tone', 'level3', 'apk', 'recipe',
   'appId', 'apps', 'appFlow', 'releases', 'legacy', 'timings', 'credits', 'recovery', 'photo', 'channels']);
 
-function applyWords<T>(english: T, patch: unknown, titlesOnly: boolean): T {
+// `line` is data, a release line, except under `silent`: there it is the sentence Done shows (check.py's not_frame_text).
+function applyWords<T>(english: T, patch: unknown, titlesOnly: boolean, silent: boolean): T {
   if (typeof english === 'string') return (typeof patch === 'string' && patch.trim() ? patch : english) as T;
   if (Array.isArray(english)) {
-    return (Array.isArray(patch) && patch.length === english.length ? english.map((e, i) => applyWords(e, patch[i], titlesOnly)) : english) as T;
+    return (Array.isArray(patch) && patch.length === english.length ? english.map((e, i) => applyWords(e, patch[i], titlesOnly, silent)) : english) as T;
   }
   if (plain(english) && plain(patch)) {
     const out: Record<string, unknown> = { ...english };
     for (const k of Object.keys(patch)) {
-      if (!Object.hasOwn(english, k) || data.has(k)) continue;
+      if (!Object.hasOwn(english, k) || (data.has(k) && !(k === 'line' && silent))) continue;
       const titles = titlesOnly || k === 'flows' || k === 'onDevice';
       if (typeof english[k] === 'string' && ((titles && k !== 'title') || /^\S*[:/_.#@=]\S*$/.test(english[k]))) continue;
-      out[k] = applyWords(english[k], patch[k], titles);
+      out[k] = applyWords(english[k], patch[k], titles, silent || k === 'silent');
     }
     return out as T;
   }

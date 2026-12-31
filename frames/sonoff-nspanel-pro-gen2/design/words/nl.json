@@ -35,7 +35,7 @@
         "restored": "Je paneel start opnieuw op met de originele software van SONOFF. Je gegevens en instellingen zijn niet gewijzigd."
       },
       "keep": {
-        "title": "Mijn instellingen bewaren",
+        "title": "Je instellingen bewaren",
         "detail": "Zet de Zigbee NCP-radiofirmware terug, maakt eWeLink via ADB weer het startscherm, verwijdert Glassworks en zet daarna de originele boot-image en U-Boot van SONOFF terug vanuit je back-up.",
         "restored": "Je paneel start opnieuw op met de originele software van SONOFF en eWeLink als startscherm. Je wifi en instellingen zijn bewaard."
       },

@@ -280,7 +280,7 @@
   "manage.off": "Wył.",
   "manage.on": "Wł.",
   "manage.overview.legacy": "Starsza wersja dla Androida 6 i 7. Jej zamrożony silnik WWW nie dostaje poprawek bezpieczeństwa, więc ładuje tylko twój Home Assistant (bez kafelków map i kart internetowych z innych stron), a zdalne debugowanie jest wyłączone.",
-  "manage.overview.legacyChip": "Legacy",
+  "manage.overview.legacyChip": "Starsza wersja",
   "manage.overview.noUpdates": "Usługa aktualizacji nie działa.",
   "manage.overview.on": "Wł.: {count}",
   "manage.overview.reboot": "Uruchom ponownie",

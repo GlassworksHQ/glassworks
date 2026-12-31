@@ -40,7 +40,7 @@
         "restored": "Dein Panel startet mit der Originalsoftware von SONOFF neu. Deine Daten und Einstellungen sind unverändert."
       },
       "keep": {
-        "title": "Meine Einstellungen behalten",
+        "title": "Deine Einstellungen behalten",
         "detail": "Stellt die Zigbee-NCP-Firmware des Funkmoduls wieder her, macht eWeLink über ADB wieder zum Startbildschirm und entfernt Glassworks. Danach werden das originale Boot-Image und U-Boot von SONOFF aus deinem Backup wiederhergestellt.",
         "restored": "Dein Panel startet mit der Originalsoftware von SONOFF und eWeLink als Startbildschirm neu. WLAN und Einstellungen bleiben erhalten."
       },

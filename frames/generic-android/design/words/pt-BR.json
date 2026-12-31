@@ -19,7 +19,7 @@
     "name": "Dispositivo Android",
     "short": "tablet",
     "the": "o tablet",
-    "app": "Glassworks for Android",
+    "app": "Glassworks para Android",
     "needs": {
       "release": "Android 6",
       "local": "Android 6"
@@ -34,7 +34,7 @@
     "grants": {
       "microphone": {
         "name": "Microfone",
-        "without": "O Assist não será capaz de ouvi-lo"
+        "without": "O Assist não vai conseguir ouvir você"
       },
       "camera": {
         "name": "Câmera",

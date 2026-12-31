@@ -280,7 +280,7 @@
   "manage.off": "Desactivado",
   "manage.on": "Activado",
   "manage.overview.legacy": "Versión para Android 6 y 7. Su motor web ya no recibe parches de seguridad, así que solo carga tu Home Assistant (sin fragmentos de mapas ni tarjetas web de otros sitios). La depuración remota está desactivada.",
-  "manage.overview.legacyChip": "Dispositivos antiguos",
+  "manage.overview.legacyChip": "Versión antigua",
   "manage.overview.noUpdates": "El servicio de actualización no está en ejecución.",
   "manage.overview.on": "Activos: {count}",
   "manage.overview.reboot": "Reiniciar",

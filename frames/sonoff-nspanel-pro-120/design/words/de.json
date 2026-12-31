@@ -69,7 +69,7 @@
         "restored": "Dein Panel startet mit der Originalsoftware von SONOFF neu. Deine Daten und Einstellungen sind geblieben, wie sie waren. Wenn das Startlogo länger als zwei Minuten zu sehen ist, zieh das Micro-USB-Kabel ab und steck es wieder ein."
       },
       "keep": {
-        "title": "Meine Einstellungen behalten",
+        "title": "Deine Einstellungen behalten",
         "detail": "Gibt eWeLink über ADB den Startbildschirm zurück, entfernt Glassworks und stellt dann das originale Boot-Image und U-Boot von SONOFF aus deinem Backup wieder her.",
         "restored": "Dein Panel startet mit der Originalsoftware von SONOFF und eWeLink als Startbildschirm neu. Deine Daten und Einstellungen sind erhalten geblieben. Wenn das Startlogo länger als zwei Minuten zu sehen ist, zieh das Micro-USB-Kabel ab und steck es wieder ein."
       },

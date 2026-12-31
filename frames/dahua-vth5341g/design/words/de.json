@@ -46,8 +46,8 @@
         "restored": "Dein Panel startet mit der Originalsoftware von Dahua neu."
       },
       "keep": {
-        "title": "Meine Einstellungen behalten",
-        "detail": "Entfernt Glassworks und das Debloat-Modul im RAM, schaltet die Apps von Dahua wieder ein und stellt das originale Boot-Image wieder her.",
+        "title": "Deine Einstellungen behalten",
+        "detail": "Entfernt Glassworks und das Modul im RAM, das überflüssige Apps ausschaltet, schaltet die Apps von Dahua wieder ein und stellt das originale Boot-Image wieder her.",
         "restored": "Dein Panel startet mit der Originalsoftware und den Apps von Dahua neu."
       },
       "giveBack": {

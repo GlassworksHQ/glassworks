@@ -67,7 +67,7 @@
         "restored": "Panel uruchamia się ponownie, aby się wyczyścić. Za kilka minut pojawi się pierwsza konfiguracja Aqara, tak jak w nowym panelu. Do tego czasu zostaw go podłączonego."
       },
       "keep": {
-        "title": "Zachowaj moje ustawienia",
+        "title": "Zachowaj swoje ustawienia",
         "detail": "Przywraca oryginalne oprogramowanie i aplikacje Aqara, zachowując Wi-Fi i ustawienia panelu.",
         "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem i aplikacjami Aqara. Wi-Fi i ustawienia zostały zachowane. Aby później zacząć od zera, użyj opcji Przywróć ustawienia fabryczne w ustawieniach zaawansowanych Aqara. Debugowanie USB jest nadal włączone; przywrócenie ustawień fabrycznych też je wyłączy."
       },
@@ -84,7 +84,7 @@
         "line": "Aktualizacje z Home Assistant instalują się automatycznie w tle."
       },
       "missing": {
-        "word": "Za każdym razem",
+        "word": "Stuknięcie za każdym razem",
         "line": "Każda aktualizacja poprosi o stuknięcie na panelu. Uruchom Kiln ponownie w dowolnej chwili, żeby włączyć automatyczne aktualizacje."
       },
       "unknown": {

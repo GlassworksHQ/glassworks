@@ -8,7 +8,7 @@
       "a": "ao calendário",
       "por": "pelo calendário"
     },
-    "app": "Glassworks for Android",
+    "app": "Glassworks para Android",
     "off": {
       "title": "O Kiln ainda não oferece instalação em calendários digitais Apolosign"
     },
@@ -19,7 +19,7 @@
     "grants": {
       "microphone": {
         "name": "Microfone",
-        "without": "O Assist não será capaz de ouvi-lo"
+        "without": "O Assist não vai conseguir ouvir você"
       },
       "notifications": {
         "name": "Notificações",

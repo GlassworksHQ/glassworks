@@ -50,6 +50,31 @@ describe("a frame's words", () => {
     }
   });
 
+  // check.py says which of a frame's strings are text and lets only those into a words file. So whatever is in one has
+  // to come out on the page: a key only one of the two calls data is a translation nobody ever sees.
+  it('shows every text tools/i18n/check.py lets into a words file', async () => {
+    const hidden: string[] = [];
+    const look = (at: string, patch: unknown, shown: unknown) => {
+      if (typeof patch === 'string') { if (shown !== patch) hidden.push(at); return; }
+      if (patch === null || typeof patch !== 'object') return;
+      // a noun's forms sit beside it for nounOf, and have no English to lie over
+      for (const [k, v] of Object.entries(patch)) if (k !== 'theForms') look(`${at}.${k}`, v, (shown as Record<string, unknown> | undefined)?.[k]);
+    };
+    for (const [id, langs] of Object.entries(FRAME_WORDS)) {
+      for (const lang of Object.keys(langs)) {
+        const words = (await frameWordsIn(id, lang))!;
+        look(`${id} ${lang}`, words, overlay(INSTALLERS[id] as unknown, words));
+      }
+    }
+    expect(hidden).toEqual([]);
+  });
+
+  it('lets a line through only under silent', () => {
+    const english = { silent: { on: { word: 'On', line: 'Updates install on their own.' } }, screenLock: { line: 'a lock' }, apk: { line: 'generic-android' }, line: 'release line' };
+    expect(overlay(english, { silent: { on: { word: 'An', line: 'Updates kommen von selbst.' } }, screenLock: { line: 'x' }, apk: { line: 'x' }, line: 'x' }))
+      .toEqual({ ...english, silent: { on: { word: 'An', line: 'Updates kommen von selbst.' } } });
+  });
+
   it('allows step titles but keeps routes and link targets from the installer', () => {
     const step = { title: 'Install', route: 'install', transport: 'adb' };
     const patch = { title: 'Installieren', route: 'other', transport: 'other' };

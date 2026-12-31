@@ -64,7 +64,7 @@
         "restored": "Din panel startar om med SONOFFs ursprungliga programvara. Dina data och inställningar lämnades som de var. Om startlogotypen visas i mer än två minuter drar du ur mikro-USB-kabeln och sätter i den igen."
       },
       "keep": {
-        "title": "Behåll mina inställningar",
+        "title": "Behåll dina inställningar",
         "detail": "Ger eWeLink hemskärmen tillbaka via ADB, tar bort Glassworks och återställer sedan SONOFFs ursprungliga startavbild och U-Boot från din säkerhetskopia.",
         "restored": "Din panel startar om med SONOFFs ursprungliga programvara och eWeLink som hemskärm. Dina data och inställningar har behållits. Om startlogotypen visas i mer än två minuter drar du ur mikro-USB-kabeln och sätter i den igen."
       },

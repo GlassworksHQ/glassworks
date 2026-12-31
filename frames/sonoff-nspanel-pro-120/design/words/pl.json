@@ -71,7 +71,7 @@
         "restored": "Twój panel uruchamia się ponownie z oryginalnym oprogramowaniem SONOFF. Dane i ustawienia pozostały bez zmian. Jeśli logo startowe nie zniknie po dwóch minutach, odłącz kabel micro-USB i podłącz go ponownie."
       },
       "keep": {
-        "title": "Zachowaj moje ustawienia",
+        "title": "Zachowaj swoje ustawienia",
         "detail": "Oddaje ekran główny aplikacji eWeLink przez ADB, usuwa Glassworks, a potem przywraca z kopii zapasowej oryginalny obraz rozruchowy i U-Boot SONOFF.",
         "restored": "Twój panel uruchamia się ponownie z oryginalnym oprogramowaniem SONOFF i eWeLink jako ekranem głównym. Dane i ustawienia zostały zachowane. Jeśli logo startowe nie zniknie po dwóch minutach, odłącz kabel micro-USB i podłącz go ponownie."
       },
@@ -88,7 +88,7 @@
         "line": "Aktualizacje z Home Assistant instalują się automatycznie w tle."
       },
       "missing": {
-        "word": "Za każdym razem",
+        "word": "Stuknięcie za każdym razem",
         "line": "Każda aktualizacja poprosi o stuknięcie na panelu. Uruchom Kiln ponownie w dowolnej chwili, żeby włączyć automatyczne aktualizacje."
       },
       "unknown": {

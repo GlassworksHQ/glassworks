@@ -64,7 +64,7 @@
         "restored": "Je paneel start opnieuw op met de originele software van SONOFF. Je gegevens en instellingen zijn gebleven zoals ze waren. Blijft het opstartlogo langer dan twee minuten staan? Haal dan de micro-USB-kabel los en sluit hem weer aan."
       },
       "keep": {
-        "title": "Mijn instellingen bewaren",
+        "title": "Je instellingen bewaren",
         "detail": "Geeft eWeLink via ADB het startscherm terug, verwijdert Glassworks en zet dan de originele boot-image en U-Boot van SONOFF terug uit je back-up.",
         "restored": "Je paneel start opnieuw op met de originele software van SONOFF en eWeLink als startscherm. Je gegevens en instellingen zijn bewaard. Blijft het opstartlogo langer dan twee minuten staan? Haal dan de micro-USB-kabel los en sluit hem weer aan."
       },

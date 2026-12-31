@@ -60,7 +60,7 @@
         "restored": "Je paneel start opnieuw op om zichzelf te wissen. Over een paar minuten verschijnt de eerste installatie van Aqara, net als bij een nieuw paneel. Laat het tot dan aangesloten."
       },
       "keep": {
-        "title": "Mijn instellingen bewaren",
+        "title": "Je instellingen bewaren",
         "detail": "Zet de originele software en apps van Aqara terug en bewaart je wifi en de instellingen van het paneel.",
         "restored": "Je paneel start opnieuw op met de originele software en apps van Aqara. Je wifi en instellingen zijn bewaard. Wil je later opnieuw beginnen, gebruik dan Fabrieksinstellingen in de geavanceerde instellingen van Aqara. USB-foutopsporing staat nog aan; met Fabrieksinstellingen gaat die ook uit."
       },

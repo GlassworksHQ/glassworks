@@ -79,7 +79,7 @@
         "restored": "Seu painel está reiniciando com o software e o iniciador originais da Shelly. A rede Wi-Fi e as configurações foram mantidas. Para começar do zero mais tarde, use Restaurar configurações de fábrica nas configurações da Shelly."
       },
       "giveBack": {
-        "lede": "Mantenha o painel ligado e conectado. O Kiln remove o Glassworks, reativa a tela inicial da Shelly e reinicia direto no modo de recuperação.",
+        "lede": "Mantenha o painel ligado e conectado. O Kiln remove o Glassworks, reativa o iniciador da Shelly e reinicia direto no modo de recuperação.",
         "giving": "Removendo o Glassworks",
         "back": "O Glassworks foi removido e o iniciador da Shelly foi reativado",
         "stillOn": "O Glassworks continua ativo"

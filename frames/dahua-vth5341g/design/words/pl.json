@@ -48,7 +48,7 @@
         "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem Dahua."
       },
       "keep": {
-        "title": "Zachowaj moje ustawienia",
+        "title": "Zachowaj swoje ustawienia",
         "detail": "Usuwa Glassworks i działający w pamięci RAM moduł wyłączający zbędne aplikacje, ponownie włącza aplikacje Dahua i przywraca oryginalny obraz rozruchowy.",
         "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem i aplikacjami Dahua."
       },
@@ -65,7 +65,7 @@
         "line": "Aktualizacje z Home Assistant instalują się automatycznie w tle."
       },
       "missing": {
-        "word": "Za każdym razem",
+        "word": "Stuknięcie za każdym razem",
         "line": "Każda aktualizacja poprosi o stuknięcie na panelu. Uruchom Kiln ponownie w dowolnej chwili, żeby włączyć automatyczne aktualizacje."
       },
       "unknown": {

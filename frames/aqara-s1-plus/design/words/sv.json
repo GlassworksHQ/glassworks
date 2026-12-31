@@ -60,7 +60,7 @@
         "restored": "Panelen startar om för att rensa sig själv. Om några minuter visas Aqaras första konfiguration, precis som på en ny panel. Låt den sitta i tills dess."
       },
       "keep": {
-        "title": "Behåll mina inställningar",
+        "title": "Behåll dina inställningar",
         "detail": "Återställer Aqaras ursprungliga programvara och appar och behåller ditt wifi och panelens inställningar.",
         "restored": "Panelen startar om med Aqaras ursprungliga programvara och appar. Ditt wifi och dina inställningar har behållits. Vill du börja om senare använder du Fabriksåterställning i Aqaras avancerade inställningar. USB-felsökning är fortfarande på; fabriksåterställningen stänger av den också."
       },

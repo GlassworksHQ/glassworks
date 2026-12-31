@@ -41,7 +41,7 @@
         "restored": "Panelen startar om med Dahuas ursprungliga programvara."
       },
       "keep": {
-        "title": "Behåll mina inställningar",
+        "title": "Behåll dina inställningar",
         "detail": "Tar bort Glassworks och modulen i RAM som stänger av överflödiga appar, slår på Dahuas appar igen och återställer den ursprungliga startavbilden.",
         "restored": "Panelen startar om med Dahuas ursprungliga programvara och appar."
       },

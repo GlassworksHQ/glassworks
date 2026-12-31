@@ -58,7 +58,7 @@
         "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem i launcherem Shelly. Wi-Fi i ustawienia zostały zachowane. Aby później zacząć od zera, użyj opcji Przywróć ustawienia fabryczne w ustawieniach Shelly."
       },
       "giveBack": {
-        "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks i ponownie włączy ekran główny Shelly przed przywróceniem Twojej kopii zapasowej.",
+        "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks i ponownie włączy launcher Shelly przed przywróceniem Twojej kopii zapasowej.",
         "giving": "Usuwanie Glassworks",
         "back": "Glassworks został usunięty, a launcher Shelly znów jest włączony",
         "stillOn": "Glassworks jest nadal aktywny"
@@ -70,7 +70,7 @@
         "line": "Aktualizacje z Home Assistant instalują się automatycznie w tle."
       },
       "missing": {
-        "word": "Za każdym razem",
+        "word": "Stuknięcie za każdym razem",
         "line": "Każda aktualizacja poprosi o stuknięcie na panelu. Uruchom Kiln ponownie w dowolnej chwili, żeby włączyć automatyczne aktualizacje."
       },
       "unknown": {

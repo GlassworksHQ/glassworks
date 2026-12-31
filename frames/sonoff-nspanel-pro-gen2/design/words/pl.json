@@ -42,7 +42,7 @@
         "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem SONOFF. Twoje dane i ustawienia pozostały bez zmian."
       },
       "keep": {
-        "title": "Zachowaj moje ustawienia",
+        "title": "Zachowaj swoje ustawienia",
         "detail": "Przywraca oprogramowanie radia Zigbee NCP, przez ADB ponownie ustawia eWeLink jako ekran główny i usuwa Glassworks, a potem przywraca oryginalny obraz rozruchowy i U-Boot SONOFF z twojej kopii zapasowej.",
         "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem SONOFF i eWeLink jako ekranem głównym. Wi-Fi i ustawienia zostały zachowane."
       },
@@ -72,7 +72,7 @@
         "line": "Aktualizacje z Home Assistant instalują się automatycznie w tle."
       },
       "missing": {
-        "word": "Za każdym razem",
+        "word": "Stuknięcie za każdym razem",
         "line": "Każda aktualizacja poprosi o stuknięcie na panelu. Uruchom Kiln ponownie w dowolnej chwili, żeby włączyć automatyczne aktualizacje."
       },
       "unknown": {

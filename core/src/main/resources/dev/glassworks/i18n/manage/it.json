@@ -280,7 +280,7 @@
   "manage.off": "Disattivato",
   "manage.on": "Attivo",
   "manage.overview.legacy": "Versione per Android 6 e 7. Il motore web non riceve più correzioni di sicurezza, quindi carica solo la tua istanza di Home Assistant (senza riquadri delle mappe o schede web di altri siti). Il debug remoto è disattivato.",
-  "manage.overview.legacyChip": "Legacy",
+  "manage.overview.legacyChip": "Versione legacy",
   "manage.overview.noUpdates": "Il servizio di aggiornamento non è in esecuzione.",
   "manage.overview.on": "{count} attivi",
   "manage.overview.reboot": "Riavvia",

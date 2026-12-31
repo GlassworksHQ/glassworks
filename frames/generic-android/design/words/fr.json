@@ -19,7 +19,7 @@
     "name": "Appareil Android",
     "short": "tablette",
     "the": "la tablette",
-    "app": "Glassworks for Android",
+    "app": "Glassworks pour Android",
     "needs": {
       "release": "Android 6",
       "local": "Android 6"

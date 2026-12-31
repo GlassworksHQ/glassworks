@@ -280,7 +280,7 @@
   "manage.off": "Désactivé",
   "manage.on": "Activé",
   "manage.overview.legacy": "Version pour les anciens appareils sous Android 6 et 7. Son moteur web ne reçoit plus de correctifs de sécurité. Elle charge donc uniquement ton instance de Home Assistant, sans tuiles cartographiques ni cartes web provenant d’autres sites. Le débogage à distance est désactivé.",
-  "manage.overview.legacyChip": "Anciens appareils",
+  "manage.overview.legacyChip": "Ancienne version",
   "manage.overview.noUpdates": "Le service de mise à jour n’est pas en cours d’exécution.",
   "manage.overview.on": "Activés : {count}",
   "manage.overview.reboot": "Redémarrer",

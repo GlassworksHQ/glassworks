@@ -41,8 +41,8 @@
         "restored": "Je paneel start opnieuw op met de originele software van Dahua."
       },
       "keep": {
-        "title": "Mijn instellingen bewaren",
-        "detail": "Verwijdert Glassworks en de debloat-module in het RAM, zet de apps van Dahua weer aan en zet de originele boot-image terug.",
+        "title": "Je instellingen bewaren",
+        "detail": "Verwijdert Glassworks en de module in het RAM die overbodige apps uitschakelt, zet de apps van Dahua weer aan en zet de originele boot-image terug.",
         "restored": "Je paneel start opnieuw op met de originele software en apps van Dahua."
       },
       "giveBack": {
