@@ -546,7 +546,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     val placed = cards.withIndex().filter { (_, card) -> !pinIfFixed(card, ctx) }
     val docked = sidebar.docked
     val inputs = viewCache.preparedNative[scheduler.buildingIndex]
-    val ahead = if (scheduler.sliceAll && inputs != null) cardsAhead(cards) else null
+    val ahead = if (scheduler.sliceAll && inputs != null) cardsAhead(cards, inputs.web) else null
     val mixed = ahead != null && ahead.size < cards.size
     // Reading a deferred card's size must not register a missing-state watch for it.
     val states = CardStates(store, if (mixed) ::peekState else ::stateForBuild, ctx.haConfig())

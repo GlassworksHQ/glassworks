@@ -327,7 +327,7 @@ internal fun VitroView.populateSections(
     var slices: List<SectionSlices>? = null
     // The sidebar's cards come with the frame, in slots already.
     val inputs = viewCache.preparedNative[scheduler.buildingIndex].takeIf { scheduler.sliceAll && prep != null }
-    val ahead = if (inputs != null) cardsAhead(view) else emptySet()
+    val ahead = if (inputs != null) cardsAhead(view, inputs.web) else emptySet()
     val mixed = inputs != null && ahead.size < view.sections.sumOf { it.cards.size }
     if (mixed) inputs?.partial = PreparedSections(ahead)
     if (scheduler.pendingSteps != null && scheduler.sliceSections) {
