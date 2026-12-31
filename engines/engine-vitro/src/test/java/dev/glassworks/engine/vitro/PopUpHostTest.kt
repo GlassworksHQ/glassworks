@@ -373,7 +373,7 @@ class PopUpHostTest {
             new(tile("Inside")) to true, old(tile("Inside")) to true, new(island) to true,
             new(tile("Inside"), options = """"popup_mode":"default","popup_style":"bubble","shadow_opacity":"0","close_on_click":false,
                 "auto_close":0,"background_update":false,"show_previous_button":false,"with_bottom_offset":false,""") to true,
-            new(tile("Inside"), options = """"close_on_click":true,"auto_close":100,"open_action":{"action":"toggle"},"close_action":{"action":"perform-action","perform_action":"script.done"},""") to true,
+            new(tile("Inside"), options = """"auto_close":100,"open_action":{"action":"toggle"},"close_action":{"action":"perform-action","perform_action":"script.done"},""") to true,
             new(tile("Inside"), options = """"auto_close":"60000","is_sidebar_hidden":true,"back_open":false,"width_mobile":"100%","slide_to_close_distance":400,""") to true,
             new(tile("Inside"), options = """"auto_close":"0",""") to true,
             new(tile("Inside"), options = """"auto_close":"",""") to true,
@@ -1063,12 +1063,13 @@ class PopUpHostTest {
         assertTrue("open menu defers auto_close", vv.popUps.showing)
         menuOpen = false
 
-        // 4. Focused EditText inside the pop-up defers auto_close.
+        // 4. Focused EditText with active typing inside the pop-up defers auto_close.
         val input = android.widget.EditText(activity).apply { isFocusable = true; isFocusableInTouchMode = true }
         sheet().shell.addView(input)
         assertTrue(input.requestFocus())
+        input.setText("typing")
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2500))
-        assertTrue("focused EditText defers auto_close", vv.popUps.showing)
+        assertTrue("actively typed EditText defers auto_close", vv.popUps.showing)
         input.clearFocus()
         sheet().shell.removeView(input)
 
@@ -1194,6 +1195,258 @@ class PopUpHostTest {
         assertTrue("toggle without entity calls no service", services.isEmpty())
         assertTrue("shared tap path shows missing-entity toast", vv.toastsHost.activeToastView != null)
         vv.popUps.close(); settle()
+    }
+
+    @Test fun standaloneCloseActionWaitsForExitSlidePlusFrameAndLegacyRunsAtOnce() {
+        val services = ArrayList<String>()
+        setupLifecycleSession(services = services)
+
+        // 1. Standalone pop-up: close_action does NOT fire synchronously on close(); it waits for the exit slide + 1 frame.
+        val standalone = new(tile("Inside"), options = """"close_action":{"action":"perform-action","perform_action":"script.standalone_closed"},""")
+        show(dashboard(standalone))
+        follow("#kitchen")
+        assertTrue(vv.popUps.close())
+        assertTrue("standalone close_action must wait for exit slide", services.isEmpty())
+        settle()
+        assertEquals(listOf("script.standalone_closed"), services)
+
+        // 2. Standalone pop-up reopened during exit slide suppresses close_action.
+        services.clear()
+        follow("#kitchen")
+        assertTrue(vv.popUps.close())
+        assertTrue("still waiting for exit slide", services.isEmpty())
+        follow("#kitchen")
+        assertTrue("reopened pop-up is showing", vv.popUps.showing)
+        assertTrue("reopening same pop-up during exit slide cancels close_action", services.isEmpty())
+        vv.popUps.close(); settle()
+        assertEquals(listOf("script.standalone_closed"), services)
+
+        // 3. Another pop-up taking over during exit slide suppresses outgoing close_action.
+        services.clear()
+        val bath = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#bath","name":"Bath","cards":[${tile("Bath")}]}"""
+        url = "https://ha.example/lovelace/a"
+        show("""{"views":[{"path":"a","cards":[${tile("Home")}, $standalone, $bath]}]}""")
+        follow("#kitchen")
+        assertTrue(vv.popUps.close())
+        follow("#bath")
+        assertTrue("another pop-up taking over during exit slide cancels close_action", services.isEmpty())
+        vv.popUps.close(); settle()
+
+        // 4. Legacy (old) pop-up runs close_action immediately on close() (helpers.js:2875).
+        services.clear()
+        val legacy = old(tile("Inside"), options = """"close_action":{"action":"perform-action","perform_action":"script.legacy_closed"},""")
+        url = "https://ha.example/lovelace/a"
+        show(dashboard(legacy))
+        follow("#kitchen")
+        assertTrue(vv.popUps.close())
+        assertEquals("legacy close_action runs synchronously on close()", listOf("script.legacy_closed"), services)
+        settle()
+        assertEquals("legacy close_action fires only once", listOf("script.legacy_closed"), services)
+    }
+
+    @Test fun rebuildOrDetachDuringEntranceSlideStillRunsOpenActionAndAutoCloseOnce() {
+        val services = ArrayList<String>()
+        setupLifecycleSession(services = services)
+        val pop = new(
+            tile("Inside"),
+            options = """"auto_close":1500,"open_action":{"action":"perform-action","perform_action":"script.opened"},""",
+        )
+
+        // 1. Rebuild mid-slide (before entrance animation finishes) must still run open_action once and arm auto_close.
+        show(dashboard(pop))
+        url = url.substringBefore('#') + "#kitchen"
+        vv.popUps.follow(vv.dashboard!!.views[0], url)
+        assertTrue("still mid-slide", sheet().opening)
+        assertTrue("open_action has not fired yet mid-slide", services.isEmpty())
+        vv.setThemes(ThemeCatalog("mid", themes = mapOf("mid" to ThemeCatalog.ThemeDefinition(mapOf("primary-color" to "#223344")))))
+        settle(100)
+        assertEquals("rebuild mid-slide still fires open_action once", listOf("script.opened"), services)
+        assertTrue("still open before auto_close", vv.popUps.showing)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1600))
+        assertFalse("rebuild mid-slide still arms auto_close", vv.popUps.showing)
+        settle()
+
+        // 2. Detach mid-slide then reattach must not fire while detached, and must fire once + arm auto_close on reattach.
+        services.clear()
+        url = url.substringBefore('#')
+        show(dashboard(pop))
+        url = url.substringBefore('#') + "#kitchen"
+        vv.popUps.follow(vv.dashboard!!.views[0], url)
+        assertTrue("still mid-slide", sheet().opening)
+        val parent = vv.parent as ViewGroup
+        parent.removeView(vv)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2000))
+        assertTrue("must not fire open_action while detached", services.isEmpty())
+        assertTrue("must not auto_close while detached", vv.popUps.showing)
+        parent.addView(vv)
+        settle(100)
+        assertEquals("reattach fires open_action once", listOf("script.opened"), services)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1600))
+        assertFalse("reattach arms auto_close", vv.popUps.showing)
+        settle()
+    }
+
+    @Test fun postedOpenActionLoopKeepsAddressAndPopUpInSyncAndTimerLoopRunsFullRounds() {
+        val navs = ArrayList<String>()
+        dev.glassworks.engine.vitro.ui.OpenWindows.page(vv)
+        vv.useTestSession(
+            testSession(
+                store = store,
+                haBase = FakeHaServer.BASE,
+                accessToken = { FakeHaServer.TOKEN },
+                haConfig = { JSONObject().put("version", version) },
+                navigate = { path ->
+                    navs += path
+                    val at = path.indexOf('#')
+                    if (at >= 0 && navs.size <= 10) {
+                        val hash = path.substring(at)
+                        // Simulate VitroEngine moving address and posting navigation on the next main-looper turn.
+                        vv.post {
+                            url = url.substringBefore('#') + hash
+                            vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
+                        }
+                    }
+                },
+            ),
+        )
+        val aPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#a","name":"A","open_action":{"action":"navigate","navigation_path":"#b"},"cards":[${tile("A")}]}"""
+        val bPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#b","name":"B","open_action":{"action":"navigate","navigation_path":"#a"},"cards":[${tile("B")}]}"""
+        url = "https://ha.example/lovelace/a"
+        show("""{"views":[{"path":"a","cards":[${tile("Home")}, $aPop, $bPop]}]}""")
+
+        follow("#a")
+        settle(800)
+        assertTrue("posted open_action loop stops at #b", vv.popUps.showing)
+        assertEquals("visible pop-up is #b", "#b", sheet().popUp.hash)
+        assertEquals("page address agrees with visible pop-up #b", "https://ha.example/lovelace/a#b", url)
+        assertEquals("loop stopped after A->B->A attempt", listOf("/#b", "/#a"), navs)
+        vv.popUps.close(); settle()
+
+        // User-configured timer loop (auto_close + close_action) takes its full delay each round and touch/Back stay responsive.
+        navs.clear()
+        val ta = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#ta","name":"TA","auto_close":1000,"close_action":{"action":"navigate","navigation_path":"#tb"},"cards":[${tile("TA")}]}"""
+        val tb = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#tb","name":"TB","auto_close":1000,"close_action":{"action":"navigate","navigation_path":"#ta"},"cards":[${tile("TB")}]}"""
+        url = "https://ha.example/lovelace/a"
+        show("""{"views":[{"path":"a","cards":[${tile("Home")}, $ta, $tb]}]}""")
+        follow("#ta")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
+        assertEquals("round 1 stays on #ta for full auto_close", "#ta", sheet().popUp.hash)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+        assertEquals("round 1 opens #tb after exit slide", "#tb", sheet().popUp.hash)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
+        assertEquals("round 2 stays on #tb for full auto_close", "#tb", sheet().popUp.hash)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+        assertEquals("round 2 returns to #ta after exit slide", "#ta", sheet().popUp.hash)
+        // Touch inside resets the timer window so the person can always interrupt.
+        val s = sheet().shell
+        touchAt(MotionEvent.ACTION_DOWN, (s.left + s.right) / 2f, (s.top + s.bottom) / 2f, 100L)
+        touchAt(MotionEvent.ACTION_UP, (s.left + s.right) / 2f, (s.top + s.bottom) / 2f, 100L, 120L)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
+        assertEquals("touch kept #ta open", "#ta", sheet().popUp.hash)
+        vv.popUps.reset()
+    }
+
+    @Test fun autoClosePausesWhileHiddenBehindWebFrontendActivityStoppedOrAsleepAndRestartsFullTimeOnReturn() {
+        val services = ArrayList<String>()
+        setupLifecycleSession(services = services)
+        val pop = new(
+            tile("Inside"),
+            options = """"auto_close":2000,"open_action":{"action":"perform-action","perform_action":"script.opened"},""",
+        )
+
+        // 1. Opening while hidden behind web frontend (dashboardShown = false) must not fire open_action or auto_close.
+        vv.dashboardShown = false
+        show(dashboard(pop))
+        follow("#kitchen")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5000))
+        assertTrue("hidden behind web frontend: open_action deferred", services.isEmpty())
+        assertTrue("hidden behind web frontend: stays open", vv.popUps.showing)
+        vv.dashboardShown = true
+        settle(100)
+        assertEquals("returning to dashboard fires open_action once", listOf("script.opened"), services)
+
+        // 2. Halfway through auto_close, hiding behind web frontend pauses; returning restarts full 2000 ms.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1200))
+        assertTrue(vv.popUps.showing)
+        vv.dashboardShown = false
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5000))
+        assertTrue("paused while hidden behind web frontend", vv.popUps.showing)
+        vv.dashboardShown = true
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1500))
+        assertTrue("restarted full 2000 ms on return from web frontend", vv.popUps.showing)
+
+        // 3. Activity stopped pauses; returning restarts full 2000 ms.
+        vv.activityShown = false
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5000))
+        assertTrue("paused while activity stopped", vv.popUps.showing)
+        vv.activityShown = true
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1500))
+        assertTrue("restarted full 2000 ms on activity resume", vv.popUps.showing)
+
+        // 4. Screen asleep (cover dark) pauses; waking restarts full 2000 ms, then closes after full delay.
+        vv.cover.setDark(true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5000))
+        assertTrue("paused while screen asleep", vv.popUps.showing)
+        vv.cover.setDark(false)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1500))
+        assertTrue("restarted full 2000 ms on screen wake", vv.popUps.showing)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
+        assertFalse("closes after full 2000 ms once visible", vv.popUps.showing)
+        assertEquals("open_action still fired only once", listOf("script.opened"), services)
+        settle()
+    }
+
+    @Test fun newDashboardWithSameViewIndexAndHashDoesNotInheritPopUpLifecycleFlags() {
+        val services = ArrayList<String>()
+        setupLifecycleSession(services = services)
+        val dashA = new(tile("Dash A"), options = """"open_action":{"action":"perform-action","perform_action":"script.opened_a"},""")
+        val dashB = new(tile("Dash B"), options = """"open_action":{"action":"perform-action","perform_action":"script.opened_b"},""")
+
+        url = "https://ha.example/lovelace/a#kitchen"
+        show(dashboard(dashA))
+        assertEquals(listOf("script.opened_a"), services)
+
+        // Switch to a different dashboard whose view 0 also has #kitchen: must not inherit openActionFired.
+        url = "https://ha.example/dashboard-two/a#kitchen"
+        show(dashboard(dashB))
+        assertEquals("new dashboard fires its own open_action", listOf("script.opened_a", "script.opened_b"), services)
+        vv.popUps.close(); settle()
+    }
+
+    @Test fun detachClearsTouchedAndIdleFocusedFieldAfterDoneDoesNotHoldPopUpOpenForever() {
+        dev.glassworks.engine.vitro.ui.OpenWindows.page(vv)
+        show(dashboard(new(tile("Inside"), options = """"auto_close":1500,""")))
+        follow("#kitchen")
+        val s = sheet().shell
+        val cx = (s.left + s.right) / 2f
+        val cy = (s.top + s.bottom) / 2f
+
+        // 1. Detaching while a finger is down (without ACTION_UP) must clear touched so auto_close works after reattach.
+        touchAt(MotionEvent.ACTION_DOWN, cx, cy, 10L)
+        val parent = vv.parent as ViewGroup
+        parent.removeView(vv)
+        parent.addView(vv)
+        settle(100)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1600))
+        assertFalse("touched was cleared on detach so auto_close can finish", vv.popUps.showing)
+        settle()
+
+        // 2. A focused EditText left idle (e.g. to-do input after pressing Done) must not hold the pop-up open forever.
+        url = url.substringBefore('#')
+        show(dashboard(new(tile("Inside"), options = """"auto_close":1500,""")))
+        follow("#kitchen")
+        val input = android.widget.EditText(activity).apply { isFocusable = true; isFocusableInTouchMode = true }
+        sheet().shell.addView(input)
+        assertTrue(input.requestFocus())
+        input.setText("Milk")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1600))
+        assertTrue("defers while text was actively edited", vv.popUps.showing)
+        // Done submits and leaves the focused field unchanged: auto_close finishes once idle.
+        input.setText("")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1600))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1600))
+        assertFalse("idle focused EditText after Done does not hold pop-up open forever", vv.popUps.showing)
+        settle()
     }
 
     @Test fun popUpHeaderGridLayoutsAndClearedBottomSubButtonsAtEveryPanelDensity() {

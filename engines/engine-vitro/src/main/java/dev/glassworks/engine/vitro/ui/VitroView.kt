@@ -774,6 +774,7 @@ class VitroView(
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         session?.stateDraws?.acted()
         idlePreparer.onUserActivity()
+        popUps.onUserKey()
         return super.dispatchKeyEvent(event)
     }
 
@@ -1080,6 +1081,7 @@ class VitroView(
             updateIslandsShown()
             updateCardsHidden()
             followPeriodicChecks()
+            popUps.onVisibilityChanged()
             idlePreparer.onScreenStateChanged()
         }
 
@@ -1095,6 +1097,7 @@ class VitroView(
             updateIslandsShown()
             updateCardsHidden()
             followPeriodicChecks()
+            popUps.onVisibilityChanged()
             idlePreparer.onScreenStateChanged()
         }
 
