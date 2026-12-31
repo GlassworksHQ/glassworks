@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.HomeAccess
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ProfileTheme
@@ -135,7 +136,11 @@ internal class WarmDashboardCache(
     private fun config(key: Key, path: String?): DashboardConfig? =
         readDashboard(key, path)?.let { text ->
             // Whole, but not a config Vitro reads (written by an older Vitro, or HA's text it can't parse): it goes.
-            runCatching { LovelaceParser.parseDashboard(JSONObject(text), text.takeIf { path == HomeDashboardStrategy.PANEL }) }.getOrNull()
+            runCatching {
+                val panel = path?.takeIf { it == HomeDashboardStrategy.PANEL || it in StrategyPanels.ALL }
+                val parsed = LovelaceParser.parseDashboard(JSONObject(text), text.takeIf { path == HomeDashboardStrategy.PANEL })
+                if (panel != null) parsed.copy(strategyPanel = panel) else parsed
+            }.getOrNull()
                 ?: run {
                     remove(dashboardFile(key, path))
                     null
@@ -218,6 +223,21 @@ internal class WarmDashboardCache(
         }
     }
 
+    /**
+     * The panel Home Assistant's root opened last on [home] ([dev.glassworks.engine.vitro.RootPanel.name]), or null. Read
+     * where it's asked, on the main thread: a page's first load can't start without it, and it's a few bytes.
+     */
+    fun root(home: String): String? = runCatching {
+        rootFile(home).takeIf { it.length() in 1..MAX_ROOT_BYTES }?.readText(Charsets.UTF_8)
+    }.getOrNull()?.takeIf { path -> path.isNotBlank() && path.none { it.isISOControl() || it in "\\?#" } }
+
+    /** Write-through of [root]. */
+    fun putRoot(key: Key, home: String, path: String) = writing(key) {
+        val file = rootFile(home)
+        if (root(home) == path) return@writing
+        if (writeAtomically(file, path.toByteArray(Charsets.UTF_8))) evict("r-", ".txt")
+    }
+
     /** Forgets [path]'s config: HA refused it to this user, has none, or draws it from a strategy. */
     fun removeDashboard(key: Key, path: String?) = onIo { remove(dashboardFile(key, path)) }
 
@@ -263,6 +283,8 @@ internal class WarmDashboardCache(
 
     private fun dashboardFile(key: Key, path: String?) =
         File(dir, "d-${key.digest}-${sha256(path.orEmpty()).take(PATH_HEX)}.cfg")
+
+    private fun rootFile(home: String) = File(dir, "r-" + sha256("vitro-root\u0000$home").take(KEY_HEX) + ".txt")
 
     private fun readServer(key: Key): JSONObject? {
         val file = serverFile(key)
@@ -313,7 +335,7 @@ internal class WarmDashboardCache(
         }
         if (writeAtomically(file, bytes)) {
             servers[file.name] = next
-            evictServers()
+            evict("s-", ".json")
         }
     }
 
@@ -391,8 +413,8 @@ internal class WarmDashboardCache(
     }.getOrDefault(0L)
 
     /** Keeps the [MAX_SERVERS] Home Assistants and sign-ins used last. */
-    private fun evictServers() {
-        dir.listFiles()?.filter { it.name.startsWith("s-") && it.name.endsWith(".json") }.orEmpty()
+    private fun evict(prefix: String, suffix: String) {
+        dir.listFiles()?.filter { it.name.startsWith(prefix) && it.name.endsWith(suffix) }.orEmpty()
             .sortedByDescending { it.lastModified() }.drop(MAX_SERVERS).forEach(::remove)
     }
 
@@ -416,6 +438,9 @@ internal class WarmDashboardCache(
 
         /** The most one server's record (themes, theme choice, resources) takes. */
         const val MAX_SERVER_BYTES = 512L * 1024
+
+        /** A panel's path is shorter than this. */
+        private const val MAX_ROOT_BYTES = 512L
 
         /** A dashboard file's header line is shorter than this. */
         private const val HEADER_MAX = 1024

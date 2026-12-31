@@ -34,12 +34,15 @@ import {
   type InstallStep,
   type Milestone,
   type Outcome,
+  type UndoOutcome,
 } from '../../../../../gather/worker/public/install-stats.mjs';
+import { nothingPicked } from '../device/adbAsk';
 import { KeyBlocked } from '../device/usbKey';
 import { NoRelease } from '../release/apk';
 import { usbRefusal } from '../wizard/explain';
 import type { WizardState } from '../wizard/state';
 import { IS_BETA_BUILD, KILN_BUILD } from '../basePath';
+import { errorDetail, type ErrorContext } from './errorDetail';
 import { gatherService } from './gatherService';
 import { clientSystem } from './system';
 import { firstClosedList, forgetTries, noteFinish, noteStop, timesForgotten, tryOf, type Stop, type TryRange } from './tries';
@@ -77,7 +80,7 @@ export function choiceElsewhere(event: Pick<StorageEvent, 'key'>): void {
   if ((event.key === null || event.key === preference) && !sharesInstalls()) forgetTries();
 }
 
-function reason(code: string | undefined) {
+export function failureReason(code: string | undefined) {
   return code && Object.hasOwn(errors, code) ? code : 'other';
 }
 
@@ -88,11 +91,17 @@ export class UsbDisconnectedError extends Error {}
 
 const LOADER_STOPS: Record<LoaderStopWhy, string> = {
   android: 'stillAndroid',
-  maskrom: 'maskrom',
   silent: 'usbSilent',
   garbled: 'usbGarbled',
   refused: 'loaderRefused',
   lost: 'usbLost',
+};
+
+const MASKROM_STOPS: Record<Exclude<LoaderStopWhy, 'android'>, string> = {
+  silent: 'maskromSilent',
+  garbled: 'maskromGarbled',
+  refused: 'maskromRefused',
+  lost: 'maskromLost',
 };
 
 function errorMessage(error: unknown, raw?: string): string {
@@ -105,10 +114,12 @@ function errorMessage(error: unknown, raw?: string): string {
 export function classifyError(error?: unknown, raw?: string): string | undefined {
   if (error instanceof OwnFrameRefused) return 'wrongFrame';
   if (error instanceof LoaderNotStarted) return 'loaderStart';
-  if (error instanceof LoaderStopped) return reason(LOADER_STOPS[error.why]);
+  if (error instanceof LoaderStopped) {
+    return failureReason(error.maskromHint && error.why !== 'android' ? MASKROM_STOPS[error.why] : LOADER_STOPS[error.why]);
+  }
   if (error instanceof KeyBlocked) return 'browserKey';
   if (error instanceof UsbDisconnectedError) return 'usbLost';
-  if (error instanceof AssetError) return reason(error.check);
+  if (error instanceof AssetError) return failureReason(error.check);
   if (error instanceof StartupUnconfirmed) return 'startup';
   if (error instanceof AdbAuthTimeout) return 'adbAuth';
   if (error instanceof AdbBusy) return 'usbClaimed';
@@ -173,7 +184,7 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   ) {
     return 'usbLost';
   }
-  if (/no device selected/i.test(msg)) return 'usbNotPicked';
+  if (nothingPicked(error, msg)) return 'usbNotPicked';
   return undefined;
 }
 
@@ -235,7 +246,7 @@ export function failureFacts(s: WizardState, error?: unknown, stage?: WizardBoot
           : phase === 'connect'
             ? 'deviceCheck'
             : 'other';
-  const code = d?.loader === 'unconfirmed' ? 'loaderRecovery' : reason(checkCode ?? classified ?? fallback);
+  const code = d?.loader === 'unconfirmed' ? 'loaderRecovery' : failureReason(checkCode ?? classified ?? fallback);
   const step = connectStep(s, error, stage);
   return { phase, last, code, ...(step && stepFits(step, phase) && { step }) };
 }
@@ -297,7 +308,7 @@ export function appFailure(
     return { phase: 'setup', code: 'prefs', last: 'installed' };
   }
   if (current?.step === 'start') return { phase: 'app', code: 'launch', last: 'installed' };
-  return { phase: installed ? 'setup' : 'app', code: reason(classified), last };
+  return { phase: installed ? 'setup' : 'app', code: failureReason(classified), last };
 }
 
 export function usbFailure(
@@ -375,7 +386,7 @@ export function imageFailure(
   return { phase: 'patch', code: classified ?? 'bootPrepare', last: 'connected' };
 }
 
-function sendOutcome(outcome: Outcome) {
+export function sendOutcome(outcome: Outcome | UndoOutcome) {
   const service = gatherService();
   if (!service || !sharesInstalls() || !validOutcome(outcome, INSTALLERS)) return;
   // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- fixed origins and path, without credentials or redirects
@@ -427,7 +438,9 @@ export class InstallMeasurement {
   private counted?: { nth: TryRange; forgotten: number };
   private step?: InstallStep;
   /** What stands in its way while it waits, should the person give up: known for sure, not guessed. */
-  private known?: string;
+  private known?: { code: string; error: unknown };
+  connection?: unknown;
+  private rawFirmware?: string;
   /** Known with sharing off too. A stopped one can go on, as another try; after `idle`, nothing is this install's any more. */
   private state: 'idle' | 'running' | 'stopped' = 'idle';
   private phase: InstallPhase = 'connect';
@@ -448,6 +461,7 @@ export class InstallMeasurement {
     this.detach();
     this.start = undefined;
     this.version = {};
+    this.connection = this.rawFirmware = undefined;
     this.phase = initialPhase;
     this.last = initialLast;
     this.step = this.known = this.counted = undefined;
@@ -494,8 +508,8 @@ export class InstallMeasurement {
   }
 
   /** It can't go on for this reason, which giving up now would be counted as. Without one, it can again. */
-  stuck(code?: string) {
-    if (this.active) this.known = code;
+  stuck(code?: string, error?: unknown) {
+    if (this.active) this.known = code ? { code, error } : undefined;
   }
 
   get active() {
@@ -512,6 +526,7 @@ export class InstallMeasurement {
 
   firmware(value?: string) {
     if (!this.active || !sharesInstalls()) return;
+    this.rawFirmware = value;
     const fw = firmwareVersion(this.frame, value);
     if (fw) {
       this.version = { ...this.version, firmware: fw };
@@ -644,36 +659,42 @@ export class InstallMeasurement {
   }
 
   /** Returns the stop, for the failure on screen (tries.ts `tieStop`); nothing when no measured install stopped here. */
-  fail(phase: InstallPhase, code?: string, last: Milestone = 'none', step?: InstallStep): Stop | undefined {
+  fail(phase: InstallPhase, code?: string, last: Milestone = 'none', step?: InstallStep, error?: unknown, context?: ErrorContext): Stop | undefined {
     if (this.state !== 'running') return undefined;
     if (code && Object.hasOwn(abandonReasons, code)) {
-      this.abandon(phase, code as AbandonReason, last, step);
+      this.abandon(phase, code as AbandonReason, last, step, error, context);
       return undefined;
     }
-    const why = { reason: reason(code), ...(step && { step }) };
+    const why = { reason: failureReason(code), ...(step && { step }) };
     // another panel was plugged in and refused: that is no try of this one's install, and no stop of it
     const refused = code === 'wrongFrame';
     if (refused) this.untried(); else noteStop(this.frame);
     const stop = { ...why, ...(this.nth && { try: this.nth }) };
     this.state = refused ? 'idle' : 'stopped';
-    this.send({ frame: this.frame, result: 'failure', ...this.version, ...this.common(), phase, last, ...why });
+    this.send({ frame: this.frame, result: 'failure', ...this.version, ...this.common(), phase, last, ...why, ...this.detail(error, context) });
     return refused ? undefined : stop;
   }
 
-  abandon(phase: InstallPhase, code: AbandonReason, last: Milestone = 'none', step?: InstallStep) {
+  private detail(error: unknown, context?: ErrorContext) {
+    if (!this.active || !sharesInstalls()) return;
+    const detail = errorDetail(error, { connection: this.connection, firmware: this.rawFirmware, ...context });
+    return detail ? { detail } : undefined;
+  }
+
+  abandon(phase: InstallPhase, code: AbandonReason, last: Milestone = 'none', step?: InstallStep, error?: unknown, context?: ErrorContext) {
     if (this.state !== 'running') return;
     this.state = 'idle';
     if (code === 'usbNotPicked') {
       this.untried(); // the browser's list was closed: nothing was tried
       if (this.active && !firstClosedList(this.frame)) { this.discard(); return; }
     }
-    this.send({ frame: this.frame, result: 'abandoned', ...this.version, ...this.common(), phase, reason: code, last, ...(step && { step }) });
+    this.send({ frame: this.frame, result: 'abandoned', ...this.version, ...this.common(), phase, reason: code, last, ...(step && { step }), ...this.detail(error, context) });
   }
 
   abandonCurrent(code: AbandonReason) {
     if (this.start === undefined) return;
     const step = this.step && stepFits(this.step, this.phase) ? this.step : undefined;
-    if (this.known) this.fail(this.phase, this.known, this.last, step);
+    if (this.known) this.fail(this.phase, this.known.code, this.last, step, this.known.error);
     else this.abandon(this.phase, code, this.last, step);
   }
 
@@ -682,9 +703,11 @@ export class InstallMeasurement {
     this.detach();
     this.start = undefined;
     this.state = 'idle';
+    this.connection = this.known = this.rawFirmware = undefined;
   }
 
   private send(outcome: Outcome) {
+    this.connection = this.known = this.rawFirmware = undefined;
     if (this.start === undefined) return;
     this.detach();
     this.start = undefined;

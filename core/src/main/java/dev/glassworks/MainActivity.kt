@@ -1945,15 +1945,17 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         return glassworks.screen.testDashboard ?: prefs.url.ifEmpty { null }
     }
 
+    private fun startView(dashboard: String): String? = FrontendUrls.startView(page?.startOf(dashboard), firstDashboardView)
+
     private fun returnAfterIdle() {
         if (!prefs.returnToDashboardOnIdle || !pageShown || usePanelLogin || beforeNotificationPage != null || threadJoinOverlay.isShowing) return
         val dashboard = homeTarget() ?: return
-        if (FrontendUrls.shouldReturnOnIdle(currentUrl, dashboard, firstDashboardView)) loadDashboard(home = true)
+        if (FrontendUrls.shouldReturnOnIdle(currentUrl, dashboard, startView(dashboard))) loadDashboard(home = true)
     }
 
     private fun goHome() {
         val dashboard = homeTarget() ?: return
-        if (!pageAuth.switchingAccount && currentUrl?.let { FrontendUrls.onDashboard(it, dashboard) } == true) return
+        if (!pageAuth.switchingAccount && currentUrl?.let { FrontendUrls.onDashboard(it, dashboard, startView(dashboard)) } == true) return
         Log.i(TAG, "Home: back to the dashboard")
         loadDashboard(home = true)
     }
@@ -2442,6 +2444,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun showSettings() {
         if (!::root.isInitialized) return
         panelLanguage?.menuOpened()
+        dev.glassworks.ui.Inter.warmSettings(applicationContext)
         // Resolved once per opening: the model is made again on each refresh tick (#235 N4).
         deviceSettings = S1Settings.hasDeviceSettings(glassworks, this)
         toPocket = PocketMode.offer(this, ::useAsPocket)

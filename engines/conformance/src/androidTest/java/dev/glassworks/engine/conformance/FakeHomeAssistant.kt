@@ -41,6 +41,19 @@ class FakeHomeAssistant(port: Int = 0) {
     /** Every page path a browser asked for, in order. */
     val pages = CopyOnWriteArrayList<String>()
 
+    /** Each fetch can use a different connection. A late request mustn't undo a newer measurement (#5649). */
+    fun latestReport(prefix: String): String? = pages.filter { it.startsWith(prefix) }
+        .maxByOrNull { it.substringAfterLast('/').toInt() }?.substringBeforeLast('/')
+
+    fun withReportHistory(check: () -> Unit) {
+        try {
+            check()
+        } catch (failure: AssertionError) {
+            val reports = pages.filter { it.startsWith("/said/") || it.startsWith("/typed/") }
+            throw AssertionError("${failure.message}\nReports in arrival order (last number is the page's sequence): $reports", failure)
+        }
+    }
+
     /** Every websocket command type, in order, and the ones this fake doesn't know. */
     val commands = CopyOnWriteArrayList<String>()
     val unknown = CopyOnWriteArrayList<String>()
@@ -130,6 +143,7 @@ class FakeHomeAssistant(port: Int = 0) {
         val body = when (p) {
             "/storage/write", "/storage/read" -> STORAGE
             KEYBOARD_PAGE -> KEYBOARD
+            KEYBOARD_SCROLL_PAGE -> KEYBOARD_SCROLL
             TYPING_PAGE -> TYPING
             else -> PAGE.replace("PATH", p.replace("<", "&lt;"))
         }.toByteArray()
@@ -265,20 +279,32 @@ class FakeHomeAssistant(port: Int = 0) {
         const val HA_VERSION = "2026.11.0"
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
+        private const val REPORT = "let last='',seq=0;function report(now){if(now!==last){last=now;fetch(now+'/'+(++seq))}}"
+
         /** Two fields to type in, and one its script writes in five times a second. It says what's in them; of the password, how long it is. */
         const val TYPING_PAGE = "/auth/typing"
         private const val TYPING = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width, user-scalable=no, initial-scale=1'>" +
             "<style>body{margin:0}input{display:block;box-sizing:border-box;width:100%;height:60px;font-size:20px}</style>" +
             "<input id=text><input id=password type=password><input id=own>" +
-            "<script>const e=(i)=>document.getElementById(i);let n=0,last='';setInterval(()=>{e('own').value=++n;e('own').dispatchEvent(new Event('input',{bubbles:true}));" +
-            "const now='/typed/'+[document.activeElement.id||'none',encodeURIComponent(e('text').value)||'-',e('password').value.length,n>9?'own':'soon'].join('/');" +
-            "if(now!==last){last=now;fetch(now)}},200)</script>"
+            "<script>$REPORT const e=(i)=>document.getElementById(i);let n=0;setInterval(()=>{e('own').value=++n;e('own').dispatchEvent(new Event('input',{bubbles:true}));" +
+            "report('/typed/'+[document.activeElement.id||'none',encodeURIComponent(e('text').value)||'-',e('password').value.length,n>9?'own':'soon'].join('/'))},200)</script>"
 
-        /** A page with a field in a dialog at its bottom, as Home Assistant's own on a narrow screen, at an address that's no dashboard. It says its sizes by the paths it asks for: `/said/height/top/bottom/focused`. */
+        private const val REPORT_FIELD = "<script>$REPORT const f=document.getElementById('f');setInterval(()=>{const r=f.getBoundingClientRect();" +
+            "report('/said/'+[innerHeight,Math.round(r.top),Math.round(r.bottom),document.activeElement.tagName].join('/'))},200)</script>"
+
+        /** A page with a field in a dialog at its bottom. It reports `/said/height/top/bottom/focused/sequence`. */
         const val KEYBOARD_PAGE = "/auth/keyboard"
         private const val KEYBOARD = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width, user-scalable=no, viewport-fit=cover, initial-scale=1'>" +
             "<body style='margin:0;background:#8bc'><div style='position:fixed;left:0;right:0;bottom:0;background:#fff;padding:8px'><input id=f style='font-size:18px;padding:8px;width:60%'></div>" +
-            "<script>const f=document.getElementById('f');let last='';setInterval(()=>{const r=f.getBoundingClientRect(),now='/said/'+[innerHeight,Math.round(r.top),Math.round(r.bottom),document.activeElement.tagName].join('/');if(now!==last){last=now;fetch(now)}},200)</script>"
+            REPORT_FIELD
+
+        /** A field at the bottom of an inner scrollable dialog box that overflows once the keyboard shrinks the page (like more-info-conversation's min-height: 400px, #5569). */
+        const val KEYBOARD_SCROLL_PAGE = "/auth/keyboard-scroll"
+        private const val KEYBOARD_SCROLL = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width, user-scalable=no, viewport-fit=cover, initial-scale=1'>" +
+            "<body style='margin:0;background:#8bc'><div style='height:100dvh;display:flex;flex-direction:column'><div style='height:48px;flex:none;background:#eee'></div>" +
+            "<div style='flex:1;overflow:auto;padding:16px;box-sizing:border-box'><div style='min-height:380px;display:flex;flex-direction:column'><div style='flex:1'></div>" +
+            "<input id=f style='font-size:18px;padding:8px;width:60%'></div></div></div>" +
+            REPORT_FIELD
 
         // Each page reports both values only after the IndexedDB transaction commits.
         private const val STORAGE = """<!doctype html><body>Storage<script>

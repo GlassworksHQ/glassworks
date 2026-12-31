@@ -51,7 +51,8 @@ internal interface CullableContainer {
  * accessibility tree, `isShown` (which cards read to pause and refetch), Clarity's probes and the cameras' on-screen
  * logic are as before. Its live changes wait while it's out of the band ([CardSurface.setCulled]) and catch up before
  * it's drawn again. A card with a camera, an island or a frame of its own (a SurfaceView or a TextureView, whose
- * picture follows its view's drawing) is always drawn. A card whose content paints past its bounds
+ * picture follows its view's drawing) is always drawn. A card with a [RunsPastSlot] counts to the end the
+ * [ReachingScrollView] measured for it. A card whose content otherwise paints past its bounds
  * ([LayerPool.spillsPastCard]: a grid section doesn't clip its cells, so a big clock's digits show outside its cell)
  * is culled like any other: what spills is a few px, mostly sideways, and the band reaches [MARGIN_PERCENT] of a screen
  * past the viewport, so it's drawn long before its spill could show. (Drawing them always kept every clock, which
@@ -73,6 +74,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
     internal class Scroller(context: android.content.Context) : ReachingScrollView(context) {
         var cull: ViewportCull? = null
         var cancelRestore: (() -> Unit)? = null
+        var restoreTargetY: Int = 0
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
@@ -351,7 +353,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
          * conservative: the reverse crossing is farther away than the boundary we just passed. */
         private fun outside(child: View, top: Int, bandHeight: Int, inset: Int): Boolean {
             val enter = child.top - bandHeight + inset
-            val leave = child.bottom - inset
+            val leave = child.bottom + ((owner.scroll as? ReachingScrollView)?.overrunOf(child) ?: 0) - inset
             if (top <= enter) last = minOf(last, enter)
             else if (top >= leave) first = maxOf(first, leave)
             else {

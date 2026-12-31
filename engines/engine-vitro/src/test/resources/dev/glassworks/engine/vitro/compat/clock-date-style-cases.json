@@ -194,6 +194,47 @@
   ],
   "margins": [
     {
+      "card": {"type": "markdown", "content": "Hello"},
+      "css": "ha-card ha-markdown { margin-top: -4px; }",
+      "drawn": true
+    },
+    {
+      "card": {"type": "tile", "entity": "light.desk"},
+      "css": "ha-card { margin: 0 -8px; }",
+      "drawn": false
+    },
+    {
+      "card": {"type": "tile", "entity": "light.desk"},
+      "css": "ha-card { margin-top: 24px; margin-right: .5em; }",
+      "drawn": true
+    },
+    {
+      "card": {"type": "markdown", "content": "Hello"},
+      "css": "ha-card { margin-left: 5%; }",
+      "drawn": false
+    },
+    {
+      "card": {"type": "markdown", "content": "Hello"},
+      "css": "ha-card { margin-top: var(--gap); }",
+      "drawn": true
+    },
+    {
+      "card": {"type": "vertical-stack", "cards": [{"type":"clock"}]},
+      "css": ":host { margin-bottom: -6px; }",
+      "drawn": false
+    },
+    {
+      "card": {"type": "vertical-stack", "cards": [{"type":"clock"}]},
+      "css": "ha-card { margin-bottom: -6px; }",
+      "drawn": true
+    },
+    {
+      "card": {"type": "custom:mushroom-entity-card", "entity": "light.desk"},
+      "css": "ha-card { margin: calc(4px + 2px); }",
+      "island": true,
+      "drawn": false
+    },
+    {
       "css": "ha-card { margin-top: 24px; }",
       "drawn": true
     },

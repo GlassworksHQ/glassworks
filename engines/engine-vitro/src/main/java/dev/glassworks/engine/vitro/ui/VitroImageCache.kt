@@ -362,7 +362,10 @@ internal object VitroImageCache {
     fun trim(level: Int) = synchronized(bitmaps) {
         if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return@synchronized
         for ((key, value) in bitmaps.snapshot()) if (value is Encoded) bitmaps.remove(key)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) PlanPng.lowMemory()
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            PlanPng.lowMemory()
+            WeatherPictures.evictAll()
+        }
         when {
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
                 trimEpoch++

@@ -92,11 +92,16 @@ class RadioSetupScreen(
                 if (phase == Phase.CHOOSE) card.more(radioText("radio.setup.more"), names())
             }
             Phase.FOLLOW_UP -> {
-                val mode = def.readout.mode()
-                card.title(if (mode == RadioMode.OFF) radioText("radio.onTitle")
-                    else radioText("radio.active", "mode" to RadioStep.shortName(mode)))
+                val facts = def.readout.facts()
+                val mode = facts?.mode ?: now
+                val name = if (mode == RadioMode.OFF) radioText("radio.group") else RadioStep.shortName(mode)
+                card.title(when (facts?.let(RadioFollowUp::health)) {
+                    RadioFollowUp.Health.ERROR -> radioText("radio.setup.failure", "mode" to name)
+                    RadioFollowUp.Health.STARTING -> name
+                    else -> if (mode == RadioMode.OFF) radioText("radio.onTitle") else radioText("radio.active", "mode" to name)
+                })
                 card.body(null)
-                def.readout.facts()?.let { f -> section.bind(f); joinOnce(f) }
+                facts?.let { f -> section.bind(f); joinOnce(f) }
                 card.content(followUp)
                 section.toCopy?.let { card.inSight(it, spare = section.header, sign = section.sign) }
                 card.tightButtons()

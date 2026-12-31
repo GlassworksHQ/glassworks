@@ -48,14 +48,52 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
         CARBON("carbon_consumed_gauge"),
     }
 
-    private val dial = GaugeCanvasView(ctx.context, ctx.theme.backgroundColor, ctx.theme.primaryTextColor, ctx.theme.plainCardColor)
-    private val name = energyMessage(ctx, "").apply { centerLines = true; gravity = Gravity.CENTER_HORIZONTAL }
-    private val message = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
+    private data class GaugePalette(
+        val track: Int,
+        val ink: Int,
+        val needleStroke: Int,
+        val infoInk: Int,
+        val gridReturn: Int,
+        val gridConsumption: Int,
+        val error: Int,
+        val warning: Int,
+        val success: Int,
+        val info: Int,
+    )
+
+    internal var paletteResolves = 0
+        private set
+
+    private fun resolvePalette(): GaugePalette {
+        paletteResolves++
+        return GaugePalette(
+            track = ctx.liveColor("primary-background-color"),
+            ink = ctx.primaryInk,
+            needleStroke = ctx.localFill("card-background-color", ctx.theme.plainCardColor),
+            infoInk = ctx.secondaryInk,
+            gridReturn = ctx.liveColor("energy-grid-return-color"),
+            gridConsumption = ctx.liveColor("energy-grid-consumption-color"),
+            error = ctx.liveColor("error-color"),
+            warning = ctx.liveColor("warning-color"),
+            success = ctx.liveColor("success-color"),
+            info = ctx.liveColor("info-color"),
+        )
+    }
+
+    private var palette = resolvePalette()
+    private var lastPercent: Double? = null
+
+    private val dial = GaugeCanvasView(ctx.context, palette.track, palette.ink, palette.needleStroke)
+    private val name = energyMessage(ctx, "") { ctx.primaryInk }.apply { centerLines = true; gravity = Gravity.CENTER_HORIZONTAL }
+    private val message = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading")) {
+        if (data != null) ctx.cardInk else ctx.theme.primaryTextColor
+    }
     private val column = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), ctx.px(16f))
     }
+    private val infoIcon = MdiIconView(ctx.context)
     private val info = FrameLayout(ctx.context)
 
     /** The carbon gauge is about nothing but the share it lacks then. */
@@ -80,16 +118,47 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
         column.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(8f) })
         column.addView(message, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        info.addView(MdiIconView(ctx.context).apply { setIcon("mdi:information-outline", ctx.theme.secondaryTextColor) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        info.addView(infoIcon.apply { setIcon("mdi:information-outline", palette.infoInk) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
         addView(info, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.TOP or if (pageRtl(this)) Gravity.LEFT else Gravity.RIGHT).apply {
             topMargin = ctx.px(4f); leftMargin = ctx.px(4f); rightMargin = ctx.px(4f)
         })
         VitroAccess.role(info, A11yRole.BUTTON)
         info.contentDescription = explained()
         info.setGuardedClickListener { EnergyTip.toggle(ctx, info, explained()) }
-        if (kind == Kind.NEUTRALITY) dial.setLevels(listOf(GaugeLevel(-1.0, ctx.theme.color("energy-grid-return-color"), null), GaugeLevel(0.0, ctx.theme.color("energy-grid-consumption-color"), null)), -1.0, 1.0)
+        if (kind == Kind.NEUTRALITY) setNeutralityLevels(palette)
+        ctx.onColors(dial) { refreshColors() }
         say(message.text.toString())
         if (kind == Kind.CARBON) observeAny(concerns = { it == signal }) { render() }
+    }
+
+    private fun setNeutralityLevels(p: GaugePalette) {
+        dial.setLevels(
+            listOf(GaugeLevel(-1.0, p.gridReturn, null), GaugeLevel(0.0, p.gridConsumption, null)),
+            -1.0,
+            1.0,
+        )
+    }
+
+    private fun severityColor(value: Double, p: GaugePalette): Int = when {
+        kind == Kind.CARBON && value < 10 -> p.error
+        kind == Kind.CARBON && value < 30 -> p.warning
+        value > 75 -> p.success
+        kind != Kind.CARBON && value < 50 -> p.warning
+        else -> p.info
+    }
+
+    private fun refreshColors() {
+        val next = resolvePalette()
+        if (next == palette) return
+        val prev = palette
+        palette = next
+        dial.setChrome(next.track, next.ink, next.needleStroke)
+        infoIcon.tintColor = next.infoInk
+        if (kind == Kind.NEUTRALITY) {
+            if (prev.gridReturn != next.gridReturn || prev.gridConsumption != next.gridConsumption) setNeutralityLevels(next)
+        } else {
+            lastPercent?.let { dial.setArcColor(severityColor(it, next)) }
+        }
     }
 
     private fun explained(): String = when (kind) {
@@ -182,14 +251,8 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
 
     private fun percent(value: Double?, named: String, without: String) {
         if (value == null) return say(word(without))
-        val t = ctx.theme
-        val color = when {
-            kind == Kind.CARBON && value < 10 -> t.color("error-color")
-            kind == Kind.CARBON && value < 30 -> t.color("warning-color")
-            value > 75 -> t.color("success-color")
-            kind != Kind.CARBON && value < 50 -> t.color("warning-color")
-            else -> t.color("info-color")
-        }
+        lastPercent = value
+        val color = severityColor(value, palette)
         val locale = HaLocale.current
         gauge(value, HaFormat.formatNumber(value, locale, HaFormat.NumberOptions(maximumFractionDigits = 0)) + HaFormat.blankBeforePercent(locale) + "%", color, named)
     }
@@ -204,8 +267,10 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
 
     /** [words] alone in the middle of the card, where the gauge would be. */
     private fun say(words: String) {
+        lastPercent = null
         for (v in listOf(dial, name, info)) v.visibility = View.GONE
         message.visibility = View.VISIBLE
+        message.setTextColor(if (data != null) ctx.cardInk else ctx.theme.primaryTextColor)
         message.text = words
         lineBox(ctx, message, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
     }

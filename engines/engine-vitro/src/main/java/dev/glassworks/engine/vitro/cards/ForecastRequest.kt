@@ -11,8 +11,8 @@ import org.json.JSONObject
 
 /**
  * January's `_subscribeForecastEvents`: one `weather/subscribe_forecast` at a time, whose every answer counts, an empty one and a
- * refusal too. While Home Assistant starts it doesn't know the entity yet, and is asked again after two seconds, or once the
- * entity is there. A card that shows or comes back asks anew. Main thread.
+ * refusal too. One that doesn't know the entity is asked again after two seconds, or once the entity is there; while Home
+ * Assistant starts, the client does that itself (`HaDashboardClient.hold`). A card that shows or comes back asks anew. Main thread.
  */
 internal class ForecastRequest(
     private val ctx: VitroCardContext,

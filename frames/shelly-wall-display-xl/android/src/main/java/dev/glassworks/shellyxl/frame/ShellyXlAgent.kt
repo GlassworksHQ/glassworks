@@ -35,8 +35,13 @@ interface XlProps {
  * agent trusts none of them for anything but low-stakes desired state (docs/frame-agent.md#trust).
  */
 object ShellProps : XlProps {
+    private val systemPropsGet by lazy {
+        runCatching { Class.forName("android.os.SystemProperties").getMethod("get", String::class.java) }.getOrNull()
+    }
+
     override fun get(name: String): String = try {
-        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, name) as? String ?: ""
+        val m = systemPropsGet
+        if (m != null) m.invoke(null, name) as? String ?: "" else run("getprop", name)
     } catch (_: Exception) {
         run("getprop", name)
     }

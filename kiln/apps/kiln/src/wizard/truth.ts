@@ -21,7 +21,7 @@ export type UndoPrimaryAction = 'continue' | 'choose-file' | 'wait';
 
 type KilnT = ReturnType<typeof useKilnT>;
 type TextFn = ReturnType<typeof useText>;
-export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recoveryNote' | 'recoverySteps' | 'recipe' | 'short'> & {
+export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recoveryNote' | 'recoverySteps' | 'usbAccessSteps' | 'recipe' | 'short'> & {
   app?: KilnFrame['app'];
   wayBack?: KilnFrame['wayBack'];
   undo?: KilnFrame['undo'];
@@ -528,7 +528,11 @@ export function onDeviceStageTruth(screen: TabletScreen, releaseFailed: boolean)
 const ownCableAdvice = (frame?: Partial<Pick<KilnFrame, 'recoveryNote'>>) => frame?.recoveryNote?.scope === 'cable';
 
 /** The way chosen on Connect, or the first, without the last steps where Kiln has its own button: Try again leads there. */
-function startOverSteps(s: Pick<WizardState, 'recoveryMethod'>, frame?: Partial<TruthFrame>): FailureAdvice['startOver'] {
+function startOverSteps(s: Pick<WizardState, 'recoveryMethod' | 'failure'>, frame?: Partial<TruthFrame>): FailureAdvice['startOver'] {
+  // The internal port is already accessible. Keep the power warning and the steps for entering Loader.
+  if (s.failure?.startOver === 'maskrom' && frame?.usbAccessSteps && frame.recoveryNote?.scope === 'power' && frame.recoverySteps) {
+    return { title: frame.recoveryNote.body, steps: frame.recoverySteps.slice(frame.usbAccessSteps) };
+  }
   const methods = frame?.recoveryMethods;
   const method = methods?.find((m) => m.id === s.recoveryMethod) ?? methods?.[0];
   if (!method) return frame?.recoverySteps?.length ? { steps: frame.recoverySteps } : undefined;
@@ -611,6 +615,7 @@ export function failureAdvice(
   t: KilnT,
   tx: TextFn,
   canUndo = false,
+  reportsEnabled = false,
 ): FailureAdvice {
   const f = s.failure;
   const driverOs: 'win' | 'linux' | 'other' = os === 'win' || os === 'linux' ? os : 'other';
@@ -718,7 +723,8 @@ export function failureAdvice(
   // 1) Refused backup / refused wipe / failed wipe keep their own specific instructions.
   // 2) Serial-port refusals use serial advice (never WinUSB); missing-driver refusals replace only the driver sentence.
   // 3) When something was written and no full backup is known, lead with Try again instead of naming a saved backup.
-  let fix = tx(f.fix ?? '');
+  let fix = fixKey === 'explain.maskrom.fix' && !reportsEnabled
+    ? t('explain.maskrom.fixOffline') : tx(f.fix ?? '');
   if (pendingReset) {
     if (pendingReset.kind === 'own-wipe') {
       fix = canFinishFactory
@@ -842,7 +848,7 @@ export function failureAdvice(
   const announceBody = connectNotFound
     ? `${happened} ${notFoundSteps.step1} ${notFoundSteps.step2} ${notFoundSteps.step3}`.trim()
     : f.happened && fix
-      ? `${happened} ${fix} ${spoken ?? ''}`.trim()
+      ? [happened, fix, startOver?.title && tx(startOver.title), spoken].filter(Boolean).join(' ')
       : tx(f.body);
 
   return {

@@ -156,11 +156,27 @@ class FrontendUrlsResolveTest {
         assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123/lovelace/0", root))
         assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123", root))
         assertFalse(FrontendUrls.onDashboard("http://192.0.2.10:8123/history", root))
+        // The user's default dashboard is another one: that's the panel's, and Overview isn't (#5594).
+        assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123/dashboard-wall/kitchen", root, "http://192.0.2.10:8123/dashboard-wall/0"))
+        assertFalse(FrontendUrls.onDashboard("http://192.0.2.10:8123/lovelace/0", root, "http://192.0.2.10:8123/dashboard-wall/0"))
+        assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123/lovelace/1", root, "http://192.0.2.10:8123/lovelace/0"))
+        assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123/home", root, "https://example.com/dashboard-wall/0"))
         // Default ports, and hosts java.net.URI reads none from.
         assertTrue(FrontendUrls.onDashboard("http://192.0.2.10/dashboard-wall/0", "http://192.0.2.10:80/dashboard-wall/0"))
         assertTrue(FrontendUrls.onDashboard("http://home_assistant:8123/dashboard-wall/0?external_auth=1", "http://Home_Assistant:8123/dashboard-wall/0"))
         assertTrue(FrontendUrls.onDashboard("http://xn--lt-uia.example:8123/dashboard-wall/0", "http://ält.example:8123/dashboard-wall/0"))
         assertFalse(FrontendUrls.onDashboard("about:blank", d))
+    }
+
+    @Test fun `the starting view is where the engine says it is, by its own name if that is all it says`() {
+        val base = "http://192.0.2.10:8123"
+        val opened = "$base/dashboard-wall/living"
+        assertEquals("the engine doesn't know", opened, FrontendUrls.startView(null, opened))
+        assertEquals("the same dashboard, whose first view it doesn't name", opened, FrontendUrls.startView("$base/dashboard-wall?external_auth=1", opened))
+        assertEquals("its first view got another name", "$base/dashboard-wall/lounge", FrontendUrls.startView("$base/dashboard-wall/lounge", opened))
+        assertEquals("another dashboard", "$base/dashboard-other", FrontendUrls.startView("$base/dashboard-other", opened))
+        assertEquals("nothing opened yet", "$base/dashboard-wall", FrontendUrls.startView("$base/dashboard-wall", null))
+        assertNull(FrontendUrls.startView(null, null))
     }
 
     @Test fun `idle returns from sibling views but leaves the starting view and sign-in alone`() {

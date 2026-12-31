@@ -7,10 +7,12 @@ package dev.glassworks.engine.vitro.compat
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.theme.BorderWidthSpec
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.CssRadiusReader
 import dev.glassworks.engine.vitro.theme.CssShadow
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.readBorderWidth
 
 /** Which of a `card_mod` sheet's variables do nothing on the card they're set on ([VitroSupport.CARD_VARIABLE_READERS]). */
 internal object CardVariables {
@@ -36,12 +38,14 @@ internal object CardVariables {
     /** Whether Vitro can't draw [value] of one of `ha-card`'s own (a viewport length, a shadow only a browser works out): the theme's stays. */
     fun undrawnShape(name: String, value: String): Boolean = when (name) {
         "--ha-card-border-radius" -> CssRadiusReader(value, CssLength.HA_ROOT_FONT_PX).let { it.read() != null && it.unread }
-        "--ha-card-border-width" -> if (value.startsWith("calc(")) '%' in value else ODD_LENGTH.containsMatchIn(value)
+        "--ha-card-border-width" -> when (val spec = readBorderWidth(value, CssLength.HA_ROOT_FONT_PX)) {
+            is BorderWidthSpec.Valid -> !spec.uniform
+            BorderWidthSpec.Unread -> true
+            is BorderWidthSpec.Keyword, BorderWidthSpec.Invalid -> false
+        }
         "--ha-card-box-shadow" -> CssShadow.kind(value) == CssShadow.Kind.BROWSER
         else -> false
     }
-
-    private val ODD_LENGTH = Regex("""^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]""")
 
     private fun passesOn(card: CardConfig): Boolean =
         card.type in CardRouter.CONTAINER_TYPES || card.type in HOLDS_ENTITIES || card.raw.has("card") || card.raw.has("cards")

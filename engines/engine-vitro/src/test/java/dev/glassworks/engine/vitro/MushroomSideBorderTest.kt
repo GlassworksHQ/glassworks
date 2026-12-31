@@ -207,12 +207,17 @@ class MushroomSideBorderTest {
         assertEquals("the text ends 4 px sooner than with 1 px", at.right - 4, name(right).right)
     }
 
-    /** A variable that holds a `calc()`, which no checker sees: Home Assistant's own width, in the side's color. */
-    @Test fun aWidthVitroCantReadIsHomeAssistantsOwn() {
-        val c = card("entity", "ha-card { --w: calc(2px + 2px); border-left: var(--w) solid red; border-radius: 0; }")
-        assertEquals(listOf(1, 1, 1, 1), c.drawnBorderSides.toList())
-        val b = Bitmap.createBitmap(c.width, c.height, Bitmap.Config.ARGB_8888).also { c.draw(Canvas(it)) }
-        assertEquals(Color.RED, b.getPixel(0, c.height / 2))
+    /** A variable holding an evaluable `calc()` draws that width; a width Vitro can't evaluate falls back to Home Assistant's own width, in the side's color. */
+    @Test fun aVariableWidthDrawsEvaluableCalcAndFallsBackWhenUnread() {
+        val calc = card("entity", "ha-card { --w: calc(2px + 2px); border-left: var(--w) solid red; border-radius: 0; }")
+        assertEquals(listOf(4, 1, 1, 1), calc.drawnBorderSides.toList())
+        val calcBmp = Bitmap.createBitmap(calc.width, calc.height, Bitmap.Config.ARGB_8888).also { calc.draw(Canvas(it)) }
+        assertEquals(listOf(Color.RED, Color.RED, theme.cardBackgroundColor), listOf(0, 3, 4).map { calcBmp.getPixel(it, calc.height / 2) })
+
+        val unread = card("entity", "ha-card { --w: min(4px, 1vw); border-left: var(--w) solid red; border-radius: 0; }")
+        assertEquals(listOf(1, 1, 1, 1), unread.drawnBorderSides.toList())
+        val unreadBmp = Bitmap.createBitmap(unread.width, unread.height, Bitmap.Config.ARGB_8888).also { unread.draw(Canvas(it)) }
+        assertEquals(Color.RED, unreadBmp.getPixel(0, unread.height / 2))
     }
 
     /** On a border that is one all round too, on every card. */

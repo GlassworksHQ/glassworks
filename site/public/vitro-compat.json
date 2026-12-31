@@ -1050,7 +1050,15 @@
         "border-radius",
         "width",
         "max-width",
-        "min-width"
+        "min-width",
+        "height",
+        "max-height",
+        "min-height",
+        "position",
+        "top",
+        "right",
+        "bottom",
+        "left"
       ],
       "state": [
         "color",
@@ -1083,7 +1091,15 @@
         "border-radius",
         "width",
         "max-width",
-        "min-width"
+        "min-width",
+        "height",
+        "max-height",
+        "min-height",
+        "position",
+        "top",
+        "right",
+        "bottom",
+        "left"
       ],
       "label": [
         "color",
@@ -1116,7 +1132,15 @@
         "border-radius",
         "width",
         "max-width",
-        "min-width"
+        "min-width",
+        "height",
+        "max-height",
+        "min-height",
+        "position",
+        "top",
+        "right",
+        "bottom",
+        "left"
       ],
       "custom_field": [
         "color",
@@ -1150,6 +1174,9 @@
         "width",
         "max-width",
         "min-width",
+        "height",
+        "max-height",
+        "min-height",
         "position",
         "top",
         "right",
@@ -1217,6 +1244,7 @@
         "grid-row-gap",
         "justify-items",
         "align-items",
+        "align-content",
         "display",
         "text-align"
       ],
@@ -5244,6 +5272,18 @@
               "conditions",
               "elements"
             ]
+          },
+          "custom:button-card": {
+            "note": "createHuiElement makes the card itself (`_customCreate`), with the element's `style`. What Vitro draws of it is button-card's own check (ButtonCardCompat, WebFallback.buttonElementReason)",
+            "keys": {
+              "type": "any",
+              "style": "@buttonElementStyle"
+            },
+            "others": "any",
+            "required": [
+              "style"
+            ],
+            "why": "Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there"
           }
         }
       },
@@ -5656,12 +5696,21 @@
         ]
       },
       "bubbleRows": {
-        "range": [
-          0.8,
-          24
-        ],
-        "why": "a row size Vitro doesn't lay out",
-        "note": "A separator's own default is 0.8. Below it a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS"
+        "note": "Below 0.8 a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS",
+        "anyOf": [
+          {
+            "range": [
+              0.8,
+              24
+            ],
+            "why": "a row size Vitro doesn't lay out"
+          },
+          {
+            "values": [
+              "auto"
+            ]
+          }
+        ]
       },
       "bubbleGridOptions": {
         "keys": {
@@ -5670,17 +5719,7 @@
           "max_columns": "any",
           "min_rows": "any",
           "max_rows": "any",
-          "rows": {
-            "anyOf": [
-              "@bubbleRows",
-              {
-                "values": [
-                  "auto"
-                ]
-              }
-            ],
-            "why": "a row size Vitro doesn't lay out"
-          }
+          "rows": "@bubbleRows"
         }
       },
       "bubbleEntity": {
@@ -6191,7 +6230,8 @@
           "modules": "any",
           "state_content": {
             "list": "@bubbleStateContent"
-          }
+          },
+          "columns": "@bubbleColumns"
         }
       },
       "bubblePaint": {
@@ -6493,7 +6533,8 @@
           "modules": "any",
           "state_content": {
             "list": "@bubbleStateContent"
-          }
+          },
+          "columns": "@bubbleColumns"
         }
       },
       "mushroomRgbColor": {
@@ -8030,44 +8071,14 @@
             "view_layout": {
               "keys": {
                 "show": "@layoutCardShow",
-                "grid-column": {
-                  "anyOf": [
-                    {
-                      "range": [
-                        1,
-                        null
-                      ],
-                      "integer": true,
-                      "why": "a column's number"
-                    },
-                    {
-                      "pattern": "^\\s*(?:span\\s+[1-9]\\d*|[1-9]\\d*(?:\\s*/\\s*(?:-?[1-9]\\d*|span\\s+[1-9]\\d*))?)\\s*$",
-                      "why": "a column, a span, or a column to another"
-                    }
-                  ]
-                },
-                "grid-column-start": {
-                  "gap": "a place in the grid Vitro doesn't draw"
-                },
-                "grid-column-end": {
-                  "gap": "a place in the grid Vitro doesn't draw"
-                },
-                "grid-row": {
-                  "gap": "a place in the grid Vitro doesn't draw"
-                },
-                "grid-row-start": {
-                  "gap": "a place in the grid Vitro doesn't draw"
-                },
-                "grid-row-end": {
-                  "gap": "a place in the grid Vitro doesn't draw"
-                },
-                "grid-area": {
-                  "pattern": "^[ \\t\\r\\n\\f]*(?:(?!(?:span|inherit|initial|unset|revert|revert-layer)(?:[ \\t\\r\\n\\f]*$))(?:[A-Za-z_]|[^\\x00-\\x7f]|-(?:[A-Za-z_-]|[^\\x00-\\x7f]))(?:[A-Za-z0-9_-]|[^\\x00-\\x7f])*|[1-9][0-9]*[ \\t\\r\\n\\f]*/[ \\t\\r\\n\\f]*[1-9][0-9]*(?:[ \\t\\r\\n\\f]*/[ \\t\\r\\n\\f]*(?:-1|[1-9][0-9]*|span[ \\t\\r\\n\\f]+[1-9][0-9]*|auto)(?:[ \\t\\r\\n\\f]*/[ \\t\\r\\n\\f]*(?:-1|[1-9][0-9]*|span[ \\t\\r\\n\\f]+[1-9][0-9]*|auto))?)?)[ \\t\\r\\n\\f]*$",
-                  "why": "an area name or positive grid line numbers"
-                },
-                "place-self": {
-                  "gap": "a place in the grid Vitro doesn't draw"
-                }
+                "grid-column": "@gridLines",
+                "grid-column-start": "@gridLine",
+                "grid-column-end": "@gridLine",
+                "grid-row": "@gridLines",
+                "grid-row-start": "@gridLine",
+                "grid-row-end": "@gridLine",
+                "grid-area": "@gridArea",
+                "place-self": "@gridPlaceSelf"
               },
               "others": "any"
             }
@@ -8131,12 +8142,6 @@
       },
       "layoutCardGrid": {
         "keys": {
-          "grid_columns": "any",
-          "grid_rows": "any",
-          "grid_min_columns": "any",
-          "grid_max_columns": "any",
-          "grid_min_rows": "any",
-          "grid_max_rows": "any",
           "grid-template-columns": "@layoutCardTracks",
           "grid-template-rows": "@layoutCardRowTracks",
           "grid-template-areas": "@layoutCardAreas",
@@ -8150,15 +8155,37 @@
                 "grid-template-rows": "@layoutCardRowTracks",
                 "grid-template-areas": "@layoutCardAreas",
                 "grid-gap": "@layoutCardGap",
-                "margin": "any",
-                "padding": "any"
+                "grid-row-gap": "@layoutCardGapOne",
+                "grid-column-gap": "@layoutCardGapOne",
+                "grid": "@gridOptionGap",
+                "grid-template": "@gridOptionGap",
+                "grid-auto-flow": "@gridOptionGap",
+                "grid-auto-rows": "@gridOptionGap",
+                "grid-auto-columns": "@gridOptionGap",
+                "place-items": "@gridOptionGap",
+                "place-content": "@gridOptionGap"
               },
-              "note": "only `grid…`, `place-items` and `place-content` count under a query (`_setGridStyles`): a margin or padding there does nothing"
+              "note": "only `grid…`, `place-items` and `place-content` count under a query (`_setGridStyles`): a margin, a width or a height there does nothing",
+              "others": "any"
             }
           },
           "margin": "@cssMarginBox",
-          "padding": "@cssBox"
-        }
+          "padding": "@cssBox",
+          "grid-row-gap": "@layoutCardGapOne",
+          "grid-column-gap": "@layoutCardGapOne",
+          "grid": "@gridOptionGap",
+          "grid-template": "@gridOptionGap",
+          "grid-auto-flow": "@gridOptionGap",
+          "grid-auto-rows": "@gridOptionGap",
+          "grid-auto-columns": "@gridOptionGap",
+          "place-items": "@gridOptionGap",
+          "place-content": "@gridOptionGap",
+          "height": {
+            "gap": "a grid of a set height, which stretches its rows and scrolls"
+          }
+        },
+        "note": "layout-card's grid reads its `grid…` keys, `place-items`, `place-content`, `margin`, `padding`, `height` and `mediaquery` alone (2.4.7 src/layouts/grid.ts): a `gap`, `row-gap`, `width` or `min-height` does nothing",
+        "others": "any"
       },
       "columnCount": {
         "range": [
@@ -9173,6 +9200,232 @@
             }
           }
         }
+      },
+      "buttonElementStyle": {
+        "anyOf": [
+          {
+            "keys": {
+              "width": {
+                "pattern": "^[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%)[ \\t\\n\\r\\f]*$",
+                "why": "Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there"
+              },
+              "left": "@elementPosition",
+              "right": "@elementPosition",
+              "top": "@elementPosition",
+              "bottom": "@elementPosition",
+              "height": "@elementSize",
+              "opacity": {
+                "range": [
+                  0,
+                  1
+                ]
+              },
+              "z-index": "@elementLayer",
+              "pointer-events": {
+                "values": [
+                  "auto",
+                  "none"
+                ]
+              },
+              "transform": "@elementTransform"
+            },
+            "required": [
+              "width"
+            ],
+            "why": "Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there"
+          },
+          {
+            "keys": {
+              "width": {
+                "values": [
+                  "auto"
+                ]
+              },
+              "left": "@elementPosition",
+              "right": "@elementPosition",
+              "top": "@elementPosition",
+              "bottom": "@elementPosition",
+              "height": "@elementSize",
+              "opacity": {
+                "range": [
+                  0,
+                  1
+                ]
+              },
+              "z-index": "@elementLayer",
+              "pointer-events": {
+                "values": [
+                  "auto",
+                  "none"
+                ]
+              },
+              "transform": "@elementTransform"
+            },
+            "required": [
+              "left",
+              "right"
+            ],
+            "why": "Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there"
+          }
+        ]
+      },
+      "miniGraphInvalidPaint": {
+        "note": "Only for a literal the CSS parser rejected. Unknown names (except CSS-wide, system and SVG paints), bad hex and malformed channels leave the CSS rule in force. Do not apply inside var() or d3 thresholds.",
+        "anyOf": [
+          {
+            "note": "Empty or malformed hex",
+            "pattern": "^(?:|#[a-z0-9]+)$"
+          },
+          {
+            "note": "An unknown word, except CSS-wide keywords, system colors, SVG paints and non-string JSON scalars",
+            "pattern": "^(?!(?:inherit|initial|unset|revert|revert-layer|none|context-fill|context-stroke|null|true|false|accentcolor|accentcolortext|activetext|buttonborder|buttonface|buttontext|canvas|canvastext|field|fieldtext|graytext|highlight|highlighttext|linktext|mark|marktext|selecteditem|selecteditemtext|visitedtext|activeborder|activecaption|appworkspace|background|buttonhighlight|buttonshadow|captiontext|inactiveborder|inactivecaption|inactivecaptiontext|infobackground|infotext|menu|menutext|scrollbar|threeddarkshadow|threedface|threedhighlight|threedlightshadow|threedshadow|window|windowframe|windowtext)$)[a-z][a-z0-9_-]*$"
+          },
+          {
+            "note": "Non-ASCII identifier or a var() without a custom property name",
+            "pattern": "^(?:[\\u0080-\\uffff][a-z]+|var\\((?:[\\u0080-\\uffff]--)?[a-z][a-z0-9_-]*, *#?[a-z0-9]+\\))$"
+          },
+          {
+            "note": "Trailing decimal point in a comma-separated channel",
+            "pattern": "^(?:rgb|hsl)a?\\((?:[0-9.]+%?, *){0,3}[0-9]+\\.%?(?:, *[0-9.]+%?){0,3}\\)$"
+          },
+          {
+            "note": "Too few channels, a bare decimal point or a non-ASCII token in a numeric channel",
+            "pattern": "^(?:rgb|hsl)a?\\((?:[0-9]+, *[0-9]+|\\. *,[ 0-9.,%]+|[ 0-9.,%]*[\\u0080-\\uffff][ 0-9.,%\\u0080-\\uffff]*)\\)$"
+          }
+        ]
+      },
+      "gridLines": {
+        "anyOf": [
+          {
+            "pattern": "^\\s*(?:auto|[+-]?0*[1-9][0-9]*|span\\s+0*[1-9][0-9]*)(?:\\s*/\\s*(?:auto|[+-]?0*[1-9][0-9]*|span\\s+0*[1-9][0-9]*))?\\s*$",
+            "why": "a line, a span, or one to another, without a line's name"
+          },
+          {
+            "range": [
+              null,
+              -1
+            ],
+            "integer": true
+          },
+          {
+            "integer": true,
+            "range": [
+              1,
+              null
+            ]
+          }
+        ]
+      },
+      "gridLine": {
+        "anyOf": [
+          {
+            "pattern": "^\\s*(?:auto|[+-]?0*[1-9][0-9]*|span\\s+0*[1-9][0-9]*)\\s*$",
+            "why": "a line or a span, without a line's name"
+          },
+          {
+            "range": [
+              null,
+              -1
+            ],
+            "integer": true
+          },
+          {
+            "integer": true,
+            "range": [
+              1,
+              null
+            ]
+          }
+        ]
+      },
+      "gridArea": {
+        "anyOf": [
+          {
+            "pattern": "^[ \\t\\r\\n\\f]*(?!(?:span|inherit|initial|unset|revert|revert-layer)(?:[ \\t\\r\\n\\f]*$))(?:[A-Za-z_]|[^\\x00-\\x7f]|-(?:[A-Za-z_-]|[^\\x00-\\x7f]))(?:[A-Za-z0-9_-]|[^\\x00-\\x7f])*[ \\t\\r\\n\\f]*$",
+            "why": "an area's name, or up to four lines or spans without a line's name"
+          },
+          {
+            "pattern": "^\\s*(?:(?:auto|[+-]?0*[1-9][0-9]*|span\\s+0*[1-9][0-9]*))(?:\\s*/\\s*(?:auto|[+-]?0*[1-9][0-9]*|span\\s+0*[1-9][0-9]*)){0,3}\\s*$",
+            "why": "an area's name, or up to four lines or spans without a line's name"
+          },
+          {
+            "integer": true,
+            "range": [
+              null,
+              -1
+            ]
+          },
+          {
+            "integer": true,
+            "range": [
+              1,
+              null
+            ]
+          }
+        ]
+      },
+      "gridPlaceSelf": {
+        "pattern": "^\\s*(?:auto|normal|stretch|center|start|end|flex-start|flex-end|self-start|self-end)(?:\\s+(?:auto|normal|stretch|center|start|end|flex-start|flex-end|self-start|self-end))?\\s*$",
+        "why": "stretch, start, center or end, down and across",
+        "note": "layout-card sets no `align-self` or `justify-self` (2.4.7 src/layouts/grid.ts, `_placeCards`), so those do nothing"
+      },
+      "layoutCardGapOne": {
+        "anyOf": [
+          {
+            "pattern": "^[ \\t\\r\\n\\f]*(?:(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\)|calc\\((?:[0-9A-Za-z.+*/ -]|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\))+\\))[ \\t\\r\\n\\f]*$",
+            "why": "one px or em value"
+          },
+          {
+            "values": [
+              0
+            ]
+          }
+        ],
+        "note": "Read as `layoutCardGap` is"
+      },
+      "layoutCardOutsideCard": {
+        "gap": "a column past the template, as wide as its cards, with a card whose width Vitro doesn't measure"
+      },
+      "layoutCardPlacedCard": {
+        "gap": "a place that leaves the card as wide as its content, with a card whose width Vitro doesn't measure"
+      },
+      "gridOptionGap": {
+        "gap": "a grid option Vitro doesn't draw"
+      },
+      "bubbleColumns": {
+        "range": [
+          1,
+          4
+        ],
+        "integer": true,
+        "why": "Bubble uses one to four columns, each three sections grid columns wide"
+      },
+      "bubbleSeparatorRows": {
+        "anyOf": [
+          {
+            "range": [
+              0.5,
+              24
+            ],
+            "why": "a row size Vitro doesn't lay out"
+          },
+          {
+            "values": [
+              "auto"
+            ]
+          }
+        ],
+        "note": "A separator lets its title, icon and sub-buttons extend beyond the row. BubbleCardView centers them even in half a row."
+      },
+      "bubbleSeparatorGridOptions": {
+        "keys": {
+          "columns": "any",
+          "min_columns": "any",
+          "max_columns": "any",
+          "min_rows": "any",
+          "max_rows": "any",
+          "rows": "@bubbleSeparatorRows"
+        }
       }
     },
     "common": {
@@ -9362,7 +9615,17 @@
           "double_tap_action": "mini-graph-card v0.13.0 src/main.js:195,300,380,550 binds only clicks and :642 runs the card's tap_action",
           "entities[].hold_action": "mini-graph-card v0.13.0 src/main.js:300,380,642 uses the series for the entity, never its actions",
           "entities[].double_tap_action": "mini-graph-card v0.13.0 src/main.js:300,380,642 uses the series for the entity, never its actions",
-          "entities[].tap_action": "mini-graph-card v0.13.0 src/main.js:300,380 passes the series to handlePopup but :642 always dispatches this.config.tap_action"
+          "entities[].tap_action": "mini-graph-card v0.13.0 src/main.js:300,380 passes the series to handlePopup but :642 always dispatches this.config.tap_action",
+          "entities[].id": "mini-graph-card v0.13.0 src/main.js:31,169,407-521 uses the card and SVG ids only. No code reads an entity id option"
+        },
+        "tile": {
+          "features[].operation_list": "a water heater's attribute; no feature reads it from its config: src/panels/lovelace/card-features/ (hui-water-heater-operation-modes-card-feature.ts:47-49 reads `operation_modes`)"
+        },
+        "thermostat": {
+          "features[].operation_list": "a water heater's attribute; no feature reads it from its config: src/panels/lovelace/card-features/ (hui-water-heater-operation-modes-card-feature.ts:47-49 reads `operation_modes`)"
+        },
+        "history-graph": {
+          "entities[].attribute": "src/panels/lovelace/cards/hui-history-graph-card.ts:91-140 reads an entity's `entity`, `name` and `color` alone"
         }
       }
     },
@@ -13041,7 +13304,8 @@
                 "why": "a fixed Bubble Card footer needs the whole dashboard"
               },
               "styles": "@bubbleStyles",
-              "modules": "any"
+              "modules": "any",
+              "columns": "@bubbleColumns"
             }
           },
           "separator": {
@@ -13051,14 +13315,23 @@
               "name": "@bubbleText",
               "icon": "@bubbleIcon",
               "card_layout": "@bubbleLayouts",
-              "rows": "@bubbleRows",
-              "grid_options": "@bubbleGridOptions",
+              "rows": "@bubbleSeparatorRows",
+              "grid_options": "@bubbleSeparatorGridOptions",
               "styles": "@bubbleStyles",
-              "modules": "any"
+              "modules": "any",
+              "entity": "@bubbleEntity",
+              "button_type": {
+                "values": [
+                  "switch",
+                  "state",
+                  "name"
+                ]
+              },
+              "columns": "@bubbleColumns"
             }
           },
           "media-player": {
-            "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_*, button_type and sub-buttons that are menus or sliders.",
+            "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_*, button_type and tap-to-open sliders.",
             "keys": {
               "card_type": "any",
               "entity": {
@@ -13123,11 +13396,12 @@
               "modules": "any",
               "state_content": {
                 "list": "@bubbleStateContent"
-              }
+              },
+              "columns": "@bubbleColumns"
             }
           },
           "pop-up": {
-            "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. Not here: popup_mode, popup_style, triggers, auto_close, open and close actions, the previous button, sub-buttons along the bottom and styles beyond bubblePopUpStyles. Its `cards` are checked as it opens (PopUpHost)",
+            "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. The default bubble sheet only, without triggers, automatic closing, open and close actions, the previous button or sub-buttons along the bottom. Its `cards` are checked as it opens (PopUpHost)",
             "keys": {
               "card_type": "any",
               "button_type": {
@@ -13226,6 +13500,49 @@
               },
               "state_content": {
                 "list": "@bubbleStateContent"
+              },
+              "columns": "@bubbleColumns",
+              "popup_mode": {
+                "values": [
+                  "default"
+                ]
+              },
+              "popup_style": {
+                "values": [
+                  "bubble"
+                ]
+              },
+              "shadow_opacity": {
+                "values": [
+                  0,
+                  "0"
+                ]
+              },
+              "close_on_click": {
+                "values": [
+                  false
+                ]
+              },
+              "background_update": {
+                "values": [
+                  false
+                ]
+              },
+              "auto_close": {
+                "values": [
+                  0,
+                  false
+                ]
+              },
+              "show_previous_button": {
+                "values": [
+                  false
+                ]
+              },
+              "with_bottom_offset": {
+                "values": [
+                  false
+                ]
               }
             }
           }
@@ -13477,9 +13794,7 @@
                     "value": {
                       "pattern": ""
                     },
-                    "label": {
-                      "pattern": ""
-                    }
+                    "label": "text"
                   },
                   "required": [
                     "value"
@@ -13487,8 +13802,7 @@
                 }
               ]
             },
-            "array": true,
-            "why": "a state and its label are text"
+            "array": true
           },
           "cache": "any",
           "compress": "any",
@@ -13582,6 +13896,7 @@
           "tap_action": "@miniGraphAction",
           "group": {
             "values": [
+              true,
               false
             ]
           }

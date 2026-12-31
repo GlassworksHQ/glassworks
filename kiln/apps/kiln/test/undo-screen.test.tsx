@@ -49,7 +49,7 @@ describe.each([{ frame: pro120, sim: sim120 }, { frame: gen2, sim: simGen2 }])('
     render(<Wizard session={s} frame={demo.frame} base={`/${demo.frame.id}`} />);
     await act(() => enterDemo(s, demo, which));
     if (which === 'undo-done-skipped') {
-      expect(s.store.state.done?.radioSkipped).toBe(true);
+      expect(s.store.state.done?.radioWarning).toBe('skipped');
       expect(document.body.textContent).toContain('U-Boot Copy A');
       expect(document.body.textContent).toContain('Thread or Zigbee router firmware');
       expect(document.body.textContent).toContain('reinstall Glassworks');
@@ -57,7 +57,7 @@ describe.each([{ frame: pro120, sim: sim120 }, { frame: gen2, sim: simGen2 }])('
       expect(document.body.textContent).not.toContain('Every part checked');
       expect(document.body.textContent).not.toContain('eWeLink as the home screen');
     } else {
-      expect(s.store.state.done?.radioSkipped).toBeFalsy();
+      expect(s.store.state.done?.radioWarning).toBeFalsy();
       expect(document.body.textContent).toContain(demo.frame.undoLauncher ? 'Android enabled eWeLink.' : demo.frame.undo.keep.restored);
       expect(document.body.textContent).not.toContain('radio recovery');
     }
@@ -148,10 +148,27 @@ describe.each([{ frame: xlFrame, sim: xlSim }, { frame: x1iFrame, sim: x1iSim },
   });
 });
 
-it('skipping removal on other frames leaves out radio recovery and Shelly\'s launcher', async () => {
+it('skipping removal on the S1 explains how to restore Aqara’s radio after the reset', async () => {
   const s = await undo('undo-done-skipped');
-  expect(document.body.textContent).not.toContain('radio recovery');
+  expect(s.store.state.done).toMatchObject({ radioWarning: 'skipped', body: s1PlusUi.undo.factory.restored });
+  expect(document.body.textContent).toContain('Kiln skipped radio recovery');
+  expect(document.body.textContent).toContain('Aqara’s original radio firmware');
+  expect(document.body.textContent).toContain('reinstall Glassworks');
+  expect(document.body.textContent).toContain('Remove Glassworks');
+  expect(document.body.textContent).not.toMatch(/U-Boot Copy A|original Zigbee firmware|Every part checked/);
   expect(document.body.textContent).not.toContain('home screen?');
+  s.close();
+});
+
+it('distinguishes an unconfirmed S1 radio restore from a deliberate skip', async () => {
+  const s = await undo('undo-done');
+  act(() => {
+    const done = undoDone({ ready: true, appsBack: false, tried: true, depth: 'factory' }, s1PlusUi);
+    s.store.dispatch({ type: 'done', done });
+  });
+  expect(document.body.textContent).toContain('Kiln couldn’t confirm radio recovery');
+  expect(document.body.textContent).toContain('the radio may still be using it');
+  expect(document.body.textContent).not.toMatch(/Kiln skipped|Every part checked/);
   s.close();
 });
 

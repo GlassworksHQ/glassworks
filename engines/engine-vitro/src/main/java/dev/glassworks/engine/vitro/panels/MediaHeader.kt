@@ -40,7 +40,7 @@ internal enum class MediaFind { NONE, FILTER, SEARCH, SEARCH_CLASSES }
 @SuppressLint("ViewConstructor")
 internal class MediaHeader(
     ctx: VitroCardContext, pictures: MediaPictures, private val item: MediaItem, private val find: MediaFind, newest: Boolean,
-    filter: (String) -> Unit, search: () -> Unit, play: () -> Unit,
+    filter: (String) -> Unit, search: () -> Unit, play: () -> Unit, initialFilter: String = "",
 ) : PlacedGroup(ctx, mirrors = false) {
     private val theme = ctx.theme
     private val line = Paint().apply { color = theme.dividerColor }
@@ -73,7 +73,7 @@ internal class MediaHeader(
         val name = mapOf("name" to item.title)
         field = when (find) {
             MediaFind.NONE -> null
-            MediaFind.FILTER -> SearchField(ctx, HaText.ui("ui.components.media-browser.filter.filter_placeholder", name), leftToRight = true) { filter(it.toString()) }
+            MediaFind.FILTER -> SearchField(ctx, HaText.ui("ui.components.media-browser.filter.filter_placeholder", name), initial = initialFilter, leftToRight = true) { filter(it.toString()) }
             else -> SearchField(ctx, HaText.ui("ui.components.media-browser.search.search_placeholder", name), leftToRight = true) {}
         }?.let { put(it) }
         val asks = find == MediaFind.SEARCH || find == MediaFind.SEARCH_CLASSES
@@ -138,6 +138,19 @@ internal class MediaHeader(
 
     /** As [MediaList.askAgain]. */
     fun askAgain() = picture?.bind(item.thumbnail, true)
+
+    internal data class TypedFilter(val text: String, val focused: Boolean, val start: Int, val end: Int)
+
+    fun typedFilter(): TypedFilter? = field?.takeIf { find == MediaFind.FILTER }?.input?.let {
+        TypedFilter(it.text.toString(), it.isFocused, it.selectionStart, it.selectionEnd)
+    }
+
+    fun restoreFilterFocus(saved: TypedFilter) {
+        val input = field?.takeIf { find == MediaFind.FILTER }?.input ?: return
+        val len = input.text.length
+        input.setSelection(saved.start.coerceIn(0, len), saved.end.coerceIn(0, len))
+        if (saved.focused) input.requestFocus()
+    }
 
     /** Its height without the fraction, as the page moves the list down by (`offsetHeight`), CSS px. */
     fun offsetHeight(width: Float): Int = Math.round(arrange(width))

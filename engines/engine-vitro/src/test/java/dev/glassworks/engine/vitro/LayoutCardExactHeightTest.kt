@@ -609,17 +609,14 @@ class LayoutCardExactHeightTest {
         assertEquals("horizontal vertical-stack-in-card in grid row stays exact after sibling update", 174.4, ExactHeight.of(grid, grid.measuredHeight), 0.05)
     }
 
+    /** A card's own rows (#5568): each is as tall as the card and its margins (18), in the grid's 12 of padding. */
     @Test
-    fun unmodelledViewLayoutKeysReportNaN() {
-        val builder = stubBuilder(mapOf("light.a" to (38 to 38.4f), "light.b" to (38 to 38.4f)))
-        val cases = listOf(
-            """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr 1fr"},"cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-row":"1 / 3"}}]}""",
-            """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr"},"cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-row-start":"1"}}]}""",
-            """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr"},"cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-row-end":"2"}}]}""",
-        )
-        for (json in cases) {
-            val v = measureLayoutCard(json, build = builder)
-            assertTrue("expected NaN for $json, got ${v.exactHeightPx}", v.exactHeightPx.isNaN())
+    fun aCardsOwnRowsKeepTheGridExact() {
+        val builder = stubBuilder(mapOf("light.a" to (38 to 38.4f)))
+        for (rows in listOf(""""grid-row": "1 / 3"""", """"grid-row-start": "1"""", """"grid-row-end": "2"""")) {
+            val json = """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr 1fr"},
+                "cards":[{"type":"tile","entity":"light.a","view_layout":{$rows}}]}"""
+            assertEquals(rows, 68.4f, measureLayoutCard(json, build = builder).exactHeightPx, 0.05f)
         }
     }
 

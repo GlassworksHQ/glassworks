@@ -679,7 +679,7 @@ class VitroEngineTest {
         settings = settings.copy(dashboard = target)
         server.holdTypes += "lovelace/config"
         page.load(target)
-        awaitMain("the new origin's request") { server.commands("lovelace/config").size == 2 }
+        server.awaitReconnect("the new origin's request", tick = { idle() }) { server.commands("lovelace/config").size == 2 }
         assertTrue(view.statusShowing)
         assertNull(view.dashboard)
         assertTrue(view.allViews().filterIsInstance<TextView>().any {

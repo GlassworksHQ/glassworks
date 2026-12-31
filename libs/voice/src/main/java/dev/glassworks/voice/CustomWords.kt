@@ -577,6 +577,9 @@ public class CustomWords internal constructor(
                     c.connectTimeout = 15_000
                     c.readTimeout = 30_000
                     c.instanceFollowRedirects = false
+                    c.connect()
+                    // And held again: disconnecting does nothing until the client has a connection, so a stop before that was lost.
+                    attempt.hold { c.disconnect() }
                     last = c.responseCode
                     if (last !in REDIRECTS) {
                         if (last != 200) throw HttpStatusException(last)

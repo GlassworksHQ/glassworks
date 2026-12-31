@@ -302,7 +302,7 @@ describe('the Mirror\'s own recipe (Glass Panes image 3): this browser\'s key in
     f.setWifi(NET);
     await install(f);
     await f.connectAdb();
-    expect(f.state).toMatchObject({ screen: 'adb', connectError: 'No device selected.' });
+    expect(f.state).toMatchObject({ screen: 'adb', connectError: expect.stringContaining('Nothing was picked') });
     await f.connectAdb();
     expect(f.state).toMatchObject({ screen: 'done', communityWifi: 'on' });
     expect(calls.filter((c) => c === 'adb closed')).toHaveLength(1);

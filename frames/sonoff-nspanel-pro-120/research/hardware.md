@@ -619,6 +619,36 @@ the restore and its final reset into Android are unchanged.
 - **The temporary loader (`autoLoader: true`) returns to Loader after unlock** and lets Undo and Install complete with a single `UBOOT` pad bridge.
 - **After Undo's final `reset(0)`,** stock SONOFF booted through its 48-frame boot animation and paused on its 1-frame static loop (normal for stock `/oem/media/bootanimation.zip`, ~1–2 min total). One power cycle during that loop booted stock Android cleanly and cleared the reboot counter.
 
+### Does a black screen mean Loader? (2026-12-31)
+
+**Read, no new hardware probe.** Both modes can show a black screen and `2207:330d`. The 120 bench
+log above verifies Loader through `UBOOT` and `GND` for 3–5 seconds on USB power. The wizard’s
+four seconds fit that window. There’s no evidence that holding it longer selects MaskROM.
+[Independent testing on the 120](https://robolegion.com/sonoff-nspanel-pro-120-loader-and-maskrom-mode-2/)
+reports a different pad, D0, for forcing MaskROM. Its connection to eMMC DAT0 is unconfirmed.
+Don’t try other pads.
+
+- [Rockchip’s download command](https://github.com/rockchip-linux/u-boot/blob/next-dev/cmd/download.c)
+  falls back to the ROM when RockUSB exits. That agrees with the no-host path above. A poor data
+  connection at startup is plausible. A charge-only cable alone cannot carry the later USB exchange.
+- [An unreadable first loader](https://rockchip.wikidot.com/how-to-enter-rockusb-maskrom-mode)
+  can leave the ROM waiting on every cold start. SONOFF’s update recovery can rewrite that area.
+  Kiln leaves it alone. An interrupted Kiln unlock can leave a partial **second-stage** Copy A.
+  Copy B stays intact, but fallback after a torn write remains untested on this panel.
+- [rkdeveloptool](https://github.com/rockchip-linux/rkdeveloptool/blob/master/RKScan.cpp)
+  checks bit 0 of `bcdUSB`. [Chromium](https://github.com/chromium/chromium/blob/main/services/device/usb/usb_descriptors.cc)
+  exposes that bit in `usbVersionSubminor`. [Rockchip’s gadget](https://github.com/rockchip-linux/u-boot/blob/next-dev/drivers/usb/gadget/f_rockusb.c)
+  uses `0x0201` for Loader and can use `0x0200` for a USBPlug build.
+  [rkbin’s PX30 recipe](https://github.com/rockchip-linux/rkbin/blob/master/RKBOOT/PX30MINIALL.ini)
+  names separate RAM stages. It doesn’t tell us which descriptor SONOFF shipped.
+  The [Dahua PX30 log](../../dahua-vth5341g/research/hardware.md) records both values.
+  Our 120 log records working chip and storage reads but no `bcdUSB` value.
+
+**Verified in simulation** with `npm test -w @glassworks/kiln-core -- test/rockusb.test.ts` and
+`npm test -w @glassworks/kiln-app -- test/loader-stops.test.tsx`. A valid chip reply rules out
+the ROM for later read failures. Without a reply, a timeout or USB loss plus the descriptor is
+only a hint. Neither proves a damaged loader.
+
 ## Setup hotspot name (2026-12-12)
 
 **Question.** The setup hotspot shows up as `AndroidShare_NNNN`. Can it be `Glassworks_NNNN`, as on the S1

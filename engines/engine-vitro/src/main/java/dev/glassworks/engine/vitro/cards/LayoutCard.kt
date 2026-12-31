@@ -14,6 +14,7 @@ import android.widget.Space
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.HaCardSize
+import dev.glassworks.engine.vitro.model.GridPlaces
 import dev.glassworks.engine.vitro.model.LayoutGrids
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssLength
@@ -34,7 +35,7 @@ import dev.glassworks.engine.vitro.ui.viewport
 
 /**
  * Native `custom:layout-card`. `layout_type: custom:grid-layout` (or `grid`) reads `layout: { grid-template-columns,
- * grid-gap / gap }` and each card's `view_layout: { grid-column }`; the column layouts (masonry,
+ * grid-gap }` and each card's `view_layout` ([GridPlaces]); the column layouts (masonry,
  * horizontal, vertical) place the cards into columns as layout-card does ([placeColumns]). The children keep their
  * own surfaces, as in HA.
  */
@@ -256,17 +257,15 @@ class LayoutCardView(
         clipToPadding = false
         val layoutType = config.raw.optString("layout_type", "custom:masonry-layout").removePrefix("custom:")
         val layout = LayoutGrids.layoutOf(config.raw)
-        val gap = rowGap(gapText(layout, ctx.styleVars())) ?: ctx.theme.cardGapDp
         val mod = ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars(), ctx.theme)
         if (hasFixedHeight(config) || mod.positionFixed || mod.fixedHeight != null || mod.minHeight != null || mod.maxHeight != null ||
-            UNMODELLED_LAYOUT_KEYS.any { layout.text(it) != null } ||
-            cards.any(::hasUnmodelledViewLayout)
+            UNMODELLED_LAYOUT_KEYS.any { layout.text(it) != null }
         ) {
             exactModelled = false
         }
         when (layoutType) {
             // grid-layout: `#root { margin: var(--layout-margin); padding: var(--layout-padding) }` (layout.margin
-            // and layout.padding, default 0 4 and 4 0), only the layout's own `grid-gap`, and every card in
+            // and layout.padding, default 0 4 and 4 0), only the layout's own gaps ([gridGaps]), and every card in
             // `margin: var(--masonry-view-card-margin, 4px 4px 8px)` inside its track.
             "grid-layout", "grid" -> {
                 val rawMargin = layout.cssBoxText("margin")
@@ -290,10 +289,10 @@ class LayoutCardView(
                 grid = layout
                 place = {
                     val now = layoutCardGridNow(ctx, layout).also { gridPlaced = it }
-                    val gapNow = gapText(now, ctx.styleVars())
-                    gridRowGap = rowGap(gapNow, emFontDp) ?: 0f
+                    val gaps = gridGaps(now, ctx.styleVars())
+                    gridRowGap = gapDp(gaps.rows, emFontDp) ?: 0f
                     val rowsNow = now.text("grid-template-rows")
-                    if (gapNow != null && !PX_GAPS.matches(gapNow) ||
+                    if (listOfNotNull(gaps.rows, gaps.columns).any { !PX_GAP.matches(it) } ||
                         (rowsNow != null && !LayoutCardAreaGrid.isModelledRowTracks(rowsNow)) ||
                         UNMODELLED_LAYOUT_KEYS.any { now.text(it) != null }
                     ) {
@@ -305,7 +304,7 @@ class LayoutCardView(
                     tracks.clear()
                     placed.clear()
                     placedFor = null
-                    buildGrid(now, columnGap(gapNow, emFontDp) ?: gridRowGap, this.widthDp)
+                    buildGrid(now, gapDp(gaps.columns, emFontDp) ?: 0f, this.widthDp)
                 }
                 place()
             }
@@ -565,7 +564,7 @@ class LayoutCardView(
         val parsedCols = parseColumns(template, widthDp, gap, emFontDp)
         val usesAreaGrid = areasRaw != null || rowsRaw != null ||
             parsedCols.any { it.autoMax } ||
-            cards.any { !isBreak(it) && it.raw.optJSONObject("view_layout")?.text("grid-area") != null }
+            cards.any { !isBreak(it) && columnsIn(GridPlaces.of(it.raw.optJSONObject("view_layout")), parsedCols.size) == null }
         if (usesAreaGrid) {
             percentTemplate = null
             gridGap = gap
@@ -580,14 +579,7 @@ class LayoutCardView(
                 cardMargin = cardMargin,
                 exactEnabled = ::reportsExactHeight,
             )
-            val colCount = maxOf(parsedCols.size, LayoutCardAreaGrid.parseAreas(areasRaw)?.firstOrNull()?.size ?: 0).coerceAtLeast(1)
-            for (child in cards) if (!isBreak(child)) {
-                val vl = child.raw.optJSONObject("view_layout")
-                val areaRaw = vl?.text("grid-area")
-                val start = startOf(child, colCount)
-                val span = spanOf(child, colCount)
-                gridView.addEntry(viewOf(child), areaRaw, start, span)
-            }
+            for (child in cards) if (!isBreak(child)) gridView.addEntry(viewOf(child), GridPlaces.of(child.raw.optJSONObject("view_layout")))
             gridView.requestMinContentForAuto()
             areaGrid = gridView
             tracks += gridView
@@ -602,8 +594,8 @@ class LayoutCardView(
         gridCols = cols
         gridTracks = tracksSpec
         gridCards = cards.filter { !isBreak(it) }.map { child ->
-            val span = spanOf(child, cols)
-            GridCard(viewOf(child), startOf(child, cols)?.coerceAtMost(cols - span), span)
+            val at = columnsIn(GridPlaces.of(child.raw.optJSONObject("view_layout")), parsedCols.size)!!
+            GridCard(viewOf(child), at.first, at.span)
         }
         dealGrid()
     }
@@ -679,14 +671,6 @@ class LayoutCardView(
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    private fun hasUnmodelledViewLayout(child: CardConfig): Boolean {
-        val vl = child.raw.optJSONObject("view_layout") ?: return false
-        for (k in vl.keys()) {
-            if (k.startsWith("grid", ignoreCase = true) && !k.equals("grid-column", ignoreCase = true) && !k.equals("grid-area", ignoreCase = true)) return true
-        }
-        return false
-    }
-
     private fun unwrapLayoutCard(view: View?): LayoutCardView? {
         var v = view
         while (v != null) {
@@ -698,33 +682,19 @@ class LayoutCardView(
         return null
     }
 
-    /** The 0-based column of an explicit `grid-column` start line, or null for automatic placement. */
-    private fun startOf(child: CardConfig, cols: Int): Int? {
-        val raw = child.raw.optJSONObject("view_layout")?.optString("grid-column", "").orEmpty().trim()
-        val line = Regex("""^(\d+)\s*(?:/.*)?$""").find(raw)?.let { LayoutCardAreaGrid.gridLineNumber(it.groupValues[1]) } ?: return null
-        return (line - 1).takeIf { it in 0 until cols }
-    }
-
-    private fun spanOf(child: CardConfig, cols: Int): Int {
-        val raw = child.raw.optJSONObject("view_layout")?.optString("grid-column", "").orEmpty().trim()
-        val span = Regex("""span\s+(\d+)""").find(raw)?.let { LayoutCardAreaGrid.gridLineNumber(it.groupValues[1]) }
-            ?: Regex("""^(-?\d+)\s*/\s*(-?\d+)$""").find(raw)?.let { m ->
-                val a = LayoutCardAreaGrid.gridLineNumber(m.groupValues[1])
-                val b = LayoutCardAreaGrid.gridLineNumber(m.groupValues[2])
-                val end = if (b < 0) cols + 2 + b else b
-                (end - a).takeIf { it > 0 }
-            }
-            ?: 1
-        return span.coerceIn(1, cols)
+    /** The columns of [place] when a grid of plain rows ([dealRows]) can hold it: a template of [columns] and nothing about its row or size. */
+    private fun columnsIn(place: GridPlaces.Place, columns: Int): GridPlaces.Extent? {
+        if (place != GridPlaces.Place(columnStart = place.columnStart, columnEnd = place.columnEnd) || place.columnStart is GridPlaces.Line.Area || place.columnEnd is GridPlaces.Line.Area) return null
+        val at = GridPlaces.columnsOf(place, columns)
+        return at.takeIf { (it.first ?: 0) >= 0 && (it.first ?: 0) + it.span <= columns.coerceAtLeast(1) }
     }
 
     companion object {
         private val UNMODELLED_LAYOUT_KEYS = listOf(
-            "height", "min-height", "max-height",
+            "height",
             "grid-auto-rows",
-            "row-gap", "grid-row-gap",
         )
-        private val PX_GAPS = Regex("""^\s*(?:0(?:\.0+)?(?:px)?|\d+(?:\.\d+)?px)(?:\s+(?:0(?:\.0+)?(?:px)?|\d+(?:\.\d+)?px))?\s*$""", RegexOption.IGNORE_CASE)
+        private val PX_GAP = Regex("""^\s*(?:0(?:\.0+)?(?:px)?|\d+(?:\.\d+)?px)\s*$""", RegexOption.IGNORE_CASE)
 
         /** CSS Grid Level 1 track sizing (§11.5–§11.8); implemented in [LayoutCardTracks]. */
         fun trackSizes(tracks: List<Track>, gap: Float, widthDp: Float, items: List<GridItem>): FloatArray =

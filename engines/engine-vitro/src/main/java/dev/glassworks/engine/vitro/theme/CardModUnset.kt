@@ -53,6 +53,7 @@ internal object CardModUnset {
     private val IN_A_SHEET = mapOf(
         "background" to "transparent", "background-color" to "transparent", "border" to "0", "border-width" to "3px",
         "border-color" to "var(--primary-text-color)", "border-radius" to "0px", "opacity" to "1", "backdrop-filter" to "none",
+        "font-size" to "unset",
     )
 
     /**

@@ -4,17 +4,22 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.model.EnergyPanel
 import org.json.JSONObject
 
 /**
- * `hass.config` on one connection, as home-assistant-js-websocket's `subscribeConfig` keeps it: `get_config`, then
- * `get_config` again on every `core_config_updated` (Home Assistant fires it once it has started, and when its core
+ * `hass.config` on one connection, as home-assistant-js-websocket's `subscribeConfig` keeps it: `get_config`, and
+ * again on every `core_config_updated` (Home Assistant fires it once it has started, and when its core
  * config is edited). A read Home Assistant refuses changes nothing: the last good config stays, and the next event or
  * connection reads it again.
+ *
+ * Both callbacks run on the socket's thread: [onRunning] after each answer that says Home Assistant isn't [starting], and
+ * [onLoaded] with each component it loads while it is.
  */
-internal class HaCoreConfig {
+internal class HaCoreConfig(private val onRunning: () -> Unit = {}, private val onLoaded: (component: String) -> Unit = {}) {
     /** Most panels keep the last good config. Energy must wait for this connection's answer before it can route. */
     val current: JSONObject get() = read ?: before
+    private var ask: () -> Unit = {}
     @Volatile private var read: JSONObject? = null
     @Volatile private var before = JSONObject()
 
@@ -23,6 +28,24 @@ internal class HaCoreConfig {
 
     @Volatile var answer: JSONObject? = null
         private set
+
+    /**
+     * Home Assistant is still starting, as far as this connection knows: it answers before every integration is loaded
+     * (bootstrap.py: `frontend` in stage 0). One that hasn't answered yet may be; one that doesn't say has started.
+     */
+    val starting: Boolean get() = answer.let { it == null || it.optString("state", "RUNNING") != "RUNNING" }
+
+    /** How often Home Assistant has started on a connection that knew it was starting: what was read before may lack what came last. */
+    @Volatile var starts = 0
+        private set
+
+    /** Home Assistant's `component_loaded`, which its frontend's `subscribeConfig` follows too. */
+    fun componentLoaded(component: String) {
+        if (!starting) return
+        // Energy's page waits for its config, which has it from now on (setup.py). Nothing else is worth an answer each.
+        if (component == EnergyPanel.PANEL) ask()
+        onLoaded(component)
+    }
 
     /** `auth_ok`'s release: known before anything is asked, so nothing is drawn for another one first. */
     fun signedIn(version: String) {
@@ -46,16 +69,20 @@ internal class HaCoreConfig {
     /** A null [answer] is pending. A refusal answers with an empty config and leaves [current] intact. */
     fun follow(transport: HaWsTransport, onConfig: (JSONObject?) -> Unit) {
         answer = null
-        val read = {
+        ask = {
             transport.request(JSONObject().put("type", "get_config")) { res ->
                 if (HaDashboardClient.isTransportError(res)) return@request
                 val config = res.takeIf { it.optBoolean("success") }?.optJSONObject("result")?.let(::resolved)
                 if (config != null) read = config
+                val began = answer != null && starting
                 answer = config ?: resolved(JSONObject())
+                if (began && !starting) starts++
                 onConfig(config)
+                if (!starting) onRunning()
             }
         }
-        read()
-        transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "core_config_updated")) { _ -> read() }
+        // Its changes first: one that comes right after the first answer, such as Home Assistant's start, isn't missed.
+        transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "core_config_updated")) { _ -> ask() }
+        ask()
     }
 }

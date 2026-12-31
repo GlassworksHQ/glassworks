@@ -4,6 +4,7 @@
 // the wake lock are LeaveGuard's (root layout), so they hold on every route.
 import { useDisplayFrame } from '../i18n/frameNames';
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { reportAvailability } from '../report/CheckDetails';
 import { wizardDiagnostic } from '../report/sessionDiagnostic';
 import type { BenchDetails } from '../report/progress';
 import { Shell, useBrowserChip } from '../components/Shell';
@@ -64,6 +65,7 @@ export function announce(
   silent?: Record<string, SilentWords>,
   frame?: Partial<TruthFrame>,
   canUndo = false,
+  reportsEnabled = false,
 ): string {
   if (s.ask && ask) return t('wizard.announce.ask', { title: ask.title, pick: ask.pick });
   if (s.screen === 'firing') {
@@ -72,7 +74,7 @@ export function announce(
     return milestone.done ? t('wizard.announce.stepDone', { step: tx(milestone.text) }) : t('wizard.announce.step', { step: tx(milestone.text) });
   }
   if (s.screen === 'error') {
-    const advice = failureAdvice(s, detectClientOs(), frame, t, tx, canUndo);
+    const advice = failureAdvice(s, detectClientOs(), frame, t, tx, canUndo, reportsEnabled);
     return t('wizard.announce.error', { title: advice.title, body: advice.announceBody });
   }
   if (s.screen === 'done') {
@@ -286,14 +288,14 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.screen === 'connect' ? <Connect {...p} onShowRecovery={setConnectShowsRecovery} />
         : s.screen === 'firing' ? <Firing {...p} />
         : s.screen === 'setup' ? <SetUp {...sp} />
-        : s.screen === 'done' ? <Done {...sp} proveOriginal={canProveOriginal(frame)}>
+        : s.screen === 'done' ? <Done {...sp} proveOriginal={canProveOriginal(frame)} radioSkipped={frame.undo.controllerSkipped}>
           {s.flow === 'undo' && frame.recipe.backup.erasesStorage && <StorageCopy session={session} />}
         </Done>
         : s.screen === 'undo' ? <Undo {...p} />
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} frame={frame} />}
       <YourTurn s={s} session={session} asks={frame.asks} the={frame.the} />
-      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short, !!frame.recipe.fel.writes, canProveOriginal(frame)).at(-1), sp.frame.silent, frame, session.canUndo)}</p>
+      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short, !!frame.recipe.fel.writes, canProveOriginal(frame)).at(-1), sp.frame.silent, frame, session.canUndo, s.failure?.startOver === 'maskrom' && reportAvailability(session, s.flow).enabled)}</p>
     </Shell>
   );
 }

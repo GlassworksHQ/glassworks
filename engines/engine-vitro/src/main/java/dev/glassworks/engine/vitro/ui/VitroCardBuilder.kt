@@ -29,11 +29,14 @@ import dev.glassworks.engine.vitro.cards.CardHost
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.EntitiesScroll
 import dev.glassworks.engine.vitro.cards.cssBlockText
+import dev.glassworks.engine.vitro.cards.AlertCardView
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.cards.MdCascade
+import dev.glassworks.engine.vitro.cards.MiniGraphCardSpec
+import dev.glassworks.engine.vitro.cards.OwnHeightSlot
 import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.headerText
@@ -498,7 +501,13 @@ internal fun VitroView.buildCardWithVars(
                 gapBetweenShown(horizontalGap, vertical = false)
                 // Each card is stretched to the row (`align-items: normal`), a lone one too.
                 card.childCards.forEach { child ->
-                    addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                    val view = buildCard(child, ctx, false)
+                    // mini-graph-card (style.js:4–14) fills its stretched host only when it is the flex item.
+                    if (child.type == MiniGraphCardSpec.type) {
+                        val guard = view.unwrapMarginFrame() as? ContainedCard
+                        (guard?.content as? OwnHeightSlot)?.stretchesInRow = true
+                    }
+                    addView(wrapVisibility(child, view, ctx), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                 }
             })
             // HA's `square` is on unless the config turns it off (`square !== false`).
@@ -551,14 +560,20 @@ internal fun VitroView.buildCardWithVars(
     val contained = contain(card, built, ctx)
     // `margin` on the card insets it inside its slot, as an outer margin does in the browser.
     // Not around an island that applies card-mod: its `margin` is drawn there, and twice would double the inset.
-    val margin = stackMod.marginInsets?.takeUnless { islandStyles }
+    val margin = stackMod.marginInsets?.takeUnless { islandStyles || built.javaClass == EmptyCardView::class.java }
     // A section stack also needs the frame when only its padding or border runs past the cell.
     val extendsCell = sectionStack(card.type, ctx) && built.paddingTop + built.paddingBottom > 0
     if (margin == null && !extendsCell) return contained
     return marginFrame(context, card, contained, stackMod, ctx).apply {
-        // The clock's on the nearest device px, as GeckoView snaps its edges (24 px at 1.33x is 31.95).
-        fun edge(css: Float) = if (card.type == "clock") Math.round(css * dp) else px(css)
-        if (margin != null) setPadding(edge(margin.left), edge(margin.top), edge(margin.right), edge(margin.bottom))
+        // GeckoView snaps the card's edges to the nearest device px (24 px at 213 dpi is 31.95).
+        fun edge(css: Float) = Math.round(css * dp)
+        if (margin != null) {
+            fun show(shown: Boolean) {
+                if (shown) setPadding(edge(margin.left), edge(margin.top), edge(margin.right), edge(margin.bottom))
+                else setPadding(0, 0, 0, 0)
+            }
+            if (built is AlertCardView) built.showMargin = ::show else show(true)
+        }
         addView(contained, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 }

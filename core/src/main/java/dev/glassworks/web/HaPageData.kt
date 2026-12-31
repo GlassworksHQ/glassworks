@@ -19,7 +19,8 @@ import java.io.File
  * - the sizes its custom cards gave in islands, by a digest of each card's config ([CARD_SIZES_CACHE], in the cache folder);
  * - the icons it read out of that Home Assistant's icon sets ([ICONS_CACHE], in the cache folder);
  * - its warm start: per Home Assistant and sign-in, the themes, the user's theme choice, the Lovelace resources and the
- *   configs of the last few dashboards, never entity states or tokens ([WARM_CACHE], in the cache folder);
+ *   configs of the last few dashboards, and per Home Assistant the default dashboard, never entity states or tokens
+ *   ([WARM_CACHE], in the cache folder);
  * - what was chosen on Vitro's energy cards ([ENERGY_PREFS]);
  * - the aspect ratios of camera streams ([CAMERA_PREFS]);
  * - the legacy History targets record ([PANEL_PREFS]).

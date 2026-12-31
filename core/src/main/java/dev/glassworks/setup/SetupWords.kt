@@ -129,7 +129,7 @@ internal class SetupWords(context: Context, val column: SetupColumn) : FrameLayo
         coming.clear()
     }
 
-    /** Both of what comes and what goes ([SetupStage] has the moves beside them). */
+    /** Both of what comes and what goes ([SetupStage] has the moves beside them). Glassworks Pocket's words have the same. */
     companion object {
         const val COMES_MS = 460L
         const val APART_MS = 45L
@@ -137,7 +137,7 @@ internal class SetupWords(context: Context, val column: SetupColumn) : FrameLayo
         const val GOES_MS = 140L
         private const val MOST_APART = 7
         private const val ASIDE_DP = 18f
-        private const val UNDER_DP = 14f
-        private val EASE = Interpolator { StageClock.OUT(it) }
+        const val UNDER_DP = 14f
+        val EASE = Interpolator { StageClock.OUT(it) }
     }
 }

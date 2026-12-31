@@ -30,6 +30,31 @@ class RadioFollowUpTest {
         ha: String? = "http://homeassistant.local:8123", status: String = "ok ${mode.label}: x", thread: ThreadRouterState? = null,
     ) = RadioFollowUp.Facts(mode, status, helper, stack, stored, thread, ha, "192.0.2.10")
 
+    @Test fun errorAdviceUsesTheCauseEvenWhenTheControllerAddsNotes() {
+        fun advice(mode: RadioMode, detail: String) =
+            RadioFollowUp.statusDetail(facts(mode, status = "error ${mode.label}: $detail"))
+        val z = RadioMode.ZIGBEE_TCP
+        val tr = RadioMode.THREAD_ROUTER
+        // Android cuts the helper's property to 91 bytes.
+        val runtime = "the Silicon Labs Zigbee stack needs a radio bundle with its runtime (update the app)"
+        assertEquals("Update Glassworks. Part of the Zigbee software is missing.",
+            advice(z, runtime.take(88 - "error zigbee_tcp: ".length) + "...; retrying"))
+        assertEquals("Try Aqara (for ZHA) in Settings under Radio. Silicon Labs keeps stopping.",
+            advice(z, "Silicon Labs zigbeed keeps exiting (try the Aqara stack)"))
+        for (reason in listOf("ot-ctl join steps failed (dataset rejected?)", "joining failed 21 times (dataset rejected?): send a new one")) {
+            assertEquals("Get a new dataset from Home Assistant. The panel couldn't join Thread.", advice(tr, reason))
+        }
+        assertEquals("Keep the panel powered on and get help. Radio recovery failed.",
+            advice(tr, "interrupted switch, recovery failed"))
+        assertEquals("Check Radio status in Home Assistant. The radio reported a problem.", advice(z, "unknown failure"))
+        val router = RadioMode.ZIGBEE_ROUTER
+        val host = facts(router, status = "ok ${router.label}: router host error: startScan: failed")
+        assertEquals("Allow joining in ZHA and try again. The panel couldn't join Zigbee.", RadioFollowUp.statusDetail(host))
+        assertEquals(Health.ERROR, RadioFollowUp.health(host))
+        val older = facts(z, helper = v3, status = "ok ${z.label}: listening (Zigbee stack: Silicon Labs needs the root helper v4; running Aqara's)")
+        assertEquals("Update the panel with Kiln. Its radio helper is too old. Your settings stay safe.", RadioFollowUp.statusDetail(older))
+    }
+
     // ------------------------------------------------------------------ URL builders
 
     @Test
@@ -304,7 +329,7 @@ class RadioFollowUpTest {
         for (m in RadioMode.entries) assertTrue(m.name, RadioFollowUp.pitch(m).isNotBlank())
         assertTrue(RadioFollowUp.pitch(RadioMode.THREAD_ROUTER).contains("already have"))
         assertEquals(
-            "The panel's system software is too old for this role. Update it once with Kiln — your settings stay safe.",
+            "Update the panel with Kiln. Its radio helper is too old. Your settings stay safe.",
             RadioFollowUp.refusedText("Thread router (repeater) needs the root helper v2 or newer (installed: v1; update the panel's boot image). Still in Off."),
         )
         assertTrue(RadioFollowUp.refusedText("Thread border router needs the root helper (init service s1kiosk_radio is not installed; …)").contains("radio helper"))
@@ -335,8 +360,8 @@ class RadioFollowUpTest {
             "Zigbee coordinator (TCP) · waiting for zigbeed 2025.6.2",
             line(RadioMode.ZIGBEE_TCP, "applying Zigbee coordinator (TCP): waiting for zigbeed 2025.6.2"),
         )
-        assertEquals("Thread border router · otbr-agent exited", line(RadioMode.THREAD, "error Thread border router: otbr-agent exited"))
-        assertEquals("Thread border router · failed", line(RadioMode.THREAD, "error Thread border router"))
+        assertEquals("Thread border router · Try restarting the panel. Thread stopped.", line(RadioMode.THREAD, "error Thread border router: otbr-agent exited after 3 retries"))
+        assertEquals("Thread border router · Check Radio status in Home Assistant. The radio reported a problem.", line(RadioMode.THREAD, "error Thread border router"))
         // The helper still in another mode: what it runs now, without the role again.
         assertEquals(
             "Thread router (repeater) · still in Zigbee coordinator (TCP)",
