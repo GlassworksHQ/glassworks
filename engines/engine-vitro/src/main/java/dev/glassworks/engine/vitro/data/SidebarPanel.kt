@@ -65,8 +65,8 @@ internal data class SidebarPreferences(val order: List<String>, val hidden: List
                     ?: return emptyList()
                 return (0 until array.length()).mapNotNull { array.opt(it) as? String }
             }
-            val home = listOf(user, system, storage?.optString("defaultPanel")?.trim('"')).firstOrNull { !it.isNullOrBlank() }
-            return SidebarPreferences(list("panelOrder", "sidebarPanelOrder"), list("hiddenPanels", "sidebarHiddenPanels"), home ?: "home")
+            val home = DefaultPanel.chosen(user, system) { storage?.optString("defaultPanel") }
+            return SidebarPreferences(list("panelOrder", "sidebarPanelOrder"), list("hiddenPanels", "sidebarHiddenPanels"), home)
         }
     }
 }

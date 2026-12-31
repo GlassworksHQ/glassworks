@@ -106,6 +106,15 @@ class HaDashboardClient(
          */
         fun onDashboardRefused(urlPath: String?) {}
 
+        /**
+         * Home Assistant's root (`/`) opens the panel at [path] for this user, now ([DefaultPanel]). [gone]: in place of a
+         * default panel the user doesn't have. Not [settled] while it's starting, when that one may still come.
+         */
+        fun onDefaultPanel(path: String, settled: Boolean, gone: Boolean) {}
+
+        /** The `defaultPanel` an old frontend kept in the browser, for a user and a system without a default. */
+        fun storedDefaultPanel(): String? = null
+
         /** Someone saved the dashboard at [urlPath] (null: the default one), on screen or not (`lovelace_updated`). */
         fun onDashboardEdited(urlPath: String?) {}
 
@@ -189,6 +198,8 @@ class HaDashboardClient(
      */
     private val displayPending = AtomicInteger(0)
 
+    private val core = HaCoreConfig(onRunning = ::resendHeld, onLoaded = { component -> resendWaiting { it.needs == component } })
+
     /**
      * What HA tells once per connection and on change ([HaBootstrapMetadata]): its version and config, the user and
      * their panels, the dashboards and the requested one's config, resources, themes, language and strings, and the
@@ -206,6 +217,7 @@ class HaDashboardClient(
         fileProbe = fileProbe,
         requester = this,
         displayIds = { entities.displayIds() },
+        core = core,
     )
 
     /** Invoked on the reader thread (under no lock) once every live `subscribe_entities` part has settled. */
@@ -221,6 +233,9 @@ class HaDashboardClient(
         onSnapshot = { ids -> metadata.loadDisplayFor(ids) },
         onEveryEntityTooLarge = { listener.onEveryEntityTooLarge() },
         onSnapshotsSettled = { onEntitySnapshotsSettled?.invoke() },
+        onStates = {
+            resendWaiting { h -> store.deliveredVersion(h.needs) > h.seen && store.delivered(h.needs)?.let { it.state != "unavailable" } == true }
+        },
         viewSnapshots = listener as? ViewSnapshotListener,
     )
 
@@ -381,8 +396,8 @@ class HaDashboardClient(
     /** The page left the dashboards for the fallback; the next [fetchDashboard] or [claimDashboard] takes them back. */
     fun releaseDashboard() = metadata.releaseDashboard()
 
-    /** Loads a different Lovelace dashboard config over the live socket ([HaBootstrapMetadata.fetchDashboard]). */
-    fun fetchDashboard(urlPath: String?) = metadata.fetchDashboard(urlPath)
+    /** Loads a different Lovelace dashboard config over the live socket ([HaBootstrapMetadata.fetchDashboard]); none while [DefaultPanel.WAITING]. */
+    fun fetchDashboard(urlPath: String?) = if (urlPath == DefaultPanel.WAITING) metadata.releaseDashboard() else metadata.fetchDashboard(urlPath)
 
     /**
      * Calls a Home Assistant service (e.g., `light.toggle`, `climate.set_temperature`). A call HA turns down, or one
@@ -527,7 +542,7 @@ class HaDashboardClient(
      * A subscription a card holds for as long as it shows, whatever happens to the connection: HA's frontend
      * (home-assistant-js-websocket, `resubscribe`) sends every live subscription again on a new connection, and so does
      * this client ([onAuthenticated]). [wireId] and [gen] are its id on the connection ([HaWsTransport.generation]) it was last
-     * sent on; -1 while it waits for one. Guarded by the object's own lock.
+     * sent on; -1 while it waits for one, or for Home Assistant to load what it [needs] ([heldFailed]). Guarded by the object's own lock.
      */
     private class Held(
         val message: () -> JSONObject,
@@ -539,6 +554,12 @@ class HaDashboardClient(
         var wireId = -1
         var gen = -1
         var ended = false
+
+        /** The entity it's about, whose state comes once its integration is set up, or its command's integration. */
+        var needs = ""
+
+        /** That entity's newest state when it was sent ([EntityStore.deliveredVersion]): an older connection's may still be there. */
+        var seen = 0L
     }
 
     /** Every held subscription not ended yet, sent or waiting for a connection. */
@@ -563,6 +584,8 @@ class HaDashboardClient(
             val gen = transport.generation
             if (h.wireId > 0 && h.gen == gen) return
             val msg = runCatching { h.message() }.getOrElse { return }
+            val need = msg.optString("entity_id").ifEmpty { msg.optString("type").substringBefore('/') }
+            val seen = store.deliveredVersion(need)
             val first = AtomicBoolean(true)
             // Sent only on connection [gen], checked under the lock a dropped connection takes to end (expectedGen):
             // [h] is on the connection it names, or on none.
@@ -570,17 +593,29 @@ class HaDashboardClient(
                 h.onEvent(ev, first.getAndSet(false))
             }
             if (id > 0) {
+                // Refused again on this connection, it waits until Home Assistant runs.
+                h.needs = if (h.gen == gen) "" else need
+                h.seen = seen
                 h.wireId = id
                 h.gen = gen
             }
         }
     }
 
-    /** Home Assistant turned [h] down: it ends, and its owner hears it once. A lost connection only sends it again. */
+    /**
+     * Home Assistant turned [h] down: it ends, and its owner hears it once. A lost connection only sends it again. So does
+     * one refused as [NOT_THERE_YET] while Home Assistant starts: its integration may not be loaded yet, or its entity not set
+     * up. It goes out again once what it [Held.needs] is there ([resendWaiting]), and at the latest when Home Assistant runs.
+     */
     private fun heldFailed(h: Held, error: JSONObject?) {
-        if (error?.optString("code") in setOf(DISCONNECTED, SEND_FAILED)) return
+        val code = error?.optString("code")
+        if (code in setOf(DISCONNECTED, SEND_FAILED)) return
         h.monitor.locked {
             if (h.ended) return
+            if (code in NOT_THERE_YET && core.starting) {
+                h.wireId = -1
+                return
+            }
             h.ended = true
         }
         held -= h
@@ -596,7 +631,13 @@ class HaDashboardClient(
         wire?.let(transport::unsubscribe)
     }
 
-    /** A new connection: every held subscription goes out on it. */
+    /** While Home Assistant starts: the held subscriptions it didn't know whose need is [there] since they were sent go out again. */
+    private fun resendWaiting(there: (Held) -> Boolean) {
+        if (!core.starting) return
+        for (h in ArrayList(held)) if (h.monitor.locked { h.wireId < 0 && h.needs.isNotEmpty() && there(h) }) sendHeld(h)
+    }
+
+    /** A new connection, or Home Assistant runs: every held subscription that isn't on the connection goes out on it. */
     private fun resendHeld() {
         // Copied through toArray, not toList(): a card may stop its subscription on another thread meanwhile, and toList()
         // of a one-element set throws when that element goes between its size and next() (#1132).
@@ -693,6 +734,9 @@ class HaDashboardClient(
     companion object {
         /** Error codes this client makes up when the connection fails (HA never sent them). */
         const val DISCONNECTED = "disconnected"
+
+        /** What a command is refused with before its integration is loaded, and then before its entity is set up (forecasts, to-do lists). */
+        private val NOT_THERE_YET = setOf("unknown_command", "invalid_entity_id")
 
         /** `lovelace/config`'s answer for a dashboard with no saved config: HA's frontend generates one. */
         const val CONFIG_NOT_FOUND = "config_not_found"

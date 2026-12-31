@@ -61,12 +61,22 @@ class SetupDashboardTest {
     }
 
     @Test fun modeChangeOnSameDashboardPreservesSubviewAndOnlyRestartsOnce() {
+        Dashboards.setLatest(Dashboards.latest.orEmpty() + Dashboard("lovelace", "Overview"))
+        assertEquals("Overview", picker.choices(false)?.dashboard)
         assertEquals("browser", picker.choices(false)?.engine)
-        assertTrue(picker.save("Default", DisplayEngine.VITRO).restart)
+        assertTrue(picker.save("Overview", DisplayEngine.VITRO).restart)
         assertEquals("$base/lovelace/kitchen", prefs.urlSetting)
         assertEquals("vitro", picker.choices(false)?.engine)
         assertTrue(SetupPrefs(app).dashboardAnswered)
-        assertFalse(picker.save("Default", DisplayEngine.VITRO).restart)
+        assertFalse(picker.save("Overview", DisplayEngine.VITRO).restart)
+    }
+
+    /** Default is Home Assistant's root, not the Overview the panel was on (#5594). */
+    @Test fun defaultLeavesOverviewForTheRoot() {
+        assertEquals("Custom", picker.choices(false)?.dashboard)
+        assertNull(picker.save("Default", DisplayEngine.BROWSER).error)
+        assertEquals("Default", picker.choices(false)?.dashboard)
+        assertTrue(prefs.urlSetting, prefs.urlSetting == "auto" || prefs.urlSetting == "$base/")
     }
 
     @Test fun staleOrSignedOutSelectionDoesNotSwitchTheEngine() {

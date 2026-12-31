@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.energy
 
+import dev.glassworks.engine.vitro.data.HomeOverviewRead
 import dev.glassworks.engine.vitro.data.isUnanswered
 import org.json.JSONArray
 import org.json.JSONObject
@@ -278,6 +279,10 @@ class EnergyCollection(
     private fun outdated(): Boolean =
         prefs?.fits(haConfig()) == false && !(pendingRevision == revision && pendingParts == null)
 
+    /** Home Assistant refused the settings, as before it has loaded `energy`, and has loaded it now. */
+    private fun unread(): Boolean =
+        prefs == null && state == null && pendingRevision != revision && haConfig()?.let { HomeOverviewRead.loaded(it, "energy") } == true
+
     /** Fresh preferences read by the Energy panel: update open collections when settings changed. */
     fun applyPrefs(next: EnergyPrefs) {
         // Even unchanged settings confirm the panel's answer over an older read on reconnect.
@@ -343,7 +348,7 @@ class EnergyCollection(
                     }
                 }
                 // Without anyone subscribed the next one to come checks for itself.
-                configWatch = watchConfig { scheduler.schedule(0) { if (isActive && outdated()) refresh() } }
+                configWatch = watchConfig { scheduler.schedule(0) { if (isActive && (outdated() || unread())) refresh() } }
                 refresh()
             }
         }

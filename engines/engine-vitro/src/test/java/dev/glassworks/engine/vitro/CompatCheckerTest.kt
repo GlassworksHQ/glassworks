@@ -343,8 +343,10 @@ class CompatCheckerTest {
         val margins = JSONObject(text).getJSONArray("margins")
         for (i in 0 until margins.length()) {
             val case = margins.getJSONObject(i)
-            val v = assertNative("""{"type": "clock", "card_mod": {"style": ${style(case.getString("css"))}}}""")
-            assertEquals(case.getString("css") + v.notes, case.getBoolean("drawn"), v.notes.isEmpty())
+            val card = case.optJSONObject("card") ?: JSONObject().put("type", "clock")
+            val json = card.put("card_mod", JSONObject().put("style", case.getString("css"))).toString()
+            if (case.optBoolean("island")) assertIsland(json, "margin")
+            else assertEquals(case.getString("css"), case.getBoolean("drawn"), assertNative(json).notes.isEmpty())
         }
         val named = Regex("""`(\S+) \{ ([\w-]+): [^`]*` isn't drawn natively""")
         for (i in 0 until cases.length()) {

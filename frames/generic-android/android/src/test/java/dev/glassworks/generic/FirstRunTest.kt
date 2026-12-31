@@ -37,6 +37,7 @@ import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.setup.SetupPrefs
 import dev.glassworks.testing.RepoFiles
+import dev.glassworks.web.HaPageStorage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,6 +89,7 @@ class FirstRunTest {
     private val roles get() = app.getSystemService(RoleManager::class.java)
 
     @After fun tearDown() {
+        HaPageStorage.closed = false // a reset's clear() closes it until the process ends: the next test starts open
         open.reversed().forEach { runCatching { it.pause().stop().destroy() } }
         ShadowChoreographer.setPaused(false)
         KioskPrefs(app).auth = null
