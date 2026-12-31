@@ -189,7 +189,7 @@ object WebFallback {
             val why = when (el.text("type")) {
                 "conditional" -> buttonElementReason(el, hasTemplateUrls)
                 "custom:button-card" -> LovelaceParser.parseCard(el, hasTemplateUrls = hasTemplateUrls).compat.takeIf { it.route == CardRoute.ISLAND }
-                    ?.let { "a `custom:button-card` on a picture-elements card that Vitro doesn't draw itself: ${it.reasons.first()}" }
+                    ?.let { T("vitro.fallback.buttonCardElement", "why" to it.reasons.first()) }
                 else -> null
             }
             if (why != null) return why

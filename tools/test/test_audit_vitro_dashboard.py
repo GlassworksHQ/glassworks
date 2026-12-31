@@ -263,7 +263,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                     "button_card_templates_url": url,
                     "views": [{"path": "home", "cards": [{"type": "picture-elements", "image": "/local/plan.png", "elements": [el]}]}],
                 })
-                self.assertIn("button_card_templates_url", out)
+                self.assertRegex(out, r"a `custom:button-card` on a picture-elements card \(change this and Vitro draws it: .*button_card_templates_url")
         for empty in ("", [], [""]):
             rc, out, _ = run_audit({
                 "button_card_templates_url": empty,

@@ -3364,7 +3364,7 @@ def button_element_reasons(card: dict) -> list[str]:
             why = option_reasons(el, kind)
             mod = card_mod_reason(el, kind)
             if why or mod:
-                out.append(f"a `{kind}` on a picture-elements card that Vitro doesn't draw itself: {why[0] if why else mod}")
+                out.append(f"a `{kind}` on a picture-elements card (change this and Vitro draws it: {why[0] if why else mod})")
     return out
 
 

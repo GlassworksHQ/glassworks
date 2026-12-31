@@ -97,7 +97,7 @@ class ButtonCardModelTest {
             for (el in listOf(element, """{"type": "conditional", "conditions": [], "elements": [$element]}""")) {
                 raw.put("views", JSONArray("""[{"cards": [{"type": "picture-elements", "image": "/local/plan.png", "elements": [$el]}]}]"""))
                 val view = WebFallback.viewReason(LovelaceParser.parseDashboard(raw).views[0]).orEmpty()
-                assertTrue(view, "button_card_templates_url" in view)
+                assertTrue(view, view.startsWith("a `custom:button-card` on a picture-elements card (change this and Vitro draws it: ") && "button_card_templates_url" in view)
             }
         }
         // Blank or empty button_card_templates_url doesn't claim templates come from a URL.

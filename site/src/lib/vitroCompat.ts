@@ -991,7 +991,7 @@ function buttonElementReasons(card: Obj): string[] {
     if (el.type === "conditional") return buttonElementReasons(el);
     if (el.type !== "custom:button-card") return [];
     const own = verdict(el);
-    return own.native ? [] : [`a \`custom:button-card\` on a picture-elements card that Vitro doesn't draw itself: ${own.reasons[0]}`];
+    return own.native ? [] : [`a \`custom:button-card\` on a picture-elements card (change this and Vitro draws it: ${own.reasons[0]})`];
   });
 }
 
