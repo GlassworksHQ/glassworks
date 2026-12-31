@@ -143,6 +143,7 @@ internal fun VitroView.bindFrontend(
             val tab = when (view?.path) {
                 "gas" -> "gas"
                 "water" -> "water"
+                "heat" -> "heat"
                 else -> "electricity"
             }
             session?.navigate?.invoke("/config/energy/$tab?historyBack=1")

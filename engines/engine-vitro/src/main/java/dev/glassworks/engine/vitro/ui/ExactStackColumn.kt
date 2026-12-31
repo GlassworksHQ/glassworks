@@ -624,8 +624,13 @@ internal class ExactTextBlock(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // From where the view starts its lines to where GeckoView does: the block's fraction, and the padding's own.
-        text.startLinesAt(ExactOrigin.ofY(this) + topCss * resources.displayMetrics.density - text.paddingTop)
+        val dp = resources.displayMetrics.density
+        text.startLinesAt(ExactOrigin.ofY(this) + topCss * dp - text.paddingTop)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // Its paddings lose up to 1.4 px at 2.625x, too far from its exact height for what holds it to go on by that (#3493).
+        val cut = (topCss + bottomCss) * dp - text.paddingTop - text.paddingBottom > 0.01f
+        val exact = if (cut && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) exactHeightPx else Float.NaN
+        if (!exact.isNaN()) setMeasuredDimension(measuredWidth, ExactOrigin.roundHalfUp(exact.toDouble()))
     }
 }
 

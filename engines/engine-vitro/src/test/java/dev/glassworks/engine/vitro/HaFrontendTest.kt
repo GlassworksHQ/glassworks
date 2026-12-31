@@ -617,7 +617,7 @@ class HaFrontendTest {
             refresh(1)
             await(started)
             refresh(2)
-            HaFrontend.afterRead { ready.addAll(installs) }
+            HaFrontend.ensure(client, origin, "de", revalidate = true, readEpoch = 2, settled = { if (it) ready.addAll(installs) }) { installs += 2 }
             for (epoch in 3L..33L) refresh(epoch)
             refresh(32) // A late request from an older connection must not replace the newest callback.
         } finally {

@@ -25,6 +25,9 @@ import java.io.File
 import java.util.Locale
 import java.util.TimeZone
 
+/** `newer-en.json`: the English of keys that came with a release after the pinned frontend's, by that release. */
+internal fun newerWords() = JSONObject(HaLocaleTest::class.java.getResource("locale/newer-en.json")!!.readText())
+
 /**
  * Vitro's text, numbers, dates and times follow the signed-in HA user's profile the way HA frontend 2026.11 does
  * (claim 4d of the exp/vitro review). The expected strings follow HA's Intl options. The locale generator uses
@@ -404,8 +407,10 @@ class HaLocaleTest {
         val used = src.walkTopDown().filter { it.extension == "kt" }.flatMap { f -> key.findAll(f.readText()).map { it.groupValues[1] } }.toSet()
         assertTrue("the scan found keys", used.size > 20)
         val english = strings("en")
-        val missing = used.filterNot(english::containsKey)
-        assertTrue("keys missing from strings-en.json (rerun tools/vitro-parity/locale-data.mjs): $missing", missing.isEmpty())
+        val newer = newerWords().let { all -> all.keys().asSequence().flatMap { all.getJSONObject(it).keys().asSequence() } }.toSet()
+        val missing = used.filterNot { it in english || it in newer }
+        assertTrue("keys missing from strings-en.json (rerun tools/vitro-parity/locale-data.mjs), or from newer-en.json for a release after it: $missing", missing.isEmpty())
+        assertEquals("newer-en.json's keys the pinned frontend has by now, or nothing uses", emptySet<String>(), newer.filterTo(HashSet<String>()) { it in english || it !in used })
     }
 
     @Test
