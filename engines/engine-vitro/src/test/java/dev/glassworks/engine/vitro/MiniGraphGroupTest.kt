@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -22,13 +23,13 @@ import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildCard
 import dev.glassworks.engine.vitro.ui.shadowReachPx
 import dev.glassworks.engine.vitro.ui.shadowSurface
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -48,7 +49,10 @@ import kotlin.math.roundToInt
 class MiniGraphGroupTest {
     private val now = 1_794_499_680_000L
 
-    private fun draw(width: Int, css: String = "", legend: Boolean = false, rows: Int? = null, group: Boolean = true): MiniGraphCardView {
+    private fun draw(
+        width: Int, css: String = "", legend: Boolean = false, rows: Int? = null, group: Boolean = true,
+        wrap: (JSONObject) -> JSONObject = { it },
+    ): MiniGraphCardView {
         val left = graphWorkLeft()
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val store = EntityStore()
@@ -77,15 +81,21 @@ class MiniGraphGroupTest {
             raw.getJSONObject("show").put("extrema", true).put("legend", true)
         }
         if (css.isNotEmpty()) raw.put("card_mod", JSONObject().put("style", css))
-        if (rows != null) raw.put("grid_options", JSONObject().put("columns", 12).put("rows", rows))
-        val view = VitroView(activity, store, 0).buildCard(LovelaceParser.parseCard(raw), ctx, false)
+        ctx.viewType = "sections"
+        val outer = wrap(raw)
+        if (rows != null) outer.put("grid_options", JSONObject().put("columns", 12).put("rows", rows))
+        val view = VitroView(activity, store, 0).buildCard(LovelaceParser.parseCard(outer), ctx, false, layout = "grid")
         awaitGraphWork(left)
         val height = if (rows == null) View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             else View.MeasureSpec.makeMeasureSpec(((rows * 64 - 8) * ctx.dp).roundToInt(), View.MeasureSpec.EXACTLY)
         view.measure(View.MeasureSpec.makeMeasureSpec((width * ctx.dp).roundToInt(), View.MeasureSpec.EXACTLY), height)
         view.layout(0, 0, view.measuredWidth, view.measuredHeight)
-        val child = if (view is ContainedCard) view.content else view
-        return (if (child is OwnHeightSlot) child.card else child) as MiniGraphCardView
+        fun graph(v: View): MiniGraphCardView? = when (v) {
+            is MiniGraphCardView -> v
+            is ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { graph(v.getChildAt(it)) }
+            else -> null
+        }
+        return checkNotNull(graph(view)) { outer.getString("type") }
     }
 
     @Test fun groupKeepsTheGapsAndDropsOnlyTheOutsidePadding() {
@@ -156,6 +166,74 @@ class MiniGraphGroupTest {
                 // The row and SVG round separately. Compare their visible bottom with HA's measured edge.
                 edge(graphBottom, minOf(l.top + l.chart.bottom, card.height))
             }
+        }
+    }
+
+    @Test fun anEmptyGraphStillTakesItsConfiguredAspectRatio() {
+        val card = draw(416) {
+            it.getJSONArray("entities").getJSONObject(0).put("show_graph", false)
+            it.put("height", 300)
+        }
+        val chart = (card.getChildAt(0) as MiniGraphLayout).chart
+        assertEquals(250, chart.height)
+        assertTrue(!chart.drawn)
+    }
+
+    @Test fun fixedRowsApplyThroughWrappers() {
+        val visible = JSONArray("""[{"condition":"state","entity":"binary_sensor.front_door","state":"on"}]""")
+        val wrappers = listOf("conditional", "inner visibility", "visibility", "margin", "custom:mod-card",
+            "entity-filter", "vertical-stack", "horizontal-stack")
+        for (type in wrappers) {
+            val card = draw(416, rows = 1) { inner ->
+                when (type) {
+                    "visibility" -> inner.put("visibility", visible)
+                    "margin" -> inner.put("card_mod", JSONObject().put("style", "ha-card { margin-top: 4px; }"))
+                    "inner visibility", "conditional" -> JSONObject("""{"type":"conditional","conditions":[]}""")
+                        .put("card", if (type == "inner visibility") inner.put("visibility", visible) else inner)
+                    "entity-filter" -> JSONObject("""{"type":"entity-filter","entities":["binary_sensor.front_door"],"state_filter":["on"]}""").put("card", inner)
+                    "custom:mod-card" -> JSONObject().put("type", type).put("card", inner)
+                    else -> JSONObject().put("type", type).put("cards", JSONArray().put(inner))
+                }
+            }
+            // In HA's horizontal flex row the host stretches to 56 px and ha-card clips at that height.
+            assertEquals(type, if (type == "horizontal-stack") 56 else 179, card.height)
+            // A correctly sized SVG still disappears if a wrapper clips at the slot's edge.
+            var bottom = card.height
+            var child: View = card
+            while (true) {
+                val parent = child.parent as? ViewGroup ?: break
+                bottom += child.top
+                assertTrue("$type clipped by ${parent.javaClass.simpleName}", !parent.clipChildren || bottom <= parent.height)
+                child = parent
+            }
+        }
+    }
+
+    @Test fun aVerticalStackPlacesTheNextGraphBelowTheFirstOne() {
+        val card = draw(416, rows = 1) { inner ->
+            JSONObject().put("type", "vertical-stack").put("cards", JSONArray().put(inner).put(inner))
+        }
+        val stack = generateSequence<View>(card) { it.parent as? View }.filterIsInstance<ExactStackColumn>().first()
+        assertEquals(56, stack.height)
+        assertEquals(179 + 8, stack.getChildAt(1).top)
+    }
+
+    @Test fun groupedPaddingLonghandsCompeteWithTheShorthand() {
+        for (side in listOf("top", "right", "bottom", "left")) for (important in listOf(false, true)) {
+            val rule = "padding-$side: 12px" + if (important) " !important" else ""
+            val card = draw(416, "ha-card { $rule; }")
+            val padding = listOf(card.paddingTop, card.paddingRight, card.paddingBottom, card.paddingLeft)
+            assertEquals(rule, listOf("top", "right", "bottom", "left").map { if (important && it == side) 12 else 0 }, padding)
+        }
+        assertEquals(6, draw(416, "ha-card { padding-left: 12px; padding: 6px !important; }").paddingLeft)
+    }
+
+    @Test fun groupedBorderNeedsAStyleAsWellAsAWidth() {
+        val rules = mapOf("border-width:5px" to 0, "border-style:solid" to 3, "border-color:red" to 0, "border:5px solid red" to 5)
+        for ((rule, width) in rules) for (important in listOf(false, true)) {
+            val css = rule + if (important) " !important" else ""
+            val card = draw(416, "ha-card { $css; }")
+            assertEquals(css, List(4) { if (important) width else 0 }, card.drawnBorderSides.toList())
         }
     }
 

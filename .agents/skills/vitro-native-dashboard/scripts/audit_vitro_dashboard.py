@@ -1663,8 +1663,8 @@ _KOTLIN_HEX_DOUBLE = re.compile(r"^[+-]?0[xX](?:[0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|
 _CSS_HEX_COLOR = re.compile(r"^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$", re.ASCII)
 # Capture one unambiguous [\d.]+ token per channel (matching ThemeResolver.RGBA_PATTERN / HSLA_PATTERN) and validate each with _CSS_CHANNEL so invalid inputs never backtrack quadratically.
 _CSS_CHANNEL = re.compile(r"^(?:\d+(?:\.\d+)?|\.\d+)$", re.ASCII)
-_CSS_RGB_COLOR = re.compile(r"^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
-_CSS_HSL_COLOR = re.compile(r"^hsla?\(\s*([\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
+_CSS_RGB_COLOR = re.compile(r"^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*([\d.]+)%?)?\s*\)$", re.ASCII)
+_CSS_HSL_COLOR = re.compile(r"^hsla?\(\s*([\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*[,/]\s*([\d.]+)%?)?\s*\)$", re.ASCII)
 
 
 def _resolve_var_fallback(raw: str) -> str:
@@ -1717,7 +1717,7 @@ def _is_plain_css_color(raw: str) -> bool:
     if s in _CSS_NAMED_COLORS or _CSS_HEX_COLOR.match(s):
         return True
     m = _CSS_RGB_COLOR.match(s) or _CSS_HSL_COLOR.match(s)
-    return m is not None and all(_CSS_CHANNEL.match(m.group(i)) for i in (1, 2, 3)) or "var(" not in s and css_paint(s, "color")
+    return m is not None and all(_CSS_CHANNEL.match(v) for v in m.groups() if v is not None) or "var(" not in s and css_paint(s, "color")
 
 
 def _mg_num(v):

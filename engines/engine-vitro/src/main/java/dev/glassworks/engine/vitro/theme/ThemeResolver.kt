@@ -1226,6 +1226,8 @@ object ThemeResolver {
             return name to result
         }
 
+        fun paddingSide(name: String) = winner(name, "padding")?.takeIf { it.first == name }?.second
+
         // `background` resets the image and the color; `background-image` and `background-color` set one each. Which
         // one paints is the cascade's call between the shorthand and that longhand.
         val image = winner("background-image", "background")
@@ -1274,10 +1276,10 @@ object ThemeResolver {
         val emFontDp = fontSize ?: CssLength.HA_ROOT_FONT_PX
         val paddingInsets = CssLength.parseEdgeInsets(
             shorthand = prop("padding"),
-            top = prop("padding-top"),
-            right = prop("padding-right"),
-            bottom = prop("padding-bottom"),
-            left = prop("padding-left"),
+            top = paddingSide("padding-top"),
+            right = paddingSide("padding-right"),
+            bottom = paddingSide("padding-bottom"),
+            left = paddingSide("padding-left"),
             emFontDp = emFontDp,
             allowAuto = false,
         )

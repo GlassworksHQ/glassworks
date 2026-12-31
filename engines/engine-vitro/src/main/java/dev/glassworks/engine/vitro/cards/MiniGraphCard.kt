@@ -85,7 +85,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val secondary: List<StateViews> = mg.entities.indices.drop(1).filter { mg.entities[it].showState }.let { shown ->
         shown.map { StateViews(it, if (shown.size > 1) MiniGraphLayout.SMALL else 1f, dotted = shown.size > 1) }
     }
-    private val chart = MiniGraphChart(ctx.context, ctx.theme.backgroundColor)
+    private val chart = MiniGraphChart(ctx.context, ctx.theme.backgroundColor, mg.height)
     private val legend = ArrayList<MiniGraphLayout.LegendItem>()
     private val info = ArrayList<MiniGraphLayout.InfoItem>()
     private val labels = layout.Labels(ctx.theme.backgroundColor, 0.15f * fs + 8.5f)
@@ -596,7 +596,8 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     }
 
     private companion object {
-        const val GROUP_STYLE = "ha-card{box-shadow:none;border:none;padding:0}"
+        // Spell out the style so the border reader cascades width, style and color separately.
+        const val GROUP_STYLE = "ha-card{box-shadow:none;border:none;border-style:none;padding:0}"
 
         /** A line's worth of nothing. */
         const val BLANK = "\u00A0"
