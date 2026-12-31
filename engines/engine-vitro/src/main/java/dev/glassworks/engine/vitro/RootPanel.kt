@@ -203,7 +203,7 @@ internal class RootPanel(
             if (removal !== this || !current() || client.connection != connection) return
             if (stage == Stage.GRACE) {
                 stage = Stage.CHECKING
-                return client.recheckDashboard(path)
+                return client.fetchDashboard(path)
             }
             var free = false
             page.whenUnused { free = true }

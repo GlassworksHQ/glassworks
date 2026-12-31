@@ -265,7 +265,7 @@ class HaDashboardClient(
     internal fun fetchResources() = metadata.fetchResources()
     internal fun seedExtraModules(urls: List<String>) = metadata.seedExtraModules(urls)
     internal fun panels() = metadata.panels
-    internal fun recheckDashboard(path: String) = metadata.recheckDashboard(path)
+
     /**
      * Whether HA's frontend opens the dashboard at [urlPath] (the default one, `lovelace`, for none) for the signed-in
      * user: only the user's panels (`get_panels`), every one for an administrator ([HaBootstrapMetadata.mayOpen]).
@@ -397,7 +397,7 @@ class HaDashboardClient(
     fun releaseDashboard() = metadata.releaseDashboard()
 
     /** Loads a different Lovelace dashboard config over the live socket ([HaBootstrapMetadata.fetchDashboard]); none while [DefaultPanel.WAITING]. */
-    fun fetchDashboard(urlPath: String?) = if (urlPath == DefaultPanel.WAITING) metadata.releaseDashboard() else metadata.fetchDashboard(urlPath)
+    fun fetchDashboard(urlPath: String?) = if (urlPath == DefaultPanel.WAITING) metadata.releaseDashboard() else metadata.loadDashboard(urlPath)
 
     /**
      * Calls a Home Assistant service (e.g., `light.toggle`, `climate.set_temperature`). A call HA turns down, or one

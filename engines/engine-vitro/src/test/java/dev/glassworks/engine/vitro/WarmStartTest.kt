@@ -1126,7 +1126,10 @@ class WarmStartTest {
             change()
             settle()
             disk.countDown()
-            awaitMain("the page leaves it", cond = gone)
+            awaitMain("the page leaves it after the reload grace period") {
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+                gone()
+            }
         } finally {
             disk.countDown()
         }
@@ -1624,6 +1627,7 @@ class WarmStartTest {
         server.pushPanelsUpdated()
         val fallback = engine.fallback as RecordingEngine
         awaitMain("HA's frontend takes the dashboard this user may no longer open", 5_000) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
             fallback.pages.any { p -> p.loads.isNotEmpty() }
         }
         assertEquals("HA's config never came: the panels' change alone took it off", configsBefore, server.answered.count { it == "lovelace/config" })

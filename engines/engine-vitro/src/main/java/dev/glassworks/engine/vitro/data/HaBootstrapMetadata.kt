@@ -356,16 +356,17 @@ internal class HaBootstrapMetadata(
     private var dashboardFetch = 0
     private val defaultConfig = DefaultConfigMark()
     private var retryOnStart: Int? = null
-    private var removalCheck: Int? = null
 
-    /** The page is still drawn. A disappearing panel might only be reloading. */
-    fun recheckDashboard(path: String) {
-        fetchPanels()
-        pathLock.locked {
-            if (!stillShown(path)) return
-            fetchDashboard(path)
-            removalCheck = dashboardFetch
+    /** The page asks again for a panel that disappeared. Check access even if its config never answers. */
+    fun loadDashboard(path: String?) {
+        val recheck = pathLock.locked {
+            val missing = path != null && stillShown(path) && deliveredDashboard == path &&
+                HaPanels.namedDashboard(path) && panels?.components?.containsKey(path) == false
+            if (missing) hasDelivered = true
+            missing
         }
+        if (recheck) fetchPanels()
+        fetchDashboard(path)
     }
 
     /** A restarting HA can answer before its YAML dashboards are registered. Under pathLock. */
@@ -427,8 +428,7 @@ internal class HaBootstrapMetadata(
                     if ((!allowed || !ok) && waitForStart(urlPath, fetch)) return@afterAccessKnown
                     // Keep a dashboard through a failed refresh. A config HA did give but Vitro can't draw
                     // (including a strategy's failed generation) still goes to HA's page.
-                    val refresh = hasDelivered && deliveredDashboard == urlPath || removalCheck == fetch
-                    if (allowed && temporary && refresh && HaPanels.namedDashboard(urlPath)) return@afterAccessKnown
+                    if (allowed && temporary && hasDelivered && deliveredDashboard == urlPath && HaPanels.namedDashboard(urlPath)) return@afterAccessKnown
                     hasDelivered = allowed && (ok || code == CONFIG_NOT_FOUND && isPanel(urlPath))
                     deliveredDashboard = urlPath
                     allowed

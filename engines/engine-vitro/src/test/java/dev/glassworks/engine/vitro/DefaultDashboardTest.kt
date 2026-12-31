@@ -399,6 +399,23 @@ class DefaultDashboardTest {
         assertEquals(reads, server.commands("get_panels").size)
     }
 
+    @Test fun aDisconnectCancelsTheOldConnectionsGracePeriod() {
+        val all = server.dashboards
+        val page = standing()
+        wallDisappears()
+        after(6_000)
+        server.dashboards = all
+        server.deletedDashboards = emptySet()
+        server.holdPanels = true
+        val reads = server.commands("get_panels").size
+        server.dropConnection()
+        server.awaitReconnect("new connection", tick = { after(100) }) { server.commands("get_panels").size > reads }
+        assertStays("wall-test/living")
+        assertEquals("only the new connection asked", reads + 1, server.commands("get_panels").size)
+        server.releasePanels()
+        page.at("wall-test/living")
+    }
+
     @Test fun beforeLeavingAskForBothPanelsAndConfigEvenIfNoEventSaysTheDashboardIsBack() {
         val all = server.dashboards
         val page = standing()
