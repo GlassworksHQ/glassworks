@@ -1772,7 +1772,7 @@ export class Session extends StandardSession {
         return;
       }
       entry.row = { ...entry.row, problem: res.problem };
-      firstFailure ??= () => this.failedBrowserBackup(res.error, group);
+      firstFailure ??= () => { this.failedBrowserBackup(res.error, group); };
       if (!skippedProblem) skippedProblem = res.problem;
     }
 
@@ -2013,8 +2013,9 @@ export class Session extends StandardSession {
     let candidates: BackupMeta[];
     try {
       candidates = await this.listOriginalCandidates();
-    } catch {
+    } catch (e) {
       if (mine !== this.choice) return;
+      this.undoStats.fail(e, this.undoContext(), 'backupVerify');
       if (prev) {
         await this.restorePreviousBackup(prev, mine, {
           note: { kind: 'err', title: t('undo.browserBackup.title'), sub: t('undo.browserBackup.keepChosen'), usable: true },

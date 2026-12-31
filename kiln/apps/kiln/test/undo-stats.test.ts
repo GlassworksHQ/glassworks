@@ -27,10 +27,10 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
 
-function session(frame = s1) {
+function session(frame = s1, original = vi.fn()) {
   const s = new Session({
     frame, recipe: frame.recipe, requestFel: vi.fn(), asset: vi.fn(), hasAsset: vi.fn(),
-    backups: { save: vi.fn(), original: vi.fn(), files: vi.fn() },
+    backups: { save: vi.fn(), original, files: vi.fn() },
     loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
     devices: { knownFastboot: vi.fn(), requestFastboot: vi.fn(), knownAdb: vi.fn(), requestAdb: vi.fn() },
   }, initial('undo'));
@@ -83,6 +83,24 @@ it('keeps an unknown failure and its original message', async () => {
   u.fail(new Error('future error'), {}, 'futureCode');
   await Promise.resolve();
   expect(sent).toEqual([expect.objectContaining({ result: 'failure', reason: 'other', detail: 'Error: future error' })]);
+});
+
+it('counts each failed browser listing once, even on retry', async () => {
+  const s = session(s1, vi.fn().mockRejectedValue(new Error('browser storage unavailable')));
+  await s.openUndo();
+  await s.undoFromBrowser();
+  s.close();
+  await Promise.resolve();
+  const failed = expect.objectContaining({ result: 'failure', step: 'backup', reason: 'backupVerify', detail: 'Error: browser storage unavailable' });
+  expect(sent).toEqual([failed, failed]);
+});
+
+it('counts closing the ADB picker as leaving Undo', async () => {
+  const u = new UndoMeasurement();
+  u.begin(rock.id, 'remove');
+  u.fail(new Error('no panel selected'));
+  await Promise.resolve();
+  expect(sent).toEqual([expect.objectContaining({ result: 'abandoned', reason: 'usbNotPicked' })]);
 });
 
 it('a broken browser backup reports the original error without its id, date or digest', async () => {

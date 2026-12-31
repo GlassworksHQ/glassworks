@@ -38,7 +38,8 @@ export interface AskOptions {
 export type Asked = { panel: PanelShell } | { panel?: undefined; last: unknown; picked: boolean; retried: boolean };
 
 /** The browser's list was closed with nothing picked: nothing to ask again. */
-export const nothingPicked = (e: unknown) => (e as { name?: string } | undefined)?.name === 'NotFoundError' || (e as Error | undefined)?.message === 'no panel selected';
+export const nothingPicked = (e: unknown, message = (e as Error | undefined)?.message) =>
+  (e as Error | undefined)?.name === 'NotFoundError' || message === 'no panel selected' || /no device selected/i.test(message ?? '');
 
 /** Must be called inside the click: `request` runs before its first await. */
 export async function askAdb(a: AdbAsk, o: AskOptions): Promise<Asked> {

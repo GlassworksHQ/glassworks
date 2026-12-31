@@ -61,6 +61,13 @@ describe('the error in a stopped count', () => {
       .toBe('Wi-Fi <network> (<password>) at <address>, <token>, x<serial>y');
   });
 
+  it('keeps USB identifiers and public download hosts while redacting IPv6 and private hosts', () => {
+    expect(errorDetail('USB 2207:330d [2001:db8:0:0:0:0:0:1] [::1] [2001:db8::] name::value'))
+      .toBe('USB 2207:330d [<address>] [<address>] [<address>] name::value');
+    expect(errorDetail('https://objects.githubusercontent.com:443/file https://notgithub.com/file'))
+      .toBe('https://objects.githubusercontent.com:443/file https://<address>/file');
+  });
+
   it('keeps version numbers and hashes of release files', () => {
     const hash = 'c9'.repeat(32);
     expect(errorDetail('download mismatch ' + hash, { backupNames: ['example.zip'] })).toBe('download mismatch ' + hash);

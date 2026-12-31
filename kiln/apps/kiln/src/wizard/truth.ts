@@ -615,6 +615,7 @@ export function failureAdvice(
   t: KilnT,
   tx: TextFn,
   canUndo = false,
+  reportsEnabled = false,
 ): FailureAdvice {
   const f = s.failure;
   const driverOs: 'win' | 'linux' | 'other' = os === 'win' || os === 'linux' ? os : 'other';
@@ -722,7 +723,8 @@ export function failureAdvice(
   // 1) Refused backup / refused wipe / failed wipe keep their own specific instructions.
   // 2) Serial-port refusals use serial advice (never WinUSB); missing-driver refusals replace only the driver sentence.
   // 3) When something was written and no full backup is known, lead with Try again instead of naming a saved backup.
-  let fix = tx(f.fix ?? '');
+  let fix = fixKey === 'explain.maskrom.fix' && !reportsEnabled
+    ? t('explain.maskrom.fixOffline') : tx(f.fix ?? '');
   if (pendingReset) {
     if (pendingReset.kind === 'own-wipe') {
       fix = canFinishFactory

@@ -25,6 +25,8 @@ it('offers the opt-out, remembers it on remount and follows other tabs without a
   const dialog = screen.getByRole('dialog');
   expect(dialog.textContent).toContain('firmware, OS build or Android version');
   expect(dialog.textContent).not.toContain('Gather');
+  expect(dialog.textContent).toContain('browser or panel');
+  expect(dialog.textContent).toContain('details Kiln doesn’t recognize');
   expect(dialog.textContent).toContain('sends only a range: 1st, 2nd, 3rd to 5th, or later');
   expect(dialog.textContent).toContain('It starts again when an install finishes or you reload the page');
   expect(dialog.textContent).toContain('Windows, macOS, Linux, ChromeOS, Android or other');

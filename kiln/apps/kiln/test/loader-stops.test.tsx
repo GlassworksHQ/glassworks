@@ -130,6 +130,7 @@ describe('Connect stops while it only reads the Loader', () => {
     ['error-maskrom', true],
     ['error-maskrom-again', true],
     ['error-maskrom-again', false],
+    ['error-maskrom', false],
   ] as const)('%s: reconnect the open panel safely (reports available: %s)', async (which, reportsAvailable) => {
     if (!reportsAvailable) vi.stubGlobal('location', new URL('http://localhost:5174/sonoff-nspanel-pro-120'));
     const demo = { frame: panel, sim: panelSim };
@@ -142,7 +143,9 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(steps.textContent).not.toContain('screws');
     expect(document.body.textContent).toContain('rear power box disconnected');
     expect(document.body.textContent).toContain('nothing was written');
-    expect(document.body.textContent).toContain("your panel may be in a mode Kiln can't read, so send us the report.");
+    expect(document.body.textContent).toContain("your panel may be in a mode Kiln can't read");
+    expect(document.querySelector('#fix-h')?.parentElement?.textContent?.includes('send us the report')).toBe(reportsAvailable);
+    expect(document.querySelector('.visually-hidden[aria-live]')?.textContent?.includes('send us the report')).toBe(reportsAvailable);
     expect(screen.queryByRole('link', { name: 'Get help' })).toBeNull();
     expect(screen.getByRole('button', { name: 'More help' })).toBeTruthy();
     const retry = screen.getByRole('button', { name: 'Try again' });

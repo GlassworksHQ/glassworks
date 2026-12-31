@@ -345,6 +345,8 @@ describe('optional install counts', () => {
       code: 'usbNotPicked',
       last: 'connected',
     });
+    expect(classifyError(new Error('no panel selected'))).toBe('usbNotPicked');
+    expect(classifyError(undefined, 'No device selected.')).toBe('usbNotPicked');
     // Chromium rejects transfers on an unplugged device with NotFoundError("The device was disconnected.").
     // That is a real USB disconnect error, NEVER an abandoned/canceled picker.
     const unplugged = new DOMException('The device was disconnected.', 'NotFoundError');

@@ -36,6 +36,7 @@ import {
   type Outcome,
   type UndoOutcome,
 } from '../../../../../gather/worker/public/install-stats.mjs';
+import { nothingPicked } from '../device/adbAsk';
 import { KeyBlocked } from '../device/usbKey';
 import { NoRelease } from '../release/apk';
 import { usbRefusal } from '../wizard/explain';
@@ -183,7 +184,7 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   ) {
     return 'usbLost';
   }
-  if (/no device selected/i.test(msg)) return 'usbNotPicked';
+  if (nothingPicked(error, msg)) return 'usbNotPicked';
   return undefined;
 }
 
