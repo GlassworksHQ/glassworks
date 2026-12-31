@@ -40,7 +40,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.CardModPanel
 import dev.glassworks.engine.vitro.data.HaDashboardClient
-import dev.glassworks.engine.vitro.data.HaPanels
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.HomeWelcomeRead
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
@@ -1521,10 +1520,7 @@ class VitroEngine(
         private inner class WsListener(
             private val generation: Int, private val origin: String, firstPath: String?, private val refusals: VitroSignIn.Refused.Client,
         ) : HaDashboardClient.Listener, dev.glassworks.engine.vitro.data.ViewSnapshotListener {
-            /**
-             * The client this listens to, set once it's made (its calls on the socket's thread use it). Not named
-             * `client`: that's the page's own, which the callbacks below close and clear.
-             */
+            /** This listener's client, even after the page has replaced or cleared its own. */
             @Volatile var ownClient: HaDashboardClient? = null
 
             private fun followFirstView(c: HaDashboardClient, urlPath: String?, config: DashboardConfig) {
@@ -1551,7 +1547,12 @@ class VitroEngine(
                 warm.onAccessKnown(currentDashboardPath)
                 pageWatchers.forEach { it() } // the panel's name came with them
                 post {
-                    root.panelsChanged()
+                    root.panelsChanged(ownClient, displayedDashboard?.second) { path ->
+                        closeDialogs()
+                        vitroView.clearDashboardViews()
+                        forgetDisplayed(path)
+                        if (nativeActive && path == currentDashboardPath) failed(path, VitroDrawing.ADMIN_ONLY, permanent = true)
+                    }
                     dropStaleHome(); vitroView.refreshHeader()
                     vitroView.nativePanel?.let { it.accessChanged(panelListed(it.sidebarPath)) }
                     if (fallbackInFront()) {
@@ -1813,9 +1814,7 @@ class VitroEngine(
                 val pageStays = edited.failedAgain(path)
                 if (!pageStays) {
                     if (path != currentDashboardPath) return
-                    val unavailable = client?.haConfig?.optBoolean("recovery_mode") == true ||
-                        client?.accessKnown() == true && client?.panels()?.components?.containsKey(path) == false
-                    if (permanent && path != null && HaPanels.namedDashboard(path) && unavailable) return missing(path, why)
+                    if (permanent && path != null && root.unavailable(client, path)) return missing(path, why)
                 }
                 // HA's page shows an unreadable first load, or draws a built-in panel itself.
                 if (permanent) frontendDashboards.keep(currentOrigin to path, why) else frontendDashboards.fail(currentOrigin to path, why)

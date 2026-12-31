@@ -14,6 +14,7 @@ import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.data.DefaultPanel
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaPanels
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -189,8 +190,28 @@ internal class RootPanel(
         removal = null
     }
 
-    /** An integration can register the panel again without a lovelace_updated event. */
-    fun panelsChanged() {
+    fun unavailable(client: HaDashboardClient?, path: String) = HaPanels.namedDashboard(path) &&
+        (client?.haConfig?.optBoolean("recovery_mode") == true ||
+            client?.accessKnown() == true && client.panels()?.components?.containsKey(path) == false)
+
+    private var admin = false
+
+    /**
+     * A demotion takes effect with get_panels, even if lovelace/config hasn't answered yet or its
+     * refusal already started the grace period. An integration reload leaves the user's role alone.
+     */
+    fun panelsChanged(client: HaDashboardClient?, displayed: String?, revoked: (String) -> Unit) {
+        val panels = client?.takeIf { it.accessKnown() }?.panels()
+        if (panels != null) {
+            val now = client.currentUser.opt("is_admin") as? Boolean
+            val demoted = admin && now == false
+            if (now != null) admin = now
+            if (demoted && displayed != null && HaPanels.namedDashboard(displayed) && panels.panel(displayed) == null) {
+                cancelRemoval()
+                return revoked(displayed)
+            }
+        }
+        // An integration can register the panel again without a lovelace_updated event.
         val pending = removal ?: return
         if (!pending.current() || pending.client.connection != pending.connection) return cancelRemoval()
         if (pending.client.panels()?.panel(pending.path) != null) {
@@ -327,6 +348,7 @@ internal class RootPanel(
     /** Another Home Assistant or sign-in, or the page ends. */
     fun forget() {
         cancelRemoval()
+        admin = false
         recovering = false
         stay()
         known = null

@@ -223,7 +223,8 @@ class VitroSignInTest {
         assertEquals(0, vitroView(p).contentHost.childCount)
         order.forEach(server::release)
         awaitMain("the admin-only dashboard goes to HA's frontend") { fb.pages.any { it.loads.isNotEmpty() } }
-        assertEquals(listOf(living), fb.pages.flatMap { it.loads })
+        // Only HA's root can route to the new user's default. The old address can return a bare 404.
+        assertEquals(listOf("$base/"), fb.pages.flatMap { it.loads })
         assertEquals("kid-user", client(p)?.currentUser?.optString("id"))
     }
 
