@@ -21,7 +21,7 @@
     "the": "o tablet",
     "app": "Glassworks for Android",
     "needs": {
-      "release": "Android 8",
+      "release": "Android 6",
       "local": "Android 6"
     },
     "off": {

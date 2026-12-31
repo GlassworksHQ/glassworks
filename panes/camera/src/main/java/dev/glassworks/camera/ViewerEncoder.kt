@@ -5,6 +5,7 @@
 package dev.glassworks.camera
 
 import android.view.Surface
+import dev.glassworks.OpenDecoders
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -51,6 +52,9 @@ fun interface EncoderInput {
  * [watched] says whether the server still has viewers; [after] runs a callback later (a Handler, on the main thread).
  * A posted try makes its encoder on [worker], never on [after]'s thread: making one waits for the GPU's input to set up
  * (up to seconds when it can't), which must not freeze the panel. [close] shuts the worker down.
+ *
+ * Before the app ends itself, [OpenDecoders] has the encoder released too, on [worker]: it's held by the same service
+ * of Android's as the decoders are.
  */
 internal class ViewerEncoder(
     private val input: EncoderInput,
@@ -69,6 +73,7 @@ internal class ViewerEncoder(
     private val lock = Any()
     private var current: StreamEncoder? = null
     private var viewing: AutoCloseable? = null
+    private var open: AutoCloseable? = null
     private var closed = false
     private var lastRestartMs = Long.MIN_VALUE / 2
     private val retry = ConnectBackoff()
@@ -109,15 +114,19 @@ internal class ViewerEncoder(
             is StreamFit.Size -> fit
             is StreamFit.Refused -> { log("no stream: ${fit.why}"); return }
         }
+        // From before it's made: an app that ends meanwhile waits for it.
+        val opened = OpenDecoders.opened("camera_encoder", OpenDecoders.Holder { gone -> onWorker { leave(); gone() } })
         val e = try {
             encoders.create(size, turn, fps, onAccessUnit, ::failed)
         } catch (ex: Exception) {
+            opened.close()
             log("H.264 encoder failed: ${ex.javaClass.simpleName}")
             retryLater()
             return
         }
         retry.reset()
         current = e
+        open = opened
         input.setEncoder(e)
         viewing = egress.stream()
     }
@@ -131,6 +140,8 @@ internal class ViewerEncoder(
     private fun stop() {
         val e = current ?: return
         current = null
+        val opened = open
+        open = null
         var interrupted = false
         try {
             input.setEncoder(null)
@@ -145,10 +156,16 @@ internal class ViewerEncoder(
                     viewing = null
                     v?.close()
                 } finally {
+                    opened?.close()
                     if (interrupted) Thread.currentThread().interrupt()
                 }
             }
         }
+    }
+
+    /** The app is about to end: a release that fails must not crash it first. */
+    private fun leave() {
+        runCatching(::stop).onFailure { log("H.264 encoder didn't stop: ${it.javaClass.simpleName}") }
     }
 
     /** One posted try at a time; it does nothing once the server stopped, an encoder runs, or nobody watches. */

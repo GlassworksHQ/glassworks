@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CastingText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrap
@@ -219,7 +220,7 @@ internal fun cssBlockText(ctx: VitroCardContext, sizeCss: Float, color: Int, wei
  * panel, where Android lays every view out left to right, a Hebrew dashboard's page is right to left all the same: there
  * an English title is a right-to-left paragraph, as HA's is (#2828).
  */
-internal open class CssBlockText(context: Context) : TextView(context), dev.glassworks.engine.vitro.ui.PicksLigatures, ShowsInkPastLine {
+internal open class CssBlockText(context: Context) : CastingText(context), dev.glassworks.engine.vitro.ui.PicksLigatures, ShowsInkPastLine {
     /** Its optional ligatures, picked by its text (VitroFonts.kt, cssLigatures). */
     override var ligatureRule: dev.glassworks.engine.vitro.ui.CssLigatureRule? = null
 

@@ -108,6 +108,22 @@ class OutlineClipSdkTest {
     }
 
     @Test
+    fun aChildCanMoveIntoACornerWithoutAnotherLayout() {
+        ScrollPath.contentClip = true
+        val card = object : CardSurface(ctx()) {}
+        val child = View(activity).apply { setBackgroundColor(0xFF00FF00.toInt()) }
+        card.addView(child, FrameLayout.LayoutParams(100, 40).apply { setMargins(16, 16, 16, 16) })
+        show(card)
+        assertFalse(card.clipToOutline)
+
+        child.translationX = -16f
+        child.translationY = -16f
+        assertNotNull(OutlineClip.needsClip(card))
+        card.draw(Canvas(Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)))
+        assertTrue(card.clipToOutline)
+    }
+
+    @Test
     fun heavysCardsDrawWithTheKnobOn() {
         ScrollPath.contentClip = true
         store.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen", "brightness" to 180), 0.0, 0.0))

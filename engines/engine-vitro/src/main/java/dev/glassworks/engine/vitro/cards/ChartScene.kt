@@ -4,10 +4,13 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.annotation.TargetApi
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.RenderNode
+import android.os.Build
 
 /** What a chart draws, in CSS px, built when its data or width changes; [ChartView] only replays it. */
 class ChartScene {
@@ -74,12 +77,18 @@ class ChartScene {
     /** The one bar of that scene that's touched: brighter, too. */
     var litBar: Rect? = null
 
+    /** Lazily populated hit-test geometry for [under] so repeated multi-series scrub moves skip path outlining. */
+    internal var hoverCache: Array<HoverEntry?>? = null
+
     /** [color] as a line of it is drawn under this ([lit]), whatever it's faded to. */
     fun lift(color: Int): Int = if (lit.none { it and 0xFFFFFF == color and 0xFFFFFF }) color else lifted(color)
 
+    /** [scene]'s base items reordered for this overlay's [lit] lines, without [order]. */
+    internal fun baseOver(scene: ChartScene): List<Any> =
+        if (lit.isEmpty()) scene.order else scene.order.sortedBy { it is Stroke && it.dash == null && lift(it.color) != it.color }
+
     /** What [scene] draws, with this over it: the lines that are touched above its others, as ECharts has them (`Z2_EMPHASIS_LIFT`). */
-    fun over(scene: ChartScene): List<Any> =
-        (if (lit.isEmpty()) scene.order else scene.order.sortedBy { it is Stroke && it.dash == null && lift(it.color) != it.color }) + order
+    fun over(scene: ChartScene): List<Any> = baseOver(scene) + order
 
     /** `liftColor`: a tenth more of each part. */
     private fun lifted(color: Int): Int {
@@ -142,5 +151,65 @@ class ChartScene {
             draw()
             canvas.restore()
         }
+    }
+}
+
+/**
+ * Caches a [ChartView]'s static base scene on an offscreen GPU compositing layer while an overlay ([ChartView.over])
+ * moves across it, so scrubbing only blits one texture plus the crosshair line instead of re-rasterizing all series.
+ */
+@TargetApi(Build.VERSION_CODES.Q)
+internal class ChartBaseCache {
+    private val node = RenderNode("chart-base").apply { setUseCompositingLayer(true, null) }
+    private var scene: ChartScene? = null
+    private var litRgb: IntArray = EMPTY_INT
+    private var litBar: ChartScene.Rect? = null
+    private var frame: Map<ChartScene.Text, StretchedLabel>? = null
+    private var w = 0
+    private var h = 0
+    private var left = Float.NaN
+    private var sw = Float.NaN
+    private var sh = Float.NaN
+    private var kx = Float.NaN
+    private var ky = Float.NaN
+
+    fun draw(
+        canvas: Canvas, s: ChartScene, active: ChartScene, labels: Map<ChartScene.Text, StretchedLabel>?,
+        nodeW: Int, nodeH: Int, canvasLeft: Float, shownW: Float, shownH: Float, scaleX: Float, scaleY: Float,
+        record: (Canvas) -> Unit,
+    ) {
+        val same = scene === s && sameLitRgb(litRgb, active.lit) && litBar === active.litBar && frame === labels &&
+            w == nodeW && h == nodeH && left == canvasLeft && sw == shownW && sh == shownH && kx == scaleX && ky == scaleY
+        if (!same || !node.hasDisplayList()) {
+            node.setPosition(0, 0, nodeW, nodeH)
+            val c = node.beginRecording()
+            try {
+                if (canvasLeft != 0f) c.translate(canvasLeft, 0f)
+                c.clipRect(0f, 0f, shownW, shownH)
+                c.scale(scaleX, scaleY)
+                record(c)
+            } finally {
+                node.endRecording()
+            }
+            scene = s; litRgb = normalizedRgb(active.lit); litBar = active.litBar; frame = labels
+            w = nodeW; h = nodeH; left = canvasLeft; sw = shownW; sh = shownH; kx = scaleX; ky = scaleY
+        }
+        canvas.drawRenderNode(node)
+    }
+
+    fun release() {
+        node.setUseCompositingLayer(false, null)
+        node.discardDisplayList()
+        scene = null; litRgb = EMPTY_INT; frame = null; litBar = null
+    }
+
+    private companion object {
+        val EMPTY_INT = IntArray(0)
+
+        fun normalizedRgb(lit: Set<Int>): IntArray =
+            if (lit.isEmpty()) EMPTY_INT else lit.mapTo(HashSet()) { it and 0xFFFFFF }.toIntArray()
+
+        fun sameLitRgb(cached: IntArray, lit: Set<Int>): Boolean =
+            lit.all { c -> (c and 0xFFFFFF) in cached } && cached.all { rgb -> lit.any { (it and 0xFFFFFF) == rgb } }
     }
 }

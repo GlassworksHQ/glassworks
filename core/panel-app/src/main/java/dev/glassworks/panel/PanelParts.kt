@@ -86,6 +86,9 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
     /** What the voice overlay shows. Main thread. */
     var voiceUi = VoiceUi()
 
+    /** A tap on the assistant's question: listens for the answer. Null while no device runs. */
+    @Volatile private var answerVoice: (() -> Unit)? = null
+
     /** One thread for settings work that must keep its order off the main thread (Music's volume). */
     private val settingsWorker by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "gw-settings").apply { isDaemon = true } } }
 
@@ -124,6 +127,7 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
         val voice = VoiceOverlay(activity).apply {
             touch = { runtime.frame.input == Input.TOUCH }
             onCancel = { runtime.voiceCancel?.invoke() }
+            onAnswer = { answerVoice?.invoke() }
             onShowingChanged = showing::showing
         }
         val notes = NotificationOverlay(activity, notifications, notificationImages(activity)).apply {
@@ -248,6 +252,7 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
         val main = Handler(Looper.getMainLooper())
         val ui = { block: () -> Unit -> main.post(block); Unit }
         host.onVoicePlaying = { VoiceLevels.ttsPlaying = it }
+        val speakerPane = SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music)
         val assist = AssistPane(
             paneContext,
             player = host.voicePlayer,
@@ -262,10 +267,13 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
             onVoiceEvent = { e -> main.post { onVoiceEvent(runtime, e) } },
             createInput = { cfg, words, onWordsChanged -> VoiceEngine(ctx, cfg, words, onWordsChanged) },
             maxWakeWords = runtime.frame.maxWakeWords,
+            homeAssistant = host.homeAssistant,
+            ownPlayers = { speakerPane.playerIds },
         )
-        host.onStop { assist.closeSounds() }
+        answerVoice = { exec.execute { assist.answer() } }
+        host.onStop { answerVoice = null; assist.close() }
         val panes = listOf(
-            SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music),
+            speakerPane,
             assist,
             TimersPane(
                 paneContext,

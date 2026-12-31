@@ -125,6 +125,7 @@ internal class ZoomableChart(
     @SuppressLint("ClickableViewAccessibility")
     fun says(taps: ChartTaps, of: String, words: (ChartZoom) -> ChartTapWords) {
         this.words = words
+        said.reset()
         taps.add(chart, of, said, touches = false)
         listen(taps.finger(chart)) { x, y -> taps.tap(chart, x, y) }
     }
@@ -389,9 +390,26 @@ internal class AxisWidths {
     fun clear() = widths.clear()
 }
 
-/** A chart's words for the window it shows, made when it's tapped. */
+/** A chart's words for the window it shows, made once per zoom/scene and reused across scrub moves. */
 internal class ZoomedWords(private val zoom: () -> ChartZoom, private val words: (ChartZoom) -> ChartTapWords) : ChartTapWords {
-    override fun at(scene: ChartScene, x: Float, y: Float) = words(zoom()).at(scene, x, y)
-    override fun last(scene: ChartScene) = words(zoom()).last(scene)
-    override fun entityAt(scene: ChartScene, x: Float, y: Float) = words(zoom()).entityAt(scene, x, y)
+    private var cachedZoom: ChartZoom? = null
+    private var cachedScene: ChartScene? = null
+    private var cached: ChartTapWords? = null
+
+    fun reset() {
+        cachedZoom = null
+        cachedScene = null
+        cached = null
+    }
+
+    private fun current(scene: ChartScene): ChartTapWords {
+        val z = zoom()
+        val existing = cached
+        if (existing != null && cachedZoom == z && cachedScene === scene) return existing
+        return words(z).also { cachedZoom = z; cachedScene = scene; cached = it }
+    }
+
+    override fun at(scene: ChartScene, x: Float, y: Float) = current(scene).at(scene, x, y)
+    override fun last(scene: ChartScene) = current(scene).last(scene)
+    override fun entityAt(scene: ChartScene, x: Float, y: Float) = current(scene).entityAt(scene, x, y)
 }

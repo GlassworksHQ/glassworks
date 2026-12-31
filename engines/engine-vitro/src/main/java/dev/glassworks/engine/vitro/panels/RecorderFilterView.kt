@@ -4,9 +4,6 @@
 
 package dev.glassworks.engine.vitro.panels
 
-import android.graphics.drawable.GradientDrawable
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -17,17 +14,13 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
-import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.PageWeight
-import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.cards.logbookUserBadge
-import dev.glassworks.engine.vitro.cards.pageCssPx
-import dev.glassworks.engine.vitro.cards.pageFont
 import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.data.EntityState
@@ -44,7 +37,6 @@ import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.plainCardColor
-import dev.glassworks.engine.vitro.ui.rtlByHand
 import java.util.Locale
 import java.util.concurrent.Executor
 import org.json.JSONArray
@@ -81,7 +73,19 @@ internal class RecorderFilterView(
     private val theme = ctx.theme
     private val bodySize = ctx.pageSize(PageSize.M)
     private val expanded = restored.expanded.toMutableSet()
-    private val search = TypingField(context)
+    private val searchField: SearchField = SearchField(ctx, HaText.ui("ui.common.search"), restored.search) { text ->
+        // Both HA filters bind the lowercased query back to the editor.
+        val lower = text.toString().lowercase()
+        if (text.toString() != lower) {
+            text.replace(0, text.length, lower)
+            typedAtEnd()
+        } else {
+            refresh()
+            list.setSelection(0)
+        }
+    }
+    private val search get() = searchField.input
+    private fun typedAtEnd() = search.setSelection(search.length())
     private val list = ListView(context)
 
     var disabled: Boolean = disabled
@@ -128,82 +132,9 @@ internal class RecorderFilterView(
         if (restored.focused) search.requestFocus()
     }
 
-    private fun addSearch() {
-        val field = MirrorLinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(9f), 0, ctx.px(9f), 0)
-            background = GradientDrawable().apply {
-                cornerRadius = ctx.dp * 8
-                setColor(theme.plainCardColor)
-                setStroke(ctx.px(1f).coerceAtLeast(1), borderNeutralQuiet(ctx))
-            }
-        }
-        // ha-input-search centers 18px icons in the 40px field. Gecko rounds a half-pixel
-        // inset right/down. LinearLayout and MdiIconView both floor it, so lead with the odd pixel.
-        val fieldHeight = ctx.px(40f)
-        val iconSize = ctx.px(18f)
-        val clearWidth = ctx.px(24f)
-        field.addView(icon("mdi:magnify"), LayoutParams(iconSize, iconSize).apply {
-            topMargin = (fieldHeight - iconSize) % 2
-            marginEnd = ctx.px(4f)
-        })
-        // ha-input gives its clear button the semantic text token, distinct from secondary-text-color.
-        val clear = icon("mdi:close", inputSecondaryColor()).apply {
-            contentDescription = HaText.ui("ui.common.clear")
-            glyphPx = 18f * ctx.dp
-            // The clear glyph keeps its fractional size. Round the inset, not the glyph.
-            fun remainder(slot: Int) = (slot - glyphPx).toInt() % 2
-            setPadding(remainder(clearWidth), remainder(fieldHeight), 0, 0)
-            visibility = if (restored.search.isEmpty()) GONE else VISIBLE
-            setOnClickListener {
-                search.text.clear()
-                search.requestFocus()
-            }
-        }
-        search.apply {
-            background = null
-            setPadding(0, 0, 0, 0)
-            isSingleLine = true
-            // Align the hint and typed value without adding direction marks to the query.
-            if (rtlByHand(this)) gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
-            // Center the input line and its placeholder without Android's outer font padding.
-            includeFontPadding = false
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
-            pageFont(ctx, ctx.pageWeight(PageWeight.NORMAL))
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
-            setOnFocusChangeListener { _, focused ->
-                (field.background as GradientDrawable).setStroke(ctx.px(1f).coerceAtLeast(1),
-                    if (focused) theme.primaryColor else borderNeutralQuiet(ctx))
-            }
-            setHintTextColor(theme.color("ha-color-neutral-60"))
-            setTextColor(theme.primaryTextColor)
-            hint = HaText.ui("ui.common.search")
-            setText(restored.search)
-            setSelection(length())
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: Editable?) {
-                    // Both HA filters bind the lowercased query back to the editor.
-                    val text = s?.toString() ?: return
-                    val lower = text.lowercase()
-                    if (text != lower) {
-                        s.replace(0, s.length, lower)
-                        setSelection(s.length)
-                        return
-                    }
-                    clear.visibility = if (s.isEmpty()) GONE else VISIBLE
-                    refresh()
-                    list.setSelection(0)
-                }
-            })
-        }
-        field.addView(search, LayoutParams(0, MATCH_PARENT, 1f))
-        field.addView(clear, LayoutParams(clearWidth, MATCH_PARENT))
-        addView(field, LayoutParams(MATCH_PARENT, fieldHeight).apply {
-            setMargins(ctx.px(8f), ctx.px(4f), ctx.px(8f), 0)
-        })
-    }
+    private fun addSearch() = addView(searchField, LayoutParams(MATCH_PARENT, ctx.px(SearchField.HEIGHT)).apply {
+        setMargins(ctx.px(8f), ctx.px(4f), ctx.px(8f), 0)
+    })
 
     private val peopleWatches = mutableListOf<() -> Unit>()
     private var generation = 0
@@ -339,8 +270,6 @@ internal class RecorderFilterView(
         rows = options?.rows(search.text.toString(), expanded).orEmpty()
         adapter.notifyDataSetChanged()
     }
-
-    private fun inputSecondaryColor(): Int = theme.color("ha-color-text-secondary")
 
     private fun icon(name: String, color: Int = theme.primaryTextColor) = MdiIconView(context).apply { setIcon(name, color) }
 

@@ -345,6 +345,31 @@ class HaWebRtcPlayerTest {
         view.release()
     }
 
+    @Test fun closeSaysOnceWhenThePlayerIsGoneAlsoASecondTime() {
+        val never = HaWebRtcPlayer(context, FakeChannel(), "camera.door")
+        val log = mutableListOf<String>()
+        never.close { log += "never started" }
+        never.close { log += "again" }
+        assertEquals(listOf("never started", "again"), log)
+
+        val player = HaWebRtcPlayer(context, FakeChannel(), "camera.door")
+        val thread = HandlerThread("closing-player").apply { start() }
+        val worker = Handler(thread.looper)
+        ReflectionHelpers.setField(player, "worker", worker)
+        ReflectionHelpers.setField(player, "thread", thread)
+        val busy = java.util.concurrent.CountDownLatch(1)
+        val seen = java.util.concurrent.LinkedBlockingQueue<String>()
+        worker.post { busy.await() }
+        player.close { seen += "first" }
+        player.close { seen += "second" }
+        assertTrue("not before its teardown has run", seen.isEmpty())
+        busy.countDown()
+        thread.join(2000)
+        assertEquals(listOf("first", "second"), seen.toList())
+        player.close { seen += "third" } // its thread is gone
+        assertEquals(listOf("first", "second", "third"), seen.toList())
+    }
+
     @Test
     fun `close before start, twice, and calls after close do nothing`() {
         val channel = FakeChannel()

@@ -55,7 +55,8 @@ class CoreCardGridSizesTest {
         Answer("""{"type": "date"}""", 6, 1, 4, 1, 4),
         Answer("""{"type": "date", "date_size": "medium"}""", 6, 2, 5, 1, 4),
         Answer("""{"type": "date", "date_size": "medium", "title": "A"}""", 6, 2, 5, 2, 4),
-        Answer("""{"type": "date", "date_size": "large"}""", 6, 2, 6, 2, 4),
+        // 6 by 2 before 2027.1.
+        Answer("""{"type": "date", "date_size": "large"}""", 12, 3, 6, 2, 4),
         Answer("""{"type": "discovered-devices"}""", 6, 1, 6, 1),
         Answer("""{"type": "discovered-devices", "vertical": true}""", 6, 2, 3, 2),
         Answer("""{"type": "distribution"}""", 12, null, 3, null),

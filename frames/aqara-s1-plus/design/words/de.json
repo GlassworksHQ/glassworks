@@ -33,7 +33,7 @@
       },
       "connect": {
         "title": "Mit dem Panel verbinden",
-        "body": "Schließe das Panel an diesen Computer an. Glassworks muss dabei laufen."
+        "body": "Schließe das Panel an diesen Computer an und lass es eingeschaltet."
       }
     },
     "time": {
@@ -51,8 +51,8 @@
       "**Lass nach etwa 2 Sekunden los.** Der Bildschirm bleibt schwarz."
     ],
     "drivers": {
-      "win": "Wenn USB Device (1f3a:efe8) nicht auftaucht oder sich nicht öffnen lässt, weise ihm mit Zadig einmalig den WinUSB-Treiber zu, zieh dann dein Panel ab und steck es wieder ein.",
-      "linux": "Wenn USB Device (1f3a:efe8) nicht auftaucht oder sich nicht öffnen lässt, füge einmalig eine udev-Regel für 1f3a:efe8 / 1f3a:1010 hinzu, zieh dann dein Panel ab und steck es wieder ein."
+      "win": "Wenn USB Device (1f3a:efe8) nicht auftaucht oder sich nicht öffnen lässt, weise ihm mit Zadig einmalig den WinUSB-Treiber zu, zieh dann dein Panel ab und starte es wieder im Wiederherstellungsmodus.",
+      "linux": "Wenn USB Device (1f3a:efe8) nicht auftaucht oder sich nicht öffnen lässt, füge einmalig eine udev-Regel für 1f3a:efe8 / 1f3a:1010 hinzu, zieh dann dein Panel ab und starte es wieder im Wiederherstellungsmodus."
     },
     "undo": {
       "factory": {

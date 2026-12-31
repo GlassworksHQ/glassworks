@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.rebuildForColumns
 import dev.glassworks.engine.vitro.ui.rebuildForFonts
 import dev.glassworks.engine.vitro.ui.rebuildForTheme
+import dev.glassworks.engine.vitro.ui.renderView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -325,9 +326,9 @@ class TypedFieldsTest {
         }
     }
 
-    /** A pop-up is made again only once its view is whole, frames later. Its text goes with it, and nowhere else. */
+    /** A pop-up is made again only once its view is whole, frames later. Its text and the focus go over then. */
     @Test
-    fun aPopUpsFieldSendsNothingAsItsViewIsBuiltAgain() {
+    fun aPopUpsFieldKeepsItsTextAndSendsNothingAsItsViewIsBuiltAgain() {
         val long = (1..40).joinToString(",") { """{"type":"markdown","content":"Card $it"}""" }
         val popUp = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#kitchen","name":"Kitchen","cards":[${row("input_text.note")}]}"""
         val vv = page(TODO)
@@ -344,15 +345,35 @@ class TypedFieldsTest {
             return found.single()
         }
         val old = field()
-        old.type("half a wo")
+        old.type("half a wo", 4)
         vv.slowly()
         vv.rebuildForTheme()
         assertTrue("the view takes more than one turn", vv.scheduler.building != null)
         settle(vv)
         settle(vv)
         assertNotSame("the pop-up was made again", old, field())
+        assertHolds(field(), "half a wo", 4)
+        assertEquals(emptyList<String>(), calls)
+        // A web card in it that gets a new page has only its view built again, in one go ([VitroView.buildAgainWith]).
+        val second = field()
+        vv.renderView(vv.currentViewIndex, forceRebuild = true, pushHistory = false, inPlace = true)
+        settle(vv)
+        settle(vv)
+        assertNotSame(second, field())
+        assertHolds(field(), "half a wo", 4)
         assertEquals(emptyList<String>(), calls)
         assertEquals("the view's own text stays", "Milk", vv.fields.single().text.toString())
+    }
+
+    /** What holds the keyboard goes, whatever happens to the cards that were to take its place. */
+    @Test
+    fun aPopUpThatCannotBeBuiltLeavesNothingBehind() {
+        val vv = page(TODO)
+        vv.fields.single().type("Milk")
+        val before = vv.childCount
+        val failed = runCatching { vv.typedFields.across(vv.viewCache[0]!!) { assertEquals("the keyboard is held", before + 1, vv.childCount); error("made up") } }
+        assertEquals("made up", failed.exceptionOrNull()?.message)
+        assertEquals(before, vv.childCount)
     }
 
     /** The panel's Android turns dark as somebody types, and the dashboard follows two minutes after the last letter (#1878). */

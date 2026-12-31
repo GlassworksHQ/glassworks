@@ -31,10 +31,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
+import kotlin.math.roundToInt
 
 /** A Markdown text's lines in a cell a fraction of a px wide (#3612): what fits GeckoView's width fits here. */
 @RunWith(RobolectricTestRunner::class)
@@ -45,7 +47,37 @@ class MarkdownWrapTextTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
-    private fun lines(v: TextView) = (0 until v.lineCount).map { v.text.substring(v.layout.getLineStart(it), v.layout.getLineEnd(it)).trim() }
+    private fun lines(v: TextView) = (0 until v.lineCount).map { v.layout.text.substring(v.layout.getLineStart(it), v.layout.getLineEnd(it)).trim() }
+
+    @Test
+    fun longEmailLinksUseTheWholeLineBeforeWrapping() {
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"markdown","content":"Write me@example.com. or <ops@example.com>"}"""))
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-${dpi}dpi")
+            val ctx = testContext(RuntimeEnvironment.getApplication())
+            val card = MarkdownCardView(ctx, config)
+            val view = all(card).filterIsInstance<MdWrapText>().single { '@' in it.text }
+            fun shown(css: Int): List<String> {
+                view.measure(View.MeasureSpec.makeMeasureSpec((css * ctx.dp).roundToInt(), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                return lines(view).map { it.replace("\u200E", "") }
+            }
+            // The 150 px card has 116 px inside its border and padding.
+            assertEquals("$dpi dpi", listOf("Write", "me@example.co", "m. or", "ops@example.co", "m"), shown(116))
+            assertEquals("Write me@example.com. or ops@example.com", view.text.toString())
+            assertEquals(view.text.toString(), view.contentDescription.toString())
+            assertEquals("$dpi dpi", listOf("Write me@example.com. or ops@example.com"), shown(400))
+        }
+    }
+
+    @Test
+    fun aTaskAnnouncesTheAddressWithoutTheLineBreakHint() {
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"markdown","content":"- [x] Email <ops@example.com>"}"""))
+        val card = MarkdownCardView(testContext(activity), config)
+        val task = all(card).filterIsInstance<TextView>().single { '@' in it.text }
+        assertTrue(task.contentDescription.toString().endsWith("Email ops@example.com"))
+        assertTrue(task.text.toString().endsWith("Email ops@example.com"))
+    }
 
     @Test
     fun aLineThatFitsAThirdOfAPxMoreThanItsCardStaysWhole() {
