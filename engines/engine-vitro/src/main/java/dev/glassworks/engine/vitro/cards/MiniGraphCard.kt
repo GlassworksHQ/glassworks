@@ -85,7 +85,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val secondary: List<StateViews> = mg.entities.indices.drop(1).filter { mg.entities[it].showState }.let { shown ->
         shown.map { StateViews(it, if (shown.size > 1) MiniGraphLayout.SMALL else 1f, dotted = shown.size > 1) }
     }
-    private val chart = MiniGraphChart(ctx.context, ctx.theme.backgroundColor)
+    private val chart = MiniGraphChart(ctx.context, ctx.theme.backgroundColor, mg.height)
     private val legend = ArrayList<MiniGraphLayout.LegendItem>()
     private val info = ArrayList<MiniGraphLayout.InfoItem>()
     private val labels = layout.Labels(ctx.theme.backgroundColor, 0.15f * fs + 8.5f)
@@ -136,7 +136,12 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     /** It has been hidden for a while: an answer on its way says nothing any more, and it reads anew when it shows. */
     private var left = false
 
+    // style.js:49–53. ha-card[group] beats a plain ha-card, but yields to card-mod's !important.
+    override fun withOwnCss(style: String?): String? =
+        if (mg.group && style != null) "$style\n$GROUP_STYLE" else style
+
     init {
+        if (mg.group) applyStyleCss(GROUP_STYLE)
         layout.header = if (mg.showName || mg.showIcon) MiniGraphLayout.Header(if (mg.showName) name else null, if (mg.showIcon) icon else null) else null
         layout.primary = if (mg.showState) MiniGraphLayout.StateRow(primary.indicator, primary.value, primary.uom, primary.under) else null
         layout.secondary = if (mg.showState) secondary.map { MiniGraphLayout.StateRow(it.indicator, it.value, it.uom, hit = it.hit) } else emptyList()
@@ -370,6 +375,8 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         if (mg.showIcon) icon.setIcon(MiniGraphStates.icon(mg.icon, s0), when {
             !mg.iconAdaptiveColor -> ctx.theme.stateIconColor
             colors.known(i0) -> color0
+            // Invalid inline color leaves .icon's rule in force. An unresolved var() instead inherits the text color.
+            colors.invalidPaint(i0) -> ctx.theme.stateIconColor
             else -> text
         })
         for (sv in listOf(primary) + secondary) {
@@ -589,6 +596,9 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     }
 
     private companion object {
+        // Spell out the style so the border reader cascades width, style and color separately.
+        const val GROUP_STYLE = "ha-card{box-shadow:none;border:none;border-style:none;padding:0}"
+
         /** A line's worth of nothing. */
         const val BLANK = "\u00A0"
 
@@ -602,7 +612,8 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
 internal object MiniGraphCardSpec : CardSpec(
     type = "custom:mini-graph-card",
-    build = { MiniGraphCardView(ctx, card) },
+    // HA fixes the grid slot's height, while the card itself keeps its natural height (style.js:4–15).
+    build = { OwnHeightSlot.of(ctx, card, MiniGraphCardView(ctx, card)) },
     // `getCardSize() { return 3; }` (main.js:1075-1077).
     masonry = MasonrySize.Static { 3 },
     configError = { MiniGraphCompat.refused(raw) },

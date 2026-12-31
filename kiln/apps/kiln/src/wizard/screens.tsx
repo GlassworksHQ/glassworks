@@ -891,7 +891,7 @@ export function StorageCopy({ session, ahead = false }: { session: Session; ahea
   }, [session]);
   const remove = () => {
     setState('deleting');
-    session.deleteStorageCopies().then(() => { setState('deleted'); }, () => { setState('failed'); });
+    session.deleteStorageCopies(copies).then(() => { setState('deleted'); }, () => { setState('failed'); });
   };
   const oldest = copies.at(-1);
   if (!ahead && !oldest) return null;
@@ -919,7 +919,11 @@ export function StorageCopy({ session, ahead = false }: { session: Session; ahea
  * 7 · Done: calm Uplight completion with cool sky-to-violet light on the panel stage.
  * Backup download remains the single ember action when present; otherwise Back to Kiln leads.
  */
-export function Done({ s, session, frame, children, proveOriginal = true }: SP & { children?: ReactNode; proveOriginal?: boolean }) {
+export function Done({ s, session, frame, children, proveOriginal = true, radioSkipped }: SP & {
+  children?: ReactNode;
+  proveOriginal?: boolean;
+  radioSkipped?: KilnFrame['undo']['controllerSkipped'];
+}) {
   const t = useKilnT();
   const tx = useText();
   const d = s.done!;
@@ -944,13 +948,13 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
         </div>
       </> : <p className="lede">{tx(d.body)}</p>}
       {isUndo && d.removal && <RemovalResult note={d.removal} />}
-      {isUndo && d.radioSkipped && (
+      {isUndo && d.radioWarning && (
         <>
-          <p className="small">{t('undo.done.bootVerified')}</p>
-          <Note tone="turn" title={t('undo.done.radioSkipped')}>{t('undo.done.radioNext')}</Note>
+          <p className="small">{radioSkipped?.verified ?? t('undo.done.bootVerified')}</p>
+          <Note tone="turn" title={d.radioWarning === 'skipped' ? t('undo.done.radioSkipped') : t('undo.done.radioUnconfirmed')}>{radioSkipped?.next ?? t('undo.done.radioNext')}</Note>
         </>
       )}
-      {isUndo && !d.radioSkipped && (
+      {isUndo && !d.radioWarning && (
         <div className={x.uCard}>
           <div className={x.uCardBody}>
             <b>{t('undo.done.verifiedTitle')}</b>

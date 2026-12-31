@@ -4,9 +4,13 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssVarCalls
+import dev.glassworks.i18n.Catalog
 import org.json.JSONObject
+
+private val T = Catalog("vitro")
 
 /**
  * The checks of a mini-graph-card config that `native-options.json` can't write as one option's spec: where two
@@ -50,10 +54,11 @@ internal object MiniGraphCompat {
         if (entities != null) {
             // Without a `state_map` such an entity has no number to graph, and the card waits for one with its spinner.
             val numbers = map != null && map.length() > 0 || (0 until entities.length()).all { i ->
-                val id = entities.opt(i).let { if (it is JSONObject) it.opt("entity") else it }
-                id !is String || id.substringBefore('.') in NUMERIC
+                val e = entities.opt(i)
+                val id = if (e is JSONObject) e.opt("entity") else e
+                (e is JSONObject && e.opt("show_graph") == false) || id !is String || id.substringBefore('.') in NUMERIC
             }
-            if (!numbers) reasons += "mini-graph-card graphs only numbers without a `state_map`"
+            if (!numbers) reasons += T("vitro.mini_graph.states")
         }
         raw.optJSONArray("color_thresholds")?.let { th ->
             if (th.length() > 0) {
@@ -72,11 +77,17 @@ internal object MiniGraphCompat {
         val colors = buildList {
             when (lineColor) {
                 is String -> add(lineColor)
-                is org.json.JSONArray -> for (i in 0 until lineColor.length()) add(lineColor.optString(i))
+                is org.json.JSONArray -> for (i in 0 until lineColor.length()) {
+                    if (!lineColor.isNull(i)) add(lineColor.optString(i))
+                }
             }
             if (entities != null) for (i in 0 until entities.length()) (entities.opt(i) as? JSONObject)?.optString("color")?.takeIf { it.isNotEmpty() }?.let(::add)
         }
-        if (colors.any { !drawableColor(it) }) reasons += "mini-graph-card color that isn't a CSS color or a theme's variable"
+        // A bad literal is ignored by CSS, unlike an unresolved variable or a color only the browser understands.
+        // Keep this outside drawableColor: an invalid fallback inside var() doesn't behave like an invalid literal.
+        if (colors.any { !drawableColor(it) && !invalidLiteral(it) }) {
+            reasons += T("vitro.mini_graph.paint")
+        }
         val ownNames = HashSet<String>().apply {
             val css = ArrayList<String>()
             collectStrings(raw.opt("card_mod"), css)
@@ -87,6 +98,9 @@ internal object MiniGraphCompat {
             reasons += "mini-graph-card color from a variable its own card_mod sets"
         }
     }
+
+    private fun invalidLiteral(raw: String) = raw.length <= LONGEST &&
+        NativeOptions.defReasons("miniGraphInvalidPaint", raw.trim().lowercase()).isEmpty()
 
     private fun collectStrings(value: Any?, out: MutableList<String>) {
         when (value) {
@@ -103,7 +117,7 @@ internal object MiniGraphCompat {
      * A color the page and Vitro read alike: a plain CSS one, `currentColor`, a variable with or without a fallback that is
      * one too, or `rgb()` and `hsl()` of variables. What the variable holds is read as the card is drawn ([MiniGraphColors]).
      */
-    private fun drawableColor(raw: String): Boolean {
+    fun drawableColor(raw: String): Boolean {
         val v = raw.trim()
         if (v.equals("currentColor", ignoreCase = true) || ButtonCardCss.color(v) != null) return true
         if (!CssVarCalls.contains(v) || v.length > LONGEST) return false

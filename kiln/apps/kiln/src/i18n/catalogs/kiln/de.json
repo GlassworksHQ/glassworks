@@ -1696,6 +1696,7 @@
   "undo.done.bootOnly": "Startsoftware wiederhergestellt und geprüft",
   "undo.done.bootVerified": "Boot und U-Boot-Kopie A stimmen mit deinem Backup überein. Du kannst das Kabel abziehen, sobald dein Panel fertig gestartet ist.",
   "undo.done.radioSkipped": "Kiln hat die Funkwiederherstellung übersprungen",
+  "undo.done.radioUnconfirmed": "Kiln konnte die Funkwiederherstellung nicht bestätigen",
   "undo.done.radioNext": "Auf dem Funkchip läuft möglicherweise noch die Firmware für Thread oder Zigbee-Router. Sobald Android startet, installiere Glassworks erneut und mache die Installation rückgängig, ohne das Entfernen der App zu überspringen. So stellst du die ursprüngliche Zigbee-Firmware wieder her.",
   "undo.done.launcherOff": "Du siehst den Startbildschirm von {maker} nicht?",
   "undo.done.launcherOffBody": "Installiere {app} noch einmal und mache die Installation dann rückgängig, ohne einen Schritt zu überspringen. Damit schaltest du den Startbildschirm von {maker} wieder ein.",

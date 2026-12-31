@@ -1797,9 +1797,9 @@ _KOTLIN_DOUBLE = re.compile(r"^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[e
 _KOTLIN_HEX_DOUBLE = re.compile(r"^[+-]?0[xX](?:[0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP][+-]?[0-9]+[fFdD]?$", re.ASCII)
 _CSS_HEX_COLOR = re.compile(r"^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$", re.ASCII)
 # Capture one unambiguous [\d.]+ token per channel (matching ThemeResolver.RGBA_PATTERN / HSLA_PATTERN) and validate each with _CSS_CHANNEL so invalid inputs never backtrack quadratically.
-_CSS_CHANNEL = re.compile(r"^(?:\d+(?:\.\d*)?|\.\d+)$", re.ASCII)
-_CSS_RGB_COLOR = re.compile(r"^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
-_CSS_HSL_COLOR = re.compile(r"^hsla?\(\s*([\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
+_CSS_CHANNEL = re.compile(r"^(?:\d+(?:\.\d+)?|\.\d+)$", re.ASCII)
+_CSS_RGB_COLOR = re.compile(r"^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*([\d.]+)%?)?\s*\)$", re.ASCII)
+_CSS_HSL_COLOR = re.compile(r"^hsla?\(\s*([\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*[,/]\s*([\d.]+)%?)?\s*\)$", re.ASCII)
 
 
 def _resolve_var_fallback(raw: str) -> str:
@@ -1852,7 +1852,7 @@ def _is_plain_css_color(raw: str) -> bool:
     if s in _CSS_NAMED_COLORS or _CSS_HEX_COLOR.match(s):
         return True
     m = _CSS_RGB_COLOR.match(s) or _CSS_HSL_COLOR.match(s)
-    return m is not None and all(_CSS_CHANNEL.match(m.group(i)) for i in (1, 2, 3)) or "var(" not in s and css_paint(s, "color")
+    return m is not None and all(_CSS_CHANNEL.match(v) for v in m.groups() if v is not None) or "var(" not in s and css_paint(s, "color")
 
 
 def _mg_num(v):
@@ -1949,10 +1949,11 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
     if any(m is None for m in state_map):
         add("mini-graph-card with an empty `state_map` entry (the card shows an error)")
     if entities is not None:
-        ids = [e.get("entity") if isinstance(e, dict) else e for e in entities]
+        ids = [e.get("entity") if isinstance(e, dict) else e for e in entities
+               if not (isinstance(e, dict) and e.get("show_graph") is False)]
         numeric = ("sensor", "input_number", "number", "counter")
         if not state_map and any(isinstance(i, str) and i.split(".")[0] not in numeric for i in ids):
-            add("mini-graph-card graphs only numbers without a `state_map`")
+            add("Add a `state_map` for nonnumeric states. The real mini-graph-card shows no graph either.")
     th = card.get("color_thresholds")
     if isinstance(th, list) and len(th) > 0:
         def valued(idx: int) -> bool:
@@ -1978,8 +1979,13 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
                 if c:
                     colors.append(c)
 
-    if any(not _mini_graph_color(c) for c in colors):
-        add("mini-graph-card color that isn't a CSS color or a theme's variable")
+    # Invalid literals are ignored by CSS. Never apply this to a fallback inside var().
+    def invalid_literal(raw):
+        v = raw.strip(_KOTLIN_WS_CHARS).lower()
+        return len(raw) <= 200 and any(re.search(p["pattern"], v) for p in NATIVE_OPTIONS["defs"]["miniGraphInvalidPaint"]["anyOf"])
+
+    if any(not _mini_graph_color(c) and not invalid_literal(c) for c in colors):
+        add("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.")
     own = " ".join(json.dumps(card.get(k)) for k in ("card_mod", "style"))
     if any(name in own for c in colors for name in _MINI_GRAPH_VARIABLE.findall(c)):
         add("mini-graph-card color from a variable its own card_mod sets")

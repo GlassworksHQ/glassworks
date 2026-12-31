@@ -803,6 +803,7 @@ export class Session extends StandardSession {
           type: 'undo',
           patch: {
             appsBack: false,
+            controllerRestored: undefined,
             inRecovery: false,
             bootWriteStarted: false,
             resumingInterrupted: false,
@@ -990,10 +991,9 @@ export class Session extends StandardSession {
   }
 
   /**
-   * What Undo is about to erase (BackupPlan.erasesStorage), kept next to the backups in this browser and read back. It
-   * takes the place of earlier copies only when it is whole itself, so an erase that stopped partway and is run again right
-   * away doesn't cost the one from before it. If Android started in between and set up new storage, that is whole too, and
-   * its copy does replace the first one. Never offered as a backup, sent or put in a report: it can hold personal data.
+   * Keep and read back what Undo is about to erase (BackupPlan.erasesStorage). Only the person's Delete removes a
+   * copy. Another tab may still be running Undo on a different device, or its erase may have been interrupted.
+   * Never offered as a backup, sent or put in a report: it can hold personal data.
    */
   private async keepStorage(start: Uint8Array): Promise<void> {
     const file = await backupFile(STORAGE_COPY, start);
@@ -1010,18 +1010,13 @@ export class Session extends StandardSession {
         throw e;
       }
       await this.d.backups.files(meta);
-      // Android's file systems start their own header 1 KiB in; the erase zeroes it first. An older copy that can't be
-      // deleted now stays until the next Undo or the person's own Delete.
-      const whole = start.subarray(1024, 1536).some((b) => b !== 0);
-      if (whole) await this.d.backups.deleteStorageCopies?.(meta.id).catch(() => {});
       return;
     }
   }
 
-  /** What Undo kept of the app storage in this browser, newest first: one copy, or more after an erase that stopped partway. */
+  /** What Undo kept of the app storage in this browser, newest first. */
   async storageCopies(): Promise<BackupMeta[]> { return (await this.d.backups.storageCopies?.()) ?? []; }
-  /** Deletes them all. The backups stay. */
-  async deleteStorageCopies(): Promise<void> { await this.d.backups.deleteStorageCopies?.(); }
+  async deleteStorageCopies(shown: readonly BackupMeta[]): Promise<void> { await this.d.backups.deleteStorageCopies?.(shown); }
 
   // ---- the app on the panel: this frame's App step installs it ------------------------------------
 
@@ -1463,6 +1458,7 @@ export class Session extends StandardSession {
     const keptPanel = {
       appsBack: u.appsBack,
       appOutcome: u.appOutcome,
+      controllerRestored: u.controllerRestored,
       bootWriteStarted: u.bootWriteStarted,
       interruptedHint: !u.appsBack && !u.resetWaiting && Boolean(this.loadInterruptedRecord()),
       resumingInterrupted: this.openLink ? u.resumingInterrupted : false,
@@ -2235,8 +2231,11 @@ export class Session extends StandardSession {
       this.dispatch({ type: 'undo', patch: { firmwareMismatch: undefined } });
       this.dispatch({ type: 'changed', by: 'apps' }); // before it starts: a give-back that stops partway has changed the panel too
       started = true;
-      this.dispatch({ type: 'undo', patch: { giveBackStarted: true } });
-      const r = await this.d.frame.giveBack(panel, (s, d) => busy(s || d || ''));
+      this.dispatch({ type: 'undo', patch: { giveBackStarted: true, controllerRestored: undefined } });
+      const r = await this.d.frame.giveBack(panel, (s, d, completed) => {
+        if (completed === 'controller-restored') this.dispatch({ type: 'undo', patch: { controllerRestored: true } });
+        busy(s || d || '');
+      });
       const note = removalNote(r, this.d.frame);
       if (r.app === 'running') {
         this.undoStats.fail(r.note, this.undoContext());
