@@ -86,6 +86,9 @@ class StackChartPalettesTest {
         "sensor.grid_w" to listOf(0.8, 0.5, 0.3),
         "sensor.sun_w" to listOf(0.6, 1.8, 2.4),
         "sensor.temp" to listOf(20.5, 21.8, 22.4, 21.9),
+        "sensor.temp2" to listOf(19.0, 20.1, 20.8, 20.3),
+        "sensor.temp3" to listOf(18.2, 18.9, 19.5, 19.1),
+        "sensor.temp4" to listOf(17.4, 18.0, 18.5, 18.1),
     )
 
     private val templateCallbacks = LinkedHashMap<String, (String) -> Unit>()
@@ -102,9 +105,9 @@ class StackChartPalettesTest {
             "recorder/get_statistics_metadata" -> {
                 val ids = msg.getJSONArray("statistic_ids").let { a -> (0 until a.length()).map(a::getString) }
                 done(true, JSONArray(ids.map { id ->
-                    val unit = if (id == "sensor.temp") "°C" else if (id.endsWith("_w")) "kW" else "kWh"
+                    val unit = if (id.startsWith("sensor.temp")) "°C" else if (id.endsWith("_w")) "kW" else "kWh"
                     JSONObject().put("statistic_id", id).put("statistics_unit_of_measurement", unit)
-                        .put("display_unit_of_measurement", unit).put("unit_class", if (id == "sensor.temp") "temperature" else null)
+                        .put("display_unit_of_measurement", unit).put("unit_class", if (id.startsWith("sensor.temp")) "temperature" else null)
                 }), null)
             }
             "recorder/statistics_during_period" -> {
@@ -211,6 +214,7 @@ class StackChartPalettesTest {
         putInto("sensor.temp", "Living Temp", "22.4", "°C")
         putInto("sensor.temp2", "Hall Temp", "21.2", "°C")
         putInto("sensor.temp3", "Office Temp", "20.8", "°C")
+        putInto("sensor.temp4", "Porch Temp", "18.1", "°C")
         store.putLocal(EntityState("select.mode", "eco", mapOf("friendly_name" to "Mode", "options" to listOf("eco", "boost"))))
         store.putLocal(EntityState("climate.living", "heat", mapOf("friendly_name" to "Thermostat", "current_temperature" to 21.0, "temperature" to 22.0, "hvac_action" to "heating")))
         store.putLocal(EntityState("humidifier.room", "on", mapOf("friendly_name" to "Humidifier", "humidity" to 50, "current_humidity" to 46, "action" to "humidifying")))
@@ -792,6 +796,75 @@ class StackChartPalettesTest {
             0xFF00CC99.toInt(), chart.builtScene!!.strokes.last { it.width == 1.5f }.color)
     }
 
+    @Test
+    fun statisticsGraphEntityColorSupportsThemeNamesCssNamesHexRgbaAndSkipsPaletteIndex() {
+        // #5596: HA resolves entities[].color via theme2hex(entity.color) against document.body (theme),
+        // and only advances getGraphColorByIndex for entities without an explicit color.
+        val tmpl = "{{ ':host { --graph-color-1: #00cc99; --amber-color: #112233; }' }}"
+        val child = JSONObject()
+            .put("type", "statistics-graph")
+            .put("title", "Statistics Colors")
+            .put("stat_types", JSONArray().put("mean"))
+            .put("entities", JSONArray()
+                .put(JSONObject().put("entity", "sensor.temp").put("color", "amber"))
+                .put(JSONObject().put("entity", "sensor.temp2").put("color", "rebeccapurple"))
+                .put(JSONObject().put("entity", "sensor.temp3").put("color", "#ff880080"))
+                .put("sensor.temp4"))
+        val stack = buildStack(tmpl, child)
+        val chart = all(stack).filterIsInstance<ChartView>().single()
+        val answer = requireNotNull(templateCallbacks[tmpl])
+        answer(":host { --graph-color-1: #00cc99; --amber-color: #112233; }")
+        idle()
+        capture(stack, "5596-vitro-stat-colors")
+
+        val amber = 0xFFFFC107.toInt()
+        val rebecca = 0xFF663399.toInt()
+        val orangeOpaque = 0xFFFF8800.toInt()
+        val stackTeal = 0xFF00CC99.toInt()
+        val expected = listOf(amber, rebecca, orangeOpaque, stackTeal)
+        val lineColors = chart.builtScene!!.strokes.filter { it.width == 1.5f }.map { it.color }
+        assertEquals("line series use amber (theme, not stack #112233), rebeccapurple, #ff8800 (alpha dropped), and index-0 teal",
+            expected, lineColors)
+        assertEquals("legend matches explicit entity colors + index-0 stack color", expected, legendColors(stack))
+
+        // Open tooltip shows the exact same explicit and index-0 colors.
+        chart.performClick()
+        idle()
+        val tipColors = ChartTips.showing!!.parts.first().rows.mapNotNull { it.color }
+        assertEquals("tooltip dots match explicit entity colors + index-0 stack color", expected, tipColors)
+
+        // Bar chart and rgba() also follow theme2hex (opaque #0a141e) and band alpha.
+        val barCard = buildView(JSONObject()
+            .put("type", "statistics-graph")
+            .put("chart_type", "bar")
+            .put("stat_types", JSONArray().put("mean"))
+            .put("entities", JSONArray()
+                .put(JSONObject().put("entity", "sensor.temp").put("color", "rgba(10, 20, 30, 0.5)"))
+                .put(JSONObject().put("entity", "sensor.temp2").put("color", "#f0a"))))
+        val barChart = all(barCard).filterIsInstance<ChartView>().single()
+        val rgbaOpaque = 0xFF0A141E.toInt()
+        val shortHex = 0xFFFF00AA.toInt()
+        assertEquals("bar legend uses opaque rgba() and expanded #rgb with bar alpha",
+            listOf(CardSurface.withAlpha(rgbaOpaque, 0.5f), CardSurface.withAlpha(shortHex, 0.5f)),
+            legendColors(barCard))
+        assertTrue("bar fill uses rgba() color", CardSurface.withAlpha(rgbaOpaque, 0.5f) in barChart.builtScene!!.fills.map { it.color })
+    }
+
+    @Test
+    fun statisticsGraphEntityColorDuplicateLastWinsAndClearingRestoresPalette() {
+        // Matches HA's _computeColors() forEach: later entry overwrites earlier one; entry without color clears it.
+        val stack = buildStack(":host { --graph-color-1: #00cc99; }", JSONObject()
+            .put("type", "statistics-graph")
+            .put("stat_types", JSONArray().put("mean"))
+            .put("entities", JSONArray()
+                .put(JSONObject().put("entity", "sensor.temp").put("color", "#ff0000"))
+                .put(JSONObject().put("entity", "sensor.temp").put("color", "#0000ff"))
+                .put(JSONObject().put("entity", "sensor.temp2").put("color", "#ff0000"))
+                .put("sensor.temp2")))
+        assertEquals("last color wins for sensor.temp; cleared sensor.temp2 gets index 0 (#00cc99)",
+            listOf(0xFF0000FF.toInt(), 0xFF00CC99.toInt()), legendColors(stack))
+    }
+
     private fun checkStackLayoutAtCurrentDensity(expectedDp: Float) {
         assertEquals(expectedDp, ctx.dp, 0.02f)
         val stack = buildView(JSONObject()
@@ -799,10 +872,12 @@ class StackChartPalettesTest {
             .put("card_mod", JSONObject().put("style", ":host { --energy-solar-color: #ff00ff; --graph-color-1: #00cc99; }"))
             .put("cards", JSONArray()
                 .put(JSONObject().put("type", "energy-solar-graph").put("title", "Solar"))
-                .put(JSONObject().put("type", "history-graph").put("title", "History").put("entities", JSONArray().put("sensor.temp")))))
+                .put(JSONObject().put("type", "history-graph").put("title", "History").put("entities", JSONArray().put("sensor.temp")))
+                .put(JSONObject().put("type", "statistics-graph").put("title", "Stats").put("stat_types", JSONArray().put("mean"))
+                    .put("entities", JSONArray().put(JSONObject().put("entity", "sensor.temp").put("color", "amber")).put("sensor.temp2")))))
         val charts = all(stack).filterIsInstance<ChartView>()
         val legends = all(stack).filterIsInstance<ChartLegendView>()
-        assertEquals(2, charts.size)
+        assertEquals(3, charts.size)
         assertTrue("legends present", legends.isNotEmpty())
         for (c in charts) {
             assertTrue("chart has positive size at dp=$expectedDp", c.width > 0 && c.height > 0)
@@ -810,6 +885,8 @@ class StackChartPalettesTest {
         }
         assertTrue("solar bar magenta at dp=$expectedDp", EnergyChart.see(0xFFFF00FF.toInt(), 0x7F) in charts[0].builtScene!!.fills.map { it.color })
         assertEquals("history line teal at dp=$expectedDp", 0xFF00CC99.toInt(), charts[1].builtScene!!.strokes.last { it.width == 1.5f }.color)
+        assertEquals("statistics colors at dp=$expectedDp", listOf(0xFFFFC107.toInt(), 0xFF00CC99.toInt()),
+            charts[2].builtScene!!.strokes.filter { it.width == 1.5f }.map { it.color })
     }
 
     @Test @Config(qualifiers = "w1000dp-h900dp-mdpi") fun layoutAtDensity100() = checkStackLayoutAtCurrentDensity(1f)

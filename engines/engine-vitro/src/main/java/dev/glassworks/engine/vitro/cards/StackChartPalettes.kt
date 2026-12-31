@@ -326,12 +326,28 @@ internal class HistoryPaletteTracker(val palette: GraphPalette) {
     }
 }
 
-/** Entity `color:` options in `history-graph`, resolved via HA's `theme2hex` against the dashboard theme. */
-internal fun entityConfigColors(theme: ResolvedTheme, entityIds: List<String>, config: CardConfig): Map<String, Int> =
-    entityIds.mapNotNull { id ->
-        (config.raw.optJSONArray("entities")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.firstOrNull { it.text("entity") == id } })
-            ?.text("color")?.takeIf { it.isNotEmpty() }?.let { c -> HaStateColor.theme2hex(theme, c) }?.let { id to it }
-    }.toMap()
+/**
+ * Per-entity `color:` options in `history-graph` and `statistics-graph` (`_computeColors`), resolved via HA's
+ * `theme2hex` against the dashboard theme (`document.body`). Later entries for the same entity win, and an entry
+ * without `color:` clears an earlier one, matching HA's `forEach`.
+ */
+internal fun entityConfigColors(theme: ResolvedTheme, entityIds: List<String>, config: CardConfig): Map<String, Int> {
+    val raw = config.raw.optJSONArray("entities") ?: return emptyMap()
+    val allowed = entityIds.toHashSet()
+    val out = LinkedHashMap<String, Int>()
+    for (i in 0 until raw.length()) {
+        when (val item = raw.opt(i)) {
+            is String -> out.remove(item)
+            is org.json.JSONObject -> {
+                val id = item.text("entity") ?: continue
+                if (id !in allowed) continue
+                val color = item.text("color")?.takeIf { it.isNotEmpty() }?.let { HaStateColor.theme2hex(theme, it) }
+                if (color != null) out[id] = color else out.remove(id)
+            }
+        }
+    }
+    return out
+}
 
 /** One-shot graph color lookup for callers without a cached [GraphPalette] (e.g., inline logbook rows). */
 internal fun resolveGraphColorForContext(ctx: VitroCardContext, index: Int): Int {
