@@ -392,7 +392,10 @@ build had only 512 MB.
 long-lived data. Its heap is `kotlin.daemon.jvmargs` in `gradle.properties`. Without that line it takes Gradle's 3 GB with
 the parallel collector, which holds 2,048 MB for such data. Compiling from scratch on 4 cores (2026-12-26), `engine-vitro`
 alone reached 1,913 MB, all modules together 1,994 MB. With 4 GB and G1 the same compile of `engine-vitro` used 2.6 GB at most,
-and took 3:38 min instead of 5:01 (one run each, on a shared machine). The two API 23 jobs set their own 5 GB.
+and took 3:38 min instead of 5:01 (one run each, on a shared machine). The two API 23 jobs (`api23` and `api23-generic-lint`)
+raise both `org.gradle.jvmargs` and `kotlin.daemon.jvmargs` to 5 GB: Android Lint runs in-process inside the Gradle daemon
+and ran out of the default 3 GB heap during `:engine-vitro:lintAnalyzeDebug`, and 5 GB + 5 GB fits inside the 16 GB runner
+with `org.gradle.workers.max=2` and G1 returning unused Kotlin heap.
 
 ### A test process that ends early
 
