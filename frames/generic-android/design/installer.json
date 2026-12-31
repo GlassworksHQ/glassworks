@@ -32,7 +32,7 @@
     "short": "tablet",
     "the": "the tablet",
     "app": "Glassworks for Android",
-    "needs": { "release": "Android 8", "local": "Android 6", "why": "the release's APK is Glassworks for generic Android (API 26+); a picked file may be its legacy build (API 23+)" },
+    "needs": { "release": "Android 6", "local": "Android 6", "why": "Kiln takes the build that fits from its release line once it has read the device: Glassworks for generic Android on Android 8+ (API 26+), its legacy build on Android 6 and 7 (API 23 to 25). A picked file may be either" },
     "off": { "title": "Kiln doesn't install on Android devices yet", "follow": "https://github.com/GlassworksHQ/glassworks/issues/403" },
     "picks": ["google", "samsung", "amazon", "lenovo", "xiaomi"],
     "connect": { "title": "Connect to your tablet", "body": "Plug it into this computer, with USB debugging on.", "pick": "your tablet" },
@@ -52,7 +52,7 @@
     "apk": {
       "line": "generic-android",
       "abi": "arm64-v8a",
-      "why": "Glassworks for generic Android (Android 8+), never its legacy build, from Kiln's release route. `abi` is what the first screen downloads before Kiln can read the device: arm64-v8a, the ABI of the Pixel Tablet and most tablets on 8+. Once it reads ro.product.cpu.abilist, a device that runs another of frame.json's `abis` first (armeabi-v7a on a 32-bit userspace, issue 700) gets that APK from the same release; one that runs none of them is refused before anything is written"
+      "why": "Glassworks for generic Android (Android 8+) from Kiln's release route. On Android 6 and 7, once Kiln has read ro.build.version.sdk, the legacy build comes from its own line (`onDevice.lines.legacy`) instead. `abi` is what the first screen downloads before Kiln can read the device: arm64-v8a, the ABI of the Pixel Tablet and most tablets on 8+. Once it reads ro.product.cpu.abilist, a device that runs another of frame.json's `abis` first (armeabi-v7a on a 32-bit userspace, issue 700) gets that APK from the same release; one that runs none of them is refused before anything is written"
     }
   },
   "picker": {

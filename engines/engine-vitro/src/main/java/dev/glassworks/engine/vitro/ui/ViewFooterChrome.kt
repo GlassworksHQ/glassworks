@@ -53,7 +53,7 @@ internal fun VitroView.buildViewFooter(view: ViewConfig, ctx: VitroCardContext):
     fun fitHeightCss(rowSize: Double?): Float? = rowSize?.let { r -> (r * (rowHeight + rowGap) - rowGap).toFloat().coerceAtLeast(0f) }
     val collapsible = card.type in HaGridSize.MUSHROOM_BASE_CARDS && card.raw.optBoolean("collapsible_controls") &&
         card.raw.optJSONObject("grid_options")?.has("rows") != true && card.raw.optJSONObject("layout_options")?.has("grid_rows") != true
-    val planned = HaGridSize.of(card, stateForBuild(card))
+    val planned = HaGridSize.of(card, stateForBuild(card), haConfig = ctx.haConfig())
     val islandAnswered = IslandCardSizes.gridOptions(card.raw) != null
     val islandGrid = IslandGrid(
         if (collapsible && !islandAnswered) null else fitHeightCss(planned.rowSize),
@@ -90,7 +90,7 @@ internal fun VitroView.buildViewFooter(view: ViewConfig, ctx: VitroCardContext):
         ?.takeIf { it.config.raw.toString() == card.raw.toString() }
         ?.let { island ->
             island.onGridOptions = { options ->
-                val next = HaGridSize.of(card, stateForBuild(card), options)
+                val next = HaGridSize.of(card, stateForBuild(card), options, ctx.haConfig())
                 val nextCss = fitHeightCss(next.rowSize)
                 layout.fitHeightPx = nextCss?.let { (it * dp).roundToInt() }
                 island.setGridSlot(IslandGrid(nextCss, next.rowSize, 12))
