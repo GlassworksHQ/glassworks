@@ -226,6 +226,7 @@ While music plays, the panel's own [audio tab](sendspin.md#show-whats-playing) s
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| An energy flow in a section with `rows: auto` | HA 2026.12 leaves no room for the chart, even with energy data | Keeps the normal card height of 400 px, or 500 px for a top-down flow, plus any margin | The chart stays visible | #5631, `EnergyFlowsTest.anAutoRowKeepsTheFlowVisible` |
 | A hidden energy comparison card in a grid section | Until the first state update, HA leaves an 8 px gap above the next card, and 24 px on the Energy panel's Summary, where it has a section of its own | Vitro leaves no gap from the start | The page stays still when the first update arrives. Choosing a comparison shows the card and dismissing it removes it. | #4661, `EnergyDateSelectionTest` |
 | Gas metered in an energy unit other than kWh, such as therms, on Home Assistant 2026.10 | Always shows kWh; from 2026.11 on it keeps the meter's unit (read in `data/energy.ts`, not tried) | The meter's unit on every release | Your meter and Vitro show the same unit. | #5449, `EnergySettingsTest` |
 | Gas meter missing from a statistics response in MJ or MWh | HA can keep the earlier kWh value under the requested unit | Vitro leaves the missing meter out of that period | A mislabeled gas reading would give the wrong consumption. | #4661, `EnergyCollectionTest.aMissingGasRowNeverShowsTheKwhReadingAsMegajoules` |
