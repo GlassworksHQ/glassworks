@@ -559,19 +559,56 @@ test("Home Assistant's colors are sent as #rrggbb with its mode, and again when 
   const p = page({ launchScreen: false, hass, vars });
   const theme = () => p.posted.filter((m) => m.type === "haTheme");
   p.advance(2000);
-  assert.deepEqual(theme(), [{ type: "haTheme", dark: true, primary: "#03a9f4", accent: "#ff9800", background: "#111111" }]);
+  assert.deepEqual(theme(), [{ type: "haTheme", dark: true, primary: "#03a9f4", accent: "#ff9800", background: "#111111", accentChosen: false }]);
   p.advance(4000);
   assert.equal(theme().length, 1);
   vars["--primary-color"] = "rgba(76, 175, 80, 0.9)";
   p.advance(2000);
   assert.equal(theme().at(-1).primary, "#4caf50");
+  assert.equal(theme().at(-1).accentChosen, false);
+});
+
+test("accentChosen distinguishes picked profile accents, custom themes, and recovery/safe mode from untouched stock", () => {
+  const vars = { "--primary-color": "#2e9e5b", "--accent-color": "#ff9800", "--primary-background-color": "#111111" };
+  const hass = { themes: { darkMode: true, theme: "default", themes: { Partial: { "primary-color": "#2e9e5b" }, Full: { "accent-color": "#7c3aed" }, Mode: { modes: { light: { "accent-color": "#7c3aed" }, dark: {} } } } }, selectedTheme: { primaryColor: "#2e9e5b" } };
+  const p = page({ launchScreen: false, hass, vars });
+  const last = () => p.posted.filter((m) => m.type === "haTheme").at(-1);
+
+  p.advance(2000);
+  assert.equal(last().accentChosen, false, "profile primaryColor alone leaves accent unchosen");
+
+  hass.selectedTheme = { primaryColor: "#2e9e5b", accentColor: "#ff9800" };
+  p.advance(2000);
+  assert.equal(last().accentChosen, true, "explicitly picked stock orange counts as chosen");
+
+  hass.selectedTheme = {};
+  hass.themes.theme = "Partial";
+  p.advance(2000);
+  assert.equal(last().accentChosen, false, "custom theme without accent-color leaves accent unchosen");
+
+  hass.themes.theme = "Full";
+  p.advance(2000);
+  assert.equal(last().accentChosen, true, "custom theme defining accent-color counts as chosen");
+
+  hass.themes.theme = "Mode";
+  p.advance(2000);
+  assert.equal(last().accentChosen, false, "dark mode without accent-color leaves accent unchosen");
+
+  hass.themes.darkMode = false;
+  p.advance(2000);
+  assert.equal(last().accentChosen, true, "light mode defining accent-color counts as chosen");
+
+  hass.themes.theme = "default";
+  hass.config = { recovery_mode: true };
+  p.advance(2000);
+  assert.equal(last().accentChosen, true, "recovery_mode counts as chosen");
 });
 
 test("colors that aren't plain are left out, and a missing accent takes the primary", () => {
   const hass = { themes: { darkMode: false } };
   const p = page({ launchScreen: false, hass, vars: { "--primary-color": "#fafafa", "--primary-background-color": "#ffffff" } });
   p.advance(2000);
-  assert.deepEqual(p.posted.filter((m) => m.type === "haTheme").at(-1), { type: "haTheme", dark: false, primary: "#fafafa", accent: "#fafafa", background: "#ffffff" });
+  assert.deepEqual(p.posted.filter((m) => m.type === "haTheme").at(-1), { type: "haTheme", dark: false, primary: "#fafafa", accent: "#fafafa", background: "#ffffff", accentChosen: false });
   const q = page({ launchScreen: false, hass, vars: { "--primary-color": "hsl(200 50% 50%)", "--primary-background-color": "#fff" } });
   q.advance(2000);
   assert.deepEqual(q.posted.filter((m) => m.type === "haTheme"), [{ type: "haTheme", dark: false }]);

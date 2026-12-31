@@ -964,6 +964,17 @@
     return null;
   }
 
+  /** True when the active Home Assistant theme, profile, or recovery/safe mode explicitly chose an accent color. */
+  function accentChosen(hass) {
+    if (hass.config?.recovery_mode || hass.config?.safe_mode) return true;
+    const name = hass.themes?.theme;
+    const def = name && name !== "default" ? hass.themes?.themes?.[name] : null;
+    const mode = def?.modes?.[hass.themes?.darkMode ? "dark" : "light"];
+    if (def && (def["accent-color"] || mode?.["accent-color"])) return true;
+    const picked = hass.selectedTheme?.accentColor;
+    return typeof picked === "string" && picked.trim().length > 0;
+  }
+
   // Pocket can change addresses when HA loses its socket. Reuse the theme check and send
   // only state changes from the dashboard itself, with no new timer or network request.
   let sentConnection;
@@ -982,7 +993,9 @@
         const css = getComputedStyle(document.documentElement);
         const read = (name) => hexColor(css.getPropertyValue(name));
         const primary = read("--primary-color"), accent = read("--accent-color"), background = read("--primary-background-color");
-        if (primary && background) Object.assign(theme, { primary, accent: accent || primary, background });
+        if (primary && background) {
+          Object.assign(theme, { primary, accent: accent || primary, background, accentChosen: Boolean(accent) && accentChosen(hass) });
+        }
       }
     } catch (e) { /* not ready */ }
     const text = JSON.stringify(theme);

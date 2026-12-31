@@ -70,38 +70,11 @@ data class LampLight(val a: Int, val b: Int, val gain: Float = 1f) {
             return LampLight(night.readable(night.a), night.readable(night.b))
         }
 
-        /** Whether [c] has enough chroma to carry a hue (grays have none). */
-        private fun hasHue(c: Int): Boolean {
-            val r = (c shr 16) and 0xff; val g = (c shr 8) and 0xff; val b = c and 0xff
-            val high = maxOf(r, g, b)
-            return high > 0 && (high - minOf(r, g, b)).toFloat() / high >= 0.12f
-        }
-
         /**
-         * Keeps two overlay lights from mixing into mud when their hues are more than 70° apart (like Home Assistant's
-         * default blue and orange): derives the second light from [a], and ensures it reaches 3:1 against [ground] on
-         * light grounds. Close hues, equal hues, and grays stay as they are, and so does [b] next to an [a] too dark to
-         * glow: the light is all [b]'s then, with nothing to mix into mud.
-         */
-        internal fun harmonizeSecond(a: Int, b: Int, ground: Int): Int {
-            if (!hasHue(a) || !hasHue(b)) return b
-            if (!SetupLight.glows(a) && SetupLight.glows(b)) return b
-            val gap = abs(UplightMath.hue(a) - UplightMath.hue(b)).let { min(it, 360f - it) }
-            if (gap <= 70f) return b
-            val derived = UplightMath.deepened(Themes.mix(a, SetupLight.middle(a, b), 0.45f), 1.45)
-            return if (Themes.Palette(a, derived, ground).darkGround) derived else OverlayLook.readableOn(derived, ground, 3.0)
-        }
-
-        /** Harmonizes Home Assistant's overlay palette once so every overlay and the Appearance lamp share the same two lights. */
-        fun harmonizeOverlay(palette: Themes.Palette): Themes.Palette {
-            val b = harmonizeSecond(palette.a, palette.b, palette.ground)
-            return if (b == palette.b) palette else Themes.Palette(palette.a, b, palette.ground)
-        }
-
-        /**
-         * An overlay's lamp for [palette]: uses the home's colors when either can glow ([SetupLight.fromColors]),
-         * shares [harmonizeSecond] to guard against opposite-hue mud (blue + orange), and turns white or gray homes
-         * into [NEUTRAL] instead of sky and violet. Setup itself keeps [SetupLight.of].
+         * An overlay's lamp for [palette]: takes the palette's two colors as given without replacing contrasting pairs
+         * (so named themes like Aurora, Custom themes, and explicitly picked Home Assistant accents keep both lights).
+         * Turns white or gray homes into [NEUTRAL] instead of sky and violet, lifts pale lights so they glow, and
+         * verifies 3:1 contrast against [Themes.Palette.ground].
          */
         fun forOverlay(palette: Themes.Palette): LampLight {
             val sl = SetupLight.fromColors(palette.a, palette.b) ?: return NEUTRAL
@@ -110,8 +83,8 @@ data class LampLight(val a: Int, val b: Int, val gain: Float = 1f) {
                 return if (glows == c) c else Themes.mix(glows, c, 0.55f)
             }
             val first = OverlayLook.readableOn(lit(sl.a), palette.ground, 3.0)
-            val secondRaw = OverlayLook.readableOn(lit(sl.b), palette.ground, 3.0)
-            return LampLight(first, harmonizeSecond(first, secondRaw, palette.ground))
+            val second = OverlayLook.readableOn(lit(sl.b), palette.ground, 3.0)
+            return LampLight(first, second)
         }
     }
 }

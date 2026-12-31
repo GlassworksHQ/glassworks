@@ -162,8 +162,10 @@ class PrefsPinTest {
         kiosk.customTheme = null
         kiosk.haDark = true
         kiosk.haDark = null
-        kiosk.haColors = dev.glassworks.theme.Themes.GLASSWORKS.dark
-        kiosk.haColors = null
+        kiosk.haAccentChosen = true
+        kiosk.haAccentChosen = null
+        kiosk.setHaColors(dev.glassworks.theme.Themes.GLASSWORKS.dark, true)
+        kiosk.setHaColors(null, null)
         panes.camera.use = dev.glassworks.camera.CameraUse.PRESENCE_AND_SNAPSHOTS
         panes.camera.signIn = "pin-user" to "pin-pass"
         panes.camera.signIn = null
@@ -317,6 +319,7 @@ class PrefsPinTest {
             "KioskPrefs.setCustomTheme",
             "KioskPrefs.setHaDark",
             "KioskPrefs.setHaColors",
+            "KioskPrefs.setHaAccentChosen",
             "KioskPrefs.turnVitroOffAfterCrashes",
             "KioskPrefs.turnVitroOffAfterLateCrashes",
             "KioskPrefs.beginVitroStart",

@@ -88,7 +88,7 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
         }
 
     /** Who signed in, by first name if they gave one, and the two colors of Home Assistant's default theme. Null: HA didn't say. */
-    class Greeting(val name: String?, val primary: String?, val accent: String?)
+    class Greeting(val name: String?, val primary: String?, val accent: String?, val accentChosen: Boolean = accent != null)
 
     /**
      * For setup's "Hi" (#1878): [accessToken]'s user, and `primary-color` and `accent-color` of the default theme as a dark

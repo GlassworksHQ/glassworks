@@ -116,5 +116,17 @@ class HomeAccountTest {
         assertEquals("a theme with no modes is light, one with one is in it", listOf(false, true), listOf(dark("Plain", true), dark("Night", false)))
         assertEquals("a loop ends", HomeLook.of(null, null, true).primary, HomeLook.of(JSONObject("""{"default_theme":"L","themes":{"L":{"primary-color":"var(--primary-color)"}}}"""), null, true).primary)
         assertNull("no picture is read as a color", HomeLook.parse("url(/local/me.jpg)"))
+
+        // accentChosen provenance: untouched HA is false, profile accent and theme accent-color are true, partial theme allows profile accent.
+        assertEquals(false, HomeLook.of(null, null, true).accentChosen)
+        assertEquals(false, HomeLook.of(null, JSONObject().put("primaryColor", "#2e9e5b"), true).accentChosen)
+        assertEquals(true, HomeLook.of(null, JSONObject().put("primaryColor", "#2e9e5b").put("accentColor", "#ff9800"), true).accentChosen)
+        assertEquals(true, HomeLook.of(null, JSONObject().put("primaryColor", "#2e9e5b").put("accentColor", "#2e9e5b"), true).accentChosen)
+        assertEquals(true, look.accentChosen)
+        assertEquals(false, HomeLook.of(themes, JSONObject().put("theme", "Plain"), true).accentChosen)
+        val partialWithProfile = HomeLook.of(themes, JSONObject().put("theme", "Plain").put("accentColor", "#7c3aed"), true)
+        assertEquals(0xFF123456.toInt(), partialWithProfile.primary)
+        assertEquals(0xFF7C3AED.toInt(), partialWithProfile.accent)
+        assertEquals(true, partialWithProfile.accentChosen)
     }
 }

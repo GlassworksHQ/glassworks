@@ -210,7 +210,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (greeted) return
         greeted = true
         HaAuth.askGreeting { g ->
-            handler.post { if (!isDestroyed) setupOverlay?.greet(g?.name, SetupLight.of(g?.primary, g?.accent)) }
+            handler.post { if (!isDestroyed) setupOverlay?.greet(g?.name, SetupLight.forHome(g?.primary, g?.accent, g?.accentChosen)) }
         }
     }
 

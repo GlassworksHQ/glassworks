@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
+import dev.glassworks.engine.vitro.theme.hostThemeMessage
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -134,6 +135,33 @@ class ThemeResolverTest {
         assertFalse("the palette owns primary", "primary-color" in dark.themeDeclared)
         assertEquals(argb(0xffffee55), dark.accentColor)
         assertFalse("only stock dark tints the header", "app-header-background-color" in dark.themeDeclared)
+    }
+
+    @Test
+    fun hostThemeMessageReportsWhetherAccentWasChosen() {
+        fun accentChosen(catalog: ThemeCatalog, dark: Boolean = true): Boolean =
+            catalog.hostThemeMessage(ThemeResolver.resolve(catalog, dark)).getBoolean("accentChosen")
+
+        // Untouched default theme, or profile with primaryColor only: accent was not chosen.
+        assertFalse(accentChosen(ThemeCatalog()))
+        assertFalse(accentChosen(ThemeCatalog(profile = ProfileTheme(primaryColor = "#2e9e5b"))))
+
+        // Profile with explicit accent (violet, stock orange, or equal to primary): chosen.
+        assertTrue(accentChosen(ThemeCatalog(profile = ProfileTheme(primaryColor = "#2e9e5b", accentColor = "#7c3aed"))))
+        assertTrue(accentChosen(ThemeCatalog(profile = ProfileTheme(primaryColor = "#009ac7", accentColor = "#ff9800"))))
+        assertTrue(accentChosen(ThemeCatalog(profile = ProfileTheme(primaryColor = "#2e9e5b", accentColor = "#2e9e5b"))))
+
+        // Recovery and safe mode warning themes choose both colors.
+        assertTrue(accentChosen(ThemeCatalog(profile = ProfileTheme.warning(JSONObject().put("recovery_mode", true)))))
+        assertTrue(accentChosen(ThemeCatalog(profile = ProfileTheme.warning(JSONObject().put("safe_mode", true)))))
+
+        // Custom YAML theme: true when it defines accent-color in base or active mode, false when only primary-color.
+        val partial = catalog("""{"default_theme":"Partial","themes":{"Partial":{"primary-color":"#2e9e5b"}}}""")
+        assertFalse(accentChosen(partial))
+        assertTrue(accentChosen(partial.copy(profile = ProfileTheme(accentColor = "#7c3aed"))))
+        val modeOnly = catalog("""{"default_theme":"M","themes":{"M":{"modes":{"light":{"accent-color":"#7c3aed"},"dark":{"primary-color":"#2e9e5b"}}}}}""")
+        assertFalse(accentChosen(modeOnly, dark = true))
+        assertTrue(accentChosen(modeOnly, dark = false))
     }
 
     // ---- Defaults and modes ----

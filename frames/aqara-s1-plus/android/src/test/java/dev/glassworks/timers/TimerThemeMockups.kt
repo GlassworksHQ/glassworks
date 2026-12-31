@@ -82,9 +82,9 @@ class TimerThemeMockups {
     }
 
     private fun haPick(dark: Boolean): Themes.Pick {
-        val raw = if (dark) Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
-        else Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
-        return Themes.Pick(Themes.ha(LampLight.harmonizeOverlay(raw)), dark)
+        val raw = if (dark) Themes.Palette(0xff009ac7.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
+        else Themes.Palette(0xff009ac7.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
+        return Themes.Pick(Themes.ha(Themes.haPalette(raw, accentChosen = false)), dark)
     }
 
     private fun scene(pick: Themes.Pick, w: Int, h: Int, touch: Boolean = true): Pair<FrameLayout, TimerOverlay> {
