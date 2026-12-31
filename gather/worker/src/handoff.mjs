@@ -1,8 +1,10 @@
 // An owner has a random browser credential, a maintainer has a Gather login. These routes never
 // accept a room seat, ask for a device action or expose an R2 key to either browser.
-import { digest, knownKeys, pieceSize } from '../public/kiln-report.mjs';
+import { digest, knownKeys, pieceSize, reportId } from '../public/kiln-report.mjs';
 import { principal } from './auth.mjs';
 import { kilnOrigin } from './kiln.mjs';
+import { mailLanguage, signedEvent } from './mail.mjs';
+import { languages, mailWords } from './mail-words.mjs';
 import { assemble } from './transfer.mjs';
 
 const json = (status, data, cors = {}) =>
@@ -118,14 +120,90 @@ async function upload(req, id, box, bucket, cors) {
   }
 }
 
+const tooOften = async (req, env, isLocal) =>
+  !isLocal && !(await env.REPORT_LIMIT.limit({ key: req.headers.get('CF-Connecting-IP') || 'unknown' })).success;
+const preflight = (cors) =>
+  json(204, undefined, {
+    ...cors,
+    'Access-Control-Allow-Methods': 'GET, POST, PUT',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Upload, X-Offset',
+    'Access-Control-Max-Age': '600',
+  });
+
+// The link in a mail, opened in any browser. That browser makes a key of its own, which only ever reads the reply.
+async function linked(req, env, path, cors, isLocal) {
+  if (req.method === 'OPTIONS') return preflight(cors);
+  const box = inbox(env);
+  if (path === '/kiln-reports/link/again' && req.method === 'POST') {
+    const input = await readJson(req);
+    if (!knownKeys(input, ['id']) || !reportId(input.id)) return json(400, undefined, cors);
+    if (await tooOften(req, env, isLocal)) return json(429, undefined, cors);
+    await box.again(input.id);
+    // The same answer whether there is such a report or not.
+    return json(202, undefined, cors);
+  }
+  const key = /^Bearer ([a-f0-9]{64})$/i.exec(req.headers.get('Authorization') ?? '')?.[1];
+  if (path !== '/kiln-reports/link') return json(404, undefined, cors);
+  if (!digest(key)) return json(401, undefined, cors);
+  if (req.method === 'GET') return receipt(await box.shared(await idOf(key)), cors);
+  const input = req.method === 'POST' && (await readJson(req));
+  if (!input || !knownKeys(input, ['token'])) return json(400, undefined, cors);
+  if (await tooOften(req, env, isLocal)) return json(429, undefined, cors);
+  return receipt(await box.open(input.token, await idOf(key)), cors);
+}
+
+const html = (status, language, title, inside) =>
+  new Response(
+    '<!doctype html><html lang="' + language + '"><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
+      '<meta name="robots" content="noindex"><title>' + title + '</title><link rel="stylesheet" href="/mail.css">' +
+      '<main><h1>' + title + '</h1>' + inside + '</main></html>',
+    {
+      status,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy':
+          "default-src 'none'; style-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      },
+    },
+  );
+
+/** "Stop these emails". A page with a button, because mail filters open links. Mail apps' own button posts at once. */
+export async function mailRoutes(req, env, url) {
+  if (!env.KILN_INBOX) return json(404);
+  const box = inbox(env);
+  if (url.pathname === '/mail/events') {
+    const length = Number(req.headers.get('Content-Length'));
+    if (req.method !== 'POST' || !(length > 0 && length <= 65536)) return json(400);
+    const event = await signedEvent(env, req.headers, await req.text());
+    if (!event) return json(401);
+    const state = { 'email.bounced': 'bounced', 'email.suppressed': 'bounced', 'email.failed': 'failed', 'email.complained': 'stopped' };
+    if (Object.hasOwn(state, event.type) && typeof event.mail === 'string') await box.mailEvent(event.mail, state[event.type]);
+    return json(200, {});
+  }
+  if (url.pathname !== '/mail/stop' || !['GET', 'POST'].includes(req.method)) return json(404);
+  const token = url.searchParams.get('t');
+  const language = await box.stopPage(token);
+  const guess = languages.find((l) => (req.headers.get('Accept-Language') ?? '').toLowerCase().startsWith(l.slice(0, 2)));
+  const w = mailWords(language ?? guess);
+  const shown = language ?? guess ?? 'en';
+  if (!language) return html(410, shown, w.stop, '<p>' + w.ended + '</p>');
+  if (req.method === 'GET') {
+    // An empty action posts to this same address, with the link's own token.
+    const form = (name, text, label) =>
+      '<form method="post"><button name="' + name + '" value="1">' + label + '</button><p>' + text + '</p></form>';
+    return html(200, shown, w.stopTitle, form('stop', w.stopBody, w.stop) + form('never', w.neverBody, w.never));
+  }
+  const length = Number(req.headers.get('Content-Length'));
+  const never = length <= 1024 && /(?:^|&)never=1(?:&|$)/.test(await req.text());
+  await box.stopMail(token, never);
+  return html(200, shown, w.stop, '<p>' + (never ? w.neverDone : w.stopped) + '</p>');
+}
+
 async function owner(req, env, path, cors, isLocal) {
-  if (req.method === 'OPTIONS')
-    return json(204, undefined, {
-      ...cors,
-      'Access-Control-Allow-Methods': 'GET, POST, PUT',
-      'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Upload, X-Offset',
-      'Access-Control-Max-Age': '600',
-    });
+  if (req.method === 'OPTIONS') return preflight(cors);
   const key = /^Bearer ([a-f0-9]{64})$/i.exec(req.headers.get('Authorization') ?? '')?.[1];
   if (!digest(key)) return json(401, undefined, cors);
   const id = await idOf(key);
@@ -136,10 +214,17 @@ async function owner(req, env, path, cors, isLocal) {
   const input = req.method === 'POST' && (await action(req));
   if (!input) return json(400, undefined, cors);
   if (input.op === 'create') {
-    if (!knownKeys(input, ['op', 'facts', 'keep']) || ![undefined, 'week'].includes(input.keep)) return json(400, undefined, cors);
-    if (!isLocal && !(await env.REPORT_LIMIT.limit({ key: req.headers.get('CF-Connecting-IP') || 'unknown' })).success)
-      return json(429, undefined, cors);
-    return receipt(await box.submit(id, input.facts, input.keep), cors);
+    const known =
+      knownKeys(input, ['op', 'facts', 'keep', 'mail']) &&
+      [undefined, 'week'].includes(input.keep) &&
+      (input.mail === undefined || mailLanguage(input.mail));
+    if (!known) return json(400, undefined, cors);
+    if (await tooOften(req, env, isLocal)) return json(429, undefined, cors);
+    return receipt(await box.submit(id, input.facts, input.keep, input.mail), cors);
+  }
+  if (input.op === 'contact') {
+    if (input.mail !== undefined && !mailLanguage(input.mail)) return json(400, undefined, cors);
+    if (await tooOften(req, env, isLocal)) return json(429, undefined, cors);
   }
   return receipt(await box.owner(id, input), cors);
 }
@@ -150,6 +235,10 @@ export async function handoff(req, env, url, isLocal) {
   const fromKiln = origin === kilnOrigin(isLocal);
   const cors = fromKiln ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
   try {
+    if (url.pathname.startsWith('/kiln-reports/link')) {
+      if (!fromKiln) return json(403);
+      return await linked(req, env, url.pathname, cors, isLocal);
+    }
     if (url.pathname.startsWith('/kiln-reports/mine')) {
       if (!fromKiln) return json(403);
       return await owner(req, env, url.pathname, cors, isLocal);

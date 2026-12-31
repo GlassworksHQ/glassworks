@@ -20,6 +20,16 @@ const allowedInText = /\t|\n|\u061c|\u200c|\u200d|\u200e|\u200f/g;
 const newlyAllowedInReport = /\t|\u061c|\u200c|\u200d|\u200e|\u200f/;
 export const hasAllowedReportMark = (value) => typeof value === 'string' && newlyAllowedInReport.test(value);
 export const normalizeContact = (value) => value.replaceAll('\t', ' ');
+/** The address when all of `value` is one, or undefined: a GitHub or Discord name gets no mail. */
+export function mailAddress(value) {
+  if (typeof value !== 'string' || value.length > 120) return;
+  const [name, domain, more] = value.trim().split('@');
+  if (!domain || more !== undefined || !/^[\w.!#$%&'*+/=?^`{|}~-]{1,64}$/.test(name)) return;
+  const labels = domain.toLowerCase().split('.');
+  if (labels.length < 2 || !/^[a-z][a-z0-9-]*[a-z0-9]$/.test(labels.at(-1))) return;
+  if (labels.some((l) => !/^[a-z0-9-]{1,63}$/.test(l) || l.startsWith('-') || l.endsWith('-'))) return;
+  return name + '@' + labels.join('.');
+}
 export function validReportText(value, maxLength, multiline = true) {
   return (
     typeof value === 'string' &&

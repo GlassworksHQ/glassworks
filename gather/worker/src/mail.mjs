@@ -1,0 +1,121 @@
+// Emails about a reply to a private report: who gets one, its links, and the one call to Resend.
+// Nothing here logs an address, a link or a mail. The text is fixed (mail-look.mjs, mail-words.mjs): it never holds
+// anything from a report. Without both secrets there is no email, and everything else works as before.
+import { languages } from './mail-words.mjs';
+import { look } from './mail-look.mjs';
+
+const from = 'Glassworks <hi@help.glassworks.dev>';
+const minute = 60_000;
+/** Sent this long after our message, so someone who is looking at their receipt gets none. */
+export const wait = 5 * minute;
+/** How long the link in a mail opens the report. */
+export const linkLife = 3 * 24 * 60 * minute;
+export const limits = { report: 5, address: 5, day: 50 };
+/** Resend forgets an idempotency key after a day, so no mail is tried for longer. */
+export const tryFor = 23 * 60 * minute;
+const pauses = [1, 5, 30, 120, 360].map((n) => n * minute);
+
+export const mailReady = (env) => !!env.RESEND_API_KEY && !!env.MAIL_KEY;
+export const mailLanguage = (value) => typeof value === 'string' && languages.includes(value);
+
+const hex = (bytes) => Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, '0')).join('');
+async function keyed(env, text) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(env.MAIL_KEY),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  return hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text)));
+}
+/** An address in the counts of a day and on the "never again" list. Only our key could tell whose it is. */
+export const who = (env, address) => keyed(env, 'who:' + address.toLowerCase());
+// Links are worked out from the key and never stored. A new mail has a new one, a retry of the same mail the same.
+export const linkToken = async (env, id, count) => id + (await keyed(env, 'open:' + id + ':' + count)).slice(0, 48);
+export const stopToken = async (env, id) => id + (await keyed(env, 'stop:' + id)).slice(0, 48);
+export const tokenId = (token) => (typeof token === 'string' && /^[a-f0-9]{80}$/.test(token) ? token.slice(0, 32) : undefined);
+export function same(a, b) {
+  const left = new TextEncoder().encode(a),
+    right = new TextEncoder().encode(b);
+  return left.length === right.length && crypto.subtle.timingSafeEqual(left, right);
+}
+
+/** Whether a domain says it takes no mail, or doesn't exist. Any doubt is a no: only a bounce can tell then. */
+export async function noMail(address, ask = fetch) {
+  const name = address.split('@')[1];
+  try {
+    const url = 'https://cloudflare-dns.com/dns-query?type=MX&name=' + encodeURIComponent(name);
+    const r = await ask(url, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(2000) });
+    if (!r.ok) return false;
+    const { Status: status, Answer: answers = [] } = await r.json();
+    const mx = answers.filter((a) => a.type === 15).map((a) => String(a.data).trim());
+    return status === 3 || (mx.length > 0 && mx.every((data) => /^\d+ \.$/.test(data)));
+  } catch {
+    return false;
+  }
+}
+
+/** The next try after `tries` failed ones, and the next UTC day for a limit that a day resets. */
+export const nextTry = (now, tries) => now + pauses[Math.min(tries, pauses.length) - 1];
+export function nextDay(now) {
+  const day = new Date(now);
+  return Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() + 1, 0, 5);
+}
+
+/** Sends one mail: { sent: its id at Resend }, or { again: 'soon' | 'tomorrow' }, or {} when trying again can't help. */
+export async function sendMail(env, { address, language, key, ...links }) {
+  const { subject, html, text, pictures } = look('report', language, links);
+  try {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + env.RESEND_API_KEY,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': key,
+      },
+      body: JSON.stringify({
+        from,
+        to: [address],
+        subject,
+        html,
+        text,
+        headers: {
+          'List-Unsubscribe': '<' + links.stop + '>',
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          'Auto-Submitted': 'auto-generated',
+        },
+        attachments: pictures,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const answer = await r.json().catch(() => ({}));
+    if (r.ok && typeof answer.id === 'string') return { sent: answer.id };
+    console.warn('Mail not sent', r.status);
+    if (/^(daily|monthly)_quota_exceeded$/.test(answer.name)) return { again: 'tomorrow' };
+    return r.ok || r.status === 429 || r.status >= 500 || answer.name === 'concurrent_idempotent_requests'
+      ? { again: 'soon' }
+      : {};
+  } catch (error) {
+    console.warn('Mail not sent', error?.name);
+    return { again: 'soon' };
+  }
+}
+
+/** A webhook's event when its signature over the raw body is ours and at most five minutes old, else undefined. */
+export async function signedEvent(env, headers, body, now = Date.now()) {
+  const [id, at, signatures] = ['svix-id', 'svix-timestamp', 'svix-signature'].map((n) => headers.get(n) ?? '');
+  const secret = /^whsec_([A-Za-z0-9+/=]+)$/.exec(env.RESEND_WEBHOOK_SECRET ?? '')?.[1];
+  if (!secret || !/^[\w-]{1,80}$/.test(id) || !/^\d{10}$/.test(at) || Math.abs(now - Number(at) * 1000) > 5 * minute) return;
+  const raw = Uint8Array.from(atob(secret), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(id + '.' + at + '.' + body));
+  const want = 'v1,' + btoa(String.fromCharCode(...new Uint8Array(mac)));
+  if (!signatures.split(' ').some((given) => same(given, want))) return;
+  try {
+    const { type, data } = JSON.parse(body);
+    return { type, mail: data?.email_id };
+  } catch {
+    /* not an event */
+  }
+}

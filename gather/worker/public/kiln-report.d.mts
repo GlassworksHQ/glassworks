@@ -9,6 +9,8 @@ export declare function digest(value: unknown): value is string;
 export declare function reportId(value: unknown): value is string;
 export declare function hasAllowedReportMark(value: unknown): boolean;
 export declare function normalizeContact(value: string): string;
+/** The email address `value` is, all of it, or undefined. */
+export declare function mailAddress(value: unknown): string | undefined;
 export declare function validReportText(value: unknown, maxLength: number, multiline?: boolean): value is string;
 export declare function cleanReportText(
   value: unknown,
@@ -66,7 +68,20 @@ export interface Receipt {
   request?: FollowUp;
   items: Outcome[];
   reply?: { text: string; at: number };
+  /** Whether Gather mails about replies: `off` has no mail service, `stopped` was stopped by the person. */
+  mail?: 'on' | 'sent' | 'failed' | 'bounced' | 'stopped' | 'off';
   upload?: { id: string; offset: number; size: number };
+}
+/** What the link in a mail shows, on any device. */
+export interface SharedReply {
+  id: string;
+  frame: string;
+  title: string;
+  stopped: string;
+  created: number;
+  expires: number;
+  reply?: { text: string; at: number };
+  asked?: { kind: RequestKind; at: number };
 }
 export declare function validAnswer(kind: RequestKind, value: string): boolean;
 export declare function evidenceFor(
