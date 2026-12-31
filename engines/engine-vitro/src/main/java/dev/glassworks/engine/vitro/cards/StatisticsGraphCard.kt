@@ -73,6 +73,8 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     /** A tap on the chart shows its values (#3790). */
     private val taps = ChartTaps(ctx)
+    internal val graphPalette = GraphPalette(ctx)
+    private var seenPaletteVersion = -1L
 
     /**
      * The chart's default height from the cell's exact width, as the history graph's (#3469), and the title's exact line.
@@ -125,6 +127,18 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
         val sensors = ids.filterNot { ':' in it }.toSet()
         if (sensors.isNotEmpty()) observeAny(sensors::contains, ::updateReadings)
+        ctx.onColors(chartBox) {
+            val v = graphPalette.sync()
+            if (v == seenPaletteVersion) return@onColors
+            seenPaletteVersion = v
+            val prev = lastInput ?: return@onColors
+            val next = graphPalette.resolveList(ids.size)
+            if (next != prev.colors) {
+                lastInput = prev.copy(colors = next)
+                preparedWidth = Float.NaN
+                prepare()
+            }
+        }
     }
 
     /** Asks Home Assistant while the card shows, and a little longer: what goes on by itself asks this whether to, not `isShown`. */
@@ -361,7 +375,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             current = readings(),
             statUnits = ids.associateWith { id -> displayUnit(id, metadata[id]) },
             unit = unit,
-            colors = ids.indices.map { HaGraphColors.byIndex(ctx.theme, it) },
+            colors = graphPalette.resolveList(ids.size),
             nowMs = ctx.now(),
             minYAxis = config.raw.optDouble("min_y_axis").takeIf { !it.isNaN() },
             maxYAxis = config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() },
