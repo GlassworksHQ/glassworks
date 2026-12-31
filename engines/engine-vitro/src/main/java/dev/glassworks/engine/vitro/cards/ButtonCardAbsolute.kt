@@ -75,12 +75,18 @@ internal object ButtonCardAbsolute {
                 MeasureSpec.makeMeasureSpec(max(padW, min(max(availW, minContent), maxW)), MeasureSpec.AT_MOST)
             }
         }
-        val hSpec = when {
+        var hSpec = when {
             p.cssHeight != null -> MeasureSpec.makeMeasureSpec(max(minH, min(px(p.cssHeight!!.px(cardH / dp, p.fontPx)) + padH, maxH)).coerceAtLeast(0), MeasureSpec.EXACTLY)
             tPx != null && bPx != null && boxAlign == "stretch" && !p.fitContentHeight -> MeasureSpec.makeMeasureSpec(max(max(minH, padH), min(availH, maxH)).coerceAtLeast(0), MeasureSpec.EXACTLY)
             emptyText -> MeasureSpec.makeMeasureSpec(max(minH, min(padH, maxH)).coerceAtLeast(0), MeasureSpec.EXACTLY)
             maxH < Int.MAX_VALUE -> MeasureSpec.makeMeasureSpec(max(minH, maxH).coerceAtLeast(0), MeasureSpec.AT_MOST)
             else -> MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        }
+        if (MeasureSpec.getMode(wSpec) != MeasureSpec.UNSPECIFIED && MeasureSpec.getMode(hSpec) != MeasureSpec.EXACTLY &&
+            isSingleWordOverflow(v, MeasureSpec.getSize(wSpec) - padW)
+        ) {
+            v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), hSpec)
+            hSpec = MeasureSpec.makeMeasureSpec(max(minH, min(v.measuredHeight, maxH)).coerceAtLeast(0), MeasureSpec.EXACTLY)
         }
         align(v, p, if (MeasureSpec.getMode(wSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE else MeasureSpec.getSize(wSpec))
         v.measure(wSpec, hSpec)
@@ -156,8 +162,16 @@ internal object ButtonCardAbsolute {
         val gravity: Int,
         val clip: Boolean?,
         val ellipsize: TextUtils.TruncateAt?,
+        val maxLines: Int?,
         val lineCount: Int,
     )
+
+    internal fun isSingleWord(text: CharSequence): Boolean =
+        text.isNotEmpty() && text.none { it == ' ' || it == '\n' || it == '\r' || it == '\t' || it == '-' || it == '\u00AD' }
+
+    internal fun isSingleWordOverflow(v: View, availW: Int): Boolean =
+        v is TextView && v.maxLines != 1 && isSingleWord(v.text) &&
+            ceil(Layout.getDesiredWidth(v.text, v.paint)).toInt() > availW
 
     /** Restores any end/bottom padding reduced for overflow drawing so the next measure sees CSS paddings. */
     fun restorePadding(grid: ButtonGridLayout) {
@@ -169,6 +183,10 @@ internal object ButtonCardAbsolute {
             v.setPadding(s.l, s.t, s.r, s.b)
             if (v is TextView) {
                 v.gravity = s.gravity
+                if (s.maxLines != null) {
+                    v.maxLines = s.maxLines
+                    v.setHorizontallyScrolling(s.maxLines == 1)
+                }
                 if (v is GeckoCutText && s.clip != null) {
                     v.clip = s.clip
                     v.setHorizontallyScrolling(v.maxLines == 1)
@@ -182,13 +200,22 @@ internal object ButtonCardAbsolute {
      * CSS `overflow: hidden` clips at the padding edge (`0..w`, `0..h`), whereas Android's `TextView` clips to its
      * content box (`l..w-r`, `t..h-b`). When padding fills or crowds the box so text would clip or vanish, hand the
      * `TextView` less bottom/end padding while keeping the first line at `(startPad, topPad)`, in both LTR and RTL.
+     * For wrapped (`white-space: normal`/`pre-wrap`) text, horizontal relaxation runs only for a single unbreakable
+     * word so multi-word lines keep CSS wrapping and alignment.
      */
     fun relaxEndPadding(v: View, p: ButtonGridLayout.Params, w: Int, h: Int, rtl: Boolean) {
         if (v !is TextView || v.text.isEmpty() || w <= 0 || h <= 0) return
-        val l = v.paddingLeft; val t = v.paddingTop; val r = v.paddingRight; val b = v.paddingBottom
+        val l = v.paddingLeft
+        val t = v.paddingTop
+        val r = v.paddingRight
+        val b = v.paddingBottom
         val origLines = v.lineCount
-        var newL = l; var newR = r; var newB = b
-        var forceStart = false; var bareClip = false
+        var newL = l
+        var newR = r
+        var newB = b
+        var forceStart = false
+        var bareClip = false
+        var singleWordWrap = false
         val startPad = if (rtl) r else l
         val endPad = if (rtl) l else r
         val availW = w - l - r
@@ -208,25 +235,20 @@ internal object ButtonCardAbsolute {
                         }
                     }
                 }
-            } else {
-                val minWord = v.buttonMinContentWidth()
-                if (minWord > availW) {
-                    val newEnd = (w - startPad - minWord).coerceIn(0, endPad)
+            } else if (isSingleWord(v.text)) {
+                val desiredW = ceil(Layout.getDesiredWidth(v.text, v.paint)).toInt()
+                if (desiredW > availW) {
+                    val newEnd = (w - startPad - desiredW).coerceIn(0, endPad)
                     if (newEnd < endPad) {
                         if (rtl) newL = newEnd else newR = newEnd
                         forceStart = true
+                        singleWordWrap = true
                     }
                 }
             }
         }
-        val textH = if (v.maxLines == 1) {
-            v.layout?.height?.takeIf { it > 0 } ?: v.lineHeight
-        } else if (newL != l || newR != r) {
-            v.setPadding(newL, t, newR, b)
-            v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            val nh = (v.measuredHeight - t - b).coerceAtLeast(v.lineHeight)
-            v.setPadding(l, t, r, b)
-            nh
+        val textH = if (singleWordWrap) {
+            v.lineHeight
         } else {
             v.layout?.height?.takeIf { it > 0 } ?: v.lineHeight
         }
@@ -236,11 +258,18 @@ internal object ButtonCardAbsolute {
         if (newL == l && newR == r && newB == b) return
         val gct = v as? GeckoCutText
         val savedEllip = v.ellipsize ?: if (GeckoCutTransforms.isCut(v.transformationMethod)) TextUtils.TruncateAt.END else null
-        p.relaxed = SavedPad(l, t, r, b, v.gravity, if (bareClip && gct != null) gct.clip else null, if (bareClip) savedEllip else null, origLines)
+        p.relaxed = SavedPad(
+            l, t, r, b, v.gravity,
+            if (bareClip && gct != null) gct.clip else null,
+            if (bareClip) savedEllip else null,
+            if (singleWordWrap) v.maxLines else null,
+            if (singleWordWrap) 1 else origLines,
+        )
         if (bareClip && gct != null) {
             gct.clip = true
             gct.ellipsize = null
         }
+        if (singleWordWrap) v.maxLines = 1
         v.setPadding(newL, t, newR, newB)
         if (v.maxLines == 1) v.setHorizontallyScrolling(true)
         if (forceStart) {
@@ -249,11 +278,20 @@ internal object ButtonCardAbsolute {
         v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
     }
 
+    /** Recomputes [grid]'s CSS drawing order, toggling custom order and invalidating only when it changes. */
+    fun refreshDrawingOrder(grid: ButtonGridLayout, current: IntArray?): IntArray? {
+        val next = drawingOrder(grid)
+        if (!current.contentEquals(next)) {
+            grid.applyDrawingOrder(next != null)
+            grid.invalidate()
+        }
+        return next
+    }
+
     /**
      * CSS 2.1 Appendix E painting order for [grid]: static items (`opacity: 1`, `position: static`) in DOM order, then
      * positioned (`absolute`/`relative`, including `#img-cell`) and translucent (`opacity < 1`) items in DOM order.
-     * Returns null when the child order draws identically (no non-icon layered child before a static child, and
-     * `#img-cell` does not overlap any static child), keeping `isChildrenDrawingOrderEnabled` off on normal cards.
+     * Returns null when no layered child overlaps a later static sibling, keeping `isChildrenDrawingOrderEnabled` off.
      */
     fun drawingOrder(grid: ButtonGridLayout): IntArray? {
         val n = grid.childCount
@@ -268,13 +306,10 @@ internal object ButtonCardAbsolute {
         for (a in 0 until n) {
             if (!layered[a]) continue
             val va = grid.getChildAt(a)
-            val pa = va.layoutParams as? ButtonGridLayout.Params
-            val defaultImgCell = pa != null && !pa.isText && !pa.isField && pa.area == "i" && !pa.positionAbsolute
             for (b in a + 1 until n) {
                 if (layered[b]) continue
                 val vb = grid.getChildAt(b)
-                if (vb.visibility == View.GONE) continue
-                if (!defaultImgCell || overlaps(va, vb)) {
+                if (vb.visibility != View.GONE && overlaps(va, vb)) {
                     needsReorder = true
                     break
                 }
@@ -292,3 +327,46 @@ internal object ButtonCardAbsolute {
     private fun overlaps(a: View, b: View): Boolean =
         a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 }
+
+/**
+ * ha-card's `line-height: normal` as GeckoView, the panels' engine, lays [tv]'s lines out ([CssLineBoxSpan.normalLine]):
+ * 16.8 px Roboto at 1.5x is a 33 device px line (22 CSS px), its 31 px of ascent and descent centered in it, where
+ * Blink's line, which rounds the ascent and descent to CSS px, is 20 CSS px. TextView's own line is the 31: a wrapped
+ * text's lines are spaced to the 33, and the padding over the first and under the last, returned, makes up the rest.
+ */
+internal fun normalLines(tv: TextView): Pair<Int, Int> {
+    val fm = tv.paint.fontMetrics
+    val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize).let { it[0].roundToInt() to it[1] }
+    // Against the integer metrics the TextView lays its line out with.
+    val fmi = tv.paint.fontMetricsInt
+    val extra = line - (fmi.descent - fmi.ascent)
+    tv.setLineSpacing(extra.toFloat(), 1f)
+    val top = above.roundToInt() + fmi.ascent
+    return top to extra - top
+}
+
+/**
+ * One side of the card's padding, [l], in device px as GeckoView resolves it for a card [wCss] CSS px wide at
+ * [dp]: in app units (60 a CSS px), a percentage of the width floored to one, as Gecko computes a percentage of
+ * its containing block. Unrounded: the card rounds its edges once ([snapSides]).
+ */
+internal fun geckoPaddingPx(l: ButtonCardCss.Length, wCss: Float, dp: Float, emPx: Float = 16f): Float {
+    val au = if (l.unit == "%") {
+        kotlin.math.floor(l.value.toDouble() * wCss.toDouble() * APP_UNITS / 100.0 + 1e-6)
+    } else {
+        l.px(wCss, emPx).takeIf { it.isFinite() }?.let { Math.round(it * APP_UNITS).toDouble() } ?: 0.0
+    }
+    return (au.coerceAtLeast(0.0) / APP_UNITS * dp).toFloat()
+}
+
+/**
+ * The paddings [before] and [after] a box (device px, unrounded) as whole px, its edges snapped once: the content
+ * starts at [before] rounded, and [after] takes what rounding the two together adds.
+ */
+internal fun snapSides(before: Float, after: Float): Pair<Int, Int> {
+    val first = before.roundToInt()
+    return first to ((before + after).roundToInt() - first)
+}
+
+/** Gecko's app units in a CSS px. */
+private const val APP_UNITS = 60.0

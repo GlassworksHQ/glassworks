@@ -13,7 +13,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ButtonGridLayout
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
@@ -24,7 +23,6 @@ import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.MdiIcons
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,7 +38,6 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
-import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -346,7 +343,7 @@ class ButtonCardHeightPosition5592Test {
     }
 
     @Test
-    fun heightUnitsEmAutoPercentAndNoIconAbsoluteAlignMatchFirefox162() = atPanelDensities { host, dpi, dp ->
+    fun emHeightAndNoIconAbsoluteAlignMatchFirefox162() = atPanelDensities { host, dpi, dp ->
         fun px(css: Float): Int = (css * dp).roundToInt()
         val cardW = px(200f)
         for (borderCss in listOf(0, 1, 4)) {
@@ -354,19 +351,27 @@ class ButtonCardHeightPosition5592Test {
             val padBoxH = px(120f) - 2 * b
             val tag = "${dpi}dpi border=${borderCss}px"
 
-            // Firefox 162 H6 & H7: em height resolves against own font-size, else card font-size.
+            // Regression coverage for em height (H6/H7) and height: auto across densities and borders.
             val emCard = buildCard(
                 host,
-                """"show_icon": false, "name": "EmOwn", "show_label": true, "label": "EmCard",
+                """"show_icon": false, "name": "EmOwn", "show_state": true, "state_display": "AutoH", "show_label": true, "label": "EmCard",
                     "styles": {"card": [{"padding": "0"}, ${borderDecl(borderCss)}, {"font-size": "20px"}],
                     "name": [{"font-size": "24px"}, {"height": "2em"}],
+                    "state": [{"height": "auto"}],
                     "label": [{"height": "2em"}]}""",
                 cardW,
             )
             nearDev("$tag H6 own font-size 2em = 48dp", px(48f), text(emCard, "EmOwn").height)
             nearDev("$tag H7 card font-size 2em = 40dp", px(40f), text(emCard, "EmCard").height)
+            val plainAuto = buildCard(
+                host,
+                """"show_icon": false, "show_name": false, "show_state": true, "state_display": "AutoH",
+                    "styles": {"card": [{"padding": "0"}, ${borderDecl(borderCss)}, {"font-size": "20px"}]}""",
+                cardW,
+            )
+            nearDev("$tag height: auto matches unset height", text(plainAuto, "AutoH").height, text(emCard, "AutoH").height)
 
-            // Firefox 162 H20: no-icon sheet sets align-self: end on #name and start on #label; abs top+bottom honors both.
+            // Regression coverage for H20: no-icon sheet sets align-self: end on #name and start on #label; abs top+bottom honors both.
             val noIcon = buildCard(
                 host,
                 """"show_icon": false, "name": "NoIconN", "show_label": true, "label": "NoIconL",
@@ -528,23 +533,52 @@ class ButtonCardHeightPosition5592Test {
             )
             assertTrue("icon overlapped by static field must enable custom drawing order", customDrawingOrderEnabled(iconOverlap))
 
-            // Positioned label before static custom_fields.f -> custom drawing order ON.
+            // Positioned label that does NOT overlap static custom_fields.f -> custom drawing order OFF.
+            val nonOverlapAbs = buildCard(
+                host,
+                """"show_icon": false, "show_name": false, "show_label": true, "label": "L", "custom_fields": {"f": "F"},
+                    "styles": {"card": [{"padding": "0"}, {"height": "80px"}],
+                    "grid": [{"grid-template-areas": "'f'"}, {"grid-template-rows": "1fr"}],
+                    "label": [{"position": "absolute"}, {"top": "0"}, {"left": "0"}, {"width": "40px"}, {"height": "20px"}],
+                    "custom_fields": {"f": [{"align-self": "end"}, {"justify-self": "end"}, {"width": "40px"}, {"height": "20px"}]}}""",
+                200,
+            )
+            assertFalse("non-overlapping absolute label must not enable custom drawing order", customDrawingOrderEnabled(nonOverlapAbs))
+
+            // Positioned label overlapping static custom_fields.f -> custom drawing order ON.
             val absLabel = buildCard(
                 host,
                 """"show_icon": false, "show_name": false, "show_label": true, "label": "L", "custom_fields": {"f": "F"},
-                    "styles": {"label": [{"position": "absolute"}, {"top": "0"}, {"left": "0"}]}""",
+                    "styles": {"card": [{"padding": "0"}, {"height": "50px"}],
+                    "grid": [{"grid-template-areas": "'f'"}, {"grid-template-rows": "1fr"}],
+                    "label": [{"position": "absolute"}, {"top": "0"}, {"left": "0"}, {"width": "60px"}, {"height": "30px"}],
+                    "custom_fields": {"f": [{"width": "100%"}, {"height": "100%"}]}}""",
                 200,
             )
-            assertTrue("absolute label before static field must enable custom drawing order", customDrawingOrderEnabled(absLabel))
+            assertTrue("overlapping absolute label before static field must enable custom drawing order", customDrawingOrderEnabled(absLabel))
 
-            // Translucent static name before static custom_fields.n -> custom drawing order ON.
+            // Translucent static name in a non-overlapping row before static custom_fields.f -> custom drawing order OFF.
+            val nonOverlapTranslucent = buildCard(
+                host,
+                """"show_icon": false, "name": "N", "custom_fields": {"f": "F"},
+                    "styles": {"card": [{"padding": "0"}],
+                    "grid": [{"grid-template-areas": "'n' 'f'"}],
+                    "name": [{"opacity": "0.8"}]}""",
+                200,
+            )
+            assertFalse("non-overlapping translucent name must not enable custom drawing order", customDrawingOrderEnabled(nonOverlapTranslucent))
+
+            // Translucent static name overlapping static custom_fields.n in area 'n' -> custom drawing order ON.
             val translucent = buildCard(
                 host,
                 """"show_icon": false, "name": "N", "custom_fields": {"n": "F"},
-                    "styles": {"name": [{"opacity": "0.8"}]}""",
+                    "styles": {"card": [{"padding": "0"}, {"height": "50px"}],
+                    "grid": [{"grid-template-areas": "'n'"}, {"grid-template-rows": "1fr"}],
+                    "name": [{"opacity": "0.8"}, {"width": "100%"}, {"height": "100%"}],
+                    "custom_fields": {"n": [{"width": "100%"}, {"height": "100%"}]}}""",
                 200,
             )
-            assertTrue("translucent name before static field must enable custom drawing order", customDrawingOrderEnabled(translucent))
+            assertTrue("overlapping translucent name before static field must enable custom drawing order", customDrawingOrderEnabled(translucent))
         }
     }
 
@@ -605,12 +639,13 @@ class ButtonCardHeightPosition5592Test {
         val w1 = px(200f)
         val w2 = px(260f)
         val tag = "${dpi}dpi"
-        // Content-sized card (no fixed card height) with both a wrapping relaxed text (explicit line-height so exactTextOf uses lineCount)
-        // and a single-line relaxed text with % padding.
-        val opts = """"show_icon": false, "show_name": false, "custom_fields": {"w": "a b cccc", "p": "PadW"},
+        // Content-sized card (no fixed card height) with a single-word wrapped relaxed text ("Bedroom" with explicit line-height),
+        // a multi-word wrapped text ("a b cccc"), and a single-line relaxed text with % padding.
+        val opts = """"show_icon": false, "show_name": false, "custom_fields": {"s": "Bedroom", "w": "a b cccc", "p": "PadW"},
             "styles": {"card": [{"padding": "0"}, {"border": "none"}],
-            "grid": [{"grid-template-areas": "'w' 'p'"}, {"grid-template-columns": "80px"}, {"grid-template-rows": "auto auto"}],
+            "grid": [{"grid-template-areas": "'s' 'w' 'p'"}, {"grid-template-columns": "80px"}, {"grid-template-rows": "auto auto auto"}],
             "custom_fields": {
+                "s": [{"align-self": "stretch"}, {"justify-self": "stretch"}, {"padding": "0 15px"}, {"white-space": "normal"}, {"line-height": "20px"}],
                 "w": [{"align-self": "stretch"}, {"justify-self": "stretch"}, {"padding": "0 40px"}, {"white-space": "normal"}, {"line-height": "20px"}],
                 "p": [{"align-self": "stretch"}, {"justify-self": "stretch"}, {"padding": "30px 50%"}]
             }}"""
@@ -623,6 +658,7 @@ class ButtonCardHeightPosition5592Test {
         val fresh1 = buildCard(host, opts, w1)
         assertEquals("$tag same-width remeasure height", fresh1.measuredHeight, reused.measuredHeight)
         assertEquals("$tag same-width remeasure exactHeightPx", fresh1.exactHeightPx, reused.exactHeightPx, 0.01f)
+        assertEquals("$tag same-width remeasure s height", text(fresh1, "Bedroom").measuredHeight, text(reused, "Bedroom").measuredHeight)
         assertEquals("$tag same-width remeasure w height", text(fresh1, "a b cccc").measuredHeight, text(reused, "a b cccc").measuredHeight)
         assertEquals("$tag same-width remeasure p width", text(fresh1, "PadW").measuredWidth, text(reused, "PadW").measuredWidth)
 
@@ -635,11 +671,91 @@ class ButtonCardHeightPosition5592Test {
         val fresh2 = buildCard(host, opts, w2)
         assertEquals("$tag width-change remeasure height", fresh2.measuredHeight, reused.measuredHeight)
         assertEquals("$tag width-change remeasure exactHeightPx", fresh2.exactHeightPx, reused.exactHeightPx, 0.01f)
+        val rs = text(reused, "Bedroom"); val fs = text(fresh2, "Bedroom")
+        assertEquals("$tag width-change s size", fs.measuredWidth to fs.measuredHeight, rs.measuredWidth to rs.measuredHeight)
         val rw = text(reused, "a b cccc"); val fw = text(fresh2, "a b cccc")
         assertEquals("$tag width-change w size", fw.measuredWidth to fw.measuredHeight, rw.measuredWidth to rw.measuredHeight)
         val rp = text(reused, "PadW"); val fp = text(fresh2, "PadW")
         assertEquals("$tag width-change p size", fp.measuredWidth to fp.measuredHeight, rp.measuredWidth to rp.measuredHeight)
         assertEquals("$tag width-change p padding", listOf(fp.paddingLeft, fp.paddingTop, fp.paddingRight, fp.paddingBottom), listOf(rp.paddingLeft, rp.paddingTop, rp.paddingRight, rp.paddingBottom))
+    }
+
+    @Test
+    fun singleWordWrappedOverflowStaysOneLineAndMultiWordKeepsCssWrapAndAlignment() = atPanelDensities { host, dpi, dp ->
+        fun px(css: Float): Int = (css * dp).roundToInt()
+        val cardW = px(200f)
+        val tag = "${dpi}dpi"
+
+        // Reference 1-line card height (unconstrained width).
+        val refCard = buildCard(
+            host,
+            """"show_icon": false, "show_name": false, "custom_fields": {"f": "Bedroom"},
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "grid": [{"grid-template-areas": "'f'"}, {"grid-template-columns": "200px"}, {"grid-template-rows": "auto"}],
+                "custom_fields": {"f": [{"white-space": "normal"}]}}""",
+            cardW,
+        )
+        val oneLineH = refCard.height
+
+        for (rtl in listOf(false, true)) {
+            val dir = if (rtl) "rtl" else "ltr"
+            // Review point 1 (flow): single unbreakable word "Bedroom" in 80px col with 0 15px padding -> 1 line, card height = 1 line, overflows into end padding.
+            val singleFlow = buildCard(
+                host,
+                """"show_icon": false, "show_name": false, "custom_fields": {"f": "Bedroom"},
+                    "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                    "grid": [{"grid-template-areas": "'f'"}, {"grid-template-columns": "80px"}, {"grid-template-rows": "auto"}],
+                    "custom_fields": {"f": [{"white-space": "normal"}, {"padding": "0 15px"}, {"color": "#ffffff"}, {"background-color": "#244669"}]}}""",
+                cardW,
+                rtl = rtl,
+            )
+            val sf = text(singleFlow, "Bedroom")
+            assertEquals("$tag $dir single-word flow stays 1 line (not broken mid-word)", 1, sf.lineCount)
+            nearDev("$tag $dir single-word flow card height = 1 line", oneLineH, singleFlow.height)
+            nearDev("$tag $dir single-word flow box height = 1 line", oneLineH, sf.height)
+            val sbmp = Bitmap.createBitmap(singleFlow.width, singleFlow.height, Bitmap.Config.ARGB_8888)
+            singleFlow.draw(Canvas(sbmp))
+            val (sx, sy) = posIn(sf, singleFlow)
+            val sInk = inkBounds(sbmp, sx, sy, sx + sf.width, sy + sf.height)
+            assertNotNull("$tag $dir single-word flow draws ink", sInk)
+            if (!rtl) {
+                assertTrue("$tag ltr single-word starts at padLeft (${px(15f)}), got ${sInk!![0]}", sInk[0] >= px(15f) - 1)
+                assertTrue("$tag ltr single-word spills past content right (${px(65f)}), got ${sInk[2]}", sInk[2] > px(65f))
+            } else {
+                assertTrue("$tag rtl single-word ends at w - padRight (${px(65f)}), got ${sInk!![2]}", sInk[2] <= px(65f) + 1)
+                assertTrue("$tag rtl single-word spills past content left (${px(15f)}), got ${sInk[0]}", sInk[0] < px(15f))
+            }
+
+            // Review point 1 (absolute): explicit width 50px + padding 0 15px (= 80px box) -> 1 line height, not 2 lines.
+            val singleAbs = buildCard(
+                host,
+                """"show_icon": false, "show_name": false, "custom_fields": {"f": "Bedroom"},
+                    "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "80px"}],
+                    "custom_fields": {"f": [{"position": "absolute"}, {"top": "10px"}, {"left": "10px"}, {"width": "50px"}, {"padding": "0 15px"}, {"white-space": "normal"}, {"color": "#ffffff"}, {"background-color": "#244669"}]}}""",
+                cardW,
+                rtl = rtl,
+            )
+            val sa = text(singleAbs, "Bedroom")
+            assertEquals("$tag $dir single-word abs stays 1 line", 1, sa.lineCount)
+            nearDev("$tag $dir single-word abs box height = 1 line", oneLineH, sa.height)
+
+            // Review point 2: multi-word "Test it Bedroom" in 80px col with 0 20px padding -> keeps centered alignment and 40px wrap width ("Test" on line 0, not "Test it").
+            val multiCard = buildCard(
+                host,
+                """"show_icon": false, "show_name": false, "custom_fields": {"f": "Test it Bedroom"},
+                    "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                    "grid": [{"grid-template-areas": "'f'"}, {"grid-template-columns": "80px"}, {"grid-template-rows": "auto"}],
+                    "custom_fields": {"f": [{"white-space": "normal"}, {"padding": "0 20px"}, {"color": "#ffffff"}, {"background-color": "#244669"}]}}""",
+                cardW,
+                rtl = rtl,
+            )
+            val mf = text(multiCard, "Test it Bedroom")
+            assertEquals("$tag $dir multi-word keeps centered gravity", Gravity.CENTER_HORIZONTAL, mf.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)
+            nearDev("$tag $dir multi-word keeps left CSS padding", px(20f), mf.paddingLeft)
+            nearDev("$tag $dir multi-word keeps right CSS padding", px(20f), mf.paddingRight)
+            val line0 = mf.layout.text.subSequence(0, mf.layout.getLineEnd(0)).toString().trim('\u200e', '\u200f', ' ')
+            assertEquals("$tag $dir multi-word wraps at 40dp CSS content width (line 0 = 'Test')", "Test", line0)
+        }
     }
 
     @Test
@@ -707,13 +823,14 @@ class ButtonCardHeightPosition5592Test {
             val gf = text(gridCard, "PadW")
             nearDev("$tag $dir GridPadBoth w = 80dp", px(80f), gf.width)
             nearDev("$tag $dir GridPadBoth h = 60dp", px(60f), gf.height)
-            // Re-measuring must restore clip/ellipsize/horizontal-scrolling cleanly so "PadW" stays on one unbounded line.
+            // Re-measuring must restore clip/ellipsize/horizontal-scrolling cleanly so "PadW" stays uncut on one unbounded line.
             gridCard.measure(
                 View.MeasureSpec.makeMeasureSpec(cardW, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(px(100f), View.MeasureSpec.EXACTLY),
             )
             gridCard.layout(0, 0, cardW, gridCard.measuredHeight)
-            assertEquals("$tag $dir GridPadBoth keeps whole text on line 0 after re-measure", gf.layout.text.length, gf.layout.getLineEnd(0))
+            assertEquals("$tag $dir GridPadBoth keeps 'PadW' intact after re-measure", "PadW", gf.layout.text.toString().trimStart('\u200e', '\u200f'))
+            assertEquals("$tag $dir GridPadBoth has no ellipsis", 0, gf.layout.getEllipsisCount(0))
             val gbmp = Bitmap.createBitmap(gridCard.width, gridCard.height, Bitmap.Config.ARGB_8888)
             gridCard.draw(Canvas(gbmp))
             val (gx, gy) = posIn(gf, gridCard)
@@ -722,8 +839,10 @@ class ButtonCardHeightPosition5592Test {
             assertTrue("$tag $dir GridPadBoth text starts at padTop (${px(30f)}), got minY=${gInk!![1]}", gInk[1] >= px(30f) - 1)
             if (!rtl) {
                 assertTrue("$tag ltr GridPadBoth text starts at padLeft (${px(40f)}), got minX=${gInk[0]}", gInk[0] >= px(40f) - 1)
+                assertTrue("$tag ltr GridPadBoth draws W up to right padding edge (${px(75f)}), got maxX=${gInk[2]}", gInk[2] >= px(75f))
             } else {
                 assertTrue("$tag rtl GridPadBoth text ends at w - padRight (${px(40f)}), got maxX=${gInk[2]}", gInk[2] <= px(40f) + 1)
+                assertTrue("$tag rtl GridPadBoth draws text up to left padding edge (${px(5f)}), got minX=${gInk[0]}", gInk[0] <= px(5f))
             }
         }
 
@@ -772,139 +891,6 @@ class ButtonCardHeightPosition5592Test {
             """{"type": "custom:button-card", "entity": "light.a", "styles": {"spinner": false}}""",
         )) {
             assertEquals("drawn natively: $ok", emptySet<String>(), reasons(ok))
-        }
-    }
-
-    @Test
-    fun renderSideBySidePicturesWhenRequested() {
-        val dir = System.getProperty("vitro.mockupDir")?.let(::File) ?: return
-        dir.mkdirs()
-        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
-        for (dpi in listOf(160, 240)) {
-            RuntimeEnvironment.setQualifiers("w960dp-h1200dp-${dpi}dpi")
-            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
-                val host = controller.get()
-                MdiIcons.init(host)
-                MdiIcons.catalogSize()
-                val dp = host.resources.displayMetrics.density
-                val cardW = (200 * dp).roundToInt()
-                val gap = (10 * dp).roundToInt()
-                val theme = testTheme(dark = true)
-                val col = LinearLayout(host).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(gap, gap, gap, gap)
-                    setBackgroundColor(Color.rgb(20, 22, 26))
-                }
-                val cases = listOf(
-                    """"entity": "light.desk", "name": "TopL", "show_state": true, "state_display": "BotR", "show_label": true, "label": "PctPos", "custom_fields": {"f": "FlowH"},
-                        "styles": {"card": [{"padding": "12px 10px 8px 16px"}, {"border": "none"}, {"height": "120px"}],
-                        "grid": [{"grid-template-areas": "'i' 'f'"}, {"grid-template-rows": "40px 1fr"}],
-                        "name": [{"position": "absolute"}, {"top": "4px"}, {"left": "6px"}, {"height": "30px"}, {"padding": "4px 0"}, {"background-color": "#244669"}],
-                        "state": [{"position": "absolute"}, {"bottom": "4px"}, {"right": "6px"}, {"background-color": "#426842"}],
-                        "label": [{"position": "absolute"}, {"top": "25%"}, {"left": "25%"}, {"height": "50%"}, {"background-color": "#6b4c24"}],
-                        "custom_fields": {"f": [{"height": "50%"}, {"padding": "4px 0"}, {"background-color": "#4b2c5e"}]}}""",
-                    """"entity": "light.desk", "name": "TopL", "show_state": true, "state_display": "BotR", "show_label": true, "label": "PctPos", "custom_fields": {"f": "FlowH"},
-                        "styles": {"card": [{"padding": "12px 10px 8px 16px"}, {"border": "4px solid #888"}, {"height": "120px"}],
-                        "grid": [{"grid-template-areas": "'i' 'f'"}, {"grid-template-rows": "40px 1fr"}],
-                        "name": [{"position": "absolute"}, {"top": "4px"}, {"left": "6px"}, {"height": "30px"}, {"padding": "4px 0"}, {"background-color": "#244669"}],
-                        "state": [{"position": "absolute"}, {"bottom": "4px"}, {"right": "6px"}, {"background-color": "#426842"}],
-                        "label": [{"position": "absolute"}, {"top": "25%"}, {"left": "25%"}, {"height": "50%"}, {"background-color": "#6b4c24"}],
-                        "custom_fields": {"f": [{"height": "50%"}, {"padding": "4px 0"}, {"background-color": "#4b2c5e"}]}}""",
-                    """"show_icon": false, "name": "NormDef",
-                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}, {"height": "90px"}],
-                        "name": [{"align-self": "normal"}, {"background-color": "#244669"}]}""",
-                    """"show_icon": false, "show_name": false, "custom_fields": {"fh": "PadBig", "fw": "PadW"},
-                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}, {"height": "100px"}],
-                        "custom_fields": {
-                            "fh": [{"position": "absolute"}, {"top": "20px"}, {"bottom": "20px"}, {"left": "10px"}, {"padding": "40px 0"}, {"background-color": "#244669"}],
-                            "fw": [{"position": "absolute"}, {"top": "10px"}, {"left": "60px"}, {"right": "60px"}, {"padding": "0 60px"}, {"background-color": "#426842"}]
-                        }}""",
-                    """"show_icon": false, "show_name": false, "custom_fields": {"f": "Wrap words here"},
-                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}, {"height": "100px"}],
-                        "custom_fields": {"f": [{"position": "absolute"}, {"top": "10px"}, {"left": "120px"}, {"padding": "0 30px"}, {"white-space": "normal"}, {"background-color": "#244669"}]}}""",
-                )
-                for (opts in cases) {
-                    val json = """{"type": "custom:button-card", $opts}"""
-                    val card = CustomButtonCardView(testContext(host, store, theme = theme), LovelaceParser.parseCard(JSONObject(json)))
-                    col.addView(card, LinearLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = gap })
-                }
-                host.setContentView(col)
-                idleMainLooper()
-                val totalW = cardW + 2 * gap
-                col.measure(
-                    View.MeasureSpec.makeMeasureSpec(totalW, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(2000, View.MeasureSpec.AT_MOST),
-                )
-                col.layout(0, 0, totalW, col.measuredHeight)
-                val out = Bitmap.createBitmap(col.width.coerceAtLeast(1), col.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-                col.draw(Canvas(out))
-                File(dir, "vitro-5592-${dpi}dpi.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
-
-                // Review side-by-side: Card 4 (LTR + RTL), Grid padded stretch, and painting-order overlaps (P1, P2, O1).
-                val reviewCases = listOf(
-                    false to """"show_icon": false, "show_name": false, "custom_fields": {"fh": "PadBig", "fw": "PadW"},
-                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}, {"height": "100px"}],
-                        "custom_fields": {
-                            "fh": [{"position": "absolute"}, {"top": "20px"}, {"bottom": "20px"}, {"left": "10px"}, {"padding": "40px 0"}, {"background-color": "#244669"}],
-                            "fw": [{"position": "absolute"}, {"top": "10px"}, {"left": "60px"}, {"right": "60px"}, {"padding": "0 60px"}, {"background-color": "#426842"}]
-                        }}""",
-                    true to """"show_icon": false, "show_name": false, "custom_fields": {"fh": "PadBig", "fw": "PadW"},
-                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}, {"height": "100px"}],
-                        "custom_fields": {
-                            "fh": [{"position": "absolute"}, {"top": "20px"}, {"bottom": "20px"}, {"left": "10px"}, {"padding": "40px 0"}, {"background-color": "#244669"}],
-                            "fw": [{"position": "absolute"}, {"top": "10px"}, {"left": "60px"}, {"right": "60px"}, {"padding": "0 60px"}, {"background-color": "#426842"}]
-                        }}""",
-                    false to """"show_icon": false, "show_name": false, "custom_fields": {"f": "PadW"},
-                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}, {"height": "80px"}],
-                        "grid": [{"grid-template-areas": "'f'"}, {"grid-template-columns": "60px"}, {"grid-template-rows": "40px"}],
-                        "custom_fields": {"f": [{"align-self": "stretch"}, {"justify-self": "stretch"}, {"padding": "30px 40px"}, {"background-color": "#244669"}]}}""",
-                    false to """"entity": "light.desk", "show_name": false, "custom_fields": {"i": "StaticUnder"},
-                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}, {"height": "60px"}],
-                        "grid": [{"grid-template-areas": "'i'"}, {"grid-template-rows": "1fr"}],
-                        "img_cell": [{"width": "60%"}, {"background-color": "#2266aa"}],
-                        "custom_fields": {"i": [{"width": "100%"}, {"height": "100%"}, {"background-color": "#aa2222"}]}}""",
-                    false to """"entity": "light.desk", "show_name": false, "custom_fields": {"i": "AbsOver"},
-                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}, {"height": "60px"}],
-                        "grid": [{"grid-template-areas": "'i'"}, {"grid-template-rows": "1fr"}],
-                        "img_cell": [{"background-color": "#2266aa"}],
-                        "custom_fields": {"i": [{"position": "absolute"}, {"top": "12px"}, {"left": "40px"}, {"width": "120px"}, {"height": "36px"}, {"background-color": "#aa2222"}]}}""",
-                    false to """"show_icon": false, "name": "Op0.8Over", "custom_fields": {"n": "StaticUnder"},
-                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}, {"height": "60px"}],
-                        "grid": [{"grid-template-areas": "'n'"}, {"grid-template-rows": "1fr"}],
-                        "name": [{"opacity": "0.8"}, {"width": "65%"}, {"height": "100%"}, {"background-color": "#22aa22"}],
-                        "custom_fields": {"n": [{"width": "100%"}, {"height": "100%"}, {"background-color": "#aa2222"}]}}""",
-                )
-                val rendered = reviewCases.map { (rtl, opts) ->
-                    HaLocale.set(FrontendLocale(language = if (rtl) "ar" else "en"), notify = false)
-                    val json = """{"type": "custom:button-card", $opts}"""
-                    val wrap = FrameLayout(host).apply {
-                        layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-                    }
-                    val card = CustomButtonCardView(testContext(host, store, theme = theme), LovelaceParser.parseCard(JSONObject(json)))
-                    wrap.addView(card, FrameLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT))
-                    host.setContentView(wrap)
-                    idleMainLooper()
-                    wrap.measure(
-                        View.MeasureSpec.makeMeasureSpec(cardW, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.AT_MOST),
-                    )
-                    wrap.layout(0, 0, cardW, wrap.measuredHeight)
-                    Bitmap.createBitmap(cardW, wrap.measuredHeight.coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { b ->
-                        wrap.draw(Canvas(b))
-                    }
-                }
-                HaLocale.set(FrontendLocale(), notify = false)
-                val totalH = gap + rendered.sumOf { it.height + gap }
-                val rout = Bitmap.createBitmap(totalW, totalH, Bitmap.Config.ARGB_8888)
-                val rc = Canvas(rout)
-                rc.drawColor(Color.rgb(20, 22, 26))
-                var ry = gap
-                for (b in rendered) {
-                    rc.drawBitmap(b, gap.toFloat(), ry.toFloat(), null)
-                    ry += b.height + gap
-                }
-                File(dir, "vitro-5592-review-${dpi}dpi.png").outputStream().use { rout.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            }
         }
     }
 }

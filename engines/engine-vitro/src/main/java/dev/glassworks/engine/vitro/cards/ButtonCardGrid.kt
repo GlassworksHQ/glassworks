@@ -140,8 +140,17 @@ internal object ButtonCardSheet {
  */
 internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context) {
     private var drawOrder: IntArray? = null
-    fun refreshDrawingOrder() { val next = ButtonCardAbsolute.drawingOrder(this); if (!drawOrder.contentEquals(next)) { drawOrder = next; isChildrenDrawingOrderEnabled = next != null; invalidate() } }
-    override fun getChildDrawingOrder(childCount: Int, drawingPosition: Int): Int = drawOrder?.takeIf { it.size == childCount }?.get(drawingPosition) ?: drawingPosition
+
+    fun refreshDrawingOrder() {
+        drawOrder = ButtonCardAbsolute.refreshDrawingOrder(this, drawOrder)
+    }
+
+    internal fun applyDrawingOrder(enabled: Boolean) {
+        isChildrenDrawingOrderEnabled = enabled
+    }
+
+    override fun getChildDrawingOrder(childCount: Int, drawingPosition: Int): Int =
+        drawOrder?.takeIf { it.size == childCount }?.get(drawingPosition) ?: drawingPosition
 
     class Params(var area: String, val isField: Boolean = false) : ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT) {
         var alignSelf: String? = null
@@ -253,7 +262,9 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     private var measuring = false
 
     /** A padding in % is set as the grid measures, and what it's set on is measured next: no new pass for it. */
-    override fun requestLayout() { if (!measuring) super.requestLayout() }
+    override fun requestLayout() {
+        if (!measuring) super.requestLayout()
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         measuring = true
@@ -552,7 +563,10 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         val (t, r, b, l) = p.percentPadding?.map { px(it.px(ofPx / dp, p.fontPx)) } ?: return
         val top = t + p.linePadding.first
         val bottom = b + p.linePadding.second
-        if (v.paddingLeft != l || v.paddingTop != top || v.paddingRight != r || v.paddingBottom != bottom) { p.relaxed = null; v.setPadding(l, top, r, bottom) }
+        if (v.paddingLeft != l || v.paddingTop != top || v.paddingRight != r || v.paddingBottom != bottom) {
+            p.relaxed = null
+            v.setPadding(l, top, r, bottom)
+        }
     }
 
     /** What an item's side paddings add to a width of its own, which is its content's: only ha-card is `border-box`. */
@@ -639,7 +653,12 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         p.cssHeight?.takeIf { it.unit != "%" }?.let { return max(least, min(px(it.px(0f, p.fontPx)) + padH, most)) + m[0] + m[2] }
         val inner = when (v) {
             is TextView -> {
-                v.measure(MeasureSpec.makeMeasureSpec(iw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                val wSpec = if (ButtonCardAbsolute.isSingleWordOverflow(v, iw - outsideWidth(v))) {
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                } else {
+                    MeasureSpec.makeMeasureSpec(iw, MeasureSpec.EXACTLY)
+                }
+                v.measure(wSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                 // A custom field set to "" is an empty block in button-card (`<div class="ellipsis"></div>`): no line, only its padding.
                 (if (v.text.isEmpty()) v.paddingTop + v.paddingBottom else v.measuredHeight).also { contentPx[v] = it }
             }
@@ -753,46 +772,3 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         fun exactEndPaddings(areaCss: Float): Float
     }
 }
-
-/**
- * ha-card's `line-height: normal` as GeckoView, the panels' engine, lays [tv]'s lines out ([CssLineBoxSpan.normalLine]):
- * 16.8 px Roboto at 1.5x is a 33 device px line (22 CSS px), its 31 px of ascent and descent centered in it, where
- * Blink's line, which rounds the ascent and descent to CSS px, is 20 CSS px. TextView's own line is the 31: a wrapped
- * text's lines are spaced to the 33, and the padding over the first and under the last, returned, makes up the rest.
- */
-internal fun normalLines(tv: TextView): Pair<Int, Int> {
-    val fm = tv.paint.fontMetrics
-    val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize).let { it[0].roundToInt() to it[1] }
-    // Against the integer metrics the TextView lays its line out with.
-    val fmi = tv.paint.fontMetricsInt
-    val extra = line - (fmi.descent - fmi.ascent)
-    tv.setLineSpacing(extra.toFloat(), 1f)
-    val top = above.roundToInt() + fmi.ascent
-    return top to extra - top
-}
-
-/**
- * One side of the card's padding, [l], in device px as GeckoView resolves it for a card [wCss] CSS px wide at
- * [dp]: in app units (60 a CSS px), a percentage of the width floored to one, as Gecko computes a percentage of
- * its containing block. Unrounded: the card rounds its edges once ([snapSides]).
- */
-internal fun geckoPaddingPx(l: ButtonCardCss.Length, wCss: Float, dp: Float, emPx: Float = 16f): Float {
-    val au = if (l.unit == "%") {
-        kotlin.math.floor(l.value.toDouble() * wCss.toDouble() * APP_UNITS / 100.0 + 1e-6)
-    } else {
-        l.px(wCss, emPx).takeIf { it.isFinite() }?.let { Math.round(it * APP_UNITS).toDouble() } ?: 0.0
-    }
-    return (au.coerceAtLeast(0.0) / APP_UNITS * dp).toFloat()
-}
-
-/**
- * The paddings [before] and [after] a box (device px, unrounded) as whole px, its edges snapped once: the content
- * starts at [before] rounded, and [after] takes what rounding the two together adds.
- */
-internal fun snapSides(before: Float, after: Float): Pair<Int, Int> {
-    val first = before.roundToInt()
-    return first to ((before + after).roundToInt() - first)
-}
-
-/** Gecko's app units in a CSS px. */
-private const val APP_UNITS = 60.0
