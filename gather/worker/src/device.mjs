@@ -267,7 +267,7 @@ async function propose(room, role, b, bucket, mode, refuse) {
   return p;
 }
 
-export async function deviceMessage(room, role, connection, b, bucket, record, mode = 'full', why = () => {}) {
+export async function deviceMessage(room, role, connection, b, bucket, record, mode = 'full', why = () => {}, agentOf) {
   const refuse = (message) => {
     why(message);
     return false;
@@ -303,12 +303,15 @@ export async function deviceMessage(room, role, connection, b, bucket, record, m
     if (p === false) return false;
     if (!p) return refuse('Check the commands, impact and timing settings.');
     if (room.device !== d || d.proposal) return refuse('Another step is waiting.');
+    // The owner sees who asks before they approve.
+    p.agentOf = agentOf;
     d.proposal = p;
     record(room, 'request', {
       id: p.id,
       title: p.title,
       reason: p.explanation,
       requestedBy: role,
+      agentOf,
       transport: p.transport,
       impact: p.impact,
       // Enough to say later exactly what ran, without crowding out the conversation.
