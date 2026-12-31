@@ -638,9 +638,9 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
      * height can't be told: a cell whose column depends on its content. NaN too when it follows the width and that's not
      * the exact one ([widthKnown]): a masonry column's can be a px more.
      */
-    fun exactCardHeight(wCss: Float, widthKnown: Boolean, padding: List<ButtonCardCss.Length>, border: IntArray, aspect: Float?, fixed: Float?, min: Float?): Float {
+    fun exactCardHeight(wCss: Float, widthKnown: Boolean, padding: List<ButtonCardCss.Length>, border: IntArray, aspect: Float?, fixed: Float?, min: Float?, emPx: Float = CustomButtonCardView.BASE_FONT_PX): Float {
         fun at(css: Float): Float {
-            val pad = padding.map { geckoPaddingPx(it, css, dp) }
+            val pad = padding.map { geckoPaddingPx(it, css, dp, emPx) }
             val frame = pad[0] + pad[2] + border[1] + border[3]
             val h = aspect?.let { css * dp / it } ?: fixed ?: (frame + exactContentHeight(css * dp - pad[1] - pad[3] - border[0] - border[2]))
             return maxOf(h, frame, min ?: 0f)
@@ -758,11 +758,11 @@ internal fun normalLines(tv: TextView): Pair<Int, Int> {
  * [dp]: in app units (60 a CSS px), a percentage of the width floored to one, as Gecko computes a percentage of
  * its containing block. Unrounded: the card rounds its edges once ([snapSides]).
  */
-internal fun geckoPaddingPx(l: ButtonCardCss.Length, wCss: Float, dp: Float): Float {
+internal fun geckoPaddingPx(l: ButtonCardCss.Length, wCss: Float, dp: Float, emPx: Float = 16f): Float {
     val au = if (l.unit == "%") {
         kotlin.math.floor(l.value.toDouble() * wCss.toDouble() * APP_UNITS / 100.0 + 1e-6)
     } else {
-        l.px(wCss).takeIf { it.isFinite() }?.let { Math.round(it * APP_UNITS).toDouble() } ?: 0.0
+        l.px(wCss, emPx).takeIf { it.isFinite() }?.let { Math.round(it * APP_UNITS).toDouble() } ?: 0.0
     }
     return (au.coerceAtLeast(0.0) / APP_UNITS * dp).toFloat()
 }

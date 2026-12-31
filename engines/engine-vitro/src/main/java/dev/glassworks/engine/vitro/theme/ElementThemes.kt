@@ -66,6 +66,7 @@ internal object ElementThemes {
     fun resolve(
         parent: ResolvedTheme, name: String, local: Map<String, String>, around: Map<String, String>,
         background: String? = null, image: JSONObject? = null, hostText: Int = parent.primaryTextColor,
+        hostFontPx: Float? = null,
     ): ResolvedTheme {
         if (local.isEmpty() && background == null && image == null) return parent
         val inherited = CssVariables(parent.elementInputs, around)
@@ -88,6 +89,6 @@ internal object ElementThemes {
             resolved["card-mod-card"] = CssColorFrom.fillIn(ThemeResolver.resolveValue(sheet, scope, 0))
         }
         return ThemeResolver.finish(name, parent.dark, resolved, declared, parent.themeVarNames.orEmpty() + own.keys,
-            own, scope, background, image, hostText)
+            own, scope, background, image, hostText, inheritedFontPx = hostFontPx)
     }
 }

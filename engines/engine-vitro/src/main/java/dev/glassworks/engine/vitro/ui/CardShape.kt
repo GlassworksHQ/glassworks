@@ -6,15 +6,20 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Color
 import dev.glassworks.engine.vitro.cards.CssCorners
-import dev.glassworks.engine.vitro.cards.MdCascade
+import dev.glassworks.engine.vitro.theme.BorderWidthSpec
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.CssRadiusReader
 import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.theme.borderSpecUsesInk
+import dev.glassworks.engine.vitro.theme.cardEm
+import dev.glassworks.engine.vitro.theme.hasEmUnit
+import dev.glassworks.engine.vitro.theme.readBorderWidth
+import dev.glassworks.engine.vitro.theme.withCardEm
 import java.util.Locale
 
 /**
@@ -32,17 +37,29 @@ internal object CardShape {
     val NAMES = listOf(BACKGROUND, RADIUS, WIDTH, COLOR, SHADOW, FILL, DIVIDER)
 
     /** The card's declarations take priority over those passed down by live stacks. */
-    fun styled(scope: CardScope, own: Map<String, String>, live: CssVariables?): ResolvedTheme {
-        val base = scope.theme.sheet?.resolve(own, scope.cardVars, live)?.withCardShape(scope.theme.cardShape) ?: scope.theme
-        val styled = if (own.isEmpty() && live == null) base else {
-            val shape = buildMap {
-                for (key in NAMES) {
-                    val value = own[key] ?: live?.shape(key, base) ?: continue
-                    put(key, value)
-                }
+    fun styled(scope: CardScope, own: Map<String, String>, live: CssVariables?, emDp: Float? = null): ResolvedTheme {
+        val sheetBase = scope.theme.sheet?.resolve(own, scope.cardVars, live)?.withCardShape(scope.theme.cardShape) ?: scope.theme
+        val shape = if (own.isEmpty() && live == null) emptyMap() else buildMap {
+            for (key in NAMES) {
+                val value = own[key] ?: live?.shape(key, sheetBase) ?: continue
+                put(key, value)
             }
-            base.withCardShape(shape)
         }
+        val needsEm = emDp != null && emDp != sheetBase.cardEm && (
+            sheetBase.cardMod.emRadiusCss != null ||
+                sheetBase.cardMod.emBorderWidthCss != null ||
+                (sheetBase.cardMod.borderRadiusDp == null && RADIUS !in sheetBase.cardShape && hasEmUnit(sheetBase.vars[RADIUS])) ||
+                (sheetBase.cardMod.borderWidthDp == null && WIDTH !in sheetBase.cardShape && hasEmUnit(sheetBase.vars[WIDTH])) ||
+                hasEmUnit(sheetBase.cardBorderRadiusCss) ||
+                sheetBase.cardShape.values.any(::hasEmUnit) ||
+                shape.values.any(::hasEmUnit)
+            )
+        val base = if (emDp == null || !needsEm) sheetBase else {
+            val shifted = sheetBase.withCardEm(emDp)
+            if (sheetBase.cardShape.isEmpty()) shifted
+            else derive(shifted.copy(cardShape = emptyMap()), sheetBase.cardShape)
+        }
+        val styled = if (shape.isEmpty()) base else base.withCardShape(shape)
         if (!styled.cardBorderUsesInk) return styled
         val ink = borderInk(scope, own, live, styled)
         return if (ink == styled.cardBorderColor) styled else styled.copy(cardBorderColor = ink)
@@ -55,7 +72,8 @@ internal object CardShape {
         live: CssVariables?,
         current: ResolvedTheme,
         initial: ResolvedTheme,
-    ): ResolvedTheme = when (val resolved = styled(scope, own, live)) {
+        emDp: Float? = null,
+    ): ResolvedTheme = when (val resolved = styled(scope, own, live, emDp)) {
         current -> current
         initial -> initial
         else -> resolved
@@ -135,7 +153,7 @@ internal object CardShape {
                     // Empty `--ha-card-border-radius: ;` substitutes invalid at computed-value time -> CSS initial `0px`.
                     out = out.copy(cardBorderRadiusDp = 0f, cardBorderRadiusCss = null)
                 } else {
-                    val corners = CssCorners.parse(v ?: "12px", theme.em) ?: return@value
+                    val corners = CssCorners.parse(v ?: "12px", theme.cardEm) ?: return@value
                     out = out.copy(cardBorderRadiusDp = corners.even ?: theme.cardBorderRadiusDp, cardBorderRadiusCss = v?.takeIf { corners.even == null })
                 }
             }
@@ -148,7 +166,7 @@ internal object CardShape {
                 v == null -> 1f
                 v.isEmpty() -> -1f // Empty `--ha-card-border-width: ;` -> CSS initial `medium` (3 px in layout and drawing).
                 word != null -> null
-                else -> length(v, invalid = -1f) ?: return@value
+                else -> length(v, invalid = -1f, em = theme.cardEm) ?: return@value
             }
             out = if (length != null && length >= 0f) out.copy(cardBorderWidthDp = length, cardBorderDrawnDp = null, cardBorderInitial = false)
             else out.copy(cardBorderWidthDp = 0f, cardBorderDrawnDp = word ?: MEDIUM, cardBorderInitial = word == null)
@@ -195,12 +213,12 @@ internal object CardShape {
         else -> CssColors.parse(v) ?: if ('(' in v) null else invalid
     }
 
-    /** [v] in CSS px; [invalid] when the browser can't read it, null when only Vitro can't (`50%`, `2vw`, sides that differ). */
-    private fun length(v: String, invalid: Float): Float? {
-        if (quoted(v)) return invalid
-        CssLength.parseBox(v, allowPercent = false)?.toDp()?.let { sides -> return sides[0].takeIf { s -> sides.all { it == s } } }
-        if (v.startsWith("calc(", ignoreCase = true)) return MdCascade.length(v, 14f, 0f)?.takeIf { it.isFinite() && '%' !in v }?.coerceAtLeast(0f)
-        return if ('(' in v || '/' in v || OTHER_LENGTH.containsMatchIn(v)) null else invalid
+    /** [v] in CSS px; [invalid] when the browser can't read it, null when only Vitro can't (`2vw`, sides that differ). */
+    private fun length(v: String, invalid: Float, em: Float): Float? = when (val spec = readBorderWidth(v, em)) {
+        is BorderWidthSpec.Valid -> if (spec.uniform) spec.firstDp else null
+        is BorderWidthSpec.Keyword -> spec.dp
+        BorderWidthSpec.Unread -> null
+        BorderWidthSpec.Invalid -> invalid
     }
 
     /** A `box-shadow` has at least its two offsets. */
@@ -214,7 +232,6 @@ internal object CardShape {
     private const val MEDIUM = 3f
     private val BORDER_WORDS = mapOf("thin" to 1f, "medium" to MEDIUM, "thick" to 5f)
     private val SPACE = Regex("""\s+""")
-    private val OTHER_LENGTH = Regex("""\d(%|[a-z])""", RegexOption.IGNORE_CASE)
 }
 
 /**

@@ -136,6 +136,8 @@
   "explain.disconnected.fix": "Branche le câble directement sur cet ordinateur (sans hub) ou essaie un autre port USB, puis réessaie.",
   "explain.inAndroid.title": "Mets d’abord ton panneau en mode de récupération",
   "explain.inAndroid.fix": "Il est encore sous Android. Débranche-le, démarre-le en mode de récupération, puis réessaie.",
+  "explain.maskrom.title": "Débranche tout, y compris le câble USB",
+  "explain.maskrom.fix": "Cette fois, utilise un autre câble de données USB ou un autre port. Si l'installation s'arrête encore, ton panneau est peut-être dans un mode qui empêche Kiln de le lire. Envoie-nous alors le rapport.",
   "explain.loaderStopped.title": "Débranche ton panneau, puis recommence",
   "explain.loaderStopped.fix": "Remets-le en mode de récupération, puis réessaie. S’il s’arrête encore, utilise un autre câble USB de données ou un autre port.",
   "explain.cable.fix": "Essaie un autre câble USB de données ou un autre port, puis réessaie.",

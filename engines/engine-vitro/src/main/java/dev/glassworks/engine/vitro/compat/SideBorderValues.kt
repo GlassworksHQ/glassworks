@@ -8,7 +8,7 @@ import dev.glassworks.engine.vitro.theme.CssColors
 
 /**
  * Whether Vitro reads the width and the color in a declaration of one side's border ([VitroSupport.CARD_SIDE_BORDER_PROPERTIES]).
- * With `calc(2px + 2px)` or `4vw` it would draw another width than the browser. The site's checker (vitroSideBorders.ts) and
+ * With `calc(2px + 1vw)` or `4vw` it would draw another width than the browser. The site's checker (vitroSideBorders.ts) and
  * audit_vitro_dashboard.py have the same rule.
  */
 internal object SideBorderValues {
