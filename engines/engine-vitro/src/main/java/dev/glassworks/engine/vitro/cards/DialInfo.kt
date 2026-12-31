@@ -677,7 +677,8 @@ internal class DialInfo(
                 fastAscii = HaFormat.formatNumber(0, loc, HaFormat.NumberOptions(0, 0)) == "0"
                 fastLocale = loc
             }
-            if (fastAscii && v.isFinite() && v >= 0.0 && v < 1000.0) {
+            // HaFormat preserves the sign of negative zero.
+            if (fastAscii && v > 0.0 && v < 1000.0) {
                 val sd = ClimateTargets.decimalsOf(step)
                 if (sd == 0 && v == Math.rint(v)) return Math.round(v).toInt().toString() to ""
                 if (sd == 1) {

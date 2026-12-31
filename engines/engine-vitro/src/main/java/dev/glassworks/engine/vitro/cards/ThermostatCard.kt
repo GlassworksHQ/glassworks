@@ -265,11 +265,6 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         // As wide as the card, with its own 12 px at the sides.
         features?.let { col.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { leftMargin = -ctx.px(12f); rightMargin = -ctx.px(12f) }) }
         this.steppers = steppers
-        // While dragging the dial, isolate the static +/- stepper ovals (~32 KB) so Skia skips re-stroking them every frame.
-        dial.onDragChanged = { active ->
-            val want = if (active && steppers.visibility == VISIBLE && steppers.width > 0 && steppers.height > 0) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE
-            if (steppers.layerType != want) steppers.setLayerType(want, null)
-        }
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `top: 0; right: 0` of ha-card's padding box: the card's own corner, inside its border.
         // `inset-inline-end: 0`: the left one in a right-to-left page.

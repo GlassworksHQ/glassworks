@@ -160,7 +160,7 @@ class DialAndSliderPerfTest {
             FrontendLocale(language = "ar", numberFormat = "language"),
             FrontendLocale(language = "en", numberFormat = "none"),
         )
-        val values = listOf(-5.5, 0.0, 7.3, 19.0, 20.5, 21.0, 21.25, 30.2, 100.0, 1000.5)
+        val values = listOf(-5.5, -0.0, 0.0, 7.3, 19.0, 20.5, 21.0, 21.25, 30.2, 100.0, 1000.5)
         val steps = listOf(1.0, 0.5, 0.1, 0.25)
         for (loc in locales) {
             HaLocale.set(loc, notify = false)
@@ -219,6 +219,9 @@ class DialAndSliderPerfTest {
         dial.layout(0, 0, 320, 320)
         touchThermo(dial, MotionEvent.ACTION_DOWN, 21.0)
         touchThermo(dial, MotionEvent.ACTION_MOVE, 24.5)
+        shadowOf(dial).clearWasInvalidated()
+        touchThermo(dial, MotionEvent.ACTION_MOVE, 24.6)
+        assertFalse("moving within one half-degree step should not redraw", shadowOf(dial).wasInvalidated())
         touchThermo(dial, MotionEvent.ACTION_UP, 24.5)
         assertEquals(listOf(24.5), commits)
         assertTrue(dial.contentDescription.toString(), "24.5 °C" in dial.contentDescription.toString())
@@ -244,60 +247,37 @@ class DialAndSliderPerfTest {
     }
 
     @Test
-    fun thermostatCardLayersSteppersOnlyWhileDragging() {
-        MdiIcons.init(activity)
-        val c = ctx()
-        c.store.putLocal(
-            EntityState(
-                "climate.living", "heat",
-                mapOf(
-                    "supported_features" to 1, "hvac_modes" to listOf("off", "heat"),
-                    "min_temp" to 10, "max_temp" to 30, "target_temp_step" to 0.5,
-                    "temperature" to 21.0, "current_temperature" to 20.5, "hvac_action" to "heating",
-                ),
-            ),
-        )
-        val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"thermostat","entity":"climate.living"}"""))
-        val card = ThermostatCardView(c, cfg)
-        val host = FrameLayout(activity).also { activity.setContentView(it) }
-        host.addView(card, FrameLayout.LayoutParams(400, ViewGroup.LayoutParams.WRAP_CONTENT))
-        shadowOf(Looper.getMainLooper()).idle()
-        card.measure(
-            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.AT_MOST),
-        )
-        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+    fun rejectedGlowLeavesBaseTrackedUntilTrim() {
+        // A 480 px dial fits a 512 px layer, but the heating glow needs a 1024 px layer by itself.
+        val dial = draggingCurrentFirstDial(480)
+        assertEquals(512L * 512 * 4, DialCachePool.usedBytes)
+        VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        assertEquals(0L, DialCachePool.usedBytes)
+        drawHardware(dial)
+        assertEquals(0L, DialCachePool.usedBytes)
+    }
 
-        fun allViews(v: View): List<View> =
-            listOf(v) + if (v is ViewGroup) List(v.childCount) { allViews(v.getChildAt(it)) }.flatten() else emptyList()
-        val views = allViews(card)
-        val dial = views.filterIsInstance<ThermostatDialView>().first()
-        val steppers = views.filterIsInstance<LinearLayout>().first {
-            it.orientation == LinearLayout.HORIZONTAL && it.childCount == 2 && it.getChildAt(0).isClickable
+    @Test
+    fun refreshingTextColorDropsTheCurrentReadingEvenWhenHeatingTintIsUnchanged() {
+        val dial = draggingCurrentFirstDial(320)
+        assertTrue(DialCachePool.usedBytes > 0)
+        dial.refreshColors()
+        assertEquals(0L, DialCachePool.usedBytes)
+    }
+
+    private fun draggingCurrentFirstDial(side: Int): ThermostatDialView {
+        val dial = ThermostatDialView(ctx(), "°C").apply {
+            currentAsPrimary = true
+            bind(10.0, 30.0, 0.5, 20.5, 21.0, "heat", "heating")
         }
-        assertEquals(View.VISIBLE, steppers.visibility)
-        assertEquals(View.LAYER_TYPE_NONE, steppers.layerType)
-
-        // Start dragging (after RingTouch's in-card rest window): steppers acquire transient hardware layer.
+        val spec = View.MeasureSpec.makeMeasureSpec(side, View.MeasureSpec.EXACTLY)
+        dial.measure(spec, spec)
+        dial.layout(0, 0, side, side)
         touchThermo(dial, MotionEvent.ACTION_DOWN, 21.0)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(60))
         touchThermo(dial, MotionEvent.ACTION_MOVE, 24.5)
-        assertEquals(View.LAYER_TYPE_HARDWARE, steppers.layerType)
-
-        // Release drag: steppers stay warm during drag cooldown, then drop hardware layer cleanly.
+        drawHardware(dial)
         touchThermo(dial, MotionEvent.ACTION_UP, 24.5)
-        assertEquals(View.LAYER_TYPE_HARDWARE, steppers.layerType)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(DIAL_DRAG_COOLDOWN_MS + 50))
-        assertEquals(View.LAYER_TYPE_NONE, steppers.layerType)
-
-        // Cancelled drag also releases hardware layer after cooldown, and detach releases immediately.
-        touchThermo(dial, MotionEvent.ACTION_DOWN, 24.5)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(60))
-        touchThermo(dial, MotionEvent.ACTION_MOVE, 22.0)
-        assertEquals(View.LAYER_TYPE_HARDWARE, steppers.layerType)
-        touchThermo(dial, MotionEvent.ACTION_CANCEL, 22.0)
-        host.removeView(card)
-        assertEquals(View.LAYER_TYPE_NONE, steppers.layerType)
+        return dial
     }
 
     @Test
@@ -453,6 +433,9 @@ class DialAndSliderPerfTest {
         fun allViews(v: View): List<View> =
             listOf(v) + if (v is ViewGroup) List(v.childCount) { allViews(v.getChildAt(it)) }.flatten() else emptyList()
         val thermoDial = allViews(thermoCard).filterIsInstance<ThermostatDialView>().first()
+        val steppers = allViews(thermoCard).filterIsInstance<LinearLayout>().first {
+            it.orientation == LinearLayout.HORIZONTAL && it.childCount == 2 && it.getChildAt(0).isClickable
+        }
         val lightDial = allViews(lightCard).filterIsInstance<BrightnessDialView>().first()
 
         fun populateBoth(fromTemp: Double, toTemp: Double, fromFrac: Float, toFrac: Float) {
@@ -490,6 +473,23 @@ class DialAndSliderPerfTest {
         populateBoth(21.0, 24.0, 0.59f, 0.8f)
         VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
         assertEquals("memory trim must release DialCachePool bytes", 0L, DialCachePool.usedBytes)
+        assertEquals("no extra layer may survive trim", View.LAYER_TYPE_NONE, steppers.layerType)
+    }
+
+    @Test
+    @Config(sdk = [27])
+    fun olderPanelsPaintTheLightIconOverTheThumb() {
+        // A custom path can extend beyond its declared viewBox. At 50% the thumb is at the top.
+        val name = "phu:overlapping-lamp"
+        MdiIcons.pathFor(name).addRect(10f, -8f, 14f, 12f, Path.Direction.CW)
+        val dial = BrightnessDialView(activity, Color.YELLOW, Color.GRAY, Color.GRAY, Color.BLUE)
+        dial.update(true, 0.5f, name, Color.RED)
+        val spec = View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY)
+        dial.measure(spec, spec)
+        dial.layout(0, 0, 200, 200)
+        val bmp = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+        dial.draw(Canvas(bmp))
+        assertEquals(Color.RED, bmp.getPixel(100, 10))
     }
 
     @Test

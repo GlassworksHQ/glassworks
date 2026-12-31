@@ -223,9 +223,6 @@ internal class ThermostatDialView(
     private var action: String? = null
     private var dragging = false
     private val cacheHost = ThermostatDialCacheHost(this)
-    internal var onDragChanged: ((Boolean) -> Unit)?
-        get() = cacheHost.onDragChanged
-        set(value) { cacheHost.onDragChanged = value }
     private var cx = 0f
     private var cy = 0f
     private var radius = 0f
@@ -585,16 +582,17 @@ internal class ThermostatDialView(
         targetAnimator = null
         target = value
         shownTarget = value
-        if (!dragging || a11yOn()) describe()
+        describe()
     }
 
     /** During the gesture the other thumb can return to its starting point. */
     private fun moveHandle(handle: ClimateHandle, value: Double, first: Boolean) {
         if (first) peerBeforeMove = (if (handle == ClimateHandle.LOW) high else low) ?: return
         val (lo, hi) = handle.move(value, peerBeforeMove, pushRange)
+        if (dragging && !first && lo == low && hi == high) return
         low = lo
         high = hi
-        if (!dragging || a11yOn()) describe()
+        describe()
     }
 
     /** Finish a dialog's pending press before its exit animation. Detach can happen much later. */
@@ -640,6 +638,8 @@ internal class ThermostatDialView(
         colors = DialColors(ctx)
         modeColors.clear()
         cacheHost.invalidateGlow()
+        // A current-first reading uses card ink even when the action tint stays the same.
+        cacheHost.releaseCache()
         invalidate()
     }
 
@@ -973,7 +973,6 @@ internal class ThermostatDialView(
         turn(x, y)
         if (!dragging) return
         setDragging(false)
-        describe()
         val handle = activeHandle
         activeHandle = null
         if (mode == "unavailable") {

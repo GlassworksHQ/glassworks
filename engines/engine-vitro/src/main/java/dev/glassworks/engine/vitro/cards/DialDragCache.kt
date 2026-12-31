@@ -11,6 +11,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.RectF
 import android.graphics.RenderNode
 import android.graphics.Shader
 import android.os.Build
@@ -42,10 +43,8 @@ internal object DialCachePool {
         private set
 
     fun claim(entry: Releasable, bytes: Long): Boolean {
-        if (bytes <= 0L || bytes > MAX_TOTAL_BYTES) {
-            release(entry)
-            return false
-        }
+        // A rejected expansion (e.g. adding the glow) leaves the recorded base live and trimmable.
+        if (bytes <= 0L || bytes > MAX_TOTAL_BYTES) return false
         val prev = entries.remove(entry) ?: 0L
         usedBytes -= prev
         val it = entries.entries.iterator()
@@ -306,22 +305,14 @@ internal class LightDialStaticCache(private val onEvicted: () -> Unit) : DialCac
  * [ThermostatDialView] so the dial view itself never references [RenderNode] on Android 6–9.
  */
 internal class ThermostatDialCacheHost(private val view: View) {
-    var onDragChanged: ((Boolean) -> Unit)? = null
     private var dragging = false
     private var cache: Any? = null
-    private val releaseTask = Runnable {
-        releaseCache()
-        onDragChanged?.invoke(false)
-    }
+    private val releaseTask = Runnable { releaseCache() }
 
     fun setDragging(active: Boolean) {
         dragging = active
         view.removeCallbacks(releaseTask)
-        if (active) {
-            onDragChanged?.invoke(true)
-        } else {
-            view.postDelayed(releaseTask, DIAL_DRAG_COOLDOWN_MS)
-        }
+        if (!active) view.postDelayed(releaseTask, DIAL_DRAG_COOLDOWN_MS)
         cardMoves(view, active)
     }
 
@@ -336,7 +327,6 @@ internal class ThermostatDialCacheHost(private val view: View) {
         dragging = false
         view.removeCallbacks(releaseTask)
         releaseCache()
-        onDragChanged?.invoke(false)
         cardMoves(view, false)
     }
 
@@ -440,6 +430,7 @@ internal class LightDialCacheHost(private val view: View) {
     private val releaseTask = Runnable { releaseCache() }
     private val iconMatrix = Matrix()
     private val iconPath = Path()
+    private val iconBounds = RectF()
     private var iconSrc: Path? = null
     private var iconRev = -1
     private var iconW = -1
@@ -475,6 +466,7 @@ internal class LightDialCacheHost(private val view: View) {
             iconMatrix.postTranslate(cx - 12f * scale, cy - 12f * scale)
             iconPath.set(basePath)
             iconPath.transform(iconMatrix)
+            iconPath.computeBounds(iconBounds, true)
             iconSrc = basePath
             iconRev = revision
             iconW = width
@@ -483,14 +475,18 @@ internal class LightDialCacheHost(private val view: View) {
         return iconPath
     }
 
+    // Only merge the icon into the track when it cannot overlap the moving arc or thumb.
+    fun canComposite(canvas: Canvas, cx: Float, cy: Float, innerRadius: Float): Boolean {
+        if (!(moving || cache != null) || !canvas.isHardwareAccelerated || !Platform.hasRenderNode) return false
+        val dx = maxOf(cx - iconBounds.left, iconBounds.right - cx)
+        val dy = maxOf(cy - iconBounds.top, iconBounds.bottom - cy)
+        return dx * dx + dy * dy < innerRadius * innerRadius
+    }
+
     fun drawStatic(
         canvas: Canvas, width: Int, height: Int, dims: Boolean, trackColor: Int, iconColor: Int,
         iconPath: Path, iconRevision: Int, record: (Canvas) -> Unit,
     ) {
-        if (!(moving || cache != null) || !canvas.isHardwareAccelerated || !Platform.hasRenderNode) {
-            record(canvas)
-            return
-        }
         val layer = (cache as LightDialStaticCache?) ?: LightDialStaticCache {
             cache = null
             if (view.isAttachedToWindow) view.invalidate()

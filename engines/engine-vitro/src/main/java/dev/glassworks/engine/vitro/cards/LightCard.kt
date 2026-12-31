@@ -524,13 +524,11 @@ internal class BrightnessDialView(
     /** Releases any transient drag layer when the hosting card is hidden or paused. */
     fun releaseCachedLayers() = cacheHost.releaseCache()
 
-    private fun drawStaticParts(canvas: Canvas, cx: Float, cy: Float, iconColor: Int, iconRevision: Int) {
+    private fun drawTrack(canvas: Canvas) {
         if (dims) {
             arcPaint.color = trackColor
             canvas.drawArc(oval, START_ANGLE, SWEEP, false, arcPaint)
         }
-        fillPaint.color = iconColor
-        canvas.drawPath(cacheHost.placedIcon(basePath, iconRevision, width, height, size, cx, cy), fillPaint)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -545,9 +543,15 @@ internal class BrightnessDialView(
             arcPaint.strokeWidth = 24f * u
         }
         val iconRev = MdiIcons.pathRevision
-        cacheHost.drawStatic(canvas, width, height, dims, trackColor, iconColor, basePath, iconRev) {
-            drawStaticParts(it, cx, cy, iconColor, iconRev)
-        }
+        val icon = cacheHost.placedIcon(basePath, iconRev, width, height, size, cx, cy)
+        val composite = cacheHost.canComposite(canvas, cx, cy, radius - 12f * u - 1f)
+        if (composite) {
+            cacheHost.drawStatic(canvas, width, height, dims, trackColor, iconColor, basePath, iconRev) {
+                drawTrack(it)
+                fillPaint.color = iconColor
+                it.drawPath(icon, fillPaint)
+            }
+        } else drawTrack(canvas)
         if (dims && enabled) {
             val r = radius
             val shown = dragFraction ?: sentFraction ?: if (on) fraction else 0f
@@ -562,6 +566,10 @@ internal class BrightnessDialView(
             canvas.drawCircle(hx, hy, 11.6f * u, fillPaint)
             fillPaint.color = 0xFFFFFFFF.toInt()
             canvas.drawCircle(hx, hy, 8.8f * u, fillPaint)
+        }
+        if (!composite) {
+            fillPaint.color = iconColor
+            canvas.drawPath(icon, fillPaint)
         }
     }
 
