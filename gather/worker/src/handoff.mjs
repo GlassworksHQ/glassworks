@@ -135,10 +135,11 @@ async function owner(req, env, path, cors, isLocal) {
   if (req.method === 'GET') return receipt(await box.view(id, true), cors);
   const input = req.method === 'POST' && (await action(req));
   if (!input) return json(400, undefined, cors);
-  if (input.op === 'create' && knownKeys(input, ['op', 'facts'])) {
+  if (input.op === 'create') {
+    if (!knownKeys(input, ['op', 'facts', 'keep']) || ![undefined, 'week'].includes(input.keep)) return json(400, undefined, cors);
     if (!isLocal && !(await env.REPORT_LIMIT.limit({ key: req.headers.get('CF-Connecting-IP') || 'unknown' })).success)
       return json(429, undefined, cors);
-    return receipt(await box.submit(id, input.facts), cors);
+    return receipt(await box.submit(id, input.facts, input.keep), cors);
   }
   return receipt(await box.owner(id, input), cors);
 }

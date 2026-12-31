@@ -2,6 +2,9 @@ import type { Diagnosis, StartupScreen } from '../../../kiln/apps/kiln/src/wizar
 export declare const maxBoot: number;
 export declare const pieceSize: number;
 export declare const lifetime: number;
+export declare const week: number;
+export declare const readable: number;
+export declare const longest: number;
 export declare function digest(value: unknown): value is string;
 export declare function reportId(value: unknown): value is string;
 export declare function hasAllowedReportMark(value: unknown): boolean;
@@ -44,6 +47,8 @@ export interface Outcome {
   value?: string;
   declined?: boolean;
   size?: number;
+  /** The boot image is deleted before the report. */
+  gone?: true;
 }
 export interface Receipt {
   id: string;

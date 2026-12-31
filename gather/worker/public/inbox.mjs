@@ -263,6 +263,7 @@ function display(r) {
   for (const item of r.items) {
     const box = block(questions[item.kind][0]);
     if (item.declined) box.append(part('p', 'The owner declined this request.'));
+    else if (item.gone) box.append(part('p', 'Shared, then deleted 24 hours after the upload.'));
     else if (item.kind === 'boot') {
       box.append(
         part('p', 'Approved by the owner · ' + item.size.toLocaleString() + ' bytes'),
@@ -313,7 +314,7 @@ async function list() {
   if (!rows.length) box.append(part('p', 'No active reports. An owner can send one from a stopped install in Kiln.'));
   view.replaceChildren(
     part('h1', 'Kiln reports'),
-    part('p', 'Private reports expire 24 hours after delivery. No session is needed.'),
+    part('p', 'Private reports expire a week after delivery, or later if we wrote in the last three days. Boot images are deleted after 24 hours. No session is needed.'),
     box,
   );
   if (rows.length)

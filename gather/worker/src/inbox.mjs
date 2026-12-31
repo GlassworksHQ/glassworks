@@ -9,16 +9,19 @@ import {
   digest,
   knownKeys,
   lifetime,
+  longest,
   maxBoot,
   normalizeContact,
   optionsFor,
   pieceSize,
+  readable,
   validAnswer,
   validReport,
+  week,
 } from '../public/kiln-report.mjs';
 import { reportFiles, reportWords } from './local-catalog.mjs';
 
-const maxReports = 256;
+const maxReports = 1024;
 const retryCleanup = 60_000;
 const staleUpload = 30 * 60_000;
 const problem = (status, data) => (data === undefined ? { status } : { status, data });
@@ -26,7 +29,7 @@ const clean = (s, length, multiline = true) => cleanReportText(s, length, multil
 
 function snapshot(r, owner) {
   // Object keys, incomplete bytes and credentials never reach the inbox, receipt or any other participant.
-  const { file, upload, ...view } = r;
+  const { file, upload, keep, ...view } = r;
   if (owner && upload) view.upload = { id: upload.id, offset: upload.offset, size: upload.size };
   return { status: 200, data: view };
 }
@@ -89,6 +92,14 @@ export class KilnInbox extends DurableObject {
     this.sql.exec('UPDATE reports SET data = NULL WHERE id = ?', r.id);
   }
 
+  // A boot image is the most private part, so it never lives longer than a day, whatever the report does.
+  // The bucket's own one-day rule would take it then anyway.
+  #dropFile(r) {
+    this.#discard([r.file.object]);
+    delete r.file;
+    for (const item of r.items) if (item.kind === 'boot' && !item.declined) item.gone = true;
+  }
+
   async #schedule(at) {
     const alarm = await this.ctx.storage.getAlarm();
     if (alarm === null || alarm > at) await this.ctx.storage.setAlarm(at);
@@ -117,6 +128,10 @@ export class KilnInbox extends DurableObject {
       }
       next = Math.min(next, row.expires);
       const r = row.data && JSON.parse(row.data);
+      if (r?.file?.until <= now) {
+        this.#dropFile(r);
+        this.#save(r, true);
+      } else if (r?.file?.until) next = Math.min(next, r.file.until);
       if (r?.upload) {
         const deadline = r.upload.updated + staleUpload;
         if (deadline <= now) {
@@ -142,7 +157,7 @@ export class KilnInbox extends DurableObject {
     return { status: 200, data: summaries };
   }
 
-  async submit(id, data) {
+  async submit(id, data, keep) {
     const { report, error } = prepare(data);
     if (error) return error;
     const prior = this.sql.exec('SELECT id FROM reports WHERE id = ?', id).toArray();
@@ -154,8 +169,9 @@ export class KilnInbox extends DurableObject {
     }
     if (this.sql.exec('SELECT COUNT(*) AS n FROM reports').one().n >= maxReports) return problem(429);
     const now = Date.now();
-    const receipt = this.#save({ id, ...report, created: now, expires: now + lifetime, items: [] }, true);
-    await this.#schedule(now + lifetime);
+    const expires = now + (keep === 'week' ? week : lifetime);
+    const receipt = this.#save({ id, ...report, keep, created: now, expires, items: [] }, true);
+    await this.#schedule(expires);
     return { ...receipt, status: 201 };
   }
 
@@ -181,6 +197,7 @@ export class KilnInbox extends DurableObject {
       delete r.request;
     } else return problem(400);
     r.opened ||= Date.now();
+    if (r.keep === 'week') r.expires = Math.min(r.created + longest, Math.max(r.expires, Date.now() + readable));
     return this.#save(r, false);
   }
 
@@ -259,7 +276,7 @@ export class KilnInbox extends DurableObject {
     const u = r.upload;
     u.offset += length;
     if (u.offset === u.size) {
-      r.file = { object, size: u.size, sha: u.sha };
+      r.file = { object, size: u.size, sha: u.sha, until: Date.now() + lifetime };
       r.items.push({ id: r.request.id, kind: 'boot', size: u.size, at: Date.now() });
       this.#stopUpload(r);
       delete r.request;
@@ -268,11 +285,14 @@ export class KilnInbox extends DurableObject {
       u.updated = Date.now();
     }
     const result = this.#save(r, true);
+    if (r.file) await this.#schedule(r.file.until);
     await this.#cleanup();
     return result;
   }
 
   download(id) {
-    return this.#read(id)?.file;
+    const file = this.#read(id)?.file;
+    // From before files had their own end, a file goes with its report.
+    return file && !(file.until <= Date.now()) ? file : undefined;
   }
 }

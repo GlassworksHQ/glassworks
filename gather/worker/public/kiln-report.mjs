@@ -3,7 +3,14 @@ import { errors, kilnBuildTime, steps as places, systems, tryRanges } from './in
 
 export const maxBoot = 64 * 1024 * 1024;
 export const pieceSize = 4 * 1024 * 1024;
-export const lifetime = 24 * 60 * 60 * 1000;
+const day = 24 * 60 * 60 * 1000;
+/** How long a report from a Kiln that says 24 hours lives, and any boot image after its upload. */
+export const lifetime = day;
+/** How long one from a Kiln that says a week lives, when it asks for that. */
+export const week = 7 * day;
+/** Our last message stays readable this long, but no report lives longer than `longest`. */
+export const readable = 3 * day;
+export const longest = 14 * day;
 export const digest = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 export const reportId = (value) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 // Ordinary writing needs tabs/newlines (multi-line), joiners (ZWNJ/ZWJ for scripts and joined emoji),
