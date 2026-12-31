@@ -148,9 +148,6 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
     /** Each cached tree's hidden state as its cards last heard it ([updateCardsHidden]); a new tree's are shown. */
     val cardsHidden = java.util.WeakHashMap<View, Boolean>()
 
-    /** Each cached tree's covered state as [updateCamerasCovered] last walked it. */
-    val camerasCovered = java.util.WeakHashMap<View, Boolean>()
-
     /** Cached views built off-screen that have not been shown yet: kept outside [MAX_CACHED_VIEWS] so they never evict visited views. */
     val preparedViews = HashSet<Int>()
     val preparedNative = HashMap<Int, PreparedViewInputs>()

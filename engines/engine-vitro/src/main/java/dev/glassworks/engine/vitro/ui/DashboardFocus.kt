@@ -75,13 +75,8 @@ internal fun VitroView.updateCamerasCovered() {
         if (root is DashboardCamera) root.setCoveredBySheet(covered)
         if (root is ViewGroup) for (i in 0 until root.childCount) apply(root.getChildAt(i), covered)
     }
-    fun walk(root: android.view.View, covered: Boolean) {
-        if ((viewCache.camerasCovered[root] ?: false) == covered) return
-        viewCache.camerasCovered[root] = covered
-        apply(root, covered)
-    }
-    viewCache.values.forEach { walk(it, dashboard) }
-    viewCache.overlayFrames.values.forEach { walk(it, dashboard) }
+    viewCache.values.forEach { apply(it, dashboard) }
+    viewCache.overlayFrames.values.forEach { apply(it, dashboard) }
     popUps.content?.let { apply(it, overlay) }
 }
 
