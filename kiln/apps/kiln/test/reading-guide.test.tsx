@@ -435,6 +435,60 @@ describe('reading guide covers every frame in ENGINE', () => {
   });
 });
 
+describe('printing a reading guide', () => {
+  const print = (event: 'beforeprint' | 'afterprint') => act(() => { window.dispatchEvent(new Event(event)); });
+
+  it('prints the URL, QR code, drivers and restore command and preserves the reader’s disclosures', () => {
+    const { container } = render(<WizardReadingGuide frame={s1Frame} base="/aqara-s1-plus" pathname="/aqara-s1-plus/undo" undo />);
+    const drivers = screen.getByRole('button', { name: /driver tips/i });
+    fireEvent.click(drivers);
+    const command = s1Frame.help.undoCli!;
+    expect(container.textContent).not.toContain(command);
+    print('beforeprint');
+    const top = container.querySelector('[data-handoff="top"]')!;
+    expect(top.textContent).toContain('kiln.glassworks.dev/aqara-s1-plus/undo');
+    expect(top.querySelector('svg[role="img"]')).toBeTruthy();
+    expect(container.textContent).toContain(command);
+    expect(container.textContent).toContain(s1Frame.drivers.win);
+    print('afterprint');
+    expect(container.textContent).not.toContain(command);
+    expect(drivers.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('prints all recovery methods with their own steps and leaves the selected method alone', async () => {
+    const entry = await KILN['shelly-wall-display-x2i']!();
+    if (entry.kind !== 'wizard') throw new Error('expected wizard');
+    const { container } = render(<WizardReadingGuide frame={entry.frame} base="/shelly-wall-display-x2i" />);
+    fireEvent.click(screen.getAllByRole('tab')[1]!);
+    print('beforeprint');
+    for (const m of entry.frame.recoveryMethods!) {
+      const panel = container.querySelector(`#method-panel-${m.id}`)!;
+      expect(panel.querySelectorAll('.isteps li')).toHaveLength(m.steps.length);
+      expect(panel.textContent).toContain(m.action === 'adb-loader' ? entry.frame.asks.connect.pick : entry.frame.felPick);
+    }
+    print('afterprint');
+    expect(screen.getByRole('tabpanel').id).toBe('method-panel-bridge');
+  });
+
+  it('includes manual recovery, both Mirror install paths and all tablet brands', async () => {
+    const view = render(<DeviceReadingGuide frame={mirrorFrame} base={MIRROR_BASE} undo />);
+    print('beforeprint');
+    expect(view.container.querySelectorAll('.isteps li').length).toBeGreaterThan(3);
+    view.rerender(<DeviceReadingGuide frame={mirrorFrame} base={MIRROR_BASE} />);
+    expect(view.container.querySelector('#device-panel-inPlace')).toBeTruthy();
+    expect(view.container.querySelector('#device-panel-image')).toBeTruthy();
+    print('afterprint');
+    view.unmount();
+    const entry = await KILN['generic-android']!();
+    if (entry.kind !== 'usb') throw new Error('expected tablet');
+    const tablet = render(<UsbReadingGuide dev={entry.frame} base="/android" />);
+    print('beforeprint');
+    expect(tablet.container.querySelectorAll('#guide-debug ol.num')).toHaveLength(entry.frame.brands.length + 1);
+    print('afterprint');
+    expect(tablet.container.querySelectorAll('#guide-debug ol.num')).toHaveLength(1);
+  });
+});
+
 describe('review findings: targeted regressions', () => {
   it('Item 4: Share/Copy/QR URL updates when navigating between Install and Undo', () => {
     const support = { canInstall: false, secure: true, missingSerial: false, handheld: true, canShare: true, preferGuide: false };
