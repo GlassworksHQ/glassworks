@@ -53,10 +53,10 @@ it('review is local, opt-in clears on removal or close and the public copy exclu
   click('Review for Gather');
   const contact = screen.getByRole<HTMLInputElement>('textbox', { name: 'How can we reach you? (optional)' });
   expect(contact.closest('details')).toBeNull();
-  expect(contact.placeholder).toMatch(/GitHub.*email.*Discord/);
+  expect(contact.placeholder).toMatch(/email.*GitHub.*Discord/);
   expect(contact.value).toBe('');
   expect(contact.maxLength).toBe(120);
-  expect(screen.getByText(/Only people with access to this private report/)).toBeTruthy();
+  expect(screen.getByText(/Maintainers and their coding agents can see what you enter here/)).toBeTruthy();
   expect(screen.queryByText(/It appears with the report, in public/)).toBeNull();
   fireEvent.change(contact, { target: { value: 'owner@example.invalid' } });
   expect(screen.queryByText('Read interrupted')).toBeNull();
