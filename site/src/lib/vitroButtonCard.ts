@@ -12,7 +12,8 @@ const BC = manifest.buttonCard;
 const STYLE_PROPS: Record<string, string[]> = BC.styleProperties;
 const BENIGN_VALUES: Record<string, string[]> = BC.benignValues;
 
-const truthy = (v: unknown) => !!v && v !== "0";
+/** JavaScript's own truthiness, as button-card reads its options: "0" is true. */
+const truthy = (v: unknown) => !!v;
 
 /** button-card's `mergeDeep`: lists concatenate (one level flattened), objects merge, anything else replaces. */
 export function mergeDeep(prev: Obj, obj: Obj): Obj {
@@ -130,6 +131,22 @@ function valid(v: string): boolean {
   return depth === 0 && !quote;
 }
 
+/** Where a value's first `;` outside quotes and brackets is, or -1 (ButtonCardCss.topLevelSemicolon). */
+function topLevelSemicolon(v: string): number {
+  let depth = 0;
+  let quote = "";
+  for (let i = 0; i < v.length; i++) {
+    const c = v[i];
+    if (quote) {
+      if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "(") depth++;
+    else if (c === ")") depth--;
+    else if (c === ";" && depth <= 0) return i;
+  }
+  return -1;
+}
+
 const URL_ONLY = /^url\(\s*(?:"([^"\\]+)"|'([^'\\]+)'|([^\s"'()\\]+))\s*\)$/i;
 /** Whether a value is one picture and nothing else (ButtonCardPicture.url). */
 const isPicture = (v: string) => {
@@ -226,9 +243,23 @@ function checkList(list: unknown, part: string, where: string, out: string[]) {
   }
   const decls = new Map<string, string>();
   for (const e of list) if (isObj(e)) for (const [k, v] of Object.entries(e)) if (v !== null && v !== undefined) decls.set(k, typeof v === "string" ? v : String(v));
+  let spills = false;
+  for (const e of list) {
+    if (!isObj(e)) continue;
+    for (const v of Object.values(e)) {
+      if (typeof v !== "string" || isJs(v)) continue;
+      const text = stripCssComments(v).trim();
+      const at = topLevelSemicolon(text);
+      if (at >= 0 && /[^;\s]/.test(text.slice(at))) spills = true;
+    }
+  }
+  if (spills) out.push(`\`${where}\` has a value that sets more after its \`;\``);
   for (const [k, raw] of decls) {
     // Comments first, quote-aware (ButtonCardCss.toDecl): a quoted `/*` is text, not a comment.
-    const v = stripCssComments(raw).trim().replace(/!important$/, "").trim();
+    const text = stripCssComments(raw).trim();
+    const at = topLevelSemicolon(text);
+    // `24px;` is `24px`.
+    const v = (at >= 0 && !/[^;\s]/.test(text.slice(at)) ? text.slice(0, at) : text).trim().replace(/!important$/, "").trim();
     if (!v || !valid(v) || isJs(raw)) continue;
     const p = problem(part, k, v);
     if (p) out.push(`\`${where}\` ${p}`);
@@ -251,6 +282,84 @@ function checkStyles(styles: unknown, where: string, out: string[]) {
   }
 }
 
+/** A part's styles as a render merges them: the config's, then a state's over them (ButtonCardCss.part). */
+function partStyles(config: Obj, state: Obj | null, part: string, field?: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const o of [config, state]) {
+    const styles = o && isObj(o.styles) ? o.styles : {};
+    const list = field === undefined ? styles[part] : isObj(styles.custom_fields) ? styles.custom_fields[field] : undefined;
+    const own = new Map<string, string>();
+    for (const e of Array.isArray(list) ? list : []) {
+      if (!isObj(e)) continue;
+      for (const [k, raw] of Object.entries(e)) {
+        own.delete(k);
+        if (raw === null || raw === undefined) continue;
+        const text = stripCssComments(String(raw)).trim();
+        const at = topLevelSemicolon(text);
+        const v = (at >= 0 && !/[^;\s]/.test(text.slice(at)) ? text.slice(0, at) : text).trim().replace(/!important$/, "").trim();
+        if (v && valid(v)) own.set(k, v.toLowerCase());
+      }
+    }
+    for (const [k, v] of own) out.set(k, v);
+  }
+  return out;
+}
+
+/** Texts over several lines that Vitro doesn't draw as the browser does (ButtonCardCompat.checkWrappedTexts). */
+function checkWrappedTexts(raw: Obj, out: string[]) {
+  const align = (s: Map<string, string>) => (["inherit", "unset", "revert"].includes(s.get("text-align") ?? "") ? undefined : s.get("text-align"));
+  const fieldsOf = (o: Obj | null) => (o && isObj(o.styles) && isObj(o.styles.custom_fields) ? Object.keys(o.styles.custom_fields) : []);
+  for (const state of [null, ...(Array.isArray(raw.state) ? raw.state.filter(isObj) : [])]) {
+    const grid = align(partStyles(raw, state, "grid"));
+    const texts = ["name", "state", "label"].map((p) => [p, partStyles(raw, state, p)] as const);
+    for (const f of new Set([...fieldsOf(raw), ...fieldsOf(state)])) texts.push(["custom_fields", partStyles(raw, state, "custom_fields", f)]);
+    for (const [part, s] of texts) {
+      if (["nowrap", "pre"].includes(s.get("white-space") ?? "nowrap")) continue;
+      if ((align(s) ?? grid) === "justify") out.push(`\`styles.${part}\` justifies a text that wraps`);
+      if (["flex", "inline-flex"].includes(s.get("display") ?? "")) out.push(`\`styles.${part}\` wraps a text in a flex box`);
+    }
+  }
+}
+
+const CELL_BOX_KEYS = ["padding", "padding-top", "padding-right", "padding-bottom", "padding-left", "max-width", "max-height"];
+
+function uniformCellRadius(br: string, cell: Map<string, string>): boolean {
+  if (/var\(/i.test(br) || br.includes("/")) return false;
+  const tokens = br.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  if (tokens.every((t) => parseFloat(t) === 0)) return true;
+  if (tokens.every((t) => t === tokens[0] && !t.endsWith("%"))) return true;
+  if (tokens.length === 1 && tokens[0].endsWith("%")) {
+    const w = cell.get("width") ?? "";
+    const h = cell.get("height") ?? "";
+    if (w && w === h && isLength(w) && !w.endsWith("%") && parseFloat(w) > 0 && !CELL_BOX_KEYS.some((k) => cell.has(k))) return true;
+  }
+  return false;
+}
+
+const CELL_SPILLS = ["visible", "initial", "unset", "inherit", "revert"];
+
+/** Rotating icon/picture inside an `#img-cell` with non-uniform rounded corners (ButtonCardCompat.checkRotatingRoundedCell). */
+function checkRotatingRoundedCell(raw: Obj, out: string[]) {
+  const rotates = (anim: string | undefined, fallback: boolean) =>
+    anim !== undefined ? hasCssVar(anim) || anim.split(/\s+/).includes("rotating") : fallback;
+  for (const state of [null, ...(Array.isArray(raw.state) ? raw.state.filter(isObj) : [])]) {
+    const iconAnim = partStyles(raw, state, "icon").get("animation");
+    const picAnim = partStyles(raw, state, "entity_picture").get("animation") ?? iconAnim;
+    const rotateVal = state && "rotate" in state ? state.rotate : raw.rotate;
+    const rotate = truthy(rotateVal);
+    if (!rotates(iconAnim, rotate) && !rotates(picAnim, rotate)) continue;
+    const cell = partStyles(raw, state, "img_cell");
+    const br = cell.get("border-radius");
+    if (!br) continue;
+    if (CELL_SPILLS.includes(cell.get("overflow") ?? "")) continue;
+    if (!uniformCellRadius(br, cell)) {
+      out.push("`styles.img_cell` rounds a rotating icon or picture with non-uniform corners");
+      return;
+    }
+  }
+}
+
 function checkFields(o: Obj, where: string, out: string[]) {
   if (!isObj(o.custom_fields)) return;
   for (const [k, v] of Object.entries(o.custom_fields)) {
@@ -270,14 +379,26 @@ const aspectRatio = (v: unknown) => {
   return p.length === 2 && Number(p[0]) > 0 && Number(p[1]) > 0;
 };
 
+/** Whether the dashboard sets `button_card_templates_url` (`button-card.ts:1755`). */
+export function hasButtonCardTemplateUrls(value: unknown): boolean {
+  if (typeof value === "string") return value.trim().length > 0;
+  return Array.isArray(value) && value.some((u) => typeof u === "string" && u.trim().length > 0);
+}
+
 /**
  * Why Vitro sends this button-card to an island, empty when it draws it natively. [templates] is the dashboard's
- * `button_card_templates`.
+ * `button_card_templates`, and [hasTemplatesUrl] is whether the dashboard sets `button_card_templates_url`.
  */
-export function buttonCardReasons(card: Obj, templates: Obj): string[] {
+export function buttonCardReasons(card: Obj, templates: Obj, hasTemplatesUrl = false): string[] {
   const out: string[] = [];
   const raw = card.template ? expandTemplates(card, templates) : card;
-  if (!raw) return [`template \`${String(card.template)}\` isn't in the dashboard's \`button_card_templates\``];
+  if (!raw) {
+    return [
+      hasTemplatesUrl
+        ? `template \`${String(card.template)}\` isn't in \`button_card_templates\` (Vitro doesn't read \`button_card_templates_url\`, so copy it there)`
+        : `template \`${String(card.template)}\` isn't in the dashboard's \`button_card_templates\``,
+    ];
+  }
   const js: string[] = [];
   jsPaths(raw, "", js);
   if (js.length) out.push(`JavaScript templates (\`[[[ ]]]\`) in ${js.slice(0, 3).map((p) => `\`${p}\``).join(", ")}`);
@@ -309,6 +430,8 @@ export function buttonCardReasons(card: Obj, templates: Obj): string[] {
   if (isObj(raw.lock) && raw.lock.unlock !== undefined && !["tap", "hold", "double_tap"].includes(String(raw.lock.unlock))) out.push("a `lock.unlock` Vitro doesn't run");
   checkFields(raw, "custom_fields", out);
   checkStyles(raw.styles, "styles", out);
+  checkWrappedTexts(raw, out);
+  checkRotatingRoundedCell(raw, out);
   if (placesGradient(raw)) out.push("`styles.card` lays out a gradient");
   if (raw.state !== undefined && raw.state !== null) {
     if (!Array.isArray(raw.state)) out.push("`state:` isn't a list");
@@ -317,6 +440,9 @@ export function buttonCardReasons(card: Obj, templates: Obj): string[] {
         if (!isObj(s)) return;
         const op = typeof s.operator === "string" ? s.operator : "";
         if (op && !["==", "<=", "<", ">=", ">", "!=", "regex", "template", "default"].includes(op)) out.push(`state operator \`${op}\``);
+        // Without JavaScript, `operator: template` matches every state in button-card.
+        if (op === "template" && truthy(s.value) && !(typeof s.value === "string" && isJs(s.value))) out.push(`\`state[${i}].operator: template\` without JavaScript`);
+        if (truthy(s.spinner) && !(typeof s.spinner === "string" && isJs(s.spinner))) out.push(`\`state[${i}].spinner\` isn't drawn natively`);
         for (const k of ["name", "label", "state_display"]) if (typeof s[k] === "string" && !isJs(s[k] as string) && isHtml(s[k] as string)) out.push(`\`state[${i}].${k}\` holds HTML`);
         if (nameHasHtml(s.name)) out.push(`\`state[${i}].name\` holds HTML`);
         checkFields(s, `state[${i}].custom_fields`, out);

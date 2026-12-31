@@ -1113,7 +1113,7 @@ class AbsoluteQueryLinkTest {
 
     /** #4117: the pencil right after Done did nothing until HA had answered the read that Done asks for. */
     @Test fun everyHeaderActionOfHomeAssistantsWorksWhileTheEditedDashboardIsStillRead() {
-        val inVitro = setOf(HeaderAction.SIDEBAR, HeaderAction.OVERFLOW, HeaderAction.REFRESH, HeaderAction.ASSIST)
+        val inVitro = setOf(HeaderAction.SIDEBAR, HeaderAction.OVERFLOW, HeaderAction.REFRESH, HeaderAction.ASSIST, HeaderAction.WELCOME) // on Home only
         val edits = Edits()
         for (action in HeaderAction.entries - inVitro) {
             edits.doneOn()

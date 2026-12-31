@@ -12,10 +12,6 @@ import org.json.JSONObject
 /** Core 3ec1cf8f returns both representations. A valid legacy list can still omit a new kind of reading. */
 internal class EnergyResources(prefs: EnergyPrefs) {
     private val unknown = !prefs.byResource
-    private val heat = prefs.sources.any { it.type == "heat" }
-
-    // January also adds two device graphs on each utility tab.
-    private val needsPanel = unknown || heat || prefs.resourceDevices.orEmpty().any { it.resource != "electricity" }
 
     fun affects(card: CardConfig): Boolean {
         val type = card.type
@@ -31,6 +27,6 @@ internal class EnergyResources(prefs: EnergyPrefs) {
             "gas-devices-graph", "gas-devices-detail-graph", "water-devices-graph", "water-devices-detail-graph", "heat-devices-graph", "heat-devices-detail-graph",
         )
         fun check(config: JSONObject, prefs: EnergyPrefs): EnergyResources? =
-            if (HaRelease.hasReported(HaChange.ENERGY_RESOURCES, config)) prefs.resources.takeIf { it.needsPanel } else null
+            if (HaRelease.hasReported(HaChange.ENERGY_RESOURCES, config)) prefs.resources.takeIf { it.unknown } else null
     }
 }

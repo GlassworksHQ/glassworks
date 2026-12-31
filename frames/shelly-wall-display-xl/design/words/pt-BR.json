@@ -31,7 +31,7 @@
       },
       "connect": {
         "title": "Conecte-se ao seu painel",
-        "body": "Conecte-o a este computador com o Glassworks em execução."
+        "body": "Conecte-o a este computador e deixe-o ligado."
       }
     },
     "time": {
@@ -53,7 +53,7 @@
     ],
     "drivers": {
       "win": "Se Rockchip Loader (2207:350a) não aparecer ou não abrir, use o Zadig para colocar o driver WinUSB uma vez, depois desconecte o painel e conecte de novo.",
-      "winHelp": "Quando a tela ficar apagada no modo de recuperação, abra o Zadig (zadig.akeo.ie), marque Options → List All Devices, selecione o dispositivo com USB ID 2207 350A, escolha WinUSB e clique em Install Driver (ou Replace Driver). Depois, desconecte e reconecte o painel.",
+      "winHelp": "Quando a tela ficar apagada no modo de recuperação, abra o Zadig (zadig.akeo.ie), marque Options → List All Devices, selecione o dispositivo com USB ID 2207 350A, escolha WinUSB e clique em Install Driver (ou Replace Driver). Depois, desconecte o cabo e mantenha pressionada a ponta de cima do botão superior da moldura ao reconectá-lo.",
       "linux": "Se Rockchip Loader (2207:350a) não aparecer ou não abrir, adicione uma regra udev uma vez para 2207:350a, depois desconecte o painel e conecte de novo."
     },
     "undo": {

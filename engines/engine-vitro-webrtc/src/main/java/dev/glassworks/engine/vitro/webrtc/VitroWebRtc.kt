@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.webrtc
 
 import android.view.View
+import dev.glassworks.OpenDecoders
 import dev.glassworks.engine.vitro.camera.CameraStream
 import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.camera.CameraSound
@@ -158,7 +159,13 @@ internal class WebRtcCameraStream(
         }
     }
 
-    override fun start() = player.start()
+    /** From [start] until the player is really gone ([OpenDecoders]). */
+    private var decoder: AutoCloseable? = null
+
+    override fun start() {
+        if (!closed && decoder == null) decoder = OpenDecoders.opened("webrtc_camera") { done -> player.close(done) }
+        player.start()
+    }
 
     override fun setActive(active: Boolean) = player.setActive(active)
 
@@ -174,7 +181,8 @@ internal class WebRtcCameraStream(
         if (closed) return
         closed = true
         listener = null
-        player.close()
+        val open = decoder
+        player.close { open?.close() }
     }
 }
 

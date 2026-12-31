@@ -234,13 +234,7 @@ class WebIslandCardView(
     override val bridgeGeneration get() = bridgeEpoch
     override val coverHostView get() = this
     private val waitingError get() = loading?.tile
-    /** What the page said is missing while it waits, for the error it becomes if the script never comes. */
-    private var waitingMessage = ""
-    /** The wait for a late script ends: the card is HA's error card for good and its page closes. */
-    private val giveUpWaiting = Runnable {
-        if (waitingError == null || islandGone) return@Runnable
-        fail("island", IslandCardError(waitingMessage))
-    }
+    private val lateScripts = IslandLateScripts(this, ctx, { islandGone }) { msg -> synchronized(seedLock) { senders.forEach { it(msg) } } }
     /**
      * The card's slot in a sections grid as it is now ([IslandGrid]: its height in CSS px, what the page's `#mount` is
      * and the card's own `height: 100%` fills, and its row and column size). The slot follows what the card answers
@@ -663,6 +657,7 @@ class WebIslandCardView(
             }
             // The late script arrived: the page makes the card, which takes the error card's place.
             "cardDefined" -> report { scriptArrived() }
+            "scriptsMissing" -> report { lateScripts.missing(msg.optJSONArray("files"), msg.optJSONArray("again")) }
             "frame" -> report { loading?.frame(msg.optInt("id")) }
             // The page's document went hidden or visible (island-bridge.js, vitroReportVisibility). Hidden while this
             // card shows it, it paints nothing and its island keeps its last frame: it's asked to show again.
@@ -764,6 +759,7 @@ class WebIslandCardView(
     override fun setShown(shown: Boolean) {
         islandActions.shown = shown
         viewport.setShown(shown)
+        lateScripts.setShown(shown)
     }
 
     private fun activatePage(shown: Boolean) {
@@ -779,7 +775,7 @@ class WebIslandCardView(
 
     /** Park the slot until the next build takes it. The page repeats its reports on the new bridge. */
     override fun handOff(): Island? {
-        if (islandGone) return null
+        if (islandGone) return null.also { lateScripts.end() }
         // A failed or waiting page cannot tell the next build about its native tile.
         if (failure != null || waitingError != null) {
             release()
@@ -790,6 +786,7 @@ class WebIslandCardView(
         val server = ctx.islandServer ?: return null
         islandGone = true
         detached = true
+        lateScripts.end()
         ctx.main.removeCallbacks(showCheck)
         releaseRegistries()
         endPageSubs()
@@ -815,7 +812,7 @@ class WebIslandCardView(
     /** Closes the island for good: its slot goes and its page ([Page.close]) stops. Main thread; once. */
     override fun release() {
         ctx.main.removeCallbacks(releaseIfDetached)
-        ctx.main.removeCallbacks(giveUpWaiting)
+        lateScripts.end()
         loading?.leave(release = true)
         loading = null
         ctx.main.removeCallbacks(showCheck)
@@ -837,11 +834,10 @@ class WebIslandCardView(
     /** A failed card releases its page, slot and bridges immediately. */
     override fun onCardFailed() = release()
 
-    /** Stand in for a missing script until [scriptArrived] or [giveUpWaiting]. */
+    /** Stand in for a missing script until [scriptArrived], or for good after [SCRIPT_WAIT_MS] ([IslandLateScripts]). */
     internal fun showWaitingError(message: String) {
         if (failure != null || islandGone || waitingError != null) return
         android.util.Log.i(TAG, "Island ${logCardType(config.type)}: its script hasn't defined it yet; waiting up to ${SCRIPT_WAIT_MS / 1000} s")
-        waitingMessage = message
         val error = filledErrorCard(ctx)
         // With no surface GeckoView 144 can miss the late definition. Keep the bridge on a one-pixel page.
         val view = islandPage?.view ?: return
@@ -849,14 +845,14 @@ class WebIslandCardView(
         loading?.waitForScript(error, pageHeight(view), small)
         addView(error, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         (background as? HaCardDrawable)?.borderHidden = true
-        ctx.main.postDelayed(giveUpWaiting, SCRIPT_WAIT_MS)
+        lateScripts.waitFor(message)
         tellRunsPast()
     }
 
     /** The late script defined the card: the error card goes, and the page's card takes its place. Main thread. */
     internal fun scriptArrived() {
         val error = waitingError ?: return
-        ctx.main.removeCallbacks(giveUpWaiting)
+        lateScripts.came()
         // Until the card reports its size, the page holds the error card's: no jump in the column.
         val h = loading?.resume(inline = !fillViewport) ?: return
         removeView(error)
@@ -991,7 +987,7 @@ class WebIslandCardView(
         super.onDetachedFromWindow()
         // A card that left the tree is gone, unless it comes back before the next turn of the main loop (a layout
         // that moves its cards between columns detaches and attaches them at once): then it keeps its island.
-        if (!islandGone) ctx.main.post(releaseIfDetached)
+        ctx.main.post(releaseIfDetached)
     }
 
     /** The page draws its own border. Insetting it again would give the card a second outline. */
@@ -1000,7 +996,7 @@ class WebIslandCardView(
     internal val surfaceColor: Int? get() = WebIslandPage.surfaceColor(this, backdrop, fillViewport)
     internal val coldColor: Int get() = surfaceColor ?: WebIslandPage.coldColor(this, 0)
     internal val viewportPage get() = fillViewport
-    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); loading?.visibility() }
+    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); loading?.visibility(); if (isShown) dev.glassworks.engine.vitro.ui.LayerPool.liftLayersAbove(this) }
     override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); loading?.visibility() }
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) { if (isAttachedToWindow) loading?.surface() }
 

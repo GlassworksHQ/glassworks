@@ -19,6 +19,17 @@ import org.json.JSONObject
 object ButtonCardTemplates {
     const val TYPE = "custom:button-card"
     const val TEMPLATES_KEY = "button_card_templates"
+    const val TEMPLATES_URL_KEY = "button_card_templates_url"
+
+    /** Whether [dashboard] declares external template URLs via `button_card_templates_url` (`button-card.ts:1755`). */
+    fun hasTemplateUrls(dashboard: JSONObject): Boolean {
+        val v = dashboard.opt(TEMPLATES_URL_KEY) ?: return false
+        return when (v) {
+            is String -> v.isNotBlank()
+            is JSONArray -> (0 until v.length()).any { (v.opt(it) as? String)?.isNotBlank() == true }
+            else -> false
+        }
+    }
 
     /** How deep templates may name templates before Vitro stops, as button-card would overflow its stack. */
     private const val MAX_DEPTH = 32

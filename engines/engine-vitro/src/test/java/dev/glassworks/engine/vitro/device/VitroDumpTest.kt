@@ -181,6 +181,20 @@ class VitroDumpTest {
     }
 
     @Test
+    fun aDirectionMarkAloneDoesNotAddALineToTheTextBeforeALink() {
+        for (label in listOf("Write", "כתבו אל")) {
+            val lines = VitroDump.Lines()
+            assertTrue(lines.add(label, label, label))
+            assertFalse(lines.add(" \u200E", " \u200E", " \u200E"))
+            assertEquals(1, lines.lines)
+            assertEquals(label, VitroDump.readable(lines.visible))
+            assertTrue(lines.add("\u200E.", "\u200E.", "\u200E."))
+            assertEquals(2, lines.lines)
+            assertEquals("$label .", VitroDump.readable(lines.visible))
+        }
+    }
+
+    @Test
     fun ellipsisPaddingDoesNotCountAsADrawnLine() {
         val lines = VitroDump.Lines()
         for (blank in listOf("\uFEFF", "\t\u00A0\uFEFF ", "\u2028\u2029")) {

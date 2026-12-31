@@ -47,6 +47,20 @@ class PageCoverTest {
         cover.black = false; cover.black = false
         cover.photos = true; cover.photos = true
         cover.photos = false
-        assertEquals(listOf(true, false, true, false), told)
+        cover.settings = true; cover.settings = true
+        cover.settings = false
+        assertEquals(listOf(true, false, true, false, true, false), told)
+    }
+
+    @Test fun settingsOverlapsPhotosAndBlackWithoutDroppingCoverEarly() {
+        cover.settings = true
+        cover.photos = true
+        cover.settings = false
+        assertEquals("the photos are still there", listOf(true), told)
+        cover.black = true
+        cover.photos = false
+        assertEquals("the black is still there", listOf(true), told)
+        cover.black = false
+        assertEquals(listOf(true, false), told)
     }
 }

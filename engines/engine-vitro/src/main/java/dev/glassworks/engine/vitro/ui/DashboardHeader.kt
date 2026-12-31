@@ -38,6 +38,8 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     private fun px(value: Int) = (value * dp).roundToInt()
     val menu = HeaderMenu(owner)
     var invokeAction: (HeaderAction) -> Unit = {}
+    /** Home's one-time welcome below this header. */
+    val welcome = HomeWelcome(owner)
     /** "Assign area" on Home's Other devices ([HeaderAction.ASSIGN_AREA]). */
     var assignArea: (deviceId: String) -> Unit = {}
     var yamlDashboard: () -> Boolean = { false }
@@ -78,6 +80,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     private var config: DashboardConfig? = null
     private var theme: ResolvedTheme? = null
     private var backArrow = false
+    private var byHandRtl = false
     private var words = -1L
 
     init { visibility = GONE }
@@ -106,8 +109,10 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         }
     }
 
-    fun clear() {
+    /** [gone]: the dashboard goes with it. Without it the same one is built again, which is no opening for the [welcome]. */
+    fun clear(gone: Boolean = false) {
         menu.close()
+        if (gone) welcome.close()
         if (childCount == 0 && visibility == GONE && config == null) return
         removeAllViews()
         navigation = null
@@ -117,6 +122,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         strip = null
         theme = null
         backArrow = false
+        byHandRtl = false
         visibility = GONE
     }
 
@@ -126,11 +132,13 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             if (visibility != GONE) visibility = GONE
             return
         }
-        if (config !== dashboard || theme != style || words != HaText.version || backArrow != wantBack) {
+        val wantHandRtl = rtlByHand(this)
+        if (config !== dashboard || theme != style || words != HaText.version || backArrow != wantBack || byHandRtl != wantHandRtl) {
             clear()
             config = dashboard
             theme = style
             backArrow = wantBack
+            byHandRtl = wantHandRtl
             words = HaText.version
             setBackgroundColor(headerBackground(style))
             val (size, color) = headerBorder(style.vars["app-header-border-bottom"], style.vars["divider-color"])
@@ -197,10 +205,11 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             resolveLayoutDirection(this@DashboardHeader.layoutDirection)
         }
         strip?.placeControls(if (toggle) px(48) else 0, trailing, pageRtl(this))
-        // hui-root.ts (#2957): the toolbar below the top inset, its end past the right one, and its start past the left one
-        // where the sidebar reserves nothing.
-        val left = if (owner.sidebar.inset == 0) safe.left else 0
-        setPadding(side + left, safe.top, side + safe.right, if (title == null) 0 else toolbarBottomPadding(border))
+        // hui-root.ts (#2957, #5560): the toolbar below the top inset, clear of safe area on each side the sidebar doesn't reserve.
+        val rtl = pageRtl(this)
+        val left = if (owner.sidebar.inset == 0 || rtl) safe.left else 0
+        val right = if (owner.sidebar.inset == 0 || !rtl) safe.right else 0
+        setPadding(side + left, safe.top, side + right, if (title == null) 0 else toolbarBottomPadding(border))
         // Its height is --header-height exactly ([show]): the top inset is added to it, as the padding is.
         val exact = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
         val height = if (safe.top > 0 && exact) MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightMeasureSpec) + safe.top, MeasureSpec.EXACTLY) else heightMeasureSpec
@@ -210,7 +219,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         if (!rtlByHand(this)) return
-        val span = right - left
+        val span = paddingLeft + (right - left) - paddingRight
         for (child in listOfNotNull(navigation, title ?: strip, actions)) {
             if (child.visibility == GONE) continue
             val to = span - child.right
@@ -225,7 +234,10 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     }
 
     private fun text(style: ResolvedTheme, size: Float, weight: Int) = TextView(context).apply {
-        isSingleLine = true
+        if (rtlByHand(this@DashboardHeader)) {
+            maxLines = 1
+            transformationMethod = PageParagraph
+        } else isSingleLine = true
         includeFontPadding = false
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
         cssTypeface = VitroFonts.typeface(context, weight, size, fontFamily = VitroFonts.familyFor(style))

@@ -31,10 +31,12 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.WebContexts
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -58,10 +60,14 @@ class TodoPanelTest {
     private val calls = mutableListOf<JSONObject>()
     private var events: ((JSONObject) -> Unit)? = null
     private var answer: ((Boolean, Any?, JSONObject?) -> Unit)? = null
+    private val followed = linkedSetOf<String>()
     private var remembered: String? = null
     private var pageContext: String? = null
     private var admin = false
     private var version = "2026.12.0"
+    private var haState: String? = "RUNNING"
+    private var epoch = 1L
+    private var configRead: ((JSONObject) -> Unit)? = null
     private var dark = true
     private lateinit var root: TodoPanelView
     private val card get() = all(root).filterIsInstance<TodoListCardView>().single()
@@ -94,12 +100,14 @@ class TodoPanelTest {
     private fun context() = VitroCardContext(
         context = activity, store = store, haBase = FakeHaServer.BASE,
         theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(), accessToken = { null },
-        haConfig = { JSONObject().put("version", version) }, haUser = { JSONObject().put("is_admin", admin) },
+        haConfig = { JSONObject().put("version", version).putOpt("state", haState) }, haUser = { JSONObject().put("is_admin", admin) },
         pageStorage = { JSONObject().put("selectedTodoEntity", remembered?.let { JSONObject.quote(it) }) },
         pageContext = pageContext,
+        haConnectionEpoch = { epoch }, watchConfig = { configRead = it; { configRead = null } },
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         callService = { _, _, _, _ -> error("Unexpected service") },
         callWs = { msg, done -> calls += msg; answer = done },
+        watchEntity = { followed += it },
         subscribeWs = { msg, event, _ ->
             assertEquals("todo/item/subscribe", msg.getString("type"))
             val id = msg.getString("entity_id")
@@ -245,6 +253,362 @@ class TodoPanelTest {
         assertEquals("Bread", editor.summaryField.editor.text.toString())
         assertEquals(1, calls.size)
         assertTrue(web.isEmpty())
+    }
+
+    /** The dashboard follows only its lamp, and nothing of the entity registry is in. */
+    private fun onlyTheLampFollowed() {
+        store.clear()
+        store.resetSnapshot()
+        store.markSnapshot(setOf("light.lamp"))
+    }
+
+    /** Every entity followed, and Home Assistant has none. */
+    private fun everythingFollowed() {
+        store.clear()
+        store.resetSnapshot()
+        store.markSnapshot(emptySet())
+    }
+
+    private fun registry(vararg ids: String) {
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray(ids.map { JSONObject().put("ei", it) })))
+        store.renotifyAll()
+        idle()
+    }
+
+    /** Home Assistant, which has [lists], answers what the page asked: every state, then the ones it follows. */
+    private fun answerStates(vararg lists: String) {
+        if (asksStates()) {
+            calls.clear()
+            answer!!(true, JSONArray((lists.map { "todo.$it" } + "light.lamp").map { JSONObject().put("entity_id", it).put("state", "1") }), null)
+            idle()
+        }
+        lists.filter { "todo.$it" in followed }.forEach { list(it, it.replaceFirstChar(Char::uppercase)) }
+        store.markSnapshot(followed + "light.lamp")
+        idle()
+    }
+
+    private fun asksStates() = calls.lastOrNull()?.optString("type") == "get_states"
+
+    /** Home Assistant's config is in: on a new connection ([reconnected]), or because it changed. */
+    private fun config(state: String = "RUNNING", reconnected: Boolean = false) {
+        if (reconnected) epoch++
+        haState = state
+        configRead?.invoke(JSONObject().put("state", state))
+        idle()
+    }
+
+    private fun shows(label: String) = all(root).any { it.isShown && it.contentDescription == label }
+
+    @Test fun openedBeforeTheRegistryItStillOpensTheCreateEditor() {
+        onlyTheLampFollowed()
+        show("/todo?add_item=true")
+        assertTrue(root.isLoading)
+        registry("todo.garden", "todo.chores")
+        answerStates("garden", "chores")
+        assertEquals(listOf("/todo?entity_id=todo.chores"), moves)
+        assertNotNull("the create editor", card.editDialog)
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun withoutAnyAnswerHomeAssistantsPageTakesOver() {
+        onlyTheLampFollowed()
+        show("/todo?add_item=true")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        assertEquals(listOf("/todo?add_item=true"), web)
+    }
+
+    @Test fun aListWithoutARegistryEntryIsInThePicker() {
+        onlyTheLampFollowed()
+        registry("todo.garden")
+        show()
+        answerStates("garden", "chores")
+        assertTrue(shows("Garden"))
+        assertTrue(shows("Chores"))
+    }
+
+    /** An earlier dashboard left it in the store, as the Calendar page's `gone`. */
+    @Test fun aListHomeAssistantNoLongerHasIsNotOffered() {
+        onlyTheLampFollowed()
+        list("old", "Old")
+        registry("todo.garden")
+        remembered = "todo.old"
+        show()
+        answerStates("garden")
+        assertFalse(shows("Old"))
+        assertEquals(listOf("/todo?entity_id=todo.garden"), moves)
+        show("/todo?entity_id=todo.old")
+        answerStates("garden")
+        assertEquals(listOf("/todo?entity_id=todo.old"), web)
+    }
+
+    @Test fun aLinkedListStillComesByItselfWhenEveryStateIsRefused() {
+        onlyTheLampFollowed()
+        show("/todo?entity_id=todo.chores")
+        calls.clear()
+        answer!!(false, null, null)
+        idle()
+        assertTrue(web.isEmpty())
+        answerStates("chores")
+        assertEquals(listOf("/todo?entity_id=todo.chores"), moves)
+        assertTrue(card.isShown)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun withoutALinkARefusalHandsOverAtOnceAndALostConnectionAsksAgain() {
+        onlyTheLampFollowed()
+        show()
+        calls.clear()
+        answer!!(false, null, JSONObject().put("code", "disconnected"))
+        idle()
+        assertTrue(web.isEmpty())
+        config(reconnected = true)
+        assertTrue(asksStates())
+        answer!!(false, null, JSONObject().put("code", "unauthorized"))
+        idle()
+        assertEquals(listOf("/todo"), web)
+    }
+
+    @Test fun aListAddedWhileTheConnectionWasGoneComesWithTheNextOne() {
+        onlyTheLampFollowed()
+        registry("todo.garden")
+        show()
+        answerStates("garden")
+        config(reconnected = true)
+        answerStates("garden", "chores")
+        assertTrue(shows("Garden"))
+        assertTrue(shows("Chores"))
+        assertEquals("the open list stays", listOf("/todo?entity_id=todo.garden"), moves)
+        config()
+        assertFalse("asked once a connection", asksStates())
+    }
+
+    @Test fun aListAddedWithNewEntitiesComesWhileThePageIsOpen() {
+        onlyTheLampFollowed()
+        registry("todo.garden")
+        show()
+        answerStates("garden")
+        store.renotifyAll()
+        idle()
+        assertFalse("new names or icons ask nothing", asksStates())
+        registry("todo.garden", "sensor.chores_left")
+        answerStates("garden", "chores")
+        assertTrue(shows("Chores"))
+    }
+
+    /** `get_states` leaves out what a starting Home Assistant hasn't loaded, so the lists shown stay until it has. */
+    @Test fun aRestartKeepsTheListsUntilHomeAssistantHasStarted() {
+        onlyTheLampFollowed()
+        show()
+        answerStates("garden", "chores")
+        config("NOT_RUNNING", reconnected = true)
+        assertFalse(asksStates())
+        assertTrue(shows("Chores"))
+        config("RUNNING")
+        answerStates("garden", "chores", "shopping")
+        assertTrue(shows("Garden"))
+        assertTrue(shows("Shopping"))
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun openedWhileHomeAssistantStartsItAsksAgainOnceItHas() {
+        onlyTheLampFollowed()
+        haState = "STARTING"
+        show()
+        answerStates("garden")
+        config("RUNNING")
+        answerStates("garden", "chores")
+        assertTrue(shows("Chores"))
+    }
+
+    /** A starting Home Assistant that has no list yet says nothing about whether there's one to add to. */
+    @Test fun openedToAddWhileHomeAssistantStartsItWaitsForAList() {
+        onlyTheLampFollowed()
+        haState = "STARTING"
+        show("/todo?add_item=true")
+        answerStates()
+        assertTrue(root.isLoading)
+        assertTrue(moves.isEmpty())
+        config("RUNNING")
+        answerStates("garden", "chores")
+        assertEquals(listOf("/todo?entity_id=todo.chores"), moves)
+        assertNotNull("the create editor", card.editDialog)
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun aHomeAssistantStillWithoutAListTakesOverTheAddAfterFiveSeconds() {
+        onlyTheLampFollowed()
+        haState = "STARTING"
+        show("/todo?add_item=true")
+        answerStates()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        assertEquals(listOf("/todo?add_item=true"), web)
+        assertTrue(moves.isEmpty())
+    }
+
+    /** As above on a page that follows every entity: it asks for no states of its own. */
+    @Test fun withEveryStateFollowedAddingWaitsForAListToo() {
+        for (comes in listOf(true, false)) {
+            everythingFollowed()
+            haState = "STARTING"
+            show("/todo?add_item=true")
+            assertTrue(root.isLoading)
+            if (comes) {
+                list("chores", "Chores")
+                idle()
+                assertNotNull("the create editor", card.editDialog)
+            } else {
+                config("RUNNING")
+                assertFalse("no list to wait for", root.isLoading)
+            }
+            assertTrue(web.isEmpty())
+        }
+    }
+
+    @Test fun anAnswerBeforeHomeAssistantSaidItRunsIsAskedForAgain() {
+        for (first in listOf(null, "RUNNING")) {
+            onlyTheLampFollowed()
+            // Nothing yet, or what the last connection's config said.
+            haState = first
+            show()
+            answerStates("garden")
+            if (first != null) config("STARTING")
+            config("RUNNING")
+            answerStates("garden", "chores")
+            assertTrue("$first", shows("Chores"))
+        }
+    }
+
+    @Test fun aStartBetweenTheQuestionAndItsAnswerAsksAgain() {
+        onlyTheLampFollowed()
+        haState = "STARTING"
+        show()
+        config("RUNNING")
+        answerStates("garden")
+        answerStates("garden", "chores")
+        assertTrue(shows("Chores"))
+        assertFalse("once", asksStates())
+    }
+
+    @Test fun newEntitiesBetweenTheQuestionAndItsAnswerAskAgain() {
+        onlyTheLampFollowed()
+        registry("todo.garden")
+        show()
+        registry("todo.garden", "sensor.chores_left")
+        answerStates("garden")
+        answerStates("garden", "chores")
+        assertTrue(shows("Chores"))
+        assertFalse("once", asksStates())
+    }
+
+    @Test fun aListTappedBeforeTheAnswerStaysTheOpenOne() {
+        onlyTheLampFollowed()
+        list("garden", "Garden")
+        list("chores", "Chores")
+        remembered = "todo.chores"
+        show()
+        click("Garden")
+        val tapped = card
+        answerStates("garden", "chores")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        assertEquals(listOf("/todo?entity_id=todo.garden"), moves)
+        assertSame(tapped, card)
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun aTappedListStaysWhenAStartingHomeAssistantDoesNotHaveItYet() {
+        onlyTheLampFollowed()
+        list("garden", "Garden")
+        haState = "STARTING"
+        show()
+        click("Garden")
+        val tapped = card
+        answerStates()
+        assertSame(tapped, card)
+        assertTrue(shows("Garden"))
+        config("RUNNING")
+        answerStates("garden")
+        assertSame(tapped, card)
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun aTappedListHomeAssistantNoLongerHasOpensOnItsPage() {
+        for (state in listOf("RUNNING", "STARTING")) {
+            onlyTheLampFollowed()
+            list("garden", "Garden")
+            haState = state
+            web.clear()
+            show()
+            click("Garden")
+            answerStates()
+            if (state == "STARTING") {
+                config("RUNNING")
+                answerStates()
+            }
+            assertEquals(state, listOf("/todo?entity_id=todo.garden"), web)
+        }
+    }
+
+    /** From 2027.1 Home Assistant's page looks for a list that takes items and names the one that doesn't, or says there's none. */
+    @Test fun fromJanuaryAnAddTheListDoesNotTakeOpensOnHomeAssistantsPage() {
+        for (path in listOf("/todo?entity_id=todo.garden&add_item=true", "/todo?add_item=true")) for (month in listOf("2026.12.0", "2027.1.0")) {
+            everythingFollowed()
+            if ("garden" in path) list("garden", "Garden", features = 0)
+            version = month
+            web.clear()
+            moves.clear()
+            show(path)
+            val january = month == "2027.1.0"
+            assertEquals("$month $path", if (january) listOf(path) else emptyList(), web)
+            assertEquals("$month $path", if (january) emptyList() else listOf(path.substringBefore("&add").substringBefore("?add")), moves)
+        }
+    }
+
+    @Test fun aListThatWasGoneIsOfferedOnceHomeAssistantSendsItAgain() {
+        onlyTheLampFollowed()
+        list("old", "Old")
+        registry("todo.garden")
+        show()
+        answerStates("garden")
+        assertFalse(shows("Old"))
+        list("old", "Old", "2")
+        idle()
+        assertTrue(shows("Old"))
+    }
+
+    @Test fun anAnswerToAPageThatClosedDoesNotReachTheReopenedOne() {
+        onlyTheLampFollowed()
+        show()
+        val late = answer!!
+        val frame = root.parent as ViewGroup
+        frame.removeView(root)
+        idle()
+        frame.addView(root)
+        idle()
+        late(true, JSONArray("""[{"entity_id":"todo.old","state":"1"}]"""), null)
+        idle()
+        assertFalse("todo.old" in followed)
+        assertTrue(root.isLoading)
+        answerStates("garden")
+        layout(960)
+        assertEquals(listOf("/todo?entity_id=todo.garden"), moves)
+        assertTrue(shows("Garden"))
+    }
+
+    @Test fun theStatesAreReadOffTheMainThread() {
+        onlyTheLampFollowed()
+        show()
+        val readers = mutableSetOf<Thread>()
+        val states = object : JSONArray("""[{"entity_id":"todo.garden","state":"1"}]""") {
+            override fun length(): Int { readers += Thread.currentThread(); return super.length() }
+            override fun optJSONObject(index: Int): JSONObject? { readers += Thread.currentThread(); return super.optJSONObject(index) }
+        }
+        val socket = Thread { answer!!(true, states, null) }
+        socket.start()
+        socket.join()
+        idle()
+        assertEquals(setOf(socket), readers)
+        assertTrue("todo.garden" in followed)
     }
 
     @Test fun editingWhileTheListChangesDoesNotResendOrOverwriteAnotherField() {

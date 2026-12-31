@@ -8,6 +8,7 @@
         "back": "Glassworks is verwijderd of uitgeschakeld",
         "stillOn": "Glassworks is nog actief"
       }
-    }
+    },
+    "usbConnectStep": "**Sluit een USB-C-datakabel** vanaf deze computer aan op de interne poort rechtsonder (laat de achterste relaisbasis losgekoppeld) en **wacht tot het paneel is opgestart**."
   }
 }

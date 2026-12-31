@@ -318,6 +318,10 @@
     "box-sizing",
     "font-family"
   ],
+  "textShadowTypes": [
+    "markdown",
+    "custom:clock-weather-card"
+  ],
   "cardFontProperties": [
     "font-size"
   ],
@@ -5346,6 +5350,34 @@
           "visibility": "@visibility"
         }
       },
+      "meterBadge": {
+        "keys": {
+          "type": "any",
+          "resource": "any",
+          "title": "text",
+          "collection_key": "@energyKey",
+          "visibility": "@visibility"
+        },
+        "note": "resource: read from HA 2027.1 on, where one without a rate is HA's error (NewerCards). Before, HA ignores it"
+      },
+      "rateBadge": {
+        "keys": {
+          "type": "any",
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey",
+          "visibility": "@visibility"
+        },
+        "required": [
+          "resource"
+        ]
+      },
       "badge": {
         "anyOf": [
           {
@@ -5361,8 +5393,9 @@
               "entity": "@entityBadge",
               "entity-filter": "@filterBadge",
               "power-total": "@energyBadge",
-              "gas-total": "@energyBadge",
-              "water-total": "@energyBadge"
+              "gas-total": "@meterBadge",
+              "water-total": "@meterBadge",
+              "energy-rate-total": "@rateBadge"
             }
           }
         ]
@@ -5587,13 +5620,13 @@
         }
       },
       "bubbleText": {
-        "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[))[\\s\\S]*$",
-        "why": "Bubble renders templates (Jinja or its JavaScript) itself"
+        "why": "Bubble handles JavaScript in the web card",
+        "pattern": "^(?:(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*|(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[))[\\s\\S]*)$"
       },
       "bubbleName": {
-        "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[|<[a-zA-Z/!]|&(?!(?:amp|lt|gt|quot|apos|nbsp|deg|#[0-9]+|#[xX][0-9a-fA-F]+);)(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]|#[xX][0-9a-fA-F]|[AEIOUYaeiouy]acute|[AEIOUaeiou](?:circ|grave)|[AEIOUaeiouy]uml|[ANOano]tilde|[Aa]ring|[Cc]cedil|[Oo]slash|AElig|aelig|ETH|eth|THORN|thorn|szlig|AMP|COPY|GT|LT|QUOT|REG|acute|amp|brvbar|cedil|cent|copy|curren|deg|divide|frac(?:12|14|34)|gt|iexcl|iquest|laquo|lt|macr|micro|middot|nbsp|not|ord[fm]|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|times|uml|yen)))[\\s\\S]*$",
-        "why": "Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself",
-        "note": "What counts as HTML is ButtonCardCompat.isHtml's; the card draws the characters these references stand for. A name or a state from Home Assistant stays plain text"
+        "why": "Bubble handles JavaScript and HTML names in the web card",
+        "note": "What counts as HTML is ButtonCardCompat.isHtml's; the card draws the characters these references stand for. A name or a state from Home Assistant stays plain text",
+        "pattern": "^(?:(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*|(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[|<[a-zA-Z/!]|&(?!(?:amp|lt|gt|quot|apos|nbsp|deg|#[0-9]+|#[xX][0-9a-fA-F]+);)(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]|#[xX][0-9a-fA-F]|[AEIOUYaeiouy]acute|[AEIOUaeiou](?:circ|grave)|[AEIOUaeiouy]uml|[ANOano]tilde|[Aa]ring|[Cc]cedil|[Oo]slash|AElig|aelig|ETH|eth|THORN|thorn|szlig|AMP|COPY|GT|LT|QUOT|REG|acute|amp|brvbar|cedil|cent|copy|curren|deg|divide|frac(?:12|14|34)|gt|iexcl|iquest|laquo|lt|macr|micro|middot|nbsp|not|ord[fm]|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|times|uml|yen)))[\\s\\S]*)$"
       },
       "bubbleIcon": {
         "anyOf": [
@@ -5602,7 +5635,8 @@
             "values": [
               ""
             ]
-          }
+          },
+          "@bubbleJinja"
         ],
         "why": "an icon is a set and a name, such as `mdi:lamp`"
       },
@@ -6153,7 +6187,7 @@
               "entity": "@bubbleEntity"
             }
           },
-          "styles": "@bubbleStyles",
+          "styles": "@bubbleButtonStyles",
           "modules": "any",
           "state_content": {
             "list": "@bubbleStateContent"
@@ -6278,7 +6312,8 @@
                 ]
               },
               "opacity": "@bubbleOpacity",
-              "cursor": "@bubbleCursor"
+              "cursor": "@bubbleCursor",
+              "--mdc-icon-size": "@bubbleIconPx"
             }
           },
           ".bubble-button-background": {
@@ -6286,7 +6321,10 @@
               "background": "@bubbleBackground",
               "background-color": "@bubblePaint",
               "opacity": "@bubbleOpacity",
-              "cursor": "@bubbleCursor"
+              "cursor": "@bubbleCursor",
+              "border": "@bubbleBorder",
+              "border-radius": "@bubblePx",
+              "color": "@bubblePaint"
             }
           },
           ".bubble-range-fill": {
@@ -6301,7 +6339,22 @@
           ".bubble-sub-button": "@bubbleSubButtonStyle",
           ".bubble-sub-button-*": "@bubbleSubButtonStyle",
           "ha-card": "@bubbleCardVars",
-          ":host": "@bubbleCardVars"
+          ":host": "@bubbleCardVars",
+          ".bubble-sub-button-icon": {
+            "keys": {
+              "--mdc-icon-size": {
+                "anyOf": [
+                  "@bubbleIconPx",
+                  {
+                    "values": [
+                      "inherit"
+                    ]
+                  }
+                ]
+              },
+              "color": "@bubblePaint"
+            }
+          }
         }
       },
       "bubbleBackground": {
@@ -6436,7 +6489,7 @@
               "entity": "@bubbleEntity"
             }
           },
-          "styles": "@bubbleStyles",
+          "styles": "@bubbleButtonStyles",
           "modules": "any",
           "state_content": {
             "list": "@bubbleStateContent"
@@ -6859,6 +6912,7 @@
           },
           "icon_animation": {
             "values": [
+              true,
               false
             ]
           },
@@ -6940,6 +6994,7 @@
           },
           "icon_animation": {
             "values": [
+              true,
               false
             ]
           },
@@ -8606,7 +8661,8 @@
               "none"
             ]
           },
-          "cursor": "@bubbleCursor"
+          "cursor": "@bubbleCursor",
+          "color": "@bubblePaint"
         }
       },
       "bubbleSubButtonStyle": {
@@ -8658,7 +8714,9 @@
               "none"
             ]
           },
-          "cursor": "@bubbleCursor"
+          "cursor": "@bubbleCursor",
+          "width": "@bubblePx",
+          "height": "@bubblePx"
         }
       },
       "bubblePopUpHostVars": {
@@ -8830,7 +8888,8 @@
                 ]
               },
               "opacity": "@bubbleOpacity",
-              "cursor": "@bubbleCursor"
+              "cursor": "@bubbleCursor",
+              "--mdc-icon-size": "@bubbleIconPx"
             }
           },
           ".bubble-button-background": {
@@ -8838,16 +8897,34 @@
               "background": "@bubbleBackground",
               "background-color": "@bubblePaint",
               "opacity": "@bubbleOpacity",
-              "cursor": "@bubbleCursor"
+              "cursor": "@bubbleCursor",
+              "border": "@bubbleBorder",
+              "border-radius": "@bubblePx",
+              "color": "@bubblePaint"
             }
           },
           ".bubble-sub-button": "@bubbleSubButtonStyle",
-          ".bubble-sub-button-*": "@bubbleSubButtonStyle"
+          ".bubble-sub-button-*": "@bubbleSubButtonStyle",
+          ".bubble-sub-button-icon": {
+            "keys": {
+              "--mdc-icon-size": {
+                "anyOf": [
+                  "@bubbleIconPx",
+                  {
+                    "values": [
+                      "inherit"
+                    ]
+                  }
+                ]
+              },
+              "color": "@bubblePaint"
+            }
+          }
         }
       },
       "bubbleStateContent": {
-        "pattern": "^\\s*(?![\\s\\S]*forecast)(?:[A-Za-z0-9_]*|entity-id|last-(?:changed|updated|triggered))\\s*$",
-        "why": "Bubble formats templates, nested attributes and forecasts itself"
+        "why": "Bubble formats nested attributes and forecasts in the web card",
+        "pattern": "^(?:(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*|\\s*(?![\\s\\S]*forecast)(?:[A-Za-z0-9_]*|entity-id|last-(?:changed|updated|triggered))\\s*)$"
       },
       "bubbleOpenSlider": {
         "note": "BubbleSubSlider covers the top row of a button. The main sub-button names the slider's entity. Bottom groups still need Bubble Card.",
@@ -9049,6 +9126,53 @@
             }
           }
         ]
+      },
+      "bubbleJinja": {
+        "pattern": "^(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*$"
+      },
+      "bubbleButtonStyles": {
+        "anyOf": [
+          "@bubbleStyles",
+          "@bubbleButtonColors"
+        ]
+      },
+      "bubbleButtonColors": {
+        "note": "For buttons only. HA can choose between fixed declarations using one control tag per line. Check the union of all branches. Substitutions and scripts still require the web card.",
+        "controlLine": "jinja",
+        "sheet": {
+          "ha-card": {
+            "keys": {
+              "background": "@bubbleBackground",
+              "background-color": "@bubblePaint"
+            }
+          },
+          ".bubble-icon": {
+            "keys": {
+              "color": "@bubblePaint"
+            }
+          },
+          ".bubble-name": {
+            "keys": {
+              "color": "@bubblePaint",
+              "font-weight": {
+                "values": [
+                  "600"
+                ]
+              }
+            }
+          },
+          ".bubble-state": {
+            "keys": {
+              "color": "@bubblePaint"
+            }
+          },
+          ".bubble-button-background": {
+            "keys": {
+              "background": "@bubbleBackground",
+              "background-color": "@bubblePaint"
+            }
+          }
+        }
       }
     },
     "common": {
@@ -9614,7 +9738,8 @@
                     "entity": {
                       "pattern": "^[a-z0-9_]+[.:][^\\s]+$"
                     },
-                    "name": "@name"
+                    "name": "@name",
+                    "color": "@hexColor"
                   }
                 }
               ]
@@ -11921,7 +12046,11 @@
           },
           "secondary_info": {
             "values": [
-              "state"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "icon_type": {
@@ -12734,7 +12863,8 @@
           "icon_color": "@mushroomRgbColor",
           "display_mode": {
             "values": [
-              "slider"
+              "slider",
+              "buttons"
             ]
           },
           "tap_action": "@action",

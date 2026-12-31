@@ -274,12 +274,32 @@ class PocketModeTest {
     @Test fun pickingItSwitchesTheLauncherEntriesAndBack() {
         KioskPrefs(app).urlSetting = "$base/"
         assertTrue(choose(pocket = true))
+        assertEquals(PocketActivity::class.java, PocketMode.activity(app, app.glassworksRuntime))
+        // Android would end the panel's task, in which the app may still wait before it restarts.
+        assertEquals("not before the restart", listOf(0, 0), listOf(GenericParts.LAUNCHER, GenericParts.POCKET).map(::entry))
+        pocketStarts()
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, entry(GenericParts.POCKET))
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, entry(GenericParts.LAUNCHER))
-        assertEquals(PocketActivity::class.java, PocketMode.activity(app, app.glassworksRuntime))
         assertTrue(choose(pocket = false))
+        assertEquals("not before the restart", PackageManager.COMPONENT_ENABLED_STATE_ENABLED, entry(GenericParts.POCKET))
+        val c = Robolectric.buildActivity(MainActivity::class.java, Intent(app, MainActivity::class.java)).create()
+        assertFalse(c.get().isFinishing)
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, entry(GenericParts.POCKET))
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, entry(GenericParts.LAUNCHER))
+        c.destroy()
+    }
+
+    private fun pocketStarts() { opened = Robolectric.buildActivity(PocketActivity::class.java, Intent(app, PocketActivity::class.java)).create() }
+
+    /** The app was ended after the mode was written and before Pocket had started: the old icon leads to Pocket, and then goes. */
+    @Test fun anIconLeftFromTheOtherModeIsPutRightAtTheNextStart() {
+        KioskPrefs(app).urlSetting = "$base/"
+        assertTrue(choose(pocket = true))
+        val old = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN).setClassName(app.packageName, GenericParts.LAUNCHER)).create()
+        assertEquals(listOf(PocketActivity::class.java.name), started())
+        old.destroy()
+        pocketStarts()
+        assertEquals(listOf(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.COMPONENT_ENABLED_STATE_ENABLED), listOf(GenericParts.LAUNCHER, GenericParts.POCKET).map(::entry))
     }
 
     @Test fun itNeedsHomeAssistantsAddress() {
@@ -371,7 +391,7 @@ class PocketModeTest {
         val c = Robolectric.buildActivity(PocketActivity::class.java).create()
         assertTrue(c.get().isFinishing)
         assertEquals(listOf(MainActivity::class.java.name), started())
-        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, entry(GenericParts.LAUNCHER))
+        assertEquals("the panel's icon never went", PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, entry(GenericParts.LAUNCHER))
         c.destroy()
     }
 
@@ -1081,9 +1101,10 @@ class PocketModeTest {
             pass(12_000)
             val s = c.get()
             fun said() = views(s.window.decorView).filterIsInstance<android.widget.TextView>().filter { it.isShown }
-            await("the address") { "Where's your home?".takeIf { w -> said().any { it.text.toString() == w } } }
+            await("the way to type") { said().firstOrNull { it.text.toString() in listOf("Type the address instead", "Type its address") } }.performClick()
+            await("the address") { said().firstOrNull { it is android.widget.EditText } }
             said().filterIsInstance<android.widget.EditText>().single().setText("127.0.0.1:${server.localPort}")
-            said().last { it.text.toString() == "Continue" }.performClick()
+            said().last { it.text.toString() == "Connect" }.performClick()
             val before = loads().size
             await("the login page") { true.takeIf { loads().size > before } }
             assertTrue(loads().last(), loads().last().startsWith("http://127.0.0.1:${server.localPort}/auth/authorize?"))
@@ -1092,7 +1113,7 @@ class PocketModeTest {
             assertTrue("the dashboard went first", a.isFinishing)
             assertFalse("it isn't cleared under someone's hands", "storage.clear $place" in GeckoShadows.events)
             assertEquals(listOf(first), KioskPrefs(app).homes!!.all.map { it.id })
-            @Suppress("DEPRECATION") repeat(2) { s.onBackPressed(); idle() }
+            @Suppress("DEPRECATION") repeat(3) { s.onBackPressed(); idle() }
             assertEquals(listOf(PocketActivity::class.java.name), started())
             assertEquals("nobody signed in to it", listOf(first), KioskPrefs(app).homes!!.all.map { it.id })
             opened!!.destroy()

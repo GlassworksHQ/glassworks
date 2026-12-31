@@ -96,6 +96,7 @@ class VitroFallbackReturnTest {
             }
         }
         server.shutdown()
+        dev.glassworks.engine.vitro.data.HaText.reset()
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -835,6 +836,125 @@ class VitroFallbackReturnTest {
         assertNull(owner.overlayPanel)
         assertEquals(living, host.locations.last())
         assertTrue(owner.insetViews.none { it.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS })
+    }
+
+    /** #1736: the media page is Vitro's for the player whose card it was opened from, folder by folder, and nobody else's. */
+    @Test fun aMediaCardsPlayerIsBrowsedInPlaceAndBackGoesFolderByFolder() {
+        val player = "media_player.lounge"
+        fun folder(id: String, title: String, child: String) = JSONObject("""{"title":"$title","media_class":"directory","media_content_type":"dir",
+            "media_content_id":"$id","can_play":false,"can_expand":true,"children_media_class":"album","children":[
+            {"title":"$child","media_class":"album","media_content_type":"dir","media_content_id":"$child","can_play":false,"can_expand":true}]}""")
+        server.otherPanels = mapOf("media-browser" to "media-browser", "todo" to "todo")
+        server.initialEntities.put(player, JSONObject("""{"s":"idle","a":{"friendly_name":"Lounge","supported_features":147456}}"""))
+        server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replaceFirst("""{"type": "tile", "entity": "light.lounge_lamp"}""", """{"type": "media-control", "entity": "$player"}"""))
+        server.mediaFolders = mapOf("" to folder("", "Lounge", "a/b,c"), "a/b,c" to folder("a/b,c", "Inside", "deeper"))
+        val fb = RecordingEngine()
+        val page = warmPage(fb)
+        val owner = vitroView(page)
+        val root = "$base/media-browser/$player"
+        page.load(root)
+        idle()
+        assertNull("a link to it is Home Assistant's", owner.overlayPanel)
+        assertTrue(server.commands("media_player/browse_media").isEmpty())
+        page.load(living)
+        idle()
+        ParityViews.all(owner).first { it.contentDescription == "Browse media" }.performClick()
+        awaitMain("the first folder") { owner.overlayPanel?.isLoading == false }
+        val panel = owner.overlayPanel
+        assertEquals("media-browser", panel?.sidebarPath)
+        assertEquals(root, host.locations.last())
+        ParityViews.all(panel!!).first { it.isShown && it.contentDescription == "a/b,c" }.performClick()
+        awaitMain("the second folder") { owner.overlayPanel?.isLoading == false && server.commands("media_player/browse_media").size == 2 }
+        assertEquals("$root/dir%2Ca%2Fb%2Cc", host.locations.last())
+        org.junit.Assert.assertSame("the same page moves on", panel, owner.overlayPanel)
+        val asked = server.commands("media_player/browse_media")
+        assertFalse(asked[0].has("media_content_id"))
+        assertEquals("a/b,c", asked[1].getString("media_content_id"))
+        assertEquals("dir", asked[1].getString("media_content_type"))
+        page.goBack()
+        idle()
+        assertEquals(root, host.locations.last())
+        org.junit.Assert.assertSame(panel, owner.overlayPanel)
+        assertEquals("the folder it came from is still there", 2, server.commands("media_player/browse_media").size)
+        page.goBack()
+        idle()
+        assertNull(owner.overlayPanel)
+        assertEquals(living, host.locations.last())
+        assertTrue(server.commands("call_service").isEmpty())
+        // Another player's page is still Home Assistant's.
+        page.load("$base/media-browser/media_player.other")
+        idle()
+        assertNull(owner.overlayPanel)
+    }
+
+    /** One `play_media` for a tap, on the connection of that moment: a refusal isn't tried again, and a tap without one isn't kept. */
+    @Test fun aSongIsSentOnceAndNeverKeptForTheNextConnection() {
+        val player = "media_player.lounge"
+        server.otherPanels = mapOf("media-browser" to "media-browser")
+        server.initialEntities.put(player, JSONObject("""{"s":"idle","a":{"friendly_name":"Lounge","supported_features":147968}}"""))
+        server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replaceFirst("""{"type": "tile", "entity": "light.lounge_lamp"}""", """{"type": "media-control", "entity": "$player"}"""))
+        server.mediaFolders = mapOf("" to JSONObject("""{"title":"Lounge","media_class":"directory","media_content_type":"dir","media_content_id":"",
+            "can_play":false,"can_expand":true,"children_media_class":"track","children":[
+            {"title":"Song","media_class":"track","media_content_type":"song","media_content_id":"song/1","can_play":true,"can_expand":false}]}"""))
+        val fb = RecordingEngine()
+        val owner = vitroView(warmPage(fb))
+        ParityViews.all(owner).first { it.contentDescription == "Browse media" }.performClick()
+        awaitMain("the folder") { owner.overlayPanel?.isLoading == false }
+        fun tap() = ParityViews.all(owner.overlayPanel!!).first { it.isShown && it.contentDescription == "Song" }.performClick()
+        fun calls() = server.commands("call_service")
+        server.callServiceError = JSONObject().put("code", "home_assistant_error").put("message", "The speaker is off.")
+        tap()
+        awaitMain("the call") { calls().size == 1 }
+        assertEquals("play_media", calls()[0].getString("service"))
+        val data = calls()[0].getJSONObject("service_data")
+        assertEquals(setOf("entity_id", "media_content_id", "media_content_type"), data.keys().asSequence().toSet())
+        assertEquals(listOf(player, "song/1", "song"), listOf("entity_id", "media_content_id", "media_content_type").map(data::getString))
+        awaitMain("the refusal") { ParityViews.all(owner.overlayPanel!!).any { it.isShown && it is dev.glassworks.engine.vitro.panels.PickedPlayer } }
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        val lost = owner.session!!
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitMain("the lost connection") { !lost.haConnected() }
+        tap()
+        idle()
+        server.refuseConnections = false
+        awaitMain("the next connection") { owner.session!!.haConnected() }
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        assertEquals("the tap without a connection is gone, the refused one too", 1, calls().size)
+        assertTrue("still this page", fb.opens.isEmpty() || owner.overlayPanel != null)
+    }
+
+    /** A tap that opens Home Assistant's page, and another folder tapped before that page is there or gone back to after it. */
+    @Test fun aMediaFolderIsStillVitrosAfterATapOpenedHomeAssistants() {
+        val player = "media_player.lounge"
+        fun folder(id: String, child: String) = JSONObject("""{"title":"$id","media_class":"directory","media_content_type":"dir",
+            "media_content_id":"$id","can_play":false,"can_expand":true,"children_media_class":"album","children":[
+            {"title":"$child","media_class":"album","media_content_type":"dir","media_content_id":"$child","can_play":false,"can_expand":true},
+            {"title":"Song","media_class":"track","media_content_type":"song","media_content_id":"song","can_play":true,"can_expand":false}]}""")
+        server.otherPanels = mapOf("media-browser" to "media-browser")
+        server.initialEntities.put(player, JSONObject("""{"s":"idle","a":{"friendly_name":"Lounge","supported_features":147456}}"""))
+        server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replaceFirst("""{"type": "tile", "entity": "light.lounge_lamp"}""", """{"type": "media-control", "entity": "$player"}"""))
+        server.mediaFolders = mapOf("" to folder("Lounge", "inside"), "inside" to folder("inside", "deeper"))
+        val fb = RecordingEngine()
+        val page = warmPage(fb)
+        val owner = vitroView(page)
+        val root = "$base/media-browser/$player"
+        fun tap(name: String) = ParityViews.all(owner.overlayPanel!!).first { it.isShown && it.contentDescription == name }.performClick()
+        fun pick() = ParityViews.all(owner.overlayPanel!!).filterIsInstance<dev.glassworks.engine.vitro.panels.PickedPlayer>().first().performClick()
+        ParityViews.all(owner).first { it.contentDescription == "Browse media" }.performClick()
+        awaitMain("the first folder") { owner.overlayPanel?.isLoading == false }
+        pick()
+        assertEquals(root, fb.pages.single().loads.last())
+        tap("inside")
+        awaitMain("the folder tapped while Home Assistant's page was opening") { owner.overlayPanel?.isLoading == false }
+        assertEquals("$root/dir%2Cinside", host.locations.last())
+        assertTrue(ParityViews.all(owner.overlayPanel!!).any { it.isShown && it.contentDescription == "deeper" })
+        pick()
+        idle()
+        page.goBack()
+        awaitMain("the folder above, not the dashboard") { owner.overlayPanel?.isLoading == false }
+        assertEquals(root, host.locations.last())
+        assertTrue(server.commands("call_service").isEmpty())
     }
 
     @Test fun anUnlistedTodoPanelStaysInHomeAssistant() {
@@ -2602,8 +2722,22 @@ class VitroFallbackReturnTest {
         awaitMain("the page with its new favorite") { vitroView(page).isShown && firstSecurityEntity(page) == "lock.back" }
         assertNative(page, fp)
         assertEquals("$base/security?historyBack=1", host.locations.last())
+        assertEquals("nothing went wrong, nothing is said", emptyList<String>(), vitroView(page).toastMessages)
         assertEquals("Vitro writes nothing itself", 0, server.commands("frontend/set_system_data").size)
         assertEquals(0, server.commands("call_service").size)
+    }
+
+    /** Home Assistant's editor doesn't show that a change wasn't saved (`duration: 0`). Its words come along, and Vitro shows them. */
+    @Test fun aChangeHomeAssistantCouldNotSaveIsSaidOnTheWayBack() {
+        val fb = RecordingEngine()
+        val page = securityPage(fb)
+        pencil(page)!!.performClick()
+        awaitMain("HA's Security") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        val haHost = fb.fallbackOpen().host
+        val doc = headerPage(haHost, "$base/security?historyBack=1") {}
+        haHost.onPortMessage(doc, JSONObject().put("type", "headerClosed").put("message", "Failed to save: made up"))
+        awaitMain("back on Vitro's page") { vitroView(page).isShown }
+        assertEquals(listOf("Failed to save: made up"), vitroView(page).toastMessages)
     }
 
     /** The role is read once per connection, so a switch comes with a reconnect. The page stays as it is around the pencil. */
@@ -2629,6 +2763,48 @@ class VitroFallbackReturnTest {
         idle()
         assertTrue("the same page", built === view.viewCache[view.currentViewIndex])
         assertTrue(fb.opens.isEmpty())
+    }
+
+    private fun welcome(page: Page) = all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.HomeWelcomeBanner>().filter { it.isShown }
+
+    /** Home's welcome: the dialog and what closing it saves are Home Assistant's own. */
+    @Test fun learnMoreOpensHomeAssistantsWelcomeAndComesBackToHomeWithoutIt() {
+        server.systemData.remove("core")
+        server.haConfig.put("state", "RUNNING")
+        val fb = RecordingEngine()
+        val page = homePanel(fb, summaryPanels + ("home" to "home"))
+        awaitMain("the welcome") { welcome(page).size == 1 }
+        welcome(page).single().button.performClick()
+        awaitMain("HA's Home") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        assertEquals(listOf("$base/home/overview"), fp.loads.toList())
+        val asked = ArrayList<String>()
+        val haHost = fb.fallbackOpen().host
+        val doc = headerPage(haHost, "$base/home/overview") { asked += it.getString("key") }
+        assertEquals(listOf("ui.panel.home.banner.learn_more"), asked)
+        assertFallback(page, fp)
+        server.systemData["home"] = JSONObject().put("welcome_banner_dismissed", true)
+        haHost.onPortMessage(doc, JSONObject().put("type", "headerClosed"))
+        awaitMain("Home again") { vitroView(page).isShown && vitroView(page).currentViewOnScreen }
+        repeat(20) { Thread.sleep(10); idle() }
+        assertNative(page, fp)
+        assertTrue(welcome(page).isEmpty())
+        assertEquals("Vitro writes nothing itself", 0, server.commands("frontend/set_system_data").size)
+    }
+
+    @Test fun aHomeWithItsOldOverviewHasNoWelcome() {
+        server.systemData.remove("core")
+        server.haConfig.put("state", "RUNNING")
+        server.yamlPanels = setOf("lovelace")
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        server.otherPanels = summaryPanels + ("home" to "home")
+        server.pushPanelsUpdated()
+        page.load("$base/home/overview")
+        awaitMain("Home") { host.locations.last() == "$base/home/overview" && vitroView(page).drawnDashboard() == "home" && vitroView(page).currentViewOnScreen }
+        repeat(20) { Thread.sleep(10); idle() }
+        assertTrue(welcome(page).isEmpty())
+        assertEquals("nothing asked for it", 0, server.commands("frontend/get_system_data").count { it.optString("key") == "core" })
     }
 
     /** Lights, Climate and Maintenance on 2027.1, each with one device in the lounge. */
@@ -3075,15 +3251,36 @@ class VitroFallbackReturnTest {
         assertTrue(server.commands("lovelace/config").none { it.opt("url_path") == "energy" })
     }
 
-    @Test fun januaryEnergyKeepsTodaysElectricityButOpensTheWholeMixedPanelInHa() {
+    @Test fun januaryEnergyOpensAHomeWithHeatAndItsHeatTabFromALink() {
         server.haConfig.put("version", "2027.1.0b0").put("components", org.json.JSONArray().put("energy"))
         server.energyPrefs = januaryWithHeat()
         val fb = RecordingEngine()
-        val page = homePanel(fb)
-        assertTrue(fb.opens.isEmpty())
+        val page = homePanel(fb, summaryPanels + ("home" to "home"))
+        val view = vitroView(page)
+        // Signing in to a server forgets the words of the last one.
+        januaryWords()
         summaryTile(page, "energy").performClick()
+        awaitMain("Summary") { host.locations.last() == "$base/energy/overview?historyBack=1&backPath=/home" }
+        assertEquals(listOf("overview", "electricity", "gas", "water", "heat", "now"), view.dashboard!!.views.map { it.path })
+        view.openViewAsTab("heat")
+        awaitMain("Heat") { host.locations.last() == "$base/energy/heat?historyBack=1&backPath=/home" }
+        view.header.navigationView!!.performClick()
+        awaitMain("Home again") { host.locations.last() == "$base/home/overview" }
+        page.load("$base/energy/heat")
+        awaitMain("a link to the tab") { view.dashboard?.views?.getOrNull(view.currentViewIndex)?.path == "heat" }
+        view.header.invokeAction(HeaderAction.EDIT)
+        awaitMain("heat's own settings") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        assertEquals("$base/config/energy/heat?historyBack=1", fb.fallbackPage().loads.last())
+    }
+
+    @Test fun januaryEnergyWithASourceVitroDoesNotKnowOpensInHomeAssistant() {
+        server.haConfig.put("version", "2027.1.0b0").put("components", org.json.JSONArray().put("energy"))
+        server.energyPrefs = januaryWithAnUnknownSource()
+        server.otherPanels = summaryPanels
+        val fb = RecordingEngine()
+        page(engine(fb)).load("$base/energy/heat")
         awaitMain("the whole panel in HA") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
-        assertEquals("$base/energy?historyBack=1&backPath=/home", fb.fallbackPage().loads.last())
+        assertEquals("$base/energy/heat", fb.fallbackPage().loads.last())
     }
 
     @Test fun januaryEnergyRechecksTheOpenViewWhenTheFirstSettingsArrive() {
@@ -3108,10 +3305,12 @@ class VitroFallbackReturnTest {
     }
 
     /** Home Assistant restarts as 2027.1 with the same meter. Its config comes last, after the settings were asked for. */
-    private fun updateToJanuary(page: Page, restarted: () -> Unit = {}) {
+    private fun updateToJanuary(page: Page, settings: JSONObject? = null, restarted: () -> Unit = {}) {
+        // A read still on its way on the old connection never gets January's settings: Home Assistant restarts in between.
+        server.holdTypes += "energy/get_prefs"
         server.haVersion = "2027.1.0"
         server.haConfig.put("version", "2027.1.0")
-        server.energyPrefs = JSONObject("""{
+        server.energyPrefs = settings ?: JSONObject("""{
             "sources":[{"resource":"electricity","type":"meter","stat_energy_from":"sensor.import"}],"devices":[],"fixed_costs":[],
             "energy_sources":[{"type":"grid","stat_energy_from":"sensor.import"}],"device_consumption":[],
             "device_consumption_gas":[],"device_consumption_water":[],"device_consumption_heat":[]
@@ -3120,6 +3319,7 @@ class VitroFallbackReturnTest {
         server.holdTypes += "get_config"
         server.dropConnection()
         server.awaitReconnect("back after the update", tick = { after(50) }) { server.commands("get_config").size > asked }
+        server.release("energy/get_prefs")
         after(500)
         restarted()
         server.release("get_config")
@@ -3168,10 +3368,103 @@ class VitroFallbackReturnTest {
         assertEquals("electricity", view.dashboard?.views?.firstOrNull()?.path)
     }
 
+    /**
+     * The Energy panel stays open on [tab] while Home Assistant is updated, with a day picked and compared. Its settings then have
+     * no water any more, and heat. The panel ends on [then], with everything else as it was.
+     */
+    private fun updateWithThePanelOpenOn(tab: String, then: String) {
+        gridMeter()
+        server.haVersion = "2026.12.2"
+        val meters = server.energyPrefs!!.getJSONArray("energy_sources")
+        for (type in listOf("gas", "water")) meters.put(JSONObject().put("type", type).put("stat_energy_from", "sensor.$type"))
+        server.otherPanels = summaryPanels + ("home" to "home")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/energy/$tab?historyBack=1&backPath=/home")
+        val view = vitroView(page)
+        assertEquals(listOf("overview", "electricity", "gas", "water"), view.dashboard!!.views.map { it.path })
+        januaryWords()
+        after(500)
+        val dated = view.session!!.energyCollection("energy_dashboard")
+        val day = 86_400_000L
+        val picked = dated.start - 3 * day to dated.start - 2 * day - 1
+        dated.setPeriod(picked.first, picked.second)
+        dated.setCompare(dev.glassworks.engine.vitro.energy.CompareMode.PREVIOUS)
+        dated.refresh()
+        after(500)
+        updateToJanuary(page, JSONObject("""{"devices":[{"resource":"gas","stat_consumption":"sensor.stove"}],"fixed_costs":[],"sources":[
+            {"resource":"electricity","type":"meter","stat_energy_from":"sensor.import"},{"resource":"gas","type":"meter","stat_energy_from":"sensor.gas"},
+            {"resource":"heat","type":"meter","stat_energy_from":"sensor.heat"}]}"""))
+        awaitMain("January's tabs") { view.dashboard!!.views.map { it.path } == listOf("overview", "electricity", "gas", "heat") }
+        after(1_000)
+        assertEquals(then, view.dashboard!!.views[view.currentViewIndex].path)
+        assertEquals("$base/energy/$then?historyBack=1&backPath=/home", host.locations.last())
+        assertTrue("nothing went to Home Assistant's page", fb.opens.isEmpty())
+        val now = view.session!!.energyCollection("energy_dashboard")
+        assertTrue(now.isActive)
+        assertEquals("the picked day", picked, now.start to now.end)
+        assertEquals(dev.glassworks.engine.vitro.energy.CompareMode.PREVIOUS, now.compare)
+        // A tab that's only built now shows the banner with its own first data.
+        awaitCondition("the comparison's banner", tick = { after(50) }) { all(view).any { it is dev.glassworks.engine.vitro.cards.EnergyCompareCardView && it.isShown } }
+        assertNotNull("read as January's", now.prefs?.resourceDevices)
+        view.header.navigationView!!.performClick()
+        awaitMain("the arrow still returns to Home") { host.locations.last() == "$base/home/overview" }
+    }
+
+    @Test fun theOpenEnergyTabStaysWithItsDayWhenHomeAssistantIsUpdatedToJanuary() = updateWithThePanelOpenOn("gas", then = "gas")
+
+    @Test fun anOpenEnergyTabThatIsGoneAfterTheUpdateToJanuaryGivesWayToTheFirst() = updateWithThePanelOpenOn("water", then = "overview")
+
+    /** Home Assistant's files can't be read yet after the update: the panel stays as it was, and gets its Heat tab with the words. */
+    @Test fun anOpenEnergyPanelStaysWhileJanuarysWordsAreMissing() {
+        gridMeter()
+        server.haVersion = "2026.12.2"
+        server.otherPanels = summaryPanels + ("home" to "home")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/energy/electricity?historyBack=1&backPath=/home")
+        val view = vitroView(page)
+        after(500)
+        updateToJanuary(page, januaryWithHeat())
+        after(2_000)
+        assertTrue("nothing went to Home Assistant's page", fb.opens.isEmpty())
+        assertFalse("no connecting screen", view.statusShowing)
+        assertEquals(listOf("electricity"), view.dashboard!!.views.map { it.path })
+        januaryWords()
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitMain("the Heat tab") { "heat" in view.dashboard!!.views.map { it.path } }
+        assertEquals("electricity", view.dashboard!!.views[view.currentViewIndex].path)
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    @Test fun goingBackToDecemberWithTheHeatTabOpenGivesWayToTheFirstTab() {
+        server.haVersion = "2027.1.0"
+        server.haConfig.put("version", "2027.1.0").put("components", org.json.JSONArray().put("energy"))
+        server.energyPrefs = januaryWithHeat()
+        val fb = RecordingEngine()
+        val page = homePanel(fb, summaryPanels + ("home" to "home"))
+        val view = vitroView(page)
+        januaryWords()
+        page.load("$base/energy/heat?historyBack=1&backPath=/home")
+        awaitMain("the Heat tab") { view.dashboard?.views?.getOrNull(view.currentViewIndex)?.path == "heat" }
+        after(500)
+        server.holdTypes += "energy/get_prefs"
+        server.haVersion = "2026.12.4"
+        server.haConfig.put("version", "2026.12.4")
+        server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.grid"},{"type":"gas","stat_energy_from":"sensor.gas"}],"device_consumption":[]}""")
+        val asked = server.commands("get_config").size
+        server.dropConnection()
+        server.awaitReconnect("back as December", tick = { after(50) }) { server.commands("get_config").size > asked }
+        server.release("energy/get_prefs")
+        awaitMain("December's tabs") { view.dashboard!!.views.map { it.path } == listOf("overview", "electricity", "gas") }
+        after(1_000)
+        assertEquals("$base/energy/overview?historyBack=1&backPath=/home", host.locations.last())
+        assertTrue(fb.opens.isEmpty())
+        assertNull(view.session!!.energyCollection("energy_dashboard").prefs?.resourceDevices)
+    }
+
     @Test fun theSignInSaysTheNewReleaseBeforeTheConfigDoes() {
         decemberEnergy()
         val page = readyPage(RecordingEngine())
-        updateToJanuary(page) { assertEquals("2027.1.0", vitroView(page).session!!.haConfig().optString("version")) }
+        updateToJanuary(page, restarted = { assertEquals("2027.1.0", vitroView(page).session!!.haConfig().optString("version")) })
     }
 
     @Test fun aSidebarRowBelowAViewStaysSelectedAfterTheNavigation() {

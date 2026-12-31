@@ -290,6 +290,15 @@ internal class MoreInfoSheetHeader(
         }
     }
 
+    fun setDraggingLayer(dragging: Boolean) {
+        val want = if (dragging && bar.visibility == View.VISIBLE && bar.width > 0 && bar.height > 0 && !hasLayerUnsafeChild(bar)) {
+            View.LAYER_TYPE_HARDWARE
+        } else {
+            View.LAYER_TYPE_NONE
+        }
+        if (bar.layerType != want) bar.setLayerType(want, null)
+    }
+
     /** Re-reads web fonts for the header lines once a late web font arrives (#3493). */
     fun refreshFonts(footer: ViewGroup, detail: LogbookDetailView?) {
         if (footer.childCount > 0) refreshMoreInfoFontsInPlace(ctx, footer)

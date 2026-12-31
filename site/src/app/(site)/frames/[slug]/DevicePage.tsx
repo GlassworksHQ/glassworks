@@ -237,6 +237,7 @@ export async function DevicePage({ lang, slug }: { lang: string; slug: string })
               </a>
             )}
           </div>
+          {install?.kiln && <p className={s.tested}>{t("device.kiln.readable")}</p>}
         </div>
         <section className={`${m.card} ${m.list}`} aria-labelledby="changes">
           <div className={s.changesHead}>

@@ -95,7 +95,8 @@
         "word": "Niepotwierdzone",
         "line": "Kiln nie mógł tego sprawdzić automatycznie — zajrzyj w Ustawienia → Urządzenie na swoim panelu."
       }
-    }
+    },
+    "usbConnectStep": "**Podłącz kabel danych micro-USB** z tego komputera do wewnętrznego gniazda na dole płytki (zostaw tylny moduł zasilania odłączony) i **poczekaj, aż panel się uruchomi**."
   },
   "picker": {
     "needs": [

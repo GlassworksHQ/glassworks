@@ -337,11 +337,7 @@ internal object GroupSpeakersDialog {
                 switch.setOn(on)
                 if (state == null) return
                 icon.setIcon(when (state.state) { "playing" -> "mdi:speaker-play"; "paused" -> "mdi:speaker-pause"; else -> "mdi:speaker" }, theme.primaryTextColor)
-                // `computeEntityPickerDisplay`.
-                val names = HaDisplay.nameParts(id, state.friendlyName)
-                val own = names.entity?.ifEmpty { null }
-                val primary = own ?: names.device?.ifEmpty { null } ?: id
-                val secondary = listOfNotNull(names.area, names.parentDevice, names.device.takeIf { own != null }).filter { it.isNotEmpty() }.joinToString(HaDisplay.contextSeparator)
+                val (primary, secondary) = pickerNames(id, state)
                 nameLineHeight = name.words(primary)
                 place.visibility = if (secondary.isEmpty()) GONE else VISIBLE
                 if (place.text.toString() != secondary) {
@@ -352,4 +348,12 @@ internal object GroupSpeakersDialog {
             }
         }
     }
+}
+
+/** `computeEntityPickerDisplay`: the entity's own name, else its device's, over where it is. */
+internal fun pickerNames(id: String, state: EntityState): Pair<String, String> {
+    val names = HaDisplay.nameParts(id, state.friendlyName)
+    val own = names.entity?.ifEmpty { null }
+    val place = listOfNotNull(names.area, names.parentDevice, names.device.takeIf { own != null }).filter { it.isNotEmpty() }
+    return (own ?: names.device?.ifEmpty { null } ?: id) to place.joinToString(HaDisplay.contextSeparator)
 }

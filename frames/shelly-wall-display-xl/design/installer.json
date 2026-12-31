@@ -42,7 +42,7 @@
       },
       "connect": {
         "title": "Connect to your panel",
-        "body": "Plug it into this computer with Glassworks running.",
+        "body": "Plug it into this computer and leave it switched on.",
         "pick": "Blake (2207:0006)"
       }
     },
@@ -52,7 +52,8 @@
     },
     "recoveryNote": {
       "title": "Use a USB-C to USB-A data cable",
-      "body": "Avoid USB-C to USB-C cables. If the panel restarts once the screen turns on, use a powered 5 V / 3 A USB hub or its powered wall base with USB-C connected."
+      "body": "Avoid USB-C to USB-C cables. If the panel restarts once the screen turns on, use a powered 5 V / 3 A USB hub or its powered wall base with USB-C connected.",
+      "scope": "cable"
     },
     "recoveryHelp": {
       "title": "Screen showed the Shelly logo or an Android robot (\"No command\")?",
@@ -67,7 +68,7 @@
     "felPick": "Rockchip Loader (2207:350a)",
     "drivers": {
       "win": "If Rockchip Loader (2207:350a) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and plug it back in.",
-      "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 350A, choose WinUSB, and click Install Driver (or Replace Driver), then unplug and reconnect it.",
+      "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 350A, choose WinUSB, and click Install Driver (or Replace Driver). Then unplug USB-C and hold the top end of the upper bezel button while plugging it back in.",
       "linux": "If Rockchip Loader (2207:350a) doesn't show up or won't open, add a one-time udev rule for 2207:350a, then unplug your panel and plug it back in."
     },
     "help": {

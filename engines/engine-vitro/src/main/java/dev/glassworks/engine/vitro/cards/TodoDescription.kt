@@ -21,6 +21,7 @@ import android.text.style.UnderlineSpan
 import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.TextCast
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
@@ -355,6 +356,7 @@ internal class MdCheckboxSpan(
         ((leftCss + SIZE + rightCss) * dp).roundToInt()
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+        if (TextCast.sharpPass) return
         // Gecko snaps the control edges before centering the square inside them.
         val startX = (x + leftCss * dp).roundToInt()
         val endX = (x + (leftCss + SIZE) * dp).roundToInt()

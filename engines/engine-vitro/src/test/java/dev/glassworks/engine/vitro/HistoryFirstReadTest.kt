@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Application
 import android.view.View
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import org.json.JSONArray
@@ -231,6 +232,27 @@ class HistoryFirstReadTest {
             assertEquals(0, p.all(p.card).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartView>().count())
             p.answer(history(sets[0]))
             assertEquals(2, p.places.size)
+        }
+    }
+
+    /** #4577: an earlier test's lost GraphWork job must not make FirstReadPage.idle() stall 10 s per call. */
+    @Test fun anEarlierTestsLostGraphJobDoesNotStallIdle() {
+        val known = graphJobsLost
+        GraphWork.pending.incrementAndGet()
+        try {
+            val started = System.nanoTime()
+            val p = page(sets[0], density = 1.5f)
+            p.idle(100)
+            p.answer(history(sets[0]))
+            assertEquals("still waits for its own history render without moving", 1, p.places.size)
+            assertFalse("own chart finished rendering", p.waits)
+            p.close()
+            open = null
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000L
+            assertTrue("finished in $elapsedMs ms instead of stalling 10 s per idle()", elapsedMs < 5_000L)
+        } finally {
+            GraphWork.pending.decrementAndGet()
+            graphJobsLost = known
         }
     }
 }

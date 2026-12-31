@@ -8,6 +8,13 @@ publish the matching section below as the release notes.
 ## [Unreleased]
 
 ### Added
+- **Two wake words at once, each with its own assistant.** Set `VoiceConfig.maxActiveWords` to 2 and give `VoiceEngine` a list
+  of words: Home Assistant's second wake word and assistant selects then work. The second model is loaded only while a
+  word is picked there and uses its own threshold (`WakeWord.defaultThreshold`). Two microWakeWord models share one feature
+  front end. A follow-up question goes to the assistant that asked. `WakeWordCatalog.maxActive` tells Home Assistant how many a
+  catalog of your own takes. Store both places as the callback gives them, also when they are the same word, and pass a pick
+  made in your app to `VoiceInput.setWords`. The default is one word. An app with one works as before, but
+  for one case under Changed.
 - **An app can use a wake word for something of its own.** `VoiceAssistantController.wakeWordTaken` is asked before a
   wake word starts a run. Return true, for example after stopping a ringing timer, and no run starts and nothing is
   sent to Home Assistant.
@@ -20,8 +27,24 @@ publish the matching section below as the release notes.
   `startListening()` and `VoiceEngine.yieldMicrophone()` end a check that is still running: nothing shows it, and nobody
   may have said the word. The new run emits `Listening` at once, and nothing Home Assistant still sends about the
   stopped one reaches it.
+- **An app can play the assistant's replies somewhere else,** such as on a speaker in the room. `UrlPlayer.playReply` gets them
+  apart from announcements and says how each ended: `ReplyEnd.UNSURE` when the sound may still go on. The microphone then
+  stays closed, and after a question the new `VoiceEvent.Question` comes in place of `Idle`:
+  `VoiceAssistantController.answerQuestion` listens for the answer, for 30 seconds. `UrlPlayer.streamsReplies` set to false
+  waits for the whole reply. Without them everything works as before.
 
 ### Changed
+- **`VoiceEvent` has one more kind, `Question`.** A `when` over all of them needs a branch for it, also in an app that never gets
+  one.
+- **`VoiceConfig` has one more constructor parameter, `maxActiveWords`, at the end.** Kotlin code compiles as before, and has
+  to be compiled again. Java code, and code that names every parameter, passes 1 for one word.
+- **`WakeWordCatalog.setActive` can get two ids on a device that takes one.** Home Assistant has two selects on every device.
+  A catalog of your own keeps the one it wants. They used to be cut to the first.
+- **With one word, a pick in Home Assistant's second select stays there if the first is empty,** and the second assistant
+  answers. It used to move to the first. After such a pick, pass a word picked in your app to `VoiceInput.setWords`, not
+  `setActive`, or Home Assistant's selects show no wake word until somebody picks one there.
+- **A detection of an openWakeWord word is sent under the name in Home Assistant's select,** for example `Hey Mycroft
+  (openWakeWord)`, so the assistant picked for it answers.
 - **`onTimerFinished` gives you the whole timer.** `VoiceAssistantController` calls it with a `Timer` instead of only the
   name, so an app can tell two timers with the same name apart. Use `it.name` where you used the name.
 - **Another client that takes over the voice subscription ends the run of the one before it.** The run used to go on, with

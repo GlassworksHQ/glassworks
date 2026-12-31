@@ -72,7 +72,7 @@ class CalendarLocaleMockups {
         layout(); layout()
         if (next) {
             fun all(v: View): List<View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
-            all(c).first { it.contentDescription == "Next" }.performClick()
+            all(c).first { it.contentDescription == HaText.ui("ui.common.next") }.performClick()
             layout(); layout()
         }
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

@@ -36,7 +36,6 @@ import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.CssRadiusReader
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
@@ -64,8 +63,10 @@ internal class SidebarRows(
     private val alignedProfile: Boolean = false,
 ) {
     private val context = owner.context
+    private val rtl = pageRtl(owner)
+    private val edgeSafe = if (rtl) safe.right else safe.left
     private val compactAvatar = owner.themeCatalog.has(HaChange.SIDEBAR_COMPACT_AVATAR)
-    private val em = CssLength.HA_ROOT_FONT_PX * theme.fontScale
+    private val em = theme.em
     private fun length(name: String, fallback: Float) =
         theme.vars[name]?.let { CssRadiusReader.length(it, em) }?.takeIf { it.isFinite() && it >= 0f } ?: fallback
     private val avatarSize = if (compactAvatar) length("ha-space-8", 32f) else 40f
@@ -167,8 +168,16 @@ internal class SidebarRows(
             val menuHeight = (header * owner.dp).roundToInt()
             addView(menu(), LinearLayout.LayoutParams(MATCH_PARENT, menuHeight + safe.top))
             scroll.addView(list, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = snap(start) - menuHeight; bottomMargin = px(8); leftMargin = safe.left })
-            addView(fixed, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8); bottomMargin = -snap(-8 * 60); leftMargin = safe.left })
+            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply {
+                topMargin = snap(start) - menuHeight
+                bottomMargin = px(8)
+                if (rtl) rightMargin = safe.right else leftMargin = safe.left
+            })
+            addView(fixed, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = px(8)
+                bottomMargin = -snap(-8 * 60)
+                if (rtl) rightMargin = safe.right else leftMargin = safe.left
+            })
         }
     }
 
@@ -257,7 +266,7 @@ internal class SidebarRows(
     }
 
     private fun rowWidthPx(expanded: Boolean): Int =
-        if (drawer) (px(240) - safe.left).coerceAtLeast(0) else px(if (expanded) 248 else 48)
+        if (drawer) (px(240) - edgeSafe).coerceAtLeast(0) else px(if (expanded) 248 else 48)
 
     private fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private fun frame(w: Int, h: Int, offset: Int, align: Int = Gravity.START) =
@@ -277,8 +286,8 @@ internal class SidebarRows(
     private fun menu() = SidebarMenu(context) { owner.sidebar.editSidebar() }.apply {
         val name = "Home Assistant"
         menuLabelText = name
-        // `.menu`: `padding-top` the top inset, its start padding past the left one (#2208).
-        setPadding(safe.left, safe.top, 0, 0)
+        // `.menu`: `padding-top` the top inset, its start padding past the sidebar's edge inset (#2208, #5560).
+        setPadding(if (rtl) 0 else safe.left, safe.top, if (rtl) safe.right else 0, 0)
         setBackgroundColor(color("sidebar-menu-button-background-color", 0))
         val bar = MirrorFrameLayout(context)
         menuBar = bar
@@ -323,10 +332,9 @@ internal class SidebarRows(
         }
     }
 
-    // The drawer has eight more pixels beyond its rows than the dock. Android still places a
-    // vertical LinearLayout's children on the left when the page language alone is RTL.
+    // Android places a vertical LinearLayout's children on the left when the page language alone is RTL.
     private fun LinearLayout.LayoutParams.rowInset() {
-        if (drawer && rtlByHand(owner)) {
+        if (rtlByHand(owner)) {
             gravity = Gravity.RIGHT
             rightMargin = px(ROW_INSET)
         } else marginStart = px(ROW_INSET)
@@ -448,7 +456,7 @@ internal class SidebarRows(
             transformationMethod = PageParagraph
         } else isSingleLine = true
         ellipsize = TextUtils.TruncateAt.END
-        gravity = Gravity.START or Gravity.TOP
+        gravity = (if (rtlByHand(this)) Gravity.RIGHT else Gravity.START) or Gravity.TOP
         includeFontPadding = false
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
         cssTypeface = VitroFonts.typeface(context, weight, size, fontFamily = VitroFonts.familyFor(theme))

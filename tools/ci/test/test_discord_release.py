@@ -1,7 +1,11 @@
 """tools/ci/discord_release.py: which channel a release goes to, and what it posts."""
 import importlib.util
+import io
+import json
+import os
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location('discord_release', ROOT / 'tools/ci/discord_release.py')
@@ -59,15 +63,45 @@ class Webhook(unittest.TestCase):
 
 class Tags(unittest.TestCase):
     def test_release_tags_are_accepted(self):
-        for tag in ('v0.4.4', 'aqara-s1-plus-v1.0.0', 'generic-android-legacy-v0.2.0', 'frames/lululemon-mirror/v1.0.0',
-                    'frames/lululemon-mirror-1.1/v1.1.6', 'libs/esphome-api/v0.1.1'):
-            self.assertTrue(dr.TAG.match(tag), tag)
+        for tag in (
+            'v0.4.4', 'v0.1.0-beta.1', 'v1.3.0-beta.1', 'v1.3.0-beta.49',
+            'aqara-s1-plus-v1.0.0', 'aqara-s1-plus-v1.3.0-beta.1',
+            'generic-android-v1.3.0-beta.1', 'generic-android-legacy-v0.2.0', 'generic-android-legacy-v1.3.0-beta.2',
+            'shelly-wall-display-x1i-v1.2.0-beta.2',
+            'frames/lululemon-mirror/v1.0.0', 'frames/lululemon-mirror-1.1/v1.1.6',
+            'libs/esphome-api/v0.1.1', 'npm/fel/v0.1.0', 'shards/photos/v1.2.0', 'blobs/verify/v2.0.0',
+        ):
+            self.assertTrue(dr.is_release_tag(tag), tag)
 
     def test_anything_else_is_refused_before_gh_runs(self):
         # The Release run's published-tags artifact is text: a line that isn't a release tag never reaches gh.
-        for tag in ('--repo=evil/x', 'main', 'v1.2', 'frames/../v1.0.0', 'V1.0.0', 'a b-v1.0.0', ''):
+        for tag in (
+            '--repo=evil/x', 'main', 'v1.2', 'v01.2.0', 'frames/../v1.0.0', 'V1.0.0', 'a b-v1.0.0', '',
+            'v0.0.0-beta.1', 'v1.3.1-beta.1', 'v1.3.0-beta.0', 'v1.3.0-beta.50', 'v1.3.0-beta.01', 'v1.3.0-rc.1',
+            'aqara-s1-plus-v1.3.1-beta.1', 'aqara-s1-plus-v1.3.0-rc.1',
+            'frames/aqara-s1-plus/v1.3.0-beta.1', 'libs/esphome-api/v0.2.0-beta.1',
+            'npm/fel/v0.2.0-beta.1', 'shards/photos/v1.2.0-beta.1', 'blobs/verify/v2.1.0-beta.1',
+            'unknown/pkg/v1.0.0', 'aqara-s1-plusv1.0.0',
+            '-a-v1.0.0', 'a--b-v1.0.0', 'frames/a.-b/v1.0.0', 'frames/a./v1.0.0', 'frames/a..b/v1.0.0', 'v1.0.0\n',
+        ):
             with self.assertRaises(SystemExit, msg=tag):
                 dr.main(tag)
+
+    def test_beta_tag_is_accepted_and_skipped_as_prerelease_without_posting(self):
+        payload = json.dumps({
+            'name': 'Glassworks 1.3.0-beta.1', 'tagName': 'generic-android-v1.3.0-beta.1',
+            'url': URL, 'body': 'Beta notes', 'isDraft': False, 'isPrerelease': True,
+        })
+        res = mock.Mock(stdout=payload)
+        with mock.patch.dict(os.environ, {'GITHUB_REPOSITORY': 'GlassworksHQ/glassworks',
+                                          'DISCORD_RELEASES_WEBHOOK': 'https://discord.com/api/webhooks/1/abc'}), \
+             mock.patch.object(dr.subprocess, 'run', return_value=res) as run, \
+             mock.patch.object(dr.urllib.request, 'urlopen') as urlopen, \
+             mock.patch('sys.stdout', new_callable=io.StringIO) as out:
+            dr.main('generic-android-v1.3.0-beta.1')
+        run.assert_called_once()
+        urlopen.assert_not_called()
+        self.assertIn('draft or pre-release, not posted.', out.getvalue())
 
 
 class Workflow(unittest.TestCase):

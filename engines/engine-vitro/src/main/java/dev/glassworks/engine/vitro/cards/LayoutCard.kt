@@ -163,7 +163,7 @@ class LayoutCardView(
     private var outerMarginBox: CssLength.Box? = null
     private var outerPaddingBox: CssLength.Box? = null
     private var hasPercentOuterBox = false
-    private val emFontDp = CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale
+    private val emFontDp = ctx.theme.em
 
     /** Outer vertical margin + padding in CSS dp (for exact fractional padding deltas). */
     private var outerPadTopDp = 0f

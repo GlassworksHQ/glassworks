@@ -128,6 +128,9 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     var isShowing = false
         private set
 
+    /** Told when the menu opens (true) and starts closing (false), before the close fade exposes the page underneath. */
+    var onShowingChanged: ((Boolean) -> Unit)? = null
+
     /** The PIN asked before the menu opens, while one is set. */
     var lock: PinLock? = null
     /** Open at the keypad: nothing of the menu is drawn yet. */
@@ -258,6 +261,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         isFocusable = true
         isFocusableInTouchMode = true // takes focus from the page, so its keyboard closes
         elevation = 24 * g.dp // above the setup screen (20 dp) and the voice overlay (16 dp)
+        outlineProvider = null // full-screen opaque overlay needs Z-ordering without casting an off-screen 24 dp shadow
         addView(menu.apply {
             orientation = LinearLayout.HORIZONTAL
             addView(sidebar.apply { setPadding(px(12f), px(18f), px(12f), px(14f)) }, LinearLayout.LayoutParams(px(200f), -1))
@@ -282,14 +286,21 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         appear()
     }
 
+    /** True once the opaque menu has finished fading in and fully occludes everything stacked below it. */
+    val isOpaqueCover: Boolean
+        get() = isShowing && visibility == View.VISIBLE && alpha >= 1f
+
     private fun appear() {
         if (!isShowing) {
             isShowing = true
+            onShowingChanged?.invoke(true)
             animate().cancel()
             if (visibility != View.VISIBLE) alpha = 0f
             visibility = View.VISIBLE
             bringToFront()
-            animate().alpha(1f).setDuration(220).start()
+            animate().alpha(1f).setDuration(220).withEndAction {
+                if (isShowing) (parent as? View)?.invalidate()
+            }.start()
         }
         requestFocus()
     }
@@ -382,6 +393,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     fun hide() {
         if (!isShowing) return
         isShowing = false
+        onShowingChanged?.invoke(false)
+        (parent as? View)?.invalidate()
         unlocks = null
         natives.values.forEach { it.reset() }
         sheet.close()
@@ -467,6 +480,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 is SettingsItem.Native -> listOf("native ${i.key}")
                 // A switch's line can say why it is refused (the camera's stream): a new line draws the page again.
                 is SettingsItem.Switch -> listOf("Switch ${i.title} ${i.detail}")
+                // The wake word threshold's says which word it is for.
+                is SettingsItem.Slider -> listOf("slider ${i.title} ${i.detail}")
                 else -> listOf("${i::class.simpleName} ${titleOf(i).orEmpty()}")
             }
         }

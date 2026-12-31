@@ -242,17 +242,15 @@ export function Note({ tone = 'info', title, children, action, icon, role }: {
 
 /**
  * One-time USB setup for Windows or Linux (a WinUSB driver or udev rule), shown near the top of a recovery or fastboot
- * screen when the browser runs on one of those systems. Nothing on macOS or when the frame gives none.
+ * screen when the browser runs on one of those systems. Nothing on macOS or when the frame gives none. `folded`: only its
+ * title until it is opened.
  */
-export function DriverNote({ os, line, guide }: { os: 'win' | 'linux' | 'other'; line?: string; guide?: string }) {
+export function DriverNote({ os, line, guide, folded }: { os: 'win' | 'linux' | 'other'; line?: string; guide?: string; folded?: boolean }) {
   const t = useSetupT();
   if (os === 'other' || !line) return null;
-  return (
-    <Note tone="info" title={os === 'win' ? t('kit.driver.windows') : t('kit.driver.linux')}>
-      {line}
-      {guide && <>{' '}<a className="link" href={guide} target="_blank" rel="noopener">{t('kit.driver.guide')}</a></>}
-    </Note>
-  );
+  const title = os === 'win' ? t('kit.driver.windows') : t('kit.driver.linux');
+  const body = <>{line}{guide && <>{' '}<a className="link" href={guide} target="_blank" rel="noopener">{t('kit.driver.guide')}</a></>}</>;
+  return folded ? <Details label={title} hide={title}><Note tone="info">{body}</Note></Details> : <Note tone="info" title={title}>{body}</Note>;
 }
 
 /* ------------------------------------------------------------------ instructions */
@@ -261,21 +259,24 @@ export function DriverNote({ os, line, guide }: { os: 'win' | 'linux' | 'other';
  * A physical procedure, one numbered step per line. Each step can be ticked off while the person's hands are busy:
  * a mark for them only, nothing Kiln acts on.
  */
-export function Instructions({ steps, label }: { steps: readonly ReactNode[]; label?: string }) {
+export function Instructions({ steps, label, start = 1 }: { steps: readonly ReactNode[]; label?: string; start?: number }) {
   const t = useSetupT();
   const [ticked, setTicked] = useState<readonly boolean[]>(() => steps.map(() => false));
   const next = ticked.findIndex((x) => !x);
   return (
-    <ol className="isteps" aria-label={label ?? t('kit.steps')}>
-      {steps.map((s, i) => (
-        <li key={i} className={ticked[i] ? 'ticked' : i === next ? 'up' : undefined}>
-          <button type="button" className="inum" aria-pressed={!!ticked[i]} aria-label={ticked[i] ? t('kit.steps.done', { n: i + 1 }) : t('kit.steps.step', { n: i + 1 })}
-            onClick={() => setTicked((was) => was.map((x, j) => (j === i ? !x : x)))}>
-            {ticked[i] ? <CheckGlyph size={13} /> : i + 1}
-          </button>
-          <span className="itext">{s}</span>
-        </li>
-      ))}
+    <ol className="isteps" start={start} aria-label={label ?? t('kit.steps')}>
+      {steps.map((s, i) => {
+        const n = start + i;
+        return (
+          <li key={i} className={ticked[i] ? 'ticked' : i === next ? 'up' : undefined}>
+            <button type="button" className="inum" aria-pressed={!!ticked[i]} aria-label={ticked[i] ? t('kit.steps.done', { n }) : t('kit.steps.step', { n })}
+              onClick={() => setTicked((was) => was.map((x, j) => (j === i ? !x : x)))}>
+              {ticked[i] ? <CheckGlyph size={13} /> : n}
+            </button>
+            <span className="itext">{s}</span>
+          </li>
+        );
+      })}
     </ol>
   );
 }

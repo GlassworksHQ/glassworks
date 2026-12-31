@@ -27,7 +27,8 @@ export function useAt() {
 
 export function useT(): T {
   const { lang, texts } = useContext(TextContext);
-  return useMemo(() => translator(lang, texts, texts, missing).t, [lang, texts]);
+  // no English apart from [texts]: the same catalog for both would count by English's plural rules in every language
+  return useMemo(() => translator(lang, texts, {}, missing).t, [lang, texts]);
 }
 
 /** <html lang> after a navigation inside the site: the head's script (langs.ts) only runs on a full load. */

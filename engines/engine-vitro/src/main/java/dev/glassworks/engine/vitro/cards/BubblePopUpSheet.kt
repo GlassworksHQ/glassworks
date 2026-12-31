@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.sizedFor
 import kotlin.math.roundToInt
 
 /**
@@ -57,7 +58,7 @@ internal class BubblePopUpSheet(
     private val backdropVars = if (look.backdropVars.isEmpty()) cardVars else CssVariables(cardVars, look.backdropVars)
     private fun dpx(v: Float): Int = (v * ctx.dp).roundToInt()
 
-    internal val header: BubbleCardView? = if (hasHeader()) BubbleCardView(ctx, popUp.card, look) else null
+    internal val header: BubbleCardView? = if (hasHeader()) BubbleCardView(ctx.sizedFor(popUp.card.type), popUp.card, look) else null
     internal val closeIcon = MdiIconView(ctx.context).apply {
         setIcon("mdi:close", look.paint(BubbleStyles.CLOSE_ICON, "color", unset = ctx.theme.primaryTextColor) ?: ctx.theme.primaryTextColor)
         alpha = look.number(BubbleStyles.CLOSE_ICON, "opacity") ?: 1f

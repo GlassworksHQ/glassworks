@@ -83,3 +83,71 @@ it('review is local, opt-in clears on removal or close and the public copy exclu
   expect(screen.queryByText('Read interrupted')).toBeNull();
   expect(send).not.toHaveBeenCalled();
 });
+
+it('accepts ordinary writing characters and names the offending field when a character is still refused', async () => {
+  vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '' });
+  const send = vi.fn().mockResolvedValue(new Response(JSON.stringify({ field: 'contact' }), { status: 400 }));
+  vi.stubGlobal('fetch', send);
+  render(<StoppedInstall frame="generic-android" log={log} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Review for Gather' }));
+  const contact = screen.getByRole<HTMLInputElement>('textbox', { name: 'How can we reach you? (optional)' });
+  const note = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Note' });
+  const sendBtn = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Send privately to Gather' });
+
+  // Joined emoji, tab, ZWNJ, and weak direction marks stay sendable (and tab in contact previews as space).
+  fireEvent.change(contact, { target: { value: 'owner\t👩‍💻\u200e' } });
+  fireEvent.change(note, { target: { value: 'Step 1\t🤷‍♂️\nمی‌خواهم\u200f\u061c' } });
+  expect(sendBtn().disabled).toBe(false);
+  expect(screen.getByText(/owner 👩‍💻/)).toBeTruthy();
+
+  // Refused character in note opens the section and stays visible outside <details> even if collapsed.
+  fireEvent.change(note, { target: { value: 'bad\u202enote' } });
+  const details = note.closest('details')!;
+  expect(details.open).toBe(true);
+  details.open = false;
+  fireEvent(details, new Event('toggle'));
+  const noteAlert = screen.getByText(/Remove any emoji or special characters from your note/);
+  expect(noteAlert.closest('details')).toBeNull();
+  expect(noteAlert.closest('details:not([open])')).toBeNull();
+  expect(noteAlert.hidden).toBe(false);
+  expect(getComputedStyle(noteAlert).display).not.toBe('none');
+  expect(sendBtn().disabled).toBe(true);
+
+  // Reopening and fixing the note clears the error without collapsing the section or stealing focus.
+  details.open = true;
+  fireEvent(details, new Event('toggle'));
+  note.focus();
+  expect(document.activeElement).toBe(note);
+  fireEvent.change(note, { target: { value: 'clean note' } });
+  expect(screen.queryByText(/Remove any emoji or special characters from your note/)).toBeNull();
+  expect(details.open).toBe(true);
+  expect(document.activeElement).toBe(note);
+
+  // Refused character in contact names the contact field.
+  fireEvent.change(contact, { target: { value: 'bad\u2066contact' } });
+  expect(screen.getByText(/Remove any emoji or special characters from your contact info/)).toBeTruthy();
+  expect(sendBtn().disabled).toBe(true);
+
+  // If Gather still refuses with 400 { field }, Kiln names that field; editing it clears the error without showing a connection error.
+  fireEvent.change(contact, { target: { value: 'owner@example.invalid' } });
+  expect(sendBtn().disabled).toBe(false);
+  fireEvent.click(sendBtn());
+  await vi.waitFor(() => expect(screen.getByText(/Remove any emoji or special characters from your contact info/)).toBeTruthy());
+  fireEvent.change(contact, { target: { value: 'owner-fixed@example.invalid' } });
+  expect(screen.queryByText(/Remove any emoji or special characters from your contact info/)).toBeNull();
+  expect(screen.queryByText(/Check your connection/)).toBeNull();
+
+  // An older Gather worker returning a bare 400 without { field } still points at the field holding newly allowed marks or a tab.
+  send.mockResolvedValueOnce(new Response('', { status: 400 }));
+  fireEvent.change(note, { target: { value: 'Step 1\t🤷‍♂️' } });
+  fireEvent.click(sendBtn());
+  await vi.waitFor(() => expect(screen.getByText(/Remove any emoji or special characters from your note/)).toBeTruthy());
+  expect(screen.queryByText(/Check your connection/)).toBeNull();
+  expect(details.open).toBe(true);
+  note.focus();
+  fireEvent.change(note, { target: { value: 'Step 1' } });
+  expect(screen.queryByText(/Remove any emoji or special characters from your note/)).toBeNull();
+  expect(screen.queryByText(/Check your connection/)).toBeNull();
+  expect(details.open).toBe(true);
+  expect(document.activeElement).toBe(note);
+});
