@@ -59,7 +59,7 @@ export function isRockchip(device: USBDevice): boolean {
   return device.vendorId === ROCKCHIP_VID;
 }
 
-/** Whether a Rockchip USB device is in BootROM MaskROM (bcdUSB bit 0 == 0, e.g. 0x0200) vs U-Boot Loader (0x0201). */
+/** Rockchip's bcdUSB bit 0 hint (rkdeveloptool RKScan.cpp). USBPlug builds can also report 0x0200. */
 export function isMaskromDevice(device: USBDevice): boolean {
   return isRockchip(device) && (device.usbVersionSubminor & 1) === 0;
 }
