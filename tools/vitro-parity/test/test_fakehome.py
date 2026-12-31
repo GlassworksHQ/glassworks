@@ -1058,18 +1058,30 @@ class Cameras(unittest.TestCase):
         """fakeha's loop with this home, on a stub clock: the still's first two parts before any wait (#2938: the host
         capture's Chromium draws a multipart picture only once the next part has come), then a whole part after each
         wait of the interval, for as long as the client stays (here, until the stub ends it at the fourth wait, as a
-        client gone at its next write would). A stream that stopped writing would leave the client open."""
+        client gone at its next write would). A stream that stopped writing would leave the client open.
+
+        The stub clock is this thread's alone. `time` is the whole process's, and a fakeha another test served goes on
+        sleeping (Hub.ws_seconds): one such sleep taking the fourth wait let this loop run on, up to 124 GB (2026-12-31).
+        """
         import io
+        import threading
         from unittest import mock
         import fakeha
         self.with_camera()
         still = H.camera_still(self.CAM)[0]
         part = b"--frame\r\nContent-Type: image/png\r\nContent-Length: %d\r\n\r\n" % len(still) + still + b"\r\n"
         writes, waits, clock = [], [], [0.0]
+        here, real_sleep, real_clock = threading.current_thread(), fakeha.time.sleep, fakeha.time.monotonic
+
+        class Wire(io.BytesIO):
+            def flush(self):  # before each wait, a sleep of another thread's
+                other = threading.Thread(target=lambda: fakeha.time.sleep(0))
+                other.start()
+                other.join()
 
         class Stub:
             command = "GET"
-            wfile = io.BytesIO()
+            wfile = Wire()
             close_connection = False
             def send_response(self, code): writes.append(("status", code))
             def send_header(self, *a): pass
@@ -1077,6 +1089,8 @@ class Cameras(unittest.TestCase):
             def send_bytes(self, *a): writes.append(("bytes",) + a)
 
         def sleep(s):
+            if threading.current_thread() is not here:
+                return real_sleep(s)
             waits.append((round(s, 6), Stub.wfile.getvalue()))
             if len(waits) == 4:
                 raise BrokenPipeError
@@ -1084,7 +1098,8 @@ class Cameras(unittest.TestCase):
         hub, fakeha.Handler.hub, d = fakeha.Handler.hub, fakeha.Hub(), fakeha.D
         fakeha.D = H
         try:
-            with mock.patch.object(fakeha.time, "sleep", sleep), mock.patch.object(fakeha.time, "monotonic", lambda: clock[0]):
+            with mock.patch.object(fakeha.time, "sleep", sleep), mock.patch.object(fakeha.time, "monotonic",
+                                                                                      lambda: clock[0] if threading.current_thread() is here else real_clock()):
                 fakeha.Handler.mjpeg(Stub(), self.CAM)
         finally:
             fakeha.Handler.hub, fakeha.D = hub, d
