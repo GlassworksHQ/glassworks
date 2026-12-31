@@ -283,8 +283,14 @@ object ButtonCardCss {
             "display" -> lv in setOf("none", "block", "flex", "inline-block", "inline-flex", "grid", "inline")
             "padding", "padding-top", "padding-right", "padding-bottom", "padding-left" -> box(lv) != null
             "margin", "margin-top", "margin-right", "margin-bottom", "margin-left" -> box(lv, auto = true) != null
-            "width", "height", "min-height", "min-width", "max-width", "max-height", "top", "right", "bottom", "left" ->
-                length(lv, auto = true) != null || (name.startsWith("max-") && lv == "none") || lv == "fit-content"
+            "width", "height" ->
+                length(lv, auto = true)?.let { it.isAuto || it.value >= 0f } == true || lv == "fit-content"
+            "min-height", "min-width" ->
+                length(lv, auto = true)?.let { it.isAuto || it.value >= 0f } == true
+            "max-width", "max-height" ->
+                length(lv)?.let { it.value >= 0f } == true || lv == "none"
+            "top", "right", "bottom", "left" ->
+                length(lv, auto = true) != null
             "border-radius" -> if (part == "card") cardRadius(lv) else box(lv) != null
             "border" -> lv == "none" || lv == "0" || borderOk(lv)
             "border-width" -> length(lv) != null

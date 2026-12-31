@@ -1050,7 +1050,15 @@
         "border-radius",
         "width",
         "max-width",
-        "min-width"
+        "min-width",
+        "height",
+        "max-height",
+        "min-height",
+        "position",
+        "top",
+        "right",
+        "bottom",
+        "left"
       ],
       "state": [
         "color",
@@ -1083,7 +1091,15 @@
         "border-radius",
         "width",
         "max-width",
-        "min-width"
+        "min-width",
+        "height",
+        "max-height",
+        "min-height",
+        "position",
+        "top",
+        "right",
+        "bottom",
+        "left"
       ],
       "label": [
         "color",
@@ -1116,7 +1132,15 @@
         "border-radius",
         "width",
         "max-width",
-        "min-width"
+        "min-width",
+        "height",
+        "max-height",
+        "min-height",
+        "position",
+        "top",
+        "right",
+        "bottom",
+        "left"
       ],
       "custom_field": [
         "color",
@@ -1150,6 +1174,9 @@
         "width",
         "max-width",
         "min-width",
+        "height",
+        "max-height",
+        "min-height",
         "position",
         "top",
         "right",
