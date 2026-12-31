@@ -111,8 +111,7 @@ internal object DataImageLoader {
         val ratio = w0 / h0
         val (w, h) = SvgPicture.targetSize(ratio, maxDim, box)
         val port = if (box?.drawn(ratio) == null) h.toFloat() else w / ratio
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        svg.draw(Canvas(bmp).apply { scale(1f, h / port) }, w.toFloat(), port, context)
+        val bmp = svg.renderBitmap(context, w, h, port)
         // CSS Images 3 §5.3.1: explicit width/height attributes give the intrinsic size; viewBox-only defaults to 300px wide.
         val natW = Math.round(iw ?: ih?.let { it * svg.ratio } ?: 300f).coerceAtLeast(1)
         val natH = Math.round(ih ?: iw?.let { it / svg.ratio } ?: (300f / svg.ratio)).coerceAtLeast(1)
@@ -125,6 +124,15 @@ internal object DataImageLoader {
         VitroImageCache.recordNaturalSize(bmp, natW, natH)
         return bmp
     }
+}
+
+/** An SVG at the requested pixel size, without the natural-size metadata of a data image. */
+internal fun MdSvg.renderBitmap(context: Context, width: Int, height: Int, viewportHeight: Float = height.toFloat()): Bitmap {
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    if (viewportHeight != height.toFloat()) canvas.scale(1f, height / viewportHeight)
+    this.draw(canvas, width.toFloat(), viewportHeight, context)
+    return bitmap
 }
 
 /** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
