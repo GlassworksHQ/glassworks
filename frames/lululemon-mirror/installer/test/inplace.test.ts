@@ -15,7 +15,7 @@ import {
 import { ADB_KEYS, AID, LABELS, WIFI_CONF, macFromSerial, wpaSupplicantConf } from '../src/image';
 import { DEFAULT_WIFI_TEMPLATE } from '../src/stage';
 import { INSTALLER_MAC_SETTING, USB_ALLOW_PERMISSION_SETTING, factoryUserdata, glassworksInPlace, keepWifiOn, keptBundleFits, wifiAddress } from '../src/inplace';
-import { USB_ALLOW_PERMISSION, crc32, patchStockServicesJar } from '../src/stock';
+import { USB_ALLOW_PERMISSION, crc32, patchStockServicesJar, servicesJarOrigin } from '../src/stock';
 import type { PanelShell } from '@glassworks/adb';
 import { GLASSWORKS } from '../src/app';
 import { simInPlace } from '../src/sim';
@@ -406,6 +406,16 @@ describe('a reinstall, and stock\'s hotspot', () => {
     expect(await glassworksInPlace(with_(async () => jar))).toBe(false);
     expect(await glassworksInPlace(with_(async () => (await patchStockServicesJar(jar, fakeAdbKey(5))).patched))).toBe(true);
     expect(await glassworksInPlace(with_(async () => { throw new Error('Permission denied'); }))).toBe(false);
+  }, 60_000);
+
+  it.skipIf(!HAS_D8).each([
+    ['#827, Device Owner only', { disableStockAp: false, appApprovesUsbDebugging: false, adbSetsClock: false }, false],
+    ['tools/mirror, USB debugging only', { enableDeviceOwner: false, disableStockAp: false, appApprovesUsbDebugging: false, adbSetsClock: false }, false],
+    ['#864, the hotspot off too', { appApprovesUsbDebugging: false, adbSetsClock: false }, true],
+  ] as const)('only a change that turned it off counts: %s', async (_what, options, off) => {
+    const jar = (await patchStockServicesJar(buildSyntheticStockServicesJar(), fakeAdbKey(5), options)).patched;
+    expect(await servicesJarOrigin(jar)).toBe('changed');
+    expect(await glassworksInPlace({ run: async () => ({ out: '', code: 0 }), pull: async () => jar } as unknown as PanelShell)).toBe(off);
   }, 60_000);
 
   it('reads the Mirror\'s Wi-Fi address for the reinstall\'s download by hand, and nothing that isn\'t one', async () => {

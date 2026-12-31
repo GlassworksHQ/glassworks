@@ -38,6 +38,47 @@ describe('in-place saves across tabs', () => {
   });
 });
 
+describe('a restore point in storage that fails', () => {
+  const files = [{ filename: 'restore.sparse', data: Uint8Array.of(3, 4) }];
+  // each fault gives up after many tries, so a save that keeps looking for a free place fails here instead of hanging
+  const LIMIT = 60;
+
+  it.each(['open', 'list'])('is refused at once when the browser can\'t %s it', async (what) => {
+    const { fake, restore } = installFakeIdb();
+    try {
+      const store = idbInPlaceStore('test');
+      await store.putRestore('fixture', SHA, files);
+      let asked = 0;
+      const no = new DOMException('storage off', 'InvalidStateError');
+      if (what === 'list') fake.faults.onReadError = (_, op) => (op === 'getAll' && asked++ < LIMIT ? no : undefined);
+      else {
+        const open = fake.open.bind(fake);
+        fake.open = (...a) => {
+          if (asked++ >= LIMIT) return open(...a);
+          const r = { error: no } as unknown as IDBOpenDBRequest;
+          queueMicrotask(() => r.onerror?.(new Event('error')));
+          return r;
+        };
+      }
+      await expect(store.putRestore('fixture', SHA, files)).rejects.toMatchObject({ name: 'InvalidStateError' });
+      expect(asked).toBe(1);
+    } finally { restore(); }
+  });
+
+  it('goes beside one that is listed but can\'t be read, and leaves that one alone', async () => {
+    const { fake, restore } = installFakeIdb();
+    try {
+      const store = idbInPlaceStore('test');
+      await store.putRestore('fixture', SHA, files);
+      fake.faults.onReadError = (_, op, key) => (op === 'get' && key?.startsWith(`fixture-${SHA}/`) ? new DOMException('the disk said no', 'UnknownError') : undefined);
+      expect(await store.putRestore('fixture', SHA, files)).toBe(`${SHA}.2`);
+      fake.faults = {};
+      expect(await store.getRestore('fixture', SHA)).toEqual(files);
+      expect(await store.getRestore('fixture', `${SHA}.2`)).toEqual(files);
+    } finally { restore(); }
+  });
+});
+
 describe.each([['IndexedDB', true], ['memory', false]] as const)('a kept restore point is never written over (%s)', (_what, idb) => {
   const manifest = (createdAt: string, x: object = {}) => ({ filename: 'manifest.json', data: new TextEncoder().encode(JSON.stringify({ version: 1, createdAt, ...x })) });
   const image = (n: number) => ({ filename: 'restore.sparse', data: Uint8Array.of(n) });

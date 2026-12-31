@@ -1023,9 +1023,9 @@ describe('a second install keeps the way back to the original system', () => {
   /** `store`, whose restore points under these digests can't be read. */
   const unreadable = (store: InPlaceStore, ...digests: string[]): InPlaceStore => ({ ...store, getRestore: async (s, d) => { if (digests.includes(d)) throw new Error('the disk said no'); return store.getRestore(s, d); } });
   /** Another system on the Mirror, as an update or a restore of the maker's leaves it: `bytes` as its services.jar. */
-  async function replaceSystem(dev: InPlaceSimDevice, bytes: Uint8Array) {
+  async function replaceSystem(dev: InPlaceSimDevice, bytes: Uint8Array, bootAnimation?: Uint8Array) {
     const fb = dev.fastboot();
-    const { restore } = await sim.code.build((await buildFakeGwsbBundle({ jarBytes: bytes })).bytes, { adbKey: '', userdataBytes: 0, partitionBytes: { system: await fb.partitionSize('system') }, serial: FAKE_SERIAL });
+    const { restore } = await sim.code.build((await buildFakeGwsbBundle({ jarBytes: bytes, ...(bootAnimation ? { bootAnimation } : {}) })).bytes, { adbKey: '', userdataBytes: 0, partitionBytes: { system: await fb.partitionSize('system') }, serial: FAKE_SERIAL });
     await fb.flashBlob('system', restore);
     await fb.reboot();
   }
@@ -1519,6 +1519,31 @@ describe('a second install keeps the way back to the original system', () => {
       await back(r, 'hand');
       expect(await jar(r.dev)).toEqual(await stock());
       expect(seen.get()).toEqual([]);
+    });
+
+    it('a tab that has no room for it any more: what USB refused last still counts', async () => {
+      const one = rig();
+      await install(one);
+      await install(rig({ dev: one.dev, deps: key('other newer') }));
+      sessionStorage.setItem('test:full', JSON.stringify([{ points: [], files: [] }])); // what an earlier look left there
+      const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+      try {
+        const seen = sessionSeen('test:full');
+        const r = rig({ dev: one.dev, store: one.store, seen });
+        await r.image.startUndo();
+        await r.image.undoRestart();
+        expect(r.image.state.undo?.refused).toContain('isn\'t from any install Kiln knows here');
+        await r.image.startUndo();
+        expect(r.image.state.undo).toMatchObject({ source: 'browser', misfit: { why: 'unknown', name: 'services.jar' } });
+        await back(r, 'hand');
+        expect(r.image.state.undo?.at).toBe('start');
+        expect(r.flashed).toEqual([]);
+        // a write that works again is what counts from then on
+        full.mockRestore();
+        const now = seen.get();
+        seen.set(now);
+        expect(JSON.parse(sessionStorage.getItem('test:full')!)).toEqual(now);
+      } finally { full.mockRestore(); sessionStorage.removeItem('test:full'); }
     });
 
     it('a recognized install without its place: the buttons go, and the page says what USB found', async () => {
@@ -2328,6 +2353,187 @@ describe('a second install keeps the way back to the original system', () => {
     await vi.waitFor(() => { expect(r.image.state.bundleLost).toBe('restore'); });
     await r.image.restoreAfterError();
     expect(r.image.state.undo).toEqual({ at: 'start', error: 'its files are damaged' });
+  });
+
+  describe('two originals with the same services.jar and another boot animation', () => {
+    /** Two installs in one browser, over the maker's two animations; `now`: the Mirror's animation since. */
+    async function both(now: (old: Uint8Array, updated: Uint8Array) => Uint8Array) {
+      const one = rig();
+      await install(one);
+      const jarNow = await stock();
+      const old = new Uint8Array(8192).fill(0x4c), updated = old.slice();
+      updated[100] = 1;
+      await replaceSystem(one.dev, jarNow, updated);
+      expect(await anim(one.dev)).toEqual(updated);
+      expect((await install(rig({ dev: one.dev, store: one.store }))).seen).toBeUndefined();
+      const there = now(old, updated);
+      await replaceSystem(one.dev, jarNow, there);
+      const reads: string[] = [];
+      const adb = (no?: string) => ({ requestAdb: async () => { const a = one.adb(); const pull = a.pull!.bind(a); return Object.assign(a, { pull: async (path: string) => { reads.push(path); if (path === no) throw new Error('Permission denied'); return pull(path); } }); } });
+      const open = async (no?: string) => {
+        const r = rig({ dev: one.dev, store: one.store, deps: adb(no) });
+        await r.image.startUndo();
+        expect(r.image.state.undo).toMatchObject({ differ: 'file', options: [{ kind: 'original' }, { kind: 'original' }] });
+        await r.image.undoRestart();
+        return r;
+      };
+      return { dev: one.dev, there, reads, open };
+    }
+
+    it.each(['old', 'updated'] as const)('over USB the Mirror\'s animation says which: the %s one', async (which) => {
+      const { dev, there, reads, open } = await both((old, updated) => (which === 'old' ? old : updated));
+      const r = await open();
+      expect(r.image.state.undo).toMatchObject({ at: 'fastboot', source: 'browser', compared: true });
+      expect(r.image.state.undo?.options).toBeUndefined();
+      expect(reads).toEqual([JAR, ANIM]); // each once
+      await r.image.undoFlash();
+      expect(r.image.state.undo?.at).toBe('startup');
+      expect(await anim(dev)).toEqual(there);
+    });
+
+    it('asks when it can\'t be read, and refuses when it\'s neither one\'s', async () => {
+      const { open } = await both((old) => old);
+      const asks = await open(ANIM);
+      expect(asks.image.state.undo).toMatchObject({ at: 'start', fitAll: true, options: [{}, {}] });
+      expect(asks.image.state.undo?.source).toBeUndefined();
+      const none = await both((old) => old.slice().fill(0x4c, 0, 8192).fill(2, 50, 60));
+      const r = await none.open();
+      expect(r.image.state.undo?.refused).toContain('bootanimation.zip');
+      expect(r.image.state.undo?.at).toBe('start');
+      expect(r.flashed).toEqual([]);
+    });
+  });
+
+  describe('a browser whose storage stops working', () => {
+    /** IndexedDB that can't list its records. It answers again after many tries, so code that keeps asking fails here instead of hanging. */
+    const broken = (fake: ReturnType<typeof installFakeIdb>['fake']) => {
+      const asked = { times: 0 };
+      fake.faults.onReadError = (_, op) => (op === 'getAll' && asked.times++ < 60 ? new DOMException('the raw browser words', 'InvalidStateError') : undefined);
+      return asked;
+    };
+
+    it('the picked zip goes on without this browser\'s own, behind the same word as beside one that can\'t be read, and is written though it can\'t be kept', async () => {
+      const one = rig();
+      const { zip } = await install(one);
+      const { fake, restore } = installFakeIdb();
+      const rows = captureStats();
+      try {
+        const store = idbInPlaceStore('test');
+        await store.restores();
+        broken(fake);
+        const r = rig({ dev: one.dev, store });
+        await r.image.startUndo();
+        expect(r.image.state.undo).toEqual({ at: 'start', error: 'the raw browser words' });
+        await r.image.pickRestoreZip(await picked(zip), 'mine.zip');
+        expect(r.image.state.undo).toEqual({ at: 'start', source: 'file', fileName: 'mine.zip', blocked: true, unlisted: 'the raw browser words' });
+        show(r);
+        expect(text()).toContain('Kiln can\'t see this browser\'s restore points');
+        expect(text()).toContain('the raw browser words');
+        expect(text()).not.toContain('Another restore point here can\'t be used');
+        expect(button('Use buttons instead').disabled).toBe(true);
+        expect(button('Restart over USB').disabled).toBe(false);
+        cleanup();
+        // opened again, the zip picked before still counts
+        await r.image.startUndo();
+        expect(r.image.state.undo).toMatchObject({ source: 'file', blocked: true, unlisted: 'the raw browser words' });
+        await back(r, 'hand');
+        expect(r.image.state.undo?.at).toBe('start');
+        r.image.takeRisk(true);
+        const asked = broken(fake);
+        await back(r, 'hand');
+        expect(r.image.state.undo).toMatchObject({ at: 'startup', notKept: true });
+        expect(asked.times).toBeLessThan(5);
+        expect(r.flashed).toEqual(['system', 'userdata']);
+        expect(await jar(one.dev)).toEqual(await stock());
+        r.image.confirmUndoStartup();
+        await Promise.resolve();
+        // the page that opened without its restore points is one stop; the zip that went on is none
+        expect(rows).toEqual([expect.objectContaining({ result: 'failure', step: 'backup' }), expect.objectContaining({ result: 'success', source: 'file' })]);
+      } finally { restore(); vi.unstubAllGlobals(); }
+    });
+
+    it('over USB, the picked zip goes once every file was read and fits', async () => {
+      const one = rig();
+      const { zip } = await install(one);
+      const store: InPlaceStore = { ...memoryInPlaceStore(), restores: async () => { throw new DOMException('storage off', 'InvalidStateError'); } };
+      const r = rig({ dev: one.dev, store });
+      await r.image.startUndo();
+      await r.image.pickRestoreZip(await picked(zip), 'mine.zip');
+      await back(r);
+      expect(r.image.state.undo?.at).toBe('startup');
+      expect(await jar(one.dev)).toEqual(await stock());
+    });
+
+    it('stops an install with the reason before its first system write, instead of waiting forever', async () => {
+      const { fake, restore } = installFakeIdb();
+      try {
+        const r = rig({ store: idbInPlaceStore('test') });
+        await toReceive(r);
+        await r.image.receive();
+        const asked = broken(fake);
+        await r.image.connectFastboot();
+        await vi.waitFor(() => { expect(r.image.state.restorePoint?.status).toBe('error'); });
+        expect(r.image.state.restorePoint?.error).toBe('the raw browser words');
+        expect(asked.times).toBe(1);
+        await r.image.continueInstall();
+        expect(r.flashed).toEqual(['userdata']); // the stage's
+      } finally { restore(); }
+    });
+  });
+
+  describe('a zip that can\'t be used, picked while Kiln was still reading', () => {
+    const bad = () => new NodeBlob([Uint8Array.of(1, 2, 3)]) as unknown as Blob;
+    /** A zip whose bytes come only once `go` is called. */
+    async function slow(zip: { blob: Blob }) {
+      const blob = await picked(zip);
+      const bytes = await blob.arrayBuffer();
+      let go = () => {};
+      const open = new Promise<void>((x) => { go = x; });
+      return { blob: Object.assign(blob, { arrayBuffer: async () => { await open; return bytes; } }), go: () => { go(); } };
+    }
+
+    it('another zip: the page goes back to the restore point from before both', async () => {
+      const one = rig();
+      const { zip } = await install(one);
+      const r = rig({ dev: one.dev, store: one.store });
+      await r.image.startUndo();
+      const first = await slow(zip);
+      const reading = r.image.pickRestoreZip(first.blob, 'slow.zip');
+      await vi.waitFor(() => { expect(r.image.state.undo?.checking).toBe(true); });
+      await r.image.pickRestoreZip(bad(), 'bad.zip');
+      expect(r.image.state.undo).toEqual({ at: 'start', source: 'browser', error: expect.any(String) });
+      first.go();
+      await reading;
+      expect(r.image.state.undo?.source).toBe('browser');
+      show(r);
+      expect(button('Restart over USB').disabled).toBe(false);
+      cleanup();
+      await back(r);
+      expect(r.image.state.undo?.at).toBe('startup');
+    });
+
+    it('this browser\'s own: they are read again, and the page says what was wrong with the zip', async () => {
+      const one = rig();
+      await install(one);
+      let go = () => {};
+      let asked = 0;
+      const store: InPlaceStore = { ...one.store, restores: async () => { if (!asked++) await new Promise<void>((x) => { go = x; }); return one.store.restores(); } };
+      const r = rig({ dev: one.dev, store });
+      const rows = captureStats();
+      try {
+        const opening = r.image.startUndo();
+        await vi.waitFor(() => { expect(asked).toBe(1); });
+        await r.image.pickRestoreZip(bad(), 'bad.zip');
+        go();
+        await opening;
+        expect(r.image.state.undo).toEqual({ at: 'start', source: 'browser', error: expect.any(String) });
+        await back(r);
+        expect(r.image.state.undo?.at).toBe('startup');
+        r.image.confirmUndoStartup();
+        await Promise.resolve();
+        expect(rows).toEqual([expect.objectContaining({ result: 'failure', source: 'file' }), expect.objectContaining({ result: 'success', source: 'browser' })]);
+      } finally { vi.unstubAllGlobals(); }
+    });
   });
 
   it('a full browser stops the install before its first system write, deletes nothing, and says so', async () => {
