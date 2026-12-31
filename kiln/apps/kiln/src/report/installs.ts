@@ -34,6 +34,7 @@ import {
   type InstallStep,
   type Milestone,
   type Outcome,
+  type UndoOutcome,
 } from '../../../../../gather/worker/public/install-stats.mjs';
 import { KeyBlocked } from '../device/usbKey';
 import { NoRelease } from '../release/apk';
@@ -384,7 +385,7 @@ export function imageFailure(
   return { phase: 'patch', code: classified ?? 'bootPrepare', last: 'connected' };
 }
 
-function sendOutcome(outcome: Outcome) {
+export function sendOutcome(outcome: Outcome | UndoOutcome) {
   const service = gatherService();
   if (!service || !sharesInstalls() || !validOutcome(outcome, INSTALLERS)) return;
   // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- fixed origins and path, without credentials or redirects

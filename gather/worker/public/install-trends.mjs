@@ -11,6 +11,7 @@ import {
   steps,
   systems,
   tryRanges,
+  undoSteps,
   versionLabel,
 } from './install-stats.mjs';
 import { fewest } from './install-tries.mjs';
@@ -577,21 +578,45 @@ function picker(label, name) {
   return { field, select };
 }
 
+function undoBlock(entry, name) {
+  const panel = box('panel', part('h2', 'Undo · ' + name));
+  panel.append(part('p', 'Started ' + number(entry.started) + ' · Finished ' + number(entry.finished) +
+    ' · Stopped ' + number(entry.stopped) + ' · Left ' + number(entry.left)));
+  const list = part('ul', '', 'outcomes');
+  for (const row of entry.rows) {
+    const item = part('li');
+    const facts = [
+      undoSteps[row.step], reasonOf(row), row.last === 'written' && 'After a write',
+      row.choice === 'factory' ? 'Factory reset' : row.choice === 'keep' && 'Keep settings',
+      row.source === 'browser' ? 'Browser backup' : row.source === 'file' && 'Backup file',
+      row.skippedRemove && 'Remove Glassworks skipped', row.skippedRadio && 'Radio restore skipped',
+      row.check === 'readBack' && 'Read back and verified', row.check === 'accepted' && 'Writes accepted, no read-back',
+      row.check === 'removed' && 'Removal checked', row.startup === 'unchecked' && 'Start not checked',
+      row.startup === 'confirmed' && 'Start confirmed on screen',
+    ];
+    item.append(part('strong', number(row.count)), part('p', facts.filter(Boolean).join(' · ')));
+    if (row.detail) item.append(part('small', row.detail, 'error-detail'));
+    list.append(item);
+  }
+  panel.append(list);
+  return panel;
+}
+
 // `chosen` belongs to the caller, so a refresh keeps the current filters.
 export function installs(view, data, chosen = { frame: '', version: '' }) {
-  const { rows, weeks, from } = data;
+  const { rows, weeks, from, undo = [] } = data;
   const names = new Map(Object.entries(data.names ?? {}));
   const nameOf = (frame) => names.get(frame) ?? frame;
   const title = part('h1', 'Shared installs');
-  const intro = part('p', 'Anonymous install results from Kiln over four calendar weeks.');
+  const intro = part('p', 'Install and Undo results from Kiln over four calendar weeks. Undo counts each attempt, across all versions.');
   const note = part(
     'p',
-    'Owners can turn sharing off in Kiln. A first try is counted again after a reload or in another browser, ' +
+    'You can turn sharing off in Kiln. A first try is counted again after a reload or in another browser, ' +
       'so installs are about right, not exact. Results count every try. Counts are weekly aggregates only. ' +
       'No raw device logs, report links or individual installation records.',
     'fine',
   );
-  if (!rows.length) {
+  if (!rows.length && !undo.length) {
     const empty = box(
       'panel vacant',
       part('h2', 'No results in the last four weeks'),
@@ -610,7 +635,7 @@ export function installs(view, data, chosen = { frame: '', version: '' }) {
   const line = box('filters', frames.field, versions.field, clear, status);
   const results = box('results');
   frames.select.append(new Option('All frames', ''));
-  const ids = [...new Set(rows.map((row) => row.frame))].sort((a, b) => byText(nameOf(a), nameOf(b)));
+  const ids = [...new Set([...rows, ...undo].map((row) => row.frame))].sort((a, b) => byText(nameOf(a), nameOf(b)));
   for (const id of ids) frames.select.append(new Option(nameOf(id), id));
 
   function draw() {
@@ -626,8 +651,12 @@ export function installs(view, data, chosen = { frame: '', version: '' }) {
           (installCount === 1 ? ' result' : ' results') +
           (downloadCount ? ' · ' + number(downloadCount) + (downloadCount === 1 ? ' APK download' : ' APK downloads') : '')
         : number(downloadCount) + (downloadCount === 1 ? ' APK download' : ' APK downloads');
-    status.textContent = summaryText + ' since ' + day(from) + ', UTC';
-    results.replaceChildren(
+    const undos = undo.filter((entry) => !chosen.frame || chosen.frame === entry.frame);
+    const labels = shown.length ? [summaryText] : [];
+    if (undos.length) labels.push(number(undos.reduce((n, entry) => n + entry.started, 0)) + ' Undo attempts');
+    status.textContent = labels.join(' · ') + ' since ' + day(from) + ', UTC';
+    results.replaceChildren(...undos.map((entry) => undoBlock(entry, nameOf(entry.frame))));
+    if (shown.length) results.append(
       ...starts(data.installs, chosen, nameOf),
       summary(shown, chosen, nameOf, data.installs ?? []),
       box('panels', trend(weeks.filter(matches), from), durations(only(shown, 'success'))),
@@ -642,7 +671,7 @@ export function installs(view, data, chosen = { frame: '', version: '' }) {
     for (const label of labels) versions.select.append(new Option(label, label));
     chosen.version = labels.includes(version) ? version : '';
     versions.select.value = chosen.version;
-    versions.field.hidden = !chosen.frame;
+    versions.field.hidden = !chosen.frame || !labels.length;
     draw();
   }
   frames.select.onchange = () => {

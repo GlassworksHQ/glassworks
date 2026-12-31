@@ -13,6 +13,7 @@ import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@gl
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { identifyFrame } from '../standard/detectFrame';
+import { UndoMeasurement } from '../report/undo';
 import { OtherFrame, PICK_AUTH_MS, StandardSession, usbSerial } from '../standard/session';
 import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
 import { appFailure, connectStep, failureFacts, InstallMeasurement, type WizardBootStage } from '../report/installs';
@@ -120,6 +121,9 @@ export class Session extends StandardSession {
   /** In-flight close promise from `dropOpenLink()`, awaited before any new USB link is claimed. */
   private closingLink?: Promise<void>;
   private readonly measurement = new InstallMeasurement();
+  private readonly undoStats = new UndoMeasurement();
+  private undoConnection?: PanelShell | LoaderDevice | InstallerLink;
+  private restoringBackup = false;
   private bootStage?: WizardBootStage;
   /**
    * Metadata-only groups of candidate browser backups (newest first), grouped by `plan.restore` content key.
@@ -136,7 +140,13 @@ export class Session extends StandardSession {
       const { screen, flow } = this.s;
       const entering = screen !== previous;
       previous = screen;
-      if (this.closed || flow !== 'install') return;
+      if (this.closed) return;
+      if (flow === 'undo') {
+        this.observeUndo(entering);
+        return;
+      }
+      this.undoStats.leave();
+      this.undoConnection = undefined;
       if (entering) {
         if (screen === 'firing') {
           this.bootStage = undefined;
@@ -153,6 +163,7 @@ export class Session extends StandardSession {
             const { phase, code, last, step } = failureFacts(this.s, this.lastError, this.bootStage);
             const stopped = this.measurement.fail(phase, code, last, step, this.lastError ?? this.s.failure?.raw, {
               address: this.haAddress, ssid: this.setUp.wifiSsid, ...this.joiningNetwork,
+              serial: this.held?.serial, bootloader: this.bootloaderVersion(),
             });
             if (this.s.failure) tieStop(this.s.failure, stopped);
           }
@@ -179,6 +190,55 @@ export class Session extends StandardSession {
         }
       }
     });
+  }
+
+  private observeUndo(entering: boolean) {
+    const { screen, undo, progress, failure, touched, wrote } = this.s;
+    const stats = this.undoStats;
+    if (screen === 'done') {
+      if (entering) stats.finish('readBack', 'unchecked');
+      this.undoConnection = undefined;
+      return; // Done clears the backup choice.
+    }
+    if (screen === 'error') {
+      if (entering) stats.fail(this.lastError ?? failure?.raw, this.undoContext());
+      this.undoConnection = undefined;
+      return;
+    }
+    const step = screen === 'undo' ? 'backup' : screen === 'undo-remove' ? 'remove' : 'recovery';
+    if (entering) {
+      this.restoringBackup = false;
+      stats.begin(this.d.frame.id, step, this.simulated);
+    }
+    const skipped = !undo.appsBack && !!(undo.skipped || undo.resetWaiting || undo.resumingInterrupted);
+    // A pending reset can clear during the restore. Remember that it bypassed Android until removal runs.
+    const bypass = skipped || undo.appsBack ? {
+      skippedRemove: skipped || undefined,
+      skippedRadio: skipped && this.d.frame.restoresControllerFirmwareOnRemoval || undefined,
+    } : {};
+    const afterWrite = undo.bootWriteStarted || undo.giveBackStarted || undo.appsBack ||
+      (screen === 'firing' && (touched || wrote));
+    const at = screen === 'firing' && progress.phase === 'verify' ? 'verify' :
+      screen === 'firing' && (this.restoringBackup || progress.phase === 'flash') ? 'restore' : step;
+    stats.progress(at, afterWrite ? 'written' : undo.ready ? 'backup' : undefined, {
+      source: undo.source, choice: undoDepth(undo, this.d.frame),
+      ...bypass,
+    });
+  }
+
+  /** Only a version string already printed by the loader. Never send a log line. */
+  private bootloaderVersion() {
+    for (const line of this.s.log) {
+      const version = line.match(/\bU-Boot \d{4}\.\d+[\w.+-]*/)?.[0];
+      if (version) return version;
+    }
+    return undefined;
+  }
+
+  private undoContext() {
+    const u = this.s.undo;
+    return { connection: this.undoConnection, serial: this.held?.serial, address: this.haAddress, bootloader: this.bootloaderVersion(),
+      ssid: this.setUp.wifiSsid, backupNames: [u.selectedId, u.selectedDate, this.confirmedUndo?.id, this.undoFile?.id] };
   }
 
   /**
@@ -350,6 +410,7 @@ export class Session extends StandardSession {
 
   override close(): void {
     this.measurement.abandonCurrent('leftFlow');
+    this.undoStats.leave();
     super.close();
     ++this.choice;
     this.waitingPick?.();
@@ -386,6 +447,7 @@ export class Session extends StandardSession {
       return;
     }
     this.loader = fel;
+    if (flowKind === 'undo') this.undoConnection = fel;
     this.began = true;
     if (flowKind === 'install') {
       this.confirmedUndo = undefined;
@@ -416,7 +478,7 @@ export class Session extends StandardSession {
       }
       this.bootStage = 'reconnect';
       fb = await flow.connectFastboot();
-      this.measurement.connection = fb;
+      if (flowKind === 'install') this.measurement.connection = fb;
       this.bootStage = undefined;
       if (this.sessionClosed()) {
         await fb.close?.().catch(() => {});
@@ -718,6 +780,9 @@ export class Session extends StandardSession {
   }
 
   private async runRestoreOnLink(fb: InstallerLink, hadTemporaryLoader: boolean): Promise<void> {
+    this.undoConnection = fb;
+    this.restoringBackup = true;
+    this.undoStats.progress('restore', 'connected');
     const wasResumingInterrupted = Boolean(this.s.undo.resumingInterrupted);
     const chosenBackupBoot = this.confirmedUndo?.files.get(this.d.recipe.backup.restoreBoot ?? 'boot');
     let stop: FailureStop | undefined;
@@ -1210,8 +1275,9 @@ export class Session extends StandardSession {
   ): Promise<
     | { kind: 'stale' }
     | { kind: 'ok'; meta: BackupMeta; files: BackupFile[]; fileMap: Map<string, Uint8Array> }
-    | { kind: 'err'; problem: 'damaged' | 'unreadable' | 'refused'; reason: string }
+    | { kind: 'err'; problem: 'damaged' | 'unreadable' | 'refused'; reason: string; error: unknown }
   > {
+    let lastError: unknown;
     let lastReason = '';
     for (const member of group.members) {
       if (mine !== this.choice) return { kind: 'stale' };
@@ -1220,9 +1286,10 @@ export class Session extends StandardSession {
         files = await this.d.backups.files(member);
       } catch (e) {
         if (mine !== this.choice) return { kind: 'stale' };
+        lastError = e;
         lastReason = e instanceof Error ? e.message : String(e);
         if (e instanceof BackupIntegrityError) continue; // try an older duplicate in the same group
-        return { kind: 'err', problem: 'unreadable', reason: lastReason };
+        return { kind: 'err', problem: 'unreadable', reason: lastReason, error: e };
       }
       if (mine !== this.choice) return { kind: 'stale' };
       const fileMap = new Map(files.map((f) => [f.part, f.data]));
@@ -1231,13 +1298,18 @@ export class Session extends StandardSession {
           await checkRestorable(this.d.recipe.backup, fileMap);
         } catch (e) {
           if (mine !== this.choice) return { kind: 'stale' };
-          return { kind: 'err', problem: 'refused', reason: e instanceof Error ? e.message : String(e) };
+          return { kind: 'err', problem: 'refused', error: e, reason: e instanceof Error ? e.message : String(e) };
         }
       }
       if (mine !== this.choice) return { kind: 'stale' };
       return { kind: 'ok', meta: member, files, fileMap };
     }
-    return { kind: 'err', problem: 'damaged', reason: lastReason };
+    return { kind: 'err', problem: 'damaged', reason: lastReason, error: lastError };
+  }
+
+  private failedBrowserBackup(error: unknown, group: { members: BackupMeta[] }) {
+    this.undoStats.progress('backup', undefined, { source: 'browser' });
+    this.undoStats.fail(error, { ...this.undoContext(), backupNames: group.members.flatMap((m) => [m.id, m.created]) }, 'backupVerify');
   }
 
   private panelStepStarted(): boolean {
@@ -1376,6 +1448,7 @@ export class Session extends StandardSession {
   }
 
   async openUndo(initialDepth?: UndoDepth): Promise<void> {
+    this.undoStats.begin(this.d.frame.id, 'backup', this.simulated);
     this.measurement.abandonCurrent('leftFlow');
     const mine = ++this.choice;
     this.confirmedUndo = undefined;
@@ -1444,7 +1517,8 @@ export class Session extends StandardSession {
     let candidates: BackupMeta[];
     try {
       candidates = await this.listOriginalCandidates();
-    } catch {
+    } catch (e) {
+      if (mine === this.choice) this.undoStats.fail(e, this.undoContext(), 'backupVerify');
       if (mine === this.choice) this.dispatch({ type: 'undo', patch: { checking: false } });
       return;
     }
@@ -1544,6 +1618,7 @@ export class Session extends StandardSession {
         });
         return;
       }
+      this.failedBrowserBackup(res.error, group);
       if (prev) {
         const title = res.problem === 'damaged'
           ? t('undo.backup.allDamaged.title')
@@ -1593,6 +1668,7 @@ export class Session extends StandardSession {
     const kept = preferredId ? entries.find((e) => e.row.id === preferredId) : undefined;
     const order = kept ? [kept, ...entries.filter((e) => e !== kept)] : entries;
 
+    let firstFailure: (() => void) | undefined;
     let skippedProblem: 'damaged' | 'unreadable' | 'refused' | undefined;
     const skippedNote = (problem: 'damaged' | 'unreadable' | 'refused') => (
       problem === 'damaged'
@@ -1695,10 +1771,12 @@ export class Session extends StandardSession {
         return;
       }
       entry.row = { ...entry.row, problem: res.problem };
+      firstFailure ??= () => this.failedBrowserBackup(res.error, group);
       if (!skippedProblem) skippedProblem = res.problem;
     }
 
     if (mine !== this.choice) return;
+    firstFailure?.(); // no usable fallback
     const options = rows();
     const anyUnreadable = options.some((o) => o.problem === 'unreadable');
     const allRefused = options.every((o) => o.problem === 'refused');
@@ -1744,6 +1822,7 @@ export class Session extends StandardSession {
     // Permanently damaged or refused rows can't be picked; unreadable rows stay clickable to retry.
     if (targetOpt?.problem === 'damaged' || targetOpt?.problem === 'refused') return;
     if (this.s.undo.checkingId === id) return;
+    this.undoStats.begin(this.d.frame.id, 'backup', this.simulated);
     if (this.s.undo.source === 'browser' && this.s.undo.selectedId === id && this.s.undo.ready && this.undoFiles) return;
 
     const prev = this.snapshotActiveBackup() ?? this.lastGoodUndo;
@@ -1800,6 +1879,7 @@ export class Session extends StandardSession {
       return;
     }
 
+    this.failedBrowserBackup(res.error, group);
     const nextOptions = curOptions.map((o) => (o.id === id ? { ...o, problem: res.problem } : o));
     const reasonText = res.reason ? `${res.reason.charAt(0).toUpperCase()}${res.reason.slice(1).replace(/\.$/, '')}` : '';
     const sub = res.problem === 'damaged'
@@ -1848,6 +1928,7 @@ export class Session extends StandardSession {
 
   async undoFromFile(f: File): Promise<void> {
     if (this.givingBack) return;
+    this.undoStats.begin(this.d.frame.id, 'backup', this.simulated);
     const stepStarted = this.panelStepStarted();
     const prev = stepStarted ? (this.snapshotActiveBackup() ?? this.lastGoodUndo) : undefined;
     const mine = ++this.choice;
@@ -1898,6 +1979,7 @@ export class Session extends StandardSession {
       });
     } catch (e) {
       if (mine !== this.choice) return;
+      this.undoStats.fail(e, { ...this.undoContext(), backupNames: [f.name, this.s.undo.selectedId] }, 'backupVerify');
       const msg = (e as Error).message;
       if (prev) {
         const reason = msg ? `${msg.charAt(0).toUpperCase()}${msg.slice(1).replace(/\.$/, '')}` : '';
@@ -1917,6 +1999,7 @@ export class Session extends StandardSession {
 
   async undoFromBrowser(): Promise<void> {
     if (this.givingBack) return;
+    this.undoStats.begin(this.d.frame.id, 'backup', this.simulated);
     const prev = this.snapshotActiveBackup() ?? this.lastGoodUndo;
     const mine = ++this.choice;
     this.confirmedUndo = undefined;
@@ -1963,6 +2046,7 @@ export class Session extends StandardSession {
       await checkRestorable(this.d.recipe.backup, files);
       return true;
     } catch (e) {
+      this.undoStats.fail(e, this.undoContext(), 'backupVerify');
       const msg = String((e as Error)?.message ?? e);
       this.dispatch({ type: 'undo', patch: { note: {
         kind: 'err',
@@ -2031,6 +2115,8 @@ export class Session extends StandardSession {
     // handshake. Its release is quick; the person is still choosing in the list meanwhile.
     this.dropPanel();
     // the list waits on the person; after it, a handshake that doesn't end is a connect error, not a spinner forever
+    this.undoStats.begin(this.d.frame.id, 'remove', this.simulated);
+    this.observeUndo(false);
     const picked = this.d.devices.requestAdb(key, { authMs: UNDO_AUTH_MS });
     // Leaving/committing invalidates any pending backup read and locks in the confirmed files.
     ++this.choice;
@@ -2097,6 +2183,7 @@ export class Session extends StandardSession {
     let started = false;
     try {
       panel = await picked;
+      this.undoConnection = panel;
       if (!(await this.checkUndoBackup(files))) return;
       const backupFw = this.confirmedUndo?.firmware;
       if (backupFw && !ignoreFirmwareMismatch) {
@@ -2104,6 +2191,7 @@ export class Session extends StandardSession {
         const panelVersions = await readAllFirmwareVersions(panel, this.d.frame.firmwareProps, { perPropMs: 2_000 });
         const panelFw = panelVersions.at(0);
         if (panelFw && !panelVersions.includes(backupFw)) {
+          this.undoStats.fail(t('undo.fwMismatch.title'), { ...this.undoContext(), firmware: panelFw }, 'backupVerify');
           const badIds = new Set(
             (this.s.undo.browserBackups ?? [])
               .filter((o) => o.problem === 'damaged' || o.problem === 'refused')
@@ -2151,6 +2239,7 @@ export class Session extends StandardSession {
       const r = await this.d.frame.giveBack(panel, (s, d) => busy(s || d || ''));
       const note = removalNote(r, this.d.frame);
       if (r.app === 'running') {
+        this.undoStats.fail(r.note, this.undoContext());
         // Still on: the give-back started on this panel, but isn't done. "factory" can go on.
         if (depth === 'factory') {
           const sub = wipes ? t('undo.stillOn.wipes', { note: r.note }) : r.note;
@@ -2166,6 +2255,7 @@ export class Session extends StandardSession {
       this.dispatch({ type: 'undo', patch: { appsBack: true, appOutcome: r.app, inRecovery: !!r.inRecovery, bootWriteStarted: false, tried: true, giveBackStarted: true, skipped: false, removal: r.launcher ? note : undefined, left: r.left, note } });
       this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
     } catch (e) {
+      this.undoStats.fail(e, this.undoContext());
       if (e instanceof LauncherError && this.d.frame.undoLauncher) {
         const note = removalNote({ app: e.app, launcher: 'unconfirmed', note: e.message }, this.d.frame);
         this.dispatch({ type: 'undo', patch: { note: { ...note, sub: t('undo.result.retry', { status: note.sub }, ['status']) } } });

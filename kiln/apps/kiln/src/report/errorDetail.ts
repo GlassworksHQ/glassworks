@@ -9,6 +9,9 @@ export interface ErrorContext {
   address?: string;
   token?: string;
   firmware?: string;
+  bootloader?: string;
+  backupCheck?: boolean;
+  backupNames?: readonly (string | undefined)[];
 }
 
 const hex = (id: number) => id.toString(16).padStart(4, '0');
@@ -47,14 +50,21 @@ export function errorDetail(error: unknown, context: ErrorContext = {}): string 
     if (!chain.length) return;
     if (device) facts.add(descriptor(device));
     if (context.firmware) facts.add('firmware ' + context.firmware);
+    if (context.bootloader) facts.add(context.bootloader);
     const known: [string | undefined, string][] = [
       ...Array.from(serials, (s): [string | undefined, string] => [s, 'serial']),
+      ...(context.backupNames ?? []).map((s): [string | undefined, string] => [s, 'backup']),
       [context.address, 'address'], [context.ssid, 'network'], [context.password, 'password'], [context.token, 'token'],
     ];
     let text = [chain.join(' → '), ...facts].join(' · ');
     for (const [value, word] of known.sort(([a], [b]) => (b?.length ?? 0) - (a?.length ?? 0))) {
       if (value) text = text.replaceAll(value, '<' + word + '>');
     }
+    // Backup labels can contain dates, and integrity errors can repeat a saved digest.
+    if (context.backupCheck) text = text
+      .replace(/\b[\w.-]+-\d{8}-\d{6}(?:-\d+)?(?:\.zip)?\b/g, '<backup>')
+      .replace(/\b[\da-f]{64}\b/gi, '<digest>')
+      .replace(/\b\d{4}-\d\d-\d\d[T_][\d:.-]+Z?\b/g, '<date>');
     return text
       .replace(/\b([a-z][a-z0-9+.-]*:\/\/)([^/?#\s<>"']+)/gi, (_, scheme: string, host: string) =>
         scheme + (/^(?:[\w-]+\.)*(?:glassworks\.dev|github\.com|githubusercontent\.com)(?::\d+)?$/i.test(host) ? host : '<address>'))
@@ -63,7 +73,8 @@ export function errorDetail(error: unknown, context: ErrorContext = {}): string 
       .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '<token>')
       .replace(/[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+/g, '<email>')
       .replace(/\b(?:[a-f\d]{2}[:-]){5}[a-f\d]{2}\b|\b(?:[a-f\d]{4}\.){2}[a-f\d]{4}\b/gi, '<address>')
-      .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, (ip) => ip.split('.').every((n) => +n <= 255) ? '<address>' : ip)
+      .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, (ip, at: number, line: string) =>
+        /(?:firmware|U-Boot|version)\s*$/i.test(line.slice(0, at)) || ip.split('.').some((n) => +n > 255) ? ip : '<address>')
       .replace(/(?<![\w:])(?:[\da-f]{1,4}(?::[\da-f]{1,4}){7}|(?:[\da-f]{1,4}:){1,7}:(?:[\da-f]{1,4}(?::[\da-f]{1,4})*)?|::[\da-f]{1,4}(?::[\da-f]{1,4})*)(?![\w:])/gi, '<address>')
       .slice(0, detailLimit);
   } catch {

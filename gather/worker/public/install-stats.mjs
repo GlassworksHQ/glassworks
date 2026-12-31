@@ -27,6 +27,19 @@ export const examples = {
     detail: 'Error: Failure [INSTALL_FAILED_INVALID_APK]',
     last: 'copied',
   },
+  undo: {
+    frame: 'sonoff-nspanel-pro-gen2',
+    flow: 'undo',
+    result: 'success',
+    step: 'done',
+    last: 'restored',
+    choice: 'factory',
+    source: 'browser',
+    skippedRemove: true,
+    skippedRadio: true,
+    check: 'readBack',
+    startup: 'unchecked',
+  },
   abandoned: {
     frame: 'sonoff-nspanel-pro-gen2',
     result: 'abandoned',
@@ -329,6 +342,25 @@ export const apkAbis = {
 
 const allowed = (list, key) => typeof key === 'string' && Object.hasOwn(list, key);
 export const detailLimit = 600;
+export const undoSteps = {
+  backup: 'Find or pick a backup', remove: 'Remove Glassworks', recovery: 'Connect in recovery mode',
+  restore: 'Restore', verify: 'Read back', done: 'Done',
+};
+
+function validUndo(event) {
+  const common = ['frame', 'flow', 'result', 'step', 'last', 'source', 'choice', 'skippedRemove', 'skippedRadio'];
+  if (!allowed(undoSteps, event.step) || !allowed(lastSteps, event.last) ||
+      ![undefined, 'browser', 'file'].includes(event.source) || ![undefined, 'keep', 'factory'].includes(event.choice) ||
+      ![event.skippedRemove, event.skippedRadio].every((v) => v === undefined || typeof v === 'boolean')) return false;
+  if (event.result === 'success') {
+    return knownKeys(event, [...common, 'check', 'startup']) && event.step === 'done' && event.last === 'restored' &&
+      ['readBack', 'accepted', 'removed'].includes(event.check) && [undefined, 'unchecked', 'confirmed'].includes(event.startup);
+  }
+  return knownKeys(event, [...common, 'reason', 'detail']) &&
+    ((event.result === 'failure' && allowed(errors, event.reason)) ||
+     (event.result === 'abandoned' && (allowed(abandonReasons, event.reason) || event.reason === 'other')));
+}
+
 export function validOutcome(event, frames) {
   if (!event || !allowed(frames, event.frame)) return false;
   if (
@@ -342,6 +374,7 @@ export function validOutcome(event, frames) {
   if (event.kiln !== undefined && kilnBuildTime(event.kiln) === undefined) return false;
   if (event.system !== undefined && !allowed(systems, event.system)) return false;
   if (event.detail !== undefined && (typeof event.detail !== 'string' || event.detail.length > detailLimit)) return false;
+  if (event.flow === 'undo') return validUndo(event);
   if (event.step !== undefined && !stepFits(event.step, event.phase)) return false;
   if (event.try !== undefined && (!Number.isInteger(event.try) || event.try < 1 || event.try > tryRanges.length))
     return false;

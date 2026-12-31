@@ -111,7 +111,7 @@ bytes. Never use real data on the unauthenticated loopback demo.
 ### Shared installs
 
 This view shows four calendar weeks of anonymous counts. Sharing is on by default in hosted Kiln.
-Uncheck **Share anonymous install stats and errors** to opt out in this browser. Clearing Kiln
+Uncheck **Share anonymous install and Undo stats, including errors** to opt out in this browser. Clearing Kiln
 site data restores the default. Each result includes a published frame and, when recognized, its firmware
 version or OS build. Generic Android uses the Android major version. A missing or unrecognized build
 stays unknown. The service validates these formats again. Select a frame to filter by version. The totals, weekly trend
@@ -125,6 +125,13 @@ Kiln removes known serials, addresses, network and user names, passwords and tok
 The page and inbox treat messages as untrusted text. Gather groups identical results and keeps up to 64 distinct
 messages per frame each week. Further messages count under their reason without the text. Successes include an elapsed time range. APK download clicks include the
 build line (`generic` or `legacy`) and ABI (`arm64-v8a` or `armeabi-v7a`). Kiln sends no log, backup, account, receipt or exact time.
+
+**Undo** has its own section per frame in the stats page and the inbox. Started counts attempts with a
+result, including retries. Finished, stopped and left count their outcomes. Each row says how far the attempt
+got and flags a stop after writing. When relevant it includes the choice to keep settings or reset, whether the
+backup came from this browser or a file, and skipped removal or radio recovery. No backup name, date, digest
+or contents are part of the count. A recovery restore distinguishes verified read-back from fastboot accepting
+the writes. Kiln marks startup unchecked unless someone confirms seeing it. Undo never enters install trends.
 
 **Installs, not results.** One install that stopped five times isn't five installs that stopped once. Kiln can say with
 a result whether it was the 1st, 2nd, 3rd to 5th or a later try, so first tries count the installs. It can't say that

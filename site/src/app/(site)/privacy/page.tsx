@@ -6,7 +6,7 @@ import s from "./privacy.module.css";
 export const metadata = pageMetadata({
   title: "Privacy",
   description:
-    "What stays on your Glassworks panel, how Kiln shares anonymous install statistics with Gather, how to opt out and what happens when you ask for help.",
+    "What stays on your Glassworks panel, how Kiln shares install and Undo statistics with Gather, how to opt out and what happens when you ask for help.",
   path: "/privacy",
 });
 
@@ -21,10 +21,10 @@ export default function PrivacyPage() {
         <p className={s.lede}>
           Glassworks turns a tablet or panel into a Home Assistant panel. What it sees and hears goes to your own Home
           Assistant, on your network, and to the systems you choose to connect it to. We don&rsquo;t receive that data.
-          Our browser installer, Kiln, shares <a href="#kiln-stats">anonymous install statistics</a> by default.
+          Our browser installer, Kiln, shares <a href="#kiln-stats">install and Undo statistics</a> by default.
           You can turn sharing off before installing.
         </p>
-        <p className={s.small}>Last updated December 30, 2026.</p>
+        <p className={s.small}>Last updated December 31, 2026.</p>
       </header>
 
       <section className={s.section}>
@@ -127,16 +127,16 @@ export default function PrivacyPage() {
       </section>
 
       <section id="kiln-stats" className={s.section}>
-        <h2>Anonymous install statistics</h2>
+        <h2>Install and Undo statistics</h2>
         <p>
           Sharing is <b>on by default</b> at <a href="https://kiln.glassworks.dev">kiln.glassworks.dev</a>.
-          Uncheck <b>Share anonymous install stats and errors</b> on the device picker or installer to opt out.
+          Uncheck <b>Share anonymous install and Undo stats, including errors</b> on the device picker or installer to opt out.
           You can still install and get help. Kiln remembers your choice in this browser. Clearing Kiln site data
           resets it to the default.
         </p>
         <p>
           To help maintainers spot installation problems, Kiln sends Gather at most one outcome per eligible install
-          attempt, plus an anonymous count when you click an APK download button. Each submission includes the device
+          attempt, plus an anonymous count when you click an APK download button. Each install submission includes the device
           model and, when recognized, a firmware version, OS build or Generic Android major version. Kiln may read a
           version over an existing connection. Only recognized builds count as versions.
         </p>
@@ -152,7 +152,12 @@ export default function PrivacyPage() {
           can&rsquo;t tell whether two results came from the same person.
         </p>
         <ul className={s.list}>
-          <li>On success, Kiln includes an elapsed time range.</li>
+          <li>On a successful install, Kiln includes an elapsed time range.</li>
+          <li>
+            We count Undo separately. Kiln shares the step, whether it wrote to the device, your reset choice,
+            whether it skipped removal or radio recovery, and what it could verify. It can say whether a backup
+            came from this browser or a file. It does not send the backup, its name, date or digest.
+          </li>
           <li>
             When a step stops, Kiln includes the step, a short reason and the last confirmed milestone. If there is
             an error, Kiln also sends up to 600 characters of its message, related errors and USB details such as
@@ -160,7 +165,7 @@ export default function PrivacyPage() {
             passwords and tokens before sending.
           </li>
           <li>
-            When an active install is abandoned (closing the tab, leaving the flow or canceling a device picker),
+            When an install or Undo is abandoned (closing the tab, leaving the flow or canceling a device picker),
             Kiln includes the step, a fixed abandon reason and the last confirmed milestone.
           </li>
           <li>

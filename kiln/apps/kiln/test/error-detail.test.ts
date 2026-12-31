@@ -37,6 +37,13 @@ describe('the error in a stopped count', () => {
       .toBe('Wi-Fi <network> (<password>) at <address>, <token>, x<serial>y');
   });
 
+  it('keeps version numbers and hashes of release files', () => {
+    const hash = 'c9'.repeat(32);
+    expect(errorDetail('download mismatch ' + hash, { backupNames: ['example.zip'] })).toBe('download mismatch ' + hash);
+    expect(errorDetail('mismatch ' + hash, { firmware: '4.5.80.7', bootloader: 'U-Boot 2017.09' }))
+      .toBe('mismatch ' + hash + ' · firmware 4.5.80.7 · U-Boot 2017.09');
+  });
+
   it('redacts before the cap, stops cycles and ignores a broken exception getter', () => {
     const e = new Error('x'.repeat(588) + 'example-panel-secret');
     e.cause = e;

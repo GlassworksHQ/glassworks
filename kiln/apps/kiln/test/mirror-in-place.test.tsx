@@ -675,6 +675,28 @@ describe('the way back (restore-blocks)', () => {
     return { r, zip };
   }
 
+  it('counts the fastboot way back only after the original start screen is confirmed', async () => {
+    const { r } = await installed();
+    const rows: Record<string, unknown>[] = [];
+    vi.stubGlobal('location', { origin: 'http://127.0.0.1:5174', search: '' });
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      rows.push(JSON.parse(String(init.body)));
+      throw Error('stats unavailable');
+    });
+    try {
+      await r.image.startUndo();
+      r.image.undoByHand();
+      await r.image.undoFlash();
+      expect(r.image.state.undo?.at).toBe('startup');
+      expect(rows).toEqual([]);
+      r.image.confirmUndoStartup();
+      await Promise.resolve();
+      expect(rows).toEqual([expect.objectContaining({ flow: 'undo', source: 'browser', result: 'success',
+        skippedRemove: true, check: 'accepted', startup: 'confirmed', choice: 'factory' })]);
+      expect(r.image.state.undo?.at).toBe('done');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('writes this browser\'s restore point over the blocks it changed, then a fresh userdata, so nothing the app set stays', async () => {
     const { r } = await installed();
     const device = () => r.dev.adb() as unknown as { installed?: number; owner?: string };

@@ -38,12 +38,15 @@ export class InstallCounts extends DurableObject {
     const apart = counts(made < Date.now() - oldest ? { ...input, kiln: 'other' } : input);
     const { frame, result, phase, reason, last, step, firmware, build, android, duration, apkLine, abi } = apart.result;
     const version = { frame, result, firmware, build, android };
+    const { flow, choice, source, skippedRemove, skippedRadio, check, startup } = apart.result;
     const bucket =
-      result === 'success'
-        ? { ...version, duration }
-        : result === 'download'
-          ? { ...version, apkLine, abi }
-          : { ...version, phase, reason, last, step };
+      flow === 'undo'
+        ? { frame, flow, result, step, last, choice, source, skippedRemove, skippedRadio, check, startup, reason }
+        : result === 'success'
+          ? { ...version, duration }
+          : result === 'download'
+            ? { ...version, apkLine, abi }
+            : { ...version, phase, reason, last, step };
     const now = startOfWeek();
     if (apart.result.detail && this.keepDetail(now, frame, apart.result.detail)) bucket.detail = apart.result.detail;
     this.sql.exec(
@@ -100,24 +103,35 @@ export class InstallCounts extends DurableObject {
 
   summary() {
     const from = startOfWeek() - week * 3;
-    const rows = this.sql
+    const all = this.sql
       .exec(
         'SELECT bucket, SUM(n) AS count FROM totals WHERE week >= ? GROUP BY bucket ORDER BY count DESC, bucket ASC',
         from,
       )
       .toArray()
       .map((row) => ({ ...JSON.parse(row.bucket), count: row.count }));
+    // Older rows have no flow. Undo never enters an install total, build, system or weekly trend.
+    const rows = all.filter((row) => row.flow !== 'undo');
+    const byFrame = new Map();
+    for (const row of all) {
+      if (row.flow !== 'undo') continue;
+      const entry = byFrame.get(row.frame) ?? { frame: row.frame, started: 0, finished: 0, stopped: 0, left: 0, rows: [] };
+      entry.rows.push(row);
+      entry.started += row.count;
+      entry[row.result === 'success' ? 'finished' : row.result === 'failure' ? 'stopped' : 'left'] += row.count;
+      byFrame.set(row.frame, entry);
+    }
     // The version stays with each weekly count, so the trend can follow the page's filters.
     const weeks = this.sql
       .exec(
-        "SELECT week, json_extract(bucket,'$.result') AS result, json_extract(bucket,'$.frame') AS frame, json_extract(bucket,'$.firmware') AS firmware, json_extract(bucket,'$.build') AS build, json_extract(bucket,'$.android') AS android, SUM(n) AS count FROM totals WHERE week >= ? GROUP BY week, result, frame, firmware, build, android ORDER BY week",
+        "SELECT week, json_extract(bucket,'$.result') AS result, json_extract(bucket,'$.frame') AS frame, json_extract(bucket,'$.firmware') AS firmware, json_extract(bucket,'$.build') AS build, json_extract(bucket,'$.android') AS android, SUM(n) AS count FROM totals WHERE week >= ? AND json_extract(bucket,'$.flow') IS NULL GROUP BY week, result, frame, firmware, build, android ORDER BY week",
         from,
       )
       .toArray();
-    const seen = new Set(rows.map((row) => row.frame));
+    const seen = new Set(all.map((row) => row.frame));
     const names = Object.fromEntries(frames.filter((f) => seen.has(f.id)).map((f) => [f.id, f.name]));
     const installs = frameInstalls(rows, this.tries('build', from), this.tries('system', from));
-    return { from, rows, weeks, names, installs };
+    return { from, rows, weeks, names, installs, undo: [...byFrame.values()] };
   }
 
   async alarm() {

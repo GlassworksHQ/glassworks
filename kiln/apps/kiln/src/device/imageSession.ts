@@ -7,6 +7,7 @@
 // checked image by the frame's builder and finishes over adb with this browser's key; a community image goes on as its
 // release has it. A device that runs Glassworks already can go through `keep` first (issue 580): Kiln reads Home
 // Assistant's ESPHome key from the running app over adb and gives it back at the first start.
+import { UndoMeasurement } from '../report/undo';
 import { AdbAuthTimeout, AdbBusy, pemToPkcs8, type PanelShell } from '@glassworks/adb';
 import { apiKeyFingerprint, apiKeySocketUp, kioskVersion, q, readApiKey } from '@glassworks/app-adb';
 import { askAdb, nothingPicked } from './adbAsk';
@@ -361,6 +362,7 @@ async function checkBoard(p: PanelShell, f: DeviceFrame): Promise<void> {
 const waiting = (r: ImageRecipe): FileCheck[] => r.files.map((f) => ({ name: f.name, size: f.size, state: 'waiting', progress: 0 }));
 
 export class ImageSession {
+  readonly undoStats = new UndoMeasurement();
   readonly recipes: readonly ImageRecipe[];
   state: ImageState;
   private listeners = new Set<() => void>();
@@ -464,6 +466,8 @@ export class ImageSession {
         if (Array.isArray(mark.readBack)) this.readBack = mark.readBack.filter((x): x is ReadBackFile => typeof x?.path === 'string' && typeof x?.sha256 === 'string');
       }
     } else if (inPlace && mark?.at === 'undo') {
+      this.undoStats.begin(this.frame.id, 'backup', this.d.simulated);
+      this.undoStats.progress('backup', 'written', { choice: 'factory', source: 'browser' });
       // the way back had started writing: it opens again, on the restore point this browser kept; what it wrote already
       // isn't written again (undoFlash), and the install it was undoing never resumes
       this.state = { ...this.state, screen: 'undo', picked: wrote.id, files: waiting(wrote), changed: true, undo: { at: 'start' } };
@@ -485,6 +489,14 @@ export class ImageSession {
   private connects = 0;
   private set(patch: Partial<ImageState>) {
     // Try again after a stop: another try of the same install, whose finish counts
+    if (patch.screen === 'undo' && this.state.screen !== 'undo' && this.d.frame.imageFlow.inPlace)
+      this.undoStats.begin(this.frame.id, 'backup', this.d.simulated);
+    if (patch.screen && patch.screen !== 'undo' && this.state.screen === 'undo') this.undoStats.leave();
+    if (patch.undo?.at === 'start' && patch.undo.error) this.undoStats.fail(patch.undo.error, { serial: this.serial }, 'backupVerify');
+    if (patch.undo?.at === 'start') this.undoStats.progress('backup', patch.undo.source ? 'backup' : 'none', { source: patch.undo.source });
+    if (patch.undo?.at === 'fastboot') this.undoStats.progress('recovery', 'backup', {
+      source: patch.undo.source, skippedRemove: patch.undo.restarted === false || undefined,
+    });
     if (patch.screen === 'working' && !this.state.undo) this.stats.goesOn('patch', 'connected');
     if (patch.screen === 'error' && !this.state.undo) {
       const step = patch.work?.step ?? this.state.work?.step;
@@ -571,6 +583,7 @@ export class ImageSession {
   /** "Install Glassworks instead", from a community image's screens: its own screen, nothing downloaded for it yet. */
   toGlassworks() {
     this.stats.abandonCurrent('leftFlow');
+    this.undoStats.leave();
     this.selected++;
     // the Glassworks install the choice starts on (the recommended one), not simply the first
     const g = defaultImage(this.recipes.filter((r) => !r.community));
@@ -590,6 +603,7 @@ export class ImageSession {
    */
   wayBack(id: string) {
     this.stats.abandonCurrent('leftFlow');
+    this.undoStats.leave();
     const r = this.recipeOf(id);
     if (!r) return;
     const from = this.state.picked;
@@ -1491,6 +1505,8 @@ export class ImageSession {
       const kept = await this.store().latestRestore();
       if (kept) { this.takeRestore(kept.files, { serial: kept.serial, digest: kept.digest }); this.set({ undo: { at: 'start', source: 'browser' } }); }
     } catch (e) {
+      this.undoStats.progress('backup', undefined, { source: 'browser' });
+      this.undoStats.fail(e, { serial: this.serial }, 'backupVerify');
       this.set({ undo: { at: 'start', error: (e as Error).message } });
     }
   }
@@ -1504,6 +1520,8 @@ export class ImageSession {
       this.set({ undo: { at: 'start', source: 'browser' } });
       return true;
     } catch (e) {
+      this.undoStats.progress('backup', undefined, { source: 'browser' });
+      this.undoStats.fail(e, { serial: this.serial }, 'backupVerify');
       this.set({ undo: { at: 'start', error: (e as Error).message } });
       return false;
     }
@@ -1541,11 +1559,14 @@ export class ImageSession {
 
   /** A restore point zip the person picked (the copy they downloaded), checked against its SHA256SUMS. */
   async pickRestoreZip(file: File | Blob, name = (file as File).name ?? 'restore point'): Promise<void> {
+    this.undoStats.begin(this.frame.id, 'backup', this.d.simulated);
+    this.undoStats.progress('backup', 'none', { source: 'file' });
     try {
       const { files } = await readNamedBackupZip(file);
       this.takeRestore(files); // kept by the way back before its first write
       this.set({ undo: { at: 'start', source: 'file', fileName: name } });
     } catch (e) {
+      this.undoStats.fail(e, { backupNames: [name], serial: this.serial }, 'backupVerify');
       this.set({ undo: { ...(this.state.undo ?? { at: 'start' }), error: (e as Error).message } });
     }
   }
@@ -1553,6 +1574,8 @@ export class ImageSession {
   /** Inside the click: over adb, the frame's undo of the app's install (best effort), then the restart into fastboot. */
   async undoRestart(): Promise<void> {
     if (this.state.connecting) return;
+    this.undoStats.begin(this.frame.id, 'remove', this.d.simulated);
+    this.undoStats.progress('remove', 'backup', { source: this.state.undo?.source });
     const req = this.d.requestAdb({ authMs: this.d.frame.timings.authMs });
     this.set({ connecting: true, connectError: undefined });
     let p: PanelShell | undefined;
@@ -1567,12 +1590,14 @@ export class ImageSession {
       if (typeof want === 'string' && serial && !same) throw new Error(t('image.restorePoint.otherDevice'));
       await this.checkUndoDevice(p);
       const before = this.d.frame.imageFlow.inPlace?.beforeRestore;
+      if (before && same) this.undoStats.progress('remove', 'written');
       if (before && same) await before(bounded(p, this.d.frame), { onStep: this.log }).catch((e: Error) => this.log('', `undoing the app's changes: ${e.message}`));
       else if (before) this.log('', 'Kiln couldn\'t tell over adb that this is the device the restore point was made on, so it changed nothing over adb');
       await this.restart(p);
       this.set({ connecting: false, undo: { ...this.state.undo!, at: 'fastboot', restarted: true, error: undefined } });
     } catch (e) {
       void p?.close?.().catch(() => {});
+      this.undoStats.fail(e, { connection: p, serial: this.serial, ...this.state.wifi });
       if (e instanceof RestoreRefused) { this.log('Stopped', e.message); this.set({ connecting: false, undo: { ...this.state.undo!, refused: e.message } }); return; }
       this.set({ connecting: false, connectError: e instanceof AdbAuthTimeout ? this.d.frame.words['fastboot.notLetIn'] : this.connectWords(e) });
     }
@@ -1588,10 +1613,13 @@ export class ImageSession {
   async undoFlash(): Promise<void> {
     const u = this.undoFiles;
     if (!u || this.state.connecting) return;
+    this.undoStats.begin(this.frame.id, 'recovery', this.d.simulated);
+    this.undoStats.progress('recovery', 'backup', { source: this.state.undo?.source, skippedRemove: this.state.undo?.restarted === false || undefined });
     const req = this.d.requestFastboot();
     this.set({ connecting: true, connectError: undefined });
     let fb: FastbootLike;
-    try { fb = await req; } catch (e) { this.set({ connecting: false, connectError: this.connectWords(e, true) }); return; }
+    try { fb = await req; } catch (e) { this.undoStats.fail(e); this.set({ connecting: false, connectError: this.connectWords(e, true) }); return; }
+    this.undoStats.progress('restore', 'connected');
     const partition = this.restorePartition();
     try {
       // every check Kiln can make before the first write (restore.ts): nothing of the restore can be read back after it
@@ -1634,6 +1662,7 @@ export class ImageSession {
         this.d.progress?.set({ at: 'undo', image: this.recipe.id, serial, digest, restore, wrote: [...done] });
       };
       checkpoint();
+      this.undoStats.progress('restore', 'written', { choice: 'factory' });
       this.set({ connecting: false, undo: { ...this.state.undo!, at: 'working', x: 0 } });
       const parts = 1 + (wayBack?.partitions.length ?? 0);
       const write = async (what: string, n: number, blob: () => Blob, first: () => void) => {
@@ -1663,6 +1692,7 @@ export class ImageSession {
       } catch (e) {
         // All writes were acknowledged. Keep their checkpoint for the same checked retry.
         this.letGo(fb);
+        this.undoStats.fail(e, { connection: fb, serial: this.serial, ...this.state.wifi });
         this.log('Restart unconfirmed after fastboot accepted every write');
         this.set({ undo: { ...this.state.undo!, at: 'restart-error', x: 1, error: (e as Error).message } });
         return;
@@ -1672,6 +1702,7 @@ export class ImageSession {
       this.log('', 'restart requested, waiting for the original start screen');
       this.set({ undo: { ...this.state.undo!, at: 'startup', x: 1, error: undefined } });
     } catch (e) {
+      this.undoStats.fail(e, { connection: fb, serial: this.serial, ...this.state.wifi, backupNames: [this.state.undo?.fileName, this.undoKey?.digest, this.undoKey?.serial] });
       // a refusal or a failed write: nothing goes on with this connection (Try again and another restore point connect
       // again); a write that finished rebooted, which let go already
       this.letGo(fb);
@@ -1689,6 +1720,9 @@ export class ImageSession {
       this.d.progress?.set(undefined);
       this.undoWrote = undefined;
     }
+    this.undoStats.begin(this.frame.id, 'done', this.d.simulated);
+    this.undoStats.progress('done', 'written', { source: u.source, skippedRemove: u.restarted === false || undefined });
+    this.undoStats.finish('accepted', 'confirmed');
     this.log('', 'owner confirmed the original start screen');
     this.set({ undo: { ...u, at: 'done', error: undefined }, connectError: undefined });
   }
@@ -2286,6 +2320,7 @@ export class ImageSession {
     // only once asked (askStartOver): the screen has said what it resets
     if (!this.state.startingOver || !this.canStartOver()) return;
     this.stats.abandonCurrent('leftFlow');
+    this.undoStats.leave();
     this.receiving?.abort();
     this.receiving = undefined;
     this.watching?.abort();

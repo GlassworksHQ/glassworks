@@ -789,3 +789,27 @@ test('new error text is outside text, capped and counted separately without losi
   assert.equal((await post(left)).status, 204);
   assert.ok((await summary()).rows.some((r) => r.result === 'abandoned' && r.reason === 'other' && r.detail === detail));
 });
+
+test('Undo alone or alongside installs is separate, including skipped steps, source and unverified startup', async (t) => {
+  const before = await summary();
+  const base = { frame: 'aqara-s1-plus', flow: 'undo', choice: 'factory', source: 'file', skippedRemove: true, skippedRadio: true };
+  const done = { ...base, result: 'success', step: 'done', last: 'restored', check: 'readBack', startup: 'unchecked' };
+  const fail = { ...base, result: 'failure', step: 'verify', last: 'written', reason: 'verify', detail: 'Error: <usb> read failed' };
+  for (const row of [done, fail, fail, { ...base, result: 'abandoned', step: 'recovery', reason: 'tabClosed', last: 'backup' }])
+    assert.equal((await post(row)).status, 204);
+  for (const extra of [{ file: 'backup.zip' }, { source: 'other' }, { choice: 'bad' }, { skippedRadio: 1 }, { check: undefined }])
+    assert.equal((await post({ ...done, ...extra })).status, 400);
+  const after = await summary();
+  const { undo, ...install } = after;
+  assert.deepEqual(install.rows, before.rows);
+  assert.deepEqual(install.installs, before.installs);
+  assert.deepEqual(install.weeks, before.weeks);
+  assert.deepEqual(undo[0], { frame: base.frame, started: 4, finished: 1, stopped: 2, left: 1, rows: undo[0].rows });
+  assert.deepEqual(undo[0].rows[0], { ...fail, count: 2 });
+  const ui = page(t, { rows: [], undo });
+  assert.match(ui.main.textContent, /Undo.*Started.*4.*Finished.*1.*Stopped.*2.*Left.*1/s);
+  assert.match(ui.main.textContent, /start not checked/i);
+  assert.ok(ui.main.textContent.includes(fail.detail));
+  assert.match(ui.main.textContent, /radio restore skipped/i);
+  assert.equal(ui.main.querySelector('usb'), null);
+});

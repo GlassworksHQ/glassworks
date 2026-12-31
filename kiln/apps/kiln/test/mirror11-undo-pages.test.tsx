@@ -283,7 +283,7 @@ describe('Mirror 1.1 Undo', () => {
     } finally { idb.restore(); vi.restoreAllMocks(); }
   });
 
-  it('the anonymous install counts say nothing of a refused Undo, while the same page counts a stopped install', async () => {
+  it('a refused Undo is separate from a stopped install on the same page', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     localStorage.clear();
     const sent: string[] = [];
@@ -299,10 +299,14 @@ describe('Mirror 1.1 Undo', () => {
         await act(async () => { await s.undo(); });
       }
       await new Promise((r) => setTimeout(r, 20));
-      expect(sent).toEqual([]);
+      expect(sent.map((row) => JSON.parse(row))).toEqual(Array.from({ length: 4 }, () =>
+        expect.objectContaining({ flow: 'undo', result: 'failure', detail: expect.any(String) })));
+      sent.length = 0;
 
       await act(async () => { s.store.dispatch({ type: 'start', flow: 'install', now: Date.now() }); inside.fail(2, new Error('gone')); });
-      await vi.waitFor(() => { expect(sent).toHaveLength(1); });
+      await vi.waitFor(() => { expect(sent).toHaveLength(2); });
+      expect(JSON.parse(sent[0]!)).toMatchObject({ flow: 'undo', result: 'abandoned', reason: 'leftFlow' });
+      expect(JSON.parse(sent[1]!)).toMatchObject({ result: 'failure', detail: 'Error: gone' });
       s.close();
     } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); }
   });

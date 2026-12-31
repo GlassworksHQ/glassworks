@@ -132,7 +132,13 @@ test(
       });
       assert.equal(sent.status, 204);
     }
-    const { installs, rows } = await call('inbox', { action: 'stats' });
+    const undoStop = { flow: 'undo', frame: stop.frame, result: 'failure', reason: 'usbLost', step: 'verify', last: 'written', detail: stop.detail };
+    assert.equal((await fetch(s.origin + '/kiln-stats', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', origin: 'http://127.0.0.1:5174' },
+      body: JSON.stringify(undoStop),
+    })).status, 204);
+    const { installs, rows, undo } = await call('inbox', { action: 'stats' });
+    assert.deepEqual(undo[0].rows, [{ ...undoStop, count: 1 }]);
     assert.equal(rows[0].detail, stop.detail);
     assert.equal(rows[0].count, 2);
     assert.deepEqual(installs, [
