@@ -200,6 +200,7 @@
   "gallery.detail.manual.tipRooms": "Pas d’enceinte, de thermostat, de ventilateur ni de stores ? Supprime la tuile correspondante dans chaque mise en page où elle apparaît. Tu peux aussi retirer la tuile d’énergie dans les deux mises en page les plus larges.",
   "gallery.detail.manual.tipLoft": "Les prix et la météo viennent de vos capteurs. Les graphiques utilisent des formes prédéfinies. Retirez les commandes et les images inutilisées de chaque disposition.",
   "gallery.detail.manual.tipDollhouse": "Si tu omets un appareil, retire ses commandes, ses libellés et ses images conditionnelles dans les quatre dispositions. Tu peux garder la pièce comme décor.",
+  "gallery.detail.manual.tipPanel": "Remplace les identifiants des entités d’exemple dans les quatre dispositions. Vérifie aussi les cibles des appuis courts et longs.",
   "gallery.detail.manual.tipLake": "Garde chaque fenêtre avec son reflet, sa zone tactile et son bouton compact. Tu peux retirer la date, le message de la maison, la fumée ou le store.",
   "gallery.detail.checks.title": "Ce qui a été testé",
   "gallery.detail.checks.p1Loft": "Le {checker} reconnaît les cinq vues comme natives. Nous avons testé les commandes dans Home Assistant et les quatre dispositions avec Vitro dans Robolectric. Les animations nécessitent Android 9 ou ultérieur et une version de Vitro prenant en charge le WebP animé.",

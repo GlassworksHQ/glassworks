@@ -200,6 +200,7 @@
   "gallery.detail.manual.tipRooms": "Geen speaker, thermostaat, ventilator of zonwering? Verwijder de bijbehorende tegel in elke indeling waar hij voorkomt. De energietegel kun je in de twee bredere indelingen ook weglaten.",
   "gallery.detail.manual.tipLoft": "De prijs en het weer komen van je sensoren. De grafieken gebruiken vooraf ingestelde vormen. Verwijder ongebruikte knoppen en afbeeldingen uit elke indeling.",
   "gallery.detail.manual.tipDollhouse": "Laat je een apparaat weg, verwijder dan ook de bediening, labels en voorwaardelijke afbeeldingen uit alle vier de indelingen. De kamer zelf kan blijven staan.",
+  "gallery.detail.manual.tipPanel": "Vervang de voorbeeld-ID’s van de entiteiten in alle vier de indelingen. Controleer ook welke apparaten je bedient door te tikken of lang te drukken.",
   "gallery.detail.manual.tipLake": "Houd elk raam bij de weerspiegeling, het tikgebied en de compacte knop. Je kunt de datum, de huistekst, de rook of de jaloezie weghalen.",
   "gallery.detail.checks.title": "Wat er is getest",
   "gallery.detail.checks.p1Loft": "De {checker} herkent alle vijf de weergaven als native. We hebben de bediening in Home Assistant getest en de vier indelingen met Vitro in Robolectric weergegeven. Animaties vereisen Android 9 of hoger en een Vitro-versie met ondersteuning voor bewegende WebP-afbeeldingen.",

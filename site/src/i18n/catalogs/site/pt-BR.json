@@ -200,6 +200,7 @@
   "gallery.detail.manual.tipRooms": "Sem caixa de som, termostato, ventilador ou persianas? Exclua o bloco correspondente em todos os layouts em que ele aparecer. Você também pode tirar o bloco de energia nos dois layouts mais largos.",
   "gallery.detail.manual.tipLoft": "O preço e o clima vêm dos seus sensores. Os gráficos usam formas predefinidas. Remova os controles e imagens que não usa de todos os layouts.",
   "gallery.detail.manual.tipDollhouse": "Se deixar um dispositivo de fora, remova os controles, rótulos e imagens condicionais dele dos quatro layouts. Você pode manter a ilustração do cômodo.",
+  "gallery.detail.manual.tipPanel": "Substitua os IDs das entidades de exemplo nos quatro layouts. Confira também quais dispositivos respondem a um toque e a um toque longo.",
   "gallery.detail.manual.tipLake": "Mantenha cada janela junto com o reflexo, a área de toque e o botão compacto. Você pode remover a data, a mensagem da casa, a fumaça ou a persiana.",
   "gallery.detail.checks.title": "O que foi testado",
   "gallery.detail.checks.p1Loft": "O {checker} reconhece as cinco telas como nativas. Testamos os toques no Home Assistant e os quatro layouts com o Vitro no Robolectric. As animações exigem Android 9 ou mais recente e uma versão do Vitro com suporte a WebP animado.",

@@ -8,7 +8,7 @@ import { textFor } from "@/i18n/text";
 import { CREDIT, dollhouseInspiration, galleryEntries, loftSource } from "@/lib/dashboards";
 import { links } from "@/lib/links";
 import { breadcrumbLd, pageMetadata } from "@/lib/seo";
-import { DesignCredit, LoftCredit } from "./LoftCredit";
+import { DesignCredit, LoftCredit } from "./DashboardCredits";
 import s from "./gallery.module.css";
 
 export function galleryMetadata(lang: string) {

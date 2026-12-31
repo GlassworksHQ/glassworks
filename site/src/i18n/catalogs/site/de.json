@@ -200,6 +200,7 @@
   "gallery.detail.manual.tipRooms": "Kein Lautsprecher, Thermostat, Ventilator oder Rollladen? Lösche die jeweilige Kachel in jedem Layout, in dem sie vorkommt. Die Strom-Kachel kannst du in den beiden breiteren Layouts ebenfalls entfernen.",
   "gallery.detail.manual.tipLoft": "Preis und Wetter stammen von deinen Sensoren. Die Diagramme verwenden vorgegebene Formen. Entferne ungenutzte Bedienelemente und Bilder aus jedem Layout.",
   "gallery.detail.manual.tipDollhouse": "Wenn du ein Gerät weglässt, entferne seine Bedienelemente, Beschriftungen und bedingten Bilder in allen vier Layouts. Das Zimmer kann als Kulisse bleiben.",
+  "gallery.detail.manual.tipPanel": "Ersetze die Beispiel-IDs der Entitäten in allen vier Layouts. Prüfe auch, welche Geräte du durch Tippen oder langes Drücken steuerst.",
   "gallery.detail.manual.tipLake": "Halte jedes Fenster mit Spiegelung, Tippbereich und kompakter Taste zusammen. Datum, Haustext, Rauch und Jalousie kannst du entfernen.",
   "gallery.detail.checks.title": "Was getestet wurde",
   "gallery.detail.checks.p1Loft": "Der {checker} erkennt alle fünf Ansichten als nativ. Wir haben die Bedienelemente in Home Assistant und alle vier Layouts mit Vitro in Robolectric getestet. Animationen erfordern Android 9 oder neuer und eine Vitro-Version mit Unterstützung für animiertes WebP.",

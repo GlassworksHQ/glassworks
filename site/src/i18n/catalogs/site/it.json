@@ -200,6 +200,7 @@
   "gallery.detail.manual.tipRooms": "Niente altoparlante, termostato, ventilatore o tapparelle? Elimina il relativo riquadro in ogni layout in cui compare. Puoi anche rimuovere il riquadro dell’energia nei due layout più larghi.",
   "gallery.detail.manual.tipLoft": "Prezzi e meteo provengono dai tuoi sensori. I grafici usano forme predefinite. Rimuovi i comandi e le immagini inutilizzati da ogni layout.",
   "gallery.detail.manual.tipDollhouse": "Se ometti un dispositivo, rimuovi i comandi, le etichette e le immagini condizionali da tutti e quattro i layout. Puoi lasciare l’illustrazione della stanza.",
+  "gallery.detail.manual.tipPanel": "Sostituisci gli ID delle entità di esempio in tutti e quattro i layout. Controlla anche quali dispositivi rispondono al tocco e alla pressione prolungata.",
   "gallery.detail.manual.tipLake": "Mantieni ogni finestra insieme al riflesso, all’area di tocco e al pulsante compatto. Puoi rimuovere data, messaggio della casa, fumo e tenda.",
   "gallery.detail.checks.title": "Cosa è stato testato",
   "gallery.detail.checks.p1Loft": "Il {checker} riconosce tutte e cinque le viste come native. Abbiamo provato i comandi in Home Assistant e i quattro layout con Vitro in Robolectric. Le animazioni richiedono Android 9 o successivo e una versione di Vitro con supporto WebP animato.",

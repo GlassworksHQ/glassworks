@@ -200,6 +200,7 @@
   "gallery.detail.manual.tipRooms": "Nie masz głośnika, termostatu, wentylatora ani rolet? Usuń odpowiadający kafelek z każdego układu, w którym się pojawia. W dwóch szerszych układach możesz też usunąć kafelek mocy.",
   "gallery.detail.manual.tipLoft": "Cena i pogoda pochodzą z czujników. Wykresy mają gotowe kształty. Usuń nieużywane elementy sterujące i obrazy z każdego układu.",
   "gallery.detail.manual.tipDollhouse": "Jeśli pomijasz urządzenie, usuń z czterech układów jego przyciski, etykiety i obrazy warunkowe. Możesz zachować rysunek pomieszczenia.",
+  "gallery.detail.manual.tipPanel": "Zastąp przykładowe identyfikatory encji we wszystkich czterech układach. Sprawdź też, które urządzenia reagują na dotknięcie i przytrzymanie.",
   "gallery.detail.manual.tipLake": "Zachowaj każde okno razem z odbiciem, obszarem dotykowym i małym przyciskiem. Możesz usunąć datę, opis domu, dym lub roletę.",
   "gallery.detail.checks.title": "Co zostało sprawdzone",
   "gallery.detail.checks.p1Loft": "Narzędzie {checker} rozpoznaje wszystkie pięć widoków jako natywne. Sterowanie przetestowaliśmy w Home Assistant, a cztery układy w Vitro za pomocą Robolectric. Animacje wymagają Androida 9 lub nowszego i wersji Vitro obsługującej animowane obrazy WebP.",

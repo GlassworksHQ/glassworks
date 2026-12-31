@@ -200,6 +200,7 @@
   "gallery.detail.manual.tipRooms": "¿Sin altavoz, termostato, ventilador o persianas? Borra la tarjeta correspondiente en cada diseño donde aparezca. También puedes quitar la tarjeta de potencia en los dos diseños más anchos.",
   "gallery.detail.manual.tipLoft": "El precio y el tiempo proceden de tus sensores. Las gráficas usan formas predefinidas. Quita los controles y las imágenes que no uses de cada diseño.",
   "gallery.detail.manual.tipDollhouse": "Si omites un dispositivo, quita sus controles, etiquetas e imágenes condicionales de los cuatro diseños. Puedes conservar la ilustración de la habitación.",
+  "gallery.detail.manual.tipPanel": "Sustituye los identificadores de las entidades de ejemplo en los cuatro diseños. Revisa también a qué entidades afectan las pulsaciones cortas y largas.",
   "gallery.detail.manual.tipLake": "Mantén cada ventana junto con su reflejo, la zona táctil y el botón compacto. Puedes quitar las etiquetas de fecha y casa, el humo o la persiana.",
   "gallery.detail.checks.title": "Qué se ha probado",
   "gallery.detail.checks.p1Loft": "El {checker} reconoce las cinco vistas como nativas. Probamos los controles en Home Assistant y los cuatro diseños con Vitro en Robolectric. Las animaciones requieren Android 9 o posterior y una versión de Vitro compatible con WebP animado.",

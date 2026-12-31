@@ -200,6 +200,7 @@
   "gallery.detail.manual.tipRooms": "No speaker, thermostat, fan or blinds? Delete the corresponding tile in every layout where it appears. You can also drop the power tile in the two wider layouts.",
   "gallery.detail.manual.tipLoft": "The price and weather readings use your sensors. The charts use preset shapes. Remove unused controls and images from every layout.",
   "gallery.detail.manual.tipDollhouse": "If you leave out a device, remove its controls, labels and conditional images from all four layouts. You can keep the room as scenery.",
+  "gallery.detail.manual.tipPanel": "Replace the sample entity IDs in all four layouts. Check the targets of the tap and hold actions, too.",
   "gallery.detail.manual.tipLake": "Keep each window, its reflection, tap target and compact button together. You can remove the date and house labels, smoke or blind.",
   "gallery.detail.checks.title": "What’s been tested",
   "gallery.detail.checks.p1Loft": "The {checker} recognizes all five views as native. We tested taps in Home Assistant and rendered the four layouts with Vitro in Robolectric. Motion needs Android 9 or later and a Vitro build with animated WebP support.",

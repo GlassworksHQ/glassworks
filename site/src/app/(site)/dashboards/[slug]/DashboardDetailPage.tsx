@@ -11,8 +11,8 @@ import { rich } from "@/i18n/rich";
 import { textFor, type T } from "@/i18n/text";
 import { CREDIT, dashboardPrompt, dashboards, designCredits, postmarkStyles, skillUrl, themeRepo } from "@/lib/dashboards";
 import { breadcrumbLd, pageMetadata } from "@/lib/seo";
+import { DesignCredit, LoftCredit } from "../DashboardCredits";
 import { DashboardDemo } from "../DashboardDemo";
-import { DesignCredit, LoftCredit } from "../LoftCredit";
 import { loadExample } from "../loadExample";
 import s from "../gallery.module.css";
 
@@ -82,6 +82,7 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
   const illustrated = "family" in d;
   const design = illustrated ? d.family : d.slug;
   const panel = illustrated ? "panel" : d.slug;
+  const tip = { panel: "tipPanel", rooms: "tipRooms", "lake-house": "tipLake", loft: "tipLoft", dollhouse: "tipDollhouse" } as const;
   const theme = lake ? "lake" : design;
   const example = loadExample(d.slug);
   const source = `${themeRepo}/examples/${d.slug}`;
@@ -263,7 +264,7 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
                 })}
               </li>
             </ol>
-            <p>{t(rooms ? "gallery.detail.manual.tipRooms" : lake ? "gallery.detail.manual.tipLake" : loft ? "gallery.detail.manual.tipLoft" : "gallery.detail.manual.tipDollhouse")}</p>
+            <p>{t(`gallery.detail.manual.${tip[panel]}`)}</p>
           </details>
         </div>
       </ListCard>

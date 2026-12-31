@@ -10,7 +10,6 @@ export function LoftCredit({ t }: { t: T }) {
   });
 }
 
-
 export function DesignCredit({ d, t }: { d: Extract<Dashboard, { family: string }>; t: T }) {
   const sources = designCredits[d.family];
   if (!sources.length) return null;

@@ -200,6 +200,7 @@
   "gallery.detail.manual.tipRooms": "Ingen högtalare, termostat, fläkt eller rullgardin? Ta bort motsvarande bricka i varje layout där den finns. Du kan också ta bort effektbrickan i de två bredare layouterna.",
   "gallery.detail.manual.tipLoft": "Pris och väder hämtas från dina sensorer. Diagrammen har förinställda former. Ta bort oanvända reglage och bilder från alla layouter.",
   "gallery.detail.manual.tipDollhouse": "Om du utelämnar en enhet tar du bort dess reglage, etiketter och villkorsstyrda bilder i alla fyra layouterna. Du kan behålla rummet som bakgrund.",
+  "gallery.detail.manual.tipPanel": "Byt ut exempelenheternas entitets-ID:n i alla fyra layouterna. Kontrollera också vilka enheter som styrs av korta och långa tryck.",
   "gallery.detail.manual.tipLake": "Håll ihop varje fönster med dess spegling, tryckyta och kompakta knapp. Du kan ta bort datumet, hustexten, röken eller persiennen.",
   "gallery.detail.checks.title": "Vad som har testats",
   "gallery.detail.checks.p1Loft": "Alla fem vyer känns igen som inbyggda av {checker}. Vi testade tryck i Home Assistant och ritade de fyra layouterna med Vitro i Robolectric. Animeringar kräver Android 9 eller senare och en version av Vitro med stöd för animerad WebP.",
