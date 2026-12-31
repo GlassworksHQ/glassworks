@@ -340,6 +340,7 @@ internal object VitroImageCache {
             generation++
             trimEpoch++
             bitmaps.evictAll()
+            AnimatedWebp.clear()
             synchronized(svgs) { svgs.clear() }
             backdrops.clear()
             backdropBytes = 0
@@ -366,6 +367,7 @@ internal object VitroImageCache {
         if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return@synchronized
         for ((key, value) in bitmaps.snapshot()) if (value is Encoded) bitmaps.remove(key)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            AnimatedWebp.clear()
             PlanPng.lowMemory()
             WeatherPictures.evictAll()
         }

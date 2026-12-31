@@ -202,6 +202,12 @@ What the generated view holds is drawn by the usual rules: a card or option Vitr
 | `energy-sources-table`, `energy-grid-balance`, `energy-sankey`, `power-sankey`, `water-sankey`, `water-flow-sankey`, `gas-sankey`, `gas-flow-sankey`, `heat-sankey`, `energy-resource-sankey` and `energy-resource-flow-sankey` | Yes | Tap a flow to see how much it carries, or tap a device to open it. Double-tap or pinch to zoom, then drag to pan |
 | Any other built-in card, such as `map` | No | Its view opens in Home Assistant's frontend |
 
+An `image` in `picture-elements` can play an animated WebP on Android 9 or later. For example, use
+`state_image` to show turning blades while a fan is on and a still picture when it stops. Keep each
+file at or below 256 KiB and its canvas at or below 65,536 pixels. Vitro plays up to eight visible
+animations at once. It shows the first frame on older devices, when Android animations are disabled,
+or when an image exceeds these limits. Hidden elements release their decoders.
+
 ### HACS cards
 
 | Card | Compared with HA | What to know |

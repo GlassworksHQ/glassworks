@@ -200,6 +200,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
         for (badge in stateBadges) badge.waits = paused
+        for (i in 0 until floorplan.childCount) (floorplan.getChildAt(i) as? PictureImageElement)?.pausePlayback(paused)
         if (timedChecks.isEmpty()) return
         ctx.main.removeCallbacks(timedTick)
         if (!paused && isAttachedToWindow) {
@@ -209,7 +210,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     override fun onCardFailed() {
-        for (i in 0 until floorplan.childCount) (floorplan.getChildAt(i) as? PictureImageElement)?.stopFeed()
+        for (i in 0 until floorplan.childCount) (floorplan.getChildAt(i) as? PictureImageElement)?.stopMedia()
     }
 
     init {
