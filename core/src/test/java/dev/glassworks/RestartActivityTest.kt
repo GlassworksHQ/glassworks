@@ -55,7 +55,7 @@ class RestartActivityTest {
     /** Started for the old process [pid], with [alive] saying whether it still runs. */
     private fun restartFor(pid: Int, alive: (Int) -> Boolean): Activity {
         RestartActivity.alive = alive
-        return Robolectric.buildActivity(RestartActivity::class.java, RestartActivity.intent(app, "x.Main", pid, -1)).create().get()
+        return Robolectric.buildActivity(RestartActivity::class.java, RestartActivity.intent(app, Activity::class.java, pid, -1)).create().get()
     }
 
     /** The old process ends on its own: nothing starts until it has gone, and nothing is killed. */
@@ -66,7 +66,7 @@ class RestartActivityTest {
         assertNull(shadowOf(activity).nextStartedActivity)
         oldRuns = false
         waitFor(RestartActivity.POLL_MS)
-        assertEquals("x.Main", shadowOf(activity).nextStartedActivity?.component?.className)
+        assertEquals(Activity::class.java.name, shadowOf(activity).nextStartedActivity?.component?.className)
         assertTrue(killed.isEmpty())
     }
 
@@ -79,7 +79,7 @@ class RestartActivityTest {
         assertNull(shadowOf(activity).nextStartedActivity)
         oldRuns = false
         waitFor(RestartActivity.POLL_MS)
-        assertEquals("x.Main", shadowOf(activity).nextStartedActivity?.component?.className)
+        assertEquals(Activity::class.java.name, shadowOf(activity).nextStartedActivity?.component?.className)
     }
 
     /** One that still shows after it was ended doesn't keep the app closed: it starts anyway, once. */
@@ -87,14 +87,14 @@ class RestartActivityTest {
         val activity = restartFor(4242) { true }
         waitFor(RestartActivity.WAIT_MS + RestartActivity.KILL_WAIT_MS + 2 * RestartActivity.POLL_MS)
         assertEquals(listOf(4242), killed)
-        assertEquals("x.Main", shadowOf(activity).nextStartedActivity?.component?.className)
+        assertEquals(Activity::class.java.name, shadowOf(activity).nextStartedActivity?.component?.className)
         assertNull(shadowOf(activity).nextStartedActivity)
         assertEquals(1, exits)
     }
 
     /** No process left to wait for (pid 0): it starts the app's activity at once, on a clean task, and ends. */
     @Test fun itReopensTheAppsActivityOnACleanTaskAndEnds() {
-        val main = "dev.glassworks.MainActivity"
+        val main = MainActivity::class.java
         RestartActivity.alive = { false }
         val controller = Robolectric.buildActivity(
             RestartActivity::class.java,
@@ -104,7 +104,7 @@ class RestartActivityTest {
         val activity = controller.get()
 
         val started = shadowOf(activity).nextStartedActivity
-        assertEquals(main, started.component?.className)
+        assertEquals(main.name, started.component?.className)
         assertEquals(app.packageName, started.component?.packageName)
         val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         assertEquals(flags, started.flags and flags)
@@ -120,7 +120,7 @@ class RestartActivityTest {
         assertNull(shadowOf(bare).nextStartedActivity)
         assertTrue(bare.isFinishing)
 
-        val again = Robolectric.buildActivity(RestartActivity::class.java, RestartActivity.intent(app, "x.Main", 0, -1))
+        val again = Robolectric.buildActivity(RestartActivity::class.java, RestartActivity.intent(app, Activity::class.java, 0, -1))
             .create(Bundle()).get()
         shadowOf(Looper.getMainLooper()).idle()
         assertNull(shadowOf(again).nextStartedActivity)

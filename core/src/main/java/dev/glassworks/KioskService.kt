@@ -358,6 +358,7 @@ open class KioskService : Service() {
         }
         // Tapping it opens the kiosk settings menu (a second way in besides the 5 taps; anyone at the panel
         // can pull the shade down). MainActivity is singleTask: the running one gets it in onNewIntent.
+        // HOME would navigate away from the current page. A cold tap uses an ordinary task until the next restart.
         val menu = PendingIntent.getActivity(
             this, REQ_KIOSK_SETTINGS,
             Intent(this, glassworks.components.mainActivity)

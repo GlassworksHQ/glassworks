@@ -32,6 +32,7 @@ import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.OpenDecoders
+import dev.glassworks.PanelLaunch
 import dev.glassworks.RestartActivity
 import dev.glassworks.VitroSentinel
 import dev.glassworks.auth.FrontendUrls
@@ -191,7 +192,7 @@ class PocketActivity : Activity() {
             val asks = FirstRun.open(this)
             Log.i(TAG, "Pocket: not the app's mode, ${if (asks) "asking" else "opening the panel"}")
             handedOver = true
-            startActivity(Intent(this, if (asks) PocketSetupActivity::class.java else runtime.components.mainActivity))
+            startActivity(PanelLaunch.intent(this, if (asks) PocketSetupActivity::class.java else runtime.components.mainActivity))
             finish()
             return
         }

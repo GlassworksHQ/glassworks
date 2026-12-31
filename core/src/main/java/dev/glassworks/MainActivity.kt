@@ -140,6 +140,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** Black while the display is off, until the screensaver is there for who walks up ([dev.glassworks.screen.ScreenPolicy.onDarkPage]). */
     private val darkPage by lazy { dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake(ScreenReason.TOUCH) }, onBlack = {}) {} }
     private val showDarkPage: (Boolean) -> Unit = { darkPage.show(it, root) }
+    private val commandSink: (Intent) -> Unit = { applyIntent(it, fromNewIntent = true) }
     private var page: Page? = null
     private val handler = Handler(Looper.getMainLooper())
     private var pendingAndroidPermission: ((Boolean) -> Unit)? = null
@@ -589,6 +590,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         startLanguage()
         intent?.let { screenExtras(it, runtime.app::trustsExtras) }
         applyIntent(intent, fromNewIntent = false)
+        runtime.takePanelCommands { applyIntent(it, fromNewIntent = false) }
         // The frame's orientation, or the user's Screen → Rotation override. The S1's manifest already asks for
         // landscape, so Default makes no change there.
         val orientation = glassworks.frame.orientation
@@ -760,7 +762,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.screen.onIdleTimeout = ::returnAfterIdle
         glassworks.screen.onBlackout = { on -> if (on) root.hideKeyboard(); blackout.show(on, root) }
         glassworks.screen.onDarkPage = showDarkPage
-        glassworks.commandSink = { applyIntent(it, fromNewIntent = true) }
+        glassworks.commandSink = commandSink
         runtime.panelScreen.picture = pictureOfThis
         runtime.panelScreen.hands = remoteHands
         root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
@@ -2597,10 +2599,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             Platform.backgroundStartOptions(),
         ).also { alarms.set(AlarmManager.RTC, System.currentTimeMillis() + inMs, it) }
-        val standby = setFor(5_000, RestartActivity.intent(this, activity.name, android.os.Process.myPid(), requestedOrientation))
+        val standby = setFor(5_000, RestartActivity.intent(this, activity, android.os.Process.myPid(), requestedOrientation))
         return {
             alarms.cancel(standby)
-            setFor(600, Intent(this, activity))
+            setFor(600, PanelLaunch.intent(this, activity))
         }
     }
 
@@ -3004,8 +3006,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.screen.stayOn(ScreenReason.NOT_READY, false)
         glassworks.screen.stayReadable(ScreenReason.SETUP_NO_TOUCH, false)
         glassworks.screen.stayOn(ScreenReason.SETUP_HOTSPOT, false)
-        glassworks.commandSink = null
         // Only this activity's own: a recreated one may have given its already.
+        if (glassworks.commandSink === commandSink) glassworks.commandSink = null
         if (glassworks.screen.onDarkPage === showDarkPage) glassworks.screen.onDarkPage = null
         if (runtime.panelScreen.picture == pictureOfThis) runtime.panelScreen.picture = null
         if (runtime.panelScreen.hands === remoteHands) runtime.panelScreen.hands = null

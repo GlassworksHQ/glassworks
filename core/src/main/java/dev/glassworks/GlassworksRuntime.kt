@@ -261,6 +261,10 @@ class GlassworksRuntime(
     @Volatile override var lanSetup: dev.glassworks.setup.LanSetup? = null
     @Volatile override var hotspotScan: List<dev.glassworks.setup.WifiNetwork> = emptyList()
 
+    private val pendingCommands = PendingPanelCommands()
+    override fun queuePanelCommand(command: Intent) = pendingCommands.add(command)
+    internal fun takePanelCommands(apply: (Intent) -> Unit) = pendingCommands.deliver(apply)
+
     @Volatile override var commandSink: ((Intent) -> Unit)? = null
 
     @Volatile override var updates: UpdateManager? = null
