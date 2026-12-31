@@ -255,6 +255,7 @@ internal fun VitroView.buildView(
     }
     layers.roots += built
     viewCache[index] = built
+    viewCache.layerBudgets[index] = layers
     viewCache.builtScripts[index] = IslandScripts.of(cardCtx.resources)
     if (iconWeb.isEmpty()) viewCache.builtIconWeb.remove(index) else viewCache.builtIconWeb[index] = iconWeb
     if (!foreground) {
