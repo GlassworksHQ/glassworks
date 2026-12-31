@@ -66,8 +66,8 @@ class PopUpHostTest {
     private fun tile(name: String) = """{"type": "tile", "entity": "light.kitchen", "name": "$name"}"""
     private fun new(vararg cards: String, options: String = "") =
         """{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen", $options "cards": [${cards.joinToString()}]}"""
-    private fun old(vararg cards: String) =
-        """{"type": "vertical-stack", "cards": [{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen"}, ${cards.joinToString()}]}"""
+    private fun old(vararg cards: String, options: String = "") =
+        """{"type": "vertical-stack", "cards": [{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", $options "name": "Kitchen"}, ${cards.joinToString()}]}"""
 
     private fun dashboard(popUp: String, type: String = "masonry"): String {
         val cards = """${tile("On the dashboard")}, $popUp"""
@@ -102,6 +102,7 @@ class PopUpHostTest {
     }
 
     private fun sheet(): BubblePopUpSheet = vv.popUps.sheet!!
+    private fun sheetHash(): String = org.robolectric.util.ReflectionHelpers.getField<dev.glassworks.engine.vitro.model.BubblePopUp>(sheet(), "popUp").hash
 
     private fun tap(x: Float, y: Float) {
         for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(0, 0, a, x, y, 0).let { vv.dispatchTouchEvent(it); it.recycle() }
@@ -1325,7 +1326,7 @@ class PopUpHostTest {
         follow("#a")
         settle(800)
         assertTrue("posted open_action loop stops at #b", vv.popUps.showing)
-        assertEquals("visible pop-up is #b", "#b", sheet().popUp.hash)
+        assertEquals("visible pop-up is #b", "#b", sheetHash())
         assertEquals("page address agrees with visible pop-up #b", "https://ha.example/lovelace/a#b", url)
         assertEquals("loop stopped after A->B->A attempt", listOf("/#b", "/#a"), navs)
         vv.popUps.close(); settle()
@@ -1338,19 +1339,19 @@ class PopUpHostTest {
         show("""{"views":[{"path":"a","cards":[${tile("Home")}, $ta, $tb]}]}""")
         follow("#ta")
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
-        assertEquals("round 1 stays on #ta for full auto_close", "#ta", sheet().popUp.hash)
+        assertEquals("round 1 stays on #ta for full auto_close", "#ta", sheetHash())
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
-        assertEquals("round 1 opens #tb after exit slide", "#tb", sheet().popUp.hash)
+        assertEquals("round 1 opens #tb after exit slide", "#tb", sheetHash())
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
-        assertEquals("round 2 stays on #tb for full auto_close", "#tb", sheet().popUp.hash)
+        assertEquals("round 2 stays on #tb for full auto_close", "#tb", sheetHash())
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
-        assertEquals("round 2 returns to #ta after exit slide", "#ta", sheet().popUp.hash)
+        assertEquals("round 2 returns to #ta after exit slide", "#ta", sheetHash())
         // Touch inside resets the timer window so the person can always interrupt.
         val s = sheet().shell
         touchAt(MotionEvent.ACTION_DOWN, (s.left + s.right) / 2f, (s.top + s.bottom) / 2f, 100L)
         touchAt(MotionEvent.ACTION_UP, (s.left + s.right) / 2f, (s.top + s.bottom) / 2f, 100L, 120L)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
-        assertEquals("touch kept #ta open", "#ta", sheet().popUp.hash)
+        assertEquals("touch kept #ta open", "#ta", sheetHash())
         vv.popUps.reset()
     }
 
@@ -1573,7 +1574,7 @@ class PopUpHostTest {
 
                 // 2. Masonry large-2-rows with main_layout: "rows", three main and one bottom:
                 // renderHeaderButton drops main_layout as well as bottom, so the 3 main buttons use the 2-row grid.
-                vv.setThemes(ThemeCatalog(null, emptyMap()))
+                vv.setThemes(ThemeCatalog("default", themes = emptyMap()))
                 url = url.substringBefore('#')
                 val mainLayoutPop = new(
                     tile("Inside"),
