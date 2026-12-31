@@ -97,7 +97,17 @@ class VoicePrefs(private val sp: SharedPreferences) {
     /** The media player in Home Assistant that says the assistant's replies ([ReplySpeaker]); "" = this panel. Another one starts afresh. */
     var replySpeaker: String
         get() = sp.getString(KEY_REPLY_SPEAKER, null).orEmpty()
-        set(v) = sp.edit().putString(KEY_REPLY_SPEAKER, v).remove(KEY_ANSWERS_FIRST).apply()
+        set(v) = sp.edit().putString(KEY_REPLY_SPEAKER, v).remove(KEY_ANSWERS_FIRST).remove(KEY_REPLY_AFTER).remove(KEY_REPLY_WAIT).apply()
+
+    /** What happens after a question on [replySpeaker]. Another pick starts with its own wait. */
+    var replyAfter: AfterQuestion
+        get() = AfterQuestion.of(sp.getString(KEY_REPLY_AFTER, null))
+        set(v) = sp.edit().putString(KEY_REPLY_AFTER, v.id).remove(KEY_REPLY_WAIT).apply()
+
+    /** How long the panel waits before it listens by itself, in seconds, once [replyAfter] says that the reply is over. */
+    var replyWait: Float
+        get() = sp.getFloat(KEY_REPLY_WAIT, replyAfter.waitS).coerceIn(0f, AfterQuestion.MAX_WAIT_S)
+        set(v) = sp.edit().putFloat(KEY_REPLY_WAIT, v.coerceIn(0f, AfterQuestion.MAX_WAIT_S)).apply()
 
     /**
      * The speaker known to answer before its sound is over, so a missing answer shows sooner ([SpeakerReply]); "" for none. By
@@ -146,6 +156,8 @@ class VoicePrefs(private val sp: SharedPreferences) {
         const val KEY_WAKE_MODEL = "wake_model"
         const val KEY_WAKE_WORD = "wake_word"
         const val KEY_REPLY_SPEAKER = "reply_speaker"
+        const val KEY_REPLY_AFTER = "reply_after_question"
+        const val KEY_REPLY_WAIT = "reply_extra_wait"
         private const val KEY_ANSWERS_FIRST = "reply_speaker_answers_first"
         const val KEY_WAKE_WORD_2 = "wake_word_2"
         const val KEY_WAKE_CUTOFF = "wake_cutoff"
