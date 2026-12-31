@@ -634,7 +634,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun releaseBody() {
         if (edgeCamera) { panel.safeTop = 0; header.resize(wideHeader) }
         cameraViewport = null; edgeCamera = false
-        fontRefresher.cancelScroll()
+        header.setDraggingLayer(false); fontRefresher.cancelScroll()
         resizers.clear()
         controlPadding = false
         releasers.forEach { runCatching { it() } }
@@ -815,8 +815,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
 
         override fun showChild(child: MoreInfoChild) = this@MoreInfoSheet.showChild(child)
-
         override fun closeChild() = this@MoreInfoSheet.closeChild()
+        override fun setControlDragging(dragging: Boolean) = header.setDraggingLayer(dragging)
     }
 
     /** [MoreInfoChild] in the dialog's place: HA's back arrow, the child's title and header action, no History. */
