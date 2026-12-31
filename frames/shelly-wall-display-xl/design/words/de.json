@@ -58,7 +58,7 @@
     ],
     "drivers": {
       "win": "Wenn Rockchip Loader (2207:350a) nicht auftaucht oder sich nicht öffnen lässt, weise ihm mit Zadig einmalig den WinUSB-Treiber zu, zieh dann dein Panel ab und steck es wieder ein.",
-      "winHelp": "Sobald der Bildschirm im Wiederherstellungsmodus schwarz bleibt, öffne Zadig (zadig.akeo.ie), aktiviere Options → List All Devices, wähle die USB ID 2207 350A, wähle WinUSB und klicke auf Install Driver (oder Replace Driver). Zieh dann das Kabel ab und steck es wieder ein.",
+      "winHelp": "Sobald der Bildschirm im Wiederherstellungsmodus schwarz bleibt, öffne Zadig (zadig.akeo.ie), aktiviere Options → List All Devices, wähle die USB ID 2207 350A, wähle WinUSB und klicke auf Install Driver (oder Replace Driver). Zieh dann das Kabel ab und halte das obere Ende der oberen Rahmentaste gedrückt, während du es wieder einsteckst.",
       "linux": "Wenn Rockchip Loader (2207:350a) nicht auftaucht oder sich nicht öffnen lässt, füge einmalig eine udev-Regel für 2207:350a hinzu, zieh dann dein Panel ab und steck es wieder ein."
     },
     "undo": {

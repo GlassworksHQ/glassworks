@@ -2898,7 +2898,7 @@
           "list": {
             "anyOf": [
               {"pattern": "^[a-z0-9_]+[.:][^\\s]+$"},
-              {"keys": {"entity": {"pattern": "^[a-z0-9_]+[.:][^\\s]+$"}, "name": "@name"}}
+              {"keys": {"entity": {"pattern": "^[a-z0-9_]+[.:][^\\s]+$"}, "name": "@name", "color": "@hexColor"}}
             ]
           }
         },

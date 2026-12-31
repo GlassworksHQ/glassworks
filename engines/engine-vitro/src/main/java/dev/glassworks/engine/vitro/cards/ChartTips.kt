@@ -138,7 +138,9 @@ internal object ChartTips {
     /** [again]: the box on screen says this now, in the same window, and TalkBack isn't told. */
     fun show(ctx: VitroCardContext, chart: ChartView, tip: ChartTip, x: Float, y: Float, over: ChartScene? = null, place: Place = Place.WINDOW, again: Boolean = false) {
         val open = shown?.takeIf { again && it.isShowing }
-        if (open == null) close() else keep()
+        // The box over the same chart goes on: what's over the chart is only changed, not taken off and put back.
+        val same = open != null && owner === chart
+        if (open == null) close() else if (!same) keep()
         if (!OpenWindows.canOpen(ctx.context, chart)) return close()
         val box = Box(ctx, tip, chart.rootView.width / ctx.dp - 2 * MARGIN, chart.rootView.height / ctx.dp - 2 * MARGIN)
         val root = chart.rootView
@@ -161,12 +163,12 @@ internal object ChartTips {
         val shadowed = Shadowed(box, room, dp)
         fun over(window: PopupWindow) {
             // It goes with the chart it's on now: the entry for the one it was on is gone since [keep].
-            OpenWindows.add(OpenWindows.Window(ctx.context, chart, showing = { shown === window && owner === chart }, close = window::dismiss))
+            if (!same) OpenWindows.add(OpenWindows.Window(ctx.context, chart, showing = { shown === window && owner === chart }, close = window::dismiss))
             owner = chart
             showing = tip
             placed = shadowed to Rect(px, py, px + wide, py + high)
             chart.over = over
-            chart.addOnAttachStateChangeListener(gone)
+            if (!same) chart.addOnAttachStateChangeListener(gone)
         }
         if (open != null) {
             (open.contentView as ViewGroup).let { it.removeAllViews(); it.addView(shadowed) }
@@ -223,7 +225,7 @@ internal object ChartTips {
     /** The box in [room] for its shadow, ECharts' own: `1px 2px 10px rgba(0, 0, 0, .2)`. */
     @SuppressLint("ViewConstructor")
     private class Shadowed(val box: Box, room: Int, dp: Float) : FrameLayout(box.context) {
-        private val shadow = BoxShadows(listOf(BoxShadow(1f, 2f, 10f, 0f, 0x33000000)), dp)
+        private val shadow = BoxShadows(listOf(BoxShadow(1f, 2f, 10f, 0f, 0x33000000)), dp, RADIUS * dp, keep = true)
         private val radii = FloatArray(8) { RADIUS * dp }
         private val edge = RectF()
 

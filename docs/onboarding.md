@@ -670,6 +670,9 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    same words here and in Pocket's setup): the name wasn't found, nothing answered, the connection was refused, something else
    answered, or the certificate isn't trusted, is for another address, has expired or isn't valid yet. Where an address was
    tried in several ways, the reason that says most is the one shown.
+   Glassworks Pocket's setup runs the same search, with the same words and times (`pocket/setup/SearchScenes.kt`). Only what
+   there is to check is its own: a phone may be out. Without Wi-Fi it says so at once, and "Look again" then looks for 1.8
+   seconds (`FIND_NO_USE_MS`), as there's nothing to find.
    The code comes once the pick is saved, so it never leads to another home.
    Then "Scan to sign in", the QR code, and "Sign in on this panel instead". The screen follows the phone
    (`SignInServer.Phone`, `SetupSignals.phone`): "Now sign in on your phone" once it opened the code, "Here's a new code"

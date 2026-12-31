@@ -13,6 +13,7 @@ import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
@@ -24,7 +25,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.dashboard.HomeLook
 import dev.glassworks.dashboard.OutlineArt
-import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.engine.TypingField
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
@@ -58,6 +58,12 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
         Platform.paneTitle(this, title)
     }
 
+    /** The words begin at the same height whatever they say, right under the plates, as on a wall panel: the search's steps follow each other, and nothing jumps. */
+    var steady = false
+
+    /** That height, from the top. What doesn't fit under it goes further up. */
+    var begins = 0
+
     /** Where what's said begins, from its top. */
     val contentTop get() = if (column.childCount == 0) height else column.getChildAt(0).top
 
@@ -86,6 +92,13 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
             if (field.hint?.toString() != example) field.hint = example
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (!steady || begins <= 0) return
+        val words = (0 until column.childCount).map(column::getChildAt).filter { it.visibility != GONE }
+            .sumOf { v -> v.measuredHeight + (v.layoutParams as LinearLayout.LayoutParams).let { it.topMargin + it.bottomMargin } }
+        val under = measuredHeight - begins - words
+        if (under <= column.paddingBottom) return
+        column.setPadding(0, column.paddingTop, 0, under)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     fun heading(text: String = title) = add(ui.text(HEADING_SP, weight = SEMIBOLD).apply {
@@ -110,6 +123,11 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
         background = ripple(null, 22f, PRESS)
         setOnClickListener { tap() }
     }, above) as TextView
+
+    /** As [other], in line with the words above it. */
+    fun link(text: String = "", above: Float = 4f, tap: () -> Unit) = other(text, above, tap).apply {
+        (layoutParams as LinearLayout.LayoutParams).let { it.width = WRAP_CONTENT; it.marginStart = side - paddingLeft; it.marginEnd = it.marginStart }
+    }
 
     private fun button(label: String, sp: Float, color: Int, weight: Int) = ui.text(sp, color, weight).apply {
         text = label
@@ -150,28 +168,17 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
         addView(ui.text(14f, 0xFFD4D4D8.toInt()).apply { this.text = text }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ui.px(8f) })
     }, 16f)
 
-    fun address(typed: String, go: () -> Unit) = add(TypingField(context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        typeface = Inter.typeface(context, Inter.REGULAR, 16f)
-        setTextColor(Glass.TX)
-        setHintTextColor(0xFF8B8B95.toInt())
-        addressField = this
-        setText(typed)
-        minHeight = ui.px(52f)
-        setPadding(ui.px(16f), ui.px(8f), ui.px(16f), ui.px(8f))
-        background = ui.surface(16f, BACKING, OverlayLook.withAlpha(Color.WHITE, 0.16f))
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-        imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-        setSingleLine()
-        contentDescription = null
-        accessibilityDelegate = object : View.AccessibilityDelegate() {
-            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-                super.onInitializeAccessibilityNodeInfo(host, info)
-                Platform.hintText(info, T("pocket.setup.address.label"))
-            }
+    /** [view], which may have been in another scene until now: that one keeps its place while it fades. */
+    fun content(view: View) {
+        (view.parent as? ViewGroup)?.let { old ->
+            val at = old.indexOfChild(view)
+            val lp = view.layoutParams as LinearLayout.LayoutParams
+            old.removeViewAt(at)
+            old.addView(View(context), at, LinearLayout.LayoutParams(view.width, view.height).apply { topMargin = lp.topMargin; marginStart = lp.marginStart })
         }
-        setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_NULL) { go(); true } else false }
-    }, 20f) as EditText
+        addressField = view as? EditText
+        add(view, 20f)
+    }
 
     /** What went wrong, said as it appears. */
     fun problem() = add(ui.text(14f, Glass.ROSE).apply {
@@ -212,7 +219,7 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
         private const val SEMIBOLD = 650
         private const val EXAMPLE = "https://home.example.com"
         // Still 6% white over night. Let only 40% of the lamp through behind the hint and the smaller words.
-        private val BACKING = OverlayLook.withAlpha(Themes.mix(Glass.BG, Color.WHITE, .1f), .6f)
+        val BACKING = OverlayLook.withAlpha(Themes.mix(Glass.BG, Color.WHITE, .1f), .6f)
         private val PRESS = OverlayLook.withAlpha(Color.WHITE, 0.14f)
     }
 }
@@ -222,10 +229,7 @@ internal class SetupScenes(private val context: Context, private val taps: Taps)
     interface Taps {
         fun pocket()
         fun wallPanel()
-        fun typeAddress()
-        fun lookAgain()
-        fun use(home: HaDiscovery.Found)
-        fun tryAddress(typed: String)
+        fun wallPanelAnyway()
         fun askAgain()
         fun openHome(id: String)
         fun addAnyway()
@@ -240,59 +244,44 @@ internal class SetupScenes(private val context: Context, private val taps: Taps)
         if (phone) { pocket(20f); wall(10f) } else { wall(20f); pocket(10f) }
     }
 
-    fun find() = SetupScene(context, T("pocket.setup.find")).apply {
+    /** Someone picked Pocket, got somewhere with it ([signedIn], or only an address), and then picked the wall panel. */
+    fun leave(signedIn: Boolean) = SetupScene(context, T("pocket.setup.leave")).apply {
         heading()
-        sub(T("pocket.setup.find.sub"))
-        other(T("pocket.setup.type"), above = 26f) { taps.typeAddress() }
+        sub(if (signedIn) T("pocket.setup.leave.signedIn") else T("pocket.setup.leave.address"))
+        primary(T("pocket.wall")) { taps.wallPanelAnyway() }
+        other(T("pocket.setup.leave.stay")) { taps.pocket() }
     }
 
-    fun found(homes: List<HaDiscovery.Found>): SetupScene {
-        val one = homes.singleOrNull()
-        if (one == null) return SetupScene(context, T("pocket.setup.several")).apply {
-            heading()
-            sub(T("pocket.setup.several.sub"))
-            homes.forEachIndexed { i, h -> home(nameOf(h), TypedAddress.shown(h.url), if (i == 0) 20f else 10f) { taps.use(h) } }
-            other(T("pocket.setup.type"), above = 14f) { taps.typeAddress() }
+    /** Where an address is typed, for [SetupScene.content]. [go]: the keyboard's own way on. */
+    fun addressField(go: () -> Unit): EditText = TypingField(context).apply {
+        val ui = Glass(context)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        typeface = Inter.typeface(context, Inter.REGULAR, 16f)
+        setTextColor(Glass.TX)
+        setHintTextColor(0xFF8B8B95.toInt())
+        minHeight = ui.px(52f)
+        setPadding(ui.px(16f), ui.px(8f), ui.px(16f), ui.px(8f))
+        background = ui.surface(16f, SetupScene.BACKING, OverlayLook.withAlpha(Color.WHITE, 0.16f))
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        setSingleLine()
+        contentDescription = null
+        accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                Platform.hintText(info, T("pocket.setup.address.label"))
+            }
         }
-        return SetupScene(context, T("pocket.setup.found")).apply {
-            heading()
-            sub(T("pocket.setup.found.sub"))
-            home(nameOf(one), TypedAddress.shown(one.url), 20f)
-            primary(T("pocket.setup.found.yes")) { taps.use(one) }
-            other(T("pocket.setup.found.other")) { taps.typeAddress() }
-        }
-    }
-
-    /** [why]: what to say of the search that found nothing, or null when someone chose to type. */
-    fun lost(why: String?, typed: String): Lost {
-        val scene = SetupScene(context, T("pocket.setup.lost"))
-        scene.heading()
-        scene.sub(why ?: T("pocket.setup.lost.typing"))
-        lateinit var field: EditText
-        field = scene.address(typed) { taps.tryAddress(field.text.toString()) }
-        val problem = scene.problem()
-        val go = scene.primary(T("pocket.setup.continue")) { taps.tryAddress(field.text.toString()) }
-        scene.other(T("pocket.setup.lookAgain")) { taps.lookAgain() }
-        return Lost(scene, field, problem, go)
-    }
-
-    class Lost(val scene: SetupScene, val field: EditText, private val problem: TextView, private val go: TextView) {
-        fun checking(on: Boolean) {
-            go.isEnabled = !on
-            go.alpha = if (on) 0.6f else 1f
-            go.text = if (on) T("pocket.setup.checking") else T("pocket.setup.continue")
-            if (on) problem.visibility = View.GONE
-        }
-
-        fun says(text: String) { checking(false); problem.text = text; problem.visibility = View.VISIBLE }
+        setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_NULL) { go(); true } else false }
     }
 
     /** The homes someone has at the address they picked ([same]): it may be one of them, or another house with the same address. */
     fun already(same: List<Home>, names: Map<String, String>) = SetupScene(context, T("pocket.homes.already")).apply {
+        steady = true // it comes between the search's steps
         heading()
         sub(T("pocket.homes.already.body"))
         same.forEachIndexed { i, h -> home(names.getValue(h.id), h.host, if (i == 0) 20f else 10f) { taps.openHome(h.id) } }
-        other(T("pocket.homes.already.add"), above = 14f) { taps.addAnyway() }
+        link(T("pocket.homes.already.add"), above = 14f) { taps.addAnyway() }
     }
 
     /** All is known, and Android couldn't write it down. */
@@ -362,7 +351,6 @@ internal class SetupScenes(private val context: Context, private val taps: Taps)
     fun quiet(title: String) = SetupScene(context, title)
 
     companion object {
-        fun nameOf(h: HaDiscovery.Found): String = h.name.ifEmpty { T("pocket.setup.homeAssistant") }
         fun titleOf(d: HomeAccount.Dashboard): String = d.title.ifEmpty { if (d.at == HomeAccount.OVERVIEW) T("pocket.setup.pick.overview") else T("pocket.setup.pick.home") }
     }
 }

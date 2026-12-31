@@ -9,6 +9,7 @@ import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { cssCustomPropertyName, cssDeclaredVarNames, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar, indexOfCssVar, isKotlinWhitespace, splitTopLevel, startsWithCssVar, stripCssComments } from "./vitroCss";
 import { shadowKind } from "./vitroCssShadow";
+import { drawsTextShadow, textApart } from "./vitroTextShadow";
 import { clockDateHasNoWidth, clockDatePart, clockDateSettles, clockDateUndrawn, clockMarginUndrawn } from "./vitroClockDate";
 import type { Filled } from "./vitroTemplate";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
@@ -40,6 +41,7 @@ const CARD_MOD_OTHER_KEYS: Record<string, string> = manifest.cardModOtherKeys;
 const CARD_MOD_NOT_APPLIED: Record<string, string> = manifest.cardModNotApplied;
 const FONT_SIZE_TYPES = new Set<string>(manifest.fontSizeTypes);
 const CARD_PROPERTIES = new Set<string>(manifest.cardProperties);
+const TEXT_SHADOW_TYPES = new Set<string>(manifest.textShadowTypes);
 const CARD_FONT_PROPERTIES = new Set<string>(manifest.cardFontProperties);
 const CARD_SIDE_BORDER_PROPERTIES = new Set<string>(manifest.cardSideBorderProperties);
 const NO_SIDE_BORDER_TYPES = new Set<string>(manifest.noSideBorderTypes);
@@ -1687,6 +1689,9 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
       }
     }
   }
+  if (type === "markdown" && textApart(sheets.map(([, css]) => css))) {
+    reasons.add("card_mod `.` `text-shadow` isn't drawn natively");
+  }
   const allowed = has(CARD_MOD_SHEETS, type) ? CARD_MOD_SHEETS[type] : CARD_MOD_SHEETS["*"];
   const notApplied = has(CARD_MOD_NOT_APPLIED, type) ? CARD_MOD_NOT_APPLIED[type] : null;
   for (const [key, css] of sheets) {
@@ -2328,6 +2333,7 @@ function checkDeclarations(
     const asCard =
       surface &&
       (CARD_PROPERTIES.has(name) ||
+        (name === "text-shadow" && TEXT_SHADOW_TYPES.has(type)) ||
         (CARD_FONT_PROPERTIES.has(name) && FONT_SIZE_TYPES.has(type)) ||
         (CARD_SIDE_BORDER_PROPERTIES.has(name) && drawsSideBorders(type)));
     const asStack = sheet === "stack" && STACK_PROPERTIES.has(name);
@@ -2355,6 +2361,8 @@ function checkCardValue(name: string, value: string, pinned: boolean, position: 
     case "background":
     case "background-image":
       return backgroundProblem(value, true);
+    case "text-shadow":
+      return drawsTextShadow(value) ? null : "isn't drawn natively";
     case "border":
     case "border-top":
     case "border-right":

@@ -40,7 +40,7 @@ import kotlin.math.sin
 internal class SetupStage(context: Context) : FrameLayout(context) {
     /** Where the plates are, in dp from the top of a phone 690 dp high, how large, and how many of the three are lit. */
     enum class Pose(val y: Float, val scale: Float, val lit: Int) {
-        CHOOSE(84f, 1.65f, 0), FIND(172f, 1.45f, 0), FOUND(126f, 1.6f, 1), LOST(96f, 1.35f, 0), SIGN(34f, 0.68f, 1),
+        CHOOSE(84f, 1.65f, 0), FIND(102f, 1.45f, 0), FOUND(86f, 1.6f, 1), LOST(113f, 1.35f, 0), SIGN(34f, 0.68f, 1),
         HELLO(92f, 1.6f, 2), PICK(-140f, 0.5f, 2), LAUNCH(232f, 1.9f, 2)
     }
 
@@ -59,6 +59,9 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     /** Clear of the bars and the cutout; [keyboard] is the room it takes above them. */
     val safe = Rect()
     private var keyboard = 0
+
+    /** The keyboard is up. */
+    val typing get() = keyboard > 0
 
     init {
         unclipped()
@@ -458,6 +461,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
                     child.column.setPadding(0, (12 * dp).toInt(), 0, (26 * dp).toInt() + gap)
                     if (low) child.column.gravity = Gravity.CENTER_VERTICAL
                     else child.column.gravity = Gravity.BOTTOM
+                    child.begins = if (low) 0 else (maxOf(0f, (areaH - 790 * dp) / 2) + WORDS_DP * dp * minOf(1f, areaH / (690 * dp))).toInt()
                     exactly(child, wide, areaH - keyboard)
                 }
                 is DashboardLeaf -> exactly(child, areaW, areaH)
@@ -510,6 +514,9 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         const val BOTTOM = 110f
 
         const val LAUNCH_DP = 200f
+
+        /** Where the words of a [SetupScene.steady] one begin, as [Pose.y]: under the foot that [Pose.FIND], [Pose.FOUND] and [Pose.LOST] share. */
+        const val WORDS_DP = 300f
 
         /** Smaller than this they say nothing, and leave. */
         const val LEAST = 0.5f

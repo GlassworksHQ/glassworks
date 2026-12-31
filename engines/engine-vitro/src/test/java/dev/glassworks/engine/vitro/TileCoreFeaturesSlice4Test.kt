@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
-import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -1317,22 +1316,24 @@ class TileCoreFeaturesSlice4Test {
         bar.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         bar.layout(0, 0, w, h)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        // Record drawPath calls to guard the paint contract directly (the 50% black y=0 fringe only manifests on
-        // hardware Skia, where device parity is the pixel guard; software bitmap rendering is a smoke check).
-        data class DrawnPath(val fillType: Path.FillType, val color: Int, val hasBlur: Boolean, val shadowRadius: Float)
-        val drawn = ArrayList<DrawnPath>()
+        // The shadow is blurred once, on a bitmap of the bar's size, and copied: hardware Skia, which gave a blurred path a
+        // 50% black fringe at y=0, never blurs it. What's copied is the guard then.
+        val copied = ArrayList<Bitmap>()
         val canvas = object : Canvas(bmp) {
+            override fun drawBitmap(bitmap: Bitmap, left: Float, top: Float, paint: Paint?) {
+                if (bitmap.width == w && bitmap.height == h) copied += bitmap
+                super.drawBitmap(bitmap, left, top, paint)
+            }
             override fun drawPath(path: Path, paint: Paint) {
-                drawn += DrawnPath(path.fillType, paint.color, paint.maskFilter is BlurMaskFilter, paint.shadowLayerRadius)
+                assertFalse("the inset shadow is blurred in place", path.fillType == Path.FillType.EVEN_ODD)
                 super.drawPath(path, paint)
             }
         }
         bar.draw(canvas)
-        val insetDraw = drawn.singleOrNull { it.fillType == Path.FillType.EVEN_ODD }
-        assertNotNull("expected EVEN_ODD inset-shadow drawPath call", insetDraw)
-        assertEquals("inset shadow paint uses 8% black, never opaque Color.BLACK", 0x14000000, insetDraw!!.color)
-        assertTrue("inset shadow uses BlurMaskFilter", insetDraw.hasBlur)
-        assertEquals("inset shadow avoids Paint.setShadowLayer", 0f, insetDraw.shadowRadius, 0f)
+        val shadow = copied.single()
+        assertEquals(Bitmap.Config.ALPHA_8, shadow.config)
+        val darkest = (0 until w).maxOf { x -> (0 until h).maxOf { y -> Color.alpha(shadow.getPixel(x, y)) } }
+        assertTrue("8% black at most, and some of it at the edge: $darkest of 255", darkest in 5..0x14)
         // Software-canvas smoke check: top row stays close to row 1 (device parity guards hardware Skia).
         val sampleX = (w * 0.72f).toInt()
         val topRed = Color.red(bmp.getPixel(sampleX, 0))

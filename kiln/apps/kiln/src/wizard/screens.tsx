@@ -110,6 +110,8 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
   const depth = undo ? undoDepth(s.undo, frame) : undefined;
   const wipes = depth === 'factory' && !!frame.wayBack?.wipe;
   const the = frame.the ?? `the ${frame.short}`;
+  const [os, setOs] = useState<ClientOs>('other');
+  useEffect(() => { setOs(detectClientOs()); }, []);
   const adbLoader = method?.action === 'adb-loader';
   const restarted = s.loaderRestart?.phase === 'ok';
   const autoRecovery = Boolean(undo && s.undo.appsBack && s.undo.inRecovery && !s.undo.resetWaiting);
@@ -305,6 +307,11 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
             : rich(t, 'connect.ask', { pick: <code>{frame.felPick}</code> })}
         </span>
       </div>
+
+      {/* Chrome on Windows leaves a device without a driver out of its list, so this can't wait until Connect found nothing.
+          Below the button, which has no room to spare on a laptop. Not where a serial port is picked first: WinUSB would
+          take it away. */}
+      {os === 'win' && !uart && <DriverNote os={os} line={frame.drivers.winHelp ?? frame.drivers.win} guide={frame.help.drivers} folded />}
 
       {autoRecovery && (
         <Collapsible.Root open={manualOpen} onOpenChange={setManualOpen} className={x.manualFallback}>
