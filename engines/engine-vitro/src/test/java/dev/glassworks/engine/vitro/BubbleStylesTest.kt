@@ -598,6 +598,61 @@ class BubbleStylesTest {
         }
     }
 
+    @Test fun separatorStylesFollowItsEntityIconAndFriendlyName() {
+        val icon = ".bubble-icon { color: red; opacity: 0.5; --mdc-icon-size: 30px }"
+        val name = ".bubble-name { color: blue; opacity: 0.75; font-size: 18px }"
+        fun separator(css: String, more: String = "") =
+            build(card(css, """"entity": "light.lamp", $more""", "separator"))
+        for (css in listOf(icon, name, "$icon $name")) {
+            val view = separator(css)
+            if (icon in css) {
+                val glyph = view.first<MdiIconView>()
+                assertEquals(RED, glyph.tintColor)
+                assertEquals(30, glyph.width)
+                assertEquals(0.5f, glyph.alpha, 0.001f)
+            }
+            if (name in css) {
+                val title = view.first<android.widget.TextView>()
+                assertEquals("Desk Lamp", title.text.toString())
+                assertEquals(BLUE, title.currentTextColor)
+                assertEquals(18f, title.textSize, 0.01f)
+                assertEquals(0.75f, title.alpha, 0.001f)
+            }
+        }
+        val named = separator("$icon $name", """"button_type": "name",""")
+        assertEquals(RED, named.first<MdiIconView>().tintColor)
+        assertTrue(all(named).none { it is android.widget.TextView })
+    }
+
+    @Test fun onlyColorsForPartsTheSeparatorCanShowRequireTheWebView() {
+        val entity = """"entity": "light.lamp","""
+        val named = """"button_type": "name", $entity"""
+        fun web(part: String, more: String): Int {
+            val styled = card(".bubble-$part { color: var(--my-glow) }", more, "separator")
+            val view = host(themes("my-glow" to gradient), styled)
+            assertEquals(1, view.bubble() + view.web())
+            assertEquals(view.web(), view.lastMetrics.webIslandCards)
+            return view.web()
+        }
+        for (part in listOf("icon", "name")) {
+            assertEquals(1, web(part, entity))
+            assertEquals(0, web(part, ""))
+        }
+        assertEquals(1, web("icon", named))
+        assertEquals(0, web("name", named))
+        assertEquals(1, web("name", """"name": "Office", $named"""))
+    }
+
+    @Test fun aSeparatorCountsInheritedCardModColorsBeforeItsEntityArrives() {
+        val styled = card(".bubble-name { color: var(--my-panel) }", """"entity": "light.pending",""", "separator")
+        fun view(color: String) = host(themes(emptyMap()),
+            """{"type": "vertical-stack", "card_mod": {"style": ":host { --my-panel: $color }"}, "cards": [$styled]}""")
+        val unreadable = view(gradient)
+        assertEquals(1, unreadable.web())
+        assertEquals(1, unreadable.lastMetrics.webIslandCards)
+        assertEquals(1, view("#123456").bubble())
+    }
+
     @Test fun withoutBubblesScriptTheViewGoesToTheFrontendAndItsWebCardsCountToTheBudget() {
         val styled = card(".bubble-line { background: var(--my-glow) }", """"name": "Den",""", "separator")
         fun view(n: Int) = LovelaceParser.parseView(0, JSONObject("""{"cards": [${List(n) { styled }.joinToString()}]}"""))

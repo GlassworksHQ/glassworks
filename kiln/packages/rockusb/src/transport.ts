@@ -7,6 +7,7 @@
 // transport only needs to move opaque byte buffers in and out of one bulk endpoint pair; the CBW,
 // data and CSW framing lives in protocol.ts.
 
+import { rememberUsb } from '../../usbContext.ts';
 import { UnexpectedAnswer, UsbTimeoutError } from './errors.ts';
 
 /** The one thing the protocol needs of a device: move bytes over a bulk IN/OUT endpoint pair. */
@@ -116,7 +117,7 @@ export class WebUsbRockUsb implements RockUsbTransport {
       return await withTimeout(p, what, ms);
     } catch (e) {
       if (e instanceof UsbTimeoutError) this.poisoned = true;
-      throw e;
+      throw rememberUsb(e, this.device, what === 'read' ? 'transferIn' : what === 'write' ? 'transferOut' : what);
     }
   }
 

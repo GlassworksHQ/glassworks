@@ -37,6 +37,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('optional install counts', () => {
+  it('keeps an unknown failure and its original message', async () => {
+    const attempt = new InstallMeasurement();
+    attempt.begin('aqara-s1-plus');
+    attempt.fail('flash', 'futureCode', 'written', undefined, new Error('future error'));
+    await Promise.resolve();
+    expect(JSON.parse(String(send.mock.calls[0]![1].body))).toMatchObject({
+      result: 'failure', reason: 'other', detail: 'Error: future error',
+    });
+  });
   it('defaults to on without writing an identifier or sending on page load', async () => {
     expect(sharesInstalls()).toBe(true);
     expect(localStorage.length).toBe(0);
@@ -336,6 +345,8 @@ describe('optional install counts', () => {
       code: 'usbNotPicked',
       last: 'connected',
     });
+    expect(classifyError(new Error('no panel selected'))).toBe('usbNotPicked');
+    expect(classifyError(undefined, 'No device selected.')).toBe('usbNotPicked');
     // Chromium rejects transfers on an unplugged device with NotFoundError("The device was disconnected.").
     // That is a real USB disconnect error, NEVER an abandoned/canceled picker.
     const unplugged = new DOMException('The device was disconnected.', 'NotFoundError');

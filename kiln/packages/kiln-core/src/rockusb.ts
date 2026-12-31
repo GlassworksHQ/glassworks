@@ -15,6 +15,7 @@ import {
   runsAndroid,
   type Gpt, type GptPartition, type RockUsbTransport,
 } from '@glassworks/rockusb';
+import { openingUsb, rememberUsb } from '../../usbContext';
 import type { FrameUsb } from './frame';
 import type { InstallerLink, LoaderDevice } from './recipe';
 
@@ -108,7 +109,7 @@ async function reading<T>(read: () => Promise<T>, maskromHint = false): Promise<
 
 /** The browser lists every Rockchip device, a panel in Android too. Refused before it is opened: its adb would get the reads. */
 function inLoader(d: USBDevice): USBDevice {
-  if (runsAndroid(d)) throw new LoaderStopped('android', `the panel still runs Android (USB ID 2207:${d.productId.toString(16).padStart(4, '0')})`);
+  if (runsAndroid(d)) throw rememberUsb(new LoaderStopped('android', `the panel still runs Android (USB ID 2207:${d.productId.toString(16).padStart(4, '0')})`), d, 'pick');
   return d;
 }
 const pickLoader = async () => inLoader(await navigator.usb.requestDevice({ filters: rockUsbFilters() }));
@@ -379,15 +380,15 @@ export class RockUsbInstaller implements InstallerLink {
  * after its restart into the temporary loader, found again without a click when this browser may already open it.
  */
 export function webRockUsb(l: RockUsbLayout, make: MakeLoader): FrameUsb {
-  const installer = async (d: USBDevice) => {
+  const installer = (d: USBDevice) => openingUsb(d, async () => {
     const t = await openWebUsbRockUsb(d);
     try { return await RockUsbInstaller.open(t, l, make); } catch (e) { await t.close().catch(() => {}); throw e; }
-  };
+  });
   return {
     async requestLoader(beforeOpen?: () => Promise<void>) {
       const d = await pickLoader();
       await beforeOpen?.();
-      return new RockUsbLoader(await openWebUsbRockUsb(d));
+      return openingUsb(d, async () => new RockUsbLoader(await openWebUsbRockUsb(d)));
     },
     async knownInstaller() {
       const d = await knownLoader();
@@ -588,15 +589,15 @@ export class RockUsbDirectInstaller implements InstallerLink {
 }
 
 export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
-  const installer = async (d: USBDevice) => {
+  const installer = (d: USBDevice) => openingUsb(d, async () => {
     const t = await openWebUsbRockUsb(d);
     try { return await RockUsbDirectInstaller.open(t, l); } catch (e) { await t.close().catch(() => {}); throw e; }
-  };
+  });
   return {
     async requestLoader(beforeOpen?: () => Promise<void>) {
       const d = await pickLoader();
       await beforeOpen?.();
-      return new RockUsbMaskromLoader(await openWebUsbRockUsb(d));
+      return openingUsb(d, async () => new RockUsbMaskromLoader(await openWebUsbRockUsb(d)));
     },
     async knownInstaller() {
       const d = await knownLoader();

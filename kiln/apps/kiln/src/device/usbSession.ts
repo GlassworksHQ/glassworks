@@ -9,6 +9,7 @@
 // the page stays locked until the frame's frame.json makes it installable (usbOpen). The first screen downloads the
 // line's default ABI (`device.apk.abi`) before Kiln can read the device; once it can, a device that runs another of the
 // frame's ABIs (frame.json `abis`) gets that build from the same release, before anything is written (issue 700).
+import { UndoMeasurement } from '../report/undo';
 import type { PanelShell } from '@glassworks/adb';
 import { apkPackage, limitReads } from '@glassworks/app-adb';
 import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFrame, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbGrant, type UsbPlan, type UsbSilentUpdates, type UsbUndoLeft } from '@glassworks/kiln-core';
@@ -124,6 +125,7 @@ const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16)
 const cancelled = (e: unknown) => (e as { name?: string } | undefined)?.name === 'NotFoundError';
 
 export class UsbSession {
+  readonly undoStats = new UndoMeasurement();
   state: UsbState;
   private listeners = new Set<() => void>();
   private apk?: Uint8Array;
@@ -265,11 +267,15 @@ export class UsbSession {
   backToSteps() { if (!this.state.connecting && this.state.screen === 'allow') this.set({ screen: 'debug', connectError: undefined }); }
 
   /** From the first screen: undo an install (or back to installing). Undo needs USB debugging too, so the same steps follow. */
-  setFlow(flow: Flow) { this.set({ flow }); }
+  setFlow(flow: Flow) {
+    if (flow === 'install') this.undoStats.leave();
+    this.set({ flow });
+  }
 
   /** Lets go of the device's USB link (a new session replaces this one, or the run ended). */
   close() {
     this.activeStats?.abandonCurrent('leftFlow');
+    this.undoStats.leave();
     this.release();
   }
 
@@ -295,6 +301,7 @@ export class UsbSession {
    */
   async connect(): Promise<void> {
     if (this.state.connecting || this.state.screen === 'working') return;
+    if (this.state.flow === 'undo') this.undoStats.begin(this.frame.id, 'remove');
     const kept = this.device;
     const { reopen, picked } = this.d;
     const asking = kept ? Promise.resolve({ panel: kept }) : askAdb({
@@ -309,6 +316,7 @@ export class UsbSession {
     const asked = await asking;
     if (!asked.panel) {
       const e = asked.last;
+      this.undoStats.fail(e);
       this.set({ connecting: false, connectError: nothingPicked(e) && !asked.picked ? (this.frame.prepared ? t('usb.allow.nothingPickedPaired', { the: this.frame.the }) : t('usb.allow.nothingPicked', { the: this.frame.the })) : (e as Error).message });
       return;
     }
@@ -421,7 +429,13 @@ export class UsbSession {
     await this.work(async () => {
       const device = await this.checkedDevice();
       this.d.progress?.set({ at: 'written' });
-      const { removed, restored, left } = await this.d.frame.undo(this.limited(device), { onStep: this.log, sleep: this.d.sleep });
+      this.undoStats.progress('remove', 'connected');
+      const { removed, restored, left } = await this.d.frame.undo(this.limited(device), {
+        onStep: (step, detail) => {
+          if (/^(Removing|Restoring) /.test(step)) this.undoStats.progress('remove', 'written');
+          this.log(step, detail);
+        }, sleep: this.d.sleep,
+      });
       return { flow: 'undo', removed, ...(restored && restored.length > 0 ? { restored } : {}), ...(left && left.length > 0 ? { left } : {}) };
     });
   }
@@ -443,6 +457,8 @@ export class UsbSession {
         stats.progress(next === 'download' ? 'download' : next === 'install' ? 'app' : 'connect', 'connected');
       });
       if (result.flow === 'install') stats.success();
+      else if (result.left?.length) this.undoStats.fail(undefined, {}, 'verify');
+      else this.undoStats.finish('removed');
       this.d.progress?.set(undefined);
       if (result.flow === 'install' && this.d.handOver && this.device) {
         // the standard flow has the device from here; this page, opened again, starts from its first screen
@@ -458,8 +474,9 @@ export class UsbSession {
       if (stats.active && !stats.hasVersion && this.device && !(e instanceof OwnFrameRefused)) {
         await stats.readUsbVersion(this.device);
       }
+      if (this.state.flow === 'undo') this.undoStats.fail(e, { connection: this.device });
       const { phase, code, last } = usbFailure(stage, this.state.phases, e, this.state.release?.state === 'none');
-      const stopped = stats.fail(phase, code, last);
+      const stopped = stats.fail(phase, code, last, undefined, e, { connection: this.device });
       if (e instanceof OwnFrameRefused) {
         const device = this.device;
         this.device = undefined;
