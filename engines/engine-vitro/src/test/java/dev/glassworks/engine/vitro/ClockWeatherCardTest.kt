@@ -1350,9 +1350,10 @@ class ClockWeatherCardTest {
             m.card.setViewHidden(false); layer("shown again", false)
             // A shadow of its texts keeps the layer away too.
             m.at(400); layer("wide", true)
-            m.list.castsPast = true; layer("with a shadow", false)
+            fun shadow(css: String) = m.card.applyCardMod(LovelaceParser.parseCard(JSONObject("""{"type": "custom:clock-weather-card", "entity": "weather.home", "card_mod": {"style": "ha-card { text-shadow: $css; }"}}""")))
+            shadow("3px 3px red"); layer("with a shadow", false)
             m.at(150); m.at(400); layer("still with it", false)
-            m.list.castsPast = false; layer("without it", true)
+            shadow("none"); layer("without it", true)
         }
     }
 }

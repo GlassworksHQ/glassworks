@@ -433,7 +433,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         shadows.renew(stripDrawn, listDrawn)
     }
 
-    override fun onCardModApplied(mod: CardModStyle) = shadows.take(mod)
+    override fun onCardModApplied(mod: CardModStyle) { shadows.take(mod); listSection.castsPast = mod.textShadow != null }
 
     /** `.card-content > :first-child > clock-weather-card-divider:first-child { display: none }`. */
     private fun divider(section: View): View = View(ctx.context).apply {
