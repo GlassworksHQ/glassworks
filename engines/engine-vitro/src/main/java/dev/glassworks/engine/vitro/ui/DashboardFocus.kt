@@ -133,7 +133,7 @@ internal class ShellLayout(
 ) : LinearLayout(context) {
     init { orientation = VERTICAL }
 
-    /** True once the current modal cover saw ≥ [BUSY_REDRAWS] distinct redraw frames within [BUSY_WINDOW_MS]. */
+    /** True once the current modal cover saw ≥ [BUSY_REDRAWS] distinct redraw frames within [BUSY_WINDOW_MS], or memory ran low. */
     internal var layerBusy = false
         private set
 
@@ -158,9 +158,15 @@ internal class ShellLayout(
             windowStartMs = now
             redrawCount = 1
         } else if (++redrawCount >= BUSY_REDRAWS && now - windowStartMs >= BUSY_MIN_SPAN_MS) {
-            layerBusy = true
-            setLayerType(LAYER_TYPE_NONE, null)
+            dropLayer()
         }
+    }
+
+    /** Gives the layer back until the next time something covers the page: it's busy, or Android is low on memory. */
+    internal fun dropLayer() {
+        if (layerType != LAYER_TYPE_HARDWARE) return
+        layerBusy = true
+        setLayerType(LAYER_TYPE_NONE, null)
     }
 
     @TargetApi(Build.VERSION_CODES.O)

@@ -881,6 +881,42 @@ class HardwareRedrawTest {
         vv.tidyMoreInfo()
     }
 
+    @Test fun aWebCardThatShowsBehindADialogTakesTheShellsLayerOff() {
+        store.putLocal(EntityState("light.hall", "on", mapOf("friendly_name" to "Hall")))
+        val ctx = islandContext()
+        val cards = listOf(
+            dev.glassworks.engine.vitro.cards.WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:acme-lock-card", "entity": "lock.front_door"}"""))),
+            dev.glassworks.engine.vitro.cards.IframeCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "iframe", "url": "https://example.com"}"""))),
+        )
+        for (card in cards) {
+            val vv = dashboard(JSONObject().put("type", "tile").put("entity", "light.hall"))
+            // In a card whose condition isn't met.
+            val hidden = android.widget.FrameLayout(activity).apply { visibility = View.GONE; addView(card, android.widget.FrameLayout.LayoutParams(100, 100)) }
+            vv.shell.addView(hidden)
+            vv.openMoreInfo("light.hall")
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            assertEquals(View.LAYER_TYPE_HARDWARE, vv.shell.layerType)
+            hidden.visibility = View.VISIBLE
+            assertEquals("${card.javaClass.simpleName} would stay blank", View.LAYER_TYPE_NONE, vv.shell.layerType)
+            vv.closeMoreInfo()
+            vv.tidyMoreInfo()
+        }
+    }
+
+    @Test fun theShellsLayerGoesWhenMemoryRunsLow() {
+        store.putLocal(EntityState("light.hall", "on", mapOf("friendly_name" to "Hall")))
+        val vv = dashboard(JSONObject().put("type", "tile").put("entity", "light.hall"))
+        fun open() = vv.openMoreInfo("light.hall").also { org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+        open()
+        assertEquals(View.LAYER_TYPE_HARDWARE, vv.shell.layerType)
+        @Suppress("DEPRECATION") vv.keptViews.lowMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        assertEquals(View.LAYER_TYPE_NONE, vv.shell.layerType)
+        vv.closeMoreInfo()
+        vv.tidyMoreInfo()
+        open()
+        assertEquals("the next dialog has it again", View.LAYER_TYPE_HARDWARE, vv.shell.layerType)
+    }
+
     companion object {
         const val PLAIN = "custom:test-plain"
 
