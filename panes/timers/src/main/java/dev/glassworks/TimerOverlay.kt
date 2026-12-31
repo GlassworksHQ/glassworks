@@ -48,14 +48,15 @@ private val T = Catalog("timers")
  *
  * Full screen, but only the timers take touches: a drag moves the group (snapping to one of eight spots, remembered),
  * a tap shows "Hide timers", and hidden timers tuck into a compact edge chip. The last 10 seconds bring hidden timers
- * back automatically. Under the voice overlay (elevation 12 dp < 16 dp). Main thread only.
+ * back automatically. Under the voice overlay (elevation 12 dp < 16 dp). Its views are made with the first timer
+ * ([build]): most starts have none. Main thread only.
  */
 class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.IdleInterruption {
     /** A running timer stays over the screensaver, as a live badge does; a finished one ends it. */
-    override val interruptsIdle: Boolean get() = done.showing
+    override val interruptsIdle: Boolean get() = doneShowing
 
     override fun takesTouchOverIdle(x: Float, y: Float): Boolean {
-        if (!isShown || !runCatching { touch() }.getOrDefault(true)) return false
+        if (!built || !isShown || !runCatching { touch() }.getOrDefault(true)) return false
         val at = IntArray(2)
         fun View.within(hit: (Float, Float) -> Boolean) = visibility == View.VISIBLE && run { getLocationInWindow(at); hit(x - at[0], y - at[1]) }
         return dock.within(dock::onBody) || listOf(chip, peek).any { v -> v.within { px, py -> px >= 0 && px < v.width && py >= 0 && py < v.height } }
@@ -67,11 +68,13 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
     private val state = DockState()
     private val ease = PathInterpolator(0.65f, 0f, 0.35f, 1f)
 
-    private val guide = Guide(context)
-    private val dock = Dock(context)
-    private val chip = HideChip(context)
-    private val peek = Peek(context)
-    private val done = TimerDoneView(context)
+    private val guide by lazy(LazyThreadSafetyMode.NONE) { Guide(context) }
+    private val dock by lazy(LazyThreadSafetyMode.NONE) { Dock(context) }
+    private val chip by lazy(LazyThreadSafetyMode.NONE) { HideChip(context) }
+    private val peek by lazy(LazyThreadSafetyMode.NONE) { Peek(context) }
+    private val done by lazy(LazyThreadSafetyMode.NONE) { TimerDoneView(context) }
+    private var built = false
+    private val doneShowing get() = built && done.showing
 
     /** Once when the finished-timer stage opens, never for a countdown or another finish on the same stage. */
     var onDoneShown: (() -> Unit)? = null
@@ -100,7 +103,7 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
             field = v
             if (v != null) {
                 v.dockBounds = lastPublishedBounds
-                v.done(done.showing)
+                v.done(doneShowing)
             }
         }
 
@@ -125,6 +128,12 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
         clipToPadding = false
         outlineProvider = null // no shadow for a full-screen layer
         elevation = 12 * dp
+    }
+
+    /** Makes the views, all in one go so that they lie in this order, when there is first a timer to show. */
+    private fun build() {
+        if (built) return
+        built = true
         addView(guide, LayoutParams(-1, -1))
         addView(dock, LayoutParams(-2, -2))
         addView(chip, LayoutParams(-2, -2))
@@ -139,6 +148,7 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
             edgeLights?.done(showing)
             if (showing) onDoneShown?.invoke()
         }
+        pick?.let(::themeViews)
     }
 
     fun layoutParams(): LayoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
@@ -168,12 +178,17 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
 
         pick = p
         look = TimerLook(p.palette)
+        if (!built) return // they take it when they're made
+        themeViews(p)
+        if (TimerBoard.timers.isNotEmpty() || done.showing) refresh()
+    }
+
+    private fun themeViews(p: Themes.Pick) {
         for (pv in pills.values) pv.look = look
         dock.board.look = look
         done.theme(p)
         chip.invalidate(); peek.invalidate(); guide.invalidate()
         dock.requestLayout()
-        if (TimerBoard.timers.isNotEmpty() || done.showing) refresh()
     }
 
     /**
@@ -196,6 +211,11 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
     fun refresh() {
         removeCallbacks(tick)
         val now = SystemClock.elapsedRealtime()
+        if (!built) {
+            TimerBoard.expire(now)
+            if (TimerBoard.timers.isEmpty() && TimerBoard.done.isEmpty()) return
+            build()
+        }
         val timers = TimerBoard.timers
         val fresh = state.onTimers(timers)
         if (voice) waiting += fresh

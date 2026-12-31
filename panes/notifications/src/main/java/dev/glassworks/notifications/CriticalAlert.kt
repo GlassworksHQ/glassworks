@@ -30,7 +30,7 @@ internal class CriticalAlert(private val owner: NotificationOverlay, private val
     private var alert: Entry? = null
     val active get() = alert != null
     private var panel: Panel? = null
-    private var windowShown = false
+    private var windowShown = owner.windowShown // made in a window that may be on screen already
     private var presence = 0f
     private var lastFrame = 0L
     private var scheduled = false

@@ -64,7 +64,8 @@ import kotlin.math.ceil
  * It draws what [NotificationsHub] holds ([update]) and sends taps back to it. Which cards are in view
  * is [Folds]'. Pictures come from [images] on a worker thread. Normally above the timers (12 dp) and under
  * the voice overlay (16 dp). Live activities (#3551) are badges at the top centre, drawn by [LiveActivities]; they are
- * over the screensaver (6 dp) without interrupting it. Main thread only.
+ * over the screensaver (6 dp) without interrupting it. Its views are made with the first thing to draw ([build]).
+ * Main thread only.
  */
 class NotificationOverlay(
     context: Context,
@@ -73,9 +74,9 @@ class NotificationOverlay(
     internal val now: () -> Long = SystemClock::elapsedRealtime,
 ) : FrameLayout(context), dev.glassworks.IdleInterruption {
     // Folded cards stay in the store. Only the front card (including its preview) interrupts idle.
-    override val interruptsIdle: Boolean get() = listOpen || state.page != null || stage.visibility != GONE || front != null
+    override val interruptsIdle: Boolean get() = listOpen || state.page != null || built && stage.visibility != GONE || front != null
 
-    override fun takesTouchOverIdle(x: Float, y: Float) = live.hits(x, y)
+    override fun takesTouchOverIdle(x: Float, y: Float) = built && live.hits(x, y)
 
     /** Whether the screen is on: a card's fold time counts only then. */
     var screenOn: () -> Boolean = { true }
@@ -114,8 +115,10 @@ class NotificationOverlay(
         set(v) {
             if (v == field) return
             field = v
-            positionColumn()
-            live.place()
+            if (built) {
+                positionColumn()
+                live.place()
+            }
             reportBounds()
         }
 
@@ -139,7 +142,7 @@ class NotificationOverlay(
             bounds.offset(group.x, group.y)
             return bounds.takeUnless { it.isEmpty }
         }
-        report(occupied(column), keepClear, occupied(live))
+        if (built) report(occupied(column), keepClear, occupied(live)) else report(null, keepClear, null)
     }
 
     internal val touch: Boolean get() = input == Input.TOUCH
@@ -165,7 +168,7 @@ class NotificationOverlay(
     internal val motion = QuietMotion(this, ::canTick, { touch }) { syncVisibility() }
     private var guarded = false
     private var previewId: Long? = null
-    private val preview = FrameLayout(context)
+    private val preview by lazy(LazyThreadSafetyMode.NONE) { FrameLayout(context) }
     /** A finger is down on something here. The list waits for it to lift ([listStale]), so a change can't cancel a tap. */
     private var touching = false
     private var listStale = false
@@ -184,33 +187,45 @@ class NotificationOverlay(
     private val worker: ExecutorService by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "s1-notify-img").apply { isDaemon = true } } }
     private var detached = false
     /** The window is on screen: false while the activity is stopped, as it is with the screen off. */
-    private var windowShown = false
+    internal var windowShown = false
+        private set
     private val refold = Runnable { render() }
     private val pageTick = Runnable { tickPage() }
     /** The open view's bar, for the tick: its line of text and its time left. */
     private var pageLine: TextView? = null
     private var pageTime: TimeLeft? = null
 
-    private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; clipChildren = false }
-    private val stack = FrameLayout(context).apply { clipChildren = false; clipToPadding = false }
-    private var pill = pill()
+    private val column by lazy(LazyThreadSafetyMode.NONE) { LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; clipChildren = false } }
+    private val stack by lazy(LazyThreadSafetyMode.NONE) { FrameLayout(context).apply { clipChildren = false; clipToPadding = false } }
+    private lateinit var pill: LinearLayout
     /** The view in the front card ([ViewSize.CARD]), that card, and whose it is. */
     private var inCard: ViewInCard? = null
     private var viewCard: NotificationCard? = null
     private var viewCardOf: Entry? = null
-    private val pageBar = FrameLayout(context)
-    private val dialog = HalfDialog(context)
-    private val footer = FrameLayout(context)
-    private val stage = CriticalAlert(this) { syncVisibility() }
-    val criticalLampBytes: Int get() = stage.lampBytes
-    private val sheetLayer = FrameLayout(context)
-    private val live = LiveActivities(this)
+    private val pageBar by lazy(LazyThreadSafetyMode.NONE) { FrameLayout(context) }
+    private val dialog by lazy(LazyThreadSafetyMode.NONE) { HalfDialog(context) }
+    private val footer by lazy(LazyThreadSafetyMode.NONE) { FrameLayout(context) }
+    private val stage by lazy(LazyThreadSafetyMode.NONE) { CriticalAlert(this) { syncVisibility() } }
+    val criticalLampBytes: Int get() = if (built) stage.lampBytes else 0
+    private val sheetLayer by lazy(LazyThreadSafetyMode.NONE) { FrameLayout(context) }
+    private val live by lazy(LazyThreadSafetyMode.NONE) { LiveActivities(this) }
 
     /** The picture at [url], or why not, as loaded for the entry [id]. */
     private class Picture(val id: Long, val url: String, val bitmap: Bitmap?, val reason: (() -> String)? = null)
 
     init {
         clipChildren = false
+        elevation = 14 * dp
+        visibility = View.GONE
+    }
+
+    private var built = false
+
+    /** Makes the views, all in one go so that they lie in this order, and draws them with nothing in them yet. */
+    private fun build() {
+        if (built) return
+        built = true
+        pill = pill()
         // Under the cards: a card that arrives over a half view sits on top of it, as over the dashboard.
         addView(dialog, LayoutParams(-1, -1))
         addView(footer, LayoutParams(0, 0))
@@ -231,6 +246,14 @@ class NotificationOverlay(
      * alert and the view's bar stay as they are, so a finger on one of their buttons still presses it.
      */
     fun update(s: NotificationsHub.State) {
+        if (!built) {
+            if (s.cards.isEmpty() && s.page == null && s.list.isEmpty() && !s.doNotDisturb) {
+                state = s
+                reportBounds()
+                return
+            }
+            build()
+        }
         val before = state
         if (before.cards.firstOrNull()?.id != s.cards.firstOrNull()?.id && s.cards.firstOrNull()?.id != selected) selected = null
         state = s
@@ -243,7 +266,7 @@ class NotificationOverlay(
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) guarded = !stage.active && motion.catches(ev.x, ev.y)
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) guarded = built && !stage.active && motion.catches(ev.x, ev.y)
         if (guarded) return true
         val ends = ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL
         if (ends) touching = false
@@ -253,10 +276,12 @@ class NotificationOverlay(
         return handled
     }
 
-    val listOpen: Boolean get() = sheetLayer.childCount > 0
+    val listOpen: Boolean get() = built && sheetLayer.childCount > 0
 
     fun openList() {
-        if (stage.active || listOpen || !touch) return
+        if (!touch) return
+        build()
+        if (stage.active || listOpen) return
         closePreview()
         sheetLayer.addView(View(context).apply {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -272,6 +297,7 @@ class NotificationOverlay(
     }
 
     fun closeList() {
+        if (!built) return
         if (state.critical == null) sheetLayer.getChildAt(1)?.let { motion.leave(it) }
         sheetLayer.removeAllViews()
         render()
@@ -282,11 +308,11 @@ class NotificationOverlay(
         if (listOpen) { closeList(); return true }
         if (previewId != null) { closePreview(); return true }
         state.page?.let { hub.dismiss(it.id); return true }
-        return live.closeExpanded()
+        return built && live.closeExpanded()
     }
 
     private val languageChanged: () -> Unit = {
-        post { if (isAttachedToWindow) render() }
+        post { if (isAttachedToWindow && built) render() }
     }
 
     /** The settings the theme listener is on, held while attached: the file keeps its listeners only weakly. */
@@ -302,6 +328,7 @@ class NotificationOverlay(
         if (palette == look.palette) return
         look = OverlayLook(palette)
         g = Glass(context, look.colors)
+        if (!built) return // they're made in it
         column.removeView(pill)
         pill = pill()
         column.addView(pill, LinearLayout.LayoutParams(-2, -2))
@@ -326,7 +353,7 @@ class NotificationOverlay(
         windowShown = visibility == VISIBLE
         if (windowShown) armDeadline() else main.removeCallbacks(captureDeadline)
         followView()
-        live.scheduleTick()
+        if (built) live.scheduleTick()
     }
 
     /** Whether the live clocks tick: the screen is on and the window is shown. */
@@ -791,6 +818,7 @@ class NotificationOverlay(
             val restyle = square() != (w <= px(520f) && h <= px(520f)) || w != screenW() && front?.notification?.image != null
             panelWidth = w
             panelHeight = h
+            if (!built) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             sheetLayer.getChildAt(1)?.layoutParams?.width = minOf(px(SHEET_DP), w - 2 * px(MARGIN_DP))
             preview.getChildAt(1)?.layoutParams?.width = previewWidth()
             // Measuring a corner card must never reset a page's countdown or ask the engine to move it.
