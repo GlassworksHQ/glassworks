@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.inUse
 import dev.glassworks.web.HaPageData
+import org.json.JSONObject
 
 /**
  * Where Home Assistant's root (`/`) leads on this page: the panel's address when its dashboard is set to Default, and a
@@ -77,6 +78,15 @@ internal class RootPanel(
     /** Home Assistant's own page was sent to the root, and hasn't gone on from it yet ([frontend]). */
     private var sent = false
 
+    /** HA's recovery card is in front in place of a dashboard that couldn't open. */
+    private var recovering = false
+
+    fun serverState(config: JSONObject) {
+        if (recovering && config.optString("state") == "RUNNING" && !config.optBoolean("recovery_mode")) {
+            page.start?.let(page::open)
+        }
+    }
+
     /** No answer yet for the sign-in this page has: the one that corrects a start. */
     private var first = true
 
@@ -117,6 +127,7 @@ internal class RootPanel(
     /** The page opens [url]: [at]'s address if there is one. */
     fun open(url: String): String? {
         cancelRemoval()
+        recovering = false
         waiting = null
         sent = false
         led = leading == url
@@ -154,6 +165,10 @@ internal class RootPanel(
      */
     fun removed(url: String, path: String, client: HaDashboardClient, drawn: Boolean, current: () -> Boolean, leave: (String?) -> Unit) {
         val connection = client.connection ?: return
+        if (!drawn && client.haConfig.optBoolean("recovery_mode")) {
+            recovering = true
+            return leave(address(url, ""))
+        }
         val pending = removal
         if (pending != null && pending.path == path && pending.client === client && pending.connection == connection) {
             if (pending.stage == Stage.CHECKING) pending.confirmed()
@@ -229,6 +244,11 @@ internal class RootPanel(
      * Any other panel, such as Calendar, is where the root leads now too, and stays that page's.
      */
     fun routed(url: String?): Boolean {
+        if (recovering && url != null) {
+            if (isRoot(url)) return true
+            val panel = addressPath(url).substringBefore('/')
+            if (!onPanelsHa(url) || panel != "home" && panel != "auth") recovering = false
+        }
         if (!sent || url == null || FallbackReturn.inFrontendWorkflow(url)) return false
         if (isRoot(url)) return true
         val origin = OAuth.origin(url) ?: return false
@@ -307,6 +327,7 @@ internal class RootPanel(
     /** Another Home Assistant or sign-in, or the page ends. */
     fun forget() {
         cancelRemoval()
+        recovering = false
         stay()
         known = null
         instead = null

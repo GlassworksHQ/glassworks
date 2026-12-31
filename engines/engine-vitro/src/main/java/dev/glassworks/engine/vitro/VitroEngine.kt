@@ -1656,7 +1656,7 @@ class VitroEngine(
             // The islands' hass.config follows it: a page made before it arrived has none.
             override fun onConfig(config: JSONObject) {
                 if (currentDashboardPath == HomeDashboardStrategy.PANEL) warm.homeRequested()
-                post { vitroView.refreshHeader() }
+                post { vitroView.refreshHeader(); root.serverState(config) }
                 if (generation == clientGeneration) configWatchers.forEach { runCatching { it(config) } }
                 post { vitroView.applyThemeConfig(config) }
             }
@@ -1813,8 +1813,9 @@ class VitroEngine(
                 val pageStays = edited.failedAgain(path)
                 if (!pageStays) {
                     if (path != currentDashboardPath) return
-                    if (permanent && path != null && HaPanels.namedDashboard(path) &&
-                        client?.accessKnown() == true && client?.panels()?.components?.containsKey(path) == false) return missing(path, why)
+                    val unavailable = client?.haConfig?.optBoolean("recovery_mode") == true ||
+                        client?.accessKnown() == true && client?.panels()?.components?.containsKey(path) == false
+                    if (permanent && path != null && HaPanels.namedDashboard(path) && unavailable) return missing(path, why)
                 }
                 // HA's page shows an unreadable first load, or draws a built-in panel itself.
                 if (permanent) frontendDashboards.keep(currentOrigin to path, why) else frontendDashboards.fail(currentOrigin to path, why)

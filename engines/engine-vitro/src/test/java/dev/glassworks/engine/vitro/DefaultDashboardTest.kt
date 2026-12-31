@@ -458,18 +458,52 @@ class DefaultDashboardTest {
         recoveryStart(false, RecordingEngine())
     }
 
+    @Test fun aRefusedListInRecoveryModeStillOpensTheRoot() {
+        start = "$base/wall-test/kitchen"
+        server.failPanels = true
+        recoveryStart(false, RecordingEngine())
+    }
+
+    @Test fun aLateCoreConfigReleasesAColdStartIntoRecoveryMode() {
+        start = "$base/wall-test"
+        server.haConfig.put("recovery_mode", true)
+        server.holdTypes += "get_config"
+        removeWall()
+        val fb = RecordingEngine()
+        newPage(fb).load(start)
+        awaitMain("the missing config before the server state") { "lovelace/config" in server.answered && "get_panels" in server.answered }
+        settle()
+        assertTrue(fb.fallbackLoads().isEmpty())
+        server.release("get_config")
+        awaitMain("the recovery card") { fb.fallbackLoads().isNotEmpty() }
+        assertEquals(listOf("$base/"), fb.fallbackLoads())
+    }
+
+    @Test fun aRepairDoesNotTakeSomeoneAwayFromSettings() {
+        start = "$base/wall-test"
+        val fb = RecordingEngine()
+        recoveryStart(true, fb)
+        fb.fallbackHost().onLocationChange("$base/config/dashboard")
+        server.haConfig.put("recovery_mode", false)
+        server.dropConnection()
+        server.awaitReconnect("repaired", tick = { after(100) }) { server.commands("get_panels").size > 1 }
+        assertStays("config/dashboard")
+        assertEquals(1, server.commands("lovelace/config").size)
+    }
+
     @Test fun repairAndRestartReopensTheSavedDashboardWithoutAnIdleReturn() {
         val all = server.dashboards
         start = "$base/wall-test/kitchen"
         val fb = RecordingEngine()
-        val page = recoveryStart(true, fb)
-        server.dashboards = all
-        server.deletedDashboards = emptySet()
+        val page = recoveryStart(false, fb)
         server.haConfig.put("recovery_mode", false).put("state", "STARTING")
         server.dropConnection()
         server.awaitReconnect("repaired HA starting", tick = { after(100) }) { server.commands("get_panels").size > 1 }
         settle()
         assertEquals("stay on HA's page during startup", 1, server.commands("lovelace/config").size)
+        // The YAML panel was still missing from the list at reconnect. No panels_updated reaches us.
+        server.dashboards = all
+        server.deletedDashboards = emptySet()
         server.haConfig.put("state", "RUNNING")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         page.at("wall-test/kitchen")

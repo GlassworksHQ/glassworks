@@ -136,6 +136,8 @@ internal class HaBootstrapMetadata(
      */
     @Volatile private var deliveredDashboard: String? = null
     @Volatile private var hasDelivered = false
+    /** Unlike this connection's delivery, a drawn named dashboard survives a reconnect. Under pathLock. */
+    private var drawnDashboard: String? = null
 
     /** Guards [heldForAccess]; never held while a held answer runs. */
     private val accessLock = OrderedLock(OrderedLock.CLIENT, "accessLock", leaf = true)
@@ -268,14 +270,11 @@ internal class HaBootstrapMetadata(
      */
     private val pathLock = OrderedLock(OrderedLock.CLIENT, "pathLock")
 
-    /**
-     * The page shows [urlPath] again without asking: an answer still on its way for another path is dropped. The
-     * config on screen stays, but whether the user may still open it is checked again ([recheckDelivered]): HA's panels
-     * may have changed while the fallback showed, and a check waits for panels being asked for again.
-     */
+    /** A cached dashboard is on screen again. Check its access anew in [recheckDelivered]. */
     fun claimDashboard(urlPath: String?) {
         val rerun = pathLock.locked {
             requestedDashboardPath = urlPath; dashboardActive = true; deliveredDashboard = urlPath; hasDelivered = true
+            drawnDashboard = urlPath
             val r = if (missedRefetch) GeneratedDashboards.Reclaim.Refetch else generated.reclaim(urlPath)
             if (r === GeneratedDashboards.Reclaim.Refetch) fetchDashboard(urlPath)
             (r as? GeneratedDashboards.Reclaim.Rerun)?.run
@@ -293,6 +292,7 @@ internal class HaBootstrapMetadata(
 
     /** The page put the config it got on screen: nothing skipped is owed any more. */
     fun dashboardShown() = pathLock.locked {
+        drawnDashboard = requestedDashboardPath
         missedRefetch = false
     }
 
@@ -300,6 +300,7 @@ internal class HaBootstrapMetadata(
     fun releaseDashboard() {
         val fetch = pathLock.locked {
             dashboardActive = false
+            drawnDashboard = null
             hasDelivered = false
             dashboardFetch
         }
@@ -357,21 +358,19 @@ internal class HaBootstrapMetadata(
     private val defaultConfig = DefaultConfigMark()
     private var retryOnStart: Int? = null
 
-    /** The page asks again for a panel that disappeared. Check access even if its config never answers. */
+    /** Recheck a missing panel, including on return from HA's recovery page with a list from early startup. */
     fun loadDashboard(path: String?) {
-        val recheck = pathLock.locked {
-            val missing = path != null && stillShown(path) && deliveredDashboard == path &&
-                HaPanels.namedDashboard(path) && panels?.components?.containsKey(path) == false
-            if (missing) hasDelivered = true
-            missing
+        if (path != null && HaPanels.namedDashboard(path) && panels?.components?.containsKey(path) == false) {
+            // A drawn dashboard can lose access even if the config never answers.
+            pathLock.locked { if (stillShown(path) && deliveredDashboard == path) hasDelivered = true }
+            fetchPanels()
         }
-        if (recheck) fetchPanels()
         fetchDashboard(path)
     }
 
     /** A restarting HA can answer before its YAML dashboards are registered. Under pathLock. */
     private fun waitForStart(path: String?, fetch: Int): Boolean {
-        if (!HaPanels.namedDashboard(path) || !core.dashboardsPending) return false
+        if (!HaPanels.namedDashboard(path) || !core.dashboardsPending(drawnDashboard == path)) return false
         retryOnStart = fetch
         return true
     }
@@ -840,7 +839,9 @@ internal class HaBootstrapMetadata(
             if (resources.onCoreConfig(config)) ensureStrings(revalidate = true)
             generated.configChanged()
             defaultPanel.check()
-            if (!core.dashboardsPending && pathLock.locked { dashboardActive && retryOnStart == dashboardFetch }) {
+            if (pathLock.locked {
+                dashboardActive && retryOnStart == dashboardFetch && !core.dashboardsPending(drawnDashboard == requestedDashboardPath)
+            }) {
                 fetchPanels()
                 pathLock.locked { if (dashboardActive && retryOnStart == dashboardFetch) fetchDashboard(requestedDashboardPath) }
             }
