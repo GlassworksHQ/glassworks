@@ -56,7 +56,7 @@ internal class GeneratedDashboards(
     private val panels: () -> Map<String, String>?,
     /** Whether this connection's `get_panels` has answered: until then [panels] says nothing (null is no list yet). */
     private val panelsKnown: () -> Boolean,
-    private val loadEnergyWords: (() -> Unit) -> Unit,
+    private val energyWords: EnergyWords,
     /** `home`'s system data, each time Home is made ([dev.glassworks.engine.vitro.ui.HomeWelcome]). */
     private val onHomeSettings: (JSONObject, HomeWelcomeRead.Answer?) -> Unit = { _, _ -> },
     /** Whether the welcome still needs to know the version the home was set up with: read with Home then. */
@@ -341,6 +341,7 @@ internal class GeneratedDashboards(
             liveRun = run
             security = HomeSecurityData()
             homeRead = null
+            energyWords.restart()
             generatedPaths += urlPath
             // Home and its summary panels also follow Home Assistant's config and panels (its start:
             // [configChanged]); the Home panel its `security` system data too.
@@ -465,7 +466,7 @@ internal class GeneratedDashboards(
             if (rerun && error == null) generate(mine, urlPath, raw, stillShown, deliver, fail)
         }
         when {
-            panel == EnergyPanel.PANEL && !EnergyPanelRead.hasWords() -> loadEnergyWords {
+            panel == EnergyPanel.PANEL && !EnergyPanelRead.hasWords() -> energyWords.before {
                 if (lock.locked { epoch == mine }) readPanel(panel, mine, selected, ::finish)
             }
             panel != null -> readPanel(panel, mine, selected, ::finish)
@@ -556,6 +557,7 @@ internal class GeneratedDashboards(
     private fun readPanel(panel: String, mine: Int, settings: HomePanelSettings, done: (JSONObject?, String?) -> Unit) {
         if (!panelListed(panel, mine, panels(), done)) return
         val reg = registries ?: return done(null, null)
+        val connection = transport.generation
         val isEnergy = panel == EnergyPanel.PANEL
         if (settings.refused != null && access()?.admin == true) return done(null, settings.refused)
         if (isEnergy && !EnergyPanelRead.available(core.answer)) return done(null, HaDashboardClient.CONFIG_NOT_FOUND)
@@ -576,7 +578,13 @@ internal class GeneratedDashboards(
                 val more = commands(config) - all.keys
                 if (more.isNotEmpty()) return@settle ask(more)
                 lock.locked { if (epoch == mine) homeRead = readNow(config, panelsNow) }
-                if (isEnergy) return@settle EnergyPanelRead.finish(config, all, reg, { if (lock.locked { epoch == mine }) onEnergyPrefs(it) }, done)
+                if (isEnergy) return@settle EnergyPanelRead.finish(config, all, reg, { if (lock.locked { epoch == mine }) onEnergyPrefs(it) }, { ready ->
+                    energyWords.load(connection, again = { lock.locked { liveRun.takeIf { epoch == mine } }?.invoke() }, ready)
+                }) { made, error ->
+                    // A panel on screen stays as it is until the words come. Without one, Home Assistant's page is better than none.
+                    val stays = error == EnergyPanelRead.WORDS_UNREAD && lock.locked { epoch == mine && shownPanel.showing(panel) }
+                    done(made, error.takeUnless { stays })
+                }
                 fun ok(r: JSONObject?) = r?.optBoolean("success", false) == true
                 fun noFloors(r: JSONObject?) = r === all["floors"] && r?.optJSONObject("error")?.optString("code") == "unknown_command"
                 // An older Home Assistant without floors answers `unknown_command`: no floors, as `hass.floors` is then.

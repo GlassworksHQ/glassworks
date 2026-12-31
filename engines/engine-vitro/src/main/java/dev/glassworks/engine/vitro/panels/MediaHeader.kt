@@ -100,7 +100,6 @@ internal class MediaHeader(
             }
             frame = picture?.let {
                 put(FrameLayout(context).apply {
-                    it.corners = 2f
                     addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
                     addView(floating, FrameLayout.LayoutParams(ctx.px(FAB), ctx.px(PILL)))
                 })
@@ -146,6 +145,8 @@ internal class MediaHeader(
     override fun arrange(width: Float): Float {
         val narrow = width < 450
         val only = title == null
+        // `.img { border-radius: 2px }`, and none on a narrow page.
+        picture?.corners = if (narrow) 0f else 2f
         var top = 0f
         if (field != null) {
             top = if (narrow || only) 8f else 16f
@@ -181,6 +182,7 @@ internal class MediaHeader(
             floating?.visibility = GONE
         }
         val button = button ?: return top
+        button.visibility = VISIBLE
         val line = lineHeight(narrow = false)
         if (scrolled) {
             val high = maxOf(side, PILL, line)
@@ -220,7 +222,6 @@ internal class MediaHeader(
             val high = width / 2
             place(it, 0f, top, width, high)
             floating(width - 20 - FAB, high - 20)
-            this.picture?.corners = 0f
             top += high + 8
         }
         top = write(16f, top + 16, width - 32, narrow = true)

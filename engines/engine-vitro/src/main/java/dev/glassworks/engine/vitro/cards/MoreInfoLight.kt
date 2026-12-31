@@ -256,6 +256,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     private val releaseDragLayers = Runnable { applyControlDragLayers(false) }
 
     private fun setControlDragging(active: Boolean) {
+        // [release] ends a drag that's still on: the dialog's next page has the header by then.
+        if (released) return
         removeCallbacks(releaseDragLayers)
         if (active) applyControlDragLayers(true)
         else postDelayed(releaseDragLayers, CONTROL_DRAG_COOLDOWN_MS)
