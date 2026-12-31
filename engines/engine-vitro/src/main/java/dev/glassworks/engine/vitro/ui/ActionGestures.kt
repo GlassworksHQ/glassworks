@@ -73,6 +73,15 @@ internal class ActionGestures private constructor(private val view: View) : View
     /** Other touch listeners of the view (a press animation), by name, told about each event first. Their result is ignored. */
     private val observers = LinkedHashMap<String, View.OnTouchListener>()
 
+    /** What the last completed touch release on this view did, for pop-up `close_on_click` coordination. */
+    enum class Outcome { NONE, HOLD, DOUBLE_TAP, WAITING_DOUBLE_TAP }
+
+    internal var lastOutcome: Outcome = Outcome.NONE
+        private set
+    internal var lastOutcomeTime: Long = -1L
+        private set
+    internal val doubleTapDelayMs: Long get() = style.doubleTapMs
+
     /** A touch is down on the view: the view's own long click ([View.performLongClick]) isn't the hold then. */
     var touching = false
         private set
@@ -121,6 +130,8 @@ internal class ActionGestures private constructor(private val view: View) : View
                 // A view that takes no touch (its actions are off) gets no more of this one: nothing to time.
                 if (!v.isClickable && !v.isLongClickable) return false
                 touching = true
+                lastOutcome = Outcome.NONE
+                lastOutcomeTime = -1L
                 tapCancelled = false
                 holdCancelled = false
                 held = false
@@ -163,6 +174,8 @@ internal class ActionGestures private constructor(private val view: View) : View
         val now = android.os.SystemClock.uptimeMillis()
         val hold = hold
         if (hold != null && wasHeld) {
+            lastOutcome = Outcome.HOLD
+            lastOutcomeTime = ev.eventTime
             endAsCancel(v, ev, flash = false)
             lastReleaseAt = now
             fire(hold)
@@ -192,12 +205,18 @@ internal class ActionGestures private constructor(private val view: View) : View
             bubbleTap?.let(main::removeCallbacks)
             bubbleTap = null
             if (last != 0L && now - last < style.doubleTapMs) {
+                lastOutcome = Outcome.DOUBLE_TAP
+                lastOutcomeTime = ev.eventTime
                 fire(double)
             } else {
+                lastOutcome = Outcome.WAITING_DOUBLE_TAP
+                lastOutcomeTime = ev.eventTime
                 clickLater(v)
             }
             return true
         }
+        lastOutcome = if (pendingTap != null && pendingView === v) Outcome.DOUBLE_TAP else Outcome.WAITING_DOUBLE_TAP
+        lastOutcomeTime = ev.eventTime
         tapped(v, { fire(double) }) { performTouchClick(v) }
         return true
     }

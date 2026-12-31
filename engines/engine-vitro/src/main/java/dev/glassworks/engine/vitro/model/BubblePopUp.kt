@@ -81,6 +81,28 @@ internal object BubblePopUps {
     const val OLD_GAP = 14f
 
     /**
+     * `auto_close` in ms (`cards/pop-up/helpers.js:1544`): positive finite number or numeric string, truncated as JS
+     * `setTimeout` does; `0`, `"0"`, `""`, `false`, negative or unreadable values disable it (`0L`).
+     */
+    fun autoCloseMs(raw: JSONObject): Long {
+        val v = raw.opt("auto_close") ?: return 0L
+        val n = when (v) {
+            is Boolean -> return 0L
+            is Number -> v.toDouble()
+            is String -> v.trim().toDoubleOrNull() ?: return 0L
+            else -> return 0L
+        }
+        if (!n.isFinite() || n <= 0.0) return 0L
+        return n.toLong().coerceIn(1L, Int.MAX_VALUE.toLong())
+    }
+
+    /** `open_action` / `close_action` (`cards/pop-up/helpers.js:1555, 1761, 2875`), or null when absent or `none`. */
+    fun lifecycleAction(raw: JSONObject, key: String): ActionConfig? {
+        val obj = raw.actionOf(key) ?: return null
+        return ActionConfig.parse(obj, "none").takeIf { it.action.isNotEmpty() && it.action != "none" }
+    }
+
+    /**
      * The pop-ups of [view] by hash. Bubble registers each under its `hash` as written and compares it with
      * `location.hash` (`registerPopupContext`, cards/pop-up/helpers.js), so one without a leading `#` never opens. Of two
      * with the same hash the later one wins, as the later card registers last.

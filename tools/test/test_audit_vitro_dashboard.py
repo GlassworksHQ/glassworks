@@ -618,7 +618,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         for change, why in (
             ({}, None),
             ({"popup_mode": "centered"}, "`popup_mode: centered`"),
-            ({"close_on_click": True}, "`close_on_click: true`"),
+            ({"shadow_opacity": 20}, "`shadow_opacity: 20`"),
             ({"cards": [{"type": "map"}]}, "the built-in `map` card"),
         ):
             with self.subTest(change=change):

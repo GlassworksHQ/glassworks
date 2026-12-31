@@ -1237,6 +1237,7 @@ class VitroView(
         viewTreeObserver.removeOnPreDrawListener(drawTogether)
         cardShadows.detach()
         cancelPeriodicTick()
+        popUps.onDetached()
         super.onDetachedFromWindow()
         // A detach can cut a sheet's exit short (its animation is cancelled, so it never calls back): finish it here.
         tidyMoreInfo()

@@ -373,10 +373,17 @@ class PopUpHostTest {
             new(tile("Inside")) to true, old(tile("Inside")) to true, new(island) to true,
             new(tile("Inside"), options = """"popup_mode":"default","popup_style":"bubble","shadow_opacity":"0","close_on_click":false,
                 "auto_close":0,"background_update":false,"show_previous_button":false,"with_bottom_offset":false,""") to true,
+            new(tile("Inside"), options = """"close_on_click":true,"auto_close":100,"open_action":{"action":"toggle"},"close_action":{"action":"perform-action","perform_action":"script.done"},""") to true,
+            new(tile("Inside"), options = """"auto_close":"60000","is_sidebar_hidden":true,"back_open":false,"width_mobile":"100%","slide_to_close_distance":400,""") to true,
+            new(tile("Inside"), options = """"auto_close":"0",""") to true,
+            new(tile("Inside"), options = """"auto_close":"",""") to true,
+            new(tile("Inside"), options = """"auto_close":false,""") to true,
             new(tile("Inside"), options = """"shadow_opacity":1,""") to false,
-            new(tile("Inside"), options = """"close_on_click":true,""") to false,
             new(tile("Inside"), options = """"close_on_click":"false",""") to false,
-            new(tile("Inside"), options = """"auto_close":100,""") to false,
+            new(tile("Inside"), options = """"auto_close":-1,""") to false,
+            new(tile("Inside"), options = """"auto_close":true,""") to false,
+            new(tile("Inside"), options = """"auto_close":"soon",""") to false,
+            new(tile("Inside"), options = """"open_action":{"action":"fire-dom-event","browser_mod":{}},""") to false,
             new(tile("Inside"), options = """"popup_style":"classic",""") to false,
             new(tile("Inside"), options = """"popup_mode": "centered",""") to false,
             // Sub-buttons at the header's end are drawn, along its bottom not: an empty list there is none.
@@ -952,5 +959,321 @@ class PopUpHostTest {
         assertTrue("active view budget recorded before drop", vv.viewCache.layerBudgets.isNotEmpty())
         vv.dropBuiltViews(keepIslands = false)
         assertTrue("dropBuiltViews clears layerBudgets", vv.viewCache.layerBudgets.isEmpty())
+    }
+
+    // ---- pop-up lifecycle: auto_close, close_on_click, open_action, close_action
+
+    private fun setupLifecycleSession(
+        isAdmin: Boolean = true,
+        services: MutableList<String> = ArrayList(),
+        navigations: MutableList<String> = ArrayList(),
+    ) {
+        dev.glassworks.engine.vitro.ui.OpenWindows.page(vv)
+        vv.useTestSession(
+            testSession(
+                store = store,
+                haBase = FakeHaServer.BASE,
+                accessToken = { FakeHaServer.TOKEN },
+                haConfig = { JSONObject().put("version", version) },
+                haUser = { JSONObject().put("id", "user-1").put("is_admin", isAdmin) },
+                callService = { domain, service, _, _ -> services += "$domain.$service" },
+                navigate = { path ->
+                    navigations += path
+                    val at = path.indexOf('#')
+                    if (at >= 0) follow(path.substring(at))
+                },
+                showToast = vv::showToast,
+            ),
+        )
+    }
+
+    private fun touchAt(action: Int, x: Float, y: Float, downTime: Long, eventTime: Long = downTime) {
+        val ev = MotionEvent.obtain(downTime, eventTime, action, x, y, 0)
+        vv.dispatchTouchEvent(ev)
+        ev.recycle()
+    }
+
+    private fun centerOf(v: View): Pair<Float, Float> {
+        val on = IntArray(2).also(v::getLocationInWindow)
+        val page = IntArray(2).also(vv::getLocationInWindow)
+        return (on[0] - page[0] + v.width / 2f) to (on[1] - page[1] + v.height / 2f)
+    }
+
+    @Test fun autoCloseClosesAfterDelayResetsOnTouchAndIgnoresZeroOrEmpty() {
+        for (disabled in listOf("0", "\"0\"", "\"\"", "false")) {
+            url = url.substringBefore('#')
+            show(dashboard(new(tile("Inside"), options = """"auto_close": $disabled,""")))
+            follow("#kitchen")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+            assertTrue("auto_close=$disabled stays open", vv.popUps.showing)
+            vv.popUps.close(); settle()
+        }
+
+        // Numeric string and positive number arm after open settle, reset on touch inside, then close.
+        for (raw in listOf("2000", "\"2000\"")) {
+            url = url.substringBefore('#')
+            show(dashboard(new(tile("Inside"), options = """"auto_close": $raw,""")))
+            follow("#kitchen")
+            assertTrue(vv.popUps.showing)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000))
+            assertTrue("still open before deadline", vv.popUps.showing)
+            val s = sheet().shell
+            val cx = (s.left + s.right) / 2f
+            val cy = (s.top + s.bottom) / 2f
+            touchAt(MotionEvent.ACTION_DOWN, cx, cy, 100L)
+            touchAt(MotionEvent.ACTION_UP, cx, cy, 100L, 120L)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1500))
+            assertTrue("touch inside reset auto_close", vv.popUps.showing)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+            assertFalse("closes after full reset window", vv.popUps.showing)
+            settle()
+        }
+    }
+
+    @Test fun autoCloseDefersDuringDragMoreInfoDialogAndEditTextFocusAndStopsOnDetach() {
+        dev.glassworks.engine.vitro.ui.OpenWindows.page(vv)
+        show(dashboard(new(tile("Inside"), options = """"auto_close": 2000,""")))
+        follow("#kitchen")
+        val s = sheet().shell
+        val cx = (s.left + s.right) / 2f
+        val cy = (s.top + s.bottom) / 2f
+
+        // 1. Finger held down (drag in progress): never cuts off the drag.
+        touchAt(MotionEvent.ACTION_DOWN, cx, cy, 10L)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2500))
+        assertTrue("held finger defers auto_close", vv.popUps.showing)
+        touchAt(MotionEvent.ACTION_UP, cx, cy, 10L, 2510L)
+
+        // 2. More Info over the pop-up defers auto_close.
+        vv.openMoreInfo("light.kitchen", null)
+        settle(100)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2500))
+        assertTrue("More Info defers auto_close", vv.popUps.showing)
+        vv.closeMoreInfo()
+        settle(100)
+        assertTrue("still open right after closing More Info", vv.popUps.showing)
+
+        // 3. Open menu / window over the pop-up defers auto_close.
+        var menuOpen = true
+        dev.glassworks.engine.vitro.ui.OpenWindows.add(
+            dev.glassworks.engine.vitro.ui.OpenWindows.Window(activity, sheet(), menu = true, showing = { menuOpen }, close = { menuOpen = false }),
+        )
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2500))
+        assertTrue("open menu defers auto_close", vv.popUps.showing)
+        menuOpen = false
+
+        // 4. Focused EditText inside the pop-up defers auto_close.
+        val input = android.widget.EditText(activity).apply { isFocusable = true; isFocusableInTouchMode = true }
+        sheet().shell.addView(input)
+        assertTrue(input.requestFocus())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2500))
+        assertTrue("focused EditText defers auto_close", vv.popUps.showing)
+        input.clearFocus()
+        sheet().shell.removeView(input)
+
+        // 5. Detach cancels timers so nothing closes while detached; reattach resumes without re-opening.
+        val parent = vv.parent as ViewGroup
+        parent.removeView(vv)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5000))
+        assertTrue("timer stopped while detached", vv.popUps.showing)
+        parent.addView(vv)
+        settle(100)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2500))
+        assertFalse("resumed timer closes after reattach", vv.popUps.showing)
+        settle()
+    }
+
+    @Test fun openAndCloseActionsFireOncePerRealOpenCloseIncludingDirectHashAndNeverOnRebuildWakeReconnectReloadOrRestore() {
+        val services = ArrayList<String>()
+        setupLifecycleSession(services = services)
+        val pop = new(
+            tile("Inside"),
+            options = """"entity":"light.kitchen","open_action":{"action":"perform-action","perform_action":"script.opened"},"close_action":{"action":"perform-action","perform_action":"script.closed"},""",
+        )
+
+        // 1. Direct page open with #hash fires open_action once (matches Bubble create.js:167 -> completePopupOpen).
+        url = "https://ha.example/lovelace/a#kitchen"
+        show(dashboard(pop))
+        assertEquals(listOf("script.opened"), services)
+
+        // 2. View rebuild (theme change) rebuilds the sheet and does NOT fire open_action or close_action.
+        val beforeRebuild = sheet()
+        vv.setThemes(ThemeCatalog("rebuilt", themes = mapOf("rebuilt" to ThemeCatalog.ThemeDefinition(mapOf("primary-color" to "#123456")))))
+        settle()
+        assertNotSame("view rebuild replaced the sheet", beforeRebuild, sheet())
+        assertEquals("view rebuild must not re-fire", listOf("script.opened"), services)
+
+        // 3. Panel wake (activityShown false->true and detach/reattach) does NOT fire open_action or close_action.
+        vv.activityShown = false
+        vv.activityShown = true
+        val parent = vv.parent as ViewGroup
+        parent.removeView(vv)
+        parent.addView(vv)
+        settle()
+        assertEquals("panel wake must not re-fire", listOf("script.opened"), services)
+
+        // 4. Connection restored does NOT fire open_action or close_action.
+        vv.connectionRestored()
+        settle()
+        assertEquals("reconnect must not re-fire", listOf("script.opened"), services)
+
+        // 5. Dashboard config reload (including with a new view inserted before view "a") restores in place without firing.
+        val reloaded = """{"views": [{"path": "intro", "cards": [${tile("Intro")}]}, {"path": "a", "cards": [${tile("On the dashboard")}, $pop]}]}"""
+        show(reloaded, at = "a")
+        assertEquals("config reload / restore must not re-fire", listOf("script.opened"), services)
+
+        // 6. Real close fires close_action exactly once (second close while dismissing is a no-op).
+        assertTrue(vv.popUps.close())
+        assertFalse(vv.popUps.close())
+        settle()
+        assertEquals(listOf("script.opened", "script.closed"), services)
+
+        // 7. Switching directly from #kitchen to #bath suppresses #kitchen's close_action (!hasIncomingPopupNavigation).
+        services.clear()
+        val bath = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#bath","name":"Bath","open_action":{"action":"perform-action","perform_action":"script.bath_open"},"close_action":{"action":"perform-action","perform_action":"script.bath_close"},"cards":[${tile("Bath")}]}"""
+        url = "https://ha.example/lovelace/a"
+        show("""{"views":[{"path":"a","cards":[${tile("Home")}, $pop, $bath]}]}""")
+        follow("#kitchen")
+        assertEquals(listOf("script.opened"), services)
+        follow("#bath")
+        assertEquals("switching pop-ups skips outgoing close_action", listOf("script.opened", "script.bath_open"), services)
+        vv.popUps.close(); settle()
+        assertEquals(listOf("script.opened", "script.bath_open", "script.bath_close"), services)
+    }
+
+    @Test fun openActionLoopGuardPreventsCircularAndSelfPopUpNavigation() {
+        val navs = ArrayList<String>()
+        setupLifecycleSession(navigations = navs)
+        val selfPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#self","name":"Self","open_action":{"action":"navigate","navigation_path":"#self"},"cards":[${tile("Self")}]}"""
+        val aPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#a","name":"A","open_action":{"action":"navigate","navigation_path":"#b"},"cards":[${tile("A")}]}"""
+        val bPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#b","name":"B","open_action":{"action":"navigate","navigation_path":"#a"},"cards":[${tile("B")}]}"""
+        url = "https://ha.example/lovelace/a"
+        show("""{"views":[{"path":"a","cards":[${tile("Home")}, $selfPop, $aPop, $bPop]}]}""")
+
+        follow("#self")
+        assertTrue("self-navigating open_action stays open without looping", vv.popUps.showing)
+        assertEquals(listOf("/#self"), navs)
+        vv.popUps.close(); settle()
+
+        navs.clear()
+        follow("#a")
+        assertTrue("circular A->B->A stops at B without looping", vv.popUps.showing)
+        assertEquals(listOf("/#b", "/#a"), navs)
+        vv.popUps.close(); settle()
+    }
+
+    @Test fun openAndCloseActionsUseTheSharedTapPathForConfirmationAdminAndMissingEntity() {
+        val services = ArrayList<String>()
+        val navs = ArrayList<String>()
+        setupLifecycleSession(isAdmin = false, services = services, navigations = navs)
+
+        // 1. Confirmation blocks open_action until confirmed.
+        val confirmed = new(tile("Inside"), options = """"open_action":{"action":"perform-action","perform_action":"script.guarded","confirmation":{"text":"Run?"}},""")
+        show(dashboard(confirmed))
+        follow("#kitchen")
+        assertTrue("confirmation dialog must gate open_action", services.isEmpty())
+        assertTrue("confirmation dialog is open", dev.glassworks.engine.vitro.ui.OpenWindows.hasModalDialog(vv))
+        dev.glassworks.engine.vitro.ui.OpenWindows.leave(vv)
+        vv.popUps.close(); settle()
+
+        // 2. Non-admin check blocks Home panel admin fire-dom-event.
+        val adminOnly = new(tile("Inside"), options = """"open_action":{"action":"fire-dom-event","home_panel":{"type":"add_integration"}},""")
+        url = "https://ha.example/home/overview"
+        show(dashboard(adminOnly))
+        follow("#kitchen")
+        assertTrue("non-admin open_action blocked by shared path", navs.isEmpty())
+        vv.popUps.close(); settle()
+
+        // 3. Missing entity on toggle triggers HA's shared missing-entity toast and calls no service.
+        vv.toastsHost.clear()
+        val missingToggle = new(tile("Inside"), options = """"open_action":{"action":"toggle"},""")
+        url = "https://ha.example/lovelace/a"
+        show(dashboard(missingToggle))
+        follow("#kitchen")
+        assertTrue("toggle without entity calls no service", services.isEmpty())
+        assertTrue("shared tap path shows missing-entity toast", vv.toastsHost.activeToastView != null)
+        vv.popUps.close(); settle()
+    }
+
+    @Test fun closeOnClickRunsChildTapFirstAndOnceAndIgnoresHoldDoubleTapSliderDragAndScroll() {
+        val services = ArrayList<String>()
+        setupLifecycleSession(services = services)
+
+        // 1. Tap on a child card runs child tap first and once, then closes pop-up.
+        val tapTile = """{"type":"tile","entity":"light.kitchen","name":"Lamp","tap_action":{"action":"perform-action","perform_action":"script.child_tap"},"hold_action":{"action":"perform-action","perform_action":"script.child_hold"}}"""
+        show(dashboard(new(tapTile, options = """"close_on_click":true,""")))
+        follow("#kitchen")
+        val tileView = ParityViews.all(sheet()).filterIsInstance<TileCardView>().single()
+        val (tx, ty) = centerOf(tileView)
+        touchAt(MotionEvent.ACTION_DOWN, tx, ty, 100L)
+        touchAt(MotionEvent.ACTION_UP, tx, ty, 100L, 140L)
+        settle()
+        assertEquals("child tap ran first and once", listOf("script.child_tap"), services)
+        assertFalse("pop-up closed after child tap", vv.popUps.showing)
+
+        // 2. Hold on child runs hold_action and leaves pop-up open.
+        services.clear()
+        follow("#kitchen")
+        val tileHold = ParityViews.all(sheet()).filterIsInstance<TileCardView>().single()
+        val (hx, hy) = centerOf(tileHold)
+        touchAt(MotionEvent.ACTION_DOWN, hx, hy, 200L)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        touchAt(MotionEvent.ACTION_UP, hx, hy, 200L, 800L)
+        settle()
+        assertEquals("child hold ran once", listOf("script.child_hold"), services)
+        assertTrue("hold leaves close_on_click pop-up open", vv.popUps.showing)
+        vv.popUps.close(); settle()
+
+        // 3. Double tap on child runs double_tap_action and leaves pop-up open; single tap still runs child first then closes.
+        services.clear()
+        val dblTile = """{"type":"tile","entity":"light.kitchen","name":"Dbl","tap_action":{"action":"perform-action","perform_action":"script.single"},"double_tap_action":{"action":"perform-action","perform_action":"script.dbl"}}"""
+        show(dashboard(new(dblTile, options = """"close_on_click":true,""")))
+        follow("#kitchen")
+        val dtView = ParityViews.all(sheet()).filterIsInstance<TileCardView>().single()
+        val (dx, dy) = centerOf(dtView)
+        touchAt(MotionEvent.ACTION_DOWN, dx, dy, 300L)
+        touchAt(MotionEvent.ACTION_UP, dx, dy, 300L, 320L)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(80))
+        assertTrue("pop-up waits for double-tap window", vv.popUps.showing)
+        touchAt(MotionEvent.ACTION_DOWN, dx, dy, 400L)
+        touchAt(MotionEvent.ACTION_UP, dx, dy, 400L, 420L)
+        settle()
+        assertEquals("double tap ran once", listOf("script.dbl"), services)
+        assertTrue("double tap leaves close_on_click pop-up open", vv.popUps.showing)
+
+        services.clear()
+        touchAt(MotionEvent.ACTION_DOWN, dx, dy, 900L)
+        touchAt(MotionEvent.ACTION_UP, dx, dy, 900L, 920L)
+        settle(400)
+        assertEquals("delayed single tap ran first and once", listOf("script.single"), services)
+        assertFalse("pop-up closed after single tap settled", vv.popUps.showing)
+
+        // 4. Slider drag inside close_on_click pop-up leaves pop-up open.
+        services.clear()
+        store.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen", "brightness" to 128, "supported_color_modes" to listOf("brightness"))))
+        val sliderCard = """{"type":"custom:bubble-card","card_type":"button","button_type":"slider","entity":"light.kitchen","tap_to_slide":true}"""
+        show(dashboard(new(sliderCard, options = """"close_on_click":true,""")))
+        follow("#kitchen")
+        val slider = ParityViews.all(sheet()).filterIsInstance<dev.glassworks.engine.vitro.cards.BubbleSliderFrame>().single()
+        val (sx, sy) = centerOf(slider)
+        touchAt(MotionEvent.ACTION_DOWN, sx, sy, 1000L)
+        touchAt(MotionEvent.ACTION_MOVE, sx + 30f, sy, 1000L, 1030L)
+        touchAt(MotionEvent.ACTION_UP, sx + 30f, sy, 1000L, 1060L)
+        settle()
+        assertTrue("slider drag leaves close_on_click pop-up open", vv.popUps.showing)
+        vv.popUps.close(); settle()
+
+        // 5. Scroll inside close_on_click pop-up leaves pop-up open.
+        val many = List(16) { """{"type":"markdown","content":"Line $it\n\nMore text"}""" }.joinToString()
+        show(dashboard(new(many, options = """"close_on_click":true,""")))
+        follow("#kitchen")
+        val scroller = sheet().scroller
+        val (rx, ry) = centerOf(scroller)
+        touchAt(MotionEvent.ACTION_DOWN, rx, ry, 2000L)
+        touchAt(MotionEvent.ACTION_MOVE, rx, ry - 40f, 2000L, 2040L)
+        touchAt(MotionEvent.ACTION_UP, rx, ry - 40f, 2000L, 2080L)
+        settle()
+        assertTrue("scroll leaves close_on_click pop-up open", vv.popUps.showing)
+        vv.popUps.close(); settle()
     }
 }

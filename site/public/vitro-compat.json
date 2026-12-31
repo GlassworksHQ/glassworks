@@ -9308,11 +9308,11 @@
             "integer": true
           },
           {
-            "integer": true,
             "range": [
               1,
               null
-            ]
+            ],
+            "integer": true
           }
         ]
       },
@@ -9330,11 +9330,11 @@
             "integer": true
           },
           {
-            "integer": true,
             "range": [
               1,
               null
-            ]
+            ],
+            "integer": true
           }
         ]
       },
@@ -9349,18 +9349,18 @@
             "why": "an area's name, or up to four lines or spans without a line's name"
           },
           {
-            "integer": true,
             "range": [
               null,
               -1
-            ]
+            ],
+            "integer": true
           },
           {
-            "integer": true,
             "range": [
               1,
               null
-            ]
+            ],
+            "integer": true
           }
         ]
       },
@@ -9626,6 +9626,12 @@
         },
         "history-graph": {
           "entities[].attribute": "src/panels/lovelace/cards/hui-history-graph-card.ts:91-140 reads an entity's `entity`, `name` and `color` alone"
+        },
+        "custom:bubble-card": {
+          "is_sidebar_hidden": "Bubble-Card v3.4.3 src/: 0 reads across cards, components, tools, modules and editor (sidebar inset comes from --ha-sidebar-width and src/tools/content-inset.js, cards/pop-up/styles.css:131-137); any installed Bubble module routes the card to the web view",
+          "back_open": "Bubble-Card v3.4.3 src/: 0 reads across cards, components, tools, modules and editor (replaced by show_previous_button in src/cards/pop-up/changes.js:12); any installed Bubble module routes the card to the web view",
+          "width_mobile": "Bubble-Card v3.4.3 src/: 0 reads across cards, components, tools, modules and editor (src/cards/pop-up/styles.css sizes mobile to 100% or full_width_on_mobile); any installed Bubble module routes the card to the web view",
+          "slide_to_close_distance": "Bubble-Card v3.4.3 src/: 0 reads across cards, components, tools, modules and editor (replaced by CLOSE_HEIGHT_RATIO in src/cards/pop-up/slide-to-close.js:35); any installed Bubble module routes the card to the web view"
         }
       }
     },
@@ -13401,7 +13407,7 @@
             }
           },
           "pop-up": {
-            "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. The default bubble sheet only, without triggers, automatic closing, open and close actions, the previous button or sub-buttons along the bottom. Its `cards` are checked as it opens (PopUpHost)",
+            "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. The default bubble sheet with auto_close, close_on_click, open_action and close_action; without triggers, the previous button or sub-buttons along the bottom. Its `cards` are checked as it opens (PopUpHost)",
             "keys": {
               "card_type": "any",
               "button_type": {
@@ -13518,20 +13524,26 @@
                   "0"
                 ]
               },
-              "close_on_click": {
-                "values": [
-                  false
-                ]
-              },
+              "close_on_click": "@bool",
               "background_update": {
                 "values": [
                   false
                 ]
               },
               "auto_close": {
-                "values": [
-                  0,
-                  false
+                "anyOf": [
+                  {
+                    "values": [
+                      false,
+                      ""
+                    ]
+                  },
+                  {
+                    "range": [
+                      0,
+                      null
+                    ]
+                  }
                 ]
               },
               "show_previous_button": {
@@ -13543,7 +13555,9 @@
                 "values": [
                   false
                 ]
-              }
+              },
+              "open_action": "@action",
+              "close_action": "@action"
             }
           }
         }

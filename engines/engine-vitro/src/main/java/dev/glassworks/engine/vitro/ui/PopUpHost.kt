@@ -41,11 +41,18 @@ internal class PopUpHost(private val owner: VitroView) {
     var onAddress: ((String) -> Unit)? = null
 
     private class Open(
-        val view: Int, val hash: String, val sheet: BubblePopUpSheet, val cards: PopUpCards,
-        val config: BubblePopUp, val resources: List<LovelaceResource>, val icons: List<IconWebCard>,
-    )
+        val view: Int, val viewPath: String?, val hash: String, val sheet: BubblePopUpSheet, val cards: PopUpCards,
+        val config: BubblePopUp, val ctx: VitroCardContext, val resources: List<LovelaceResource>, val icons: List<IconWebCard>,
+        var openActionFired: Boolean = false,
+        var closeActionFired: Boolean = false,
+        var autoClose: Runnable? = null,
+    ) {
+        val autoCloseMs: Long = BubblePopUps.autoCloseMs(config.card.raw)
+    }
 
     private var open: Open? = null
+    private var inOpenAction = false
+    private val openActionTrail = LinkedHashSet<String>()
 
     /** The view and pop-up the address asks for, shown once that view is built ([shown]). */
     private var asked: Pair<Int, String>? = null
@@ -124,23 +131,37 @@ internal class PopUpHost(private val owner: VitroView) {
 
     /** The page is about to show [view] at [url]: its pop-up opens with it, and any other closes. */
     fun ask(view: ViewConfig, url: String?): Boolean {
+        val targetHash = named(view, url)?.hash
+        if (inOpenAction && targetHash != null && (targetHash in openActionTrail || openActionTrail.size >= MAX_OPEN_CHAIN)) {
+            return false
+        }
+        if (!inOpenAction) openActionTrail.clear()
         pageUrl = url
         asked = drawable(view, url)?.let { view.index to it.hash }
-        open?.let { if (asked != it.view to it.hash) drop(it) }
+        open?.let { current ->
+            val samePopUp = asked != null && current.hash == asked?.second &&
+                (current.view == asked?.first || (current.viewPath != null && current.viewPath == view.path))
+            if (!samePopUp) drop(current)
+        }
         return asked != null
     }
 
     /** The address moved to [url] on [view], already on screen: a link to a pop-up opens it, and closes it when it's the one open. */
     fun follow(view: ViewConfig, url: String) {
+        val targetHash = named(view, url)?.hash
+        if (inOpenAction && targetHash != null && (targetHash in openActionTrail || openActionTrail.size >= MAX_OPEN_CHAIN)) {
+            return
+        }
+        if (!inOpenAction) openActionTrail.clear()
         val was = open
-        if (was != null && was.view == view.index && was.hash == named(view, url)?.hash) {
+        if (was != null && was.view == view.index && was.hash == targetHash) {
             pageUrl = url
             close()
             return
         }
         pageUrl = url
         asked = drawable(view, url)?.let { view.index to it.hash }
-        if (asked == null) was?.let(::dismiss) else {
+        if (asked == null) was?.let { dismiss(it, runCloseAction = true) } else {
             was?.let(::drop)
             show(view)
         }
@@ -154,17 +175,20 @@ internal class PopUpHost(private val owner: VitroView) {
         if (o == null) show(view) else if (rebuilt) replace(o, view)
     }
 
-    /** Back, the close button, a swipe down or a tap outside. False when none is open. */
+    /** Back, the close button, a swipe down, a tap outside, `auto_close` or `close_on_click`. False when none is open. */
     fun close(): Boolean {
         val o = open?.takeUnless { it.sheet.dismissed } ?: return false
+        openActionTrail.clear()
         asked = null
         pageUrl?.let { url -> FrontendLinks.withoutFragment(url).let { pageUrl = it; onAddress?.invoke(it) } }
-        dismiss(o)
+        dismiss(o, runCloseAction = true)
         return true
     }
 
     /** It slides away, and what isn't made of it yet never is. */
-    private fun dismiss(o: Open) {
+    private fun dismiss(o: Open, runCloseAction: Boolean) {
+        cancelAutoClose(o)
+        if (runCloseAction) runCloseAction(o)
         o.cards.cancel()
         o.sheet.dismiss()
     }
@@ -173,8 +197,15 @@ internal class PopUpHost(private val owner: VitroView) {
     fun reset() {
         asked = null
         pageUrl = null
+        openActionTrail.clear()
         owner.removeCallbacks(preparing)
         open?.let(::drop)
+    }
+
+    /** Page detached from window: stop timers so nothing keeps the view alive. */
+    fun onDetached() {
+        owner.removeCallbacks(preparing)
+        open?.let(::cancelAutoClose)
     }
 
     private var prepared = false
@@ -244,6 +275,7 @@ internal class PopUpHost(private val owner: VitroView) {
         val s = sheet ?: return
         s.descendantFocusability = if (over) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
         s.importantForAccessibility = if (over) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        if (!over) open?.let(::resetAutoClose)
     }
 
     /** Where the keys were on the dashboard as it opened: they go back there. Null for a touch. */
@@ -251,13 +283,17 @@ internal class PopUpHost(private val owner: VitroView) {
 
     private fun show(view: ViewConfig) {
         focusBefore = if (owner.isInTouchMode) null else owner.findFocus()
-        put(view, slides = true) { sheet, cards ->
-            sheet.open {
-                cards.finish()
+        put(view, slides = true) { made ->
+            made.sheet.open {
+                made.cards.finish()
                 owner.recheckPopUpCameras()
+                if (open === made && made.sheet.alive) {
+                    armAutoClose(made)
+                    runOpenAction(made)
+                }
             }
             // As a dialog's: a keyboard lands in it, and TalkBack says its title.
-            if (owner.openSheet == null) sheet.closeButton.requestFocus()
+            if (owner.openSheet == null) made.sheet.closeButton.requestFocus()
         }
     }
 
@@ -265,16 +301,23 @@ internal class PopUpHost(private val owner: VitroView) {
     private fun replace(old: Open, view: ViewConfig) {
         val y = old.sheet.scrollOffset
         val at = owner.indexOfChild(old.sheet)
+        val wasOpenFired = old.openActionFired
+        val wasCloseFired = old.closeActionFired
         owner.typedFields.across(old.sheet) {
             remove(old, keepIslands = true)
-            put(view, slides = false, at, old) { sheet, _ -> sheet.scrollOffset = y }
+            put(view, slides = false, at, old) { made ->
+                made.openActionFired = wasOpenFired
+                made.closeActionFired = wasCloseFired
+                made.sheet.scrollOffset = y
+                if (wasOpenFired) armAutoClose(made)
+            }
             open?.sheet
         }
         owner.closePooledIslands()
     }
 
     /** [slides]: it opens now, and what a tap has no time to make comes after the slide ([PopUpCards]). [at]: its place among the page's layers, else on top but for an open More Info. */
-    private fun put(view: ViewConfig, slides: Boolean, at: Int = owner.openSheet?.let(owner::indexOfChild) ?: -1, previous: Open? = null, then: (BubblePopUpSheet, PopUpCards) -> Unit) {
+    private fun put(view: ViewConfig, slides: Boolean, at: Int = owner.openSheet?.let(owner::indexOfChild) ?: -1, previous: Open? = null, then: (Open) -> Unit) {
         val began = SystemClock.uptimeMillis()
         val popUp = asked?.second?.let { BubblePopUps.of(view)[it] } ?: return
         val scripts = IslandScripts.of(owner.resourcesList)
@@ -296,13 +339,16 @@ internal class PopUpHost(private val owner: VitroView) {
                 look = look,
                 canHostCameraOrWeb = canHostCameraOrWeb,
                 slideLayerBudget = owner.viewCache.layerBudgets[view.index],
+                onInteraction = { resetAutoClose(made) },
+                onAttached = { if (open === made && made.openActionFired && !made.sheet.dismissed) armAutoClose(made) },
+                onDetached = { cancelAutoClose(made) },
             )
-            made = Open(view.index, popUp.hash, sheet, cards, popUp, owner.resourcesList, icons)
+            made = Open(view.index, view.path, popUp.hash, sheet, cards, popUp, ctx, owner.resourcesList, icons)
             open = made
             if (slides) cards.makeFirst(began) else cards.makeAll()
             owner.addView(sheet, at, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).also { it.applySidebarInset(owner) })
             owner.blockDashboardFocus(owner.openSheet != null)
-            then(sheet, cards)
+            then(made)
             owner.updateIslandsShown()
             owner.updateCardsHidden()
         }
@@ -311,6 +357,52 @@ internal class PopUpHost(private val owner: VitroView) {
         Log.w(VitroView.TAG, "A pop-up couldn't be built")
         reset()
         owner.blockDashboardFocus(owner.openSheet != null)
+    }
+
+    private fun armAutoClose(o: Open) {
+        cancelAutoClose(o)
+        if (o.autoCloseMs <= 0L || open !== o || !o.sheet.alive) return
+        val run = Runnable {
+            o.autoClose = null
+            if (open !== o || !o.sheet.alive) return@Runnable
+            if (busyForAutoClose(o)) armAutoClose(o) else close()
+        }
+        o.autoClose = run
+        o.ctx.main.postDelayed(run, o.autoCloseMs)
+    }
+
+    private fun resetAutoClose(o: Open) {
+        if (o.autoClose != null && open === o && o.sheet.alive) armAutoClose(o)
+    }
+
+    private fun cancelAutoClose(o: Open) {
+        o.autoClose?.let(o.ctx.main::removeCallbacks)
+        o.autoClose = null
+    }
+
+    private fun busyForAutoClose(o: Open): Boolean =
+        touched || owner.openSheet != null || OpenWindows.hasModalDialog(owner) ||
+            OpenWindows.holdsCards(owner) || o.sheet.findFocus() is android.widget.EditText
+
+    private fun runOpenAction(o: Open) {
+        if (o.openActionFired) return
+        o.openActionFired = true
+        val action = BubblePopUps.lifecycleAction(o.config.card.raw, "open_action") ?: return
+        val prev = inOpenAction
+        inOpenAction = true
+        openActionTrail += o.hash
+        try {
+            o.ctx.performAction(action, o.config.card.entity)
+        } finally {
+            inOpenAction = prev
+        }
+    }
+
+    private fun runCloseAction(o: Open) {
+        if (o.closeActionFired) return
+        o.closeActionFired = true
+        val action = BubblePopUps.lifecycleAction(o.config.card.raw, "close_action") ?: return
+        o.ctx.performAction(action, o.config.card.entity)
     }
 
     private fun drop(o: Open) {
@@ -322,6 +414,7 @@ internal class PopUpHost(private val owner: VitroView) {
     }
 
     private fun remove(o: Open, keepIslands: Boolean) {
+        cancelAutoClose(o)
         open = null
         o.cards.cancel()
         owner.retireIslands(o.cards.view, keepIslands)
@@ -336,6 +429,9 @@ internal class PopUpHost(private val owner: VitroView) {
 
         /** A page that hasn't scrolled for this long isn't scrolling: a fling moves it every frame. */
         const val REST_MS = 250L
+
+        /** Cap chained `open_action` pop-up hops so circular configs cannot loop. */
+        const val MAX_OPEN_CHAIN = 4
 
         // Horizon can choose a web card at build time, and a later template answer can replace a native Bubble.
         private val CAMERA_OR_WEB_TYPES = setOf("iframe", "webpage", "picture-entity", "picture-glance", "picture-elements", "custom:horizon-card")

@@ -2851,6 +2851,12 @@
       "custom:mushroom-chips-card": {
         "chips[].badge": "no chip in src/cards/chips-card/chips/ of lovelace-mushroom v5.3.0 reads `badge` (template-chip.ts reads `content`, `icon`, `icon_color` and `picture`)",
         "chips[].chip.badge": "no chip in src/cards/chips-card/chips/ of lovelace-mushroom v5.3.0 reads `badge` (template-chip.ts reads `content`, `icon`, `icon_color` and `picture`)"
+      },
+      "custom:bubble-card": {
+        "is_sidebar_hidden": "Bubble-Card v3.4.3 src/: 0 reads across cards, components, tools, modules and editor (sidebar inset comes from --ha-sidebar-width and src/tools/content-inset.js, cards/pop-up/styles.css:131-137); any installed Bubble module routes the card to the web view",
+        "back_open": "Bubble-Card v3.4.3 src/: 0 reads across cards, components, tools, modules and editor (replaced by show_previous_button in src/cards/pop-up/changes.js:12); any installed Bubble module routes the card to the web view",
+        "width_mobile": "Bubble-Card v3.4.3 src/: 0 reads across cards, components, tools, modules and editor (src/cards/pop-up/styles.css sizes mobile to 100% or full_width_on_mobile); any installed Bubble module routes the card to the web view",
+        "slide_to_close_distance": "Bubble-Card v3.4.3 src/: 0 reads across cards, components, tools, modules and editor (replaced by CLOSE_HEIGHT_RATIO in src/cards/pop-up/slide-to-close.js:35); any installed Bubble module routes the card to the web view"
       }
     }
   },
@@ -3883,7 +3889,7 @@
           }
         },
         "pop-up": {
-          "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. The default bubble sheet only, without triggers, automatic closing, open and close actions, the previous button or sub-buttons along the bottom. Its `cards` are checked as it opens (PopUpHost)",
+          "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. The default bubble sheet with auto_close, close_on_click, open_action and close_action; without triggers, the previous button or sub-buttons along the bottom. Its `cards` are checked as it opens (PopUpHost)",
           "keys": {
             "card_type": "any",
             "button_type": {"values": ["switch", "state", "name"]},
@@ -3923,9 +3929,11 @@
             "popup_mode": {"values": ["default"]},
             "popup_style": {"values": ["bubble"]},
             "shadow_opacity": {"values": [0, "0"]},
-            "close_on_click": {"values": [false]},
+            "close_on_click": "@bool",
             "background_update": {"values": [false]},
-            "auto_close": {"values": [0, false]},
+            "auto_close": {"anyOf": [{"values": [false, ""]}, {"range": [0, null]}]},
+            "open_action": "@action",
+            "close_action": "@action",
             "show_previous_button": {"values": [false]},
             "with_bottom_offset": {"values": [false]},
             "width_desktop": "@bubblePopUpLength",
