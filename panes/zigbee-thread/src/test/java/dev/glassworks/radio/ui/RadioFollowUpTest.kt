@@ -52,7 +52,7 @@ class RadioFollowUpTest {
         assertEquals("Allow joining in ZHA and try again. The panel couldn't join Zigbee.", RadioFollowUp.statusDetail(host))
         assertEquals(Health.ERROR, RadioFollowUp.health(host))
         val older = facts(z, helper = v3, status = "ok ${z.label}: listening (Zigbee stack: Silicon Labs needs the root helper v4; running Aqara's)")
-        assertEquals("Update the panel with Kiln. Its radio helper is too old.", RadioFollowUp.statusDetail(older))
+        assertEquals("Update the panel with Kiln. Its radio helper is too old. Your settings stay safe.", RadioFollowUp.statusDetail(older))
     }
 
     // ------------------------------------------------------------------ URL builders
@@ -329,7 +329,7 @@ class RadioFollowUpTest {
         for (m in RadioMode.entries) assertTrue(m.name, RadioFollowUp.pitch(m).isNotBlank())
         assertTrue(RadioFollowUp.pitch(RadioMode.THREAD_ROUTER).contains("already have"))
         assertEquals(
-            "Update the panel with Kiln. Its radio helper is too old.",
+            "Update the panel with Kiln. Its radio helper is too old. Your settings stay safe.",
             RadioFollowUp.refusedText("Thread router (repeater) needs the root helper v2 or newer (installed: v1; update the panel's boot image). Still in Off."),
         )
         assertTrue(RadioFollowUp.refusedText("Thread border router needs the root helper (init service s1kiosk_radio is not installed; …)").contains("radio helper"))

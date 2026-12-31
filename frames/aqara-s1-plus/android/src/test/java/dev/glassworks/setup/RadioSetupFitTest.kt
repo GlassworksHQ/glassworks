@@ -14,6 +14,7 @@ import dev.glassworks.i18n.Language
 import dev.glassworks.i18n.Languages
 import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.ui.RadioFollowUp
+import dev.glassworks.radio.ui.RadioSetupScreen
 import dev.glassworks.radio.ui.RoleStyle
 import dev.glassworks.ui.Mockup
 import org.junit.After
@@ -35,7 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RadioSetupFitTest {
-    private val ip = "192.0.2.123"
+    private val ip = "198.51.100.123" // as long as an address in a home gets
 
     @Before fun font() = Mockup.interFromSources()
     @After fun language() = Language.setProfile(null)
@@ -173,8 +174,10 @@ class RadioSetupFitTest {
                 "join failed", "leave failed", "firewall rules for tcp:6638 could not be set", "unknown failure",
                 "reinstall the radio frame bundle to restore SONOFF",
             ).map { RadioPages.facts(page, ip).copy(status = "error ${page.mode.label}: $it") }
-            val longest = cases.associateWith(RadioFollowUp::statusDetail).entries.sortedByDescending { it.value.length }.take(3)
-            for ((facts, advice) in longest) {
+            val longest = cases.sortedByDescending { RadioFollowUp.statusDetail(it).length }.take(3)
+            val old = RadioPages.facts(page, ip).copy(status = "${page.mode.label} needs the root helper v4 or newer")
+            for (facts in longest + old) {
+                val advice = RadioFollowUp.statusDetail(facts)
                 radio.facts = facts
                 RadioPages.draw(s, on)
                 val at = "$on, $language, $page, $advice"
@@ -185,6 +188,15 @@ class RadioSetupFitTest {
             }
         }
         assertEquals("", problems.joinToString("\n"))
+    }
+
+    @Test fun theTimeoutIsInSightUnderTheChoices() {
+        for (on in PANELS) for (language in Languages.tags) {
+            val s = RadioPages.show(on, language, RadioPages.Page.QUESTION, timeout = true)
+            val status = SetupEyes.shown(s).single { RadioSetupScreen.DIDNT_ANSWER in it.text }
+            assertTrue("$on, $language: the timeout is in sight", SetupEyes.whole(s, status))
+            assertTrue("$on, $language: the timeout is whole", (0 until status.lineCount).all { status.layout.getEllipsisCount(it) == 0 })
+        }
     }
 
     /** One page as the radio goes on: the strip is back whenever there's no address it would push out. */
