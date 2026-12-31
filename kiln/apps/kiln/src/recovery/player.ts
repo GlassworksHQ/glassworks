@@ -218,11 +218,12 @@ const portRings = ([x, y]: Mm, g: number) => `<ellipse id="kr-portGlow" cx="${x}
 
 /** Bind the shared connector motion to the drawing that owns the socket. */
 function bindDrawing(svg: SVGSVGElement, drawing: string, tl: Timeline, prefix = 'kr-') {
-  // Only the player's geometry goes through the SVG parser. Labels are set as text below.
+  // Parse the player's own geometry in the existing SVG namespace. Device and translated labels
+  // are assigned below as text, never included in this fragment.
   const markup = drawing.replaceAll('id="kr-', 'id="' + prefix).replaceAll('url(#kr-', 'url(#' + prefix);
-  const artwork = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`, 'image/svg+xml').documentElement;
-  if (artwork.localName !== 'svg') throw new Error('Invalid recovery drawing');
-  svg.replaceChildren(...Array.from(artwork.childNodes));
+  const range = svg.ownerDocument.createRange();
+  range.selectNodeContents(svg);
+  svg.replaceChildren(range.createContextualFragment(markup));
   const $ = (id: string) => svg.querySelector('#' + prefix + id);
   const set = (id: string, a: string, v: string | number) => { $(id)?.setAttribute(a, String(v)); };
   // A plug: its guide line while the camera gets there, the glow on its socket, sliding in, the click.
