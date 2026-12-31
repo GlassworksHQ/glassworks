@@ -135,7 +135,7 @@ internal class OptimizationCheck(
             property("persist.glassworks.compile_after_update") != "off"
         val finished = status.substringBefore(':') in setOf("ok", "error", "skipped", "off") &&
             status.substringAfter(": ").startsWith("manual,") && compileVersion(status) == version.toString()
-        val manualError = finished && status.startsWith("error:")
+        val manualError = finished && (status.startsWith("error:") || status.startsWith("skipped:"))
         return OptimizationReport(state, available, attempted = failed || finished, failed = failed || manualError)
     }
 

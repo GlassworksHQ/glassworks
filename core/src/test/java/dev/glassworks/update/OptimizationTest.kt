@@ -103,6 +103,29 @@ class OptimizationTest {
         assertEquals(false, check.report(Optimization.INCONCLUSIVE, folder.root, false).failed)
     }
 
+    @Test fun skippedManualAttemptsAreVisibleWhateverTheMeasurementAndCanBeRetried() {
+        val props = supportedAgent()
+        val check = OptimizationCheck(123, "arm", { true }, { 0L }) { props[it].orEmpty() }
+        val status = "sys.glassworks.compile.status"
+        props[status] = "skipped: manual, versionCode 122, low memory"
+        assertEquals(false, check.report(Optimization.INCONCLUSIVE, folder.root, false).failed)
+        props[status] = "skipped: manual, versionCode 123, low memory"
+        for (state in Optimization.entries) assertEquals(state.name, true, check.report(state, folder.root, false).failed)
+        assertEquals(true, check.request(Optimization.INCONCLUSIVE, folder.root, false))
+        assertEquals(false, check.report(Optimization.INCONCLUSIVE, folder.root, false).failed)
+    }
+
+    @Test fun aFreshTapAfterRestartCanReplaceARequestFromThePreviousBoot() {
+        val props = supportedAgent()
+        fun process(uptime: Long) = OptimizationCheck(123, "arm", { true }, { uptime }) { props[it].orEmpty() }
+        assertEquals(true, process(900_000L).request(Optimization.INCONCLUSIVE, folder.root, false))
+        val restarted = process(45_000L)
+        assertEquals(true, restarted.request(Optimization.INCONCLUSIVE, folder.root, false))
+        assertEquals("optimize", File(folder.root, "optimize").readText())
+        props["sys.glassworks.compile.status"] = "ok: manual, versionCode 123, job 789"
+        assertEquals(false, restarted.report(Optimization.YES, folder.root, false).failed)
+    }
+
     @Test fun queuedAndRunningJobsCoalesceAndOnlyThisVersionsManualResultCounts() {
         var now = 0L
         val props = supportedAgent()
