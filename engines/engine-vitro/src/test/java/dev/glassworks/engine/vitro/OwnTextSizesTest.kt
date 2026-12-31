@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.effectiveTheme
 import dev.glassworks.engine.vitro.ui.renderView
 import dev.glassworks.engine.vitro.ui.surfaceCorners
 import dev.glassworks.engine.vitro.ui.viewTheme
+import dev.glassworks.engine.vitro.ui.withCardShape
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -582,6 +583,12 @@ class OwnTextSizesTest {
         assertEquals("important border kept in vertical-stack-in-card", 4, kept.drawnBorderSides[0])
         val dropped = innerCard("4px solid red")
         assertEquals("normal border stripped in vertical-stack-in-card", 0, dropped.drawnBorderSides[0])
+        val unmatchedAttrJson = """{"type":"custom:vertical-stack-in-card","cards":[{"type":"tile","entity":"light.hall","card_mod":{"style":"ha-card[data-never-present] { border: 4px solid red !important; }"}}]}"""
+        val unmatchedView = vv.buildCard(LovelaceParser.parseCard(JSONObject(unmatchedAttrJson)), testContext(activity, store, theme = theme(), session = session), false)
+        activity.setContentView(unmatchedView)
+        ShadowLooper.idleMainLooper()
+        val unmatchedCard = all(unmatchedView).filterIsInstance<CardSurface>().first { it.cardType == "tile" }
+        assertEquals("unmatched attribute selector does not keep border", 0, unmatchedCard.drawnBorderSides[0])
     }
 
     /**
@@ -715,5 +722,106 @@ class OwnTextSizesTest {
             thickTheme,
         )
         assertEquals("literal -1px stays invalid and keeps theme 4px border", 4, literalNeg.drawnBorderSides[0])
+    }
+
+    /** A live card_mod template on a button-card with `em` padding only requests layout when `cardEm` actually changes. */
+    @Test fun buttonCardEmPaddingRequestsLayoutOnlyWhenEmChanges() {
+        var deliver: ((String) -> Unit)? = null
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        val session = vv.useTestSession(subscribeTemplate = { _, answer -> deliver = answer; { deliver = null } })
+        val json = """{"type":"custom:button-card","entity":"light.hall","name":"Hall","styles":{"card":[{"padding":"1em"}]},"card_mod":{"style":"ha-card { {{ 'color: red;' }} }"}}"""
+        val card = vv.buildCard(LovelaceParser.parseCard(JSONObject(json)), testContext(activity, store, theme = theme(), session = session), false)
+        var layoutRequests = 0
+        val host = object : android.widget.FrameLayout(activity) {
+            override fun requestLayout() {
+                layoutRequests++
+                super.requestLayout()
+            }
+        }
+        host.addView(card)
+        activity.setContentView(host)
+        deliver!!.invoke("ha-card { color: red; }")
+        ShadowLooper.idleMainLooper()
+        fun layoutHost() {
+            host.measure(MeasureSpec.makeMeasureSpec(200, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            host.layout(0, 0, host.measuredWidth, host.measuredHeight)
+        }
+        layoutHost()
+        val surface = all(card).filterIsInstance<CardSurface>().first { it.cardType == "custom:button-card" }
+        assertEquals("initial 1em at 16.8px (+1px border)", 17 + 1, surface.paddingTop)
+
+        layoutRequests = 0
+        deliver!!.invoke("ha-card { color: blue; }")
+        ShadowLooper.idleMainLooper()
+        deliver!!.invoke("ha-card { background: rgb(10, 20, 30); }")
+        ShadowLooper.idleMainLooper()
+        assertEquals("unchanged em does not request layout", 0, layoutRequests)
+
+        deliver!!.invoke("ha-card { font-size: 28px !important; }")
+        ShadowLooper.idleMainLooper()
+        assertTrue("changed em requests layout", layoutRequests > 0)
+        layoutHost()
+        assertEquals("updated 1em at 28px (+1px border)", 28 + 1, surface.paddingTop)
+
+        layoutRequests = 0
+        deliver!!.invoke("ha-card { font-size: 28px !important; color: green; }")
+        ShadowLooper.idleMainLooper()
+        assertEquals("same winning em again does not request layout", 0, layoutRequests)
+    }
+
+    /**
+     * Regression guards from re-check:
+     * 1. Absolute CSS units (`pt`, `pc`, `cm`, `mm`, `in`, `q`) in `font-size` drive `em` in `styles.card` and `card_mod`.
+     * 2. Stack `:host { --ha-card-border-width: 0px }` and panel view `0px` override theme `em` border/radius on `button-card`.
+     * 3. Uniform multi-token theme `ha-card-border-width: 4px 4px` resolves to `4px` (not fallback `1px`).
+     * 4. Invalid border math functions (`min(0, 2px)`, `clamp(1px, 2px)`, `min(4px, 50%)`) drop before the cascade.
+     */
+    @Test fun absoluteFontUnitsStackAndPanelZeroMultiTokenThemeWidthAndInvalidBorderMath() {
+        // 1. Absolute units in button-card styles.card font-size (`18pt` = 24px).
+        val ptBtn = surfaceCard(
+            """{"type":"custom:button-card","entity":"light.hall","styles":{"card":[{"font-size":"18pt"},{"border-radius":"1em"},{"box-shadow":"0 0 1em red"}]}}""",
+            theme(),
+        )
+        assertEquals("18pt -> 24px corner radius", 24f, ptBtn.borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("18pt -> 24px fontSizeSp", 24f, ptBtn.activeCardMod.fontSizeSp!!, 0.05f)
+        assertEquals("1.5pc -> 24px", 24f, ThemeResolver.parseCardMod("ha-card { font-size: 1.5pc; border-radius: 1em; }").borderRadiusDp!!, 0.05f)
+        assertEquals("0.25in -> 24px", 24f, ThemeResolver.parseCardMod("ha-card { font-size: 0.25in; border-radius: 1em; }").borderRadiusDp!!, 0.05f)
+        assertEquals("2.54cm -> 96px", 96f, ThemeResolver.parseCardMod("ha-card { font-size: 2.54cm; border-radius: 1em; }").borderRadiusDp!!, 0.05f)
+        assertEquals("25.4mm -> 96px", 96f, ThemeResolver.parseCardMod("ha-card { font-size: 25.4mm; border-radius: 1em; }").borderRadiusDp!!, 0.05f)
+        assertEquals("101.6q -> 96px", 96f, ThemeResolver.parseCardMod("ha-card { font-size: 101.6q; border-radius: 1em; }").borderRadiusDp!!, 0.05f)
+
+        // 2. Stack `:host { --ha-card-border-width: 0px; --ha-card-border-radius: 0px }` and panel view 0 stay 0 on button-card.
+        val emTheme = theme("ha-card-border-width" to "0.25em", "ha-card-border-radius" to "1em")
+        val stackJson = """{"type":"vertical-stack","card_mod":{"style":":host { --ha-card-border-width: 0px; --ha-card-border-radius: 0px; }"},"cards":[{"type":"custom:button-card","entity":"light.hall"}]}"""
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        val session = vv.useTestSession()
+        val stackView = vv.buildCard(LovelaceParser.parseCard(JSONObject(stackJson)), testContext(activity, store, theme = emTheme, session = session), false)
+        activity.setContentView(stackView)
+        ShadowLooper.idleMainLooper()
+        val stackBtn = all(stackView).filterIsInstance<CardSurface>().first { it.cardType == "custom:button-card" }
+        assertEquals("stack --ha-card-border-width: 0px kept on button-card", 0, stackBtn.drawnBorderSides[0])
+        assertEquals("stack --ha-card-border-radius: 0px kept on button-card", 0f, stackBtn.borderSurface!!.cornerRadius, 0.001f)
+
+        val panelTheme = emTheme.withCardShape(mapOf("ha-card-border-width" to "0px", "ha-card-border-radius" to "0px"))
+        val panelBtn = panelTheme.sizedFor("custom:button-card")
+        assertEquals("panel 0px border kept on button-card", 0f, panelBtn.cardBorderWidthDp, 0.001f)
+        assertEquals("panel 0px radius kept on button-card", 0f, panelBtn.cardBorderRadiusDp, 0.001f)
+        val panelShifted = panelTheme.withCardEm(28f)
+        assertEquals("panel 0px border kept after withCardEm", 0f, panelShifted.cardBorderWidthDp, 0.001f)
+        assertEquals("panel 0px radius kept after withCardEm", 0f, panelShifted.cardBorderRadiusDp, 0.001f)
+
+        // 3. Theme `ha-card-border-width: 4px 4px` resolves to 4px (not 1px fallback).
+        val twoTokenTheme = theme("ha-card-border-width" to "4px 4px")
+        assertEquals("theme ha-card-border-width: 4px 4px is 4px", 4f, twoTokenTheme.cardBorderWidthDp, 0.001f)
+        assertEquals("theme ha-card-border-width: 4px 4px drawn on tile", 4, surfaceCard("""{"type":"tile","entity":"light.hall"}""", twoTokenTheme).drawnBorderSides[0])
+
+        // 4. Invalid border-width math functions drop before cascade, leaving earlier 6px intact.
+        for (bad in listOf("min(0, 2px)", "clamp(1px, 2px)", "min(4px, 50%)", "calc(12)", "calc(8px+4px)")) {
+            val mod = ThemeResolver.parseCardMod("ha-card { border-width: 6px; border-width: $bad; }")
+            assertEquals("$bad dropped before cascade", 6f, mod.borderWidthDp!!, 0.001f)
+        }
+        // `min(4px, infinity * 1px)` is unread (browser) in engine just like site and audit checkers.
+        assertEquals(dev.glassworks.engine.vitro.theme.CssShadow.Kind.BROWSER, dev.glassworks.engine.vitro.theme.CssShadow.kind("0 0 min(4px, infinity * 1px) red"))
+        assertEquals(true, dev.glassworks.engine.vitro.compat.CardVariables.undrawnShape("--ha-card-border-radius", "min(calc(4px + 2px), 50%)"))
     }
 }

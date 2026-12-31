@@ -17,7 +17,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.theme.borderSpecUsesInk
 import dev.glassworks.engine.vitro.theme.cardEm
 import dev.glassworks.engine.vitro.theme.hasEmUnit
-import dev.glassworks.engine.vitro.theme.isBorderMathFunction
+import dev.glassworks.engine.vitro.theme.uniformBorderWidthDp
 import dev.glassworks.engine.vitro.theme.withCardEm
 import java.util.Locale
 
@@ -47,8 +47,8 @@ internal object CardShape {
         val needsEm = emDp != null && emDp != sheetBase.cardEm && (
             sheetBase.cardMod.emRadiusCss != null ||
                 sheetBase.cardMod.emBorderWidthCss != null ||
-                (sheetBase.cardMod.borderRadiusDp == null && hasEmUnit(sheetBase.vars[RADIUS])) ||
-                (sheetBase.cardMod.borderWidthDp == null && hasEmUnit(sheetBase.vars[WIDTH])) ||
+                (sheetBase.cardMod.borderRadiusDp == null && RADIUS !in sheetBase.cardShape && hasEmUnit(sheetBase.vars[RADIUS])) ||
+                (sheetBase.cardMod.borderWidthDp == null && WIDTH !in sheetBase.cardShape && hasEmUnit(sheetBase.vars[WIDTH])) ||
                 hasEmUnit(sheetBase.cardBorderRadiusCss) ||
                 sheetBase.cardShape.values.any(::hasEmUnit) ||
                 shape.values.any(::hasEmUnit)
@@ -215,8 +215,7 @@ internal object CardShape {
     /** [v] in CSS px; [invalid] when the browser can't read it, null when only Vitro can't (`50%`, `2vw`, sides that differ). */
     private fun length(v: String, invalid: Float, em: Float): Float? {
         if (quoted(v)) return invalid
-        CssLength.parseBox(v, allowPercent = false)?.toDp(emFontDp = em)?.let { sides -> return sides[0].takeIf { s -> sides.all { it == s } } }
-        if (isBorderMathFunction(v.lowercase(Locale.ROOT))) return CssRadiusReader.length(v, em)?.takeIf { it.isFinite() && '%' !in v }?.coerceAtLeast(0f)
+        uniformBorderWidthDp(v, em)?.let { return it }
         return if ('(' in v || '/' in v || OTHER_LENGTH.containsMatchIn(v)) null else invalid
     }
 

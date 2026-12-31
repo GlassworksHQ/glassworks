@@ -18,7 +18,12 @@ internal fun hasEmUnit(raw: String?): Boolean = raw != null && EM_UNIT.containsM
 internal fun borderWidthLengthDp(raw: String, em: Float): Float? {
     val trimmed = raw.trim()
     val v = CssRadiusReader.length(trimmed, em)?.takeIf { it.isFinite() } ?: return null
-    return if (v >= 0f) v else if (isBorderMathFunction(trimmed.lowercase(Locale.ROOT))) 0f else null
+    return when {
+        v == 0f -> 0f
+        v > 0f -> v
+        isBorderMathFunction(trimmed.lowercase(Locale.ROOT)) -> 0f
+        else -> null
+    }
 }
 
 /** True when [token] (lowercased) opens a CSS math function valid as a border-width length. */
@@ -33,22 +38,44 @@ private val PCT_TOKEN = Regex("""(\d+(?:\.\d+)?|\.\d+)%""")
 
 /** Replaces percentage tokens in a `font-size` math function, where `100%` equals `1em` of the parent. */
 private fun fontSizePctToEm(raw: String): String =
-    if ('%' in raw) PCT_TOKEN.replace(raw) { "(${it.groupValues[1]} * 0.01em)" } else raw
+    if ('%' in raw) PCT_TOKEN.replace(raw) { "(" + it.groupValues[1] + "*0.01em)" } else raw
+
+private const val SHAPE_RADIUS = "ha-card-border-radius"
+private const val SHAPE_WIDTH = "ha-card-border-width"
+private val PLAIN_PCT = Regex("""^\+?(\d+(?:\.\d+)?|\.\d+)%$""")
+
+/** Uniform CSS `border-width` (1 to 4 tokens all resolving to the same length) in dp; null if invalid or sides differ. */
+internal fun uniformBorderWidthDp(raw: String, em: Float): Float? {
+    val tokens = ThemeResolver.splitTopLevelSpaces(raw.trim())
+    if (tokens.isEmpty() || tokens.size > 4) return null
+    val widths = tokens.map { borderWidthLengthDp(it, em) ?: return null }
+    return widths[0].takeIf { first -> widths.all { it == first } }
+}
 
 /**
- * Parses a CSS `font-size` value in dp (`em`/`%` against [parentFontDp], `rem` against HA's 14 px root,
- * `calc()`/`min()`/`max()`/`clamp()`, and valid `0`/`0px`). Negative math functions clamp to `0f` (CSS Values 4);
- * literal negatives and keywords return null.
+ * Parses a CSS `font-size` value in dp (`px`, `pt`, `pc`, `cm`, `mm`, `in`, `q`, `em`/`%` against [parentFontDp],
+ * `rem` against HA's 14 px root, `calc()`/`min()`/`max()`/`clamp()`, and valid `0`/`0px`). Negative math functions
+ * clamp to `0f` (CSS Values 4); literal negatives and keywords return null.
  */
 internal fun parseCardFontSizeDp(raw: String, parentFontDp: Float = CssLength.HA_ROOT_FONT_PX): Float? {
     val s = raw.trim()
     if (s.isEmpty()) return null
-    CssLength.parse(s, allowNegative = false, allowPercent = true)
-        ?.toDp(percentBasisDp = parentFontDp, emFontDp = parentFontDp)
-        ?.takeIf { it.isFinite() && it >= 0f }
-        ?.let { return it }
-    if (!isBorderMathFunction(s.lowercase(Locale.ROOT))) return null
-    return CssRadiusReader.length(fontSizePctToEm(s), parentFontDp)?.takeIf { it.isFinite() }?.coerceAtLeast(0f)
+    val lower = s.lowercase(Locale.ROOT)
+    val expr = if ('%' in s) {
+        if (s.startsWith('-')) return null
+        if (isBorderMathFunction(lower)) fontSizePctToEm(s)
+        else {
+            val m = PLAIN_PCT.matchEntire(s) ?: return null
+            return m.groupValues[1].toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }?.let { it * parentFontDp / 100f }
+        }
+    } else s
+    val v = CssRadiusReader.length(expr, parentFontDp)?.takeIf { it.isFinite() } ?: return null
+    return when {
+        v == 0f -> 0f
+        v > 0f -> v
+        isBorderMathFunction(lower) -> 0f
+        else -> null
+    }
 }
 
 internal val FONT_SIZE_KEYWORDS = setOf(
@@ -58,10 +85,12 @@ internal val FONT_SIZE_KEYWORDS = setOf(
 
 /** True when [raw] (without `!important`) is a syntactically valid CSS `font-size` declaration value. */
 internal fun isValidFontSizeDecl(raw: String): Boolean {
-    val lower = raw.lowercase(Locale.ROOT)
-    if (CssVarCalls.contains(raw) || lower in FONT_SIZE_KEYWORDS) return true
-    if (parseCardFontSizeDp(raw) != null) return true
-    return isBorderMathFunction(lower) && CssRadiusReader.length(fontSizePctToEm(raw), CssLength.HA_ROOT_FONT_PX) != null
+    val s = raw.trim()
+    if (s.isEmpty() || s.startsWith('-')) return false
+    val lower = s.lowercase(Locale.ROOT)
+    if (CssVarCalls.contains(s) || lower in FONT_SIZE_KEYWORDS) return true
+    if (parseCardFontSizeDp(s) != null) return true
+    return CssRadiusReader.length(if (isBorderMathFunction(lower)) fontSizePctToEm(s) else s, CssLength.HA_ROOT_FONT_PX) != null
 }
 
 internal val BORDER_STYLES = setOf("none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset")
@@ -78,7 +107,9 @@ internal fun borderDeclValid(name: String, value: String): Boolean {
     if (value.isEmpty()) return false
     val lower = value.lowercase(Locale.ROOT)
     if (CssVarCalls.contains(value) || lower in CSS_WIDE) return true
-    fun width(t: String) = t in BORDER_WORDS || BORDER_LENGTH.matches(t) || isBorderMathFunction(t)
+    fun width(t: String) = t in BORDER_WORDS ||
+        if (isBorderMathFunction(t)) CssRadiusReader.length(t, CssLength.HA_ROOT_FONT_PX) != null
+        else BORDER_LENGTH.matches(t)
     fun color(t: String) = CssColors.parse(t) != null || t == "currentcolor" || t == "transparent" ||
         COLOR_FUNCTION.containsMatchIn(t)
     val tokens = ThemeResolver.splitTopLevelSpaces(lower)
@@ -139,11 +170,11 @@ internal class SheetSurface(
     val radiusCss = mod.borderRadiusCss ?: cornerRadius?.takeIf { mod.borderRadiusDp == null }
 
     private val rawWidth = vars["ha-card-border-width"]?.takeUnless { it.trim().lowercase(Locale.ROOT) in CSS_WIDE }
-    private val parsedWidth = rawWidth?.let { borderWidthLengthDp(it, surfaceEm) }
+    private val parsedWidth = rawWidth?.let { uniformBorderWidthDp(it, surfaceEm) }
     private val widthWord = if (mod.borderWidthDp == null && parsedWidth == null) rawWidth?.trim()?.lowercase(Locale.ROOT)?.let(BORDER_WORDS::get) else null
     private val invalidWidth = mod.borderWidthDp == null && parsedWidth == null && widthWord == null &&
         rawWidth != null && (rawWidth.isBlank() || ('(' !in rawWidth && '/' !in rawWidth && !OTHER_LENGTH.containsMatchIn(rawWidth)))
-    val width = mod.emBorderWidthCss?.let { borderWidthLengthDp(it, surfaceEm) }
+    val width = mod.emBorderWidthCss?.let { uniformBorderWidthDp(it, surfaceEm) }
         ?: mod.borderWidthDp ?: parsedWidth ?: if (widthWord != null || invalidWidth) 0f else 1f
     val borderDrawnDp: Float? = if (mod.borderWidthDp == null && parsedWidth == null) widthWord ?: if (invalidWidth) 3f else null else null
     val borderInitial: Boolean = invalidWidth
@@ -238,15 +269,17 @@ internal fun haBodyFontPx(vars: Map<String, String>): Float {
 /** The theme's own corners (including `card-mod-card` `em` radii) where they're in `em` and `ha-card`'s text is [emDp] CSS px. */
 internal fun ResolvedTheme.radiusWithEm(emDp: Float): Float {
     cardMod.emRadiusCss?.let { return CssRadiusReader.fixed(it, emDp / CssLength.HA_ROOT_FONT_PX) ?: cardBorderRadiusDp }
-    return vars["ha-card-border-radius"]?.takeIf { cardMod.borderRadiusDp == null && hasEmUnit(it) }
-        ?.let { CssRadiusReader.fixed(it, emDp / CssLength.HA_ROOT_FONT_PX) } ?: cardBorderRadiusDp
+    if (cardMod.borderRadiusDp != null || cardMod.borderRadiusCss != null) return cardBorderRadiusDp
+    val raw = if (SHAPE_RADIUS in cardShape) cardShape[SHAPE_RADIUS] else vars[SHAPE_RADIUS]
+    return raw?.takeIf(::hasEmUnit)?.let { CssRadiusReader.fixed(it, emDp / CssLength.HA_ROOT_FONT_PX) } ?: cardBorderRadiusDp
 }
 
 /** The theme's own border width (including `card-mod-card` `em` widths) where it's in `em` and `ha-card`'s text is [emDp] CSS px. */
 internal fun ResolvedTheme.widthWithEm(emDp: Float): Float {
-    cardMod.emBorderWidthCss?.let { return borderWidthLengthDp(it, emDp) ?: cardBorderWidthDp }
-    return vars["ha-card-border-width"]?.takeIf { cardMod.borderWidthDp == null && hasEmUnit(it) }
-        ?.let { borderWidthLengthDp(it, emDp) } ?: cardBorderWidthDp
+    cardMod.emBorderWidthCss?.let { return uniformBorderWidthDp(it, emDp) ?: cardBorderWidthDp }
+    if (cardMod.borderWidthDp != null) return cardBorderWidthDp
+    val raw = if (SHAPE_WIDTH in cardShape) cardShape[SHAPE_WIDTH] else vars[SHAPE_WIDTH]
+    return raw?.takeIf(::hasEmUnit)?.let { uniformBorderWidthDp(it, emDp) } ?: cardBorderWidthDp
 }
 
 /**

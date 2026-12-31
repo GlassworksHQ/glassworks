@@ -2281,9 +2281,13 @@ function undrawnShape(name: string, value: string): boolean {
   const browserOnly = /\b(?:round|mod|rem|abs|hypot|env)\(|\d(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))\b/i;
   if (name === "--ha-card-border-radius") {
     // CssRadiusReader evaluates min()/max()/clamp() on known non-percent lengths, and accepts percentages outside mixed calc()/math.
-    return browserOnly.test(value)
-      || /\b(?:min|max|clamp)\([^)]*%/i.test(value)
-      || /calc\([^)]*(?:%[^)]*\d(?:px|r?em|cm|mm|q|in|pc|pt)|\d(?:px|r?em|cm|mm|q|in|pc|pt)[^)]*%)/i.test(value);
+    if (browserOnly.test(value)) return true;
+    return splitTopLevel(value.replace(/\s*\/\s*/g, " "), " ").some((tok) => {
+      const t = tok.trim().toLowerCase();
+      if (!t.includes("%")) return false;
+      if (/\b(?:min|max|clamp)\(/.test(t)) return true;
+      return t.startsWith("calc(") && /\d(?:px|r?em|cm|mm|q|in|pc|pt)\b/.test(t);
+    });
   }
   if (name === "--ha-card-box-shadow") return shadowKind(value) === "browser";
   if (name !== "--ha-card-border-width") return false;

@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
+import dev.glassworks.engine.vitro.theme.CardModClasses
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 
 /**
@@ -22,7 +23,7 @@ internal fun importantBorderSides(css: String?): BooleanArray {
     val kept = BooleanArray(4)
     if (css.isNullOrBlank() || !css.contains("important", ignoreCase = true)) return kept
     for ((selector, decls) in ThemeResolver.cssRulesImportant(css)) {
-        if (!ThemeResolver.isHostSelector(selector)) continue
+        if (selector.split(',').none { it.trim().replace(WHITESPACE, " ") in CARD_SELECTORS }) continue
         for ((name, value, important) in decls) {
             if (!important) continue
             val m = STYLE_SETTERS.matchEntire(name.trim().lowercase()) ?: continue
@@ -48,6 +49,7 @@ internal fun keepBorderSides(d: Drawable?, widths: IntArray, colors: IntArray?) 
     }
 }
 
+private val CARD_SELECTORS = setOf("ha-card", ":host", ":host ha-card", ":host > ha-card", CardModClasses.INLINE_CARD_SELECTOR)
 private val STYLE_SETTERS = Regex("^border(-(top|right|bottom|left))?(-style)?$")
 private val WHITESPACE = Regex("\\s+")
 

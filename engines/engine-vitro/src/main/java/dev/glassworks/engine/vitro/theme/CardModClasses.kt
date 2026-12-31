@@ -12,6 +12,7 @@ import org.json.JSONObject
 /** card-mod 4.2.1, patch/hui-card.ts and patch/ha-card.ts. A standard card's classes
  * live on the host. The extra wrapper in button-card lets the inner ha-card patch run too. */
 internal object CardModClasses {
+    internal const val INLINE_CARD_SELECTOR = "ha-card[style]"
     private const val CLASSES = """(?:\.[\w-]+)+"""
     private val qualified = Regex("""(?i)(?::host\(($CLASSES)\)(?:(?:\s*>\s*|\s+)ha-card)?|ha-card($CLASSES))""")
     private val importantFlag = Regex("""!\s*important""", RegexOption.IGNORE_CASE)
@@ -312,7 +313,7 @@ internal object CardModClasses {
                 if (!ThemeResolver.isHostSelector(selector)) return@forEachRule
                 val parts = ThemeResolver.selectorList(selector).filter(ThemeResolver::isHostSelector)
                 val hostOnly = parts.isNotEmpty() && parts.all { it.trim().equals(":host", ignoreCase = true) }
-                val inline = !hostOnly && parts.any { it.trim().equals("ha-card[style]", ignoreCase = true) }
+                val inline = !hostOnly && parts.any { it.trim().equals(INLINE_CARD_SELECTOR, ignoreCase = true) }
                 scan(sheet.substring(start, end), hostOnly, inline)
             }
         }

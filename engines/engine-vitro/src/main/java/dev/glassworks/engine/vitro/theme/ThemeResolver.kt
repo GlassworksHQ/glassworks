@@ -1077,7 +1077,7 @@ object ThemeResolver {
         val bw: Float? = when {
             widthWin == null -> null
             widthWin.first == "border" && noBorder(widthWin.second) -> 0f
-            else -> widthToken?.let { borderWidthLengthDp(it, emFontDp) }
+            else -> widthToken?.let { uniformBorderWidthDp(it, emFontDp) }
         }
         val colorWin = winner("border-color", "border")
         val bc: Int? = when {
@@ -1234,7 +1234,7 @@ object ThemeResolver {
         val widthWin = winner("border-width", "border")
         val bw: Float? = when {
             widthWin == null -> null
-            widthWin.first == "border-width" -> borderWidthLengthDp(widthWin.second, emFontDp)
+            widthWin.first == "border-width" -> uniformBorderWidthDp(widthWin.second, emFontDp)
             noBorder(widthWin.second) -> 0f
             else -> shorthandWidthDp(widthWin.second, emFontDp)
         }

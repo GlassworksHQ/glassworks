@@ -28,6 +28,7 @@
     {"css": "0 0 1vh red", "kind": "browser"},
     {"css": "0 0 calc(1vw + 2px) red", "kind": "browser"},
     {"css": "0 0 min(4px, 1vw) red", "kind": "browser"},
+    {"css": "0 0 min(4px, infinity * 1px) red", "kind": "browser"},
     {"css": "0 0 min(4px, 1em) red", "kind": "read"},
     {"css": "0 0 max(2px, 1em) red", "kind": "read"},
     {"css": "0 0 clamp(2px, 1em, 8px) red", "kind": "read"},

@@ -92,6 +92,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var cardHeight: ButtonCardCss.Length? = null
     private var cardMinHeight: ButtonCardCss.Length? = null
     private var cardPadding: List<ButtonCardCss.Length> = DEFAULT_PADDING
+    private var measuredEm = Float.NaN
     private var translate: Pair<ButtonCardCss.Length, ButtonCardCss.Length>? = null
     private var cardAnimator: ValueAnimator? = null
     private var iconAnimator: ValueAnimator? = null
@@ -736,13 +737,15 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         if (!settingPadding) super.requestLayout()
     }
 
+    private fun surfaceCardEm(): Float = surface.activeCardMod.surfaceFontSize(surface.cardTheme) ?: surface.cardTheme.cardEm
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec).takeIf { MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED }
             ?: px(200f)
         val exactW = ExactOrigin.exactWidthOf(this, w)
         val wCss = (exactW ?: w.toFloat()) / ctx.dp
         val hostH = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else null
-        val cardEm = surface.activeCardMod.surfaceFontSize(surface.cardTheme) ?: surface.cardTheme.cardEm
+        val cardEm = surfaceCardEm().also { measuredEm = it }
         // The card's height: its aspect ratio, its own `height`, or (section mode, `height: 100%`) the slot's.
         val definite: Int? = when {
             aspectRatio != null -> (w / aspectRatio).roundToInt()
@@ -928,7 +931,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             picture.putOn()
             // Padding is the card's own (percentages of its width), set on every measure.
             super.setPadding(pad[0], pad[1], pad[2], pad[3])
-            if (cardPadding.any { it.unit == "em" } || cardHeight?.unit == "em" || cardMinHeight?.unit == "em") requestLayout()
+            if (measuredEm.isFinite() && surfaceCardEm() != measuredEm &&
+                (cardPadding.any { it.unit == "em" } || cardHeight?.unit == "em" || cardMinHeight?.unit == "em")
+            ) requestLayout()
         }
 
         override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {

@@ -177,7 +177,7 @@ internal class CssRadiusReader(value: String, private val em: Float) {
         }
         if (name == "clamp" && count != 3) return null
         if (name in NUMBERS) return Part(Kind.NUMBER, 1f).takeIf { name == "sign" || kind != Kind.LENGTH }
-        if (eval && !unread && !anyPercent && vals != null) {
+        if (eval && !unread && !anyPercent && vals != null && vals.all { it.isFinite() }) {
             val amount = when (name) {
                 "min" -> vals.min()
                 "max" -> vals.max()
