@@ -14,6 +14,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.MoreInfoUnavailable
 import dev.glassworks.engine.vitro.data.RegistryConnection
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.EntityState
@@ -577,6 +578,134 @@ class MoreInfoUnavailableTest {
         answer(UPDATE, JSONObject().put("entity_entry", entry(null)))
         assertTrue("Entity is disabled" in texts(sheet))
         assertTrue(requests.isEmpty())
+    }
+
+    @Test fun lostEnableReplyAlertClearsOnceRegistryConfirmsEnabled() {
+        val confirmed = disabled()
+        requireNotNull(button(confirmed)).performClick()
+        answer(UPDATE, failure = "send_failed")
+        assertEquals(GET, requests.single().getString("type"))
+        assertTrue(texts(confirmed).any { "didn’t hear back" in it })
+        answer(GET, entry(null))
+        assertFalse(texts(confirmed).any { "didn’t hear back" in it })
+        assertFalse("Entity is disabled" in texts(confirmed))
+        assertTrue(button(confirmed) == null)
+        assertTrue(requests.isEmpty())
+        confirmed.dismiss()
+
+        // If the follow-up registry read fails, the uncertain alert stays.
+        val readFailed = disabled()
+        requireNotNull(button(readFailed)).performClick()
+        answer(UPDATE, failure = "send_failed")
+        assertEquals(GET, requests.single().getString("type"))
+        answer(GET, failure = "unauthorized")
+        assertTrue(texts(readFailed).any { "didn’t hear back" in it })
+        assertTrue(requests.isEmpty())
+        readFailed.dismiss()
+    }
+
+    @Test fun interruptedHistoryResumesOnReconnectWhileRefusalAndCompletedReadingStayFinal() {
+        // 1. Disconnected during 7-day window -> reconnect resumes at 7-day window and loads last reading.
+        store.putLocal(restored)
+        val sheet = open()
+        answer(GET, entry(null))
+        answer(HISTORY, JSONObject())
+        assertEquals("1970-04-04T00:00:00.000Z", requests.single().getString("start_time"))
+        answer(HISTORY, failure = "disconnected")
+        assertTrue(requests.isEmpty())
+        sheet.reconnected()
+        answer(GET, entry(null))
+        assertEquals(HISTORY, requests.single().getString("type"))
+        assertEquals("1970-04-04T00:00:00.000Z", requests.single().getString("start_time"))
+        answer(HISTORY, JSONObject().put(id, JSONArray().put(JSONObject().put("s", "42"))))
+        assertTrue("Last known state" in texts(sheet) && "42" in texts(sheet))
+        assertTrue(requests.isEmpty())
+
+        // 2. Completed reading is preserved and not restarted on a later reconnect.
+        sheet.reconnected()
+        answer(GET, entry(null))
+        assertTrue(requests.isEmpty())
+        assertTrue("42" in texts(sheet))
+        sheet.dismiss()
+
+        // 3. Authorization refusal stays final across reconnect.
+        val refused = open()
+        answer(GET, entry(null))
+        answer(HISTORY, failure = "unauthorized")
+        refused.reconnected()
+        answer(GET, entry(null))
+        assertTrue(requests.isEmpty())
+        assertFalse("Last known state" in texts(refused))
+        refused.dismiss()
+
+        // 4. Reconnect while history is still in flight retires the stale answer and restarts that window.
+        val inFlight = open()
+        answer(GET, entry(null))
+        assertEquals(HISTORY, requests.single().getString("type"))
+        inFlight.reconnected()
+        answer(GET, entry(null))
+        assertEquals(2, requests.count { it.getString("type") == HISTORY })
+        answer(HISTORY, JSONObject().put(id, JSONArray().put(JSONObject().put("s", "99"))))
+        assertFalse("99" in texts(inFlight))
+        answer(HISTORY, JSONObject().put(id, JSONArray().put(JSONObject().put("s", "55"))))
+        assertTrue("55" in texts(inFlight))
+        assertTrue(requests.isEmpty())
+        inFlight.dismiss()
+    }
+
+    @Test fun unansweredEnableTimesOutReadsRegistryOnceAndIgnoresLateAnswer() {
+        val waitMs = MoreInfoUnavailable.ENABLE_WAIT_MS
+        val sheet = disabled()
+        requireNotNull(button(sheet)).performClick()
+        assertEquals(UPDATE, requests.single().getString("type"))
+        assertFalse(requireNotNull(button(sheet)).isEnabled)
+        assertTrue("Entity is disabled" in texts(sheet))
+
+        // Before the deadline, still waiting with no retry and no error yet.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(waitMs - 1_000L))
+        assertEquals(1, requests.size)
+        assertFalse(requireNotNull(button(sheet)).isEnabled)
+        assertFalse(texts(sheet).any { "didn’t hear back" in it })
+
+        // At the deadline: busy clears, uncertain alert appears, registry is read once, update is never retried.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_100L))
+        assertEquals(listOf(UPDATE, GET), requests.map { it.getString("type") })
+        assertTrue(texts(sheet).any { "didn’t hear back" in it })
+        assertTrue(button(sheet) == null)
+
+        // Late update answer arrives with enabled + require_restart: must be ignored completely.
+        answer(UPDATE, JSONObject().put("entity_entry", entry(null)).put("require_restart", true))
+        assertFalse(texts(sheet).any { "Restart Home Assistant" in it })
+        assertEquals(GET, requests.single().getString("type"))
+
+        // Registry read still shows disabled -> alert stays, still disabled, never retried update.
+        answer(GET, entry("user"))
+        assertTrue(texts(sheet).any { "didn’t hear back" in it })
+        assertTrue("Entity is disabled" in texts(sheet))
+        assertTrue(requireNotNull(button(sheet)).isEnabled)
+        assertTrue(requests.isEmpty())
+        sheet.dismiss()
+
+        // Timeout followed by registry read confirming enabled clears the alert.
+        val confirmed = disabled()
+        requireNotNull(button(confirmed)).performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(waitMs + 100L))
+        answer(GET, entry(null))
+        assertFalse(texts(confirmed).any { "didn’t hear back" in it })
+        assertFalse("Entity is disabled" in texts(confirmed))
+        answer(UPDATE, JSONObject().put("entity_entry", entry("user")))
+        assertFalse("Entity is disabled" in texts(confirmed))
+        assertTrue(requests.isEmpty())
+        confirmed.dismiss()
+
+        // Dismissing before the deadline cancels the timer without reading the registry.
+        val dismissed = disabled()
+        requireNotNull(button(dismissed)).performClick()
+        dismissed.dismiss()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(waitMs + 100L))
+        assertEquals(listOf(UPDATE), requests.map { it.getString("type") })
+        requests.clear()
+        replies.clear()
     }
 
     private companion object {
