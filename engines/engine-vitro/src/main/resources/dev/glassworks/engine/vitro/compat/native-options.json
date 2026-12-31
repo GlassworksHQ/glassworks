@@ -3892,6 +3892,7 @@
               {
                 "keys": {
                   "entity": {"entity": ["*"]},
+                  "attribute": {"pattern": ""},
                   "name": "text",
                   "color": "text",
                   "unit": "text",

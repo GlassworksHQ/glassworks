@@ -13391,6 +13391,9 @@
                         "*"
                       ]
                     },
+                    "attribute": {
+                      "pattern": ""
+                    },
                     "name": "text",
                     "color": "text",
                     "unit": "text",

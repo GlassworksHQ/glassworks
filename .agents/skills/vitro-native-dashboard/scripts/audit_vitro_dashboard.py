@@ -1815,7 +1815,8 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
         add("mini-graph-card with an empty `state_map` entry (the card shows an error)")
     if entities is not None:
         ids = [e.get("entity") if isinstance(e, dict) else e for e in entities
-               if not (isinstance(e, dict) and e.get("show_graph") is False)]
+               if not (isinstance(e, dict) and (e.get("show_graph") is False or
+                                                isinstance(e.get("attribute"), str) and e["attribute"]))]
         numeric = ("sensor", "input_number", "number", "counter")
         if not state_map and any(isinstance(i, str) and i.split(".")[0] not in numeric for i in ids):
             add("Add a `state_map` for nonnumeric states. The real mini-graph-card shows no graph either.")

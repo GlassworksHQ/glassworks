@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HistoryPoint
 
 /**
  * What mini-graph-card 0.13.0 makes of a state: its number on the graph and its text, through the `state_map` when there
@@ -24,9 +25,36 @@ internal class MiniGraphStates(private val mg: MiniGraphConfig) {
     }
 
     /** `computeState` of an entity's state: its label, else its number, "NaN" when it's none. */
-    fun text(state: String?, language: String): String =
-        mg.stateMap.firstOrNull { it.value == state }?.label
-            ?: MiniGraphColors.formatState(MiniGraphColors.parseFloatJs(state ?: ""), mg.decimals, language)
+    fun text(state: Any?, language: String): String {
+        if (state is Number) return text(state.toDouble(), language)
+        if (state is String) mg.stateMap.firstOrNull { it.value == state }?.let { return it.label }
+        val n = when (state) {
+            null -> Double.NaN // A missing path is undefined. An explicit JSON null is Number(null).
+            org.json.JSONObject.NULL, false -> 0.0
+            true -> 1.0
+            is String -> MiniGraphColors.parseFloatJs(state)
+            else -> Double.NaN
+        }
+        return MiniGraphColors.formatState(n, mg.decimals, language)
+    }
+
+    /** main.js:961–978 maps a string strictly, then graph.js:214–258 reads numeric prefixes. */
+    fun addAttribute(points: MiniGraphAttributePoints, time: Double, value: Any?) {
+        if (value is Number) {
+            points += HistoryPoint(time, value.toDouble())
+            return
+        }
+        if (value !is String) return
+        val i = mg.stateMap.indexOfFirst { it.value == value }
+        if (i >= 0) {
+            points += HistoryPoint(time, i.toDouble())
+            return
+        }
+        val n = MiniGraphColors.parsePrefix(value)
+        if (!n.isFinite()) return
+        val label = if (MiniGraphColors.jsNumber(value).isNaN()) MiniGraphColors.parseFloatJs(value) else null
+        points.append(HistoryPoint(time, if (isPlace(n)) Math.nextUp(n) else n), label)
+    }
 
     /** `computeState` of a value on the graph: a whole one is a place in the `state_map`. */
     fun text(value: Double, language: String): String =

@@ -55,8 +55,9 @@ internal object MiniGraphCompat {
             // Without a `state_map` such an entity has no number to graph, and the card waits for one with its spinner.
             val numbers = map != null && map.length() > 0 || (0 until entities.length()).all { i ->
                 val e = entities.opt(i)
+                if (e is JSONObject && (e.opt("show_graph") == false || !(e.opt("attribute") as? String).isNullOrEmpty())) return@all true
                 val id = if (e is JSONObject) e.opt("entity") else e
-                (e is JSONObject && e.opt("show_graph") == false) || id !is String || id.substringBefore('.') in NUMERIC
+                id !is String || id.substringBefore('.') in NUMERIC
             }
             if (!numbers) reasons += T("vitro.mini_graph.states")
         }
