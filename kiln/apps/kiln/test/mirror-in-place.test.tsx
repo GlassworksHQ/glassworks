@@ -732,6 +732,7 @@ describe('the way back (restore-blocks)', () => {
       await opening;
       expect(image.state.undo).toBe(picked);
       expect(rows).toEqual([]);
+      image.undoStats.leave(); // or the next test's pagehide counts this attempt too
     } finally { vi.unstubAllGlobals(); }
   });
 
