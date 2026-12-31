@@ -40,13 +40,14 @@ internal class SettingsListPage(context: Context, lights: UplightStore? = null) 
         size = LitPage.Light(width = 130f, wide = 520f, high = 156f, under = 28f)
         centre = LAMP_AT
     }
-    private val scroll = ScrollView(context).apply {
+    private val scroll = FadeScrollView(context).apply {
         isVerticalScrollBarEnabled = false
-        isVerticalFadingEdgeEnabled = true
         setFadingEdgeLength(g.px(24f))
-        overScrollMode = View.OVER_SCROLL_NEVER
         addView(page, LayoutParams(-1, -2))
     }
+
+    /** True while the narrow settings list is being dragged or recently scrolled. */
+    internal val isScrolling: Boolean get() = scroll.isScrolling
     private var drawn: List<Any?>? = null
 
     /** The stage has the white button: something needs a look, and this opens its page. */

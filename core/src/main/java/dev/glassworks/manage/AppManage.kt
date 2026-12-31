@@ -252,6 +252,9 @@ open class AppManage(
     /** What the Manage page shows now: its Overview, and the panel menu's. */
     override fun status(): PanelStatus = host.status()
 
+    /** Same as [status], reusing an already-built [dev.glassworks.settings.KioskSettingsOverlay.Model] from the panel menu. */
+    internal fun status(model: dev.glassworks.settings.KioskSettingsOverlay.Model): PanelStatus = host.status(model)
+
     /** The diagnostics file before redaction; tests read it. */
     fun diagnostics(): String = host.diagnostics()
 
@@ -298,6 +301,10 @@ open class AppManage(
             val model = S1Settings.model(runtime, prefs, defs, S1Settings.hasDeviceSettings(runtime, app), fullScreen = ::fullScreen, version = version,
                 // Links in a new tab here: nothing opens on the panel.
                 blueprints = { id -> blueprints.item(id) {} }, context = app)
+            return status(model)
+        }
+
+        fun status(model: dev.glassworks.settings.KioskSettingsOverlay.Model): PanelStatus {
             val panes = model.sections.filter { it.id in model.panes }
             val dm = app.resources.displayMetrics
             val real = android.graphics.Point().also { pt ->
