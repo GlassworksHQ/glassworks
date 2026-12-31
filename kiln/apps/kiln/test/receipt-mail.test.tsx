@@ -16,7 +16,9 @@ const base = { id: ticket.id, frame: ticket.frame, title: 'Kiln · aqara-s1-plus
 const token = ticket.id + 'c'.repeat(48);
 const reply = { text: 'Try the cable of your phone.', at: created + 1 };
 
-const realTick = setImmediate; // hashing takes real time, whatever the pretend clock says
+const realTick = setImmediate, realNow = Date.now; // hashing takes real time, whatever the pretend clock says
+/** Waits for what happens after hashing, however busy the machine is. */
+const until = async (done: () => unknown) => { for (const end = realNow() + 4000; !done() && realNow() < end;) await act(async () => { await new Promise((r) => { realTick(r); }); await vi.advanceTimersByTimeAsync(0); }); };
 type Call = { path: string; method: string; body: Record<string, unknown> | undefined; key: string | null };
 let calls: Call[] = [];
 let answer: (call: Call) => Response;
@@ -81,7 +83,7 @@ describe('before sending', () => {
     const text = screen.getByRole('dialog').textContent;
     answer = () => new Response('{}', { status: 503 });
     fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' }));
-    await act(async () => { for (let i = 0; i < 50 && !posted().length; i++) { await new Promise((r) => { realTick(r); }); await vi.advanceTimersByTimeAsync(0); } });
+    await until(() => posted().length);
     return { before, text, sent: posted()[0] };
   };
 
@@ -111,7 +113,7 @@ describe('before sending', () => {
     await dialog();
     answer = ({ method, key }) => method === 'POST' ? new Response('{}', { status: 409 }) : Response.json({ ...base, id: id(key), frame: 'generic-android', contact: 'robin@example.com', ...kept });
     fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' }));
-    await act(async () => { for (let i = 0; i < 20; i++) { await new Promise((r) => { realTick(r); }); await vi.advanceTimersByTimeAsync(0); } });
+    await until(() => screen.getByRole('dialog').textContent!.includes('Private Gather receipt'));
     const text = screen.getByRole('dialog').textContent;
     expect(text).toContain('Private Gather receipt');
     for (const words of says) expect(text).toMatch(words);
