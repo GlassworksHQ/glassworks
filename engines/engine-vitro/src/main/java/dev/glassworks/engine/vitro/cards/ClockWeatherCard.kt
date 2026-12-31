@@ -371,9 +371,10 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         shadows.renew(stripDrawn, listDrawn)
     }
 
-    /** The columns move what's in them to its exact place once it's laid out: the list places its rows from where it ends up. */
+    /** The sections' dividers, strip and list go to the px nearest their exact top in the card, and the list's rows from there. */
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
+        for (s in arrayOf(stripSection, listSection)) for (i in 0 until s.childCount) exacts.settle(s.getChildAt(i), this)
         (listSection.getChildAt(listSection.childCount - 1) as? ListGrid)?.place()
     }
 

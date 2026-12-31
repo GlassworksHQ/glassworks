@@ -1215,6 +1215,12 @@ class ClockWeatherCardTest {
         assertEquals("$dp", column.height, content.bottom)
         assertEquals("$dp", 16 * dp, (content.height - content.getChildAt(2).bottom).toFloat(), 1f)
         for (i in 1..2) assertEquals("$dp, section $i", content.getChildAt(i - 1).bottom.toFloat(), content.getChildAt(i).top.toFloat(), 1f)
+        // Each part at the px nearest its exact top, rounded once: not a section's top and then the part's in it.
+        for (i in 1..2) for (j in 0..1) {
+            val part = (content.getChildAt(i) as ViewGroup).getChildAt(j)
+            val at = generateSequence(part as View) { it.parent as? View }.takeWhile { it !== view }.sumOf { it.top }
+            assertEquals("$dp, section $i part $j", dev.glassworks.engine.vitro.ui.ExactOrigin.roundHalfUp(view.exacts.top(part, view).toDouble()), at)
+        }
     }
 
     @Test @Config(qualifiers = "mdpi") fun itsSizesAddUpAt1() = itsSizesAddUp()
