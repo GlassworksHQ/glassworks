@@ -103,5 +103,16 @@
       "Un petit tournevis pour le cache arrière"
     ],
     "wayBack": "Kiln enregistre une sauvegarde de ton panneau avant de rien écrire, et Annuler restaure son logiciel d’origine."
+  },
+  "frame": {
+    "summary": "Un écran tactile de 6,9 pouces avec une radio Zigbee/Thread et des relais dans la base murale."
+  },
+  "recovery": {
+    "button": {
+      "what": "le petit bouton de la carte, à droite de l’encoche du blindage, sous la fenêtre ronde du capteur"
+    },
+    "ready": {
+      "says": "En mode de récupération. Relâche."
+    }
   }
 }

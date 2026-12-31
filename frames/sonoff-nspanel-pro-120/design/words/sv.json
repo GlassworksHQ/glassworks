@@ -99,5 +99,22 @@
       "Nätström frånkopplad: driv det öppna kortet bara via USB"
     ],
     "wayBack": "Kiln sparar en säkerhetskopia av panelens startprogramvara innan något skrivs, och Ångra lägger tillbaka den."
+  },
+  "frame": {
+    "summary": "En stående väggpanel på 4,7 tum med inbyggd Zigbee-radio, Android 8.1 och en osignerad startkedja."
+  },
+  "recovery": {
+    "button": {
+      "what": "de sex kontakterna nere till vänster, med micro-USB-uttaget nedtill. Bygla UBOOT och GND med en liten bit naken metall, till exempel ett uppvikt gem. Rör inte mittkontakten (RST)"
+    },
+    "ready": {
+      "says": "Släpp. Skärmen förblir svart."
+    },
+    "labels": {
+      "screws": "Skruva ur bakstyckets fyra skruvar",
+      "cover": "Bänd loss bakstycket",
+      "hold": "Bygla UBOOT och GND",
+      "plug": "Anslut micro-USB-kabeln till kretskortet"
+    }
   }
 }

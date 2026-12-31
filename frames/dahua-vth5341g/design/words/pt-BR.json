@@ -91,5 +91,23 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Um painel de parede interfone de 10 polegadas e 1024×600 com PoE e Wi-Fi, 2 GB de RAM, Android 8.1 de 64 bits, 8 entradas de alarme cabeadas e 2 saídas GPIO cabeadas. Instala no Chrome ou Edge via USB por MaskROM sem mexer no U-Boot."
+  },
+  "recovery": {
+    "button": {
+      "what": "os contatos de teste TP1 e TP2 ao lado do chip eMMC, perto do centro da placa (entre U1 e U9): faça uma ponte rápida entre eles enquanto conecta a energia PoE e solte após cerca de 2 segundos"
+    },
+    "ready": {
+      "says": "No Rockchip PX30 MaskROM (2207:330d). Tire a ponte TP1–TP2 antes de conectar."
+    },
+    "labels": {
+      "screws": "Remova os 4 parafusos da tampa traseira de plástico",
+      "cover": "Retire a tampa traseira para acessar a placa principal",
+      "hold": "Faça a ponte entre TP1 e TP2, ao lado do chip eMMC, com uma pinça",
+      "plug": "Conecte um cabo de dados micro-USB ao J2 (borda superior direita)",
+      "cord": "Conecte o Ethernet PoE (ou 12 V CC), espere cerca de 2 s e tire a ponte"
+    }
   }
 }

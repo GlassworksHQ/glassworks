@@ -68,5 +68,9 @@
       "Depuración USB activada en la tableta. Kiln te mostrará cómo hacerlo"
     ],
     "wayBack": "No se reemplaza nada en la tableta. Deshacer elimina la aplicación."
+  },
+  "frame": {
+    "summary": "El núcleo y los módulos que no necesitan hardware especial. Sin root.",
+    "legacy": "En Android 6–7, versión para dispositivos antiguos: motor sin actualizaciones, solo tu Home Assistant"
   }
 }

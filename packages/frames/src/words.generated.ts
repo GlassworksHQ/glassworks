@@ -51,6 +51,16 @@ export const words4: Loaders = {
   "sv": () => import("../../../frames/generic-android/design/words/sv.json"),
 };
 export const words5: Loaders = {
+  "de": () => import("../../../frames/google-pixel-tablet/design/words/de.json"),
+  "fr": () => import("../../../frames/google-pixel-tablet/design/words/fr.json"),
+  "es": () => import("../../../frames/google-pixel-tablet/design/words/es.json"),
+  "nl": () => import("../../../frames/google-pixel-tablet/design/words/nl.json"),
+  "it": () => import("../../../frames/google-pixel-tablet/design/words/it.json"),
+  "pt-BR": () => import("../../../frames/google-pixel-tablet/design/words/pt-BR.json"),
+  "pl": () => import("../../../frames/google-pixel-tablet/design/words/pl.json"),
+  "sv": () => import("../../../frames/google-pixel-tablet/design/words/sv.json"),
+};
+export const words6: Loaders = {
   "de": () => import("../../../frames/lululemon-mirror/design/words/de.json"),
   "fr": () => import("../../../frames/lululemon-mirror/design/words/fr.json"),
   "es": () => import("../../../frames/lululemon-mirror/design/words/es.json"),
@@ -60,7 +70,7 @@ export const words5: Loaders = {
   "pl": () => import("../../../frames/lululemon-mirror/design/words/pl.json"),
   "sv": () => import("../../../frames/lululemon-mirror/design/words/sv.json"),
 };
-export const words6: Loaders = {
+export const words7: Loaders = {
   "de": () => import("../../../frames/lululemon-mirror-1.1/design/words/de.json"),
   "fr": () => import("../../../frames/lululemon-mirror-1.1/design/words/fr.json"),
   "es": () => import("../../../frames/lululemon-mirror-1.1/design/words/es.json"),
@@ -70,7 +80,27 @@ export const words6: Loaders = {
   "pl": () => import("../../../frames/lululemon-mirror-1.1/design/words/pl.json"),
   "sv": () => import("../../../frames/lululemon-mirror-1.1/design/words/sv.json"),
 };
-export const words7: Loaders = {
+export const words8: Loaders = {
+  "de": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2016/design/words/de.json"),
+  "fr": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2016/design/words/fr.json"),
+  "es": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2016/design/words/es.json"),
+  "nl": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2016/design/words/nl.json"),
+  "it": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2016/design/words/it.json"),
+  "pt-BR": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2016/design/words/pt-BR.json"),
+  "pl": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2016/design/words/pl.json"),
+  "sv": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2016/design/words/sv.json"),
+};
+export const words9: Loaders = {
+  "de": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2019/design/words/de.json"),
+  "fr": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2019/design/words/fr.json"),
+  "es": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2019/design/words/es.json"),
+  "nl": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2019/design/words/nl.json"),
+  "it": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2019/design/words/it.json"),
+  "pt-BR": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2019/design/words/pt-BR.json"),
+  "pl": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2019/design/words/pl.json"),
+  "sv": () => import("../../../frames/samsung-galaxy-tab-a-10-1-2019/design/words/sv.json"),
+};
+export const words10: Loaders = {
   "de": () => import("../../../frames/shelly-wall-display-x1i/design/words/de.json"),
   "fr": () => import("../../../frames/shelly-wall-display-x1i/design/words/fr.json"),
   "es": () => import("../../../frames/shelly-wall-display-x1i/design/words/es.json"),
@@ -80,7 +110,7 @@ export const words7: Loaders = {
   "pl": () => import("../../../frames/shelly-wall-display-x1i/design/words/pl.json"),
   "sv": () => import("../../../frames/shelly-wall-display-x1i/design/words/sv.json"),
 };
-export const words8: Loaders = {
+export const words11: Loaders = {
   "de": () => import("../../../frames/shelly-wall-display-x2i/design/words/de.json"),
   "fr": () => import("../../../frames/shelly-wall-display-x2i/design/words/fr.json"),
   "es": () => import("../../../frames/shelly-wall-display-x2i/design/words/es.json"),
@@ -90,7 +120,7 @@ export const words8: Loaders = {
   "pl": () => import("../../../frames/shelly-wall-display-x2i/design/words/pl.json"),
   "sv": () => import("../../../frames/shelly-wall-display-x2i/design/words/sv.json"),
 };
-export const words9: Loaders = {
+export const words12: Loaders = {
   "de": () => import("../../../frames/shelly-wall-display-xl/design/words/de.json"),
   "fr": () => import("../../../frames/shelly-wall-display-xl/design/words/fr.json"),
   "es": () => import("../../../frames/shelly-wall-display-xl/design/words/es.json"),
@@ -100,7 +130,7 @@ export const words9: Loaders = {
   "pl": () => import("../../../frames/shelly-wall-display-xl/design/words/pl.json"),
   "sv": () => import("../../../frames/shelly-wall-display-xl/design/words/sv.json"),
 };
-export const words10: Loaders = {
+export const words13: Loaders = {
   "de": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/de.json"),
   "fr": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/fr.json"),
   "es": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/es.json"),
@@ -110,7 +140,7 @@ export const words10: Loaders = {
   "pl": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/pl.json"),
   "sv": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/sv.json"),
 };
-export const words11: Loaders = {
+export const words14: Loaders = {
   "de": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/de.json"),
   "fr": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/fr.json"),
   "es": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/es.json"),
@@ -185,11 +215,14 @@ export const FRAME_WORDS: Readonly<Record<string, Loaders>> = {
   "aqara-s1-plus": words2,
   "dahua-vth5341g": words3,
   "generic-android": words4,
-  "lululemon-mirror": words5,
-  "lululemon-mirror-1.1": words6,
-  "shelly-wall-display-x1i": words7,
-  "shelly-wall-display-x2i": words8,
-  "shelly-wall-display-xl": words9,
-  "sonoff-nspanel-pro-120": words10,
-  "sonoff-nspanel-pro-gen2": words11,
+  "google-pixel-tablet": words5,
+  "lululemon-mirror": words6,
+  "lululemon-mirror-1.1": words7,
+  "samsung-galaxy-tab-a-10-1-2016": words8,
+  "samsung-galaxy-tab-a-10-1-2019": words9,
+  "shelly-wall-display-x1i": words10,
+  "shelly-wall-display-x2i": words11,
+  "shelly-wall-display-xl": words12,
+  "sonoff-nspanel-pro-120": words13,
+  "sonoff-nspanel-pro-gen2": words14,
 };

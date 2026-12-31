@@ -60,5 +60,8 @@
   },
   "onDevice": {
     "title": "Vanaf de Fire-tablet"
+  },
+  "frame": {
+    "summary": "Betaalbare 8- en 10,1-inch Fire HD-tablets waarop Glassworks voor generiek Android draait via WebUSB ADB met omkeerbare Fire OS-aanpassingen."
   }
 }

@@ -104,5 +104,22 @@
       "Netzstrom getrennt: Versorge die offene Platine nur über USB"
     ],
     "wayBack": "Kiln sichert die Startsoftware deines Panels, bevor etwas geschrieben wird, und mit „Rückgängig machen“ spielst du sie wieder ein."
+  },
+  "frame": {
+    "summary": "Ein 4,7-Zoll-Wandpanel im Hochformat mit eingebautem Zigbee-Funkmodul, mit Android 8.1 und unsignierter Bootkette."
+  },
+  "recovery": {
+    "button": {
+      "what": "die sechs Kontakte unten links, mit der Micro-USB-Buchse unten. Überbrücke UBOOT und GND mit einem kleinen Stück blankem Metall, etwa einer aufgebogenen Büroklammer. Lass den mittleren Kontakt (RST) unberührt"
+    },
+    "ready": {
+      "says": "Loslassen. Der Bildschirm bleibt schwarz."
+    },
+    "labels": {
+      "screws": "Die vier Schrauben hinten entfernen",
+      "cover": "Die hintere Abdeckung abhebeln",
+      "hold": "UBOOT und GND überbrücken",
+      "plug": "Micro-USB-Kabel in die Platine stecken"
+    }
   }
 }

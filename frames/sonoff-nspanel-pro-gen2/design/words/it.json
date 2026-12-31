@@ -103,5 +103,22 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Un pannello a parete quadrato da 4 pollici e 480×480, con 2 GB di RAM, 32 GB di spazio, due relè integrati a tensione di rete e una radio Zigbee e Thread EFR32MG24 a bordo, su Android 11."
+  },
+  "recovery": {
+    "button": {
+      "what": "il pulsante UBOOT (quello in basso dei due pulsanti in alto a destra, appena sotto RST, accanto al chip Zigbee)"
+    },
+    "ready": {
+      "says": "Nell’installer. Rilascia."
+    },
+    "labels": {
+      "screws": "Togli le 4 viti della piastra posteriore e allenta le 4 viti superiori della scheda",
+      "cover": "Sgancia le due clip laterali e inclina leggermente la scheda",
+      "hold": "Tieni premuto il pulsante UBOOT (sotto RST)",
+      "plug": "Collega il cavo USB-C interno"
+    }
   }
 }

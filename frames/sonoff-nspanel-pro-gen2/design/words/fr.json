@@ -100,5 +100,22 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Un panneau mural carré de 4 pouces en 480×480, avec 2 Go de RAM, 32 Go de stockage, deux relais secteur intégrés et une radio Zigbee et Thread EFR32MG24 embarquée, sous Android 11."
+  },
+  "recovery": {
+    "button": {
+      "what": "le bouton UBOOT (celui du bas parmi les deux boutons en haut à droite, juste sous RST, à côté de la puce Zigbee)"
+    },
+    "ready": {
+      "says": "Dans l’installeur. Relâche."
+    },
+    "labels": {
+      "screws": "Retire les 4 vis de la plaque arrière et desserre les 4 vis du haut de la carte",
+      "cover": "Déclipse les deux clips latéraux et incline légèrement la carte",
+      "hold": "Maintiens le bouton UBOOT (sous RST)",
+      "plug": "Branche le câble USB-C interne"
+    }
   }
 }

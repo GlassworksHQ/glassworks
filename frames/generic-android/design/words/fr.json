@@ -68,5 +68,9 @@
       "Le débogage USB sur la tablette : Kiln t’explique comment l’activer"
     ],
     "wayBack": "Rien n’est remplacé sur la tablette. L’option Annuler supprime l’application."
+  },
+  "frame": {
+    "summary": "Les fonctions de base et les volets qui ne demandent aucun matériel particulier. Sans root.",
+    "legacy": "Sous Android 6–7, version héritée : moteur figé, uniquement avec ton Home Assistant"
   }
 }

@@ -104,5 +104,16 @@
       "Ein kleiner Schraubendreher für die Rückwand"
     ],
     "wayBack": "Kiln sichert dein Panel, bevor etwas geschrieben wird, und mit „Rückgängig machen“ stellst du die Originalsoftware wieder her."
+  },
+  "frame": {
+    "summary": "Ein 6,9-Zoll-Touchscreen mit Zigbee-/Thread-Funkmodul und Relais im Wandsockel."
+  },
+  "recovery": {
+    "button": {
+      "what": "die kleine Taste auf der Platine, rechts neben der Aussparung der Abschirmung, unter dem runden Sensorfenster"
+    },
+    "ready": {
+      "says": "Im Wiederherstellungsmodus. Loslassen."
+    }
   }
 }

@@ -121,5 +121,26 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Um painel de parede de 6,95 polegadas e 1440×720 com 2 GB de RAM, rotação automática por acelerômetro, base de alimentação intercambiável de 1 ou 2 relés, entrada para interruptor cabeado e Wi-Fi 6. Instala no Chrome ou Edge via USB sem abrir a carcaça."
+  },
+  "recovery": {
+    "button": {
+      "what": "o conector traseiro de 12 pinos da base de alimentação (presilhas em cima, USB-C à direita): faça a ponte entre DOWN, embaixo à esquerda, e GND, em cima à direita, com um resistor de 220 kΩ (220–270 kΩ); não toque no +5V, embaixo à direita",
+      "bridge": {
+        "header": {
+          "orientation": "Conector traseiro de 12 pinos · presilhas em cima · USB-C à direita",
+          "warning": "Nunca toque em +5V ou IO1/IO2: só DOWN (embaixo à esq.) e GND (em cima à dir.)."
+        }
+      }
+    },
+    "ready": {
+      "says": "No Rockchip Loader (2207:330d)."
+    },
+    "labels": {
+      "hold": "Ligue DOWN (embaixo à esq.) a GND (em cima à dir.) com 220 kΩ",
+      "plug": "Conecte o cabo USB-C para USB-A"
+    }
   }
 }

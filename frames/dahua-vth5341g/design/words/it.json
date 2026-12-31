@@ -92,5 +92,23 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Un pannello citofonico a parete da 10 pollici (1024×600) con PoE e Wi-Fi, 2 GB di RAM, Android 8.1 a 64 bit, 8 ingressi di allarme cablati e 2 uscite GPIO cablate. Si installa in Chrome o Edge via USB con MaskROM senza toccare U-Boot."
+  },
+  "recovery": {
+    "button": {
+      "what": "i contatti di test TP1 e TP2 accanto al chip eMMC, vicino al centro della scheda (tra U1 e U9): collegali brevemente mentre inserisci l’alimentazione PoE, poi rilascia dopo circa 2 secondi"
+    },
+    "ready": {
+      "says": "In Rockchip PX30 MaskROM (2207:330d). Togli il ponticello TP1–TP2 prima di connetterti."
+    },
+    "labels": {
+      "screws": "Togli le 4 viti del coperchio posteriore in plastica",
+      "cover": "Solleva il coperchio posteriore per raggiungere la scheda madre",
+      "hold": "Collega TP1 e TP2 accanto al chip eMMC con una pinzetta",
+      "plug": "Collega un cavo dati micro-USB a J2 (bordo in alto a destra)",
+      "cord": "Collega l’Ethernet PoE (o 12 V CC), attendi circa 2 s, poi togli il ponticello"
+    }
   }
 }

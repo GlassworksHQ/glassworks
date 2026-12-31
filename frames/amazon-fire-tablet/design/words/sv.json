@@ -60,5 +60,8 @@
   },
   "onDevice": {
     "title": "Från Fire-surfplattan"
+  },
+  "frame": {
+    "summary": "Prisvärda 8- och 10,1-tums Fire HD-surfplattor som kör Glassworks för generisk Android via WebUSB ADB med återställningsbara Fire OS-justeringar."
   }
 }

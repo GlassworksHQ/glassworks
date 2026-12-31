@@ -85,5 +85,23 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Een 10-inch 1024×600 PoE- en wifi-intercomwandpaneel met 2 GB RAM, 64-bits Android 8.1, 8 bedrade alarm-ingangen en 2 bedrade GPIO-uitgangen. Installeert in Chrome of Edge via USB met MaskROM zonder U-Boot aan te raken."
+  },
+  "recovery": {
+    "button": {
+      "what": "de testcontacten TP1 en TP2 naast de eMMC-chip, bij het midden van de printplaat (tussen U1 en U9): overbrug ze kort terwijl je de PoE-voeding aansluit en laat na ongeveer 2 seconden los"
+    },
+    "ready": {
+      "says": "In Rockchip PX30 MaskROM (2207:330d). Haal brug TP1–TP2 weg voor je verbindt."
+    },
+    "labels": {
+      "screws": "Verwijder de 4 schroeven van de plastic achterkap",
+      "cover": "Til de achterkap eraf om bij het moederbord te komen",
+      "hold": "Overbrug TP1 en TP2 naast de eMMC-chip met een pincet",
+      "plug": "Sluit een micro-USB-datakabel aan op J2 (rand rechtsboven)",
+      "cord": "Sluit PoE-ethernet (of 12 V DC) aan, wacht ongeveer 2 s en haal de brug weg"
+    }
   }
 }

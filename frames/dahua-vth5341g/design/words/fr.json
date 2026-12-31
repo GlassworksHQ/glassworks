@@ -89,5 +89,23 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Un panneau mural d’interphone de 10 pouces (1024×600) avec PoE et Wi-Fi, 2 Go de RAM, Android 8.1 64 bits, 8 entrées d’alarme filaires et 2 sorties GPIO filaires. S’installe dans Chrome ou Edge par USB via MaskROM sans toucher à U-Boot."
+  },
+  "recovery": {
+    "button": {
+      "what": "les pastilles de test TP1 et TP2, à côté de la puce eMMC, près du centre de la carte (entre U1 et U9) : relie-les brièvement en branchant l’alimentation PoE, puis relâche après environ 2 secondes"
+    },
+    "ready": {
+      "says": "En Rockchip PX30 MaskROM (2207:330d). Retire le pont TP1–TP2 avant de te connecter."
+    },
+    "labels": {
+      "screws": "Retire les 4 vis du capot arrière en plastique",
+      "cover": "Enlève le capot arrière pour accéder à la carte mère",
+      "hold": "Relie TP1 et TP2, à côté de la puce eMMC, avec une pince à épiler",
+      "plug": "Branche un câble de données micro-USB sur J2 (bord supérieur droit)",
+      "cord": "Branche l’Ethernet PoE (ou 12 V CC), attends environ 2 s, puis retire le pont"
+    }
   }
 }

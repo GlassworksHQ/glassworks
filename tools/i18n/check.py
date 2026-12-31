@@ -13,7 +13,8 @@ formatter reads (pane-api's Message, kiln/packages/i18n's message.ts), English (
   language's `forms` (languages.json), for a Noun the code passes (kiln/packages/i18n, translator.ts).
 
 And each frame's translated words, `frames/<id>/design/words/<lang>.json`: only installer.json's text, in its shape,
-and a `theForms` beside a `the` giving only that language's forms (docs/i18n.md, "A frame's words"). Likewise each
+and a `theForms` beside a `the` giving only that language's forms (docs/i18n.md, "A frame's words"). Its `frame` and
+`recovery` sections are frame.json's and recovery.json's text the same way. Likewise each
 pane's, `words/<lang>.json` beside its pane.json: only its `name`, `does` and blueprints' `summary` (docs/i18n.md,
 "A pane's words").
 
@@ -452,6 +453,13 @@ NOT_FRAME_TEXT = {'$comment', 'why', 'pick', 'picks', 'felPick', 'listed', 'help
 NOT_TEXT_VALUE = re.compile(r'\S*(://|[/_.:#@=])\S*|\S*\d\S*|[a-z]+(-[a-z0-9]+)+')
 
 
+# A words file's other sections, each from a file beside installer.json: which of its strings a person reads.
+OTHER_FRAME_TEXT = {
+    'frame': ('frame.json', re.compile(r'frame\.(?:summary|legacy)')),
+    'recovery': ('recovery.json', re.compile(r'recovery\.(?:button\.what|button\.bridge\.header\.(?:orientation|warning)|uart\.what|ready\.says|labels\.\w+)')),
+}
+
+
 def not_frame_text(key: str, path: str) -> bool:
     """Whether [key] at [path] (where its object sits) is data, not text: NOT_FRAME_TEXT, except a Silent updates line."""
     return key in NOT_FRAME_TEXT and not (key == 'line' and '.silent.' in f'.{path}.')
@@ -470,10 +478,13 @@ def check_frame_words(root: Path, languages: dict) -> list[str]:
         if lang == 'en' or lang not in languages:
             problems.append(f'{where}: {lang} is not a translation languages.json has (English is installer.json)')
             continue
-        installer = words.parent.parent / 'installer.json'
+        design = words.parent.parent
+        installer = design / 'installer.json'
         try:
-            english = json.loads(installer.read_text(encoding='utf-8'))
             data = json.loads(words.read_text(encoding='utf-8'))
+            # A tested device has no install of its own, so its words are only frame.json's.
+            only_other = isinstance(data, dict) and set(data) <= set(OTHER_FRAME_TEXT) and not installer.is_file()
+            english = {} if only_other else json.loads(installer.read_text(encoding='utf-8'))
         except (OSError, ValueError) as e:
             problems.append(f'{where}: not JSON beside an installer.json ({e})')
             continue
@@ -481,13 +492,33 @@ def check_frame_words(root: Path, languages: dict) -> list[str]:
             problems.append(f'{where}: not an object')
             continue
         for k, v in data.items():
-            if k not in FRAME_TEXT:
-                problems.append(f'{where}: {k}: not a section with text ({", ".join(FRAME_TEXT)})')
+            if k in OTHER_FRAME_TEXT:
+                problems += other_words_problems(where, design, k, v)
+            elif k not in FRAME_TEXT:
+                problems.append(f'{where}: {k}: not a section with text ({", ".join([*FRAME_TEXT, *OTHER_FRAME_TEXT])})')
             elif k not in english:
                 problems.append(f'{where}: {k}: installer.json has none')
             else:
                 problems += frame_words_problems(where, k, v, english[k], languages[lang]['forms'], k in FRAME_TITLES_ONLY)
     return problems
+
+
+def other_words_problems(where: str, design: Path, section: str, value) -> list[str]:
+    """A words file's [section] against its own source beside installer.json: only the text a person reads."""
+    source, text = OTHER_FRAME_TEXT[section]
+    try:
+        english = json.loads((design / source).read_text(encoding='utf-8'))
+    except (OSError, ValueError) as e:
+        return [f'{where}: {section}: no {source} to translate ({e})']
+
+    def leaves(v, path):
+        if isinstance(v, dict):
+            for k, x in v.items():
+                yield from leaves(x, f'{path}.{k}')
+        else:
+            yield path
+    out = [f'{where}: {p}: not text a person reads' for p in leaves(value, section) if not text.fullmatch(p)]
+    return out or frame_words_problems(where, section, value, english, set(), False, source)
 
 
 def frame_words_problems(where: str, path: str, value, english, forms: set, titles_only: bool,

@@ -97,5 +97,20 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Un panel de pared cuadrado de 4 pulgadas y 720×720, con base de alimentación intercambiable de 1 o 2 relés, entrada para interruptor de pared cableado y Wi-Fi 6. Se instala en Chrome o Edge por USB sin abrir la carcasa."
+  },
+  "recovery": {
+    "button": {
+      "what": "el pequeño botón del orificio trasero, justo encima del icono del contenedor tachado"
+    },
+    "ready": {
+      "says": "En el instalador. Suelta."
+    },
+    "labels": {
+      "hold": "Mantén pulsado el botón del orificio trasero",
+      "plug": "Conecta el cable USB-C a USB-A"
+    }
   }
 }

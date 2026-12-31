@@ -102,5 +102,22 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Um painel de parede quadrado de 4 polegadas e 480×480, com 2 GB de RAM, 32 GB de armazenamento, dois relés de alimentação integrados e um rádio Zigbee e Thread EFR32MG24 na placa, com Android 11."
+  },
+  "recovery": {
+    "button": {
+      "what": "o botão UBOOT (o de baixo entre os dois botões no canto superior direito, logo abaixo de RST, ao lado do chip Zigbee)"
+    },
+    "ready": {
+      "says": "No instalador. Solte."
+    },
+    "labels": {
+      "screws": "Remova os 4 parafusos da placa traseira e afrouxe os 4 superiores da placa eletrônica",
+      "cover": "Solte as duas presilhas laterais e incline um pouco a placa",
+      "hold": "Mantenha pressionado o botão UBOOT (abaixo de RST)",
+      "plug": "Conecte o cabo USB-C interno"
+    }
   }
 }

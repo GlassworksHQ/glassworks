@@ -120,5 +120,26 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Ein 6,95-Zoll-Wandpanel mit 1440×720, 2 GB RAM, automatischer Drehung per Beschleunigungssensor, austauschbarem Netzteilsockel mit 1 oder 2 Relais, Eingang für einen verkabelten Wandschalter und Wi-Fi 6. Installation in Chrome oder Edge über USB, ohne das Gehäuse zu öffnen."
+  },
+  "recovery": {
+    "button": {
+      "what": "der 12-polige Anschluss für den Stromsockel auf der Rückseite (Rastclips oben, USB-C rechts): DOWN unten links mit GND oben rechts über einen 220-kΩ-Widerstand (220–270 kΩ) überbrücken; +5V unten rechts nicht berühren",
+      "bridge": {
+        "header": {
+          "orientation": "12-poliger Anschluss hinten · Rastclips oben · USB-C rechts",
+          "warning": "Nie +5V oder IO1/IO2 berühren: nur DOWN (unten links) mit GND (oben rechts)."
+        }
+      }
+    },
+    "ready": {
+      "says": "Im Rockchip Loader (2207:330d)."
+    },
+    "labels": {
+      "hold": "DOWN (unten links) und GND (oben rechts) mit 220 kΩ überbrücken",
+      "plug": "USB-C-auf-USB-A-Kabel einstecken"
+    }
   }
 }

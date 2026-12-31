@@ -71,5 +71,9 @@
       "Debugowanie USB na tablecie: Kiln pokaże ci, jak je włączyć"
     ],
     "wayBack": "Nic na tablecie nie zostanie zastąpione. Cofnij usuwa aplikację."
+  },
+  "frame": {
+    "summary": "Podstawowa aplikacja i moduły, które nie wymagają specjalnego sprzętu. Bez roota.",
+    "legacy": "Na Androidzie 6–7 wersja legacy: zamrożony silnik, tylko twój Home Assistant"
   }
 }

@@ -69,5 +69,9 @@
       "USB-Debugging auf dem Tablet: Kiln zeigt dir, wie es geht"
     ],
     "wayBack": "Auf dem Tablet wird nichts ersetzt. „Rückgängig machen“ entfernt die App."
+  },
+  "frame": {
+    "summary": "Der Kern und die Module, die keine besondere Hardware brauchen. Ohne Root.",
+    "legacy": "Auf Android 6–7 als Legacy-Build: Engine auf festem Stand, nur für dein eigenes Home Assistant"
   }
 }

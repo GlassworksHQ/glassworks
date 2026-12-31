@@ -65,5 +65,8 @@
   },
   "onDevice": {
     "title": "Auf dem Fire-Tablet"
+  },
+  "frame": {
+    "summary": "Günstige 8- und 10,1-Zoll-Fire-HD-Tablets mit Glassworks für generisches Android über WebUSB-ADB und umkehrbaren Fire-OS-Anpassungen."
   }
 }

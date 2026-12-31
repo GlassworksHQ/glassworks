@@ -85,5 +85,23 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "En 10-tums väggpanel för porttelefon (1024×600) med PoE och wifi, 2 GB RAM, 64-bitars Android 8.1, 8 trådbundna larmingångar och 2 trådbundna GPIO-utgångar. Installeras i Chrome eller Edge via USB med MaskROM utan att röra U-Boot."
+  },
+  "recovery": {
+    "button": {
+      "what": "testkontakterna TP1 och TP2 bredvid eMMC-chippet, nära mitten av kretskortet (mellan U1 och U9): bygla dem kort medan du ansluter PoE-strömmen och släpp efter cirka 2 sekunder"
+    },
+    "ready": {
+      "says": "I Rockchip PX30 MaskROM (2207:330d). Ta bort bygeln TP1–TP2 innan du ansluter."
+    },
+    "labels": {
+      "screws": "Skruva ur de 4 skruvarna i bakstycket av plast",
+      "cover": "Lyft av bakstycket för att komma åt moderkortet",
+      "hold": "Bygla TP1 och TP2 bredvid eMMC-chippet med en pincett",
+      "plug": "Anslut en micro-USB-datakabel till J2 (övre högra kanten)",
+      "cord": "Anslut PoE-kabeln (eller 12 V DC), vänta cirka 2 s och ta bort bygeln"
+    }
   }
 }

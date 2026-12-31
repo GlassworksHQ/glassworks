@@ -99,5 +99,20 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Um painel de parede quadrado de 4 polegadas e 720×720, com base de alimentação intercambiável de 1 ou 2 relés, entrada para interruptor de parede com fio e Wi-Fi 6. Instala no Chrome ou Edge via USB sem abrir a carcaça."
+  },
+  "recovery": {
+    "button": {
+      "what": "o pequeno botão do orifício traseiro, logo acima do ícone de lixeira riscada"
+    },
+    "ready": {
+      "says": "No instalador. Solte."
+    },
+    "labels": {
+      "hold": "Mantenha pressionado o botão do orifício traseiro",
+      "plug": "Conecte o cabo USB-C para USB-A"
+    }
   }
 }

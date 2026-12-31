@@ -102,5 +102,20 @@
       "Nic do otwierania: instalator uruchamia się górnym przyciskiem na ramce"
     ],
     "wayBack": "Kiln zapisuje kopię zapasową Twojego panelu zanim cokolwiek zapisze, a Cofnij przywraca oryginalne oprogramowanie."
+  },
+  "frame": {
+    "summary": "10,1-calowy panel ścienny z wbudowanym przekaźnikiem napięcia sieciowego, czterema fizycznymi przyciskami na ramce z diodami LED i radarowym wykrywaniem obecności. Instaluje się automatycznie z przeglądarki Chrome lub Edge przez USB, bez otwierania obudowy."
+  },
+  "recovery": {
+    "button": {
+      "what": "górny koniec górnego przycisku na ramce (przycisk 1, przy górnej diodzie LED)"
+    },
+    "ready": {
+      "says": "W instalatorze. Puść."
+    },
+    "labels": {
+      "hold": "Przytrzymaj górny koniec górnego przycisku na ramce",
+      "plug": "Podłącz kabel USB-C do USB-A"
+    }
   }
 }

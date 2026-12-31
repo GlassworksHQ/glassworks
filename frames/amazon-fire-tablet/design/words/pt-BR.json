@@ -66,5 +66,8 @@
   },
   "onDevice": {
     "title": "No tablet Fire"
+  },
+  "frame": {
+    "summary": "Tablets Fire HD acessíveis de 8 e 10,1 polegadas rodando o Glassworks para Android genérico via WebUSB ADB com ajustes reversíveis no Fire OS."
   }
 }

@@ -93,5 +93,20 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Een vierkant 4-inch wandpaneel van 720×720 met een verwisselbare voedingsbasis met 1 of 2 relais, een ingang voor een bedrade wandschakelaar en Wi-Fi 6. Je installeert in Chrome of Edge via USB, zonder de behuizing te openen."
+  },
+  "recovery": {
+    "button": {
+      "what": "de kleine knop in het gaatje aan de achterkant, vlak boven het pictogram van de doorgestreepte vuilnisbak"
+    },
+    "ready": {
+      "says": "In het installatieprogramma. Laat los."
+    },
+    "labels": {
+      "hold": "Houd de knop in het gaatje achterop ingedrukt",
+      "plug": "Sluit de USB-C-naar-USB-A-kabel aan"
+    }
   }
 }

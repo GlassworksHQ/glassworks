@@ -4,12 +4,13 @@
 // `identify`), offers the right APK from its build's latest release through Refract, says what the app's
 // own setup asks next, and how to finish with Kiln over USB. Its words, brands and lines are the frame's.
 // Kiln's look (docs/design/kiln): one idea per card, one ember button, details on request.
-import type { OnDevice, UsbFrame, UsbIdentified as Identified, UsbOnDevice, UsbPlace as Place, UsbSim } from '@glassworks/kiln-core';
-import { DeviceModel, KIND_TEXT, STAGE_TEXT, type FrameDesign } from '@glassworks/frame-card';
+import type { OnDevice, UsbFrame, UsbIdentified as Identified, UsbOnDevice, UsbSim } from '@glassworks/kiln-core';
+import { DeviceModel, type FrameDesign } from '@glassworks/frame-card';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import Link from 'next/link';
 import { Fragment, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { withBase } from '../../basePath';
+import { useUsbSteps } from '../usbMenu';
 import { ApkDownload } from '../../components/ApkDownload';
 import { Foot, NavContext } from '../../components/Nav';
 import { Shell } from '../../components/Shell';
@@ -45,9 +46,6 @@ function Path({ path }: { path: string[] }) {
     </span>
   );
 }
-
-const SWITCH = 'USB debugging';
-const pageOf = (p: Place) => (p.path.at(-1) === SWITCH ? p.path.slice(0, -1) : p.path);
 
 /** What the page calls the device, and whether it is sure (a model read, not guessed from GPU and screen). */
 function nameOf(t: T, on: OnDevice): string {
@@ -88,8 +86,8 @@ function Device({ on, go, release }: P & { release?: Release }) {
   const file = release && download(release, guess.abi);
   const facts = f ? (
     <div className="fc tab-fc">
-      <div className="spread"><b>{f.name}</b><span className="pill soon">{STAGE_TEXT[f.status]}</span></div>
-      <span className="kind">{KIND_TEXT[f.kind]} · {versionText(t, on, dev.onDevice.needs)}</span>
+      <div className="spread"><b>{f.name}</b><span className="pill soon">{t(`frame.stage.${f.status}`)}</span></div>
+      <span className="kind">{t(`frame.kind.${f.kind}`)} · {versionText(t, on, dev.onDevice.needs)}</span>
     </div>
   ) : (
     <dl className="kv">
@@ -294,7 +292,7 @@ function Kiln({ on, go }: P) {
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Identified>();
   const id = picked ?? on.identified;
-  const st = id.steps;
+  const st = useUsbSteps()(id.steps);
   const one = st.debugging.length === 1;
   const first = st.debugging[0];
   const [here, setHere] = useState('');
@@ -307,16 +305,17 @@ function Kiln({ on, go }: P) {
         <li><b>{t('usb.debug.open')}</b> <Path path={st.unlock.path} /> <a className="link" href={SETTINGS_LINKS.about}>{t('onDevice.kiln.openIt')}</a>
           <small>{rich(t, 'usb.debug.tap', { tap: <b>{st.unlock.tap}</b> })}{st.unlock.note && <> {st.unlock.note}</>}</small>
         </li>
-        <li><b>{t('usb.debug.then')}</b> {one && first && <Path path={pageOf(first)} />}
+        <li><b>{t('usb.debug.then')}</b> {one && first && <Path path={first.path} />}
           {!one && (
             <ul className="when">
-              {st.debugging.map((p) => <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={pageOf(p)} /></li>)}
+              {st.debugging.map((p) => <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={p.path} /></li>)}
             </ul>
           )}
-          <small>{rich(t, 'onDevice.kiln.turnOn', { switch: <b>{SWITCH}</b> })}{st.debugging.map((p) => p.note).filter(Boolean).map((n) => ` ${n}`).join('')}</small>
+          <small>{rich(t, 'onDevice.kiln.turnOn', { switch: <b>{st.turnOn}</b> })}{st.debugging.map((p) => p.note).filter(Boolean).map((n) => ` ${n}`).join('')}</small>
         </li>
         <li>{rich(t, 'onDevice.kiln.computer', { onComputer: <b>{t('onDevice.kiln.onComputer')}</b>, here: <code>{here}</code> }, { form: on.form })}</li>
       </ol>
+      {st.english && <p className="small">{t('usb.menu.english')}</p>}
       {picking && (
         <RadioGroup.Root className="brands" value={id.brand?.id ?? (picked ? 'other' : '')} aria-label={t('onDevice.kiln.brand')}
           onValueChange={(v) => setPicked(dev.identifyPicked(v === 'other' ? undefined : v))}>

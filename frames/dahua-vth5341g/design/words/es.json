@@ -89,5 +89,23 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Un panel de pared de portero de 10 pulgadas (1024×600) con PoE y Wi-Fi, 2 GB de RAM, Android 8.1 de 64 bits, 8 entradas de alarma cableadas y 2 salidas GPIO cableadas. Se instala en Chrome o Edge por USB mediante MaskROM sin tocar U-Boot."
+  },
+  "recovery": {
+    "button": {
+      "what": "los contactos de prueba TP1 y TP2, junto al chip eMMC, cerca del centro de la placa (entre U1 y U9): puentéalos un momento mientras conectas la alimentación PoE y suéltalos al cabo de unos 2 segundos"
+    },
+    "ready": {
+      "says": "En Rockchip PX30 MaskROM (2207:330d). Quita el puente TP1–TP2 antes de conectar."
+    },
+    "labels": {
+      "screws": "Quita los 4 tornillos de la tapa trasera de plástico",
+      "cover": "Retira la tapa trasera para acceder a la placa base",
+      "hold": "Puentea TP1 y TP2, junto al chip eMMC, con unas pinzas",
+      "plug": "Conecta un cable de datos micro-USB a J2 (borde superior derecho)",
+      "cord": "Conecta el Ethernet PoE (o 12 V CC), espera unos 2 s y quita el puente"
+    }
   }
 }

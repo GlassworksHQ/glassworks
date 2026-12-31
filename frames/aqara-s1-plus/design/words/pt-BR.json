@@ -105,5 +105,16 @@
       "Uma chave de fenda pequena para remover a tampa traseira"
     ],
     "wayBack": "O Kiln salva um backup do seu painel antes de gravar qualquer coisa, e Desfazer restaura o software original."
+  },
+  "frame": {
+    "summary": "Tela sensível ao toque de 6,9 polegadas com rádio Zigbee/Thread e relés na base de parede."
+  },
+  "recovery": {
+    "button": {
+      "what": "o pequeno botão da placa, à direita do recorte da blindagem, abaixo da janela redonda do sensor"
+    },
+    "ready": {
+      "says": "No modo de recuperação. Solte."
+    }
   }
 }

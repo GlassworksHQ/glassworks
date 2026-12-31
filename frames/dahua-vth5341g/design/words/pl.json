@@ -92,5 +92,23 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "10-calowy ścienny panel domofonowy 1024×600 z PoE i Wi-Fi, 2 GB RAM, 64-bitowym Androidem 8.1, 8 przewodowymi wejściami alarmowymi i 2 przewodowymi wyjściami GPIO. Instaluje się w Chrome lub Edge przez USB w trybie MaskROM bez ruszania U-Boota."
+  },
+  "recovery": {
+    "button": {
+      "what": "pola testowe TP1 i TP2 obok układu eMMC, blisko środka płytki (między U1 a U9): zewrzyj je na chwilę podczas podłączania zasilania PoE i puść po około 2 sekundach"
+    },
+    "ready": {
+      "says": "W Rockchip PX30 MaskROM (2207:330d). Usuń zworkę TP1–TP2 przed połączeniem."
+    },
+    "labels": {
+      "screws": "Wykręć 4 śruby plastikowej tylnej pokrywy",
+      "cover": "Zdejmij tylną pokrywę, aby odsłonić płytę główną",
+      "hold": "Zewrzyj pęsetą TP1 i TP2 obok układu eMMC",
+      "plug": "Podłącz kabel micro-USB z przesyłem danych do J2 (prawa górna krawędź)",
+      "cord": "Podłącz Ethernet PoE (lub 12 V DC), poczekaj około 2 s i usuń zworkę"
+    }
   }
 }

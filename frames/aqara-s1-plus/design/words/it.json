@@ -106,5 +106,16 @@
       "Un piccolo cacciavite per il coperchio posteriore"
     ],
     "wayBack": "Kiln salva un backup del tuo pannello prima di scrivere qualsiasi cosa, e Annulla ripristina il software originale."
+  },
+  "frame": {
+    "summary": "Touchscreen da 6,9 pollici con radio Zigbee/Thread e relè nella base a parete."
+  },
+  "recovery": {
+    "button": {
+      "what": "il piccolo pulsante sulla scheda, a destra della tacca della schermatura, sotto la finestra rotonda del sensore"
+    },
+    "ready": {
+      "says": "In modalità di ripristino. Rilascia."
+    }
   }
 }

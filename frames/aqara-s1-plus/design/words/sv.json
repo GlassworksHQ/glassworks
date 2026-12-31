@@ -99,5 +99,16 @@
       "En liten skruvmejsel till bakstycket"
     ],
     "wayBack": "Kiln sparar en säkerhetskopia av din panel innan något skrivs, och Ångra återställer originalprogramvaran."
+  },
+  "frame": {
+    "summary": "En 6,9-tums pekskärm med Zigbee/Thread-radio och reläer i väggbasen."
+  },
+  "recovery": {
+    "button": {
+      "what": "den lilla knappen på kretskortet, till höger om skåran i skärmplåten, under det runda sensorfönstret"
+    },
+    "ready": {
+      "says": "I återställningsläget. Släpp."
+    }
   }
 }

@@ -62,7 +62,9 @@ describe("a frame's words", () => {
     };
     for (const [id, langs] of Object.entries(FRAME_WORDS)) {
       for (const lang of Object.keys(langs)) {
-        const words = (await frameWordsIn(id, lang))!;
+        // `frame` is the picker's (useDesigns), which takes its two texts as they are
+        const { frame: _frame, recovery, ...words } = (await frameWordsIn(id, lang))!;
+        if (recovery) look(`${id} ${lang} recovery`, recovery, overlay(JSON.parse(readFileSync(join(repo, 'frames', id, 'design/recovery.json'), 'utf8')) as unknown, recovery));
         look(`${id} ${lang}`, words, overlay(INSTALLERS[id] as unknown, words));
       }
     }
@@ -73,6 +75,17 @@ describe("a frame's words", () => {
     const english = { silent: { on: { word: 'On', line: 'Updates install on their own.' } }, screenLock: { line: 'a lock' }, apk: { line: 'generic-android' }, line: 'release line' };
     expect(overlay(english, { silent: { on: { word: 'An', line: 'Updates kommen von selbst.' } }, screenLock: { line: 'x' }, apk: { line: 'x' }, line: 'x' }))
       .toEqual({ ...english, silent: { on: { word: 'An', line: 'Updates kommen von selbst.' } } });
+  });
+
+  // The site translates frame.json by its English (site/src/i18n/data). Kiln's picker shows the same lines.
+  it("says a frame's one-line summary as glassworks.dev does", async () => {
+    for (const [id, langs] of Object.entries(FRAME_WORDS)) {
+      const frame = JSON.parse(readFileSync(join(repo, 'frames', id, 'design/frame.json'), 'utf8')) as Record<string, string>;
+      for (const lang of Object.keys(langs)) {
+        const site = JSON.parse(readFileSync(join(repo, 'site/src/i18n/data', `${lang}.json`), 'utf8')) as Record<string, string>;
+        for (const [k, own] of Object.entries((await frameWordsIn(id, lang))?.frame ?? {})) expect(own, `${id} ${lang} ${k}`).toBe(site[frame[k]!]);
+      }
+    }
   });
 
   it('allows step titles but keeps routes and link targets from the installer', () => {
@@ -107,13 +120,14 @@ describe("a frame's words", () => {
     expect(overlay({ title: 'Undo' }, { title: '  ' })).toEqual({ title: 'Undo' });
   });
 
-  it("lays each frame's file over its installer.json without losing a field", async () => {
+  it("lays each frame's file over its own data without losing a field", async () => {
     for (const [id, langs] of Object.entries(FRAME_WORDS)) {
       for (const lang of Object.keys(langs)) {
         const words = (await frameWordsIn(id, lang))!;
+        const design = (name: string) => JSON.parse(readFileSync(join(repo, 'frames', id, 'design', name), 'utf8')) as Record<string, unknown>;
         const installer = INSTALLERS[id] as unknown as Record<string, unknown>;
         for (const [section, patch] of Object.entries(words)) {
-          const english = installer[section];
+          const english = section === 'frame' ? design('frame.json') : section === 'recovery' ? design('recovery.json') : installer[section];
           expect(english, `${id} ${lang} ${section}`).toBeTruthy();
           expect(Object.keys(overlay(english, patch) as object).sort()).toEqual(Object.keys(english as object).sort());
         }

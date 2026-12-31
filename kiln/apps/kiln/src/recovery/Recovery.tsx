@@ -120,6 +120,7 @@ export function Recovery({
     const element = svg.current;
     if (!element) return;
     const words: PlayerWords = {
+      hold: t('recovery.hold'),
       wiring: t('recovery.uart.wiring'), vcc: t('recovery.uart.vcc'),
       uartTitle: (label, voltage) => t('recovery.uart.title', { label, voltage }),
     };

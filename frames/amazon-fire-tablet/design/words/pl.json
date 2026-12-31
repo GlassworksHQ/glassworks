@@ -67,5 +67,8 @@
   },
   "onDevice": {
     "title": "Z tabletu Fire"
+  },
+  "frame": {
+    "summary": "Niedrogie tablety Fire HD 8 i 10,1 cala z Glassworks dla zwykłego Androida instalowanym przez WebUSB ADB z odwracalnymi zmianami w Fire OS."
   }
 }

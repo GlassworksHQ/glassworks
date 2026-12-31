@@ -100,5 +100,20 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Un pannello a parete quadrato da 4 pollici e 720×720, con base di alimentazione intercambiabile a 1 o 2 relè, ingresso per interruttore a parete cablato e Wi-Fi 6. Si installa da Chrome o Edge via USB, senza aprire la scocca."
+  },
+  "recovery": {
+    "button": {
+      "what": "il piccolo pulsante nel forellino posteriore, appena sopra l’icona del cestino barrato"
+    },
+    "ready": {
+      "says": "Nell’installer. Rilascia."
+    },
+    "labels": {
+      "hold": "Tieni premuto il pulsante nel forellino posteriore",
+      "plug": "Collega il cavo da USB-C a USB-A"
+    }
   }
 }

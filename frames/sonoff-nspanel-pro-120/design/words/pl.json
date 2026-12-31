@@ -106,5 +106,22 @@
       "Zasilanie sieciowe odłączone: zasilaj otwartą płytkę tylko przez USB"
     ],
     "wayBack": "Kiln zapisuje kopię zapasową oprogramowania startowego Twojego panelu zanim cokolwiek zapisze, a Cofnij ją przywraca."
+  },
+  "frame": {
+    "summary": "4,7-calowy pionowy panel ścienny z wbudowanym radiem Zigbee, z Androidem 8.1 i niepodpisanym łańcuchem rozruchu."
+  },
+  "recovery": {
+    "button": {
+      "what": "sześć pól kontaktowych w lewym dolnym rogu, z gniazdem micro-USB na dole. Zewrzyj UBOOT i GND kawałkiem gołego metalu, np. wygiętym spinaczem. Nie dotykaj środkowego pola (RST)"
+    },
+    "ready": {
+      "says": "Puść. Ekran pozostaje czarny."
+    },
+    "labels": {
+      "screws": "Wykręć cztery śruby tylnej pokrywy",
+      "cover": "Podważ tylną pokrywę",
+      "hold": "Zewrzyj UBOOT i GND",
+      "plug": "Podłącz kabel micro-USB do płytki"
+    }
   }
 }

@@ -95,5 +95,20 @@
       "Niets openmaken: de bovenste randknop start het installatieprogramma"
     ],
     "wayBack": "Kiln maakt een back-up van je paneel voordat er iets wordt geschreven, en met Ongedaan maken zet je de originele software terug."
+  },
+  "frame": {
+    "summary": "Een 10,1-inch wandpaneel met een ingebouwd netspanningsrelais, vier fysieke knoppen op de rand met leds en aanwezigheidsdetectie met radar. Installeert automatisch in Chrome of Edge via USB, zonder de behuizing te openen."
+  },
+  "recovery": {
+    "button": {
+      "what": "het bovenste uiteinde van de bovenste randknop (knop 1, bij de bovenste led)"
+    },
+    "ready": {
+      "says": "In het installatieprogramma. Laat los."
+    },
+    "labels": {
+      "hold": "Houd het bovenste uiteinde van de bovenste randknop ingedrukt",
+      "plug": "Sluit de USB-C-naar-USB-A-kabel aan"
+    }
   }
 }

@@ -8,11 +8,12 @@
 import { withBase } from '../basePath';
 import { useDisplayFrame } from '../i18n/frameNames';
 import { StoppedInstall } from '../report/CheckDetails';
-import { USB_DEBUGGING_SWITCH, usbDebugPageOf, UsbGuide } from './UsbGuide';
+import { UsbGuide } from './UsbGuide';
+import { brandWhy, useUsbSteps } from './usbMenu';
 import { Outcome } from '../components/Outcome';
 import { loadOrCreateAdbKey } from '@glassworks/adb';
-import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim, type UsbUndoLeft } from '@glassworks/kiln-core';
-import { KIND_TEXT, STAGE_TEXT, type FrameDesign } from '@glassworks/frame-card';
+import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbSilentUpdates, type UsbSim, type UsbUndoLeft } from '@glassworks/kiln-core';
+import type { FrameDesign } from '@glassworks/frame-card';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import Link from 'next/link';
@@ -230,7 +231,7 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
   const i = s.identified!;
   const f = frameOf(i);
   const who = i.model?.name ?? i.brand?.name ?? deviceName(dev, s);
-  const lede = f ? `${f.brand ?? i.brand?.name} · ${KIND_TEXT[f.kind].toLowerCase()}.` : i.model ? t('usb.named.untested', { brand: i.brand?.name ?? '' }) : t('usb.named.brandOnly');
+  const lede = f ? `${f.brand ?? i.brand?.name} · ${t(`frame.kindIn.${f.kind}`)}.` : i.model ? t('usb.named.untested', { brand: i.brand?.name ?? '' }) : t('usb.named.brandOnly');
   const blocked = session.blocked();
   return (
     <section className="card" aria-labelledby="h">
@@ -240,8 +241,8 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
         {f && (
           <div className="fc">
             {RENDERS[f.id] && <img className="ph" src={RENDERS[f.id]} alt="" />}
-            <div className="spread"><b>{f.name}</b><span className="pill soon">{STAGE_TEXT[f.status]}</span></div>
-            <span className="kind">{KIND_TEXT[f.kind]}</span>
+            <div className="spread"><b>{f.name}</b><span className="pill soon">{t(`frame.stage.${f.status}`)}</span></div>
+            <span className="kind">{t(`frame.kind.${f.kind}`)}</span>
           </div>
         )}
         <div className="small what"><span>{t('usb.named.what')}</span><span className="muted">{t('usb.whatKilnDoes')}</span></div>
@@ -265,7 +266,7 @@ function Brand({ s, session }: { s: UsbState; session: UsbSession }) {
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('usb.brand.title')}</h2>
-      <p className="lede">{s.identified?.why ? tx(s.identified.why) : t('usb.brand.lede')}</p>
+      <p className="lede">{s.identified?.why ? brandWhy(t, s.identified.why) : t('usb.brand.lede')}</p>
       <RadioGroup.Root className="brands" value={s.brand ?? ''} onValueChange={(v) => session.pickBrand(v)} aria-labelledby="h">
         {dev.brands.map((b) => (
           <RadioGroup.Item key={b.id} value={b.id} className="brand-pick">{b.name}</RadioGroup.Item>
@@ -291,14 +292,11 @@ function Path({ path }: { path: string[] }) {
   );
 }
 
-const SWITCH = USB_DEBUGGING_SWITCH;
-/** Where the switch is: the path to the page it is on. */
-const pageOf = usbDebugPageOf;
-
 function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
   const t = useKilnT();
   const tx = useText();
   const dev = useDevice();
+  const own = useUsbSteps();
   if (dev.prepared) return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{s.flow === 'undo' ? t('usb.prepared.undoTitle') : t('usb.prepared.title')}</h2>
@@ -311,7 +309,7 @@ function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
       </Foot>
     </section>
   );
-  const st = s.identified!.steps;
+  const st = own(s.identified!.steps);
   const one = st.debugging.length === 1;
   const first = st.debugging[0];
   return (
@@ -322,15 +320,16 @@ function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
         <li><b>{t('usb.debug.open')}</b> <Path path={st.unlock.path} />
           <small>{rich(t, 'usb.debug.tap', { tap: <b>{st.unlock.tap}</b> })}{st.unlock.note && <> {st.unlock.note}</>}</small>
         </li>
-        <li><b>{t('usb.debug.then')}</b> {one && first && <Path path={pageOf(first)} />}
+        <li><b>{t('usb.debug.then')}</b> {one && first && <Path path={first.path} />}
           {!one && (
             <ul className="when">
-              {st.debugging.map((p) => <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={pageOf(p)} /></li>)}
+              {st.debugging.map((p) => <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={p.path} /></li>)}
             </ul>
           )}
-          <small>{rich(t, 'usb.debug.turnOn', { switch: <b>{SWITCH}</b> })}{st.debugging.map((p) => p.note).filter(Boolean).map((n) => ` ${n}`).join('')}</small>
+          <small>{rich(t, 'usb.debug.turnOn', { switch: <b>{st.turnOn}</b> })}{st.debugging.map((p) => p.note).filter(Boolean).map((n) => ` ${n}`).join('')}</small>
         </li>
       </ol>
+      {st.english && <p className="small">{t('usb.menu.english')}</p>}
       {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
       <p className="small">
         {rich(t, 'usb.debug.sources', { sources: st.sources.map((src, i) => <span key={src.href}>{i > 0 && ` ${t('usb.debug.and')} `}<a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a></span>) })}
@@ -591,7 +590,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
       {f ? (
         <div className="fc">
           <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">{t('usb.done.notMeasured')}</span>}</div>
-          <span className="kind">{KIND_TEXT[f.kind]} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <span className="kind">{t(`frame.kind.${f.kind}`)} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
         </div>
       ) : (
         <div className="fc">
@@ -788,7 +787,7 @@ export function UsbOutcome({ session }: { session: UsbSession }) {
       {f ? (
         <div className="fc">
           <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">{t('usb.done.notMeasured')}</span>}</div>
-          <span className="kind">{KIND_TEXT[f.kind]} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <span className="kind">{t(`frame.kind.${f.kind}`)} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
         </div>
       ) : (
         <div className="fc">

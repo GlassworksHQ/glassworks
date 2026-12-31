@@ -114,7 +114,9 @@ class LanSetupTest {
         assertEquals(429, post(LanSetup.PAIR, "code=${wrongFor(secondCode, 4)}", second).status)
         val r = post(LanSetup.PAIR)
         assertEquals(429, r.status)
-        assertTrue(r.text(), r.text().contains("Too many wrong codes"))
+        assertTrue(r.text(), r.text().contains("Too many wrong codes. Try again in 15 minutes."))
+        wall += 14 * 60_000L
+        assertTrue("one minute, not one minutes", post(LanSetup.PAIR).text().contains("Try again in 1 minute."))
         assertEquals(emptyList<String>(), changes)
     }
 

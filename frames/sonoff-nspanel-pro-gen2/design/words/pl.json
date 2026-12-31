@@ -103,5 +103,22 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "4-calowy kwadratowy panel ścienny 480×480 z 2 GB RAM, 32 GB pamięci, dwoma wbudowanymi przekaźnikami napięcia sieciowego oraz radiem Zigbee i Thread EFR32MG24 na płycie, z Androidem 11."
+  },
+  "recovery": {
+    "button": {
+      "what": "przycisk UBOOT (dolny z dwóch przycisków w prawym górnym rogu, tuż pod RST, obok układu Zigbee)"
+    },
+    "ready": {
+      "says": "W instalatorze. Puść."
+    },
+    "labels": {
+      "screws": "Wykręć 4 śruby tylnej płyty i poluzuj 4 górne śruby płytki",
+      "cover": "Odepnij dwa boczne zaczepy i lekko odchyl płytkę",
+      "hold": "Przytrzymaj przycisk UBOOT (pod RST)",
+      "plug": "Podłącz wewnętrzny kabel USB-C"
+    }
   }
 }

@@ -6,13 +6,18 @@ import { FRAME_WORDS, panelNouns } from './words.generated';
 
 export { FRAME_WORDS };
 
-/** A frame's words file: installer.json's sections with text, each in installer.json's shape, any part of it. */
+/**
+ * A frame's words file: installer.json's sections with text, each in installer.json's shape, any part of it. `frame` and
+ * `recovery` are frame.json's and recovery.json's the same way.
+ */
 export interface FrameWordsIn {
   words?: Readonly<Record<string, unknown>>;
   device?: Readonly<Record<string, unknown>>;
   picker?: Readonly<Record<string, unknown>>;
   flows?: Readonly<Record<string, unknown>>;
   onDevice?: Readonly<Record<string, unknown>>;
+  frame?: Readonly<{ summary?: string; legacy?: string }>;
+  recovery?: Readonly<Record<string, unknown>>;
 }
 
 type Languages = typeof FRAME_WORDS[string];

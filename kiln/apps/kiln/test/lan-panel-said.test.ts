@@ -35,8 +35,16 @@ describe('what the panel answers while pairing', () => {
     expect(inGerman(answer)).toBe(translated);
   });
 
-  it('says one minute, not one minutes', () => {
-    expect(panelSaid('Too many wrong codes. Try again in 1 minutes.')).toBe('Too many wrong codes. Try again in 1 minute.');
+  // The panel said "1 minutes" and "1 seconds" until 1.3.0; Kiln meets those panels too.
+  it.each([
+    ['Too many wrong codes. Try again in 1 minute', 'Zu viele falsche Codes. Versuch es in einer Minute noch mal.'],
+    ['The panel has shown too many codes lately. Try again in 1 minute', 'Das Panel hat zuletzt zu viele Codes angezeigt. Versuch es in einer Minute noch mal.'],
+    ['The panel is showing another code. Try again in 1 second', 'Auf dem Panel steht schon ein anderer Code. Versuch es in einer Sekunde noch mal.'],
+  ])('%s, said the old way or the new', (one, translated) => {
+    for (const answer of [`${one}.`, `${one}s.`]) {
+      expect(panelSaid(answer)).toBe(`${one}.`);
+      expect(inGerman(answer)).toBe(translated);
+    }
   });
 
   it('knows every answer the panel gives while pairing', () => {

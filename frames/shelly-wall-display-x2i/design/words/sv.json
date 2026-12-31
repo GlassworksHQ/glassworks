@@ -115,5 +115,26 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "En 6,95-tumsväggpanel med 1440×720, 2 GB RAM, automatisk rotation med accelerometer, utbytbar strömbas med 1 eller 2 reläer, ingång för trådbunden väggbrytare och Wi-Fi 6. Installeras i Chrome eller Edge via USB utan att höljet öppnas."
+  },
+  "recovery": {
+    "button": {
+      "what": "den 12-poliga kontakten för strömbasen på baksidan (låsklämmor upptill, USB-C till höger): bygla DOWN nere till vänster till GND uppe till höger med ett motstånd på 220 kΩ (220–270 kΩ); rör inte +5V nere till höger",
+      "bridge": {
+        "header": {
+          "orientation": "12-polig kontakt på baksidan · klämmor upptill · USB-C till höger",
+          "warning": "Rör aldrig +5V eller IO1/IO2: bara DOWN (nere t.v.) och GND (uppe t.h.)."
+        }
+      }
+    },
+    "ready": {
+      "says": "I Rockchip Loader (2207:330d)."
+    },
+    "labels": {
+      "hold": "Bygla DOWN (nere t.v.) till GND (uppe t.h.) med 220 kΩ",
+      "plug": "Anslut USB-C-till-USB-A-kabeln"
+    }
   }
 }

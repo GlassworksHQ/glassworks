@@ -64,5 +64,8 @@
   },
   "onDevice": {
     "title": "Depuis la tablette Fire"
+  },
+  "frame": {
+    "summary": "Tablettes Fire HD abordables de 8 et 10,1 pouces exécutant Glassworks pour Android générique par WebUSB ADB avec des réglages Fire OS réversibles."
   }
 }

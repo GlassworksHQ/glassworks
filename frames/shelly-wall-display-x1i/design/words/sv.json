@@ -93,5 +93,20 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "En kvadratisk 4-tumsväggpanel med 720×720, utbytbar strömbas med 1 eller 2 reläer, ingång för trådbunden väggbrytare och Wi-Fi 6. Installeras i Chrome eller Edge via USB utan att höljet öppnas."
+  },
+  "recovery": {
+    "button": {
+      "what": "den lilla knappen i hålet på baksidan, precis ovanför symbolen med den överkryssade soptunnan"
+    },
+    "ready": {
+      "says": "I installeraren. Släpp."
+    },
+    "labels": {
+      "hold": "Håll in knappen i hålet på baksidan",
+      "plug": "Anslut USB-C-till-USB-A-kabeln"
+    }
   }
 }

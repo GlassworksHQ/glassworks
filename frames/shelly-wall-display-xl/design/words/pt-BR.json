@@ -101,5 +101,20 @@
       "Não é preciso abrir nada. O botão superior da moldura inicia a instalação."
     ],
     "wayBack": "O Kiln salva um backup do seu painel antes de gravar qualquer coisa, e Desfazer restaura o software original."
+  },
+  "frame": {
+    "summary": "Um painel de parede de 10,1 polegadas com relé de alimentação integrado, quatro botões físicos com LED na moldura e detecção de presença por radar. Instala automaticamente no Chrome ou Edge via USB sem abrir a carcaça."
+  },
+  "recovery": {
+    "button": {
+      "what": "a ponta de cima do botão superior da moldura (botão 1, ao lado do LED superior)"
+    },
+    "ready": {
+      "says": "No instalador. Solte."
+    },
+    "labels": {
+      "hold": "Mantenha pressionada a ponta de cima do botão superior",
+      "plug": "Conecte o cabo USB-C para USB-A"
+    }
   }
 }

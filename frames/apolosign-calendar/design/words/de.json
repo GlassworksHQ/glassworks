@@ -60,5 +60,8 @@
   },
   "onDevice": {
     "title": "Auf dem Kalender"
+  },
+  "frame": {
+    "summary": "Matte Android-Wandkalender mit 15,6, 21,5 und 27 Zoll ohne Akku, auf denen Glassworks für generisches Android läuft."
   }
 }

@@ -84,5 +84,20 @@
       "De originele boot0, boot_a, vbmeta_a en super blijven onaangeroerd; userdata wordt één keer geformatteerd voor de software-Keymaster"
     ],
     "wayBack": "Kiln maakt een back-up van de opstartsoftware van je spiegel voordat er iets wordt geschreven, en Ongedaan maken zet die weer terug zodat de spiegel weer zijn originele systeem start."
+  },
+  "frame": {
+    "summary": "Gebruikt het ingebouwde Android 10-bord—geen Raspberry Pi nodig. Omkeerbare Kiln-installatie."
+  },
+  "recovery": {
+    "uart": {
+      "what": "Verbind RX van de adapter met TX van het bord, TX met RX en GND met GND. Laat het vierkante voedingscontact van 1,8 V vrij."
+    },
+    "labels": {
+      "screws": "Schroef de standaard en de achterkant los",
+      "cover": "Til de achterkant eraf",
+      "uart": "Sluit de USB-TTL-adapter van 1,8 V aan",
+      "plug": "Sluit de micro-USB-datakabel aan",
+      "power": "Zet de Mirror aan"
+    }
   }
 }

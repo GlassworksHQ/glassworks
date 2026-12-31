@@ -64,5 +64,9 @@
       "USB-felsökning på surfplattan: Kiln visar hur"
     ],
     "wayBack": "Inget på surfplattan ersätts. Ångra tar bort appen."
+  },
+  "frame": {
+    "summary": "Grundappen och de moduler som inte kräver någon särskild hårdvara. Ingen root.",
+    "legacy": "På Android 6–7, äldre bygge: fryst motor, endast ditt Home Assistant"
   }
 }

@@ -119,5 +119,26 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Un panneau mural de 6,95 pouces en 1440×720 avec 2 Go de RAM, rotation automatique par accéléromètre, base d’alimentation interchangeable à 1 ou 2 relais, entrée pour interrupteur mural filaire et Wi-Fi 6. S’installe dans Chrome ou Edge par USB sans ouvrir le boîtier."
+  },
+  "recovery": {
+    "button": {
+      "what": "le connecteur arrière à 12 broches de la base d’alimentation (clips en haut, USB-C à droite) : relie DOWN, en bas à gauche, à GND, en haut à droite, avec une résistance de 220 kΩ (220–270 kΩ) ; ne touche pas le +5V en bas à droite",
+      "bridge": {
+        "header": {
+          "orientation": "Connecteur arrière à 12 broches · clips en haut · USB-C à droite",
+          "warning": "Jamais +5V ni IO1/IO2 : seulement DOWN (bas gauche) et GND (haut droit)."
+        }
+      }
+    },
+    "ready": {
+      "says": "En Rockchip Loader (2207:330d)."
+    },
+    "labels": {
+      "hold": "Relie DOWN (bas gauche) à GND (haut droit) avec 220 kΩ",
+      "plug": "Branche le câble USB-C vers USB-A"
+    }
   }
 }

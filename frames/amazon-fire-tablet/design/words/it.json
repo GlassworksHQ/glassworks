@@ -67,5 +67,8 @@
   },
   "onDevice": {
     "title": "Dal tablet Fire"
+  },
+  "frame": {
+    "summary": "Tablet Fire HD economici da 8 e 10,1 pollici che eseguono Glassworks per Android generico via WebUSB ADB con modifiche reversibili a Fire OS."
   }
 }

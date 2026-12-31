@@ -100,5 +100,20 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "4-calowy kwadratowy panel ścienny 720×720 z wymienną podstawą zasilającą z 1 lub 2 przekaźnikami, wejściem przewodowego włącznika ściennego i Wi-Fi 6. Instalacja z przeglądarki Chrome lub Edge przez USB, bez otwierania obudowy."
+  },
+  "recovery": {
+    "button": {
+      "what": "mały przycisk w otworze z tyłu, tuż nad ikoną przekreślonego kosza"
+    },
+    "ready": {
+      "says": "W instalatorze. Puść."
+    },
+    "labels": {
+      "hold": "Przytrzymaj przycisk w otworze z tyłu",
+      "plug": "Podłącz kabel USB-C do USB-A"
+    }
   }
 }

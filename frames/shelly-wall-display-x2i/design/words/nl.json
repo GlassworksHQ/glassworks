@@ -115,5 +115,26 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Een 6,95-inch wandpaneel van 1440×720 met 2 GB RAM, automatisch draaien via versnellingsmeter, een verwisselbare voedingsbasis met 1 of 2 relais, een ingang voor een bedrade wandschakelaar en Wi-Fi 6. Je installeert in Chrome of Edge via USB, zonder de behuizing te openen."
+  },
+  "recovery": {
+    "button": {
+      "what": "de 12-pins aansluiting voor de voedingsbasis aan de achterkant (klemmen boven, USB-C rechts): overbrug DOWN linksonder en GND rechtsboven met een weerstand van 220 kΩ (220–270 kΩ); raak +5V rechtsonder niet aan",
+      "bridge": {
+        "header": {
+          "orientation": "12-pins aansluiting achterop · klemmen boven · USB-C rechts",
+          "warning": "Raak +5V en IO1/IO2 nooit aan: alleen DOWN (linksonder) en GND (rechtsboven)."
+        }
+      }
+    },
+    "ready": {
+      "says": "In Rockchip Loader (2207:330d)."
+    },
+    "labels": {
+      "hold": "Overbrug DOWN (linksonder) en GND (rechtsboven) met 220 kΩ",
+      "plug": "Sluit de USB-C-naar-USB-A-kabel aan"
+    }
   }
 }

@@ -103,5 +103,16 @@
       "Un destornillador pequeño para la tapa trasera"
     ],
     "wayBack": "Kiln guarda una copia de seguridad de tu panel antes de escribir nada, y Deshacer restaura su software original."
+  },
+  "frame": {
+    "summary": "Pantalla táctil de 6,9 pulgadas con radio Zigbee/Thread y relés en la base de pared."
+  },
+  "recovery": {
+    "button": {
+      "what": "el pequeño botón de la placa, a la derecha de la muesca del blindaje, debajo de la ventana redonda del sensor"
+    },
+    "ready": {
+      "says": "En modo de recuperación. Suelta."
+    }
   }
 }

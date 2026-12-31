@@ -155,6 +155,10 @@ export function useLanguage(): { lang: string; picked: string; choose?: (lang: s
   return { lang, picked, choose };
 }
 
+export function useEveryFrameWords(): ReadonlyMap<string, FrameWordsIn> | undefined {
+  return useContext(I18nContext).catalogs.names?.frames;
+}
+
 export function useFrameWords(id: string): FrameWordsIn | undefined {
   return useContext(I18nContext).catalogs.names?.frames?.get(id);
 }

@@ -90,5 +90,23 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Ein 10-Zoll-Sprechanlagen-Wandpanel mit 1024×600, PoE und WLAN, 2 GB RAM, 64-Bit-Android 8.1, 8 verkabelten Alarmeingängen und 2 verkabelten GPIO-Ausgängen. Installation in Chrome oder Edge über USB per MaskROM, ohne U-Boot anzutasten."
+  },
+  "recovery": {
+    "button": {
+      "what": "die Testkontakte TP1 und TP2 neben dem eMMC-Chip, nahe der Mitte der Platine (zwischen U1 und U9): kurz überbrücken, während du die PoE-Stromversorgung einsteckst, und nach etwa 2 Sekunden loslassen"
+    },
+    "ready": {
+      "says": "Im Rockchip PX30 MaskROM (2207:330d). Entferne TP1–TP2 vor dem Verbinden."
+    },
+    "labels": {
+      "screws": "Die 4 Schrauben der hinteren Abdeckung entfernen",
+      "cover": "Die hintere Abdeckung abnehmen, um an die Hauptplatine zu kommen",
+      "hold": "TP1 und TP2 neben dem eMMC-Chip mit einer Pinzette überbrücken",
+      "plug": "Micro-USB-Datenkabel in J2 stecken (oben rechts am Rand)",
+      "cord": "PoE-Ethernet (oder 12 V DC) einstecken, etwa 2 s warten, Brücke entfernen"
+    }
   }
 }

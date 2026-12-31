@@ -106,5 +106,16 @@
       "Mały śrubokręt do tylnej obudowy"
     ],
     "wayBack": "Kiln zapisuje kopię zapasową Twojego panelu zanim cokolwiek zapisze, a Cofnij przywraca oryginalne oprogramowanie."
+  },
+  "frame": {
+    "summary": "Ekran dotykowy o przekątnej 6,9 cala z modułem radiowym Zigbee/Thread i przekaźnikami w podstawie ściennej."
+  },
+  "recovery": {
+    "button": {
+      "what": "mały przycisk na płytce, na prawo od wycięcia w ekranowaniu, pod okrągłym okienkiem czujnika"
+    },
+    "ready": {
+      "says": "W trybie odzyskiwania. Puść."
+    }
   }
 }

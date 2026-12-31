@@ -98,5 +98,20 @@
         {}
       ]
     }
+  },
+  "frame": {
+    "summary": "Ein quadratisches 4-Zoll-Wandpanel mit 720×720, austauschbarem Netzteilsockel mit 1 oder 2 Relais, Eingang für einen verkabelten Wandschalter und Wi-Fi 6. Installation in Chrome oder Edge über USB, ohne das Gehäuse zu öffnen."
+  },
+  "recovery": {
+    "button": {
+      "what": "die kleine Taste im Loch auf der Rückseite, direkt über dem Symbol mit der durchgestrichenen Mülltonne"
+    },
+    "ready": {
+      "says": "Im Installationsprogramm. Loslassen."
+    },
+    "labels": {
+      "hold": "Taste im Loch hinten halten",
+      "plug": "USB-C-auf-USB-A-Kabel einstecken"
+    }
   }
 }

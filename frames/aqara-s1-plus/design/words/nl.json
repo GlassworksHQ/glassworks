@@ -99,5 +99,16 @@
       "Een kleine schroevendraaier voor de achterkant"
     ],
     "wayBack": "Kiln maakt een back-up van je paneel voordat er iets wordt geschreven, en met Ongedaan maken zet je de originele software terug."
+  },
+  "frame": {
+    "summary": "Een 6,9-inch touchscreen met een Zigbee/Thread-radio en relais in de wandbasis."
+  },
+  "recovery": {
+    "button": {
+      "what": "de kleine knop op de printplaat, rechts van de inkeping in de afscherming, onder het ronde sensorvenster"
+    },
+    "ready": {
+      "says": "In herstelmodus. Laat los."
+    }
   }
 }

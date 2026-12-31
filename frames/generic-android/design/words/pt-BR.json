@@ -70,5 +70,9 @@
       "Depuração USB no tablet: o Kiln mostra como"
     ],
     "wayBack": "Nada no tablet é substituído. Desfazer remove o aplicativo."
+  },
+  "frame": {
+    "summary": "O núcleo e os módulos que não precisam de hardware especial. Sem root.",
+    "legacy": "No Android 6–7, versão legada: motor congelado, só o seu Home Assistant"
   }
 }
