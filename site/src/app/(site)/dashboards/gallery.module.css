@@ -1,4 +1,5 @@
 .entry img,
+.shots img,
 .previews img {
   display: block;
   width: 100%;
@@ -8,8 +9,6 @@
 }
 
 .entry img {
-  aspect-ratio: 3 / 2;
-  object-fit: contain;
   background: var(--night);
   margin-bottom: 12px;
 }
@@ -24,11 +23,11 @@
   margin-bottom: 10px;
 }
 
-.previews figure {
+.shots figure, .previews figure {
   margin: 0;
 }
 
-.previews figcaption {
+.shots figcaption, .previews figcaption {
   margin-top: 6px;
   text-align: center;
   font-size: 14px;
@@ -43,6 +42,35 @@
 
 .rooms {
   grid-template-columns: 35fr 65fr;
+}
+
+.captures {
+  border-top: 1px solid var(--edge);
+  padding-block: 12px;
+}
+
+.captures summary {
+  cursor: pointer;
+  padding-block: 6px;
+}
+
+.captures .note {
+  margin-block: 12px;
+}
+
+.shots, .shots figure > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.shots figure > div {
+  grid-template-columns: minmax(0, 15fr) minmax(0, 52fr);
+  gap: 6px;
+}
+
+@media (max-width: 740px) {
+  .shots { grid-template-columns: minmax(0, 1fr); }
 }
 
 .note {
@@ -70,7 +98,7 @@ ol.body {
   padding-left: 20px;
 }
 
-.body a {
+.note a, .body a {
   color: var(--ink-sky);
 }
 

@@ -5,11 +5,14 @@ import { JsonLd } from "@/components/JsonLd";
 import { ListCard, PageHead, Tile, Tiles, manage as m } from "@/components/Manage";
 import { CopyPromptButton } from "@/components/Recipes";
 import recipe from "@/components/Recipes.module.css";
+import { ClientText } from "@/i18n/ClientText";
 import { linkIn } from "@/i18n/langs";
 import { rich } from "@/i18n/rich";
 import { textFor, type T } from "@/i18n/text";
 import { CREDIT, dashboardPrompt, dashboards, skillUrl, themeRepo } from "@/lib/dashboards";
 import { breadcrumbLd, pageMetadata } from "@/lib/seo";
+import { DashboardDemo } from "../DashboardDemo";
+import { loadExample } from "../loadExample";
 import s from "../gallery.module.css";
 
 function findDashboard(slug: string) {
@@ -73,6 +76,8 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
   const t = textFor(lang);
   const at = (href: string) => linkIn(lang, href);
   const rooms = d.slug === "rooms";
+  const lake = d.slug === "lake-house";
+  const example = loadExample(d.slug);
   const source = `${themeRepo}/examples/${d.slug}`;
   const file = `/dashboards/examples/${d.slug}/dashboard.yaml`;
   const prompt = dashboardPrompt(d);
@@ -103,20 +108,56 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
       >
         <a className={m.btn} href="#use">{t("gallery.detail.use")}</a>
       </PageHead>
-      <Previews rooms={rooms} t={t} />
-      <p className={s.note}>
-        {t("gallery.detail.note", { sizes: rooms ? t("gallery.detail.rooms.sizes") : "1620 × 1080" })}
-      </p>
+      {"inspiration" in d && (
+        <p className={s.note}>
+          {rich(t, "gallery.inspiration", { author: <a href={d.inspiration.url}>{d.inspiration.author}</a> })}
+        </p>
+      )}
+      <ListCard id="demo" title={t("gallery.demo.title")}>
+        <ClientText lang={lang} ns="gallery.demo">
+          <DashboardDemo example={example} />
+        </ClientText>
+        <details className={s.captures}>
+          <summary>{t("gallery.demo.originals")}</summary>
+          <p className={s.note}>{t("gallery.detail.note", { sizes: "1080 × 2340, 1280 × 800" })}</p>
+          <div className={s.shots}>
+            {example.scenes.map(scene => (
+              <figure key={scene.id}>
+                <div>
+                  {(["phone", "tablet"] as const).map(kind => {
+                    const src = `/dashboards/examples/${d.slug}/demo/${scene.id}-${kind}.jpg`;
+                    const alt = [d.title, t(`gallery.demo.scene.${scene.id}`), t(`gallery.demo.${kind}`)].join(" · ");
+                    return (
+                      <a key={kind} href={src} aria-label={t("gallery.detail.openFull", { alt })}>
+                        <Image src={src} unoptimized alt={alt} width={kind === "phone" ? 1080 : 1280} height={kind === "phone" ? 2340 : 800} />
+                      </a>
+                    );
+                  })}
+                </div>
+                <figcaption>{t(`gallery.demo.scene.${scene.id}`)}</figcaption>
+              </figure>
+            ))}
+          </div>
+          {(rooms || lake) && (
+            <>
+              <p className={s.note}>
+                {t("gallery.detail.note", { sizes: rooms ? t("gallery.detail.rooms.sizes") : "1620 × 1080" })}
+              </p>
+              <Previews rooms={rooms} t={t} />
+            </>
+          )}
+        </details>
+      </ListCard>
       <Tiles cols={3} className={m.trio}>
         <Tile
           label={t("gallery.detail.tile.screen")}
           value={t(`gallery.item.${d.slug}.screen`)}
-          sub={rooms ? t("gallery.detail.rooms.screenSub") : t("gallery.detail.lake.screenSub")}
+          sub={t(`gallery.detail.${lake ? "lake" : d.slug}.screenSub`)}
         />
         <Tile
           label="Home Assistant"
           value={t(`gallery.item.${d.slug}.cards`)}
-          sub={rooms ? t("gallery.detail.rooms.cardsSub") : rich(t, "gallery.detail.lake.cardsSub", {
+          sub={!lake ? t("gallery.detail.rooms.cardsSub") : rich(t, "gallery.detail.lake.cardsSub", {
             button: <a href="https://github.com/custom-cards/button-card">button-card</a>,
             graph: <a href="https://github.com/kalkih/mini-graph-card">mini-graph-card</a>,
             media: <a href="https://github.com/kalkih/mini-media-player">mini-media-player</a>,
@@ -125,21 +166,17 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
         />
         <Tile
           label={t("gallery.detail.tile.theme")}
-          value={rooms ? t("gallery.detail.rooms.themeValue") : t("gallery.detail.lake.themeValue")}
-          sub={rooms ? t("gallery.detail.rooms.themeSub") : t("gallery.detail.lake.themeSub")}
+          value={t(`gallery.detail.${lake ? "lake" : d.slug}.themeValue`)}
+          sub={t(`gallery.detail.${lake ? "lake" : d.slug}.themeSub`)}
         />
       </Tiles>
       <ListCard id="use" className={s.setup} title={t("gallery.detail.ai.title")} aside={<CopyPromptButton prompt={prompt} labels={copyLabels} />}>
         <div className={s.body}>
           <p>{t("gallery.detail.ai.p1")}</p>
           <p>
-            {rooms
-              ? rich(t, "gallery.detail.ai.p2Rooms", {
-                skill: <a href={skillUrl}>{t("gallery.detail.ai.skill")}</a>,
-              })
-              : rich(t, "gallery.detail.ai.p2Lake", {
-                skill: <a href={skillUrl}>{t("gallery.detail.ai.skill")}</a>,
-              })}
+            {rich(t, lake ? "gallery.detail.ai.p2Lake" : "gallery.detail.ai.p2Rooms", {
+              skill: <a href={skillUrl}>{t("gallery.detail.ai.skill")}</a>,
+            })}
           </p>
           <p className={s.privacy}>{t("gallery.detail.ai.privacy")}</p>
           <details>
@@ -186,10 +223,14 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
                     helpers: <a href={`${source}#helpers`}>{t("gallery.detail.manual.helpers")}</a>,
                     weather: <code>weather.home</code>,
                   })
-                  : rich(t, "gallery.detail.manual.step3Lake", {
+                  : lake ? rich(t, "gallery.detail.manual.step3Lake", {
                     dateLine: <code>sensor.date_line</code>,
                     houseLine: <code>sensor.house_line</code>,
                     mood: <code>input_select.mood</code>,
+                  }) : rich(t, "gallery.detail.manual.step3Dollhouse", {
+                    dateLine: <code>sensor.date_line</code>,
+                    weatherLine: <code>sensor.weather_line</code>,
+                    helpers: <a href={`${source}#helpers`}>{t("gallery.detail.manual.dollhouseHelpers")}</a>,
                   })}
               </li>
               <li>
@@ -199,20 +240,16 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
                 })}
               </li>
             </ol>
-            <p>{rooms ? t("gallery.detail.manual.tipRooms") : t("gallery.detail.manual.tipLake")}</p>
+            <p>{t(rooms ? "gallery.detail.manual.tipRooms" : lake ? "gallery.detail.manual.tipLake" : "gallery.detail.manual.tipDollhouse")}</p>
           </details>
         </div>
       </ListCard>
       <ListCard id="checks" title={t("gallery.detail.checks.title")}>
         <div className={s.body}>
           <p>
-            {rooms
-              ? rich(t, "gallery.detail.checks.p1Rooms", {
-                checker: <Link prefetch={false} href={at("/vitro#vitro-check")}>{t("gallery.detail.checks.checker")}</Link>,
-              })
-              : rich(t, "gallery.detail.checks.p1Lake", {
-                checker: <Link prefetch={false} href={at("/vitro#vitro-check")}>{t("gallery.detail.checks.checker")}</Link>,
-              })}
+            {rich(t, rooms ? "gallery.detail.checks.p1Rooms" : lake ? "gallery.detail.checks.p1Lake" : "gallery.detail.checks.p1Dollhouse", {
+              checker: <Link prefetch={false} href={at("/vitro#vitro-check")}>{t("gallery.detail.checks.checker")}</Link>,
+            })}
           </p>
           <p>
             {rich(t, "gallery.detail.checks.hardware", {

@@ -29,14 +29,21 @@ instructions to the detail page, and a prompt that links to the original files. 
 a fictional home and check that the result preserves the layout and uses only confirmed entity IDs.
 Cover the prompt and original YAML download in `dashboards.test.tsx`.
 
-Rooms and Lake House come from [glassworks-theme](https://github.com/GlassworksHQ/glassworks-theme).
+Rooms, Lake House and Dollhouse come from [glassworks-theme](https://github.com/GlassworksHQ/glassworks-theme).
+The example's `demo/states.json` holds fictional entities. Each entry in `demo/scenes.json` picks a view,
+light or dark mode and changes from that starting state. The server reads the downloaded YAML for
+the pictures, actions and controls. The browser simulates those controls in memory in each tab. It
+doesn't connect to Home Assistant, run custom card code or need a shared test server. The matching
+`demo/<scene>-phone.jpg` and `demo/<scene>-tablet.jpg` files are actual Vitro captures.
+
 To refresh the snapshots from a clean checkout of that repository, run this from `site/` in a POSIX
-shell. Use the same commit in `themeRepo`, verify the license still covers the pictures and examples,
+shell. Set `revision` in `src/lib/dashboards.ts` to the same commit, verify the license still covers the pictures and examples,
 and review changes to the entities, artwork and setup before merging.
 
 ```sh
 git -C "$THEME_CHECKOUT" archive "$COMMIT" LICENSE 'examples/*/dashboard.yaml' \
-  'examples/rooms/*-home-*.jpg' 'examples/lake-house/*.jpg' | tar -x -C public/dashboards
+  'examples/*/www/*' 'examples/*/demo/*' 'examples/rooms/*-home-*.jpg' \
+  'examples/lake-house/*.jpg' | tar -x -C public/dashboards
 mv public/dashboards/LICENSE public/dashboards/LICENSE.txt
 ```
 

@@ -1,0 +1,184 @@
+[
+  {
+    "id": "morning",
+    "view": "home",
+    "dark": false,
+    "changes": {}
+  },
+  {
+    "id": "afternoon",
+    "view": "home",
+    "dark": false,
+    "changes": {
+      "sensor.time": "16:52",
+      "sensor.weather_line": "Sunny, 26 °C",
+      "vacuum.robot": "docked",
+      "cover.study_blind": {
+        "state": "closed",
+        "attributes": {
+          "current_position": 0
+        }
+      },
+      "light.living": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "sensor.living_temperature": "25",
+      "fan.living": {
+        "state": "off",
+        "attributes": {
+          "percentage": 0
+        }
+      },
+      "media_player.living": "paused",
+      "light.kitchen": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "sensor.kitchen_temperature": "23",
+      "light.dining": {
+        "state": "on",
+        "attributes": {
+          "brightness": 200
+        }
+      },
+      "light.porch": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "light.bedroom": {
+        "state": "on",
+        "attributes": {
+          "brightness": 200
+        }
+      },
+      "sensor.bedroom_temperature": "23",
+      "fan.bedroom": {
+        "state": "on",
+        "attributes": {
+          "percentage": 60
+        }
+      },
+      "light.kids": {
+        "state": "on",
+        "attributes": {
+          "brightness": 200
+        }
+      },
+      "light.study": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "sensor.study_temperature": "24",
+      "light.bath": {
+        "state": "on",
+        "attributes": {
+          "brightness": 200
+        }
+      }
+    }
+  },
+  {
+    "id": "evening",
+    "view": "home",
+    "dark": true,
+    "changes": {
+      "sensor.time": "19:45",
+      "sensor.weather_line": "Clear, 18 °C",
+      "vacuum.robot": "docked",
+      "cover.study_blind": "closed",
+      "sensor.living_temperature": "23",
+      "sensor.kitchen_temperature": "22",
+      "light.dining": {
+        "state": "on",
+        "attributes": {
+          "brightness": 200
+        }
+      },
+      "sensor.bedroom_temperature": "20",
+      "light.study": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "sensor.study_temperature": "22"
+    }
+  },
+  {
+    "id": "bedtime",
+    "view": "home",
+    "dark": true,
+    "changes": {
+      "sensor.time": "22:08",
+      "sensor.weather_line": "Clear, 15 °C",
+      "vacuum.robot": "docked",
+      "cover.study_blind": "closed",
+      "light.living": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "sensor.living_temperature": "21",
+      "fan.living": {
+        "state": "off",
+        "attributes": {
+          "percentage": 0
+        }
+      },
+      "media_player.living": "paused",
+      "light.kitchen": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "sensor.kitchen_temperature": "20",
+      "light.porch": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "light.bedroom": {
+        "state": "on",
+        "attributes": {
+          "brightness": 200
+        }
+      },
+      "fan.bedroom": {
+        "state": "on",
+        "attributes": {
+          "percentage": 60
+        }
+      },
+      "light.kids": {
+        "state": "on",
+        "attributes": {
+          "brightness": 200
+        }
+      },
+      "light.study": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "light.bath": {
+        "state": "on",
+        "attributes": {
+          "brightness": 200
+        }
+      }
+    }
+  }
+]

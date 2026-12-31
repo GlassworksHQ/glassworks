@@ -1,0 +1,94 @@
+[
+  {
+    "id": "morning",
+    "view": "home",
+    "dark": false,
+    "changes": {}
+  },
+  {
+    "id": "living",
+    "view": "living",
+    "dark": false,
+    "changes": {}
+  },
+  {
+    "id": "reading",
+    "view": "living",
+    "dark": true,
+    "changes": {
+      "light.living": {
+        "state": "on",
+        "attributes": {
+          "brightness": 71
+        }
+      },
+      "sensor.living_brightness": "28",
+      "cover.living_blinds": {
+        "state": "closed",
+        "attributes": {
+          "current_position": 0
+        }
+      },
+      "climate.living": {
+        "state": "heat",
+        "attributes": {
+          "temperature": 22.5
+        }
+      },
+      "media_player.living": "paused"
+    }
+  },
+  {
+    "id": "night",
+    "view": "home",
+    "dark": true,
+    "changes": {
+      "sensor.time": "21:16",
+      "sensor.weather_line": "Clear, 14 °C",
+      "binary_sensor.patio_door": "on",
+      "sensor.home_power": "416",
+      "light.living": {
+        "state": "on",
+        "attributes": {
+          "brightness": 71
+        }
+      },
+      "sensor.living_temperature": "21.5",
+      "sensor.living_brightness": "28",
+      "cover.living_blinds": {
+        "state": "closed",
+        "attributes": {
+          "current_position": 0
+        }
+      },
+      "climate.living": {
+        "state": "heat",
+        "attributes": {
+          "temperature": 22.5
+        }
+      },
+      "media_player.living": "paused",
+      "light.kitchen": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "sensor.kitchen_brightness": "0",
+      "light.bedroom": {
+        "state": "on",
+        "attributes": {
+          "brightness": 172
+        }
+      },
+      "sensor.bedroom_brightness": "67",
+      "light.study": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "sensor.study_brightness": "0"
+    }
+  }
+]

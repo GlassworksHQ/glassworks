@@ -1,0 +1,1945 @@
+# Dollhouse · Original illustration and Home Assistant YAML by Glassworks.
+# Inspired by u/spsneo’s wall panel on r/homeassistant:
+# https://www.reddit.com/r/homeassistant/comments/1yy52vm/dashboard_on_my_wall_panel_made_in_collaboration/
+#
+# Home Assistant 2026.10+ · Core cards only. See README.md for the theme, art and helpers.
+# Replace sample entities in all four layouts. Room names come from each light’s friendly_name.
+# Tap a room to toggle its light, hold for details. Fans and the blind have their own buttons.
+views:
+- title: Dollhouse
+  path: home
+  type: sections
+  theme: Dollhouse
+  max_columns: 3
+  sections:
+
+  # Phone · two rooms per row
+  - type: grid
+    column_span: 1
+    visibility:
+    - {condition: view_columns, max: 1}
+    cards:
+    - type: picture-elements
+      image: /local/dollhouse/phone/stage.png
+      grid_options: {columns: full}
+      elements:
+      - type: image
+        image: /local/dollhouse/phone/sky-light.webp
+        dark_mode_image: /local/dollhouse/phone/sky-dark.webp
+        aspect_ratio: 188:77
+        style: {left: 0%, top: 0%, width: 100%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.time
+        style: {left: 1.3298%, top: 4.7146%, transform: 'translate(0%, -50%)', font-size: 37px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.date_line
+        style: {left: 36.4%, top: 3.4739%, transform: 'translate(0%, -50%)', font-size: 14px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.weather_line
+        style: {left: 36.4%, top: 6.2035%, transform: 'translate(0%, -50%)', font-size: 12px, font-weight: 400, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: lock.front_door
+        title: Front door
+        image: /local/dollhouse/lock.webp
+        aspect_ratio: 118:70
+        style: {left: 1.5957%, top: 9.5533%, width: 31.383%, transform: none}
+        tap_action: {action: more-info}
+        hold_action: {action: none}
+        filter: none
+      - type: state-label
+        entity: lock.front_door
+        style: {left: 17.2872%, top: 16.8226%, transform: 'translate(-50%, -50%)', font-size: 12px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: media_player.living
+        title: Living room speaker
+        image: /local/dollhouse/music.webp
+        aspect_ratio: 118:70
+        style: {left: 34.3085%, top: 9.5533%, width: 31.383%, transform: none}
+        tap_action: {action: more-info}
+        hold_action: {action: none}
+        filter: none
+      - type: state-label
+        entity: media_player.living
+        style: {left: 50%, top: 16.8226%, transform: 'translate(-50%, -50%)', font-size: 12px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: vacuum.robot
+        title: Robot vacuum
+        image: /local/dollhouse/robot.webp
+        aspect_ratio: 118:70
+        style: {left: 67.0213%, top: 9.5533%, width: 31.383%, transform: none}
+        tap_action: {action: more-info}
+        hold_action: {action: none}
+        filter: none
+      - type: state-label
+        entity: vacuum.robot
+        style: {left: 82.7128%, top: 16.8226%, transform: 'translate(-50%, -50%)', font-size: 12px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Living
+      - type: image
+        image: /local/dollhouse/phone/living-light.webp
+        dark_mode_image: /local/dollhouse/phone/living-dark.webp
+        aspect_ratio: '69:52'
+        style: {left: 0%, top: 19.9752%, width: 55.0532%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.living
+          title: Living light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/phone/living-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: '69:52'
+          style: {left: 0%, top: 19.9752%, width: 55.0532%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.living
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 43.4954%, top: 35.2517%, width: 10.3723%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.living
+        attribute: friendly_name
+        style: {left: 0%, top: 21.8415%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.living_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.living_temperature
+          style: {left: 55.0532%, top: 21.8415%, transform: 'translate(-100%, -50%)', font-size: 13px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: media_player.living, state: playing}
+        elements:
+        - type: image
+          image: /local/dollhouse/notes.webp
+          aspect_ratio: '45:40'
+          style: {left: 39.9392%, top: 25.7816%, width: 6.6679%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: vacuum.robot, state: cleaning}
+        elements:
+        - type: image
+          image: /local/dollhouse/cleaning.webp
+          aspect_ratio: '172:34'
+          style: {left: 0.4445%, top: 35.8738%, width: 25.4863%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: vacuum.robot, state: docked}
+        elements:
+        - type: image
+          image: /local/dollhouse/docked.webp
+          aspect_ratio: '59:31'
+          style: {left: 1.7781%, top: 36.1503%, width: 8.7424%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: image
+        entity: fan.living
+        image: /local/dollhouse/fan-rest.webp
+        state_image: {'on': /local/dollhouse/fan.webp, 'off': /local/dollhouse/fan-rest.webp}
+        aspect_ratio: '116:28'
+        style: {left: 20.0334%, top: 22.5328%, width: 17.1884%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: fan.living
+        title: Living fan
+        image: /local/dollhouse/control-offline.webp
+        state_image: {'on': /local/dollhouse/fan-on.webp, 'off': /local/dollhouse/fan-off.webp}
+        aspect_ratio: 110:103
+        style: {left: 27.6406%, top: 32.2102%, width: 16.2994%, transform: none}
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+
+      # Dining
+      - type: image
+        image: /local/dollhouse/phone/dining-light.webp
+        dark_mode_image: /local/dollhouse/phone/dining-dark.webp
+        aspect_ratio: '27:26'
+        style: {left: 56.9149%, top: 19.9752%, width: 43.0851%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.dining, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.dining
+          title: Dining light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/phone/dining-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: '27:26'
+          style: {left: 56.9149%, top: 19.9752%, width: 43.0851%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.dining
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 88.4422%, top: 35.2517%, width: 10.3723%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.dining
+        attribute: friendly_name
+        style: {left: 56.9149%, top: 21.8415%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Kitchen
+      - type: image
+        image: /local/dollhouse/phone/kitchen-light.webp
+        dark_mode_image: /local/dollhouse/phone/kitchen-dark.webp
+        aspect_ratio: '4:3'
+        style: {left: 0%, top: 40.1985%, width: 55.3191%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.kitchen, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.kitchen
+          title: Kitchen light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/phone/kitchen-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: '4:3'
+          style: {left: 0%, top: 40.1985%, width: 55.3191%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.kitchen
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 43.7614%, top: 55.475%, width: 10.3723%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.kitchen
+        attribute: friendly_name
+        style: {left: 0%, top: 42.0649%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.kitchen_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.kitchen_temperature
+          style: {left: 55.3191%, top: 42.0649%, transform: 'translate(-100%, -50%)', font-size: 13px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+
+      # Porch
+      - type: image
+        image: /local/dollhouse/phone/porch-light.webp
+        dark_mode_image: /local/dollhouse/phone/porch-dark.webp
+        aspect_ratio: 161:156
+        style: {left: 57.1809%, top: 40.1985%, width: 42.8191%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.porch, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.porch
+          title: Porch light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/phone/porch-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 161:156
+          style: {left: 57.1809%, top: 40.1985%, width: 42.8191%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.porch
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 88.4422%, top: 55.475%, width: 10.3723%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.porch
+        attribute: friendly_name
+        style: {left: 57.1809%, top: 42.0649%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Kids
+      - type: image
+        image: /local/dollhouse/phone/kids-light.webp
+        dark_mode_image: /local/dollhouse/phone/kids-dark.webp
+        aspect_ratio: '14:13'
+        style: {left: 0%, top: 60.4218%, width: 44.6809%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.kids, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.kids
+          title: Kids light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/phone/kids-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: '14:13'
+          style: {left: 0%, top: 60.4218%, width: 44.6809%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.kids
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 33.1231%, top: 75.6983%, width: 10.3723%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.kids
+        attribute: friendly_name
+        style: {left: 0%, top: 62.2882%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Study
+      - type: image
+        image: /local/dollhouse/phone/study-light.webp
+        dark_mode_image: /local/dollhouse/phone/study-dark.webp
+        aspect_ratio: '67:52'
+        style: {left: 46.5426%, top: 60.4218%, width: 53.4574%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.study, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.study
+          title: Study light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/phone/study-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: '67:52'
+          style: {left: 46.5426%, top: 60.4218%, width: 53.4574%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.study
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 88.4422%, top: 75.6983%, width: 10.3723%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.study
+        attribute: friendly_name
+        style: {left: 46.5426%, top: 62.2882%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.study_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.study_temperature
+          style: {left: 100%, top: 62.2882%, transform: 'translate(-100%, -50%)', font-size: 13px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.study_blind, state: closed}
+        elements:
+        - type: image
+          image: /local/dollhouse/phone/blind.webp
+          aspect_ratio: '67:52'
+          style: {left: 46.5426%, top: 60.4218%, width: 53.4574%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: image
+        entity: cover.study_blind
+        title: Study blind
+        image: /local/dollhouse/control-offline.webp
+        state_image: {closed: /local/dollhouse/blind-on.webp, open: /local/dollhouse/blind-off.webp, opening: /local/dollhouse/blind-off.webp, closing: /local/dollhouse/blind-on.webp}
+        aspect_ratio: 110:103
+        style: {left: 72.5874%, top: 72.6569%, width: 16.2994%, transform: none}
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+
+      # Bedroom
+      - type: image
+        image: /local/dollhouse/phone/bedroom-light.webp
+        dark_mode_image: /local/dollhouse/phone/bedroom-dark.webp
+        aspect_ratio: '53:39'
+        style: {left: 0%, top: 80.6452%, width: 56.383%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.bedroom, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.bedroom
+          title: Bedroom light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/phone/bedroom-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: '53:39'
+          style: {left: 0%, top: 80.6452%, width: 56.383%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.bedroom
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 44.8252%, top: 95.9217%, width: 10.3723%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.bedroom
+        attribute: friendly_name
+        style: {left: 0%, top: 82.5115%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.bedroom_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.bedroom_temperature
+          style: {left: 56.383%, top: 82.5115%, transform: 'translate(-100%, -50%)', font-size: 13px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: image
+        entity: fan.bedroom
+        image: /local/dollhouse/fan-rest.webp
+        state_image: {'on': /local/dollhouse/fan.webp, 'off': /local/dollhouse/fan-rest.webp}
+        aspect_ratio: '116:28'
+        style: {left: 20.7249%, top: 83.2028%, width: 17.1884%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: fan.bedroom
+        title: Bedroom fan
+        image: /local/dollhouse/control-offline.webp
+        state_image: {'on': /local/dollhouse/fan-on.webp, 'off': /local/dollhouse/fan-off.webp}
+        aspect_ratio: 110:103
+        style: {left: 28.9704%, top: 92.8802%, width: 16.2994%, transform: none}
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+
+      # Bath
+      - type: image
+        image: /local/dollhouse/phone/bath-light.webp
+        dark_mode_image: /local/dollhouse/phone/bath-dark.webp
+        aspect_ratio: 157:156
+        style: {left: 58.2447%, top: 80.6452%, width: 41.7553%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.bath, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.bath
+          title: Bath light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/phone/bath-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 157:156
+          style: {left: 58.2447%, top: 80.6452%, width: 41.7553%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.bath
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 88.4422%, top: 95.9217%, width: 10.3723%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.bath
+        attribute: friendly_name
+        style: {left: 58.2447%, top: 82.5115%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+  # Small panel · four rooms per row
+  - type: grid
+    column_span: 2
+    visibility:
+    - {condition: view_columns, min: 2, max: 2}
+    - {condition: screen, media_query: '(orientation: landscape)'}
+    cards:
+    - type: picture-elements
+      image: /local/dollhouse/panel/stage.png
+      grid_options: {columns: full}
+      elements:
+      - type: image
+        image: /local/dollhouse/panel/sky-light.webp
+        dark_mode_image: /local/dollhouse/panel/sky-dark.webp
+        aspect_ratio: '464:49'
+        style: {left: 0%, top: 0%, width: 100%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.time
+        style: {left: 1.5086%, top: 9.8879%, transform: 'translate(0%, -50%)', font-size: 48px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.date_line
+        style: {left: 23%, top: 6.8996%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.weather_line
+        style: {left: 23%, top: 12.3928%, transform: 'translate(0%, -50%)', font-size: 13px, font-weight: 400, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: lock.front_door
+        title: Front door
+        image: /local/dollhouse/lock.webp
+        aspect_ratio: 118:70
+        style: {left: 57%, top: 1.3623%, width: 13.7%, transform: none}
+        tap_action: {action: more-info}
+        hold_action: {action: none}
+        filter: none
+      - type: state-label
+        entity: lock.front_door
+        style: {left: 63.85%, top: 15.5162%, transform: 'translate(-50%, -50%)', font-size: 13px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: media_player.living
+        title: Living room speaker
+        image: /local/dollhouse/music.webp
+        aspect_ratio: 118:70
+        style: {left: 71.1%, top: 1.3623%, width: 13.7%, transform: none}
+        tap_action: {action: more-info}
+        hold_action: {action: none}
+        filter: none
+      - type: state-label
+        entity: media_player.living
+        style: {left: 77.95%, top: 15.5162%, transform: 'translate(-50%, -50%)', font-size: 13px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: vacuum.robot
+        title: Robot vacuum
+        image: /local/dollhouse/robot.webp
+        aspect_ratio: 118:70
+        style: {left: 85.2%, top: 1.3623%, width: 13.7%, transform: none}
+        tap_action: {action: more-info}
+        hold_action: {action: none}
+        filter: none
+      - type: state-label
+        entity: vacuum.robot
+        style: {left: 92.05%, top: 15.5162%, transform: 'translate(-50%, -50%)', font-size: 13px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Living
+      - type: image
+        image: /local/dollhouse/panel/living-light.webp
+        dark_mode_image: /local/dollhouse/panel/living-dark.webp
+        aspect_ratio: 273:166
+        style: {left: 0%, top: 23.7668%, width: 29.4181%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.living
+          title: Living light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/panel/living-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 273:166
+          style: {left: 0%, top: 23.7668%, width: 29.4181%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.living
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 24.435%, top: 53.1438%, width: 4.472%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.living
+        attribute: friendly_name
+        style: {left: 0%, top: 27.3559%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.living_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.living_temperature
+          style: {left: 29.4181%, top: 27.3559%, transform: 'translate(-100%, -50%)', font-size: 13px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: media_player.living, state: playing}
+        elements:
+        - type: image
+          image: /local/dollhouse/notes.webp
+          aspect_ratio: '45:40'
+          style: {left: 22.9018%, top: 34.9327%, width: 2.8748%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: vacuum.robot, state: cleaning}
+        elements:
+        - type: image
+          image: /local/dollhouse/cleaning.webp
+          aspect_ratio: '172:34'
+          style: {left: 0.1917%, top: 54.3402%, width: 10.9883%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: vacuum.robot, state: docked}
+        elements:
+        - type: image
+          image: /local/dollhouse/docked.webp
+          aspect_ratio: '59:31'
+          style: {left: 0.7666%, top: 54.8719%, width: 3.7692%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: image
+        entity: fan.living
+        image: /local/dollhouse/fan-rest.webp
+        state_image: {'on': /local/dollhouse/fan.webp, 'off': /local/dollhouse/fan-rest.webp}
+        aspect_ratio: '116:28'
+        style: {left: 11.5921%, top: 28.6851%, width: 7.4107%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: fan.living
+        title: Living fan
+        image: /local/dollhouse/control-offline.webp
+        state_image: {'on': /local/dollhouse/fan-on.webp, 'off': /local/dollhouse/fan-off.webp}
+        aspect_ratio: 110:103
+        style: {left: 17.5993%, top: 47.295%, width: 7.0274%, transform: none}
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+
+      # Dining
+      - type: image
+        image: /local/dollhouse/panel/dining-light.webp
+        dark_mode_image: /local/dollhouse/panel/dining-dark.webp
+        aspect_ratio: 106:83
+        style: {left: 30.2802%, top: 23.7668%, width: 22.8448%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.dining, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.dining
+          title: Dining light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/panel/dining-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 106:83
+          style: {left: 30.2802%, top: 23.7668%, width: 22.8448%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.dining
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 48.1419%, top: 53.1438%, width: 4.472%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.dining
+        attribute: friendly_name
+        style: {left: 30.2802%, top: 27.3559%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Kitchen
+      - type: image
+        image: /local/dollhouse/panel/kitchen-light.webp
+        dark_mode_image: /local/dollhouse/panel/kitchen-dark.webp
+        aspect_ratio: 243:166
+        style: {left: 53.9871%, top: 23.7668%, width: 26.1853%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.kitchen, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.kitchen
+          title: Kitchen light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/panel/kitchen-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 243:166
+          style: {left: 53.9871%, top: 23.7668%, width: 26.1853%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.kitchen
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 75.1893%, top: 53.1438%, width: 4.472%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.kitchen
+        attribute: friendly_name
+        style: {left: 53.9871%, top: 27.3559%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.kitchen_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.kitchen_temperature
+          style: {left: 80.1724%, top: 27.3559%, transform: 'translate(-100%, -50%)', font-size: 13px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+
+      # Porch
+      - type: image
+        image: /local/dollhouse/panel/porch-light.webp
+        dark_mode_image: /local/dollhouse/panel/porch-dark.webp
+        aspect_ratio: 88:83
+        style: {left: 81.0345%, top: 23.7668%, width: 18.9655%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.porch, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.porch
+          title: Porch light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/panel/porch-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 88:83
+          style: {left: 81.0345%, top: 23.7668%, width: 18.9655%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.porch
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 95.0169%, top: 53.1438%, width: 4.472%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.porch
+        attribute: friendly_name
+        style: {left: 81.0345%, top: 27.3559%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Kids
+      - type: image
+        image: /local/dollhouse/panel/kids-light.webp
+        dark_mode_image: /local/dollhouse/panel/kids-dark.webp
+        aspect_ratio: 109:83
+        style: {left: 0%, top: 62.7803%, width: 23.4914%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.kids, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.kids
+          title: Kids light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/panel/kids-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 109:83
+          style: {left: 0%, top: 62.7803%, width: 23.4914%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.kids
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 18.5083%, top: 92.1573%, width: 4.472%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.kids
+        attribute: friendly_name
+        style: {left: 0%, top: 66.3693%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Study
+      - type: image
+        image: /local/dollhouse/panel/study-light.webp
+        dark_mode_image: /local/dollhouse/panel/study-dark.webp
+        aspect_ratio: 112:83
+        style: {left: 24.3534%, top: 62.7803%, width: 24.1379%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.study, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.study
+          title: Study light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/panel/study-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 112:83
+          style: {left: 24.3534%, top: 62.7803%, width: 24.1379%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.study
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 43.5083%, top: 92.1573%, width: 4.472%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.study
+        attribute: friendly_name
+        style: {left: 24.3534%, top: 66.3693%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.study_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.study_temperature
+          style: {left: 48.4914%, top: 66.3693%, transform: 'translate(-100%, -50%)', font-size: 13px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.study_blind, state: closed}
+        elements:
+        - type: image
+          image: /local/dollhouse/panel/blind.webp
+          aspect_ratio: 112:83
+          style: {left: 24.3534%, top: 62.7803%, width: 24.1379%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: image
+        entity: cover.study_blind
+        title: Study blind
+        image: /local/dollhouse/control-offline.webp
+        state_image: {closed: /local/dollhouse/blind-on.webp, open: /local/dollhouse/blind-off.webp, opening: /local/dollhouse/blind-off.webp, closing: /local/dollhouse/blind-on.webp}
+        aspect_ratio: 110:103
+        style: {left: 36.6726%, top: 86.3085%, width: 7.0274%, transform: none}
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+
+      # Bedroom
+      - type: image
+        image: /local/dollhouse/panel/bedroom-light.webp
+        dark_mode_image: /local/dollhouse/panel/bedroom-dark.webp
+        aspect_ratio: 140:83
+        style: {left: 49.3534%, top: 62.7803%, width: 30.1724%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.bedroom, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.bedroom
+          title: Bedroom light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/panel/bedroom-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 140:83
+          style: {left: 49.3534%, top: 62.7803%, width: 30.1724%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.bedroom
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 74.5428%, top: 92.1573%, width: 4.472%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.bedroom
+        attribute: friendly_name
+        style: {left: 49.3534%, top: 66.3693%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.bedroom_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.bedroom_temperature
+          style: {left: 79.5259%, top: 66.3693%, transform: 'translate(-100%, -50%)', font-size: 13px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: image
+        entity: fan.bedroom
+        image: /local/dollhouse/fan-rest.webp
+        state_image: {'on': /local/dollhouse/fan.webp, 'off': /local/dollhouse/fan-rest.webp}
+        aspect_ratio: '116:28'
+        style: {left: 61.3377%, top: 67.6986%, width: 7.4107%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: fan.bedroom
+        title: Bedroom fan
+        image: /local/dollhouse/control-offline.webp
+        state_image: {'on': /local/dollhouse/fan-on.webp, 'off': /local/dollhouse/fan-off.webp}
+        aspect_ratio: 110:103
+        style: {left: 67.7071%, top: 86.3085%, width: 7.0274%, transform: none}
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+
+      # Bath
+      - type: image
+        image: /local/dollhouse/panel/bath-light.webp
+        dark_mode_image: /local/dollhouse/panel/bath-dark.webp
+        aspect_ratio: 91:83
+        style: {left: 80.3879%, top: 62.7803%, width: 19.6121%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.bath, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.bath
+          title: Bath light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/panel/bath-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 91:83
+          style: {left: 80.3879%, top: 62.7803%, width: 19.6121%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.bath
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 95.0169%, top: 92.1573%, width: 4.472%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.bath
+        attribute: friendly_name
+        style: {left: 80.3879%, top: 66.3693%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+  # Portrait tablet · three rows
+  - type: grid
+    column_span: 3
+    visibility:
+    - {condition: view_columns, min: 2}
+    - {condition: screen, media_query: '(orientation: portrait)'}
+    cards:
+    - type: picture-elements
+      image: /local/dollhouse/portrait/stage.png
+      grid_options: {columns: full}
+      elements:
+      - type: image
+        image: /local/dollhouse/portrait/sky-light.webp
+        dark_mode_image: /local/dollhouse/portrait/sky-dark.webp
+        aspect_ratio: 752:129
+        style: {left: 0%, top: 0%, width: 100%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.time
+        style: {left: 1.8617%, top: 6.3861%, transform: 'translate(0%, -50%)', font-size: 48px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.date_line
+        style: {left: 23%, top: 4.4561%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.weather_line
+        style: {left: 23%, top: 8.004%, transform: 'translate(0%, -50%)', font-size: 13px, font-weight: 400, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: lock.front_door
+        title: Front door
+        image: /local/dollhouse/lock.webp
+        aspect_ratio: 118:70
+        style: {left: 57%, top: 0.8799%, width: 13.7%, transform: none}
+        tap_action: {action: more-info}
+        hold_action: {action: none}
+        filter: none
+      - type: state-label
+        entity: lock.front_door
+        style: {left: 63.85%, top: 6.5074%, transform: 'translate(-50%, -50%)', font-size: 13px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: media_player.living
+        title: Living room speaker
+        image: /local/dollhouse/music.webp
+        aspect_ratio: 118:70
+        style: {left: 71.1%, top: 0.8799%, width: 13.7%, transform: none}
+        tap_action: {action: more-info}
+        hold_action: {action: none}
+        filter: none
+      - type: state-label
+        entity: media_player.living
+        style: {left: 77.95%, top: 6.5074%, transform: 'translate(-50%, -50%)', font-size: 13px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: vacuum.robot
+        title: Robot vacuum
+        image: /local/dollhouse/robot.webp
+        aspect_ratio: 118:70
+        style: {left: 85.2%, top: 0.8799%, width: 13.7%, transform: none}
+        tap_action: {action: more-info}
+        hold_action: {action: none}
+        filter: none
+      - type: state-label
+        entity: vacuum.robot
+        style: {left: 92.05%, top: 6.5074%, transform: 'translate(-50%, -50%)', font-size: 13px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Living
+      - type: image
+        image: /local/dollhouse/portrait/living-light.webp
+        dark_mode_image: /local/dollhouse/portrait/living-dark.webp
+        aspect_ratio: 415:251
+        style: {left: 0%, top: 15.1815%, width: 55.1862%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.living
+          title: Living light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/portrait/living-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 415:251
+          style: {left: 0%, top: 15.1815%, width: 55.1862%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.living
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 45.8881%, top: 36.9759%, width: 8.3444%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.living
+        attribute: friendly_name
+        style: {left: 0%, top: 17.8442%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.living_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.living_temperature
+          style: {left: 55.1862%, top: 17.8442%, transform: 'translate(-100%, -50%)', font-size: 13px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: media_player.living, state: playing}
+        elements:
+        - type: image
+          image: /local/dollhouse/notes.webp
+          aspect_ratio: '45:40'
+          style: {left: 43.0272%, top: 23.4653%, width: 5.3643%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: vacuum.robot, state: cleaning}
+        elements:
+        - type: image
+          image: /local/dollhouse/cleaning.webp
+          aspect_ratio: '172:34'
+          style: {left: 0.3576%, top: 37.8634%, width: 20.5034%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: vacuum.robot, state: docked}
+        elements:
+        - type: image
+          image: /local/dollhouse/docked.webp
+          aspect_ratio: '59:31'
+          style: {left: 1.4305%, top: 38.2579%, width: 7.0331%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: image
+        entity: fan.living
+        image: /local/dollhouse/fan-rest.webp
+        state_image: {'on': /local/dollhouse/fan.webp, 'off': /local/dollhouse/fan-rest.webp}
+        aspect_ratio: '116:28'
+        style: {left: 21.7829%, top: 18.8303%, width: 13.8279%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: fan.living
+        title: Living fan
+        image: /local/dollhouse/control-offline.webp
+        state_image: {'on': /local/dollhouse/fan-on.webp, 'off': /local/dollhouse/fan-off.webp}
+        aspect_ratio: 110:103
+        style: {left: 33.1331%, top: 32.6367%, width: 13.1127%, transform: none}
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+
+      # Dining
+      - type: image
+        image: /local/dollhouse/portrait/dining-light.webp
+        dark_mode_image: /local/dollhouse/portrait/dining-dark.webp
+        aspect_ratio: 328:251
+        style: {left: 56.383%, top: 15.1815%, width: 43.617%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.dining, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.dining
+          title: Dining light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/portrait/dining-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 328:251
+          style: {left: 56.383%, top: 15.1815%, width: 43.617%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.dining
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 90.7019%, top: 36.9759%, width: 8.3444%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.dining
+        attribute: friendly_name
+        style: {left: 56.383%, top: 17.8442%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Kitchen
+      - type: image
+        image: /local/dollhouse/portrait/kitchen-light.webp
+        dark_mode_image: /local/dollhouse/portrait/kitchen-dark.webp
+        aspect_ratio: 298:251
+        style: {left: 0%, top: 43.7844%, width: 39.6277%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.kitchen, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.kitchen
+          title: Kitchen light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/portrait/kitchen-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 298:251
+          style: {left: 0%, top: 43.7844%, width: 39.6277%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.kitchen
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 30.3296%, top: 65.5787%, width: 8.3444%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.kitchen
+        attribute: friendly_name
+        style: {left: 0%, top: 46.447%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.kitchen_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.kitchen_temperature
+          style: {left: 39.6277%, top: 46.447%, transform: 'translate(-100%, -50%)', font-size: 13px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+
+      # Porch
+      - type: image
+        image: /local/dollhouse/portrait/porch-light.webp
+        dark_mode_image: /local/dollhouse/portrait/porch-dark.webp
+        aspect_ratio: 205:251
+        style: {left: 40.8245%, top: 43.7844%, width: 27.2606%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.porch, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.porch
+          title: Porch light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/portrait/porch-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 205:251
+          style: {left: 40.8245%, top: 43.7844%, width: 27.2606%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.porch
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 58.787%, top: 65.5787%, width: 8.3444%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.porch
+        attribute: friendly_name
+        style: {left: 40.8245%, top: 46.447%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Kids
+      - type: image
+        image: /local/dollhouse/portrait/kids-light.webp
+        dark_mode_image: /local/dollhouse/portrait/kids-dark.webp
+        aspect_ratio: 231:251
+        style: {left: 69.2819%, top: 43.7844%, width: 30.7181%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.kids, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.kids
+          title: Kids light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/portrait/kids-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 231:251
+          style: {left: 69.2819%, top: 43.7844%, width: 30.7181%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.kids
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 90.7019%, top: 65.5787%, width: 8.3444%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.kids
+        attribute: friendly_name
+        style: {left: 69.2819%, top: 46.447%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Study
+      - type: image
+        image: /local/dollhouse/portrait/study-light.webp
+        dark_mode_image: /local/dollhouse/portrait/study-dark.webp
+        aspect_ratio: 244:251
+        style: {left: 0%, top: 72.3872%, width: 32.4468%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.study, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.study
+          title: Study light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/portrait/study-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 244:251
+          style: {left: 0%, top: 72.3872%, width: 32.4468%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.study
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 23.1487%, top: 94.1816%, width: 8.3444%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.study
+        attribute: friendly_name
+        style: {left: 0%, top: 75.0499%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.study_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.study_temperature
+          style: {left: 32.4468%, top: 75.0499%, transform: 'translate(-100%, -50%)', font-size: 13px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.study_blind, state: closed}
+        elements:
+        - type: image
+          image: /local/dollhouse/portrait/blind.webp
+          aspect_ratio: 244:251
+          style: {left: 0%, top: 72.3872%, width: 32.4468%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: image
+        entity: cover.study_blind
+        title: Study blind
+        image: /local/dollhouse/control-offline.webp
+        state_image: {closed: /local/dollhouse/blind-on.webp, open: /local/dollhouse/blind-off.webp, opening: /local/dollhouse/blind-off.webp, closing: /local/dollhouse/blind-on.webp}
+        aspect_ratio: 110:103
+        style: {left: 10.3937%, top: 89.8424%, width: 13.1127%, transform: none}
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+
+      # Bedroom
+      - type: image
+        image: /local/dollhouse/portrait/bedroom-light.webp
+        dark_mode_image: /local/dollhouse/portrait/bedroom-dark.webp
+        aspect_ratio: 286:251
+        style: {left: 33.6436%, top: 72.3872%, width: 38.0319%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.bedroom, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.bedroom
+          title: Bedroom light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/portrait/bedroom-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 286:251
+          style: {left: 33.6436%, top: 72.3872%, width: 38.0319%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.bedroom
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 62.3775%, top: 94.1816%, width: 8.3444%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.bedroom
+        attribute: friendly_name
+        style: {left: 33.6436%, top: 75.0499%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.bedroom_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.bedroom_temperature
+          style: {left: 71.6755%, top: 75.0499%, transform: 'translate(-100%, -50%)', font-size: 13px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: image
+        entity: fan.bedroom
+        image: /local/dollhouse/fan-rest.webp
+        state_image: {'on': /local/dollhouse/fan.webp, 'off': /local/dollhouse/fan-rest.webp}
+        aspect_ratio: '116:28'
+        style: {left: 46.5063%, top: 76.0361%, width: 13.8279%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: fan.bedroom
+        title: Bedroom fan
+        image: /local/dollhouse/control-offline.webp
+        state_image: {'on': /local/dollhouse/fan-on.webp, 'off': /local/dollhouse/fan-off.webp}
+        aspect_ratio: 110:103
+        style: {left: 49.6224%, top: 89.8424%, width: 13.1127%, transform: none}
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+
+      # Bath
+      - type: image
+        image: /local/dollhouse/portrait/bath-light.webp
+        dark_mode_image: /local/dollhouse/portrait/bath-dark.webp
+        aspect_ratio: 204:251
+        style: {left: 72.8723%, top: 72.3872%, width: 27.1277%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.bath, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.bath
+          title: Bath light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/portrait/bath-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 204:251
+          style: {left: 72.8723%, top: 72.3872%, width: 27.1277%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.bath
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 90.7019%, top: 94.1816%, width: 8.3444%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.bath
+        attribute: friendly_name
+        style: {left: 72.8723%, top: 75.0499%, transform: 'translate(0%, -50%)', font-size: 15px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+  # Wide panel · four rooms per row
+  - type: grid
+    column_span: 3
+    visibility:
+    - {condition: view_columns, min: 3}
+    - {condition: screen, media_query: '(orientation: landscape)'}
+    cards:
+    - type: picture-elements
+      image: /local/dollhouse/wide/stage.png
+      grid_options: {columns: full}
+      elements:
+      - type: image
+        image: /local/dollhouse/wide/sky-light.webp
+        dark_mode_image: /local/dollhouse/wide/sky-dark.webp
+        aspect_ratio: '8:1'
+        style: {left: 0%, top: 0%, width: 100%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.time
+        style: {left: 1.6026%, top: 9.0794%, transform: 'translate(0%, -50%)', font-size: 78px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.date_line
+        style: {left: 23.1%, top: 6.6032%, transform: 'translate(0%, -50%)', font-size: 22px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.weather_line
+        style: {left: 23.1%, top: 11.5556%, transform: 'translate(0%, -50%)', font-size: 18px, font-weight: 400, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: lock.front_door
+        title: Front door
+        image: /local/dollhouse/lock.webp
+        aspect_ratio: 118:70
+        style: {left: 57%, top: 1.2794%, width: 13.7%, transform: none}
+        tap_action: {action: more-info}
+        hold_action: {action: none}
+        filter: none
+      - type: state-label
+        entity: lock.front_door
+        style: {left: 63.85%, top: 12.5087%, transform: 'translate(-50%, -50%)', font-size: 18px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: media_player.living
+        title: Living room speaker
+        image: /local/dollhouse/music.webp
+        aspect_ratio: 118:70
+        style: {left: 71.1%, top: 1.2794%, width: 13.7%, transform: none}
+        tap_action: {action: more-info}
+        hold_action: {action: none}
+        filter: none
+      - type: state-label
+        entity: media_player.living
+        style: {left: 77.95%, top: 12.5087%, transform: 'translate(-50%, -50%)', font-size: 18px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: vacuum.robot
+        title: Robot vacuum
+        image: /local/dollhouse/robot.webp
+        aspect_ratio: 118:70
+        style: {left: 85.2%, top: 1.2794%, width: 13.7%, transform: none}
+        tap_action: {action: more-info}
+        hold_action: {action: none}
+        filter: none
+      - type: state-label
+        entity: vacuum.robot
+        style: {left: 92.05%, top: 12.5087%, transform: 'translate(-50%, -50%)', font-size: 18px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Living
+      - type: image
+        image: /local/dollhouse/wide/living-light.webp
+        dark_mode_image: /local/dollhouse/wide/living-dark.webp
+        aspect_ratio: '79:58'
+        style: {left: 0%, top: 21.9577%, width: 31.6506%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.living
+          title: Living light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/wide/living-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: '79:58'
+          style: {left: 0%, top: 21.9577%, width: 31.6506%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.living
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 25.1774%, top: 52.2345%, width: 5.8093%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.living
+        attribute: friendly_name
+        style: {left: 0.4808%, top: 25.6567%, transform: 'translate(0%, -50%)', font-size: 21px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.living_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.living_temperature
+          style: {left: 31.1699%, top: 25.6567%, transform: 'translate(-100%, -50%)', font-size: 18px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: media_player.living, state: playing}
+        elements:
+        - type: image
+          image: /local/dollhouse/notes.webp
+          aspect_ratio: '45:40'
+          style: {left: 23.1857%, top: 33.4656%, width: 3.7345%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: vacuum.robot, state: cleaning}
+        elements:
+        - type: image
+          image: /local/dollhouse/cleaning.webp
+          aspect_ratio: '172:34'
+          style: {left: 0.249%, top: 53.4675%, width: 14.2743%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: vacuum.robot, state: docked}
+        elements:
+        - type: image
+          image: /local/dollhouse/docked.webp
+          aspect_ratio: '59:31'
+          style: {left: 0.9959%, top: 54.0155%, width: 4.8964%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: image
+        entity: fan.living
+        image: /local/dollhouse/fan-rest.webp
+        state_image: {'on': /local/dollhouse/fan.webp, 'off': /local/dollhouse/fan-rest.webp}
+        aspect_ratio: '116:28'
+        style: {left: 11.6449%, top: 27.0266%, width: 9.6268%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: fan.living
+        title: Living fan
+        image: /local/dollhouse/control-offline.webp
+        state_image: {'on': /local/dollhouse/fan-on.webp, 'off': /local/dollhouse/fan-off.webp}
+        aspect_ratio: 110:103
+        style: {left: 16.2975%, top: 46.2065%, width: 9.1289%, transform: none}
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+
+      # Dining
+      - type: image
+        image: /local/dollhouse/wide/dining-light.webp
+        dark_mode_image: /local/dollhouse/wide/dining-dark.webp
+        aspect_ratio: '55:58'
+        style: {left: 32.4519%, top: 21.9577%, width: 22.0353%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.dining, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.dining
+          title: Dining light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/wide/dining-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: '55:58'
+          style: {left: 32.4519%, top: 21.9577%, width: 22.0353%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.dining
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 48.014%, top: 52.2345%, width: 5.8093%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.dining
+        attribute: friendly_name
+        style: {left: 32.9327%, top: 25.6567%, transform: 'translate(0%, -50%)', font-size: 21px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Kitchen
+      - type: image
+        image: /local/dollhouse/wide/kitchen-light.webp
+        dark_mode_image: /local/dollhouse/wide/kitchen-dark.webp
+        aspect_ratio: 158:145
+        style: {left: 55.2885%, top: 21.9577%, width: 25.3205%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.kitchen, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.kitchen
+          title: Kitchen light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/wide/kitchen-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 158:145
+          style: {left: 55.2885%, top: 21.9577%, width: 25.3205%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.kitchen
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 74.1358%, top: 52.2345%, width: 5.8093%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.kitchen
+        attribute: friendly_name
+        style: {left: 55.7692%, top: 25.6567%, transform: 'translate(0%, -50%)', font-size: 21px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.kitchen_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.kitchen_temperature
+          style: {left: 80.1282%, top: 25.6567%, transform: 'translate(-100%, -50%)', font-size: 18px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+
+      # Porch
+      - type: image
+        image: /local/dollhouse/wide/porch-light.webp
+        dark_mode_image: /local/dollhouse/wide/porch-dark.webp
+        aspect_ratio: '4:5'
+        style: {left: 81.4103%, top: 21.9577%, width: 18.5897%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.porch, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.porch
+          title: Porch light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/wide/porch-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: '4:5'
+          style: {left: 81.4103%, top: 21.9577%, width: 18.5897%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.porch
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 93.5268%, top: 52.2345%, width: 5.8093%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.porch
+        attribute: friendly_name
+        style: {left: 81.891%, top: 25.6567%, transform: 'translate(0%, -50%)', font-size: 21px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Kids
+      - type: image
+        image: /local/dollhouse/wide/kids-light.webp
+        dark_mode_image: /local/dollhouse/wide/kids-dark.webp
+        aspect_ratio: '57:58'
+        style: {left: 0%, top: 61.6402%, width: 22.8365%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.kids, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.kids
+          title: Kids light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/wide/kids-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: '57:58'
+          style: {left: 0%, top: 61.6402%, width: 22.8365%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.kids
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 16.3633%, top: 91.917%, width: 5.8093%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.kids
+        attribute: friendly_name
+        style: {left: 0.4808%, top: 65.3392%, transform: 'translate(0%, -50%)', font-size: 21px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+
+      # Study
+      - type: image
+        image: /local/dollhouse/wide/study-light.webp
+        dark_mode_image: /local/dollhouse/wide/study-dark.webp
+        aspect_ratio: '63:58'
+        style: {left: 23.6378%, top: 61.6402%, width: 25.2404%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.study, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.study
+          title: Study light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/wide/study-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: '63:58'
+          style: {left: 23.6378%, top: 61.6402%, width: 25.2404%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.study
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 42.405%, top: 91.917%, width: 5.8093%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.study
+        attribute: friendly_name
+        style: {left: 24.1186%, top: 65.3392%, transform: 'translate(0%, -50%)', font-size: 21px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.study_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.study_temperature
+          style: {left: 48.3974%, top: 65.3392%, transform: 'translate(-100%, -50%)', font-size: 18px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.study_blind, state: closed}
+        elements:
+        - type: image
+          image: /local/dollhouse/wide/blind.webp
+          aspect_ratio: '63:58'
+          style: {left: 23.6378%, top: 61.6402%, width: 25.2404%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: image
+        entity: cover.study_blind
+        title: Study blind
+        image: /local/dollhouse/control-offline.webp
+        state_image: {closed: /local/dollhouse/blind-on.webp, open: /local/dollhouse/blind-off.webp, opening: /local/dollhouse/blind-off.webp, closing: /local/dollhouse/blind-on.webp}
+        aspect_ratio: 110:103
+        style: {left: 33.5251%, top: 85.8891%, width: 9.1289%, transform: none}
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+
+      # Bedroom
+      - type: image
+        image: /local/dollhouse/wide/bedroom-light.webp
+        dark_mode_image: /local/dollhouse/wide/bedroom-dark.webp
+        aspect_ratio: 361:290
+        style: {left: 49.6795%, top: 61.6402%, width: 28.9263%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.bedroom, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.bedroom
+          title: Bedroom light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/wide/bedroom-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 361:290
+          style: {left: 49.6795%, top: 61.6402%, width: 28.9263%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.bedroom
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 72.1326%, top: 91.917%, width: 5.8093%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.bedroom
+        attribute: friendly_name
+        style: {left: 50.1603%, top: 65.3392%, transform: 'translate(0%, -50%)', font-size: 21px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: sensor.bedroom_temperature, state_not: [unavailable, unknown]}
+        elements:
+        - type: state-label
+          entity: sensor.bedroom_temperature
+          style: {left: 78.125%, top: 65.3392%, transform: 'translate(-100%, -50%)', font-size: 18px, font-weight: 500, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: image
+        entity: fan.bedroom
+        image: /local/dollhouse/fan-rest.webp
+        state_image: {'on': /local/dollhouse/fan.webp, 'off': /local/dollhouse/fan-rest.webp}
+        aspect_ratio: '116:28'
+        style: {left: 59.9077%, top: 66.7092%, width: 9.6268%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        entity: fan.bedroom
+        title: Bedroom fan
+        image: /local/dollhouse/control-offline.webp
+        state_image: {'on': /local/dollhouse/fan-on.webp, 'off': /local/dollhouse/fan-off.webp}
+        aspect_ratio: 110:103
+        style: {left: 63.2526%, top: 85.8891%, width: 9.1289%, transform: none}
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+
+      # Bath
+      - type: image
+        image: /local/dollhouse/wide/bath-light.webp
+        dark_mode_image: /local/dollhouse/wide/bath-dark.webp
+        aspect_ratio: 257:290
+        style: {left: 79.4071%, top: 61.6402%, width: 20.5929%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.bath, state: ['on', 'off']}
+        elements:
+        - type: image
+          entity: light.bath
+          title: Bath light
+          image: /local/dollhouse/clear.png
+          state_image: {'on': /local/dollhouse/wide/bath-lit.webp, 'off': /local/dollhouse/clear.png}
+          aspect_ratio: 257:290
+          style: {left: 79.4071%, top: 61.6402%, width: 20.5929%, transform: none}
+          tap_action: {action: toggle}
+          hold_action: {action: more-info}
+      - type: image
+        entity: light.bath
+        image: /local/dollhouse/light-offline.webp
+        state_image: {'on': /local/dollhouse/light-on.webp, 'off': /local/dollhouse/light-off.webp}
+        aspect_ratio: '70:56'
+        style: {left: 93.5268%, top: 91.917%, width: 5.8093%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: light.bath
+        attribute: friendly_name
+        style: {left: 79.8878%, top: 65.3392%, transform: 'translate(0%, -50%)', font-size: 21px, font-weight: 600, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
