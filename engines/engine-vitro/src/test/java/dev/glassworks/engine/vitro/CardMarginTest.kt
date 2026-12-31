@@ -327,15 +327,18 @@ class CardMarginTest {
         val dp = activity.resources.displayMetrics.density
         val hidden = JSONObject(tile).put("visibility", JSONArray(shown.replace("\"on\"", "\"off\"")))
         val empty = """{"type":"conditional","conditions":$shown,"card":$hidden}"""
-        for (before in listOf(tile, empty, "$tile,$empty")) for (top in listOf(2, 6, 12, 24)) {
-            val page = dashboard(activity, """{"type":"masonry","cards":[$before,${mod(clock, "${top}px 0 0")}]}""")
-            val slot = frames(page).single()
+        val twice = "$empty,$empty"
+        for (before in listOf(tile, empty, "$tile,$empty", twice, "$tile,$twice")) for (top in listOf(0, 2, 6, 12, 24)) {
+            val next = if (top == 0) clock else mod(clock, "${top}px 0 0")
+            val page = dashboard(activity, """{"type":"masonry","cards":[$before,$next]}""")
+            val frame = frames(page).singleOrNull()
+            val slot = frame ?: ParityViews.all(page).filterIsInstance<CardSurface>().single { it.cardType == "clock" }
             val column = slot.parent as android.view.ViewGroup
             val above = column.getChildAt(0)
-            // HA 20261125.7: after a tile ending at 64 the clock starts at 72, 72, 76 or 88.
-            // An empty conditional at the start leaves the larger of its two margins (8px).
-            val bottom = if (before == empty) 0 else above.bottom
-            assertEquals("$before $top", maxOf(8, top) * dp.toDouble(), (slot.top + slot.inner.top - bottom).toDouble(), 1.0)
+            // HA 20261125.7: one or two empty conditionals leave the same gap. The clock starts
+            // at 12, 12, 12, 16 or 28 px from the page top, or 72, 72, 72, 76 or 88 after a tile.
+            val bottom = if (before.startsWith(tile)) above.bottom else 0
+            assertEquals("$before $top", maxOf(8, top) * dp.toDouble(), (slot.top + (frame?.paddingTop ?: 0) - bottom).toDouble(), 1.0)
         }
     }
 

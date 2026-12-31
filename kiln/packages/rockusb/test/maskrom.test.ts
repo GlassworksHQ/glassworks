@@ -9,12 +9,18 @@ import {
   alignMaskromPayload,
   downloadMaskromBoot,
   encodeMaskromStage,
+  isMaskromDevice,
   rkCrcCcitt,
   rkRc4,
   type RockUsbTransport,
 } from '../src/index.ts';
 
 describe('Rockchip MaskROM loader protocol', () => {
+  it.each([[0, true], [1, false], [2, true], [3, false]] as const)('uses bcdUSB bit zero on PX30 (subminor %i)', (usbVersionSubminor, hint) => {
+    const usb = { vendorId: 0x2207, productId: 0x330d, usbVersionSubminor } as USBDevice;
+    expect(isMaskromDevice(usb)).toBe(hint);
+  });
+
   it('rkRc4 is symmetric and matches Rockchip boot_merger vector for RK33 header', () => {
     const plain = new Uint8Array([0x52, 0x4b, 0x33, 0x33, 0x03, 0x00, 0x00, 0x14]);
     const enc = rkRc4(plain);

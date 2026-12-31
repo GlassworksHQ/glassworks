@@ -483,7 +483,18 @@ internal class PageLengths(private val page: () -> HostViewport) {
         dev.glassworks.engine.vitro.theme.CssFluidLength.dp(raw, em, p.widthCss, p.heightCss) { askPage = true }
     }
 
+    /** A CSS `font-size` in px, resolving viewport units (`vw`, `vh`, `vmin`, `vmax`, `dvh`, …) against the window. */
+    fun fontSize(raw: String, parentPx: Float): Float? {
+        val p = page()
+        if (VIEWPORT_UNIT.containsMatchIn(raw)) askPage = true
+        return dev.glassworks.engine.vitro.theme.parseCardFontSizeDp(raw, parentPx, p.widthCss, p.heightCss)
+    }
+
     private fun note(length: ButtonCardCss.Length) { if (length.unit == "vw" || length.unit == "vh") askPage = true }
+
+    companion object {
+        private val VIEWPORT_UNIT = Regex("""\d(?:[sld]?v(?:w|h|i|b|min|max))\b""", RegexOption.IGNORE_CASE)
+    }
 
     /** A `transform` of one `translate()`, across and down; null for any other. */
     fun translate(v: String): Pair<ButtonCardCss.Length, ButtonCardCss.Length>? {

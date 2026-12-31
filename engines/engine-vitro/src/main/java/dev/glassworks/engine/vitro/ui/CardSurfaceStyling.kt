@@ -65,6 +65,7 @@ internal fun CardModStyle.stylesSurface() = backgroundGradient != null || backgr
 internal fun CardModStyle.sameAs(other: CardModStyle): Boolean =
     (backgroundGradient == null || backgroundLayers != null) && (backgroundGradient == null) == (other.backgroundGradient == null) &&
         textColorInherits == other.textColorInherits &&
+        fontSizeResets == other.fontSizeResets && fontSizeResetBeatsCard == other.fontSizeResetBeatsCard &&
         copy(backgroundGradient = null) == other.copy(backgroundGradient = null)
 
 /** The border `ha-card` draws where no property sets one: its variable's width, or what the browser makes of one that isn't a length. */

@@ -136,6 +136,8 @@
   "explain.disconnected.fix": "Conecta el cable directamente a este ordenador (no a un hub) o prueba otro puerto USB y vuelve a intentarlo.",
   "explain.inAndroid.title": "Primero pon tu panel en modo de recuperación",
   "explain.inAndroid.fix": "Todavía está ejecutando Android. Desconéctalo, inícialo en modo de recuperación y vuelve a intentarlo.",
+  "explain.maskrom.title": "Desconecta toda la alimentación, incluido el USB",
+  "explain.maskrom.fix": "Esta vez usa otro cable de datos USB u otro puerto. Si la instalación se detiene de nuevo, es posible que el panel esté en un modo que impida a Kiln leerlo. En ese caso, envíanos el informe.",
   "explain.loaderStopped.title": "Desconecta tu panel y vuelve a empezar",
   "explain.loaderStopped.fix": "Ponlo otra vez en modo de recuperación y vuelve a intentarlo. Si se detiene de nuevo, usa otro cable USB de datos u otro puerto.",
   "explain.cable.fix": "Prueba otro cable USB de datos u otro puerto y vuelve a intentarlo.",
