@@ -756,4 +756,24 @@ internal object SpecialRows {
 internal class CutNameText(context: android.content.Context) : GeckoCutText(context) {
     // A card's line: in a right-to-left page its paragraph reads from the right, whatever its first letter.
     init { pageParagraph = true }
+
+    /** How often it measured, for tests. */
+    var measures = 0
+        private set
+
+    /** Its column measures it again: a new text or box can change the cut without asking for a layout ([LinesRound]). */
+    private fun touch() { (parent as? TileLabelColumn)?.untouched = false }
+
+    override fun requestLayout() { touch(); super.requestLayout() }
+    override fun forceLayout() { touch(); super.forceLayout() }
+    override fun placeExactBox(box: Float) { if (box != exactBox) touch(); super.placeExactBox(box) }
+    override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
+        touch()
+        super.onTextChanged(text, start, lengthBefore, lengthAfter)
+    }
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        touch()
+        measures++
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
 }

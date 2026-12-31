@@ -98,7 +98,7 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
      * line is cut again in place ([recut]), and its parents are asked for a pass only if its size changes, so placing
      * it costs its card no second measure (HeavyViewGuardrailsTest).
      */
-    fun placeExactBox(box: Float) {
+    open fun placeExactBox(box: Float) {
         placing = true
         try {
             exactBox = box
