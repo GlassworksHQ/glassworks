@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Picture
 import android.view.View
 import android.view.animation.ScaleAnimation
 import android.widget.FrameLayout
@@ -82,6 +83,35 @@ class WeatherPictureCacheTest {
         assertTrue("allocated $bytes bytes", bytes < 100 * 64)
         icon().draw(canvas)
         assertSame(first, canvas.last)
+    }
+
+    @Test fun scalingTheParentAfterRecordingFiltersTheStoredPicture() {
+        val view = icon()
+        val parent = FrameLayout(view.context).apply {
+            addView(view)
+            pivotX = 0f
+            pivotY = 0f
+        }
+        val source = bitmap(view)
+        val recording = Picture()
+        view.draw(recording.beginRecording(view.width, view.height))
+        recording.endRecording()
+
+        // Only the parent changes. Replay the original drawing without asking the icon to draw again.
+        parent.scaleX = 1.5f
+        parent.scaleY = 1.5f
+        fun scaled(draw: (Canvas) -> Unit): Bitmap {
+            val out = Bitmap.createBitmap(108, 108, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            canvas.concat(parent.matrix)
+            draw(canvas)
+            return out
+        }
+        val filtered = scaled { it.drawBitmap(source, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG)) }
+        val nearest = scaled { it.drawBitmap(source, 0f, 0f, Paint().apply { isFilterBitmap = false }) }
+        assertTrue("scale must distinguish the two sampling modes", !filtered.sameAs(nearest))
+        val replay = scaled { it.drawPicture(recording) }
+        assertTrue("recorded icon should use filtered sampling", filtered.sameAs(replay))
     }
 
     @Test fun transformedAndOversizedPicturesStillDrawTheOriginalPaths() {

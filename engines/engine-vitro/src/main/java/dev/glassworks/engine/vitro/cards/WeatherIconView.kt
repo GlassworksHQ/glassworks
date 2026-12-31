@@ -98,7 +98,7 @@ class WeatherIconView(context: Context) : View(context) {
                 val cached = key
                 val k = if (cached != null && cached.side == size.toInt() && cached.density == density) cached
                     else WeatherPictures.Key(current.key, size.toInt(), density).also { key = it }
-                canvas.drawBitmap(WeatherPictures.get(k, current, context), 0f, 0f, null)
+                canvas.drawBitmap(WeatherPictures.get(k, current, context), 0f, 0f, bitmapPaint)
             } else {
                 current.svg.draw(canvas, size, size, context)
             }
@@ -110,5 +110,10 @@ class WeatherIconView(context: Context) : View(context) {
             canvas.drawPath(glyphPath, glyph)
         }
         canvas.restore()
+    }
+
+    private companion object {
+        // A parent can scale this recording later without calling onDraw again.
+        val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     }
 }
