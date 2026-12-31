@@ -8,7 +8,7 @@ import { dashboardDetailMetadata, DashboardDetailPage } from "./[slug]/Dashboard
 import { DemoPicture } from "./DemoPicture";
 import { GalleryPage } from "./GalleryPage";
 import { loadExample } from "./loadExample";
-import { perform, sceneStates, setBrightness, toggle, update, type Example, type Layer, type States } from "./sampleHome";
+import { matches, perform, sceneStates, setBrightness, toggle, update, type Example, type Layer, type States } from "./sampleHome";
 
 function picture(example: Example, states: States, phone: boolean, view = example.scenes[0].view, motion = true, dark = false) {
   const layout = example.views[view][phone ? "phone" : "tablet"];
@@ -247,6 +247,32 @@ it.each(["phone", "tablet"] as const)("runs the actual Side A transport and volu
   expect(tap("Volume up")["media_player.den"].attributes.volume_level).toBe(0.65);
   expect(tap("Volume down")["media_player.den"].attributes.volume_level).toBe(0.45);
   expect(start["media_player.den"].attributes.volume_level).toBe(0.55);
+});
+
+it.each([
+  { slug: "forma", player: "media_player.stereo", edges: [0.325, 0.625], rooms: ["living", "bedroom", "kitchen", "studio"] },
+  { slug: "sidea", player: "media_player.den", edges: Array.from({ length: 10 }, (_, i) => (10 * i + 5) / 100), rooms: ["home"] },
+] as const)("selects exactly one $slug volume indicator on both sides of each boundary", ({ slug, player, edges, rooms }) => {
+  const { states, views } = loadExample(slug);
+  for (const room of rooms) {
+    for (const device of ["phone", "tablet"] as const) {
+      const indicators = views[room][device].elements.filter(layer =>
+        layer.conditions?.some(c => c.entity === player && c.attribute === "volume_level"));
+      expect(indicators).toHaveLength(edges.length + 1);
+      const selected = (volume_level: number | "unavailable") => {
+        const home = update(states, player, "playing", { volume_level });
+        return indicators.flatMap((layer, i) => matches(layer.conditions!, home, device === "phone") ? [i] : []);
+      };
+      expect(selected("unavailable")).toEqual([]);
+      expect(selected(0)).toEqual([0]);
+      expect(selected(1)).toEqual([edges.length]);
+      edges.forEach((edge, i) => {
+        expect(selected(edge - Number.EPSILON)).toEqual([i]);
+        expect(selected(edge)).toEqual([i + 1]);
+        expect(selected(edge + Number.EPSILON)).toEqual([i + 1]);
+      });
+    }
+  }
 });
 
 it("Opal changes temperature without changing its fan or the initial preset", () => {

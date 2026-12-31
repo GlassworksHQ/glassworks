@@ -1,7 +1,7 @@
 import { links, SITE } from "./links";
 
 // Source of the snapshots in public/dashboards (see site/README.md).
-const revision = "592c832d3520b34bffd7836c3a6881da74c66130";
+const revision = "03664d46878735d6d4052c3850d52c30b7faed5d";
 export const themeRepo = `${links.org}/glassworks-theme/tree/${revision}`;
 const raw = `https://raw.githubusercontent.com/GlassworksHQ/glassworks-theme/${revision}`;
 

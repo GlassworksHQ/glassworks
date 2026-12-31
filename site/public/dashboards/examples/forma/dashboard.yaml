@@ -2281,7 +2281,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-phone-vol-set-1-day.webp
@@ -2297,7 +2300,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-phone-vol-set-2-day.webp
@@ -2992,7 +2998,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-portrait-vol-set-1-day.webp
@@ -3008,7 +3017,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-portrait-vol-set-2-day.webp
@@ -3709,7 +3721,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-1-day.webp
@@ -3725,7 +3740,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-2-day.webp
@@ -4478,7 +4496,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-1-day.webp
@@ -4494,7 +4515,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-2-day.webp
@@ -5252,7 +5276,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-phone-vol-set-1-day.webp
@@ -5268,7 +5295,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-phone-vol-set-2-day.webp
@@ -5963,7 +5993,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-portrait-vol-set-1-day.webp
@@ -5979,7 +6012,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-portrait-vol-set-2-day.webp
@@ -6680,7 +6716,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-1-day.webp
@@ -6696,7 +6735,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-2-day.webp
@@ -7449,7 +7491,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-1-day.webp
@@ -7465,7 +7510,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-2-day.webp
@@ -8223,7 +8271,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-phone-vol-set-1-day.webp
@@ -8239,7 +8290,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-phone-vol-set-2-day.webp
@@ -8934,7 +8988,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-portrait-vol-set-1-day.webp
@@ -8950,7 +9007,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-portrait-vol-set-2-day.webp
@@ -9651,7 +9711,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-1-day.webp
@@ -9667,7 +9730,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-2-day.webp
@@ -10420,7 +10486,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-1-day.webp
@@ -10436,7 +10505,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-2-day.webp
@@ -11194,7 +11266,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-phone-vol-set-1-day.webp
@@ -11210,7 +11285,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-phone-vol-set-2-day.webp
@@ -11905,7 +11983,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-portrait-vol-set-1-day.webp
@@ -11921,7 +12002,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-portrait-vol-set-2-day.webp
@@ -12622,7 +12706,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-1-day.webp
@@ -12638,7 +12725,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-2-day.webp
@@ -13391,7 +13481,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.324, below: 0.625, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.325, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-1-day.webp
@@ -13407,7 +13500,10 @@ views:
         hold_action: {action: none}
       - type: conditional
         conditions:
-        - {condition: numeric_state, entity: media_player.stereo, above: 0.624, attribute: volume_level}
+        - {condition: numeric_state, entity: media_player.stereo, above: 0, attribute: volume_level}
+        - condition: not
+          conditions:
+          - {condition: numeric_state, entity: media_player.stereo, below: 0.625, attribute: volume_level}
         elements:
         - type: image
           image: /local/forma/living-tablet-vol-set-2-day.webp
