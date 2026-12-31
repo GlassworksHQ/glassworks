@@ -461,7 +461,10 @@ class FakeHaServer {
      * The frontend's system data (`frontend/get_system_data` and `frontend/subscribe_system_data`, whose first event is
      * the value), by key: none set is `value: null`, as HA answers.
      */
-    val systemData = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
+    val systemData = java.util.concurrent.ConcurrentHashMap<String, JSONObject>().apply {
+        // Set up lately: a home from before 2026.2 has the welcome on Home ([HomeWelcomeTest]).
+        put("core", JSONObject().put("onboarded_version", "2026.10.1"))
+    }
 
     /** `usage_prediction/common_control`'s entities (the Home overview's predicted common controls). */
     @Volatile var commonControls: List<String> = emptyList()

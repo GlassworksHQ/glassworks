@@ -605,6 +605,8 @@
  "ui.panel.history.sources_count": "Источники: {count}",
  "ui.panel.history.start_search": "Выберите пространства, устройства, объекты или ярлыки, чтобы просмотреть их историю",
  "ui.panel.history.start_search_title": "Пока нечего показывать",
+ "ui.panel.home.banner.learn_more": "Узнать больше",
+ "ui.panel.home.banner.welcome_message": "Добро пожаловать на новую обзорную панель.",
  "ui.panel.logbook.change_sources": "Изменить источники",
  "ui.panel.logbook.no_results": "Нет активности для текущего выбора. Попробуйте изменить цели, фильтры или временной диапазон.",
  "ui.panel.logbook.no_results_title": "Ничего не найдено",
