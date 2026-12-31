@@ -433,6 +433,62 @@ class DefaultDashboardTest {
         assertEquals("$base/wall-test/living", host.locations.last())
     }
 
+    private fun recoveryStart(admin: Boolean, fb: RecordingEngine, url: String = start): Page {
+        server.currentUser!!.put("is_admin", admin)
+        server.haConfig.put("recovery_mode", true)
+        removeWall()
+        val page = newPage(fb)
+        page.load(url)
+        awaitMain("the missing dashboard") { server.commands("lovelace/config").isNotEmpty() && server.commands("get_panels").isNotEmpty() }
+        awaitCondition("the recovery card", 3_000, tick = { idle() }) { fb.fallbackLoads().isNotEmpty() }
+        assertEquals(listOf("$base/"), fb.fallbackLoads())
+        fb.fallbackHost().onLocationChange("$base/")
+        fb.fallbackHost().onLocationChange("$base/home/0")
+        idle()
+        return page
+    }
+
+    @Test fun anAdminStartingInRecoveryModeSeesHomeAssistantsPage() {
+        start = "$base/wall-test/kitchen"
+        recoveryStart(true, RecordingEngine())
+    }
+
+    @Test fun aMemberStartingInRecoveryModeSeesHomeAssistantsPage() {
+        start = "$base/wall-test/kitchen"
+        recoveryStart(false, RecordingEngine())
+    }
+
+    @Test fun repairAndRestartReopensTheSavedDashboardWithoutAnIdleReturn() {
+        val all = server.dashboards
+        start = "$base/wall-test/kitchen"
+        val fb = RecordingEngine()
+        val page = recoveryStart(true, fb)
+        server.dashboards = all
+        server.deletedDashboards = emptySet()
+        server.haConfig.put("recovery_mode", false).put("state", "STARTING")
+        server.dropConnection()
+        server.awaitReconnect("repaired HA starting", tick = { after(100) }) { server.commands("get_panels").size > 1 }
+        settle()
+        assertEquals("stay on HA's page during startup", 1, server.commands("lovelace/config").size)
+        server.haConfig.put("state", "RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        page.at("wall-test/kitchen")
+        assertEquals(listOf("$base/"), fb.fallbackLoads())
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun aLinkInRecoveryModeReturnsToThePanelsOwnStartAfterRepair() {
+        val all = server.dashboards
+        start = "$base/other-dash/first"
+        val page = recoveryStart(false, RecordingEngine(), "$base/wall-test/kitchen")
+        server.dashboards = all
+        server.deletedDashboards = emptySet()
+        server.haConfig.put("recovery_mode", false)
+        server.dropConnection()
+        server.awaitReconnect("saved start", tick = { after(100) }) { host.locations.lastOrNull() == start }
+        page.at("other-dash/first")
+    }
+
     @Test fun inRecoveryModeEvenRunningHasNoNamedDashboards() {
         val page = standing()
         server.haConfig.put("recovery_mode", true)
