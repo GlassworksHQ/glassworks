@@ -49,7 +49,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     private val paletteTracker = HistoryPaletteTracker(graphPalette)
     internal var resampleCount = 0
         private set
-    private val colors: Map<String, Int> = entityConfigColors(ctx.theme, entityIds, config)
+    private val colors: Map<String, Int> = entityConfigColors(ctx.graphPageTheme(), entityIds, config)
     private val hours: Double = config.raw.optDouble("hours_to_show", 24.0).takeIf { !it.isNaN() && it != 0.0 } ?: 24.0
     private val charts = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val showNames = config.raw.optBoolean("show_names", true)
