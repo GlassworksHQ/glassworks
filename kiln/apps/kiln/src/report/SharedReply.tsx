@@ -14,6 +14,8 @@ export function SharedReply({ link }: { link: MailLink }) {
   const t = useKilnT();
   const [reply, setReply] = useState<Reply>();
   const [state, setState] = useState<'idle' | 'busy' | 'ended' | 'asked' | 'failed'>('idle');
+  // Stays known when asking for a new link fails: the old one won't open anything any more.
+  const [over, setOver] = useState(false);
   const op = useRef<AbortController | null>(null);
   // A button that was pressed is gone or disabled afterwards, so what it led to gets the focus and is read out.
   const told = useRef<HTMLHeadingElement & HTMLParagraphElement>(null);
@@ -38,7 +40,10 @@ export function SharedReply({ link }: { link: MailLink }) {
       setReply(got);
       setState(after);
     } catch (e) {
-      if (!controller.signal.aborted) setState(e instanceof HandoffError && e.status === 410 ? 'ended' : 'failed');
+      if (controller.signal.aborted) return;
+      const ended = e instanceof HandoffError && e.status === 410;
+      if (ended) setOver(true);
+      setState(ended ? 'ended' : 'failed');
     }
   };
   // Opened here before: this browser has a key of its own for it.
@@ -81,7 +86,7 @@ export function SharedReply({ link }: { link: MailLink }) {
     <>
       <h1>{t('handoff.link.title')}</h1>
       <p ref={told} tabIndex={-1} role="status">
-        {state === 'ended' ? t('handoff.link.ended') : state === 'asked' ? t('handoff.link.sent') : t('handoff.link.once')}
+        {state === 'asked' ? t('handoff.link.sent') : over ? t('handoff.link.ended') : t('handoff.link.once')}
       </p>
       {state === 'failed' && (
         <p role="alert" className="status err">
@@ -89,9 +94,10 @@ export function SharedReply({ link }: { link: MailLink }) {
         </p>
       )}
       <div className={x.actions}>
-        {state === 'ended' ? (
+        {over && state !== 'asked' ? (
           <button
             className="btn ember"
+            disabled={state === 'busy'}
             onClick={() => {
               press((signal) => askForLink(link, signal), 'asked');
             }}
