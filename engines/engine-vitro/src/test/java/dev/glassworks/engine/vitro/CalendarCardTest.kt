@@ -65,7 +65,12 @@ class CalendarCardTest {
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            subscribeWs = { msg, onEvent, _ -> asked += msg; onEvent(JSONObject().put("events", events)); {} },
+            subscribeWs = { msg, onEvent, _ ->
+                asked += msg
+                if (msg.optString("type") == "config/entity_registry/subscribe_entries") onEvent(requireNotNull(registry))
+                else onEvent(JSONObject().put("events", events))
+                ({ })
+            },
             now = { at }, haConfig = { JSONObject().put("version", version) },
             callWs = { _, done -> done(registry != null, registry, null) },
         )

@@ -472,7 +472,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `ENTITY_LOADING` | 2027.1 | A refused dashboard state read or a state too large to read ends the loading wait without reporting a missing entity | `data/HaEntitySync.kt`, `data/EntityAnswers.kt`, `ui/BuildScheduler.kt` |
 | `MEDIA_GRID_HEIGHT` | 2027.1 | Media grid rows fit the thumbnail and a single line of text at its own size. | `panels/MediaList.kt` |
 | `MEDIA_JOIN_ERROR` | 2027.1 | A speaker group error without a message uses Home Assistant’s translation. | `cards/GroupSpeakersDialog.kt` |
-| `REGISTRY_STREAMS` | 2027.1 | Follow registry settings for the requested entities and keep a timer’s preset row while they load. | `ui/RegistryStreams.kt` |
+| `REGISTRY_STREAMS` | 2027.1 | Follow registry settings for the requested entities. Keep room for favorites and timer presets while they load | `ui/RegistryStreams.kt`, `cards/TileButtonFeatures.kt`, `cards/TileNumericFavoriteFeature.kt`, `cards/AlarmDefaultCode.kt`, `cards/CalendarFeed.kt` |
 | `MEDIA_PAGE_ROOT_SEARCH` | 2027.1 | The media page's first folder has the search or filter field too, a disabled Search button is no longer faded twice, and collections open in Home Assistant for administrators | `panels/MediaPanelView.kt`, `panels/MediaHeader.kt` |
 | `CALENDAR_LANGUAGES` | 2027.1 | "All-day", an empty list and "+2 more" are in Armenian, Tamil, Chinese and Cyrillic Serbian. Earlier versions use English, or Latin Serbian | `cards/FullCalendarLocale.kt` |
 | `COVER_TILT_ZERO` | 2027.1 | An open cover's More Info shows a tilt of 0% after its state. Earlier versions leave 0% out | `cards/MoreInfoCover.kt` |

@@ -56,7 +56,30 @@ class CalendarFirstReadTest {
     private val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(VitroClock.now()))
     private fun event(title: String) = JSONObject().put("summary", title).put("start", "${today}T00:00:00").put("end", "${today}T23:00:00")
 
-    private fun FirstReadPage.colors() { asked.last { it.type == "config/entity_registry/get_entries" }.event(JSONObject()); idle() }
+    private fun FirstReadPage.colors() {
+        asked.last { it.type == "config/entity_registry/get_entries" || it.type == "config/entity_registry/subscribe_entries" }
+            .event(JSONObject("""{"calendar.a":null,"calendar.b":null}"""))
+        idle()
+    }
+
+    @Test fun aRefusedColorStreamWaitsForTheLegacyReadAndClosesWithTheCard() {
+        val p = page("dayGridMonth")
+        val stream = p.subscriptions("config/entity_registry/subscribe_entries").single()
+        assertEquals("""["calendar.a","calendar.b"]""", stream.message.getJSONArray("entity_ids").toString())
+        p.answer("calendar.a")
+        p.answer("calendar.b")
+        stream.failed(JSONObject().put("code", "unknown_command"))
+        p.idle(600)
+        assertTrue(stream.ended)
+        assertTrue(p.card.room.shows)
+        val read = p.subscriptions("config/entity_registry/get_entries").single()
+        read.event(JSONObject())
+        p.idle()
+        assertFalse(p.card.room.shows)
+        p.close()
+        open = null
+        assertTrue(p.subscriptions("subscribe_events").all { it.ended })
+    }
     private fun FirstReadPage.answer(id: String, vararg titles: String) {
         subscriptions("calendar/event/subscribe").last { !it.ended && it.message.getString("entity_id") == id }
             .event(JSONObject().put("events", JSONArray(titles.map(::event))))

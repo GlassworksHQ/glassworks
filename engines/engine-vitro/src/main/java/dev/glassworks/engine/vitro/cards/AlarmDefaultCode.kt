@@ -34,18 +34,41 @@ internal class AlarmDefaultCode(private val ctx: VitroCardContext, private val e
 
     /** Asks now and follows the entry until the returned handle is called. */
     fun follow(): () -> Unit {
+        var active = true
+        ctx.main.postDelayed(tooSlow, ALARM_DEFAULT_WAIT_MS)
+        val stop = ctx.session.entityRegistryEntries.alarmDefaults.watch(listOf(entityId), { entries ->
+            ctx.main.removeCallbacks(tooSlow)
+            set(entries[entityId] == true)
+        }, ::followLegacy)
+        val connection = ctx.watchConnection { up ->
+            ctx.main.post {
+                if (!active) return@post
+                if (request > 0) {
+                    if (up) ask()
+                } else if (!up) {
+                    // The next snapshot will confirm the setting. Don't let a stalled stream hide the keypad.
+                    ctx.main.removeCallbacks(tooSlow)
+                    ctx.main.postDelayed(tooSlow, ALARM_DEFAULT_WAIT_MS)
+                }
+            }
+        }
+        return {
+            active = false
+            ctx.main.removeCallbacks(tooSlow)
+            connection()
+            stop()
+        }
+    }
+
+    private fun followLegacy(): () -> Unit {
         ask()
         val message = JSONObject().put("type", "subscribe_events").put("event_type", "entity_registry_updated")
         val events = ctx.subscribeWs(message, { event ->
             if ((event.optJSONObject("data") ?: event).opt("entity_id") == entityId) ctx.main.post { if (request > 0) ask() }
         }, { _ -> })
-        // The subscription comes back by itself after a reconnect, but not what happened in between.
-        val connection = ctx.watchConnection { up -> if (up) ctx.main.post { if (request > 0) ask() } }
         return {
             request = 0
-            ctx.main.removeCallbacks(tooSlow)
             events()
-            connection()
         }
     }
 

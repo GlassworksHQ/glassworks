@@ -27,6 +27,17 @@ internal class EntityRegistryEntries(private val session: VitroSession) {
     }
 
     private val entries = RegistryStreams(session) { it }
+
+    val calendarColors = RegistryStreams(session) { entry ->
+        entry?.optJSONObject("options")?.optJSONObject("calendar")?.opt("color") as? String
+    }
+
+    // Never keep the alarm entry or its code in the shared cache.
+    val alarmDefaults = RegistryStreams(session) { entry ->
+        val code = entry?.optJSONObject("options")?.optJSONObject("alarm_control_panel")?.opt("default_code")
+        code is String && code.isNotEmpty()
+    }
+
     private val slots = HashMap<String, Slot>()
     private var eventUnsub: (() -> Unit)? = null
     private var connUnsub: (() -> Unit)? = null
