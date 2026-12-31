@@ -367,7 +367,7 @@ class ButtonCardCornersTest {
                 activity,
                 """"icon": "mdi:stop", "show_name": false,
                     "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "120px"}, {"background-color": "transparent"}],
-                    "icon": [{"color": "#00ff00"}, {"width": "120px"}, {"height": "120px"}],
+                    "icon": [{"color": "#00ff00"}, {"width": "120px"}, {"height": "120px"}, {"max-height": "none"}],
                     "img_cell": [{"width": "40px"}, {"height": "40px"}$cellExtra]}""",
                 cardWidthPx = 120,
             )
@@ -399,7 +399,7 @@ class ButtonCardCornersTest {
                 activity,
                 """"icon": "mdi:stop", "show_name": false,
                     "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "120px"}, {"background-color": "transparent"}, {"--cell-ov": "$varVal"}],
-                    "icon": [{"color": "#00ff00"}, {"width": "120px"}, {"height": "120px"}],
+                    "icon": [{"color": "#00ff00"}, {"width": "120px"}, {"height": "120px"}, {"max-height": "none"}],
                     "img_cell": [{"width": "40px"}, {"height": "40px"}, {"overflow": "var(--cell-ov)"}]}""",
                 cardWidthPx = 120,
             )
@@ -490,8 +490,8 @@ class ButtonCardCornersTest {
         val clipped = buildCard(
             activity,
             """"icon": "mdi:stop", "show_name": false,
-                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"background-color": "transparent"}],
-                "icon": [{"color": "#00ff00"}, {"width": "200px"}, {"height": "200px"}],
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "100px"}, {"background-color": "transparent"}],
+                "icon": [{"color": "#00ff00"}, {"width": "200px"}, {"height": "200px"}, {"max-height": "none"}],
                 "img_cell": [{"width": "100px"}, {"height": "100px"}, {"border-radius": "30px 30px 0 0"}]}""",
         )
         val bigIcon = icon(clipped)
@@ -521,8 +521,8 @@ class ButtonCardCornersTest {
         val card = buildCard(
             activity,
             """"icon": "mdi:stop", "show_name": false, "rotate": true,
-                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"background-color": "transparent"}],
-                "icon": [{"color": "#00ff00"}, {"width": "300px"}, {"height": "300px"}],
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "100px"}, {"background-color": "transparent"}],
+                "icon": [{"color": "#00ff00"}, {"width": "300px"}, {"height": "300px"}, {"max-height": "none"}],
                 "img_cell": [{"width": "100px"}, {"height": "100px"}, {"border-radius": "16px"}]}""",
         )
         val ic = icon(card)

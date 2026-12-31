@@ -127,13 +127,14 @@ class CatalogPage(
         /** What [context]'s device has of the hardware a shard may need ([OfficialCatalog.REQUIRES]), as Android says. */
         fun hardware(context: Context): (String) -> Boolean {
             val pm = context.packageManager
+            val seen = java.util.concurrent.ConcurrentHashMap<String, Boolean>(4)
             return { what ->
-                when (what) {
+                seen[what] ?: when (what) {
                     "microphone" -> pm.hasSystemFeature(PackageManager.FEATURE_MICROPHONE)
                     "speaker" -> pm.hasSystemFeature(PackageManager.FEATURE_AUDIO_OUTPUT)
                     "camera" -> pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
                     else -> false
-                }
+                }.also { seen[what] = it }
             }
         }
 

@@ -54,6 +54,11 @@ publish the matching section below as the release notes.
   Assistant hasn't answered yet. One that did goes on with what Home Assistant has. While muted, a reply or an
   announcement that asks for a follow-up ends with `Idle` too.
 
+### Fixed
+- **A download stopped before it has a connection ends once it has one.** `AddressDownload.stop()`, and an `add` or `remove`
+  while `CustomWords` was downloading, did nothing in that moment. The download then went on in the background until it was done or
+  timed out after 30 s, though its result was thrown away.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added
