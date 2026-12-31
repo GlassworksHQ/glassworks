@@ -8,6 +8,7 @@ import { handoff } from './handoff.mjs';
 import { installStats } from './install-stats.mjs';
 export { InstallCounts } from './install-stats.mjs';
 import { visible, page, append, fileName } from './history.mjs';
+import { idleMs, lengthen } from './idle.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { kilnDiagnostic, redact } from '../../../tools/remote-bench/policy.mjs';
 
@@ -30,12 +31,13 @@ import {
 export { Login, Workspace } from './auth.mjs';
 export { KilnInbox } from './inbox.mjs';
 
-const idleMs = 24 * 60 * 60_000;
 const refreshMs = 60_000;
 // The bucket's one-day orphan rule applies to every object, even a backup in
-// a busy room. Rotate live files ahead of it without extending room activity.
+// a room that lasts a week. Rotate live files ahead of it, with six hours to
+// try again, without extending room activity.
 const renewMs = 18 * 60 * 60_000;
-const renewAt = (file) => (file.renewed ?? file.at) + renewMs;
+const retryMs = 5 * 60_000;
+const renewAt = (file) => Math.max((file.renewed ?? file.at) + renewMs, (file.tried ?? 0) + retryMs);
 
 const random = (bytes) =>
   Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -250,6 +252,21 @@ function cancel(room) {
 }
 
 export class Room extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    // Before anything else, even the alarm that would have ended the room.
+    ctx.blockConcurrencyWhile(async () => {
+      const room = await ctx.storage.get('room');
+      if (!room || !lengthen(room)) return;
+      await ctx.storage.put('room', room);
+      await this.schedule(room);
+      this.listed(room);
+    });
+  }
+  // Keep the end in the team's list the same as the room's.
+  listed({ id, expires, idle }) {
+    this.ctx.waitUntil(directory(this.env).summary(id, { expires, idle }));
+  }
   fetch(req) {
     return this.ctx.blockConcurrencyWhile(async () => {
       const store = this.ctx.storage;
@@ -265,6 +282,7 @@ export class Room extends DurableObject {
           keys,
           created,
           expires,
+          idle: idleMs,
           events: [],
           seq: 0,
           joined: false,
@@ -283,6 +301,7 @@ export class Room extends DurableObject {
           login,
           created,
           expires,
+          idle: idleMs,
         });
         return Response.json({ key: keys.maintainer }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
       }
@@ -474,6 +493,8 @@ export class Room extends DurableObject {
       // A maintainer testing an owner tab carries both credentials. The capability decides.
       entry.by = key === room.keys.maintainer ? login : fresh.share?.by;
       (room.files ??= []).push(entry);
+      // Don't leave the first copy to the activity timer. A deploy in that minute would lose it, and the file.
+      await this.schedule(room);
       if (fresh.share)
         record(room, 'shared', {
           requestId: entry.id,
@@ -580,6 +601,7 @@ export class Room extends DurableObject {
       const room = await this.ctx.storage.get('room');
       const { name } = types[allowed.check];
       (room.files ??= []).push({ ...file, name, at: Date.now(), image: allowed.check !== 'boot' });
+      await this.schedule(room);
       record(room, 'shared', {
         requestId: file.id,
         title: name,
@@ -1240,7 +1262,7 @@ export class Room extends DurableObject {
     tell(ws, data);
   }
   // Deduplicate heartbeats and terminal bursts. Flush the last packet too, so
-  // a quiet room gets a full day from its last activity. Never retain a stale
+  // a quiet room gets a full week from its last activity. Never retain a stale
   // room object across the timer (it might have been ended in the meantime).
   async activity(room, saving = false, now = Date.now()) {
     // nosemgrep: rules_lgpl_javascript_eval_rule-eval-nodejs -- subtracts two numbers and evaluates nothing
@@ -1268,7 +1290,7 @@ export class Room extends DurableObject {
     room.expires = now + idleMs;
     await this.schedule(room);
     if (!saving) await this.ctx.storage.put('room', room);
-    this.ctx.waitUntil(directory(this.env).summary(room.id, { expires: room.expires }));
+    this.listed(room);
   }
   async commit(room, housekeeping = false) {
     // Only people and panels keep a room open, not our own upkeep.
@@ -1340,13 +1362,7 @@ export class Room extends DurableObject {
     this.flush = undefined;
     this.terminal = this.currentAgent = undefined;
     const room = await this.ctx.storage.get('room');
-    if (room && this.env.FILES) {
-      const keys = [
-        ...(room.files ?? []).map((f) => f.object),
-        ...Object.values(room.uploads ?? {}).flatMap((u) => u.parts),
-      ];
-      if (keys.length) await this.env.FILES.delete(keys);
-    }
+    // The history goes first, whatever happens to the files.
     await this.ctx.storage.deleteAll();
     await this.ctx.storage.deleteAlarm();
     if (room) this.ctx.waitUntil(directory(this.env).remove(room.id));
@@ -1356,6 +1372,17 @@ export class Room extends DurableObject {
         shut(ws, 4000, 'Session ended');
       }
     }
+    const keys = [
+      ...(room?.files ?? []).map((f) => f.object),
+      ...Object.values(room?.uploads ?? {}).flatMap((u) => u.parts),
+    ];
+    if (!keys.length) return;
+    try {
+      await this.env.FILES.delete(keys);
+    } catch (error) {
+      // Nobody can reach them anymore, and the bucket deletes them within a day or two.
+      console.warn('File cleanup failed', error?.name);
+    }
   }
   async alarm() {
     const due = await this.ctx.blockConcurrencyWhile(async () => {
@@ -1364,18 +1391,34 @@ export class Room extends DurableObject {
         await this.erase();
         return;
       }
-      const file = room.files?.find((f) => renewAt(f) <= Date.now());
-      if (!file) {
-        await this.schedule(room);
-        return;
+      const [file] = (room.files ?? []).filter((f) => renewAt(f) <= Date.now()).sort((a, b) => renewAt(a) - renewAt(b));
+      if (file) {
+        // Covers a process that stops during the copy. A copy that fails counts from its end.
+        file.tried = Date.now();
+        await this.ctx.storage.put('room', room);
       }
-      await this.ctx.storage.setAlarm(Math.min(room.expires, Date.now() + 5 * 60_000));
-      return { file, id: room.id };
+      await this.schedule(room);
+      return file && { file, id: room.id };
     });
     if (!due) return;
+    try {
+      await this.renew(due);
+    } catch (error) {
+      // Cloudflare's own retries stop after six. Try again in a few minutes and let the others go first.
+      console.warn('File renewal failed', error?.name);
+      await this.ctx.blockConcurrencyWhile(async () => {
+        const room = await this.ctx.storage.get('room');
+        const failed = room?.files?.find((f) => f.object === due.file.object);
+        if (!failed) return;
+        failed.tried = Date.now();
+        await this.ctx.storage.put('room', room);
+        await this.schedule(room);
+      });
+    }
+  }
+  async renew({ file, id }) {
     // Never block chat or End session on a large R2 copy. Only swap in the
     // verified object if the original is still part of this live room.
-    const { file, id } = due;
     const object = id + '/' + crypto.randomUUID();
     const bucket = this.env.FILES;
     const source = await bucket.get(file.object);
@@ -1399,6 +1442,7 @@ export class Room extends DurableObject {
       if (live) {
         live.object = object;
         live.renewed = Date.now();
+        delete live.tried;
         await this.ctx.storage.put('room', room);
       }
       await this.schedule(room);

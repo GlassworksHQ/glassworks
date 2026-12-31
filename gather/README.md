@@ -45,8 +45,9 @@ NEXT_PUBLIC_KILN_BENCH=1 npm run dev -w @glassworks/kiln-app -- --hostname 127.0
 | Checks an owner can run alone, with no room | [checks](checks) |
 | The terminal runner and research drafts | [cli.mjs](cli.mjs), [cli](cli) |
 
-A room lasts until someone ends it or 24 hours pass with no activity. Then its messages and files are deleted. An alarm
-renews stored files in busy rooms, because the bucket deletes any object after a day.
+A room lasts until someone ends it or a week passes with no activity. Then its messages and files are deleted. The
+bucket deletes any object after a day, so the room's alarm copies each file to a new object every 18 hours, whether or
+not anyone is there. A failed copy is tried again every five minutes and never holds up the other files.
 
 ## Rules that must not bend
 
@@ -462,6 +463,16 @@ npm run deploy:hosted --prefix gather/worker
 The script first checks that the R2 bucket is private and has its one-day cleanup rule. A deploy drops every connection.
 Open rooms, people and paired AI threads come back by themselves, but a device step that was running ends with an unknown
 outcome. Check for live sessions first. Deploy the Worker before a Kiln release that depends on it.
+
+Then wake every open room once. A room takes up a new version when something wakes it, and this also sets the alarm that
+keeps its files. It doesn't count as activity. It uses your [authorized agent](#authorize-your-coding-agent) on this
+computer:
+
+```sh
+npm run wake --prefix gather/worker
+```
+
+Since sessions last a week, fix forward. Don't go back to a version from before that: it counts activity with one day.
 
 The hosted Worker needs `GITHUB_CLIENT_ID` and the secret `GITHUB_CLIENT_SECRET`, from a GitHub App installed on this
 repository with read access to metadata, and callback `https://gather.glassworks.dev/auth/callback`. Archiving a stock

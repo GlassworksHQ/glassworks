@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Miniflare, Response } from 'miniflare';
-import { modules } from './modules.mjs';
+import { emptied, modules } from './modules.mjs';
 
 const origin = 'https://gather.glassworks.dev';
 const config = JSON.parse(readFileSync('wrangler.json'));
@@ -209,7 +209,7 @@ for (const mode of ['full', 'diagnostics']) {
       const initial = await m.next();
       assert.equal(initial.local, false);
       assert.equal(initial.benchMode, mode);
-      assert.equal(initial.expires - initial.created, 24 * 60 * 60_000);
+      assert.equal(initial.expires - initial.created, 7 * 24 * 60 * 60_000);
       const o = participant((await connect(initial.invite)).webSocket);
       assert.equal((await o.next()).benchMode, mode);
       o.send({ op: 'join' });
@@ -401,7 +401,7 @@ test('hosted uploads stay private to the owner and signed-in maintainers', { tim
   owner.send({ op: 'end' });
   assert.equal((await owner.next()).ended, true);
   assert.equal((await download('', resume)).status, 404);
-  assert.equal((await (await mf.getR2Bucket('FILES')).list()).objects.length, 0);
+  assert.ok(await emptied(mf));
 });
 
 test('a cold workspace and room creation succeed even when the GitHub catalog is rate limited', async (t) => {

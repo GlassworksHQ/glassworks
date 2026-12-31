@@ -43,7 +43,7 @@ account or anything installed. On Windows, some panels need a driver first. Gath
 You can remove a guest AI or observers at any time. A maintainer's own coding agent is identified as an
 agent in the room. It can propose a step and the owner decides whether it runs.
 Ending the session deletes the conversation and files for everyone. So
-do 24 hours without activity. Anything someone already downloaded stays with them.
+does a week without activity. Anything someone already downloaded stays with them.
 
 ## If you're installing with Kiln
 
