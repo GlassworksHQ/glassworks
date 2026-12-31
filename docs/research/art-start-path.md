@@ -691,7 +691,9 @@ Kiln tell, without a number kept by hand for every release (#4769)?
 
 **What it compares.** The APK's baseline profile lists the methods to compile. Kiln holds that APK, so it adds up the size of
 their code and compares it with the size of `base.odex` once the job is through (`kiln/packages/app-adb/src/fastStart.ts`). All
-reads go over plain `adb shell`: `dumpsys package`, `pm path`, `stat`, `dumpsys package dexopt`, and the job's process.
+reads go over plain `adb shell`: `dumpsys package`, `pm path`, `stat`, `dumpsys package dexopt`, and the job's process. Android 8.1
+cuts that dexopt dump at 120 columns, inside a word if a long package name puts it there, so Kiln reads it without spaces and line
+breaks. A job's process that Android doesn't let it read isn't taken for one that ended.
 
 | Panel | Android, app | Release | Listed code | `base.odex` | Times |
 |---|---|---|---|---|---|
@@ -708,10 +710,13 @@ The listed code is computed from the public APKs. The compiled sizes are **verif
 the panel held the same 51,172 methods as the APK's list. The XL's size was read by adb's shell without root.
 
 **The rule.** At 4 times or more, with a filter that compiles, the app is prepared. At 2 times or less it isn't, if the job
-ended and the app is still the APK Kiln installed. Everything else is "couldn't check", also every Android version and
+ended and the app is still the APK Kiln installed, by its size and version. Everything else is "couldn't check", also every Android version and
 processor type without a measured good value.
 
 **Why no fixed size:** the S1's list grew from 3.1 MB in 1.0.9 to 6.9 MB in 1.3.0-beta.2, so "about 17 MB" for a good compile was
 wrong within a month.
 
-**Untested:** Kiln's own check on a real panel, and a bad compile of a current release.
+**Tried on real panels** (2026-12-31, read-only): each of these reads on a Shelly Wall Display XL (Android 11) and an Aqara S1 Plus
+(Android 10). Both gave the sizes in the table and `speed-profile`, and the job's process was there while it ran and gone after.
+
+**Untested:** Kiln's own run of the check on a real panel, and a bad compile of a current release.

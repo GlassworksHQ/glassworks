@@ -261,8 +261,8 @@ async function afterInstall(p: PanelShell, r: Steps, opts: ProvisionOptions, pha
 
   const fastStart = await compileInBackground(r, S1_KIOSK, opts.kioskApk);
 
-  // A factory-fresh panel has no Wi-Fi yet (no wlan0): not an error.
-  const m = /inet (\d+\.\d+\.\d+\.\d+)/.exec(await r.try('ip -4 -o addr show wlan0 2>/dev/null'));
+  // A factory-fresh panel has no Wi-Fi yet (no wlan0), and one unplugged by now doesn't say: not an error, the app is on it.
+  const m = /inet (\d+\.\d+\.\d+\.\d+)/.exec(await r.try('ip -4 -o addr show wlan0 2>/dev/null').catch(() => ''));
   return { ...(m?.[1] ? { ip: m[1] } : {}), ...(switched ? { switched } : {}), ...(fastStart ? { fastStart } : {}) };
 }
 

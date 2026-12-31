@@ -76,7 +76,18 @@ it.each([`dumpsys package ${GENERIC.package}`, `appops get ${GENERIC.package} SY
 
 it('a write is never cut off: the run waits for its answer, and sends nothing meanwhile', async () => {
   const undo = await loseEach(() => new FakeAndroid({ installed: 700 }), (p) => undoGeneric(p), (c) => !isRead(c), advance);
-  const install = await loseEach(() => new FakeAndroid(), (p) => installGeneric(p, { apk: fakeGenericApk(), handoff: false }), (c) => !isRead(c) && !c.startsWith('push '), advance);
+  const job = (c: string) => c.startsWith('nohup '); // the last command, and only for a faster start: its own test below
+  const install = await loseEach(() => new FakeAndroid(), (p) => installGeneric(p, { apk: fakeGenericApk(), handoff: false }), (c) => !isRead(c) && !c.startsWith('push ') && !job(c), advance);
   expect(undo.length + install.length).toBeGreaterThan(8);
   for (const x of [...undo, ...install]) expect(x, x.cmd).toEqual({ cmd: x.cmd, before: x.before, after: [] });
+});
+
+it('the job for a faster start, which comes last, gets no answer or loses the cable: the install is a success without it', async () => {
+  for (const cut of [undefined, new Error('the device was disconnected')]) {
+    const [lost] = await loseEach(() => new FakeAndroid(), (p) => installGeneric(p, { apk: fakeGenericApk(), handoff: false }), (c) => c.startsWith('nohup '), advance, cut);
+    expect(lost?.error).toBeUndefined();
+    expect(lost?.value).toMatchObject({ updated: false });
+    expect(lost?.value).not.toHaveProperty('fastStart');
+    expect(lost?.after).toEqual([]);
+  }
 });

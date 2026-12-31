@@ -1,9 +1,11 @@
 // Whether Android prepared the app for a fast start (fastStart.ts, issue 4769): what the APK lists, what the device names,
 // and the three answers. Made-up dex files and devices; the measured numbers are the real ones.
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
-import { JOB_MS, MEASURED, MEASURED_BAD, TIMES, compileFilter, listedCode, prepare, readFastStart, type FastStartJob } from '../src/fastStart';
-import { zip } from './fakes';
+import { JOB_MS, MEASURED, MEASURED_BAD, TIMES, compileFilter, jobCommand, listedCode, prepare, readFastStart, type FastStartJob } from '../src/fastStart';
+import { fakeApk, zip } from './fakes';
 
 const APP = { package: 'dev.example.app', activity: 'dev.example.app/.Main' };
 const enc = new TextEncoder();
@@ -74,6 +76,11 @@ describe('what the APK lists', () => {
     }
     expect(await prepare(new Uint8Array([1, 2, 3]))).toEqual({ bytes: 3 });
   });
+
+  it('knows the version of the APK too', async () => {
+    const apk = fakeApk(APP.package, { versionCode: 10_252 });
+    expect(await prepare(apk)).toEqual({ bytes: apk.length, code: 10_252 });
+  });
 });
 
 describe('the compile state Android names', () => {
@@ -91,6 +98,25 @@ describe('the compile state Android names', () => {
   ] as const)('%s', (_, line, isa, want) => {
     expect(compileFilter(dump(line), APP.package, isa)).toBe(want);
   });
+  /** As Android 8.1 prints it (AOSP IndentingPrintWriter, 120 columns): each line is cut at its width, wherever that is. */
+  const printed = (pkg: string, dir: string, indent: number) => {
+    const line = (n: number, s: string) => (s.match(new RegExp(`.{1,${120 - n}}`, 'g')) ?? []).map((x) => `${' '.repeat(n)}${x}\n`).join('');
+    const one = (p: string, filter: string) => `${line(indent - 4, `[${p}]`)}${line(indent - 2, `path: /data/app/${p}-${dir}/base.apk`)}${line(indent, `arm64: /data/app/${p}-${dir}/oat/arm64/base.odex[status=kOatUpToDate, compilation_filter=${filter}]`)}`;
+    return `Dexopt state:\n${one('com.android.other', 'quicken')}${one(pkg, 'speed-profile')}${one('com.android.third', 'verify')}`;
+  };
+  const DIR = 'AbCdEfGhIjKlMnOpQrStUv=='; // as long as Android makes it
+  it('Android 8.1 with the names of the panels that run it: the Dahua\'s is cut inside a word, the NSPanel Pro 120\'s between two', () => {
+    const dahua = 'dev.glassworks.dahua_vth5341g', pro = 'dev.glassworks.nspanel_pro_120';
+    expect(printed(dahua, DIR, 6)).toContain('kOatUpToDate, c\n      ompilation_filter=');
+    expect(printed(pro, DIR, 6)).toContain('kOatUpToDate, \n      compilation_filter=');
+    for (const pkg of [dahua, pro]) expect(compileFilter(printed(pkg, DIR, 6), pkg, 'arm64')).toBe('speed-profile');
+  });
+  it('Android 8.1 with a name of any length up to a full line', () => {
+    for (let n = 1; n < 108; n++) for (const indent of [4, 6, 8]) {
+      const pkg = `dev.${'x'.repeat(n)}`;
+      expect(compileFilter(printed(pkg, DIR, indent), pkg, 'arm64'), `${n} at ${indent}`).toBe('speed-profile');
+    }
+  });
   it('an app that isn\'t listed', () => { expect(compileFilter(dump('x'), 'dev.example', 'arm')).toBeUndefined(); });
 });
 
@@ -106,14 +132,14 @@ describe('the limits', () => {
 });
 
 /** An Android 11 panel, whose job runs for `polls` looks. Any field of it can be another one. */
-function device(o: { polls?: number; uptime?: number; bytes?: number; compiled?: number | string; filter?: string; abi?: string; path?: string; log?: string; gone?: RegExp; silent?: RegExp } = {}) {
+function device(o: { polls?: number; uptime?: number; bytes?: number; compiled?: number | string; filter?: string; abi?: string; path?: string; log?: string; gone?: RegExp; silent?: RegExp; ended?: string; code?: number } = {}) {
   const cmds: string[] = [];
   let polls = o.polls ?? 0;
   const isa = ({ 'armeabi-v7a': 'arm', x86_64: 'x86_64', x86: 'x86' } as Record<string, string>)[o.abi ?? ''] ?? 'arm64'; // where this device keeps it
   const dir = o.path ?? '/data/app/~~Ab1_==/dev.example.app-Cd2-==';
   const answer = (cmd: string): string => {
-    if (cmd.startsWith('grep -qs')) return `${polls-- > 0 ? 'running\n' : ''}${o.uptime ?? 500.25} 1900.10\n`;
-    if (cmd === `dumpsys package ${APP.package}`) return `  Package [${APP.package}] (1a2b3c):\n    primaryCpuAbi=${o.abi ?? 'arm64-v8a'}\n    versionCode=10252 minSdk=24\n`;
+    if (cmd === jobCommand(4242)) return `${polls-- > 0 ? 'running' : o.ended ?? 'none: cat: /proc/4242/cmdline: No such file or directory'}\n${o.uptime ?? 500.25} 1900.10\n`;
+    if (cmd === `dumpsys package ${APP.package}`) return `  Package [${APP.package}] (1a2b3c):\n    primaryCpuAbi=${o.abi ?? 'arm64-v8a'}\n    versionCode=${o.code ?? 10_252} minSdk=24\n`;
     if (cmd === `pm path ${APP.package}`) return `package:${dir}/base.apk\n`;
     if (cmd === `stat -c %s ${dir}/base.apk 2>/dev/null`) return `${o.bytes ?? 116_000_000}\n`;
     if (cmd === `stat -c %s ${dir}/oat/${isa}/base.odex 2>/dev/null`) return typeof o.compiled === 'string' ? o.compiled : `${o.compiled ?? 41_547_160}\n`;
@@ -132,7 +158,7 @@ function device(o: { polls?: number; uptime?: number; bytes?: number; compiled?:
   } as PanelShell;
   return { p, cmds };
 }
-const job = (o: Partial<FastStartJob> = {}): FastStartJob => ({ app: APP, sdk: 30, at: 0, pid: 4242, uptime: 400, want: Promise.resolve({ bytes: 116_000_000, listed: 6_707_968 }), ...o });
+const job = (o: Partial<FastStartJob> = {}): FastStartJob => ({ app: APP, sdk: 30, at: 0, pid: 4242, uptime: 400, want: Promise.resolve({ bytes: 116_000_000, code: 10_252, listed: 6_707_968 }), ...o });
 /** The clock runs only as far as the check sleeps, except for its own limits on one read. */
 const clock = () => { let t = 0; const sleep = async (ms: number) => { if (ms === 20_000) return new Promise<void>((r) => { setTimeout(r, 30); }); t += ms; }; return { sleep, now: () => t }; };
 const look = (d: ReturnType<typeof device>, j = job(), going?: () => boolean) => readFastStart(d.p, j, { ...clock(), ...(going ? { going } : {}) });
@@ -141,7 +167,7 @@ describe('what Android prepared', () => {
   it('waits for the job, then says yes for a good one', async () => {
     const d = device({ polls: 3 });
     expect(await look(d)).toEqual({ state: 'yes', log: 'fast start: prepared (API 30, arm64, speed-profile, 41547160 bytes compiled of 6707968 listed, 6.2 times)' });
-    expect(d.cmds.filter((c) => c.startsWith('grep'))).toHaveLength(4);
+    expect(d.cmds.filter((c) => c === jobCommand(4242))).toHaveLength(4);
   });
 
   it('says no only when the job ended, the app is Kiln\'s, and next to nothing was compiled, whatever Android says of it', async () => {
@@ -153,6 +179,27 @@ describe('what Android prepared', () => {
     expect(await look(device({ ...bad, uptime: 12 }))).toMatchObject({ state: 'unknown' }); // the panel restarted, and the job with it
     expect(await look(device(bad), job({ pid: undefined, uptime: undefined }))).toMatchObject({ state: 'unknown' });
     expect(await look(device({ ...bad, polls: 1e9 }))).toMatchObject({ state: 'unknown', log: expect.stringMatching(/still running/) });
+  });
+
+  it('tells a job that ended from one it isn\'t allowed to see: that one could still be running', async () => {
+    const bad = { compiled: 564_000 };
+    for (const ended of ['other', 'none: cat: read error: No such process']) expect((await look(device({ ...bad, ended }))).state, ended).toBe('no');
+    for (const ended of ['none: cat: /proc/4242/cmdline: Permission denied', 'none: ', '']) {
+      expect(await look(device({ ...bad, ended })), ended).toMatchObject({ state: 'unknown', log: expect.stringMatching(/can't be read/) });
+    }
+  });
+
+  it.runIf(existsSync('/proc/self/cmdline'))('asks a real shell so', async () => {
+    const ask = (pid: number) => execFileSync('sh', ['-c', jobCommand(pid)], { encoding: 'utf8' }).split('\n');
+    const running = spawn('sh', ['-c', 'sleep 30; log -t Kiln "compile"']);
+    try { await expect.poll(() => ask(running.pid!)[0]).toBe('running'); } finally { running.kill(); }
+    expect(ask(process.pid)[0]).toBe('other');
+    expect(ask(4_194_305)).toEqual([expect.stringMatching(/^none: .*No such file/), expect.stringMatching(/^\d+\.\d+ /), '']);
+  });
+
+  it('an app of the same size but another version isn\'t the one Kiln installed', async () => {
+    for (const compiled of [564_000, 41_547_160]) expect(await look(device({ compiled, code: 10_300 }))).toMatchObject({ state: 'unknown', log: expect.stringMatching(/isn't the version Kiln installed/) });
+    expect((await look(device({ code: 10_300 }), job({ want: Promise.resolve({ bytes: 116_000_000, listed: 6_707_968 }) }))).state).toBe('yes'); // the APK's isn't known
   });
 
   it('says when the device was short of memory, by this job\'s own line only', async () => {
@@ -195,7 +242,7 @@ describe('what Android prepared', () => {
   it('couldn\'t check when a read gives nothing, never answers, or the cable is out: at any of them, and without an error', async () => {
     expect((await look(device({ compiled: '' }))).state).toBe('unknown');
     expect((await look(device({ compiled: 'Permission denied\n' }))).state).toBe('unknown');
-    for (const read of [/^grep/, /^dumpsys package dev/, /^pm path/, /base\.apk 2/, /base\.odex/, /dexopt$/]) {
+    for (const read of [/^f=\/proc/, /^dumpsys package dev/, /^pm path/, /base\.apk 2/, /base\.odex/, /dexopt$/]) {
       expect((await look(device({ gone: read }))).state, `gone at ${read.source}`).toBe('unknown');
       expect((await look(device({ silent: read }))).state, `silent at ${read.source}`).toBe('unknown');
     }

@@ -593,6 +593,18 @@ describe('compileInBackground', () => {
     await compileInBackground(new Steps(on('30', 127), (_s, d) => { if (d) details.push(d); }), S1, APK);
     expect(details).toEqual(['not started (exit 127)']);
   });
+
+  it('nor when the cable goes, or the device stops answering, at either command', async () => {
+    for (const at of ['getprop', 'nohup']) for (const how of ['gone', 'silent']) {
+      const p = { push: async () => {}, run: async (cmd: string, signal?: AbortSignal) => {
+        if (!cmd.startsWith(at)) return { out: '30\n', code: 0 };
+        if (how === 'gone') throw new Error('the device was disconnected');
+        return new Promise<never>((_, no) => { signal?.addEventListener('abort', () => { no(signal.reason as Error); }); });
+      } };
+      const started = compileInBackground(new Steps(p), S1, APK, () => AbortSignal.timeout(20));
+      expect(await Promise.race([started, new Promise((r) => { setTimeout(r, 1000, 'still waiting'); })]), `${how} at ${at}`).toBeUndefined();
+    }
+  });
 });
 
 /** Every frame whose install puts the app on an Android that compiles nothing at install. */

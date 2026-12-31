@@ -33,6 +33,19 @@ describe('provision (install.sh port)', () => {
     expect(phases).not.toContain('keyboard');
   });
 
+  it('a cable pulled once the app is on, as its start is prepared, leaves the install a success', async () => {
+    const p = new FakePanel();
+    const run = p.run.bind(p);
+    let gone = false;
+    p.run = async (cmd: string) => {
+      gone ||= cmd.startsWith('nohup');
+      if (gone) throw new Error('the device was disconnected');
+      return run(cmd);
+    };
+    expect(await provision(p, { kioskApk: new Uint8Array(1) })).toEqual({});
+    expect(gone).toBe(true);
+  });
+
   it('runs install.sh steps in order and skips already-disabled packages', async () => {
     const p = new FakePanel();
     const steps: string[] = [];

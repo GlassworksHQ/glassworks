@@ -7,7 +7,7 @@
 // list more than doubled, and a fixed size would have been wrong within weeks.
 //
 // Everything here only reads the device. `docs/research/art-start-path.md` names the panels and how each was measured.
-import { zipEntry, zipNames } from './apk';
+import { axmlAttribute, zipEntry, zipNames } from './apk';
 import { answerLines } from './answer';
 import type { PanelShell } from '@glassworks/adb';
 import type { AppId } from './index';
@@ -44,8 +44,8 @@ const ISA: Readonly<Record<string, Isa>> = { 'armeabi-v7a': 'arm', 'arm64-v8a': 
 /** The filters that compile what the profile lists, or all of it. The others only verify, or run from the APK. */
 const COMPILES = new Set(['speed-profile', 'speed', 'everything-profile', 'everything']);
 
-/** What Kiln installed: the release it must still be, and how much code its list names (none: it couldn't be read). */
-export interface Prepared { bytes: number; listed?: number }
+/** What Kiln installed: the release it must still be, by size and version, and how much code its list names. Without one: it couldn't be read. */
+export interface Prepared { bytes: number; code?: number; listed?: number }
 
 /** The job as it was started. `pid` and `uptime`: which process, and how long the device had been on (none: it didn't say). */
 export interface FastStartJob { app: AppId; sdk: number; at: number; pid?: number; uptime?: number; want: Promise<Prepared> }
@@ -132,26 +132,40 @@ export async function listedCode(apk: Uint8Array): Promise<{ bytes: number; meth
 
 /** What Kiln will hold the device's answer against. Never fails: an APK it can't read is one it can't check. */
 export async function prepare(apk: Uint8Array): Promise<Prepared> {
-  return { bytes: apk.length, ...await listedCode(apk).then((l) => ({ listed: l.bytes }), () => ({})) };
+  const version = async () => {
+    const manifest = await zipEntry(apk, 'AndroidManifest.xml');
+    const code = manifest && axmlAttribute(manifest, 'manifest', 'versionCode');
+    return typeof code === 'number' ? { code } : {};
+  };
+  return { bytes: apk.length, ...await version().catch(() => ({})), ...await listedCode(apk).then((l) => ({ listed: l.bytes }), () => ({})) };
 }
 
 /**
  * The compile state Android names for the app (`dumpsys package dexopt`, its `[package]` block): `arm: [status=…]` from
- * Android 9 on, `arm64: …/base.odex[status=kOatUpToDate, compilation_filter=…]` on 8, broken over two lines there.
- * Undefined when it isn't listed, or in a way that leaves it open.
+ * Android 9 on, `arm64: …/base.odex[status=kOatUpToDate, compilation_filter=…]` on 8. Android cuts every line of this dump
+ * at 120 columns, wherever that falls: inside a word too, which a long package name decides. So it is read without any
+ * space or line break. Undefined when the app isn't listed, or in a way that leaves it open.
  */
 export function compileFilter(dump: string, pkg: string, isa: Isa): string | undefined {
   const lines = answerLines(dump);
   const from = lines.findIndex((l) => l.trim() === `[${pkg}]`);
   if (from < 0) return undefined;
   const next = lines.findIndex((l, i) => i > from && /^\[[\w.]+\]$/.test(l.trim()));
-  const block = lines.slice(from + 1, next < 0 ? undefined : next).map((l) => l.trim()).join(' ').split(' known secondary dex files:')[0]!;
-  const own = new RegExp(`(?:^| )${isa}: (.*?)(?= (?:arm|arm64|x86|x86_64): |$)`).exec(block)?.[1] ?? '';
+  const block = lines.slice(from + 1, next < 0 ? undefined : next).join('').replace(/\s+/g, '').split('knownsecondarydexfiles:')[0]!;
+  // a processor type starts right after the app's path, or after what was said of the one before
+  const own = new RegExp(`(?:^|\\.apk|\\])${isa}:(.*?\\](?=(?:arm|arm64|x86|x86_64):)|.*$)`).exec(block)?.[1] ?? '';
   const now = /^\[status=([\w-]+)\]/.exec(own)?.[1];
   if (now) return now;
-  const old = [...own.matchAll(/\[status=(\w+), compilation_filter=([\w-]+)\]/g)];
+  const old = [...own.matchAll(/\[status=(\w+),compilation_filter=([\w-]+)\]/g)];
   return old.length === 1 && old[0]![1] === 'kOatUpToDate' ? old[0]![2] : undefined;
 }
+
+/**
+ * Asks after the job's process, then how long the device has been on: `running`, `other` (another process has the number by
+ * now), or `none:` with what Android says, which is a different thing for one that ended and for one it doesn't let Kiln read.
+ */
+export const jobCommand = (pid: number): string =>
+  `f=/proc/${pid}/cmdline; if grep -qs "log -t Kiln" $f; then echo running; elif cat $f >/dev/null 2>&1; then echo other; else echo "none: $(cat $f 2>&1 >/dev/null)"; fi; cat /proc/uptime`;
 
 /** A shell argument from the device's own answer: only what a path there is made of, so nothing in it can be a command. */
 const path = (s: string): string | undefined => (/^\/[\w./=~+-]+$/.test(s) ? s : undefined);
@@ -178,14 +192,19 @@ export async function readFastStart(p: PanelShell, job: FastStartJob, o: { sleep
     let ended = false;
     if (job.pid !== undefined && job.uptime !== undefined) for (;;) {
       if (!going()) return unknown('nobody waits for it');
-      // its own command line, so another process that got the number later doesn't count as the job
-      const out = await run(`grep -qs "log -t Kiln" /proc/${job.pid}/cmdline && echo running; cat /proc/uptime`);
+      const out = await run(jobCommand(job.pid));
       const up = Number(/^(\d+(?:\.\d+)?) /m.exec(out)?.[1] ?? NaN);
-      if (!/^running/m.test(out)) { ended = up >= job.uptime; break; } // a device that restarted took the job with it: that isn't its end
+      if (!/^running/m.test(out)) {
+        if (!/^other|^none: .*No such (?:file|process)/m.test(out)) return unknown('whether the job is still running can\'t be read');
+        ended = up >= job.uptime; // a device that restarted took the job with it: that isn't its end
+        break;
+      }
       if (now() - job.at > JOB_MS) return unknown('the job is still running');
       await o.sleep(POLL_MS);
     }
     const info = await run(`dumpsys package ${pkg}`);
+    const code = /^\s*versionCode=(\d+)/m.exec(info)?.[1];
+    if (code && want.code !== undefined && Number(code) !== want.code) return unknown('the app isn\'t the version Kiln installed');
     const isa = ISA[/^\s*primaryCpuAbi=(\S+)/m.exec(info)?.[1] ?? ''];
     if (!isa || !MEASURED.some((m) => m.sdk === job.sdk && m.isa === isa)) return unknown('no good value is known for this processor type');
     const apk = path(answerLines(await run(`pm path ${pkg}`)).flatMap((l) => /^package:(\/.*\/base\.apk)$/.exec(l.trim())?.[1] ?? []).at(0) ?? '');

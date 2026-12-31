@@ -1,6 +1,6 @@
 // The frame's current session, outside React, so it outlives route changes and the picker can see
 // a running install. Type-only imports: the picker reads this without loading the engine.
-import type { StandardSession } from '../standard/session';
+import type { KeptFastStart, StandardSession } from '../standard/session';
 import type { Changed, Failure, SavedBackup, WizardState } from './state';
 import { kilnText } from '../i18n/kiln';
 import { reportsEnabled } from '../report/gatherService';
@@ -134,6 +134,13 @@ function rememberKeptNewer(base: string, version: string | undefined) {
 }
 
 /**
+ * What the latest session knew of the job that has Android prepare the app for a fast start (issue 4769), by base: after
+ * Back from Done, the next session goes on with it, on the same device only. In memory only, since it holds that device's
+ * serial: a reload forgets it.
+ */
+const fastStarts = new Map<string, KeptFastStart>();
+
+/**
  * A frame whose session isn't this wizard's InstallFlow (a page with its own session, until issue 621 moves
  * it onto this one): what the picker and LeaveGuard need of it. It is kept beside `current`, one per
  * frame base, so it outlives route changes too, and two frames' sessions never close each other.
@@ -193,7 +200,10 @@ export const registry = {
   set(e: Entry, o: { quiet?: boolean; underWay?: boolean; keptNewer?: string } = {}): Entry {
     if (current && current.session !== e.session) {
       keep(current, current.session.store.state);
+      const fast = current.session.isClosed ? undefined : current.session.keptFastStart;
+      if (fast) fastStarts.set(current.base, fast); else fastStarts.delete(current.base);
       current.session.close();
+      e.session.keptFastStart ??= fastStarts.get(e.base);
     }
     current = e;
     const earlier = recall(e.base);
@@ -217,6 +227,7 @@ export const registry = {
     rememberSetUp(base, false);
     rememberKeptNewer(base, undefined);
     backups.delete(base);
+    fastStarts.delete(base);
     try {
       sessionStorage.removeItem(backupKey(base));
       // the frame pages' own: which app, whose credits, set-up still to do
@@ -244,7 +255,7 @@ export const registry = {
     unwatch?.(); unwatch = undefined; current = undefined; lastFailure = undefined; seen.clear();
     activities.clear(); activityList = [];
     for (const base of history.keys()) remember(base, undefined);
-    backups.clear(); settingUp.clear(); keptNewer.clear();
+    backups.clear(); settingUp.clear(); keptNewer.clear(); fastStarts.clear();
     try { for (const k of Object.keys(sessionStorage)) if (/^kiln:(changed|backup|set-up|kept-newer):/.test(k)) sessionStorage.removeItem(k); } catch { /* none */ }
   },
 };
