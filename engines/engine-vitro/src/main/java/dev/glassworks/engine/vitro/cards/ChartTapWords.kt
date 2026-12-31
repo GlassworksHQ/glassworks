@@ -169,7 +169,7 @@ private fun line(
         over.fill(ChartScene.Fill(Path().apply { addCircle(x, y, POINT, Path.Direction.CW) }, over.lift(color), null))
     }
     val at = ECharts.subPixel(x.toDouble(), 1f)
-    over.stroke(ChartScene.Stroke(Path().apply { moveTo(at, plot.top); lineTo(at, plot.bottom) }, ctx.liveColor("info-color"), 1f, null, POINTER_DASH))
+    over.stroke(ChartScene.Stroke(Path().apply { moveTo(at, plot.top); lineTo(at, plot.bottom) }, ctx.livePaint("info-color"), 1f, null, POINTER_DASH))
     return over
 }
 
@@ -213,7 +213,7 @@ internal class HistoryLineWords(private val ctx: VitroCardContext, private val u
         val locale = HaLocale.current
         val tzId = HaLocale.timeZone(locale).id
         val labelRev = HaDisplay.labelRevision
-        cache.hit(scene, time, x, y, p.colors, ctx.liveColor("info-color"), locale, tzId, labelRev, skipHover = false, p.said.size) {
+        cache.hit(scene, time, x, y, p.colors, ctx.livePaint("info-color"), locale, tzId, labelRev, skipHover = false, p.said.size) {
             ctx.store[p.said[it].history!!.entity.entityId]
         }?.let { return it }
         val rows = ArrayList<ChartTip.Row>(p.said.size * 2)
@@ -229,7 +229,7 @@ internal class HistoryLineWords(private val ctx: VitroCardContext, private val u
         val under = if (allLit) null else scene.under(x, y, p.colors)
         val marks = line(scene, time, x, ctx, points, dots = true, under = under)
         val out = ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(null, listOf(plain(time(time))) + rows))), marks, level = false)
-        cache.store(scene, time, allLit, under, ctx.liveColor("info-color"), locale, tzId, labelRev, p.said.size, { ctx.store[p.said[it].history!!.entity.entityId] }, out)
+        cache.store(scene, time, allLit, under, ctx.livePaint("info-color"), locale, tzId, labelRev, p.said.size, { ctx.store[p.said[it].history!!.entity.entityId] }, out)
         return out
     }
 
@@ -352,7 +352,7 @@ internal class StatisticsWords(private val ctx: VitroCardContext, private val ou
         val locale = HaLocale.current
         val tzId = HaLocale.timeZone(locale).id
         val labelRev = HaDisplay.labelRevision
-        cache.hit(scene, time, x, y, p.colors, ctx.liveColor("info-color"), locale, tzId, labelRev, skipHover = out.bars != null, p.count) {
+        cache.hit(scene, time, x, y, p.colors, ctx.livePaint("info-color"), locale, tzId, labelRev, skipHover = out.bars != null, p.count) {
             ctx.store[out.made[it].first]
         }?.let { return it }
         val u = input.unit
@@ -373,7 +373,7 @@ internal class StatisticsWords(private val ctx: VitroCardContext, private val ou
         val allLit = out.bars != null || allColorsPresent(p.colors, points)
         val under = if (allLit) null else scene.under(x, y, p.colors)
         val tapped = ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(null, rows))), line(scene, time, x, ctx, points, under = under), level = false)
-        cache.store(scene, time, allLit, under, ctx.liveColor("info-color"), locale, tzId, labelRev, p.count, { ctx.store[out.made[it].first] }, tapped)
+        cache.store(scene, time, allLit, under, ctx.livePaint("info-color"), locale, tzId, labelRev, p.count, { ctx.store[out.made[it].first] }, tapped)
         return tapped
     }
 

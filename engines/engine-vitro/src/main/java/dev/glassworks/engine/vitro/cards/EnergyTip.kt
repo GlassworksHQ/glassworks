@@ -60,12 +60,7 @@ internal object EnergyTip {
         if (shown?.isShowing == true) return close()
         if (!OpenWindows.canOpen(ctx.context, from)) return
         val textColor = ctx.componentInk("ha-tooltip-text-color") ?: ctx.primaryInk
-        val surface = ctx.liveColor("ha-color-surface-default")
-        val bgOverride = if (ctx.scope.colors == null) ctx.cardVars["ha-tooltip-background-color"] else ctx.scope.colors?.get("ha-tooltip-background-color")
-        val bgColor = when {
-            bgOverride != null -> ctx.cssVarColor("ha-tooltip-background-color", bgOverride) ?: android.graphics.Color.TRANSPARENT
-            else -> ctx.theme.vars["ha-tooltip-background-color"]?.let { ctx.cssVarColor("ha-tooltip-background-color", it) } ?: surface
-        }
+        val bgColor = ctx.componentPaint("ha-tooltip-background-color") ?: ctx.livePaint("ha-color-surface-default")
         val text = TextView(ctx.context).apply {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
             setTextColor(textColor)

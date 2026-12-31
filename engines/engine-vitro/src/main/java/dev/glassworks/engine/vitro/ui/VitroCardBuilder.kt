@@ -302,7 +302,7 @@ internal fun VitroView.makeCard(
             val inherited = fontCtx.scope.colors
             if (template != null || inherited != null && own.isNotEmpty()) {
                 val parent = inherited ?: outerVars.takeIf { vars -> vars.isNotEmpty() }?.let { vars -> LiveColors(null, vars, fontCtx.theme) }
-                it.scope.colors = LiveColors(parent, staticMod.rawCustomProperties, fontCtx.theme)
+                it.scope.colors = LiveColors(parent, staticMod.rawCardCustomProperties, fontCtx.theme, staticMod.rawHostCustomProperties)
                 it.scope.ownColors = true
                 it.scope.colors?.sizes = sizes
             }

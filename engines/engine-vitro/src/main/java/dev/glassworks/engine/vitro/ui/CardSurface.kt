@@ -832,7 +832,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             val before = ctx.scope.surfaceColor
             val live = ctx.scope.colors?.let { if (answered || ctx.scope.ownColors) it.surrounding() else it.current() }
             withOwnCss(ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css, ctx.theme))?.let { applyStyleCss(it, live) }
-            if (answered) ctx.scope.colors?.answer(this, activeCardMod.rawCustomProperties, before != ctx.scope.surfaceColor)
+            if (answered) ctx.scope.colors?.answer(this, activeCardMod.rawCardCustomProperties, before != ctx.scope.surfaceColor, activeCardMod.rawHostCustomProperties)
         }
         val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
         if (rawStyle != null && ("{{" in rawStyle || "{%" in rawStyle)) {

@@ -62,7 +62,7 @@ internal class TilePrecipitationForecastFeatureView(
             val baseColor = customColor
                 ?: HaStateColor.rawCssColor(ctx, "var(--state-weather-rainy-color)")
                 ?: HaStateColor.property(ctx, "state-weather-rainy-color")
-                ?: ctx.liveColor("primary-color")
+                ?: ctx.livePaint("primary-color")
             paint.color = inkOpacity(baseColor, PRECIP_MARK_OPACITY)
             // Intentional fix over HA (#4078, docs/vitro-differences.md): HA reverses the day/hour labels in RTL via
             // CSS flex/grid while leaving the SVG bars LTR; mirror the plot horizontally so each bar sits above its

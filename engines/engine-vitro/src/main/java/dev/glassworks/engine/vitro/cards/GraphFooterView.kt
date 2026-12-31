@@ -46,7 +46,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
         }
 
     private fun paintSeries() {
-        val color = seriesColor ?: ctx.liveColor("accent-color")
+        val color = seriesColor ?: ctx.livePaint("accent-color")
         linePaint.color = inkOpacity(color, 0.8f)
         fillPaint.color = inkOpacity(color, 0.1f)
         invalidate()

@@ -33,6 +33,19 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+/** Non-inherited SVG `stroke:` / dot `background-color:` colors for [EnergyFlowView] (`initial`/invalid -> transparent, #5642). */
+internal data class FlowStrokes(
+    val primaryText: Int,
+    val lowCarbon: Int,
+    val solar: Int,
+    val gas: Int,
+    val water: Int,
+    val gridConsumption: Int,
+    val gridReturn: Int,
+    val batteryIn: Int,
+    val batteryOut: Int,
+)
+
 /** Pre-resolved CSS colors for [EnergyFlowView] so dot animation frames do zero variable lookups (#5443). */
 internal data class FlowPalette(
     val primaryText: Int,
@@ -46,6 +59,7 @@ internal data class FlowPalette(
     val gridReturn: Int,
     val batteryIn: Int,
     val batteryOut: Int,
+    val strokes: FlowStrokes = FlowStrokes(primaryText, lowCarbon, solar, gas, water, gridConsumption, gridReturn, batteryIn, batteryOut),
 )
 
 /**
@@ -168,6 +182,17 @@ internal class EnergyFlowStill(private val ctx: VitroCardContext) : ViewGroup(ct
             gridReturn = ctx.liveColor("energy-grid-return-color"),
             batteryIn = ctx.liveColor("energy-battery-in-color"),
             batteryOut = ctx.liveColor("energy-battery-out-color"),
+            strokes = FlowStrokes(
+                primaryText = ctx.livePaint("primary-text-color"),
+                lowCarbon = ctx.livePaint("energy-non-fossil-color"),
+                solar = ctx.livePaint("energy-solar-color"),
+                gas = ctx.livePaint("energy-gas-color"),
+                water = ctx.livePaint("energy-water-color"),
+                gridConsumption = ctx.livePaint("energy-grid-consumption-color"),
+                gridReturn = ctx.livePaint("energy-grid-return-color"),
+                batteryIn = ctx.livePaint("energy-battery-in-color"),
+                batteryOut = ctx.livePaint("energy-battery-out-color"),
+            ),
         )
     }
 
@@ -358,9 +383,9 @@ internal class EnergyFlowStill(private val ctx: VitroCardContext) : ViewGroup(ct
             val y = if (up) circle.top else circle.top + SIZE
             out += Line(name, colorOf(p), Path().apply { moveTo(x, y); lineTo(x, if (up) y - 30f else y + 30f) }, colorOf)
         }
-        circles["lowCarbon"]?.let { straight("lowCarbon", FlowPalette::lowCarbon, it, up = false) }
-        circles["gas"]?.let { straight("gas", FlowPalette::gas, it, up = false) }
-        circles["water"]?.let { straight("water", FlowPalette::water, it, up = gasAndWater) }
+        circles["lowCarbon"]?.let { straight("lowCarbon", { it.strokes.lowCarbon }, it, up = false) }
+        circles["gas"]?.let { straight("gas", { it.strokes.gas }, it, up = false) }
+        circles["water"]?.let { straight("water", { it.strokes.water }, it, up = gasAndWater) }
         // The SVG's 100 x 100 box covers the flows' (`preserveAspectRatio="xMidYMid slice"`) and is cut at it.
         val width = min(340f, max(0f, w - 32f - 160f))
         val end = if (lower) bottom - 100f else bottom
@@ -372,27 +397,27 @@ internal class EnergyFlowStill(private val ctx: VitroCardContext) : ViewGroup(ct
         }
         fun line(name: String, colorOf: (FlowPalette) -> Int, draw: Path.() -> Unit) { out += Line(name, colorOf(p), Path().apply { draw(); transform(m) }, colorOf) }
         val b = d.hasBattery
-        if (d.hasReturn && d.hasSolar) line("return", FlowPalette::gridReturn) {
+        if (d.hasReturn && d.hasSolar) line("return", { it.strokes.gridReturn }) {
             moveTo(if (b) 45f else 47f, 0f); rLineTo(0f, 15f)
             if (b) rCubicTo(0f, 35f, -10f, 30f, -30f, 30f) else rCubicTo(0f, 40f, -10f, 35f, -30f, 35f)
             rLineTo(-20f, 0f)
         }
-        if (d.hasSolar) line("solar", FlowPalette::solar) {
+        if (d.hasSolar) line("solar", { it.strokes.solar }) {
             moveTo(if (b) 55f else 53f, 0f); rLineTo(0f, 15f)
             if (b) rCubicTo(0f, 35f, 10f, 30f, 30f, 30f) else rCubicTo(0f, 40f, 10f, 35f, 30f, 35f)
             rLineTo(20f, 0f)
         }
         if (b) {
-            line("battery-house", FlowPalette::batteryOut) { moveTo(55f, 100f); rLineTo(0f, -15f); rCubicTo(0f, -35f, 10f, -30f, 30f, -30f); rLineTo(20f, 0f) }
+            line("battery-house", { it.strokes.batteryOut }) { moveTo(55f, 100f); rLineTo(0f, -15f); rCubicTo(0f, -35f, 10f, -30f, 30f, -30f); rLineTo(20f, 0f) }
             if (d.hasGrid) {
                 // Two classes on one path: the later rule's color (`battery-to-grid`) over the other's, the text's for neither.
-                val colorOf: (FlowPalette) -> Int = if (EnergyDistribution.flows(d.batteryToGrid)) FlowPalette::gridReturn
-                    else if (EnergyDistribution.flows(d.gridToBattery)) FlowPalette::gridConsumption else FlowPalette::primaryText
+                val colorOf: (FlowPalette) -> Int = if (EnergyDistribution.flows(d.batteryToGrid)) { { it.strokes.gridReturn } }
+                    else if (EnergyDistribution.flows(d.gridToBattery)) { { it.strokes.gridConsumption } } else { { it.strokes.primaryText } }
                 line("battery-grid", colorOf) { moveTo(45f, 100f); rLineTo(0f, -15f); rCubicTo(0f, -35f, -10f, -30f, -30f, -30f); rLineTo(-20f, 0f) }
             }
-            if (d.hasSolar) line("battery-solar", FlowPalette::batteryIn) { moveTo(50f, 0f); lineTo(50f, 100f) }
+            if (d.hasSolar) line("battery-solar", { it.strokes.batteryIn }) { moveTo(50f, 0f); lineTo(50f, 100f) }
         }
-        if (d.hasGrid) line("grid", FlowPalette::gridConsumption) { val y = if (b) 50f else if (d.hasSolar) 56f else 53f; moveTo(0f, y); lineTo(100f, y) }
+        if (d.hasGrid) line("grid", { it.strokes.gridConsumption }) { val y = if (b) 50f else if (d.hasSolar) 56f else 53f; moveTo(0f, y); lineTo(100f, y) }
         return out
     }
 
@@ -465,17 +490,17 @@ internal class EnergyFlowStill(private val ctx: VitroCardContext) : ViewGroup(ct
         oval.set(x - 38f, y - 38f, x + 38f, y + 38f)
         fun degrees(length: Double) = (length / EnergyDistribution.CIRCUMFERENCE * 360).toFloat()
         var end = 360f
-        val p = palette
+        val s = palette.strokes
         fun arc(key: String, color: Int) {
             val sweep = degrees(parts[key] ?: return)
             end -= sweep
             stroke.color = color
             if (sweep > 0f) canvas.drawArc(oval, end, sweep, false, stroke)
         }
-        arc("solar", p.solar)
-        arc("battery", p.batteryOut)
-        arc("lowCarbon", p.lowCarbon)
-        parts["grid"]?.let { stroke.color = p.gridConsumption; if (it > 0) canvas.drawArc(oval, 0f, degrees(it), false, stroke) }
+        arc("solar", s.solar)
+        arc("battery", s.batteryOut)
+        arc("lowCarbon", s.lowCarbon)
+        parts["grid"]?.let { stroke.color = s.gridConsumption; if (it > 0) canvas.drawArc(oval, 0f, degrees(it), false, stroke) }
     }
 
     /**
@@ -566,13 +591,13 @@ internal class EnergyFlowDots(private val ctx: VitroCardContext, private val flo
     }
 
     private fun dotColor(kind: String, p: FlowPalette): Int = when (kind) {
-        "gas" -> p.gas
-        "water" -> p.water
-        "solar" -> p.solar
-        "grid-consumption" -> p.gridConsumption
-        "grid-return" -> p.gridReturn
-        "battery-in" -> p.batteryIn
-        else -> p.batteryOut
+        "gas" -> p.strokes.gas
+        "water" -> p.strokes.water
+        "solar" -> p.strokes.solar
+        "grid-consumption" -> p.strokes.gridConsumption
+        "grid-return" -> p.strokes.gridReturn
+        "battery-in" -> p.strokes.batteryIn
+        else -> p.strokes.batteryOut
     }
 
     fun refreshColors() {

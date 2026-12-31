@@ -124,11 +124,15 @@ internal class HaButton(
 
     private val spinner = HaSpinner(ctx, 14f, small = true)
     private val fill = GradientDrawable().apply { cornerRadius = 999f * ctx.dp }
+    private var restingBg: Int = Color.TRANSPARENT
     private var loading = false
     /** [setProgressLook]'s variant while `ha-progress-button` makes the button an accent one, else null. */
     private var progressVariant: String? = null
     /** [setProgressLook]'s result: the label and the spinner hidden under the result icon. */
     private var resultShown = false
+    /** Plain brand `<ha-button>` uses `--ha-color-fill-primary-quiet-active` as its `:active` background (ha-button.ts:131,252). */
+    private val usesQuietActiveFill: Boolean
+        get() = !accent && !filled && !outlined && variant == Variant.BRAND && progressVariant == null
 
     init {
         val side = ctx.px(if (small) 13f else 17f)
@@ -140,8 +144,24 @@ internal class HaButton(
         isClickable = true
         // A dialog has its own window outside VitroView's accessibility pass.
         VitroAccess.role(this, A11yRole.BUTTON)
-        applyHaRipple(this, 999f * ctx.dp, ctx.theme.dark)
+        if (!usesQuietActiveFill) applyHaRipple(this, 999f * ctx.dp, ctx.theme.dark)
+        ctx.onColors(this) { if (usesQuietActiveFill && isPressed) updateFillForState() }
         setState(enabled = true, loading = false)
+    }
+
+    override fun drawableStateChanged() {
+        super.drawableStateChanged()
+        if (usesQuietActiveFill) updateFillForState()
+    }
+
+    private fun updateFillForState() {
+        val color = if (isPressed && isEnabled && !loading) {
+            ctx.livePaint("ha-color-fill-primary-quiet-active")
+        } else {
+            restingBg
+        }
+        fill.setColor(color)
+        invalidate()
     }
 
     /**
@@ -317,7 +337,12 @@ internal class HaButton(
             outlined -> Triple(Color.TRANSPARENT, onQuiet(), borderLoud())
             else -> Triple(Color.TRANSPARENT, onNormal(), Color.TRANSPARENT)
         }
-        fill.setColor(bg)
+        restingBg = bg
+        if (usesQuietActiveFill && isPressed && isEnabled && !loading) {
+            fill.setColor(ctx.livePaint("ha-color-fill-primary-quiet-active"))
+        } else {
+            fill.setColor(bg)
+        }
         borderColor = border
         fill.setStroke(if (border != Color.TRANSPARENT) CardSurface.borderPx(1f, ctx.dp) else 0, border)
         label.setTextColor(fg)

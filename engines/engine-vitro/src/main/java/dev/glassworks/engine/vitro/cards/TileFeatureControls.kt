@@ -386,7 +386,7 @@ internal fun hvacModeIcon(mode: String): String = when (mode) {
 }
 
 /** ha-control-button uses disabled-text-color for the glyph. The other disabled controls use disabled-color. */
-internal val VitroCardContext.featureDisabled: Int get() = colorOverride("disabled-color") ?: disabledColor(this)
+internal val VitroCardContext.featureDisabled: Int get() = paintOverride("disabled-color") ?: disabledColor(this)
 internal val VitroCardContext.featureDisabledText: Int get() = colorOverride("disabled-text-color") ?: theme.disabledTextColor
 
 /**

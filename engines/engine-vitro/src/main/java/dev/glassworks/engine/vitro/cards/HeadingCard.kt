@@ -401,7 +401,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val iconName = cfg.truthyText("icon")
         // `--disabled-color`: #464646 in HA's dark theme, #bdbdbd in its light one (color.globals.ts).
         fun fill(tint: Int?): Int {
-            val base = tint ?: ctx.colorOverride("disabled-color") ?: disabledColor(ctx)
+            val base = tint ?: ctx.paintOverride("disabled-color") ?: disabledColor(ctx)
             return inkOpacity(base, 0.2f)
         }
         val size = ctx.px(buttonSize)

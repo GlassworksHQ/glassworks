@@ -69,8 +69,8 @@ internal class ChartZoomSlider(
 
     init {
         fun paint() {
-            background = pill(ctx.liveColor("ha-color-fill-neutral-quiet-resting"))
-            range.background = pill(ctx.liveColor("ha-color-on-neutral-normal"))
+            background = pill(ctx.livePaint("ha-color-fill-neutral-quiet-resting"))
+            range.background = pill(ctx.livePaint("ha-color-on-neutral-normal"))
         }
         paint()
         ctx.onColors(this) { paint() }

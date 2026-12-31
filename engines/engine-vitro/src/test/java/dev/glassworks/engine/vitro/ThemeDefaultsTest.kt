@@ -186,7 +186,7 @@ class ThemeDefaultsTest {
     fun everyIndirectColorReadHasAKnownSource() {
         // Count by file and receiver so even another call through the same helper needs its names checked below.
         val indirect = Regex("""(?:\b(\w+)\s*)?\.\s*color\s*\((?!\s*"[a-z0-9_-]+"\s*[,)])""")
-        val forwarded = Regex("""(?<!fun VitroCardContext\.)\bliveColor\s*\((?!\s*"[a-z0-9_-]+"\s*\))""")
+        val forwarded = Regex("""(?<!fun VitroCardContext\.)\b(?:liveColor|livePaint|shortBorderColor|livePaintOr)\s*\((?!\s*"[a-z0-9_-]+"\s*[,)])""")
         val calls = sources().flatMap { file ->
             val source = file.readText()
             assertTrue("Pass a literal name to liveColor in ${file.name}", !forwarded.containsMatchIn(source))
@@ -213,9 +213,9 @@ class ThemeDefaultsTest {
         // `color()` through a variable (#3093): HaSwitchView's `pick(var, token)`, HaButton's `v(name)`, the history
         // card's `ModeConfig` colors, the energy charts' `EnergyColor` and their sources' colors, the admin cards' `Kind` and the error card's `HaErrorSeverity` colors.
         val reads = listOf(
-            Regex("""(?:\.\s*color|\bliveColor)\s*\(\s*"([a-z0-9_-]+)"\s*[,)]"""),
+            Regex("""(?:\.\s*color|\b(?:liveColor|livePaint|shortBorderColor|livePaintOr))\s*\(\s*"([a-z0-9_-]+)"\s*[,)]"""),
             Regex("""\bcolorOf\("([a-z0-9_-]+)"\)"""),
-            Regex("""\bpick\("[a-z0-9_-]+",\s*"([a-z0-9_-]+)"\)"""),
+            Regex("""\bpick\("[a-z0-9_-]+",\s*"([a-z0-9_-]+)"[,)]"""),
             Regex("""\bModeConfig\("[^"]*",\s*"[^"]*",\s*"([a-z0-9_-]+)""""),
             Regex("""^\s*[A-Z_]+\("[^"]*",\s*"mdi:[^"]*",\s*"([a-z0-9_-]+-color)"""", RegexOption.MULTILINE),
             Regex("""\bEnergyColor\("--([a-z0-9_-]+)""""),

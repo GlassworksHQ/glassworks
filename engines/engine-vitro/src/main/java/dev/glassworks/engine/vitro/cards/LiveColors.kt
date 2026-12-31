@@ -33,6 +33,7 @@ internal class LiveColors(
     private var own: Map<String, String>,
     // Only a named theme layer has a parent but no base of its own.
     private val theme: ResolvedTheme? = null,
+    private var hostOwn: Map<String, String> = emptyMap(),
 ) {
     private var inherited: Map<String, String>? = null
     private lateinit var resolved: CssVariables
@@ -59,7 +60,8 @@ internal class LiveColors(
         val outer = parent?.values() ?: theme?.elementInputs.orEmpty()
         if (inherited !== outer) {
             inherited = outer
-            resolved = CssVariables(outer, CssVariables.cascade(outer, own, theme = theme == null))
+            val base = if (hostOwn.isEmpty()) outer else CssVariables(outer, CssVariables.cascade(outer, hostOwn, theme = theme == null))
+            resolved = CssVariables(base, CssVariables.cascade(base, own, theme = theme == null))
         }
         return resolved
     }
@@ -98,11 +100,12 @@ internal class LiveColors(
         }
     }
 
-    fun answer(view: View, vars: Map<String, String>, inkChanged: Boolean = false) {
+    fun answer(view: View, vars: Map<String, String>, inkChanged: Boolean = false, hostVars: Map<String, String> = emptyMap()) {
         // A web card takes its template itself.
-        if (view !is WebIslandCardView) sizes?.answered(vars)
-        if (own == vars && !inkChanged) return
+        if (view !is WebIslandCardView) sizes?.answered(if (hostVars.isEmpty()) vars else hostVars + vars)
+        if (own == vars && hostOwn == hostVars && !inkChanged) return
         own = vars
+        hostOwn = hostVars
         inherited = null
         fun visit(v: View) {
             if (v is CardSurface && v !== view) v.cardScope.colors?.refreshSurface(v)
@@ -148,8 +151,57 @@ internal fun VitroCardContext.componentInk(name: String): Int? {
     return CssColors.parse(computed) ?: primaryInk
 }
 
+private fun VitroCardContext.themeColor(name: String): Int = theme.color(name)
+
+/** Non-inherited paint override (`background-color:`, SVG `stroke:`): invalid, empty or `initial` draws nothing (#5642). */
+internal fun VitroCardContext.paintOverride(name: String): Int? {
+    val value = localColor(name) ?: return null
+    return cssVarColor(name, value) ?: Color.TRANSPARENT
+}
+
+/**
+ * Non-inherited paint (`background-color:`, SVG `stroke:`): card-local value or the theme default.
+ * Invalid, empty or `initial` draws [Color.TRANSPARENT]. Pass a literal name so ThemeDefaultsTest checks both modes.
+ */
+internal fun VitroCardContext.livePaint(name: String): Int = paintOverride(name) ?: themeColor(name)
+
+/**
+ * CSS `border` shorthand color (`border-top: 1px solid var(--<name>[, <fallback>])`):
+ * - `initial` or unresolvable `var(--missing)`: [fallback] (`Color.TRANSPARENT` when the rule has none; `#e8e8e8` for `ha-card`'s `.card-actions`).
+ * - empty (`--x: ;`): valid shorthand without a color (`1px solid `), so it uses `currentcolor` ([cardInk]).
+ * - invalid token (`banana`): shorthand is IACVT (`0px none`), so [Color.TRANSPARENT].
+ */
+internal fun VitroCardContext.shortBorderColor(name: String, fallback: Int = Color.TRANSPARENT): Int {
+    val value = localColor(name) ?: return themeColor(name)
+    cssVarColor(name, value)?.let { return it }
+    return when {
+        value.isEmpty() -> cardInk
+        value.equals("initial", ignoreCase = true) -> fallback
+        else -> Color.TRANSPARENT
+    }
+}
+
+/**
+ * Non-inherited paint with an explicit CSS `var(--<name>, <fallback>)` default (e.g. `ha-label-badge`'s
+ * `background-color: var(--label-badge-background-color, white)`): `initial`/missing uses [fallback],
+ * while empty or an invalid token is IACVT ([Color.TRANSPARENT]).
+ */
+internal fun VitroCardContext.livePaintOr(name: String, fallback: Int): Int {
+    val value = localColor(name) ?: return themeColor(name)
+    cssVarColor(name, value)?.let { return it }
+    return if (value.equals("initial", ignoreCase = true)) fallback else Color.TRANSPARENT
+}
+
+/** Component paint variable (`background-color: var(--<name>, ...)`): missing/`initial` falls through (null), empty/invalid is transparent. */
+internal fun VitroCardContext.componentPaint(name: String): Int? {
+    val value = localColor(name) ?: theme.vars[name] ?: return null
+    if (value.isEmpty()) return Color.TRANSPARENT
+    val computed = cssVar(name, value) ?: return null
+    return CssColors.parse(computed) ?: Color.TRANSPARENT
+}
+
 /** Card-local value or the theme default. Pass a literal name so ThemeDefaultsTest checks both modes. */
-internal fun VitroCardContext.liveColor(name: String): Int = colorOverride(name) ?: theme.color(name)
+internal fun VitroCardContext.liveColor(name: String): Int = colorOverride(name) ?: themeColor(name)
 
 internal val VitroCardContext.primaryInk: Int get() = colorOverride("primary-text-color")
     ?: if (scope.hostInk != null && "primary-text-color" in theme.themeDeclared && CssColors.parse(theme.vars["primary-text-color"].orEmpty()) == null) {
@@ -187,7 +239,8 @@ internal fun VitroCardContext.followStack(root: View, card: CardConfig, template
     if (colors.subscribed) return
     colors.subscribed = true
     fun subscribe() = subscribeCardModTemplate(template, card.source) { css ->
-        colors.answer(root, ThemeResolver.cardStyleForLayout(card.raw, colors.surrounding() ?: styleVars(), theme, css, hasHaCard = colors.hasHaCard).rawCustomProperties)
+        val mod = ThemeResolver.cardStyleForLayout(card.raw, colors.surrounding() ?: styleVars(), theme, css, hasHaCard = colors.hasHaCard)
+        colors.answer(root, mod.rawCardCustomProperties, hostVars = mod.rawHostCustomProperties)
     }
     var end: (() -> Unit)? = subscribe()
     var active = true

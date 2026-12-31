@@ -30,12 +30,19 @@ import kotlin.math.ceil
  * that color, and its 14 px text 8 px from the icon on GeckoView's normal lines, broken inside a word too wide for one.
  */
 internal class HaAlert(private val ctx: VitroCardContext, private val type: String = "error") : MirrorLinearLayout(ctx.context) {
-    // `ha-alert`'s icon and tint for its type: info, warning, error (and success).
+    // `ha-alert`'s icon (`color:`) and tint (`::after { background-color: }`) for its type: info, warning, error, success.
     private val severityColor get() = when (type) {
         "info" -> ctx.liveColor("info-color")
         "warning" -> ctx.liveColor("warning-color")
         "success" -> ctx.liveColor("success-color")
         "error" -> ctx.liveColor("error-color")
+        else -> 0
+    }
+    private val severityFill get() = when (type) {
+        "info" -> ctx.livePaint("info-color")
+        "warning" -> ctx.livePaint("warning-color")
+        "success" -> ctx.livePaint("success-color")
+        "error" -> ctx.livePaint("error-color")
         else -> 0
     }
     private val icon = when (type) {
@@ -117,15 +124,14 @@ internal class HaAlert(private val ctx: VitroCardContext, private val type: Stri
         // them (what overlaps the alert, a narrow card's value, is tinted with it too).
         if (icon != null) foreground = GradientDrawable().apply {
             cornerRadius = 4f * ctx.dp
-            setColor(inkOpacity(severityColor, 0.12f))
+            setColor(inkOpacity(severityFill, 0.12f))
         }
         ctx.onColors(this) {
             text.setTextColor(ctx.cardInk)
             if (bodyView !== text) bodyView.setTextColor(ctx.secondaryInk)
             if (icon != null) {
-                val color = severityColor
-                sign.tintColor = color
-                (foreground as? GradientDrawable)?.setColor(inkOpacity(color, 0.12f))
+                sign.tintColor = severityColor
+                (foreground as? GradientDrawable)?.setColor(inkOpacity(severityFill, 0.12f))
             }
         }
         // `this@HaAlert`: inside `apply`, `icon` is MdiIconView's own (its "home" default), not the alert's type icon.

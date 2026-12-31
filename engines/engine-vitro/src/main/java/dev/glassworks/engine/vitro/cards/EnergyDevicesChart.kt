@@ -70,7 +70,7 @@ private class DeviceText(private val density: Float, size: Float = 12f, private 
 internal object DeviceBars {
     fun scene(devices: List<DeviceSlice>, compared: Boolean, widthCss: Float, heightCss: Float, mobile: Boolean, ctx: VitroCardContext, unit: String = "kWh", rows: Int? = null): DeviceScene {
         val primary = ctx.primaryInk
-        val divider = ctx.liveColor("divider-color")
+        val divider = ctx.livePaint("divider-color")
         val s = ChartScene()
         // A name is cut at `measureTextWidth(name, 12) + 5`, at most 100 px on a phone and 200 elsewhere, but takes only its own
         // width from the grid, and 3 px beside it (`labelLayout`'s margin).

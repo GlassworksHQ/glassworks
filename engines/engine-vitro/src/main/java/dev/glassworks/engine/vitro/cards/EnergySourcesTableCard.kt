@@ -65,6 +65,7 @@ class EnergySourcesTableCardView internal constructor(
     private var drawnPrimary = 0
     private var drawnSecondary = 0
     private var drawnDivider = 0
+    private var drawnTotalDivider = 0
     private val loading: TextView = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
     private val column = Column()
     override val noticeSpot: LinearLayout get() = column
@@ -120,14 +121,18 @@ class EnergySourcesTableCardView internal constructor(
         val v = hostPalette.sync()
         val primary = ctx.primaryInk
         val secondary = ctx.secondaryInk
+        // Normal rows use longhand `border-bottom-color: var(--divider-color)` (currentcolor on IACVT);
+        // total rows use shorthand `border-top: 1px solid var(--divider-color)` (none on IACVT, #5642).
         val divider = ctx.liveColor("divider-color")
+        val totalDivider = ctx.shortBorderColor("divider-color")
         val swatchChanged = v != seenPaletteVersion
-        if (!swatchChanged && primary == drawnPrimary && secondary == drawnSecondary && divider == drawnDivider) return
+        if (!swatchChanged && primary == drawnPrimary && secondary == drawnSecondary && divider == drawnDivider && totalDivider == drawnTotalDivider) return
         seenPaletteVersion = v
         drawnPrimary = primary
         drawnSecondary = secondary
         drawnDivider = divider
-        rows.repaintColors(swatchChanged, primary, secondary, divider)
+        drawnTotalDivider = totalDivider
+        rows.repaintColors(swatchChanged, primary, secondary, divider, totalDivider)
     }
 
     /** Stacks the optional header, table and notice from the card's exact top so fractional lines carry into the rows. */
@@ -240,6 +245,7 @@ class EnergySourcesTableCardView internal constructor(
             drawnPrimary = ctx.primaryInk
             drawnSecondary = ctx.secondaryInk
             drawnDivider = ctx.liveColor("divider-color")
+            drawnTotalDivider = ctx.shortBorderColor("divider-color")
             fun word(key: String) = HaText.ui("ui.panel.lovelace.cards.energy.energy_sources_table.$key")
             fun was(key: String) = if (table.comparing) word(key) else null
             val head = listOf(Cell(word("energy"), was("previous_energy"))) + if (table.costs) listOf(Cell(word("cost"), was("previous_cost"))) else emptyList()
@@ -278,9 +284,9 @@ class EnergySourcesTableCardView internal constructor(
             return listOf(cell(energy(r.energy), was(energy(r.compared)))) + if (table.costs) listOf(cell(cost(r.cost), was(cost(r.comparedCost)))) else emptyList()
         }
 
-        fun repaintColors(swatches: Boolean, primary: Int, secondary: Int, divider: Int) {
+        fun repaintColors(swatches: Boolean, primary: Int, secondary: Int, divider: Int, totalDivider: Int) {
             for (i in 0 until childCount) {
-                (getChildAt(i) as? Row)?.repaint(swatches, primary, secondary, divider)
+                (getChildAt(i) as? Row)?.repaint(swatches, primary, secondary, divider, totalDivider)
             }
         }
 
@@ -351,6 +357,7 @@ class EnergySourcesTableCardView internal constructor(
     private inner class Row(private val minCss: Float, private val over: Boolean, private val under: Boolean) :
         MirrorLinearLayout(ctx.context), ExactHeight {
         private val rule = Paint().apply { color = drawnDivider }
+        private val topRule = Paint().apply { color = drawnTotalDivider }
         private var swatchColor: EnergyColor? = null
         private var swatchBg: GradientDrawable? = null
         private var swatchView: View? = null
@@ -363,7 +370,7 @@ class EnergySourcesTableCardView internal constructor(
             swatchArgb = argb
         }
 
-        fun repaint(swatches: Boolean, primary: Int, secondary: Int, divider: Int) {
+        fun repaint(swatches: Boolean, primary: Int, secondary: Int, divider: Int, totalDivider: Int) {
             if (swatches) {
                 val ec = swatchColor
                 val bg = swatchBg
@@ -385,8 +392,9 @@ class EnergySourcesTableCardView internal constructor(
                     (cell.getChildAt(1) as? TextView)?.let { if (it.currentTextColor != secondary) it.setTextColor(secondary) }
                 }
             }
-            if (rule.color != divider) {
+            if (rule.color != divider || topRule.color != totalDivider) {
                 rule.color = divider
+                topRule.color = totalDivider
                 invalidate()
             }
         }
@@ -465,7 +473,7 @@ class EnergySourcesTableCardView internal constructor(
         }
 
         override fun dispatchDraw(canvas: Canvas) {
-            if (over) canvas.drawRect(0f, 0f, width.toFloat(), line.toFloat(), rule)
+            if (over) canvas.drawRect(0f, 0f, width.toFloat(), line.toFloat(), topRule)
             if (under) canvas.drawRect(0f, (height - line).toFloat(), width.toFloat(), height.toFloat(), rule)
             super.dispatchDraw(canvas)
         }

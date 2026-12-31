@@ -121,8 +121,8 @@ internal class LogbookRows(
             // inline state's: a listed one has the secondary color then, and a run its own.
             missing && layout == Layout.INLINE && !e.state.isNullOrEmpty() -> Color.TRANSPARENT
             e.entityId != null && e.state != null -> original?.let { stateDot(it, e.state) } ?: ctx.secondaryInk
-            category(e) == "automation" -> ctx.liveColor("light-blue-color")
-            else -> ctx.liveColor("teal-color")
+            category(e) == "automation" -> ctx.livePaint("light-blue-color")
+            else -> ctx.livePaint("teal-color")
         }
         val row = LogbookRow(ctx.context, primaryCss, secondaryCss).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -132,9 +132,9 @@ internal class LogbookRows(
             setGuardedClickListener { details.show(e, users()) }
         }
         // A list row's dot sits on its first line (`--dot-pos: 20px`); an inline row's in its middle.
-        val node = LogbookNode(ctx.context, dotColor(), ctx.theme.dividerColor, ctx.liveColor("disabled-color"), unavailable, firstOfDay, lastOfDay,
+        val node = LogbookNode(ctx.context, dotColor(), ctx.theme.dividerColor, ctx.shortBorderColor("disabled-color"), unavailable, firstOfDay, lastOfDay,
             dotTopDp = if (layout == Layout.INLINE) null else 20f)
-        ctx.onColors(node) { node.recolor(dotColor(), ctx.liveColor("disabled-color")) }
+        ctx.onColors(node) { node.recolor(dotColor(), ctx.shortBorderColor("disabled-color")) }
         // `.entry.layout-inline .primary-text:first-letter { text-transform: capitalize }`, whatever wrote it.
         val value = valueOf(e)?.text.orEmpty().let { v -> if (layout == Layout.INLINE) v.replaceFirstChar { it.uppercaseChar() } else v }
         // The trailing block can run past the chevron and into the row's 16 px end padding. Only the card's scroller clips
@@ -457,12 +457,12 @@ internal class LogbookRows(
         }
         val color = glyphColor()
         val node = LogbookGlyphNode(ctx.context, color, ctx.theme.plainCardColor, ctx.theme.dividerColor,
-            ctx.liveColor("orange-color"),
+            ctx.livePaint("orange-color"),
             squircle = cat != "entity", unavailable = historic?.state == "unavailable", trimTop = firstOfDay, trimBottom = lastOfDay)
         val glyph = MdiIconView(ctx.context).apply { setIcon(icon, if (gone) SpecialRows.MISSING_BADGE else color) }
         ctx.onColors(node) {
             val next = glyphColor()
-            node.recolor(next, ctx.liveColor("orange-color"))
+            node.recolor(next, ctx.livePaint("orange-color"))
             if (!gone) glyph.tintColor = next
         }
         node.addView(glyph, FrameLayout.LayoutParams(ctx.span(0f, 24f), ctx.span(0f, 24f), Gravity.CENTER))

@@ -45,7 +45,18 @@ import kotlin.math.max
  * and a bar of the two from its middle out, the larger one full, with the difference in full color on its side.
  */
 class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, config: CardConfig) : EnergyCardView(ctx, config), ExactHeight {
-    private data class Palette(val bought: Int, val sold: Int, val primary: Int, val title: Int, val secondary: Int, val icon: Int)
+    private data class Palette(
+        val bought: Int,
+        val sold: Int,
+        val boughtFill: Int,
+        val soldFill: Int,
+        val boughtOutline: Int,
+        val soldOutline: Int,
+        val primary: Int,
+        val title: Int,
+        val secondary: Int,
+        val icon: Int,
+    )
 
     internal var paletteResolves = 0
         private set
@@ -53,9 +64,19 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
     private fun resolvePalette(): Palette {
         paletteResolves++
         val primary = ctx.primaryInk
+        val boughtFill = ctx.livePaint("energy-grid-consumption-color")
+        val soldFill = ctx.livePaint("energy-grid-return-color")
+        fun mixOutline(name: String, fill: Int): Int {
+            val local = if (ctx.scope.colors == null) ctx.cardVars[name] else ctx.scope.colors?.get(name)
+            return if (local != null && ctx.cssVarColor(name, local) == null) ctx.cardInk else inkOpacity(fill, 0.3f)
+        }
         return Palette(
             bought = ctx.liveColor("energy-grid-consumption-color"),
             sold = ctx.liveColor("energy-grid-return-color"),
+            boughtFill = boughtFill,
+            soldFill = soldFill,
+            boughtOutline = mixOutline("energy-grid-consumption-color", boughtFill),
+            soldOutline = mixOutline("energy-grid-return-color", soldFill),
             primary = primary,
             title = ctx.componentInk("ha-tile-info-primary-color") ?: primary,
             secondary = ctx.secondaryInk,
@@ -127,7 +148,7 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
         palette = next
         iconView.tintColor = next.icon
         titleView.setTextColor(next.title)
-        bar.setColors(next.sold, next.bought, next.primary)
+        bar.setColors(next.soldFill, next.boughtFill, next.soldOutline, next.boughtOutline, next.primary)
         if (equation.childCount == 5) {
             (equation.getChildAt(0) as TextView).setTextColor(next.bought)
             (equation.getChildAt(1) as TextView).setTextColor(next.secondary)
@@ -259,16 +280,22 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
         private val parts = Array(3) { RectF() }
         private var rtl = false
         private var into = true
-        private var sold = palette.sold
-        private var bought = palette.bought
+        private var soldFill = palette.soldFill
+        private var boughtFill = palette.boughtFill
+        private var soldOutline = palette.soldOutline
+        private var boughtOutline = palette.boughtOutline
         private var centerLine = palette.primary
 
         init { setWillNotDraw(false) }
 
-        fun setColors(sold: Int, bought: Int, centerLine: Int) {
-            if (this.sold == sold && this.bought == bought && this.centerLine == centerLine) return
-            this.sold = sold
-            this.bought = bought
+        fun setColors(soldFill: Int, boughtFill: Int, soldOutline: Int, boughtOutline: Int, centerLine: Int) {
+            if (this.soldFill == soldFill && this.boughtFill == boughtFill && this.soldOutline == soldOutline &&
+                this.boughtOutline == boughtOutline && this.centerLine == centerLine
+            ) return
+            this.soldFill = soldFill
+            this.boughtFill = boughtFill
+            this.soldOutline = soldOutline
+            this.boughtOutline = boughtOutline
             this.centerLine = centerLine
             invalidate()
         }
@@ -349,12 +376,13 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
 
         override fun onDraw(canvas: Canvas) {
             for (k in 0..1) {
-                val color = if (k == 0) sold else bought
-                paint.color = withAlpha(color, 0.3f)
+                paint.color = if (k == 0) soldOutline else boughtOutline
                 canvas.drawPath(outlines[k], paint)
+                val fill = if (k == 0) soldFill else boughtFill
+                paint.color = inkOpacity(fill, 0.3f)
                 canvas.drawPath(fills[k], paint)
                 if (k == (if (into) 1 else 0)) {
-                    paint.color = color
+                    paint.color = fill
                     canvas.drawPath(fills[2], paint)
                 }
             }

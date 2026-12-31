@@ -19,9 +19,9 @@ internal fun VitroCardContext.disabledRowIcon(): Int {
     return inkOpacity(color, 0.5f)
 }
 
-/** Both hui-divider-row and hui-section-row draw the same line. */
+/** Both hui-divider-row and hui-section-row draw the same line (`background-color: var(--entities-divider-color, var(--divider-color))`). */
 internal fun VitroCardContext.rowDivider() = View(context).apply {
-    fun tint() = componentInk("entities-divider-color") ?: colorOverride("divider-color") ?: theme.dividerColor
+    fun tint() = componentPaint("entities-divider-color") ?: livePaint("divider-color")
     setBackgroundColor(tint())
     onColors(this) { setBackgroundColor(tint()) }
 }

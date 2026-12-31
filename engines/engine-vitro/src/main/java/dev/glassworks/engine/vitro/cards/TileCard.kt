@@ -1016,7 +1016,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         fun show(icon: String?, color: Int?) {
             val badge = badge()
             badge.visibility = VISIBLE
-            tileBadgeFill.setColor(color ?: ctx.liveColor("primary-color"))
+            tileBadgeFill.setColor(color ?: ctx.livePaint("primary-color"))
             val glyph = tileBadgeIcon!!
             if (icon != null) { glyph.visibility = VISIBLE; glyph.setIcon(icon, if (isTile) ctx.liveColor("white-color") else Color.WHITE) }
             else glyph.visibility = INVISIBLE
