@@ -1223,6 +1223,7 @@
       ],
       "entity_picture": [
         "width",
+        "height",
         "border-radius",
         "opacity",
         "color",

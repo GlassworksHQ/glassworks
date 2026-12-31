@@ -38,7 +38,6 @@ import dev.glassworks.engine.vitro.ui.buildCardModSurface
 import dev.glassworks.engine.vitro.ui.displayLongerPx
 import dev.glassworks.engine.vitro.ui.uniformRadius
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -168,6 +167,12 @@ internal object ButtonCardPicture {
         var naturalWidthCss = 0f
             private set
         private val dp = ctx.dp
+
+        init {
+            // `object-fit: fill`, as an `<img>` without one: a height or a `max-height` of its own stretches it.
+            scaleType = ScaleType.FIT_XY
+        }
+
         private var url: String? = null
         private var ownCorners: CssCorners? = null
         private var cellCorners: CssCorners? = null
@@ -185,7 +190,9 @@ internal object ButtonCardPicture {
 
         private val load by lazy(LazyThreadSafetyMode.NONE) {
             SizedPicture(ctx, this) {
-                box(width - paddingLeft - paddingRight, 0, false, resources.displayLongerPx)
+                val wide = width - paddingLeft - paddingRight
+                // Stretched upward it needs the pixels of its height.
+                box(maxOf(wide, ((height - paddingTop - paddingBottom) / aspect).toInt()), 0, false, resources.displayLongerPx)
             }
         }
 
@@ -374,15 +381,8 @@ internal object ButtonCardPicture {
                     lastDrawIntersected = false
                     return
                 }
-                // Match ImageView's default FIT_CENTER placement inside the content box.
-                val scale = minOf(contentW / bmp.width, contentH / bmp.height)
-                val drawW = bmp.width * scale
-                val drawH = bmp.height * scale
-                val fitW = abs(drawW - contentW) <= 0.01f
-                val fitH = abs(drawH - contentH) <= 0.01f
-                val dx = if (fitW) pl.toFloat() else pl + (contentW - drawW) / 2f
-                val dy = if (fitH) pt.toFloat() else pt + (contentH - drawH) / 2f
-                contentBox.set(dx, dy, if (fitW) (w - pr).toFloat() else dx + drawW, if (fitH) (h - pb).toFloat() else dy + drawH)
+                // The picture fills its content box, as the view's FIT_XY does.
+                contentBox.set(pl.toFloat(), pt.toFloat(), (w - pr).toFloat(), (h - pb).toFloat())
                 paddingBox.set(pl.toFloat(), pt.toFloat(), (w - pr).toFloat(), (h - pb).toFloat())
 
                 // CSS Backgrounds & Borders §5.3: a replaced element's content clips at the content-edge curve
@@ -435,8 +435,8 @@ internal object ButtonCardPicture {
                     shaderBitmap = bmp
                     shaderPaint.shader = shader
                 }
-                shaderMatrix.setScale(scale, scale)
-                shaderMatrix.postTranslate(dx, dy)
+                shaderMatrix.setScale(contentW / bmp.width, contentH / bmp.height)
+                shaderMatrix.postTranslate(pl.toFloat(), pt.toFloat())
                 shader?.setLocalMatrix(shaderMatrix)
                 builtEmpty = drawPath.isEmpty
                 builtUsesShader = !builtEmpty

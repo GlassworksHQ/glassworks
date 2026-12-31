@@ -40,19 +40,18 @@ internal object ButtonCardImgFlex {
         return if (showingPicture) Float.NaN else inner
     }
 
-    /** Clamps the child's measured height against explicit `max-height`, or `ha-state-icon#icon`'s default `100%`. */
+    /** Clamps the icon's measured height against explicit `max-height`, or `ha-state-icon#icon`'s default `100%`. */
     fun capHeight(
         rawH: Int,
         innerH: Int,
         maxHeight: ButtonCardCss.Length?,
         maxHeightNone: Boolean,
-        showingPicture: Boolean,
         px: (Float) -> Int,
         dp: Float,
         baseFontPx: Float,
     ): Int = when {
         maxHeight != null -> min(rawH, px(maxHeight.px(innerH / dp, baseFontPx)))
-        !showingPicture && !maxHeightNone -> min(rawH, innerH)
+        !maxHeightNone -> min(rawH, innerH)
         else -> rawH
     }
 }
