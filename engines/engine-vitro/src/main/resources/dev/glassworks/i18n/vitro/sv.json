@@ -24,6 +24,7 @@
   "vitro.fallback.attributeValue": "ett attribut som innehåller ett objekt",
   "vitro.fallback.autoEntitiesDynamicOptions": "alternativ för auto-entities med this.entity_id eller eval_js",
   "vitro.fallback.autoEntitiesNestedRegex": "ett reguljärt uttryck med nästlade kvantifierare i auto-entities",
+  "vitro.fallback.buttonCardTemplatesUrl": "en button-card-mall som inte finns i `button_card_templates` (Vitro läser inte `button_card_templates_url`, så kopiera den dit)",
   "vitro.fallback.iconColor": "en temafärg som inte stöds för ikoner",
   "vitro.fallback.iconSet": "ikoner från uppsättningen `{set}`, som inte går att hitta eller läsa",
   "vitro.fallback.nestedRegex": "ett reguljärt uttryck med nästlade kvantifierare i entity-filter",

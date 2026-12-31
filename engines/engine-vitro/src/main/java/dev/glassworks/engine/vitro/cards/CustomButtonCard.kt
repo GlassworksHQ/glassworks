@@ -1383,5 +1383,5 @@ internal object CustomButtonCardSpec : CardSpec(
     masonry = MasonrySize.Static { (raw.opt("card_size") as? Number)?.toInt()?.takeIf { it > 0 } ?: 3 },
     // button-card answers only with `section_mode`: 6 columns, 2 rows; otherwise the full width.
     gridDefaults = { if (raw.optBoolean("section_mode", false)) HaGridSize(6, 2) else HaGridSize(12, null) },
-    optionCheck = { ButtonCardCompat.check(raw, reasons, notes) },
+    optionCheck = { ButtonCardCompat.check(raw, reasons, notes, hasButtonCardTemplatesUrl) },
 )

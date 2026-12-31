@@ -379,14 +379,26 @@ const aspectRatio = (v: unknown) => {
   return p.length === 2 && Number(p[0]) > 0 && Number(p[1]) > 0;
 };
 
+/** Whether the dashboard sets `button_card_templates_url` (`button-card.ts:1755`). */
+export function hasButtonCardTemplateUrls(value: unknown): boolean {
+  if (typeof value === "string") return value.trim().length > 0;
+  return Array.isArray(value) && value.some((u) => typeof u === "string" && u.trim().length > 0);
+}
+
 /**
  * Why Vitro sends this button-card to an island, empty when it draws it natively. [templates] is the dashboard's
- * `button_card_templates`.
+ * `button_card_templates`, and [hasTemplatesUrl] is whether the dashboard sets `button_card_templates_url`.
  */
-export function buttonCardReasons(card: Obj, templates: Obj): string[] {
+export function buttonCardReasons(card: Obj, templates: Obj, hasTemplatesUrl = false): string[] {
   const out: string[] = [];
   const raw = card.template ? expandTemplates(card, templates) : card;
-  if (!raw) return [`template \`${String(card.template)}\` isn't in the dashboard's \`button_card_templates\``];
+  if (!raw) {
+    return [
+      hasTemplatesUrl
+        ? `template \`${String(card.template)}\` isn't in \`button_card_templates\` (Vitro doesn't read \`button_card_templates_url\`, so copy it there)`
+        : `template \`${String(card.template)}\` isn't in the dashboard's \`button_card_templates\``,
+    ];
+  }
   const js: string[] = [];
   jsPaths(raw, "", js);
   if (js.length) out.push(`JavaScript templates (\`[[[ ]]]\`) in ${js.slice(0, 3).map((p) => `\`${p}\``).join(", ")}`);
