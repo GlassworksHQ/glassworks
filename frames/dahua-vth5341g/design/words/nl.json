@@ -94,7 +94,7 @@
       "what": "de testcontacten TP1 en TP2 naast de eMMC-chip, bij het midden van de printplaat (tussen U1 en U9): overbrug ze kort terwijl je de PoE-voeding aansluit en laat na ongeveer 2 seconden los"
     },
     "ready": {
-      "says": "In Rockchip PX30 MaskROM (2207:330d). Haal brug TP1–TP2 weg voor je verbindt."
+      "says": "In Rockchip PX30 MaskROM (2207:330d). Haal de brug TP1–TP2 weg voor je verbindt."
     },
     "labels": {
       "screws": "Verwijder de 4 schroeven van de plastic achterkap",

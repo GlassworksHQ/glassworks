@@ -62,6 +62,9 @@ class MessageError(ValueError):
 
 
 PLURAL_KEYS = {'zero', 'one', 'two', 'few', 'many', 'other'}
+# Prepositions that merge with the article a device's name starts with ("de" + "el Mirror" is "del Mirror"), so a web text
+# asks for the form. Not Portuguese `de`: before an infinitive it stays apart ("antes de o Mirror parar").
+MERGES = {'es': ('de', 'a'), 'fr': ('de', 'à'), 'it': ('di', 'a', 'da', 'in', 'su'), 'pt-BR': ('em', 'a', 'por')}
 EXACT = re.compile(r'=\d+$')
 
 
@@ -397,6 +400,9 @@ def translation_problems(where: str, k: str, v: str, en: dict, parsed_en: dict, 
         problems.append(f'{where}: {k} uses {sorted(p.arguments)}, English {sorted(parsed_en[k].arguments)}'
                         + (f' (forms {lang} has: {", ".join(sorted(languages[lang]["forms"]))})'
                            if shared_keys and languages[lang]['forms'] else ''))
+    if shared_keys and (merged := re.search(rf"\b({'|'.join(MERGES.get(lang, ())) or '(?!)'}) \{{the\}}", v, re.IGNORECASE)):
+        form = merged[1].lower().replace('à', 'a')
+        problems.append(f'{where}: {k} has "{merged[0]}", where {lang} merges the two: {{the.{form}}}')
     return problems + plural_problems(where, k, p, lang, languages)
 
 

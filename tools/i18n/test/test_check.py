@@ -189,6 +189,22 @@ class Catalogs(unittest.TestCase):
         self.assertTrue(any("k.drop uses ['other.dat']" in p for p in problems), problems)
         self.assertEqual(2, len(problems), problems)
 
+    def test_a_web_translation_merges_a_preposition_with_the_devices_article(self):
+        r = Repo({'demo.title': 'Timers'})
+        self.addCleanup(r.close)
+        write(r.root, 'web/src/i18n/catalogs/kiln/en.json', {'k.files': 'The files of {the}', 'k.on': 'On {the}'})
+        write(r.root, 'web/src/App.ts', "t('k.files'); t('k.on');\n")
+        for lang, bad, good in (('es', 'Los archivos de {the}', 'Los archivos {the.de}'), ('es', 'Conectado a {the}', 'Conectado {the.a}'),
+                                ('fr', 'Connecté à {the}', 'Connecté {the.a}'), ('it', 'Su {the}', 'I file {the.su}'),
+                                ('pt-BR', 'Instale em {the}', 'Antes de {the} parar')):
+            file = f'web/src/i18n/catalogs/kiln/{lang}.json'
+            write(r.root, file, {'k.files': bad, 'k.on': 'Hola, {the}'})
+            code, problems = r.problems('--web', 'web/src/i18n/catalogs=web/src')
+            self.assertEqual((1, 1), (code, len(problems)), problems)
+            self.assertIn('k.files has "', problems[0])
+            write(r.root, file, {'k.files': good, 'k.on': 'Hola, {the}'})
+            self.assertEqual((0, []), r.problems('--web', 'web/src/i18n/catalogs=web/src'), good)
+
     def test_a_kotlin_translation_names_no_form_yet(self):
         r = Repo({'demo.title': 'Close {the}'}, {'de': {'demo.title': 'Schließ {the.acc}'}})
         self.addCleanup(r.close)

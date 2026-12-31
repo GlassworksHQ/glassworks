@@ -99,7 +99,7 @@
       "what": "die Testkontakte TP1 und TP2 neben dem eMMC-Chip, nahe der Mitte der Platine (zwischen U1 und U9): kurz überbrücken, während du die PoE-Stromversorgung einsteckst, und nach etwa 2 Sekunden loslassen"
     },
     "ready": {
-      "says": "Im Rockchip PX30 MaskROM (2207:330d). Entferne TP1–TP2 vor dem Verbinden."
+      "says": "Im Rockchip PX30 MaskROM (2207:330d). Entferne die Brücke TP1–TP2 vor dem Verbinden."
     },
     "labels": {
       "screws": "Die 4 Schrauben der hinteren Abdeckung entfernen",
