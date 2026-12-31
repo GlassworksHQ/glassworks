@@ -464,6 +464,16 @@ The script first checks that the R2 bucket is private and has its one-day cleanu
 Open rooms, people and paired AI threads come back by themselves, but a device step that was running ends with an unknown
 outcome. Check for live sessions first. Deploy the Worker before a Kiln release that depends on it.
 
+Then wake every open room once. A room takes up a new version when something wakes it, and this also sets the alarm that
+keeps its files. It doesn't count as activity. It uses your [authorized agent](#authorize-your-coding-agent) on this
+computer:
+
+```sh
+npm run wake --prefix gather/worker
+```
+
+Since sessions last a week, fix forward. Don't go back to a version from before that: it counts activity with one day.
+
 The hosted Worker needs `GITHUB_CLIENT_ID` and the secret `GITHUB_CLIENT_SECRET`, from a GitHub App installed on this
 repository with read access to metadata, and callback `https://gather.glassworks.dev/auth/callback`. Archiving a stock
 boot image privately also needs Contents write access on `glassworks-private-bins`. Never set `LOCAL_DEMO` on a hosted

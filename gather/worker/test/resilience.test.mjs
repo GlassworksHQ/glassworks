@@ -214,7 +214,10 @@ test('a file that cannot be copied is tried again and holds up no other', limit,
       ['5 * 60_000;', '400;'],
       [
         'const source = await bucket.get(file.object);',
-        `if (file.name === 'stuck.txt' && (globalThis.tries = (globalThis.tries ?? 0) + 1) <= 3) throw Error('R2 is away');
+        `if (file.name === 'stuck.txt' && (globalThis.tries = (globalThis.tries ?? 0) + 1) <= 3) {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      throw Error('R2 is away');
+    }
     const source = await bucket.get(file.object);`,
       ],
     ],
@@ -224,17 +227,18 @@ test('a file that cannot be copied is tried again and holds up no other', limit,
     const bucket = await s.mf.getR2Bucket('FILES');
     const stuck = await share(s, resume, 'stuck.txt');
     const [first] = (await bucket.list()).objects;
-    const other = await share(s, resume, 'other.txt');
-    const second = (await bucket.list()).objects.find((f) => f.key !== first.key);
-    await sleep(1000);
+    const others = [await share(s, resume, 'one.txt'), await share(s, resume, 'two.txt')];
+    const waiting = (await bucket.list()).objects.map((f) => f.key).filter((key) => key !== first.key);
+    // Failing takes longer than the wait for the next try. The others still go in between.
+    await sleep(1500);
     let keys = (await bucket.list()).objects.map((f) => f.key);
     assert.ok(keys.includes(first.key), 'still waiting');
-    assert.ok(!keys.includes(second.key), 'the other one was copied');
-    await sleep(2000);
+    assert.ok(!waiting.some((key) => keys.includes(key)), 'the others were copied');
+    await sleep(3000);
     keys = (await bucket.list()).objects.map((f) => f.key);
     assert.ok(!keys.includes(first.key), 'copied in the end');
     assert.equal(await read(s, resume, stuck), 'stuck.txt');
-    assert.equal(await read(s, resume, other), 'other.txt');
+    assert.deepEqual(await Promise.all(others.map((id) => read(s, resume, id))), ['one.txt', 'two.txt']);
     m.send({ op: 'end' });
   } finally {
     await s.mf.dispose();
@@ -244,8 +248,8 @@ test('a file that cannot be copied is tried again and holds up no other', limit,
 test('rooms from when sessions lasted a day get their week without anyone opening them', limit, async () => {
   const store = mkdtempSync(join(tmpdir(), 'gather-week-'));
   const extra = { durableObjectsPersist: join(store, 'do'), r2Persist: join(store, 'r2') };
-  const hour = 3600_000,
-    day = 24 * hour;
+  const day = 24 * 3600_000;
+  const cutoff = Date.UTC(2026, 11, 31, 17);
   // Store a room and its row as they were before, ending at the given time.
   const seed = {
     'index.mjs': [
@@ -285,8 +289,10 @@ test('rooms from when sessions lasted a day get their week without anyone openin
   let s = await start(seed, extra);
   try {
     const made = [];
-    // One ends during the update, one after it, one ended long ago.
-    for (const left of [1000, 4000, -2 * hour]) {
+    // One ends during the update, one after it. One ended hours ago and never woke, one before all this.
+    const now = Date.now();
+    const late = Math.max(cutoff + 1, now - 3 * 3600_000) - now;
+    for (const left of [1000, 4000, late, cutoff - 1 - now]) {
       const r = await room(s);
       const file = await share(s, r.resume, 'backup.txt');
       r.m.kill();
@@ -297,7 +303,7 @@ test('rooms from when sessions lasted a day get their week without anyone openin
     const at = Date.now();
     await Promise.all(
       made.map(async (r) => {
-        r.expires = at + r.left;
+        r.expires = r.left > 0 ? at + r.left : now + r.left;
         const res = await fetch(s.origin + '/before', { method: 'POST', body: JSON.stringify(r) });
         assert.equal(res.status, 200);
       }),
@@ -308,9 +314,9 @@ test('rooms from when sessions lasted a day get their week without anyone openin
     // Nobody opens anything until every old end has passed.
     await sleep(Math.max(0, at + 4500 - Date.now()));
     const listed = await rooms(s);
-    const [ending, next, over] = made;
-    assert.deepEqual(new Set(listed.map((r) => r.key)), new Set([ending.key, next.key]));
-    for (const r of [ending, next]) {
+    const over = made.pop();
+    assert.deepEqual(new Set(listed.map((r) => r.key)), new Set(made.map((r) => r.key)));
+    for (const r of made) {
       const expires = r.expires + 6 * day;
       assert.equal(listed.find((x) => x.key === r.key).expires, expires);
       const back = await raw(s.port, r.resume);
@@ -327,5 +333,29 @@ test('rooms from when sessions lasted a day get their week without anyone openin
   } finally {
     await s.mf.dispose();
     rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test('ending a session deletes its history even when the files cannot be deleted', limit, async () => {
+  const s = await start({
+    'index.mjs': [
+      [
+        '  async erase() {',
+        `  async erase() {
+    this.env = { ...this.env, FILES: { delete: async () => { throw Error('R2 is away'); } } };`,
+      ],
+    ],
+  });
+  try {
+    const { m, o, key, resume } = await room(s);
+    await share(s, resume, 'backup.txt');
+    m.send({ op: 'end' });
+    await o.until((d) => d.ended);
+    await sleep(200);
+    assert.deepEqual(await rooms(s), []);
+    await assert.rejects(raw(s.port, key), { status: 404 });
+    await assert.rejects(raw(s.port, resume), { status: 404 });
+  } finally {
+    await s.mf.dispose();
   }
 });

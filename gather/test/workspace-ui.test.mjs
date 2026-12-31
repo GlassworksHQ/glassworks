@@ -132,13 +132,21 @@ test('a remembered seat outlasts the room, and one the server calls over is forg
     runScripts: 'outside-only',
   });
   t.after(() => w.close());
-  const [open, over, old] = ['a', 'b', 'c'].map((x) => x.repeat(64));
+  const [open, over, old, moved] = ['a', 'b', 'c', 'd'].map((x) => x.repeat(64));
+  const newer = moved.slice(0, 24) + 'e'.repeat(40);
   const at = (days) => Date.now() - days * 86400000;
   const seat = (key, days) => [key.slice(0, 24), { key, name: 'Seat ' + key[0], at: at(days) }];
-  w.localStorage.setItem('gather.seats', JSON.stringify(Object.fromEntries([seat(open, 20), seat(over, 9), seat(old, 90)])));
+  w.localStorage.setItem('gather.seats', JSON.stringify(Object.fromEntries([seat(open, 20), seat(over, 9), seat(old, 90), seat(moved, 3)])));
   w.fetch = async (url, init) => {
     if (url !== '/seat') return new Response(null, { status: 401 });
-    return new Response(null, { status: init.headers.Authorization.endsWith(over) ? 410 : 204 });
+    const key = init.headers.Authorization.slice(7);
+    if (key === moved) {
+      // Another tab takes a new seat in that room before the answer about the old one arrives.
+      const seats = JSON.parse(w.localStorage.getItem('gather.seats'));
+      seats[moved.slice(0, 24)].key = newer;
+      w.localStorage.setItem('gather.seats', JSON.stringify(seats));
+    }
+    return new Response(null, { status: [over, moved].includes(key) ? 410 : 204 });
   };
   // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
   w.eval(app());
@@ -146,8 +154,9 @@ test('a remembered seat outlasts the room, and one the server calls over is forg
   const list = w.document.getElementById('seatList');
   assert.equal(list.children.length, 1);
   assert.match(list.textContent, /Seat a/);
-  const kept = Object.keys(JSON.parse(w.localStorage.getItem('gather.seats')));
-  assert.ok(kept.includes(open.slice(0, 24)) && !kept.includes(over.slice(0, 24)));
+  const kept = JSON.parse(w.localStorage.getItem('gather.seats'));
+  assert.ok(kept[open.slice(0, 24)] && !kept[over.slice(0, 24)]);
+  assert.equal(kept[moved.slice(0, 24)].key, newer);
 });
 
 test('a frame review link opens the workspace, never joins a room, and saves only when confirmed', async (t) => {

@@ -23,6 +23,8 @@ export function keep(key, details) {
 }
 export function drop(key) {
   const seats = read();
+  // A late answer about an old key must not take a newer seat in the same room with it.
+  if (seats[key.slice(0, 24)]?.key !== key) return;
   Reflect.deleteProperty(seats, key.slice(0, 24));
   write(seats);
 }

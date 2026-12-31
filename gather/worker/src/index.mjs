@@ -1362,13 +1362,7 @@ export class Room extends DurableObject {
     this.flush = undefined;
     this.terminal = this.currentAgent = undefined;
     const room = await this.ctx.storage.get('room');
-    if (room && this.env.FILES) {
-      const keys = [
-        ...(room.files ?? []).map((f) => f.object),
-        ...Object.values(room.uploads ?? {}).flatMap((u) => u.parts),
-      ];
-      if (keys.length) await this.env.FILES.delete(keys);
-    }
+    // The history goes first, whatever happens to the files.
     await this.ctx.storage.deleteAll();
     await this.ctx.storage.deleteAlarm();
     if (room) this.ctx.waitUntil(directory(this.env).remove(room.id));
@@ -1378,6 +1372,17 @@ export class Room extends DurableObject {
         shut(ws, 4000, 'Session ended');
       }
     }
+    const keys = [
+      ...(room?.files ?? []).map((f) => f.object),
+      ...Object.values(room?.uploads ?? {}).flatMap((u) => u.parts),
+    ];
+    if (!keys.length) return;
+    try {
+      await this.env.FILES.delete(keys);
+    } catch (error) {
+      // Nobody can reach them anymore, and the bucket deletes them within a day or two.
+      console.warn('File cleanup failed', error?.name);
+    }
   }
   async alarm() {
     const due = await this.ctx.blockConcurrencyWhile(async () => {
@@ -1386,9 +1391,9 @@ export class Room extends DurableObject {
         await this.erase();
         return;
       }
-      const file = room.files?.find((f) => renewAt(f) <= Date.now());
+      const [file] = (room.files ?? []).filter((f) => renewAt(f) <= Date.now()).sort((a, b) => renewAt(a) - renewAt(b));
       if (file) {
-        // If this copy fails, the others go first and this one is due again in a few minutes.
+        // Covers a process that stops during the copy. A copy that fails counts from its end.
         file.tried = Date.now();
         await this.ctx.storage.put('room', room);
       }
@@ -1399,8 +1404,16 @@ export class Room extends DurableObject {
     try {
       await this.renew(due);
     } catch (error) {
-      // The alarm is already set for the next try. Cloudflare's own retries stop after six.
+      // Cloudflare's own retries stop after six. Try again in a few minutes and let the others go first.
       console.warn('File renewal failed', error?.name);
+      await this.ctx.blockConcurrencyWhile(async () => {
+        const room = await this.ctx.storage.get('room');
+        const failed = room?.files?.find((f) => f.object === due.file.object);
+        if (!failed) return;
+        failed.tried = Date.now();
+        await this.ctx.storage.put('room', room);
+        await this.schedule(room);
+      });
     }
   }
   async renew({ file, id }) {
