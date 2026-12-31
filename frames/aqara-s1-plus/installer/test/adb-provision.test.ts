@@ -33,6 +33,19 @@ describe('provision (install.sh port)', () => {
     expect(phases).not.toContain('keyboard');
   });
 
+  it('a cable pulled once the app is on, as its start is prepared, leaves the install a success', async () => {
+    const p = new FakePanel();
+    const run = p.run.bind(p);
+    let gone = false;
+    p.run = async (cmd: string) => {
+      gone ||= cmd.startsWith('nohup');
+      if (gone) throw new Error('the device was disconnected');
+      return run(cmd);
+    };
+    expect(await provision(p, { kioskApk: new Uint8Array(1) })).toEqual({});
+    expect(gone).toBe(true);
+  });
+
   it('runs install.sh steps in order and skips already-disabled packages', async () => {
     const p = new FakePanel();
     const steps: string[] = [];
@@ -40,7 +53,9 @@ describe('provision (install.sh port)', () => {
       kioskApk: new Uint8Array([1, 2, 3]), haUrl: 'http://ha.local:8123/panel', timezone: 'America/Los_Angeles',
       keyboardApk: new Uint8Array([4]),
     }, (s) => { if (s) steps.push(s); });
-    expect(res).toEqual({});
+    const { fastStart, ...rest } = res;
+    expect(rest).toEqual({});
+    expect(fastStart).toMatchObject({ app: { package: 'sh.edm.s1kiosk' }, sdk: 29 }); // for Done, which looks at what came of the job
     expect(steps).toEqual([
       'Device', 'Install kiosk app', 'Permissions', 'Make the kiosk the HOME app',
       'Disable Aqara DND screen-off (the kiosk handles night mode)', 'De-bloat (reversible pm disable-user)',

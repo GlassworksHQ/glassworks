@@ -1,5 +1,6 @@
 // Turn a session into the evidence a bring-up needs. The layout follows
 // docs/research/TEMPLATE.md, and private text and team notes are left out.
+import { agentName, agentOf } from './names.mjs';
 const impacts = { 'read-only': 'read-only', 'ram-only': 'changes device state', write: 'writes storage' };
 const names = { adb: 'ADB', serial: 'Serial', fastboot: 'Fastboot', fel: 'FEL', rockusb: 'RockUSB' };
 const day = (t) => new Date(t).toISOString().slice(0, 10);
@@ -119,7 +120,7 @@ export function markdown(room, events, { chat = false } = {}) {
         '- ' +
           time(e.at) +
           ' **' +
-          ({ agent: 'Gather AI' }[e.role] || e.by || e.role) +
+          (e.role === 'agent' ? 'Gather AI' : agentOf(e) ? agentName(agentOf(e)) + ' (AI)' : e.by || e.role) +
           ':** ' +
           e.text.replaceAll('\n', ' '),
       );

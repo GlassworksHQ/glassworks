@@ -274,7 +274,7 @@ describe('every demo screen', () => {
 
   it('Done is the standard flow\'s; with a device admin\'s home app Android won\'t hide, it says to install over fastboot', async () => {
     await showApp('done');
-    await screen.findByText('The Mirror is on Wi-Fi at 192.0.2.50 and ready to go. Home Assistant will spot it on its own.');
+    await screen.findByText('Added to Home Assistant');
     expect(screen.queryByText(/device administrator/)).toBeNull();
     cleanup();
     await showApp('done-unconfirmed');

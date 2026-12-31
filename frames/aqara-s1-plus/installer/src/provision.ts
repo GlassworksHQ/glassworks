@@ -3,7 +3,7 @@
 // their license (CC BY-NC-SA) keeps them out of our hosting and GitHub sends no CORS headers, so the
 // kiosk app downloads them on the panel itself.
 import type { PanelShell } from '@glassworks/adb';
-import { OtherKey, RADIO_FW_MS, RADIO_OFF_MS, RADIO_POLL_MS, Steps, answer, compileInBackground, deviceInfo, dropAdmin, grantPermissions, isDowngrade, kioskVersion as appVersion, q, restoreRadioOff, startApp, type StepFn } from '@glassworks/app-adb';
+import { OtherKey, RADIO_FW_MS, RADIO_OFF_MS, RADIO_POLL_MS, Steps, answer, compileInBackground, deviceInfo, dropAdmin, grantPermissions, isDowngrade, kioskVersion as appVersion, q, restoreRadioOff, startApp, type StepFn, type FastStartJob } from '@glassworks/app-adb';
 import type { GiveBackProgress, UsbUndoLeft } from '@glassworks/kiln-core';
 import { ACT, PKG, S1_KIOSK } from './app';
 import {
@@ -90,8 +90,8 @@ export interface SwitchResult {
 }
 
 /** What provision found and did: the panel's Wi-Fi address, if it has one, and any key switch. */
-/** `keptNewer`: the panel had this newer version of the app, which stayed. */
-export interface Provisioned { ip?: string; switched?: SwitchResult; keptNewer?: string }
+/** `keptNewer`: the panel had this newer version of the app, which stayed. `fastStart`: the job compileInBackground started. */
+export interface Provisioned { ip?: string; switched?: SwitchResult; keptNewer?: string; fastStart?: FastStartJob }
 
 /** Android won't update the installed Glassworks with this APK (other signing key), and no switch was made. */
 export class KeyMismatchError extends Error {
@@ -259,11 +259,11 @@ async function afterInstall(p: PanelShell, r: Steps, opts: ProvisionOptions, pha
     switched = { dataKept: sw.dataKept, signIn: settled(carried.signIn), apiKey: settled(carried.apiKey), wifi, ssid: sw.ssid, notes: sw.notes };
   }
 
-  await compileInBackground(r, S1_KIOSK);
+  const fastStart = await compileInBackground(r, S1_KIOSK, opts.kioskApk);
 
-  // A factory-fresh panel has no Wi-Fi yet (no wlan0): not an error.
-  const m = /inet (\d+\.\d+\.\d+\.\d+)/.exec(await r.try('ip -4 -o addr show wlan0 2>/dev/null'));
-  return { ...(m?.[1] ? { ip: m[1] } : {}), ...(switched ? { switched } : {}) };
+  // A factory-fresh panel has no Wi-Fi yet (no wlan0), and one unplugged by now doesn't say: not an error, the app is on it.
+  const m = /inet (\d+\.\d+\.\d+\.\d+)/.exec(await r.try('ip -4 -o addr show wlan0 2>/dev/null').catch(() => ''));
+  return { ...(m?.[1] ? { ip: m[1] } : {}), ...(switched ? { switched } : {}), ...(fastStart ? { fastStart } : {}) };
 }
 
 const KEYBOARD_PKG = 'rkr.simplekeyboard.inputmethod';

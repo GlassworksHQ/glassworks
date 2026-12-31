@@ -43,10 +43,10 @@ export const staffTools = [
   ],
   [
     'manage',
-    'Manage the current room as an authorized maintainer. Invite writes the private link to a local protected file. Move files the session under a frame id from gather_workspace, or `other` for none. Draft needs the frame id you reviewed the image for. Authorize sending, publication, removal and session-ending actions separately. Never approve a device action for its owner.',
+    'Manage the current room as an authorized maintainer. Invite writes the private link to a local protected file, until the owner has joined. After that only a person can create a new owner link, on the page. Move files the session under a frame id from gather_workspace, or `other` for none. Draft needs the frame id you reviewed the image for. Authorize sending, publication, removal and session-ending actions separately. Never approve a device action for its owner.',
     {
       action: choices(
-        'title move invite observerInvite reinvite cancelInvite pair acceptAgent detach observers stopObservers stopObserverChat cancel cancelStep askArchive removeFile link unlink draft publish end',
+        'title move invite observerInvite cancelInvite pair acceptAgent detach observers stopObservers stopObserverChat cancel cancelStep askArchive removeFile link unlink draft publish end',
       ),
       text: text(90),
       frame: text(81),
@@ -235,7 +235,7 @@ export async function manage(origin, seat, links, args, send) {
     throw Error('Explicit confirmation is required for this action.');
   if (action === 'invite' || action === 'observerInvite') {
     const link = action === 'observerInvite' ? links.observe : links.reinvite || links.invite;
-    if (!digest(link)) throw Error('No current invitation. Create a replacement link if needed.');
+    if (!digest(link)) throw Error('No invitation to export. Once the owner has joined, only a person can create a new owner link, on the page.');
     return privateCopy('invitation.txt', origin + '/#' + link + '\n');
   }
   if (action === 'removeFile' && /^[a-f0-9-]{36}$/.test(args.id || ''))

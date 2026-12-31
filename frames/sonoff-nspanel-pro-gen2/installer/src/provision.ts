@@ -72,8 +72,8 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   o.onPhase?.({ step: 'prefs' });
   o.onPhase?.({ step: 'start' });
   await applySettings(r, { locale: o.locale, timezone: o.timezone, useTimeZoneAgent: true, clock24: o.clock24, now: o.now }, GEN2_APP);
-  await compileInBackground(r, GEN2_APP);
-  return keptNewer ? { keptNewer } : {};
+  const fastStart = await compileInBackground(r, GEN2_APP, o.apk);
+  return { ...(keptNewer ? { keptNewer } : {}), ...(fastStart ? { fastStart } : {}) };
 }
 
 export const LAST_MS = 15_000;

@@ -18,3 +18,13 @@ export function modules(entry, patch = {}) {
   })(resolve(entry));
   return [...seen].map(([path, contents]) => ({ type: 'ESModule', path: relative(root, path), contents }));
 }
+
+/** People hear that a session ended before its files are deleted, so give the bucket a moment to empty. */
+export async function emptied(mf, prefix = '') {
+  const bucket = await mf.getR2Bucket('FILES');
+  for (let i = 0; i < 100; i++) {
+    if (!(await bucket.list({ prefix })).objects.length) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return false;
+}

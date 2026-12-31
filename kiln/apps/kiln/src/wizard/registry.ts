@@ -1,6 +1,6 @@
 // The frame's current session, outside React, so it outlives route changes and the picker can see
 // a running install. Type-only imports: the picker reads this without loading the engine.
-import type { StandardSession } from '../standard/session';
+import type { KeptFastStart, StandardSession } from '../standard/session';
 import type { Changed, Failure, SavedBackup, WizardState } from './state';
 import { kilnText } from '../i18n/kiln';
 import { reportsEnabled } from '../report/gatherService';
@@ -77,18 +77,19 @@ function remember(base: string, c: Changed | undefined) {
  * later session's Done (set-up entered again, a reload) still offers its download. The files stay in
  * IndexedDB; this is only which backup it was.
  */
-const backups = new Map<string, SavedBackup>();
+type KeptBackup = SavedBackup & { downloaded?: boolean };
+const backups = new Map<string, KeptBackup>();
 const backupKey = (base: string) => `kiln:backup:${base}`;
 
-function recallBackup(base: string): SavedBackup | undefined {
+function recallBackup(base: string): KeptBackup | undefined {
   if (backups.has(base) || seen.has(base)) return backups.get(base);
   try {
-    const v = JSON.parse(sessionStorage.getItem(backupKey(base)) ?? 'null') as SavedBackup | null;
+    const v = JSON.parse(sessionStorage.getItem(backupKey(base)) ?? 'null') as KeptBackup | null;
     return v && typeof v.id === 'string' && Array.isArray(v.files) && typeof v.bootWasPatched === 'boolean' ? v : undefined;
   } catch { return undefined; }
 }
 
-function rememberBackup(base: string, b: SavedBackup) {
+function rememberBackup(base: string, b: KeptBackup) {
   backups.set(base, b);
   try { sessionStorage.setItem(backupKey(base), JSON.stringify(b)); } catch { /* this page load still has `backups` */ }
 }
@@ -134,6 +135,13 @@ function rememberKeptNewer(base: string, version: string | undefined) {
 }
 
 /**
+ * What the latest session knew of the job that has Android prepare the app for a fast start (issue 4769), by base: after
+ * Back from Done, the next session goes on with it, on the same device only. In memory only, since it holds that device's
+ * serial: a reload forgets it.
+ */
+const fastStarts = new Map<string, KeptFastStart>();
+
+/**
  * A frame whose session isn't this wizard's InstallFlow (a page with its own session, until issue 621 moves
  * it onto this one): what the picker and LeaveGuard need of it. It is kept beside `current`, one per
  * frame base, so it outlives route changes too, and two frames' sessions never close each other.
@@ -173,7 +181,7 @@ function watch(e: Entry) {
     if (s.screen === 'setup' && s.setup !== prev.setup && (s.setup.phase !== 'waiting' || e.session.goesOn) && !settingUp.has(e.base)) rememberSetUp(e.base, true);
     if (s.screen === 'setup' && e.session.keptNewer !== recallKeptNewer(e.base)) rememberKeptNewer(e.base, e.session.keptNewer);
     if (s.screen === 'done' && prev.screen !== 'done') { rememberSetUp(e.base, false); rememberKeptNewer(e.base, undefined); }
-    if (s.backup && s.backup !== prev.backup) rememberBackup(e.base, s.backup);
+    if (s.backup && (s.backup !== prev.backup || s.downloaded !== prev.downloaded)) rememberBackup(e.base, { ...s.backup, ...(s.downloaded === s.backup.id ? { downloaded: true } : {}) });
     if (prev.screen === 'error' && s.screen !== 'error') { keep(e, prev); notify(); }
     if (s.screen === 'firing' && prev.screen !== 'firing' && lastFailure) { lastFailure = undefined; notify(); }
     prev = s;
@@ -193,7 +201,10 @@ export const registry = {
   set(e: Entry, o: { quiet?: boolean; underWay?: boolean; keptNewer?: string } = {}): Entry {
     if (current && current.session !== e.session) {
       keep(current, current.session.store.state);
+      const fast = current.session.isClosed ? undefined : current.session.keptFastStart;
+      if (fast) fastStarts.set(current.base, fast); else fastStarts.delete(current.base);
       current.session.close();
+      e.session.keptFastStart ??= fastStarts.get(e.base);
     }
     current = e;
     const earlier = recall(e.base);
@@ -206,7 +217,11 @@ export const registry = {
     watch(e); // first, so `history` keeps what the session starts from
     if (underWay) { rememberSetUp(e.base, true); e.session.goOnFromEarlier(); }
     if (earlier) e.session.store.dispatch({ type: 'changed', by: earlier });
-    if (saved && !e.session.store.state.backup) e.session.store.dispatch({ type: 'backup', backup: saved });
+    if (saved && !e.session.store.state.backup) {
+      const { downloaded, ...backup } = saved;
+      e.session.store.dispatch({ type: 'backup', backup });
+      if (downloaded) e.session.store.dispatch({ type: 'downloaded', id: backup.id });
+    }
     if (o.quiet) queueMicrotask(notify); else notify();
     return e;
   },
@@ -217,6 +232,7 @@ export const registry = {
     rememberSetUp(base, false);
     rememberKeptNewer(base, undefined);
     backups.delete(base);
+    fastStarts.delete(base);
     try {
       sessionStorage.removeItem(backupKey(base));
       // the frame pages' own: which app, whose credits, set-up still to do
@@ -244,7 +260,7 @@ export const registry = {
     unwatch?.(); unwatch = undefined; current = undefined; lastFailure = undefined; seen.clear();
     activities.clear(); activityList = [];
     for (const base of history.keys()) remember(base, undefined);
-    backups.clear(); settingUp.clear(); keptNewer.clear();
+    backups.clear(); settingUp.clear(); keptNewer.clear(); fastStarts.clear();
     try { for (const k of Object.keys(sessionStorage)) if (/^kiln:(changed|backup|set-up|kept-newer):/.test(k)) sessionStorage.removeItem(k); } catch { /* none */ }
   },
 };

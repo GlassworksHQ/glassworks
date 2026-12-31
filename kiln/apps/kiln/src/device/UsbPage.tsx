@@ -743,13 +743,14 @@ const keptApp = (dev: UsbFrame, base: string): UsbApp => {
  */
 export function usbStandard(dev: UsbFrame, app: UsbApp, installed?: UsbInstalled, model?: string): StandardFrame {
   const release = installed ? installed.plan.device.release || dev.androidName(installed.plan.device.sdk) : '';
+  const read = dev.silent(installed?.silentUpdates, release), unread = dev.silent(undefined, release), words = read ?? unread;
   return {
     id: dev.id, name: dev.name, short: dev.short, the: dev.the, app: app.name, appId: app,
     connect: { ...dev.connect, pick: model ?? dev.connect.pick },
     credits: {},
-    silent: { install: dev.silent(installed?.silentUpdates, release) ?? dev.silent(undefined, release)! },
+    silent: words ? { install: words, unknown: words } : {},
     wifiName: (p, signal) => wifiSsid(p, signal),
-    updates: async () => ({ state: 'install', log: 'silent updates: as the install read them back' }),
+    updates: async () => ({ state: read && read.word !== unread?.word ? 'install' : 'unknown', log: 'silent updates: as the install read them back' }),
     ...standardData(dev.id),
   };
 }
@@ -861,7 +862,7 @@ function ActiveUsbPage({ frame: dev, demo: sim, base }: { frame: UsbFrame; demo?
     try { sessionStorage.setItem(appKey(base), installed.plan.app.package); } catch { /* storage off: a reload talks to the frame's first app */ }
     const e = registry.set(standardEntry(usbStandard(dev, installed.plan.app, installed, installed.plan.device.model), base, { demo: start.demo, device: start.demo ? p : undefined }));
     e.handed = true;
-    void e.session.handOver(p, { keptNewer: installed.keptNewer });
+    void e.session.handOver(p, { keptNewer: installed.keptNewer, fastStart: installed.fastStart });
     return e.session;
   };
   const [demo, setDemo] = useState<UsbSession>();
