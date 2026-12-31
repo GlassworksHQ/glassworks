@@ -34,7 +34,7 @@ const code = {
   },
   updateStates: Object.keys(UPDATE_STATES),
   restoresControllerFirmwareOnRemoval: true,
-  giveBack: (p: PanelShell, on: (step: string, detail?: string) => void) => unprovision(p, on),
+  giveBack: unprovision,
 };
 
 export const kilnFrame: KilnFrame = {

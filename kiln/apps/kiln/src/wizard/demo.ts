@@ -675,6 +675,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       if (which === 'undo-done-skipped') dispatch({ type: 'undo', patch: { skipped: true, tried: true } });
       else if (frame.undoLauncher) dispatch({ type: 'undo', patch: { appsBack: true, tried: true, removal: removalNote(which === 'undo-done-disabled'
         ? { app: 'disabled', launcher: 'unconfirmed', note: '' } : { app: 'removed', launcher: 'enabled', note: '' }, frame) } });
+      else dispatch({ type: 'undo', patch: { appsBack: true, tried: true } });
       dispatch({ type: 'start', flow: 'undo', now: Date.now() });
       dispatch({ type: 'done', done: undoDone(session.store.state.undo, frame) });
       return;

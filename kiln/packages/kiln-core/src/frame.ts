@@ -162,8 +162,11 @@ export interface FrameCode {
    * Undo's `keep` depth: the device's own apps back, ours removed or disabled. `inRecovery`: it also restarted the device
    * into recovery mode by itself (e.g. `reboot:bootloader` where that lands in the loader), so the person needn't.
    */
-  giveBack(p: PanelShell, on: (step: string, detail?: string) => void): Promise<GiveBackResult>;
+  giveBack(p: PanelShell, on: GiveBackProgress): Promise<GiveBackResult>;
 }
+
+/** Report controller recovery separately because app removal can still fail afterward. */
+export type GiveBackProgress = (step: string, detail?: string, completed?: 'controller-restored') => void;
 
 /** A frame's own USB for the wizard (FrameCode `usb`). */
 export interface FrameUsb {

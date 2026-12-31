@@ -948,13 +948,13 @@ export function Done({ s, session, frame, children, proveOriginal = true, radioS
         </div>
       </> : <p className="lede">{tx(d.body)}</p>}
       {isUndo && d.removal && <RemovalResult note={d.removal} />}
-      {isUndo && d.radioSkipped && (
+      {isUndo && d.radioWarning && (
         <>
           <p className="small">{radioSkipped?.verified ?? t('undo.done.bootVerified')}</p>
-          <Note tone="turn" title={t('undo.done.radioSkipped')}>{radioSkipped?.next ?? t('undo.done.radioNext')}</Note>
+          <Note tone="turn" title={d.radioWarning === 'skipped' ? t('undo.done.radioSkipped') : t('undo.done.radioUnconfirmed')}>{radioSkipped?.next ?? t('undo.done.radioNext')}</Note>
         </>
       )}
-      {isUndo && !d.radioSkipped && (
+      {isUndo && !d.radioWarning && (
         <div className={x.uCard}>
           <div className={x.uCardBody}>
             <b>{t('undo.done.verifiedTitle')}</b>

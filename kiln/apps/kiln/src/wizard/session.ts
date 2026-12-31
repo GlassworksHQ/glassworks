@@ -726,6 +726,7 @@ export class Session extends StandardSession {
           type: 'undo',
           patch: {
             appsBack: false,
+            controllerRestored: undefined,
             inRecovery: false,
             bootWriteStarted: false,
             resumingInterrupted: false,
@@ -1372,6 +1373,7 @@ export class Session extends StandardSession {
     const keptPanel = {
       appsBack: u.appsBack,
       appOutcome: u.appOutcome,
+      controllerRestored: u.controllerRestored,
       bootWriteStarted: u.bootWriteStarted,
       interruptedHint: !u.appsBack && !u.resetWaiting && Boolean(this.loadInterruptedRecord()),
       resumingInterrupted: this.openLink ? u.resumingInterrupted : false,
@@ -2129,8 +2131,11 @@ export class Session extends StandardSession {
       this.dispatch({ type: 'undo', patch: { firmwareMismatch: undefined } });
       this.dispatch({ type: 'changed', by: 'apps' }); // before it starts: a give-back that stops partway has changed the panel too
       started = true;
-      this.dispatch({ type: 'undo', patch: { giveBackStarted: true } });
-      const r = await this.d.frame.giveBack(panel, (s, d) => busy(s || d || ''));
+      this.dispatch({ type: 'undo', patch: { giveBackStarted: true, controllerRestored: undefined } });
+      const r = await this.d.frame.giveBack(panel, (s, d, completed) => {
+        if (completed === 'controller-restored') this.dispatch({ type: 'undo', patch: { controllerRestored: true } });
+        busy(s || d || '');
+      });
       const note = removalNote(r, this.d.frame);
       if (r.app === 'running') {
         // Still on: the give-back started on this panel, but isn't done. "factory" can go on.
