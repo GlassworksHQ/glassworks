@@ -13,6 +13,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
+import dev.glassworks.dashboard.HomeLook
 import dev.glassworks.platform.AppWindow
 import dev.glassworks.platform.Platform
 import dev.glassworks.setup.LoadingOverlay

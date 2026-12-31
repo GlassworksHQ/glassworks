@@ -149,12 +149,13 @@ internal fun VitroCardContext.fetchBitmap(
     noAnswer: () -> Unit = {},
     box: PictureBox? = null,
     card: CardRead? = null,
+    stop: SnapshotFetch? = snapshot,
     drawSvg: (() -> Bitmap?) -> Unit,
 ): Bitmap? =
     runCatching {
         // Another size can have rejected this SVG since the caller checked, even before we joined the load.
         if (SvgFallback.reason(diagnosticUrl) != null) return@runCatching null
-        val conn = session.http.open(fullUrl, withToken = !public) { snapshot?.track(this) } ?: return@runCatching null
+        val conn = session.http.open(fullUrl, withToken = !public) { stop?.track(this) } ?: return@runCatching null
         try {
             val code = conn.responseCode
             onHttpStatus?.invoke(code)
@@ -171,7 +172,7 @@ internal fun VitroCardContext.fetchBitmap(
                 body.use {
                     try {
                         ImageBody.decode(
-                            snapshot?.cancellable(it) ?: it,
+                            stop?.cancellable(it) ?: it,
                             length,
                             context.cacheDir,
                             fullColor = fullColor,
@@ -193,7 +194,7 @@ internal fun VitroCardContext.fetchBitmap(
                 null
             }
         } finally {
-            snapshot?.release()
+            stop?.release()
             conn.disconnect()
         }
     }.getOrElse {

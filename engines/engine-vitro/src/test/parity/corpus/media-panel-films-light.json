@@ -1,0 +1,135 @@
+{
+ "title": "Media page: posters, and items the player can't use, light (#1736)",
+ "frames": [],
+ "device_viewports": [
+  "phone",
+  "narrow",
+  "compact",
+  "wide"
+ ],
+ "dark": false,
+ "route": "native",
+ "panel": "/media-browser/media_player.kitchen/films%2Cfilms",
+ "fixture": {
+  "admin": false,
+  "panels": [
+   "media-browser"
+  ],
+  "states": {
+   "media_player.kitchen": {
+    "state": "paused",
+    "attributes": {
+     "friendly_name": "Kitchen speaker",
+     "supported_features": 450495,
+     "volume_level": 0.4,
+     "media_title": "Song one",
+     "media_artist": "The Fixtures",
+     "media_content_type": "music",
+     "media_duration": 245,
+     "media_position": 61,
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png",
+     "shuffle": false,
+     "repeat": "off"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "media_player.kitchen",
+    "pl": "demo",
+    "en": "Kitchen speaker",
+    "ai": "kitchen"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen"
+   }
+  ],
+  "media": {
+   "media_player.kitchen": {
+    "films": {
+     "title": "Films",
+     "media_class": "directory",
+     "media_content_type": "films",
+     "media_content_id": "films",
+     "can_play": false,
+     "can_expand": true,
+     "can_search": false,
+     "thumbnail": null,
+     "children_media_class": "movie",
+     "children": [
+      {
+       "title": "Film 1",
+       "media_class": "movie",
+       "media_content_type": "movie",
+       "media_content_id": "film-1",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": "/local/vitro-harness-fixtures/images/photo-turned.jpg",
+       "children_media_class": null
+      },
+      {
+       "title": "Film 2",
+       "media_class": "movie",
+       "media_content_type": "movie",
+       "media_content_id": "film-2",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      },
+      {
+       "title": "Film 3",
+       "media_class": "movie",
+       "media_content_type": "movie",
+       "media_content_id": "film-3",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": "/local/vitro-harness-fixtures/images/photo-turned.jpg",
+       "children_media_class": null
+      },
+      {
+       "title": "Film 4",
+       "media_class": "movie",
+       "media_content_type": "movie",
+       "media_content_id": "film-4",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      },
+      {
+       "title": "Film 5",
+       "media_class": "movie",
+       "media_content_type": "movie",
+       "media_content_id": "film-5",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": "/local/vitro-harness-fixtures/images/photo-turned.jpg",
+       "children_media_class": null
+      },
+      {
+       "title": "Film 6",
+       "media_class": "movie",
+       "media_content_type": "movie",
+       "media_content_id": "film-6",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      }
+     ],
+     "not_shown": 3
+    }
+   }
+  }
+ }
+}

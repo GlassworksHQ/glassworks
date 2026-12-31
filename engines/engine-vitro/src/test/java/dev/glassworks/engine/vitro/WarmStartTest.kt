@@ -169,13 +169,42 @@ class WarmStartTest {
 
     private fun liveThemes() = ThemeCatalog.parse(server.themes, server.haVersion)
 
-    private fun saveHome() {
+    /** [welcomed]: somebody dismissed Home's welcome, as on most homes. One that hasn't asks for one setting more. */
+    private fun saveHome(welcomed: Boolean = true) {
         dashboardUrl = "$base/home"
         server.haConfig.put("state", "RUNNING")
         server.otherPanels = mapOf("home" to "home", "energy" to "energy")
-        server.systemData["home"] = JSONObject().put("favorite_entities", JSONArray().put("light.lounge_lamp"))
+        server.systemData["home"] = JSONObject().put("favorite_entities", JSONArray().put("light.lounge_lamp")).put("welcome_banner_dismissed", welcomed)
         firstStart()
         server.holdTypes += "frontend/get_system_data"
+    }
+
+    private fun welcomes(vv: VitroView): Int {
+        fun all(v: View): List<View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        return all(vv).count { it is dev.glassworks.engine.vitro.ui.HomeWelcomeBanner && it.visibility == View.VISIBLE }
+    }
+
+    /** The saved page comes with it. The version is read once, with Home's other settings, and kept with the warm start. */
+    @Test fun aSavedHomeHasItsWelcomeAtOnce() {
+        for (dismissed in listOf(false, true)) {
+            server.systemData.remove("core")
+            saveHome(welcomed = false)
+            val asked = server.commands("frontend/get_system_data").count { it.optString("key") == "core" }
+            val page = open(engine())
+            val vv = vitroView(page)
+            page.load(dashboardUrl)
+            awaitMain("saved Home") { vv.dashboard?.source?.contains("light.lounge_lamp") == true && vv.currentViewOnScreen }
+            settle()
+            assertEquals("with the saved cards", 1, welcomes(vv))
+            server.systemData["home"] = JSONObject(server.systemData["home"].toString()).put("welcome_banner_dismissed", dismissed)
+            val saved = vv.dashboard
+            server.release("frontend/get_system_data")
+            awaitMain("live Home") { vv.dashboard !== saved || server.commands("frontend/get_system_data").count { it.optString("key") == "home" } >= 2 }
+            settle(200)
+            assertEquals("dismissed while the panel was off: $dismissed", if (dismissed) 0 else 1, welcomes(vv))
+            assertEquals("not asked again", asked, server.commands("frontend/get_system_data").count { it.optString("key") == "core" })
+            page.close(); closeClient(page); idle()
+        }
     }
 
     @Test fun januaryShowsTheSavedRoomButWaitsForFreshSettingsBeforeSendingRoomPower() {
@@ -1233,6 +1262,24 @@ class WarmStartTest {
         disk.forEach(Runnable::run)
         idle()
         assertEquals("and nothing ran", 0, ran)
+    }
+
+    /** The disk answers a client that's gone: that says nothing about what the page's client still has to ask. */
+    @Test
+    fun aClientThatsGoneLeavesTheWelcomesQuestionToTheNextOne() {
+        val view = vitroView(open(engine(warm = false)))
+        val disk = ArrayList<Runnable>()
+        val cache = WarmDashboardCache(warmDir, io = { disk += it })
+        cache.putHomeWelcome(WarmDashboardCache.Key.of(base, dev.glassworks.engine.vitro.ui.VitroCardContext.tokenSignIn(TOKEN))!!,
+            JSONObject().put("home", JSONObject().put("welcome_banner_dismissed", false)).put("core", JSONObject().put("onboarded_version", "2025.12.1")))
+        val gone = WarmStart(
+            cache = cache, origin = base, firstPath = "home", view = view, current = { false }, client = { null }, post = { },
+            viewPath = { null }, follow = { _, _ -> }, show = { _, _ -> },
+        )
+        gone.token(TOKEN)
+        while (disk.isNotEmpty()) disk.removeAt(0).run()
+        idle()
+        assertTrue(view.header.welcome.versionWanted)
     }
 
     /** The panel signed out, and the page hasn't let go of its client yet: an answer whose wait ends now isn't shown. */

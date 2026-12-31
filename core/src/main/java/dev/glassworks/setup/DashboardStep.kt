@@ -6,7 +6,10 @@ package dev.glassworks.setup
 
 import android.content.Context
 import android.widget.LinearLayout
+import dev.glassworks.dashboard.DashboardHome
 import dev.glassworks.dashboard.DashboardOptions
+import dev.glassworks.dashboard.DashboardOutline
+import dev.glassworks.dashboard.HomeDashboards
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
@@ -17,6 +20,8 @@ import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.LineIcon
 
 private val T = Catalog("onboarding")
+/** Pocket's setup has the words for Home Assistant's own dashboards. */
+private val OWN = Catalog("pocket")
 
 data class DashboardChoices(
     val engine: String,
@@ -24,8 +29,12 @@ data class DashboardChoices(
     val dashboard: String,
     /** Opening view by picker label. Missing means unchecked, -1 means HA, otherwise the number of browser cards. */
     val compatibility: Map<String, Int>,
-    /** What an opening view looks like, by picker label ([dev.glassworks.dashboard.DashboardOutline]), where the app has read it. */
-    val outlines: Map<String, List<String>> = emptyMap(),
+    /** What an opening view looks like, by picker label, where the app has read it. */
+    val outlines: Map<String, DashboardOutline> = emptyMap(),
+    /** The home's colors, and which one it opens by itself, once Home Assistant said. */
+    val home: DashboardHome? = null,
+    /** Home Assistant's sidebar shows on this panel, where the screen has room for it. */
+    val sidebar: Boolean = false,
 )
 
 class DashboardStep(
@@ -80,8 +89,21 @@ class DashboardStep(
             }
         }
 
-        /** The stack holds up a picture of [label], the [seed]th of them. */
-        private fun hold(label: String, seed: Int) { (host as? StageHost)?.hold(sketch.of(if (named(label)) label else HomeSearch.UNNAMED, seed, last?.outlines?.get(label)), label) }
+        /** The stack holds up a picture of [label]: a blank one until Home Assistant has said what's on it. */
+        private fun hold(label: String) {
+            val home = last?.home
+            // The default has the name of the one that opens, where someone gave it one.
+            val name = if (named(label)) label else home?.takeIf { label == DashboardOptions.DEFAULT }?.let(::titleOf) ?: HomeSearch.UNNAMED
+            (host as? StageHost)?.hold(sketch.of(name, last?.outlines?.get(label), home?.look, last?.sidebar == true), label)
+        }
+
+        private fun titleOf(home: DashboardHome): String? = home.title.ifEmpty {
+            when (home.path) {
+                HomeDashboards.HOME -> OWN("pocket.setup.pick.home")
+                HomeDashboards.OVERVIEW -> OWN("pocket.setup.pick.overview")
+                else -> null
+            }
+        }
 
         /** Home Assistant's own default and a custom address have no name to open by. */
         private fun named(label: String) = label != DashboardOptions.DEFAULT && label != DashboardOptions.CUSTOM
@@ -116,7 +138,7 @@ class DashboardStep(
             if (options == null) {
                 card.title(T("onboarding.dashboard.none.title"))
                 card.body(T("onboarding.dashboard.none.body"))
-                hold(DashboardOptions.DEFAULT, 0)
+                hold(DashboardOptions.DEFAULT)
                 card.primary(T("onboarding.continue")) {
                     // Nothing to pick: Home Assistant's page signed itself in and the app has no sign-in to list with.
                     // Going on is the answer then, or setup asks for this step forever.
@@ -130,7 +152,7 @@ class DashboardStep(
             val selected = dashboard ?: options.dashboard
             val mode = engine ?: options.engine
             val names = options.dashboards.ifEmpty { listOf(options.dashboard) }
-            hold(selected, names.indexOf(selected).coerceAtLeast(0))
+            hold(selected)
             if (!picking) {
                 card.title(T("onboarding.dashboard.mode"))
                 card.body(null)

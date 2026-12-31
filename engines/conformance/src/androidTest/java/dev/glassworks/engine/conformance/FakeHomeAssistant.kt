@@ -45,6 +45,14 @@ class FakeHomeAssistant(port: Int = 0) {
     val commands = CopyOnWriteArrayList<String>()
     val unknown = CopyOnWriteArrayList<String>()
 
+    /** The files it serves by path, as scripts, and each request for one it doesn't have. */
+    val files = java.util.concurrent.ConcurrentHashMap<String, String>()
+    val missed = CopyOnWriteArrayList<String>()
+
+    /** The dashboard and its resources, unless a test has its own. */
+    @Volatile var dashboard = DASHBOARD
+    @Volatile var resources = JSONArray()
+
     init {
         Thread({
             while (!stopped) {
@@ -96,7 +104,17 @@ class FakeHomeAssistant(port: Int = 0) {
     private fun http(path: String, out: OutputStream) {
         val p = path.substringBefore('?').substringBefore('#')
         val isFile = p.substringAfterLast('/').contains('.')
+        files[p]?.toByteArray()?.let { script ->
+            out.write(
+                ("HTTP/1.1 200 OK\r\nContent-Type: text/javascript\r\nCache-Control: public, max-age=2678400\r\n" +
+                    "Content-Length: ${script.size}\r\nConnection: close\r\n\r\n").toByteArray(),
+            )
+            out.write(script)
+            out.flush()
+            return
+        }
         if (isFile) {
+            missed += p
             out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
             out.flush()
             return
@@ -174,9 +192,10 @@ class FakeHomeAssistant(port: Int = 0) {
             "frontend/get_user_data" -> ok(JSONObject().put("value", JSONObject.NULL))
             "frontend/subscribe_user_data" -> { ok(JSONObject.NULL); event(JSONObject().put("value", JSONObject.NULL)) }
             "subscribe_events", "unsubscribe_events", "unsubscribe_entities" -> ok(JSONObject.NULL)
-            "lovelace/dashboards/list", "lovelace/resources", "config/device_registry/list", "config/area_registry/list" -> ok(JSONArray())
+            "lovelace/resources" -> ok(resources)
+            "lovelace/dashboards/list", "config/device_registry/list", "config/area_registry/list" -> ok(JSONArray())
             "config/entity_registry/list_for_display" -> ok(JSONObject().put("entity_categories", JSONObject()).put("entities", JSONArray()))
-            "lovelace/config" -> ok(JSONObject(DASHBOARD))
+            "lovelace/config" -> ok(JSONObject(dashboard))
             "subscribe_entities" -> {
                 ok(JSONObject.NULL)
                 val all = JSONObject(ENTITIES)

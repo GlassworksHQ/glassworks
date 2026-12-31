@@ -144,10 +144,19 @@ class SetupStage(context: Context) : View(context) {
 
     // What's held up: 0 lying as plate [from], 1 standing.
     private var held: Held? = null
+        set(v) { field = v; painted() }
     private var from = 1
     private val up = Num(0f); private val upA = Num(0f); private val picture = Num(0f); private val cone = Num(0f); private val lum = Num(.25f)
-    private val opened = Num(0f); private val turn = Num(1f); private val upFlash = Num(0f); private val upSweep = Num(-1f); private val full = Num(0f)
+    private val opened = Num(0f); private val turn = Num(1f); private val comes = Num(1f); private val upFlash = Num(0f); private val upSweep = Num(-1f); private val full = Num(0f)
+    /** The picture that was there before, while it turns over or fades into the one that's held. */
     private var before: Bitmap? = null
+        set(v) { field = v; painted() }
+
+    /** Its paint keeps the pictures it still draws, and no other: each is about a megabyte. */
+    private fun painted() {
+        val now = when (val h = held) { is Held.Dashboard -> h.picture; is Held.Code -> h.picture; else -> null }
+        painter?.only(now, before, real)
+    }
 
     /** It goes back into a plate that stays lit meanwhile: the phone, into yours. */
     private var folding = false
@@ -561,9 +570,14 @@ class SetupStage(context: Context) : View(context) {
             }
             if (what is Held.Dashboard && now is Held.Dashboard && what.name != now.name) {
                 before = now.picture
+                clock.set(comes, 1f)
                 clock.set(turn, 0f)
-                clock.to(turn, 1f, TURN_OVER_MS, SMOOTH)
-            } else if (what is Held.Dashboard && now is Held.Dashboard && what.picture !== now.picture) sweep()
+                clock.to(turn, 1f, TURN_OVER_MS, SMOOTH) { before = null }
+            } else if (what is Held.Dashboard && now is Held.Dashboard && what.picture !== now.picture) {
+                // The same one, now that it's known what's on it: the new picture comes up through the old.
+                if (turn.now >= 1f && what.picture.width == now.picture.width && what.picture.height == now.picture.height) { before = now.picture; clock.set(comes, 0f); clock.to(comes, 1f, COMES_MS, SMOOTH) { before = null } }
+                sweep()
+            }
             return
         }
         held = what
@@ -573,7 +587,7 @@ class SetupStage(context: Context) : View(context) {
         if (what is Held.Phone && !clock.still) what.picture.start(clock.time)
         from = if (what is Held.Code) min(s.plates, 1).coerceAtLeast(0).let { if (s.plates >= 2) 2 else 1 } else 2
         clock.set(lum, if (plates[from].lit.now > 0f) LIT[from] else .25f)
-        clock.set(full, 0f); clock.set(turn, 1f); clock.set(upFlash, 0f); clock.set(upSweep, -1f); clock.set(cone, 0f)
+        clock.set(full, 0f); clock.set(turn, 1f); clock.set(comes, 1f); clock.set(upFlash, 0f); clock.set(upSweep, -1f); clock.set(cone, 0f)
         clock.set(opened, if ((what as? Held.Code)?.opened == true) 1f else 0f)
         clock.set(upA, 0f); clock.set(picture, 0f)
         if (SetupMove.STANDS !in can) {
@@ -756,6 +770,7 @@ class SetupStage(context: Context) : View(context) {
     }
 
     private var real: Bitmap? = null
+        set(v) { field = v; painted() }
     private var night: ((Float) -> Unit)? = null
 
     /** Setup is over: none of its pictures stays in memory. */
@@ -804,7 +819,7 @@ class SetupStage(context: Context) : View(context) {
         held = null; from = 1; before = null; folding = false; goesDown = false; shaft = null
         opening = false; real = null; night = null
         clock.set(up, 0f); clock.set(upA, 0f); clock.set(picture, 0f); clock.set(cone, 0f); clock.set(lum, .25f)
-        clock.set(opened, 0f); clock.set(turn, 1f); clock.set(upFlash, 0f); clock.set(upSweep, -1f); clock.set(full, 0f)
+        clock.set(opened, 0f); clock.set(turn, 1f); clock.set(comes, 1f); clock.set(upFlash, 0f); clock.set(upSweep, -1f); clock.set(full, 0f)
         // Collections, scene, and any in-flight color turn (new stays: the host owns the active SetupLight)
         rings.clear()
         chips = emptyList()
@@ -1158,7 +1173,13 @@ class SetupStage(context: Context) : View(context) {
                 }
             }
             is Held.Phone -> paint.page(c, pose, what.picture.at(clock.time), shows * a)
-            is Held.Dashboard -> if (!open) paint.picture(c, pose, real ?: if (turn.now < .5f) before ?: what.picture else what.picture, shows * a)
+            is Held.Dashboard -> if (!open) {
+                val was = before
+                if (real == null && comes.now < 1f && was != null) {
+                    paint.picture(c, pose, was, shows * a)
+                    paint.picture(c, pose, what.picture, shows * a * comes.now)
+                } else paint.picture(c, pose, real ?: if (turn.now < .5f) was ?: what.picture else what.picture, shows * a)
+            }
         }
         paint.over(c, pose, upSweep.now, upFlash.now)
         if (what !is Held.Code || e < 1f || opened.now > 0f) paint.rim(c, pose, a * (1 - smooth((f - .45f) / .45f)) * mix(1f, if (what is Held.Code) opened.now * .95f else .8f, shows * e), 1f, edge, .8f * lampOn.now, tone)
@@ -1198,6 +1219,8 @@ class SetupStage(context: Context) : View(context) {
         private const val LIFT_AFTER = 120f
         private const val LAND_APART = 150f
         private const val TURN_OVER_MS = 620f
+        /** A picture that's known now comes up through the blank one. */
+        private const val COMES_MS = 480f
         const val OPEN_MS = 1_050f
         private const val FALL_MS = 800f
 

@@ -17,6 +17,7 @@
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/CutInk.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/SoftEdge.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityDiff.kt",
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/FlatArea.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/PixelShift.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/TextEdgeMask.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/WebPx.kt",

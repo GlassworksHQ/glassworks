@@ -49,6 +49,7 @@ class WaitingRoomPreparedTest {
     private val store = EntityStore()
     private val page = VitroView(activity, store, BACKDROP)
     private val asked = ArrayList<Pair<String, (JSONObject) -> Unit>>()
+    private val left = graphWorkLeft()
 
     private fun idle(ms: Long = 0) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
     private fun layout() {
@@ -88,7 +89,7 @@ class WaitingRoomPreparedTest {
         idle()
     }
 
-    @After fun close() = page.closeIslands()
+    @After fun close() = try { awaitGraphWork(left) } finally { page.closeIslands() }
 
     @Test fun aPreparedListUsesTheCountAtOpening() {
         prepare(sections = false, initialCount = "1")
@@ -166,7 +167,9 @@ class WaitingRoomPreparedTest {
             "history/stream" -> JSONObject().put("states", JSONObject().put("sensor.office", JSONArray((0 until 5).map { JSONObject().put("s", "${20 + it}").put("lu", now / 1000.0 - 7_200 + it * 900) })))
             else -> JSONObject()
         })
-        repeat(20) { idle(20); Thread.sleep(5); layout() }
+        awaitGraphWork(left)
+        idle()
+        layout()
     }
 
     private fun rooms() = all(page.viewCache[1]!!).mapNotNull {
@@ -201,7 +204,9 @@ class WaitingRoomPreparedTest {
         answerAll()
         back()
         layout()
+        awaitGraphWork(left)
         idle()
+        layout()
         assertTrue(rooms().none { it.shows })
         assertTrue("the answers, at once", stands().all { it.visibility == View.VISIBLE && it.isShown })
         assertTrue(all(page.viewCache[1]!!).any { it is TextView && it.isShown && it.text.toString() == "Milk" })
