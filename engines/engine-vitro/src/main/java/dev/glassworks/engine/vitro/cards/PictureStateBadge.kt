@@ -331,7 +331,12 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         val outer = outerCss * dp
         val inner = innerCss * dp
         val cy = outer / 2f
-        val ring = if (s.domain == "binary_sensor") ctx.livePaint("label-badge-blue") else ctx.livePaint("label-badge-red")
+        // ha-label-badge.ts:64 `var(--ha-label-badge-color, var(--primary-color))`: initial falls back to --primary-color (#5642).
+        val ring = if (s.domain == "binary_sensor") {
+            ctx.livePaintOr("label-badge-blue", ctx.livePaint("primary-color"))
+        } else {
+            ctx.livePaintOr("label-badge-red", ctx.livePaint("primary-color"))
+        }
         val text = ctx.liveColor("label-badge-text-color")
         // The ring, then the badge's fill (or its picture, covering it) inside it.
         fill.color = ring

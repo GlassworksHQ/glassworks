@@ -53,6 +53,7 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
         val boughtOutline: Int,
         val soldOutline: Int,
         val primary: Int,
+        val centerLine: Int,
         val title: Int,
         val secondary: Int,
         val icon: Int,
@@ -66,18 +67,15 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
         val primary = ctx.primaryInk
         val boughtFill = ctx.livePaint("energy-grid-consumption-color")
         val soldFill = ctx.livePaint("energy-grid-return-color")
-        fun mixOutline(name: String, fill: Int): Int {
-            val local = if (ctx.scope.colors == null) ctx.cardVars[name] else ctx.scope.colors?.get(name)
-            return if (local != null && ctx.cssVarColor(name, local) == null) ctx.cardInk else inkOpacity(fill, 0.3f)
-        }
         return Palette(
             bought = ctx.liveColor("energy-grid-consumption-color"),
             sold = ctx.liveColor("energy-grid-return-color"),
             boughtFill = boughtFill,
             soldFill = soldFill,
-            boughtOutline = mixOutline("energy-grid-consumption-color", boughtFill),
-            soldOutline = mixOutline("energy-grid-return-color", soldFill),
+            boughtOutline = ctx.mixOutline("energy-grid-consumption-color", boughtFill),
+            soldOutline = ctx.mixOutline("energy-grid-return-color", soldFill),
             primary = primary,
+            centerLine = ctx.livePaint("primary-text-color"),
             title = ctx.componentInk("ha-tile-info-primary-color") ?: primary,
             secondary = ctx.secondaryInk,
             icon = ctx.liveColor("state-inactive-color"),
@@ -148,7 +146,7 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
         palette = next
         iconView.tintColor = next.icon
         titleView.setTextColor(next.title)
-        bar.setColors(next.soldFill, next.boughtFill, next.soldOutline, next.boughtOutline, next.primary)
+        bar.setColors(next.soldFill, next.boughtFill, next.soldOutline, next.boughtOutline, next.centerLine)
         if (equation.childCount == 5) {
             (equation.getChildAt(0) as TextView).setTextColor(next.bought)
             (equation.getChildAt(1) as TextView).setTextColor(next.secondary)
@@ -284,7 +282,7 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
         private var boughtFill = palette.boughtFill
         private var soldOutline = palette.soldOutline
         private var boughtOutline = palette.boughtOutline
-        private var centerLine = palette.primary
+        private var centerLine = palette.centerLine
 
         init { setWillNotDraw(false) }
 

@@ -860,7 +860,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         // An enclosing template can change a variable while this card's CSS stays the same.
         val untouched = activeCardCss != null && !sharedSinceStyled && background === styledBackground
         if (live == null && untouched && css == activeCardCss) return
-        val mod = ThemeResolver.parseCardMod(css, live ?: ctx.styleVars(), ctx.theme)
+        val mod = ThemeResolver.parseCardMod(css, live ?: ctx.outerStyleVars(), ctx.theme)
         val previous = activeCardMod
         val oldReach = hiddenByPagers?.let { shadowReachPx }
         activeCardMod = mod

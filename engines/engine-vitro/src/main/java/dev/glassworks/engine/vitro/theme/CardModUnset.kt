@@ -87,6 +87,39 @@ internal object CardModUnset {
     )
     private val BG_IMAGE_FN = Regex("""^(?:url|image|image-set|-webkit-image-set|cross-fade|element|paint|(?:repeating-)?(?:linear|radial|conic)-gradient)\(""")
     private val BG_LENGTH = Regex("""[+-]?(?:0*\.?0+|\d*\.?\d+(?:%|px|r?em|pt|pc|cm|mm|in|q|[sld]?v[whib]|vmin|vmax|ch|ex|cap|ic|r?lh|cq[whib]|cqmin|cqmax))""")
+    private val COLOR_FNS = setOf("oklch", "oklab", "lab", "lch", "color", "light-dark", "device-cmyk")
+    private val RELATIVE_FNS = setOf("rgb", "rgba", "hsl", "hsla", "hwb")
+
+    /**
+     * True when [raw] is a valid CSS color expression that a browser evaluates even though [CssColors.parse]
+     * cannot (system colors, CSS Color 4/5 spaces, `light-dark()`, relative color syntax, or `color-mix()` in
+     * spaces or with `currentcolor` that [CssColorMix] does not compute). Only browser-invalid values may turn
+     * transparent (#5642).
+     */
+    fun isBrowserReadableColor(raw: String): Boolean {
+        val lower = raw.trim().lowercase(Locale.ROOT)
+        if (lower.isEmpty()) return false
+        if (lower in SYSTEM_COLORS) return true
+        val open = lower.indexOf('(')
+        if (open <= 0 || !lower.endsWith(')')) return false
+        var depth = 0
+        for (i in open until lower.length) {
+            when (lower[i]) {
+                '(' -> depth++
+                ')' -> if (--depth == 0 && i != lower.length - 1) return false
+            }
+        }
+        if (depth != 0) return false
+        val fn = lower.substring(0, open)
+        val inner = lower.substring(open + 1, lower.length - 1).trim()
+        if (inner.isEmpty()) return false
+        return when (fn) {
+            in COLOR_FNS -> true
+            in RELATIVE_FNS -> inner.startsWith("from ") || inner.startsWith("from\t") || inner.startsWith("from\n")
+            "color-mix" -> inner.startsWith("in ") && CssBackground.splitTopLevel(inner, ',').size == 3
+            else -> false
+        }
+    }
 
     /**
      * True only when [result] after `var()` substitution on `background` or `background-color` is certainly

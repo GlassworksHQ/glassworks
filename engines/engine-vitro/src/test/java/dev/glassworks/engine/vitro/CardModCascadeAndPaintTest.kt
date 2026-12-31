@@ -14,6 +14,9 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -28,6 +31,8 @@ import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaRowSlider
 import dev.glassworks.engine.vitro.cards.HaSwitchView
+import dev.glassworks.engine.vitro.cards.PictureStateBadge
+import dev.glassworks.engine.vitro.cards.livePaint
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -165,6 +170,7 @@ class CardModCascadeAndPaintTest {
         HaDisplay.reset()
         kept.edit().clear().commit()
         templateCallbacks.clear()
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         RuntimeEnvironment.getApplication().getSharedPreferences("vitro_card_mod_sizes", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
@@ -174,6 +180,7 @@ class CardModCascadeAndPaintTest {
         HaDisplay.reset()
         kept.edit().clear().commit()
         HaLocale.set(FrontendLocale(), notify = false)
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         java.util.TimeZone.setDefault(zone)
         HaLocale.deviceZoneChanged(null)
     }
@@ -191,6 +198,21 @@ class CardModCascadeAndPaintTest {
             ),
         )
         putLocal(EntityState("input_boolean.lamp", "off", mapOf("friendly_name" to "Lamp")))
+        putLocal(
+            EntityState(
+                "input_select.mode",
+                "unavailable",
+                mapOf("options" to listOf("Eco", "Comfort"), "friendly_name" to "Mode"),
+            ),
+        )
+        putLocal(
+            EntityState(
+                "input_number.unavail_level",
+                "unavailable",
+                mapOf("min" to 0.0, "max" to 100.0, "step" to 1.0, "friendly_name" to "Level"),
+            ),
+        )
+        putLocal(EntityState("sensor.room_temp", "21.5", mapOf("unit_of_measurement" to "°C", "friendly_name" to "Room")))
         markSnapshot(emptySet())
     }
 
@@ -482,6 +504,23 @@ class CardModCascadeAndPaintTest {
         // Icon stays primaryInk.
         val icon = allViews(view).filterIsInstance<MdiIconView>().first()
         assertEquals("icon glyph inherits primaryInk", primaryInk, icon.tintColor)
+
+        // .bar-center { background: var(--primary-text-color) }: transparent on --primary-text-color: initial.
+        val noCenterView = buildAndLayout(
+            """{
+                "type": "energy-grid-balance",
+                "card_mod": { "style": "ha-card { --primary-text-color: initial; }" }
+            }""",
+            ctx(dark = true),
+        ) as EnergyGridBalanceCardView
+        val noCenterBmp = renderBitmap(noCenterView)
+        val ncCol = noCenterView.getChildAt(0) as ViewGroup
+        val ncBar = ncCol.getChildAt(ncCol.childCount - 1)
+        assertEquals(
+            "balance center line is transparent on --primary-text-color: initial",
+            cardBg,
+            noCenterBmp.getPixel(ncBar.left + ncCol.left + ncBar.width / 2, ncBar.top + ncCol.top + 2),
+        )
     }
 
     @Test
@@ -629,5 +668,176 @@ class CardModCascadeAndPaintTest {
         val resetBmp = renderBitmap(liveBtn)
         assertFalse("initial clears pressed link color", hasPixelCloseTo(resetBmp, activePurple, tol = 6))
         assertFalse("initial does not turn pressed link into primaryInk", hasPixelCloseTo(resetBmp, testTheme(true).primaryTextColor, tol = 6))
+    }
+
+    // ---- Second-review must-fix & also-fix tests ----
+
+    @Test
+    fun currentColorAndBrowserReadableColorsStayVisibleOnPaintTargets() {
+        val green = 0xFF008000.toInt()
+        // 1. Solar gauge with --primary-text-color: #008000 and --success-color: currentColor -> green arc!
+        // Sample the upper-left arc region specifically (away from the green text and needle).
+        val gauge = buildAndLayout(
+            """{
+                "type": "energy-solar-consumed-gauge",
+                "card_mod": { "style": "ha-card { --primary-text-color: #008000; --success-color: currentColor; }" }
+            }""",
+            ctx(dark = true),
+        ) as EnergyGaugeCardView
+        val gaugeBmp = renderBitmap(gauge)
+        assertTrue(
+            "solar gauge draws green arc for --success-color: currentColor",
+            hasPixelCloseTo(gaugeBmp, green, tol = 10, xRange = (gauge.width * 0.25f).roundToInt()..(gauge.width * 0.42f).roundToInt(), yRange = (gauge.height * 0.20f).roundToInt()..(gauge.height * 0.55f).roundToInt()),
+        )
+
+        // 2. Slider thumb & indicator with --primary-color: currentColor -> green!
+        val sliderCard = buildAndLayout(
+            """{
+                "type": "entities",
+                "entities": ["input_number.brightness"],
+                "card_mod": { "style": "ha-card { --primary-text-color: #008000; --primary-color: currentColor; }" }
+            }""",
+            ctx(dark = true),
+        )
+        val slider = allViews(sliderCard).filterIsInstance<HaRowSlider>().single()
+        assertTrue("slider draws green thumb/indicator for --primary-color: currentColor", hasPixelCloseTo(renderBitmap(slider), green, tol = 10))
+
+        // 3. Grid balance fill with --energy-grid-consumption-color: currentColor -> green fill!
+        val balance = buildAndLayout(
+            """{
+                "type": "energy-grid-balance",
+                "card_mod": { "style": "ha-card { --primary-text-color: #008000; --energy-grid-consumption-color: currentColor; }" }
+            }""",
+            ctx(dark = true),
+        ) as EnergyGridBalanceCardView
+        val balBmp = renderBitmap(balance)
+        val balCol = balance.getChildAt(0) as ViewGroup
+        val balBar = balCol.getChildAt(balCol.childCount - 1)
+        val rightFillPx = balBmp.getPixel(balBar.left + balCol.left + (balBar.width * 3) / 4, balBar.top + balCol.top + balBar.height / 2)
+        assertTrue("grid balance right fill uses currentColor (#008000)", closeColor(rightFillPx, green, tol = 10))
+
+        // 4. Browser-valid colors CssColors.parse cannot evaluate (system color, unsupported color-mix, oklch, relative)
+        // must keep primaryInk (what main draws), NOT become transparent.
+        val c = ctx(dark = true)
+        for (browserValid in listOf("CanvasText", "color-mix(in lab, red 50%, blue)", "oklch(0.7 0.15 180)", "rgb(from red r g b)")) {
+            val sub = VitroCardContext(c.session, c.scope.withLocalVars(mapOf("energy-solar-color" to browserValid)))
+            assertEquals("browser-readable '$browserValid' keeps primaryInk", c.theme.primaryTextColor, sub.livePaint("energy-solar-color"))
+        }
+        // Truly browser-invalid values still become transparent.
+        for (invalid in listOf("banana", "initial", "", "var(--missing)")) {
+            val sub = VitroCardContext(c.session, c.scope.withLocalVars(mapOf("energy-solar-color" to invalid)))
+            assertEquals("browser-invalid '$invalid' becomes transparent", Color.TRANSPARENT, sub.livePaint("energy-solar-color"))
+        }
+    }
+
+    @Test
+    fun disabledTileSelectAndNumberButtonsKeepLabelsAndIconsWhenDisabledColorInitial() {
+        val c = ctx(dark = true)
+        val primaryInk = c.theme.primaryTextColor
+        // 1. Unavailable input_select with select-options buttons + --disabled-color: initial.
+        val selectTile = buildAndLayout(
+            """{
+                "type": "tile",
+                "entity": "input_select.mode",
+                "features": [{"type": "select-options", "style": "buttons"}],
+                "card_mod": { "style": "ha-card { --disabled-color: initial; }" }
+            }""",
+            c,
+        )
+        val ecoLabel = allViews(selectTile).filterIsInstance<TextView>().firstOrNull { it.text.toString() == "Eco" }
+            ?: error("Eco option label not found")
+        val comfortLabel = allViews(selectTile).filterIsInstance<TextView>().firstOrNull { it.text.toString() == "Comfort" }
+            ?: error("Comfort option label not found")
+        assertEquals("disabled select option 'Eco' keeps readable primaryInk", primaryInk, ecoLabel.currentTextColor)
+        assertEquals("disabled select option 'Comfort' keeps readable primaryInk", primaryInk, comfortLabel.currentTextColor)
+
+        // 2. Unavailable input_number with numeric-input buttons + --disabled-color: initial.
+        val numberTile = buildAndLayout(
+            """{
+                "type": "tile",
+                "entity": "input_number.unavail_level",
+                "features": [{"type": "numeric-input", "style": "buttons"}],
+                "card_mod": { "style": "ha-card { --disabled-color: initial; }" }
+            }""",
+            ctx(dark = true),
+        )
+        val minusPlusIcons = allViews(numberTile).filterIsInstance<MdiIconView>()
+            .filter { it.icon == "mdi:minus" || it.icon == "mdi:plus" }
+        assertEquals("expected minus and plus icons", 2, minusPlusIcons.size)
+        for (ic in minusPlusIcons) {
+            assertEquals("disabled numeric ${ic.icon} icon keeps primaryInk", primaryInk, ic.tintColor)
+        }
+    }
+
+    @Test
+    fun staticSurfaceResolvesHostVarBeforeHaCardOverride() {
+        val orange = 0xFFFF8800.toInt()
+        val magenta = 0xFFFF00CC.toInt()
+        val view = buildAndLayout(
+            """{
+                "type": "markdown",
+                "content": "Hello",
+                "card_mod": {
+                    "style": ":host { --saved: var(--highlight, #ff8800); } ha-card { --highlight: #ff00cc; background-color: var(--saved); }"
+                }
+            }""",
+            ctx(dark = true),
+        )
+        val bmp = renderBitmap(view)
+        val bgPx = bmp.getPixel(view.width / 2, view.height - 4)
+        assertTrue("static surface background is #ff8800 (got ${String.format("#%08X", bgPx)})", closeColor(bgPx, orange, tol = 6))
+        assertFalse("static surface background must not be magenta", closeColor(bgPx, magenta, tol = 6))
+    }
+
+    @Test
+    fun pictureStateBadgeFallsBackToPrimaryColorWhenLabelBadgeRedIsInitial() {
+        val green = 0xFF00FF00.toInt()
+        val view = buildAndLayout(
+            """{
+                "type": "picture-elements",
+                "image": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='120'/%3E",
+                "elements": [{"type": "state-badge", "entity": "sensor.room_temp", "style": {"left": "50%", "top": "50%"}}],
+                "card_mod": { "style": "ha-card { --label-badge-red: initial; --primary-color: #00ff00; }" }
+            }""",
+            ctx(dark = true),
+        )
+        val badge = allViews(view).filterIsInstance<PictureStateBadge>().single()
+        assertTrue("state-badge ring falls back to --primary-color (#00ff00)", hasPixelCloseTo(renderBitmap(badge), green, tol = 8))
+    }
+
+    @Test
+    fun energyDistributionLinkFadesOver150MsHonorsAnimatorScaleAndClearsOnCancel() {
+        val activeGreen = 0xFF00CC88.toInt()
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val view = buildAndLayout(
+            """{
+                "type": "energy-distribution",
+                "title": "Energy today",
+                "link_dashboard": true,
+                "card_mod": { "style": "ha-card { --ha-color-fill-primary-quiet-active: #00cc88; }" }
+            }""",
+            ctx(dark = true),
+        ) as EnergyDistributionCardView
+        val button = allViews(view).filterIsInstance<HaButton>().single()
+        val downTime = SystemClock.uptimeMillis()
+        button.dispatchTouchEvent(MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, button.width / 2f, button.height / 2f, 0))
+        // Immediately at t = 0 with animations enabled, the 150ms fade has not reached full opaque #00cc88 yet.
+        val atStart = renderBitmap(button).getPixel(2, button.height / 2)
+        assertNotEquals("with animations on, press fades over 150ms instead of jumping immediately", activeGreen, atStart)
+        // After 160ms the fade completes to #00cc88.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(160))
+        assertTrue("after 150ms fade completes to #00cc88", hasPixelCloseTo(renderBitmap(button), activeGreen, tol = 6))
+        // Cancelled touch clears the pressed fill back to transparent after the fade.
+        button.dispatchTouchEvent(MotionEvent.obtain(downTime, downTime + 170, MotionEvent.ACTION_CANCEL, button.width / 2f, button.height / 2f, 0))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(160))
+        assertFalse("cancelled touch clears pressed fill", hasPixelCloseTo(renderBitmap(button), activeGreen, tol = 6))
+
+        // With animations disabled (ANIMATOR_DURATION_SCALE = 0), press jumps immediately and cancel clears immediately.
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        val t2 = SystemClock.uptimeMillis()
+        button.dispatchTouchEvent(MotionEvent.obtain(t2, t2, MotionEvent.ACTION_DOWN, button.width / 2f, button.height / 2f, 0))
+        assertTrue("with animations off, press shows #00cc88 immediately", hasPixelCloseTo(renderBitmap(button), activeGreen, tol = 6))
+        button.dispatchTouchEvent(MotionEvent.obtain(t2, t2 + 10, MotionEvent.ACTION_CANCEL, button.width / 2f, button.height / 2f, 0))
+        assertFalse("with animations off, cancel clears immediately", hasPixelCloseTo(renderBitmap(button), activeGreen, tol = 6))
     }
 }

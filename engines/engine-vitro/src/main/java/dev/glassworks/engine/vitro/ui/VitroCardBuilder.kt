@@ -232,6 +232,9 @@ internal fun ResolvedTheme.styleVars(around: Map<String, String>) =
 
 internal fun VitroCardContext.styleVars() = theme.styleVars(cardVars)
 
+/** Surrounding custom properties before this card's own `card_mod` declarations, for static surface parsing (#5642). */
+internal fun VitroCardContext.outerStyleVars() = theme.styleVars(scope.surroundingVars ?: cardVars)
+
 internal fun VitroCardContext.styleVars(own: Map<String, String>) =
     if (own.isEmpty()) styleVars() else CssVariables(CssVariables.page(styleVars(), theme), own)
 
@@ -296,7 +299,7 @@ internal fun VitroView.makeCard(
     val ctx = if (!wrapper && !setsColor && template == null && !waits && !fontCtx.scope.ownColors && fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
         fontCtx
     } else {
-        val child = fontCtx.scope.forChild(scope, layout).let { if (layout == "grid" && EntitiesScroll.fixedRows(card)) it.inFixedSlot() else it }
+        val child = fontCtx.scope.forChild(scope, layout).also { if (own.isNotEmpty()) it.surroundingVars = outerVars }.let { if (layout == "grid" && EntitiesScroll.fixedRows(card)) it.inFixedSlot() else it }
         val theme = child.theme.withCardShape(CardShape.settled(own) { ThemeResolver.cardStyle(card.raw, themedCtx.styleVars(), settledCss) })
         VitroCardContext(fontCtx.session, if (theme === child.theme) child else child.withTheme(theme)).also {
             val inherited = fontCtx.scope.colors

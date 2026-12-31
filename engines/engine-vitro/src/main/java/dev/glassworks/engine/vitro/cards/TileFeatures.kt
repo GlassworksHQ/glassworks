@@ -347,7 +347,7 @@ internal class HaControlSelect(
 
     private fun paint() {
         val selectColor = if (disabled) ctx.featureDisabled else color
-        val text = if (disabled) selectColor else ctx.primaryInk
+        val text = if (disabled) ctx.featureDisabledInk else ctx.primaryInk
         options.forEachIndexed { i, o ->
             val (box, icon, label) = views[i]
             val on = o.value == selected

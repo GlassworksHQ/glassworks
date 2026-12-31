@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.CardModUnset
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -124,10 +125,27 @@ internal fun inkOpacity(color: Int, opacity: Float): Int =
 private fun VitroCardContext.localColor(name: String): String? =
     if (scope.colors == null) cardVars[name] else scope.colors?.get(name)
 
-/** A background with an invalid color becomes transparent. Only the text color inherits. */
+/**
+ * Resolves a card-local custom property [value] for a non-inherited paint property (`background-color:`,
+ * SVG `stroke:`, shorthand `border:`):
+ * - Parseable CSS color -> that ARGB.
+ * - `currentcolor` -> [cardInk] (valid CSS color).
+ * - Browser-valid color Vitro's parser cannot evaluate (system colors, unsupported `color-mix()` / color-4 /
+ *   relative functions) -> [primaryInk] (keeps what main draws; only browser-invalid values turn transparent, #5642).
+ * - Browser-invalid, `initial`, or empty -> null (caller uses its CSS fallback or [Color.TRANSPARENT]).
+ */
+private fun VitroCardContext.resolvedPaintColor(name: String, value: String): Int? {
+    cssVarColor(name, value)?.let { return it }
+    val computed = cssVar(name, value) ?: return null
+    if (computed.equals("currentcolor", ignoreCase = true)) return cardInk
+    if (CardModUnset.isBrowserReadableColor(computed)) return primaryInk
+    return null
+}
+
+/** A background with an invalid color becomes transparent. `currentcolor` and browser-readable colors stay visible. */
 internal fun VitroCardContext.localFill(name: String, default: Int): Int {
     val value = localColor(name) ?: return default
-    return cssVarColor(name, value) ?: Color.TRANSPARENT
+    return resolvedPaintColor(name, value) ?: Color.TRANSPARENT
 }
 
 /** ha-chart-base.ts uses the surface first for the halo around text, unlike a tooltip. */
@@ -153,27 +171,29 @@ internal fun VitroCardContext.componentInk(name: String): Int? {
 
 private fun VitroCardContext.themeColor(name: String): Int = theme.color(name)
 
-/** Non-inherited paint override (`background-color:`, SVG `stroke:`): invalid, empty or `initial` draws nothing (#5642). */
+/** Non-inherited paint override (`background-color:`, SVG `stroke:`): browser-invalid, empty or `initial` draws nothing (#5642). */
 internal fun VitroCardContext.paintOverride(name: String): Int? {
     val value = localColor(name) ?: return null
-    return cssVarColor(name, value) ?: Color.TRANSPARENT
+    return resolvedPaintColor(name, value) ?: Color.TRANSPARENT
 }
 
 /**
  * Non-inherited paint (`background-color:`, SVG `stroke:`): card-local value or the theme default.
- * Invalid, empty or `initial` draws [Color.TRANSPARENT]. Pass a literal name so ThemeDefaultsTest checks both modes.
+ * Browser-invalid, empty or `initial` draws [Color.TRANSPARENT]; `currentcolor` and browser-readable colors stay visible.
+ * Pass a literal name so ThemeDefaultsTest checks both modes.
  */
 internal fun VitroCardContext.livePaint(name: String): Int = paintOverride(name) ?: themeColor(name)
 
 /**
  * CSS `border` shorthand color (`border-top: 1px solid var(--<name>[, <fallback>])`):
+ * - `currentcolor` -> [cardInk]; browser-readable unreadable color -> [primaryInk].
  * - `initial` or unresolvable `var(--missing)`: [fallback] (`Color.TRANSPARENT` when the rule has none; `#e8e8e8` for `ha-card`'s `.card-actions`).
  * - empty (`--x: ;`): valid shorthand without a color (`1px solid `), so it uses `currentcolor` ([cardInk]).
- * - invalid token (`banana`): shorthand is IACVT (`0px none`), so [Color.TRANSPARENT].
+ * - browser-invalid token (`banana`): shorthand is IACVT (`0px none`), so [Color.TRANSPARENT].
  */
 internal fun VitroCardContext.shortBorderColor(name: String, fallback: Int = Color.TRANSPARENT): Int {
     val value = localColor(name) ?: return themeColor(name)
-    cssVarColor(name, value)?.let { return it }
+    resolvedPaintColor(name, value)?.let { return it }
     return when {
         value.isEmpty() -> cardInk
         value.equals("initial", ignoreCase = true) -> fallback
@@ -184,20 +204,29 @@ internal fun VitroCardContext.shortBorderColor(name: String, fallback: Int = Col
 /**
  * Non-inherited paint with an explicit CSS `var(--<name>, <fallback>)` default (e.g. `ha-label-badge`'s
  * `background-color: var(--label-badge-background-color, white)`): `initial`/missing uses [fallback],
- * while empty or an invalid token is IACVT ([Color.TRANSPARENT]).
+ * `currentcolor`/browser-readable stays visible, while empty or a browser-invalid token is IACVT ([Color.TRANSPARENT]).
  */
 internal fun VitroCardContext.livePaintOr(name: String, fallback: Int): Int {
     val value = localColor(name) ?: return themeColor(name)
-    cssVarColor(name, value)?.let { return it }
+    resolvedPaintColor(name, value)?.let { return it }
     return if (value.equals("initial", ignoreCase = true)) fallback else Color.TRANSPARENT
 }
 
-/** Component paint variable (`background-color: var(--<name>, ...)`): missing/`initial` falls through (null), empty/invalid is transparent. */
+/** Component paint variable (`background-color: var(--<name>, ...)`): missing/`initial` falls through (null), empty/browser-invalid is transparent. */
 internal fun VitroCardContext.componentPaint(name: String): Int? {
     val value = localColor(name) ?: theme.vars[name] ?: return null
     if (value.isEmpty()) return Color.TRANSPARENT
     val computed = cssVar(name, value) ?: return null
-    return CssColors.parse(computed) ?: Color.TRANSPARENT
+    CssColors.parse(computed)?.let { return it }
+    if (computed.equals("currentcolor", ignoreCase = true)) return cardInk
+    if (CardModUnset.isBrowserReadableColor(computed)) return primaryInk
+    return Color.TRANSPARENT
+}
+
+/** `border-color: color-mix(in srgb, var(--<name>) 30%, transparent)`: 30% of valid color, else `currentcolor` ([cardInk]) on IACVT. */
+internal fun VitroCardContext.mixOutline(name: String, fill: Int): Int {
+    val local = localColor(name) ?: return inkOpacity(fill, 0.3f)
+    return if (resolvedPaintColor(name, local) == null) cardInk else inkOpacity(fill, 0.3f)
 }
 
 /** Card-local value or the theme default. Pass a literal name so ThemeDefaultsTest checks both modes. */

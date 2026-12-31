@@ -52,7 +52,7 @@ internal class SelectMenuControl(
 ) {
     fun bind(ctx: VitroCardContext, text: String, unavailable: Boolean, iconName: String? = null) {
         fill.setColor(inkOpacity(ctx.featureDisabled, 0.2f))
-        val fg = if (unavailable) ctx.liveColor("disabled-color") else ctx.primaryInk
+        val fg = if (unavailable) ctx.featureDisabledInk else ctx.primaryInk
         // `ha-control-select-menu` only disables itself while unavailable: the value the caller passes stays, greyed.
         valueView.setTextIfChanged(text)
         valueView.setTextColor(fg)
