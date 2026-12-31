@@ -15,6 +15,7 @@ import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.data.DefaultPanel
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
+import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.inUse
@@ -29,7 +30,7 @@ import dev.glassworks.web.HaPageData
  * says it again. Without it (the first start after an update or a sign-in) the page connects and waits for the answer.
  *
  * When the answer changes, the page follows at that moment or not at all: only if it's still where the root led, and
- * nobody touched it for [ALONE_MS] (a start that opened the kept answer needs only nobody on it now). Otherwise the new
+ * nobody touched it for [ALONE_MS] (a start that opened the kept answer needs only nobody on it from then on). Otherwise the new
  * one is for the next time the root is opened: Home, the return when idle, a start. A default panel that's gone never
  * moves an open page by itself: an integration may only be reloading. A dashboard confirmed missing or refused
  * to the user is different ([removed]).
@@ -50,6 +51,8 @@ internal class RootPanel(
         val drawn: Boolean
         /** The page is where [address] leads. */
         fun shows(address: String): Boolean
+        /** The address of the view that [address], a dashboard, opens on, when the page knows its views. */
+        fun startView(address: String): String?
         /** Runs [go] now if nothing of anybody's is open. Home Assistant's own page says so a moment later ([idle]). */
         fun whenUnused(go: () -> Unit)
         /** Opens [address] in place of what's there. */
@@ -79,6 +82,9 @@ internal class RootPanel(
 
     /** The panel to leave, while Home Assistant's page is asked whether something is open in it. */
     private var leaving: String? = null
+
+    /** Nobody may have touched the page after this for it to leave (as [SystemClock.elapsedRealtime]). */
+    private var untouchedSince = 0L
     private val tooLate = Runnable { leaving = null }
 
     private var warm: WarmStart? = null
@@ -93,6 +99,17 @@ internal class RootPanel(
         if (!isRoot(url)) return null
         val origin = OAuth.origin(url)!!
         return (instead?.takeIf { it.first == origin }?.second ?: path(origin))?.let { address(url, it) }
+    }
+
+    /**
+     * Where the app starts at [url] by now ([dev.glassworks.engine.Page.startOf]): the view that opens, or the dashboard
+     * alone when only Home Assistant knows its views. A default that's only gone is no reason to leave its first view.
+     */
+    fun startOf(url: String): String? {
+        if (!isRoot(url)) return null
+        val default = address(url, path(OAuth.origin(url)!!) ?: return null)
+        val there = if (page.shows(default)) default else at(url) ?: return null
+        return page.startView(there) ?: there
     }
 
     private fun isRoot(url: String): Boolean = addressPath(url).isEmpty() && OAuth.origin(url) != null && onPanelsHa(url)
@@ -123,8 +140,10 @@ internal class RootPanel(
      * connection to hear of a change on, so where the root led there, it gets the root ([connected]: Vitro has one).
      */
     fun frontend(url: String, connected: Boolean): String {
-        sent = !connected && led
-        return if (sent) address(url, "") else url
+        val toRoot = !connected && led
+        // Where Home Assistant's editor or a dialog leads from there says nothing of the root.
+        sent = toRoot && !FallbackReturn.inFrontendWorkflow(url)
+        return if (toRoot) address(url, "") else url
     }
 
     /**
@@ -158,18 +177,22 @@ internal class RootPanel(
     /**
      * Home Assistant's own page went to [url] from the root it was sent to ([frontend]): true while that's still the root,
      * which its router replaces at once, and when it led to a dashboard that isn't the one Vitro knew, which Vitro opens.
+     * Any other panel, such as Calendar, is where the root leads now too, and stays that page's.
      */
     fun routed(url: String?): Boolean {
         if (!sent || url == null || FallbackReturn.inFrontendWorkflow(url)) return false
         if (isRoot(url)) return true
         val origin = OAuth.origin(url) ?: return false
         val path = addressPath(url)
-        if (path.substringBefore('/') == "auth") return false
+        val panel = path.substringBefore('/')
+        if (panel == "auth") return false
         sent = false
         if (page.start?.let(::isRoot) != true) return false
         val last = path(origin)
-        if (!LovelaceParser.isDashboardUrl(url) || !onPanelsHa(url) || path == last || path.startsWith("$last/")) return false
-        known = origin to path.substringBefore('/')
+        // No panel has a dot: that's a page such as onboarding.html.
+        if (!onPanelsHa(url) || '.' in panel || path == last || path.startsWith("$last/")) return false
+        known = origin to panel
+        if (!LovelaceParser.isDashboardUrl(url)) return false
         main.post { page.start?.takeIf(::isRoot)?.let(page::open) }
         return true
     }
@@ -181,14 +204,21 @@ internal class RootPanel(
     fun answered(origin: String, path: String, settled: Boolean, gone: Boolean, warm: WarmStart, dashboard: () -> String?) {
         val last = path(origin)
         if (last != null && !settled) return
+        // Home Assistant's page may still be asked for the answer before this one, which counts no more.
+        val from = leaving ?: last
+        stay()
         this.warm = warm
         val corrects = first
         if (settled) first = false
         instead = null
-        // Where the page is, if the root led it there.
-        val start = page.start?.takeIf { last != null && last != path && isRoot(it) && page.shows(address(it, last)) }
+        if (path == last) {
+            // Nothing moves. It may have been said only for the time Home Assistant took to start: now it's to keep.
+            return warm.rootPanel(path)
+        }
+        // Where the page is, if the root led it there. Nowhere to go when it's back to that one.
+        val start = page.start?.takeIf { from != null && from != path && isRoot(it) && page.shows(address(it, from)) }
         if (gone && last != null && (start == null || page.drawn)) {
-            if (path != last) instead = origin to path
+            instead = origin to path
             return
         }
         known = origin to path
@@ -199,16 +229,18 @@ internal class RootPanel(
         }
         if (start == null) return
         if (!page.drawn) return page.open(start)
-        if (!corrects && !touches.leftAloneFor(ALONE_MS)) return
-        leaving = last
+        untouchedSince = SystemClock.elapsedRealtime() - if (corrects) 0 else ALONE_MS
+        if (!touches.untouchedSince(untouchedSince)) return
+        leaving = from
         main.postDelayed(tooLate, ANSWER_MS)
         page.whenUnused(::idle)
     }
 
-    /** Nothing of anybody's is open in the page, as asked. */
+    /** Nothing of anybody's is open in the page, as asked. Somebody may have come to it since. */
     fun idle() {
         val from = leaving ?: return
         stay()
+        if (!touches.untouchedSince(untouchedSince)) return
         page.start?.takeIf { isRoot(it) && page.shows(address(it, from)) }?.let(page::open)
     }
 
@@ -265,12 +297,21 @@ internal class TouchedFrame(context: Context) : FrameLayout(context) {
         return super.dispatchKeyEvent(event)
     }
 
-    fun leftAloneFor(ms: Long): Boolean = touched == Long.MIN_VALUE || SystemClock.elapsedRealtime() - touched >= ms
+    /** Whether nobody touched it after [time] (as [SystemClock.elapsedRealtime]). */
+    fun untouchedSince(time: Long): Boolean = touched <= time
 }
 
 /** Nobody is at the dashboard, nor has its sidebar or menu open. */
 internal fun VitroView.unused(): Boolean = !sidebar.open && !header.menu.open && !inUse()
 
-/** Whether the page at [location] is where [address] starts: that view, or its dashboard's first ([landsOn] knows the native ones). */
+/**
+ * Whether the page at [location] is where [address] starts: that view, or its dashboard's first by number. For a dashboard
+ * whose views Vitro doesn't know: a hidden view may come before the one that opens ([landsOn] knows).
+ */
 internal fun startsAt(address: String, location: String?): Boolean =
-    location != null && OAuth.origin(location) == OAuth.origin(address) && !FrontendUrls.shouldReturnOnIdle(location, address)
+    location != null && OAuth.origin(location) == OAuth.origin(address) && !addressPath(location).startsWith("auth/") &&
+        !FrontendUrls.shouldReturnOnIdle(location, address)
+
+/** The address of the view this dashboard, at [address], opens on for [userId]: a hidden one may come before it. */
+internal fun DashboardConfig.startUrl(address: String, userId: String?): String? =
+    views.getOrNull(viewIndex(null, userId))?.let { buildViewUrl(OAuth.origin(address), LovelaceParser.parseRoute(address).first, it.path ?: it.index.toString()) }

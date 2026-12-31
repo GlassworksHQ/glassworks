@@ -1125,6 +1125,33 @@ test("HA's own dashboards can go too: Home, and the panels without an editor", (
   }
 });
 
+// It can be the user's default panel, and has nothing to edit: only a dialog over it (a zone's More Info) is somebody's.
+test("the Map panel can go too, once its map is there and nothing is open over it", () => {
+  const p = page({ hui: true, search: "", panel: "ha-panel-map", pathname: "/map" });
+  const idle = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+  delete p.panelHolds["hui-root"];
+  p.send({ type: "whenIdle" });
+  p.advance(600);
+  assert.equal(idle(), 0, "still loading");
+  p.emit("show-dialog", { dialogTag: "ha-more-info-dialog" });
+  p.panelHolds["ha-map"] = {};
+  p.advance(600);
+  assert.equal(idle(), 0, "a dialog over it");
+  p.emit("dialog-closed", { dialog: "ha-more-info-dialog" }, "ha-more-info-dialog");
+  p.advance(600);
+  assert.equal(idle(), 1);
+});
+
+// What somebody has open in a panel of another integration can't be told.
+test("a custom panel keeps the page", () => {
+  const p = page({ hui: true, search: "", panel: "ha-panel-custom", pathname: "/my-panel" });
+  delete p.panelHolds["hui-root"];
+  p.panelHolds["my-panel"] = {};
+  p.send({ type: "whenIdle" });
+  p.advance(5_000);
+  assert.equal(p.posted.filter((m) => m.type === "frontendIdle").length, 0);
+});
+
 test("only Energy's load error can answer whenIdle without a view", () => {
   for (const panel of ["ha-panel-light", "ha-panel-energy"]) {
     const p = page({ hui: true, search: "", panel, pathname: panel === "ha-panel-energy" ? "/energy" : "/light" });
