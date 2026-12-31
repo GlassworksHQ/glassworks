@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardScope
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -109,10 +110,12 @@ class BubbleMarqueeTest {
     }
 
     /** m-bubble-state-light-off's card at [cssWidth] CSS px, laid out, and its name line: large, as Bubble lays it out in a sections view. */
-    private fun nameAt(cssWidth: Int, name: String = "Kitchen Pendant"): Pair<BubbleCardView, BubbleTextLine> {
+    private fun nameAt(cssWidth: Int, name: String = "Kitchen Pendant", lookOnly: Boolean = false): Pair<BubbleCardView, BubbleTextLine> {
         val store = EntityStore().apply { putLocal(EntityState("light.k", "off", mapOf("friendly_name" to name))) }
         val json = """{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "light.k", "card_layout": "large"}"""
-        val card = BubbleCardView(context(store), LovelaceParser.parseCard(JSONObject(json)))
+        val base = context(store)
+        val ctx = if (lookOnly) VitroCardContext(base.session, base.scope.copy(beside = CardScope.Beside(null, null))) else base
+        val card = BubbleCardView(ctx, LovelaceParser.parseCard(JSONObject(json)))
         ShadowLooper.idleMainLooper()
         val dp = activity.resources.displayMetrics.density
         card.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((56 * dp).toInt(), View.MeasureSpec.EXACTLY))
@@ -448,11 +451,19 @@ class BubbleMarqueeTest {
                 addView(card, android.widget.FrameLayout.LayoutParams(card.width, card.height))
             }
             activity.setContentView(root)
+            showWindow(root)
             root.measure(View.MeasureSpec.makeMeasureSpec(card.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(card.height, View.MeasureSpec.EXACTLY))
             root.layout(0, 0, card.width, card.height)
 
             line.drawn()
             assertTrue("runs when attached and visible", line.running)
+
+            hideWindow(root)
+            assertFalse("stops without another draw when the window hides", line.running)
+            assertFalse(line.watchingScroll)
+            showWindow(root)
+            line.drawn()
+            assertTrue(line.running)
 
             card.setViewHidden(true)
             line.drawn()
@@ -492,6 +503,15 @@ class BubbleMarqueeTest {
         } finally {
             dev.glassworks.engine.vitro.cards.AnimatorScale.reader = prevScale
         }
+    }
+
+    @Test
+    fun visibleScreensaverLabelScrollsEvenWithoutTouchControls() {
+        val (card, line) = nameAt(150, "Kitchen Pendant over the island", lookOnly = true)
+        activity.setContentView(card)
+        showWindow(card)
+        line.drawn()
+        assertTrue(line.running)
     }
 
     @Test
@@ -544,6 +564,7 @@ class BubbleMarqueeTest {
                 addView(longCard, android.widget.LinearLayout.LayoutParams(longCard.width, longCard.height))
             }
             activity.setContentView(root)
+            showWindow(root)
             root.measure(View.MeasureSpec.makeMeasureSpec(450, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
             root.layout(0, 0, 450, 300)
 
@@ -581,6 +602,7 @@ class BubbleMarqueeTest {
                 addView(content, android.widget.FrameLayout.LayoutParams(card.width, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT))
             }
             activity.setContentView(scroller)
+            showWindow(scroller)
             scroller.measure(
                 View.MeasureSpec.makeMeasureSpec(card.width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY),

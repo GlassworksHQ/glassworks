@@ -53,8 +53,6 @@ internal class BubbleTextLine(
     private val lineHeight: Float = 18f,
     /** A text larger than its line shows past it ([spill]): a card's name and state, whose size its `styles` set. */
     spills: Boolean = true,
-    /** True while the card holding this line is paused (hidden, culled, covered or screen off). */
-    private val paused: () -> Boolean = { false },
 ) : GeckoWrapText(ctx.context), HoldsStill, ExactTextClip {
     /** A line a card's `styles` don't reach. */
     constructor(ctx: VitroCardContext, size: Float, weight: Int, scrolling: Boolean, lineHeight: Float = 18f) :
@@ -195,10 +193,8 @@ internal class BubbleTextLine(
         syncOnScreen()
     }
 
-    private fun isPaused(): Boolean = hostPaused || paused()
-
     private fun syncOnScreen() {
-        if (scrolling && isAttachedToWindow && isShown && animated && !held && !isPaused() && animating) {
+        if (scrolling && animated && !held && !hostPaused && animating && isAttachedToWindow && windowVisibility == VISIBLE && isShown) {
             val wasAttached = onScreen.isAttached
             onScreen.attach()
             if (!wasAttached) onScreen.follow()
@@ -220,11 +216,13 @@ internal class BubbleTextLine(
     }
 
     private fun startMoving() {
+        if (running) return
         running = true
         if (!cardMoving) post(isolate)
     }
 
     private fun stand() {
+        if (!running) return
         running = false
         removeCallbacks(isolate)
         if (cardMoving) {
@@ -238,7 +236,7 @@ internal class BubbleTextLine(
         if (!scrolling) return
         animating = AnimatorScale.animating(context)
         syncOnScreen()
-        if (!isPaused()) invalidate()
+        if (!hostPaused) invalidate()
     }
 
     /** The separator with its margins, px: 8 CSS px before it, 6 after. */
@@ -440,7 +438,7 @@ internal class BubbleTextLine(
         }
         canvas.restoreToCount(clipped)
         // Out of sight, paused, held, or animations off: ask for no next frame.
-        if (!isAttachedToWindow || held || !animating || isPaused() || !onScreen.showsAtDraw()) {
+        if (!onScreen.isAttached || !onScreen.showsAtDraw()) {
             stand()
             return
         }
@@ -530,7 +528,11 @@ internal class BubbleTextLine(
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (scrolling && visibility == VISIBLE) resume()
+        if (!scrolling) return
+        if (visibility == VISIBLE) resume() else {
+            stand()
+            onScreen.detach()
+        }
     }
 
     /** How far left the marquee is [ms] after its start, px, with [half] of its span a loop. */

@@ -493,10 +493,9 @@ class BubbleCardView internal constructor(
         val nameColumn = BubbleLines(ctx.context)
         val scrolling = raw.optBoolean("scrolling_effect", true)
         val textColor = look.paint(containerSelectors, "color", ctx.theme.primaryTextColor) ?: ctx.theme.primaryTextColor
-        val linePaused = { paused || ctx.scope.lookOnly }
-        val name = BubbleTextLine(ctx, look.text(BubbleStyles.NAME, if (inPopUp) 14f else 13f, 600, 1f, textColor), scrolling, paused = linePaused)
+        val name = BubbleTextLine(ctx, look.text(BubbleStyles.NAME, if (inPopUp) 14f else 13f, 600, 1f, textColor), scrolling)
         // `.state-without-name`: full opacity at 14 px.
-        val stateLine = BubbleTextLine(ctx, look.text(BubbleStyles.STATE, if (showName) 12f else 14f, 400, if (showName) 0.7f else 1f, textColor), scrolling, paused = linePaused)
+        val stateLine = BubbleTextLine(ctx, look.text(BubbleStyles.STATE, if (showName) 12f else 14f, 400, if (showName) 0.7f else 1f, textColor), scrolling)
         for (line in listOf(name, stateLine)) {
             nameColumn.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -line.spill; bottomMargin = -line.spill })
             if (line.spill > 0) nameColumn.clipChildren = false
