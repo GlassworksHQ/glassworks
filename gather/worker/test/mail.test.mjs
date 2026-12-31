@@ -5,7 +5,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { start } from './raw.mjs';
 import { colors, look } from '../src/mail-look.mjs';
-import { languages } from '../src/mail-words.mjs';
+import { languages, mailWords } from '../src/mail-words.mjs';
 import { mailAddress } from '../public/kiln-report.mjs';
 
 const kiln = 'http://127.0.0.1:5174';
@@ -50,13 +50,13 @@ const timed = {
 };
 
 /** A Worker whose five minutes are `wait` ms, and the mails its Resend got. `answer` decides what Resend says. */
-async function setup({ patch = [], bindings = {}, answer, dns, own = false } = {}) {
+async function setup({ patch = [], words = [], bindings = {}, answer, dns, own = false } = {}) {
   const mails = [],
     asked = [],
     ids = new Map();
   let ahead = 0;
   const s = await start(
-    { 'mail.mjs': [...(own ? [] : quick), ...patch], ...(own ? timed : {}) },
+    { 'mail.mjs': [...(own ? [] : quick), ...patch], 'mail-words.mjs': words, ...(own ? timed : {}) },
     {
       bindings: {
         LOCAL_DEMO: '1',
@@ -85,7 +85,7 @@ async function setup({ patch = [], bindings = {}, answer, dns, own = false } = {
   );
   workers.push(s.mf);
   const post = (path, headers, body) =>
-    fetch(s.origin + path, {
+    s.mf.dispatchFetch(s.origin + path, {
       method: body ? 'POST' : 'GET',
       headers: body ? { ...headers, 'Content-Type': 'application/json' } : headers,
       body: body && JSON.stringify(body),
@@ -128,7 +128,7 @@ async function setup({ patch = [], bindings = {}, answer, dns, own = false } = {
   };
   const stop = (mail, body = new URLSearchParams({ 'List-Unsubscribe': 'One-Click' })) => {
     const { pathname, search } = stopOf(mail);
-    return fetch(s.origin + pathname + search, { method: 'POST', body });
+    return s.mf.dispatchFetch(s.origin + pathname + search, { method: 'POST', body });
   };
   /** A report with an address that a maintainer can ask about more than once. */
   const asking = async (contact) => {
@@ -362,11 +362,11 @@ test('changing the contact moves or ends the mails, and deleting a report leaves
 
 test('a slow or full Resend never touches the report, and a retry is the same mail', async () => {
   const said = [
-    () => Response.json({ name: 'application_error' }, { status: 500 }),
-    () => Response.json({ name: 'rate_limit_exceeded' }, { status: 429 }),
-    () => new Response('not json', { status: 200 }),
+    { status: 500, body: '{"name":"application_error"}' },
+    { status: 429, body: '{"name":"rate_limit_exceeded"}' },
+    { status: 200, body: 'not json' },
   ];
-  const { browser, reply, got, mails } = await setup({ answer: (_, n) => said[n - 1]?.() });
+  const { browser, reply, got, mails } = await setup({ answer: (_, n) => said[n - 1] && new Response(said[n - 1].body, said[n - 1]) });
   const me = browser();
   const { id } = await me.create({ contact: 'sam@example.com' });
   assert.ok((await reply(id)).reply);
@@ -404,12 +404,12 @@ test('no more than the day’s limits, for one address and for all', async () =>
 });
 
 test('a maintainer’s agent uses the inbox like its maintainer, and neither of them gets what is in a mail', async () => {
-  const { origin, mails, browser, team, got } = await setup();
+  const { mf, origin, mails, browser, team, got } = await setup();
   const key = random();
   const access = (headers, body) => fetch(origin + '/maintainer-access', { method: 'POST', headers, body: body && JSON.stringify(body) });
   const { id: request } = await ok(access({ 'X-Gather-Agent': key }));
   await ok(access({ Origin: origin, 'Content-Type': 'application/json', 'X-Gather': 'access' }, { op: 'authorize', id: request }));
-  const agent = (path, body) => fetch(origin + '/kiln-reports' + path, {
+  const agent = (path, body) => mf.dispatchFetch(origin + '/kiln-reports' + path, {
     method: body ? 'POST' : 'GET',
     headers: { 'X-Gather-Agent': key, ...(body && { 'Content-Type': 'application/json' }) },
     body: body && JSON.stringify(body),
@@ -865,6 +865,51 @@ const lum = (hex) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+
+const hostile = '"><img src=x onerror=alert(1)>&amp;';
+const harmless = '&#34;&#62;&#60;img src=x onerror=alert(1)&#62;&#38;amp;';
+
+test('whatever is put into a mail comes out as text, in every place it has', () => {
+  const links = { open: 'https://kiln.example/', stop: 'https://gather.example/stop', privacy: 'https://gather.example/privacy' };
+  const words = mailWords('en');
+  const places = { title: 2, body: 2, button: 1, once: 1, noReply: 1, why: 1, stop: 1, privacy: 1 };
+  const check = (name, { html }, times) => {
+    assert.ok(!html.includes('<img src=x'), name);
+    assert.equal(html.split(harmless).length - 1, times, name);
+  };
+  for (const [name, times] of Object.entries(places))
+    for (const [kind, own] of [['report', words], ['session', Object.hasOwn(words.session, name) ? words.session : words]]) {
+      const before = own[name];
+      own[name] = hostile;
+      try {
+        check(kind + ' ' + name, look(kind, 'en', links), times);
+      } finally {
+        own[name] = before;
+      }
+    }
+  for (const name of Object.keys(links)) check(name, look('report', 'en', { ...links, [name]: hostile }), 1);
+  check('language', look('report', hostile, links), 1);
+});
+
+test('whatever is put into the stop page comes out as text, in every place it has', async () => {
+  const names = ['stop', 'stopTitle', 'stopBody', 'never', 'neverBody', 'stopped', 'neverDone', 'ended'];
+  const words = names.map((name) => ["    " + name + ": '" + mailWords('en')[name], '    ' + name + ": '" + name + hostile]);
+  const { mf, origin, browser, reply, got } = await setup({ words });
+  await reply((await browser().create({ contact: 'jo@example.com' })).id);
+  const { pathname, search } = stopOf(await got(1));
+  const page = async (path, choice) => {
+    const r = await mf.dispatchFetch(origin + path, choice && { method: 'POST', body: new URLSearchParams({ [choice]: '1' }) });
+    const text = await r.text();
+    assert.ok(!text.includes('<img'), text);
+    // The words that are there, each as text, and what else the page has.
+    return [r.status, [...text.matchAll(/>(\w+)"&gt;&lt;img src=x onerror=alert\(1\)&gt;&amp;amp;</g)].map((m) => m[1]), text.split('<form').length - 1];
+  };
+  assert.deepEqual(await page(pathname + search), [200, ['stopTitle', 'stopTitle', 'stop', 'stopBody', 'never', 'neverBody'], 2]);
+  assert.deepEqual(await page(pathname + search, 'other'), [400, ['stopTitle', 'stopTitle', 'stop', 'stopBody', 'never', 'neverBody'], 2]);
+  assert.deepEqual(await page(pathname + search, 'stop'), [200, ['stop', 'stop', 'stopped'], 0]);
+  assert.deepEqual(await page(pathname + search, 'never'), [200, ['stop', 'stop', 'neverDone'], 0]);
+  assert.deepEqual(await page(pathname), [410, ['stop', 'stop', 'ended'], 0]);
+});
 
 test('a mail stays readable without its glow, pictures and styles, in every language', () => {
   for (const kind of ['report', 'session'])
