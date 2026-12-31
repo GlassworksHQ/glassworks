@@ -111,6 +111,18 @@ class ButtonCardExactHeightTest {
         assertEquals(115, three.measuredHeight)
     }
 
+    /** 5 lines of 1.8 x 14 px at 440 dpi are 346.5 device px, and in Floats a hair less. */
+    @Test @Config(qualifiers = "440dpi") fun linesThatEndAtHalfAPxAreExact() = halfAPx("A\\nB\\nC\\nD\\nE", 5, 346.5)
+
+    @Test @Config(qualifiers = "200dpi") fun oneLineThatEndsAtHalfAPxIsExact() = halfAPx("Lamp", 1, 31.5)
+
+    private fun halfAPx(name: String, lines: Int, height: Double) {
+        val card = button("""{"show_icon":false,"name":"$name","styles":{"card":[{"padding":"0"},{"border":"none"}],"name":[{"font-size":"14px"},{"line-height":"1.8"},{"white-space":"pre-line"}]}}""").inCell(486)
+        assertEquals(lines, text(card, name.replace("\\n", "\n")).lineCount)
+        assertEquals(height, exact(card), 0.02)
+        assertEquals(kotlin.math.ceil(height).toInt(), card.measuredHeight)
+    }
+
     /** The paddings over and under a cell are rounded together: 7.5 and 7.5 device px are 15, not 8 and 8. */
     @Test fun aCellsPaddingsAreRoundedOnce() {
         for (cell in listOf("""{"height":"30px"}""", """{"height":"60px"},{"max-height":"30px"}""", """{"height":"30px"},{"max-height":"100%"}""")) {
