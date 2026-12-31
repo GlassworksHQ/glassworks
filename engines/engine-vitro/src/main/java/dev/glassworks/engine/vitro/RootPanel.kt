@@ -47,8 +47,6 @@ internal class RootPanel(
         val start: String?
         /** Whether a dashboard, or Home Assistant's own page, is there to be replaced. */
         val drawn: Boolean
-        /** The address on screen. */
-        val location: String?
         /** The page is where [address] leads. */
         fun shows(address: String): Boolean
         /** The address of the view that [address], a dashboard, opens on, when the page knows its views. */
@@ -102,14 +100,14 @@ internal class RootPanel(
     }
 
     /**
-     * Where the app starts at [url] by now ([dev.glassworks.engine.Page.startOf]). A default that's only gone is no reason
-     * to leave its first view.
+     * Where the app starts at [url] by now ([dev.glassworks.engine.Page.startOf]): the view that opens, or the dashboard
+     * alone when only Home Assistant knows its views. A default that's only gone is no reason to leave its first view.
      */
     fun startOf(url: String): String? {
         if (!isRoot(url)) return null
         val default = address(url, path(OAuth.origin(url)!!) ?: return null)
-        if (page.shows(default)) return page.startView(default) ?: page.location
-        return at(url)?.let { page.startView(it) ?: it }
+        val there = if (page.shows(default)) default else at(url) ?: return null
+        return page.startView(there) ?: there
     }
 
     private fun isRoot(url: String): Boolean = addressPath(url).isEmpty() && OAuth.origin(url) != null && onPanelsHa(url)
@@ -140,8 +138,10 @@ internal class RootPanel(
      * connection to hear of a change on, so where the root led there, it gets the root ([connected]: Vitro has one).
      */
     fun frontend(url: String, connected: Boolean): String {
-        sent = !connected && led
-        return if (sent) address(url, "") else url
+        val toRoot = !connected && led
+        // Where Home Assistant's editor or a dialog leads from there says nothing of the root.
+        sent = toRoot && !FallbackReturn.inFrontendWorkflow(url)
+        return if (toRoot) address(url, "") else url
     }
 
     /**
@@ -173,7 +173,9 @@ internal class RootPanel(
     fun answered(origin: String, path: String, settled: Boolean, gone: Boolean, warm: WarmStart, dashboard: () -> String?) {
         val last = path(origin)
         if (last != null && !settled) return
-        stay() // what Home Assistant's page was asked for the answer before this one
+        // Home Assistant's page may still be asked for the answer before this one, which counts no more.
+        val from = leaving ?: last
+        stay()
         this.warm = warm
         val corrects = first
         if (settled) first = false
@@ -182,8 +184,8 @@ internal class RootPanel(
             // Nothing moves. It may have been said only for the time Home Assistant took to start: now it's to keep.
             return warm.rootPanel(path)
         }
-        // Where the page is, if the root led it there.
-        val start = page.start?.takeIf { last != null && isRoot(it) && page.shows(address(it, last)) }
+        // Where the page is, if the root led it there. Nowhere to go when it's back to that one.
+        val start = page.start?.takeIf { from != null && from != path && isRoot(it) && page.shows(address(it, from)) }
         if (gone && last != null && (start == null || page.drawn)) {
             instead = origin to path
             return
@@ -198,7 +200,7 @@ internal class RootPanel(
         if (!page.drawn) return page.open(start)
         untouchedSince = SystemClock.elapsedRealtime() - if (corrects) 0 else ALONE_MS
         if (!touches.untouchedSince(untouchedSince)) return
-        leaving = last
+        leaving = from
         main.postDelayed(tooLate, ANSWER_MS)
         page.whenUnused(::idle)
     }

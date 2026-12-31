@@ -213,29 +213,49 @@ class MainActivityDefaultDashboardTest {
         at("other-dash/first")
     }
 
+    /** Pages the browser had opened before the app started last. */
+    private var from = 0
+
+    /** Home Assistant's own page: web cards open on nothing, it does on the app's background. */
+    private fun whole() = browser.opens.withIndex().indexOfFirst { (i, o) -> i >= from && o.background != android.graphics.Color.TRANSPARENT }
+    private fun loads() = whole().let { if (it < 0) emptyList() else browser.pages[it].loads.toList() }
+
+    /** The app starts again, and Home Assistant's own page opens and lands [at]. */
+    private fun restartInto(at: String): dev.glassworks.engine.PageHost {
+        controller.pause().stop().destroy() // the engine stays, as in the app
+        from = browser.opens.size
+        startApp()
+        awaitCondition("Home Assistant's page", tick = { idle() }) { loads().isNotEmpty() }
+        val page = browser.opens[whole()].host
+        page.onLocationChange(loads().single())
+        page.onLocationChange("$base/$at")
+        page.readyPage("$base/$at")
+        settle()
+        after(1_000)
+        assertEquals("$base/$at", location)
+        return page
+    }
+
+    /** A dashboard whose views only Home Assistant knows starts where it opened, not at number 0: that one can be hidden. */
+    @Test fun theViewThatOpenedIsTheStartOfADashboardVitroDoesNotKnow() {
+        server.dashboardConfigs = server.dashboardConfigs + ("wall-test" to JSONObject("""{"strategy": {"type": "custom:made-up"}}"""))
+        val page = restartInto("wall-test/living")
+        assertFalse("its start", opens(::idleReturn))
+        page.onLocationChange("$base/wall-test/0")
+        settle()
+        assertEquals("$base/wall-test/0", location)
+        assertTrue("back to it", opens(::idleReturn))
+    }
+
     /** Map was the default, and Calendar is since the app stopped. Home Assistant's page knows, and there it stays. */
     @Test fun aPanelHomeAssistantDrawsIsNotOpenedAgainAndAgain() {
-        // Web cards open on nothing, Home Assistant's own page on the app's background.
-        var from = 0
-        fun whole() = browser.opens.withIndex().indexOfFirst { (i, o) -> i >= from && o.background != android.graphics.Color.TRANSPARENT }
-        fun loads() = whole().let { if (it < 0) emptyList() else browser.pages[it].loads.toList() }
         after(RootPanel.ALONE_MS)
         server.pushDefaultPanel("user", "map")
         awaitCondition("Map", tick = { idle() }) { loads().isNotEmpty() }
         awaitCondition("Map is kept", tick = { idle() }) { WarmDashboardCache.of(app).root(RootPanel.name(base)) == "map" }
-        controller.pause().stop().destroy() // the engine stays, as in the app
-        from = browser.opens.size
         server.userData["core"] = JSONObject().put("default_panel", "calendar")
-        startApp()
-        awaitCondition("Home Assistant's page", tick = { idle() }) { loads().isNotEmpty() }
+        val page = restartInto("calendar")
         assertEquals(listOf("$base/"), loads().map { it.substringBefore('?') })
-        val page = browser.opens[whole()].host
-        page.onLocationChange("$base/")
-        page.onLocationChange("$base/calendar")
-        page.readyPage("$base/calendar")
-        settle()
-        after(1_000)
-        assertEquals("$base/calendar", location)
         assertFalse("the return when idle", opens(::idleReturn))
         assertFalse("the Home key", opens(::home))
         page.onLocationChange("$base/auth/authorize?client_id=x")

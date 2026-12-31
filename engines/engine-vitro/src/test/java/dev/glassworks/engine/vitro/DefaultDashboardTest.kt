@@ -529,6 +529,44 @@ class DefaultDashboardTest {
         page.at("other-dash/first")
     }
 
+    /** The default changes twice before Home Assistant's page has answered: the page goes to the last one, or stays if it's that one's. */
+    @Test fun aSecondChangeWhileHomeAssistantsPageIsAskedCounts() {
+        for ((second, location) in listOf("wall-test" to "wall-test/living", "map" to null)) {
+            HaPageData.forgetWarmStart(activity.applicationContext.cacheDir)
+            server.userData["core"] = JSONObject().put("default_panel", "map")
+            val fb = RecordingEngine()
+            val page = newPage(fb)
+            page.load(start)
+            val document = fb.standsAt("map")
+            server.pushDefaultPanel("user", "other-dash")
+            awaitMain("asked") { "whenIdle" in document.asked }
+            server.pushDefaultPanel("user", second)
+            settle(150)
+            fb.saysIdle(document)
+            if (location != null) page.at(location) else {
+                settle(150)
+                assertEquals("Home Assistant's page stays", View.GONE, vitroView(page).visibility)
+                assertEquals("and isn't loaded again", 1, fb.fallbackLoads().size)
+            }
+            assertFalse("not the first change's", host.locations.any { it.orEmpty().startsWith("$base/other-dash") })
+            stop(page)
+            host.locations.clear()
+        }
+    }
+
+    /** An address that opens Home Assistant's editor: where the page goes from there is somebody's doing, not the default. */
+    @Test fun whereAnEditorLeadsIsNoDefault() {
+        server.userData["core"] = JSONObject().put("default_panel", "map")
+        val first = RecordingEngine()
+        newPage(first).also { it.load(start); first.standsAt("map"); flush(); stop(it) }
+        val fb = RecordingEngine()
+        val page = newPage(fb)
+        page.load("$base/?edit=1")
+        awaitMain("Home Assistant's page") { fb.fallbackLoads().isNotEmpty() }
+        for (location in listOf("?edit=1", "map?edit=1", "config/zone?historyBack=1")) fb.fallbackHost().onLocationChange("$base/$location")
+        assertEquals("$base/map", page.startOf(start))
+    }
+
     /** The new default goes too while Home Assistant's page is asked: Home in its place moves no open page, however late the answer. */
     @Test fun aNewerAnswerEndsTheQuestion() {
         server.userData["core"] = JSONObject().put("default_panel", "map")
