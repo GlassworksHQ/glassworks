@@ -136,6 +136,8 @@
   "explain.disconnected.fix": "Koppla kabeln direkt i den här datorn (inte via en hubb) eller prova en annan USB-port och försök igen.",
   "explain.inAndroid.title": "Starta panelen i återställningsläget först",
   "explain.inAndroid.fix": "Den kör fortfarande Android. Koppla ur den, starta den i återställningsläget och försök igen.",
+  "explain.maskrom.title": "Koppla bort all ström, även USB",
+  "explain.maskrom.fix": "Använd en annan USB-datakabel eller port den här gången. Om installationen stannar igen kan panelen vara i ett läge där Kiln inte kan läsa av den. Skicka då rapporten till oss.",
   "explain.loaderStopped.title": "Koppla ur panelen och börja om",
   "explain.loaderStopped.fix": "Starta den i återställningsläget igen och försök på nytt. Om det stannar igen, använd en annan USB-datakabel eller port.",
   "explain.cable.fix": "Prova en annan USB-datakabel eller port och försök igen.",

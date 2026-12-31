@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.isPanelCard
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 
 /**
@@ -171,7 +172,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
             return
         }
-        if (empty || fixedInfoHeight || warnAndFill && parent is SlotHeightFrame) {
+        if (empty || fixedInfoHeight || warnAndFill && (parent is SlotHeightFrame || isPanelCard())) {
             // A stretched auto row fills the surface too, while its info keeps its natural height.
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
             return

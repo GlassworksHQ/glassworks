@@ -215,6 +215,20 @@ class CompatCheckerTest {
             Triple("""{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}""", "--ha-switch-thumb-border-color: red", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 0; --ha-card-border-color: red; --ha-card-box-shadow: none", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 18pt", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px 4px", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px calc(2px + 2px)", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px calc(2px + 4px)", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px 8px", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px\t8px", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 1e1vw", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: min(4px, sqrt(4) * 1px)", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: min(4px, sqrt(4) * 1px)", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 2vw", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: env(x, 4px)", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: max(2px, 0.5em)", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: max(2px, 1vw)", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px red", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 50%", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 20px / 10px", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(20px / 2)", false),
@@ -544,8 +558,9 @@ class CompatCheckerTest {
         assertIsland(tileWith("ha-card { width: 50% }"), "only applies to pinned")
         assertNative(tileWith("ha-card { box-shadow: 0 2px 4px #000, inset 0 0 4px #000 }"))
         assertNative(tileWith("ha-card { box-shadow: inset 0 0 calc(2 * 1em) color-mix(in srgb, rgb(255, 0, 0) 50%, #000), 0 .2em 1rem }"))
+        assertNative(tileWith("ha-card { box-shadow: inset 0 0 min(4px, 1em) red }"))
         // One layer it can't read, and a browser draws the others too.
-        for (css in listOf("0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1em) red", "0 0 4px oklch(0.5 0.1 200)")) {
+        for (css in listOf("0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1vw) red", "0 0 4px oklch(0.5 0.1 200)")) {
             assertIsland(tileWith("ha-card { box-shadow: $css }"), "only a browser reads")
         }
         // One no browser takes is dropped: it costs nobody a native card.
