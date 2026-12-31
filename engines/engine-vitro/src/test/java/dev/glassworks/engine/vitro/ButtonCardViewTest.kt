@@ -137,7 +137,8 @@ class ButtonCardViewTest {
         assertEquals("the card's size", 20f, text(card(""""card": [{"font-size": "20px"}], "name": [{"font-size": "var(--not-there)"}]"""), "Lamp").textSize, 0.01f)
         assertEquals("the card's capitals", "LAMP", text(card(""""card": [{"text-transform": "uppercase"}], "name": [{"text-transform": "var(--not-there)"}]"""), "LAMP").text.toString())
         assertEquals("opaque", 1f, text(card(""""name": [{"opacity": "var(--not-there)"}]"""), "Lamp").alpha)
-        assertEquals("no .ellipsis", Int.MAX_VALUE, text(card(""""name": [{"white-space": "var(--not-there)"}]"""), "Lamp").maxLines)
+        val wrapped = button("""{"type": "custom:button-card", "entity": "light.a", "name": "Desk lamp", "styles": {"name": [{"white-space": "var(--not-there)"}]}}""")
+        assertEquals("no .ellipsis", Int.MAX_VALUE, text(wrapped, "Desk lamp").maxLines)
     }
 
     /** One the card, the theme or Home Assistant's page does have is that value, in every property of a part. */
