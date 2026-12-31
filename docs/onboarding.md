@@ -28,7 +28,7 @@ lightly tested end to end. Nothing below is implemented unless marked ✅.
    whose boot image has no update service (Kiln adds it), or a tablet where Android needs "Install unknown
    apps" allowed or a device owner (#422). Never required: Continue or Not now answers it. A panel that was
    set up before this step existed never sees it.
-5. **Pick a dashboard and display mode** after signing in. Kiln, the panel and `/setup` offer Browser (the default) or Vitro (Beta). A small sketch shows the card types and layout of each dashboard’s opening view. The panel sends no card text, values or images to Kiln. You can choose immediately, even if a sketch is still loading or only generic artwork is available. The Vitro label estimates how the opening view will render. Change either choice later in **Home Assistant & dashboard** in Settings or Manage. Home Assistant's **Dashboard** select still changes the dashboard.
+5. **Pick a dashboard and display mode** after signing in. Kiln, the panel and `/setup` offer Browser (the default) or Vitro (Beta). A small picture shows how each dashboard's opening view is laid out, in your Home Assistant theme's colors. On the panel it has the names of cards and rooms too. Those never go to Kiln, and neither picture has values or images. **Default** shows the dashboard Home Assistant opens for you. Cards that only show to some people, or only sometimes, may be missing. You can choose immediately, even while the pictures are still loading. The Vitro label estimates how the opening view will render. Change either choice later in **Home Assistant & dashboard** in Settings or Manage. Home Assistant's **Dashboard** select still changes the dashboard.
    Kiln over USB also offers compatible official shards when the panel has any available. Pick the ones you want and click **Add**, and they start after setup. Configure each one under **Settings → Shards** or on Manage. You can skip this step.
 6. **Optional: night mode.** The panel has no night schedule of its own. To turn the screen off sooner
    and dim it at night, add the [Panel night mode](blueprints.md#panel-night-mode) blueprint from
@@ -734,7 +734,13 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    it (`setup_silent_updates_answered`), and so does `silent_updates.answer` over the setup channel. A panel set up
    before the step existed has it marked answered once, at the first start of the new build.
 8. **Dashboard** (`DashboardStep`): "Familiar or faster?" (Browser or Vitro; `RECOMMENDED` says which one setup recommends), then "Which dashboard opens first?", the home's dashboards as a list.
-   The stack holds up a picture of the one that's picked (`setup/DashboardSketch.kt`; a sketch, only the name is real). What draws the
+   The stack holds up a picture of the one that's picked (`setup/DashboardSketch.kt`), drawn as Pocket's setup draws it
+   (`dashboard/DashboardOutline.kt`, `OutlineArt.kt`): the first view's headings and cards by kind, size, name and what they're about,
+   where Home Assistant puts them on this screen, in the home's own colors. It's read from the dashboard's config, never from states, so it
+   shows no readings or pictures. Cards that show only to somebody else, or only while something has a certain state, are left out. "Default"
+   is drawn as the one Home Assistant opens (`dashboard/HomeDashboards.kt`): the user's default, else the system's, else Home, which
+   is drawn by its floors and rooms. Until that's known, and for other dashboards Home Assistant makes up itself, blank cards stand in. Kiln gets the same
+   over the setup channel without any names (`setup/DashboardPreviews.kt`). What draws the
    dashboard is the process's from its start, so a change restarts the app once, at setup's very end
    (`Glassworks.restartAfterSetup`): the last plate has landed by then, and the new process goes on from that same picture
    (`SetupPrefs.markOpening`), never with a step.

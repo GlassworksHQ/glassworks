@@ -1,6 +1,8 @@
 package dev.glassworks.setup
 
 import dev.glassworks.dashboard.DashboardOutline
+import dev.glassworks.dashboard.HomeLook
+import dev.glassworks.dashboard.HomeScreen
 import dev.glassworks.pane.SetupOp
 import dev.glassworks.pane.SetupStep
 import org.json.JSONObject
@@ -591,22 +593,35 @@ class SetupChannelTest {
         val request = """{"id":1,"op":"state"}"""
         val initial = reply(channel, request).getJSONObject("state")
         assertFalse(initial.getJSONObject("ha").has("outlines"))
-        fake.state = fake.state.copy(ha = ha.copy(outlines = mapOf("Room" to DashboardOutline.of(config)!!)))
+        fake.state = fake.state.copy(ha = ha.copy(previews = DashboardPreviews(mapOf("Room" to DashboardOutline.of(config)!!), look, HomeScreen(960, 480))))
         val event = JSONObject(channel.pushIfChanged()!!)
         assertEquals("state", event.getString("event"))
+        initial.getJSONObject("ha").put("previews", JSONObject("""{"screen":[960,480],"sidebar":false,"views":{"1":{"form":"m","most":4,"groups":["1paf","1gof","1dcf"]}},
+            "look":{"page":"#111111","card":"#1c1c1c","header":"#101e24","text":"#e1e1e1","headerText":"#e1e1e1","primary":"#009ac7","accent":"#ff9800"}}"""))
+        // What a Kiln from before 1.3.0 reads.
         initial.getJSONObject("ha").put("outlines", JSONObject("""{"1":["p","g","d"]}"""))
         assertEquals(initial.toString(), event.getJSONObject("state").toString())
-        assertFalse(reply(fake.channel { false }, request).getJSONObject("state").getJSONObject("ha").has("outlines"))
+        reply(fake.channel { false }, request).getJSONObject("state").getJSONObject("ha").let { assertFalse(it.has("outlines") || it.has("previews")) }
         val names = (1..30).map { "Room $it" }
-        val full = List(3) { "o2gdwm" }
-        val outlines = names.associateWith { full } + mapOf(
-            "Room 1" to listOf("private"), "Room 2" to listOf("ooooooo"), "Room 3" to List(4) { "e" })
-        fake.state = fake.state.copy(ha = ha.copy(dashboards = names, outlines = outlines))
-        val sent = reply(channel, request).getJSONObject("state").getJSONObject("ha").getJSONObject("outlines")
-        assertEquals(16, sent.length())
-        assertFalse(sent.has("0") || sent.has("1") || sent.has("2"))
-        assertTrue(sent.toString().length < 600)
+        val tiles = List(60) { """{"type":"tile","entity":"light.private_$it","name":"Secret $it"}""" }
+        val full = DashboardOutline.of(JSONObject("""{"views":[{"sections":[${tiles.chunked(12).joinToString(",") { """{"cards":[${it.joinToString(",")}]}""" }}]}]}"""))!!
+        val outlines = names.associateWith { full } + mapOf("Room 1" to DashboardOutline.STAND_IN)
+        fake.state = fake.state.copy(ha = ha.copy(dashboards = names, previews = DashboardPreviews(outlines, look)))
+        val sent = reply(channel, request).getJSONObject("state").getJSONObject("ha")
+        val views = sent.getJSONObject("previews").getJSONObject("views")
+        assertEquals("the default and a window of 16", 17, views.length())
+        for (i in 0..16) views.getJSONObject("$i").getJSONArray("groups").let { g ->
+            assertTrue((0 until g.length()).all { GROUP.matches(g.getString(it)) } && (0 until g.length()).sumOf { (g.getString(it).length - 1) / 3 } <= 24)
+        }
+        assertFalse("the old letters have none for a blank card", sent.getJSONObject("outlines").has("0"))
+        assertEquals(List(3) { "222222" }, sent.getJSONObject("outlines").getJSONArray("1").let { c -> List(c.length()) { c.getString(it) } })
+        assertTrue(sent.getJSONObject("previews").toString().length < 4_000)
+        assertFalse("ecret" in sent.toString() || "rivate" in sent.toString())
     }
+
+    /** kiln/apps/kiln/src/setup/outline.ts reads just this. */
+    private val GROUP = Regex("[1-4](?:[htglpxdwmrb][lvcmkspawno][1-9a-cf]){1,24}")
+    private val look = HomeLook.of(null, null, night = true)
 
     @Test fun setupCarriesModeAndOnlyKnownOpeningViewResults() {
         val ha = base.ha.copy(signedIn = true, dashboards = listOf("Default", "Kitchen", "Climate", "Energy"),

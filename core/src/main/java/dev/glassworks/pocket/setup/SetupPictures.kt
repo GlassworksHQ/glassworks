@@ -21,6 +21,8 @@ import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import dev.glassworks.dashboard.HomeLook
+import dev.glassworks.dashboard.OutlineArt
 import dev.glassworks.setup.SetupLamp
 import dev.glassworks.setup.StageShape
 import dev.glassworks.theme.Themes

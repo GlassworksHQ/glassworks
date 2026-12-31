@@ -6,9 +6,13 @@ package dev.glassworks.setup
 
 import android.app.Application
 import android.view.View
+import dev.glassworks.dashboard.DashboardHome
+import dev.glassworks.dashboard.DashboardOutline
+import dev.glassworks.dashboard.HomeLook
 import dev.glassworks.pane.PaneChoice
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.ui.LightInPlace
+import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Mockup
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -24,6 +28,19 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+
+/** Made-up dashboards, for the pictures of them. */
+internal object MadeUp {
+    private val made = JSONObject(RepoFiles.inModule("src/test/resources/dev/glassworks/dashboard/made-up.json").readText())
+    private fun of(name: String) = DashboardOutline.of(made.getJSONObject(name))!!
+    val TABLET = of("home")
+    val ENERGY = of("energy")
+    val MUSIC = of("music")
+    /** Home Assistant's own Home. */
+    val ROOMS = DashboardOutline.ofRooms(made.getJSONArray("areas"), made.getJSONArray("floors"))!!
+    fun look(night: Boolean = true) = HomeLook.of(made.getJSONObject("themes"), null, night)
+    val SUNSET = look()
+}
 
 internal class DashboardFixture {
     val initial = DashboardChoices(
@@ -41,7 +58,7 @@ internal class DashboardFixture {
     }
     lateinit var screen: SetupOverlay
 
-    fun show(tablet: Boolean = false, preview: Boolean = false) {
+    fun show(tablet: Boolean = false, preview: Boolean = false, w: Int = if (tablet) 1280 else Mockup.W, h: Int = if (tablet) 800 else Mockup.H) {
         val a = Mockup.activity()
         val panes = listOf(SetupPane(PaneChoice("Voice", "Assist", on = { true }, apply = { null }), emptyList()))
         screen = SetupOverlay(a, if (tablet) TestFrames.tablet(a) else TestFrames.s1(), panes, listOf(step))
@@ -52,7 +69,7 @@ internal class DashboardFixture {
             panelIp = null, signedIn = true, preview = preview,
         ))
         Mockup.idle()
-        if (tablet) Mockup.layout(screen, 1280, 800) else Mockup.layout(screen)
+        Mockup.layout(screen, w, h)
     }
 
     fun label(text: String) = Mockup.label(screen, text)
@@ -110,12 +127,12 @@ class DashboardStepTest {
     @Test fun theSketchCacheKeepsOnlyTwoBoundedPictures() {
         RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-420dpi")
         val sketch = DashboardSketch(Mockup.activity())
-        val first = sketch.of("Room", 0)
+        val first = sketch.of("Room")
         assertTrue(first.width <= 720 && first.height <= 720)
-        assertSame(first, sketch.of("Room", 0))
-        sketch.of("Tablet", 1)
-        sketch.of("Energy", 2)
-        assertFalse(first === sketch.of("Room", 0))
+        assertSame(first, sketch.of("Room"))
+        sketch.of("Tablet")
+        sketch.of("Energy")
+        assertFalse(first === sketch.of("Room"))
     }
 
     @Test fun aLateSketchReplacesOnlyThePicture() = with(DashboardFixture()) {
@@ -123,13 +140,37 @@ class DashboardStepTest {
         tap("Continue")
         choose("Tablet")
         val before = (SetupEyes.stage(screen).holding as SetupStage.Held.Dashboard).picture
-        options = initial.copy(outlines = mapOf("Tablet" to listOf("d", "wg")))
+        options = initial.copy(outlines = mapOf("Tablet" to MadeUp.TABLET))
         screen.tick()
         Mockup.idle()
         assertFalse(before === (SetupEyes.stage(screen).holding as SetupStage.Held.Dashboard).picture)
         assertTrue(card("Tablet").isSelected)
         tap("Open Tablet")
         assertEquals(listOf("Tablet" to "vitro"), saves)
+    }
+
+    /** Home Assistant opens a dashboard by itself: the picture is of that one, in the home's colors, whatever draws it. */
+    @Test fun theDefaultIsDrawnAsTheOneThatOpens() = with(DashboardFixture()) {
+        show()
+        fun picture() = (SetupEyes.stage(screen).holding as SetupStage.Held.Dashboard).picture
+        fun corner() = picture().let { it.getPixel(it.width / 2, it.height - 2) }
+        val blank = picture()
+        options = initial.copy(outlines = mapOf("Default" to MadeUp.TABLET), home = DashboardHome(MadeUp.SUNSET, "Tablet"))
+        screen.tick()
+        Mockup.idle()
+        val known = picture()
+        assertFalse(blank === known)
+        assertEquals("the home's page color", MadeUp.SUNSET.page, corner())
+        assertEquals("Default", held)
+        tap("Familiar")
+        assertSame("the same with either engine", known, picture())
+        val titles = listOf("home", "lovelace", "energy").map { path ->
+            options = initial.copy(outlines = mapOf("Default" to MadeUp.TABLET), home = DashboardHome(MadeUp.SUNSET, "", path))
+            screen.tick()
+            Mockup.idle()
+            picture().let { b -> IntArray(b.width * b.height / 10).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height / 10) }.toList() }
+        }
+        assertEquals("Home, Overview, and no wrong name for another page", 3, titles.toSet().size)
     }
 
     /** #4936: the sketch drawn for the screen as it was got squashed into the new one. */

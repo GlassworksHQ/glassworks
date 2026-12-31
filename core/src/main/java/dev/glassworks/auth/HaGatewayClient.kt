@@ -6,8 +6,11 @@ package dev.glassworks.auth
 
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardOptions
+import dev.glassworks.dashboard.CompatibilityChecks
 import dev.glassworks.dashboard.DashboardCheck
-import dev.glassworks.dashboard.DashboardOutline
+import dev.glassworks.dashboard.DashboardHome
+import dev.glassworks.dashboard.HomeDashboards
+import dev.glassworks.dashboard.HomeScreen
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.manage.HaGateway
 import dev.glassworks.manage.HaUser
@@ -103,7 +106,7 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
 
     /** One short-lived socket, one config at a time. get_panels applies per-user overrides absent from the dashboard list. */
     internal fun checkDashboards(
-        base: String, token: String, paths: List<String>, current: () -> Boolean, publish: (String, DashboardCheck) -> Unit,
+        base: String, token: String, paths: List<String>, screen: HomeScreen, current: () -> Boolean, publish: (String, DashboardCheck) -> Unit,
         plan: (userId: String, resources: JSONArray, config: JSONObject) -> Int?,
     ) {
         val start = System.nanoTime()
@@ -112,26 +115,31 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
         try {
             signedIn<Unit>(base, token, current = ::active) { ws, _ ->
                 var id = 0
-                fun read(type: String, path: String? = null): Any? {
+                fun read(message: JSONObject): Any? {
                     if (!active()) return null
-                    ws.send(JSONObject().put("id", ++id).put("type", type).put("url_path", path).toString())
+                    ws.send(message.put("id", ++id).toString())
                     val text = ws.receive() ?: return null
                     if (text.length > 512 * 1024 || !active()) return null
                     val reply = JSONObject(text)
                     if (reply.optString("type") != "result" || reply.optInt("id") != id || !reply.optBoolean("success")) return null
                     return reply.opt("result")
                 }
+                fun read(type: String) = read(JSONObject().put("type", type))
                 val user = read("auth/current_user") as? JSONObject ?: return@signedIn Unit
                 val userId = (user.opt("id") as? String)?.takeIf { it.isNotBlank() } ?: return@signedIn Unit
                 val panels = read("get_panels") as? JSONObject ?: return@signedIn Unit
+                val all = HomeDashboards(user, panels, screen, ::read)
+                if (CompatibilityChecks.DEFAULT in paths) {
+                    val home = DashboardHome(all.look(), all.title(all.default), all.default)
+                    val outline = try { all.outline(all.default) } catch (_: Exception) { null }
+                    if (active()) publish(CompatibilityChecks.DEFAULT, DashboardCheck(null, outline, home))
+                }
                 val resources = read("lovelace/resources") as? JSONArray
                 for (path in paths) {
-                    val panel = panels.optJSONObject(path) ?: continue
-                    if (panel.optString("component_name") != "lovelace") continue
-                    if (panel.optBoolean("require_admin") && !user.optBoolean("is_admin")) continue
+                    if (all.lovelace(path) == null) continue
                     if (!active()) break
-                    val config = read("lovelace/config", path) as? JSONObject ?: continue
-                    val outline = try { DashboardOutline.of(config, userId) } catch (_: Exception) { null }
+                    val config = all.config(path) ?: continue
+                    val outline = try { all.outline(config) } catch (_: Exception) { null }
                     val count = try { resources?.let { plan(userId, it, config) } } catch (_: Exception) { null }
                     if (active()) publish(path, DashboardCheck(count, outline))
                 }

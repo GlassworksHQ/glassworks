@@ -4,8 +4,9 @@
 
 package dev.glassworks.pocket.setup
 
-import dev.glassworks.pocket.setup.DashboardOutline.About
-import dev.glassworks.pocket.setup.DashboardOutline.Kind
+import dev.glassworks.dashboard.DashboardOutline
+import dev.glassworks.dashboard.HomeLook
+import dev.glassworks.dashboard.HomeScreen
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -30,7 +31,7 @@ class HomeAccountTest {
         "lovelace/config upstairs" to JSONObject("""{"views":[{"cards":[{"type":"light","entity":"light.bedside"}]},{"title":"Two"}]}"""),
     ) + more
 
-    private fun ask(ha: HaAnswers) = HomeAccount.ask("http://192.0.2.10:8123", "made-up", night = true) { ha }
+    private fun ask(ha: HaAnswers) = HomeAccount.ask("http://192.0.2.10:8123", "made-up", HomeScreen(400, 800)) { ha }
 
     @Test fun theDefaultComesFirstAndTheRestByName() {
         val ha = HaAnswers(answers())
@@ -40,7 +41,7 @@ class HomeAccountTest {
         assertEquals(listOf(null, "attic", "upstairs"), a.dashboards.map { it.path })
         assertEquals(listOf(true, false, false), a.dashboards.map { it.default })
         assertEquals("Home Assistant's own name for it is a word of its translations", listOf("", "Attic", "Upstairs"), a.dashboards.map { it.title })
-        assertSame("no config to read: made up as it goes", DashboardOutline.GENERIC, a.dashboards[0].outline)
+        assertSame("no config to read: made up as it goes", DashboardOutline.STAND_IN, a.dashboards[0].outline)
         assertEquals(2, a.dashboards[2].outline.views)
         assertTrue(ha.closed)
         assertFalse("states are never asked for", ha.asked.any { "state" in it.getString("type") })
@@ -50,6 +51,25 @@ class HomeAccountTest {
         val a = ask(HaAnswers(answers("frontend/get_user_data core" to JSONObject().put("value", JSONObject().put("default_panel", "upstairs")))))!!
         assertEquals("by its own path: the bare address is the Overview to Vitro", listOf("upstairs", "attic"), a.dashboards.map { it.path })
         assertEquals("Upstairs", a.dashboards[0].title)
+    }
+
+    /** Home Assistant opens its Home for a panel that's gone, that they may not see, or an Overview nobody made. */
+    @Test fun aDefaultThatIsNotThereForThemIsHome() {
+        val own = JSONObject(panels.toString()).put("home", panel("home", kind = "home"))
+        fun opens(user: String?, system: String?, p: JSONObject = own) = ask(HaAnswers(answers("get_panels" to p, *listOf("user" to user, "system" to system).mapNotNull { (who, what) ->
+            what?.let { "frontend/get_${who}_data core" to JSONObject().put("value", JSONObject().put("default_panel", it)) } }.toTypedArray())))!!.dashboards.first().at
+        assertEquals(listOf("home", "attic", "attic", "upstairs"), listOf(opens(null, null), opens("attic", "upstairs"), opens("attic", null), opens(null, "upstairs")))
+        assertEquals(listOf("home", "home", "home"), listOf(opens("gone", null), opens("garage", null), opens("lovelace", null)))
+        val made = JSONObject(own.toString()).apply { getJSONObject("lovelace").put("config", JSONObject().put("mode", "storage")) }
+        assertEquals("lovelace", opens("lovelace", null, made))
+        assertEquals("a Home Assistant without a Home", "lovelace", opens(null, null, panels))
+    }
+
+    @Test fun homeIsDrawnByItsRooms() {
+        val own = JSONObject(panels.toString()).put("home", panel("home", kind = "home"))
+        val ha = HaAnswers(answers("get_panels" to own, "config/area_registry/list" to org.json.JSONArray("""[{"area_id":"k","name":"Kitchen"}]""")))
+        assertEquals(listOf("", "Kitchen"), ask(ha)!!.dashboards[0].outline.items.map { it.name })
+        assertFalse("states are never asked for", ha.asked.any { "state" in it.getString("type") })
     }
 
     @Test fun homeAssistantsOwnHomeOpensWhereNobodyChose() {
@@ -70,7 +90,7 @@ class HomeAccountTest {
         assertEquals("", a.firstName)
         assertEquals(1, a.dashboards.size)
         assertNull(ask(HaAnswers(answers(), auth = "auth_invalid")))
-        assertNull(HomeAccount.ask("http://192.0.2.10:8123", "made-up", night = true) { throw java.io.IOException("gone") })
+        assertNull(HomeAccount.ask("http://192.0.2.10:8123", "made-up", HomeScreen(400, 800)) { throw java.io.IOException("gone") })
     }
 
     // ---- its colors
@@ -90,43 +110,5 @@ class HomeAccountTest {
         assertEquals("a theme with no modes is light, one with one is in it", listOf(false, true), listOf(dark("Plain", true), dark("Night", false)))
         assertEquals("a loop ends", HomeLook.of(null, null, true).primary, HomeLook.of(JSONObject("""{"default_theme":"L","themes":{"L":{"primary-color":"var(--primary-color)"}}}"""), null, true).primary)
         assertNull("no picture is read as a color", HomeLook.parse("url(/local/me.jpg)"))
-    }
-
-    // ---- the picture of a dashboard
-
-    private fun outline(json: String) = DashboardOutline.of(JSONObject(json))
-
-    @Test fun aSectionsViewKeepsItsHeadingsNamesAndHalves() {
-        val o = outline("""{"views":[{"subview":true,"cards":[]},{"type":"sections","sections":[{"cards":[
-            {"type":"heading","heading":"Living room"},
-            {"type":"tile","entity":"light.reading_lamp"},
-            {"type":"tile","entity":"lock.front","name":"Front door","grid_options":{"columns":"full"}},
-            {"type":"history-graph","entities":["sensor.a"]},
-            {"type":"entities","title":"More","entities":["switch.fan",{"entity":"light.x","name":"Lamp"},{"type":"divider"}]}]}]}]}""")
-        assertEquals(listOf(Kind.HEADING, Kind.TILE, Kind.TILE, Kind.GRAPH, Kind.LIST), o.items.map { it.kind })
-        assertEquals(listOf("Living room", "Reading lamp", "Front door"), o.items.take(3).map { it.name })
-        assertFalse(o.items[1].wide)
-        assertTrue(o.items[2].wide)
-        assertEquals(About.LOCK, o.items[2].about)
-        assertEquals(listOf("Fan", "Lamp"), o.items[4].rows)
-        assertEquals("a subview is no view of its own", 1, o.views)
-    }
-
-    @Test fun stacksAreOpenedUp() {
-        val o = outline("""{"views":[{"cards":[{"type":"vertical-stack","cards":[{"type":"horizontal-stack","cards":[
-            {"type":"button","entity":"light.a"},{"type":"custom:mushroom-cover-card","entity":"cover.b"}]},{"type":"conditional","card":{"type":"thermostat","entity":"climate.c"}}]}]}]}""")
-        assertEquals(listOf(false, false, true), o.items.map { it.wide })
-        assertEquals(listOf(About.LIGHT, About.COVER, About.CLIMATE), o.items.map { it.about })
-    }
-
-    @Test fun nothingLongDeepOrTemplatedGetsThrough() {
-        val many = JSONArray().apply { repeat(500) { put(JSONObject().put("type", "tile").put("entity", "light.l$it")) } }
-        assertEquals(DashboardOutline.MAX_ITEMS, DashboardOutline.of(JSONObject().put("views", JSONArray().put(JSONObject().put("cards", many)))).items.size)
-        var deep = JSONObject().put("type", "tile")
-        repeat(300) { deep = JSONObject().put("type", "vertical-stack").put("cards", JSONArray().put(deep)) }
-        assertSame(DashboardOutline.GENERIC, DashboardOutline.of(JSONObject().put("views", JSONArray().put(JSONObject().put("cards", JSONArray().put(deep))))))
-        val o = outline("""{"views":[{"cards":[{"type":"tile","name":"{{ states('sensor.x') }}","entity":"sensor.outside"}]}]}""")
-        assertEquals("Outside", o.items.single().name)
-        assertSame(DashboardOutline.GENERIC, outline("""{"strategy":{"type":"home"}}"""))
     }
 }

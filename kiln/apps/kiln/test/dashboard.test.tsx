@@ -2,8 +2,10 @@
 import { useSyncExternalStore } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { SetupChannel, SetupState, ShardCard } from '@glassworks/setup-channel';
+import type { DashboardPreviews, SetupChannel, SetupState, ShardCard } from '@glassworks/setup-channel';
 import { ChannelSetup } from '../src/setup/channelSetup';
+import { DashboardSketch } from '../src/setup/DashboardSketch';
+import { layOut, readPreviews } from '../src/setup/outline';
 import { SetUp } from '../src/wizard/screens';
 import { demoSession, enterDemo } from '../src/wizard/demo';
 import type { Entry } from '../src/wizard/registry';
@@ -24,7 +26,7 @@ it.each([1, 6, 30])('allows saving immediately and keeps the choice as outlines 
     const dashboard = dashboards[0]!;
     const view = (outlines?: Record<number, string[]>) => (
       <SetUp session={session} frame={session.standard} s={{ ...state, setup: { ...setup,
-        ha: { ...setup.ha, dashboard, dashboards, outlines, compatibility: { [dashboard]: 0 } } } }} />
+        ha: { ...setup.ha, dashboard, dashboards, previews: undefined, outlines, compatibility: { [dashboard]: 0 } } } }} />
     );
     const { rerender } = render(view());
     const last = screen.getByRole('radio', { name: name => name.startsWith(`Room ${count} `) });
@@ -47,6 +49,40 @@ it.each([1, 6, 30])('allows saving immediately and keeps the choice as outlines 
   } finally {
     session.close();
   }
+});
+
+it('draws a preview without a name, in the home\'s colors, and falls back for one it can\'t read', () => {
+  const views = { 0: { form: 's', most: 3, groups: ['3hofro4ro4', '1tl6tl6lof'] }, 1: { form: 'm', groups: ['1gpf', '1dc6to6', '1mmf', '1wwf', '1pof', '1xof', '1bo6'] } };
+  const read = (raw: unknown, old?: Record<number, string[]>) => readPreviews(raw as DashboardPreviews, old, 3);
+  const good = read({ screen: [960, 480], sidebar: true, look: { page: '#17120f', card: 'url(//example.com)', primary: '#E07A3F' }, views });
+  expect([...good.views.keys()]).toEqual([0, 1]);
+  expect([good.look.page, good.look.card, good.look.primary, good.width]).toEqual(['#17120f', '#1c1c1c', '#E07A3F', 960]);
+  for (const view of good.views.values()) {
+    const { container } = render(<DashboardSketch view={view} previews={good}/>);
+    expect(container.querySelector('image, text, foreignObject')).toBeNull();
+    expect(container.innerHTML).toContain('#17120f');
+    expect(container.innerHTML).not.toMatch(/NaN|undefined|example/);
+  }
+  for (const bad of [{ form: 's', groups: ['1secret'] }, { form: 's', groups: ['5tof'] }, { form: 'x', groups: ['1tof'] }, { form: 's', groups: [] }, { form: 's', groups: [`1${'tof'.repeat(25)}`] },
+    { form: 's', groups: ['1' + 'tof'.repeat(20), '1' + 'tof'.repeat(20)] }, 'tof', null]) expect(read({ screen: [960, 480], views: { 0: bad } }).views.size).toBe(0);
+});
+
+it('puts the cards where the panel does', () => {
+  const at = (view: string[], width: number, form = 's', sidebar = false) => {
+    const all = readPreviews({ screen: [width, 480], sidebar, views: { 0: { form, groups: view } } }, undefined, 1);
+    return layOut(all.views.get(0)!, all);
+  };
+  const lefts = (cards: { x: number }[]) => new Set(cards.map(c => Math.round(c.x))).size;
+  const sections = ['1tof', '1tof', '1tof'];
+  expect([375, 480, 960, 1280].map(w => lefts(at(sections, w)))).toEqual([1, 1, 2, 3]);
+  expect([320, 600, 960, 1280].map(w => lefts(at(Array(9).fill('1gof'), w, 'm')))).toEqual([1, 2, 3, 4]);
+  expect(Math.min(...at(sections, 1280, 's', true).map(c => c.x))).toBeGreaterThan(256);
+});
+
+it('reads the letters of an app from before 1.3.0', () => {
+  const all = readPreviews(undefined, { 1: ['w2g', 'do'] }, 3);
+  expect(all.views.get(1)!.groups.map(g => g.cards.map(c => c.kind).join(''))).toEqual(['wttg', 'dt']);
+  expect(readPreviews(undefined, { 1: ['zz'] }, 3).views.size).toBe(0);
 });
 
 it('hints at the first visible item after fast scrolling and releases the observer on exit', async () => {

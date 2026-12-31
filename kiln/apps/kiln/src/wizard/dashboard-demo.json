@@ -2,7 +2,18 @@
   "dashboards": ["Default", "Tablet", "Energy", "Climate", "Music", "Cameras"],
   "more": ["Living room", "Garage", "Upstairs", "Garden", "Bedroom", "Kitchen"],
   "compatibility": { "Tablet": 1, "Energy": -1, "Climate": 0, "Music": 0, "Garage": 2 },
-  "outlines": { "1": ["w2g", "2oo", "do"], "2": ["gg", "d2"], "3": ["do", "wg", "oe"], "4": ["mm", "2e"], "5": ["pp", "pe"] },
+  "previews": {
+    "screen": [960, 480],
+    "look": { "page": "#17120f", "card": "#241c18", "header": "#3b2a22", "text": "#e1e1e1", "headerText": "#e1e1e1", "primary": "#e07a3f", "accent": "#2dd4bf" },
+    "views": {
+      "0": { "form": "s", "most": 3, "groups": ["3hofro4ro4ro4ro4", "3hofro4ro4ro4"] },
+      "1": { "form": "s", "most": 4, "groups": ["1hoftl6tl6tv6tm6dcf", "1hofwwfgoftkf", "1hoftl6ts6lof"] },
+      "2": { "form": "m", "most": 4, "groups": ["1gpf", "1gof", "1dof", "1lof", "1gof", "1ts6ts6"] },
+      "3": { "form": "s", "most": 4, "groups": ["1hofdcftc6tc6", "1hofgcfwwf"] },
+      "4": { "form": "m", "most": 4, "groups": ["1mmf", "1mmf", "1tm6tm6", "1lof"] },
+      "5": { "form": "s", "most": 4, "groups": ["1hofpaf", "1hofpaf", "1hofpaflof"] }
+    }
+  },
   "shards": [
     {
       "id": "photos",

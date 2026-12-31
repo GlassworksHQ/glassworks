@@ -273,7 +273,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     url: 'http://homeassistant.local:8123', signedIn: true, dashboard: fixture.dashboards[0], engine: 'vitro',
     dashboards: which === 'dashboard-many' ? [...fixture.dashboards, ...fixture.more] : fixture.dashboards,
     compatibility: fixture.compatibility,
-    outlines: fixture.outlines,
+    previews: fixture.previews as unknown as SetupState['ha']['previews'],
   } : which === 'home-assistant-signed-in'
     ? { url: 'http://homeassistant.local:8123', signedIn: true, dashboards: ['Default', 'Tablet', 'Energy'], dashboard: 'Default' }
     : undefined;
