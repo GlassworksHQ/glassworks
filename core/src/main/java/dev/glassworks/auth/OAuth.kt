@@ -506,7 +506,7 @@ object FrontendUrls {
      * True when [url] is a page of [dashboard], the one the panel is set to: the same origin ([originOf]) and, whatever
      * the query (`external_auth=1`), the same dashboard. A dashboard set without a view (`/dashboard-wall`) is on any
      * of its views (`/dashboard-wall/0`, as Vitro reports the one on screen), and Home Assistant's root (`/`) is on
-     * the panel it opened last ([firstView]: the user's default one, whichever that is), or, while that isn't known, on
+     * the panel it opens ([firstView]: the user's default one, whichever that is), or, while that isn't known, on
      * its Home panel (`/home`) or Overview (`/lovelace/…`).
      */
     fun onDashboard(url: String, dashboard: String, firstView: String? = null): Boolean {
@@ -522,6 +522,17 @@ object FrontendUrls {
             d.size == 1 -> u.isNotEmpty() && u[0] == d[0] && u.size <= 2
             else -> u == d
         }
+    }
+
+    /**
+     * The starting view for [onDashboard] and [shouldReturnOnIdle]: where the engine says the panel's address starts
+     * [now] ([dev.glassworks.engine.Page.startOf]), or the view that [opened] when it doesn't say, or names only the
+     * dashboard that one is of.
+     */
+    fun startView(now: String?, opened: String?): String? {
+        val start = now?.let(::segments) ?: return opened
+        val onlyNamesIt = start.size < 2 && opened != null && originOf(opened) == originOf(now) && segments(opened).firstOrNull() == start.firstOrNull()
+        return if (onlyNamesIt) opened else now
     }
 
     /** Home accepts any view of a dashboard saved without a view. Idle returns to its starting view. */
