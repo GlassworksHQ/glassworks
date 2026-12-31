@@ -174,9 +174,15 @@ internal class SlotHeightFrame(context: android.content.Context, inner: View, pr
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val fill = (paddingTop != 0 || paddingBottom != 0 || chrome != 0) && (!anywhere || HaStack.holdsInDefiniteHeight(this))
+        // Fixed slots already know both dimensions. Auto rows need the natural height including the margins first.
+        if (fill && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+        } else {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
         runsPastSlotPx = 0
-        if (!anywhere || HaStack.holdsInDefiniteHeight(this)) fillSlot()
+        if (fill) fillSlot()
         overrun.measured()
         val spills = anywhere && runsPastSlotPx > 0
         if (spills == spilled) return
