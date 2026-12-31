@@ -140,23 +140,28 @@ Questions of 2 s, and two of 8 s. From the end of the sound to A listening:
 |---|---|---|---|
 | Any of the three, tap to answer | | 3 | Never |
 | Sonos, when it's done | | 1 | Never: the choice isn't there, and setting it from Home Assistant is refused |
-| Sonos, after its length | 2 s | 7 | 1.44 to 1.64 s |
-| Sonos, after its length | 0.5 s | 2 | 0.06 and 0.10 s |
-| HomePod, when it's done | 1 s | 5 | 0.84 to 1.16 s |
-| Music Assistant, when it's done | 1 s | 5 | 1.02 to 1.14 s |
-| HomePod, after its length | 2 s | 1 | 4.25 s |
-| Music Assistant, after its length | 2 s | 1 | 4.21 s |
+| Sonos, after its length | 2 s | 7 | 1.50 to 1.66 s |
+| Sonos, after its length | 0.5 s | 2 | 0.17 and 0.19 s |
+| HomePod, when it's done | 1 s | 5 | 0.97 to 1.17 s |
+| Music Assistant, when it's done | 1 s | 5 | 1.07 to 1.17 s |
+| HomePod, after its length | 2 s | 1 | 4.26 s |
+| Music Assistant, after its length | 2 s | 1 | 4.13 s |
 
 - **0.5 s was only just enough here**, with a speaker that starts after about half a second. One that starts later would be heard. That's why it starts at 2 s.
 - **"After its length" is slow with a speaker that answers when it is done:** the length then counts from that answer. "When it's done" fits those.
 - **Music Assistant was asked for no chime** with every reply.
 - **With a wait of 5 s, A stayed closed** after a mute, with the app not in front, after another speaker or "Tap to answer" was picked, and after Home Assistant
-  disconnected (1 run each). With nothing in between it listened 4.64 s after the sound. A tap in the wait opened it at once (3 runs).
+  disconnected (1 run each). With nothing in between it listened 4.69 s after the sound. A tap in the wait opened it at once (3 runs).
+- **A shorter wait, a longer one or another choice, set during the wait, also kept A closed** (1 run each).
+- **A HomePod's reply of 10 s, stopped after about 1 s, didn't make A talk over the next two** of 10 s. After the first of them A waited for a tap, after the second it
+  listened by itself again.
+- **"When it's done" on a Sonos, and any choice on a TV that can only be turned on, were refused** when set from Home Assistant right after the pick.
 - **After three rounds by itself A waited for a tap.** It also did after an answer that began with the reply's last words.
 
 **The first set found two faults, both fixed.** One early answer kept "when it's done" from ever working again for that speaker, which would happen to a HomePod
 somebody stops halfway. And a choice did nothing for a minute after an earlier reply, which is when people try it. That set's HomePod and Music Assistant
-stand-ins were also wrong: they answered some replies too early. The numbers above are from the second set, after all three were fixed.
+stand-ins were also wrong: they answered some replies too early. A later set found that a TV that can't play took a choice sent before its state had arrived. The numbers above are from
+the last set, after all of that was fixed.
 
 **Not run here:** the wake word in the wait, and stopping a run when A hears the reply's end at once. The emulator's microphone is silent, so only
 unit tests cover those two.

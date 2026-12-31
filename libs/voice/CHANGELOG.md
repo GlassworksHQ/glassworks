@@ -33,8 +33,9 @@ publish the matching section below as the release notes.
   `VoiceAssistantController.answerQuestion` listens for the answer, for 30 seconds. `UrlPlayer.streamsReplies` set to false
   waits for the whole reply. Without them everything works as before.
 - **An app can listen for the answer without a tap.** `VoiceAssistantController.answerByItself` does so while a `Question` waits,
-  for an app that knows some other way that the speaker is quiet. A wake word that is being checked and mute win over it. If the
-  microphone hears the end of the reply itself after all, the app can say so and the question waits again.
+  for an app that knows some other way that the speaker is quiet. Mute wins over it, and so does a wake word, also one that Home
+  Assistant turns down. If the microphone hears the end of the reply itself after all, the app can say so and the question waits
+  again. `listensByItself` tells such a run from one that a person began.
 
 ### Changed
 - **`VoiceEvent` has one more kind, `Question`.** A `when` over all of them needs a branch for it, also in an app that never gets

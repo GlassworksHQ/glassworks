@@ -182,7 +182,7 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
             SettingsItem.Slider(
                 assistText("assist.after.wait"), { prefs.replyWait }, 0f, AfterQuestion.MAX_WAIT_S, 0.1f, { assistText("assist.after.seconds", "seconds" to tenths(it)) },
                 detail = assistText("assist.after.waitDetail"),
-            ) { v, d -> prefs.replyWait = v; done(d) }.keyed("extra-wait"),
+            ) { v, d -> p.extraWait(v); done(d) }.keyed("extra-wait"),
             SettingsItem.Info(title = { assistText("assist.after.last") }, detail = { lastLine(r.last, r.heardItself) }).keyed("last-reply"),
         )
     }

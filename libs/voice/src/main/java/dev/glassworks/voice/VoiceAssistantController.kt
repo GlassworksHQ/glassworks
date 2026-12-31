@@ -220,6 +220,8 @@ public class VoiceAssistantController(
     private var checkedWord: String? = null
     /** Since when a question waits for [answerQuestion], or null. The state is [State.IDLE], or a wake word is being checked. */
     private var questionSince: Long? = null
+    /** A wake word was heard since then. Even if Home Assistant turns it down, somebody may be about to talk. */
+    private var wordWhileAsked = false
     /** Of the run that [answerByItself] began, else null. */
     private var byItself: ((String) -> Boolean)? = null
     /** Somebody spoke as soon as that run began. */
@@ -254,6 +256,9 @@ public class VoiceAssistantController(
 
     /** Home Assistant subscribed to the voice assistant on the API connection. */
     public val isSubscribed: Boolean get() = synchronized(lock) { subscribed }
+
+    /** The last run was begun by [answerByItself], not by a person. In `emit`, it says so for the [VoiceEvent.Listening] there. */
+    public val listensByItself: Boolean get() = synchronized(lock) { byItself != null }
 
     /** The voice timers now. */
     public val activeTimers: List<Timer> get() = synchronized(lock) { timers.values.toList() }
@@ -342,7 +347,8 @@ public class VoiceAssistantController(
 
     /**
      * Listens for the answer to the question that waits without a tap, for an app that has reason to believe that the speaker is
-     * quiet by now. False if none waits any more, or while the microphone is muted or a wake word is being checked: both win.
+     * quiet by now. False if none waits any more, while the microphone is muted, and from a wake word on, also one that Home
+     * Assistant is still checking or has turned down: then the question waits for a person.
      *
      * [ownWords] is for when that was wrong and the microphone hears the reply itself. It is asked about the transcript when
      * somebody spoke the moment the microphone opened. If true, the run is stopped, as far as Home Assistant still can, and the
@@ -351,7 +357,7 @@ public class VoiceAssistantController(
     public fun answerByItself(ownWords: (String) -> Boolean): Boolean {
         var started = false
         locked {
-            if (questionSince == null || state != State.IDLE || !subscribed || microphoneMuted()) return@locked
+            if (questionSince == null || wordWhileAsked || state != State.IDLE || !subscribed || microphoneMuted()) return@locked
             started = startRun(null, this, followUp = true)
             if (started) byItself = ownWords else leaving = null
         }
@@ -402,6 +408,7 @@ public class VoiceAssistantController(
         // A word still to be checked changes neither the conversation nor a question on the screen: nobody may have said it.
         if (checked != null) {
             checkedWord = phrase
+            wordWhileAsked = true
         } else {
             if (!followUp) conversationWord = phrase
             questionSince = null
@@ -934,8 +941,14 @@ public class VoiceAssistantController(
         request?.let(::awaitEnd)
         discardRun = true
         setState(State.IDLE)
-        questionSince = clock()
+        ask()
         fx += { emit(VoiceEvent.Question) }
+    }
+
+    /** A question waits from now on. */
+    private fun ask() {
+        questionSince = clock()
+        wordWhileAsked = false
     }
 
     private fun playResponse(url: String, fx: MutableList<() -> Unit>) {
@@ -972,7 +985,7 @@ public class VoiceAssistantController(
             val again = (startConversation || followUp) && !microphoneMuted()
             setState(State.IDLE)
             if (again && followUp && end == ReplyEnd.UNSURE && !closed) {
-                questionSince = clock()
+                ask()
                 add { emit(VoiceEvent.Question) }
             } else if (!(again && end == ReplyEnd.QUIET && startRun(null, this, followUp = followUp))) {
                 add { emit(VoiceEvent.Idle) }

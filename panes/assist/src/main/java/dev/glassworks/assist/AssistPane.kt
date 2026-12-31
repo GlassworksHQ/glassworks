@@ -155,7 +155,8 @@ class AssistPane(
     /** Where the assistant's replies are said: on the panel, or on a speaker of Home Assistant's. */
     internal val replies = ReplySpeaker(
         homeAssistant, player, prefs, own = { ownPlayers() + ctx.device.macAddress }, load = { ReplyDownload(it, replyFiles) }, changed = { ctx.publishStates() },
-        listen = { ownWords -> controller?.answerByItself(ownWords) == true }, calledOff = { if (asking) release() }, inFront = inFront,
+        listen = { ownWords -> controller?.answerByItself(ownWords) == true }, byItself = { controller?.listensByItself == true },
+        calledOff = { if (asking) release() }, inFront = inFront,
     )
 
     @Volatile private var input: VoiceInput? = null
@@ -221,14 +222,18 @@ class AssistPane(
         NumberEntity(
             "reply_extra_wait", name = "Extra wait after a reply", icon = "mdi:timer-sand", disabledByDefault = true,
             min = 0f, max = AfterQuestion.MAX_WAIT_S, step = 0.1f, unit = "s",
-            get = { prefs.replyWait }, set = { if (prefs.replyAfter != AfterQuestion.TAP) prefs.replyWait = it },
+            get = { prefs.replyWait }, set = { extraWait(it) },
         ),
     )
 
     /** What the panel does after a question on the picked speaker. Changes nothing where that can't be picked. */
     internal fun afterQuestion(what: AfterQuestion) {
-        if (what != AfterQuestion.TAP && (prefs.replySpeaker.isEmpty() || replies.listens || what == AfterQuestion.DONE && !replies.showsEnd)) return
-        if (what != prefs.replyAfter) prefs.replyAfter = what
+        if (what != prefs.replyAfter && replies.takes(what)) prefs.replyAfter = what
+    }
+
+    /** How long the panel waits before it listens by itself. Changes nothing where it doesn't. */
+    internal fun extraWait(seconds: Float) {
+        if (replies.after != AfterQuestion.TAP && replies.takes(replies.after)) prefs.replyWait = seconds
     }
 
     /** Has the media player [entityId] say the replies, or this panel for an empty one. Anything else changes nothing. */

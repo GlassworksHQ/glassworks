@@ -2,6 +2,8 @@ package dev.glassworks.assist
 
 import dev.glassworks.voice.VoiceInput
 import dev.glassworks.voice.VoiceConfig
+import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.copyKey
 import dev.glassworks.voice.VoiceEvent
 import dev.glassworks.voice.WakeWords
 import android.app.Application
@@ -78,6 +80,20 @@ class AssistPaneTest {
         override var listener: dev.glassworks.device.HomeAssistantLink.Listener? = null
         @Volatile var followed = ""
         override fun follow(ids: Set<dev.glassworks.esphome.HomeAssistantStateId>) { followed = ids.map { it.entityId }.distinct().joinToString() }
+
+        /** The players it lists, as `speakers.jinja` has them; null while it doesn't answer. */
+        @Volatile var players: String? = null
+        override fun call(action: dev.glassworks.esphome.HomeAssistantAction, onResult: (dev.glassworks.esphome.HomeAssistantActionResult) -> Unit): Boolean {
+            players?.let { onResult(dev.glassworks.esphome.HomeAssistantActionResult(true, "", "{\"response\": [$it]}")) }
+            return true
+        }
+
+        /** Connected, and [id] is there. */
+        fun tell(id: String, features: Int) {
+            listener!!.available(true)
+            listener!!.state(dev.glassworks.esphome.HomeAssistantState(dev.glassworks.esphome.HomeAssistantStateId(id, "supported_features"), "$features"))
+            listener!!.state(dev.glassworks.esphome.HomeAssistantState(dev.glassworks.esphome.HomeAssistantStateId(id, null), "idle"))
+        }
     }
     private val link = Link()
 
@@ -282,29 +298,69 @@ class AssistPaneTest {
         p.close()
     }
 
-    /** #5544: Home Assistant's select and number. They only count for a speaker that is picked, and go with it. */
+    /** #5544: Home Assistant's select and number. They only count for a speaker that they fit, and go with it. */
     @Test
     fun whatHappensAfterAQuestionIsThePickedSpeakers() {
-        val p = pane()
+        val p = started()
         val select = p.entities().single { it.objectId == "reply_after_question" }
         val wait = p.entities().single { it.objectId == "reply_extra_wait" }
         fun pick(option: String) = select.command(ProtoMessage(ProtoWriter().string(2, option).toByteArray()))
-        prefs.replySpeaker = ""
-        assertEquals("Tap to answer", select.shownState())
-        pick("Listen after the reply's length")
-        wait.command(ProtoMessage(ProtoWriter().float(2, 3f).toByteArray()))
-        assertEquals("nothing to pick on this panel", "Tap to answer", select.shownState())
+        fun wait(seconds: Float) = wait.command(ProtoMessage(ProtoWriter().float(2, seconds).toByteArray()))
+        /** Picks the speaker, which the replies' own thread follows, and which Home Assistant knows with [features]. */
+        fun speaker(id: String, features: Int) {
+            p.playRepliesOn(id)
+            p.onEvent(PanelEvent.SettingChanged(VoicePrefs.KEY_REPLY_SPEAKER))
+            until("follows $id") { link.followed == id }
+            link.tell(id, features)
+        }
+        /** Nothing can be set, and nothing is kept for later. */
+        fun nothingToSet(why: String) {
+            for (o in listOf(LENGTH, DONE)) { pick(o); wait(3f) }
+            assertEquals(why, TAP, select.shownState())
+            assertEquals(why, AfterQuestion.TAP, prefs.replyAfter)
+            assertEquals(why, "1.0 s", wait.shownState())
+        }
+        p.playRepliesOn("")
+        nothingToSet("this panel")
+        speaker("media_player.den", PLAYS)
+        nothingToSet("Home Assistant hasn't said what it is")
+        link.players = listOf("tv" to "", "den" to "", "sonos" to "sonos").joinToString { (id, from) ->
+            """["media_player.$id", "The $id", "", false, "One", [], ${if (id == "tv") 1 else PLAYS}, [], "$from"]"""
+        }
+        speaker("media_player.tv", 1)
+        until("it can't play") { "Pick another" in repliesLine(p) }
+        nothingToSet("a TV that can't play")
+        speaker("media_player.sonos", PLAYS)
+        until("ready") { "The sonos" in repliesLine(p) }
+        pick(DONE)
+        wait(3f)
+        assertEquals("a Sonos never shows when it's done", AfterQuestion.TAP, prefs.replyAfter)
         assertEquals("1.0 s", wait.shownState())
-        prefs.replySpeaker = "media_player.kitchen"
-        pick("Listen after the reply's length")
-        assertEquals("Listen after the reply's length", select.shownState())
+        pick(LENGTH)
+        assertEquals(LENGTH, select.shownState())
         assertEquals("its own wait to start with", "2.0 s", wait.shownState())
-        wait.command(ProtoMessage(ProtoWriter().float(2, 9f).toByteArray()))
+        wait(9f)
         assertEquals("the longest", "5.0 s", wait.shownState())
-        pick("Listen when the speaker is done")
+        speaker("media_player.den", PLAYS)
+        until("ready") { "The den" in repliesLine(p) }
+        assertEquals("another speaker starts with a tap", TAP, select.shownState())
+        pick(DONE)
+        assertEquals(DONE, select.shownState())
         assertEquals("1.0 s", wait.shownState())
-        p.playRepliesOn("media_player.den")
-        assertEquals("another speaker starts with a tap", "Tap to answer", select.shownState())
+        p.stop()
+        p.close()
+    }
+
+    /** What the settings page says about the speaker. */
+    private fun repliesLine(p: AssistPane): String {
+        fun all(items: List<SettingsItem>): List<SettingsItem> = items.flatMap { if (it is SettingsItem.Group) all(it.items) else listOf(it) }
+        return all(AssistDefinition(PanePrefs(app).paneFile("assist")).settings(p).single().items)
+            .filterIsInstance<SettingsItem.Info>().single { it.copyKey == "replies-status" }.detail()
+    }
+
+    private fun until(what: String, done: () -> Boolean) {
+        val end = System.currentTimeMillis() + 5_000
+        while (!done()) { check(System.currentTimeMillis() < end) { "never: $what" }; Thread.sleep(5) }
     }
 
     @Test
@@ -884,5 +940,12 @@ class AssistPaneTest {
         override fun available() = WakeWords.MICRO.map { WakeWordInfo(it.id, it.phrase) }
         override fun activeIds() = activeNow
         override fun setActive(ids: List<String>) { active += ids; activeNow = ids }
+    }
+
+    private companion object {
+        const val PLAYS = 512
+        const val TAP = "Tap to answer"
+        const val DONE = "Listen when the speaker is done"
+        const val LENGTH = "Listen after the reply's length"
     }
 }

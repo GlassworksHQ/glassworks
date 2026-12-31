@@ -145,20 +145,23 @@ speaker that isn't in the table, the person picks what happens after a question.
 - **A late answer counts only here.** The four steps for "quiet" stay as they are for tested kinds.
 - **One early answer doesn't settle it.** A speaker that answers before the sound is over isn't trusted with a late answer after that. But a HomePod also answers
   early when somebody stops it halfway, so an answer after the sound of a reply of 3 s or more takes that back, from the next reply on.
+- **A choice that doesn't fit is refused.** Nothing can be set from Home Assistant before the panel knows what kind of speaker it is and that it can play. If the list then shows a Sonos with
+  "When it's done", or another Glassworks panel, the choice goes back to a tap for good. A speaker that can't play at the moment keeps its choice, as some say that only while they
+  can't be reached.
 - **A choice counts from the next reply on.** After a reply without a known end the microphone normally stays closed for a minute. Somebody who has just picked a choice
   tries it right away, so that minute ends with the pick, but not if the speaker refused the reply or never answered: then it may still start.
 
 **The extra wait is a question that waits for a tap, with a clock.** The run ends as unsure, so a tap and the wake word work from the first moment, and the
 panel opens the microphone itself when the time is over. Before that, any of these calls it off, and the question stays for a tap: a mute, a stop, a
-timer that rang in the last minute, a lost connection, another speaker or another choice, and anything but silence on the speaker. Music on it before the
-reply means a tap from the start. The microphone also stays closed when Glassworks isn't in front, as nobody would see that it listens. A wake word that Home
-Assistant is still checking wins too.
+timer that rang in the last minute, a lost connection, another speaker, another choice or another wait, and anything but silence on the speaker. Music on it before the
+reply means a tap from the start. The microphone also stays closed when Glassworks isn't in front, as nobody would see that it listens. A wake word wins too, also
+one that Home Assistant is still checking or has turned down.
 
 **If the wait is too short, the panel hears the reply's end and takes it for the answer.** Home Assistant may act on that before anything can stop it, so the
 setting says to start long. What keeps it from going on:
 
 - After three rounds without a tap or the wake word, the next question needs one.
-- If the transcript begins with the words the reply ended with, two at least, the next question needs one too, and the page suggests a longer wait. The answer
+- If the transcript begins with the words the reply ended with, two at least, the next question needs one too, and the page suggests a longer wait. Making it longer ends both. The answer
   itself counts: to "the kitchen or the bedroom light?" somebody may well say "the bedroom light".
 - If there was speech the moment the microphone opened as well, the panel stops the run and shows the question again. Home Assistant may have been faster.
 

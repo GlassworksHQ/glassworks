@@ -14,6 +14,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** Where [ReplySpeaker]'s work runs, one thing at a time. A test's has its own time. */
 internal interface ReplyWork {
@@ -79,6 +80,7 @@ internal class ReplyThread : ReplyWork {
  * @param changed [status] or [speakers] is another one now; any thread
  * @param listen opens the microphone for the answer to a question that waits, by itself, and says whether it did
  *   ([dev.glassworks.voice.VoiceAssistantController.answerByItself])
+ * @param byItself the run that listens now is [listen]'s, not a person's
  * @param calledOff the panel was about to do that, and now waits for a person
  * @param inFront whether the app is on the screen, so that listening shows
  */
@@ -91,6 +93,7 @@ internal class ReplySpeaker(
     private val changed: () -> Unit,
     private val work: ReplyWork = ReplyThread(),
     private val listen: (ownWords: (String) -> Boolean) -> Boolean = { false },
+    private val byItself: () -> Boolean = { false },
     private val calledOff: () -> Unit = {},
     private val inFront: () -> Boolean = { true },
 ) : dev.glassworks.voice.UrlPlayer, HomeAssistantLink.Listener {
@@ -148,9 +151,14 @@ internal class ReplySpeaker(
     @Volatile var last: LastReply? = null
         private set
 
-    /** The microphone seems to have heard the end of a reply, so a longer wait may help. Until the wait or the speaker changes. */
-    @Volatile var heardItself = false
-        private set
+    /** The microphone seems to have heard the end of a reply, so a longer wait may help. Until it is longer, or the choice or the speaker is another. */
+    val heardItself: Boolean get() = heardWith != null
+
+    /** The choice and the wait that were on when it did. */
+    @Volatile private var heardWith: Pair<AfterQuestion, Float>? = null
+
+    /** The speaker that [asksAfter] is about. */
+    @Volatile private var asksFor = ""
 
     /** A speaker has the reply now, or is about to get it. */
     @Volatile var speaking = false
@@ -189,6 +197,9 @@ internal class ReplySpeaker(
 
     /** Until then the speaker may still start a reply that it was asked for and that didn't end as it should. */
     private var lateUntil = Long.MIN_VALUE
+
+    /** The speaker that answered a reply before its end, until it answers a long one after it. */
+    private var answeredEarly = ""
 
     /** Nothing played before that reply, so `playing` and a stop after it are the reply's, if no newer one is on its way. */
     private var lateShows = false
@@ -233,7 +244,7 @@ internal class ReplySpeaker(
             entity = next
             callOff()
             last = null
-            heardItself = false
+            forgetWhatWasHeard()
             state = null
             features = 0
             members.clear()
@@ -355,13 +366,21 @@ internal class ReplySpeaker(
         // A list that is asked for again keeps what the page shows.
         val offered = if (list == null || list === shown) speakers else TestedSpeakers.named(list.filter { it.plays && !TestedSpeakers.comesBack(it, list) })
         if (list != null) shown = list
+        // It was picked before the list was there, or the speaker is of another kind now. One that can't play now
+        // keeps it: some say that only while they can't be reached (Bluesound, Home Assistant 2026.12.4).
+        val fits = !mayListen() && (prefs.replyAfter != AfterQuestion.DONE || speaker?.from != TestedSpeakers.SONOS)
+        if (speaker != null && !fits && entity == prefs.replySpeaker && prefs.replyAfter != AfterQuestion.TAP) prefs.replyAfter = AfterQuestion.TAP
         // Before the list is there, what was picked for the speaker says that there was something to pick.
-        val asks = entity.isNotEmpty() && if (speaker == null) prefs.replyAfter != AfterQuestion.TAP else !mayListen() && now != Status.OWN && now != Status.CANNOT_PLAY
+        // Right after a pick its state isn't here yet, so the list has to say that it can play.
+        val picked = prefs.replyAfter != AfterQuestion.TAP
+        val plays = speaker != null && (speaker.plays || features and TestedSpeakers.PLAYS != 0L)
+        val asks = entity.isNotEmpty() && if (speaker == null) picked else (plays || picked) && !mayListen() && now != Status.OWN && now != Status.CANNOT_PLAY
         val shows = speaker?.from != TestedSpeakers.SONOS
         val same = now == status && mayListen() == listens && offered == speakers && asks == asksAfter && shows == showsEnd
         speakers = offered
         listens = mayListen()
         asksAfter = asks
+        asksFor = entity
         showsEnd = shows
         status = now
         if (!same) changed()
@@ -379,6 +398,10 @@ internal class ReplySpeaker(
 
     /** What happens after a question on the speaker: what the person picked, where there is something to pick. */
     val after: AfterQuestion get() = prefs.replyAfter.takeIf { !mayListen() && (it != AfterQuestion.DONE || showsEnd) } ?: AfterQuestion.TAP
+
+    /** Whether [what] can be picked for the speaker that is picked now: it is known what that is, and it fits. */
+    fun takes(what: AfterQuestion) =
+        what == AfterQuestion.TAP || asksAfter && asksFor == prefs.replySpeaker && (what != AfterQuestion.DONE || showsEnd)
 
     /** What the speaker [entityId] is called, or its ID before Home Assistant has told. */
     fun name(entityId: String): String =
@@ -468,12 +491,12 @@ internal class ReplySpeaker(
             val name = url.substringBefore('?').trimEnd('/').substringAfterLast('/')
             after = this@ReplySpeaker.after
             sentAt = work.now
-            val c = SpeakerReply(r.millis, sentAt, quietBefore, prefs.answersFirst == to, after) { it.contains(name) }
+            val c = SpeakerReply(r.millis, sentAt, quietBefore, prefs.answersFirst == to, after, answeredEarly == to) { it.contains(name) }
             course = c
             val sent = link.call(say()) { answer ->
                 work.post {
                     val open = !over && course === c
-                    if (answer.success) learn(work.now - sentAt, r.millis, open)
+                    if (answer.success) learn(work.now - sentAt, open)
                     if (!open) return@post
                     if (!answer.success) VoiceLog.w("Home Assistant couldn't play the reply on the speaker") // its message can have the address
                     c.answered(answer.success, work.now)
@@ -486,16 +509,20 @@ internal class ReplySpeaker(
         }
 
         /**
-         * Whether the speaker always answers first, from an answer that took [ms] to a reply of [length]. One in the middle of the reply
-         * may only mean that somebody stopped it, so just an answer at once says so. A later one takes it back, even if the panel said
-         * the reply itself by then. [open]: the reply was still on, so the panel didn't stop it itself.
+         * When the speaker answers, from an answer that took [ms]. One in the middle of a reply may only mean that somebody stopped it, so
+         * just an answer at once says that it always comes first. A later one takes that back, even if the panel said the reply
+         * itself by then. [ours]: the reply was still on, so the panel didn't stop it itself.
          */
-        private fun learn(ms: Long, length: Long, open: Boolean) {
-            if (ms > AT_ONCE_MS) {
-                if (prefs.answersFirst == to) prefs.answersFirst = ""
-            } else if (open && ms < length) {
-                prefs.answersFirst = to
+        private fun learn(ms: Long, ours: Boolean) {
+            val early = ms < length
+            if (early && ours) answeredEarly = to
+            if (ms <= AT_ONCE_MS) {
+                if (early && ours) prefs.answersFirst = to
+            } else if (prefs.answersFirst == to) {
+                prefs.answersFirst = ""
+                answeredEarly = to
             }
+            if (!early && length >= TELLS_MS && answeredEarly == to) answeredEarly = ""
         }
 
         private fun say() =
@@ -532,9 +559,9 @@ internal class ReplySpeaker(
                     open = false // by the person's own rule
                     last = LastReply(length)
                     // The microphone stays closed for the controller. A question then waits, and [asked] starts the extra wait.
-                    due = Due(sentAt, length).takeIf { work.now >= lateUntil }
+                    due.set(if (work.now >= lateUntil) Due(sentAt, length, after) else null)
                     finish(ReplyEnd.UNSURE)
-                    due = null
+                    due.set(null)
                 }
                 SpeakerReply.End.OVER -> {
                     failures = 0
@@ -598,8 +625,8 @@ internal class ReplySpeaker(
     // ---------------------------------------------------------------- listening by itself after a question
 
     /** A reply that is over by the person's rule, until its question is there or it had none. */
-    private class Due(val sentAt: Long, val length: Long)
-    private var due: Due? = null
+    private class Due(val sentAt: Long, val length: Long, val rule: AfterQuestion)
+    private val due = AtomicReference<Due?>()
 
     /** Takes back the extra wait that runs now. */
     @Volatile private var wait: (() -> Unit)? = null
@@ -613,9 +640,8 @@ internal class ReplySpeaker(
     /** What the assistant said last, to know its words again. Never logged or shown on the page. */
     @Volatile private var said = ""
 
-    /** The microphone is open because [listen] did it. */
-    @Volatile private var byItself = false
-    @Volatile private var opening = false
+    /** The microphone is, or was just now, open because [listen] did it. */
+    @Volatile private var alone = false
 
     /** When a timer rang that nobody has turned off yet, as far as known. */
     @Volatile private var rang = NEVER
@@ -625,20 +651,21 @@ internal class ReplySpeaker(
      * unless something comes in between: a tap, the wake word, a mute, a stop, a timer, or anything the speaker does.
      */
     fun asked(): Boolean {
-        val d = due ?: return false
-        due = null
-        if (rounds >= MAX_ROUNDS || doubt || ringing()) return false
+        val d = due.getAndSet(null) ?: return false
+        if (rounds >= MAX_ROUNDS || doubt || ringing() || after != d.rule) return false
         wait = work.after((prefs.replyWait * 1000).toLong()) { waited(d) }
         return true
     }
 
+    @Suppress("TooGenericExceptionCaught") // whatever goes wrong, the panel's music has to go on
     private fun waited(d: Due) {
         wait = null
-        opening = true
         val open = try {
-            after != AfterQuestion.TAP && inFront() && !ringing() && listen(::heardOwn)
-        } finally {
-            opening = false
+            // Android is asked first, as that takes longest. A mute is up to [listen], which looks as it opens.
+            after == d.rule && inFront() && !ringing() && listen(::heardOwn)
+        } catch (t: Throwable) {
+            VoiceLog.w("Could not listen for the answer (${t.javaClass.simpleName})")
+            false
         }
         if (!open) return calledOff()
         rounds++
@@ -656,18 +683,18 @@ internal class ReplySpeaker(
     fun event(e: VoiceEvent) {
         when (e) {
             is VoiceEvent.Reply -> said = if (e.announcement) "" else e.text
-            is VoiceEvent.Heard -> if (byItself) heardOwn(e.text)
-            is VoiceEvent.Question -> byItself = false
+            is VoiceEvent.Heard -> if (alone) heardOwn(e.text)
+            is VoiceEvent.Question -> alone = false
             is VoiceEvent.WakeDetected -> { rang = NEVER; person() }
             // It comes twice for one run: when it is asked for, and once Home Assistant takes the sound.
-            is VoiceEvent.Listening -> if (opening) byItself = true else if (!byItself) person()
-            else -> { if (e !is VoiceEvent.Thinking && e !is VoiceEvent.Speaking) byItself = false; if (wait != null) work.post { drop() } }
+            is VoiceEvent.Listening -> if (byItself()) alone = true else person()
+            else -> { if (e !is VoiceEvent.Thinking && e !is VoiceEvent.Speaking) alone = false; if (wait != null) work.post { drop() } }
         }
     }
 
     /** A person answers or asks, so the panel may go on by itself for a while. */
     private fun person() {
-        byItself = false
+        alone = false
         rounds = 0
         doubt = false
         if (wait != null) work.post { drop() }
@@ -682,7 +709,7 @@ internal class ReplySpeaker(
     private fun heardOwn(text: String): Boolean {
         if (!OwnWords.endOf(said, text)) return false
         doubt = true
-        heardItself = true
+        heardWith = prefs.replyAfter to prefs.replyWait
         return true
     }
 
@@ -694,12 +721,18 @@ internal class ReplySpeaker(
 
     private fun ringing() = work.now < rang + RINGS_MS
 
-    /** Another choice, or another wait. */
+    private fun forgetWhatWasHeard() {
+        heardWith = null
+        doubt = false
+    }
+
+    /** Another choice, or another wait. It counts from the next question on, so a wait that runs now ends. */
     fun ruleChanged() {
-        heardItself = false
+        heardWith?.let { (rule, wait) -> if (prefs.replyAfter != rule || prefs.replyWait > wait) forgetWhatWasHeard() }
         work.post {
-            // Who picks a rule tries it right away. It counts from the next reply on.
-            if (after == AfterQuestion.TAP) callOff() else if (lateIsOver) lateUntil = Long.MIN_VALUE
+            callOff()
+            // Who picks a rule tries it right away.
+            if (after != AfterQuestion.TAP && lateIsOver) lateUntil = Long.MIN_VALUE
             update()
         }
     }
@@ -722,6 +755,9 @@ internal class ReplySpeaker(
 
         /** An answer this soon is one that the speaker always gives first: nobody hears a reply and stops it that fast. A guess. */
         const val AT_ONCE_MS = 1_000L
+
+        /** How long a reply has to be to tell a speaker that answers when it is done from one that is slow. A guess. */
+        const val TELLS_MS = 3_000L
 
         /** How long a reply may take to load. After that the panel plays it from its address, as without a speaker. */
         const val LOAD_MS = 15_000L

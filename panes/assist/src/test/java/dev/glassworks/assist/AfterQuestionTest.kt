@@ -46,6 +46,10 @@ class AfterQuestionTest {
     private var asked = 0
     private var length = 4_000L
 
+    /** What happens just before the panel looks whether it is in front, and just before it opens the microphone. */
+    private var beforeFront: () -> Unit = {}
+    private var beforeOpening: () -> Unit = {}
+
     private val replies: ReplySpeaker = ReplySpeaker(
         link, panel, prefs, own = { setOf("02:00:00:00:00:01") },
         load = {
@@ -54,7 +58,8 @@ class AfterQuestionTest {
                 override fun close() {}
             }
         },
-        changed = {}, work = work, listen = { controller.answerByItself(it) }, calledOff = { calledOff++ }, inFront = { inFront },
+        changed = {}, work = work, listen = { beforeOpening(); controller.answerByItself(it) }, byItself = { controller.listensByItself },
+        calledOff = { calledOff++ }, inFront = { beforeFront(); inFront },
     )
     private val controller: VoiceAssistantController = VoiceAssistantController(
         send = { type, p ->
@@ -309,6 +314,125 @@ class AfterQuestionTest {
         }
     }
 
+    /** #5544, the second review: a HomePod that somebody stopped once was talked over by the panel from then on. */
+    @Test fun afterAReplyWasStoppedTheNextLongOneIsLeftToTheSpeaker() {
+        for (after in listOf(AfterQuestion.TAP, AfterQuestion.DONE)) for (stoppedAt in listOf(1_500L, 600L)) AfterQuestionTest().run {
+            val why = "$after, stopped after $stoppedAt ms"
+            prefs.replySpeaker = ""
+            length = 10_000
+            ready(after)
+            ask()
+            work.pass(stoppedAt)
+            accept()
+            staysClosed(why)
+            controller.cancel()
+            // One stopped so soon looks like a speaker that always answers first. Then the panel does say one more, and learns from it.
+            if (stoppedAt < 1_000) {
+                ask()
+                work.pass(8_000)
+                assertEquals("$why: taken for a missing answer", 1, panel.played.size)
+                work.pass(100)
+                link.answer(PLAY, HomeAssistantActionResult(true, "")) // as the panel stops it
+                work.pass()
+                panel.done!!(true)
+                work.pass()
+                staysClosed(why, runs = 2)
+                controller.cancel()
+            }
+            assertEquals(why, "", prefs.answersFirst)
+            val before = asked
+            val said = panel.played.size
+            for (n in 1..2) {
+                ask()
+                work.pass(10_600)
+                assertEquals("$why: the speaker still says it", said, panel.played.size)
+                accept()
+                work.pass(if (after == AfterQuestion.DONE && n == 2) 1_000 else 11_000) // without a known end, its length counts from the answer
+                assertEquals("$why: over", if (after == AfterQuestion.DONE && n == 2) VoiceEvent.Listening else VoiceEvent.Question, events.last())
+                if (n == 1) { controller.cancel(); work.pass(60_000) } // after an end that isn't known, the panel is careful for a minute
+            }
+            assertEquals("$why: trusted again after one full reply", if (after == AfterQuestion.DONE) before + 3 else before + 2, asked)
+        }
+    }
+
+    @Test fun aReplyThePanelStoppedItselfTeachesNothing() {
+        ready(AfterQuestion.DONE)
+        ask()
+        work.pass(400)
+        controller.cancel()
+        work.pass(100)
+        link.answer(PLAY, HomeAssistantActionResult(true, ""))
+        work.pass(60_000)
+        assertEquals("", prefs.answersFirst)
+        ask()
+        work.pass(5_200)
+        accept()
+        work.pass(1_000)
+        assertEquals(3, asked)
+    }
+
+    // ---- a rule that doesn't fit the speaker
+
+    @Test fun nothingCanBePickedBeforeItIsKnownWhatTheSpeakerIs() {
+        prefs.replySpeaker = KITCHEN
+        replies.start()
+        link.listener!!.available(true)
+        work.pass()
+        assertFalse("no list yet", replies.takes(AfterQuestion.LENGTH))
+        link.answer(QUESTION, players(other(KITCHEN, from = "sonos"), other(BEDROOM, "Bedroom")))
+        state("${PLAYS or ANNOUNCES}", "supported_features")
+        state("idle")
+        assertTrue(replies.takes(AfterQuestion.LENGTH))
+        assertFalse("a Sonos", replies.takes(AfterQuestion.DONE))
+        prefs.replySpeaker = BEDROOM
+        assertFalse("the list was asked about the other one", replies.takes(AfterQuestion.LENGTH))
+        replies.picked()
+        work.pass()
+        state("1", "supported_features", BEDROOM)
+        state("idle", entity = BEDROOM)
+        assertEquals(ReplySpeaker.Status.CANNOT_PLAY, replies.status)
+        assertFalse("it can't play", replies.takes(AfterQuestion.LENGTH))
+        assertTrue(replies.takes(AfterQuestion.TAP))
+    }
+
+    @Test fun rightAfterAPickTheListSaysWhetherTheSpeakerCanPlay() {
+        prefs.replySpeaker = KITCHEN
+        replies.start()
+        link.listener!!.available(true)
+        work.pass()
+        link.answer(QUESTION, players(other(KITCHEN), other(BEDROOM, "Bedroom", features = 1)))
+        work.pass()
+        assertTrue("it plays, and its state isn't here yet", replies.takes(AfterQuestion.LENGTH))
+        prefs.replySpeaker = BEDROOM
+        replies.picked()
+        work.pass()
+        assertFalse("a TV that can only be turned on", replies.takes(AfterQuestion.LENGTH))
+        state("unavailable", entity = BEDROOM)
+        assertFalse("the same while it can't be reached", replies.takes(AfterQuestion.LENGTH))
+    }
+
+    @Test fun aRuleThatDoesntFitIsDroppedOnceTheListIsThere() {
+        for ((what, kind) in listOf("a Sonos" to other(KITCHEN, from = "sonos"), "another panel" to player(KITCHEN))) {
+            prefs.replySpeaker = ""
+            ready(AfterQuestion.DONE, kind = kind)
+            assertEquals(what, AfterQuestion.TAP, prefs.replyAfter)
+            // The same speaker, now as a kind it would fit.
+            link.listener!!.available(false)
+            link.listener!!.available(true)
+            work.pass()
+            link.answer(QUESTION, players(other(KITCHEN)))
+            state("idle")
+            assertEquals("$what: it doesn't come back", AfterQuestion.TAP, replies.after)
+        }
+        prefs.replySpeaker = ""
+        ready(AfterQuestion.LENGTH, kind = other(KITCHEN, from = "sonos"))
+        assertEquals("one that fits stays", AfterQuestion.LENGTH, prefs.replyAfter)
+        state("1", "supported_features")
+        assertEquals(ReplySpeaker.Status.CANNOT_PLAY, replies.status)
+        state("${PLAYS or ANNOUNCES}", "supported_features")
+        assertEquals("also over a moment in which the speaker can't play", AfterQuestion.LENGTH, replies.after)
+    }
+
     // ---- trying a choice right after making it
 
     @Test fun aChoiceCountsFromTheNextReplyOn() {
@@ -435,6 +559,76 @@ class AfterQuestionTest {
         assertEquals(State.STARTING, controller.currentState)
     }
 
+    @Test fun anotherChoiceOrAnotherWaitEndsTheWait() {
+        val changes = listOf<Pair<String, (VoicePrefs) -> Unit>>(
+            "another choice" to { it.replyAfter = if (it.replyAfter == AfterQuestion.DONE) AfterQuestion.LENGTH else AfterQuestion.DONE },
+            "a longer wait" to { it.replyWait = 5f },
+            "a shorter wait" to { it.replyWait = 0.7f },
+        )
+        for (after in listOf(AfterQuestion.DONE, AfterQuestion.LENGTH)) for ((what, change) in changes) AfterQuestionTest().run {
+            val why = "$after: $what"
+            prefs.replySpeaker = ""
+            ready(after)
+            ask()
+            played()
+            work.pass(500)
+            change(prefs)
+            replies.ruleChanged()
+            work.pass(10_000)
+            assertEquals(why, 1, asked)
+            assertEquals("$why: the music goes on", 1, calledOff)
+            assertTrue("$why: a tap answers", controller.answerQuestion())
+        }
+    }
+
+    @Test fun aRulePickedDuringTheReplyIsForTheNextOne() {
+        ready(AfterQuestion.DONE)
+        ask()
+        prefs.replyAfter = AfterQuestion.LENGTH
+        replies.ruleChanged()
+        played()
+        assertFalse(soon)
+        staysClosed("the reply ended by the old rule")
+    }
+
+    @Test fun whateverGoesWrongAtTheEndOfTheWaitTheMusicGoesOn() {
+        for (where in listOf("in front", "opening")) AfterQuestionTest().run {
+            prefs.replySpeaker = ""
+            val fails = { error("Android had a bad moment") }
+            if (where == "in front") beforeFront = fails else beforeOpening = fails
+            ready(AfterQuestion.DONE)
+            ask()
+            played()
+            work.pass(1_000)
+            assertEquals(where, 1, calledOff)
+            assertEquals(where, 1, asked)
+            assertTrue("$where: a tap answers", controller.answerQuestion())
+        }
+    }
+
+    @Test fun aTimerThatRingsAtTheLastMomentStillWins() {
+        ready(AfterQuestion.DONE)
+        beforeFront = { replies.timerRang() }
+        ask()
+        played()
+        work.pass(1_000)
+        assertEquals(1, asked)
+        assertEquals(1, calledOff)
+    }
+
+    @Test fun aTapAtTheVeryEndOfTheWaitIsThePersons() {
+        ready(AfterQuestion.DONE)
+        beforeOpening = { Thread { controller.answerQuestion() }.apply { start(); join() } }
+        ask()
+        played()
+        work.pass(1_000)
+        assertEquals("only the tap's run", 2, asked)
+        assertNull(replies.last!!.listenedMs)
+        streaming()
+        controller.onEvent(VoiceEventType.STT_END, mapOf("text" to "the bedroom light"))
+        assertFalse("nobody doubts what a person says after a tap", replies.heardItself)
+    }
+
     @Test fun aTimerStopsMatteringOnceSomebodySaysTheWakeWord() {
         ready(AfterQuestion.DONE)
         replies.timerRang()
@@ -505,6 +699,23 @@ class AfterQuestionTest {
         prefs.replyWait = 2.5f
         replies.ruleChanged()
         assertFalse("the longer wait it asked for", replies.heardItself)
+    }
+
+    @Test fun aLongerWaitGivesThePanelAnotherChance() {
+        for ((wait, again) in listOf(2f to true, 0.5f to false)) AfterQuestionTest().run {
+            prefs.replySpeaker = ""
+            ready(AfterQuestion.DONE)
+            ask()
+            round("The bedroom light")
+            assertTrue(replies.heardItself)
+            prefs.replyWait = wait
+            replies.ruleChanged()
+            assertEquals("$wait s: the page's advice", !again, replies.heardItself)
+            answered()
+            played()
+            work.pass(5_000)
+            assertEquals("$wait s", if (again) 3 else 2, asked)
+        }
     }
 
     @Test fun ownWordsAreTheReplysEndAtLeastTwo() {

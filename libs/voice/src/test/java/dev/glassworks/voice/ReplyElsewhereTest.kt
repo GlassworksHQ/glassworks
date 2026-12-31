@@ -187,7 +187,11 @@ class ReplyElsewhereTest {
         assertEquals("c1", requests().last().string(2))
         assertEquals("the assistant that asked", "Hey Jarvis", requests().last().string(5))
         assertEquals(VoiceEvent.Listening, events.last())
+        assertTrue(controller.listensByItself)
         assertFalse("only once", controller.answerByItself { false })
+        controller.cancel()
+        assertTrue(controller.startListening())
+        assertFalse("a tap's", controller.listensByItself)
         controller.cancel()
         assertFalse(controller.answerByItself { false })
     }

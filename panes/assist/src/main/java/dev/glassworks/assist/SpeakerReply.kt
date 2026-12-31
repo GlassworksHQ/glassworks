@@ -18,6 +18,7 @@ package dev.glassworks.assist
  * @param calledAt when Home Assistant was asked to play it
  * @param quietBefore the player's state was known then, and it wasn't playing
  * @param answersFirst this player is known to answer before the sound is over, so a missing answer shows sooner
+ * @param answeredEarly it did that lately, if only because somebody stopped the reply, so an answer doesn't show the end
  * @param after what the person picked for this speaker. With anything but a tap, [End.CHOSEN] says when that is reached
  * @param ours whether what the player says it plays is this reply
  */
@@ -27,6 +28,7 @@ internal class SpeakerReply(
     private val quietBefore: Boolean,
     private val answersFirst: Boolean,
     private val after: AfterQuestion = AfterQuestion.TAP,
+    private val answeredEarly: Boolean = false,
     private val ours: (String) -> Boolean,
 ) {
     enum class End {
@@ -59,7 +61,7 @@ internal class SpeakerReply(
     /** What the player has said it plays since the call. It can say so before it says `playing`. */
     private var showing = ""
 
-    /** The player answered sooner than the reply is long: it answers when it accepts, not when it is done. */
+    /** The player answered sooner than the reply is long, so its answer isn't the end of it. */
     var answeredFirst = false
         private set
 
@@ -132,8 +134,8 @@ internal class SpeakerReply(
             after == AfterQuestion.TAP -> null
             after == AfterQuestion.LENGTH -> (played ?: answered)?.let { maxOf(it + length, stopped ?: 0) }
             played != null -> stopped.takeIf { sure }
-            // It never says `playing`, and it answers when it is done. One known to answer first was only slow this time.
-            else -> answered.takeIf { !answeredFirst && !answersFirst }
+            // It never says `playing`, and it answers when it is done. One that has answered early was maybe only slow this time.
+            else -> answered.takeIf { !answeredFirst && !answersFirst && !answeredEarly }
         }
     }
 
