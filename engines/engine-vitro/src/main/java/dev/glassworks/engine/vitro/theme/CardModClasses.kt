@@ -14,6 +14,7 @@ import org.json.JSONObject
 internal object CardModClasses {
     private const val CLASSES = """(?:\.[\w-]+)+"""
     private val qualified = Regex("""(?i)(?::host\(($CLASSES)\)(?:(?:\s*>\s*|\s+)ha-card)?|ha-card($CLASSES))""")
+    private val importantFlag = Regex("""!\s*important""", RegexOption.IGNORE_CASE)
 
     fun targetsCard(selector: String): Boolean = qualified.matches(selector)
 
@@ -115,7 +116,10 @@ internal object CardModClasses {
             ThemeResolver.forEachRule(css) { selector, sheet, start, end ->
                 val head = selector.trim()
                 if (head.startsWith("@supports", ignoreCase = true)) read(sheet.substring(start, end))
-                else if (ThemeResolver.selectorList(head).any(::everyCard)) rules.append("ha-card{").append(ownLines(sheet.substring(start, end))).append("}\n")
+                else if (ThemeResolver.selectorList(head).any(::everyCard)) {
+                    val hostOnly = ThemeResolver.selectorList(head).filter(::everyCard).all { it.trim().equals(":host", ignoreCase = true) }
+                    rules.append(if (hostOnly) ":host{" else "ha-card{").append(ownLines(sheet.substring(start, end))).append("}\n")
+                }
             }
         }
         read(ThemeResolver.stripCssComments(theme))
@@ -248,6 +252,67 @@ internal object CardModClasses {
         }
         for (decl in inherited) if (decl.substringBefore(':').trim() !in direct) body.append(decl).append(";\n")
         return body.toString() to other
+    }
+
+    /**
+     * Reads the winning `font-size` declaration from [css] in CSS cascade order: direct `ha-card` rules override
+     * inherited `:host` rules even when `:host` is `!important`. Returns `(rawValue, beatsCardRule)` where
+     * `beatsCardRule` is true only when the winning declaration targets `ha-card` directly (never `:host`) and either
+     * carries `!important` or comes from inline `styles.card` (`ha-card[style]`), matching real HA where
+     * `ha-card.button-card-main { font-size: 1.2rem }` beats plain `ha-card` and any `:host` rule.
+     */
+    fun cardFontSize(css: String, allowBare: Boolean = false): Pair<String, Boolean>? {
+        if (!css.contains("font-size", ignoreCase = true)) return null
+        var directVal: String? = null
+        var directRank = -1 // 0: plain ha-card, 1: inline styles.card, 2: ha-card !important
+        var hostVal: String? = null
+        var hostImp = false
+        fun scan(body: String, hostOnly: Boolean, inline: Boolean) {
+            for (decl in ThemeResolver.splitDeclarations(body)) {
+                val colon = decl.indexOf(':').takeIf { it > 0 } ?: continue
+                if (!decl.substring(0, colon).trim().equals("font-size", ignoreCase = true)) continue
+                val rawVal = decl.substring(colon + 1)
+                val imp = importantFlag.containsMatchIn(rawVal)
+                val value = rawVal.replace(importantFlag, "").trim()
+                if (value.isEmpty()) continue
+                if (!CssVarCalls.contains(value) && !value.equals("inherit", true) && !value.equals("unset", true) &&
+                    CssLength.parseFontSizeDp(value) == null) continue
+                if (hostOnly) {
+                    if (imp || !hostImp) {
+                        hostVal = value
+                        hostImp = imp
+                    }
+                } else if (!value.equals("inherit", true) && !value.equals("unset", true)) {
+                    val rank = when {
+                        imp -> 2
+                        inline -> 1
+                        else -> 0
+                    }
+                    if (rank >= directRank) {
+                        directVal = value
+                        directRank = rank
+                    }
+                }
+            }
+        }
+        if ('{' !in css) {
+            if (allowBare) scan(css, hostOnly = false, inline = false)
+        } else {
+            ThemeResolver.forEachRule(css) { selector, sheet, start, end ->
+                if (!ThemeResolver.isHostSelector(selector)) return@forEachRule
+                val parts = ThemeResolver.selectorList(selector).filter(ThemeResolver::isHostSelector)
+                val hostOnly = parts.isNotEmpty() && parts.all { it.trim().equals(":host", ignoreCase = true) }
+                val inline = !hostOnly && parts.any { it.trim().equals("ha-card[style]", ignoreCase = true) }
+                scan(sheet.substring(start, end), hostOnly, inline)
+            }
+        }
+        val dv = directVal
+        val hv = hostVal
+        return when {
+            dv != null -> dv to (directRank >= 1)
+            hv != null -> hv to false
+            else -> null
+        }
     }
 
     private fun match(part: String, host: Set<String>, surface: Set<String>): Pair<Int, String>? {

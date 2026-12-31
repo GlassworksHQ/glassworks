@@ -205,7 +205,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         if (fontColor == null) cardVars.getOrPut(PRESS_COLOR) { color } // `inherit`, so none, in a card filled with it
         drawnVars = cardVars
         val surfaceProps = setOf("background", "background-color", "background-image", "border", "border-width", "border-style",
-            "border-color", "border-radius", "box-shadow", "opacity")
+            "border-color", "border-radius", "box-shadow", "opacity", "font-size")
         // button-card sets these on `ha-card` itself (`styleMap`): one whose variable the page doesn't have is `unset` there too (#4293).
         val asWritten = cardDecls.values.joinToString(";") { it.value }
         val page = if (!CssVarCalls.contains(asWritten)) cardVars else buttonCardPageVars(ctx, cardVars)
@@ -221,7 +221,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             cardCss.append("$n: $shown${if (d.important) " !important" else ""};")
         }
         surface.picture.wanted = ButtonCardPicture.of(cardDecls.values) { ThemeResolver.resolveValue(it.value, cardVars, 0) }
-        surface.setOwnCss(if (cardCss.isEmpty()) "" else "ha-card { $cardCss }")
+        surface.setOwnCss(if (cardCss.isEmpty()) "" else "ha-card[style] { $cardCss }")
 
         // Card box: height, padding, transform, animation, display.
         cardHeight = cardDecls["height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0), auto = true) }?.takeIf { !it.isAuto }

@@ -9,6 +9,22 @@ import java.util.Locale
 private val CSS_WIDE = setOf("inherit", "initial", "unset", "revert", "revert-layer")
 private val BORDER_WORDS = mapOf("thin" to 1f, "medium" to 3f, "thick" to 5f)
 private val OTHER_LENGTH = Regex("""\d(%|[a-z])""", RegexOption.IGNORE_CASE)
+private val EM_UNIT = Regex("""(?<![a-z])em(?![a-z])""", RegexOption.IGNORE_CASE)
+
+/** True when [raw] contains an `em` unit (and not only `rem`). */
+internal fun hasEmUnit(raw: String?): Boolean = raw != null && EM_UNIT.containsMatchIn(raw)
+
+/** CSS border-width length in dp (`em` against [em], `rem` against 14 px, `calc()`/`min()`/`max()`/`clamp()` included); null when not a non-negative length. */
+internal fun borderWidthLengthDp(raw: String, em: Float): Float? =
+    CssRadiusReader.length(raw.trim(), em)?.takeIf { it.isFinite() && it >= 0f }
+
+/** True when [token] (lowercased) opens a CSS math function valid as a border-width length. */
+internal fun isBorderMathFunction(token: String): Boolean =
+    token.startsWith("calc(") || token.startsWith("min(") || token.startsWith("max(") || token.startsWith("clamp(")
+
+/** The widths CSS gives `thin`, `medium` and `thick` (CSS Backgrounds 3, §4.3; Gecko's 1, 3 and 5 px), or a plain length. */
+internal fun borderWidthTokenDp(token: String, em: Float): Float? =
+    BORDER_WORDS[token] ?: if ('(' in token) null else borderWidthLengthDp(token, em)
 
 /** True when a theme's raw border-color variable substitutes as `currentcolor` (invalid/blank/quoted/keyword). */
 internal fun borderSpecUsesInk(raw: String?): Boolean {
@@ -42,7 +58,7 @@ internal class SheetSurface(
     val radiusCss = mod.borderRadiusCss ?: cornerRadius?.takeIf { mod.borderRadiusDp == null }
 
     private val rawWidth = vars["ha-card-border-width"]?.takeUnless { it.trim().lowercase(Locale.ROOT) in CSS_WIDE }
-    private val parsedWidth = rawWidth?.let { ThemeResolver.parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
+    private val parsedWidth = rawWidth?.let { borderWidthLengthDp(it, CssLength.HA_ROOT_FONT_PX * fontScale) }
     private val widthWord = if (mod.borderWidthDp == null && parsedWidth == null) rawWidth?.trim()?.lowercase(Locale.ROOT)?.let(BORDER_WORDS::get) else null
     private val invalidWidth = mod.borderWidthDp == null && parsedWidth == null && widthWord == null &&
         rawWidth != null && (rawWidth.isBlank() || ('(' !in rawWidth && '/' !in rawWidth && !OTHER_LENGTH.containsMatchIn(rawWidth)))
@@ -105,7 +121,8 @@ internal class ThemeCardSheet(private val base: ResolvedTheme, val raw: String) 
         val scope = CssVariables(base.elementInputs, inputs)
         val mod = parse(raw, scope, base.vars) { it in scope }
         if (mod == base.cardMod) return base
-        val surface = SheetSurface(mod, base.vars, base.dark, base.em / CssLength.HA_ROOT_FONT_PX, base.primaryTextColor)
+        val cardEm = mod.surfaceFontSize(base) ?: base.em
+        val surface = SheetSurface(mod, base.vars, base.dark, cardEm / CssLength.HA_ROOT_FONT_PX, base.primaryTextColor)
         return base.copy(
             cardMod = mod, cardShape = emptyMap(),
             cardBackgroundColor = surface.background, cardBackgroundLayers = surface.layers,
@@ -123,4 +140,39 @@ internal class ThemeCardSheet(private val base: ResolvedTheme, val raw: String) 
             return ThemeResolver.parseCardMod(mapOf("card-mod-card" to filled), vars)
         }
     }
+}
+
+/** An `em` of `ha-card`'s own surface: per-card `card_mod`, else theme `card-mod-card` (unless `button-card` wins), else [ResolvedTheme.em]. */
+internal val ResolvedTheme.cardEm: Float
+    get() = cardSurfaceFontSize ?: cardMod.surfaceFontSize(this) ?: em
+
+/** HA's CSS `body` font size in px (`--ha-font-size-m` / `--ha-font-size-scale` only, never Vitro's `--vitro-font-scale`). */
+internal fun haBodyFontPx(vars: Map<String, String>): Float {
+    val px = vars["ha-font-size-m"]?.let { CssRadiusReader.length(it, CssLength.HA_ROOT_FONT_PX) } ?: Float.NaN
+    val scale = if (px.isFinite() && px > 0f) (px / CssLength.HA_ROOT_FONT_PX) else ThemeResolver.haFontScale(vars)
+    return CssLength.HA_ROOT_FONT_PX * scale.coerceIn(0.7f, 2.2f)
+}
+
+/** The theme's own corners where they're in `em` and `ha-card`'s text is [emDp] CSS px. */
+internal fun ResolvedTheme.radiusWithEm(emDp: Float): Float =
+    vars["ha-card-border-radius"]?.takeIf { cardMod.borderRadiusDp == null && hasEmUnit(it) }
+        ?.let { CssRadiusReader.fixed(it, emDp / CssLength.HA_ROOT_FONT_PX) } ?: cardBorderRadiusDp
+
+/** The theme's own border width where it's in `em` and `ha-card`'s text is [emDp] CSS px. */
+internal fun ResolvedTheme.widthWithEm(emDp: Float): Float =
+    vars["ha-card-border-width"]?.takeIf { cardMod.borderWidthDp == null && hasEmUnit(it) }
+        ?.let { borderWidthLengthDp(it, emDp) } ?: cardBorderWidthDp
+
+/**
+ * This theme with `ha-card`'s own font size [emDp] (from `card_mod`), recomputing theme corner radius and border width
+ * when written in `em`. Returns `this` when [emDp] already matches [ResolvedTheme.cardEm].
+ */
+internal fun ResolvedTheme.withCardEm(emDp: Float): ResolvedTheme =
+    if (emDp == cardEm) this else copy(cardSurfaceFontSize = emDp, cardBorderRadiusDp = radiusWithEm(emDp), cardBorderWidthDp = widthWithEm(emDp))
+
+/** Clears any card-specific `em` override (`cardTextSize`, `cardSurfaceFontSize`) when sizing for another card type. */
+internal fun ResolvedTheme.resetCardSizes(scale: Float): ResolvedTheme {
+    if (cardTextSize == null && cardSurfaceFontSize == null) return if (scale == fontScale) this else copy(fontScale = scale)
+    val emDp = cardMod.fontSizeSp ?: (CssLength.HA_ROOT_FONT_PX * pageScale)
+    return copy(fontScale = scale, cardTextSize = null, cardSurfaceFontSize = null, cardBorderRadiusDp = radiusWithEm(emDp), cardBorderWidthDp = widthWithEm(emDp))
 }

@@ -150,9 +150,10 @@ internal class CssRadiusReader(value: String, private val em: Float) {
         return out.takeIf { at < css.length && css[at++] == ')' }
     }
 
-    /** `min()` and its kin. Vitro works none of them out, but knows whether the browser would. */
+    /** `min()`, `max()`, `clamp()` (evaluated when every argument is a known non-percent value) and the other math functions. */
     private fun arguments(name: String): Part? {
-        unread = true
+        val eval = name == "min" || name == "max" || name == "clamp"
+        if (!eval) unread = true
         space()
         if (name == "round") {
             val from = at
@@ -161,10 +162,14 @@ internal class CssRadiusReader(value: String, private val em: Float) {
         }
         var kind = Kind.ANY
         var count = 0
+        val vals = if (eval) ArrayList<Float>(3) else null
+        var anyPercent = false
         while (true) {
             val p = sum() ?: return null
             if (kind != Kind.ANY && p.kind != Kind.ANY && p.kind != kind) return null
             if (p.kind != Kind.ANY) kind = p.kind
+            if (p.percent) anyPercent = true
+            vals?.add(p.amount)
             count++
             space()
             if (at == css.length || css[at] != ',') break
@@ -172,6 +177,15 @@ internal class CssRadiusReader(value: String, private val em: Float) {
         }
         if (name == "clamp" && count != 3) return null
         if (name in NUMBERS) return Part(Kind.NUMBER, 1f).takeIf { name == "sign" || kind != Kind.LENGTH }
+        if (eval && !unread && !anyPercent && vals != null) {
+            val amount = when (name) {
+                "min" -> vals.min()
+                "max" -> vals.max()
+                else -> maxOf(vals[0], minOf(vals[1], vals[2]))
+            }
+            return Part(kind, amount)
+        }
+        unread = true
         return Part(kind, 1f)
     }
 

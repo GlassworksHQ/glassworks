@@ -10,6 +10,8 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.LayoutCardView
+import dev.glassworks.engine.vitro.cards.MushroomSizes
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -19,21 +21,29 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.cardEm
+import dev.glassworks.engine.vitro.theme.withCardEm
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.SidebarRows
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.borderSurface
 import dev.glassworks.engine.vitro.ui.buildCard
+import dev.glassworks.engine.vitro.ui.cardMargin
 import dev.glassworks.engine.vitro.ui.effectiveTheme
 import dev.glassworks.engine.vitro.ui.renderView
 import dev.glassworks.engine.vitro.ui.surfaceCorners
 import dev.glassworks.engine.vitro.ui.viewTheme
 import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
@@ -186,13 +196,16 @@ class OwnTextSizesTest {
                 LovelaceParser.parseCard(JSONObject(config)), testContext(activity, store, theme = theme(vars, *more), session = session), false,
             )).filterIsInstance<CardSurface>().first()
             assertEquals("$vars", 33.6f, build(config).activeCardMod.borderRadiusDp!!, 0.05f)
-            // A size the style gives the card's text counts before the 1.2rem, on any card.
+            // In real HA (2026.12.2 + button-card + card-mod 4.2.1), ha-card.button-card-main (0,1,1) beats plain
+            // `ha-card { font-size: 14px }` (0,0,1), so plain stays 16.8 px (2em = 33.6 px); `!important` or inline
+            // `styles.card` wins (2em = 28 px), as does plain `ha-card` on a tile.
+            assertEquals("$vars: button-card plain ha-card loses to 1.2rem", 33.6f, build("""{"type":"custom:button-card","entity":"light.hall","card_mod":{"style":"ha-card { border-radius: 2em; font-size: 14px; }"}}""").activeCardMod.borderRadiusDp!!, 0.05f)
             for (own in listOf(
-                """{"type":"custom:button-card","entity":"light.hall","card_mod":{"style":"ha-card { border-radius: 2em; font-size: 14px; }"}}""",
+                """{"type":"custom:button-card","entity":"light.hall","card_mod":{"style":"ha-card { border-radius: 2em; font-size: 14px !important; }"}}""",
                 """{"type":"custom:button-card","entity":"light.hall","styles":{"card":[{"font-size":"14px"},{"border-radius":"2em"}]}}""",
                 """{"type":"tile","entity":"light.hall","card_mod":{"style":"ha-card { border-radius: 2em; font-size: 14px; }"}}""",
             )) assertEquals("$vars: $own", 28f, build(own).activeCardMod.borderRadiusDp!!, 0.05f)
-            for ((size, want) in listOf("" to 33.6f, "font-size: 14px;" to 28f)) {
+            for ((size, want) in listOf("" to 33.6f, "font-size: 14px;" to 33.6f, "font-size: 14px !important;" to 28f)) {
                 val card = build("""{"type":"custom:button-card","entity":"light.hall","card_mod":{"style":"ha-card { border-radius: 2em 0; $size }"}}""")
                 val corners = card.activeCardMod.surfaceCorners(card.cardScope.theme, 1f)!!
                 assertEquals("$vars: corners that differ, $size", want, corners.css.radii(400f, 400f, 1f)[0], 0.05f)
@@ -272,6 +285,275 @@ class OwnTextSizesTest {
             assertEquals("$vars", m, 14f * ctx.theme.fontScale, 0.01f)
             assertEquals("$vars: a corner in em", 2 * m, theme(vars, "ha-card-border-radius" to "2em").cardBorderRadiusDp, 0.05f)
             assertEquals("$vars: and in rem", 28f, theme(vars, "ha-card-border-radius" to "2rem").cardBorderRadiusDp, 0.05f)
+        }
+    }
+
+    /**
+     * `ha-card` applies `border-radius: var(--ha-card-border-radius, ...)` and `border-width: var(--ha-card-border-width, 1px)`
+     * on `ha-card` itself (ha-card.ts), so `em` in either theme variable or card_mod property resolves against `ha-card`'s
+     * own font-size (`ha-card` or inherited from `:host`), while `rem` always resolves against HA's 14 px root.
+     */
+    @Test fun cardModFontSizeResolvesThemeAndCardModEmCornersAndBorderWidthAcrossDensities() {
+        try {
+            for (dpi in listOf(160, 213, 240, 320, 420)) {
+                RuntimeEnvironment.setQualifiers("w800dp-h800dp-${dpi}dpi")
+                Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                    val a = controller.get()
+                    val dp = a.resources.displayMetrics.density
+                    val vv = VitroView(a, store, 0xFF000000.toInt())
+                    val session = vv.useTestSession()
+                    fun surface(style: String?, themeVars: Map<String, String> = emptyMap()): CardSurface {
+                        val mod = if (style == null) "" else ""","card_mod":{"style":${JSONObject.quote(style)}}"""
+                        val cfg = """{"type":"tile","entity":"light.hall"$mod}"""
+                        val resolved = ThemeResolver.resolve(
+                            ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(themeVars + ("a" to "b"))))),
+                            dark = true, overrideTheme = "T",
+                        )
+                        val card = vv.buildCard(LovelaceParser.parseCard(JSONObject(cfg)), testContext(a, store, theme = resolved, session = session), false)
+                        return all(card).filterIsInstance<CardSurface>().first()
+                    }
+                    fun cornerPx(s: CardSurface): Float = s.borderSurface!!.cornerRadius
+                    fun borderPx(s: CardSurface): Int = s.drawnBorderSides[0]
+
+                    // 1. Theme --ha-card-border-radius in em: follows card_mod font-size on ha-card or :host; no font-size stays 14px.
+                    val emRadius = mapOf("ha-card-border-radius" to "1em")
+                    assertEquals("${dpi}dpi theme 1em no font-size", 14f * dp, cornerPx(surface(null, emRadius)), 0.05f)
+                    assertEquals("${dpi}dpi theme 1em card_mod without font-size", 14f * dp, cornerPx(surface("ha-card { opacity: 0.9; }", emRadius)), 0.05f)
+                    assertEquals("${dpi}dpi theme 1em ha-card font-size 28px", 28f * dp, cornerPx(surface("ha-card { font-size: 28px; }", emRadius)), 0.05f)
+                    assertEquals("${dpi}dpi theme 1em :host font-size 28px", 28f * dp, cornerPx(surface(":host { font-size: 28px; }", emRadius)), 0.05f)
+                    assertEquals("${dpi}dpi theme 1em ha-card beats :host !important", 28f * dp, cornerPx(surface(":host { font-size: 20px !important; } ha-card { font-size: 28px; }", emRadius)), 0.05f)
+
+                    // 2. Theme --ha-card-border-radius in rem always uses HA's 14px root, unaffected by card_mod font-size.
+                    assertEquals("${dpi}dpi theme 1rem ignores font-size 28px", 14f * dp, cornerPx(surface("ha-card { font-size: 28px; }", mapOf("ha-card-border-radius" to "1rem"))), 0.05f)
+
+                    // 3. Theme multi-corner --ha-card-border-radius in em follows card_mod font-size.
+                    val multi = surface("ha-card { font-size: 28px; }", mapOf("ha-card-border-radius" to "1em 0.5em 0 0"))
+                    val multiRadii = multi.surfaceCorners!!.css.radii(400f * dp, 400f * dp, dp)
+                    assertEquals("${dpi}dpi theme multi-corner TL 1em", 28f * dp, multiRadii[0], 0.05f)
+                    assertEquals("${dpi}dpi theme multi-corner TR 0.5em", 14f * dp, multiRadii[2], 0.05f)
+
+                    // 4. card_mod's own border-radius in em/rem with font-size on ha-card, :host, or absent.
+                    assertEquals("${dpi}dpi own 1em no font-size", 14f * dp, cornerPx(surface("ha-card { border-radius: 1em; }")), 0.05f)
+                    assertEquals("${dpi}dpi own 1em ha-card font-size 28px", 28f * dp, cornerPx(surface("ha-card { font-size: 28px; border-radius: 1em; }")), 0.05f)
+                    assertEquals("${dpi}dpi own 1em :host font-size 28px", 28f * dp, cornerPx(surface(":host { font-size: 28px; } ha-card { border-radius: 1em; }")), 0.05f)
+                    assertEquals("${dpi}dpi own 1rem ignores font-size 28px", 14f * dp, cornerPx(surface("ha-card { font-size: 28px; border-radius: 1rem; }")), 0.05f)
+
+                    // 5. Theme --ha-card-border-width in em/rem and card_mod border-width / border shorthand in em.
+                    val emWidth = mapOf("ha-card-border-width" to "0.25em")
+                    assertEquals("${dpi}dpi theme border-width 0.25em no font-size", CardSurface.borderPx(3.5f, dp), borderPx(surface(null, emWidth)))
+                    assertEquals("${dpi}dpi theme border-width 0.25em ha-card 28px", CardSurface.borderPx(7f, dp), borderPx(surface("ha-card { font-size: 28px; }", emWidth)))
+                    assertEquals("${dpi}dpi theme border-width 0.25em :host 28px", CardSurface.borderPx(7f, dp), borderPx(surface(":host { font-size: 28px; }", emWidth)))
+                    assertEquals("${dpi}dpi theme border-width 0.5rem ignores 28px", CardSurface.borderPx(7f, dp), borderPx(surface("ha-card { font-size: 28px; }", mapOf("ha-card-border-width" to "0.5rem"))))
+                    assertEquals("${dpi}dpi card_mod border-width 0.25em 28px", CardSurface.borderPx(7f, dp), borderPx(surface("ha-card { font-size: 28px; border-width: 0.25em; }")))
+                    assertEquals("${dpi}dpi card_mod border shorthand 0.25em 28px", CardSurface.borderPx(7f, dp), borderPx(surface("ha-card { font-size: 28px; border: 0.25em solid #ff0000; }")))
+
+                    // 6. card_mod custom properties --ha-card-border-radius and --ha-card-border-width in em with font-size.
+                    val shapeVars = surface("ha-card { font-size: 28px; --ha-card-border-radius: 1em; --ha-card-border-width: 0.25em; }")
+                    assertEquals("${dpi}dpi card_mod --ha-card-border-radius 1em 28px", 28f * dp, cornerPx(shapeVars), 0.05f)
+                    assertEquals("${dpi}dpi card_mod --ha-card-border-width 0.25em 28px", CardSurface.borderPx(7f, dp), borderPx(shapeVars))
+
+                    // 7. Side-specific border shorthand in em, dynamic removal of font-size, and button-card's 1.2rem border-width.
+                    val leftBorder = surface("ha-card { font-size: 28px; border-left: 0.25em solid #ff0000; }")
+                    assertEquals("${dpi}dpi card_mod border-left 0.25em 28px", CardSurface.borderPx(7f, dp), borderPx(leftBorder))
+                    val dynamic = surface("ha-card { font-size: 28px; }", emRadius + emWidth)
+                    assertEquals("${dpi}dpi dynamic before drop", 28f * dp, cornerPx(dynamic), 0.05f)
+                    dynamic.applyStyleCss("ha-card { }")
+                    assertEquals("${dpi}dpi dynamic after drop corner", 14f * dp, cornerPx(dynamic), 0.05f)
+                    assertEquals("${dpi}dpi dynamic after drop border", CardSurface.borderPx(3.5f, dp), borderPx(dynamic))
+                    val buttonThemed = theme("ha-card-border-width" to "0.25em")
+                    assertEquals("${dpi}dpi button-card 1.2rem border-width", 4.2f, buttonThemed.sizedFor("custom:button-card").cardBorderWidthDp, 0.05f)
+                }
+            }
+        } finally {
+            RuntimeEnvironment.setQualifiers("w800dp-h800dp-mdpi")
+        }
+    }
+
+    /**
+     * A theme's `card-mod-card` `font-size` applies only to `ha-card` surfaces, never to page-level `em`
+     * (sidebar rows, view margins, Mushroom `:host` sizes, layout-card outer margins), survives `sizedFor`,
+     * respects `button-card`'s higher-specificity `ha-card.button-card-main { font-size: 1.2rem }` unless
+     * `!important`, lets a card's own `card_mod` win, and works when `ThemeCardSheet.derive` resolves per card.
+     */
+    @Test fun themeCardModCardFontSizeAppliesToCardSurfacesWithoutLeakingToPage() {
+        fun themed(vars: Map<String, String>) = ThemeResolver.resolve(
+            ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(vars)))),
+            dark = true, overrideTheme = "T",
+        )
+        val sheetVars = mapOf(
+            "card-mod-theme" to "T",
+            "card-mod-card" to "ha-card { font-size: 28px; }",
+            "ha-card-border-radius" to "1em",
+            "ha-card-border-width" to "0.25em",
+            "ha-space-8" to "2em",
+            "masonry-view-card-margin" to "1em",
+            "mush-spacing" to "1em",
+        )
+        val sheetTheme = themed(sheetVars)
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        val session = vv.useTestSession()
+        vv.setThemes(ThemeCatalog(haVersion = "2026.12.1"))
+        val ctx = testContext(activity, store, theme = sheetTheme, session = session)
+
+        // 1. Page-level em is unchanged: sidebar avatar size and masonry card margin stay at 14 px em.
+        assertEquals("page em stays 14px", 14f, sheetTheme.em, 0.05f)
+        val dock = SidebarRows(vv, sheetTheme, false, true, "profile")
+            .build(emptyList(), JSONObject().put("name", "Sam"), 0, 0)
+        dock.measure(MeasureSpec.makeMeasureSpec(256, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+        dock.layout(0, 0, 256, 640)
+        val avatar = all(dock).filterIsInstance<TextView>().single { it.text.toString() == "S" }
+        assertEquals("sidebar ha-space-8: 2em uses 14px page em", 28, avatar.width)
+        assertArrayEquals("view card margin 1em uses 14px page em", floatArrayOf(14f, 14f, 14f, 14f), vv.cardMargin(ctx), 0.05f)
+
+        fun build(config: String, t: dev.glassworks.engine.vitro.theme.ResolvedTheme = sheetTheme): View =
+            vv.buildCard(LovelaceParser.parseCard(JSONObject(config)), testContext(activity, store, theme = t, session = session), false)
+        fun surface(config: String, t: dev.glassworks.engine.vitro.theme.ResolvedTheme = sheetTheme): CardSurface =
+            all(build(config, t)).filterIsInstance<CardSurface>().first()
+
+        // 2. Ordinary tile card keeps theme card-mod-card font-size through sizedFor.
+        val tile = surface("""{"type":"tile","entity":"light.hall"}""")
+        assertEquals("tile corner 1em at 28px", 28f, tile.borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("tile border 0.25em at 28px", CardSurface.borderPx(7f, 1f), tile.drawnBorderSides[0])
+
+        // 3. Mushroom card surface uses 28px, while Mushroom :host spacing stays at 14px page em.
+        val mushroom = surface("""{"type":"custom:mushroom-light-card","entity":"light.hall"}""")
+        assertEquals("mushroom corner 1em at 28px", 28f, mushroom.borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("mushroom :host spacing 1em uses 14px page em", 14f, MushroomSizes(ctx.withTheme(sheetTheme.sizedFor("custom:mushroom-light-card"))).spacingDp, 0.05f)
+
+        // 4. layout-card outer margin uses 14px page em, while the tile inside it gets 28px corners.
+        val layoutCfg = """{"type":"custom:layout-card","layout_type":"custom:vertical-layout","layout":{"margin":"1em"},"cards":[{"type":"tile","entity":"light.hall"}]}"""
+        val layoutView = build(layoutCfg)
+        layoutView.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        layoutView.layout(0, 0, layoutView.measuredWidth, layoutView.measuredHeight)
+        val layoutCard = all(layoutView).filterIsInstance<LayoutCardView>().first()
+        assertEquals("layout-card margin 1em uses 14px page em", 14, layoutCard.paddingLeft)
+        assertEquals("tile inside layout-card keeps 28px corner", 28f, all(layoutView).filterIsInstance<CardSurface>().first().borderSurface!!.cornerRadius, 0.05f)
+
+        // 5. button-card cascade verified in real HA 2026.12.2 + button-card + card-mod 4.2.1:
+        // (a) theme plain -> 16.8, (b) theme ha-card !important -> 28, (b-host) theme :host !important -> 16.8,
+        // (c) own ha-card plain -> 16.8, (d) own ha-card !important -> 28, (e) own :host plain -> 16.8,
+        // (f) own :host !important -> 16.8, (g) styles.card -> 28.
+        val emOnlyTheme = themed(mapOf("ha-card-border-radius" to "1em", "ha-card-border-width" to "0.25em"))
+        val button = surface("""{"type":"custom:button-card","entity":"light.hall"}""")
+        assertEquals("(a) button-card keeps 1.2rem over non-important theme card-mod-card", 16.8f, button.borderSurface!!.cornerRadius, 0.05f)
+        val importantTheme = themed(sheetVars + ("card-mod-card" to "ha-card { font-size: 28px !important; }"))
+        val buttonImp = surface("""{"type":"custom:button-card","entity":"light.hall"}""", importantTheme)
+        assertEquals("(b) button-card takes !important theme ha-card font-size", 28f, buttonImp.borderSurface!!.cornerRadius, 0.05f)
+        val hostImpTheme = themed(sheetVars + ("card-mod-card" to ":host { font-size: 28px !important; }"))
+        assertEquals("(b-host) button-card ignores inherited theme :host !important", 16.8f, surface("""{"type":"custom:button-card","entity":"light.hall"}""", hostImpTheme).borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("(b-host-tile) tile inherits theme :host !important", 28f, surface("""{"type":"tile","entity":"light.hall"}""", hostImpTheme).borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("(c) button-card ignores own plain ha-card font-size", 16.8f, surface("""{"type":"custom:button-card","entity":"light.hall","card_mod":{"style":"ha-card { font-size: 28px; }"}}""", emOnlyTheme).borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("(d) button-card takes own ha-card !important font-size", 28f, surface("""{"type":"custom:button-card","entity":"light.hall","card_mod":{"style":"ha-card { font-size: 28px !important; }"}}""", emOnlyTheme).borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("(e) button-card ignores own :host plain font-size", 16.8f, surface("""{"type":"custom:button-card","entity":"light.hall","card_mod":{"style":":host { font-size: 28px; }"}}""", emOnlyTheme).borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("(f) button-card ignores own :host !important font-size", 16.8f, surface("""{"type":"custom:button-card","entity":"light.hall","card_mod":{"style":":host { font-size: 28px !important; }"}}""", emOnlyTheme).borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("(g) button-card styles.card font-size beats 1.2rem", 28f, surface("""{"type":"custom:button-card","entity":"light.hall","styles":{"card":[{"font-size":"28px"}]}}""", emOnlyTheme).borderSurface!!.cornerRadius, 0.05f)
+        val tileOwn = surface("""{"type":"tile","entity":"light.hall","card_mod":{"style":"ha-card { font-size: 20px; }"}}""")
+        assertEquals("tile's own font-size wins over theme card-mod-card", 20f, tileOwn.borderSurface!!.cornerRadius, 0.05f)
+
+        // 6. sizedFor clears any single-card cardSurfaceFontSize override so cardEm and corners stay in sync.
+        val shifted = emOnlyTheme.withCardEm(28f)
+        assertEquals(28f, shifted.cardBorderRadiusDp, 0.05f)
+        assertEquals(14f, shifted.sizedFor("tile").cardBorderRadiusDp, 0.05f)
+        assertEquals(14f, shifted.sizedFor("tile").cardEm, 0.05f)
+        assertEquals(14f, shifted.sizedFor("custom:mushroom-light-card").cardBorderRadiusDp, 0.05f)
+        assertEquals(16.8f, shifted.sizedFor("custom:button-card").cardBorderRadiusDp, 0.05f)
+        assertEquals(16.8f, shifted.sizedFor("custom:button-card").cardEm, 0.05f)
+
+        // 7. ThemeCardSheet.derive resolved per card via custom property.
+        val perCardTheme = themed(
+            mapOf(
+                "card-mod-theme" to "T",
+                "card-mod-card" to "ha-card { font-size: var(--card-fs, 14px); }",
+                "ha-card-border-radius" to "1em",
+                "ha-card-border-width" to "0.25em",
+            ),
+        )
+        val baseCard = surface("""{"type":"tile","entity":"light.hall"}""", perCardTheme)
+        assertEquals("per-card sheet default 14px", 14f, baseCard.borderSurface!!.cornerRadius, 0.05f)
+        val derivedCard = surface("""{"type":"tile","entity":"light.hall","card_mod":{"style":":host { --card-fs: 28px; }"}}""", perCardTheme)
+        assertEquals("ThemeCardSheet.derive resolves 28px corner", 28f, derivedCard.borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("ThemeCardSheet.derive resolves 7px border", CardSurface.borderPx(7f, 1f), derivedCard.drawnBorderSides[0])
+        assertEquals("ThemeCardSheet.derive does not leak to em", 14f, derivedCard.cardTheme.em, 0.05f)
+    }
+
+    /** Invalid border-width, border shorthand, and gap values stay rejected while valid em/rem/calc lengths resolve. */
+    @Test fun borderWidthShorthandAndGapKeepInvalidValuesInvalid() {
+        fun mod(css: String) = ThemeResolver.parseCardMod("ha-card { font-size: 28px; $css }")
+
+        // border-width
+        assertNull("border-width: 5", mod("border-width: 5;").borderWidthDp)
+        assertNull("border-width: 5%", mod("border-width: 5%;").borderWidthDp)
+        assertEquals("border-width: 0", 0f, mod("border-width: 0;").borderWidthDp!!, 0.001f)
+        assertEquals("border-width: 0.0", 0f, mod("border-width: 0.0;").borderWidthDp!!, 0.001f)
+        assertNull("border-width: -1px", mod("border-width: -1px;").borderWidthDp)
+        val twoSides = mod("border-width: 1em 2em;")
+        assertNull("border-width: 1em 2em is multi-side, not uniform", twoSides.borderWidthDp)
+        assertEquals("border-width: 1em 2em top", 28f, twoSides.borderSides!!.top.widthDp!!, 0.05f)
+        assertEquals("border-width: 1em 2em right", 56f, twoSides.borderSides!!.right.widthDp!!, 0.05f)
+        assertEquals("border-width: calc(1em + 2px)", 30f, mod("border-width: calc(1em + 2px);").borderWidthDp!!, 0.05f)
+        assertEquals("border-width: max(1px, 0.1em)", 2.8f, mod("border-width: max(1px, 0.1em);").borderWidthDp!!, 0.05f)
+        assertEquals("border-width: min(4px, 0.1em)", 2.8f, mod("border-width: min(4px, 0.1em);").borderWidthDp!!, 0.05f)
+        assertEquals("border-width: clamp(1px, 0.1em, 2px)", 2f, mod("border-width: clamp(1px, 0.1em, 2px);").borderWidthDp!!, 0.05f)
+        assertNull("border-width: thin", mod("border-width: thin;").borderWidthDp)
+
+        // border shorthand
+        assertNull("border: 5 solid red", mod("border: 5 solid red;").borderWidthDp)
+        assertNull("border: 5% solid red", mod("border: 5% solid red;").borderWidthDp)
+        assertEquals("border: 0 solid red", 0f, mod("border: 0 solid red;").borderWidthDp!!, 0.001f)
+        assertEquals("border: 0.0 solid red", 0f, mod("border: 0.0 solid red;").borderWidthDp!!, 0.001f)
+        assertNull("border: -1px solid red", mod("border: -1px solid red;").borderWidthDp)
+        assertNull("border: 1em 2em solid red", mod("border: 1em 2em solid red;").borderWidthDp)
+        assertEquals("border: calc(1em + 2px) solid red", 30f, mod("border: calc(1em + 2px) solid red;").borderWidthDp!!, 0.05f)
+        assertEquals("border: max(1px, 0.1em) solid red", 2.8f, mod("border: max(1px, 0.1em) solid red;").borderWidthDp!!, 0.05f)
+        assertEquals("border: min(4px, 0.1em) solid red", 2.8f, mod("border: min(4px, 0.1em) solid red;").borderWidthDp!!, 0.05f)
+        assertEquals("border: clamp(1px, 0.1em, 2px) solid red", 2f, mod("border: clamp(1px, 0.1em, 2px) solid red;").borderWidthDp!!, 0.05f)
+        assertNull("border: thin solid red", mod("border: thin solid red;").borderWidthDp)
+
+        // gap
+        assertNull("gap: 10%", mod("gap: 10%;").gapDp)
+        assertEquals("gap: 1em 2em row-gap", 28f, mod("gap: 1em 2em;").gapDp!!, 0.05f)
+        assertNull("gap: 5", mod("gap: 5;").gapDp)
+        assertEquals("gap: 0", 0f, mod("gap: 0;").gapDp!!, 0.001f)
+        assertNull("gap: -1px", mod("gap: -1px;").gapDp)
+    }
+
+    /**
+     * `MushroomClimateCard` and `MushroomNumberCard` (buttons mode) scale `.value` once: under HA's `--ha-font-size-m` /
+     * `--ha-font-size-scale` `em`/`%` follow HA's body size while `rem`/`px` stay fixed; under Vitro's own scale
+     * (`--vitro-font-scale` or direct `fontScale`), `em`/`%` are not multiplied a second time by `scaledSp`.
+     */
+    @Test fun mushroomCardModFontSizeDoesNotScaleTwice() {
+        store.putLocal(EntityState("climate.living", "heat", mapOf(
+            "friendly_name" to "Living", "supported_features" to 1, "temperature" to 21.0,
+            "current_temperature" to 20.0, "hvac_modes" to listOf("off", "heat"),
+        )))
+        store.putLocal(EntityState("number.level", "42", mapOf(
+            "friendly_name" to "Level", "min" to 0, "max" to 100, "step" to 1,
+        )))
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        val session = vv.useTestSession()
+
+        fun valueSize(cardJson: String, label: String, resolved: dev.glassworks.engine.vitro.theme.ResolvedTheme): Float {
+            val view = vv.buildCard(LovelaceParser.parseCard(JSONObject(cardJson)), testContext(activity, store, theme = resolved, session = session), false)
+            activity.setContentView(view)
+            ShadowLooper.idleMainLooper()
+            return all(view).filterIsInstance<TextView>().last { label in it.text.toString() }.textSize
+        }
+
+        val cases = listOf(
+            Triple("--ha-font-size-m: 20px", theme("ha-font-size-m" to "20px"), mapOf("150%" to 30f, "1.5em" to 30f, "1.5rem" to 21f, "20px" to 20f)),
+            Triple("--ha-font-size-scale: 1.25", theme("ha-font-size-scale" to "1.25"), mapOf("150%" to 26.25f, "1.5em" to 26.25f, "1.5rem" to 21f, "20px" to 20f)),
+            Triple("--vitro-font-scale: 1.2", theme("vitro-font-scale" to "1.2"), mapOf("150%" to 25.2f, "1.5em" to 25.2f, "1.5rem" to 25.2f, "20px" to 24f)),
+            Triple("direct fontScale 1.2", theme().copy(fontScale = 1.2f), mapOf("150%" to 25.2f, "1.5em" to 25.2f, "1.5rem" to 25.2f, "20px" to 24f)),
+        )
+        for ((name, resolved, expected) in cases) {
+            for ((css, want) in expected) {
+                val style = """"card_mod":{"style":"ha-card { font-size: $css; }"}"""
+                val climate = """{"type":"custom:mushroom-climate-card","entity":"climate.living","show_temperature_control":true,$style}"""
+                val number = """{"type":"custom:mushroom-number-card","entity":"number.level","display_mode":"buttons",$style}"""
+                assertEquals("climate $name $css", want, valueSize(climate, "21", resolved), 0.05f)
+                assertEquals("number $name $css", want, valueSize(number, "42", resolved), 0.05f)
+            }
         }
     }
 }
