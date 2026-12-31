@@ -494,7 +494,7 @@ needs three more secrets. Without all three there is no email, Kiln doesn't offe
 | Secret | What it is |
 | --- | --- |
 | `RESEND_API_KEY` | A Resend key with **Sending access** only, limited to `help.glassworks.dev`. |
-| `MAIL_KEY` | At least 32 random bytes, for example from `openssl rand -hex 32`. Links and the "never again" list are worked out from it. A new one ends every link already sent and empties that list. |
+| `MAIL_KEY` | At least 32 random bytes, for example from `openssl rand -hex 32`. Links and the "never again" list are worked out from it. Change it only if it leaked: that list no longer matches anyone, so people who asked for no more emails can get one again. Links already sent keep working, except for a mail that is being retried right then. |
 | `RESEND_WEBHOOK_SECRET` | The signing secret of a Resend webhook to `https://gather.glassworks.dev/mail/events`, for `email.bounced`, `email.complained`, `email.failed` and `email.suppressed`. |
 
 Keep open and click tracking off for the domain: it would rewrite the links and tell a third party who opened what. A
@@ -505,7 +505,12 @@ into a log. Tests use a pretend Resend.
 Each mail is one row, waiting or sent, with a keyed hash of its address. It is written before the mail goes out, so a
 restart neither forgets it nor sends another one. There are at most 5 mails about a report, 5 to an address and 50 in all
 per UTC day. When someone looks at the report, answers, stops the emails or changes the address, a waiting mail is
-canceled. A row goes with its report, or when the UTC day of its last attempt is over if that's later.
+canceled. A row goes with its report, or when the UTC day of its last attempt is over if that's later. Each mail
+carries its row's random id as a Resend tag, and the webhook's events bring it back. So a bounce counts even if Resend's
+answer never reached us. A new link ends the older ones once it is opened, not before.
+
+Kiln says so when we can't email an address, also when its owner asked us never to. Someone who types another person's
+address can learn that. We accept it, because whoever waits for a reply needs an honest answer.
 
 Kiln asks a Gather what it offers first, so the two can be deployed in any order. Until both are there, reports live 24
 hours and there is no email.

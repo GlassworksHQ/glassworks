@@ -71,7 +71,7 @@ const days = (now, n) => new Date(now).setUTCHours(24 * n, 0, 0, 0);
 export const today = (now) => days(now, 0);
 export const tomorrow = (now) => days(now, 1) + 5 * minute;
 
-/** Sends one mail: { sent: its id at Resend }, or { again: 'soon' | 'tomorrow' }, or {} when trying again can't help. */
+/** Sends one mail: { sent: true }, or { again: 'soon' | 'tomorrow' }, or {} when trying again can't help. */
 export async function sendMail(env, { address, language, key, ...links }) {
   const { subject, html, text, pictures } = look('report', language, links);
   try {
@@ -94,11 +94,13 @@ export async function sendMail(env, { address, language, key, ...links }) {
           'Auto-Submitted': 'auto-generated',
         },
         attachments: pictures,
+        // Our own id of this mail. Resend's events bring it back.
+        tags: [{ name: 'mail', value: key }],
       }),
       signal: AbortSignal.timeout(15_000),
     });
     const answer = await r.json().catch(() => ({}));
-    if (r.ok && typeof answer.id === 'string') return { sent: answer.id };
+    if (r.ok && typeof answer.id === 'string') return { sent: true };
     console.warn('Mail not sent', r.status);
     if (/^(daily|monthly)_quota_exceeded$/.test(answer.name)) return { again: 'tomorrow' };
     return r.ok || r.status === 429 || r.status >= 500 || answer.name === 'concurrent_idempotent_requests'
@@ -122,7 +124,7 @@ export async function signedEvent(env, headers, body, now = Date.now()) {
   if (!signatures.split(' ').some((given) => same(given, want))) return;
   try {
     const { type, data } = JSON.parse(body);
-    return { type, mail: data?.email_id };
+    return { type, mail: data?.tags?.mail };
   } catch {
     /* not an event */
   }
