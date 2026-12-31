@@ -14,15 +14,29 @@ import kotlin.math.floor
  * A timeline's bars, for as long as its data and range are the same: which there are, their colors and how wide their
  * labels are don't change as it zooms (#3783). Kept for the last width asked for.
  */
-class TimelineBars(private val ctx: VitroCardContext, private val rows: List<TimelineRow>, private val start: Long, private val end: Long) {
+class TimelineBars(
+    private val ctx: VitroCardContext,
+    private val rows: List<TimelineRow>,
+    private val start: Long,
+    private val end: Long,
+    private val palette: GraphPalette? = null,
+) {
+    private val resolvedColors = HashMap<Pair<String, String>, Int>()
+
     /** Its color and its label's width are worked out once it's in view. */
     internal inner class Bar(entityId: String, seg: HaTimelineChart.Segment) {
         val start = seg.start
         val end = seg.end
         val label = seg.label.replace("\n", " ")
-        val color by lazy(LazyThreadSafetyMode.NONE) { HaTimelineChart.stateColor(ctx, entityId, seg.state) }
+        val color by lazy(LazyThreadSafetyMode.NONE) {
+            HaTimelineChart.stateColor(ctx, entityId, seg.state, palette).also { resolvedColors[entityId to seg.state] = it }
+        }
         val labelWidth by lazy(LazyThreadSafetyMode.NONE) { ChartView.measure(label) }
     }
+
+    /** True when any drawn bar's state now resolves to a different color under [current]. */
+    internal fun anyColorChanged(current: GraphPalette): Boolean =
+        resolvedColors.any { (key, old) -> HaTimelineChart.stateColor(ctx, key.first, key.second, current) != old }
 
     private var width = Float.NaN
     private var bars: List<List<Bar>> = emptyList()

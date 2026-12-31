@@ -72,8 +72,8 @@ What works today:
   side, flashes and verifies every byte, restores stock Copy A, and finishes provisioning over USB ADB. Undo puts the
   backed-up stock software back the same way: Undo removes Glassworks and brings Shelly's launcher back with your Wi-Fi
   and settings (from there, use Factory reset in Shelly's own settings to start fresh while keeping Shelly Cloud
-  provisioning intact), and offers a **Restore boot only** escape hatch on the Remove Glassworks step if Android won't
-  start. Details in [hardware.md](research/hardware.md).
+  provisioning intact). If Android won't start, **Panel won't start? Skip this** on the Remove Glassworks step goes
+  straight to recovery mode. Details in [hardware.md](research/hardware.md).
   Use a USB-C to USB-A cable and a USB port with power to spare. Many computer ports are too weak once Android turns
   the 10.1" screen on, and the panel then keeps restarting. Connect it through a
   powered USB hub that supplies 5 V / 3 A, or put it on its powered wall base and leave USB-C connected.

@@ -3,7 +3,7 @@
 // brands and their steps to turn on USB debugging (devices.ts), and the recipe that reads, installs and undoes (recipe.ts).
 import type { SilentWords, UsbFrame, UsbSilentUpdates } from '@glassworks/kiln-core';
 import installer from '../../design/installer.json';
-import { APPS, androidName } from './app';
+import { APPS, LEGACY_APIS, androidName } from './app';
 import { identifyBrowser } from './browser';
 import { BRANDS, identifyPicked, identifyUsb, type BrandId } from './devices';
 import { SILENT_LINES, installGeneric, planInstall, undoGeneric } from './recipe';
@@ -40,7 +40,7 @@ export const kilnFrame: UsbFrame = {
   short: d.short,
   the: d.the,
   app: d.app,
-  apk: { line: d.apk.line, abi: d.apk.abi },
+  apk: { line: d.apk.line, abi: d.apk.abi, older: { line: installer.onDevice.lines.legacy, apis: LEGACY_APIS } },
   apps: APPS,
   needs: { release: d.needs.release, local: d.needs.local },
   off: d.off,

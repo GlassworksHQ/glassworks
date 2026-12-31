@@ -239,6 +239,33 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertIn("-> ALL DRAWN BY VITRO", out)
         self.assertIn("cards itself.\n", out)
 
+    def test_button_card_templates_url_is_named_as_reason(self):
+        local = {"ok": {"color_type": "card"}}
+        for url in ("/local/templates.yaml", ["/local/a.yaml", "/local/b.yaml"]):
+            rc, out, err = run_audit({
+                "button_card_templates_url": url,
+                "button_card_templates": local,
+                "views": [{"path": "home", "cards": [
+                    {"type": "custom:button-card", "template": "from_url", "entity": "light.a"},
+                    {"type": "custom:button-card", "template": "ok", "entity": "light.a"},
+                    {"type": "custom:button-card", "entity": "light.a"},
+                ]}],
+            })
+            self.assertEqual(err, "")
+            self.assertEqual(rc, 1, out)
+            self.assertIn("button_card_templates_url", out)
+            self.assertIn("home/card[0]", out)
+            self.assertNotIn("home/card[1]", out)
+            self.assertNotIn("home/card[2]", out)
+        for empty in ("", [], [""]):
+            rc, out, _ = run_audit({
+                "button_card_templates_url": empty,
+                "views": [{"path": "home", "cards": [{"type": "custom:button-card", "template": "missing", "entity": "light.a"}]}],
+            })
+            self.assertEqual(rc, 1, out)
+            self.assertIn("button_card_templates", out)
+            self.assertNotIn("button_card_templates_url", out)
+
     def test_entities_buttons_header_footer_is_native_where_ha_draws_it(self):
         def card(**hf):
             return {"views": [{"path": "home", "cards": [{"type": "entities", "entities": ["light.a"], **hf}]}]}
@@ -403,6 +430,16 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(err, "")
                 self.assertEqual("-> ALL DRAWN BY VITRO" in out, case["route"] == "native", out)
 
+    def test_button_card_rounded_cell_rotation_cases_match_engine_shared_cases(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith("#5522:")]
+        self.assertEqual(len(cases), 16)
+        for case in cases:
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
+                self.assertEqual(err, "")
+                self.assertEqual("-> ALL DRAWN BY VITRO" in out, case["route"] == "native", out)
+
     def test_mushroom_card_mod_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if any(f"(#{n})" in c["what"] for n in (4011, 4012, 4013))]
@@ -428,6 +465,22 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual((rc, err), (0, ""), out)
                 self.assertEqual([" ".join(m) for m in re.findall(r"`(\S+) \{ ([\w-]+) \}` isn't drawn natively", out)], case["undrawn"], out)
                 self.assertEqual("WARN" in out, bool(case["undrawn"]), out)
+
+    def test_text_shadows_match_engine_shared_cases(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/text-shadow-cases.json"
+        cards = ({"type": "markdown", "content": "x"}, {"type": "custom:clock-weather-card", "entity": "weather.home"})
+        shared = json.loads(path.read_text(encoding="utf-8"))
+        for case in shared["styles"]:
+            with self.subTest(style=case["style"]):
+                self.assertEqual(auditor.card_mod_reason({**cards[0], "card_mod": {"style": case["style"]}}, "markdown") is None, case["drawn"])
+        for case in shared["cases"]:
+            for card in cards:
+                with self.subTest(css=case["css"], card=card["type"]):
+                    mod = {"card_mod": {"style": f"ha-card {{ text-shadow: {case['css']}; }}"}}
+                    self.assertEqual(auditor.card_mod_reason({**card, **mod}, card["type"]) is None, case["drawn"])
+        for kind in ("clock", "tile"):
+            self.assertIsNotNone(auditor.card_mod_reason({"type": kind, "card_mod": {"style": "ha-card { text-shadow: 0 0 4px #000 }"}}, kind))
+            self.assertIsNotNone(auditor.card_mod_reason({"type": kind, "card_mod": {"style": "ha-card { text-shadow: inherit }"}}, kind))
 
     def test_a_long_clock_sheet_takes_no_more_than_its_length(self):
         n = 400_000

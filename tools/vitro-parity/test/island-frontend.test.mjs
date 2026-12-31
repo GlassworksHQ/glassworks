@@ -279,6 +279,7 @@ function loadHelpers() {
   const pending = new Map();
   const created = [];
   const reported = [];
+  const listeners = [];
   const ctx = vm.createContext({
     console, Promise, Map, Set, Object, Array, String, Number, Math, Date, RegExp, isNaN, isFinite,
     encodeURIComponent, setInterval: () => 0, clearInterval: () => {}, setTimeout, clearTimeout,
@@ -297,6 +298,8 @@ function loadHelpers() {
       }),
     },
     document: {
+      addEventListener: (type, fn, capture) => listeners.push([type, capture]),
+      removeEventListener: () => {},
       body: { appendChild: () => {} },
       querySelector: () => ({}),
       createElement: (tag) => {
@@ -312,8 +315,13 @@ function loadHelpers() {
   ctx.globalThis = ctx;
   ctx.__vitroFrontendElement = (haTag, node) => reported.push({ haTag, node });
   vm.runInContext(SHIMS_SOURCE, ctx);
-  return { ctx, defined, created, reported };
+  return { ctx, defined, created, reported, listeners };
 }
+
+test('the page hears every script load and fail: those events don\'t bubble, so it listens in the capture phase (#5450)', () => {
+  const heard = loadHelpers().listeners.filter(([type]) => type === 'error' || type === 'load');
+  assert.deepEqual(heard.sort(), [['error', true], ['load', true]]);
+});
 
 test('loadCardHelpers hands off HA-native cards via needsFrontend and never draws a fallback summary or bare type', async () => {
   const { ctx, reported } = loadHelpers();

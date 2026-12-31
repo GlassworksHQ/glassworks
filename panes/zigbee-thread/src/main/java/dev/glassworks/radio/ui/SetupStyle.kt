@@ -6,10 +6,19 @@ package dev.glassworks.radio.ui
 
 import dev.glassworks.ui.Inter
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.text.TextPaint
+import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.widget.TextView
+import kotlin.math.ceil
 
 /** The role's health as a colour: green working, amber on its way, rose wrong, grey off. */
 fun healthColor(h: RadioFollowUp.Health): Int = when (h) {
@@ -25,6 +34,55 @@ class SetupStyle(val context: Context) {
     fun px(v: Float) = (v * dp).toInt()
 
     fun text(sp: Float, color: Int, weight: Int) = TextView(context).apply { textSize = sp; setTextColor(color); typeface = Inter.typeface(context, weight, sp) }
+
+    /** One line that's typed off somewhere else, an address: it gets smaller before anything of it is left out. */
+    fun line(str: String, sp: Float, color: Int, weight: Int): TextView = Line(context, sp).apply {
+        setTextColor(color)
+        typeface = Inter.typeface(context, weight, sp)
+        text = str
+    }
+
+    private class Line(context: Context, sp: Float) : TextView(context) {
+        private val full = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+        private val least = LEAST_LINE_DP * resources.displayMetrics.density
+        private val measure = TextPaint()
+
+        init {
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, full)
+            setSingleLine()
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val room = MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
+            var size = full
+            if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                measure.set(paint)
+                measure.textSize = full
+                while (size > least && ceil(measure.measureText(text, 0, text.length)) > room) {
+                    size = (size - 1f).coerceAtLeast(least)
+                    measure.textSize = size
+                }
+            }
+            if (textSize != size) setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
+    /** [v] as it is now, for a place that takes a picture. */
+    fun picture(v: View): Drawable {
+        val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        v.measure(any, any)
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        return object : Drawable() {
+            override fun getIntrinsicWidth() = v.width
+            override fun getIntrinsicHeight() = v.height
+            override fun draw(canvas: Canvas) { canvas.save(); canvas.translate(bounds.left.toFloat(), bounds.top.toFloat()); v.draw(canvas); canvas.restore() }
+            override fun setAlpha(alpha: Int) = Unit
+            override fun setColorFilter(filter: ColorFilter?) = Unit
+            @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
+        }
+    }
 
     fun label(str: String) = text(11.5f, FA, MEDIUM).apply { letterSpacing = 0.14f; isAllCaps = true; text = str }
 
@@ -65,6 +123,9 @@ class SetupStyle(val context: Context) {
     }
 
     companion object {
+        /** The smallest an address gets, whatever the size of the letters: it still fits beside the code. */
+        private const val LEAST_LINE_DP = 12f
+
         val BG = Color.parseColor("#0a0b0f")
         val S1 = Color.argb((0.045f * 255).toInt(), 255, 255, 255)
         val S2 = Color.argb((0.08f * 255).toInt(), 255, 255, 255)

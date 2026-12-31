@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.theme.CssTextShadow
+import dev.glassworks.engine.vitro.ui.TextCast
 import dev.glassworks.engine.vitro.ui.primaryMetrics
 import android.content.Context
 import android.graphics.Bitmap
@@ -23,7 +25,6 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.AbsoluteSizeSpan
-import android.text.style.ForegroundColorSpan
 import android.text.style.MetricAffectingSpan
 import android.text.style.ReplacementSpan
 import android.text.style.StrikethroughSpan
@@ -156,6 +157,7 @@ class MdIconSpan(
     }
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+        if (TextCast.sharpPass) return
         canvas.save()
         canvas.translate(x, y - xHeightPx / 2f - sizePx / 2f + shiftPx)
         drawable.draw(canvas)
@@ -785,6 +787,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         }
         for ((view, fresh) in updates) {
             view.contentDescription = fresh.contentDescription
+            if (view is MdWrapText) view.transformationMethod = fresh.transformationMethod
             view.text = fresh.text
             MdIconSpan.await(view)
         }
@@ -964,7 +967,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         if (!s.listStyleNone && !ordered) {
             // Disc, circle, square: GeckoView sets them in its own bullet font, not the item's ([MdListSymbol]).
             val depth = generateSequence(parent) { it.parent }.count { it.tag == "ul" || it.tag == "ol" }
-            val symbol = MdListSymbol(ctx.context, content, depth.coerceIn(1, 3) - 1, s.color, s.fontSize * dp, rtl)
+            val cast = s.textShadow.takeIf { it != CssTextShadow.NONE }?.let { TextCast(it, dp, 1f) }
+            val symbol = MdListSymbol(ctx.context, content, depth.coerceIn(1, 3) - 1, s.color, s.fontSize * dp, rtl, cast)
             frame.addMarkdownMarker(symbol, symbol.boxWidth, FrameLayout.LayoutParams.MATCH_PARENT, rtl = rtl)
             // The marker's inline box sits on the item's first line, which it can make taller.
             firstLineSpan(content)?.firstLine = MdListSymbol.markerRun(s.fontSize * dp, if (s.lineHeight >= 0f) s.lineHeight * dp else null)
@@ -1097,6 +1101,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, s.fontSize * dp)
         pageFont(ctx, s.fontWeight.coerceIn(100, 900), s.italic, s.fontFamily)
         setTextColor(s.color)
+        if (s.textShadow != CssTextShadow.NONE) TextCast.set(this, s.textShadow, dp)
         includeFontPadding = false
         setLineSpacing(0f, 1f)
         setPadding(0, 0, 0, 0)
@@ -1295,6 +1300,9 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 if (code) sb.codePadding(s.padding[3] * dp)
                 for (c in n.children) inline(c, sb, runs, images, st, mul)
                 if (code) sb.codePadding(s.padding[1] * dp)
+                if (n.tag == "a" && n.attrs["href"]?.startsWith("mailto:", ignoreCase = true) == true &&
+                    n.children.singleOrNull()?.text?.let { '@' in it && it.all { ch -> ch in '!'..'~' } } == true && sb.length > start
+                ) sb.setSpan(MdMail(), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 // A link to a page of this Home Assistant navigates there in place, as HA's markdown does.
                 val href = if (n.tag == "a") n.attrs["href"]?.let { ctx.markdownPath(it.trim()) } else null
                 if (href != null && sb.length > start) {
@@ -1357,7 +1365,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         span(MdSizeSpan((s.fontSize * dp).coerceAtLeast(1f)))
         span(MdTypefaceSpan(ctx, PageFont.of(s.fontWeight.coerceIn(100, 900), s.italic, s.fontFamily), s.fontSize))
         // `visibility: hidden` paints nothing and keeps its room (a descendant may be visible again).
-        span(ForegroundColorSpan(MarkdownInline.scaleAlpha(s.color, if (s.hidden) 0f else alphaMul)))
+        span(MdInkSpan(MarkdownInline.scaleAlpha(s.color, if (s.hidden) 0f else alphaMul)))
         if (s.letterSpacing != 0f && s.fontSize > 0f) span(LetterSpacingSpan(s.letterSpacing / s.fontSize, null))
         // Drawn as GeckoView draws it (skip ink, a whole-pixel line), not by Android: [GeckoUnderline].
         if (s.underline && !s.hidden) span(GeckoUnderlineSpan(MarkdownInline.scaleAlpha(s.color, alphaMul)))
@@ -1500,7 +1508,7 @@ internal object MdTreeCompare {
                 is FloatArray -> y is FloatArray && x.contentEquals(y)
                 is IntArray -> y is IntArray && x.contentEquals(y)
                 null -> y == null
-                is String, is Number, is Boolean, is Map<*, *>, is CssLen -> x == y
+                is String, is Number, is Boolean, is Map<*, *>, is CssLen, is CssTextShadow -> x == y
                 else -> false
             }
             if (!same) return false

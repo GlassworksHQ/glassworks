@@ -318,6 +318,10 @@
     "box-sizing",
     "font-family"
   ],
+  "textShadowTypes": [
+    "markdown",
+    "custom:clock-weather-card"
+  ],
   "cardFontProperties": [
     "font-size"
   ],
@@ -6891,6 +6895,7 @@
           },
           "icon_animation": {
             "values": [
+              true,
               false
             ]
           },
@@ -6972,6 +6977,7 @@
           },
           "icon_animation": {
             "values": [
+              true,
               false
             ]
           },
@@ -9792,7 +9798,8 @@
                     "entity": {
                       "pattern": "^[a-z0-9_]+[.:][^\\s]+$"
                     },
-                    "name": "@name"
+                    "name": "@name",
+                    "color": "@hexColor"
                   }
                 }
               ]
@@ -12099,7 +12106,11 @@
           },
           "secondary_info": {
             "values": [
-              "state"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "icon_type": {
@@ -12912,7 +12923,8 @@
           "icon_color": "@mushroomRgbColor",
           "display_mode": {
             "values": [
-              "slider"
+              "slider",
+              "buttons"
             ]
           },
           "tap_action": "@action",

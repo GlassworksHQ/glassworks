@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.cards.MushroomFanCardView
 import dev.glassworks.engine.vitro.cards.MushroomHumidifierCardView
 import dev.glassworks.engine.vitro.cards.MushroomLightCardView
 import dev.glassworks.engine.vitro.cards.MushroomMediaPlayerCardView
+import dev.glassworks.engine.vitro.cards.MushroomNumberCardView
 import dev.glassworks.engine.vitro.cards.MushroomSelectCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -472,6 +473,71 @@ class InlineOptimisticControlsTest {
             { ha("humidifier.bed", null, "humidity" to it) }, percent)
     }
 
+    @Test fun mushroomNumber() {
+        fun dragAndRelease(v: View, fromPct: Double, toPct: Double) {
+            if (v.width != W) v.layout(0, 0, W, 40)
+            val t0 = SystemClock.uptimeMillis()
+            for ((dt, action, pct) in listOf(
+                Triple(0L, MotionEvent.ACTION_DOWN, fromPct),
+                Triple(50L, MotionEvent.ACTION_MOVE, toPct),
+                Triple(100L, MotionEvent.ACTION_UP, toPct),
+            )) {
+                val e = MotionEvent.obtain(t0, t0 + dt, action, (pct / 100.0 * W).toFloat(), 20f, 0)
+                v.dispatchTouchEvent(e)
+                e.recycle()
+            }
+        }
+        fun secondary(root: View) = all(root).filterIsInstance<TextView>().last().text.toString()
+
+        // Both `number` and `input_number`: slider bar AND card secondary text hold the released value until HA answers.
+        put("number.brightness_limit", "100", "min" to 0, "max" to 100, "step" to 1, "unit_of_measurement" to "%")
+        val numCard = MushroomNumberCardView(ctx(), card("""{"type": "custom:mushroom-number-card", "entity": "number.brightness_limit"}"""))
+        val numSlider = slider(numCard)
+        contract(
+            "Mushroom number", "number.set_value", 50, 25, 80,
+            { dragAndRelease(numSlider, 10.0, it.toDouble()) },
+            {
+                val pct = shown(numSlider)
+                assertEquals("card secondary matches slider", "$pct%", secondary(numCard))
+                pct
+            },
+            { ha("number.brightness_limit", it.toString()) },
+            percent,
+        )
+
+        // Becoming unavailable while an optimistic value is pending clears the preview and disables the slider.
+        dragAndRelease(numSlider, 80.0, 40.0); idle()
+        assertEquals("40%", secondary(numCard))
+        store.putLocal(ha("number.brightness_limit", "unavailable")); idle()
+        assertFalse("disabled when unavailable", numSlider.isEnabled)
+        assertTrue("preview cleared on unavailable: ${secondary(numCard)}", secondary(numCard) != "40%")
+        calls.clear()
+
+        // `input_number`: unknown state is available; drag previews & sends, refusal reverts to unknown.
+        put("input_number.volume", "unknown", "min" to 0, "max" to 100, "step" to 5)
+        val inCard = MushroomNumberCardView(ctx(), card("""{"type": "custom:mushroom-number-card", "entity": "input_number.volume"}"""))
+        val inSlider = slider(inCard)
+        assertTrue("unknown entity keeps slider enabled", inSlider.isEnabled)
+        dragAndRelease(inSlider, 0.0, 60.0); idle()
+        assertEquals(listOf("input_number.set_value"), calls.map { it.service })
+        assertEquals(60, calls.single().data.getInt("value"))
+        assertEquals("60", secondary(inCard))
+        assertEquals(60, shown(inSlider))
+        calls.removeAt(0).done(false); idle()
+        assertEquals("unknown", store["input_number.volume"]!!.state)
+        assertTrue("refusal reverts unknown preview", secondary(inCard) != "60")
+
+        // Dropping at the entity's current numeric value still sends set_value without altering its state string.
+        put("input_number.volume", "40.0", "min" to 0, "max" to 100, "step" to 1)
+        idle()
+        val beforeText = secondary(inCard)
+        dragAndRelease(inSlider, 10.0, 40.0); idle()
+        assertEquals(listOf("input_number.set_value"), calls.map { it.service })
+        assertEquals(40, calls.single().data.getInt("value"))
+        assertEquals(beforeText, secondary(inCard))
+        calls.removeAt(0).done(true); idle()
+    }
+
     // ---- Unavailable: HA's controls are disabled ----
 
     @Test fun anUnavailableEntitysSlidersSendNothing() {
@@ -492,6 +558,7 @@ class InlineOptimisticControlsTest {
         dropsNothing("tile volume", tile("media_player.tv", """{"type": "media-player-volume-slider"}"""))
         put("input_number.level", "unavailable", "min" to 0, "max" to 100, "step" to 1)
         dropsNothing("tile number slider", tile("input_number.level", """{"type": "numeric-input", "style": "slider"}"""))
+        dropsNothing("Mushroom number slider", MushroomNumberCardView(ctx(), card("""{"type": "custom:mushroom-number-card", "entity": "input_number.level"}""")))
         put("fan.ceiling", "unavailable", "supported_features" to 1, "percentage_step" to 1)
         dropsNothing("tile fan speed", tile("fan.ceiling", """{"type": "fan-speed"}"""))
         dropsNothing("Mushroom fan", MushroomFanCardView(ctx(), card("""{"type": "custom:mushroom-fan-card", "entity": "fan.ceiling", "show_percentage_control": true}""")))

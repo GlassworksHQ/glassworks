@@ -448,15 +448,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 if (dismissed) return true
                 if (!wide && panel.height > 0) panel.translationY = panel.height.toFloat()
                 // Record the panel once, then move or fade that layer until the entrance ends.
-                val anim = panel.animate().setDuration(duration).setInterpolator(scrim.enter)
-                anim.setListener(object : android.animation.AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: android.animation.Animator) {
-                        anim.setListener(null)
-                        // A drag cancels this animation. Hold the chart through the snap-back too.
-                        if (!swipeDragging) guarded("update") { entering = false }
-                    }
-                })
-                if (!hasLayerUnsafeChild(panel)) anim.withLayer()
+                val anim = startSheetLayerAnim(panel, duration, scrim.enter) {
+                    // A drag cancels this animation. Hold the chart through the snap-back too.
+                    if (!swipeDragging) guarded("update") { entering = false }
+                }
                 if (wide) anim.alpha(1f).scaleX(1f).scaleY(1f) else anim.translationY(0f)
                 trace?.let { t ->
                     // As the sheet runs it: Android's "Animator duration scale" (0 with "Remove animations").
@@ -484,8 +479,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             return
         }
         cancelMotion()
-        val anim = panel.animate().setDuration(scrim.durationMs).setInterpolator(scrim.exit)
-        if (!hasLayerUnsafeChild(panel)) anim.withLayer()
+        val anim = startSheetLayerAnim(panel, scrim.durationMs, scrim.exit)
         if (wide) {
             anim.alpha(0f).scaleX(ENTER_SCALE).scaleY(ENTER_SCALE)
         } else {
@@ -493,6 +487,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         anim.start()
         scrimAnimator = scrim.fadeTo(0) {
+            releaseSheetLayer(panel)
             trace?.closed()
             // The host may already have removed us (and opened another sheet): only report while still attached.
             if (isAttachedToWindow) reportDismissed()
@@ -564,7 +559,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun cancelMotion() {
         enterListener?.let { panel.viewTreeObserver.removeOnPreDrawListener(it) }
         enterListener = null
+        panel.animate().setListener(null)
         panel.animate().cancel()
+        releaseSheetLayer(panel)
         scrimAnimator?.cancel()
         scrimAnimator = null
         entering = false
@@ -637,7 +634,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun releaseBody() {
         if (edgeCamera) { panel.safeTop = 0; header.resize(wideHeader) }
         cameraViewport = null; edgeCamera = false
-        fontRefresher.cancelScroll()
+        header.setDraggingLayer(false); fontRefresher.cancelScroll()
         resizers.clear()
         controlPadding = false
         releasers.forEach { runCatching { it() } }
@@ -818,8 +815,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
 
         override fun showChild(child: MoreInfoChild) = this@MoreInfoSheet.showChild(child)
-
         override fun closeChild() = this@MoreInfoSheet.closeChild()
+        override fun setControlDragging(dragging: Boolean) = header.setDraggingLayer(dragging)
     }
 
     /** [MoreInfoChild] in the dialog's place: HA's back arrow, the child's title and header action, no History. */

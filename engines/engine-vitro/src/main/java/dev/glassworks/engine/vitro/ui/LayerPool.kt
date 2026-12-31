@@ -57,13 +57,22 @@ internal class LayerPool(context: Context) {
         return true
     }
 
+    /** What moves in each card just now: two sliders under a finger each, or one and the icon's fade. Weak, as they lead back to their card. */
+    private val movers = java.util.WeakHashMap<View, MutableSet<View>>()
+
     /**
-     * [card] is drawn anew in every frame for now ([moves]), or not any more: a layer would only add a detour, as all of it is
-     * drawn into it each time (#4221). It keeps its share of the budget meanwhile. False when it's no card of this view's.
+     * [card] is drawn anew in every frame for now, as [mover] in it [moves], or not any more: a layer would only add a detour, as
+     * all of it is drawn into it each time (#4221). It keeps its share of the budget meanwhile, and has its layer again once
+     * nothing in it moves. False when it's no card of this view's.
      */
-    fun moves(card: View, moves: Boolean): Boolean {
-        if (!moves) return again(card)
+    fun moves(card: View, mover: View, moves: Boolean): Boolean {
         checkFor(card) ?: return false
+        val now = movers.getOrPut(card) { java.util.Collections.newSetFromMap(java.util.WeakHashMap()) }
+        if (moves) now += mover else now -= mover
+        if (now.isEmpty()) {
+            movers -= card
+            return again(card)
+        }
         if (card.layerType == View.LAYER_TYPE_HARDWARE) card.setLayerType(View.LAYER_TYPE_NONE, null)
         return true
     }

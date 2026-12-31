@@ -42,17 +42,6 @@ data class EdgeInsetsDp(
     val bottom: Float,
 )
 
-/**
- * Custom cards that give their texts sizes in `px` or `rem`, which no text size of Home Assistant's changes: Bubble Card
- * 3.4.3 (`base-card/styles.css`), button-card (`styles.ts`, 1.2rem), clock-weather-card (`styles.ts`), mini-graph-card (`buildConfig.js`) and Mushroom 5.3.0
- * (`utils/theme.ts`). Not Mushroom's template card: its texts are an `ha-tile-info`, its features Home Assistant's
- * (`template-card.ts`).
- */
-private val OWN_SIZES = setOf("custom:bubble-card", "custom:button-card", "custom:clock-weather-card", "custom:mini-graph-card") + listOf(
-    "alarm-control-panel", "chips", "climate", "cover", "entity", "fan", "humidifier", "light", "lock", "media-player",
-    "number", "person", "select", "title", "update", "vacuum",
-).map { "custom:mushroom-" + it + "-card" }
-
 /** Parsed container-level `card-mod` styles that Vitro can apply natively without a browser. */
 data class CardModStyle(
     val backgroundColor: Int? = null,
@@ -118,6 +107,8 @@ data class CardModStyle(
     val fixedCenterX: Boolean = false,
     /** `color:` (the text color, not `background-color`). */
     val textColor: Int? = null,
+    /** `text-shadow`, which every text in the card inherits; null for none, or for one Vitro doesn't draw. */
+    val textShadow: CssTextShadow? = null,
     /** `text-align:` lowercased (`left`, `start`, `center`, `right`, `end`), or null. */
     val textAlign: String? = null,
     /**
@@ -259,6 +250,8 @@ data class ResolvedTheme(
     /** The `box-shadow` itself. */
     val cardShadowCss: String? = null,
     val cardBorderRadiusCss: String? = null,
+    /** The text size its card gives `ha-card` itself, CSS px, where that isn't the page's ([sizedFor]). */
+    private val cardTextSize: Float? = null,
 ) {
     private val setsPageSize = "ha-font-size-m" in vars || "ha-font-size-scale" in vars
 
@@ -268,18 +261,33 @@ data class ResolvedTheme(
     internal val haFontScale = ThemeResolver.haFontScale(vars)
 
     private val withOwnSizes by lazy { scaled(vitroFontScale) }
-    private val withPageSizes by lazy { scaled(pageScale) }
+    private val withPageSizes by lazy { if (cardTextSize == null) scaled(pageScale) else copy(fontScale = pageScale, cardTextSize = null, cardBorderRadiusDp = radiusWith(pageScale)) }
+    private val withButtonSizes by lazy {
+        val size = BUTTON_CARD_SIZE * vitroFontScale
+        copy(fontScale = vitroFontScale, cardTextSize = size, cardBorderRadiusDp = radiusWith(size / CssLength.HA_ROOT_FONT_PX))
+    }
+
+    /** The theme's own corners where they're in `em` and the text has [scale] times its 14 px. */
+    private fun radiusWith(scale: Float): Float =
+        vars["ha-card-border-radius"]?.takeIf { cardMod.borderRadiusDp == null && "em" in it }?.let { CssRadiusReader.fixed(it, scale) } ?: cardBorderRadiusDp
 
     /** [fontScale] of the page, which a card with sizes of its own ([sizedFor]) doesn't follow with its texts. */
     internal val pageScale = if (setsPageSize) ThemeResolver.parseFontScale(vars) else fontScale
 
-    /** An `em` of the page's text, CSS px. An `ha-card`'s own lengths (its corners) are in it on every card, whatever size its texts have. */
-    internal val em: Float get() = CssLength.HA_ROOT_FONT_PX * pageScale
+    /**
+     * An `em` of `ha-card`'s own text, CSS px, which the card's corners can be in. That's the page's, whatever size the
+     * texts in the card have, but for a button-card, which gives `ha-card` its own.
+     */
+    internal val em: Float get() = cardTextSize ?: (CssLength.HA_ROOT_FONT_PX * pageScale)
 
     private fun scaled(scale: Float) = if (scale == fontScale) this else copy(fontScale = scale)
 
     /** This theme for a card of [type]: one with text sizes of its own ([OWN_SIZES]) doesn't follow the page's, a card in it does again. */
-    internal fun sizedFor(type: String): ResolvedTheme = if (type in OWN_SIZES) withOwnSizes else withPageSizes
+    internal fun sizedFor(type: String): ResolvedTheme = when (type) {
+        BUTTON_CARD -> withButtonSizes
+        in OWN_SIZES -> withOwnSizes
+        else -> withPageSizes
+    }
 
     /** This theme with each shape its cards asked for ([cardShape]), the last 32: a template can go through any number of them. */
     internal val shapes: LinkedHashMap<Map<String, String>, ResolvedTheme> by lazy {
@@ -753,7 +761,7 @@ object ThemeResolver {
             ThemeCardSheet.parse(css, scope, resolved) { it in scope && CssVariables.declared(it, themeDeclared) }
         } ?: CardModStyle()
         val fontScale = parseFontScale(resolved)
-        val surface = SheetSurface(cardMod, resolved, dark, fontScale)
+        val surface = SheetSurface(cardMod, resolved, dark, fontScale, primaryText)
 
         val objBg = viewBackgroundObject?.let { ViewImageBackground.parseObject(it, bg) }
         val viewBgSpec = viewBackground?.takeIf { it.isNotBlank() }
@@ -793,11 +801,14 @@ object ThemeResolver {
             hostText = inheritedText ?: primaryText,
             secondaryTextColor = colorOf("secondary-text-color"),
             disabledTextColor = colorOf("disabled-text-color"),
-            dividerColor = parseColor(resolved["divider-color"]) ?: surface.borderColor,
+            dividerColor = parseColor(resolved["divider-color"]) ?: ThemeDefaults.color("divider-color", dark)!!,
             cardBorderColor = surface.borderColor,
             cardBorderWidthDp = surface.width,
             cardBorderRadiusDp = surface.radius,
             cardBorderRadiusCss = surface.radiusCss,
+            cardBorderDrawnDp = surface.borderDrawnDp,
+            cardBorderInitial = surface.borderInitial,
+            cardBorderUsesInk = surface.borderUsesInk,
             background = background,
             backgroundCss = bgSpec?.takeIf { it.isNotBlank() },
             cardMod = cardMod,
@@ -1151,7 +1162,6 @@ object ThemeResolver {
      * fallback is invalid at computed-value time, which in CSS is `unset` ([CardModUnset]), and not one that isn't there.
      */
     private fun parseCardModUncached(css: String, vars: Map<String, String>, theme: ResolvedTheme?): CardModStyle {
-        val fontScale = theme?.pageScale ?: 1f
         val cleaned = JINJA_PATTERN.replace(stripCssComments(css), " ")
         if (cleaned.isBlank()) return CardModStyle()
         val (decls, otherRules) = CardModClasses.declarations(cleaned)
@@ -1234,7 +1244,9 @@ object ThemeResolver {
             else -> fill(color.second)
         }
         val radiusCss = prop("border-radius")
-        val radius = radiusCss?.let { CssRadiusReader.fixed(it, fontScale) }
+        val fontSize = prop("font-size")?.let { CssLength.parseFontSizeDp(it) }
+        // An em is of the card's own text: the size this style gives it, else the one it has.
+        val radius = radiusCss?.let { CssRadiusReader.fixed(it, (fontSize ?: theme?.em ?: CssLength.HA_ROOT_FONT_PX) / CssLength.HA_ROOT_FONT_PX) }
         val opacity = prop("opacity")?.let { o ->
             if (o.endsWith("%")) o.dropLast(1).toFloatOrNull()?.div(100f) else o.toFloatOrNull()
         }?.coerceIn(0f, 1f)
@@ -1259,7 +1271,6 @@ object ThemeResolver {
             else -> shorthandColor(colorWin.second)
         }
 
-        val fontSize = prop("font-size")?.let { CssLength.parseFontSizeDp(it) }
         val emFontDp = fontSize ?: CssLength.HA_ROOT_FONT_PX
         val paddingInsets = CssLength.parseEdgeInsets(
             shorthand = prop("padding"),
@@ -1334,6 +1345,7 @@ object ThemeResolver {
             fixedCenterY = centerY,
             fixedCenterX = centerX,
             textColor = textColor,
+            textShadow = prop("text-shadow")?.let { css -> CssTextShadow.read(css, emFontDp).also { if (it == null && "{{" !in css) UnreadCss.note("text-shadow", css, variable = false) } }?.takeIf { it != CssTextShadow.NONE },
             textAlign = prop("text-align")?.lowercase(Locale.ROOT),
             customProperties = if (custom.isEmpty()) custom else custom.filterValues { !it.equals("initial", true) },
             rawCustomProperties = rawCustom,

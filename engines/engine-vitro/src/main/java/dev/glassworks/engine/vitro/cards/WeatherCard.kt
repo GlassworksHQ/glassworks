@@ -27,6 +27,8 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CssColumn
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
@@ -35,6 +37,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.WaitingRoom
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.bindHaActions
+import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -188,7 +191,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     private val lines = WeatherCardLines(ctx, this, headerIcon, condition, name, temp, tempUnit, metric)
 
     /** The conditions and the forecast; hidden while [unavailable]. */
-    private val body = LinearLayout(ctx.context)
+    private val body = CssColumn(ctx.context)
 
     /** `--ha-font-size-l`: a narrow card's unit and the unavailable card's words. */
     private val largeCss = ctx.pageSize(PageSize.L)
@@ -239,14 +242,10 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         tempAttribute.addView(metricRow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
         info.addView(tempAttribute, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(12f) })
         content.addView(info, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        col.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        col.addView(content, ctx.cssRow(MATCH_PARENT, ICON, least = true))
         // `.forecast` spans the card's width (its 16 px are its own padding), past the column's; hidden when absent.
         forecastBox.visibility = GONE
-        col.addView(forecastBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-            topMargin = ctx.px(12f)
-            leftMargin = -ctx.px(16f)
-            rightMargin = -ctx.px(16f)
-        })
+        col.addView(forecastBox, forecastRowParams(12f))
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         addView(unavailableText, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
 
@@ -415,17 +414,15 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         WeatherForecastHelpers.renderForecastRow(ctx, forecastRow, row, forecastType, tall, roundTemperature, lastUnit)
     }
 
+    private fun forecastRowParams(topCss: Float) = ctx.cssRow(MATCH_PARENT, top = topCss).apply {
+        leftMargin = -ctx.px(16f)
+        rightMargin = -ctx.px(16f)
+    }
+
     private fun updateForecastTopMargin() {
         val lp = forecastBox.layoutParams as? LinearLayout.LayoutParams ?: return
-        val margin = if (content.visibility == VISIBLE) {
-            ctx.px(if (!tall) 12f else if (widthClass == WidthClass.VERY_VERY_NARROW) 8f else 16f)
-        } else {
-            0
-        }
-        if (lp.topMargin != margin) {
-            lp.topMargin = margin
-            forecastBox.layoutParams = lp
-        }
+        val css = if (content.visibility != VISIBLE) 0f else if (!tall) 12f else if (widthClass == WidthClass.VERY_VERY_NARROW) 8f else 16f
+        if (lp.topMargin != ctx.px(css)) forecastBox.layoutParams = forecastRowParams(css)
     }
 
     private fun showMetric(s: EntityState?, metric: TextView, icon: MdiIconView, row: View) {
@@ -507,7 +504,8 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     // The column and warning carry ha-card's defaults until card-mod replaces them. .content keeps its 16 px sides.
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
         fun defaultPad(dp: Float) = if (mod.paddingInsets == null) ctx.px(dp) else 0
-        body.setPadding(ctx.px(16f), defaultPad(16f), ctx.px(16f), defaultPad(16f))
+        val ends = if (mod.paddingInsets == null) 16f else 0f
+        body.cssPadding(ctx, ctx.px(16f), ends, ctx.px(16f), ends)
         unavailableText.setPadding(defaultPad(20f), defaultPad(10f), defaultPad(20f), defaultPad(10f))
     }
 
@@ -541,13 +539,14 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     private fun applySize() {
         val stacked = widthClass == WidthClass.VERY_VERY_NARROW
         val column = widthClass >= WidthClass.VERY_NARROW
-        val iconDp = if (tall && !stacked) 64f else 48f
+        val iconDp = if (tall && !stacked) 64f else ICON
         headerIcon.layoutParams = (headerIcon.layoutParams as LinearLayout.LayoutParams).apply {
             width = ctx.px(iconDp)
             height = ctx.px(iconDp)
             marginEnd = if (stacked) 0 else ctx.px(16f)
         }
         content.stacked = stacked
+        content.layoutParams = ctx.cssRow(MATCH_PARENT, iconDp, least = true)
         info.orientation = if (column) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         info.gravity = when {
             stacked -> Gravity.CENTER_HORIZONTAL
@@ -615,17 +614,24 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     }
 
     /** `justify-content: space-around` flex row: spreads extra width around children while they fit, starts at padding when overflowing. */
-    private class SpaceAroundRow(context: Context) : ViewGroup(context) {
+    private class SpaceAroundRow(context: Context) : ViewGroup(context), ExactHeight {
+        /** Its tallest item's, before that's rounded. */
+        override var exactHeightPx = Float.NaN
+            private set
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             var w = paddingLeft + paddingRight
             var h = 0
+            var exact = 0.0
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
                 c.measure(any, any)
                 w += c.measuredWidth
                 h = maxOf(h, c.measuredHeight)
+                exact = maxOf(exact, ExactHeight.of(c, c.measuredHeight).let { if (it.isNaN()) c.measuredHeight.toDouble() else it })
             }
+            exactHeightPx = (exact + paddingTop + paddingBottom).toFloat()
             val width = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) w else maxOf(w, MeasureSpec.getSize(widthMeasureSpec))
             setMeasuredDimension(width, h + paddingTop + paddingBottom)
         }
@@ -724,6 +730,9 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
 
     companion object {
         private const val UNAVAILABLE_DP = 100f
+
+        /** `.icon-image`: 48 px, and what `.content` is at least as high as. 64 px in a tall card. */
+        private const val ICON = 48f
 
         internal fun extrema(forecast: List<ForecastDay>, nowMs: Long): Pair<Double?, Double?> =
             WeatherForecastHelpers.extrema(forecast, nowMs)

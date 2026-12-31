@@ -49,7 +49,7 @@ Enjoying Glassworks? [Star it on GitHub](https://github.com/GlassworksHQ/glasswo
 
 ## 2. Finish first-boot setup
 
-When you first open Glassworks on Android 8 or newer, it may ask how you’ll use it. Choose **Wall panel** for ESPHome, voice and sensors. A tablet set up over USB can skip this question. **Pocket** opens your dashboards in an app, starts with Vitro (beta) and skips ESPHome. The rest of this guide covers **Wall panel**.
+When you open Glassworks on a phone or tablet with Android 8 or newer that nobody has set up yet, it asks how you’ll use it. Choose **Wall panel** for ESPHome, voice and sensors. A tablet set up over USB can skip this question. **Pocket** opens your dashboards in an app, starts with Vitro (beta) and skips ESPHome. You can switch later: **Use as Glassworks Pocket** is on the device’s own page in the wall panel’s settings, and **Use as a wall panel** is in Pocket’s. Dedicated wall panels have no such row. The rest of this guide covers **Wall panel**.
 
 If you skipped Wi-Fi or Home Assistant sign-in in Kiln—or installed the app directly on an Android tablet—Glassworks opens a guided setup screen on the panel itself.
 
