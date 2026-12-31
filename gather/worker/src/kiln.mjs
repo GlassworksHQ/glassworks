@@ -36,6 +36,22 @@ export function offerKiln(room, key) {
   if (kilnFrame(room)) room.keys.kiln = key;
 }
 
+/**
+ * Moves the room to another frame. False while a Kiln shares an install, which can only tell of the old one. A link or
+ * tab for the old frame ends here, and the new frame's link takes its place.
+ */
+export function moveKiln(room, frame, newKey) {
+  const changes = kilnFrame(room) !== kilnFrame({ ...room, frame });
+  if (changes && room.connection) return false;
+  room.frame = frame;
+  if (changes) {
+    delete room.keys.kiln;
+    delete room.kiln;
+    if (room.joined) offerKiln(room, newKey);
+  }
+  return true;
+}
+
 /** The owner's "Open Kiln". The key is in the fragment, which a browser never sends. */
 export const kilnLink = (room) =>
   kilnOrigin(room.local) + '/' + kilnFrame(room) + (room.local ? '?demo=app' : '') + '#gather=' + room.keys.kiln;

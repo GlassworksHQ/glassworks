@@ -8,6 +8,7 @@ import { handoff } from './handoff.mjs';
 import { installStats } from './install-stats.mjs';
 export { InstallCounts } from './install-stats.mjs';
 import { visible, page, append, fileName } from './history.mjs';
+import { idleMs, lengthen } from './idle.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { kilnDiagnostic, redact } from '../../../tools/remote-bench/policy.mjs';
 
@@ -24,18 +25,20 @@ import {
   kilnMessage,
   kilnOrigin,
   kilnView,
+  moveKiln,
   offerKiln,
   tooMany,
 } from './kiln.mjs';
 export { Login, Workspace } from './auth.mjs';
 export { KilnInbox } from './inbox.mjs';
 
-const idleMs = 24 * 60 * 60_000;
 const refreshMs = 60_000;
 // The bucket's one-day orphan rule applies to every object, even a backup in
-// a busy room. Rotate live files ahead of it without extending room activity.
+// a room that lasts a week. Rotate live files ahead of it, with six hours to
+// try again, without extending room activity.
 const renewMs = 18 * 60 * 60_000;
-const renewAt = (file) => (file.renewed ?? file.at) + renewMs;
+const retryMs = 5 * 60_000;
+const renewAt = (file) => Math.max((file.renewed ?? file.at) + renewMs, (file.tried ?? 0) + retryMs);
 
 const random = (bytes) =>
   Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -68,6 +71,24 @@ const directory = (env) => env.WORKSPACES.get(env.WORKSPACES.idFromName('team'))
 const seats = { maintainer: 12, owner: 4, observer: 20, agent: 3, kiln: 4 };
 const roomBytes = 8 * 1024 ** 3;
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
+// A device Glassworks doesn't know yet has only the name somebody gave it.
+const unlisted = (name) => ({
+  id: 'other',
+  name,
+  status: 'bring-up',
+  summary: '',
+  display: null,
+  api: null,
+  image: false,
+});
+// The design and team scripts belong to the directory, not every room snapshot.
+function roomFrame(listed) {
+  const frame = { ...listed };
+  delete frame.model;
+  delete frame.scripts;
+  delete frame.pr;
+  return frame;
+}
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -127,6 +148,25 @@ export default {
       const stub = env.ROOMS.get(env.ROOMS.idFromName(key.slice(0, 24)));
       return githubAction(stub, key, await principal(req, env, true), await req.json().catch(() => null), env);
     }
+    // The request only names a frame. What the room gets comes from the catalog.
+    if (url.pathname === '/rooms/frame' && origin === url.origin && req.method === 'POST') {
+      const key = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get('Authorization') || '')?.[1];
+      if (
+        !key ||
+        req.headers.get('Content-Type') !== 'application/json' ||
+        Number(req.headers.get('Content-Length')) > 512
+      )
+        return deny();
+      const user = await principal(req, env, true);
+      if (!user) return json({ error: 'Sign in required' }, 401);
+      const { frame: id } = (await req.json().catch(() => null)) ?? {};
+      const { frames } = await teamCatalog(await catalog(isLocal, ctx, user.token), env);
+      const listed = frames.find((f) => f.id === id);
+      if (!listed && id !== 'other') return json({ error: 'This frame isn’t in the catalog.' }, 400);
+      const stub = env.ROOMS.get(env.ROOMS.idFromName(key.slice(0, 24)));
+      const refused = await stub.move(key, user.id, listed ? roomFrame(listed) : null);
+      return refused ? json({ error: refused.error }, refused.status) : json({ ok: true });
+    }
     const transfer = /^\/transfer\/(stage|share|[0-9a-f-]{36})$/.exec(url.pathname);
     if (transfer && req.method === 'PUT' && env.FILES && origin === url.origin) {
       return uploadTransfer(req, env, await principal(req, env), transfer[1]);
@@ -175,14 +215,10 @@ export default {
       // Most bring-ups start before a frame exists. Those rooms carry a plain device name.
       const device = clean(input?.device, 80);
       const selectedFrame = device
-        ? { id: 'other', name: device, status: 'bring-up', summary: '', display: null, api: null, image: false }
+        ? unlisted(device)
         : data.frames.find((f) => f.id === (input?.frame ?? (isLocal ? 'aqara-s1-plus' : null)));
       if (!input || !selectedFrame) return json({ error: 'Unknown frame' }, 400);
-      // The design and team scripts belong to the directory, not every room snapshot.
-      const frame = { ...selectedFrame };
-      delete frame.model;
-      delete frame.scripts;
-      delete frame.pr;
+      const frame = roomFrame(selectedFrame);
       const id = random(12);
       return env.ROOMS.get(env.ROOMS.idFromName(id)).fetch(req.url, {
         method: 'POST',
@@ -228,6 +264,12 @@ export default {
   },
 };
 const textLimit = 4000;
+// The name somebody typed for a device without a frame. It stays through every move. A move writes it down, or null
+// when the room was opened under a frame and nobody typed one.
+const typedName = ({ frame, typed }) =>
+  typed === undefined && frame.id === 'other' ? frame.name : (typed ?? undefined);
+// Where the team's list shows a room.
+const filed = (room) => ({ frame: room.frame.id, device: typedName(room) });
 const checks = { screen: 'Check the display', startup: 'Check Android startup' };
 function record(room, type, fields = {}) {
   room.events.push({ seq: ++room.seq, at: Date.now(), type, ...fields });
@@ -250,6 +292,21 @@ function cancel(room) {
 }
 
 export class Room extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    // Before anything else, even the alarm that would have ended the room.
+    ctx.blockConcurrencyWhile(async () => {
+      const room = await ctx.storage.get('room');
+      if (!room || !lengthen(room)) return;
+      await ctx.storage.put('room', room);
+      await this.schedule(room);
+      this.listed(room);
+    });
+  }
+  // Keep the end in the team's list the same as the room's.
+  listed({ id, expires, idle }) {
+    this.ctx.waitUntil(directory(this.env).summary(id, { expires, idle }));
+  }
   fetch(req) {
     return this.ctx.blockConcurrencyWhile(async () => {
       const store = this.ctx.storage;
@@ -265,6 +322,7 @@ export class Room extends DurableObject {
           keys,
           created,
           expires,
+          idle: idleMs,
           events: [],
           seq: 0,
           joined: false,
@@ -277,12 +335,12 @@ export class Room extends DurableObject {
         });
         await directory(this.env).add({
           key: keys.maintainer,
-          frame: frame.id,
-          device: frame.id === 'other' ? frame.name : undefined,
+          ...filed({ frame }),
           title,
           login,
           created,
           expires,
+          idle: idleMs,
         });
         return Response.json({ key: keys.maintainer }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
       }
@@ -474,6 +532,8 @@ export class Room extends DurableObject {
       // A maintainer testing an owner tab carries both credentials. The capability decides.
       entry.by = key === room.keys.maintainer ? login : fresh.share?.by;
       (room.files ??= []).push(entry);
+      // Don't leave the first copy to the activity timer. A deploy in that minute would lose it, and the file.
+      await this.schedule(room);
       if (fresh.share)
         record(room, 'shared', {
           requestId: entry.id,
@@ -523,7 +583,48 @@ export class Room extends DurableObject {
       return true;
     });
   }
-  claimArchive(key, creator, id, version, op) {
+  // File the room under a frame, or under none again. People, messages, files, names and the end date stay.
+  move(key, creator, listed) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      if (!(await this.manages(key, creator))) return { status: 403, error: 'Only a maintainer can move this session.' };
+      const room = await this.ctx.storage.get('room');
+      // After a restart nobody may have come back yet. A device or Kiln that is gone holds nothing up.
+      if (this.reconcile(room)) await this.commit(room, true);
+      const from = room.frame;
+      const typed = typedName(room);
+      const frame = listed ?? unlisted(typed ?? from.name);
+      if (frame.id === from.id) return this.file(room);
+      // The owner's consent and the name of their backup are bound to the step's frame.
+      if (room.device?.proposal)
+        return { status: 409, error: 'A device step is still open. Finish or cancel it, then move the session.' };
+      if (!moveKiln(room, frame, room.id + random(20)))
+        return {
+          status: 409,
+          error: 'The owner is sharing an install from Kiln. Wait until it stops, then move the session.',
+        };
+      room.typed = typed ?? null;
+      record(room, 'moved', {
+        title: listed ? 'Moved to ' + frame.name : 'No longer filed under a frame',
+        from: from.name,
+      });
+      // Filing is upkeep. Only people and panels using the session give it another week.
+      await this.commit(room, true);
+      return this.file(room);
+    });
+  }
+  // Whoever moved the room looks at the list next, so wait for its row. If that fails, the next commit or the same move
+  // again writes it.
+  async file(room) {
+    try {
+      await directory(this.env).summary(room.id, filed(room));
+      return null;
+    } catch {
+      delete room.summary;
+      await this.ctx.storage.put('room', room);
+      return { status: 503, error: 'The session moved, but the list doesn’t show it yet. Move it there again.' };
+    }
+  }
+  claimArchive(key, creator, { id, version, op, frame }) {
     return this.ctx.blockConcurrencyWhile(async () => {
       if (!(await this.manages(key, creator))) return null;
       const room = await this.ctx.storage.get('room');
@@ -531,6 +632,8 @@ export class Room extends DurableObject {
       if (!file || room.local || file.lock || file.release?.published || room.expires - Date.now() < 120000)
         return null;
       if (op === 'draft' ? file.release : !file.release || file.release.version !== version) return null;
+      // A new release is named after the frame. It has to be the one the maintainer confirmed.
+      if (op === 'draft' && frame !== room.frame.id) return { moved: true };
       file.lock = crypto.randomUUID();
       await this.commit(room);
       return { frame: room.frame.id, file, lock: file.lock };
@@ -580,6 +683,7 @@ export class Room extends DurableObject {
       const room = await this.ctx.storage.get('room');
       const { name } = types[allowed.check];
       (room.files ??= []).push({ ...file, name, at: Date.now(), image: allowed.check !== 'boot' });
+      await this.schedule(room);
       record(room, 'shared', {
         requestId: file.id,
         title: name,
@@ -1158,6 +1262,7 @@ export class Room extends DurableObject {
       if (!state.admitted) return tell(ws, { ...base, chat: room.observers.chat });
       tell(ws, {
         ...base,
+        typed: typedName(room),
         you: state.name,
         ownerName: room.ownerName,
         observers: { chat: room.observers.chat },
@@ -1193,6 +1298,7 @@ export class Room extends DurableObject {
       role,
       frame: room.frame,
       title: room.title,
+      typed: typedName(room),
       login: room.login,
       you: role === 'owner' ? room.ownerName : state.name,
       ownerName: room.ownerName,
@@ -1240,7 +1346,7 @@ export class Room extends DurableObject {
     tell(ws, data);
   }
   // Deduplicate heartbeats and terminal bursts. Flush the last packet too, so
-  // a quiet room gets a full day from its last activity. Never retain a stale
+  // a quiet room gets a full week from its last activity. Never retain a stale
   // room object across the timer (it might have been ended in the meantime).
   async activity(room, saving = false, now = Date.now()) {
     // nosemgrep: rules_lgpl_javascript_eval_rule-eval-nodejs -- subtracts two numbers and evaluates nothing
@@ -1268,13 +1374,14 @@ export class Room extends DurableObject {
     room.expires = now + idleMs;
     await this.schedule(room);
     if (!saving) await this.ctx.storage.put('room', room);
-    this.ctx.waitUntil(directory(this.env).summary(room.id, { expires: room.expires }));
+    this.listed(room);
   }
   async commit(room, housekeeping = false) {
     // Only people and panels keep a room open, not our own upkeep.
     if (!housekeeping) await this.activity(room, true);
     append(this.ctx.storage.sql, room);
     const summary = {
+      ...filed(room),
       joined: room.joined,
       title: room.title,
       links: room.links || [],
@@ -1340,13 +1447,7 @@ export class Room extends DurableObject {
     this.flush = undefined;
     this.terminal = this.currentAgent = undefined;
     const room = await this.ctx.storage.get('room');
-    if (room && this.env.FILES) {
-      const keys = [
-        ...(room.files ?? []).map((f) => f.object),
-        ...Object.values(room.uploads ?? {}).flatMap((u) => u.parts),
-      ];
-      if (keys.length) await this.env.FILES.delete(keys);
-    }
+    // The history goes first, whatever happens to the files.
     await this.ctx.storage.deleteAll();
     await this.ctx.storage.deleteAlarm();
     if (room) this.ctx.waitUntil(directory(this.env).remove(room.id));
@@ -1356,6 +1457,17 @@ export class Room extends DurableObject {
         shut(ws, 4000, 'Session ended');
       }
     }
+    const keys = [
+      ...(room?.files ?? []).map((f) => f.object),
+      ...Object.values(room?.uploads ?? {}).flatMap((u) => u.parts),
+    ];
+    if (!keys.length) return;
+    try {
+      await this.env.FILES.delete(keys);
+    } catch (error) {
+      // Nobody can reach them anymore, and the bucket deletes them within a day or two.
+      console.warn('File cleanup failed', error?.name);
+    }
   }
   async alarm() {
     const due = await this.ctx.blockConcurrencyWhile(async () => {
@@ -1364,18 +1476,34 @@ export class Room extends DurableObject {
         await this.erase();
         return;
       }
-      const file = room.files?.find((f) => renewAt(f) <= Date.now());
-      if (!file) {
-        await this.schedule(room);
-        return;
+      const [file] = (room.files ?? []).filter((f) => renewAt(f) <= Date.now()).sort((a, b) => renewAt(a) - renewAt(b));
+      if (file) {
+        // Covers a process that stops during the copy. A copy that fails counts from its end.
+        file.tried = Date.now();
+        await this.ctx.storage.put('room', room);
       }
-      await this.ctx.storage.setAlarm(Math.min(room.expires, Date.now() + 5 * 60_000));
-      return { file, id: room.id };
+      await this.schedule(room);
+      return file && { file, id: room.id };
     });
     if (!due) return;
+    try {
+      await this.renew(due);
+    } catch (error) {
+      // Cloudflare's own retries stop after six. Try again in a few minutes and let the others go first.
+      console.warn('File renewal failed', error?.name);
+      await this.ctx.blockConcurrencyWhile(async () => {
+        const room = await this.ctx.storage.get('room');
+        const failed = room?.files?.find((f) => f.object === due.file.object);
+        if (!failed) return;
+        failed.tried = Date.now();
+        await this.ctx.storage.put('room', room);
+        await this.schedule(room);
+      });
+    }
+  }
+  async renew({ file, id }) {
     // Never block chat or End session on a large R2 copy. Only swap in the
     // verified object if the original is still part of this live room.
-    const { file, id } = due;
     const object = id + '/' + crypto.randomUUID();
     const bucket = this.env.FILES;
     const source = await bucket.get(file.object);
@@ -1399,6 +1527,7 @@ export class Room extends DurableObject {
       if (live) {
         live.object = object;
         live.renewed = Date.now();
+        delete live.tried;
         await this.ctx.storage.put('room', room);
       }
       await this.schedule(room);

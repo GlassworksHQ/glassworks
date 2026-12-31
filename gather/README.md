@@ -45,8 +45,9 @@ NEXT_PUBLIC_KILN_BENCH=1 npm run dev -w @glassworks/kiln-app -- --hostname 127.0
 | Checks an owner can run alone, with no room | [checks](checks) |
 | The terminal runner and research drafts | [cli.mjs](cli.mjs), [cli](cli) |
 
-A room lasts until someone ends it or 24 hours pass with no activity. Then its messages and files are deleted. An alarm
-renews stored files in busy rooms, because the bucket deletes any object after a day.
+A room lasts until someone ends it or a week passes with no activity. Then its messages and files are deleted. The
+bucket deletes any object after a day, so the room's alarm copies each file to a new object every 18 hours, whether or
+not anyone is there. A failed copy is tried again every five minutes and never holds up the other files.
 
 ## Rules that must not bend
 
@@ -80,6 +81,10 @@ free-form command says its effects can't be known, and it voids earlier backups.
 
 Any signed-in maintainer can join any session. Losing the GitHub role ends access within about a minute, or six minutes
 in a room that is already open. It can take ten while GitHub is down.
+
+A maintainer can move an open session to a frame from the catalog, a team frame, or back to no frame. The server looks
+the frame up. Messages, files, people, the title and a typed device name stay. Moving isn't activity, so the end date
+stays too. An open device step or a live Kiln install has to end first, because both are bound to the old frame.
 
 A maintainer stays signed in while Gather is in use. GitHub's token lasts eight hours, and the Worker renews it when
 needed. A login ends when you sign out, when GitHub refuses it, after six months without use by you or an agent, or
@@ -421,7 +426,7 @@ publisher cannot become a maintainer.
 | --- | --- |
 | `gather_workspace` | List frames and active rooms, create a room, join by its public id, check integrations and revisions |
 | `gather_inbox` | List private reports, read one, ask for a built-in check, reply, download a confirmed image, read aggregate install counts: `installs` has each frame's started and finished installs, by build and by system (`few`: not enough to say) |
-| `gather_manage` | Rename a room, manage invitations, observers and guest pairing, cancel pending steps, manage files and GitHub links, or end a session |
+| `gather_manage` | Rename a room, move it to a frame, manage invitations, observers and guest pairing, cancel pending steps, manage files and GitHub links, or end a session |
 | `gather_say` | Write to Everyone, the private owner channel (`direct`), or maintainer notes (`notes`). The page draws Markdown in messages; the evidence file keeps them as typed |
 | `gather_read`, `gather_history`, `gather_ask`, `gather_command`, `gather_share`, `gather_stage`, `gather_download` | Use the current seat’s permissions and the same approval, backup and transfer checks as the browser |
 
@@ -462,6 +467,16 @@ npm run deploy:hosted --prefix gather/worker
 The script first checks that the R2 bucket is private and has its one-day cleanup rule. A deploy drops every connection.
 Open rooms, people and paired AI threads come back by themselves, but a device step that was running ends with an unknown
 outcome. Check for live sessions first. Deploy the Worker before a Kiln release that depends on it.
+
+Then wake every open room once. A room takes up a new version when something wakes it, and this also sets the alarm that
+keeps its files. It doesn't count as activity. It uses your [authorized agent](#authorize-your-coding-agent) on this
+computer:
+
+```sh
+npm run wake --prefix gather/worker
+```
+
+Since sessions last a week, fix forward. Don't go back to a version from before that: it counts activity with one day.
 
 The hosted Worker needs `GITHUB_CLIENT_ID` and the secret `GITHUB_CLIENT_SECRET`, from a GitHub App installed on this
 repository with read access to metadata, and callback `https://gather.glassworks.dev/auth/callback`. Archiving a stock

@@ -98,7 +98,7 @@ function permitted(path, method) {
       /^\/artifacts\/[a-f0-9-]{36}$/.test(path)
     );
   if (method === 'POST')
-    return ['/rooms', '/workspace/frame', '/github'].includes(path) || /^\/kiln-reports\/[0-9a-f]{32}$/.test(path);
+    return ['/rooms', '/rooms/frame', '/workspace/frame', '/github'].includes(path) || /^\/kiln-reports\/[0-9a-f]{32}$/.test(path);
   if (method === 'PUT') return /^\/transfer\/(?:stage|share|[a-f0-9-]{36})$/.test(path);
   return method === 'DELETE' && /^\/artifacts\/[a-f0-9-]{36}$/.test(path);
 }

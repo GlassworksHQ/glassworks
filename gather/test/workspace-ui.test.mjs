@@ -68,7 +68,7 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
       {
         frame: 'aqara-s1-plus',
         created: Date.now(),
-        expires: Date.now() + 24 * 60 * 60_000,
+        expires: Date.now() + 7 * 24 * 60 * 60_000,
         key: crypto.randomUUID(),
         pending: true,
         artifacts: [{ name: 'boot.img', size: 500 }],
@@ -86,7 +86,7 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
   assert.match(el('frameWork').textContent, /PR #42/);
   assert.match(el('frameFiles').querySelector('a').href, /files#/);
   assert.match(el('directory').textContent, /Review pending/);
-  assert.match(el('directory').textContent, /Ends after 24 h idle/);
+  assert.match(el('directory').textContent, /Ends after a week idle/);
   el('metrics').querySelector('[data-view=files]').click();
   assert.ok(el('sessionsView').hidden);
   assert.equal(el('filesView').hidden, false);
@@ -124,6 +124,39 @@ test('a remembered owner seat answers an invitation, never a maintainer’s own 
     window.eval(app());
     assert.deepEqual(opened, [used], path);
   }
+});
+
+test('a remembered seat outlasts the room, and one the server calls over is forgotten', async (t) => {
+  const { window: w } = new JSDOM(read('index.html'), {
+    url: 'https://gather.glassworks.dev/',
+    runScripts: 'outside-only',
+  });
+  t.after(() => w.close());
+  const [open, over, old, moved] = ['a', 'b', 'c', 'd'].map((x) => x.repeat(64));
+  const newer = moved.slice(0, 24) + 'e'.repeat(40);
+  const at = (days) => Date.now() - days * 86400000;
+  const seat = (key, days) => [key.slice(0, 24), { key, name: 'Seat ' + key[0], at: at(days) }];
+  w.localStorage.setItem('gather.seats', JSON.stringify(Object.fromEntries([seat(open, 20), seat(over, 9), seat(old, 90), seat(moved, 3)])));
+  w.fetch = async (url, init) => {
+    if (url !== '/seat') return new Response(null, { status: 401 });
+    const key = init.headers.Authorization.slice(7);
+    if (key === moved) {
+      // Another tab takes a new seat in that room before the answer about the old one arrives.
+      const seats = JSON.parse(w.localStorage.getItem('gather.seats'));
+      seats[moved.slice(0, 24)].key = newer;
+      w.localStorage.setItem('gather.seats', JSON.stringify(seats));
+    }
+    return new Response(null, { status: [over, moved].includes(key) ? 410 : 204 });
+  };
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
+  w.eval(app());
+  await delay(20);
+  const list = w.document.getElementById('seatList');
+  assert.equal(list.children.length, 1);
+  assert.match(list.textContent, /Seat a/);
+  const kept = JSON.parse(w.localStorage.getItem('gather.seats'));
+  assert.ok(kept[open.slice(0, 24)] && !kept[over.slice(0, 24)]);
+  assert.equal(kept[moved.slice(0, 24)].key, newer);
 });
 
 test('a frame review link opens the workspace, never joins a room, and saves only when confirmed', async (t) => {
@@ -233,4 +266,114 @@ test('reviewed reports and customized checks are scoped to one frame and never p
   assert.doesNotMatch(el('quickCheck').querySelector('a').href, /adb-sensors|copy-proof/);
   assert.equal(el('reports').querySelector('details'), null);
   assert.deepEqual(calls, ['/workspace', '/checks/index.json']);
+});
+
+test('a session is moved from the list with the keyboard or a finger, and a refusal stays readable', async (t) => {
+  const { window: w } = new JSDOM(read('index.html'), {
+    url: 'https://gather.glassworks.dev/',
+    runScripts: 'outside-only',
+  });
+  t.after(() => w.close());
+  const frame = (id, name, status = 'alpha') => ({ id, name, status });
+  const session = { key: 'a'.repeat(64), frame: 'other', device: 'Bathroom mirror', created: Date.now(), expires: Date.now() + 1e6 };
+  const data = {
+    frames: [frame('mirror', 'Example Mirror'), frame('panel', 'Example Panel', 'stable')],
+    rooms: [session],
+    local: true,
+  };
+  const sent = [];
+  let answer = { status: 409, error: 'A device step is still open.' };
+  w.fetch = async (url, init) => {
+    if (url === '/workspace') return Response.json(structuredClone(data));
+    if (url !== '/rooms/frame') return Response.json([]);
+    sent.push([JSON.parse(init.body), init.headers.Authorization]);
+    if (answer.status === 200) session.frame = 'mirror';
+    return Response.json({ error: answer.error }, { status: answer.status });
+  };
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
+  w.eval(app());
+  await delay(0);
+  const el = (id) => w.document.getElementById(id);
+  el('frames').querySelector('.new').click();
+  const card = el('directory').querySelector('.session');
+  // No button inside a link: each has its own name and place in the tab order.
+  assert.equal(card.querySelector('a button, button a'), null);
+  assert.match(card.querySelector('a').href, /session#a{64}$/);
+  const open = card.querySelector('button');
+  assert.equal(open.getAttribute('aria-label'), 'Move Bathroom mirror to a frame');
+  open.click();
+  await delay(0);
+  const picks = () => [...el('sheetBody').querySelectorAll('.framelist label')].filter((l) => !l.hidden);
+  assert.deepEqual(picks().map((l) => l.children[1].textContent), ['No frame', 'Example Mirror', 'Example Panel']);
+  assert.equal(w.document.activeElement.value, 'other');
+  const submit = () => el('sheet').querySelector('form').dispatchEvent(new w.Event('submit', { cancelable: true }));
+  submit();
+  await delay(0);
+  assert.match(el('sheetBody').textContent, /Choose another frame first/);
+  const find = el('sheetBody').querySelector('input[type=search]');
+  find.value = 'mirr';
+  find.dispatchEvent(new w.Event('input'));
+  // The chosen one stays, so the arrow keys still have somewhere to start.
+  assert.deepEqual(picks().map((l) => l.children[1].textContent), ['No frame', 'Example Mirror']);
+  const none = [...el('sheetBody').querySelectorAll('.frames > p')].at(-1);
+  assert.ok(none.hidden);
+  find.value = 'zzz';
+  find.dispatchEvent(new w.Event('input'));
+  assert.equal(none.textContent, 'No matching frames.');
+  assert.ok(!none.hidden);
+  find.value = 'mirr';
+  find.dispatchEvent(new w.Event('input'));
+  picks()[1].querySelector('input').click();
+  // The one chosen before doesn't match the search, so it goes at once.
+  assert.deepEqual(picks().map((l) => l.children[1].textContent), ['Example Mirror']);
+  submit();
+  await delay(0);
+  assert.match(el('sheetBody').textContent, /device step is still open/);
+  assert.ok(el('sheet').hasAttribute('open'));
+  answer = { status: 200 };
+  // Enter on the chosen frame is enough.
+  const enter = new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  picks()[0].querySelector('input').dispatchEvent(enter);
+  await delay(10);
+  assert.deepEqual(sent, Array(2).fill([{ frame: 'mirror' }, 'Bearer ' + session.key]));
+  assert.ok(!el('sheet').hasAttribute('open'));
+  assert.equal(el('name').textContent, 'Example Mirror');
+  assert.match(el('directory').textContent, /Bathroom mirror/);
+  assert.equal(w.document.activeElement.getAttribute('aria-label'), 'Move Bathroom mirror to a frame');
+});
+
+test('a room keeps the name somebody typed for its device as its heading after a move', async (t) => {
+  const key = 'a'.repeat(64);
+  const { window: w } = new JSDOM(read('index.html'), {
+    url: 'https://gather.glassworks.dev/?session#' + key,
+    runScripts: 'outside-only',
+  });
+  t.after(() => w.close());
+  let socket;
+  w.WebSocket = class {
+    constructor() {
+      socket = this;
+    }
+    send() {}
+    close() {}
+  };
+  w.fetch = async (url) => Response.json(url === '/workspace' ? { frames: [], rooms: [], local: true } : []);
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
+  w.eval(app());
+  const el = (id) => w.document.getElementById(id);
+  const mirror = { id: 'mirror', name: 'Example Mirror', status: 'alpha' };
+  for (const [names, heading, crumb, sentence] of [
+    [{ typed: 'Bathroom mirror' }, 'Bathroom mirror', 'Example Mirror', /“Bathroom mirror” keeps its name, people/],
+    [{ typed: 'Bathroom mirror', title: 'First look' }, 'First look', 'Example Mirror', /“First look” keeps its name/],
+    [{}, 'Example Mirror', 'Session', /^The session keeps its people, messages and files\./],
+  ]) {
+    const view = { role: 'maintainer', frame: mirror, joined: true, local: true, people: [], events: [], files: [], links: [] };
+    socket.onmessage({ data: JSON.stringify({ ...view, created: Date.now(), expires: Date.now() + 1e6, ...names }) });
+    assert.equal(el('roomName').textContent, heading);
+    assert.equal(el('crumb').textContent, crumb);
+    el('move').click();
+    await delay(0);
+    assert.match(el('sheetBody').textContent, sentence);
+    el('sheet').close?.();
+  }
 });
