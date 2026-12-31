@@ -481,7 +481,7 @@ class PageStageTest {
         val font = RepoFiles.inModule("src/main/res/font/inter.ttf")
         val original = Inter.load
         try {
-            Inter.load = { throw RuntimeException("storage error") }
+            Inter.load = { throw java.io.IOException("storage error") }
             val o = stage("Sound", narrow = false).apply { icon(PaneIcon.of("assist"), on = true) }.lay(692)
             val fallback = title.typeface
             Inter.load = { font.readBytes() }
