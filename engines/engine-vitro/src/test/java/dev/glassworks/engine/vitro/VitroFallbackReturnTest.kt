@@ -4483,6 +4483,19 @@ class VitroFallbackReturnTest {
         assertEquals(living, host.locations.last())
     }
 
+    @Test fun restartingAfterARefusedLinkOpensTheRootAndNeverAsksForTheLinkAgain() {
+        server.currentUser = wallUser
+        val fb = RecordingEngine()
+        val page = page(engine(fb))
+        val refused = "$base/admin-only/secret"
+        page.load(refused)
+        awaitMain("the root") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.contains("$base/") }
+        val before = host.pageStarts.size
+        page.restart()
+        awaitMain("restarted") { host.pageStarts.size > before }
+        assertFalse(host.pageStarts.drop(before).contains(refused))
+    }
+
     /** HA makes the dashboard on screen admin only (`frontend/update_panel`): it goes, on the same connection. */
     @Test fun aDashboardMadeAdminOnlyWhileOnScreenGoesToHomeAssistantsFrontend() {
         server.currentUser = wallUser
