@@ -246,7 +246,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         descriptionView.setTextColor(fg)
     }
 
-    private fun primary() = ctx.colorOverride("primary-color") ?: ctx.theme.primaryColor
+    private fun primary() = ctx.livePaint("primary-color")
 
     private fun render(s: EntityState?) {
         last = s

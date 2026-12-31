@@ -162,7 +162,7 @@ object HaLineChart {
         val s = ChartScene()
         val grid = RectF(1f, 15f, widthCss - 1f, heightCss)
         val x = ECharts.subPixel(grid.left.toDouble(), 1f)
-        s.stroke(ChartScene.Stroke(Path().apply { moveTo(x, grid.top); lineTo(x, grid.bottom) }, ctx.liveColor("divider-color"), 1f, null))
+        s.stroke(ChartScene.Stroke(Path().apply { moveTo(x, grid.top); lineTo(x, grid.bottom) }, ctx.livePaint("divider-color"), 1f, null))
         if (!unit.isNullOrBlank()) {
             s.text(ChartScene.Text(unit, grid.left, grid.top - 2f - ChartText.NAME_H / 2, Paint.Align.LEFT, ctx.primaryInk, false, rtl = pageRtl()))
         }
@@ -284,7 +284,7 @@ object HaLineChart {
         val vSpan = (scale.max - scale.min).takeIf { it != 0.0 } ?: 1.0
         fun yOf(v: Double) = if (inverse) grid.top + (v - scale.min) / vSpan * grid.height() else grid.bottom - (v - scale.min) / vSpan * grid.height()
         s.yOf = ::yOf
-        val divider = ctx.liveColor("divider-color")
+        val divider = ctx.livePaint("divider-color")
         // Split lines, axis ticks and the axis line are 1 px lines ECharts snaps to the half pixel (subPixelOptimizeLine).
         fun snap(p: Double) = ECharts.subPixel(p, 1f)
 
@@ -577,7 +577,7 @@ object HaTimelineChart {
         // A tick only under a label drawn (syncLabelIgnoreToMajorTicks), so none at the extent's ends.
         val tickPath = Path()
         for (l in shown) { val x = ECharts.subPixel(xOf(l.tick.value.toDouble()), 1f); tickPath.moveTo(x, grid.bottom); tickPath.lineTo(x, grid.bottom + 5f) }
-        s.stroke(ChartScene.Stroke(tickPath, ctx.liveColor("divider-color"), 1f, null))
+        s.stroke(ChartScene.Stroke(tickPath, ctx.livePaint("divider-color"), 1f, null))
         for (lbl in timeLabelTexts(shown, grid.bottom + 8f + ChartText.X_LABEL_H / 2, textColor)) s.text(lbl)
         return s
     }

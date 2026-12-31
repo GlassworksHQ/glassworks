@@ -154,7 +154,7 @@ internal fun logbookUserBadge(ctx: VitroCardContext, name: String, picture: Stri
         background = fill
         fun paintInitials() {
             setTextColor(ctx.liveColor("text-light-primary-color"))
-            fill.setColor(ctx.liveColor("light-primary-color"))
+            fill.setColor(ctx.livePaint("light-primary-color"))
         }
         paintInitials()
         ctx.onColors(this) { paintInitials() }

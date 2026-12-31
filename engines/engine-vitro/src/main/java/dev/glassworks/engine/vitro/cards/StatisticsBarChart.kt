@@ -148,7 +148,7 @@ class StatisticsBarChart(
         val s = ChartScene()
         s.straight = pan != null
         val (scale, labels) = pan?.axis ?: axis.also { pan?.axis = it }
-        val divider = ctx.liveColor("divider-color")
+        val divider = ctx.livePaint("divider-color")
         val color = ctx.primaryInk
         fun share(ms: Double) = (ms - first) / span
         fun raw(ms: Long) = EDGE + share(ms.toDouble()) * (widthCss - 2 * EDGE)

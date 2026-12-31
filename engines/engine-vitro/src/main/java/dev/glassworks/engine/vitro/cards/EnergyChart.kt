@@ -39,7 +39,7 @@ internal class EnergyInk(
     val dp = ctx.dp
     val primary = ctx.primaryInk
     val forecast = palette.primaryText
-    val divider = ctx.liveColor("divider-color")
+    val divider = ctx.livePaint("divider-color")
 }
 
 /** An energy series' color in the theme in force, opaque ([EnergyColor.of]). */
@@ -275,7 +275,7 @@ internal class EnergyChart(
             val s = ChartScene()
             if (!shows(time)) return s
             val at = ECharts.subPixel(x(time).toDouble(), 1f)
-            s.stroke(ChartScene.Stroke(Path().apply { moveTo(at, grid.top); lineTo(at, grid.bottom) }, ctx.liveColor("info-color"), 1f, null, floatArrayOf(4f, 2f)))
+            s.stroke(ChartScene.Stroke(Path().apply { moveTo(at, grid.top); lineTo(at, grid.bottom) }, ctx.livePaint("info-color"), 1f, null, floatArrayOf(4f, 2f)))
             for (d in drawn) {
                 if (d.series.line == null || d.series.line == EnergySeries.Line.ZERO) continue
                 val i = d.points.indexOfFirst { it.x == time }

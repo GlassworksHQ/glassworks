@@ -122,6 +122,10 @@ data class CardModStyle(
     val customProperties: Map<String, String> = emptyMap(),
     /** Winning declarations before substitution, for a descendant of a live card-mod template. */
     val rawCustomProperties: Map<String, String> = customProperties,
+    /** Winning `:host` custom property declarations before substitution, resolved before [rawCardCustomProperties] (#5642). */
+    val rawHostCustomProperties: Map<String, String> = emptyMap(),
+    /** Winning `ha-card` / bare custom property declarations before substitution (#5642). */
+    val rawCardCustomProperties: Map<String, String> = rawCustomProperties,
     /** CSS `margin` on the card (an inset inside its grid cell or stack slot), in dp. */
     val marginInsets: EdgeInsetsDp? = null,
     /** `box-shadow` on the card as a native elevation in dp (`none` is 0), or null to keep the theme's. */
@@ -509,7 +513,7 @@ object ThemeResolver {
     private val BLUR = Regex("""blur\(\s*([\d.]+)px\s*\)""", RegexOption.IGNORE_CASE)
     private val PX_NUMBER = Regex("""([\d.]+)px""")
     private val WHITESPACE = Regex("""\s+""")
-    private val CUSTOM_PROPERTY_NAME = Regex("""--[\w-]+""")
+    internal val CUSTOM_PROPERTY_NAME = Regex("""--[\w-]+""")
     /** `font-family` values that keep the inherited list. */
     private val FONT_KEYWORDS = setOf("inherit", "unset", "revert", "revert-layer")
 
@@ -1152,7 +1156,7 @@ object ThemeResolver {
     private fun parseCardModUncached(css: String, vars: Map<String, String>, theme: ResolvedTheme?): CardModStyle {
         val cleaned = JINJA_PATTERN.replace(stripCssComments(css), " ")
         if (cleaned.isBlank()) return CardModStyle()
-        val (decls, otherRules) = CardModClasses.declarations(cleaned)
+        val (decls, hostRaw, cardRaw, otherRules) = CardModClasses.split(cleaned)
         // Split in source order, keeping quoted semicolons and trailing `!important`. Only custom names are case-sensitive.
         val declList = splitDeclarations(decls).mapNotNull { d ->
             val colon = d.indexOf(':').takeIf { it > 0 } ?: return@mapNotNull null
@@ -1162,17 +1166,7 @@ object ThemeResolver {
             if (key.startsWith("padding") && !CssRadiusReader.validPadding(key, raw.replace(IMPORTANT, "").trim())) return@mapNotNull null
             key to raw
         }
-        // Custom properties cascade like any other: per name, the last `!important` declaration wins, else the last.
-        val rawCustom = declList.filter { (name, _) -> CUSTOM_PROPERTY_NAME.matches(name) }
-            .groupBy({ it.first.removePrefix("--") }, { it.second })
-            .mapValues { (_, values) ->
-                val winner = values.lastOrNull { IMPORTANT.containsMatchIn(it) } ?: values.last()
-                winner.replace(IMPORTANT, "").trim()
-            }
-            .filterValues { !it.equals("inherit", true) && !it.equals("unset", true) }
-        // Local names shadow the theme, even a cycle or a missing reference. A var() of either takes its fallback.
-        val custom = CssVariables.cascade(vars, rawCustom)
-        val scope = if (custom.isEmpty()) vars else CssVariables(vars, custom)
+        val (custom, scope, rawCustom) = CardModClasses.cascadeHostAndCard(vars, hostRaw, cardRaw)
         // A style still holding a template isn't what the card gets: Home Assistant's answer is.
         val knowsAll = theme != null && !JINJA_PATTERN.containsMatchIn(css)
         // Class rules still contain the original sheet. Resolve relative colors after the card's var() overrides.
@@ -1351,6 +1345,8 @@ object ThemeResolver {
             textAlign = prop("text-align")?.lowercase(Locale.ROOT),
             customProperties = if (custom.isEmpty()) custom else custom.filterValues { !it.equals("initial", true) },
             rawCustomProperties = rawCustom,
+            rawHostCustomProperties = hostRaw,
+            rawCardCustomProperties = cardRaw,
             marginInsets = CssLength.parseEdgeInsets(
                 shorthand = prop("margin"),
                 top = prop("margin-top"),
@@ -1559,7 +1555,7 @@ object ThemeResolver {
         return out
     }
 
-    private val IMPORTANT = Regex("""\s*!\s*important\s*$""", RegexOption.IGNORE_CASE)
+    internal val IMPORTANT = Regex("""\s*!\s*important\s*$""", RegexOption.IGNORE_CASE)
 
     /**
      * The raw `card_mod.style` of a card: a string, or the `"."` entry of a selector map (the card itself).

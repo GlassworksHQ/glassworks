@@ -195,10 +195,9 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
         value.isEnabled = !disabled
         value.isFocusable = !disabled
         value.contentDescription = text?.let { "$name, $it$unitPart" } ?: name
-        val base = ctx.featureDisabled
-        val backgroundColor = inkOpacity(base, 0.2f)
+        val backgroundColor = inkOpacity(ctx.featureDisabled, 0.2f)
         fill.setColor(backgroundColor)
-        val fg = if (disabled) base else ctx.primaryInk
+        val fg = if (disabled) ctx.featureDisabledInk else ctx.primaryInk
         value.setTextColor(underNumberFill(backgroundColor, fg))
         val at = v ?: 0.0
         for ((button, off) in listOf(minus to (disabled || (min != null && at <= min)), plus to (disabled || (max != null && at >= max)))) {

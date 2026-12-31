@@ -33,7 +33,8 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
     private val title = HaText.ui("ui.card.alarm_control_panel.code")
     private val label = look.label(title)
     private val secondary get() = ctx.secondaryInk
-    private val primary get() = ctx.colorOverride("primary-color") ?: ctx.theme.primaryColor
+    private val primary get() = ctx.liveColor("primary-color")
+    private val primaryLine get() = ctx.livePaint("primary-color")
     private val quiet get() = ctx.formLine()
     private val valueColor get() = ctx.primaryInk
     private val inset = ctx.px(16f)
@@ -90,7 +91,7 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
             setColor(ctx.formFill(false))
         }
         val line = GradientDrawable().apply {
-            setColor(if (focused) primary else quiet)
+            setColor(if (focused) primaryLine else quiet)
         }
         background = LayerDrawable(arrayOf(fill, line)).apply {
             setLayerGravity(1, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL)

@@ -199,7 +199,7 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
             currentValue = rawCurrent
 
             fill.setColor(inkOpacity(ctx.featureDisabled, 0.2f))
-            val fg = if (unavailable) ctx.featureDisabled else ctx.primaryInk
+            val fg = if (unavailable) ctx.featureDisabledInk else ctx.primaryInk
             val hasValue = selectedLabel != null
             labelView.setTextIfChanged(labelText)
             labelView.setTextColor(fg)

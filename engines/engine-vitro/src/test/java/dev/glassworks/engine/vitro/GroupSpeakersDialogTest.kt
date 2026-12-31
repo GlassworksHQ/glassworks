@@ -378,6 +378,85 @@ class GroupSpeakersDialogTest {
         assertEquals("no way round by More Info", emptyList<String>(), opened)
     }
 
+    @Test fun cancelButtonDrawsKeyboardFocusRingOutsidePillButNotInTouchMode() {
+        val d = open(dark = true)
+        val cancel = d.cancel
+        val footer = cancel.parent as ViewGroup
+        val theme = ThemeResolver.resolve(ThemeCatalog(), true)
+        val surface = theme.color("card-background-color")
+        val ring = theme.color("ha-color-focus")
+        val beforeW = cancel.width
+        val beforeH = cancel.height
+
+        fun renderPanel(): Bitmap = Bitmap.createBitmap(d.panel.width, d.panel.height, Bitmap.Config.ARGB_8888).apply {
+            d.panel.draw(Canvas(this))
+        }
+        val baseX = footer.left
+        val baseY = footer.top
+
+        // 1. Keyboard focus (not in touch mode): ring drawn outside pill, fill untinted, size unchanged.
+        cancel.setDropdownTouchMode(tap = false)
+        assertTrue(cancel.requestFocus())
+        assertTrue(cancel.isFocused && !cancel.isInTouchMode)
+        assertEquals("focus does not change pill width", beforeW, cancel.width)
+        assertEquals("focus does not change pill height", beforeH, cancel.height)
+
+        val focusedBmp = renderPanel()
+        assertEquals("pill interior stays untinted on focus", surface, focusedBmp.getPixel(baseX + cancel.left + cancel.paddingLeft / 2, baseY + cancel.top + cancel.height / 2))
+        // At 1.5x (hdpi): 2 CSS px gap (dy=1..3) and 2 CSS px solid ring (dy=4..6) outside the pill.
+        for (dy in 1..7) {
+            val expected = if (dy in 4..6) ring else surface
+            assertEquals("top offset $dy", expected, focusedBmp.getPixel(baseX + cancel.left + cancel.width / 2, baseY + cancel.top - dy))
+            assertEquals("bottom offset $dy", expected, focusedBmp.getPixel(baseX + cancel.left + cancel.width / 2, baseY + cancel.bottom - 1 + dy))
+        }
+        focusedBmp.recycle()
+
+        // 2. Hover and press still work on the quiet button while keyboard-focused.
+        cancel.isHovered = true
+        idle()
+        val hoverBmp = renderPanel()
+        assertEquals("hover fill", theme.color("ha-color-fill-primary-quiet-hover"), hoverBmp.getPixel(baseX + cancel.left + cancel.paddingLeft / 2, baseY + cancel.top + cancel.height / 2))
+        assertEquals("ring stays visible while hovered", ring, hoverBmp.getPixel(baseX + cancel.left + cancel.width / 2, baseY + cancel.top - 5))
+        hoverBmp.recycle()
+
+        cancel.isPressed = true
+        idle()
+        val pressBmp = renderPanel()
+        assertEquals("press fill", theme.color("ha-color-fill-primary-quiet-active"), pressBmp.getPixel(baseX + cancel.left + cancel.paddingLeft / 2, baseY + cancel.top + cancel.height / 2))
+        pressBmp.recycle()
+        cancel.isPressed = false
+        cancel.isHovered = false
+        idle()
+
+        // 3. Touch mode: even if focused, no focus ring draws (never on a touch wall panel).
+        fun View.switchTouchMode(tap: Boolean) {
+            setDropdownTouchMode(tap)
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(
+                viewTreeObserver,
+                "dispatchOnTouchModeChanged",
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, tap),
+            )
+        }
+        cancel.isFocusableInTouchMode = true
+        cancel.switchTouchMode(true)
+        assertTrue(cancel.isFocused && cancel.isInTouchMode)
+        val touchBmp = renderPanel()
+        for (dy in 1..7) {
+            assertEquals("touch mode draws no ring at offset $dy", surface, touchBmp.getPixel(baseX + cancel.left + cancel.width / 2, baseY + cancel.top - dy))
+        }
+        touchBmp.recycle()
+
+        // 4. Leaving focus removes the ring even back in keyboard mode.
+        cancel.switchTouchMode(false)
+        assertTrue(d.apply.requestFocus())
+        assertFalse(cancel.isFocused)
+        val blurBmp = renderPanel()
+        for (dy in 1..7) {
+            assertEquals("unfocused draws no ring at offset $dy", surface, blurBmp.getPixel(baseX + cancel.left + cancel.width / 2, baseY + cancel.top - dy))
+        }
+        blurBmp.recycle()
+    }
+
     /** For the PR and beside Home Assistant's own, only with `-PvitroMockupDir=<dir>`. */
     @Test fun pictures() {
         val dir = System.getProperty("vitro.mockupDir")

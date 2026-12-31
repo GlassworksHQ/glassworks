@@ -69,10 +69,10 @@ internal class ZoomableChart(
         addView(chart, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (ctx.scope.colors != null) {
             var text = ctx.primaryInk
-            var divider = ctx.liveColor("divider-color")
+            var divider = ctx.livePaint("divider-color")
             ctx.onColors(this) {
                 val nextText = ctx.primaryInk
-                val nextDivider = ctx.liveColor("divider-color")
+                val nextDivider = ctx.livePaint("divider-color")
                 if (text != nextText || divider != nextDivider) {
                     text = nextText
                     divider = nextDivider
@@ -346,7 +346,7 @@ internal class ZoomableChart(
                 background = GradientDrawable().apply {
                     cornerRadius = ctx.px(4f).toFloat()
                     setColor(ctx.localFill("card-background-color", ctx.theme.plainCardColor))
-                    setStroke(ctx.px(1f).coerceAtLeast(1), ctx.liveColor("divider-color"))
+                    setStroke(ctx.px(1f).coerceAtLeast(1), ctx.shortBorderColor("divider-color"))
                 }
             }
             paint()

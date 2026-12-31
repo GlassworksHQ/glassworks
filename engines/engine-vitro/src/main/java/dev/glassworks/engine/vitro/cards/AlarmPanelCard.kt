@@ -98,6 +98,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private val clearIcon = MdiIconView(ctx.context)
     private val clearFill = keyShape()
     private val clearRed get() = ctx.liveColor("red-color")
+    private val clearRedPaint get() = ctx.livePaint("red-color")
     private val clearRedFill = keyShape()
     private var clearKey: KeyFrame? = null
     private val armStates: List<String> = readStates(config.raw.optJSONArray("states"))
@@ -500,7 +501,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private fun renderClearKey() {
         val enabled = code.isNotEmpty()
         clearIcon.setIcon("mdi:close", if (enabled) clearRed else ctx.featureDisabledText)
-        if (enabled) clearRedFill.setColor(inkOpacity(clearRed, 0.2f)) else clearFill.setColor(inkOpacity(ctx.featureDisabled, 0.2f))
+        if (enabled) clearRedFill.setColor(inkOpacity(clearRedPaint, 0.2f)) else clearFill.setColor(inkOpacity(ctx.featureDisabled, 0.2f))
         val key = clearKey ?: return
         key.fill = if (enabled) clearRedFill else clearFill
         key.isEnabled = enabled

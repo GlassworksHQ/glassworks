@@ -42,11 +42,11 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 internal fun VitroCardContext.formFill(disabled: Boolean) = if (disabled) {
-    colorOverride("ha-color-form-background-disabled") ?: theme.color("ha-color-form-background-disabled")
-} else colorOverride("ha-color-form-background") ?: theme.color("ha-color-form-background")
+    livePaint("ha-color-form-background-disabled")
+} else livePaint("ha-color-form-background")
 
 internal fun VitroCardContext.formLine() =
-    colorOverride("ha-color-border-neutral-loud") ?: theme.color("ha-color-border-neutral-loud")
+    livePaint("ha-color-border-neutral-loud")
 
 internal fun VitroCardContext.formSecondary() =
     colorOverride("ha-color-text-secondary") ?: theme.color("ha-color-text-secondary")
@@ -72,6 +72,7 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
     private var background = 0
     private var disabledBackground = 0
     private var danger = 0
+    private var activeLine = 0
     var active = 0
         private set
 
@@ -81,8 +82,9 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
         quiet = ctx.formLine()
         background = ctx.formFill(false)
         disabledBackground = ctx.formFill(true)
-        danger = ctx.colorOverride("ha-color-border-danger-normal") ?: ctx.theme.color("ha-color-border-danger-normal")
-        active = ctx.colorOverride("primary-color") ?: ctx.theme.primaryColor
+        danger = ctx.livePaint("ha-color-border-danger-normal")
+        activeLine = ctx.livePaint("primary-color")
+        active = ctx.liveColor("primary-color")
     }
 
     /** `wa-input:disabled`: the base, with its line, at half opacity. */
@@ -107,7 +109,7 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
         line.color = when {
             disabled -> faded(quiet)
             invalid -> danger
-            focused -> active
+            focused -> activeLine
             else -> quiet
         }
         val bottom = heightPx.toFloat()

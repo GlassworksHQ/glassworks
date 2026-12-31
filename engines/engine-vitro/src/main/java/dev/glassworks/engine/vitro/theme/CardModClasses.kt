@@ -226,6 +226,82 @@ internal object CardModClasses {
         return rules.values.joinToString("")
     }
 
+    /**
+     * One card's declarations split into non-custom rules ([body]), winning `:host` custom properties ([hostCustom]),
+     * winning `ha-card` / bare custom properties ([cardCustom]), and whether other selectors exist ([otherRules]).
+     * Keeping `:host` and `ha-card` custom properties separate lets `:host` resolve `var()` references in the host's
+     * own scope before `ha-card` overrides apply (#5642).
+     */
+    internal data class SplitDeclarations(
+        val body: String,
+        val hostCustom: Map<String, String>,
+        val cardCustom: Map<String, String>,
+        val otherRules: Boolean,
+    )
+
+    fun split(css: String): SplitDeclarations {
+        val body = StringBuilder()
+        val hostDecls = mutableListOf<Pair<String, String>>()
+        val cardDecls = mutableListOf<Pair<String, String>>()
+        var other = false
+        ThemeResolver.forEachRule(css) { selector, sheet, start, end ->
+            if (!ThemeResolver.isHostSelector(selector)) {
+                other = true
+            } else {
+                val matched = ThemeResolver.selectorList(selector).filter(ThemeResolver::isHostSelector)
+                val matchesHost = matched.any { it.trim().equals(":host", ignoreCase = true) }
+                val matchesCard = matched.any { !it.trim().equals(":host", ignoreCase = true) }
+                for (decl in ThemeResolver.splitDeclarations(sheet.substring(start, end))) {
+                    val colon = decl.indexOf(':').takeIf { it > 0 }
+                    val key = if (colon != null) decl.substring(0, colon).trim() else ""
+                    if (colon != null && key.startsWith("--") && ThemeResolver.CUSTOM_PROPERTY_NAME.matches(key)) {
+                        val name = key.removePrefix("--")
+                        val raw = decl.substring(colon + 1)
+                        if (matchesHost) hostDecls += name to raw
+                        if (matchesCard) cardDecls += name to raw
+                    } else {
+                        body.append(decl).append(";\n")
+                    }
+                }
+            }
+        }
+        return SplitDeclarations(body.toString(), cascadeRawCustom(hostDecls), cascadeRawCustom(cardDecls), other)
+    }
+
+    internal data class CascadedCustom(
+        val custom: Map<String, String>,
+        val scope: Map<String, String>,
+        val rawAll: Map<String, String>,
+    )
+
+    /** Resolves `:host` custom properties in the host's own scope before `ha-card` overrides apply (#5642). */
+    fun cascadeHostAndCard(vars: Map<String, String>, hostRaw: Map<String, String>, cardRaw: Map<String, String>): CascadedCustom {
+        val hostResolved = CssVariables.cascade(vars, hostRaw)
+        val hostScope = if (hostResolved.isEmpty()) vars else CssVariables(vars, hostResolved)
+        val cardResolved = CssVariables.cascade(hostScope, cardRaw)
+        val custom = when {
+            hostResolved.isEmpty() -> cardResolved
+            cardResolved.isEmpty() -> hostResolved
+            else -> hostResolved + cardResolved
+        }
+        val scope = if (cardResolved.isEmpty()) hostScope else CssVariables(hostScope, cardResolved)
+        val rawAll = when {
+            hostRaw.isEmpty() -> cardRaw
+            cardRaw.isEmpty() -> hostRaw
+            else -> hostRaw + cardRaw
+        }
+        return CascadedCustom(custom, scope, rawAll)
+    }
+
+    private fun cascadeRawCustom(decls: List<Pair<String, String>>): Map<String, String> =
+        if (decls.isEmpty()) emptyMap()
+        else decls.groupBy({ it.first }, { it.second })
+            .mapValues { (_, values) ->
+                val winner = values.lastOrNull { ThemeResolver.IMPORTANT.containsMatchIn(it) } ?: values.last()
+                winner.replace(ThemeResolver.IMPORTANT, "").trim()
+            }
+            .filterValues { !it.equals("inherit", true) && !it.equals("unset", true) }
+
     // A property specified on ha-card overrides an inherited value even when the
     // host declaration is important. Leave ordinary declarations in cascade order.
     fun declarations(css: String): Pair<String, Boolean> {
