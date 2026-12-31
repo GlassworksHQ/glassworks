@@ -409,10 +409,15 @@ class VitroView(
             idlePreparer.invalidatePrepared()
         }
         androidTheme.changed()
-        viewportChanged()
+        // A bar can change screenHeightDp without changing the page. HostViewport reports actual resizes.
+        refreshScreen()
     }
     override fun viewportChanged() {
         discardCardParts()
+        idlePreparer.onViewportResized()
+        refreshScreen()
+    }
+    private fun refreshScreen() {
         screenChecks.toList().forEach { it.run() }
         layoutGridsResized()
         backdropController.onViewportChanged()

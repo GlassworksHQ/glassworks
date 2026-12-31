@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.res.Configuration
 import android.graphics.Color
 import android.view.MotionEvent
 import android.view.View
@@ -159,6 +160,62 @@ class PreparedStackTest {
         page.flip(true)
         ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
         assertTrue("config/entity_registry/get" in page.requests)
+    }
+
+    @Test fun aThrowingChildShowsItsErrorAndKeepsItsSiblingsInBothBuilds() {
+        fun render(prepared: Boolean): List<String> {
+            val page = Page(grid)
+            var count = 0
+            page.owner.testCards = { card, _ ->
+                if (card.type == "button" && ++count == 5) error("child build")
+                null
+            }
+            if (prepared) {
+                page.idle()
+                page.drain()
+                assertEquals(20, count)
+            }
+            return page.open().also { assertEquals(20, count) }
+        }
+        assertEquals(render(false), render(true))
+    }
+
+    @Test fun barsKeyboardAndCoverKeepTheSameHalfBuiltStack() {
+        val page = Page(stack)
+        page.halfway()
+        val owner = page.owner
+        val root = owner.viewCache.getValue(1)
+        owner.cover.set(true)
+        owner.cover.set(false)
+        page.idle()
+        repeat(12) {
+            owner.dispatchConfigurationChanged(Configuration(owner.resources.configuration).apply { screenHeightDp -= 48 })
+            owner.viewport.keyboardOpen = { true }
+            owner.viewport.resized(1024, 350)
+            owner.viewport.keyboardOpen = { false }
+            owner.viewport.resized(1024, 600)
+            assertSame(root, owner.viewCache[1])
+            page.frames.removeFirst().run()
+        }
+        page.drain()
+        assertFalse(1 in owner.viewCache.unfinished)
+        assertSame(root, owner.viewCache[1])
+        assertEquals(1, page.store.listenerCount("sensor.row_31"))
+    }
+
+    @Test fun aResizeBurstWaitsForOneStableWindowBeforeRestarting() {
+        val page = Page(list)
+        page.halfway()
+        repeat(6) {
+            page.owner.viewport.resized(900 + it, 600)
+            ShadowLooper.idleMainLooper(900, TimeUnit.MILLISECONDS)
+            assertFalse(1 in page.owner.viewCache)
+            assertTrue(page.frames.isEmpty())
+        }
+        page.idle()
+        page.drain()
+        assertTrue(1 in page.owner.viewCache.preparedViews)
+        assertEquals(1, page.store.listenerCount("sensor.row_31"))
     }
 
     @Test fun droppingAMidListBuildEndsAllListeners() {

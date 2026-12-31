@@ -165,6 +165,11 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         if (canScheduleNow()) scheduleLater(IDLE_DELAY_MS)
     }
 
+    /** A burst of window resizes restarts a dropped stack only after the last size has settled. */
+    fun onViewportResized() {
+        if (scheduled) retryTick(IDLE_DELAY_MS)
+    }
+
     /** A visited view went after its time ([KeptViews]): it can wait again, smaller, not drawn yet. */
     fun onVisitedDropped() = scheduleLater(IDLE_DELAY_MS)
 
