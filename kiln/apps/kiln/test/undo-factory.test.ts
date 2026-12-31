@@ -7,7 +7,7 @@ import { backupFile, backupZip, type BackupMeta } from '@glassworks/kiln-core';
 import { frame as s1PlusUi } from './s1-frame';
 import { demoBootImage } from '../src/wizard/demo';
 import { Session } from '../src/wizard/session';
-import { initial } from '../src/wizard/state';
+import { initial, undoDone } from '../src/wizard/state';
 
 const restorable = () => ({ boot: demoBootImage(), vbmeta: new Uint8Array(4096), bootloader: new Uint8Array(4096) });
 
@@ -77,11 +77,29 @@ describe('Undo, as it came from Aqara', () => {
     await session.undoContinue();
     expect(requestAdb).toHaveBeenCalledTimes(1);
     expect(session.store.state.screen).toBe('connect');
+    expect(undoDone(session.store.state.undo, s1PlusUi).radioWarning).toBe('unconfirmed');
+  });
+
+  it.each(['keep', 'factory'] as const)('warns after a failed radio restore followed by a reset from %s', async depth => {
+    const { session, panel } = await setup();
+    panel.run.mockImplementation(async cmd => cmd === 'getprop sys.glassworks.radio.fw'
+      ? { out: 'ok thread', code: 0 } : cleansUp(cmd));
+    session.store.dispatch({ type: 'undo', patch: { depth } });
+    await session.undoContinue();
+    await session.undoRemove();
+    expect(session.store.state.undo.note?.sub).toContain('agent is not running');
+    if (depth === 'keep') await session.undoSwitchToFactory();
+    else await session.undoContinue();
+    expect(session.store.state.screen).toBe('connect');
+    expect(undoDone(session.store.state.undo, s1PlusUi)).toMatchObject({
+      radioWarning: 'unconfirmed', body: s1PlusUi.undo.factory.restored,
+    });
   });
 
   it('goes on when a give-back stops partway, and keeps the backup it started against', async () => {
     const { session, panel } = await setup();
     panel.run.mockImplementation(async (cmd: string) => {
+      if (cmd === 'getprop sys.glassworks.radio.fw') return { out: 'ok stock', code: 0 };
       if (cmd.startsWith('pm enable')) throw new Error('adb: the device went away');
       return { out: '', code: 0 };
     });
@@ -90,6 +108,7 @@ describe('Undo, as it came from Aqara', () => {
     expect(session.store.state.undo).toMatchObject({ appsBack: false, tried: true, note: { kind: 'ok', title: 'Kiln can\'t see your panel', sub: 'adb: the device went away. The factory reset will remove Glassworks instead.' } });
     await session.undoContinue();
     expect(session.store.state.screen).toBe('connect');
+    expect(undoDone(session.store.state.undo, s1PlusUi).radioWarning).toBeUndefined();
   });
 
   it('goes on when Android won\'t turn Glassworks off: the reset removes it', async () => {
@@ -108,6 +127,7 @@ describe('Undo, as it came from Aqara', () => {
     });
     await session.undoContinue();
     expect(session.store.state.screen).toBe('connect');
+    expect(undoDone(session.store.state.undo, s1PlusUi).radioWarning).toBeUndefined();
   });
 
   it('still refuses a backup undo can\'t restore on Step 1, before opening USB or touching the panel', async () => {
@@ -177,6 +197,7 @@ describe('switching between the two choices', () => {
     expect(requestAdb).toHaveBeenCalledTimes(1);
     expect(session.store.state.undo).toMatchObject({ depth: 'factory', skipped: false });
     expect(session.store.state.screen).toBe('connect');
+    expect(undoDone(session.store.state.undo, s1PlusUi).radioWarning).toBeUndefined();
   });
 
   it('only tried with the reset: switching back to "keep your settings" still goes to Remove Glassworks', async () => {

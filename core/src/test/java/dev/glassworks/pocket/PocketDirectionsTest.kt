@@ -11,6 +11,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import dev.glassworks.MainActivity
 import dev.glassworks.engine.PageHost
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -63,9 +64,11 @@ class PocketDirectionsTest {
     }
 
     @Test fun invalidPointsNeverLaunch() {
+        var calls = 0
         for ((lat, lon) in listOf(91.0 to 0.0, 0.0 to -181.0, Double.NaN to 0.0, 0.0 to Double.POSITIVE_INFINITY)) {
-            assertFalse(openPocketDirections(lat, lon) { error("unexpected launch") })
+            assertFalse(openPocketDirections(lat, lon) { calls++ })
         }
+        assertEquals(0, calls)
     }
 
     @Test fun noHandlerOrBlockedLaunchReturnsFailureWithoutTryingAnotherProvider() {

@@ -1,10 +1,12 @@
 {% set ns = namespace(found=[]) %}
 {% set panels = integration_entities('esphome') %}
+{% set sonos = integration_entities('sonos') %}
+{% set music = integration_entities('music_assistant') %}
 {% set all = states.media_player | map(attribute='entity_id') | list %}
 {% for e in ((panels | select('in', all) | list) + (all | reject('in', panels) | list))[:250] %}
 {% set of = state_attr(e, 'entity_id') %}
 {% set ids = (device_attr(e, 'connections') or []) | map('last') | map('string') | list + (device_attr(e, 'identifiers') or []) | map('last') | map('string') | list %}
 {% set members = (state_attr(e, 'group_members') or []) | list + ([] if of is none or of is string else of | list) + [state_attr(e, 'active_child')] %}
-{% set ns.found = ns.found + [[e, states[e].name | string, (area_name(e) or '') | string, e in panels, (device_attr(e, 'model') or '') | string, ids, (state_attr(e, 'supported_features') or 0) | int(0), members | select('string') | map('string') | list]] %}
+{% set ns.found = ns.found + [[e, states[e].name | string, (area_name(e) or '') | string, e in panels, (device_attr(e, 'model') or '') | string, ids, (state_attr(e, 'supported_features') or 0) | int(0), members | select('string') | map('string') | list, 'sonos' if e in sonos else 'music_assistant' if e in music else '']] %}
 {% endfor %}
 {{ ns.found }}

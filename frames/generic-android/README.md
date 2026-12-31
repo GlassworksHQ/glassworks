@@ -116,7 +116,12 @@ The standard and legacy APKs get their updates from GitHub Releases. On Android 
 
 ## Install
 
-Generic Android installs as a standard APK. Open `kiln.glassworks.dev/android` in Chrome or Edge: Kiln downloads the newest `generic-android-v*` release and checks it against the release's `.sha256`. That build needs Android 8 or newer. Kiln reads the device's Android version and processor before it writes anything, and installs the 64-bit (arm64-v8a) or 32-bit (armeabi-v7a) APK, whichever the device runs. Some tablets with a 64-bit chip run only 32-bit apps, such as Samsung's own Android 8.1 on the Galaxy Tab A 10.1, and they get the 32-bit one. For **Android 6 or 7** (the legacy build, `dev.glassworks.generic_android.legacy`), open `kiln.glassworks.dev/android?apk=local` and pick the APK that fits from your computer, as you would a test build.
+Generic Android installs as a standard APK. Open `kiln.glassworks.dev/android` in Chrome or Edge, on a computer the device is plugged into. Kiln reads the device's Android version and processor before it writes anything, then takes the APK that fits from its newest release and checks it against the SHA-256 GitHub lists for it:
+
+- **Android 8 or newer:** the standard build (`generic-android-v*`).
+- **Android 6 or 7:** the legacy build (`generic-android-legacy-v*`, `dev.glassworks.generic_android.legacy`).
+
+Both come as 64-bit (arm64-v8a) and 32-bit (armeabi-v7a) APKs. Some tablets with a 64-bit chip run only 32-bit apps, such as Samsung's own Android 8.1 on the Galaxy Tab A 10.1, and they get the 32-bit one. To install an APK you already have, such as a test build, open `kiln.glassworks.dev/android?apk=local` and pick the file.
 
 Kiln's Generic Android recipe ([`installer/`](installer)) guides you through enabling USB debugging for your tablet's brand, then automatically:
 
@@ -127,7 +132,8 @@ Kiln's Generic Android recipe ([`installer/`](installer)) guides you through ena
 5. Sets Glassworks as the home screen and checks whether a screen lock PIN/password is active so it can warn you if unlocking will be required after sleep.
 6. Hands off to network setup (`http://<panel>:8099/setup`).
 
-To test an unreleased branch, grab the APK from the `glassworks-generic-test-<commit>` artifact produced by [generic-test-build.yml](../../.github/workflows/generic-test-build.yml) (which includes both standard and legacy APKs) and run `adb install -r <apk>`.
+For a [signed test build](../../docs/releasing.md#signed-test-builds-of-a-branch), choose `generic` or `legacy` (Android 6–7, including the first-generation Mirror) in **Actions → Generic test build**, or push `test-build/legacy--mirror-ble-scan` for legacy alone.
+Download `glassworks-generic-test-<app>-<commit>` from the run and install the APK with `adb install -r <apk>`. The default `all` artifact, `glassworks-generic-test-<commit>`, includes both builds.
 
 ### Install with Obtainium (Android 8+, no computer)
 

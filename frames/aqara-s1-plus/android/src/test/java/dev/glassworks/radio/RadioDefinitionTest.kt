@@ -120,7 +120,7 @@ class RadioDefinitionTest {
         assertTrue(c.statusText(), c.statusText().startsWith("error"))
         val d = definition(c)
         val answer = d.setupChoice.apply(false)
-        assertTrue("$answer", answer != null && answer.startsWith("error")) // the shortcut would say null
+        assertEquals("Try restarting the panel. The radio services didn't stop.", answer)
     }
 
     @Test
@@ -366,7 +366,7 @@ class RadioDefinitionTest {
         val s = Slow()
         val gate = java.util.concurrent.CountDownLatch(1)
         s.stalls = gate
-        assertEquals("The radio didn't answer in time.", s.d.setFromSetup(RadioMode.ZIGBEE_TCP))
+        assertEquals("Try again in a moment. The radio didn't answer in time.", s.d.setFromSetup(RadioMode.ZIGBEE_TCP))
         s.d.acceptMs = 10_000
         var second: String? = "not yet"
         val t = Thread { second = s.d.setFromSetup(RadioMode.ZIGBEE_TCP) }.apply { start() }
@@ -391,8 +391,8 @@ class RadioDefinitionTest {
         val s = Slow()
         val gate = java.util.concurrent.CountDownLatch(1)
         s.stalls = gate
-        assertEquals("The radio didn't answer in time.", s.d.setFromSetup(RadioMode.ZIGBEE_TCP))
-        assertEquals("nor for this one", "The radio didn't answer in time.", s.d.setFromSetup(RadioMode.OFF))
+        assertEquals("Try again in a moment. The radio didn't answer in time.", s.d.setFromSetup(RadioMode.ZIGBEE_TCP))
+        assertEquals("nor for this one", "Try again in a moment. The radio didn't answer in time.", s.d.setFromSetup(RadioMode.OFF))
         s.stalls = null; gate.countDown()
         s.settled()
         assertEquals("what nobody took was never sent: nothing changes by itself later", RadioMode.ZIGBEE_TCP, s.c.mode)

@@ -95,9 +95,9 @@
     ],
     "felPick": "Rockchip Loader (2207:330d)",
     "drivers": {
-      "win": "If Rockchip Loader (2207:330d) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and plug it back in.",
-      "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver), then unplug and reconnect it.",
-      "linux": "If Rockchip Loader (2207:330d) doesn't show up or won't open, add a one-time udev rule for 2207:330d, then unplug your panel and plug it back in."
+      "win": "If Rockchip Loader (2207:330d) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and put it back in recovery mode.",
+      "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver). Then unplug your panel and put it back in recovery mode.",
+      "linux": "If Rockchip Loader (2207:330d) doesn't show up or won't open, add a one-time udev rule for 2207:330d, then unplug your panel and put it back in recovery mode."
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#troubleshooting",

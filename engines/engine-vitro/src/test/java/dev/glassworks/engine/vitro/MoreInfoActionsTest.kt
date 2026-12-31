@@ -151,7 +151,8 @@ class MoreInfoActionsTest {
         locate(12.5, -34)
         version = "2027.1.0"
         noMenu()
-        directions = { _, _ -> error("unexpected directions") }
+        var calls = 0
+        directions = { _, _ -> calls++; true }
         for (release in listOf("", "2026.10.0", "2026.11.0", "2026.12.0")) {
             version = release
             noMenu()
@@ -161,14 +162,16 @@ class MoreInfoActionsTest {
             locate(lat, lon)
             noMenu()
         }
+        assertEquals(0, calls)
     }
 
     @Test fun theSameAdminMenuOffersDirectionsOnlyWhileTheHostCanOpenThem() {
         version = "2027.1.0"
         locate(0, 0)
         val sheet = open("sensor.power")
+        var calls = 0
         for (enabled in listOf(false, true)) {
-            directions = if (enabled) ({ _, _ -> error("stale handler") }) else null
+            directions = if (enabled) ({ _, _ -> calls++; true }) else null
             val popup = menu(sheet)
             assertEquals(enabled, "Directions" in rows(popup))
             sheet.moreInfoPicture("directions-$enabled", popup.contentView)
@@ -178,6 +181,7 @@ class MoreInfoActionsTest {
             } else popup.dismiss()
             idleMainLooper()
         }
+        assertEquals(0, calls)
         assertTrue(went.isEmpty())
     }
 
@@ -204,24 +208,28 @@ class MoreInfoActionsTest {
 
     @Test fun anOpenMenuCannotLaunchDirectionsAfterChangingToAnOlderServer() {
         version = "2027.1.0"
-        directions = { _, _ -> error("stale server") }
+        var calls = 0
+        directions = { _, _ -> calls++; true }
         locate(0, 0)
         val sheet = open("sensor.power")
         val popup = menu(sheet)
         version = "2026.12.0"
         all(popup.contentView).single { it.contentDescription == "Directions" }.performClick()
+        assertEquals(0, calls)
         assertTrue(sheet.failure == null && notices.isEmpty() && went.isEmpty())
     }
 
     @Test fun aLocationThatDisappearsWhileTheMenuIsOpenCannotLaunchDirections() {
         version = "2027.1.0"
-        directions = { _, _ -> error("stale directions") }
+        var calls = 0
+        directions = { _, _ -> calls++; true }
         locate(90, -180)
         val popup = menu(open("sensor.power"))
         assertEquals("Directions", rows(popup).first())
         store.putLocal(EntityState("sensor.power", "5", emptyMap()))
         idleMainLooper()
         all(popup.contentView).single { it.contentDescription == "Directions" }.performClick()
+        assertEquals(0, calls)
         assertTrue(went.isEmpty())
         assertEquals(listOf(HaToast.unsupported().message), notices)
     }

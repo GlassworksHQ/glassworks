@@ -2,8 +2,9 @@
 # (Android only updates an app with an APK signed by the same key; a debug-key build would mean
 # uninstalling, which wipes Home Assistant's API key, the sign-in and the Sendspin pairing).
 #
-#   git push origin HEAD:test-build/<name>          builds as the latest release's version
-#   git push origin HEAD:test-build/v1.2.3/<name>   builds as 1.2.3 (e.g. a panel on an unreleased
+#   git push origin HEAD:test-build/<name>          all apps, each at its latest release
+#   git push origin HEAD:test-build/s1--<name>      S1 alone (other app prefixes skip this build)
+#   git push origin HEAD:test-build/v1.2.3--<name>  all apps, S1 as 1.2.3 (panel on an unreleased
 #                                                   version: Android refuses a lower versionCode)
 #   or: Actions → Test build → Run workflow (version input)
 #   gh run download <run-id> -n s1-kiosk-test-<sha>              armeabi-v7a (the S1)
@@ -48,7 +49,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  select:
+    runs-on: ubuntu-24.04
+    outputs:
+      app: ${{ steps.select.outputs.app }}
+      s1_version: ${{ steps.select.outputs.s1_version }}
+      legacy_debug: ${{ steps.select.outputs.legacy_debug }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - id: select
+        env:
+          INPUT_APP: ${{ github.event_name == 'workflow_dispatch' && 's1' || '' }}
+        run: python3 tools/release/signed_build.py select >> "$GITHUB_OUTPUT"
+
   build:
+    needs: select
+    if: needs.select.outputs.app == 'all' || needs.select.outputs.app == 's1'
     runs-on: ubuntu-24.04
     environment: release-signing   # the APK key; this environment allows only main and test-build/**
     timeout-minutes: 60
@@ -67,13 +85,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
+          BRANCH_VERSION: ${{ needs.select.outputs.s1_version }}
         run: |
-          from_branch=""
-          if [[ "$GITHUB_REF_NAME" =~ ^test-build/v([0-9]+\.[0-9]+\.[0-9]+)/ ]]; then from_branch="${BASH_REMATCH[1]}"; fi
           # The newest S1 release (tag v1.2.3 or aqara-s1-plus-v1.2.3), not whatever release is newest in the repo.
           latest=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --exclude-pre-releases \
             --json tagName -q '[.[].tagName | select(test("^(aqara-s1-plus-)?v[0-9]+[.][0-9]+[.][0-9]+$"))][0] // ""')
-          v="${INPUT_VERSION:-${from_branch:-$latest}}"
+          v="${INPUT_VERSION:-${BRANCH_VERSION:-$latest}}"
           v="${v#aqara-s1-plus-}"
           v="${v#v}"
           if ! [[ "$v" =~ ^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]]; then
@@ -122,11 +139,11 @@ jobs:
             cp frames/aqara-s1-plus/android/build/outputs/apk/release/kiosk-release.apk "$RUNNER_TEMP/apk/$abi.apk"
           done
 
-      # The legacy engine's test APK (#198): the S1 app on GeckoView 144 for Android 6-7, the Mirror's ABI. Only on
-      # branches with "legacy" in the name. Debug-signed with this runner's throwaway key, so a later one doesn't
+      # The legacy engine's test APK (#198): the S1 app on GeckoView 144 for Android 6-7, the Mirror's ABI. Only for
+      # all-app pushes with "legacy" in the branch name. Debug-signed with this runner's throwaway key, so a later one doesn't
       # install over it (uninstall first); applicationId dev.glassworks.s1.legacy, so it never touches the S1 app.
       - name: Legacy engine test APK (debug)
-        if: contains(github.ref_name, 'legacy')
+        if: needs.select.outputs.legacy_debug == 'true'
         env:
           S1_TEST_BUILD: ${{ env.SHORT_SHA }}
         run: |
@@ -144,7 +161,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: contains(github.ref_name, 'legacy')
+        if: needs.select.outputs.legacy_debug == 'true'
         with:
           name: s1-kiosk-legacy-test-${{ env.SHORT_SHA }}
           path: dist-legacy/

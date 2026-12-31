@@ -2,7 +2,8 @@
 
 **Status: built ([#5423](https://github.com/GlassworksHQ/glassworks/issues/5423)).** Any media player in Home Assistant can say
 the replies. After a question the panel listens by itself with one kind only, another Glassworks panel, which is
-[measured between two emulated panels](../../research/replies-on-a-speaker.md). The rest is read in Home Assistant
+[measured between two emulated panels](../../research/replies-on-a-speaker.md). For any other, the person can choose to
+([#5544](https://github.com/GlassworksHQ/glassworks/issues/5544)). The rest is read in Home Assistant
 2026.12.4's source. No real speaker has been tried yet, so the timings are starting values.
 
 Ask the panel, hear the answer from the good speaker in the room. A setting on the Assist pane, **Play replies on**: this
@@ -11,7 +12,8 @@ on the panel.
 
 **The rule everything follows: the panel never opens the microphone for an answer while a speaker may still be talking.**
 If the panel doesn't know that the speaker is quiet, it doesn't listen by itself. For a kind of speaker nobody has tested, it
-never knows.
+never knows, so there the person decides ([After a question](#after-a-question-the-persons-choice), #5544). Without that choice the
+microphone stays closed.
 
 ## How
 
@@ -125,13 +127,56 @@ takes its place, and a tap ends the check. With the microphone muted there is no
 The setting says it up front: *"When the assistant asks you something, the panel may wait for a tap or the wake word before
 it listens."*
 
+## After a question: the person's choice
+
+**Built ([#5544](https://github.com/GlassworksHQ/glassworks/issues/5544)). Tested with stand-ins for a Sonos, a HomePod and Music Assistant, not with real ones.** For a
+speaker that isn't in the table, the person picks what happens after a question. It belongs to that speaker: another pick starts with a tap.
+
+| Choice | The reply is over when | Extra wait to start with |
+|---|---|---|
+| **Tap to answer** (default) | It doesn't matter: the microphone stays closed | |
+| **When it's done** | The player showed `playing` for the reply's length and stopped, or it never showed `playing` and answered later than the reply is long | 1 s |
+| **After its length** | The length is over, counted from `playing`, or from the answer if there's no `playing`. A player that still says `playing` then moves it until it stops | 2 s, as it also covers the time a speaker takes to start |
+
+- **The length is always known.** The panel measures the sound before it asks the speaker. If it can't, it says the reply itself.
+- **A Sonos doesn't get "When it's done".** It answers when it accepts a clip, and its state doesn't change. The list says which players come from Sonos.
+- **Music Assistant plays replies without its chime.** By default it plays one of 2.1 s before an announcement (2.11.3), so "after its length" would come too
+  early. The panel calls `music_assistant.play_announcement` with `use_pre_announce: false`. In a group of another integration it can't, so there the chime stays.
+- **A late answer counts only here.** The four steps for "quiet" stay as they are for tested kinds.
+- **One early answer doesn't settle it.** A speaker that answers before the sound is over isn't trusted with a late answer after that. But a HomePod also answers
+  early when somebody stops it halfway, so an answer after the sound of a reply of 3 s or more takes that back, from the next reply on.
+- **A choice that doesn't fit is refused.** Nothing can be set from Home Assistant before the panel knows what kind of speaker it is and that it can play. If the list then shows a Sonos with
+  "When it's done", or another Glassworks panel, the choice goes back to a tap for good. A speaker that can't play at the moment keeps its choice, as some say that only while they
+  can't be reached.
+- **A choice counts from the next reply on.** After a reply without a known end the microphone normally stays closed for a minute. Somebody who has just picked a choice
+  tries it right away, so that minute ends with the pick, but not if the speaker refused the reply or never answered: then it may still start.
+
+**The extra wait is a question that waits for a tap, with a clock.** The run ends as unsure, so a tap and the wake word work from the first moment, and the
+panel opens the microphone itself when the time is over. Before that, any of these calls it off, and the question stays for a tap: a mute, a stop, a
+timer that rang in the last minute, a lost connection, another speaker, another choice or another wait, and anything but silence on the speaker. Music on it before the
+reply means a tap from the start. The microphone also stays closed when Glassworks isn't in front, as nobody would see that it listens. A wake word wins too, also
+one that Home Assistant is still checking or has turned down.
+
+**If the wait is too short, the panel hears the reply's end and takes it for the answer.** Home Assistant may act on that before anything can stop it, so the
+setting says to start long. What keeps it from going on:
+
+- After three rounds without a tap or the wake word, the next question needs one.
+- If the transcript begins with the words the reply ended with, two at least, the next question needs one too, and the page suggests a longer wait. Making it longer ends both. The answer
+  itself counts: to "the kitchen or the bedroom light?" somebody may well say "the bedroom light".
+- If there was speech the moment the microphone opened as well, the panel stops the run and shows the question again. Home Assistant may have been faster.
+
+**Last reply** on the page says how long the reply was and when the panel listened. It's in memory only, without a word of the reply.
+
 ## When the speaker doesn't answer
 
 Home Assistant sends **no** answer when a player raises an error, so silence is the only sign of a failure. But some players
 answer only after the sound. A short wait would cut their good replies off.
 
-- **The wait** is the reply's length + 5 s from the call. Once a speaker has answered sooner than its reply was long, it is
-  known to answer first, and from then on the wait is 8 s. That is stored with the setting and forgotten with it.
+- **The wait** is the reply's length + 5 s from the call. Once a speaker has answered within 1 s, it is known to answer
+  first, and from then on the wait is 8 s. That is stored with the setting and forgotten with it.
+- **A stopped reply doesn't count.** A HomePod answers after the sound, but also right when somebody stops it halfway. If that
+  made it one that answers first, the panel would talk over every reply longer than 8 s. So an answer in the middle teaches
+  nothing, and any answer later than 1 s takes it back, also one that comes after the panel spoke. The 1 s is a guess.
 - **`playing` ends the wait,** if the player was quiet before.
 - **The overlay shows the reply's text from the start,** so nobody waits for the words.
 
@@ -250,5 +295,6 @@ So a passed test with two panels says nothing about these.
 
 - A follow-up after a tap uses the panel's own microphone in a room where the speaker may still talk. It's the person's
   choice, but the assistant may hear the speaker's last words.
+- The extra waits to start with are guesses. The measurements in January on a Sonos, a HomePod and Music Assistant set them.
 - The wake word is on again once the run is over, which is a guess. A reply that says the wake word that late could start a
   run, as a TV could.

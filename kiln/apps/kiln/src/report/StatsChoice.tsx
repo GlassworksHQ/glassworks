@@ -10,7 +10,7 @@ import { choiceElsewhere, shareInstalls, sharesInstalls } from './installs';
 import { tickets } from './handoff';
 import x from './handoff.module.css';
 
-const tabs = ['success', 'failure', 'abandoned', 'download'] as const;
+const tabs = ['success', 'failure', 'abandoned', 'undo', 'download'] as const;
 
 /** The exact JSON Kiln would send, with the field names quieter than their values. */
 function Payload({ data }: { data: object }) {

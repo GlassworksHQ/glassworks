@@ -10,7 +10,8 @@
 // 4. Patch `boot_a` in memory with `@glassworks/bootpatch` (header v1, Magisk arm64-v8a, `preinitDevice: 'metadata'`,
 //    `u:r:magisk:s0` root services, Android 10 framework-res RRO, and 1080x1920 boot animation).
 // 5. Write patched boot to `boot_b` ONLY (`boot_a`, `dtbo_a`, `vbmeta_a`, `super`, `boot0`, `boot1` stay
-//    byte-exact stock), read back and verify; ONLY AFTER `boot_b` verifies, write the 4 KiB CRC32 U-Boot env
+//    byte-exact stock), read back, verify and flush; then empty the start of `userdata`, flushed and read back; ONLY
+//    AFTER both, write the 4 KiB CRC32 U-Boot env
 //    at 0x400000 (`bootdelay=2`, `bootcmd` booting `boot_b` + `dtbo_a`) and read back to verify.
 // 6. Provision `:generic-android` over ADB (provision.ts).
 //

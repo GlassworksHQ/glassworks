@@ -66,6 +66,7 @@ import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.PanelBlueprints
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.settings.SettingsMenu
+import dev.glassworks.settings.pocketText
 import dev.glassworks.setup.LoadingBar
 import dev.glassworks.relays.OfflineStatus
 import dev.glassworks.setup.LoadingOverlay
@@ -566,12 +567,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         val front = PocketMode.activity(this, runtime)
         if (front != runtime.components.mainActivity) {
-            // Its launcher entry is off, so only adb and the app itself still start it: what adb asked goes along.
+            // Its launcher entry is off once Pocket has started, so then only adb and the app itself start it: what adb asked goes along.
             handedOver = true
             startActivity(Intent(this, front).apply { intent?.takeIf(runtime.app::trustsExtras)?.extras?.let(::putExtras) })
             finish()
             return
         }
+        PocketMode.syncEntries(this, runtime.app.pocket)
         input = glassworks.frame.input
         val restarted = prefs.takeSetupUpAtRestart()
         if (restarted) Log.i(TAG, "Setup screen: up again after the app's restart")
@@ -649,7 +651,18 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         // Improv-aware from the start: KioskService (which registers the provider) starts after this.
         wifiStatus = ImprovWifiStatus(this) { wifiSetupUnlocked }
-        root = android.widget.FrameLayout(this)
+        root = object : android.widget.FrameLayout(this) {
+            override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
+                val menu = settingsOverlay
+                if (menu != null && menu.isOpaqueCover &&
+                    menu.left <= 0 && menu.top <= 0 && menu.right >= width && menu.bottom >= height &&
+                    child.z < menu.z
+                ) {
+                    return false
+                }
+                return super.drawChild(canvas, child, drawingTime)
+            }
+        }
         setContentView(root.apply {
             // startSession adds the page at index 0, under everything. The old page's picture goes right over it.
             addView(pageHold, android.widget.FrameLayout.LayoutParams(-1, -1))
@@ -1932,15 +1945,17 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         return glassworks.screen.testDashboard ?: prefs.url.ifEmpty { null }
     }
 
+    private fun startView(dashboard: String): String? = FrontendUrls.startView(page?.startOf(dashboard), firstDashboardView)
+
     private fun returnAfterIdle() {
         if (!prefs.returnToDashboardOnIdle || !pageShown || usePanelLogin || beforeNotificationPage != null || threadJoinOverlay.isShowing) return
         val dashboard = homeTarget() ?: return
-        if (FrontendUrls.shouldReturnOnIdle(currentUrl, dashboard, firstDashboardView)) loadDashboard(home = true)
+        if (FrontendUrls.shouldReturnOnIdle(currentUrl, dashboard, startView(dashboard))) loadDashboard(home = true)
     }
 
     private fun goHome() {
         val dashboard = homeTarget() ?: return
-        if (!pageAuth.switchingAccount && currentUrl?.let { FrontendUrls.onDashboard(it, dashboard) } == true) return
+        if (!pageAuth.switchingAccount && currentUrl?.let { FrontendUrls.onDashboard(it, dashboard, startView(dashboard)) } == true) return
         Log.i(TAG, "Home: back to the dashboard")
         loadDashboard(home = true)
     }
@@ -2410,6 +2425,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         onRestart = ::restartProcess
         lock = glassworks.pinLock(this@MainActivity)
         theme = { prefs.ownTheme }
+        onShowingChanged = { showing ->
+            if (showing) root.hideKeyboard()
+            behind.settings = showing
+            cover.settings = showing
+        }
     }.also { menu ->
         settingsOverlay = menu
         val before = root.indexOfChild(threadJoinOverlay)
@@ -2424,8 +2444,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun showSettings() {
         if (!::root.isInitialized) return
         panelLanguage?.menuOpened()
+        dev.glassworks.ui.Inter.warmSettings(applicationContext)
         // Resolved once per opening: the model is made again on each refresh tick (#235 N4).
         deviceSettings = S1Settings.hasDeviceSettings(glassworks, this)
+        toPocket = PocketMode.offer(this, ::useAsPocket)
         val menu = settings()
         menu.reload = ::settingsModel
         menu.overview = settingsOverview()
@@ -2465,9 +2487,20 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** The frame has its own settings app, resolved when the menu opens ([showSettings]). */
     private var deviceSettings = false
 
+    /** This may be Glassworks Pocket as well: looked up when the menu opens, too. */
+    private var toPocket: PocketMode.Offer? = null
+
+    /** "Use as Glassworks Pocket" was confirmed. */
+    private fun useAsPocket(done: (String?) -> Unit) {
+        if (!PocketMode.fromPanel(this, runtime)) return done(pocketText("pocket.notDone"))
+        done(null)
+        askingPermissions = true // no permission dialog on the way: only an activity in front may start the app again
+        handler.post(::restartProcess)
+    }
+
     /** The menu's sections as they are now, the Manage page's too (#242): each pane's page reads its running pane (#212). */
     private fun settingsModel(): KioskSettingsOverlay.Model =
-        S1Settings.model(glassworks, prefs, panes, deviceSettings, fullScreen = ::pushConfig, blueprints = { id -> blueprints.item(id, ::openBlueprintLink) }, openWifiSetup = ::openWifiSetup, context = this)
+        S1Settings.model(glassworks, prefs, panes, deviceSettings, fullScreen = ::pushConfig, blueprints = { id -> blueprints.item(id, ::openBlueprintLink) }, openWifiSetup = ::openWifiSetup, toPocket = toPocket, context = this)
 
     /** The panes' Blueprints cards: the list, and what the panel's sign-in may do with them (checked off the main thread). */
     private val blueprints by lazy { PanelBlueprints.forPanel(this, glassworks, prefs) }
@@ -2517,7 +2550,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         VitroSentinel.restarting() // the app's own restart isn't a failed start: a start that stayed up clears its strikes
         // the setup screen comes back first in the new process, so the dashboard never shows in between
         prefs.markSetupUpAtRestart(setupShowing && !setupPreview && setupOverlay?.model?.step != SetupFlow.DONE)
-        val main = PocketMode.activity(this, runtime)
+        val main = PocketMode.next(this, runtime)
         // Android pauses the activity in front before it hands it an intent, and resumes it after (#4995). Any other pause
         // stays with the alarm: something covers this one, and Android may refuse a start from there without a word.
         val inFront = resumed || (takingIntent && !stopped)

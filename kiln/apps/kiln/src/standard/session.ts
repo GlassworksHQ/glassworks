@@ -186,7 +186,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
   protected savedThisRun?: SavedBackup;
   // In-memory raw partition reads kept when `isPatched` throws before `backups.save` (never stored for Undo).
   protected rawDump?: { id: string; files: BackupFile[] };
-  // Most recent thrown error passed to `fail()`, used for closed-set anonymous install statistics.
+  // Most recent thrown error passed to `fail()`, used for install statistics.
   protected lastError?: unknown;
 
   retryConnection() {

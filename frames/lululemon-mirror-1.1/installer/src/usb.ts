@@ -2,14 +2,14 @@
 // for the lululemon Studio Mirror 1.1 (NXP i.MX8M Mini).
 //
 // Keeps boot0, boot1, boot_a, dtbo_a, vbmeta_a, and super byte-exact stock. Writes ONLY:
-//   - boot_b (64 MiB), read back and verified byte-for-byte before touching uboot_env
+//   - boot_b (64 MiB), read back, verified byte-for-byte and flushed to the eMMC before touching uboot_env
 //   - uboot_env (4 KiB at 0x400000 / LBA 0x2000), read back and verified byte-for-byte
-//   - the first 4 MiB of userdata, zeroed so Android sets its app storage up fresh: by the install right after boot_b
+//   - the first 4 MiB of userdata, zeroed, flushed and read back, so Android sets its app storage up fresh: by the install right after boot_b
 //     (Glassworks starts Android with the software key store), and by Undo before anything else (eraseStorage)
 import { Panel, loadOrCreateAdbKey, type PanelShell } from '@glassworks/adb';
 import { isMagiskPatched } from '@glassworks/bootpatch';
 import { Fastboot } from '@glassworks/fastboot';
-import { Assets, StorageNotErased, toHex, type FrameUsb, type InstallerLink } from '@glassworks/kiln-core';
+import { Assets, StorageNotErased, WritesRefused, toHex, type FrameUsb, type InstallerLink } from '@glassworks/kiln-core';
 import {
   BOOT_A_LBA,
   DTBO_A_LBA,
@@ -433,11 +433,25 @@ export class Mirror11AdbInstallerLink implements InstallerLink {
     }
     onProgress?.('verify', data.byteLength, data.byteLength);
     this.log(`${target} verified byte-for-byte (${data.byteLength} bytes)`);
-    // Only format userdata when installing a Magisk-patched boot image (never when restoring a stock backup during Undo).
+    // Only when installing a Magisk-patched boot image (never when restoring a stock backup during Undo): Android with the
+    // software key store needs storage of its own. boot_b has to be on the eMMC before that begins.
     if (target === 'boot_b' && name === 'boot' && await isMagiskPatched(data)) {
-      this.log('Formatting userdata for stock software Keymaster (boot_a stays untouched)…');
-      await this.runRamOp('format-userdata');
+      await this.flushWrites();
+      try { await this.eraseStorage(); } catch (e) {
+        // boot_b is written, so "nothing was" isn't true here, and this isn't Undo's erase
+        const why = `The app storage wasn't emptied: ${e instanceof Error ? e.message : String(e)}`;
+        throw e instanceof StorageNotErased && !e.started ? new WritesRefused(why, e.why === 'flush' ? 'flush' : undefined, true) : new Error(why);
+      }
     }
+  }
+
+  /** Before an install's first write: whether the app storage can be erased and what is written can be flushed. Writes nothing to the eMMC. */
+  async checkWrites(): Promise<string> {
+    try { await this.runRamOp('check-install'); } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      throw new WritesRefused(why, why.includes('err: not started: dd can\'t flush') ? 'flush' : undefined);
+    }
+    return 'app storage: free to erase, and writes can be flushed to the eMMC';
   }
 
   /** What Undo is about to erase: the first 4 MiB of userdata, against the SHA-256 the helper took of them. Only a read. */
@@ -452,8 +466,8 @@ export class Mirror11AdbInstallerLink implements InstallerLink {
   }
 
   /**
-   * Undo's first write: the start of userdata zeroed, flushed and read back by the helper (its erase-userdata), so the
-   * stock system sets its app storage up fresh. A helper that answers `not started` wrote nothing; any other end may have.
+   * The start of userdata zeroed, flushed and read back by the helper (its erase-userdata), so Android sets its app
+   * storage up fresh: Undo's first write, and the install's after boot_b. A helper that answers `not started` wrote nothing; any other end may have.
    */
   async eraseStorage(): Promise<void> {
     this.log('Erasing the app storage and reading it back…');
@@ -466,7 +480,7 @@ export class Mirror11AdbInstallerLink implements InstallerLink {
     }
   }
 
-  /** After each of Undo's restores: the eMMC keeps it before the next write (the helper's flush-emmc). The install doesn't call this. */
+  /** After each write of boot_b and uboot_env: the eMMC keeps it before the next one (the helper's flush-emmc). */
   async flushWrites(): Promise<void> {
     await this.runRamOp('flush-emmc');
   }

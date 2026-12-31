@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.device.CardTapStep
 import dev.glassworks.engine.vitro.device.CardZoomStep
 import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.panels.showMediaPanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import dev.glassworks.engine.vitro.panels.RecorderPanelView
 import dev.glassworks.engine.vitro.panels.showTodoPanel
@@ -132,7 +133,7 @@ private fun fixtureTime(value: String, nowMs: Long): String {
     return utc.format(if (utc.nano == 0) isoSeconds else isoMicros)
 }
 
-private fun fixtureValue(value: Any, nowMs: Long): Any = when (value) {
+internal fun fixtureValue(value: Any, nowMs: Long): Any = when (value) {
     is JSONObject -> JSONObject().also { out ->
         for (key in value.keys()) out.put(key, fixtureValue(value.get(key), nowMs))
     }
@@ -666,31 +667,33 @@ object ParityViews {
         }.toList()
 
     /**
-     * [v]'s text as its layout holds it, when that's the text behind a direction mark
-     * ([dev.glassworks.engine.vitro.ui.GeckoCutText]'s, which its getText() leaves out); else its text. A reader's
-     * offsets then index the layout: a Hebrew title in a left-to-right page was matched a char early, without its last
-     * letter, the leftmost one, and read 15.7 px right (#3033).
+     * GeckoCutText adds a direction mark before a title (#3033), Markdown before each email.
+     * Keep those marks until we've mapped visible characters to offsets in the layout. Otherwise
+     * every run after an address is measured a character early.
      */
     fun laidOutText(v: TextView): CharSequence {
         val shown = v.layout?.text ?: return v.text
         val text = v.text
-        return if (shown.length == text.length + 1 && (shown[0] == '\u200e' || shown[0] == '\u200f') &&
-            shown.subSequence(1, shown.length).toString() == text.toString()) shown else text
+        return if (shown.length > text.length &&
+            shown.toString().filterNot { it.isBidiControl() } == text.toString().filterNot { it.isBidiControl() }) shown else text
     }
 
     /**
-     * Where each char of [text] is in [shown], the text a layout holds, when that's [text] with nothing but line breaks put
-     * in: a row's address ([dev.glassworks.engine.vitro.cards.AttributeLink]) and a state after a hyphen
-     * ([dev.glassworks.engine.vitro.cards.RowTextWidth.Breakable]) break there, and the view's own text stays whole. Read by
-     * the view's offsets, "living-room-" over "lamp" had its second line start at "amp" (#4110). Null for any other text.
+     * Where each char of [text] is in [shown] when the layout inserts breaks or replaces a space with a newline.
+     * A narrow to-do alert does both (#5032). For a hyphenated state, using the view's offsets for "living-room-"
+     * over "lamp" made the second line start at "amp" (#4110). Return null for any other change to the text.
      */
     fun withBreaks(text: CharSequence, shown: CharSequence): IntArray? {
         if (shown.length <= text.length) return null
         var k = 0
         val at = IntArray(text.length) { i ->
+            val before = k
             while (k < shown.length && shown[k] != text[i] && shown[k].isPutInBreak()) k++
-            if (k >= shown.length || shown[k] != text[i]) return null
-            k++
+            when {
+                k < shown.length && shown[k] == text[i] -> k++
+                text[i] == ' ' && k > before && shown[k - 1] == '\n' -> k - 1
+                else -> return null
+            }
         }
         return at.takeIf { (k until shown.length).all { shown[it].isPutInBreak() } }
     }
@@ -1368,6 +1371,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 // In HA's wide layout beside its sources pane on a frame wider than HA's narrow breakpoint.
                 val now = ref?.now ?: System.currentTimeMillis()
                 val ok = if (url.substringBefore('?') == "/todo") view.showTodoPanel(url, {}, {})
+                else if (url.startsWith("/media-browser/")) view.showMediaPanel(dev.glassworks.engine.vitro.panels.MediaRoute.parse(url)!!) {}
                 else if (url == "/calendar") view.showCalendarPanel(url, {})
                 else view.showRecorderPanel(url, now, {}, {}, {},
                     query = case.recorderQuery(now),

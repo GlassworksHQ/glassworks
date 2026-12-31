@@ -655,6 +655,55 @@ class CalendarPanelTest {
         }
     }
 
+    /**
+     * Home Assistant restarts under the open page: until it runs, its states come back an integration at a time. The
+     * calendars stay in the list meanwhile, and one that's really gone goes once it runs.
+     */
+    @Test fun calendarsStayInTheListWhileHomeAssistantRestarts() {
+        store.clear()
+        store.markSnapshot(setOf("light.kitchen"))
+        states = listOf("calendar.guest", "calendar.yaml")
+        show()
+        fun shown() = listOf("Guest", "Bins").filter { it in texts() }
+        assertEquals(listOf("Guest", "Bins"), shown())
+        val streams = starts
+
+        connection(false)
+        states = emptyList()
+        connection(true)
+        config!!(JSONObject().put("state", "NOT_RUNNING"))
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject()), snapshotScope = setOf("calendar.guest", "calendar.yaml"))
+        calendar("guest", "Guest", "unavailable")
+        idle()
+        assertEquals("while it starts", listOf("Guest", "Bins"), shown())
+        assertEquals("their events aren't asked for again", streams, starts)
+
+        states = listOf("calendar.guest")
+        calendar("guest", "Guest")
+        config!!(JSONObject().put("state", "RUNNING"))
+        idle()
+        assertEquals("once it runs", listOf("Guest"), shown())
+        assertTrue(web.isEmpty())
+    }
+
+    /** The usual: a connection lost and back asks once, for Home Assistant's config is in before its states. */
+    @Test fun aConnectionBackToARunningHomeAssistantAsksOnce() {
+        store.clear()
+        store.markSnapshot(setOf("light.kitchen"))
+        show()
+        val asked = stateReads
+        answerStates = false
+        connection(false)
+        connection(true)
+        config!!(JSONObject().put("state", "RUNNING"))
+        idle()
+        states = emptyList()
+        lateStates!!()
+        idle()
+        assertEquals(asked + 1, stateReads)
+        assertFalse("Guest" in texts())
+    }
+
     /** Its entry names it. Asked again then, not on a timer. */
     @Test fun aCalendarRegisteredLaterComesWithoutOpeningThePageAgain() {
         store.clear()

@@ -6,14 +6,15 @@
 // VitroSupport.kt in the engine and to the audit script's lists.
 import { cssPaint } from "./vitroCssPaint";
 import manifest from "../../public/vitro-compat.json";
-import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
+import { buttonCardReasons, expandButtonCards, hasButtonCardTemplateUrls } from "./vitroButtonCard";
 import { cssCustomPropertyName, cssDeclaredVarNames, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar, indexOfCssVar, isKotlinWhitespace, splitTopLevel, startsWithCssVar, stripCssComments } from "./vitroCss";
 import { shadowKind } from "./vitroCssShadow";
-import { clockDateHasNoWidth, clockDatePart, clockDateSettles, clockDateUndrawn, clockMarginUndrawn } from "./vitroClockDate";
+import { drawsTextShadow, textApart } from "./vitroTextShadow";
+import { clockDateHasNoWidth, clockDatePart, clockDateSettles, clockDateUndrawn, cardMarginUndrawn } from "./vitroClockDate";
 import type { Filled } from "./vitroTemplate";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
-import { type HaReads, type NativeOptionsSchema, cardGridNotes, cardOptionReasons, confirmationNotes, gapReason, gridNotes, viewOptionReasons } from "./vitroNativeOptions";
+import { type HaReads, type NativeOptionsSchema, Walk, cardGridNotes, cardOptionReasons, confirmationNotes, gapReason, gridNotes, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
 
@@ -33,13 +34,15 @@ const NATIVE_OPTIONS = manifest.nativeOptions as unknown as NativeOptionsSchema;
 /** What HA's code reads from each built-in card and a view, so a key HA ignores passes: the engine's ha-reads.json. */
 const HA_READS = manifest.haReads as unknown as HaReads;
 const SWIPE_PARAMETERS = new Set<string>(manifest.swipeCardParameters);
-/** The dashboard's `button_card_templates`, which button-card merges before it draws (set by auditDashboard). */
+/** The dashboard's `button_card_templates` and `button_card_templates_url` (set by auditDashboard). */
 let buttonCardTemplates: Record<string, unknown> = {};
+let buttonCardTemplatesUrl = false;
 const CARD_MOD_SHEETS: Record<string, string[]> = manifest.cardModSheets;
 const CARD_MOD_OTHER_KEYS: Record<string, string> = manifest.cardModOtherKeys;
 const CARD_MOD_NOT_APPLIED: Record<string, string> = manifest.cardModNotApplied;
 const FONT_SIZE_TYPES = new Set<string>(manifest.fontSizeTypes);
 const CARD_PROPERTIES = new Set<string>(manifest.cardProperties);
+const TEXT_SHADOW_TYPES = new Set<string>(manifest.textShadowTypes);
 const CARD_FONT_PROPERTIES = new Set<string>(manifest.cardFontProperties);
 const CARD_SIDE_BORDER_PROPERTIES = new Set<string>(manifest.cardSideBorderProperties);
 const NO_SIDE_BORDER_TYPES = new Set<string>(manifest.noSideBorderTypes);
@@ -929,25 +932,16 @@ const ENERGY_FOLLOWERS: Record<string, string> = manifest.energyFollowers;
  * The first custom card in `card`, itself or anywhere inside it, that takes its period from Home Assistant's energy
  * collection, which an island's page doesn't have (WebFallback.energyFollower).
  */
-function energyFollower(raw: Obj, depth = 0, enclosing: string[] = []): string | null {
+function energyFollower(card: Obj, depth = 0): string | null {
   if (depth > 32) return null;
-  let card = raw;
-  const type = typeof raw.type === "string" ? raw.type.trim() : "";
-  if (type === "custom:button-card" && raw.template) {
-    // The engine merges a button-card's templates before it looks (ButtonCardTemplates), but not one inside itself again.
-    const config = JSON.stringify(raw);
-    if (!enclosing.includes(config) && enclosing.length < 16) {
-      card = expandTemplates(raw, buttonCardTemplates) ?? raw;
-      enclosing = [...enclosing, config];
-    }
-  }
+  const type = typeof card.type === "string" ? card.type.trim() : "";
   if (type.startsWith("custom:") && !HACS.has(type)) {
     const off = Object.hasOwn(ENERGY_FOLLOWERS, type) ? ENERGY_FOLLOWERS[type] : undefined;
     if (card.energy_date_selection || card.collection_key || (off !== undefined && card[off] !== false)) return type;
   }
   const walk = (value: unknown, d: number): string | null => {
     if (d > 32) return null;
-    if (isObj(value)) return energyFollower(value, d, enclosing);
+    if (isObj(value)) return energyFollower(value, d);
     if (!Array.isArray(value)) return null;
     for (const item of value) {
       const hit = walk(item, d + 1);
@@ -990,6 +984,17 @@ export const IFRAME_PAGE = "its page runs in a browser view of its own (the view
 /** A card the island can't draw (CardCompat.staysNative): built in, or a custom card Vitro draws with one inside. */
 const staysNative = (card: Obj, type: string) => CORE.has(type) || (HACS.has(type) && needsHaFrontend(card));
 
+/** WebFallback.buttonElementReason: a button-card on a picture-elements card that Vitro doesn't draw. No browser view takes it: its page would cover the picture. */
+function buttonElementReasons(card: Obj): string[] {
+  if (!Array.isArray(card.elements)) return [];
+  return card.elements.filter(isObj).flatMap((el) => {
+    if (el.type === "conditional") return buttonElementReasons(el);
+    if (el.type !== "custom:button-card") return [];
+    const own = verdict(el);
+    return own.native ? [] : [`a \`custom:button-card\` on a picture-elements card (change this and Vitro draws it: ${own.reasons[0]})`];
+  });
+}
+
 function verdict(card: Obj): Verdict {
   const type = cardType(card);
   const reasons = new Set<string>();
@@ -1002,7 +1007,7 @@ function verdict(card: Obj): Verdict {
   const own = type === "shortcut" ? shortcutReason(card) : type === "iframe" && card.url && sameOriginIframe(optString(card, "url", "")) ? "an `iframe` card of a Home Assistant page" : null;
   if (!CORE.has(type) && !HACS.has(type)) {
     const builtIn = wrappedBuiltIn(card);
-    if (builtIn) return { native: false, frontend: true, reasons: [`a \`${type}\` card wrapping the built-in \`${builtIn}\` card`], notes: [] };
+    if (builtIn) return { native: false, frontend: true, reasons: [`\`${type}\`, a custom card Vitro doesn't have: a browser view can't draw the built-in \`${builtIn}\` card in it`], notes: [] };
   }
   const follower = energyFollower(card);
   if (follower) return { native: false, frontend: true, reasons: [`a \`${follower}\` card that follows Home Assistant's energy date picker`], notes: [] };
@@ -1029,6 +1034,7 @@ function verdict(card: Obj): Verdict {
     if (type === "custom:mod-card") checkCardMod(card, type, modCardReasons, new Set());
     const frontend = [
       ...options,
+      ...(type === "picture-elements" ? buttonElementReasons(card) : []),
       ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : []),
       ...(type === "clock" && card.clock_style === "analog" && hasUnsupportedAnalogFaceBackground(card) ? ["a gradient or image on the analog clock face"] : []),
       ...(type === "entity-filter" && hasUnsafeEntityFilterRegex(card) ? ["an entity-filter regex with nested quantifiers"] : []),
@@ -1219,7 +1225,7 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
   switch (type) {
     // button-card without JavaScript templates, cards or HTML, and with styles Vitro draws (vitroButtonCard.ts).
     case "custom:button-card":
-      for (const r of buttonCardReasons(card, buttonCardTemplates)) reasons.add(`button-card ${r}`);
+      for (const r of buttonCardReasons(card, buttonCardTemplates, buttonCardTemplatesUrl)) reasons.add(`button-card ${r}`);
       break;
     case BUBBLE: {
       for (const reason of bubbleSubReasons(card)) reasons.add(reason);
@@ -1343,10 +1349,11 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       if (map.some((m) => m == null)) reasons.add("mini-graph-card with an empty `state_map` entry (the card shows an error)");
       if (entities) {
         const numeric = (e: unknown) => {
+          if (isObj(e) && e.show_graph === false) return true;
           const id = isObj(e) ? e.entity : e;
           return typeof id !== "string" || ["sensor", "input_number", "number", "counter"].includes(id.split(".")[0]);
         };
-        if (map.length === 0 && !entities.every(numeric)) reasons.add("mini-graph-card graphs only numbers without a `state_map`");
+        if (map.length === 0 && !entities.every(numeric)) reasons.add("Add a `state_map` for nonnumeric states. The real mini-graph-card shows no graph either.");
       }
       if (Array.isArray(card.color_thresholds) && card.color_thresholds.length > 0) {
         const th = card.color_thresholds;
@@ -1388,7 +1395,10 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
         const fallback = v.slice(comma + 1, v.length - 1);
         return kotlinTrim(fallback) === "" || drawable(fallback);
       };
-      if (colors.some((c) => !drawable(c))) reasons.add("mini-graph-card color that isn't a CSS color or a theme's variable");
+      // A syntactically invalid literal leaves the stylesheet in force. Invalid var() fallbacks behave differently.
+      if (colors.some((c) => !drawable(c) && !invalidGraphPaint(c))) {
+        reasons.add("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.");
+      }
       const ownCss: string[] = [];
       const collectStrings = (v: unknown) => {
         if (typeof v === "string") ownCss.push(v);
@@ -1404,6 +1414,14 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       break;
     }
   }
+}
+
+/** Check bounded dashboard text against the same named rule as the other two checkers. */
+function invalidGraphPaint(color: string): boolean {
+  if (color.length > 200) return false;
+  const walk = new Walk(NATIVE_OPTIONS, "mini-graph-card");
+  walk.check(kotlinTrim(color).toLowerCase(), "@miniGraphInvalidPaint", "line_color", null);
+  return walk.reasons.size === 0;
 }
 
 /** MiniGraphCompat's pattern of the same name. */
@@ -1443,7 +1461,7 @@ const CSS_NAMED_COLORS = new Set(
 const KOTLIN_DOUBLE = /^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
 const KOTLIN_HEX_DOUBLE = /^([+-]?)0[xX]([0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP]([+-]?[0-9]+)[fFdD]?$/;
 const CSS_HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
-const CSS_NUM_4 = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/;
+const CSS_NUM_4 = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/;
 
 function isCssAsciiSpace(c: number): boolean {
   return c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d || c === 0x0c;
@@ -1686,6 +1704,9 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
         sheets.push([k, ""]);
       }
     }
+  }
+  if (type === "markdown" && textApart(sheets.map(([, css]) => css))) {
+    reasons.add("card_mod `.` `text-shadow` isn't drawn natively");
   }
   const allowed = has(CARD_MOD_SHEETS, type) ? CARD_MOD_SHEETS[type] : CARD_MOD_SHEETS["*"];
   const notApplied = has(CARD_MOD_NOT_APPLIED, type) ? CARD_MOD_NOT_APPLIED[type] : null;
@@ -2266,17 +2287,106 @@ function shownValue(value: string): string {
   return safe.length <= 80 ? safe : `${safe.slice(0, 80)}…`;
 }
 
+const BORDER_WIDTH_WORDS: Record<string, number> = { thin: 1, medium: 3, thick: 5 };
+const BORDER_KNOWN_LEN = /^\+?((?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)(px|r?em|pt|pc|in|cm|mm|q)?$/i;
+const BORDER_ZERO_LEN = /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:e[+-]?\d+)?(?:[a-z]+)?$/i;
+const BORDER_UNIT_PX: Record<string, number> = {
+  px: 1, em: 14, rem: 14, in: 96, pt: 96 / 72, pc: 16, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6,
+};
+const BORDER_BROWSER_ONLY = /\b(?:round|mod|rem|abs|hypot|sign|sqrt|pow|exp|log|sin|cos|tan|env)\(|\d(?:e[+-]?\d+)?(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))\b/i;
+
+function evalSimpleBorderExpr(expr: string): number | null {
+  const s = expr.trim().toLowerCase();
+  const fn = /^(calc|min|max|clamp)\((.*)\)$/.exec(s);
+  if (!fn) {
+    if (BORDER_ZERO_LEN.test(s)) return 0;
+    const m = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|r?em|pt|pc|in|cm|mm|q)?$/i.exec(s);
+    if (!m) return null;
+    const n = Number(m[1]);
+    const u = m[2]?.toLowerCase() ?? "";
+    return u ? n * BORDER_UNIT_PX[u] : n === 0 ? 0 : null;
+  }
+  const name = fn[1];
+  const inner = fn[2].trim();
+  if (name !== "calc") {
+    const args = splitTopLevel(inner, ",").map(evalSimpleBorderExpr);
+    if (args.some((a) => a === null) || (name === "clamp" && args.length !== 3)) return null;
+    const nums = args as number[];
+    const v = name === "min" ? Math.min(...nums) : name === "max" ? Math.max(...nums) : Math.max(nums[0], Math.min(nums[1], nums[2]));
+    return Math.max(0, v);
+  }
+  const sum = /^(.+?)\s+([+-])\s+(.+)$/.exec(inner);
+  if (sum) {
+    const a = evalSimpleBorderExpr(sum[1]);
+    const b = evalSimpleBorderExpr(sum[3]);
+    return a === null || b === null ? null : Math.max(0, sum[2] === "+" ? a + b : a - b);
+  }
+  const mul = /^(.+?)\s*([*/])\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))$/.exec(inner);
+  if (mul) {
+    const a = evalSimpleBorderExpr(mul[1]);
+    const b = Number(mul[3]);
+    return a === null || (mul[2] === "/" && b === 0) ? null : Math.max(0, mul[2] === "*" ? a * b : a / b);
+  }
+  return evalSimpleBorderExpr(inner);
+}
+
+function borderWidthToken(tok: string): number | string | "unread" | null {
+  const t = tok.trim().toLowerCase();
+  if (t in BORDER_WIDTH_WORDS) return BORDER_WIDTH_WORDS[t];
+  if (BORDER_ZERO_LEN.test(t)) return 0;
+  if (/^(?:calc|min|max|clamp)\(/i.test(t)) {
+    if (t.includes("%")) return null;
+    if (BORDER_BROWSER_ONLY.test(t) || /\b(?:infinity|nan)\b/i.test(t)) return "unread";
+    return evalSimpleBorderExpr(t) ?? `math:${t}`;
+  }
+  if (/^(?:round|mod|rem|abs|hypot|env)\(/i.test(t)) return "unread";
+  const m = BORDER_KNOWN_LEN.exec(t);
+  if (m) {
+    const n = Number(m[1]);
+    const u = m[2]?.toLowerCase() ?? "";
+    if (!u) return n === 0 ? 0 : null;
+    return n * BORDER_UNIT_PX[u];
+  }
+  if (/^\+?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))$/i.test(t)) {
+    return "unread";
+  }
+  return null;
+}
+
 /** Whether Vitro can't draw this value of one of ha-card's own variables, and leaves the theme's (CardVariables.undrawnShape). */
 function undrawnShape(name: string, value: string): boolean {
   if (name === "--ha-card-background") return backgroundProblem(value, true) !== null;
   if (name === "--ha-card-border-radius") {
-    // CssRadiusReader accepts percentages on either axis, but can't combine them with lengths in a sum.
-    return /\b(?:min|max|clamp|round|mod|rem|abs|hypot|env)\(|\d(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))\b/i.test(value)
-      || /calc\([^)]*(?:%[^)]*\d(?:px|r?em|cm|mm|q|in|pc|pt)|\d(?:px|r?em|cm|mm|q|in|pc|pt)[^)]*%)/i.test(value);
+    // CssRadiusReader evaluates min()/max()/clamp() on known non-percent lengths, and accepts percentages outside mixed calc()/math.
+    if (BORDER_BROWSER_ONLY.test(value)) return true;
+    return splitTopLevel(value.replace(/\s*\/\s*/g, " ").replace(/\s+/g, " "), " ").some((tok) => {
+      const t = tok.trim().toLowerCase();
+      if (!t.includes("%")) return false;
+      if (/\b(?:min|max|clamp)\(/.test(t)) return true;
+      return t.startsWith("calc(") && /\d(?:px|r?em|cm|mm|q|in|pc|pt)\b/.test(t);
+    });
   }
   if (name === "--ha-card-box-shadow") return shadowKind(value) === "browser";
   if (name !== "--ha-card-border-width") return false;
-  return value.startsWith("calc(") ? value.includes("%") : /^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]/.test(value);
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  const tokens = splitTopLevel(trimmed.replace(/\s+/g, " "), " ").filter(Boolean);
+  if (tokens.length === 0 || tokens.length > 4) return false;
+  let first: number | string | undefined;
+  let uniform = true;
+  let unread = false;
+  for (const tok of tokens) {
+    const parsed = borderWidthToken(tok);
+    if (parsed === null) return false;
+    if (parsed === "unread") { unread = true; continue; }
+    if (first === undefined) first = parsed;
+    else if (typeof first === "number" && typeof parsed === "number") {
+      if (Math.abs(parsed - first) > 1e-4) uniform = false;
+    } else if (parsed !== first) {
+      uniform = false;
+    }
+  }
+  return unread || !uniform;
 }
 
 /** A templated or var() value can't be checked here: the property alone decides. */
@@ -2328,6 +2438,7 @@ function checkDeclarations(
     const asCard =
       surface &&
       (CARD_PROPERTIES.has(name) ||
+        (name === "text-shadow" && TEXT_SHADOW_TYPES.has(type)) ||
         (CARD_FONT_PROPERTIES.has(name) && FONT_SIZE_TYPES.has(type)) ||
         (CARD_SIDE_BORDER_PROPERTIES.has(name) && drawsSideBorders(type)));
     const asStack = sheet === "stack" && STACK_PROPERTIES.has(name);
@@ -2344,7 +2455,7 @@ function checkDeclarations(
       continue;
     }
     if (!checkable) continue;
-    const problem = asCard && type === "clock" && name.startsWith("margin") && clockMarginUndrawn(value) ? "isn't drawn natively" : asCard || (asStack && name !== "display") ? checkCardValue(name, value, pinned, position, shown, notes) : asCascade || asStack ? checkCascadeValue(sheet, name, value, position, shown, notes) : null;
+    const problem = (asCard || asStack) && name.startsWith("margin") && cardMarginUndrawn(value) ? "isn't drawn natively" : asCard || (asStack && name !== "display") ? checkCardValue(name, value, pinned, position, shown, notes) : asCascade || asStack ? checkCascadeValue(sheet, name, value, position, shown, notes) : null;
     if (problem) reasons.add(`card_mod \`${key}\` ${shown()} ${problem}`);
   }
 }
@@ -2355,6 +2466,8 @@ function checkCardValue(name: string, value: string, pinned: boolean, position: 
     case "background":
     case "background-image":
       return backgroundProblem(value, true);
+    case "text-shadow":
+      return drawsTextShadow(value) ? null : "isn't drawn natively";
     case "border":
     case "border-top":
     case "border-right":
@@ -2664,9 +2777,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.triggers.push({ view: view.name, path: loc, type, reasons });
     return;
   }
-  // The engine expands a button-card's templates before it looks.
-  const own = type === "custom:button-card" ? expandTemplates(card, buttonCardTemplates) ?? card : card;
-  if (!drawsNothing(card) && namesIcon(own)) view.warnings.push(`${loc}: ${NAMED_ICON_NOTE}`);
+  if (!drawsNothing(card) && namesIcon(card)) view.warnings.push(`${loc}: ${NAMED_ICON_NOTE}`);
   if (NATIVE_OPTIONS.themedCards?.includes(type) && namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
   for (const note of cardGridNotes(NATIVE_OPTIONS, type, card)) view.warnings.push(`${loc}: ${note}`);
   // What a closed pop-up holds isn't part of its view.
@@ -2814,10 +2925,11 @@ export function auditDashboard(input: string, missing?: string[]): VitroAuditRes
   }
 
   buttonCardTemplates = isObj(data.button_card_templates) ? data.button_card_templates : {};
+  buttonCardTemplatesUrl = hasButtonCardTemplateUrls(data.button_card_templates_url);
   const views: ViewAudit[] = [];
   // a missing value or button-card template can be used in any view
   const anywhere = !!missing?.length || hasTag({ ...data, views: null }, tags);
-  data.views.forEach((v, vi) => {
+  (expandButtonCards(data.views, buttonCardTemplates) as unknown[]).forEach((v, vi) => {
     if (!isObj(v)) return;
     const name = String(v.path ?? v.title ?? `view_${vi}`);
     const sections = objects(v.sections);

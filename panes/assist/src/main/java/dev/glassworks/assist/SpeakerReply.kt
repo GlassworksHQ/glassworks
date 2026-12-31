@@ -18,18 +18,25 @@ package dev.glassworks.assist
  * @param calledAt when Home Assistant was asked to play it
  * @param quietBefore the player's state was known then, and it wasn't playing
  * @param answersFirst this player is known to answer before the sound is over, so a missing answer shows sooner
+ * @param answeredEarly it did that lately, if only because somebody stopped the reply, so an answer doesn't show the end
+ * @param after what the person picked for this speaker. With anything but a tap, [End.CHOSEN] says when that is reached
  * @param ours whether what the player says it plays is this reply
  */
 internal class SpeakerReply(
     private val length: Long,
     private val calledAt: Long,
     private val quietBefore: Boolean,
-    answersFirst: Boolean,
+    private val answersFirst: Boolean,
+    private val after: AfterQuestion = AfterQuestion.TAP,
+    private val answeredEarly: Boolean = false,
     private val ours: (String) -> Boolean,
 ) {
     enum class End {
         /** It was played, and the speaker is quiet. */
         QUIET,
+
+        /** What the person picked ([AfterQuestion]) says that it is over. The extra wait comes after it. */
+        CHOSEN,
 
         /** It should be over. The speaker may still talk. */
         OVER,
@@ -48,10 +55,13 @@ internal class SpeakerReply(
     /** Nothing has happened that speaks against [End.QUIET]. */
     private var sure = quietBefore
 
+    /** Something else played, or nobody knows. A stop halfway isn't that: then nobody talks. */
+    private var odd = !quietBefore
+
     /** What the player has said it plays since the call. It can say so before it says `playing`. */
     private var showing = ""
 
-    /** The player answered sooner than the reply is long: it answers when it accepts, not when it is done. */
+    /** The player answered sooner than the reply is long, so its answer isn't the end of it. */
     var answeredFirst = false
         private set
 
@@ -69,15 +79,16 @@ internal class SpeakerReply(
         val started = playingAt
         when {
             value == PLAYING -> when {
-                started == null -> { playingAt = at; if (showing.isNotEmpty() && !ours(showing)) sure = false }
-                stoppedAt != null -> { stoppedAt = null; sure = false } // something else, or the rest of it
+                started == null -> { playingAt = at; if (showing.isNotEmpty() && !ours(showing)) unclear() }
+                stoppedAt != null -> { stoppedAt = null; unclear() } // something else, or the rest of it
             }
-            started == null -> Unit // loading, or what it said before the call
-            stoppedAt != null -> if (value !in AT_REST) sure = false
-            value == BUFFERING -> sure = false // a gap, so its length says nothing
+            started == null -> if (value != BUFFERING && value !in AT_REST) odd = true // else loading, or what it said before the call
+            stoppedAt != null -> if (value !in AT_REST) unclear()
+            value == BUFFERING -> unclear() // a gap, so its length says nothing
             else -> {
                 stoppedAt = at
-                if (at - started !in length - EARLY_MS..length + LATE_MS || value !in AT_REST) sure = false
+                if (at - started > length + LATE_MS || value !in AT_REST) unclear()
+                if (at - started < length - EARLY_MS) sure = false
             }
         }
     }
@@ -85,18 +96,24 @@ internal class SpeakerReply(
     /** What the player says it plays (`media_content_id`), not logged or kept. */
     fun content(value: String) {
         showing = value
-        if (playingAt != null && stoppedAt == null && value.isNotEmpty() && !ours(value)) sure = false
+        if (playingAt != null && stoppedAt == null && value.isNotEmpty() && !ours(value)) unclear()
+    }
+
+    private fun unclear() {
+        sure = false
+        odd = true
     }
 
     /** The connection to Home Assistant is gone. What was asked for goes on over there, and nobody tells. */
     fun lost() {
         lost = true
-        sure = false
+        unclear()
     }
 
     /** When and how this ends if nothing more is heard. It has ended once that time is here. */
     fun outlook(): Pair<Long, End> {
         if (failed) return calledAt to End.SPEAK_HERE
+        chosen()?.let { return it to End.CHOSEN }
         val start = playingAt ?: answeredAt
         val stopped = stoppedAt
         return when {
@@ -104,6 +121,21 @@ internal class SpeakerReply(
             sure && stopped != null -> stopped + QUIET_MS to End.QUIET
             playingAt != null && stopped == null && !lost -> start + length + SPARE_MS + LONGER_MS to End.OVER
             else -> start + length + SPARE_MS to End.OVER
+        }
+    }
+
+    /** When it is over by what the person picked, or null while that can't be said. */
+    private fun chosen(): Long? {
+        val played = playingAt
+        val stopped = stoppedAt
+        val answered = answeredAt
+        return when {
+            odd || played != null && stopped == null -> null // it still says that it plays
+            after == AfterQuestion.TAP -> null
+            after == AfterQuestion.LENGTH -> (played ?: answered)?.let { maxOf(it + length, stopped ?: 0) }
+            played != null -> stopped.takeIf { sure }
+            // It never says `playing`, and it answers when it is done. One that has answered early was maybe only slow this time.
+            else -> answered.takeIf { !answeredFirst && !answersFirst && !answeredEarly }
         }
     }
 

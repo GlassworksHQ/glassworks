@@ -704,6 +704,10 @@ function ActiveDevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; demo
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the demo runs once, on the page's first sessions
   }, [start, sim]);
   const live = start.real ?? demo;
+  useEffect(() => () => {
+    live?.app.undoStats.leave();
+    live?.image?.undoStats.leave();
+  }, [live]);
   // an undo route opened (a link, a reload there): the way back's first screen, once
   useEffect(() => {
     if (start.undo && live?.image && live.image.state.screen !== 'undo') void live.image.startUndo();

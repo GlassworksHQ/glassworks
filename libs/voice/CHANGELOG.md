@@ -32,6 +32,10 @@ publish the matching section below as the release notes.
   stays closed, and after a question the new `VoiceEvent.Question` comes in place of `Idle`:
   `VoiceAssistantController.answerQuestion` listens for the answer, for 30 seconds. `UrlPlayer.streamsReplies` set to false
   waits for the whole reply. Without them everything works as before.
+- **An app can listen for the answer without a tap.** `VoiceAssistantController.answerByItself` does so while a `Question` waits,
+  for an app that knows some other way that the speaker is quiet. Mute wins over it, and so does a wake word, also one that Home
+  Assistant turns down. If the microphone hears the end of the reply itself after all, the app can say so and the question waits
+  again. `listensByItself` tells such a run from one that a person began.
 
 ### Changed
 - **`VoiceEvent` has one more kind, `Question`.** A `when` over all of them needs a branch for it, also in an app that never gets
@@ -53,6 +57,11 @@ publish the matching section below as the release notes.
 - **`setMuted(true)` throws away the sound that wasn't sent yet.** A run that sent none ends with `Idle`, also one Home
   Assistant hasn't answered yet. One that did goes on with what Home Assistant has. While muted, a reply or an
   announcement that asks for a follow-up ends with `Idle` too.
+
+### Fixed
+- **A download stopped before it has a connection ends once it has one.** `AddressDownload.stop()`, and an `add` or `remove`
+  while `CustomWords` was downloading, did nothing in that moment. The download then went on in the background until it was done or
+  timed out after 30 s, though its result was thrown away.
 
 ## [0.3.0] - 2026-12-27
 

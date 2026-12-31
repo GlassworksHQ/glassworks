@@ -111,7 +111,7 @@ internal object SetupEyes {
             val lines = t.layout ?: continue
             if (t !is EditText) for (i in 0 until lines.lineCount) assertEquals("$at: '${t.text}' ends in …", 0, lines.getEllipsisCount(i))
             val word = t.text.toString().split(Regex("\\s+")).maxOf { t.paint.measureText(it) }
-            assertTrue("$at: '${t.text}' breaks inside a word", t is EditText || word <= t.width - t.totalPaddingLeft - t.totalPaddingRight + 1 || Regex("[a-z]:[/0-9]").containsMatchIn(t.text)) // an address
+            assertTrue("$at: '${t.text}' breaks inside a word", t is EditText || word <= t.width - t.totalPaddingLeft - t.totalPaddingRight + 1 || Regex("[a-z]:[/0-9]|[a-z]\\.local\\b").containsMatchIn(t.text)) // an address
         }
         // Under the card behind "More" nothing takes a tap, and beside it a tap closes it.
         val over = views(s).firstOrNull { it.isShown && named(it, "SetupMore") }

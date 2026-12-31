@@ -4,16 +4,29 @@
 
 package dev.glassworks.camera
 
+import android.app.Application
+import android.os.Looper
 import android.view.Surface
+import dev.glassworks.OpenDecoders
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class ViewerEncoderTest {
 
     private val events = mutableListOf<String>()
+    private val loop get() = shadowOf(Looper.getMainLooper())
+
+    @After fun nothingIsOpen() = OpenDecoders.forgetForTests()
 
     private inner class Encoder(val n: Int, val fail: (StreamEncoder) -> Unit, val releaseThrows: Boolean = false) : StreamEncoder {
         override val surface: Surface? = null
@@ -40,6 +53,8 @@ class ViewerEncoderTest {
         /** While set, work for the encoder's worker waits here instead of running at once. */
         var holdWorker = false
         val onWorker = mutableListOf<Runnable>()
+        /** For each encoder made or tried: whether the app would have waited for it by then. */
+        val waitedFor = mutableListOf<Boolean>()
         val egressSeen = mutableListOf<Boolean>()
         val egress = FrameEgress({ now }, { _, _ -> }) { egressSeen += it }
         val ve = ViewerEncoder(
@@ -48,6 +63,7 @@ class ViewerEncoderTest {
                 override val streamFit get() = fit
             },
             encoders = { size, _, _, _, failed ->
+                waitedFor += OpenDecoders.any
                 if (throwsLeft > 0) { throwsLeft--; throw IllegalStateException("GL setup timed out") }
                 sizes += size; Encoder(made.size + 1, failed, releaseThrows).also { made += it; events += "made ${it.n}" } },
             egress = egress, onAccessUnit = { _, _ -> }, watched = { watching },
@@ -229,6 +245,67 @@ class ViewerEncoderTest {
         r.made[0].fail(r.made[0])
         assertEquals(1, r.made.size)
         assertFalse(r.egress.leaving)
+    }
+
+    /** #5539: its release waits for its own thread, up to a second, so it never runs on the main thread that asks for it. */
+    @Test fun beforeTheAppEndsItsWorkerReleasesTheEncoder() {
+        val r = Rig()
+        r.ve.viewers(1)
+        r.holdWorker = true
+        var ended = false
+        OpenDecoders.releaseThen { ended = true }
+        loop.idle()
+        assertFalse("not on the main thread", r.made[0].released)
+        assertFalse("the app waits for it", ended)
+        r.onWorker.removeAt(0).run()
+        loop.idle()
+        assertTrue(r.made[0].released)
+        assertFalse(r.egress.leaving)
+        assertTrue(ended)
+    }
+
+    @Test fun anEncoderForAViewerWhoComesDuringTheWaitGoesToo() {
+        val r = Rig()
+        r.ve.viewers(1)
+        r.holdWorker = true
+        var ended = false
+        OpenDecoders.releaseThen { ended = true }
+        r.onWorker.removeAt(0).run()
+        r.ve.viewers(2)
+        assertEquals(2, r.made.size)
+        loop.idle()
+        assertFalse("the second one is open", ended)
+        r.onWorker.removeAt(0).run()
+        loop.idle()
+        assertTrue(r.made[1].released)
+        assertTrue(ended)
+    }
+
+    @Test fun aReleaseThatFailsDoesntCrashOrHoldUpTheEnd() {
+        val r = Rig(releaseThrows = true)
+        r.ve.viewers(1)
+        var ended = false
+        OpenDecoders.releaseThen { ended = true }
+        loop.idle()
+        assertTrue(r.made[0].released)
+        assertFalse(r.egress.leaving)
+        assertTrue(ended)
+    }
+
+    @Test fun theAppWaitsForAnEncoderFromBeforeItsMadeUntilItsGone() {
+        val r = Rig()
+        r.throwsLeft = 1
+        r.ve.viewers(1)
+        assertFalse("it couldn't be made", OpenDecoders.any)
+        r.runPosted(r.posted[0].first)
+        assertEquals("making one opens it", listOf(true, true), r.waitedFor)
+        assertTrue(OpenDecoders.any)
+        r.ve.viewers(0)
+        assertFalse("nobody watches", OpenDecoders.any)
+        r.ve.viewers(1)
+        assertTrue(OpenDecoders.any)
+        r.ve.close()
+        assertFalse("the server stopped", OpenDecoders.any)
     }
 
     @Test fun anInterruptedDetachStillReleasesTheEncoderAndTheIndicator() {

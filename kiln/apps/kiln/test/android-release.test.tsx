@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// /android?apk=release: the APK from the newest generic-android-v* release (never the legacy build's line) through
-// Kiln's release route, checked against GitHub's own SHA-256 of it (never the .sha256 Refract serves beside it). No release is an error, never the file picker.
+// /android?apk=release: the first screen's APK, from the newest generic-android-v* release (the legacy line only once Kiln has
+// read an older device: android-6-usb.test.tsx), through Kiln's release route, checked against GitHub's own SHA-256 of it
+// (never the .sha256 Refract serves beside it). No release is an error, never the file picker.
 // Generic Android is stable (frame.json), so the page is open: without ?apk=…, the APK comes from the release. The
 // locked page of a frame that isn't open: device-locked.test.tsx.
 import { act, cleanup, render, screen } from '@testing-library/react';
@@ -239,7 +240,7 @@ describe('the page', () => {
     expect(screen.queryByText('Test only')).toBeNull(); // stable (frame.json): open to everyone, not a test page
     await screen.findByText('Glassworks 0.2.0');
     expect(screen.getByText(/Download verified/)).toBeTruthy();
-    expect(screen.getByText(/^Needs Android 8 or newer\./)).toBeTruthy(); // the release is the generic build, not the legacy one for 6 and 7
+    expect(screen.getByText(/^Needs Android 6 or newer\./)).toBeTruthy(); // the legacy build comes once Kiln has read the device (android-6-usb.test.tsx)
     expect(screen.getByRole('link', { name: NAME }).getAttribute('href')).toBe(`https://github.com/GlassworksHQ/glassworks/releases/tag/${TAG}`);
     expect(document.querySelector('input[type=file]')).toBeNull();
     expect(embers()).toEqual(['Find device']);

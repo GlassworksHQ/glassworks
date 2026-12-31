@@ -1,4 +1,5 @@
 // The panel over adb (Tango / ya-webadb on WebUSB), once Android is up.
+import { rememberUsb } from '../../usbContext.ts';
 import { Adb, AdbDaemonTransport } from '@yume-chan/adb';
 import { AdbDaemonWebUsbDevice, AdbDaemonWebUsbDeviceManager } from '@yume-chan/adb-daemon-webusb';
 import { ReadableStream } from '@yume-chan/stream-extra';
@@ -104,8 +105,8 @@ export class Panel implements PanelShell {
       : new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new AdbAuthTimeout()), o.authMs); });
     late?.catch(() => {});
     const within = <T>(p: Promise<T>): Promise<T> => (late ? Promise.race([p, late]) : p);
+    let d: AdbDaemonWebUsbDevice | undefined = picked;
     try {
-      let d: AdbDaemonWebUsbDevice | undefined = picked;
       if (device) {
         const known = await within(manager.getDevices());
         d = known.find((x) => x.raw === device) ?? (device.serialNumber ? known.find((x) => x.serial === device.serialNumber) : undefined);
@@ -126,7 +127,7 @@ export class Panel implements PanelShell {
         serial: d.serial, connection, credentialStore: key.store,
       });
       try {
-        return new Panel(new Adb(await within(auth)));
+        return rememberUsb(new Panel(new Adb(await within(auth))), d.raw);
       } catch (e) {
         // refused (adbd up before it reads its keys, or not this browser's key) or too late: let go, so a later try can claim it
         if (e instanceof AdbAuthTimeout) auth.then((t) => t.close(), () => {}); // a key allowed after all: let go of it
@@ -138,6 +139,8 @@ export class Panel implements PanelShell {
         await Promise.race([release, new Promise((r) => setTimeout(r, wait))]);
         throw e;
       }
+    } catch (e) {
+      throw rememberUsb(e, d?.raw ?? device, 'adb connect');
     } finally {
       clearTimeout(timer);
     }

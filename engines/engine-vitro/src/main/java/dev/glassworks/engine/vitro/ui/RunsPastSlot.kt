@@ -18,6 +18,9 @@ import java.util.WeakHashMap
 internal interface RunsPastSlot {
     /** How far its content runs past the bottom of the card's view, px, whether or not there's room for it; 0 for not at all. */
     val runsPastSlotPx: Int
+
+    /** A stack child can fit its own view but run past the slot the stack was given. */
+    val spillsPastSlot: Boolean get() = runsPastSlotPx > 0
 }
 
 /** Whether [view], or a card in it, can show past its slot. How far at another width, only a measure says. */
@@ -40,14 +43,15 @@ internal class SlotOverrun<T>(private val slot: T, private val onSpill: ((Boolea
     private var told = 0
 
     fun measured() {
-        val spills = slot.runsPastSlotPx > 0
+        val spills = slot.spillsPastSlot
         if (onSpill != null) onSpill.invoke(spills) else if (spills && slot.isAttachedToWindow) touch.start() else touch.stop()
     }
 
     /** From the slot's layout. */
     fun tell() {
-        if (slot.runsPastSlotPx == told) return
-        told = slot.runsPastSlotPx
+        val end = if (slot.spillsPastSlot) slot.height + slot.runsPastSlotPx else 0
+        if (end == told) return
+        told = end
         // Not in the middle of the scroller's own layout.
         slot.post { slot.runsPastSlotChanged() }
     }
@@ -74,8 +78,14 @@ internal open class ReachingScrollView(context: Context) : InsetScrollView(conte
     /** Where the lowest of the [runners] ends in the content, px; 0 without one. */
     private var reach = 0
 
+    // Margins and tall cards can extend past the band ViewportCull keeps ready. Record how far each
+    // outer grid or masonry item extends during the existing layout walk, including cards nested in stacks.
+    private var overruns: MutableMap<View, Int>? = null
+
+    fun overrunOf(child: View): Int = overruns?.get(child) ?: 0
+
     fun reachFor(card: View) {
-        if ((card as RunsPastSlot).runsPastSlotPx > 0) runners.add(card) else if (!runners.remove(card)) return
+        if ((card as RunsPastSlot).spillsPastSlot) runners.add(card) else if (!runners.remove(card)) return
         requestLayout()
     }
 
@@ -88,6 +98,7 @@ internal open class ReachingScrollView(context: Context) : InsetScrollView(conte
         super.onLayout(changed, l, t, r, b)
         val content = getChildAt(0) ?: return
         val was = reach
+        overruns?.clear()
         reach = if (runners.isEmpty()) 0 else runners.maxOf { endIn(content, it) }
         // The content must grow, or was made this tall for a card that no longer needs it.
         if (reach > content.height || reach < was && content.height == was) post(::requestLayout)
@@ -99,6 +110,10 @@ internal open class ReachingScrollView(context: Context) : InsetScrollView(conte
         var v = card
         while (v !== content) {
             if (v.visibility != VISIBLE) return 0
+            if (y > v.height && (v.parent as? CullableContainer)?.cullsChildren == true) {
+                val extra = overruns ?: java.util.IdentityHashMap<View, Int>().also { overruns = it }
+                extra[v] = maxOf(extra[v] ?: 0, y - v.height)
+            }
             y += v.top
             v = v.parent as? View ?: return 0
         }

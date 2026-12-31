@@ -24,6 +24,8 @@
   "vitro.fallback.attributeValue": "ett attribut som innehåller ett objekt",
   "vitro.fallback.autoEntitiesDynamicOptions": "alternativ för auto-entities med this.entity_id eller eval_js",
   "vitro.fallback.autoEntitiesNestedRegex": "ett reguljärt uttryck med nästlade kvantifierare i auto-entities",
+  "vitro.fallback.buttonCardElement": "ett `custom:button-card` på ett picture-elements-kort (ändra detta så ritar Vitro det: {why})",
+  "vitro.fallback.buttonCardTemplatesUrl": "en button-card-mall som inte finns i `button_card_templates` (Vitro läser inte `button_card_templates_url`, så kopiera den dit)",
   "vitro.fallback.iconColor": "en temafärg som inte stöds för ikoner",
   "vitro.fallback.iconSet": "ikoner från uppsättningen `{set}`, som inte går att hitta eller läsa",
   "vitro.fallback.nestedRegex": "ett reguljärt uttryck med nästlade kvantifierare i entity-filter",
@@ -59,6 +61,8 @@
   "vitro.styles.too_long": "för lång",
   "vitro.styles.too_many": "för många deklarationer",
   "vitro.styles.value": "ett värde för egenskapen `{name}`",
+  "vitro.mini_graph.states": "Lägg till en `state_map` för tillstånd som inte är tal. Annars visar inte heller den ursprungliga mini-graph-card någon graf.",
+  "vitro.mini_graph.paint": "Använd en CSS-färg eller en temavariabel. Vitro behöver webbvyn för den här färgen i mini-graph-card.",
   "vitro.time.hour": "Timme",
   "vitro.time.minute": "Minut",
   "vitro.time.period": "FM eller EM"

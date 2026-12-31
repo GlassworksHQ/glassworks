@@ -28,7 +28,7 @@ lightly tested end to end. Nothing below is implemented unless marked ✅.
    whose boot image has no update service (Kiln adds it), or a tablet where Android needs "Install unknown
    apps" allowed or a device owner (#422). Never required: Continue or Not now answers it. A panel that was
    set up before this step existed never sees it.
-5. **Pick a dashboard and display mode** after signing in. Kiln, the panel and `/setup` offer Browser (the default) or Vitro (Beta). A small sketch shows the card types and layout of each dashboard’s opening view. The panel sends no card text, values or images to Kiln. You can choose immediately, even if a sketch is still loading or only generic artwork is available. The Vitro label estimates how the opening view will render. Change either choice later in **Home Assistant & dashboard** in Settings or Manage. Home Assistant's **Dashboard** select still changes the dashboard.
+5. **Pick a dashboard and display mode** after signing in. Kiln, the panel and `/setup` offer Browser (the default) or Vitro (Beta). A small picture shows how each dashboard's opening view is laid out, in your Home Assistant theme's colors. On the panel it has the names of cards and rooms too. Those never go to Kiln, and neither picture has values or images. **Default** shows the dashboard Home Assistant opens for you. Cards that only show to some people, or only sometimes, may be missing. You can choose immediately, even while the pictures are still loading. The Vitro label estimates how the opening view will render. Change either choice later in **Home Assistant & dashboard** in Settings or Manage. Home Assistant's **Dashboard** select still changes the dashboard.
    Kiln over USB also offers compatible official shards when the panel has any available. Pick the ones you want and click **Add**, and they start after setup. Configure each one under **Settings → Shards** or on Manage. You can skip this step.
 6. **Optional: night mode.** The panel has no night schedule of its own. To turn the screen off sooner
    and dim it at night, add the [Panel night mode](blueprints.md#panel-night-mode) blueprint from
@@ -532,13 +532,14 @@ on the way:
 - ✅ ESPHome **select** `Dashboard` (`select.s1_panel_dashboard` on a panel added before #63, `glassworks_panel_`
   on one added before #260, `aqara_s1_plus_` on a new S1, [Names](esphome.md#names); object_id `dashboard`) on the
   device page. Options: **Default** (HA's root, i.e. the user's default dashboard), then every
-  Lovelace dashboard by title (duplicates get the `url_path` appended), then **Custom** only while
+  Lovelace dashboard by title, Overview too if it has a dashboard of its own (duplicates get the `url_path`
+  appended), then **Custom** only while
   the saved URL matches none of them. Choosing one saves the dashboard URL and reloads; the URL stays
   on the same HA host, so no restart for the secure-context hosts. Default goes back to `auto` when
   discovery found that same HA, else to `<ha>/`. Code: `dashboard/DashboardOptions.kt` (pure,
   `DashboardOptionsTest`), `PanelDevice`.
-- ✅ Current state: `auto`, `<ha>/` and `<ha>/lovelace…` → Default; `<ha>/<url_path>[/view][?…]` → that
-  dashboard; any other path or host → Custom.
+- ✅ Current state: `auto` and `<ha>/` → Default; `<ha>/<url_path>[/view][?…]` → that dashboard (`<ha>/lovelace…`:
+  Overview); any other path or host → Custom.
 - ✅ **Where the list comes from:** the logged-in HA frontend in the GeckoView, so it works with
   today's cookie session as well as with external auth. `content.js` calls the page's own
   `document.querySelector('home-assistant').hass.callWS({type: 'lovelace/dashboards/list'})`
@@ -670,6 +671,9 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    same words here and in Pocket's setup): the name wasn't found, nothing answered, the connection was refused, something else
    answered, or the certificate isn't trusted, is for another address, has expired or isn't valid yet. Where an address was
    tried in several ways, the reason that says most is the one shown.
+   Glassworks Pocket's setup runs the same search, with the same words and times (`pocket/setup/SearchScenes.kt`). Only what
+   there is to check is its own: a phone may be out. Without Wi-Fi it says so at once, and "Look again" then looks for 1.8
+   seconds (`FIND_NO_USE_MS`), as there's nothing to find.
    The code comes once the pick is saved, so it never leads to another home.
    Then "Scan to sign in", the QR code, and "Sign in on this panel instead". The screen follows the phone
    (`SignInServer.Phone`, `SetupSignals.phone`): "Now sign in on your phone" once it opened the code, "Here's a new code"
@@ -734,7 +738,13 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    it (`setup_silent_updates_answered`), and so does `silent_updates.answer` over the setup channel. A panel set up
    before the step existed has it marked answered once, at the first start of the new build.
 8. **Dashboard** (`DashboardStep`): "Familiar or faster?" (Browser or Vitro; `RECOMMENDED` says which one setup recommends), then "Which dashboard opens first?", the home's dashboards as a list.
-   The stack holds up a picture of the one that's picked (`setup/DashboardSketch.kt`; a sketch, only the name is real). What draws the
+   The stack holds up a picture of the one that's picked (`setup/DashboardSketch.kt`), drawn as Pocket's setup draws it
+   (`dashboard/DashboardOutline.kt`, `OutlineArt.kt`): the first view's headings and cards by kind, size, name and what they're about,
+   where Home Assistant puts them on this screen, in the home's own colors. It's read from the dashboard's config, never from states, so it
+   shows no readings or pictures. Cards that show only to somebody else, or only while something has a certain state, are left out. "Default"
+   is drawn as the one Home Assistant opens (`dashboard/HomeDashboards.kt`): the user's default, else the system's, else Home, which
+   is drawn by its floors and rooms. Until that's known, and for other dashboards Home Assistant makes up itself, blank cards stand in. Kiln gets the same
+   over the setup channel without any names (`setup/DashboardPreviews.kt`). What draws the
    dashboard is the process's from its start, so a change restarts the app once, at setup's very end
    (`Glassworks.restartAfterSetup`): the last plate has landed by then, and the new process goes on from that same picture
    (`SetupPrefs.markOpening`), never with a step.

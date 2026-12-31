@@ -111,7 +111,7 @@ bytes. Never use real data on the unauthenticated loopback demo.
 ### Shared installs
 
 This view shows four calendar weeks of anonymous counts. Sharing is on by default in hosted Kiln.
-Uncheck **Share anonymous install stats** to opt out in this browser. Clearing Kiln
+Uncheck **Share anonymous install and Undo stats, including errors** to opt out in this browser. Clearing Kiln
 site data restores the default. Each result includes a published frame and, when recognized, its firmware
 version or OS build. Generic Android uses the Android major version. A missing or unrecognized build
 stays unknown. The service validates these formats again. Select a frame to filter by version. The totals, weekly trend
@@ -119,10 +119,21 @@ and completion times follow the frame and version filters. The breakdown lists t
 stopped installs first.
 Failures and abandoned runs (closing the tab, leaving the flow or canceling a picker) include a step, fixed
 reason and last confirmed milestone. When the connect part stops, they can also name where: choosing or opening the
-device, the first read, the loader's copies, sending the loader, restarting or coming back. An error Kiln has no name
-for is only `other` and that place. Successes include an elapsed time range. APK download clicks include the
-build line (`generic` or `legacy`) and ABI (`arm64-v8a` or `armeabi-v7a`). No log text, device identifier,
-build fingerprint, account, receipt, URL, filename, exact timestamp or duration is accepted.
+device, the first read, the loader's copies, sending the loader, restarting or coming back. If there is an error, the count can include up to 600 characters
+of the original message, related errors and USB details. An unknown reason counts as `other` with the message.
+Kiln removes known serials, addresses, network and user names, passwords and tokens before sending.
+Messages from the browser or panel can still contain details Kiln doesn’t recognize.
+The page and inbox treat messages as untrusted text. Gather groups identical results and keeps up to 64 distinct
+messages per frame each week. Further messages count under their reason without the text. Successes include an elapsed time range. APK download clicks include the
+build line (`generic` or `legacy`) and ABI (`arm64-v8a` or `armeabi-v7a`). Kiln sends no log, backup, account, receipt or exact time.
+
+**Undo** has its own section per frame in the stats page and the inbox. Started counts attempts with a
+result, including retries. Finished, stopped and left count their outcomes. Each row says how far the attempt
+got and flags when Kiln may have started writing. When relevant it includes the choice to keep settings or reset, whether the
+backup came from this browser or a file and whether removal was skipped. Kiln reports whether it restored
+the radio, skipped the step or couldn’t confirm the result. Kiln doesn’t send the backup or include its name,
+date, digest or contents as stats fields. An error can still mention a file inside the backup. A recovery restore distinguishes verified read-back from fastboot accepting
+the writes. After an accepted write, a finished Undo says whether someone confirmed seeing the panel start. Undo never enters install trends.
 
 **Installs, not results.** One install that stopped five times isn't five installs that stopped once. Kiln can say with
 a result whether it was the 1st, 2nd, 3rd to 5th or a later try, so first tries count the installs. It can't say that
@@ -153,7 +164,7 @@ frame and week, counts as "other".
 **Deploy the Worker before a Kiln that sends something new.** It refuses fields and reasons it doesn't know.
 
 The endpoint rejects credentials and referrers. Network infrastructure necessarily sees connections.
-The application uses a shared rate limit for submissions and stores only counters in a separate database.
+The application uses a shared rate limit for submissions and stores only counters and the error messages described above in a separate database.
 The current week and preceding three are retained. Results can be sparse or biased by missing reports and
 retries. Do not treat them as a population failure rate.
 

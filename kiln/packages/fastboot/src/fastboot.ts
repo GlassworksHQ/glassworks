@@ -4,7 +4,7 @@
 // can run against simulated devices), plus what our FEL-booted U-Boot (the A133 build in the frame's tools/fel/uboot) adds:
 // 'oem run' and the 'upload' of patch 0002, which reads partitions back
 // (the reference CLI's fb-read-partition.sh).
-import { WebUsbBulk, type BulkTransport } from '@glassworks/fel/transport';
+import { WebUsbBulk, openingUsb, type BulkTransport } from '@glassworks/fel/transport';
 import * as Sparse from './sparse.ts';
 
 /** U-Boot's fastboot gadget (CONFIG_USB_GADGET_VENDOR_NUM/PRODUCT_NUM in our defconfig). */
@@ -49,7 +49,7 @@ export class Fastboot {
   }
 
   static async fromDevice(d: USBDevice): Promise<Fastboot> {
-    return new Fastboot(await WebUsbBulk.open(d, FASTBOOT_INTERFACE, XFER));
+    return openingUsb(d, async () => new Fastboot(await WebUsbBulk.open(d, FASTBOOT_INTERFACE, XFER)));
   }
 
   /** Already-permitted fastboot devices (no prompt). */

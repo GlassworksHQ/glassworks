@@ -5,9 +5,6 @@
 package dev.glassworks.assist
 
 import android.app.Application
-import dev.glassworks.device.HomeAssistantLink
-import dev.glassworks.device.UrlPlayer
-import dev.glassworks.esphome.HomeAssistantAction
 import dev.glassworks.esphome.HomeAssistantActionResult
 import dev.glassworks.esphome.HomeAssistantState
 import dev.glassworks.esphome.HomeAssistantStateId
@@ -30,65 +27,9 @@ class ReplySpeakerTest {
     private val app = RuntimeEnvironment.getApplication()
     private val prefs = VoicePrefs(app.getSharedPreferences("reply-speaker", 0))
 
-    /** Its own time; what is due runs in [pass]. */
-    private class Work : ReplyWork {
-        override var now = 1_000L
-        private class Task(val at: Long, val order: Int, val block: () -> Unit)
-        private val tasks = ArrayList<Task>()
-        private var count = 0
-        override fun post(block: () -> Unit) { after(0, block) }
-        override fun after(ms: Long, block: () -> Unit): () -> Unit {
-            if (closed) return {}
-            val t = Task(now + ms, count++, block)
-            tasks += t
-            return { tasks -= t }
-        }
-        /** What blocks runs only when [run] lets it, as a slow download would. */
-        var slow = false
-        private val asides = ArrayList<() -> Unit>()
-        override fun aside(block: () -> Unit) { if (slow) asides += block else post(block) }
-        fun run() { asides.toList().also { asides.clear() }.forEach { it() }; pass() }
-        private var closed = false
-        override fun close(last: () -> Unit) { pass(); last(); tasks.clear(); closed = true }
-
-        fun pass(ms: Long = 0) {
-            val end = now + ms
-            while (true) {
-                val next = tasks.filter { it.at <= end }.minWithOrNull(compareBy({ it.at }, { it.order })) ?: break
-                tasks -= next
-                now = maxOf(now, next.at)
-                next.block()
-            }
-            now = end
-        }
-    }
-
-    private class Link : HomeAssistantLink {
-        override var listener: HomeAssistantLink.Listener? = null
-        var followed: Set<HomeAssistantStateId> = emptySet()
-        val calls = ArrayList<HomeAssistantAction>()
-        private val answers = ArrayList<(HomeAssistantActionResult) -> Unit>()
-        var takes = true
-        override fun follow(ids: Set<HomeAssistantStateId>) { followed = ids }
-        override fun request(ids: List<HomeAssistantStateId>) = takes
-        override fun call(action: HomeAssistantAction, onResult: (HomeAssistantActionResult) -> Unit): Boolean {
-            if (takes) { calls += action; answers += onResult }
-            return takes
-        }
-        fun answer(action: String, result: HomeAssistantActionResult) = answers[calls.indexOfLast { it.action == action }](result)
-        fun count(action: String) = calls.count { it.action == action }
-    }
-
-    private class Panel : UrlPlayer {
-        val played = ArrayList<String>()
-        var done: ((Boolean) -> Unit)? = null
-        override fun play(urls: List<String>, onDone: (Boolean) -> Unit) { played += urls; done = onDone }
-        override fun stop() { done?.also { done = null }?.invoke(false) }
-    }
-
-    private val work = Work()
-    private val link = Link()
-    private val panel = Panel()
+    private val work = FakeWork()
+    private val link = FakeLink()
+    private val panel = FakePanel()
     private val ends = ArrayList<ReplyEnd>()
     private var length: Long? = 4_000
     private val files = ArrayList<File>()
@@ -112,16 +53,6 @@ class ReplySpeakerTest {
         link.listener!!.state(HomeAssistantState(HomeAssistantStateId(entity, attribute), value))
         work.pass()
     }
-
-    private fun players(vararg p: String) = HomeAssistantActionResult(true, "", """{"response": [${p.joinToString()}]}""")
-    /** ESPHome's own player of a panel. */
-    private fun player(id: String, name: String = "Kitchen", mac: String = "02:00:00:00:00:02", area: String = "") =
-        other(id, name, area = area, model = "Wall panel (Glassworks)", ids = listOf(mac), esphome = true)
-    /** Any other player, such as a Sonos. */
-    private fun other(
-        id: String, name: String = "Kitchen", area: String = "", model: String = "One", ids: List<String> = listOf("RINCON_1"),
-        features: Long = PLAYS or ANNOUNCES, members: List<String> = emptyList(), esphome: Boolean = false,
-    ) = """["$id", "$name", "$area", $esphome, "$model", [${ids.joinToString { "\"$it\"" }}], $features, [${members.joinToString { "\"$it\"" }}]]"""
 
     /** Voice is on, Home Assistant is connected, and the kitchen's panel is picked. */
     private fun ready(state: String = "idle", list: HomeAssistantActionResult = players(player(KITCHEN))) {
@@ -313,7 +244,7 @@ class ReplySpeakerTest {
         assertTrue("it was told to stop", files.isEmpty())
     }
 
-    @Test fun aReplyThatLoadsTooLongIsSaidByThePanel() {
+    @Test fun aReplyThatLoadsTooLongIsSaidByTheFakePanel() {
         ready()
         work.slow = true
         reply()
@@ -329,7 +260,7 @@ class ReplySpeakerTest {
         assertEquals("the speaker wasn't asked", listOf(ReplyEnd.QUIET), ends)
     }
 
-    @Test fun aLoadThatBreaksIsSaidByThePanel() {
+    @Test fun aLoadThatBreaksIsSaidByTheFakePanel() {
         for (why in listOf(java.io.IOException("no space left"), OutOfMemoryError())) {
             broken = why
             ends.clear()
@@ -356,7 +287,7 @@ class ReplySpeakerTest {
         assertTrue(replies.streamsReplies)
     }
 
-    @Test fun aReplyThatCannotBeMeasuredStaysOnThePanel() {
+    @Test fun aReplyThatCannotBeMeasuredStaysOnTheFakePanel() {
         ready()
         length = null
         reply()
@@ -366,7 +297,7 @@ class ReplySpeakerTest {
         assertEquals("the speaker wasn't asked", listOf(ReplyEnd.QUIET), ends)
     }
 
-    @Test fun anAnnouncementAlwaysPlaysOnThePanel() {
+    @Test fun anAnnouncementAlwaysPlaysOnTheFakePanel() {
         ready()
         replies.play(listOf("https://ha.example/a.mp3")) {}
         work.pass()
@@ -440,7 +371,7 @@ class ReplySpeakerTest {
         assertEquals("some only take media while they are on", ReplySpeaker.Status.READY, replies.status)
     }
 
-    @Test fun aReplyNeverComesBackToThisPanel() {
+    @Test fun aReplyNeverComesBackToThisFakePanel() {
         val own = player(OWN, mac = "02:00:00:00:00:01")
         val mine = mapOf(
             "its own player" to players(player(KITCHEN, mac = "020000000001")),
@@ -621,6 +552,58 @@ class ReplySpeakerTest {
         assertEquals(listOf(ReplyEnd.QUIET), ends)
     }
 
+    /** A HomePod: it answers after the sound, and at once when somebody stops it. */
+    @Test fun afterAReplyWasStoppedTheNextLongOneIsLeftToTheSpeaker() {
+        length = 10_000
+        ready()
+        reply()
+        work.pass(1_500)
+        accept()
+        assertEquals("it was stopped", "", prefs.answersFirst)
+        work.pass(11_000)
+        for (n in 1..2) {
+            reply()
+            work.pass(10_600)
+            assertTrue("reply $n: the speaker still says it", panel.played.isEmpty())
+            accept()
+            work.pass(11_000)
+        }
+        assertEquals(listOf(ReplyEnd.UNSURE, ReplyEnd.UNSURE, ReplyEnd.UNSURE), ends)
+        assertEquals(0, link.count(STOP))
+    }
+
+    /** Stopped so soon that it looks like a speaker that answers first. */
+    @Test fun aLateAnswerPutsItRightEvenAfterThePanelSaidTheReply() {
+        length = 10_000
+        ready()
+        reply()
+        work.pass(600)
+        accept()
+        assertEquals(KITCHEN, prefs.answersFirst)
+        work.pass(11_000)
+        reply()
+        work.pass(8_000)
+        assertEquals("taken for a missing answer", 1, panel.played.size)
+        work.pass(100)
+        accept() // as the panel stopped it
+        assertEquals("", prefs.answersFirst)
+        panel.done!!(true)
+        work.pass()
+        reply()
+        work.pass(10_600)
+        assertEquals("the speaker still says it", 1, panel.played.size)
+    }
+
+    @Test fun aReplyThePanelStoppedItselfTeachesNothing() {
+        ready()
+        reply()
+        work.pass(400)
+        replies.stop()
+        work.pass(100)
+        accept()
+        assertEquals("", prefs.answersFirst)
+    }
+
     @Test fun whatOneSpeakerDoesIsNotRememberedForTheNext() {
         ready(list = players(player(KITCHEN), player(BEDROOM, "Bedroom")))
         reply()
@@ -653,18 +636,5 @@ class ReplySpeakerTest {
         assertTrue(last.await(5, java.util.concurrent.TimeUnit.SECONDS))
         Thread.sleep(300)
         assertEquals(listOf("due", "last"), ran.toList())
-    }
-
-    private companion object {
-        const val PLAYS = 512L
-        const val ANNOUNCES = 1L shl 20
-        const val OWN = "media_player.own"
-        const val MUSIC_ID = "q83vEjRWeJASNFZ4kBI0VniQEjRWeJASNFZ4kBI0Vng"
-        const val KITCHEN = "media_player.kitchen"
-        const val BEDROOM = "media_player.bedroom"
-        const val URL = "https://ha.example/api/tts_proxy/abc.mp3"
-        const val QUESTION = "recorder.get_statistics"
-        const val PLAY = "media_player.play_media"
-        const val STOP = "media_player.media_stop"
     }
 }

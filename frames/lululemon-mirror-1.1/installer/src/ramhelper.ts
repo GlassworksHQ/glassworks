@@ -141,7 +141,7 @@ done_msg() {
   mv -f "$K/op.done.tmp" "$K/op.done"
 }
 sz() { stat -c %s "$1" 2>/dev/null || wc -c < "$1" | tr -d ' '; }
-# Undo's look before it touches userdata: "" when /data is in RAM and nothing has userdata mounted, else why not.
+# The look before anything touches userdata: "" when /data is in RAM and nothing has userdata mounted, else why not.
 userdata_busy() {
   dst=/dev/block/by-name/userdata
   real=$(readlink -f "$dst" 2>/dev/null)
@@ -212,26 +212,23 @@ while true; do
           fi
         fi
         ;;
-      format-userdata)
-        dst=/dev/block/by-name/userdata
-        if [ ! -b "$dst" ]; then
-          done_msg "err: userdata block device missing"
-        elif ! dd if=/dev/zero of="$dst" bs=1048576 count=4 2>/dev/null; then
-          done_msg "err: userdata wipe failed"
-        else
-          sync
-          blockdev --flushbufs "$dst" 2>/dev/null || true
-          done_msg "ok"
-        fi
-        ;;
-      # The three steps below are Undo's alone. The install's steps above have run on a real Mirror and stay as they are;
-      # once a real Undo has shown these work, the install should empty userdata the same way.
+      # The steps from here to reboot flush what they write, for Undo and the install alike.
       #
       # conv=fsync: Android 10's dd is toybox 0.8.0 (AOSP android-10.0.0_r1, toys/pending/dd.c). It takes notrunc,fsync,
       # fails when the flush fails, and refuses an option it doesn't know before it opens anything. sync alone doesn't
       # make the eMMC write out its own cache, and toybox's always answers 0.
       #
-      # The first 4 MiB of userdata, for Kiln to keep before they are erased. Only a read.
+      # The install asks this before its first write: whether erase-userdata would refuse. Nothing goes to the eMMC.
+      check-install)
+        why=$(userdata_busy)
+        if [ -n "$why" ]; then
+          done_msg "err: not started: $why"
+        elif ! dd if=/dev/zero of="$K/flush.probe" bs=1 count=1 conv=notrunc,fsync 2>/dev/null; then
+          done_msg "err: not started: dd can't flush here"
+        else done_msg "ok"; fi
+        rm -f "$K/flush.probe" 2>/dev/null || true
+        ;;
+      # The first 4 MiB of userdata, for Undo to keep before they are erased. Only a read.
       read-userdata)
         dst=/dev/block/by-name/userdata
         why=$(userdata_busy)
@@ -272,8 +269,8 @@ while true; do
         fi
         rm -f "$K/flush.probe" 2>/dev/null || true
         ;;
-      # After each of Undo's two restores (write-uboot-env and write-boot-b above, read back there): not one byte
-      # written, only the flush those two steps don't ask for.
+      # After write-uboot-env and write-boot-b above (read back there): not one byte written, only the flush those two
+      # steps don't ask for.
       flush-emmc)
         if dd if=/dev/null of=/dev/block/mmcblk2 bs=4096 conv=notrunc,fsync 2>/dev/null &&
            dd if=/dev/null of=/dev/block/by-name/boot_b bs=4096 conv=notrunc,fsync 2>/dev/null; then done_msg "ok"

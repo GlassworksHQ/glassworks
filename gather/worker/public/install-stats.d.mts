@@ -18,12 +18,30 @@ export type Outcome = {
   try?: 1 | 2 | 3 | 4;
 } & (
   | { result: 'success'; duration: number }
-  | { result: 'failure'; phase: InstallPhase; reason: string; last: Milestone; step?: InstallStep }
-  | { result: 'abandoned'; phase: InstallPhase; reason: AbandonReason; last: Milestone; step?: InstallStep }
+  | { result: 'failure'; phase: InstallPhase; reason: string; last: Milestone; step?: InstallStep; detail?: string }
+  | { result: 'abandoned'; phase: InstallPhase; reason: AbandonReason; last: Milestone; step?: InstallStep; detail?: string }
   | { result: 'download'; apkLine: ApkLine; abi: ApkAbi }
 );
+export type UndoStep = 'backup' | 'remove' | 'recovery' | 'restore' | 'verify' | 'done';
+export interface UndoFacts {
+  choice?: 'factory' | 'keep';
+  source?: 'browser' | 'file';
+  skippedRemove?: boolean;
+  radio?: 'restored' | 'skipped' | 'unconfirmed';
+}
+export type UndoOutcome = UndoFacts & {
+  frame: string;
+  flow: 'undo';
+  step: UndoStep;
+  last: Milestone;
+} & UndoResult;
+export type UndoResult = (
+  | { result: 'success'; step: 'done'; last: 'restored'; check: 'readBack' | 'accepted' | 'removed'; startup?: 'unchecked' | 'confirmed' }
+  | { result: 'failure' | 'abandoned'; reason: string; detail?: string }
+);
+export declare const detailLimit: number;
 export declare function timeBucket(ms: number): number;
-export declare const examples: Record<'success' | 'failure' | 'abandoned' | 'download', Outcome>;
+export declare const examples: Record<'success' | 'failure' | 'abandoned' | 'download', Outcome> & { undo: UndoOutcome };
 export declare function androidMajor(release: unknown): number;
 export declare function firmwareVersion(frame: string, value: unknown): string | undefined;
 export declare function osBuild(frame: string, value: unknown): string | undefined;
@@ -49,4 +67,4 @@ export declare function stepFits(step: InstallStep, phase: InstallPhase): boolea
 export declare function kilnBuildTime(value: unknown): number | undefined;
 export declare const errors: Record<string, string>;
 export declare const abandonReasons: Record<AbandonReason, string>;
-export declare function validOutcome(input: unknown, frames: object): input is Outcome;
+export declare function validOutcome(input: unknown, frames: object): input is Outcome | UndoOutcome;

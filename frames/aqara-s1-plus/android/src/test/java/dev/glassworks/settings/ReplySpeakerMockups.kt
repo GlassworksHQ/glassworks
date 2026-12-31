@@ -1,6 +1,7 @@
 package dev.glassworks.settings
 
 import android.app.Application
+import dev.glassworks.assist.AfterQuestion
 import dev.glassworks.assist.AssistDefinition
 import dev.glassworks.assist.AssistPane
 import dev.glassworks.device.HomeAssistantLink
@@ -31,8 +32,8 @@ import java.io.File
 
 /**
  * **Replies** on the Assist page (#5423), on the panel and as the Manage page's HTML, in a home with many players: no speaker, a Sonos,
- * another panel, one that takes no media, and Home Assistant not letting this panel use any. Also the list to pick from. Illustrative
- * values only.
+ * another panel, one that takes no media, and Home Assistant not letting this panel use any. Also the list to pick from, and each choice
+ * for **After a question** (#5544). Illustrative values only.
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*ReplySpeakerMockups*' -Ps1MockupDir=<dir>
  */
 @RunWith(RobolectricTestRunner::class)
@@ -51,16 +52,22 @@ class ReplySpeakerMockups {
 
     private val states: Map<String, () -> AssistPane> = mapOf(
         "panel" to { panes.voice().also { it.playRepliesOn("") } },
-        "speaker" to { speaking(SONOS, "“Living room”") },
+        "speaker" to { speaking(HOMEPOD, "Bedroom HomePod") },
+        "speaker-done" to { speaking(HOMEPOD, "Bedroom HomePod", after = AfterQuestion.DONE) },
+        "speaker-length" to { speaking(HOMEPOD, "Bedroom HomePod", after = AfterQuestion.LENGTH) },
+        "sonos" to { speaking(SONOS, "Living room") },
+        "sonos-length" to { speaking(SONOS, "Living room", after = AfterQuestion.LENGTH) },
         "another-panel" to { speaking(KITCHEN, "may wait") },
         "cannot-play" to { speaking(TV, "Pick another") },
         "not-allowed" to { speaking(KITCHEN, "Allow the device", allowed = false) },
     )
 
     /** The pane with [speaker] picked, once its line has [says]. */
-    private fun speaking(speaker: String, says: String, allowed: Boolean = true): AssistPane {
+    private fun speaking(speaker: String, says: String, allowed: Boolean = true, after: AfterQuestion = AfterQuestion.TAP): AssistPane {
         val pane = panes.voice(homeAssistant = Ha(allowed), input = { NoInput() })
+        pane.playRepliesOn("")
         pane.playRepliesOn(speaker)
+        PanePrefs(app).voice.replyAfter = after
         started += pane
         pane.start()
         val until = System.currentTimeMillis() + 10_000
@@ -99,16 +106,17 @@ class ReplySpeakerMockups {
     private companion object {
         const val KITCHEN = "media_player.kitchen"
         const val SONOS = "media_player.living_room"
+        const val HOMEPOD = "media_player.room_6"
         const val TV = "media_player.old_tv"
         const val PLAYS = 512 or (1 shl 20)
 
-        fun player(id: String, name: String, area: String, panel: Boolean = false, plays: Int = PLAYS) =
-            """["$id", "$name", "$area", $panel, "${if (panel) "Wall panel (Glassworks)" else "One"}", [], $plays, []]"""
+        fun player(id: String, name: String, area: String, panel: Boolean = false, plays: Int = PLAYS, from: String = "") =
+            """["$id", "$name", "$area", $panel, "${if (panel) "Wall panel (Glassworks)" else "One"}", [], $plays, [], "$from"]"""
 
         /** Two panels, two TVs that share a name, and what else a big home has. */
         fun players() = listOf(
             player(KITCHEN, "Kitchen", "Kitchen", panel = true), player("media_player.hallway", "Hallway", "Hallway", panel = true),
-            player(SONOS, "Living room", "Living room"), player(TV, "Old TV", "Attic", plays = 1),
+            player(SONOS, "Living room", "Living room", from = "sonos"), player(TV, "Old TV", "Attic", plays = 1),
             player("media_player.tv", "TV", "Living room"), player("media_player.tv_2", "TV", "Bedroom"),
         ) + listOf(
             "Attic", "Balcony", "Basement", "Bathroom", "Bathroom mirror", "Bedroom", "Bedroom HomePod", "Bookshelf speakers", "Conservatory", "Dining room", "Downstairs",
@@ -131,7 +139,7 @@ class ReplySpeakerMockups {
     }
 
     @Test @Config(qualifiers = "w1280dp-h1400dp-port-mdpi") fun wide() = panel("wide", 1280, 1400)
-    @Test @Config(qualifiers = "w360dp-h1750dp-port-xhdpi") fun phone() = panel("phone", 720, 3500)
+    @Test @Config(qualifiers = "w360dp-h1950dp-port-xhdpi") fun phone() = panel("phone", 720, 3900)
 
     private fun panel(size: String, w: Int, h: Int) {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)

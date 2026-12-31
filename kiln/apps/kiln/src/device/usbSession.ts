@@ -9,6 +9,7 @@
 // the page stays locked until the frame's frame.json makes it installable (usbOpen). The first screen downloads the
 // line's default ABI (`device.apk.abi`) before Kiln can read the device; once it can, a device that runs another of the
 // frame's ABIs (frame.json `abis`) gets that build from the same release, before anything is written (issue 700).
+import { UndoMeasurement } from '../report/undo';
 import type { PanelShell } from '@glassworks/adb';
 import { apkPackage, limitReads } from '@glassworks/app-adb';
 import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFrame, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbGrant, type UsbPlan, type UsbSilentUpdates, type UsbUndoLeft } from '@glassworks/kiln-core';
@@ -76,6 +77,8 @@ export interface UsbState {
   error?: string;
   /** what the error was a stop of, for its private report */
   stopped?: Stop;
+  /** the device runs an Android that takes the release's build for older ones (UsbFrame `apk.older`) */
+  older?: boolean;
   /** the device has a frame of its own: the error screen sends the person to its page */
   own?: OwnFrame;
   log: string[];
@@ -122,6 +125,7 @@ const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16)
 const cancelled = (e: unknown) => (e as { name?: string } | undefined)?.name === 'NotFoundError';
 
 export class UsbSession {
+  readonly undoStats = new UndoMeasurement();
   state: UsbState;
   private listeners = new Set<() => void>();
   private apk?: Uint8Array;
@@ -133,9 +137,14 @@ export class UsbSession {
   private device?: Device;
   private picks = 0;
   private activeStats?: InstallMeasurement;
-  /** With the APK from the release: the ABI of the one `apk` holds, and the release it came from. */
+  /**
+   * With the APK from the release: the line and ABI of the one `apk` holds, its download, and each line's release as
+   * first listed. Only one whose APK the checks took stays listed, so Try again looks up the others anew.
+   */
   private releaseAbi?: string;
-  private listed?: ListedRelease;
+  private releaseLine?: string;
+  private releaseReady?: ReleaseApk;
+  private readonly listed = new Map<string, ListedRelease>();
 
   constructor(private readonly d: UsbDeps, on: boolean) {
     this.state = { screen: on ? 'find' : 'off', flow: 'install', phases: [], log: [], ...(d.release ? { release: { state: 'waiting' } } : {}), ...(on && d.progress?.get() ? { changed: true } : {}) };
@@ -164,13 +173,19 @@ export class UsbSession {
       if (pick === this.picks) this.set({ apk: { name, size: 0, sha256: '', error: t('app.apk.unreadable', { reason: (e as Error).message }) } });
       return;
     }
+    const apk = await this.checkApk(name, bytes);
+    if (pick !== this.picks) return;
+    this.apk = apk.error ? undefined : bytes;
+    this.set({ apk });
+  }
+
+  /** What an APK file is, and `error` when it isn't one of the frame's apps. Keeps nothing of it. */
+  private async checkApk(name: string, bytes: Uint8Array): Promise<PickedApk> {
     const sha256 = hex(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>));
     let pkg: string | undefined, error: string | undefined;
     try { pkg = await apkPackage(bytes); } catch (e) { error = (e as Error).message; }
     if (pkg && !this.d.frame.apps.some((a) => a.package === pkg)) error = t('usb.apk.notApp', { pkg, app: this.d.frame.app });
-    if (pick !== this.picks) return;
-    this.apk = error ? undefined : bytes;
-    this.set({ apk: { name, size: bytes.length, sha256, package: pkg, ...(error ? { error } : {}) } });
+    return { name, size: bytes.length, sha256, package: pkg, ...(error ? { error } : {}) };
   }
 
   /**
@@ -185,8 +200,11 @@ export class UsbSession {
       const { bytes, ready, release } = await releaseApk(this.d.frame.apk as ReleaseLine, this.d.release, (release) => this.set({ release }), { requireDigest: true });
       this.log(`${ready.name} from ${ready.tag}: SHA-256 ${ready.sha256}, as the release publishes it`);
       await this.pickApk(ready.name, bytes);
-      this.releaseAbi = this.apk ? this.d.frame.apk.abi : undefined;
-      this.listed = this.apk ? release : undefined;
+      const { line, abi } = this.d.frame.apk;
+      this.releaseAbi = this.apk ? abi : undefined;
+      this.releaseLine = this.apk ? line : undefined;
+      this.releaseReady = this.apk ? ready : undefined;
+      if (this.apk) this.listed.set(line, release); else this.listed.delete(line);
       // an APK the checks refuse is an error of the release, so Try again can fetch a fixed one
       const refused = this.state.apk?.error;
       this.set({ release: refused ? { state: 'error', why: t('app.release.refused', { reason: refused }, ['reason']) } : ready });
@@ -240,7 +258,7 @@ export class UsbSession {
   toSteps() { if (!this.blocked()) this.set({ screen: 'debug', stepsFrom: 'named' }); }
 
   /** Back from the named screen to the first one: the device picked goes, and Find asks the browser's list again. */
-  restart() { if (this.state.finding) return; this.release(); this.set({ screen: 'find', identified: undefined, usbName: undefined, brand: undefined, stepsFrom: undefined, findError: undefined }); }
+  restart() { if (this.state.finding) return; this.release(); this.set({ ...this.heldRelease(), screen: 'find', identified: undefined, usbName: undefined, brand: undefined, stepsFrom: undefined, findError: undefined }); }
 
   /** Back from the steps, to the screen that led there: the brand list, or the device Kiln named. */
   backFromSteps() { this.set({ screen: this.state.stepsFrom ?? (this.state.identified?.pick ? 'brand' : 'named') }); }
@@ -249,11 +267,15 @@ export class UsbSession {
   backToSteps() { if (!this.state.connecting && this.state.screen === 'allow') this.set({ screen: 'debug', connectError: undefined }); }
 
   /** From the first screen: undo an install (or back to installing). Undo needs USB debugging too, so the same steps follow. */
-  setFlow(flow: Flow) { this.set({ flow }); }
+  setFlow(flow: Flow) {
+    if (flow === 'install') this.undoStats.leave();
+    this.set({ flow });
+  }
 
   /** Lets go of the device's USB link (a new session replaces this one, or the run ended). */
   close() {
     this.activeStats?.abandonCurrent('leftFlow');
+    this.undoStats.leave();
     this.release();
   }
 
@@ -262,6 +284,9 @@ export class UsbSession {
     this.device = undefined;
     void d?.close?.().catch(() => {});
   }
+
+  /** The download of the APK Kiln holds, in place of what became of one for an earlier device (none, or refused). */
+  private heldRelease(): Pick<UsbState, 'release'> { return this.releaseReady ? { release: this.releaseReady } : {}; }
 
   /** Undo from Done: Kiln let go of the device there, so this asks for it again. Must run inside the click. */
   async undoFromDone(): Promise<void> {
@@ -276,6 +301,7 @@ export class UsbSession {
    */
   async connect(): Promise<void> {
     if (this.state.connecting || this.state.screen === 'working') return;
+    if (this.state.flow === 'undo') this.undoStats.begin(this.frame.id, 'remove');
     const kept = this.device;
     const { reopen, picked } = this.d;
     const asking = kept ? Promise.resolve({ panel: kept }) : askAdb({
@@ -286,10 +312,11 @@ export class UsbSession {
       authMs: this.frame.prepared ? 15_000 : Number.POSITIVE_INFINITY, sleep: this.d.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))),
       onWait: (why) => this.log('', `${cap(this.d.frame.the)} didn't let this browser in yet (${why}). Asking again in 5 s.`),
     });
-    this.set({ screen: 'allow', connecting: true, connectError: undefined, error: undefined });
+    this.set({ ...this.heldRelease(), screen: 'allow', connecting: true, connectError: undefined, error: undefined });
     const asked = await asking;
     if (!asked.panel) {
       const e = asked.last;
+      this.undoStats.fail(e);
       this.set({ connecting: false, connectError: nothingPicked(e) && !asked.picked ? (this.frame.prepared ? t('usb.allow.nothingPickedPaired', { the: this.frame.the }) : t('usb.allow.nothingPicked', { the: this.frame.the })) : (e as Error).message });
       return;
     }
@@ -318,7 +345,7 @@ export class UsbSession {
       setStage('check');
       const device = await this.checkedDevice();
       if (stats.active && !stats.hasVersion) await stats.readUsbVersion(device);
-      if (this.d.release) await this.releaseFor(device, () => { setStage('download'); });
+      if (this.d.release) await this.releaseFor(device, this.d.release, () => { setStage('download'); });
       const apk = this.apk;
       if (!apk || device !== this.device) throw new UsbDisconnectedError(t('usb.error.interrupted'));
       setStage('plan');
@@ -345,32 +372,52 @@ export class UsbSession {
   }
 
   /**
-   * With the APK from the release: the build for the ABIs this device runs (`ro.product.cpu.abilist`, preferred
-   * first), from the release the first screen downloaded from, when it isn't that ABI. Reads only, each read bounded.
+   * With the APK from the release: the build for this device's Android and for the ABIs it runs
+   * (`ro.product.cpu.abilist`, preferred first), when the first screen's download isn't that. Another ABI comes from the
+   * release that download came from, an older Android's build from its own line. Reads only, each read bounded.
    */
-  private async releaseFor(p: Device, onDownload?: () => void): Promise<void> {
-    const abis = (await within(p, 'getprop ro.product.cpu.abilist', this.d.readMs ?? USB_READ_MS, cap(this.d.frame.the))).out.split(',').map((a) => a.trim()).filter(Boolean);
+  private async releaseFor(p: Device, fetching: typeof fetch, onDownload?: () => void): Promise<void> {
+    const read = async (prop: string) => (await within(p, `getprop ${prop}`, this.d.readMs ?? USB_READ_MS, cap(this.d.frame.the))).out;
+    const { apk, app, short, the } = this.d.frame;
+    const sdk = apk.older ? Number.parseInt((await read('ro.build.version.sdk')).trim(), 10) : NaN;
+    const older = apk.older && sdk >= apk.older.apis.min && sdk <= apk.older.apis.max ? apk.older.line : undefined;
+    const line = older ?? apk.line;
+    this.set({ older: !!older });
+    const abis = (await read('ro.product.cpu.abilist')).split(',').map((a) => a.trim()).filter(Boolean);
     const ships = FRAMES.find((x) => x.id === this.d.frame.id)?.abis ?? [];
     const abi = apkAbi(abis, ships);
     if (!abi) {
       if (abis.length && ships.length) throw new Refused(t('usb.refused.abi', { short: this.d.frame.short, abis: abis.join(', '), app: this.d.frame.app, ships: ships.join(' and ') }));
       return; // the recipe reads the device itself, and says what it can't take
     }
-    if (abi === this.releaseAbi && this.apk) return;
+    if (abi === this.releaseAbi && line === this.releaseLine && this.apk) return;
     onDownload?.();
-    this.log(`${cap(this.d.frame.the)} runs ${abis.join(', ')}: the release's ${abi} build`);
-    const got = await releaseApk({ line: this.d.frame.apk.line, abi, ...(this.listed ? { from: this.listed } : {}) }, this.d.release!, (release) => this.set({ release }), { requireDigest: true }).catch((e: unknown) => {
+    this.log(`${cap(this.d.frame.the)} runs ${older ? `Android ${this.d.frame.androidName(sdk)} on ` : ''}${abis.join(', ')}: the ${older ? 'legacy' : 'release\'s'} ${abi} build`);
+    const listed = this.listed.get(line);
+    const got = await releaseApk({ line: line as ReleaseLine['line'], abi, ...(listed ? { from: listed } : {}) }, fetching, (release) => { this.set({ release }); }, { requireDigest: true }).catch((e: unknown) => {
+      this.listed.delete(line);
       if (!(e instanceof NoRelease)) throw e;
       this.set({ release: { state: 'none' } });
-      throw new Refused(`${this.d.frame.app} ${this.listed?.version ?? ''} has no ${abi} build, which this ${this.d.frame.short} needs.`.replace('  ', ' '));
+      if (older) throw new Refused(t('usb.refused.older', { app, version: this.d.frame.androidName(sdk) }));
+      throw new Refused(`${app} ${listed?.version ?? ''} has no ${abi} build, which this ${short} needs.`.replace('  ', ' '));
     });
-    const { bytes, ready } = got;
+    const { bytes, ready, release } = got;
     this.log(`${ready.name} from ${ready.tag}: SHA-256 ${ready.sha256}, as the release publishes it`);
-    await this.pickApk(ready.name, bytes);
-    const refused = this.state.apk?.error;
-    this.set({ release: refused ? { state: 'error', why: t('app.release.refused', { reason: refused }, ['reason']) } : ready });
-    if (refused || !this.apk) throw new Refused(refused ? t('usb.refused.release', { abi, the: this.d.frame.the, reason: refused }, ['reason']) : t('usb.refused.unreadable', { abi, the: this.d.frame.the }));
+    const picked = await this.checkApk(ready.name, bytes);
+    if (picked.error || !picked.package) {
+      // the APK from before stays, so Try again is open, and looks this line's release up anew
+      this.listed.delete(line);
+      const why = picked.error ? t('usb.refused.release', { abi, the, reason: picked.error }, ['reason']) : t('usb.refused.unreadable', { abi, the });
+      this.set({ release: { state: 'error', why } });
+      throw new Refused(why);
+    }
+    this.picks++;
+    this.apk = bytes;
+    this.listed.set(line, release);
     this.releaseAbi = abi;
+    this.releaseLine = line;
+    this.releaseReady = ready;
+    this.set({ apk: picked, release: ready });
   }
 
   /** The device for one run: its reads can't wait for ever, and a write that takes long says so on screen. */
@@ -382,7 +429,13 @@ export class UsbSession {
     await this.work(async () => {
       const device = await this.checkedDevice();
       this.d.progress?.set({ at: 'written' });
-      const { removed, restored, left } = await this.d.frame.undo(this.limited(device), { onStep: this.log, sleep: this.d.sleep });
+      this.undoStats.progress('remove', 'connected');
+      const { removed, restored, left } = await this.d.frame.undo(this.limited(device), {
+        onStep: (step, detail) => {
+          if (/^(Removing|Restoring) /.test(step)) this.undoStats.progress('remove', 'written');
+          this.log(step, detail);
+        }, sleep: this.d.sleep,
+      });
       return { flow: 'undo', removed, ...(restored && restored.length > 0 ? { restored } : {}), ...(left && left.length > 0 ? { left } : {}) };
     });
   }
@@ -397,13 +450,15 @@ export class UsbSession {
       stats.begin(this.frame.id, false, 'connect', 'connected');
       this.activeStats = stats;
     }
-    this.set({ screen: 'working', slow: undefined, phases: [], granted: undefined, result: undefined, error: undefined, own: undefined });
+    this.set({ screen: 'working', older: undefined, slow: undefined, phases: [], granted: undefined, result: undefined, error: undefined, own: undefined });
     try {
       const result = await run(stats, (next) => {
         stage = next;
         stats.progress(next === 'download' ? 'download' : next === 'install' ? 'app' : 'connect', 'connected');
       });
       if (result.flow === 'install') stats.success();
+      else if (result.left?.length) this.undoStats.fail(undefined, {}, 'verify');
+      else this.undoStats.finish('removed');
       this.d.progress?.set(undefined);
       if (result.flow === 'install' && this.d.handOver && this.device) {
         // the standard flow has the device from here; this page, opened again, starts from its first screen
@@ -419,8 +474,9 @@ export class UsbSession {
       if (stats.active && !stats.hasVersion && this.device && !(e instanceof OwnFrameRefused)) {
         await stats.readUsbVersion(this.device);
       }
+      if (this.state.flow === 'undo') this.undoStats.fail(e, { connection: this.device });
       const { phase, code, last } = usbFailure(stage, this.state.phases, e, this.state.release?.state === 'none');
-      const stopped = stats.fail(phase, code, last);
+      const stopped = stats.fail(phase, code, last, undefined, e, { connection: this.device });
       if (e instanceof OwnFrameRefused) {
         const device = this.device;
         this.device = undefined;
@@ -434,7 +490,7 @@ export class UsbSession {
       } else if (!(e instanceof Refused)) this.release();
       this.log('Stopped');
       this.log('', (e as Error).message);
-      this.set({ screen: 'error', stopped, error: (e as Error).message, ...(e instanceof OwnFrameRefused ? { own: e.own } : {}) });
+      this.set({ screen: 'error', stopped, error: e instanceof Refused ? t('usb.refused.nothing', { why: e.why }, ['why']) : (e as Error).message, ...(e instanceof OwnFrameRefused ? { own: e.own } : {}) });
     } finally {
       if (this.activeStats === stats) this.activeStats = undefined;
     }

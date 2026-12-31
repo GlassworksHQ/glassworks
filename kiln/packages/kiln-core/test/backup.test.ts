@@ -293,7 +293,7 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     expect((await tab1.files(r1.meta))[0]!.data).toEqual(new Uint8Array([0x11]));
   });
 
-  it('deletes only what Undo kept of the app storage: never a backup, a loader snapshot, or the copy it is told to keep', async () => {
+  it('deletes only the storage copies shown, never a backup, a loader snapshot, or a copy saved in another tab afterward', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('storage-copy-db');
     const bytes = new Uint8Array([1, 2, 3, 4]);
@@ -303,13 +303,16 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
       await makeRecord('panel-backup-before-undo-1', '2026-12-20T10:00:02Z', { [STORAGE_COPY]: bytes }, { checkpoint: true }),
       await makeRecord('panel-backup-before-undo-2', '2026-12-20T10:00:03Z', { [STORAGE_COPY]: bytes }, { checkpoint: true }),
     ];
-    for (const r of records) await store.save(r.meta, r.files);
+    for (const r of records.slice(0, 3)) await store.save(r.meta, r.files);
+    const shown = await store.storageCopies();
+    const newer = records[3]!;
+    await new BackupStore('storage-copy-db').save(newer.meta, newer.files);
     const ids = async () => (await store.list()).map((m) => m.id);
 
     expect((await store.storageCopies()).map((m) => m.id)).toEqual(['panel-backup-before-undo-2', 'panel-backup-before-undo-1']);
-    await store.deleteStorageCopies('panel-backup-before-undo-2');
+    await store.deleteStorageCopies(shown);
     expect(await ids()).toEqual(['panel-backup-20261220-100000', 'panel-backup-loader-1', 'panel-backup-before-undo-2']);
-    await store.deleteStorageCopies();
+    await store.deleteStorageCopies(await store.list());
     expect(await ids()).toEqual(['panel-backup-20261220-100000', 'panel-backup-loader-1']);
     // the bytes are gone too, and the others' are all there
     expect([...idb.fake.rawStore('storage-copy-db', 'files').keys()]).toEqual(['panel-backup-20261220-100000/boot', 'panel-backup-loader-1/loader']);

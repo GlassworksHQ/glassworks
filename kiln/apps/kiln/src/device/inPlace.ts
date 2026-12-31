@@ -98,6 +98,8 @@ const BUNDLE = 'bundle';
 /** The part that records a downloaded copy of the restore point: its restore image's SHA-256. Not under `restore/`. */
 const COPIED = 'restore-copied';
 
+export const inPlaceId = (serial: string, digest: string) => `${serial}-${digest}`;
+
 /**
  * An InPlaceStore in this browser's IndexedDB (`db`: the frame's `storage.inPlaceDb`; never rename it), as kiln-core's
  * BackupStore records: one per device and bundle, its id `<serial>-<digest>`, the bundle and each restore file a part.
@@ -105,13 +107,12 @@ const COPIED = 'restore-copied';
  */
 export function idbInPlaceStore(db: string): InPlaceStore {
   const store = new BackupStore(db);
-  const idOf = (serial: string, digest: string) => `${serial}-${digest}`;
-  const find = async (serial: string, digest: string) => (await store.list()).find((m) => m.id === idOf(serial, digest));
+  const find = async (serial: string, digest: string) => (await store.list()).find((m) => m.id === inPlaceId(serial, digest));
   const filesOf = async (m: BackupMeta | undefined) => (m ? store.files(m) : []);
   const save = async (serial: string, digest: string, parts: { part: string; data: Uint8Array }[], replace: 'parts' | 'new-parts' = 'parts') => {
     const byPart = new Map(parts.map((f) => [f.part, f]));
     const files: BackupFile[] = await Promise.all([...byPart.values()].map(async (f) => ({ part: f.part, data: f.data, sha256: await sha256Hex(f.data), crc: 0 })));
-    await store.save({ id: idOf(serial, digest), created: new Date().toISOString(), serial, bootWasPatched: false,
+    await store.save({ id: inPlaceId(serial, digest), created: new Date().toISOString(), serial, bootWasPatched: false,
       files: files.map((f) => ({ part: f.part, size: f.data.byteLength, sha256: f.sha256 })) }, files, { replace });
   };
   const getRestore = async (s: string, d: string) => {

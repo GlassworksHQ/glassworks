@@ -1,0 +1,208 @@
+{
+  "about": "card-mod's `text-shadow` on `ha-card` of a Markdown card and of clock-weather-card (#5427): whether Vitro draws it. `styles` are whole card_mod styles of a Markdown card. Read by TextShadowTest (the engine), vitroCompat.test.ts (the site) and test_audit_vitro_dashboard.py (the audit script).",
+  "cases": [
+    {
+      "css": "0 0 4px #000",
+      "drawn": true
+    },
+    {
+      "css": "0 0 4px",
+      "drawn": false
+    },
+    {
+      "css": "none",
+      "drawn": true
+    },
+    {
+      "css": "1px 1px 2px rgba(0,0,0,.6)",
+      "drawn": true
+    },
+    {
+      "css": "#000 0 0 4px",
+      "drawn": true
+    },
+    {
+      "css": "-1px 2px black",
+      "drawn": true
+    },
+    {
+      "css": "0.1em 0.1em 0.2em red",
+      "drawn": true
+    },
+    {
+      "css": "1rem 0 0 currentcolor",
+      "drawn": false
+    },
+    {
+      "css": "0 1px 3px rgb(0 0 0 / 40%)",
+      "drawn": true
+    },
+    {
+      "css": "inherit",
+      "drawn": false
+    },
+    {
+      "css": "unset",
+      "drawn": false
+    },
+    {
+      "css": "0 0 4px transparent",
+      "drawn": true
+    },
+    {
+      "css": "0 0 4px var(--shade)",
+      "drawn": true
+    },
+    {
+      "css": "0 0 4px #000, 0 0 8px #000",
+      "drawn": false
+    },
+    {
+      "css": "1px black",
+      "drawn": false
+    },
+    {
+      "css": "1px 1px -2px black",
+      "drawn": false
+    },
+    {
+      "css": "1vw 0 4px #000",
+      "drawn": false
+    },
+    {
+      "css": "0 0 4px nocolor",
+      "drawn": false
+    },
+    {
+      "css": "1px red 1px",
+      "drawn": false
+    },
+    {
+      "css": "0 0 4px 2px #000",
+      "drawn": false
+    },
+    {
+      "css": "calc(1px + 1px) 0 4px #000",
+      "drawn": false
+    },
+    {
+      "css": "0 0 400px #000",
+      "drawn": false
+    },
+    {
+      "css": "initial",
+      "drawn": true
+    },
+    {
+      "css": "revert",
+      "drawn": false
+    },
+    {
+      "css": "revert-layer",
+      "drawn": false
+    },
+    {
+      "css": "currentcolor 0 0 4px",
+      "drawn": false
+    },
+    {
+      "css": "100px -100px 4px #000",
+      "drawn": true
+    },
+    {
+      "css": "100000px 0 0 #000",
+      "drawn": false
+    },
+    {
+      "css": "0 -101px #000",
+      "drawn": false
+    },
+    {
+      "css": "1e1px 0 4px #000",
+      "drawn": false
+    },
+    {
+      "css": "0 0 4px\u00a0#000",
+      "drawn": false
+    },
+    {
+      "css": "0  0\t4px   #000",
+      "drawn": true
+    },
+    {
+      "css": "0 0 0 #000",
+      "drawn": true
+    }
+  ],
+  "styles": [
+    {
+      "style": "ha-card { text-shadow: 0 0 4px #000; } ha-markdown { color: red; }",
+      "drawn": true
+    },
+    {
+      "style": {
+        ".": "ha-card { text-shadow: 0 0 4px #000; }",
+        "ha-markdown$": "ha-markdown-element a { color: red; }"
+      },
+      "drawn": true
+    },
+    {
+      "style": "ha-card { opacity: 0.9; text-shadow: 0 0 4px #000; }",
+      "drawn": true
+    },
+    {
+      "style": "ha-card { {% if is_state('sun.sun', 'above_horizon') %} text-shadow: 0 0 4px #000; {% else %} text-shadow: none; {% endif %} }",
+      "drawn": true
+    },
+    {
+      "style": {
+        ".": "ha-card { text-shadow: 0 0 4px #000; }",
+        "ha-markdown$": "ha-markdown-element strong { text-shadow: 2px 2px 0 #000; }"
+      },
+      "drawn": false
+    },
+    {
+      "style": {
+        "ha-markdown$": "ha-markdown-element strong { text-shadow: 2px 2px 0 #000; }"
+      },
+      "drawn": false
+    },
+    {
+      "style": {
+        ".": "ha-card { text-shadow: 0 0 4px #000; }",
+        "ha-markdown$": "ha-markdown-element a { text-shadow: none; }"
+      },
+      "drawn": false
+    },
+    {
+      "style": {
+        "ha-markdown$": "ha-markdown-element a { text-shadow: none; }"
+      },
+      "drawn": true
+    },
+    {
+      "style": {
+        ".": "ha-card { text-shadow: 0 0 4px #000; }",
+        "ha-markdown$": "ha-markdown-element strong { opacity: 0.5; }"
+      },
+      "drawn": false
+    },
+    {
+      "style": {
+        ".": "ha-card { text-shadow: 0 0 4px #000; }",
+        "ha-markdown$": "ha-markdown-element em { visibility: hidden; }"
+      },
+      "drawn": false
+    },
+    {
+      "style": {
+        "ha-markdown$": "ha-markdown-element strong { opacity: 0.5; }"
+      },
+      "drawn": true
+    },
+    {
+      "style": "ha-card { text-shadow: none; } ha-markdown { opacity: 0.5; }",
+      "drawn": true
+    }
+  ]
+}

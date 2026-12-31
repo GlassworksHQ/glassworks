@@ -37,6 +37,12 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
 
     private var catalogs: CommunityCatalogs? = null
 
+    private var hardwareProbe: ((String) -> Boolean)? = null
+
+    private fun hardware(app: Context): (String) -> Boolean = synchronized(this) {
+        hardwareProbe ?: CatalogPage.hardware(app).also { hardwareProbe = it }
+    }
+
     private fun host(context: Context): ShardHost = synchronized(this) {
         host ?: ShardHost(context.applicationContext ?: context, runtime.build).also { host = it }
     }
@@ -55,7 +61,7 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
     private fun liveOfficialCatalog(context: Context): OfficialCatalog {
         val app = context.applicationContext ?: context
         val host = host(app)
-        val has = CatalogPage.hardware(app)
+        val has = hardware(app)
         return hostedCatalog(app).official(OfficialCatalog.shipped) { e -> CatalogPage.cantRun(e, host.panel, has) == null }
     }
 
@@ -99,7 +105,7 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
     private fun catalogPage(context: Context, catalog: OfficialCatalog, restart: () -> Unit = {}): CatalogPage {
         val host = host(context)
         val app = context.applicationContext ?: context
-        return CatalogPage(catalog, host.store, installer(app), host.panel, restart, hostedCatalog(app)::artwork, CatalogPage.hardware(app))
+        return CatalogPage(catalog, host.store, installer(app), host.panel, restart, hostedCatalog(app)::artwork, hardware(app))
     }
 
     private fun installer(app: Context): CatalogInstaller = synchronized(this) {
@@ -118,7 +124,7 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
         val host = host(app)
         val hc = hostedCatalog(app)
         updates ?: OfficialUpdates(
-            { OfficialCatalog.shipped }, host.store, host.links(runtime.releases.id), { installer(app) }, host.panel, CatalogPage.hardware(app),
+            { OfficialCatalog.shipped }, host.store, host.links(runtime.releases.id), { installer(app) }, host.panel, hardware(app),
             openPrefs = { ShardFiles.open(app, OfficialUpdates.PREFS) }, background = ::inBackground, freeSpace = { app.filesDir.usableSpace },
             onListed = { hc.refresh() }, liveCatalog = { liveOfficialCatalog(app) },
         ).also { updates = it }
@@ -145,7 +151,7 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
             },
             hosted = hc,
             catalogs = cc,
-            hasHardware = CatalogPage.hardware(app),
+            hasHardware = hardware(app),
         )
     }
 

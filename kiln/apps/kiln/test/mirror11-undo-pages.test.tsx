@@ -283,7 +283,7 @@ describe('Mirror 1.1 Undo', () => {
     } finally { idb.restore(); vi.restoreAllMocks(); }
   });
 
-  it('the anonymous install counts say nothing of a refused Undo, while the same page counts a stopped install', async () => {
+  it('a refused Undo is separate from a stopped install on the same page', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     localStorage.clear();
     const sent: string[] = [];
@@ -299,27 +299,44 @@ describe('Mirror 1.1 Undo', () => {
         await act(async () => { await s.undo(); });
       }
       await new Promise((r) => setTimeout(r, 20));
-      expect(sent).toEqual([]);
+      expect(sent.map((row) => JSON.parse(row))).toEqual(Array.from({ length: 4 }, () =>
+        expect.objectContaining({ flow: 'undo', result: 'failure', detail: expect.any(String) })));
+      sent.length = 0;
 
       await act(async () => { s.store.dispatch({ type: 'start', flow: 'install', now: Date.now() }); inside.fail(2, new Error('gone')); });
-      await vi.waitFor(() => { expect(sent).toHaveLength(1); });
+      await vi.waitFor(() => { expect(sent).toHaveLength(2); });
+      expect(JSON.parse(sent[0]!)).toMatchObject({ flow: 'undo', result: 'abandoned', reason: 'leftFlow' });
+      expect(JSON.parse(sent[1]!)).toMatchObject({ result: 'failure', detail: 'Error: gone' });
       s.close();
     } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); }
   });
 
-  it('says before it starts that a copy stays in this browser; keeps only the latest; and deletes it on request, without the backup', async () => {
+  it('keeps both verified copies when a second tab runs Undo during the first erase, even in the same second', async () => {
+    const idb = installFakeIdb();
+    try {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T12:00:00Z') });
+      const first = await restore(async () => {
+        const second = await restore(async () => {}, new Uint8Array(8192).fill(9));
+        second.s.close();
+      });
+      expect(first.s.store.state.screen).toBe('done');
+      first.s.close();
+      const reopened = new BackupStore('mirror11-pages');
+      const copies = await reopened.storageCopies();
+      expect(await Promise.all(copies.map(async m => (await reopened.files(m))[0]!.data[0]))).toEqual([9, 7]);
+    } finally { idb.restore(); vi.useRealTimers(); }
+  });
+
+  it('says before it starts that a copy stays in this browser and deletes it on request, without the backup', async () => {
     const idb = installFakeIdb();
     try {
       const u = await show('undo');
       expect(text()).toContain('saves a copy of the part it erases in this browser');
       u.close(); cleanup();
 
-      const first = await restore(async () => {});
-      const { store } = first;
+      const { s, store } = await restore(async () => {});
       const boot = await backupFile('boot', new Uint8Array(16));
       await store.save({ id: 'mirror11-backup-20261212-200000', created: '2026-12-12T20:00:00Z', bootWasPatched: false, files: [{ part: 'boot', size: 16, sha256: boot.sha256 }] }, [boot]);
-      first.s.close(); cleanup();
-      const { s } = await restore(async () => {});
       expect(await store.storageCopies()).toHaveLength(1);
 
       await vi.waitFor(() => { expect(text()).toContain('It can hold personal data'); });
@@ -350,8 +367,8 @@ describe('Mirror 1.1 Undo', () => {
 
       const next = new Uint8Array(8192).fill(9); // the Mirror has started and set its storage up since
       const c = await restore(async () => {}, next);
-      expect(await held(c.store)).toEqual([next]);
-      await vi.waitFor(() => { expect(text()).toContain('This browser has a copy of the erased storage'); });
+      expect(await held(c.store)).toEqual([next, begun, whole]);
+      await vi.waitFor(() => { expect(text()).toContain('This browser has copies of the erased storage'); });
       c.s.close(); cleanup();
 
       const d = await restore(async () => {}, begun);

@@ -80,6 +80,8 @@ data class DashboardConfig(
     val namedViewsOnly: Boolean = false,
     /** Carried beside the JSON and never serialized. Disk reads get the access that selected the file. */
     val homeAccess: HomeAccess? = null,
+    /** Stable non-translated identity for generated pathless panels (e.g. "security", "light", "default"). */
+    val strategyPanel: String? = null,
 ) {
     /** The config's JSON text as Home Assistant sent it, or null when it wasn't parsed from one. */
     val sentText: String? get() = asSent ?: source
@@ -366,6 +368,8 @@ data class CardConfig(
     val visibility: List<VisibilityCondition> = visibilityOf(raw),
     val childCards: List<CardConfig> = emptyList(),
     val source: JSONObject = raw, // the dashboard's own map, with the keys nothing reads: what card-mod calls `config`
+    /** True when the enclosing dashboard sets `button_card_templates_url` (Vitro doesn't load external template files). */
+    val hasButtonCardTemplatesUrl: Boolean = false,
 ) {
     val entity: String? get() = raw.text("entity")
     val title: String? get() = raw.text("title")
@@ -739,6 +743,7 @@ object LovelaceParser {
     internal fun parseDashboard(dashboard: JSONObject, encoded: String?): DashboardConfig {
         // button-card's dashboard templates are plain merges: done once here, for the native card and the island alike.
         val raw = dev.glassworks.engine.vitro.cards.ButtonCardTemplates.expandDashboard(dashboard)
+        val hasTemplateUrls = dev.glassworks.engine.vitro.cards.ButtonCardTemplates.hasTemplateUrls(dashboard)
         val title = raw.optString("title", "").ifEmpty { null }
         val viewsArr = raw.optJSONArray("views") ?: JSONArray()
         val views = ArrayList<ViewConfig>(viewsArr.length())
@@ -751,21 +756,21 @@ object LovelaceParser {
                 for (key in v.keys()) put(key, v.get(key))
                 put("background", background)
             }
-            views += parseView(i, effective)
+            views += parseView(i, effective, hasTemplateUrls)
         }
         // Without templates, the text HA sent is the source itself: no second copy.
         val source = if (raw === dashboard) encoded ?: raw.toString() else raw.toString()
         return DashboardConfig(title, views, source, hasStrategy(raw), asSent = if (raw === dashboard) null else encoded ?: dashboard.toString())
     }
 
-    fun parseView(index: Int, raw: JSONObject): ViewConfig {
+    fun parseView(index: Int, raw: JSONObject, hasTemplateUrls: Boolean = false): ViewConfig {
         val sectionsArr = raw.optJSONArray("sections")
         val sections = if (sectionsArr != null) {
-            (0 until sectionsArr.length()).mapNotNull { sectionsArr.optJSONObject(it)?.let { s -> parseSection(s) } }
+            (0 until sectionsArr.length()).mapNotNull { sectionsArr.optJSONObject(it)?.let { s -> parseSection(s, hasTemplateUrls = hasTemplateUrls) } }
         } else {
             emptyList()
         }
-        val cards = parseCards(raw.optJSONArray("cards"))
+        val cards = parseCards(raw.optJSONArray("cards"), hasTemplateUrls)
         val badges = parseBadges(raw.optJSONArray("badges"))
         val explicitType = raw.optString("type", "").ifEmpty { null }
         // HA's getViewType: `type`, else `panel: true`, else sections when the view has `sections`, else masonry when
@@ -794,9 +799,9 @@ object LovelaceParser {
             backPath = raw.text("back_path"),
             strategy = hasStrategy(raw),
             raw = raw,
-            sidebar = ViewSidebar.parse(raw.optJSONObject("sidebar"), ::parseSection),
-            header = ViewHeader.parse(raw.optJSONObject("header"), ::parseCard),
-            footer = ViewFooter.parse(raw.optJSONObject("footer"), ::parseCard),
+            sidebar = ViewSidebar.parse(raw.optJSONObject("sidebar")) { parseSection(it, hasTemplateUrls = hasTemplateUrls) },
+            header = ViewHeader.parse(raw.optJSONObject("header")) { parseCard(it, hasTemplateUrls = hasTemplateUrls) },
+            footer = ViewFooter.parse(raw.optJSONObject("footer")) { parseCard(it, hasTemplateUrls = hasTemplateUrls) },
             backgroundObject = backgroundObj,
         )
     }
@@ -805,11 +810,11 @@ object LovelaceParser {
     private fun hasStrategy(raw: JSONObject): Boolean = raw.has("strategy") && !raw.isNull("strategy")
 
     // HA moves a title into a heading card and deletes it: the section draws no title of its own then.
-    private fun parseSection(raw: JSONObject, titleCard: CardConfig? = sectionTitleCard(raw)): SectionConfig = SectionConfig(
+    private fun parseSection(raw: JSONObject, titleCard: CardConfig? = sectionTitleCard(raw), hasTemplateUrls: Boolean = false): SectionConfig = SectionConfig(
         type = raw.optString("type", "grid"),
         title = if (titleCard != null) null else raw.text("title"),
         columnSpan = raw.optInt("column_span", 1).coerceAtLeast(1),
-        cards = titleCard?.let { listOf(it) + parseCards(raw.optJSONArray("cards")) } ?: parseCards(raw.optJSONArray("cards")),
+        cards = titleCard?.let { listOf(it) + parseCards(raw.optJSONArray("cards"), hasTemplateUrls) } ?: parseCards(raw.optJSONArray("cards"), hasTemplateUrls),
         visibility = visibilityOf(raw),
         strategy = hasStrategy(raw),
         background = SectionBackground.parse(raw),
@@ -832,11 +837,11 @@ object LovelaceParser {
         return if (truthy) parseCard(JSONObject().put("type", "heading").put("heading", title)) else null
     }
 
-    fun parseCards(arr: JSONArray?): List<CardConfig> {
+    fun parseCards(arr: JSONArray?, hasTemplateUrls: Boolean = false): List<CardConfig> {
         if (arr == null) return emptyList()
         val out = ArrayList<CardConfig>(arr.length())
         for (i in 0 until arr.length()) {
-            arr.optJSONObject(i)?.let(::parseCard)?.let { out += it }
+            arr.optJSONObject(i)?.let { parseCard(it, hasTemplateUrls = hasTemplateUrls) }?.let { out += it }
         }
         return out
     }
@@ -847,27 +852,29 @@ object LovelaceParser {
         "custom:swipe-card",
     )
 
-    fun parseCard(json: JSONObject, strip: Boolean = true): CardConfig {
+    fun parseCard(json: JSONObject, strip: Boolean = true, hasTemplateUrls: Boolean = false): CardConfig {
         val type = json.optString("type", "entities").ifEmpty { "entities" }
         // A built-in card's keys HA never reads aren't the card's: HA ignores them, and so does Vitro's native card.
         val raw = if (strip) NativeOptions.withoutUnread(type, json) else json
         val children = when (type) {
-            in CARDS_FIELD_TYPES -> parseCards(raw.optJSONArray("cards"))
-            "conditional", "custom:mod-card" -> listOfNotNull(raw.optJSONObject("card")?.let(::parseCard))
-            "entities" -> rowCards(raw.optJSONArray("entities"))
+            in CARDS_FIELD_TYPES -> parseCards(raw.optJSONArray("cards"), hasTemplateUrls)
+            "conditional", "custom:mod-card" -> listOfNotNull(raw.optJSONObject("card")?.let { parseCard(it, hasTemplateUrls = hasTemplateUrls) })
+            "entities" -> rowCards(raw.optJSONArray("entities"), hasTemplateUrls)
             else -> emptyList()
         }
-        return CardConfig(type = type, raw = raw, childCards = children, source = json)
+        return CardConfig(type = type, raw = raw, childCards = children, source = json, hasButtonCardTemplatesUrl = hasTemplateUrls)
     }
 
     /** The cards among an entities card's rows ([EntityRowConfig.CARD_ROWS]), a conditional row's included. */
-    private fun rowCards(rows: JSONArray?): List<CardConfig> {
+    private fun rowCards(rows: JSONArray?, hasTemplateUrls: Boolean = false): List<CardConfig> {
         if (rows == null) return emptyList()
         val out = ArrayList<CardConfig>()
         for (i in 0 until rows.length()) {
             var row = rows.optJSONObject(i)
             while (row != null && row.text("type") == "conditional") row = row.optJSONObject("row")
-            if (row != null && row.text("type") in EntityRowConfig.CARD_ROWS) EntityRowConfig.parse(row)?.card()?.let { out += it }
+            if (row != null && row.text("type") in EntityRowConfig.CARD_ROWS) {
+                EntityRowConfig.parse(row)?.card()?.let { out += if (hasTemplateUrls) it.copy(hasButtonCardTemplatesUrl = true) else it }
+            }
         }
         return out
     }

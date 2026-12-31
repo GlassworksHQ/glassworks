@@ -125,7 +125,8 @@ private infix fun CardConfig.isAgain(other: CardConfig) = source === other.sourc
  *
  * A text goes to the same card's same field: the card of the same map in the dashboard (an `@media` in it gives it another
  * config for each answer, [ViewMedia]), or, in a dashboard read again, the only one with an equal one. A card that's gone or
- * changed takes its text along. So do a pop-up, which is made again only once its view is whole, frames later ([PopUpHost.shown]), and another dashboard, server or sign-in ([ViewCache.forgetViewState]). A code goes over within one turn of the main thread or not at all. Main thread.
+ * changed takes its text along. So does another dashboard, server or sign-in ([ViewCache.forgetViewState]). A code goes over within one turn of the main thread or not at all.
+ * A pop-up is made again on its own, in one go, once its view is whole ([across]). Main thread.
  */
 internal class TypedFields(private val owner: VitroView) {
     private class Found(val card: CardConfig, val name: String, val field: TypedField) {
@@ -201,6 +202,25 @@ internal class TypedFields(private val owner: VitroView) {
         if (all) return forget()
         kept = rest
         if (!waiting) letGo()
+    }
+
+    /** [old]'s cards are built again at once, by [make]: what's typed in them goes over to the ones it gives. */
+    fun across(old: View, make: () -> View?) {
+        val from = fieldsIn(old)
+        val typed = from.mapNotNull { f -> f.field.typed()?.let { Kept(f, only = from.count(f::equal) == 1, typed = it) } }
+        val focused = typed.filter { it.typed.focused >= 0 }
+        focused.forEach { it.at.field.handOver() }
+        val keyboard = if (focused.isEmpty()) null else (owner.findFocus() as? EditText)?.let(::KeyboardHold)
+        keyboard?.let { owner.addView(it, 1, 1); if (it.requestFocus()) it.takesKeyboard() }
+        try {
+            val to = fieldsIn(make())
+            for (k in typed) (to.firstOrNull(k.at::same) ?: if (k.only) to.filter(k.at::equal).singleOrNull() else null)?.field?.putBack(k.typed)
+        } finally {
+            if (keyboard != null) {
+                owner.findFocus()?.takeIf { it !== keyboard }?.takesKeyboard()
+                owner.removeView(keyboard)
+            }
+        }
     }
 
     /** Whether a card still to come is, or has in it, the one the focus waits for: a dashboard read again has none. */

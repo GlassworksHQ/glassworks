@@ -10,7 +10,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
-import { readNamedBackupZip, sha256Hex, type InPlaceCode, type InPlaceSimDevice } from '@glassworks/kiln-core';
+import { BackupIntegrityError, readNamedBackupZip, sha256Hex, type InPlaceCode, type InPlaceSimDevice } from '@glassworks/kiln-core';
 import { FAKE_SERIAL, buildFakeGwsbBundle } from '@glassworks/lululemon-mirror-installer/fakes';
 import { kilnSim } from '@glassworks/lululemon-mirror-installer/sim';
 import type { PanelShell } from '@glassworks/adb';
@@ -20,7 +20,8 @@ import { ImageFlow, inPlaceStep, installRoutes } from '../src/device/DevicePage'
 import { imageRail } from '../src/device/ImageScreens';
 import { imageDemo } from '../src/device/imageDemo';
 import { ImageSession, sessionSeen, type DeviceProgress, type ImageDeps, type ProgressMark, type Seen } from '../src/device/imageSession';
-import { memoryInPlaceStore, restorePointZip, type InPlaceStore } from '../src/device/inPlace';
+import { installFakeIdb } from '../../../packages/kiln-core/test/fakeIdb';
+import { idbInPlaceStore, memoryInPlaceStore, restorePointZip, type InPlaceStore } from '../src/device/inPlace';
 import { routesOf } from '../src/app/[frame]/frames';
 import { withAppStreams } from '../src/wizard/demo';
 import { latestRestore } from './latest-restore';
@@ -38,7 +39,9 @@ beforeAll(() => {
   globalThis.ResizeObserver = class { observe() {} disconnect() {} } as never;
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
-afterEach(() => cleanup());
+/** Every session a test made: an Undo it leaves open would still count when a later test closes the page. */
+const opened: ImageSession[] = [];
+afterEach(() => { for (const image of opened.splice(0)) image.undoStats.leave(); cleanup(); });
 
 const sim = kilnSim.inPlace!;
 const RECIPE = mirrorFrame.imageFlow.recipes.find((r) => r.mode === 'in-place')!;
@@ -105,6 +108,7 @@ function rig(o: { lan?: 'ok' | 'drop-midway' | 'offline' | 'lna-denied'; tampere
     handOver: handTo().handOver,
     ...o.deps,
   });
+  opened.push(image);
   void app;
   return { image, dev, store, progress, flashed, adb, closes: () => closes };
 }
@@ -666,6 +670,16 @@ describe('a reload', () => {
   });
 });
 
+function captureStats() {
+  const rows: Record<string, unknown>[] = [];
+  vi.stubGlobal('location', { origin: 'http://127.0.0.1:5174', search: '' });
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    rows.push(JSON.parse(String(init.body)));
+    throw Error('stats unavailable');
+  });
+  return rows;
+}
+
 describe('the way back (restore-blocks)', () => {
   async function installed() {
     const r = rig();
@@ -676,6 +690,157 @@ describe('the way back (restore-blocks)', () => {
     await r.image.connectAdb();
     return { r, zip };
   }
+
+  it('redacts a restore key and serial from a storage error after reloading Undo', async () => {
+    const rows = captureStats();
+    try {
+      const store = memoryInPlaceStore();
+      const progress = tab();
+      const key = { serial: FAKE_SERIAL, digest: 'ab'.repeat(32) };
+      await store.putRestore(key.serial, key.digest, [{ filename: 'system', data: Uint8Array.of(1) }]);
+      progress.set({ at: 'undo', image: RECIPE.id, restore: key, serial: key.serial, digest: key.digest });
+      store.getRestore = async (s, d) => { throw new BackupIntegrityError('backup ' + s + '-' + d + ' lost boot for ' + s); };
+      rig({ store, progress });
+      await vi.waitFor(() => expect(rows.length).toBe(1));
+      expect(rows[0]!.detail).toBe('BackupIntegrityError: backup <backup> lost boot for <serial>');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('redacts the id of a broken restore point found in this browser', async () => {
+    const rows = captureStats();
+    const { fake, restore } = installFakeIdb();
+    try {
+      const store = idbInPlaceStore('test');
+      await store.putBundle('fixture', 'older-digest', Uint8Array.of(2));
+      await store.putRestore(FAKE_SERIAL, 'fixture-digest', [{ filename: 'system', data: Uint8Array.of(1) }]);
+      fake.rawStore('test', 'files').clear();
+      await rig({ store }).image.startUndo();
+      expect(rows[0]!.detail).toBe('BackupIntegrityError: backup <backup> lost restore/system');
+    } finally { restore(); vi.unstubAllGlobals(); }
+  });
+
+  it.each(['fails', 'answers'])('a browser backup that %s late changes nothing once a zip was picked', async how => {
+    const { r } = await installed();
+    const rows = captureStats();
+    try {
+      const kept = (await latestRestore(r.store))!;
+      const zip = await restorePointZip(RECIPE.id, kept.files);
+      let late!: () => void;
+      let asked = 0; // the first look at this browser's restore points, the page's own, is the late one
+      const store: InPlaceStore = { ...r.store, restores: () => asked++ ? r.store.restores() : new Promise((done, failed) => {
+        late = () => how === 'fails' ? failed(new BackupIntegrityError('backup lost boot')) : done([kept]);
+      }) };
+      const { image } = rig({ dev: r.dev, store, progress: r.progress });
+      const opening = image.startUndo();
+      await image.pickRestoreZip(new NodeBlob([await bytesOf(zip.blob) as Uint8Array<ArrayBuffer>]) as unknown as Blob, 'mine.zip');
+      const picked = image.state.undo;
+      expect(picked).toMatchObject({ at: 'start', source: expect.any(String), fileName: 'mine.zip' });
+      late();
+      await opening;
+      expect(image.state.undo).toBe(picked);
+      expect(rows).toEqual([]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it.each(['confirmed', 'left', 'closed', 'retry'])('counts a failed reboot only once when %s', async action => {
+    const { r } = await installed();
+    const rows = captureStats();
+    try {
+      const { image } = rig({ dev: r.dev, store: r.store, progress: r.progress, fail: (what, n) => what === 'reboot' && n === 0 });
+      await image.startUndo();
+      image.undoByHand();
+      await image.undoFlash();
+      expect(image.state.undo?.at).toBe('restart-error');
+      expect(rows.length).toBe(0);
+      if (action === 'confirmed') image.confirmUndoStartup();
+      if (action === 'closed') window.dispatchEvent(new PageTransitionEvent('pagehide'));
+      if (action === 'retry') await image.undoFlash();
+      image.undoStats.leave();
+      await Promise.resolve();
+      expect(rows).toHaveLength(1);
+      if (action === 'confirmed') expect(rows[0]).toMatchObject({ result: 'success', startup: 'confirmed' });
+      else if (action === 'retry') expect(rows[0]).toMatchObject({ result: 'abandoned', last: 'written' });
+      else expect(rows[0]).toMatchObject({ result: 'failure', last: 'written', detail: 'Error: the bootloader stopped answering (reboot)' });
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('an unusable zip is one stop, and one while Kiln compares the files over USB is another, at that step', async () => {
+    const { r } = await installed();
+    const rows = captureStats();
+    try {
+      const { image } = rig({ dev: r.dev, store: r.store, progress: r.progress, hangs: (cmd) => cmd === 'getprop ro.serialno', readMs: 20 });
+      await image.startUndo();
+      await image.pickRestoreZip(new NodeBlob([Uint8Array.of(1, 2, 3)]) as unknown as Blob, 'my-mirror.zip');
+      expect(image.state.undo).toMatchObject({ source: 'browser', error: expect.any(String) }); // the one before stays, and what was wrong shows
+      await image.undoRestart();
+      expect(image.state.connectError).toBeTruthy();
+      image.takeRisk(true);
+      await Promise.resolve();
+      expect(rows).toEqual([
+        expect.objectContaining({ flow: 'undo', result: 'failure', step: 'backup', reason: 'backupVerify', source: 'file' }),
+        expect.objectContaining({ flow: 'undo', result: 'failure', step: 'remove', reason: 'other', last: 'backup', source: 'browser' }),
+      ]);
+      expect(JSON.stringify(rows)).not.toMatch(/my-mirror|fake0/);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('another device on the cable, with its own restore point here, goes on as the same Undo', async () => {
+    const { r } = await installed();
+    const kept = (await latestRestore(r.store))!;
+    const other = await sha256Hex(new TextEncoder().encode('0000fake02'));
+    await r.store.putRestore('0000fake02', kept.digest, kept.files.map((f) => (f.filename === 'manifest.json'
+      ? { ...f, data: new TextEncoder().encode(JSON.stringify({ ...JSON.parse(new TextDecoder().decode(f.data)) as object, deviceIdHash: other, createdAt: '2099-01-01T00:00:00.000Z' })) } : f)));
+    const rows = captureStats();
+    try {
+      const { image } = rig({ dev: r.dev, store: r.store });
+      await image.startUndo();
+      await image.undoRestart();
+      expect(image.state.undo).toMatchObject({ at: 'start', switched: true });
+      expect(rows).toEqual([]);
+      image.undoByHand();
+      await image.undoFlash();
+      image.confirmUndoStartup();
+      await Promise.resolve();
+      expect(rows).toEqual([expect.objectContaining({ flow: 'undo', result: 'success', source: 'browser' })]);
+      expect(JSON.stringify(rows)).not.toMatch(/fake0|2099|[0-9a-f]{32}/);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('a browser with no room for the picked zip doesn\'t count as a stop: the way back goes on', async () => {
+    const { r, zip } = await installed();
+    const rows = captureStats();
+    try {
+      const none = { ...memoryInPlaceStore(), putRestore: async () => { throw new DOMException('no room', 'QuotaExceededError'); } };
+      const { image } = rig({ dev: r.dev, store: none });
+      await image.startUndo();
+      await image.pickRestoreZip(new NodeBlob([await bytesOf(zip.blob) as Uint8Array<ArrayBuffer>]) as unknown as Blob, zip.name);
+      image.undoByHand();
+      await image.undoFlash();
+      expect(image.state.undo).toMatchObject({ at: 'startup', notKept: true });
+      expect(rows).toEqual([]);
+      image.confirmUndoStartup();
+      await Promise.resolve();
+      expect(rows).toEqual([expect.objectContaining({ result: 'success', source: 'file', check: 'accepted', startup: 'confirmed' })]);
+      expect(JSON.stringify(rows)).not.toContain(zip.name);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('counts the fastboot way back only after the original start screen is confirmed', async () => {
+    const { r } = await installed();
+    const rows = captureStats();
+    try {
+      await r.image.startUndo();
+      r.image.undoByHand();
+      await r.image.undoFlash();
+      expect(r.image.state.undo?.at).toBe('startup');
+      expect(rows).toEqual([]);
+      r.image.confirmUndoStartup();
+      await Promise.resolve();
+      expect(rows).toEqual([expect.objectContaining({ flow: 'undo', source: 'browser', result: 'success',
+        skippedRemove: true, check: 'accepted', startup: 'confirmed', choice: 'factory' })]);
+      expect(r.image.state.undo?.at).toBe('done');
+    } finally { vi.unstubAllGlobals(); }
+  });
 
   it('writes this browser\'s restore point over the blocks it changed, then a fresh userdata, so nothing the app set stays', async () => {
     const { r } = await installed();
@@ -1273,6 +1438,49 @@ describe('a second install keeps the way back to the original system', () => {
     expect(r.image.state.undo?.risk).toBeUndefined();
   });
 
+  it('statistics: a picked zip that can\'t be used is one stop, and a file on the device that doesn\'t fit another, of the removal', async () => {
+    const one = rig();
+    await install(one);
+    await install(rig({ dev: one.dev, deps: key('other newer') }));
+    const rows = captureStats();
+    try {
+      const r = rig({ dev: one.dev, store: one.store });
+      await r.image.startUndo();
+      await r.image.pickRestoreZip(new NodeBlob([Uint8Array.of(1, 2, 3)]) as unknown as Blob, 'my-mirror.zip');
+      expect(r.image.state.undo?.error).toBeTruthy(); // still on the page while Kiln compares
+      await r.image.undoRestart();
+      expect(r.image.state.undo?.refused).toContain('isn\'t from any install Kiln knows here');
+      await Promise.resolve();
+      expect(rows).toEqual([
+        expect.objectContaining({ result: 'failure', step: 'backup', reason: 'backupVerify', source: 'file', detail: expect.stringMatching(/^\w*Error: /) }),
+        expect.objectContaining({ result: 'failure', step: 'remove', reason: 'other', last: 'backup', source: 'browser' }),
+      ]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('statistics: a restore point that isn\'t whole is one stop, with the reason and nothing of its name', async () => {
+    const one = rig();
+    const { zip } = await install(one);
+    const rows = captureStats();
+    try {
+      const store = memoryInPlaceStore();
+      await store.putRestore(FAKE_SERIAL, 'ab'.repeat(32), [{ filename: 'manifest.json', data: new Uint8Array([1]) }]);
+      const r = rig({ dev: one.dev, store });
+      await r.image.startUndo();
+      expect(r.image.state.undo).toMatchObject({ needs: 'first', error: expect.any(String) });
+      r.image.takeRisk(true);
+      await Promise.resolve();
+      expect(rows).toEqual([expect.objectContaining({ flow: 'undo', result: 'failure', step: 'backup', reason: 'backupVerify', detail: 'no manifest.json that can be read' })]);
+      await r.image.pickRestoreZip(await picked(zip), 'my-mirror.zip');
+      r.image.takeRisk(true); // the broken one is still here
+      await back(r, 'hand');
+      r.image.confirmUndoStartup();
+      await Promise.resolve();
+      expect(rows.slice(1)).toEqual([expect.objectContaining({ result: 'success' })]);
+      expect(JSON.stringify(rows)).not.toMatch(/my-mirror|fake0|(ab){8}/);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   describe('what USB refused, the buttons don\'t write', () => {
     const tabSeen = () => { let l: ReturnType<Seen['get']> = []; const s: Seen = { get: () => l, set: (x) => { l = x; } }; return s; };
 
@@ -1797,9 +2005,14 @@ describe('a second install keeps the way back to the original system', () => {
       const a = (await store.restores()).find((x) => x.serial === '0000fake02')!;
       const progress = tab();
       progress.set({ at: 'undo', image: RECIPE.id, serial: a.serial, digest: 'any', restore: a });
+      const rows = captureStats();
       const r = rig({ dev, store, progress });
       await vi.waitFor(() => expect(r.image.state.undo?.source).toBe('browser'));
       if (over === 'adb') await r.image.undoRestart(); else { r.image.undoByHand(); await r.image.undoFlash(); }
+      await Promise.resolve();
+      vi.unstubAllGlobals();
+      expect(rows).toEqual([expect.objectContaining({ result: 'failure', step: over === 'adb' ? 'remove' : 'restore', last: 'written' })]);
+      expect(JSON.stringify(rows)).not.toContain('fake0');
       expect(r.image.state.connectError).toContain('made on another device');
       expect(r.image.state.undo).toMatchObject({ source: 'browser' });
       expect(r.image.state.undo?.switched).toBeUndefined();
@@ -1982,7 +2195,12 @@ describe('a second install keeps the way back to the original system', () => {
     const r = rig({ dev: one.dev, store: one.store });
     await r.image.startUndo();
     expect(r.image.state.undo).toMatchObject({ differ: 'place' });
+    const rows = captureStats();
+    await r.image.pickRestoreZip(new NodeBlob([Uint8Array.of(1, 2, 3)]) as unknown as Blob, 'my-mirror.zip');
     await r.image.undoRestart();
+    await Promise.resolve();
+    vi.unstubAllGlobals();
+    expect(rows).toHaveLength(1); // the zip; a question isn't a stop, also with what was wrong with the zip still on the page
     expect(r.image.state.undo).toMatchObject({ at: 'start', fitAll: true });
     expect(r.image.state.undo?.source).toBeUndefined();
     show(r);

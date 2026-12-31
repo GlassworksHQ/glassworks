@@ -79,14 +79,7 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
             }
             addCell(row, box, fill = true)
         } else {
-            val s = HaHorizontalSliderView(ctx, color) { frac ->
-                val st = eid?.let { ctx.store[it] }
-                val step = (st?.attributes?.get("step") as? Number)?.toDouble() ?: 1.0
-                setValue(sliderValue(st, frac), stepPrecision(step))
-            }
-            s.mushroom = true
-            s.slideAfter = { mushroomSlideAfter(ctx, config.raw) }
-            s.inactiveColor = mushroomDisabled
+            val s = mushroomSlider(color) { frac -> commitSlider(frac) }
             s.showWhileSliding({ eid?.let { ctx.store[it] } }, { st, at ->
                 val step = (st.attributes["step"] as? Number)?.toDouble() ?: 1.0
                 st.copy(state = jsonNumber(sliderValue(st, at), stepPrecision(step)).toString())
@@ -95,6 +88,20 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
             addCell(row, s, fill = true)
         }
         start()
+    }
+
+    private fun commitSlider(frac: Float) {
+        val st = eid?.let { ctx.store[it] } ?: return
+        val step = (st.attributes["step"] as? Number)?.toDouble() ?: 1.0
+        val v = sliderValue(st, frac)
+        if (!v.isFinite()) return
+        val num = jsonNumber(v, stepPrecision(step))
+        val svcDomain = if (st.entityId.substringBefore('.') == "input_number") "input_number" else "number"
+        // number-value-control.ts: keep the released value on slider and card state until HA reports another, refuses
+        // the call, or the entity goes unavailable (callShowing / callOptimistic also reverts if HA stays silent).
+        callShowing({ cur ->
+            if (cur.state.toDoubleOrNull()?.takeIf { it.isFinite() } == num.toDouble()) cur else cur.copy(state = num.toString())
+        }, svcDomain, "set_value") { it.put("value", num) }
     }
 
     private fun bounds(s: EntityState?): Triple<Double, Double, Double> {

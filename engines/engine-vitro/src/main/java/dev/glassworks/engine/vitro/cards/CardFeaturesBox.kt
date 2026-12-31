@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.span
 
 /**
  * `hui-card-features` as the thermostat's and the humidifier's card have it under the dial (`width: 100%; flex: none;
@@ -23,27 +24,29 @@ internal class CardFeaturesBox(private val ctx: VitroCardContext, private val ro
 
     private val side get() = ctx.px(FEATURE_SIDE_PAD_CSS)
     private val gap = ctx.featureRowGapCss()
-    private fun gaps(count: Int) = ctx.px(count * gap)
-    private val rowHeight get() = ctx.px(FEATURE_HEIGHT_CSS)
+
+    /** Where row [index] starts with [above] rows shown over it, CSS px. Each edge is rounded where it falls (#3493). */
+    private fun top(index: Int, above: Int) = above * FEATURE_HEIGHT_CSS + index * gap
 
     /** The box's height as its features show now. */
-    val heightNow: Int get() = rows.count { it.visibility != GONE } * rowHeight + gaps(rows.size - 1) + ctx.px(FEATURE_BOTTOM_PAD_CSS)
+    val heightNow: Int get() = ctx.span(0f, top(rows.size - 1, rows.count { it.visibility != GONE }) + FEATURE_BOTTOM_PAD_CSS)
+
+    private inline fun eachShown(row: (view: View, fromCss: Float) -> Unit) {
+        var above = 0
+        for ((index, v) in rows.withIndex()) if (v.visibility != GONE) row(v, top(index, above++))
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val row = MeasureSpec.makeMeasureSpec((w - 2 * side).coerceAtLeast(0), MeasureSpec.EXACTLY)
-        for (v in rows) if (v.visibility != GONE) v.measure(row, MeasureSpec.makeMeasureSpec(rowHeight, MeasureSpec.EXACTLY))
+        eachShown { v, from -> v.measure(row, MeasureSpec.makeMeasureSpec(ctx.span(from, from + FEATURE_HEIGHT_CSS), MeasureSpec.EXACTLY)) }
         setMeasuredDimension(w, heightNow)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        var y = 0
-        for ((index, v) in rows.withIndex()) {
-            if (v.visibility != GONE) {
-                val top = y + gaps(index)
-                v.layout(side, top, side + v.measuredWidth, top + rowHeight)
-                y += rowHeight
-            }
+        eachShown { v, from ->
+            val top = ctx.span(0f, from)
+            v.layout(side, top, side + v.measuredWidth, top + v.measuredHeight)
         }
     }
 }
