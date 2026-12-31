@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -50,6 +51,10 @@ internal class BubblePopUpSheet(
     /** What a sidebar beside it takes of the window, px. */
     private val aside: () -> Int = { 0 },
     private val look: BubbleLook = BubbleLook.of(ctx, popUp.card),
+    /** True when the pop-up's config can produce a camera surface or web card while sliding. */
+    private val canHostCameraOrWeb: Boolean = false,
+    /** Active view's layer budget; the slide layer is only enabled when it fits inside this budget. */
+    private val slideLayerBudget: LayerPool.CardLayerBudget? = null,
 ) : MoreInfoGuardFrame(ctx.context) {
     private val raw = popUp.card.raw
     private val scriptColors = BubblePopUpColors(ctx.bubblePageTheme, raw)
@@ -102,7 +107,9 @@ internal class BubblePopUpSheet(
     }
 
     /** `.bubble-pop-up-background`: inset 0 behind the header and scroller (`styles.css:555`), or [shell] itself when both share one layer. */
-    private val bgLayer: View? = if (!separateBackground) null else View(ctx.context).apply {
+    private val bgLayer: View? = if (!separateBackground) null else object : View(ctx.context) {
+        override fun hasOverlappingRendering(): Boolean = popUpBorder != null
+    }.apply {
         background = popUpBackgroundDrawable()
         alpha = bgOpacity
         VitroAccess.notAControl(this)
@@ -144,7 +151,9 @@ internal class BubblePopUpSheet(
 
     internal val popUpBackground: View get() = bgLayer ?: shell
     private val scrimAlpha = look.number(BubbleStyles.BACKDROP, "opacity") ?: 1f
-    internal val scrim = View(ctx.context).apply {
+    internal val scrim = object : View(ctx.context) {
+        override fun hasOverlappingRendering(): Boolean = false
+    }.apply {
         // `backdrop.js`: the theme's card background at 60% of its lightness, 80% opaque.
         val bg = look.background(BubbleStyles.BACKDROP)
             ?: paint(backdropVars, "bubble-backdrop-background-color")
@@ -259,12 +268,70 @@ internal class BubblePopUpSheet(
 
     /** What waits for the sheet to stand. */
     private var whenOpen: (() -> Unit)? = null
+    private var pendingSlideLayer = false
+    private var slideLayerClaimed = false
+    private var slideLayerW = 0
+    private var slideLayerH = 0
 
     /** True while the sheet is sliding in from below the window. */
     internal val opening: Boolean get() = whenOpen != null
 
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (pendingSlideLayer) {
+            pendingSlideLayer = false
+            acquireSlideLayer()
+        } else if (slideLayerClaimed && (shell.width != slideLayerW || shell.height != slideLayerH)) {
+            acquireSlideLayer()
+        }
+    }
+
+    private fun requestSlideLayer() {
+        if (canHostCameraOrWeb || slideLayerBudget == null) return
+        if (shell.width > 0 && shell.height > 0) {
+            pendingSlideLayer = false
+            acquireSlideLayer()
+        } else {
+            pendingSlideLayer = true
+        }
+    }
+
+    private fun acquireSlideLayer() {
+        val budget = slideLayerBudget ?: return
+        val w = shell.width
+        val h = shell.height
+        if (w <= 0 || h <= 0 || LayerPool.layerBytes(w, h) > MAX_SLIDE_BYTES || canHostCameraOrWeb || hasLayerUnsafeChild(shell)) {
+            releaseSlideLayer()
+            return
+        }
+        if (shell !in budget.roots) budget.roots += shell
+        if (!budget.claim(shell, w, h)) {
+            releaseSlideLayer()
+            return
+        }
+        slideLayerClaimed = true
+        slideLayerW = w
+        slideLayerH = h
+        if (shell.layerType != LAYER_TYPE_HARDWARE) shell.setLayerType(LAYER_TYPE_HARDWARE, null)
+    }
+
+    internal fun releaseSlideLayer() {
+        pendingSlideLayer = false
+        if (slideLayerClaimed) {
+            slideLayerClaimed = false
+            slideLayerW = 0
+            slideLayerH = 0
+            if (shell.layerType == LAYER_TYPE_HARDWARE) shell.setLayerType(LAYER_TYPE_NONE, null)
+        }
+        slideLayerBudget?.let { budget ->
+            budget.release(shell)
+            budget.roots.remove(shell)
+        }
+    }
+
     private fun opened() {
         shell.animate().setListener(null)
+        releaseSlideLayer()
         val then = whenOpen ?: return
         whenOpen = null
         then()
@@ -275,6 +342,7 @@ internal class BubblePopUpSheet(
         whenOpen = then
         shell.translationY = resources.displayHeightPx.toFloat()
         scrim.alpha = 0f
+        requestSlideLayer()
         // A listener, not an end action: a finger or a detach that stops the slide ends it too.
         shell.animate().setListener(object : AnimatorListenerAdapter() { override fun onAnimationEnd(animation: Animator) = opened() })
             .translationY(0f).setDuration(SLIDE_MS).setInterpolator(EASE).start()
@@ -287,6 +355,7 @@ internal class BubblePopUpSheet(
         whenOpen = null
         cancelMotion()
         if (!isAttachedToWindow || !isShown) return finish()
+        requestSlideLayer()
         scrim.animate().alpha(0f).setDuration(SLIDE_MS).setInterpolator(EASE).start()
         shell.animate().translationY(shell.height.toFloat()).setDuration(SLIDE_MS).setInterpolator(EASE).withEndAction { finish() }.start()
     }
@@ -295,12 +364,14 @@ internal class BubblePopUpSheet(
     private fun finish() {
         if (finished) return
         finished = true
+        releaseSlideLayer()
         onClosed()
     }
 
     private fun cancelMotion() {
         shell.animate().cancel()
         scrim.animate().cancel()
+        releaseSlideLayer()
     }
 
     override fun closeAfterFailure() {
@@ -419,6 +490,7 @@ internal class BubblePopUpSheet(
     }
 
     internal companion object {
+        private const val MAX_SLIDE_BYTES = 6L * 1024 * 1024
         const val SLIDE_MS = 300L
         private val EASE = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
     }

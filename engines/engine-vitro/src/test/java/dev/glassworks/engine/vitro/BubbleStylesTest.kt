@@ -891,6 +891,10 @@ class BubbleStylesTest {
         assertEquals(GREEN, layered.closeIcon.tintColor)
         assertEquals(0.5f, layered.closeIcon.alpha, 0f)
         assertEquals(0xFF010203.toInt(), (layered.scrim.background as ColorDrawable).color)
+        assertFalse("Pop-up scrim does not trigger full-screen alpha saveLayer during fade", layered.scrim.hasOverlappingRendering())
+        assertFalse("Borderless separate pop-up background skips alpha saveLayer", layered.popUpBackground.hasOverlappingRendering())
+        val borderedBg = popUpSheet(".bubble-pop-up-background { background: #00f; border: 4px solid #fff; opacity: 0.5 }")
+        assertTrue("Bordered translucent pop-up background keeps group alpha", borderedBg.popUpBackground.hasOverlappingRendering())
         assertEquals("confined .bubble-backdrop is (0,2,0) after .bubble-backdrop.is-visible -> wins without !important", 0.4f, layered.scrim.alpha, 0f)
 
         // 2. --bubble-pop-up-background-color is inline on .bubble-pop-up (create.js:356):

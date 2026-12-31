@@ -102,6 +102,7 @@ internal class KeptViews(private val owner: VitroView) {
         owner.idlePreparer.onLowMemory()
         owner.backdropController.glass.lowMemory()
         owner.shell.dropLayer()
+        owner.popUps.sheet?.releaseSlideLayer()
         look()
     }
 
