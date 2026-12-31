@@ -28,6 +28,32 @@
     "connect": {
       "title": "Conecta tu Portal+",
       "body": "Con «ADB Enabled» activado en Settings → Debug, conecta el cable USB-C de datos al puerto y toca «Permitir» en la pantalla."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Micrófono",
+        "without": "Assist no podrá escucharte"
+      },
+      "secure-settings": {
+        "name": "Ubicación automática",
+        "without": "el proxy de Bluetooth no puede activar la ubicación automáticamente"
+      },
+      "overlay": {
+        "name": "Mostrar sobre otras aplicaciones",
+        "without": "los códigos de emparejamiento no pueden aparecer sobre otras aplicaciones"
+      },
+      "presence": {
+        "name": "Encender la pantalla al acercarte",
+        "without": "la pantalla no se encenderá automáticamente cuando te acerques al dispositivo"
+      }
     }
+  },
+  "picker": {
+    "needs": [
+      "Un Meta Portal+ con cable (14″ o 15,6″) con la sesión de Meta iniciada",
+      "Un cable USB-C de datos",
+      "La opción «ADB Enabled» activada en Settings → Debug"
+    ],
+    "wayBack": "Tu cuenta y las aplicaciones de Meta se mantienen intactas. Al deshacer la instalación, Kiln restaura la pantalla de inicio de Meta y elimina Glassworks."
   }
 }

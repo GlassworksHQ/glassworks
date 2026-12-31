@@ -28,6 +28,32 @@
     "connect": {
       "title": "Anslut din Portal Go",
       "body": "Slå på Settings → Debug → ADB Enabled. Anslut USB-C-datakabeln till porten under gummiskyddet i handtaget på baksidan och tryck på ”Tillåt” på skärmen."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Mikrofon",
+        "without": "Assist kan inte höra dig"
+      },
+      "secure-settings": {
+        "name": "Automatisk plats",
+        "without": "Bluetooth-proxyn kan inte slå på plats automatiskt"
+      },
+      "overlay": {
+        "name": "Visa över andra appar",
+        "without": "parkopplingskoder kan inte visas ovanpå andra appar"
+      },
+      "presence": {
+        "name": "Väck skärmen vid närvaro",
+        "without": "skärmen tänds inte automatiskt när du närmar dig enheten"
+      }
     }
+  },
+  "picker": {
+    "needs": [
+      "En Meta Portal Go där du är inloggad på Meta, laddad eller placerad i laddningsstationen",
+      "En USB-C-kabel för data och ett platt verktyg för att lyfta gummiskyddet i handtaget på baksidan",
+      "”ADB Enabled” aktiverat under Settings → Debug"
+    ],
+    "wayBack": "Ditt konto, Metas appar och inställningarna för batteriet och laddningsstationen förblir oförändrade. Om du ångrar installationen återställer Kiln Metas startskärm och tar bort Glassworks."
   }
 }

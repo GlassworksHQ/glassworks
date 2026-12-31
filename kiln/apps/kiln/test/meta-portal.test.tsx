@@ -32,7 +32,10 @@ afterEach(() => { cleanup(); registry.clear(); history.replaceState(null, '', '/
 
 describe('/meta-portal prepared USB flow with Allow prompt', () => {
   it('translates each illustrated step and keeps the firmware labels and installer intact', async () => {
-    const dev = displayFrame(metaPortalGo, await frameWordsIn(metaPortalGo.id, 'es'));
+    const words = await frameWordsIn(metaPortalGo.id, 'es');
+    const dev = displayFrame(metaPortalGo, words);
+    expect(words?.picker?.wayBack).toContain('Al deshacer la instalación');
+    expect(dev.grants.presence?.name).toBe('Encender la pantalla al acercarte');
     expect(dev.prepared?.walkthrough?.handleCover?.title).toBe('Levanta la cubierta de goma');
     expect(dev.prepared?.walkthrough?.undoSettings).toBe('Ajustes de Android');
     expect(dev.identifyPicked().steps.unlock).toEqual(metaPortalGo.identifyPicked().steps.unlock);

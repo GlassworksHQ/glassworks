@@ -24,6 +24,32 @@
     "connect": {
       "title": "Verbind je Portal+",
       "body": "Zet Settings → Debug → ADB Enabled aan. Sluit de USB-C-datakabel aan op de poort en tik op ‘Toestaan’."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Microfoon",
+        "without": "Assist kan je niet horen"
+      },
+      "secure-settings": {
+        "name": "Automatische locatie",
+        "without": "de Bluetooth-proxy kan Locatie niet automatisch aanzetten"
+      },
+      "overlay": {
+        "name": "Weergeven boven andere apps",
+        "without": "koppelcodes kunnen niet boven andere apps verschijnen"
+      },
+      "presence": {
+        "name": "Scherm aan bij nadering",
+        "without": "het scherm gaat niet automatisch aan als je naar het apparaat toe loopt"
+      }
     }
+  },
+  "picker": {
+    "needs": [
+      "Een Meta Portal+ met netsnoer (14″ of 15,6″) waarop je bij Meta bent aangemeld",
+      "Een USB-C-datakabel",
+      "De optie ‘ADB Enabled’ ingeschakeld onder Settings → Debug"
+    ],
+    "wayBack": "Je account en de apps van Meta blijven ongewijzigd. Als je de installatie ongedaan maakt, herstelt Kiln het startscherm van Meta en verwijdert het Glassworks."
   }
 }

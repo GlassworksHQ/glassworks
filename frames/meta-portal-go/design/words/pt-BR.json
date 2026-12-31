@@ -34,6 +34,32 @@
     "connect": {
       "title": "Conecte seu Portal Go",
       "body": "Com Settings → Debug → ADB Enabled ativado, conecte o cabo de dados USB-C à porta sob a proteção de borracha na alça traseira e toque em “Permitir” na tela."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Microfone",
+        "without": "O Assist não será capaz de ouvi-lo"
+      },
+      "secure-settings": {
+        "name": "Localização automática",
+        "without": "o proxy Bluetooth não pode ligar a Localização automaticamente"
+      },
+      "overlay": {
+        "name": "Exibir sobre outros apps",
+        "without": "códigos de pareamento não podem aparecer sobre outros aplicativos"
+      },
+      "presence": {
+        "name": "Ativar a tela por presença",
+        "without": "a tela não acenderá automaticamente quando você se aproximar do dispositivo"
+      }
     }
+  },
+  "picker": {
+    "needs": [
+      "Um Meta Portal Go com a conta da Meta conectada, carregado ou na base de carregamento",
+      "Um cabo de dados USB-C e uma ferramenta plana para levantar a tampa de borracha da alça traseira",
+      "A opção “ADB Enabled” ativada em Settings → Debug"
+    ],
+    "wayBack": "Sua conta, os apps da Meta e os ajustes da bateria e da base de carregamento permanecem intactos. Se você desfizer a instalação, o Kiln restaurará a tela inicial da Meta e removerá o Glassworks."
   }
 }

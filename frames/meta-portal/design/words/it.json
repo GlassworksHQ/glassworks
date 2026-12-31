@@ -31,6 +31,32 @@
     "connect": {
       "title": "Collega il tuo Portal",
       "body": "Con Settings → Debug → ADB Enabled attivo, collega il cavo dati USB-C alla porta e tocca «Consenti» sullo schermo."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Microfono",
+        "without": "Assist non sarà in grado di sentirti"
+      },
+      "secure-settings": {
+        "name": "Posizione automatica",
+        "without": "il proxy Bluetooth non può attivare automaticamente la posizione"
+      },
+      "overlay": {
+        "name": "Mostra sopra altre app",
+        "without": "i codici di associazione non potranno apparire sopra le altre app"
+      },
+      "presence": {
+        "name": "Riattivazione per prossimità",
+        "without": "lo schermo non si accenderà automaticamente quando ti avvicini al dispositivo"
+      }
     }
+  },
+  "picker": {
+    "needs": [
+      "Un Meta Portal con alimentazione via cavo (Mini da 8″ o Portal da 10″) con l’accesso a Meta già effettuato",
+      "Un cavo USB-C per il trasferimento dei dati",
+      "L’opzione «ADB Enabled» attiva in Settings → Debug"
+    ],
+    "wayBack": "Il tuo account e le app di Meta restano invariati. Se annulli l’installazione, Kiln ripristina la schermata Home di Meta e rimuove Glassworks."
   }
 }
