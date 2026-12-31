@@ -31,7 +31,7 @@ import kotlin.math.roundToInt
  * Inter (SIL OFL 1.1), bundled as res/font/inter.ttf: the variable font from google/fonts, with weight
  * and optical-size axes. [typeface] picks the weight and, like CSS `font-optical-sizing: auto`, the
  * optical size from the text size (14 to 32), so the views match the HTML prototypes. Characters Inter
- * lacks fall back to the system's sans-serif. Main thread.
+ * lacks fall back to the system's sans-serif.
  */
 object Inter {
     const val LIGHT = 300
@@ -128,7 +128,7 @@ object Inter {
                 for ((weight, sp) in SETTINGS_WARM_VARIANTS) {
                     paint.typeface = typeface(app, weight, sp)
                     paint.textSize = sp * dp
-                    paint.measureText("Aa0")
+                    paint.measureText("aa0")
                 }
             }
         }, "gw-inter-warm").apply {
@@ -151,7 +151,7 @@ object Inter {
     @Volatile private var loadGeneration: Long = 0L
     @Volatile private var retryAfterMs: Long = Long.MIN_VALUE
     @Volatile private var openingMarked: Boolean = false
-    private var failed = false
+    @Volatile private var failed = false
 
     private sealed class BuildResult {
         class Loaded(val typeface: Typeface) : BuildResult()
