@@ -4,9 +4,17 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.text.Layout
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
 import android.view.View.MeasureSpec
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoCutTransforms
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.NativeCut
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -86,6 +94,7 @@ internal object ButtonCardAbsolute {
                 MeasureSpec.makeMeasureSpec(minH, MeasureSpec.EXACTLY),
             )
         }
+        relaxEndPadding(v, p, v.measuredWidth, v.measuredHeight, rtl)
         val autoL = p.margins.getOrNull(3)?.isAuto == true
         val autoR = p.margins.getOrNull(1)?.isAuto == true
         val autoT = p.margins.getOrNull(0)?.isAuto == true
@@ -139,16 +148,145 @@ internal object ButtonCardAbsolute {
         else -> 0
     }
 
-    /** CSS 2.1 Appendix E painting order: non-positioned items first in DOM order, then positioned (`absolute`/`relative`). */
-    fun drawingOrder(grid: ButtonGridLayout, childCount: Int, drawingPosition: Int): Int {
-        var pos = 0
-        for (pass in 0..1) {
-            for (i in 0 until childCount) {
-                val p = grid.getChildAt(i).layoutParams as? ButtonGridLayout.Params
-                val positioned = p != null && (p.positionAbsolute || p.positionRelative)
-                if (positioned == (pass == 1) && pos++ == drawingPosition) return i
+    internal class SavedPad(
+        val l: Int,
+        val t: Int,
+        val r: Int,
+        val b: Int,
+        val gravity: Int,
+        val clip: Boolean?,
+        val ellipsize: TextUtils.TruncateAt?,
+    )
+
+    /** Restores any end/bottom padding reduced for overflow drawing so the next measure sees CSS paddings. */
+    fun restorePadding(grid: ButtonGridLayout) {
+        for (i in 0 until grid.childCount) {
+            val v = grid.getChildAt(i)
+            val p = v.layoutParams as? ButtonGridLayout.Params ?: continue
+            val s = p.relaxed ?: continue
+            p.relaxed = null
+            v.setPadding(s.l, s.t, s.r, s.b)
+            if (v is TextView) {
+                v.gravity = s.gravity
+                if (v is GeckoCutText && s.clip != null) {
+                    v.clip = s.clip
+                    v.setHorizontallyScrolling(v.maxLines == 1)
+                    v.ellipsize = s.ellipsize
+                }
             }
         }
-        return drawingPosition
     }
+
+    /**
+     * CSS `overflow: hidden` clips at the padding edge (`0..w`, `0..h`), whereas Android's `TextView` clips to its
+     * content box (`l..w-r`, `t..h-b`). When padding fills or crowds the box so text would clip or vanish, hand the
+     * `TextView` less bottom/end padding while keeping the first line at `(startPad, topPad)`, in both LTR and RTL.
+     */
+    fun relaxEndPadding(v: View, p: ButtonGridLayout.Params, w: Int, h: Int, rtl: Boolean) {
+        if (v !is TextView || v.text.isEmpty() || w <= 0 || h <= 0) return
+        val l = v.paddingLeft; val t = v.paddingTop; val r = v.paddingRight; val b = v.paddingBottom
+        var newL = l; var newR = r; var newB = b
+        var forceStart = false; var bareClip = false
+        val startPad = if (rtl) r else l
+        val endPad = if (rtl) l else r
+        val availW = w - l - r
+        if (endPad > 0) {
+            if (v.maxLines == 1) {
+                val desiredW = ceil(Layout.getDesiredWidth(v.text, v.paint)).toInt()
+                if (desiredW > availW) {
+                    val ellip = v.ellipsize != null || GeckoCutTransforms.isCut(v.transformationMethod)
+                    val spills = !ellip || availW <= 0 ||
+                        NativeCut.keep(v.text, v.paint, availW.toFloat(), desiredW.toFloat()) == GeckoTextCut.CLIP
+                    if (spills) {
+                        val newEnd = (w - startPad - desiredW).coerceIn(0, endPad)
+                        if (newEnd < endPad) {
+                            if (rtl) newL = newEnd else newR = newEnd
+                            forceStart = true
+                            if (ellip) bareClip = true
+                        }
+                    }
+                }
+            } else {
+                val minWord = v.buttonMinContentWidth()
+                if (minWord > availW) {
+                    val newEnd = (w - startPad - minWord).coerceIn(0, endPad)
+                    if (newEnd < endPad) {
+                        if (rtl) newL = newEnd else newR = newEnd
+                        forceStart = true
+                    }
+                }
+            }
+        }
+        val textH = if (v.maxLines == 1) {
+            v.layout?.height?.takeIf { it > 0 } ?: v.lineHeight
+        } else if (newL != l || newR != r) {
+            v.setPadding(newL, t, newR, b)
+            v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            val nh = (v.measuredHeight - t - b).coerceAtLeast(v.lineHeight)
+            v.setPadding(l, t, r, b)
+            nh
+        } else {
+            v.layout?.height?.takeIf { it > 0 } ?: v.lineHeight
+        }
+        if (b > 0 && (v.gravity and Gravity.VERTICAL_GRAVITY_MASK) == Gravity.TOP && h - t - b < textH) {
+            newB = (h - t - textH).coerceIn(0, b)
+        }
+        if (newL == l && newR == r && newB == b) return
+        val gct = v as? GeckoCutText
+        val savedEllip = v.ellipsize ?: if (GeckoCutTransforms.isCut(v.transformationMethod)) TextUtils.TruncateAt.END else null
+        p.relaxed = SavedPad(l, t, r, b, v.gravity, if (bareClip && gct != null) gct.clip else null, if (bareClip) savedEllip else null)
+        if (bareClip && gct != null) {
+            gct.clip = true
+            gct.ellipsize = null
+        }
+        v.setPadding(newL, t, newR, newB)
+        if (v.maxLines == 1) v.setHorizontallyScrolling(true)
+        if (forceStart) {
+            v.gravity = (if (rtl) Gravity.RIGHT else Gravity.LEFT) or (v.gravity and Gravity.VERTICAL_GRAVITY_MASK)
+        }
+        v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+    }
+
+    /**
+     * CSS 2.1 Appendix E painting order for [grid]: static items (`opacity: 1`, `position: static`) in DOM order, then
+     * positioned (`absolute`/`relative`, including `#img-cell`) and translucent (`opacity < 1`) items in DOM order.
+     * Returns null when the child order draws identically (no non-icon layered child before a static child, and
+     * `#img-cell` does not overlap any static child), keeping `isChildrenDrawingOrderEnabled` off on normal cards.
+     */
+    fun drawingOrder(grid: ButtonGridLayout): IntArray? {
+        val n = grid.childCount
+        if (n <= 1) return null
+        val layered = BooleanArray(n)
+        for (i in 0 until n) {
+            val v = grid.getChildAt(i)
+            val p = v.layoutParams as? ButtonGridLayout.Params ?: continue
+            layered[i] = v.visibility != View.GONE && (p.positionAbsolute || p.positionRelative || v.alpha < 1f)
+        }
+        var needsReorder = false
+        for (a in 0 until n) {
+            if (!layered[a]) continue
+            val va = grid.getChildAt(a)
+            val pa = va.layoutParams as? ButtonGridLayout.Params
+            val defaultImgCell = pa != null && !pa.isText && !pa.isField && pa.area == "i" && !pa.positionAbsolute
+            for (b in a + 1 until n) {
+                if (layered[b]) continue
+                val vb = grid.getChildAt(b)
+                if (vb.visibility == View.GONE) continue
+                if (!defaultImgCell || overlaps(va, vb)) {
+                    needsReorder = true
+                    break
+                }
+            }
+            if (needsReorder) break
+        }
+        if (!needsReorder) return null
+        val order = IntArray(n)
+        var k = 0
+        for (i in 0 until n) if (!layered[i]) order[k++] = i
+        for (i in 0 until n) if (layered[i]) order[k++] = i
+        return order
+    }
+
+    private fun overlaps(a: View, b: View): Boolean =
+        a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 }

@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ButtonGridLayout
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
 import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
@@ -27,6 +28,8 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,11 +78,16 @@ class ButtonCardHeightPosition5592Test {
         return x to y
     }
 
-    private fun buildCard(host: Activity, options: String, widthPx: Int): CustomButtonCardView {
+    private fun buildCard(host: Activity, options: String, widthPx: Int, rtl: Boolean = false): CustomButtonCardView {
+        HaLocale.set(FrontendLocale(language = if (rtl) "ar" else "en"), notify = false)
         val json = """{"type": "custom:button-card", $options}"""
         assertEquals("drawn natively", emptySet<String>(), reasons(json))
         val card = CustomButtonCardView(testContext(host, store), LovelaceParser.parseCard(JSONObject(json)))
-        val page = FrameLayout(host).apply { clipChildren = false; clipToPadding = false }
+        val page = FrameLayout(host).apply {
+            clipChildren = false
+            clipToPadding = false
+            layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        }
         page.addView(card, FrameLayout.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
         host.setContentView(page)
         idleMainLooper()
@@ -89,6 +97,29 @@ class ButtonCardHeightPosition5592Test {
         )
         page.layout(0, 0, widthPx, page.measuredHeight)
         return card
+    }
+
+    private fun inkBounds(bmp: Bitmap, left: Int, top: Int, right: Int, bottom: Int): IntArray? {
+        var minX = Int.MAX_VALUE; var minY = Int.MAX_VALUE; var maxX = -1; var maxY = -1
+        val x0 = left.coerceIn(0, bmp.width); val x1 = right.coerceIn(0, bmp.width)
+        val y0 = top.coerceIn(0, bmp.height); val y1 = bottom.coerceIn(0, bmp.height)
+        for (y in y0 until y1) {
+            for (x in x0 until x1) {
+                val c = bmp.getPixel(x, y)
+                if (Color.red(c) > 150 && Color.green(c) > 150 && Color.blue(c) > 150) {
+                    if (x < minX) minX = x; if (y < minY) minY = y
+                    if (x > maxX) maxX = x; if (y > maxY) maxY = y
+                }
+            }
+        }
+        return if (maxX >= minX) intArrayOf(minX - left, minY - top, maxX - left, maxY - top) else null
+    }
+
+    private fun customDrawingOrderEnabled(card: CustomButtonCardView): Boolean {
+        val grid = all(card).filterIsInstance<ButtonGridLayout>().single()
+        val m = ViewGroup::class.java.getDeclaredMethod("isChildrenDrawingOrderEnabled")
+        m.isAccessible = true
+        return m.invoke(grid) as Boolean
     }
 
     private fun atPanelDensities(check: (Activity, Int, Float) -> Unit) {
@@ -373,6 +404,260 @@ class ButtonCardHeightPosition5592Test {
     }
 
     @Test
+    fun iconAndTranslucentPaintingOrderMatchFirefox162() {
+        RuntimeEnvironment.setQualifiers("w960dp-h1200dp-160dpi")
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
+        // P3: styles.img_cell position: static is rejected to the web view.
+        val p3Reasons = reasons(
+            """{"type": "custom:button-card", "entity": "light.a", "styles": {"img_cell": [{"position": "static"}]}}""",
+        )
+        assertTrue("styles.img_cell position: static goes to web view, got $p3Reasons", p3Reasons.isNotEmpty())
+
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val host = controller.get()
+            fun sample(opts: String, x: Int = 20, y: Int = 15): Int {
+                val card = buildCard(host, opts, 200)
+                val bmp = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+                card.draw(Canvas(bmp))
+                return bmp.getPixel(x, y)
+            }
+            // Firefox 162 P1: static custom_fields.i in area 'i' vs #img-cell (position: relative in styles.ts:250) -> #img-cell wins (#2266aa).
+            assertEquals(
+                Color.rgb(0x22, 0x66, 0xaa),
+                sample(
+                    """"entity": "light.a", "show_name": false, "custom_fields": {"i": "F"},
+                    "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "50px"}],
+                    "grid": [{"grid-template-areas": "'i'"}, {"grid-template-rows": "1fr"}],
+                    "img_cell": [{"background-color": "#2266aa"}],
+                    "custom_fields": {"i": [{"width": "100%"}, {"height": "100%"}, {"background-color": "#aa2222"}]}}""",
+                ),
+            )
+            // Firefox 162 P2: abs custom_fields.i over #img-cell -> later DOM positioned child wins (#aa2222).
+            assertEquals(
+                Color.rgb(0xaa, 0x22, 0x22),
+                sample(
+                    """"entity": "light.a", "show_name": false, "custom_fields": {"i": "F"},
+                    "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "50px"}],
+                    "grid": [{"grid-template-areas": "'i'"}, {"grid-template-rows": "1fr"}],
+                    "img_cell": [{"background-color": "#2266aa"}],
+                    "custom_fields": {"i": [{"position": "absolute"}, {"top": "0"}, {"left": "0"}, {"width": "100%"}, {"height": "100%"}, {"background-color": "#aa2222"}]}}""",
+                ),
+            )
+            // Firefox 162 P4: static name with negative margin over #img-cell -> #img-cell wins (#2266aa).
+            assertEquals(
+                Color.rgb(0x22, 0x66, 0xaa),
+                sample(
+                    """"entity": "light.a", "name": "N",
+                    "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "50px"}],
+                    "grid": [{"grid-template-areas": "'i' 'n'"}, {"grid-template-rows": "30px 20px"}],
+                    "img_cell": [{"background-color": "#2266aa"}],
+                    "name": [{"margin-top": "-25px"}, {"height": "30px"}, {"width": "100%"}, {"background-color": "#aa2222"}]}""",
+                ),
+            )
+            // Firefox 162 O1: static name opacity: 0.8 paints in Step 8 above static custom_fields.n (blended green over red).
+            val o1 = sample(
+                """"entity": "light.a", "show_icon": false, "name": "N", "custom_fields": {"n": "F"},
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "50px"}],
+                "grid": [{"grid-template-areas": "'n'"}, {"grid-template-rows": "1fr"}],
+                "name": [{"opacity": "0.8"}, {"width": "100%"}, {"height": "100%"}, {"background-color": "#22aa22"}],
+                "custom_fields": {"n": [{"width": "100%"}, {"height": "100%"}, {"background-color": "#aa2222"}]}}""",
+            )
+            assertTrue("O1 expected green-dominant blend (Firefox 162: rgb(61,142,34)), got ${Color.red(o1)},${Color.green(o1)},${Color.blue(o1)}", Color.green(o1) > Color.red(o1) + 50)
+            // Firefox 162 O2: static name opacity: 1 stays in normal flow -> later custom_fields.n wins (#aa2222).
+            assertEquals(
+                Color.rgb(0xaa, 0x22, 0x22),
+                sample(
+                    """"entity": "light.a", "show_icon": false, "name": "N", "custom_fields": {"n": "F"},
+                    "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "50px"}],
+                    "grid": [{"grid-template-areas": "'n'"}, {"grid-template-rows": "1fr"}],
+                    "name": [{"opacity": "1"}, {"width": "100%"}, {"height": "100%"}, {"background-color": "#22aa22"}],
+                    "custom_fields": {"n": [{"width": "100%"}, {"height": "100%"}, {"background-color": "#aa2222"}]}}""",
+                ),
+            )
+            // Firefox 162 O3: static name opacity: 0.8 vs abs custom_fields.n -> later DOM Step 8 wins (#aa2222).
+            assertEquals(
+                Color.rgb(0xaa, 0x22, 0x22),
+                sample(
+                    """"entity": "light.a", "show_icon": false, "name": "N", "custom_fields": {"n": "F"},
+                    "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "50px"}],
+                    "grid": [{"grid-template-areas": "'n'"}, {"grid-template-rows": "1fr"}],
+                    "name": [{"opacity": "0.8"}, {"width": "100%"}, {"height": "100%"}, {"background-color": "#22aa22"}],
+                    "custom_fields": {"n": [{"position": "absolute"}, {"top": "0"}, {"left": "0"}, {"width": "100%"}, {"height": "100%"}, {"background-color": "#aa2222"}]}}""",
+                ),
+            )
+            // Firefox 162 O4: #img-cell vs static custom_fields.i opacity: 0.8 -> later DOM Step 8 wins (blended red over blue).
+            val o4 = sample(
+                """"entity": "light.a", "show_name": false, "custom_fields": {"i": "F"},
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "50px"}],
+                "grid": [{"grid-template-areas": "'i'"}, {"grid-template-rows": "1fr"}],
+                "img_cell": [{"background-color": "#2266aa"}],
+                "custom_fields": {"i": [{"opacity": "0.8"}, {"width": "100%"}, {"height": "100%"}, {"background-color": "#aa2222"}]}}""",
+            )
+            assertTrue("O4 expected red-dominant blend (Firefox 162: rgb(142,47,61)), got ${Color.red(o4)},${Color.green(o4)},${Color.blue(o4)}", Color.red(o4) > Color.blue(o4) + 50)
+        }
+    }
+
+    @Test
+    fun customDrawingOrderEnabledOnlyWhenOrderDiffers() {
+        RuntimeEnvironment.setQualifiers("w960dp-h1200dp-160dpi")
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val host = controller.get()
+            // Normal card: #img-cell in its own row, no overlap -> custom drawing order OFF.
+            val plain = buildCard(host, """"entity": "light.a", "name": "Desk", "show_state": true""", 200)
+            assertFalse("normal card must not enable custom drawing order", customDrawingOrderEnabled(plain))
+
+            // Only the last child is absolute (no later static child) -> custom drawing order OFF.
+            val lastAbs = buildCard(
+                host,
+                """"entity": "light.a", "name": "Desk", "custom_fields": {"f": "Badge"},
+                    "styles": {"custom_fields": {"f": [{"position": "absolute"}, {"top": "4px"}, {"right": "4px"}]}}""",
+                200,
+            )
+            assertFalse("last-child absolute card must not enable custom drawing order", customDrawingOrderEnabled(lastAbs))
+
+            // #img-cell overlapped by static custom_fields.i -> custom drawing order ON.
+            val iconOverlap = buildCard(
+                host,
+                """"entity": "light.a", "show_name": false, "custom_fields": {"i": "F"},
+                    "styles": {"card": [{"padding": "0"}, {"height": "50px"}],
+                    "grid": [{"grid-template-areas": "'i'"}, {"grid-template-rows": "1fr"}],
+                    "custom_fields": {"i": [{"width": "100%"}, {"height": "100%"}]}}""",
+                200,
+            )
+            assertTrue("icon overlapped by static field must enable custom drawing order", customDrawingOrderEnabled(iconOverlap))
+
+            // Positioned label before static custom_fields.f -> custom drawing order ON.
+            val absLabel = buildCard(
+                host,
+                """"show_icon": false, "show_name": false, "show_label": true, "label": "L", "custom_fields": {"f": "F"},
+                    "styles": {"label": [{"position": "absolute"}, {"top": "0"}, {"left": "0"}]}""",
+                200,
+            )
+            assertTrue("absolute label before static field must enable custom drawing order", customDrawingOrderEnabled(absLabel))
+
+            // Translucent static name before static custom_fields.n -> custom drawing order ON.
+            val translucent = buildCard(
+                host,
+                """"show_icon": false, "name": "N", "custom_fields": {"n": "F"},
+                    "styles": {"name": [{"opacity": "0.8"}]}""",
+                200,
+            )
+            assertTrue("translucent name before static field must enable custom drawing order", customDrawingOrderEnabled(translucent))
+        }
+    }
+
+    @Test
+    fun paddingFilledBoxShowsTextInEndPaddingAcrossDensitiesAndRtl() = atPanelDensities { host, dpi, dp ->
+        fun px(css: Float): Int = (css * dp).roundToInt()
+        val cardW = px(200f)
+        val tag = "${dpi}dpi"
+
+        // Absolute PadBig (vertical content=0) + PadW (horizontal content=0) in LTR & RTL.
+        for (rtl in listOf(false, true)) {
+            val dir = if (rtl) "rtl" else "ltr"
+            val padBigCard = buildCard(
+                host,
+                """"show_icon": false, "show_name": false, "custom_fields": {"fh": "PadBig"},
+                    "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "100px"}],
+                    "custom_fields": {
+                        "fh": [{"position": "absolute"}, {"top": "20px"}, {"bottom": "20px"}, {"left": "10px"}, {"padding": "40px 0"}, {"color": "#ffffff"}, {"background-color": "#244669"}]
+                    }}""",
+                cardW,
+                rtl = rtl,
+            )
+            val fh = text(padBigCard, "PadBig")
+            nearDev("$tag $dir PadBig box height = 80dp", px(80f), fh.height)
+            val fhBmp = Bitmap.createBitmap(padBigCard.width, padBigCard.height, Bitmap.Config.ARGB_8888)
+            padBigCard.draw(Canvas(fhBmp))
+            val (fhx, fhy) = posIn(fh, padBigCard)
+            val fhInk = inkBounds(fhBmp, fhx, fhy, fhx + fh.width, fhy + fh.height)
+            assertNotNull("$tag $dir PadBig must draw text into bottom padding", fhInk)
+            assertTrue("$tag $dir PadBig text starts at padTop (${px(40f)}), got minY=${fhInk!![1]}", fhInk[1] >= px(40f) - 1)
+            assertTrue("$tag $dir PadBig text stays inside box (${fh.height}), got maxY=${fhInk[3]}", fhInk[3] < fh.height)
+
+            val padWCard = buildCard(
+                host,
+                """"show_icon": false, "show_name": false, "custom_fields": {"fw": "PadW"},
+                    "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "100px"}],
+                    "custom_fields": {
+                        "fw": [{"position": "absolute"}, {"top": "10px"}, {"left": "60px"}, {"right": "60px"}, {"padding": "0 60px"}, {"color": "#ffffff"}, {"background-color": "#426842"}]
+                    }}""",
+                cardW,
+                rtl = rtl,
+            )
+            val fw = text(padWCard, "PadW")
+            nearDev("$tag $dir PadW box width = 120dp", px(120f), fw.width)
+            val fwBmp = Bitmap.createBitmap(padWCard.width, padWCard.height, Bitmap.Config.ARGB_8888)
+            padWCard.draw(Canvas(fwBmp))
+            val (fwx, fwy) = posIn(fw, padWCard)
+            val fwInk = inkBounds(fwBmp, fwx, fwy, fwx + fw.width, fwy + fw.height)
+            assertNotNull("$tag $dir PadW must draw text into end padding", fwInk)
+            if (!rtl) {
+                assertTrue("$tag ltr PadW text starts at padLeft (${px(60f)}), got minX=${fwInk!![0]}", fwInk[0] >= px(60f) - 1)
+            } else {
+                assertTrue("$tag rtl PadW text ends at w - padRight (${px(60f)}), got maxX=${fwInk!![2]}", fwInk[2] <= px(60f) + 1)
+            }
+
+            // Grid stretched box with padding exceeding cell size (60x40 cell, pad 30 40 -> 80x60 box, content 0x0).
+            val gridCard = buildCard(
+                host,
+                """"show_icon": false, "show_name": false, "custom_fields": {"f": "PadW"},
+                    "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "100px"}],
+                    "grid": [{"grid-template-areas": "'f'"}, {"grid-template-columns": "60px"}, {"grid-template-rows": "40px"}],
+                    "custom_fields": {"f": [{"align-self": "stretch"}, {"justify-self": "stretch"}, {"padding": "30px 40px"}, {"color": "#ffffff"}, {"background-color": "#244669"}]}}""",
+                cardW,
+                rtl = rtl,
+            )
+            val gf = text(gridCard, "PadW")
+            nearDev("$tag $dir GridPadBoth w = 80dp", px(80f), gf.width)
+            nearDev("$tag $dir GridPadBoth h = 60dp", px(60f), gf.height)
+            // Re-measuring must restore clip/ellipsize/horizontal-scrolling cleanly so "PadW" stays on one unbounded line.
+            gridCard.measure(
+                View.MeasureSpec.makeMeasureSpec(cardW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(px(100f), View.MeasureSpec.EXACTLY),
+            )
+            gridCard.layout(0, 0, cardW, gridCard.measuredHeight)
+            assertEquals("$tag $dir GridPadBoth keeps whole text on line 0 after re-measure", gf.layout.text.length, gf.layout.getLineEnd(0))
+            val gbmp = Bitmap.createBitmap(gridCard.width, gridCard.height, Bitmap.Config.ARGB_8888)
+            gridCard.draw(Canvas(gbmp))
+            val (gx, gy) = posIn(gf, gridCard)
+            val gInk = inkBounds(gbmp, gx, gy, gx + gf.width, gy + gf.height)
+            assertNotNull("$tag $dir GridPadBoth must draw text into end/bottom padding", gInk)
+            assertTrue("$tag $dir GridPadBoth text starts at padTop (${px(30f)}), got minY=${gInk!![1]}", gInk[1] >= px(30f) - 1)
+            if (!rtl) {
+                assertTrue("$tag ltr GridPadBoth text starts at padLeft (${px(40f)}), got minX=${gInk[0]}", gInk[0] >= px(40f) - 1)
+            } else {
+                assertTrue("$tag rtl GridPadBoth text ends at w - padRight (${px(40f)}), got maxX=${gInk[2]}", gInk[2] <= px(40f) + 1)
+            }
+        }
+
+        // Ellipsis threshold (Firefox 162 PartialH): contentW=40dp keeps ellipsis inside content box; contentW=10dp spills into end padding.
+        val partialCard = buildCard(
+            host,
+            """"show_icon": false, "show_name": false, "custom_fields": {"f1": "PadW", "f2": "VeryLongPadText123456"},
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "70px"}],
+                "custom_fields": {
+                    "f1": [{"position": "absolute"}, {"top": "4px"}, {"left": "50px"}, {"right": "50px"}, {"padding": "0 45px"}, {"color": "#ffffff"}, {"background-color": "#426842"}],
+                    "f2": [{"position": "absolute"}, {"top": "34px"}, {"left": "40px"}, {"right": "40px"}, {"padding": "0 40px"}, {"color": "#ffffff"}, {"background-color": "#244669"}]
+                }}""",
+            cardW,
+        )
+        val f1 = text(partialCard, "PadW")
+        val f2 = text(partialCard, "VeryLongPadText123456")
+        val pbmp = Bitmap.createBitmap(partialCard.width, partialCard.height, Bitmap.Config.ARGB_8888)
+        partialCard.draw(Canvas(pbmp))
+        val (f1x, f1y) = posIn(f1, partialCard)
+        val f1Ink = inkBounds(pbmp, f1x, f1y, f1x + f1.width, f1y + f1.height)
+        assertNotNull("$tag PartialH f1 (contentW=10dp) must spill into right padding", f1Ink)
+        assertTrue("$tag PartialH f1 spills past content right (${px(55f)}), got maxX=${f1Ink!![2]}", f1Ink[2] > px(65f))
+        val (f2x, f2y) = posIn(f2, partialCard)
+        val f2Ink = inkBounds(pbmp, f2x, f2y, f2x + f2.width, f2y + f2.height)
+        assertNotNull("$tag PartialH f2 (contentW=40dp) draws ellipsized text", f2Ink)
+        assertTrue("$tag PartialH f2 stays inside content right (${px(80f)}), got maxX=${f2Ink!![2]}", f2Ink[2] <= px(80f) + 1)
+    }
+
+    @Test
     fun nonListTooltipAndSpinnerStylesGoToWebViewWithButtonCardError() {
         for (bad in listOf(
             """{"type": "custom:button-card", "entity": "light.a", "styles": {"tooltip": {"color": "red"}}}""",
@@ -459,6 +744,71 @@ class ButtonCardHeightPosition5592Test {
                 val out = Bitmap.createBitmap(col.width.coerceAtLeast(1), col.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                 col.draw(Canvas(out))
                 File(dir, "vitro-5592-${dpi}dpi.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+                // Review side-by-side: Card 4 (LTR + RTL), Grid padded stretch, and painting-order overlaps (P1, P2, O1).
+                val reviewCases = listOf(
+                    false to """"show_icon": false, "show_name": false, "custom_fields": {"fh": "PadBig", "fw": "PadW"},
+                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}, {"height": "100px"}],
+                        "custom_fields": {
+                            "fh": [{"position": "absolute"}, {"top": "20px"}, {"bottom": "20px"}, {"left": "10px"}, {"padding": "40px 0"}, {"background-color": "#244669"}],
+                            "fw": [{"position": "absolute"}, {"top": "10px"}, {"left": "60px"}, {"right": "60px"}, {"padding": "0 60px"}, {"background-color": "#426842"}]
+                        }}""",
+                    true to """"show_icon": false, "show_name": false, "custom_fields": {"fh": "PadBig", "fw": "PadW"},
+                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}, {"height": "100px"}],
+                        "custom_fields": {
+                            "fh": [{"position": "absolute"}, {"top": "20px"}, {"bottom": "20px"}, {"left": "10px"}, {"padding": "40px 0"}, {"background-color": "#244669"}],
+                            "fw": [{"position": "absolute"}, {"top": "10px"}, {"left": "60px"}, {"right": "60px"}, {"padding": "0 60px"}, {"background-color": "#426842"}]
+                        }}""",
+                    false to """"show_icon": false, "show_name": false, "custom_fields": {"f": "PadW"},
+                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}, {"height": "80px"}],
+                        "grid": [{"grid-template-areas": "'f'"}, {"grid-template-columns": "60px"}, {"grid-template-rows": "40px"}],
+                        "custom_fields": {"f": [{"align-self": "stretch"}, {"justify-self": "stretch"}, {"padding": "30px 40px"}, {"background-color": "#244669"}]}}""",
+                    false to """"entity": "light.desk", "show_name": false, "custom_fields": {"i": "StaticUnder"},
+                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}, {"height": "60px"}],
+                        "grid": [{"grid-template-areas": "'i'"}, {"grid-template-rows": "1fr"}],
+                        "img_cell": [{"width": "60%"}, {"background-color": "#2266aa"}],
+                        "custom_fields": {"i": [{"width": "100%"}, {"height": "100%"}, {"background-color": "#aa2222"}]}}""",
+                    false to """"entity": "light.desk", "show_name": false, "custom_fields": {"i": "AbsOver"},
+                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}, {"height": "60px"}],
+                        "grid": [{"grid-template-areas": "'i'"}, {"grid-template-rows": "1fr"}],
+                        "img_cell": [{"background-color": "#2266aa"}],
+                        "custom_fields": {"i": [{"position": "absolute"}, {"top": "12px"}, {"left": "40px"}, {"width": "120px"}, {"height": "36px"}, {"background-color": "#aa2222"}]}}""",
+                    false to """"show_icon": false, "name": "Op0.8Over", "custom_fields": {"n": "StaticUnder"},
+                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}, {"height": "60px"}],
+                        "grid": [{"grid-template-areas": "'n'"}, {"grid-template-rows": "1fr"}],
+                        "name": [{"opacity": "0.8"}, {"width": "65%"}, {"height": "100%"}, {"background-color": "#22aa22"}],
+                        "custom_fields": {"n": [{"width": "100%"}, {"height": "100%"}, {"background-color": "#aa2222"}]}}""",
+                )
+                val rendered = reviewCases.map { (rtl, opts) ->
+                    HaLocale.set(FrontendLocale(language = if (rtl) "ar" else "en"), notify = false)
+                    val json = """{"type": "custom:button-card", $opts}"""
+                    val wrap = FrameLayout(host).apply {
+                        layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                    }
+                    val card = CustomButtonCardView(testContext(host, store, theme = theme), LovelaceParser.parseCard(JSONObject(json)))
+                    wrap.addView(card, FrameLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    host.setContentView(wrap)
+                    idleMainLooper()
+                    wrap.measure(
+                        View.MeasureSpec.makeMeasureSpec(cardW, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.AT_MOST),
+                    )
+                    wrap.layout(0, 0, cardW, wrap.measuredHeight)
+                    Bitmap.createBitmap(cardW, wrap.measuredHeight.coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { b ->
+                        wrap.draw(Canvas(b))
+                    }
+                }
+                HaLocale.set(FrontendLocale(), notify = false)
+                val totalH = gap + rendered.sumOf { it.height + gap }
+                val rout = Bitmap.createBitmap(totalW, totalH, Bitmap.Config.ARGB_8888)
+                val rc = Canvas(rout)
+                rc.drawColor(Color.rgb(20, 22, 26))
+                var ry = gap
+                for (b in rendered) {
+                    rc.drawBitmap(b, gap.toFloat(), ry.toFloat(), null)
+                    ry += b.height + gap
+                }
+                File(dir, "vitro-5592-review-${dpi}dpi.png").outputStream().use { rout.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
         }
     }

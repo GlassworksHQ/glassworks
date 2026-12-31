@@ -404,6 +404,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
                 decls["opacity"]?.let { opacity(it.value) } ?: 0.5f,
                 sides(decls["padding"]?.let { css.box(it.value) } ?: ButtonCardLock.PADDING, decls, "padding", cardVars).map { px(it.px(0f)) })
         }
+        grid.refreshDrawingOrder()
         requestLayout()
         invalidate()
     }
@@ -472,6 +473,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // Its lines are whole device px, its paddings may not be; a % padding isn't worked out ([ButtonGridLayout] adds it).
         val exactPad = (pad[0].px(Float.NaN, sp) + pad[2].px(Float.NaN, sp)) * ctx.dp - px(pad[0].px(0f, sp)) - px(pad[2].px(0f, sp))
         (tv.layoutParams as? ButtonGridLayout.Params)?.let {
+            it.relaxed = null
             it.percentPadding = pad.takeIf { p -> p.any { l -> l.unit == "%" } }
             it.linePadding = extraTop to extraBottom
             it.textRemainder = exactPad
@@ -532,7 +534,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         lp.margins = sides(margins, decls, "margin", vars, auto = true).let { m ->
             if (decls["margin"] == null && decls["margin-top"] == null && lp.marginTop != null) listOf(lp.marginTop!!, m[1], m[2], m[3]) else m
         }
-        val position = resolved("position")?.lowercase(Locale.ROOT)
+        val position = (resolved("position") ?: sheetDecls["position"])?.lowercase(Locale.ROOT)
         lp.positionAbsolute = position == "absolute"
         lp.positionRelative = position == "relative"
         lp.insets = listOf("top", "right", "bottom", "left").map { side -> resolved(side)?.let { css.length(it, auto = true) } }

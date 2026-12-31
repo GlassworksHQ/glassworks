@@ -52,7 +52,7 @@ internal object ButtonCardSheet {
 
     private val RULES: List<Rule> = listOf(
         Rule(emptySet(), target = "img-cell", decls = mapOf("area" to "i", "width" to "100%", "height" to "100%",
-            "align-self" to "center", "justify-self" to "center")),
+            "align-self" to "center", "justify-self" to "center", "position" to "relative")),
         Rule(emptySet(), target = "name", decls = mapOf("area" to "n", "max-width" to "100%", "align-self" to "center", "justify-self" to "center")),
         Rule(emptySet(), target = "state", decls = mapOf("area" to "s", "max-width" to "100%", "align-self" to "center", "justify-self" to "center")),
         Rule(emptySet(), target = "label", decls = mapOf("area" to "l", "max-width" to "100%", "align-self" to "center", "justify-self" to "center")),
@@ -139,10 +139,9 @@ internal object ButtonCardSheet {
  * `align-self` and `justify-self` in its area.
  */
 internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context) {
-    init { isChildrenDrawingOrderEnabled = true }
-
-    override fun getChildDrawingOrder(childCount: Int, drawingPosition: Int): Int =
-        ButtonCardAbsolute.drawingOrder(this, childCount, drawingPosition)
+    private var drawOrder: IntArray? = null
+    fun refreshDrawingOrder() { drawOrder = ButtonCardAbsolute.drawingOrder(this); isChildrenDrawingOrderEnabled = drawOrder != null }
+    override fun getChildDrawingOrder(childCount: Int, drawingPosition: Int): Int = drawOrder?.takeIf { it.size == childCount }?.get(drawingPosition) ?: drawingPosition
 
     class Params(var area: String, val isField: Boolean = false) : ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT) {
         var alignSelf: String? = null
@@ -178,6 +177,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         // Results of the last measure.
         internal var r0 = 0; internal var r1 = 1; internal var c0 = 0; internal var c1 = 1
         internal var x = 0; internal var y = 0
+        internal var relaxed: ButtonCardAbsolute.SavedPad? = null
     }
 
     private var areas: List<List<String>> = listOf(listOf("i"))
@@ -267,6 +267,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     }
 
     private fun measureGrid(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        ButtonCardAbsolute.restorePadding(this)
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val definiteH = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else null
         val wCss = w / dp
@@ -351,6 +352,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             val ih = max(minH, min(rawH, maxH)).coerceAtLeast(0)
             alignText(v, p, iw)
             v.measure(MeasureSpec.makeMeasureSpec(iw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ih, MeasureSpec.EXACTLY))
+            ButtonCardAbsolute.relaxEndPadding(v, p, iw, ih, rtl)
             val before = span(colSizes, 0, p.c0, cg) + if (p.c0 > 0) cg else 0
             // The columns run from the page's start.
             val ax = if (rtl) w - before - areaW else before
@@ -552,19 +554,19 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         val (t, r, b, l) = p.percentPadding?.map { px(it.px(ofPx / dp, p.fontPx)) } ?: return
         val top = t + p.linePadding.first
         val bottom = b + p.linePadding.second
-        if (v.paddingLeft != l || v.paddingTop != top || v.paddingRight != r || v.paddingBottom != bottom) v.setPadding(l, top, r, bottom)
+        if (v.paddingLeft != l || v.paddingTop != top || v.paddingRight != r || v.paddingBottom != bottom) { p.relaxed = null; v.setPadding(l, top, r, bottom) }
     }
 
     /** What an item's side paddings add to a width of its own, which is its content's: only ha-card is `border-box`. */
     private fun outsideWidth(v: View) = when (v) {
-        is TextView -> v.paddingLeft + v.paddingRight
+        is TextView -> (v.layoutParams as? Params)?.relaxed?.let { it.l + it.r } ?: (v.paddingLeft + v.paddingRight)
         is NaturalHeight -> v.sidePaddings
         else -> 0
     }
 
     /** What an item's vertical CSS paddings add to a height of its own (`content-box`: only ha-card is `border-box`). */
     private fun outsideHeight(v: View, p: Params) = when (v) {
-        is TextView -> (v.paddingTop + v.paddingBottom - p.linePadding.first - p.linePadding.second).coerceAtLeast(0)
+        is TextView -> ((p.relaxed?.let { it.t + it.b } ?: (v.paddingTop + v.paddingBottom)) - p.linePadding.first - p.linePadding.second).coerceAtLeast(0)
         is NaturalHeight -> v.endPaddings
         else -> 0
     }
@@ -732,6 +734,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             val p = v.layoutParams as Params
             v.layout(p.x, p.y, p.x + v.measuredWidth, p.y + v.measuredHeight)
         }
+        refreshDrawingOrder()
     }
 
     /** A grid item that knows its content height at a width (the icon cell). */
