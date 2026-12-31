@@ -42,7 +42,7 @@ object EnergyMeterGraph {
         return summed.values.sortedBy { it.start }
     }
 
-    fun of(meter: EnergyMeter, input: EnergyGraphInput, forecasts: Map<String, Map<String, Double>>? = null): EnergyGraph {
+    fun of(meter: EnergyMeter, input: EnergyGraphInput, forecasts: Map<String, Map<String, Double>>? = null, alignForecasts: Boolean = false): EnergyGraph {
         val data = input.data
         val sources = data.prefs.sources.filter { it.type == meter.type }
         val ids = sources.map { it.stat("stat_energy_from") }
@@ -61,7 +61,7 @@ object EnergyMeterGraph {
         else series += EnergySeries("compare-" + (meters.firstOrNull()?.stat ?: "placeholder"), "", meter.type, null, true, emptyList())
         series += bars(meter, input, meters, stats(data.stats), compare = false)
         input.dates.fill(series, input.dates.buckets(series, input.start, input.end, input.period))
-        if (meter == EnergyMeter.SOLAR && forecasts != null) series += meters.mapNotNull { forecast(input, it, forecasts) }
+        if (meter == EnergyMeter.SOLAR && forecasts != null) series += forecast(input, meters, forecasts, alignForecasts)
         return EnergyGraph(
             series, input.start, input.end, data.compared,
             total = ids.fold(0.0) { sum, id -> sum + (data.stats[id]?.fold(0.0) { acc, p -> acc + (p.change ?: 0.0) } ?: 0.0) },
@@ -90,27 +90,34 @@ object EnergyMeterGraph {
             EnergySeries((if (compare) "compare-" else "") + m.stat, name, if (compare) meter.compareStack else meter.type, EnergyColor(meter.color, idx), compare, points)
         }
 
-    /** `processForecast`: what the source's forecasts say of each period, as a dashed line; null without any. */
-    private fun forecast(input: EnergyGraphInput, m: Meter, forecasts: Map<String, Map<String, Double>>): EnergySeries? {
-        // The period's own end, which an open one doesn't have.
+    /** `processForecast`: align each stacked line to the union of the nonempty sources' buckets. */
+    private fun forecast(
+        input: EnergyGraphInput, meters: List<Meter>, forecasts: Map<String, Map<String, Double>>, align: Boolean,
+    ): List<EnergySeries> {
         val until = input.data.end
         val period = EnergyPeriod.suggestedPeriod(input.start, until, input.local, input.now)
         val wall = Wall(input.local)
-        val sums = java.util.TreeMap<Long, Double>()
-        for (entry in m.forecasts) for ((date, wh) in forecasts[entry].orEmpty()) {
-            val at = time(date, wall) ?: continue
-            if (at < input.start || until != null && at > until) continue
-            val day = wall.local(at).let { if (period == "month") it.withDayOfMonth(1) else it }
-            val floor = if (period == "month" || period == "day") day.toLocalDate().atStartOfDay() else day.withMinute(0).withSecond(0).withNano(0)
-            val from = wall.at(floor)
-            sums[from] = (sums[from] ?: 0.0) + wh
+        val sources = meters.mapNotNull { m ->
+            val sums = java.util.TreeMap<Long, Double>()
+            for (entry in m.forecasts) for ((date, wh) in forecasts[entry].orEmpty()) {
+                val at = time(date, wall) ?: continue
+                if (at < input.start || until != null && at > until) continue
+                val day = wall.local(at).let { if (period == "month") it.withDayOfMonth(1) else it }
+                val floor = if (period == "month" || period == "day") day.toLocalDate().atStartOfDay() else day.withMinute(0).withSecond(0).withNano(0)
+                val from = wall.at(floor)
+                sums[from] = (sums[from] ?: 0.0) + wh
+            }
+            if (sums.isEmpty()) null else m to sums
         }
-        if (sums.isEmpty()) return null
-        val offset = input.dates.midpointOffset(period, sums.keys.toList())
-        return EnergySeries(
-            "forecast-" + m.stat, input.say("energy_solar_graph.forecast", mapOf("name" to named(input, m))), "forecast", null, false,
-            sums.map { (at, wh) -> EnergyPoint(at + offset, wh / 1000) }, EnergySeries.Line.FORECAST,
-        )
+        val shared = if (align) sources.flatMap { it.second.keys }.toSortedSet().toList() else null
+        return sources.map { (m, sums) ->
+            val times = shared ?: sums.keys.toList()
+            val offset = input.dates.midpointOffset(period, times)
+            EnergySeries(
+                "forecast-" + m.stat, input.say("energy_solar_graph.forecast", mapOf("name" to named(input, m))), "forecast", null, false,
+                times.map { at -> EnergyPoint(at + offset, (sums[at] ?: 0.0) / 1000) }, EnergySeries.Line.FORECAST,
+            )
+        }
     }
 
     /** JavaScript's `new Date(text)`: the browser's own time for one that names no zone. */

@@ -61,6 +61,7 @@ class EntityRowControlsTest {
     private var scriptEntry: JSONObject? = null
     private var wsAnswers = true
     private var now = NOW
+    private var version = "2026.12.4"
 
     @After fun forget() = HaDisplay.reset()
 
@@ -81,7 +82,7 @@ class EntityRowControlsTest {
         },
         navigate = {}, openMoreInfo = { moreInfo += it },
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-        now = { now },
+        now = { now }, haConfig = { JSONObject().put("version", version) },
     )
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -155,6 +156,40 @@ class EntityRowControlsTest {
         assertEquals(1, whole.lineCount)
         assertNull("not cut", (whole.parent as View).clipBounds)
         assertTrue((whole.parent as View).width >= whole.width)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w480dp-h900dp-160dpi")
+    fun narrowNumberRowsAt160dpi() = narrowNumberRows()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w480dp-h900dp-213dpi")
+    fun narrowNumberRowsAt213dpi() = narrowNumberRows()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w480dp-h900dp-240dpi")
+    fun narrowNumberRowsAt240dpi() = narrowNumberRows()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w480dp-h900dp-320dpi")
+    fun narrowNumberRowsAt320dpi() = narrowNumberRows()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w480dp-h900dp-420dpi")
+    fun narrowNumberRowsAt420dpi() = narrowNumberRows()
+
+    private fun narrowNumberRows() {
+        previewIcons(activity)
+        put("number.flow", "81250", "min" to 0, "max" to 100000, "step" to 10, "mode" to "slider",
+            "unit_of_measurement" to "m³", "friendly_name" to "Flow")
+        put("input_number.boiler", "unavailable", "min" to 0, "max" to 100, "step" to 1, "mode" to "slider", "friendly_name" to "Boiler")
+        fun clipped(tag: String): List<Boolean> {
+            val card = entities("\"number.flow\"", "\"input_number.boiler\"")
+            layout(card, 350)
+            previewShot(card, tag)
+            val labels = all(card).filterIsInstance<TextView>().filter { shown(it, card) &&
+                (it.text.contains("m³") || it.text.toString() == "Unavailable") }
+            assertEquals(2, labels.size)
+            return labels.map { (it.parent as View).width < it.width }
+        }
+        assertEquals(listOf(true, true), clipped("number-before"))
+        version = "2027.1.0"
+        assertEquals(listOf(false, false), clipped("number-after"))
     }
 
     /** #3768: HA's own page cuts "Unavaila" in an entities card 498 px wide; Vitro shows the word while there's room, and lays it out as HA does when there isn't. */

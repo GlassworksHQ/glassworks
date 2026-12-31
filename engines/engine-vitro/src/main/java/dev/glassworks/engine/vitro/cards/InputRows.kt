@@ -9,7 +9,9 @@ import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -129,11 +131,12 @@ internal object InputRows {
         }
 
         fun onState(s: EntityState?) {
+            if (s?.domain == "datetime" && s.state == "unknown" && profileZone(ctx)) return
             if (s == null || s.isUnavailable) {
                 reset()
                 return
             }
-            val incoming = read(s)
+            val incoming = read(s, ctx)
             if (date != null && incoming.date == date) clearDate()
             if (time != null && incoming.time == time) clearTime()
         }
@@ -231,18 +234,30 @@ internal object InputRows {
         fields.time.typedName = row.entity
         fun now() = ctx.store[row.entity]
         lateinit var pending: PendingDateTime
-        fun rebind(s: EntityState?) = fields.bind(s, if (row.nameFor(s) == "") "" else name(), name(), pending.time)
+        // An unknown datetime needs both fields before it can be sent. Keep a single edit
+        // through unrelated state updates, even before there's a service call to confirm.
+        val profile = domain == "datetime" && profileZone(ctx)
+        fun rebind(s: EntityState?) = fields.bind(s, if (row.nameFor(s) == "") "" else name(), name(), pending.time, if (profile) pending.date else null)
+        fun datetime(s: EntityState?, day: LocalDate, time: String): String {
+            if (!profile) return instant(day, time)
+            val nanos = s?.let { ProfileDateTime.zoned(it.state) }?.nano ?: 0
+            return ProfileDateTime.iso(day.atTime(LocalTime.parse(time).withNano(nanos)))
+        }
         pending = PendingDateTime(ctx) { rebind(now()) }.also { it.attach(fields) }
-        fields.date.onTap = { fields.open(pending.date ?: now()?.let { read(it).date }) { day ->
+        fields.date.onTap = { fields.open(pending.date ?: now()?.let { read(it, ctx).date }) { day ->
             val s = now()
             val gen = pending.beginDate(day)
             val time = pending.time ?: when (domain) {
-                "datetime" -> s?.let { read(it).time } ?: "00:00:00"
+                "datetime" -> s?.let { read(it, ctx).time }
                 else -> s?.takeIf { has(it, "has_time") }?.state?.substringAfter(' ', "")?.ifEmpty { null }
             }
             when (domain) {
                 "date" -> pending.sendDate(domain, row.entity, "set_value", gen, "date" to day.toString())
-                "datetime" -> pending.sendDate(domain, row.entity, "set_value", gen, "datetime" to instant(day, time ?: "00:00:00"))
+                "datetime" -> {
+                    if (profile) rebind(s)
+                    if (!profile || time != null) pending.sendDate(domain, row.entity, "set_value", gen,
+                        "datetime" to datetime(s, day, time ?: "00:00:00"))
+                }
                 else -> pending.sendDate(domain, row.entity, "set_datetime", gen, "time" to time, "date" to day.toString())
             }
         } }
@@ -251,7 +266,11 @@ internal object InputRows {
             val gen = pending.beginTime(time)
             when (domain) {
                 "time" -> pending.sendTime(domain, row.entity, "set_value", gen, "time" to time)
-                "datetime" -> pending.sendTime(domain, row.entity, "set_value", gen, "datetime" to instant(pending.date ?: s?.let { read(it).date } ?: today(ctx), time))
+                "datetime" -> {
+                    val day = pending.date ?: s?.let { read(it, ctx).date }
+                    if (!profile || day != null) pending.sendTime(domain, row.entity, "set_value", gen,
+                        "datetime" to datetime(s, day ?: today(ctx), time))
+                }
                 else -> pending.sendTime(
                     domain,
                     row.entity,
@@ -279,12 +298,16 @@ internal object InputRows {
     fun hasDate(s: EntityState): Boolean = s.domain == "date" || s.domain == "datetime" || (s.domain == "input_datetime" && has(s, "has_date"))
     fun hasTime(s: EntityState): Boolean = s.domain == "time" || s.domain == "datetime" || (s.domain == "input_datetime" && has(s, "has_time"))
 
-    /** What the fields show of [s]: a datetime in the panel's own time zone, as HA's page shows it in the browser's. */
-    fun read(s: EntityState): RowDateTime = when (s.domain) {
+    private fun profileZone(ctx: VitroCardContext) = HaRelease.has(HaChange.DATETIME_PROFILE_ZONE, ctx.haConfig())
+
+    fun read(s: EntityState, ctx: VitroCardContext): RowDateTime = when (s.domain) {
         "date" -> RowDateTime(if (s.isUnavailable) null else day(s.state), null)
         "time" -> RowDateTime(null, if (s.isUnavailable) null else s.state)
-        "datetime" -> runCatching { OffsetDateTime.parse(s.state.replace(' ', 'T')).atZoneSameInstant(ZoneId.systemDefault()) }.getOrNull()
-            .let { at -> RowDateTime(at?.toLocalDate(), at?.toLocalTime()?.format(CLOCK)) }
+        "datetime" -> {
+            val at = if (profileZone(ctx)) ProfileDateTime.zoned(s.state)
+                else runCatching { OffsetDateTime.parse(s.state.replace(' ', 'T')).atZoneSameInstant(ZoneId.systemDefault()) }.getOrNull()
+            RowDateTime(at?.toLocalDate(), at?.toLocalTime()?.format(CLOCK))
+        }
         // `stateToIsoDateString`: the attributes, or the first of 1970 without them (an unknown one's field isn't empty).
         else -> RowDateTime(
             if (!has(s, "has_date")) null else part(s, "year", 1970).let { y -> runCatching { LocalDate.of(y, part(s, "month", 1), part(s, "day", 1)) }.getOrNull() },
@@ -401,15 +424,15 @@ internal class DateTimeFields(private val ctx: VitroCardContext, private val dom
         dialog?.close()
     }
 
-    fun bind(s: EntityState?, label: String, name: String, pendingTime: String? = null) {
+    fun bind(s: EntityState?, label: String, name: String, pendingTime: String? = null, pendingDate: LocalDate? = null) {
         val disabled = s == null || s.state == "unavailable"
         both = if (s == null) domain == "datetime" else InputRows.both(s)
-        val shown = s?.let(InputRows::read) ?: RowDateTime(null, null)
+        val shown = s?.let { InputRows.read(it, ctx) } ?: RowDateTime(null, null)
         val hasDate = if (s == null) domain == "date" || domain == "datetime" else InputRows.hasDate(s)
         val hasTime = if (s == null) domain == "time" || domain == "datetime" else InputRows.hasTime(s)
         date.visibility = if (hasDate) VISIBLE else GONE
         time.visibility = if (hasTime) VISIBLE else GONE
-        date.bind(shown.date?.let { HaFormat.formatDateNumeric(noon(it)) }.orEmpty(), if (both) label else "", name, disabled)
+        date.bind((pendingDate ?: shown.date)?.let { HaFormat.formatDateNumeric(noon(it)) }.orEmpty(), if (both) label else "", name, disabled)
         time.bind(pendingTime ?: shown.time, name, disabled)
         requestLayout()
     }

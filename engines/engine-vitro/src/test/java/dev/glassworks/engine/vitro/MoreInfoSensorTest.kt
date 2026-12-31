@@ -50,6 +50,7 @@ import java.util.TimeZone
 @Config(sdk = [34], application = Application::class)
 class MoreInfoSensorTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private var version = "2027.1.0b1"
     private val calls = ArrayList<JSONObject>()
     private val subscriptions = ArrayList<JSONObject>()
     private val historyEvents = ArrayList<(JSONObject) -> Unit>()
@@ -71,7 +72,7 @@ class MoreInfoSensorTest {
             if (msg.optString("type") == "history/stream") historyEvents += onEvent
             ({})
         },
-        now = { now },
+        now = { now }, haConfig = { JSONObject().put("version", version) },
     )
 
     private fun sensor(attributes: Map<String, Any?>) = EntityStore().apply {
@@ -296,6 +297,68 @@ class MoreInfoSensorTest {
         idle()
         assertFalse(texts(sheet).toString(), "History" in texts(sheet))
         assertTrue("nothing asked for", calls.isEmpty() && subscriptions.isEmpty())
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w480dp-h900dp-160dpi")
+    fun statisticsRefusalAt160dpi() = statisticsRefusal()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w480dp-h900dp-213dpi")
+    fun statisticsRefusalAt213dpi() = statisticsRefusal()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w480dp-h900dp-240dpi")
+    fun statisticsRefusalAt240dpi() = statisticsRefusal()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w480dp-h900dp-320dpi")
+    fun statisticsRefusalAt320dpi() = statisticsRefusal()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w480dp-h900dp-420dpi")
+    fun statisticsRefusalAt420dpi() = statisticsRefusal()
+
+    private fun statisticsRefusal() {
+        previewIcons(activity)
+        val store = sensor(mapOf("state_class" to "measurement"))
+        fun refuse(tag: String): MoreInfoSheet {
+            val sheet = open(store)
+            val pair = answers.takeLast(2)
+            pair.first().second(false, null, JSONObject().put("code", "failed").put("message", "Recorder busy"))
+            pair.last().second(true, JSONObject(), null)
+            idle()
+            val history = all(sheet).filterIsInstance<MoreInfoHistoryView>().single()
+            history.measure(View.MeasureSpec.makeMeasureSpec((470 * activity.resources.displayMetrics.density).toInt(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            history.layout(0, 0, history.measuredWidth, history.measuredHeight)
+            previewShot(history, tag)
+            return sheet
+        }
+        version = "2026.12.4"
+        refuse("history-before").dismiss()
+        assertEquals(1, subscriptions.size)
+        version = "2027.1.0b1"
+        val sheet = refuse("history-after")
+        assertTrue(texts(sheet).toString(), texts(sheet).any { it.contains("Recorder busy") })
+        assertEquals("an explicit error must not open a stream", 1, subscriptions.size)
+        sheet.reconnected()
+        idle()
+        assertEquals("a refusal is permanent", 4, answers.size)
+    }
+
+    @Test fun disconnectedStatisticsRetryAndLateRepliesCannotOpenAStreamAfterDismissal() {
+        val sheet = open(sensor(mapOf("state_class" to "measurement")))
+        answers.last().second(false, null, JSONObject().put("code", "disconnected"))
+        idle()
+        sheet.reconnected()
+        idle()
+        assertEquals(4, answers.size)
+        sheet.dismiss()
+        sheet.show(SENSOR)
+        idle()
+        assertEquals(6, answers.size)
+        for ((_, done) in answers.take(4)) done(true, JSONArray(), null)
+        idle()
+        assertTrue(subscriptions.isEmpty())
+        for ((_, done) in answers.takeLast(2)) done(true, JSONArray(), null)
+        idle()
+        assertEquals(1, subscriptions.size)
     }
 
     @Test

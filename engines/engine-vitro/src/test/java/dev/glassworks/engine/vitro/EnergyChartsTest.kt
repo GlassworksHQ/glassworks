@@ -97,6 +97,7 @@ class EnergyChartsTest {
     /** What each statistic grew by in the hours from [six]. */
     private var growth = mapOf("sensor.in" to listOf(2.0, 1.0), "sensor.out" to listOf(0.0, 0.5), "sensor.sun" to listOf(0.05, 3.0))
     private var units = mapOf<String, String>()
+    private var version = "2026.12.4"
     private var currency = "USD"
     private var forecast: JSONObject? = null
     private var holdForecast = false
@@ -106,7 +107,13 @@ class EnergyChartsTest {
         calls += msg
         when (msg.getString("type")) {
             "energy/get_prefs" -> sources?.let {
-                done(true, JSONObject().put("energy_sources", it).put("device_consumption", devices).put("device_consumption_water", JSONArray()).put("device_consumption_gas", JSONArray()), null)
+                val prefs = if (version == "2027.1.0b1") {
+                    JSONObject().put("sources", it).put("devices", devices).put("fixed_costs", JSONArray())
+                } else {
+                    JSONObject().put("energy_sources", it).put("device_consumption", devices)
+                        .put("device_consumption_water", JSONArray()).put("device_consumption_gas", JSONArray())
+                }
+                done(true, prefs, null)
             } ?: done(false, null, JSONObject().put("code", "not_found"))
             "energy/info" -> done(true, JSONObject().put("cost_sensors", JSONObject()).put("solar_forecast_domains", JSONArray()), null)
             "energy/solar_forecast" -> if (holdForecast) releaseForecast = { done(forecast != null, forecast, null) }
@@ -135,7 +142,7 @@ class EnergyChartsTest {
         VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            haConfig = { JSONObject().put("version", "2026.12.4").put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", currency) },
+            haConfig = { JSONObject().put("version", version).put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", currency) },
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = { opened += it },
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = ::answer, now = { now },
         )
@@ -1302,6 +1309,51 @@ class EnergyChartsTest {
         val config = LovelaceParser.parseCard(JSONObject("{type:'$type',card_mod:{style:'$css'}$extra}"))
         val view = VitroView(activity, ctx.store, Color.BLACK).apply { useTestSession(ctx.session) }
         return show(view.buildCard(config, ctx, false))
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-160dpi")
+    fun solarForecastsAt160dpi() = solarForecasts()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-213dpi")
+    fun solarForecastsAt213dpi() = solarForecasts()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-240dpi")
+    fun solarForecastsAt240dpi() = solarForecasts()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-320dpi")
+    fun solarForecastsAt320dpi() = solarForecasts()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-420dpi")
+    fun solarForecastsAt420dpi() = solarForecasts()
+
+    private fun solarForecasts() {
+        sources = JSONArray("""[
+            {"type":"solar","stat_energy_from":"sensor.sun","config_entry_solar_forecast":["roof"]},
+            {"type":"solar","stat_energy_from":"sensor.in","config_entry_solar_forecast":["garden"]}
+        ]""")
+        fun hours(times: IntProgression, wh: Int) = JSONObject().put("wh_hours", JSONObject().apply {
+            for (hour in times) put("2026-11-12T${hour}:00:00+00:00", wh)
+        })
+        forecast = JSONObject().put("roof", hours(12..22, 1000)).put("garden", hours(14..20 step 2, 2000))
+        fun spans(tag: String): List<android.graphics.RectF> {
+            val view = show(card("energy-solar-graph"))
+            previewShot(view, tag)
+            return chart(view).builtScene!!.strokes.filter { it.dash != null }.map {
+                android.graphics.RectF().apply { it.path.computeBounds(this, true) }
+            }
+        }
+        val old = spans("solar-before")
+        assertEquals(2, old.size)
+        assertTrue(old.first().width() > old.last().width())
+        version = "2027.1.0b1"
+        sources = JSONArray(sources.toString()).apply {
+            for (i in 0 until length()) getJSONObject(i).put("resource", "electricity").put("type", "production")
+        }
+        val aligned = spans("solar-after")
+        assertEquals(2, aligned.size)
+        assertEquals(aligned.first().left, aligned.last().left, 0.01f)
+        assertEquals(aligned.first().right, aligned.last().right, 0.01f)
+        assertTrue("the sparse series drops between samples", aligned.last().height() > 0f)
     }
 
     private fun roof() {

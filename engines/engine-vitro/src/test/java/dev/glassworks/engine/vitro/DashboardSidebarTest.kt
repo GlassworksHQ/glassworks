@@ -803,6 +803,12 @@ class DashboardSidebarTest {
             val updated = draw()
             assertTrue(all(owner.sidebar).any { it.contentDescription == "Notifications, 1" })
             assertEquals(420, updated.scrollY)
+            notify(JSONObject("""{"type":"current","notifications":{"replacement":{}}}"""), true)
+            draw()
+            assertTrue(all(owner.sidebar).any { it.contentDescription == "Notifications, 1" })
+            notify(JSONObject("""{"type":"current","notifications":{}}"""), true)
+            draw()
+            assertTrue(all(owner.sidebar).any { it.contentDescription == "Notifications" })
         }
     }
 

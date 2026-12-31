@@ -33,10 +33,8 @@ import kotlin.math.roundToInt
  * state's its width (at least 45 px), and the space left over goes one third to the name and two thirds here. The slider
  * takes what the state leaves, up to 200 px, at the end.
  *
- * Not as HA does, on purpose (#3768): a state wider than 45 px ("Unavailable") shows whole while the row has room for it
- * beside the slider's 100 px. HA's slider asks for the whole width there, so the two shrink together and the card cuts
- * "Unavaila". Only a state with no room is laid out so: its text wraps where it can, and a word too wide runs past to where
- * the card cuts it. HA hides the state when the row is 300 px or narrower.
+ * Since 20261230.1 the slider takes only the space left by the state (`flex: 1`). Even on older releases
+ * Vitro keeps a state whole where both fit (#3768). The state is hidden at 300 px or narrower.
  */
 @SuppressLint("ViewConstructor")
 internal class SliderAndState(
@@ -44,6 +42,7 @@ internal class SliderAndState(
     private val slider: HaRowSlider,
     private val rowContentWidth: () -> Int,
     private val stateCardFlex: (() -> Float)? = null,
+    private val flexibleSlider: Boolean = false,
 ) : ViewGroup(ctx.context) {
     private val state = StateBox(ctx)
 
@@ -78,7 +77,11 @@ internal class SliderAndState(
         // The state card's `.flex` takes what `state-info` leaves; the slider's 100 px minimum still holds.
         val flexW = stateCardFlex?.invoke()?.coerceAtLeast(basis) ?: if (free > 0f) basis + free * 2f / 3f else if (wide <= 45f) basis
             else shrunkFlex(basis, free, 0.3f * w)
-        val stateW = if (stateCardFlex != null || wide <= 45f || free >= 0f) wide else shrunkState(flexW, wide)
+        val stateW = when {
+            stateCardFlex != null || wide <= 45f || free >= 0f -> wide
+            flexibleSlider -> min(wide, flexW - 116f)
+            else -> shrunkState(flexW, wide)
+        }
         stateBox = stateW
         // The box ends where the row does, which is where the card cuts it.
         if (stateW > 0f) state.measure(MeasureSpec.makeMeasureSpec((stateW * ctx.dp).roundToInt(), MeasureSpec.EXACTLY), unspecified)
@@ -94,7 +97,7 @@ internal class SliderAndState(
      * and it no more than leaves the slider its 100 px and the state its longest word (or 45 px).
      */
     private fun shrunkFlex(basis: Float, free: Float, info: Float): Float =
-        max(116f + max(45f, state.longestWordPx() / ctx.dp), basis + free * basis / (basis + info))
+        max(116f + max(45f, state.longestWordPx(flexibleSlider) / ctx.dp), basis + free * basis / (basis + info))
 
     /** What a state [wide] px wide gets of [flexW]: the slider asks for all of it, so they shrink together, it to 100 to 200 px. */
     private fun shrunkState(flexW: Float, wide: Float): Float =
@@ -178,13 +181,17 @@ private class StateBox(private val ctx: VitroCardContext) : ViewGroup(ctx.contex
     }
 
     /** The widest part of the text no line may end in, px: its min-content width. */
-    fun longestWordPx(): Float {
+    fun longestWordPx(keepWhole: Boolean): Float {
         val au = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
         val text = GeckoWrap.collapse(whole, preLine = false)
+        val breaks = GeckoWrap.lineBreaks(text)
+        // With no break the minimum and preferred widths are the same. Measuring one
+        // with fractional advances and the other with TextView can clip the last pixel.
+        if (keepWhole && breaks.none { it in 1 until text.length }) return naturalPx.toFloat()
         val adv = GeckoTextCut.advances(text, line.paint, au)
         var from = 0
         var widest = 0L
-        for (to in GeckoWrap.lineBreaks(text)) {
+        for (to in breaks) {
             val end = text.substring(0, to).trimEnd(' ').length
             widest = max(widest, (from until end).sumOf { adv[it].toLong() })
             from = to

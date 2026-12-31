@@ -56,7 +56,7 @@ internal class TileLightColor(
 
     /**
      * The hue and saturation sent last. Until Home Assistant has reported them, the next edit starts from these: the light may
-     * still report an older one, which would come back with it. (Home Assistant's own feature has that bug, #2263.)
+     * still report an older one, which would come back with it. (Home Assistant fixed this in frontend 20261230.1, #2263.)
      */
     private var sent: List<Number>? = null
 

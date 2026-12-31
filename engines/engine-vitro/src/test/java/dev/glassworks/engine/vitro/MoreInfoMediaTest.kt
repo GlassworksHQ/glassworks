@@ -507,21 +507,77 @@ class MoreInfoMediaTest {
         assertEquals(50, button("Previous track").left)
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-160dpi")
+    fun wrapControlsAt160dpi() = wrapControls()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-213dpi")
+    fun wrapControlsAt213dpi() = wrapControls()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-240dpi")
+    fun wrapControlsAt240dpi() = wrapControls()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-320dpi")
+    fun wrapControlsAt320dpi() = wrapControls()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-420dpi")
+    fun wrapControlsAt420dpi() = wrapControls()
+
+    private fun wrapControls() {
+        previewIcons(activity)
+        version = "2027.1.0b1"
+        show("unknown", 316849, "assumed_state" to true, "repeat" to "all", "shuffle" to true)
+        val transport = button("Repeat mode").parent as ViewGroup
+        fun px(css: Int) = (activity.resources.displayMetrics.density * css).toInt()
+        fun layout(width: Int) {
+            // Leaving the unknown state rebuilds the sheet. Measure its current controls.
+            val dialog = button("Previous track").parent.parent.parent as View
+            dialog.measure(View.MeasureSpec.makeMeasureSpec(px(width), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            dialog.layout(0, 0, dialog.measuredWidth, dialog.measuredHeight)
+        }
+        layout(220)
+        previewShot(transport.parent as View, "media")
+        assertEquals(px(220), transport.width)
+        assertEquals(px(56) * 2, transport.height)
+        assertEquals(px(48), button("Repeat mode").width)
+        assertTrue(button("Shuffle").top >= button("Repeat mode").bottom)
+        assertTrue(button("Shuffle").right <= transport.width)
+        assertEquals((transport.width - 2 * px(48) - 2 * px(58)) / 2, button("Repeat mode").left)
+        assertFalse(click("Shuffle", "shuffle_set").getBoolean("shuffle"))
+        layout(480)
+        assertEquals(px(320), transport.width)
+        assertEquals(0, button("Repeat mode").left)
+        assertEquals(px(56) + px(48), transport.height)
+        show("playing", 1 or 16 or 32)
+        layout(250)
+        assertEquals((px(250) - 2 * px(48) - px(58)) / 2, button("Previous track").left)
+        layout(251)
+        assertTrue(button("Previous track").left >= px(48))
+        show("unknown", 316849 or 8, "assumed_state" to true)
+        layout(100)
+        assertTrue(button("Volume up").top >= button("Volume down").bottom)
+        layout(90)
+        assertTrue(button("Turn off").top >= button("Turn on").bottom + px(8))
+    }
+
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "hdpi")
     fun fullTransportStartsAtTheSamePixelAsTheVolumeRowWithOddOverflow() {
-        show("unknown", 316849, "assumed_state" to true)
+        previewIcons(activity)
+        show("unknown", 316849, "assumed_state" to true, "repeat" to "all", "shuffle" to true)
         val transport = button("Repeat mode").parent as View
         val volume = button("Volume up").parent.parent as View
         val dialog = transport.parent.parent as View
         // At 1.5x the extra 46 CSS px take 69 device px. Center the original 480 px once.
-        for (width in listOf(894, 895, 576, 577)) {
+        for (width in listOf(894, 895, 576, 577, 330)) {
             dialog.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             dialog.layout(0, 0, width, dialog.measuredHeight)
             assertEquals((width - 480) / 2, volume.left)
             assertEquals("sheet width $width", volume.left, transport.left)
         }
+        previewShot(transport.parent as View, "media-before")
     }
 
     @Test

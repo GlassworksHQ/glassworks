@@ -405,4 +405,19 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A link that adds a to-do item finds a list that takes items, and says which one doesn't or that there's none. */
     TODO_ADD_FINDS_LIST(2027, 1),
+
+    /** Datetime rows read and edit wall time in the profile time zone. Earlier rows use the device zone. */
+    DATETIME_PROFILE_ZONE(2027, 1),
+
+    /** Media controls wrap within the More Info sheet and hide empty slots at 250 px and below. Earlier controls use a fixed 320 px row. */
+    MEDIA_WRAP_CONTROLS(2027, 1),
+
+    /** Stacked solar forecasts share timestamps and fill missing samples with zero. Earlier series keep their own timestamps. */
+    SOLAR_FORECAST_TIMES(2027, 1),
+
+    /** Number rows leave the state all the space beyond the minimum slider width. Earlier rows can shrink the state in narrow cards. */
+    NUMBER_ROW_VALUE(2027, 1),
+
+    /** More Info shows a rejected first statistics request and retries after a lost connection. Earlier versions fall back to state history. */
+    HISTORY_STATISTICS_ERROR(2027, 1),
 }
