@@ -21,7 +21,8 @@ internal class IgnoredKeys(private val list: JSONObject, private val type: Strin
         return when {
             own?.has(if (parent.isEmpty()) key else "$parent.$key") == true -> true
             parent.isEmpty() -> inAnyCard(key) || own?.has("*") == true && markdownIgnores(key)
-            else -> !type.startsWith("custom:") && parent.endsWith("_action") && list.getJSONObject("haActions").has(key)
+            else -> (!type.startsWith("custom:") || list.optJSONObject("haActionsCustom")?.has(type) == true) &&
+                parent.endsWith("_action") && list.getJSONObject("haActions").has(key)
         }
     }
 

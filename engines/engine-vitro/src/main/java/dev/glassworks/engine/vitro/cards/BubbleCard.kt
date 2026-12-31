@@ -123,7 +123,7 @@ class BubbleCardView internal constructor(
 
     /** `setLayout`: `card_layout`, else `large` in every view but a masonry one (and outside a view, `normal`). With sub-buttons along the bottom a `normal` one is `large` too. */
     private val subGrid: BubbleSubButtons.Grid? = raw.text("card_layout").let { l -> BubbleSubButtons.Grid.entries.firstOrNull { it.layout == l } }
-    private val large: Boolean = subGrid != null || bubbleIsLarge(ctx, raw, pinned)
+    private val large: Boolean = subGrid != null || bubbleIsLarge(ctx, raw, pinned || (inPopUp && BubbleSubButtons.hasTruthyBottom(raw)))
 
     /**
      * `--row-height` and `--row-gap` in a sections view: what's in force for the card ([VitroCardContext.cardVars]: the

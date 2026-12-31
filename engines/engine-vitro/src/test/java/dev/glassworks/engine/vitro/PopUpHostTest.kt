@@ -386,9 +386,9 @@ class PopUpHostTest {
             new(tile("Inside"), options = """"open_action":{"action":"fire-dom-event","browser_mod":{}},""") to false,
             new(tile("Inside"), options = """"popup_style":"classic",""") to false,
             new(tile("Inside"), options = """"popup_mode": "centered",""") to false,
-            // Sub-buttons at the header's end are drawn, along its bottom not: an empty list there is none.
+            // renderHeaderButton (cards/pop-up/create.js:198) clears sub_button.bottom before drawing the header.
             new(tile("Inside"), options = """"sub_button": {"main": [{"icon": "mdi:fan"}], "bottom": []},""") to true,
-            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"icon": "mdi:fan"}]},""") to false,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"icon": "mdi:fan"}]},""") to true,
             new(tile("Inside"), options = """"button_type": "slider", "entity": "light.desk",""") to false,
             new("""{"type": "map", "entities": []}""") to false,
             new(List(20) { island }.joinToString()) to false,
@@ -1275,5 +1275,68 @@ class PopUpHostTest {
         settle()
         assertTrue("scroll leaves close_on_click pop-up open", vv.popUps.showing)
         vv.popUps.close(); settle()
+    }
+
+    @Test fun popUpHeaderGridLayoutsAndClearedBottomSubButtonsAtEveryPanelDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                val w = Math.round(960 * dp)
+                val h = Math.round(600 * dp)
+                fun layoutPopUp() {
+                    repeat(4) {
+                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                        vv.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                        vv.layout(0, 0, w, h)
+                    }
+                }
+
+                // 1. large-2-rows and large-sub-buttons-grid size both header and close button to large (56 dp) in masonry.
+                for (layout in listOf("large-2-rows", "large-sub-buttons-grid")) {
+                    url = url.substringBefore('#')
+                    val pop = new(
+                        tile("Inside"),
+                        options = """"card_layout":"$layout","sub_button":[{"entity":"light.kitchen","icon":"mdi:lamp"},{"entity":"light.desk","icon":"mdi:desk"}],""",
+                    )
+                    vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard(pop, "masonry"))), "a")
+                    layoutPopUp()
+                    url = url.substringBefore('#') + "#kitchen"
+                    vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
+                    layoutPopUp()
+                    val s = sheet()
+                    val expected56 = Math.round(56 * dp)
+                    assertEquals("dp=$dp $layout header height", expected56, s.header!!.measuredHeight)
+                    assertEquals("dp=$dp $layout close button width", expected56, s.closeButton.width)
+                    assertEquals("dp=$dp $layout close button height", expected56, s.closeButton.height)
+                    val subViews = s.header!!.subLayer!!.views.values.toList()
+                    assertEquals(2, subViews.size)
+                    val expectedSubH = Math.round((if (layout == "large-2-rows") 20f else 36f) * dp)
+                    for (sv in subViews) {
+                        assertEquals("dp=$dp $layout sub height", expectedSubH.toFloat(), sv.height.toFloat(), 1f)
+                        assertTrue("dp=$dp $layout sub inside header", sv.top >= 0 && sv.bottom <= s.header!!.measuredHeight)
+                    }
+                    vv.popUps.close(); layoutPopUp()
+                }
+
+                // 2. sub_button.bottom on a pop-up: never drawn in header, still counts for _hasHeaderContent and upgrades normal -> large.
+                url = url.substringBefore('#')
+                val bottomOnly = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#kitchen","card_layout":"normal","sub_button":{"bottom":[{"entity":"light.kitchen","icon":"mdi:lamp"}]},"cards":[${tile("Inside")}]}"""
+                vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard(bottomOnly, "masonry"))), "a")
+                layoutPopUp()
+                url = url.substringBefore('#') + "#kitchen"
+                vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
+                layoutPopUp()
+                val bs = sheet()
+                assertTrue("dp=$dp bottom-only pop-up keeps header (_hasHeaderContent)", bs.header != null)
+                assertNull("dp=$dp bottom sub-buttons are cleared before rendering header", bs.header!!.subLayer)
+                assertEquals("dp=$dp bottom upgrades header to large", Math.round(56 * dp), bs.header!!.measuredHeight)
+                assertEquals("dp=$dp bottom upgrades close button to large", Math.round(56 * dp), bs.closeButton.height)
+                vv.popUps.close(); layoutPopUp()
+            }
+        } finally {
+            metrics.density = saved
+        }
     }
 }

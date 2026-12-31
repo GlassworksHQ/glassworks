@@ -620,6 +620,9 @@ class AuditVitroDashboardTest(unittest.TestCase):
             ({"popup_mode": "centered"}, "`popup_mode: centered`"),
             ({"shadow_opacity": 20}, "`shadow_opacity: 20`"),
             ({"cards": [{"type": "map"}]}, "the built-in `map` card"),
+            ({"card_layout": "large-2-rows", "sub_button": {"main": [{"entity": "light.a"}], "bottom": [{"entity": "light.a", "sub_button_type": "slider"}]}}, None),
+            ({"card_layout": "large-2-rows", "sub_button": {"main": [{"entity": "light.a", "content_layout": "icon-top"}]}}, "too short for both"),
+            ({"card_layout": "large-2-rows", "sub_button": {"bottom": [{"entity": "light.a", "content_layout": "icon-top"}]}}, None),
         ):
             with self.subTest(change=change):
                 rc, out, err = run_audit({"views": [{"cards": [{**pop_up, **change}]}]})

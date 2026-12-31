@@ -190,9 +190,9 @@ internal class BubblePopUpSheet(
         shell.setPaneTitle(raw.text("name")?.let(dev.glassworks.engine.vitro.compat.ButtonCardCompat::decodeName) ?: raw.text("entity")?.let { ctx.store[it]?.friendlyName ?: it } ?: popUp.hash.removePrefix("#"))
     }
 
-    /** `_hasHeaderContent` (create.js): without an entity, a name, an icon or a sub-button the header holds the close button alone. */
+    /** `_hasHeaderContent` (create.js:19-26): without an entity, a name, an icon or a sub-button the header holds the close button alone. */
     private fun hasHeader() = raw.optBoolean("show_header", true) &&
-        (listOf("entity", "name", "icon").any { raw.text(it) != null } || BubbleSubButtons.of(raw) != null)
+        (listOf("entity", "name", "icon").any { raw.text(it) != null } || BubbleSubButtons.of(raw) != null || BubbleSubButtons.hasBottomEntries(raw))
 
     // ---- colors (tools/style.js `convertToRGBA`, and the shell's custom properties)
 
@@ -244,7 +244,7 @@ internal class BubblePopUpSheet(
 
     private fun place(w: Float, h: Float) {
         header?.measure(MeasureSpec.makeMeasureSpec(dpx(w), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        val button = if (bubbleIsLarge(ctx, raw, pinned = false)) bubbleRowHeight(ctx) ?: 56f else 50f
+        val button = if (bubbleIsLarge(ctx, raw, pinned = BubbleSubButtons.hasTruthyBottom(raw))) bubbleRowHeight(ctx) ?: 56f else 50f
         val contentGap = look.popUpGap(old = false) ?: BubblePopUpShape.CONTENT_GAP
         val s = BubblePopUpShape(
             raw, popUp.old, w, h,

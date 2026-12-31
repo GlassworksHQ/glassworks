@@ -5680,13 +5680,6 @@
         ],
         "why": "an icon is a set and a name, such as `mdi:lamp`"
       },
-      "bubbleLayout": {
-        "values": [
-          "normal",
-          "large"
-        ],
-        "why": "Vitro draws a pop-up's header in Bubble's normal and large layouts"
-      },
       "bubbleLayouts": {
         "values": [
           "normal",
@@ -6231,8 +6224,14 @@
           "state_content": {
             "list": "@bubbleStateContent"
           },
-          "columns": "@bubbleColumns"
-        }
+          "columns": "@bubbleColumns",
+          "slider_live_update": "any",
+          "slider_fill_orientation": "any",
+          "slider_value_position": "any",
+          "read_only_slider": "any",
+          "auto_close": "any"
+        },
+        "note": "Non-slider buttons (switch, state, name) pass withSlider: false (src/cards/button/create.js:58,71), so slider_live_update, slider_fill_orientation, slider_value_position and read_only_slider are unread here; tap_to_slide is still read at create.js:72,76-78 and stays excluded"
       },
       "bubblePaint": {
         "paint": "color",
@@ -6534,7 +6533,8 @@
           "state_content": {
             "list": "@bubbleStateContent"
           },
-          "columns": "@bubbleColumns"
+          "columns": "@bubbleColumns",
+          "auto_close": "any"
         }
       },
       "mushroomRgbColor": {
@@ -9631,8 +9631,23 @@
           "is_sidebar_hidden": "Bubble-Card v3.4.3 src/: 0 reads across cards, components, tools, modules and editor (sidebar inset comes from --ha-sidebar-width and src/tools/content-inset.js, cards/pop-up/styles.css:131-137); any installed Bubble module routes the card to the web view",
           "back_open": "Bubble-Card v3.4.3 src/: 0 reads across cards, components, tools, modules and editor (replaced by show_previous_button in src/cards/pop-up/changes.js:12); any installed Bubble module routes the card to the web view",
           "width_mobile": "Bubble-Card v3.4.3 src/: 0 reads across cards, components, tools, modules and editor (src/cards/pop-up/styles.css sizes mobile to 100% or full_width_on_mobile); any installed Bubble module routes the card to the web view",
-          "slide_to_close_distance": "Bubble-Card v3.4.3 src/: 0 reads across cards, components, tools, modules and editor (replaced by CLOSE_HEIGHT_RATIO in src/cards/pop-up/slide-to-close.js:35); any installed Bubble module routes the card to the web view"
+          "slide_to_close_distance": "Bubble-Card v3.4.3 src/: 0 reads across cards, components, tools, modules and editor (replaced by CLOSE_HEIGHT_RATIO in src/cards/pop-up/slide-to-close.js:35); any installed Bubble module routes the card to the web view",
+          "show_header_toggle": "Bubble-Card v3.4.3 src/: 0 reads across cards, components, tools, modules and editor; any installed Bubble module routes the card to the web view",
+          "layout": "Bubble-Card v3.4.3 src/: 0 config reads across cards, components, tools, modules and editor (layout is only set on embedded pop-up card elements in src/cards/pop-up/cards/create.js:933,947); any installed Bubble module routes the card to the web view",
+          "sub_button[].styles": "Bubble-Card v3.4.3 src/: only card-level context.config.styles is read in src/tools/style-processor.js:291; 0 reads of sub-button styles across cards, components, tools, modules and editor; any installed Bubble module routes the card to the web view",
+          "sub_button.main[].styles": "Bubble-Card v3.4.3 src/: only card-level context.config.styles is read in src/tools/style-processor.js:291; 0 reads of sub-button styles across cards, components, tools, modules and editor; any installed Bubble module routes the card to the web view",
+          "sub_button.bottom[].styles": "Bubble-Card v3.4.3 src/: only card-level context.config.styles is read in src/tools/style-processor.js:291; 0 reads of sub-button styles across cards, components, tools, modules and editor; any installed Bubble module routes the card to the web view",
+          "sub_button.main[].group[].styles": "Bubble-Card v3.4.3 src/: only card-level context.config.styles is read in src/tools/style-processor.js:291; 0 reads of sub-button styles across cards, components, tools, modules and editor; any installed Bubble module routes the card to the web view",
+          "sub_button.bottom[].group[].styles": "Bubble-Card v3.4.3 src/: only card-level context.config.styles is read in src/tools/style-processor.js:291; 0 reads of sub-button styles across cards, components, tools, modules and editor; any installed Bubble module routes the card to the web view",
+          "sub_button[].state_color": "Bubble-Card v3.4.3 src/: only card-level context.config.state_color is read in src/cards/climate/helpers.js:30,54,77-78,93; 0 reads in src/components/sub-button/ or other cards; any installed Bubble module routes the card to the web view",
+          "sub_button.main[].state_color": "Bubble-Card v3.4.3 src/: only card-level context.config.state_color is read in src/cards/climate/helpers.js:30,54,77-78,93; 0 reads in src/components/sub-button/ or other cards; any installed Bubble module routes the card to the web view",
+          "sub_button.bottom[].state_color": "Bubble-Card v3.4.3 src/: only card-level context.config.state_color is read in src/cards/climate/helpers.js:30,54,77-78,93; 0 reads in src/components/sub-button/ or other cards; any installed Bubble module routes the card to the web view",
+          "sub_button.main[].group[].state_color": "Bubble-Card v3.4.3 src/: only card-level context.config.state_color is read in src/cards/climate/helpers.js:30,54,77-78,93; 0 reads in src/components/sub-button/ or other cards; any installed Bubble module routes the card to the web view",
+          "sub_button.bottom[].group[].state_color": "Bubble-Card v3.4.3 src/: only card-level context.config.state_color is read in src/cards/climate/helpers.js:30,54,77-78,93; 0 reads in src/components/sub-button/ or other cards; any installed Bubble module routes the card to the web view"
         }
+      },
+      "haActionsCustom": {
+        "custom:bubble-card": "Bubble-Card v3.4.3 src/tools/tap-actions.js:249-278,608-622 dispatches hass-action straight to HA handleAction (src/panels/lovelace/common/handle-action.ts:108-211); any installed Bubble module routes the card to the web view"
       }
     },
     "cards": {
@@ -13261,7 +13276,7 @@
             }
           },
           "sub-buttons": {
-            "note": "Bubble 3.4.3 clears main, including a legacy list. Only bottom is visible. The five menu layout flags affect the empty main section. WebFallback opens a fixed footer in HA with its whole view.",
+            "note": "Bubble 3.4.3 clears main, including a legacy list (src/cards/sub-buttons/index.js:12-17). Only bottom is visible. The five menu layout flags and large-sub-buttons-grid affect only the empty main section (src/components/sub-button/styles.css:398-408); large-2-rows also shrinks bottom sub-buttons (.rows-2 .bubble-sub-button, styles.css:422-425) and stays in the web view. WebFallback opens a fixed footer in HA with its whole view.",
             "keys": {
               "card_type": "any",
               "entity": "@bubbleEntity",
@@ -13289,7 +13304,8 @@
               "card_layout": {
                 "values": [
                   "normal",
-                  "large"
+                  "large",
+                  "large-sub-buttons-grid"
                 ]
               },
               "rows": "@bubbleRows",
@@ -13407,7 +13423,7 @@
             }
           },
           "pop-up": {
-            "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. The default bubble sheet with auto_close, close_on_click, open_action and close_action; without triggers, the previous button or sub-buttons along the bottom. Its `cards` are checked as it opens (PopUpHost)",
+            "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. The default bubble sheet with auto_close, close_on_click, open_action and close_action; without triggers or the previous button. renderHeaderButton (src/cards/pop-up/create.js:198) clears sub_button.bottom before drawing, while _hasHeaderContent (:23) and setLayout (tools/utils.js:1084-1088) still count it. Non-slider button_type leaves slider_live_update, slider_fill_orientation, slider_value_position and read_only_slider unread (tap_to_slide is still read at button/create.js:72,76-78 and stays excluded). Its `cards` are checked as it opens (PopUpHost)",
             "keys": {
               "card_type": "any",
               "button_type": {
@@ -13429,13 +13445,7 @@
                         "list": "@bubbleSubItem",
                         "array": true
                       },
-                      "bottom": {
-                        "list": {
-                          "values": [],
-                          "why": "Vitro draws a pop-up header's sub-buttons at its end only"
-                        },
-                        "array": true
-                      },
+                      "bottom": "any",
                       "main_layout": "@bubbleSubLayout",
                       "bottom_layout": "any"
                     }
@@ -13456,7 +13466,7 @@
               "use_accent_color": "@bool",
               "state_color": "@bool",
               "scrolling_effect": "@bool",
-              "card_layout": "@bubbleLayout",
+              "card_layout": "@bubbleLayouts",
               "rows": "@bubbleRows",
               "grid_options": "@bubbleGridOptions",
               "tap_action": "@action",
@@ -13557,7 +13567,11 @@
                 ]
               },
               "open_action": "@action",
-              "close_action": "@action"
+              "close_action": "@action",
+              "slider_live_update": "any",
+              "slider_fill_orientation": "any",
+              "slider_value_position": "any",
+              "read_only_slider": "any"
             }
           }
         }
