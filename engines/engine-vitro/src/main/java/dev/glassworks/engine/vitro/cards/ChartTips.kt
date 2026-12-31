@@ -40,7 +40,7 @@ internal class ChartTip(val parts: List<Part>) {
      * them. [tight]: right after its dot. [ltr]: the value reads from the left on any page.
      */
     class Row(color: Int?, val name: String, val value: String?, val area: String? = null, val tight: Boolean = false,
-        private val ltr: Boolean = false, private val liveDot: (() -> Int)? = null,
+        val ltr: Boolean = false, private val liveDot: (() -> Int)? = null,
     ) {
         val color: Int? = color
             get() = liveDot?.invoke() ?: field
@@ -81,6 +81,11 @@ internal object ChartTips {
     enum class Place { WINDOW, TOP, LEVEL }
 
     private var shown: PopupWindow? = null
+    private val chartLoc = IntArray(2)
+    private var lastPx = Int.MIN_VALUE
+    private var lastPy = Int.MIN_VALUE
+    private var lastWide = 0
+    private var lastHigh = 0
 
     /** The chart the box on screen is over. */
     internal var owner: ChartView? = null
@@ -105,6 +110,10 @@ internal object ChartTips {
         shown = null
         showing = null
         placed = null
+        lastPx = Int.MIN_VALUE
+        lastPy = Int.MIN_VALUE
+        lastWide = 0
+        lastHigh = 0
     }
 
     /** The box stays, whatever becomes of its chart: another takes it over, or [close] is called. */
@@ -142,10 +151,15 @@ internal object ChartTips {
         val same = open != null && owner === chart
         if (open == null) close() else if (!same) keep()
         if (!OpenWindows.canOpen(ctx.context, chart)) return close()
-        val box = Box(ctx, tip, chart.rootView.width / ctx.dp - 2 * MARGIN, chart.rootView.height / ctx.dp - 2 * MARGIN)
         val root = chart.rootView
-        val at = IntArray(2).also { chart.getLocationInWindow(it) }
         val dp = ctx.dp
+        val mostCss = root.width / dp - 2 * MARGIN
+        val tallestCss = root.height / dp - 2 * MARGIN
+        val existing = open?.let { (it.contentView as? ViewGroup)?.getChildAt(0) as? Shadowed }
+        val reused = existing?.takeIf { it.box.sameStyle(ctx) }
+        reused?.box?.bind(ctx, tip, mostCss, tallestCss)
+        val box = reused?.box ?: Box(ctx, tip, mostCss, tallestCss)
+        val at = chartLoc.also { chart.getLocationInWindow(it) }
         val mobile = root.width / dp <= 450f || root.height / dp <= 500f
         val rtl = pageRtl(chart)
         val left = (if (place == Place.WINDOW) place(x, box.widthCss, chart.width / dp, at[0] / dp, root.width / dp, mobile, 2f)
@@ -160,19 +174,32 @@ internal object ChartTips {
         val high = ceil(box.heightCss * dp).toInt() + 2 * room
         val px = Math.round(at[0] + left * dp) - room
         val py = Math.round(at[1] + top * dp) - room
-        val shadowed = Shadowed(box, room, dp)
+        val shadowed = reused ?: Shadowed(box, room, dp)
         fun over(window: PopupWindow) {
             // It goes with the chart it's on now: the entry for the one it was on is gone since [keep].
             if (!same) OpenWindows.add(OpenWindows.Window(ctx.context, chart, showing = { shown === window && owner === chart }, close = window::dismiss))
             owner = chart
             showing = tip
+            lastPx = px
+            lastPy = py
+            lastWide = wide
+            lastHigh = high
             placed = shadowed to Rect(px, py, px + wide, py + high)
             chart.over = over
             if (!same) chart.addOnAttachStateChangeListener(gone)
         }
         if (open != null) {
-            (open.contentView as ViewGroup).let { it.removeAllViews(); it.addView(shadowed) }
-            open.update(px, py, wide, high)
+            if (reused == null) {
+                (open.contentView as ViewGroup).let {
+                    it.removeAllViews()
+                    it.addView(shadowed)
+                }
+            }
+            if (wide != lastWide || high != lastHigh) {
+                open.update(px, py, wide, high)
+            } else if (px != lastPx || py != lastPy) {
+                open.update(px, py, -1, -1)
+            }
             return over(open)
         }
         val window = PopupWindow(FrameLayout(ctx.context).apply { addView(shadowed) }, wide, high, false).apply {
@@ -241,6 +268,24 @@ internal object ChartTips {
         }
     }
 
+    private fun sameTip(a: ChartTip?, b: ChartTip): Boolean {
+        if (a === b) return true
+        if (a == null || a.parts.size != b.parts.size) return false
+        for (i in a.parts.indices) {
+            val pa = a.parts[i]
+            val pb = b.parts[i]
+            if (pa.title != pb.title || pa.under != pb.under || pa.total != pb.total || pa.rows.size != pb.rows.size) return false
+            for (j in pa.rows.indices) {
+                val ra = pa.rows[j]
+                val rb = pb.rows[j]
+                if (ra.color != rb.color || ra.name != rb.name || ra.value != rb.value || ra.area != rb.area || ra.tight != rb.tight || ra.ltr != rb.ltr) {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
     /** As far as its shadow goes. */
     private const val SHADOW = 14f
     private const val RADIUS = 4f
@@ -251,39 +296,76 @@ internal object ChartTips {
 
     /** The box itself, CSS px. */
     @SuppressLint("ViewConstructor")
-    internal class Box(private val ctx: VitroCardContext, whole: ChartTip, mostCss: Float, tallestCss: Float = Float.MAX_VALUE) : View(ctx.context) {
-        private val line = CardSurface.borderPx(1f, ctx.dp) / ctx.dp
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-        private fun Paint.words(text: String, bold: Boolean, color: Int) = apply {
-            chartFont(text, bold)
+    internal class Box(initialCtx: VitroCardContext, whole: ChartTip, mostCss: Float, tallestCss: Float = Float.MAX_VALUE) : View(initialCtx.context) {
+        private var ctx = initialCtx
+        private val line = CardSurface.borderPx(1f, initialCtx.dp) / initialCtx.dp
+        private var primaryInk = 0
+        private var secondaryInk = 0
+        private var fillColor = 0
+        private var dividerColor = 0
+        private var colorsInitialized = false
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = SIZE
-            this.color = color
             textAlign = Paint.Align.LEFT
         }
+        private val widthCache = HashMap<String, Float>(32)
+        private lateinit var tip: ChartTip
+        private var lastWhole: ChartTip? = null
+        private var lastMostCss = Float.NaN
+        private var lastTallestCss = Float.NaN
+        private var lastRtl: Boolean? = null
+        private var inner = 0f
+        private var rows: List<List<Words>> = emptyList()
+        var widthCss = 0f
+            private set
 
-        private val tip = whole.within(((tallestCss - 2 * (PAD + line)) / LINE).toInt())
+        /** One empty line between the two periods. */
+        var heightCss = 0f
+            private set
+
+        fun sameStyle(other: VitroCardContext): Boolean =
+            other.context === ctx.context && other.dp == ctx.dp && other.theme === ctx.theme
+
+        private fun cachedWidth(text: String): Float {
+            if (text.isEmpty()) return 0f
+            widthCache[text]?.let { return it }
+            val w = ChartView.width(text)
+            if (widthCache.size >= 64) widthCache.clear()
+            widthCache[text] = w
+            return w
+        }
+
         private fun start(r: ChartTip.Row) = if (r.color == null) 0f else DOT + DOT_GAP
         private fun lead(r: ChartTip.Row) = if (r.color == null || r.tight) "" else " "
         private fun name(r: ChartTip.Row) = lead(r) + r.name + (if (r.area == null) "" else " · ")
-        private fun wide(r: ChartTip.Row) = start(r) + ChartView.width(name(r) + r.area.orEmpty() + r.end)
-        private val inner = min(mostCss - 2 * (PAD + line), tip.parts.maxOf { p ->
-            maxOf(ChartView.width(p.title.orEmpty(), SIZE, true), ChartView.width(p.under.orEmpty()), p.rows.maxOfOrNull(::wide) ?: 0f, ChartView.width(p.total.orEmpty(), SIZE, true))
-        })
 
-        /** A row's words as they're drawn: its name, its area and its value. */
-        private class Words(val name: String, val area: String?, val value: String)
+        /** A row's words as they're drawn: its name, its area and its value, with pre-measured single-span width. */
+        private class Words(val name: String, val area: String?, val value: String, val combined: String, val combinedWidth: Float)
 
         /** The same words, with a name (and the area after it) cut where its value would be past the box. */
-        private fun words(r: ChartTip.Row): Words {
+        private fun words(r: ChartTip.Row, fullName: String, fullText: String, fullTextWidth: Float): Words {
             val value = r.end
+            val area = r.area
+            if (start(r) + fullTextWidth <= inner + ROUNDING) {
+                return Words(fullName, area, value, fullText, fullTextWidth)
+            }
             val room = inner - start(r) - ChartView.width(value)
-            val name = name(r)
-            val area = r.area ?: return Words(cut(name, room), null, value)
-            if (ChartView.width(name + area) <= room) return Words(name, area, value)
-            val left = room - ChartView.width(name)
+            if (area == null) {
+                val c = cut(fullName, room)
+                val comb = c + value
+                return Words(c, null, value, comb, ChartView.width(comb))
+            }
+            if (ChartView.width(fullName + area) <= room) return Words(fullName, area, value, fullText, fullTextWidth)
+            val left = room - ChartView.width(fullName)
             // An area that would be cut to a letter or two is left out, with the dot before it.
-            return if (left >= LEAST_AREA) Words(name, cut(area, left), value) else Words(cut(lead(r) + r.name, room), null, value)
+            return if (left >= LEAST_AREA) {
+                val ca = cut(area, left)
+                Words(fullName, ca, value, fullName + ca + value, -1f)
+            } else {
+                val cn = cut(lead(r) + r.name, room)
+                val comb = cn + value
+                Words(cn, null, value, comb, ChartView.width(comb))
+            }
         }
 
         /** [text] in [room], with "…" for what doesn't fit. */
@@ -294,30 +376,88 @@ internal object ChartTips {
             return text.take(end).trimEnd() + "\u2026"
         }
 
-        private val rows = tip.parts.map { p -> p.rows.map(::words) }
-
         /** Each row as it's drawn (tests). */
         val drawnRows: List<String> get() = rows.flatten().map { (it.name + it.area.orEmpty() + it.value).trim() }
         private fun lines(p: ChartTip.Part) = p.rows.size + listOfNotNull(p.title, p.under, p.total).size
-        val widthCss = inner + 2 * (PAD + line)
 
-        /** One empty line between the two periods. */
-        val heightCss = (tip.parts.sumOf { lines(it) } + tip.parts.size - 1) * LINE + 2 * (PAD + line)
-
-        init {
+        /** Rebinds the box in place for [whole] and [nextCtx], repainting whenever card colors or content change. */
+        fun bind(nextCtx: VitroCardContext, whole: ChartTip, mostCss: Float, tallestCss: Float = Float.MAX_VALUE) {
+            ctx = nextCtx
+            syncColors()
+            val rtl = pageRtl(this)
+            if (sameTip(lastWhole, whole) && mostCss == lastMostCss && tallestCss == lastTallestCss && rtl == lastRtl) {
+                return
+            }
+            lastWhole = whole
+            lastMostCss = mostCss
+            lastTallestCss = tallestCss
+            lastRtl = rtl
+            tip = whole.within(((tallestCss - 2 * (PAD + line)) / LINE).toInt())
+            var maxW = 0f
+            val built = tip.parts.map { p ->
+                maxW = max(maxW, ChartView.width(p.title.orEmpty(), SIZE, true))
+                maxW = max(maxW, cachedWidth(p.under.orEmpty()))
+                maxW = max(maxW, ChartView.width(p.total.orEmpty(), SIZE, true))
+                p.rows.map { r ->
+                    val nm = name(r)
+                    val full = nm + r.area.orEmpty() + r.end
+                    val tw = cachedWidth(full)
+                    maxW = max(maxW, start(r) + tw)
+                    Words(nm, r.area, r.end, if (r.area == null) full else "", tw)
+                }
+            }
+            inner = min(mostCss - 2 * (PAD + line), maxW)
+            rows = if (maxW <= inner + ROUNDING) built else tip.parts.mapIndexed { pi, p ->
+                val pb = built[pi]
+                p.rows.mapIndexed { ri, r ->
+                    val w = pb[ri]
+                    words(r, w.name, w.combined.ifEmpty { w.name + w.area.orEmpty() + w.value }, w.combinedWidth)
+                }
+            }
+            widthCss = inner + 2 * (PAD + line)
+            heightCss = (tip.parts.sumOf { lines(it) } + tip.parts.size - 1) * LINE + 2 * (PAD + line)
             contentDescription = whole.words
-            repaint()
+            invalidate()
         }
 
-        fun repaint() {
+        init {
+            bind(initialCtx, whole, mostCss, tallestCss)
+        }
+
+        private fun syncColors() {
+            val fill = ctx.localFill("card-background-color", ctx.theme.plainCardColor)
+            val divider = ctx.livePaint("divider-color")
+            val primary = ctx.primaryInk
+            val secondary = ctx.secondaryInk
+            if (!colorsInitialized || fill != fillColor || divider != dividerColor) {
+                applyBackground(fill, divider)
+                primaryInk = primary
+                secondaryInk = secondary
+                colorsInitialized = true
+                invalidate()
+            } else if (primary != primaryInk || secondary != secondaryInk) {
+                primaryInk = primary
+                secondaryInk = secondary
+                invalidate()
+            }
+        }
+
+        private fun applyBackground(fill: Int, divider: Int) {
+            fillColor = fill
+            dividerColor = divider
             background = GradientDrawable().apply {
-                val fill = ctx.localFill("card-background-color", ctx.theme.plainCardColor)
-                val divider = ctx.livePaint("divider-color")
                 setColor(fill)
                 cornerRadius = RADIUS * ctx.dp
                 // Over the box, as a page draws a border: half of a stroke's own is over what's behind the box.
                 setStroke(CardSurface.borderPx(1f, ctx.dp), if (Color.alpha(fill) == 255) WebIslandPage.over(divider, fill) else divider)
             }
+        }
+
+        fun repaint() {
+            primaryInk = ctx.primaryInk
+            secondaryInk = ctx.secondaryInk
+            applyBackground(ctx.localFill("card-background-color", ctx.theme.plainCardColor), ctx.livePaint("divider-color"))
+            colorsInitialized = true
             invalidate()
         }
 
@@ -325,11 +465,13 @@ internal object ChartTips {
             canvas.save()
             canvas.scale(ctx.dp, ctx.dp)
             canvas.translate(PAD + line, PAD + line)
-            val rtl = pageRtl(this)
-            val main = ctx.primaryInk
+            val rtl = lastRtl ?: pageRtl(this)
+            val main = primaryInk
             var y = 0f
             fun put(text: String, x: Float, bold: Boolean, color: Int) {
-                canvas.drawText(if (rtl) "\u200F$text" else text, x, floor((y + BASELINE) * ctx.dp + 0.5f) / ctx.dp, paint.words(text, bold, color))
+                paint.chartFont(text, bold)
+                paint.color = color
+                canvas.drawText(if (rtl) "\u200F$text" else text, x, floor((y + BASELINE) * ctx.dp + 0.5f) / ctx.dp, paint)
             }
             // From the inline start: its left, or its right on a right-to-left page.
             fun from(start: Float, width: Float) = if (rtl) inner - start - width else start
@@ -340,7 +482,7 @@ internal object ChartTips {
             for ((i, p) in tip.parts.withIndex()) {
                 if (i > 0) y += LINE
                 p.title?.let { middle(it, true, main) }
-                p.under?.let { middle(it, false, ctx.secondaryInk) }
+                p.under?.let { middle(it, false, secondaryInk) }
                 for ((n, r) in p.rows.withIndex()) {
                     val words = rows[i][n]
                     r.color?.let {
@@ -349,14 +491,25 @@ internal object ChartTips {
                     }
                     var x = start(r)
                     val area = words.area
-                    for ((text, color) in listOf(words.name + (if (area == null) words.value else "") to main) + if (area == null) emptyList() else listOf(area to ctx.secondaryInk, words.value to main)) {
-                        val width = ChartView.width(text)
-                        put(text, from(x, width), false, color)
-                        x += width
+                    if (area == null) {
+                        val width = if (rtl) words.combinedWidth else 0f
+                        put(words.combined, from(x, width), false, main)
+                    } else {
+                        val w1 = cachedWidth(words.name)
+                        put(words.name, from(x, w1), false, main)
+                        x += w1
+                        val w2 = cachedWidth(area)
+                        put(area, from(x, w2), false, secondaryInk)
+                        x += w2
+                        val w3 = if (rtl) cachedWidth(words.value) else 0f
+                        put(words.value, from(x, w3), false, main)
                     }
                     y += LINE
                 }
-                p.total?.let { put(it, from(0f, ChartView.width(it, SIZE, true)), true, main); y += LINE }
+                p.total?.let {
+                    put(it, from(0f, ChartView.width(it, SIZE, true)), true, main)
+                    y += LINE
+                }
             }
             canvas.restore()
         }

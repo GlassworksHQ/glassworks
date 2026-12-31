@@ -1,18 +1,12 @@
 'use client';
-import {
-  STAGE_TEXT,
-  cardCredit,
-  cardTags,
-  testedText,
-  type FrameDesign,
-} from '@glassworks/frame-card';
+import { cardTags, type FrameDesign } from '@glassworks/frame-card';
 import { INSTALLERS } from '@glassworks/frames/catalog';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { CLARITY, FRAMES, RENDERS, VITRO_CLARITY, installsAs, kilnRoute, offered, type FrameClarity } from '../frames/catalog';
-import { useInstaller } from '../i18n/frameNames';
+import { useDesigns, useInstaller } from '../i18n/frameNames';
 import { useKilnT } from '../i18n/kiln';
 import { ReportProblem } from '../report/ProblemDialog';
 import { StatsChoice } from '../report/StatsChoice';
@@ -129,6 +123,16 @@ function clarityShortLabel(t: ReturnType<typeof useKilnT>, c: FrameClarity, vitr
   return c.state === 'not-comparable' ? t('picker.clarity.notComparable', { name }) : t('picker.clarity.remeasure', { name });
 }
 
+/** Who tested a tested device, and on what. */
+const testedLine = (t: ReturnType<typeof useKilnT>, by: NonNullable<FrameDesign['tested']>) =>
+  t(`frame.tested.${by.by}`, { os: by.os === 'stock' ? t('frame.stock') : by.os });
+
+/** Whose work a frame is built on, when its card says so. */
+function creditLine(t: ReturnType<typeof useKilnT>, f: FrameDesign): string | undefined {
+  const c = f.credits?.find((x) => x.card);
+  return c && t('frame.credit', { project: c.project.name, who: c.who.name });
+}
+
 function matchesSearch(
   t: ReturnType<typeof useKilnT>,
   f: FrameDesign,
@@ -149,9 +153,10 @@ function matchesSearch(
     base ? stripBrand(base) : '',
     f.aka ?? '',
     f.summary,
-    f.status !== 'stable' ? STAGE_TEXT[f.status] : '',
-    f.tested ? testedText(f.tested) : '',
-    cardCredit(f) ?? '',
+    FRAMES.find((x) => x.id === f.id)?.summary ?? '', // its English too: people type what they read elsewhere
+    f.status !== 'stable' ? t(`frame.stage.${f.status}`) : '',
+    f.tested ? testedLine(t, f.tested) : '',
+    creditLine(t, f) ?? '',
     c ? clarityShortLabel(t, c) : '',
     v?.state === 'graded' ? `Vitro ${v.grade}` : '',
   ].join(' ').toLowerCase();
@@ -203,9 +208,9 @@ function DevicePill({
   const t = useKilnT();
   const id = useId();
   const installable = offered([f]).length > 0;
-  const stage = f.status === 'stable' ? '' : `, ${STAGE_TEXT[f.status]}`;
-  const tags = cardTags(f.ratings).map((x) => x.text);
-  const tested = f.tested && testedText(f.tested);
+  const stage = f.status === 'stable' ? '' : `, ${t(`frame.stage.${f.status}`)}`;
+  const tags = cardTags(f.ratings).map((x) => (x.key === 'reversible' && f.ratings.reversible.label ? x.text : t(`frame.tag.${x.key}.${x.value}`)));
+  const tested = f.tested && testedLine(t, f.tested);
   const inst = INSTALLERS[f.id];
   const pillLabel = isGenericBase ? t('picker.anyDevice') : shortModelName(f);
   const hasDistinctShort = isGenericBase || Boolean(inst?.picker?.label) || !f.name.toLowerCase().includes(pillLabel.toLowerCase());
@@ -223,7 +228,7 @@ function DevicePill({
         onFocus={() => { onWarm(f.id); }}
       >
         <span>{pillLabel}</span>
-        {f.status !== 'stable' && <small className={p.stageTag} aria-hidden="true">{STAGE_TEXT[f.status]}</small>}
+        {f.status !== 'stable' && <small className={p.stageTag} aria-hidden="true">{t(`frame.stage.${f.status}`)}</small>}
       </RadioGroup.Item>
       {/* hidden keeps the description out of browse-mode text traversal while aria-describedby still reads it once */}
       <span id={id} hidden>
@@ -235,6 +240,7 @@ function DevicePill({
 
 export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] }) {
   const t = useKilnT();
+  const designs = useDesigns(frames);
   useBench('Choose a device', 'Ready');
   const chip = useBrowserChip();
   const router = useRouter();
@@ -285,8 +291,8 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
     target?.focus();
   };
 
-  const installable = useMemo(() => offered(frames), [frames]);
-  const soon = useMemo(() => frames.filter((f) => f.kind !== 'tested' && !installable.includes(f)), [frames, installable]);
+  const installable = useMemo(() => offered(designs), [designs]);
+  const soon = useMemo(() => designs.filter((f) => f.kind !== 'tested' && !installable.includes(f)), [designs, installable]);
   const genericBase = useMemo(() => installable.find((f) => f.kind === 'device' && !f.display), [installable]);
 
   useEffect(() => {
@@ -314,9 +320,9 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
   }, [compact]);
 
   const q = query.trim().toLowerCase();
-  const visible = useMemo(() => installable.filter((f) => matchesSearch(t, f, q, frames)), [installable, frames, q, t]);
-  const rows = useMemo(() => groupByBrand(visible, frames), [visible, frames]);
-  const soonRows = useMemo(() => (soon.length > 0 ? groupByBrand(soon, frames) : []), [soon, frames]);
+  const visible = useMemo(() => installable.filter((f) => matchesSearch(t, f, q, designs)), [installable, designs, q, t]);
+  const rows = useMemo(() => groupByBrand(visible, designs), [visible, designs]);
+  const soonRows = useMemo(() => (soon.length > 0 ? groupByBrand(soon, designs) : []), [soon, designs]);
 
   // Reconcile selection against filtered catalog; never changes device if current pick still matches.
   const firstVisible = rows[0]?.items[0];
@@ -417,7 +423,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
 
   const clarity = design ? CLARITY[design.id] : undefined;
   const vitroClarity = design ? VITRO_CLARITY[design.id] : undefined;
-  const credit = design ? cardCredit(design) : undefined;
+  const credit = design ? creditLine(t, design) : undefined;
   const totalTime = data?.words?.time?.total;
   const timeSentence = totalTime ? t('picker.usually', { time: totalTime }) : '';
 
@@ -606,7 +612,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
                   <div className={p.infoCenter}>
                     <h2 className={p.infoTitle}>
                       {design.name}
-                      {design.status !== 'stable' && <small className={p.stageTag}>{STAGE_TEXT[design.status]}</small>}
+                      {design.status !== 'stable' && <small className={p.stageTag}>{t(`frame.stage.${design.status}`)}</small>}
                     </h2>
                     <button
                       ref={needBtnRef}
@@ -621,7 +627,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
 
                   <div className={p.detailsBody}>
                     <p className={p.summary}>{design.summary}</p>
-                    {design.tested && <p className={p.metaNote}>{testedText(design.tested)}</p>}
+                    {design.tested && <p className={p.metaNote}>{testedLine(t, design.tested)}</p>}
                     {design.legacy && <p className={p.metaNote}>{design.legacy}</p>}
                     {credit && <p className={p.metaNote}>{credit}</p>}
                     {compact && timeSentence && <p className={p.phoneTime}>{timeSentence}</p>}

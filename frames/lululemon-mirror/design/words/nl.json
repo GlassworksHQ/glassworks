@@ -162,5 +162,23 @@
       "Bij een eerste installatie vanaf de software van lululemon: een schroevendraaier voor de achterkant"
     ],
     "wayBack": "Bij installatie op het systeem van lululemon worden eerst de appgegevens gewist en wordt daarna een herstelpunt voor het systeem opgeslagen. De volledige image vervangt het systeem van lululemon definitief."
+  },
+  "frame": {
+    "summary": "Een passpiegel met een staand scherm van 40 inch. Je kunt het systeem van lululemon behouden of vervangen.",
+    "legacy": "Legacy: bevroren engine, alleen voor je eigen Home Assistant"
+  },
+  "recovery": {
+    "button": {
+      "what": "VOL− (SW3): van de twee knoppen naast elkaar op het kleine groene printplaatje aan de bovenkant de knop die het dichtst bij de bovenrand zit"
+    },
+    "ready": {
+      "says": "In fastbootmodus. Laat los."
+    },
+    "labels": {
+      "screws": "Schroef de standaard en de achterkant los",
+      "cover": "Til de achterkant eraf",
+      "hold": "Houd VOL− ingedrukt",
+      "plug": "Sluit micro-USB aan"
+    }
   }
 }

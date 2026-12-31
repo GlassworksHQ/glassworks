@@ -106,5 +106,22 @@
       "Corrente di rete scollegata: alimenta la scheda aperta solo via USB"
     ],
     "wayBack": "Kiln salva un backup del software di avvio del tuo pannello prima di scrivere qualsiasi cosa, e Annulla lo rimette a posto."
+  },
+  "frame": {
+    "summary": "Un pannello a parete verticale da 4,7 pollici con radio Zigbee integrata, su Android 8.1 con catena di avvio non firmata."
+  },
+  "recovery": {
+    "button": {
+      "what": "i sei contatti in basso a sinistra, con la presa micro-USB in basso. Collega UBOOT e GND con un pezzetto di metallo nudo, come una graffetta piegata. Non toccare il contatto centrale (RST)"
+    },
+    "ready": {
+      "says": "Rilascia. Lo schermo resta nero."
+    },
+    "labels": {
+      "screws": "Togli le quattro viti del coperchio posteriore",
+      "cover": "Sgancia il coperchio posteriore",
+      "hold": "Collega UBOOT e GND",
+      "plug": "Collega il cavo micro-USB alla scheda"
+    }
   }
 }

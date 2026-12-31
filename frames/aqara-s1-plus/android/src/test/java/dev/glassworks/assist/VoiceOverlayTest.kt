@@ -93,7 +93,7 @@ class VoiceOverlayTest {
     }
 
     private fun field(v: VoiceOverlay, name: String): View =
-        VoiceOverlay::class.java.getDeclaredField(name).apply { isAccessible = true }.get(v) as View
+        VoiceOverlay::class.java.getDeclaredMethod("get" + name.replaceFirstChar(Char::uppercase)).apply { isAccessible = true }.invoke(v) as View
 
     private fun text(v: VoiceOverlay, name: String): String = (field(v, name) as TextView).text.toString()
 

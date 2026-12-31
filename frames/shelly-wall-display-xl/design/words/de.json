@@ -100,5 +100,20 @@
       "Nichts zu öffnen: Die obere Rahmentaste startet das Installationsprogramm"
     ],
     "wayBack": "Kiln sichert dein Panel, bevor etwas geschrieben wird, und mit „Rückgängig machen“ stellst du die Originalsoftware wieder her."
+  },
+  "frame": {
+    "summary": "Ein 10,1-Zoll-Wandpanel mit eingebautem Relais für Netzspannung, vier Rahmentasten mit LEDs und Anwesenheitserkennung per Radar. Automatische Installation in Chrome oder Edge über USB, ohne das Gehäuse zu öffnen."
+  },
+  "recovery": {
+    "button": {
+      "what": "das obere Ende der oberen Rahmentaste (Taste 1, neben der oberen LED)"
+    },
+    "ready": {
+      "says": "Im Installationsprogramm. Loslassen."
+    },
+    "labels": {
+      "hold": "Oberes Ende der oberen Rahmentaste halten",
+      "plug": "USB-C-auf-USB-A-Kabel einstecken"
+    }
   }
 }

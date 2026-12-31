@@ -24,6 +24,15 @@ class NotificationsLanguageTest {
 
     @After fun resetLanguage() = Language.reset()
 
+    /** English is a plural only so that Tolgee takes the German and Italian ones: both forms read the same. */
+    @Test fun moreCardsAreCounted() {
+        fun more(language: String) = Language.setProfile(language).let { listOf(1, 3).map { notificationText("notifications.more", "count" to it) } }
+        assertEquals(listOf("1 more", "3 more"), more("en"))
+        assertEquals(listOf("Eine weitere", "3 weitere"), more("de"))
+        assertEquals(listOf("Un’altra", "Altre 3"), more("it"))
+        assertEquals(listOf("Jeszcze 1", "Jeszcze 3"), more("pl"))
+    }
+
     @Test fun copyFromEnglishToGerman() {
         Language.setProfile("en")
         val def = NotificationsDefinition(file, NotificationsHub(), { null }) { 0L }

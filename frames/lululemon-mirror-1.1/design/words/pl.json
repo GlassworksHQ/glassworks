@@ -91,5 +91,20 @@
       "Oryginalne boot0, boot_a, vbmeta_a i super pozostają nietknięte; userdata jest formatowane raz dla programowego Keymastera"
     ],
     "wayBack": "Kiln zapisuje kopię zapasową oprogramowania startowego Twojego lustra zanim cokolwiek zapisze, a Cofnij ją przywraca, żeby lustro znów uruchamiało oryginalny system."
+  },
+  "frame": {
+    "summary": "Wykorzystuje wbudowaną płytę z Androidem 10 — bez Raspberry Pi. Odwracalna instalacja przez Kiln."
+  },
+  "recovery": {
+    "uart": {
+      "what": "Połącz RX adaptera z TX płytki, TX z RX i GND z GND. Kwadratowe pole zasilania 1,8 V pozostaw niepodłączone."
+    },
+    "labels": {
+      "screws": "Odkręć stojak i tył",
+      "cover": "Zdejmij tył",
+      "uart": "Podłącz adapter USB-TTL 1,8 V",
+      "plug": "Podłącz kabel micro-USB z przesyłem danych",
+      "power": "Włącz Mirror"
+    }
   }
 }

@@ -95,5 +95,20 @@
       "Inget att öppna: den övre ramknappen startar installationsprogrammet"
     ],
     "wayBack": "Kiln sparar en säkerhetskopia av din panel innan något skrivs, och Ångra återställer originalprogramvaran."
+  },
+  "frame": {
+    "summary": "En väggpanel på 10,1 tum med inbyggt nätspänningsrelä, fyra fysiska ramknappar med lysdioder och närvaroradar. Installeras automatiskt i Chrome eller Edge via USB utan att höljet öppnas."
+  },
+  "recovery": {
+    "button": {
+      "what": "den övre änden av den övre ramknappen (knapp 1, vid den översta lysdioden)"
+    },
+    "ready": {
+      "says": "I installeraren. Släpp."
+    },
+    "labels": {
+      "hold": "Håll in den övre änden av den övre ramknappen",
+      "plug": "Anslut USB-C-till-USB-A-kabeln"
+    }
   }
 }

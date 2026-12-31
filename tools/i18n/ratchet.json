@@ -19,7 +19,7 @@
  "frames/shelly-wall-display-xl/panes/relay": 20,
  "frames/sonoff-nspanel-pro-120/android": 17,
  "frames/sonoff-nspanel-pro-gen2/android": 25,
- "kiln/apps/kiln": 199,
+ "kiln/apps/kiln": 187,
  "packages/shard-cli/template/base": 0,
  "pane-api": 26,
  "panes/assist": 39,

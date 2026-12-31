@@ -75,7 +75,7 @@
         "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem i launcherem Shelly. Wi-Fi i ustawienia zostały zachowane. Aby później zacząć od zera, użyj opcji Przywróć ustawienia fabryczne w ustawieniach Shelly."
       },
       "giveBack": {
-        "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks i ponownie włączy ekran główny Shelly przed przywróceniem Twojej kopii zapasowej.",
+        "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks i ponownie włączy launcher Shelly przed przywróceniem Twojej kopii zapasowej.",
         "giving": "Usuwanie Glassworks",
         "back": "Glassworks został usunięty, a launcher Shelly znów jest włączony",
         "stillOn": "Glassworks jest nadal aktywny"
@@ -87,7 +87,7 @@
         "line": "Aktualizacje z Home Assistant instalują się automatycznie w tle."
       },
       "missing": {
-        "word": "Za każdym razem",
+        "word": "Stuknięcie za każdym razem",
         "line": "Każda aktualizacja poprosi o stuknięcie na panelu. Uruchom Kiln ponownie w dowolnej chwili, żeby włączyć automatyczne aktualizacje."
       },
       "unknown": {
@@ -102,5 +102,20 @@
       "Nic do otwierania: instalator uruchamia się górnym przyciskiem na ramce"
     ],
     "wayBack": "Kiln zapisuje kopię zapasową Twojego panelu zanim cokolwiek zapisze, a Cofnij przywraca oryginalne oprogramowanie."
+  },
+  "frame": {
+    "summary": "10,1-calowy panel ścienny z wbudowanym przekaźnikiem napięcia sieciowego, czterema fizycznymi przyciskami na ramce z diodami LED i radarowym wykrywaniem obecności. Instaluje się automatycznie z przeglądarki Chrome lub Edge przez USB, bez otwierania obudowy."
+  },
+  "recovery": {
+    "button": {
+      "what": "górny koniec górnego przycisku na ramce (przycisk 1, przy górnej diodzie LED)"
+    },
+    "ready": {
+      "says": "W instalatorze. Puść."
+    },
+    "labels": {
+      "hold": "Przytrzymaj górny koniec górnego przycisku na ramce",
+      "plug": "Podłącz kabel USB-C do USB-A"
+    }
   }
 }

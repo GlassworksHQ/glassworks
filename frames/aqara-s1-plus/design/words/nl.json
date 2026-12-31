@@ -50,13 +50,17 @@
       "linux": "Als USB Device (1f3a:efe8) niet verschijnt of niet opent, voeg dan eenmalig een udev-regel toe voor 1f3a:efe8 / 1f3a:1010, haal je paneel los en zet het weer in herstelmodus."
     },
     "undo": {
+      "controllerSkipped": {
+        "verified": "Kiln heeft de opstartsoftware met je back-up vergeleken. Je kunt de kabel loskoppelen zodra je paneel klaar is met opstarten.",
+        "next": "Als je de radiofirmware in Glassworks hebt gewijzigd, gebruikt de radio die misschien nog. Wil je de originele radiofirmware van Aqara terugzetten, wacht dan tot Android is gestart, installeer Glassworks opnieuw en voer Ongedaan maken nog eens uit. Rond deze keer de stap Glassworks verwijderen af."
+      },
       "factory": {
         "title": "Terug naar de fabrieksinstellingen van Aqara",
         "detail": "Zet de originele software van Aqara terug en wist het paneel, zodat het als nieuw start. Wifi, instellingen en de Aqara-koppeling gaan verloren.",
         "restored": "Je paneel start opnieuw op om zichzelf te wissen. Over een paar minuten verschijnt de eerste installatie van Aqara, net als bij een nieuw paneel. Laat het tot dan aangesloten."
       },
       "keep": {
-        "title": "Mijn instellingen bewaren",
+        "title": "Je instellingen bewaren",
         "detail": "Zet de originele software en apps van Aqara terug en bewaart je wifi en de instellingen van het paneel.",
         "restored": "Je paneel start opnieuw op met de originele software en apps van Aqara. Je wifi en instellingen zijn bewaard. Wil je later opnieuw beginnen, gebruik dan Fabrieksinstellingen in de geavanceerde instellingen van Aqara. USB-foutopsporing staat nog aan; met Fabrieksinstellingen gaat die ook uit."
       },
@@ -95,5 +99,16 @@
       "Een kleine schroevendraaier voor de achterkant"
     ],
     "wayBack": "Kiln maakt een back-up van je paneel voordat er iets wordt geschreven, en met Ongedaan maken zet je de originele software terug."
+  },
+  "frame": {
+    "summary": "Een 6,9-inch touchscreen met een Zigbee/Thread-radio en relais in de wandbasis."
+  },
+  "recovery": {
+    "button": {
+      "what": "de kleine knop op de printplaat, rechts van de inkeping in de afscherming, onder het ronde sensorvenster"
+    },
+    "ready": {
+      "says": "In herstelmodus. Laat los."
+    }
   }
 }

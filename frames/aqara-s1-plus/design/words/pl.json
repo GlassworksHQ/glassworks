@@ -57,13 +57,17 @@
       "linux": "Jeśli USB Device (1f3a:efe8) nie pojawia się albo nie chce się otworzyć, dodaj jednorazową regułę udev dla 1f3a:efe8 / 1f3a:1010, a potem odłącz panel i uruchom go ponownie w trybie odzyskiwania."
     },
     "undo": {
+      "controllerSkipped": {
+        "verified": "Kiln porównał oprogramowanie startowe z twoją kopią zapasową. Możesz odłączyć kabel, gdy panel zakończy uruchamianie.",
+        "next": "Jeśli zmieniono oprogramowanie radia w Glassworks, radio może nadal z niego korzystać. Aby przywrócić oryginalne oprogramowanie radia Aqara, poczekaj, aż uruchomi się Android, zainstaluj ponownie Glassworks i jeszcze raz użyj Cofnij. Tym razem ukończ krok „Usuń Glassworks”."
+      },
       "factory": {
         "title": "Przywróć ustawienia fabryczne Aqara",
         "detail": "Przywraca oryginalne oprogramowanie Aqara i czyści panel, więc uruchomi się jak nowy. Wi-Fi, ustawienia i parowanie z Aqara zostaną usunięte.",
         "restored": "Panel uruchamia się ponownie, aby się wyczyścić. Za kilka minut pojawi się pierwsza konfiguracja Aqara, tak jak w nowym panelu. Do tego czasu zostaw go podłączonego."
       },
       "keep": {
-        "title": "Zachowaj moje ustawienia",
+        "title": "Zachowaj swoje ustawienia",
         "detail": "Przywraca oryginalne oprogramowanie i aplikacje Aqara, zachowując Wi-Fi i ustawienia panelu.",
         "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem i aplikacjami Aqara. Wi-Fi i ustawienia zostały zachowane. Aby później zacząć od zera, użyj opcji Przywróć ustawienia fabryczne w ustawieniach zaawansowanych Aqara. Debugowanie USB jest nadal włączone; przywrócenie ustawień fabrycznych też je wyłączy."
       },
@@ -80,7 +84,7 @@
         "line": "Aktualizacje z Home Assistant instalują się automatycznie w tle."
       },
       "missing": {
-        "word": "Za każdym razem",
+        "word": "Stuknięcie za każdym razem",
         "line": "Każda aktualizacja poprosi o stuknięcie na panelu. Uruchom Kiln ponownie w dowolnej chwili, żeby włączyć automatyczne aktualizacje."
       },
       "unknown": {
@@ -102,5 +106,16 @@
       "Mały śrubokręt do tylnej obudowy"
     ],
     "wayBack": "Kiln zapisuje kopię zapasową Twojego panelu zanim cokolwiek zapisze, a Cofnij przywraca oryginalne oprogramowanie."
+  },
+  "frame": {
+    "summary": "Ekran dotykowy o przekątnej 6,9 cala z modułem radiowym Zigbee/Thread i przekaźnikami w podstawie ściennej."
+  },
+  "recovery": {
+    "button": {
+      "what": "mały przycisk na płytce, na prawo od wycięcia w ekranowaniu, pod okrągłym okienkiem czujnika"
+    },
+    "ready": {
+      "says": "W trybie odzyskiwania. Puść."
+    }
   }
 }
