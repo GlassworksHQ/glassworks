@@ -891,7 +891,7 @@ export function StorageCopy({ session, ahead = false }: { session: Session; ahea
   }, [session]);
   const remove = () => {
     setState('deleting');
-    session.deleteStorageCopies().then(() => { setState('deleted'); }, () => { setState('failed'); });
+    session.deleteStorageCopies(copies).then(() => { setState('deleted'); }, () => { setState('failed'); });
   };
   const oldest = copies.at(-1);
   if (!ahead && !oldest) return null;
