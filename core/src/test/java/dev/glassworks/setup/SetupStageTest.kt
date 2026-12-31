@@ -90,6 +90,34 @@ class SetupStageTest {
         return most
     }
 
+    /** As Glassworks Pocket has it: its words say where there's room, and a step alone never moves it. */
+    @Test fun whoeverShowsItCanPutItAnywhere() {
+        fun at() = stage.now.run { listOf(left, top, unit) }
+        stage.stand(PlateStack.Place(20f, 30f, 1.5f), there = true, ms = 0f)
+        stage.show(SetupStage.Scene(seeks = true))
+        assertEquals(listOf(20f, 30f, 1.5f), at())
+        pass(400)
+        assertTrue("rings go out", stage.ringsOut > 0)
+        stage.show(SetupStage.Scene(plates = 1))
+        pass(1_500)
+        assertEquals("it stays", listOf(20f, 30f, 1.5f), at())
+        assertEquals(1f, stage.litNow(0), 0f)
+        stage.stand(PlateStack.Place(200f, 90f, 1f), there = true, ms = 900f)
+        pass(300)
+        assertTrue("on its way: ${at()}", at()[0] > 20f && at()[2] < 1.5f)
+        pass(1_000)
+        assertEquals(listOf(200f, 90f, 1f), at())
+        assertFalse(stage.running)
+        stage.can = SetupMove.QUIET // only the plates, no soft light around them
+        stage.stand(PlateStack.Place(200f, 150f, 1f), there = true, ms = 900f)
+        pass(200)
+        val halfway = picture()
+        pass(1_200)
+        assertFalse("the same size elsewhere: it goes there, it doesn't jump", halfway.sameAs(picture()))
+        stage.stand(PlateStack.Place(200f, 150f, 1f), there = false, ms = 0f)
+        assertEquals("no room for it", 0f, stage.glassUp, 0f)
+    }
+
     @Test fun theCodeLiesDownAsYourPlate() {
         stage.preview(SetupStage.Scene(plates = 1, held = code))
         stage.previewAfter(3_000f)
