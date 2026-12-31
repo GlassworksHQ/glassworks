@@ -25,20 +25,67 @@ const importAuth = "from './auth.mjs';";
 const patch = {
   'auth.mjs': [
     [importObject, importObject + clock],
+    // An agent waits a second for its maintainer's browser here, not five.
+    ['setTimeout(resolve, 250)', 'setTimeout(resolve, 50)'],
+    // From write number `stop` on nothing is kept any more, as when everything is reset in the middle. Counts while it is set.
+    [
+      'export class Login extends DurableObject {',
+      `const changing = ['put', 'delete', 'deleteAll', 'setAlarm'];
+export class Login extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    const storage = new Proxy(ctx.storage, {
+      get(target, name) {
+        if (!changing.includes(name)) return typeof target[name] === 'function' ? target[name].bind(target) : target[name];
+        return async (...args) => {
+          if (globalThis.stop && ++globalThis.writes >= globalThis.stop) throw Error('Reset');
+          return target[name](...args);
+        };
+      },
+    });
+    Object.defineProperty(this, 'ctx', {
+      value: { id: ctx.id, storage, waitUntil: (p) => ctx.waitUntil(p), blockConcurrencyWhile: (f) => ctx.blockConcurrencyWhile(f) },
+    });
+  }`,
+    ],
     // Look at and prepare what a login keeps, and ring its alarm.
     [
-      '  async clear() {',
+      '  async clear(why) {',
       `  async peek() { return Object.fromEntries(await this.ctx.storage.list()); }
   async seed(values) { await this.ctx.storage.put(values); }
   async ring() { await this.alarm(); return this.peek(); }
-  async fail(method, times) {
+  async 'alarm in'() { return (await this.ctx.storage.getAlarm()) - Date.now(); }
+  // Wait at the start of a method, or with its answer, until 'go'.
+  async before(method) { this.hold(method, true); }
+  async after(method) { this.hold(method, false); }
+  hold(method, first) {
     const real = Login.prototype[method];
-    Login.prototype[method] = function (...args) {
-      if (times-- > 0) throw Error('Storage failed');
-      return real.apply(this, args);
+    globalThis.reached = globalThis.gone = false;
+    const wait = async () => {
+      globalThis.reached = true;
+      while (!globalThis.gone) await new Promise((resolve) => setTimeout(resolve, 20));
+    };
+    Login.prototype[method] = async function (...args) {
+      if (first) await wait();
+      const answer = await real.apply(this, args);
+      if (!first) await wait();
+      return answer;
     };
   }
-  async clear() {`,
+  async reached() { return globalThis.reached; }
+  async go() { globalThis.gone = true; }
+  // Before it did anything, or with 'done' after it did everything.
+  async fail(method, times, done) {
+    const real = Login.prototype[method];
+    Login.prototype[method] = async function (...args) {
+      const now = times-- > 0;
+      if (now && !done) throw Error('Storage failed');
+      const answer = await real.apply(this, args);
+      if (now) throw Error('Answer lost');
+      return answer;
+    };
+  }
+  async clear(why) {`,
     ],
   ],
   'delegation.mjs': [[importAuth, importAuth + clock]],
@@ -48,8 +95,11 @@ const patch = {
       '    const url = new URL(req.url);',
       `    const url = new URL(req.url);
     if (url.pathname === '/test') {
-      const { ahead, name, call, args = [] } = await req.json();
+      const { ahead, stop, name, call, args = [] } = await req.json();
       if (ahead !== undefined) globalThis.ahead = ahead;
+      const { writes } = globalThis;
+      if (stop !== undefined) Object.assign(globalThis, { stop, writes: 0 });
+      if (stop === 0) return Response.json(writes);
       return Response.json(name ? ((await env.LOGINS.get(env.LOGINS.idFromName(name))[call](...args)) ?? null) : null);
     }`,
     ],
@@ -114,8 +164,8 @@ async function world(t, { expiring = true, refreshes = true } = {}) {
         return Response.json({ id: 'aqara-s1-plus', name: 'Test frame', status: 'alpha', render: 'render.webp' });
       const token = req.headers.get('Authorization')?.slice(7);
       if (!(hub.access.get(token)?.ends > now())) return new Response(null, { status: 401 });
-      if (url.pathname === '/user') return (await hub.onUser?.()) ?? Response.json({ id: hub.id, login: 'demo' });
-      const odd = await hub.onPermission?.();
+      if (url.pathname === '/user') return (await hub.onUser?.(token)) ?? Response.json({ id: hub.id, login: 'demo' });
+      const odd = await hub.onPermission?.(token);
       if (odd) return odd;
       if (!(hub.access.get(token)?.ends > now())) return new Response(null, { status: 401 });
       return Response.json({ role_name: hub.role, user: { id: hub.id } });
@@ -141,6 +191,8 @@ async function world(t, { expiring = true, refreshes = true } = {}) {
       ahead += ms;
       await test({ ahead });
     },
+    /** Fail every write of a login from the n-th on. 0 ends that, and tells how many were tried. */
+    stop: (n) => test({ stop: n }),
     /** Call the Login object with this name: a cookie's value, or an agent's grant. */
     login: (name, call, ...args) => test({ name: name.replace('__Host-gather=', ''), call, args }),
     signIn: async (cookie) => {
@@ -187,7 +239,12 @@ async function world(t, { expiring = true, refreshes = true } = {}) {
       assert.equal((await send('/maintainer-access', { method: 'POST', headers })).status, 201);
       if (cookie) assert.equal((await me.access(cookie, { op: 'authorize', id })).status, 200);
       const status = async () => (await send('/workspace', { headers })).status;
-      return { id, grant: 'coding-agent:' + id, headers, status };
+      // What gather_access with `status` hears.
+      const asks = async () => {
+        const answer = await send('/maintainer-access', { headers });
+        return answer.status === 401 ? (answer.json().ended?.why ?? 'no reason') : answer.status;
+      };
+      return { id, grant: 'coding-agent:' + id, headers, status, asks };
     },
   };
   return me;
@@ -368,11 +425,14 @@ for (const back of [true, false]) {
   });
 }
 
-test('a refused token that should still work ends the login at once', async (t) => {
+test('a refused token that should still work stops access at once, and ends the login when it is refused again', async (t) => {
   const w = await world(t);
   const { cookie } = await w.signIn();
   await w.age(2 * minute);
   w.hub.access.clear();
+  assert.equal(await w.status(cookie), 401);
+  assert.ok((await w.login(cookie, 'peek')).session);
+  await w.age(31_000);
   assert.equal(await w.status(cookie), 401);
   assert.equal(w.hub.tried, 0);
   assert.deepEqual(await w.login(cookie, 'peek'), {});
@@ -447,7 +507,7 @@ for (const [name, [headers, wait]] of Object.entries(waits)) {
   });
 }
 
-test('a 403 that GitHub explains ends the login at once', async (t) => {
+test('a 403 that GitHub explains stops access at once, and ends the login when it comes again', async (t) => {
   const w = await world(t);
   const { cookie } = await w.signIn();
   const agent = await w.agent(cookie);
@@ -458,9 +518,13 @@ test('a 403 that GitHub explains ends the login at once', async (t) => {
     );
   await w.age(2 * minute);
   assert.equal(await w.status(cookie), 401);
-  w.hub.onUser = undefined;
-  assert.equal(await w.status(cookie), 401);
   assert.equal(await agent.status(), 401);
+  await w.age(31_000);
+  assert.equal(await agent.status(), 401);
+  w.hub.onUser = undefined;
+  await w.age(31_000);
+  assert.equal(await w.status(cookie), 401);
+  assert.equal(await agent.asks(), 'refused');
   assert.deepEqual(await w.login(cookie, 'peek'), {});
 });
 
@@ -545,12 +609,12 @@ test('an agent stays authorized for months, until it is revoked or its login sig
   assert.equal((await w.access(cookie)).json().agents.length, 2);
   assert.equal((await w.access(cookie, { op: 'revoke', id: agent.id })).status, 200);
   assert.equal(await agent.status(), 401);
-  assert.deepEqual(await w.login(agent.grant, 'peek'), {});
+  assert.equal(await agent.asks(), 'revoked');
   assert.equal(await other.status(), 200);
   await w.logout(cookie);
   assert.equal(await other.status(), 401);
-  // Nothing of a grant is left behind.
-  await eventually(async () => !Object.keys(await w.login(other.grant, 'peek')).length);
+  // Only the reason is left of a grant.
+  await eventually(async () => String(Object.keys(await w.login(other.grant, 'peek'))) === 'ended');
 });
 
 test('a revoked agent whose grant is still around does not keep its old login alive', async (t) => {
@@ -569,6 +633,8 @@ test('a revoked agent whose grant is still around does not keep its old login al
   // What the failed release left behind goes by itself.
   assert.ok((await w.login(agent.grant, 'ring')).delegation);
   await w.age(220 * day);
+  assert.deepEqual(Object.keys(await w.login(agent.grant, 'ring')), ['ended']);
+  await w.age(31 * day);
   assert.deepEqual(await w.login(agent.grant, 'ring'), {});
 });
 
@@ -590,7 +656,7 @@ test('an eleventh agent replaces the oldest, however long that one has been ther
   while (agents.length < 11) agents.push(await w.agent(cookie));
   const status = await Promise.all(agents.map((a) => a.status()));
   assert.deepEqual(status, [401, ...Array(10).fill(200)]);
-  assert.deepEqual(await w.login(agents[0].grant, 'peek'), {});
+  assert.equal(await agents[0].asks(), 'limit');
 });
 
 test('a login and a grant from before the update work until their old end', async (t) => {
@@ -674,38 +740,726 @@ test('a token that ends and cannot be renewed ends the login in time', async (t)
   assert.equal(await w.status(cookie), 401);
 });
 
-test('signing in again in the same browser ends the login nobody could reach anymore', async (t) => {
+const listed = async (w, cookie) => (await w.access(cookie)).json().agents;
+
+test('the same person signing in again keeps their agents, with a new cookie and new tokens', async (t) => {
   const w = await world(t);
-  const old = await w.signIn();
-  const agent = await w.agent(old.cookie);
-  const next = await w.signIn(old.cookie);
-  assert.equal(await w.status(next.cookie), 200);
-  assert.equal(await w.status(old.cookie), 401);
-  assert.equal(await agent.status(), 401);
-  // Another browser is left alone.
-  await w.signIn();
-  assert.equal(await w.status(next.cookie), 200);
+  let { cookie } = await w.signIn();
+  const agent = await w.agent(cookie);
+  const cookies = [cookie];
+  for (let round = 0; round < 3; round++) {
+    await w.age(2 * hour);
+    const next = await w.signIn(cookie);
+    assert.equal(next.to, '/');
+    assert.equal(next.set, next.cookie + '; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=' + cookieAge);
+    assert.ok(!cookies.includes(next.cookie));
+    cookies.push((cookie = next.cookie));
+    // The old cookies end right then, also before the new one is used.
+    for (const old of cookies.slice(0, -1)) assert.equal(await w.status(old), 401);
+    assert.equal(await w.status(cookie), 200);
+    assert.equal(await agent.status(), 200);
+    assert.deepEqual(await listed(w, cookie), [agent.id]);
+    await eventually(() => w.hub.access.size === 1);
+  }
+  // It renews like any other login.
+  await w.age(9 * hour);
+  assert.equal(await agent.status(), 200);
+  assert.equal(w.hub.refreshed, 1);
+  // Revoking and signing out reach the agents as before.
+  const other = await w.agent(cookie);
+  assert.equal((await w.access(cookie, { op: 'revoke', id: agent.id })).status, 200);
+  assert.deepEqual([await agent.asks(), await other.status()], ['revoked', 200]);
+  assert.equal((await w.logout(cookie)).status, 303);
+  assert.deepEqual([await other.asks(), await w.status(cookie)], ['signed-out', 401]);
+  assert.equal(w.hub.access.size, 0);
 });
 
-test('a sign-in that cannot end the old login is denied, and leaves the old one in charge', async (t) => {
+test('another browser, another person and a login without agents share nothing', async (t) => {
   const w = await world(t);
-  const old = await w.signIn();
-  const agent = await w.agent(old.cookie);
-  await w.login('any', 'fail', 'replaced', 2);
-  const denied = await w.signIn(old.cookie);
-  assert.match(denied.to, /denied/);
-  assert.equal(denied.set, undefined);
-  assert.equal(await w.status(old.cookie), 200);
+  const first = await w.signIn();
+  const agent = await w.agent(first.cookie);
+  const elsewhere = await w.signIn();
+  assert.deepEqual(await listed(w, elsewhere.cookie), []);
   assert.equal(await agent.status(), 200);
-  // Nothing is left of the new login.
-  await eventually(() => w.hub.revoked.length === 1);
+  // Without agents there is nothing to keep, so the old login simply ends.
+  const again = await w.signIn(elsewhere.cookie);
+  assert.deepEqual([await w.status(elsewhere.cookie), await w.status(again.cookie)], [401, 200]);
+  assert.deepEqual(await w.login(elsewhere.cookie, 'peek'), {});
+  // Somebody else at the same browser.
+  const { onUser, onPermission } = w.hub;
+  const [token] = w.hub.access.keys();
+  const other = { id: 8, login: 'demo' };
+  w.hub.onUser = (asked) => (asked === token ? undefined : Response.json(other));
+  w.hub.onPermission = (asked) => (asked === token ? undefined : Response.json({ role_name: 'maintain', user: other }));
+  const theirs = await w.signIn(first.cookie);
+  Object.assign(w.hub, { onUser, onPermission });
+  assert.deepEqual(await listed(w, theirs.cookie), []);
+  assert.deepEqual([await agent.asks(), await w.status(first.cookie)], ['replaced', 401]);
+});
+
+test('agents only stay when GitHub just confirmed the old login itself', async (t) => {
+  const bad = {
+    refused: () => Response.json({ message: 'Bad credentials' }, { status: 401 }),
+    'not answered': badGateway,
+    'not answered in full': () => Response.json({}),
+    'too low a role': () => Response.json({ role_name: 'write', user: { id: 7 } }),
+  };
+  for (const [name, answer] of Object.entries(bad)) {
+    const w = await world(t);
+    const { cookie } = await w.signIn();
+    const agent = await w.agent(cookie);
+    const [old] = w.hub.access.keys();
+    // A clear no counts however fresh the last check is. Without an answer, that check has to be from this minute.
+    if (name.startsWith('not')) await w.age(minute + 1000);
+    w.hub.onPermission = (token) => (token === old ? answer() : undefined);
+    const next = await w.signIn(cookie);
+    assert.equal(await w.status(next.cookie), 200, name);
+    assert.deepEqual(await listed(w, next.cookie), [], name);
+    assert.equal(await agent.asks(), name === 'too low a role' ? 'role' : 'replaced', name);
+    assert.equal(await w.status(cookie), 401, name);
+  }
+  const w = await world(t);
+  let { cookie } = await w.signIn();
+  const agent = await w.agent(cookie);
+  await w.age(30_000);
+  const [old] = w.hub.access.keys();
+  w.hub.onPermission = (token) => (token === old ? badGateway() : undefined);
+  ({ cookie } = await w.signIn(cookie));
+  w.hub.onPermission = undefined;
+  assert.deepEqual([await w.status(cookie), await agent.status()], [200, 200]);
+  // One refusal that passes is no reason to lose them, also within the thirty seconds.
+  await w.age(2 * minute);
+  w.hub.onUser = bad.refused;
+  assert.equal(await w.status(cookie), 401);
+  w.hub.onUser = undefined;
+  const next = await w.signIn(cookie);
+  assert.deepEqual([await w.status(next.cookie), await agent.status()], [200, 200]);
+});
+
+test('agents wait until the browser shows its new cookie, and end when it never does', async (t) => {
+  const w = await world(t);
+  const { cookie } = await w.signIn();
+  const agent = await w.agent(cookie);
+  const lost = await w.signIn(cookie);
+  // Without anybody asking, the login wakes up in time to end itself.
+  const wait = await w.login(cookie, 'alarm in');
+  assert.ok(wait > 9 * minute && wait <= 10 * minute, 'waits for ' + wait);
+  let answered;
+  const waiting = agent.status().then((status) => (answered = status));
+  await delay(300);
+  assert.equal(answered, undefined);
+  // The page asks with the new cookie, and the agent goes on as if nothing had happened.
+  assert.equal(await w.status(lost.cookie), 200);
+  assert.equal(await waiting, 200);
+  // This time the answer with the cookie never arrived. Trying again right away might be a second tab.
+  const gone = await w.signIn(lost.cookie);
+  assert.equal(await w.status(lost.cookie), 401);
+  assert.equal(await agent.asks(), 500);
+  assert.match((await w.signIn(lost.cookie)).to, /denied/);
+  await w.age(minute + 1000);
+  const back = await w.signIn(lost.cookie);
+  assert.deepEqual([await w.status(back.cookie), await w.status(gone.cookie), await agent.status()], [200, 401, 200]);
+  // And this time nobody comes back at all.
+  const never = await w.signIn(back.cookie);
+  await w.age(10 * minute + 1000);
+  assert.deepEqual([await agent.status(), await w.status(never.cookie)], [401, 401]);
+  assert.deepEqual(await w.login(cookie, 'ring'), {});
+  assert.equal(await agent.asks(), 'replaced');
+  const fresh = await w.signIn(back.cookie);
+  assert.deepEqual(await listed(w, fresh.cookie), []);
+});
+
+test('two tabs that sign in at the same moment end up with one login and all agents', async (t) => {
+  for (const shown of [true, false]) {
+    const w = await world(t);
+    const { cookie } = await w.signIn();
+    const agent = await w.agent(cookie);
+    const first = await w.signIn(cookie);
+    if (shown) assert.equal(await w.status(first.cookie), 200);
+    // The second tab left with the old cookie. It gets none, so the browser keeps the first one's.
+    const second = await w.signIn(cookie);
+    assert.deepEqual([second.to, second.set], ['/?access=denied', undefined]);
+    assert.deepEqual([await w.status(first.cookie), await agent.status()], [200, 200]);
+    assert.deepEqual(await listed(w, first.cookie), [agent.id]);
+    await eventually(() => w.hub.access.size === 1);
+  }
+});
+
+// Somebody else signs in, or GitHub doesn't confirm the login. `old` is the login's own token.
+const strangers = {
+  'another person': (hub, old) => {
+    const other = { id: 8, login: 'demo' };
+    hub.onUser = (token) => (token === old ? undefined : Response.json(other));
+    hub.onPermission = (token) =>
+      token === old ? undefined : Response.json({ role_name: 'maintain', user: { id: other.id } });
+  },
+  'a login GitHub refuses': (hub, old) => {
+    hub.onUser = (token) => (token === old ? Response.json({}, { status: 401 }) : undefined);
+  },
+  'a login GitHub says nothing about': (hub, old) => {
+    hub.onUser = (token) => (token === old ? badGateway() : undefined);
+  },
+};
+const sole = (w) => {
   assert.equal(w.hub.access.size, 1);
-  // One failure is tried again.
-  await w.login('any', 'fail', 'replaced', 1);
-  const next = await w.signIn(old.cookie);
-  assert.equal(await w.status(next.cookie), 200);
-  assert.equal(await w.status(old.cookie), 401);
+  return [...w.hub.access.keys()][0];
+};
+
+test('an old cookie that comes back takes the login over with a new sign-in, and only then', async (t) => {
+  for (const sinceThen of [1, 3]) {
+    const w = await world(t);
+    const { cookie: restored } = await w.signIn();
+    const agent = await w.agent(restored);
+    let cookie = restored;
+    for (let i = 0; i < sinceThen; i++) {
+      ({ cookie } = await w.signIn(cookie));
+      assert.equal(await w.status(cookie), 200);
+    }
+    // Nine minutes on, it could still be a sign-in that left before the last one.
+    await w.age(9 * minute);
+    assert.deepEqual(await w.signIn(restored).then(({ to, set }) => [to, set]), ['/?access=denied', undefined]);
+    assert.deepEqual([await w.status(cookie), await agent.status()], [200, 200]);
+    await w.age(minute + 1000);
+    // By itself it opens nothing.
+    assert.deepEqual([await w.status(restored), (await w.access(restored)).status], [401, 401]);
+    const back = await w.signIn(restored);
+    assert.deepEqual([await w.status(back.cookie), await w.status(cookie), await w.status(restored)], [200, 401, 401]);
+    assert.deepEqual([await listed(w, back.cookie), await agent.status()], [[agent.id], 200]);
+    await eventually(() => w.hub.access.size === 1);
+  }
+  for (const [name, act] of Object.entries(strangers)) {
+    const w = await world(t);
+    const { cookie: restored } = await w.signIn();
+    const agent = await w.agent(restored);
+    const { cookie } = await w.signIn(restored);
+    assert.equal(await w.status(cookie), 200);
+    await w.age(hour);
+    await eventually(() => w.hub.access.size === 1);
+    act(w.hub, sole(w));
+    const next = await w.signIn(restored);
+    assert.deepEqual([await w.status(next.cookie), await w.status(cookie)], [200, 401], name);
+    assert.deepEqual([await listed(w, next.cookie), await agent.asks()], [[], 'replaced'], name);
+  }
+});
+
+test('a login that can’t go on ends in the same step, so no newer cookie can show up in between', async (t) => {
+  for (const [name, act] of Object.entries(strangers))
+    for (const when of ['before', 'after']) {
+      const w = await world(t);
+      const { cookie } = await w.signIn();
+      const agent = await w.agent(cookie);
+      // The browser gets a newer cookie, but doesn't show it for over a minute.
+      const newer = await w.signIn(cookie);
+      await w.age(minute + 1000);
+      await eventually(() => w.hub.access.size === 1);
+      act(w.hub, sole(w));
+      await w.login('any', when, 'continueAs');
+      const signing = w.signIn(cookie);
+      await eventually(() => w.login('any', 'reached'));
+      await w.status(newer.cookie);
+      await w.login('any', 'go');
+      const late = await signing;
+      Object.assign(w.hub, { onUser: undefined, onPermission: undefined });
+      // The browser has the cookie that arrived last. Its agents are the ones that work.
+      const list = await listed(w, late.cookie ?? newer.cookie);
+      assert.equal((await agent.asks()) === 200, !!list?.includes(agent.id), name + ', ' + when + ': works unseen');
+      if (when === 'after') assert.equal(await agent.asks(), 'replaced', name);
+      if (when === 'after') assert.equal(await w.status(newer.cookie), 401, name);
+    }
+});
+
+test('wherever ending the old login stops, no agent works that the browser can’t see', async (t) => {
+  for (let n = 1, writes = n; writes >= n; n++) {
+    const w = await world(t);
+    const { cookie } = await w.signIn();
+    const agent = await w.agent(cookie);
+    strangers['another person'](w.hub, sole(w));
+    await w.stop(n);
+    const next = await w.signIn(cookie).catch(() => ({}));
+    writes = await w.stop(0);
+    Object.assign(w.hub, { onUser: undefined, onPermission: undefined });
+    const list = await listed(w, next.cookie ?? cookie);
+    assert.equal((await agent.asks()) === 200, !!list?.includes(agent.id), n + ': works unseen');
+    // And nobody is locked out.
+    const again = await w.signIn(next.cookie ?? cookie);
+    assert.equal(await w.status(again.cookie), 200, String(n));
+  }
+});
+
+test('an answer that gets lost after the login changed hands doesn’t deny the sign-in', async (t) => {
+  const w = await world(t);
+  const { cookie } = await w.signIn();
+  const agent = await w.agent(cookie);
+  await w.login('any', 'fail', 'continueAs', 1, 'done');
+  const next = await w.signIn(cookie);
+  assert.deepEqual([next.to, await w.status(next.cookie), await w.status(cookie)], ['/', 200, 401]);
+  assert.deepEqual([await listed(w, next.cookie), await agent.status()], [[agent.id], 200]);
+  // The same when there is nothing to keep and the old login ended.
+  assert.equal((await w.access(next.cookie, { op: 'revoke' })).status, 200);
+  await w.login('any', 'fail', 'continueAs', 1, 'done');
+  const last = await w.signIn(next.cookie);
+  assert.deepEqual([last.to, await w.status(last.cookie), await w.status(next.cookie)], ['/', 200, 401]);
+  await eventually(() => w.hub.access.size === 1);
+});
+
+const meanwhile = {
+  'a revoke': async (w, cookie, agent) => {
+    assert.equal((await w.access(cookie, { op: 'revoke', id: agent.id })).status, 200);
+    return 'revoked';
+  },
+  'revoking all': async (w, cookie) => {
+    assert.equal((await w.access(cookie, { op: 'revoke' })).status, 200);
+    return 'revoked';
+  },
+  'the agent’s own revoke': async (w, _, agent) => {
+    assert.equal((await w.send('/maintainer-access', { method: 'DELETE', headers: agent.headers })).status, 200);
+    return 'no reason';
+  },
+  'signing out': async (w, cookie) => {
+    assert.equal((await w.logout(cookie)).status, 303);
+    return 'signed-out';
+  },
+  'ten more agents': async (w, cookie, _, more) => {
+    const approved = await Promise.all(more.map(({ id }) => w.access(cookie, { op: 'authorize', id })));
+    assert.ok(approved.every((a) => a.status === 200));
+    return 'limit';
+  },
+};
+for (const [name, act] of Object.entries(meanwhile))
+  test(name + ' while the same person signs in again always wins', async (t) => {
+    // While GitHub looks at the old token, while it looks at the new one, and between two writes of the change.
+    for (const when of ['old', 'new', 'change']) {
+      const w = await world(t);
+      const { cookie } = await w.signIn();
+      const agent = await w.agent(cookie);
+      const more = [];
+      while (name.startsWith('ten') && more.length < 10) more.push(await w.agent());
+      const [old] = w.hub.access.keys();
+      let release,
+        reached = false;
+      const held = new Promise((resolve) => (release = resolve));
+      const hold = async () => {
+        reached = true;
+        await held;
+      };
+      if (when === 'change') await w.login('any', 'before', 'continueAs');
+      else w.hub.onPermission = (token) => ((token === old) === (when === 'old') && !reached ? hold() : undefined);
+      const signing = w.signIn(cookie);
+      if (when === 'change') await eventually(() => w.login('any', 'reached'));
+      else await eventually(() => reached);
+      const acting = act(w, cookie, agent, more);
+      // Whoever asks while GitHub looks at the old token waits for the same answer.
+      if (when === 'old') await delay(50).then(release);
+      const why = await acting;
+      if (when === 'change') await w.login('any', 'go');
+      release();
+      const next = await signing;
+      const current = next.cookie ?? cookie;
+      await w.status(current);
+      assert.equal(await agent.status(), 401, when);
+      assert.equal(await agent.asks(), why, when);
+      assert.ok(!(await listed(w, current))?.includes(agent.id), when);
+    }
+  });
+
+test('signing out with the old cookie ends the new login too, when both were on their way', async (t) => {
+  for (const shown of [false, true]) {
+    const w = await world(t);
+    const { cookie } = await w.signIn();
+    const agent = await w.agent(cookie);
+    const next = await w.signIn(cookie);
+    if (shown) assert.equal(await w.status(next.cookie), 200);
+    await w.logout(cookie);
+    assert.deepEqual([await w.status(next.cookie), await agent.asks()], [401, 'signed-out']);
+  }
+  // One from long ago does too: whoever still has it is the person who signed in with it.
+  for (const steps of [1, 2]) {
+    const w = await world(t);
+    const cookies = [(await w.signIn()).cookie];
+    const agent = await w.agent(cookies[0]);
+    for (let i = 0; i < 2; i++) {
+      cookies.push((await w.signIn(cookies[i])).cookie);
+      assert.equal(await w.status(cookies[i + 1]), 200);
+    }
+    await w.age(20 * day);
+    await w.logout(cookies[2 - steps]);
+    assert.deepEqual([await w.status(cookies[2]), await agent.asks()], [401, 'signed-out']);
+    assert.equal(w.hub.access.size, 0);
+  }
+});
+
+// Start a sign-in that hangs while GitHub looks at its new token.
+const hanging = async (w, cookie) => {
+  const known = new Set(w.hub.access.keys());
+  let release, reached;
+  const held = new Promise((resolve) => (release = resolve));
+  w.hub.onUser = async (token) => {
+    if (reached || known.has(token)) return;
+    reached = true;
+    await held;
+  };
+  const done = w.signIn(cookie);
+  await eventually(() => reached);
+  return () => (release(), done);
+};
+
+test('a sign-in that finishes late never takes the place of later ones, however many there were', async (t) => {
+  for (const more of [1, 2, 3, 5]) {
+    const w = await world(t);
+    const { cookie } = await w.signIn();
+    const agent = await w.agent(cookie);
+    const finish = await hanging(w, cookie);
+    let current = cookie;
+    for (let i = 0; i < more; i++) {
+      current = (await w.signIn(current)).cookie;
+      assert.equal(await w.status(current), 200);
+    }
+    // Longer than all of its questions to GitHub can take together.
+    await w.age(2 * minute);
+    const late = await finish();
+    assert.deepEqual([late.to, late.set], ['/?access=denied', undefined], String(more));
+    assert.deepEqual([await w.status(current), await agent.status()], [200, 200]);
+    assert.deepEqual(await listed(w, current), [agent.id]);
+    // Its token isn't left behind either.
+    await eventually(() => w.hub.access.size === 1);
+  }
+});
+
+test('a sign-out that arrives late ends the login, however many sign-ins there were since', async (t) => {
+  const w = await world(t);
+  const first = await w.signIn();
+  const agent = await w.agent(first.cookie);
+  let { cookie } = first;
+  for (let i = 0; i < 3; i++) {
+    ({ cookie } = await w.signIn(cookie));
+    assert.equal(await w.status(cookie), 200);
+  }
+  // Its answer also takes the newest cookie from the browser.
+  await w.logout(first.cookie);
+  assert.deepEqual([await w.status(cookie), await agent.asks()], [401, 'signed-out']);
+});
+
+test('a login in doubt is still asked about after the browser showed its new cookie', async (t) => {
+  for (const answer of [() => Response.json({}, { status: 401 }), badGateway]) {
+    const w = await world(t);
+    const { cookie } = await w.signIn();
+    const agent = await w.agent(cookie);
+    const next = await w.signIn(cookie);
+    // Another try, and GitHub refuses the login's own token.
+    w.hub.onUser = () => Response.json({}, { status: 401 });
+    assert.match((await w.signIn(cookie)).to, /denied/);
+    assert.ok((await w.login(cookie, 'peek')).session.doubt);
+    w.hub.onUser = answer;
+    assert.equal(await w.status(next.cookie), 401);
+    assert.equal((await w.login(cookie, 'peek')).session.unclaimed, false);
+    // Nobody asks any more. The alarms do.
+    let rings = 0;
+    while ((await w.login(cookie, 'peek')).session) {
+      const wait = await w.login(cookie, 'alarm in');
+      assert.ok(wait <= 30_000, 'waits for ' + wait);
+      await w.age(Math.max(wait, 0) + 1);
+      await w.login(cookie, 'ring');
+      assert.ok(++rings < 130);
+    }
+    assert.equal(await agent.asks(), 'refused');
+    assert.ok(answer === badGateway ? rings > 100 : rings <= 2, String(rings));
+  }
+});
+
+test('whoever was already asking when the same person signed in again waits like everybody else', async (t) => {
+  for (const shown of [false, true]) {
+    const w = await world(t);
+    const { cookie } = await w.signIn();
+    const agent = await w.agent(cookie);
+    await w.age(2 * minute);
+    let release,
+      reached = false;
+    const held = new Promise((resolve) => (release = resolve));
+    const [old] = w.hub.access.keys();
+    w.hub.onUser = async (token) => {
+      if (token !== old || reached) return;
+      reached = true;
+      await held;
+    };
+    const before = [agent.status(), w.status(cookie)];
+    await eventually(() => reached);
+    // The login changes hands while they wait for GitHub.
+    const { session } = await w.login(cookie, 'peek');
+    const next = 'ghu_next';
+    w.hub.access.set(next, { refresh: 'ghr_next', ends: w.now() + 8 * hour });
+    const change = { token: next, refresh: 'ghr_next', checked: w.now(), access: w.now() + 8 * hour, since: w.now() };
+    await w.login(cookie, 'seed', { session: { ...session, ...change, cookie: 'f'.repeat(64), unclaimed: !shown } });
+    release();
+    // Once the new cookie was shown, agents go on. The old cookie never does.
+    assert.deepEqual(await Promise.all(before), shown ? [200, 401] : [401, 401], String(shown));
+  }
+});
+
+test('wherever signing in again stops, no agent works that the browser can’t see and revoke', async (t) => {
+  let stopped = 0;
+  for (let n = 1; ; n++) {
+    const w = await world(t);
+    const { cookie: old } = await w.signIn();
+    const agents = [await w.agent(old), await w.agent(old)];
+    // Everything from write number n on is lost, up to the first look with the new cookie.
+    await w.stop(n);
+    const next = await w.signIn(old).catch(() => ({}));
+    if (next.cookie) await w.status(next.cookie);
+    const writes = await w.stop(0);
+    // The browser has the new cookie if the answer arrived, and the old one if it didn't.
+    const mine = next.cookie ?? old;
+    const heard = await Promise.all(agents.map((a) => a.asks()));
+    assert.equal(heard[0], heard[1], n + ': some agents only');
+    if (next.cookie) assert.equal(await w.status(old), 401, n + ': the old cookie still works');
+    const list = (await w.status(mine)) === 200 ? await listed(w, mine) : [];
+    for (const a of agents) assert.equal((await a.asks()) === 200, list.includes(a.id), n + ': works unseen');
+    // Nobody lost anything either, wherever it stopped.
+    assert.equal(list.length, agents.length, String(n));
+    assert.equal((await w.access(mine, { op: 'revoke', id: agents[0].id })).status, 200);
+    assert.deepEqual([await agents[0].asks(), await agents[1].asks()], ['revoked', 200], String(n));
+    // Nothing waits forever.
+    await w.age(11 * minute);
+    await w.login(old, 'ring');
+    const end = (await w.status(mine)) === 200 ? await listed(w, mine) : [];
+    for (const a of agents) {
+      const hears = await a.asks();
+      assert.notEqual(hears, 500, String(n));
+      assert.equal(hears === 200, end.includes(a.id), n + ': still works unseen');
+    }
+    if (writes < n) break;
+    stopped++;
+  }
+  // The pointer of the new cookie, the login itself, and the first look: each with its alarm.
+  assert.ok(stopped >= 6, 'only stopped at ' + stopped);
+});
+
+test('a sign-in that can’t reach the old login is denied, and leaves the old one in charge', async (t) => {
+  const w = await world(t);
+  let { cookie } = await w.signIn();
+  // With agents the old login goes on, without them it just ends.
+  for (const agent of [await w.agent(cookie), undefined]) {
+    const size = w.hub.revoked.length;
+    await w.login('any', 'fail', 'continueAs', 2);
+    const denied = await w.signIn(cookie);
+    assert.deepEqual([denied.to, denied.set], ['/?access=denied', undefined]);
+    assert.equal(await w.status(cookie), 200);
+    if (agent) assert.deepEqual([await listed(w, cookie), await agent.status()], [[agent.id], 200]);
+    // Nothing is left of the new login.
+    await eventually(() => w.hub.revoked.length === size + 1);
+    assert.equal(w.hub.access.size, 1);
+    // One failure is tried again.
+    await w.login('any', 'fail', 'continueAs', 1);
+    const next = await w.signIn(cookie);
+    assert.deepEqual([await w.status(next.cookie), await w.status(cookie)], [200, 401]);
+    if (agent) {
+      assert.equal(await agent.status(), 200);
+      assert.equal((await w.access(next.cookie, { op: 'revoke' })).status, 200);
+    }
+    ({ cookie } = next);
+  }
+});
+
+const odd = {
+  'a lone 401': ['onUser', () => Response.json({ message: 'Bad credentials' }, { status: 401 })],
+  'a lone 404 for the role': ['onPermission', () => Response.json({ message: 'Not Found' }, { status: 404 })],
+  'a lone 403': ['onUser', () => Response.json({ message: 'Resource not accessible by integration' }, { status: 403 })],
+};
+for (const [name, [where, answer]] of Object.entries(odd))
+  test(name + ' from GitHub stops access at once, and a good answer brings it back', async (t) => {
+    const w = await world(t);
+    const { cookie } = await w.signIn();
+    const agent = await w.agent(cookie);
+    const key = await w.room(cookie);
+    await w.age(2 * minute);
+    w.hub[where] = answer;
+    // No use of the check from two minutes ago, unlike in an outage.
+    assert.deepEqual([await agent.status(), await w.status(cookie)], [401, 401]);
+    const seat = () => w.send('/seat', { headers: { cookie, Authorization: 'Bearer ' + key } });
+    assert.equal((await seat()).status, 401);
+    let asked = 0;
+    w.hub[where] = () => void asked++;
+    // The second look waits half a minute, whoever asks.
+    await w.age(20_000);
+    assert.deepEqual([await agent.status(), asked], [401, 0]);
+    await w.age(11_000);
+    assert.deepEqual([await agent.status(), await w.status(cookie), asked], [200, 200, 1]);
+    assert.equal((await w.login(cookie, 'peek')).session.doubt, undefined);
+  });
+
+test('a sign-in that fails too doesn’t count as the second refusal', async (t) => {
+  const w = await world(t);
+  const { cookie } = await w.signIn();
+  const agent = await w.agent(cookie);
+  await w.age(2 * minute);
+  w.hub.onUser = () => Response.json({}, { status: 401 });
+  assert.equal(await w.status(cookie), 401);
+  assert.match((await w.signIn(cookie)).to, /denied/);
+  w.hub.onUser = undefined;
+  await w.age(31_000);
+  assert.deepEqual([await w.status(cookie), await agent.status()], [200, 200]);
+});
+
+test('the second look happens by itself, and an unclear answer can’t put it off for more than an hour', async (t) => {
+  const refused = () => Response.json({}, { status: 401 });
+  const w = await world(t);
+  const { cookie } = await w.signIn();
+  const agent = await w.agent(cookie);
+  await w.age(2 * minute);
+  w.hub.onUser = refused;
   assert.equal(await agent.status(), 401);
+  assert.ok((await w.login(cookie, 'alarm in')) <= 30_000);
+  // Its alarm asks, with nobody there.
+  await w.age(30_000);
+  assert.deepEqual(await w.login(cookie, 'ring'), {});
+  assert.equal(await agent.asks(), 'refused');
+  // GitHub refuses once and then has nothing clear to say.
+  w.hub.onUser = undefined;
+  const next = await w.signIn();
+  const other = await w.agent(next.cookie);
+  await w.age(2 * minute);
+  w.hub.onUser = refused;
+  assert.equal(await other.status(), 401);
+  w.hub.onUser = badGateway;
+  for (let i = 0; i < 59; i++) {
+    await w.age(minute);
+    assert.ok((await w.login(next.cookie, 'ring')).session);
+    assert.ok((await w.login(next.cookie, 'alarm in')) <= minute);
+    assert.equal(await other.status(), 401);
+  }
+  await w.age(minute);
+  assert.deepEqual(await w.login(next.cookie, 'ring'), {});
+  assert.equal(await other.asks(), 'refused');
+  // The same goes for a request that comes instead of the alarm.
+  w.hub.onUser = undefined;
+  const third = await w.signIn();
+  await w.age(2 * minute);
+  w.hub.onUser = refused;
+  assert.equal(await w.status(third.cookie), 401);
+  w.hub.onUser = badGateway;
+  await w.age(hour);
+  assert.equal(await w.status(third.cookie), 401);
+  assert.deepEqual(await w.login(third.cookie, 'peek'), {});
+});
+
+const unclear = {
+  'an empty user': ['onUser', {}],
+  'a user without a name': ['onUser', { id: 7 }],
+  'an empty role': ['onPermission', {}],
+  'a role without its user': ['onPermission', { role_name: 'maintain' }],
+  'a user without its role': ['onPermission', { user: { id: 7 } }],
+  'too many failed logins': [
+    'onUser',
+    { message: 'Maximum number of login attempts exceeded. Please try again later.' },
+    { status: 403 },
+  ],
+};
+for (const [name, [where, body, init]] of Object.entries(unclear))
+  test(name + ' from GitHub is no answer: ridden out for ten minutes, and it ends nothing', async (t) => {
+    const w = await world(t);
+    const { cookie } = await w.signIn();
+    const agent = await w.agent(cookie);
+    w.hub[where] = () => Response.json(body, init);
+    await w.age(5 * minute);
+    assert.equal(await agent.status(), 200);
+    await w.age(6 * minute);
+    assert.equal(await agent.status(), 401);
+    w.hub[where] = undefined;
+    await w.age(2 * minute);
+    assert.equal(await agent.status(), 200);
+    // Nobody gets in with it either.
+    w.hub[where] = () => Response.json(body, init);
+    assert.match((await w.signIn()).to, /denied/);
+  });
+
+test('an answer about old tokens says nothing about the login that has new ones', async (t) => {
+  for (const where of ['a check', 'a renewal']) {
+    const w = await world(t);
+    const { cookie } = await w.signIn();
+    const agent = await w.agent(cookie);
+    const { session } = await w.login(cookie, 'peek');
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    let asked = false;
+    if (where === 'a check') {
+      await w.age(2 * minute);
+      w.hub.onUser = async () => {
+        if (asked) return;
+        asked = true;
+        await held;
+        return Response.json({}, { status: 401 });
+      };
+    } else {
+      await w.age(7 * hour + 51 * minute);
+      w.hub.broken = async () => {
+        asked = true;
+        await held;
+        return Response.json({ error: 'bad_refresh_token' });
+      };
+    }
+    const checking = agent.status();
+    await eventually(() => asked);
+    // Meanwhile the login got its new tokens.
+    const next = { ...session, token: 'ghu_new', refresh: 'ghr_new', checked: w.now(), access: w.now() + 8 * hour };
+    w.hub.access.set(next.token, { refresh: next.refresh, ends: next.access });
+    await w.login(cookie, 'seed', { session: next });
+    release();
+    assert.equal(await checking, 200, where);
+    assert.equal(await agent.status(), 200, where);
+  }
+});
+
+test('an agent hears why its access ended and when, and nobody else does', async (t) => {
+  const w = await world(t);
+  const ends = {
+    'signed-out': (cookie) => w.logout(cookie),
+    revoked: (cookie, agent) => w.access(cookie, { op: 'revoke', id: agent.id }),
+    role: async () => {
+      w.hub.role = 'write';
+      await w.age(2 * minute);
+    },
+    renewal: async () => {
+      w.hub.broken = () => Response.json({ error: 'bad_refresh_token' });
+      await w.age(8 * hour);
+    },
+    expired: async (cookie) => {
+      w.hub.broken = badGateway;
+      await w.age(185 * day);
+      await w.login(cookie, 'ring');
+    },
+  };
+  for (const [why, end] of Object.entries(ends)) {
+    const { cookie } = await w.signIn();
+    const agent = await w.agent(cookie);
+    const other = await w.agent(cookie);
+    await end(cookie, agent);
+    await agent.status();
+    await eventually(async () => (await agent.asks()) === why);
+    const answer = await w.send('/maintainer-access', { headers: agent.headers });
+    const said = answer.json();
+    assert.deepEqual(Object.keys(said).sort(), ['ended', 'error']);
+    assert.deepEqual(Object.keys(said.ended).sort(), ['at', 'why']);
+    assert.ok(Math.abs(said.ended.at - w.now()) < minute, why);
+    const text = JSON.stringify(said);
+    assert.ok(!text.includes('demo') && !text.includes(other.id) && !text.includes(agent.id), why);
+    // Everything the server keeps about it.
+    assert.deepEqual(Object.keys(await w.login(agent.grant, 'peek')), ['ended']);
+    // The public code, another secret and the page get nothing.
+    const stranger = { 'X-Gather-Agent': agent.id };
+    assert.equal((await w.send('/maintainer-access', { headers: stranger })).json().ended, undefined);
+    assert.equal((await w.send('/workspace', { headers: agent.headers })).json().ended, undefined);
+    Object.assign(w.hub, { role: 'maintain', broken: undefined });
+    if (why === 'revoked') assert.ok(!('ended' in (await w.access(cookie)).json()));
+    // The note goes after thirty days.
+    await w.age(31 * day);
+    assert.equal(await agent.asks(), 'no reason');
+    assert.deepEqual(await w.login(agent.grant, 'ring'), {});
+  }
+  // A request nobody approved never had access.
+  const pending = await w.agent();
+  assert.equal(await pending.asks(), 'no reason');
+  await w.age(6 * minute);
+  assert.deepEqual(await w.login(pending.grant, 'ring'), {});
+  assert.equal(await pending.asks(), 'no reason');
 });
 
 test('the alarm of a renewed login waits for its new end', async (t) => {

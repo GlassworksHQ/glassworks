@@ -11,10 +11,25 @@ const choices = (values) => ({ type: 'string', enum: values.split(' ') });
 const text = (maxLength) => ({ type: 'string', maxLength });
 const room = { type: 'string', pattern: '^[a-f0-9]{24}$' };
 const actions = ['authorize', 'status', 'revoke'];
+// The server sends one of these words and a time. Anything else is left out.
+const endings = new Map([
+  ['signed-out', 'The maintainer signed out of Gather.'],
+  ['replaced', 'The maintainer signed in again, and this access could not be kept.'],
+  ['role', 'The maintainer role on GitHub ended.'],
+  ['refused', 'GitHub refused the maintainer’s sign-in.'],
+  ['renewal', 'GitHub refused to renew the maintainer’s sign-in.'],
+  ['expired', 'The sign-in or this access ran out.'],
+  ['revoked', 'A maintainer revoked this access.'],
+  ['limit', 'A newer agent took its place. A sign-in keeps ten.'],
+]);
+function reason(ended) {
+  const why = endings.get(ended?.why);
+  return why && Number.isSafeInteger(ended.at) ? { ended: why, at: new Date(ended.at).toISOString() } : {};
+}
 export const staffTools = [
   [
     'access',
-    'Use a maintainer’s browser to authorize this local Gather installation across threads. Only start with the maintainer’s approval. Show the authorization link and public fingerprint. Never ask for a token or cookie. Revoke ends this installation’s access.',
+    'Use a maintainer’s browser to authorize this local Gather installation across threads. Only start with the maintainer’s approval. Show the authorization link and public fingerprint. Never ask for a token or cookie. Status also says why access ended, if the server knows. Revoke ends this installation’s access.',
     { action: { type: 'string', enum: actions } },
   ],
   [
@@ -134,6 +149,7 @@ export async function access(origin, action) {
     const status = await request(origin, old, '/maintainer-access');
     if (status.ok) return { authorized: true, login: (await status.json()).login };
     if (status.status !== 401) return checked(status);
+    if (action === 'status') return { authorized: false, ...reason((await status.json().catch(() => null))?.ended) };
   }
   if (action === 'status') return { authorized: false };
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed per-user state folder or explicit local GATHER_STATE_DIR

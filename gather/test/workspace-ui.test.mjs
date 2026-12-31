@@ -898,6 +898,40 @@ test('signing in comes back to the tab it was asked for', async (t) => {
   }
 });
 
+test('a tab that asks for a sign-in looks again when it comes to the front, and never otherwise', async (t) => {
+  const state = server({ signedIn: false });
+  let reloads = 0;
+  const { w, el, open } = visit(t, 'inbox', state, (w) => w._virtualConsole.removeAllListeners().on('jsdomError', () => reloads++));
+  const front = async (hidden) => {
+    Object.defineProperty(w.document, 'hidden', { value: hidden, configurable: true });
+    w.document.dispatchEvent(new w.Event('visibilitychange'));
+    await delay(20);
+  };
+  await delay(20);
+  assert.deepEqual(open(), ['signin']);
+  const asked = () => only(state.calls, '/workspace');
+  const before = asked();
+  await front(true);
+  assert.equal(asked(), before);
+  // Still signed out: nothing changes on the page.
+  const words = el('error').textContent;
+  await front(false);
+  assert.deepEqual([asked(), reloads, open(), el('error').textContent], [before + 1, 0, ['signin'], words]);
+  // Somebody signed in in another tab.
+  state.signedIn = true;
+  await front(false);
+  assert.deepEqual([asked(), reloads], [before + 2, 1]);
+  // A tab that is signed in doesn't ask.
+  const other = server();
+  const page = visit(t, 'inbox', other);
+  await delay(20);
+  const calls = other.calls.length;
+  Object.defineProperty(page.w.document, 'hidden', { value: false, configurable: true });
+  page.w.document.dispatchEvent(new page.w.Event('visibilitychange'));
+  await delay(20);
+  assert.equal(other.calls.length, calls);
+});
+
 test('an agent’s link only shows its code, and only a click on that code approves it', async (t) => {
   const state = server({ agents: [hex('1')] });
   const { w, el, path, tab } = visit(t, 'access#' + hex('a'), state);
