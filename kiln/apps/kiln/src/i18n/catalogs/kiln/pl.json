@@ -1633,7 +1633,7 @@
   "connect.found.title": "Znaleziono Twój {short}",
   "connect.found.lede": "Nic jeszcze nie zostało zapisane.",
   "connect.found.auto": "Kiln przejdzie dalej sam, gdy tylko uruchomi się instalator.",
-  "wrongFrame.picked": "Wybierz {the}, na którym instalujesz. To urządzenie to: {name}.",
+  "wrongFrame.picked": "Wybierz {the.acc}, na którym instalujesz. To urządzenie to: {name}.",
   "wrongFrame.heading": "To jest {name}",
   "wrongFrame.lede": "Wybrano {expected}, więc Kiln niczego na tym urządzeniu nie zapisał.",
   "wrongFrame.detectedOverUsb": "Znaleziono przez USB",
@@ -1682,10 +1682,10 @@
   "connect.waiting.pickButton": "Wybierz {pick} i kliknij Połącz. Brak na liście? Przytrzymaj przycisk odzyskiwania podczas podłączania kabla bezpośrednio do tego komputera.",
   "connect.waiting.pickBridge": "Wybierz {pick} i kliknij Połącz. Brak na liście? Trzymaj zwarte styki odzyskiwania podczas podłączania kabla bezpośrednio do tego komputera.",
   "connect.waiting.pickAdb": "Wybierz {pick} i kliknij Połącz. Brak na liście? Poczekaj kilka sekund, aż ekran pozostanie ciemny.",
-  "connect.waiting.pickUart": "Wybierz {pick}, a potem włącz {the}, aby Kiln przechwycił U-Boot.",
+  "connect.waiting.pickUart": "Wybierz {pick}, a potem włącz {the.acc}, aby Kiln przechwycił U-Boot.",
   "connect.checking.title": "Sprawdzanie Twojego panelu",
   "connect.checking.step": "Sprawdzanie Twojego panelu przez USB…",
-  "connect.checking.uartTitle": "Włącz {the} teraz",
+  "connect.checking.uartTitle": "Włącz {the.acc} teraz",
   "connect.found.keepPlugged": "Nie odłączaj kabla i zostaw tę kartę otwartą.",
   "connect.found.nextPrompt": "Przeglądarka może zapytać jeszcze raz po uruchomieniu instalatora.",
   "undo.restoring.lede": "Nie odłączaj panelu i zostaw tę kartę otwartą.",
@@ -1911,7 +1911,7 @@
   "guide.undo.autoRecoveryBody": "Tym razem nie trzeba zwierać styków ani przytrzymywać przycisków. Po usunięciu {app} {the} uruchomi się ponownie bezpośrednio w trybie odzyskiwania, aby Kiln mógł przywrócić kopię zapasową.",
   "guide.tablet.screenLockNote": "Jeśli {the} ma kod PIN, wzór lub hasło, wyłącz blokadę ekranu w ustawieniach Androida przed ustawieniem wygaszania ekranu, aby nie wymagał odblokowania po wybudzeniu.",
   "guide.undo.skipFactoryOnly": "Dostępne tylko przy opcji „{factory}” — przy „{keep}” Kiln nie pomija tego kroku.",
-  "guide.device.mouseAllow": "Gdy Android zapyta o debugowanie USB na {the}, wybierz Zezwól za pomocą myszy USB.",
+  "guide.device.mouseAllow": "Gdy Android zapyta o debugowanie USB na {the.loc}, wybierz Zezwól za pomocą myszy USB.",
   "guide.undo.skippedStep2": "Pominięto krok 2? Najpierw otwórz panel tak, jak pokazano powyżej.",
   "guide.undo.unplugUsb": "**Odłącz kabel USB**, aby panel był wyłączony.",
   "frame.stage.planned": "Planowane",
@@ -1972,5 +1972,5 @@
   "undo.reason.missing": "W tej kopii zapasowej brakuje: {parts}",
   "undo.reason.and": "{first} i {last}",
   "undo.reason.later": "Ta kopia zapasowa powstała po wcześniejszej instalacji. Wybierz kopię utworzoną przed instalacją Glassworks na obecnym oprogramowaniu panelu",
-  "undo.reason.changed": "W tej kopii zapasowej „{part}” jest już zmienione. Wybierz kopię utworzoną przed instalacją Glassworks na obecnym oprogramowaniu panelu"
+  "undo.reason.changed": "W tej kopii zapasowej element „{part}” jest już zmieniony. Wybierz kopię utworzoną przed instalacją Glassworks na obecnym oprogramowaniu panelu"
 }
