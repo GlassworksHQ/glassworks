@@ -123,7 +123,7 @@ class SetupShapesTest {
         val arrow = SetupEyes.views(s).firstOrNull { it.isShown && it is ImageView && it.isClickable } ?: return
         val r = android.graphics.RectF(SetupEyes.box(s, arrow))
         val tiles = SetupEyes.stage(s).around
-        if (at.startsWith("10-") && s.resources.configuration.fontScale == 1f) assertEquals("$at: what the radio reaches", 5, tiles.size)
+        if (at.startsWith("10-") && s.resources.configuration.fontScale == 1f) assertEquals("$at: what the radio reaches", if (w < h * 1.2f) 4 else 5, tiles.size)
         for ((i, t) in tiles.withIndex()) {
             assertTrue("$at: a tile ($t) is on the back arrow ($r)", !android.graphics.RectF.intersects(t, r))
             for (o in tiles.drop(i + 1)) assertTrue("$at: two tiles lie over each other", !android.graphics.RectF.intersects(t, o))

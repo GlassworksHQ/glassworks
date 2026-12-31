@@ -66,6 +66,29 @@ class StageShapeTest {
         }
     }
 
+    /** The devices the radio reaches: on the screen, apart, and with their lines to the stack clear of the words and the arrow. With large letters over the words there are none. */
+    @Test fun theDevicesAreClearOfTheWords() {
+        for ((w, h) in sizes + listOf(320f to 320f, 360f to 360f, 360f to 640f, 1280f to 720f, 800f to 360f)) for (letters in listOf(1f, 2f)) {
+            val s = StageShape.of(w, h, letters)
+            if (s.over && letters > 1f) continue
+            val at = "$w x $h at $letters"
+            val half = s.tile / 2
+            assertEquals(at, if (s.over) 4 else 5, s.around.size)
+            for ((i, p) in s.around.withIndex()) {
+                assertTrue("$at: $p is off the screen", p.x - half >= 5 && p.y - half >= 5 && p.x + half <= w - 5 && p.y + half <= h - 5)
+                if (s.over) assertTrue("$at: $p comes near the words at ${s.words.y}", p.y + half <= s.words.y - 10 && s.rest.y < s.words.y)
+                else assertTrue("$at: $p comes near the words at ${s.words.x}", p.x + half <= s.words.x - 9 && s.rest.x < s.words.x)
+                assertTrue("$at: $p is on the back arrow", p.x - half >= StageShape.BACK_ENDS || p.y - half >= StageShape.BACK_ENDS)
+                for (o in s.around.drop(i + 1)) assertTrue("$at: $p and $o touch", kotlin.math.abs(p.x - o.x) > s.tile + 4 || kotlin.math.abs(p.y - o.y) > s.tile + 4)
+            }
+        }
+    }
+
+    /** What's written beside the stack ends before the words. */
+    @Test fun namesEndBeforeTheWords() {
+        for ((w, h) in sizes) StageShape.of(w, h).let { s -> assertTrue("$w x $h", s.namesEnd < if (s.over) w else s.words.x) }
+    }
+
     /** The lamp's line stands under everything it lights, and over the words: never through a plate, a phone or a line of text. */
     @Test fun theLampIsClearOfEverything() {
         for ((w, h) in sizes) for (letters in listOf(1f, 2f)) {
