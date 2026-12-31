@@ -168,6 +168,9 @@ internal object ButtonCardPicture {
             private set
         private val dp = ctx.dp
 
+        /** It has a height of its own. Without one its height comes from the picture itself, and says nothing about how sharp that has to be. */
+        var stretched = false
+
         init {
             // `object-fit: fill`, as an `<img>` without one: a height or a `max-height` of its own stretches it.
             scaleType = ScaleType.FIT_XY
@@ -190,9 +193,8 @@ internal object ButtonCardPicture {
 
         private val load by lazy(LazyThreadSafetyMode.NONE) {
             SizedPicture(ctx, this) {
-                val wide = width - paddingLeft - paddingRight
-                // Stretched upward it needs the pixels of its height.
-                box(maxOf(wide, ((height - paddingTop - paddingBottom) / aspect).toInt()), 0, false, resources.displayLongerPx)
+                // Stretched to a height of its own it needs the pixels of both sides.
+                box(width - paddingLeft - paddingRight, if (stretched) height - paddingTop - paddingBottom else 0, stretched, resources.displayLongerPx)
             }
         }
 

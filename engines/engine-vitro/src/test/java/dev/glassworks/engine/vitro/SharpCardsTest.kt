@@ -26,6 +26,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.ButtonCardPicture
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
 import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
@@ -1098,6 +1099,25 @@ class SharpCardsTest {
         assertEquals(listOf("/square"), asked.toList())
         assertEquals("512 px read for a 48 px icon", 64, entityOf(card)?.width)
         assertEquals(0L, ctx.session.bigPictures(activity).used)
+    }
+
+    /** Its shape is known before the card is laid out again: that alone must not read it a second time, with a height of its own or not. */
+    @Test fun aButtonPictureIsReadOnceAsItsShapeArrives() {
+        for (path in listOf("/wide", "/tall")) for ((size, style) in listOf("300px" to "", "100px" to ""","styles":{"entity_picture":[{"height":"100px"}]}""")) {
+            val asked = CopyOnWriteArrayList<String>()
+            val ctx = photoServer { asked += it }
+            ctx.store.putLocal(EntityState("light.one", "on", mapOf("entity_picture" to path)))
+            val card = CustomButtonCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"custom:button-card",
+                "entity":"light.one","show_entity_picture":true,"show_name":false,"size":"$size"$style}""")))
+            attach(card, 640)
+            drainMain(true) { entityOf(card) != null }
+            // The new shape, and no layout yet.
+            allViews(card).filterIsInstance<ButtonCardPicture.Entity>().single().run { layout(left, top, right, bottom) }
+            drainMain(true) { VitroCardContext.pendingImageLoads.get() == 0 }
+            attach(card.also { (it.parent as ViewGroup).removeView(it) }, 640)
+            repeat(5) { shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS); Thread.sleep(20) }
+            assertEquals("$path $style", listOf(path), asked.toList())
+        }
     }
 
     @Test fun buttonEntityPicturesUseTheirOwnWidthAndSmallOnesStaySmall() {
