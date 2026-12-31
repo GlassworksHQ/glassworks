@@ -77,18 +77,19 @@ function remember(base: string, c: Changed | undefined) {
  * later session's Done (set-up entered again, a reload) still offers its download. The files stay in
  * IndexedDB; this is only which backup it was.
  */
-const backups = new Map<string, SavedBackup>();
+type KeptBackup = SavedBackup & { downloaded?: boolean };
+const backups = new Map<string, KeptBackup>();
 const backupKey = (base: string) => `kiln:backup:${base}`;
 
-function recallBackup(base: string): SavedBackup | undefined {
+function recallBackup(base: string): KeptBackup | undefined {
   if (backups.has(base) || seen.has(base)) return backups.get(base);
   try {
-    const v = JSON.parse(sessionStorage.getItem(backupKey(base)) ?? 'null') as SavedBackup | null;
+    const v = JSON.parse(sessionStorage.getItem(backupKey(base)) ?? 'null') as KeptBackup | null;
     return v && typeof v.id === 'string' && Array.isArray(v.files) && typeof v.bootWasPatched === 'boolean' ? v : undefined;
   } catch { return undefined; }
 }
 
-function rememberBackup(base: string, b: SavedBackup) {
+function rememberBackup(base: string, b: KeptBackup) {
   backups.set(base, b);
   try { sessionStorage.setItem(backupKey(base), JSON.stringify(b)); } catch { /* this page load still has `backups` */ }
 }
@@ -180,7 +181,7 @@ function watch(e: Entry) {
     if (s.screen === 'setup' && s.setup !== prev.setup && (s.setup.phase !== 'waiting' || e.session.goesOn) && !settingUp.has(e.base)) rememberSetUp(e.base, true);
     if (s.screen === 'setup' && e.session.keptNewer !== recallKeptNewer(e.base)) rememberKeptNewer(e.base, e.session.keptNewer);
     if (s.screen === 'done' && prev.screen !== 'done') { rememberSetUp(e.base, false); rememberKeptNewer(e.base, undefined); }
-    if (s.backup && s.backup !== prev.backup) rememberBackup(e.base, s.backup);
+    if (s.backup && (s.backup !== prev.backup || s.downloaded !== prev.downloaded)) rememberBackup(e.base, { ...s.backup, ...(s.downloaded === s.backup.id ? { downloaded: true } : {}) });
     if (prev.screen === 'error' && s.screen !== 'error') { keep(e, prev); notify(); }
     if (s.screen === 'firing' && prev.screen !== 'firing' && lastFailure) { lastFailure = undefined; notify(); }
     prev = s;
@@ -216,7 +217,11 @@ export const registry = {
     watch(e); // first, so `history` keeps what the session starts from
     if (underWay) { rememberSetUp(e.base, true); e.session.goOnFromEarlier(); }
     if (earlier) e.session.store.dispatch({ type: 'changed', by: earlier });
-    if (saved && !e.session.store.state.backup) e.session.store.dispatch({ type: 'backup', backup: saved });
+    if (saved && !e.session.store.state.backup) {
+      const { downloaded, ...backup } = saved;
+      e.session.store.dispatch({ type: 'backup', backup });
+      if (downloaded) e.session.store.dispatch({ type: 'downloaded', id: backup.id });
+    }
     if (o.quiet) queueMicrotask(notify); else notify();
     return e;
   },

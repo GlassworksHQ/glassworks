@@ -1,24 +1,19 @@
 // @vitest-environment jsdom
-// Done's fast start block (issue 4769) on the standard flow's session, which every install ends on: it follows the job, says
+// Done's Optimized line (issue 4769) on the standard flow's session, which every install ends on: it follows the job, says
 // what Android really prepared, and never gets in the way of an install that worked. What is read, and what counts as
-// prepared, is app-adb's (its fast-start.test.ts).
-import type { ReactNode } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+// prepared, is app-adb's (its fast-start.test.ts); what the page says is done-installed.test.tsx's.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
 import type { FastStartJob } from '@glassworks/app-adb';
 import { FakeMirror } from '@glassworks/lululemon-mirror-installer/fakes';
 
-vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
-
-import { FastStart } from '../src/components/FastStart';
 import { standardOfDevice } from '../src/standard/frame';
 import { StandardSession } from '../src/standard/session';
 import { withAppStreams } from '../src/wizard/demo';
 import { registry } from '../src/wizard/registry';
 import { mirrorFrame } from './mirror-frame';
 
-afterEach(() => { cleanup(); registry.clear(); });
+afterEach(() => { registry.clear(); });
 
 const standard = standardOfDevice(mirrorFrame);
 const app = standard.appId, dir = '/data/app/~~a==/app-b==';
@@ -261,39 +256,5 @@ describe('Back from Done, which starts a new session', () => {
     await s.connectPanel();
     s.finish();
     expect(start(s)).toBeUndefined();
-  });
-});
-
-describe('the block', () => {
-  const show = (start: Parameters<typeof FastStart>[0]['start'], again = vi.fn()) => { cleanup(); render(<FastStart start={start} app="Glassworks" again={again} />); return document.body.textContent; };
-
-  it('says that the cable can go whenever nothing here needs it, and never calls the install into question', () => {
-    for (const state of ['checking', 'yes', 'unknown'] as const) {
-      expect(show({ state })).toContain('You can unplug the cable');
-      expect(screen.queryByRole('button')).toBeNull();
-      expect(screen.queryByRole('alert')).toBeNull();
-      expect(document.body.textContent).not.toMatch(/fail|error|wrong|problem|again/i);
-    }
-    expect(show({ state: 'no' })).toContain('Glassworks works, but can take longer to open.');
-    expect(show(undefined)).toBe('');
-  });
-
-  it('names what helps first, then the rest, and offers the try once', () => {
-    const again = vi.fn();
-    const text = show({ state: 'no' }, again)!;
-    expect(text.indexOf('Try once more here')).toBeLessThan(text.indexOf('leave the device on power'));
-    fireEvent.click(screen.getByRole('button', { name: 'Try once more' }));
-    expect(again).toHaveBeenCalledTimes(1);
-    expect(show({ state: 'no', why: 'memory' })).toMatch(/too little free memory.*Wait a few minutes/);
-    const after = show({ state: 'no', again: true });
-    expect(after).toContain('The second try didn\'t change that. Leave the device on power');
-    expect(after).not.toContain('If that doesn\'t help');
-    expect(screen.queryByRole('button')).toBeNull();
-  });
-
-  it('uses no word only a developer knows', () => {
-    for (const s of [{ state: 'checking' }, { state: 'yes' }, { state: 'no' }, { state: 'no', why: 'memory' }, { state: 'no', again: true }, { state: 'unknown' }] as const) {
-      expect(show(s)).not.toMatch(/odex|profile|compil|dexopt|adb|filter|bytes/i);
-    }
   });
 });

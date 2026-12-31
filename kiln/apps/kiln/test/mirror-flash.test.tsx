@@ -323,7 +323,7 @@ describe('every flash demo screen', () => {
     cleanup();
     await showImage('flash-done');
     expect(screen.getByText((_, el) => el?.tagName === 'SPAN' && /^Built on Lemon Glass Panes by git-nimrod\.$/.test(el.textContent ?? ''))).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'You’re all set' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'You’re all set' })).toBeTruthy(); // no backup there to save
     expect(screen.getByText("Reversible to the community image, not to lululemon's software.")).toBeTruthy();
   });
 

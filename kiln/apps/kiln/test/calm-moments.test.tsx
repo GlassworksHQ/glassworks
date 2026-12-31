@@ -38,23 +38,23 @@ describe('the calm moments', () => {
   });
 
   it('Done: first the backup, then Home Assistant, in that order', async () => {
-    await show('done');
-    const groups = screen.getAllByRole('group').map((g) => g.getAttribute('aria-labelledby'));
-    expect(groups.indexOf('backup-h')).toBeLessThan(groups.indexOf('next-h'));
-    const backup = within(screen.getByRole('group', { name: 'First, save a copy of your backup' }));
-    fireEvent.click(backup.getByRole('button', { name: 'Download backup' }));
-    expect(backup.getByRole('status').textContent).toContain('This demo has no device data');
-    expect(within(screen.getByRole('group', { name: 'Then, in Home Assistant' })).getByText(/Home Assistant will spot it on its own\./)).toBeTruthy();
+    await show('done-not-added');
+    expect([...document.querySelectorAll('li[aria-labelledby]')].map((x) => x.getAttribute('aria-labelledby')).slice(0, 2)).toEqual(['backup-h', 'ha-h']);
+    const backup = within(screen.getByRole('listitem', { name: 'Save your backup' }));
+    fireEvent.click(backup.getByRole('button', { name: 'Download' }));
+    const saved = within(screen.getByRole('listitem', { name: 'Backup downloaded' }));
+    expect(saved.getByRole('status').textContent).toContain('This demo has no device data');
+    expect(screen.getByRole('heading', { name: 'One thing left' })).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: 'Add the panel to Home Assistant' })).toBeTruthy();
   });
 
-  it('offers the named ZIP through the session and prevents duplicate clicks during export', async () => {
+  it('offers the ZIP through the session and prevents duplicate clicks during export', async () => {
     const session = await show('done');
     vi.spyOn(session, 'simulated', 'get').mockReturnValue(false);
     let finish!: () => void;
     const pending = new Promise<void>((resolve) => { finish = resolve; });
     const save = vi.spyOn(session, 'downloadBackup').mockReturnValue(pending);
-    expect(screen.getByText(session.store.state.done!.backup!.name)).toBeTruthy();
-    const button = screen.getByRole('button', { name: 'Download backup' });
+    const button = screen.getByRole('button', { name: 'Download' });
     fireEvent.click(button);
     expect(button).toHaveProperty('disabled', true);
     fireEvent.click(button);

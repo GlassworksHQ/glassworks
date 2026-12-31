@@ -9,14 +9,13 @@ import { IMPROV_SOCKET, Steps, applySettings, compileInBackground, kioskVersion,
 import { fmtSize, type AppPhase, type AppResult, type AppSettings, type BackupFile, type Devices, type InstallStop } from '@glassworks/kiln-core';
 import { type DashboardEngine, openSignInWindow } from '@glassworks/setup-channel';
 import { kilnText as t } from '../i18n/kiln';
-import { cap } from '../i18n/made';
 import { usbKey } from '../device/usbKey';
 import { AdbSetUp } from '../setup/adbSetUp';
 import type { SetupSteps, WifiSteps } from '../setup/channelSetup';
 import { explain, type FailureStop } from '../wizard/explain';
 import type { BootEvidence } from '../report/bootEvidence';
 import { AskBridge, flowUi } from '../wizard/flowUi';
-import { initial, reduce, type Action, type FastStartState, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
+import { doneHa, initial, reduce, type Action, type FastStartState, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
 import { identifyFrame } from './detectFrame';
 
@@ -26,6 +25,7 @@ export function describeBackup(b: SavedBackup) {
     name: `${b.id}.zip`,
     info: t('done.backup.info', { count: b.files.length, size: fmtSize(total) }),
     hint: b.bootWasPatched ? t('done.backup.modified') : t('done.backup.original'),
+    ...(b.bootWasPatched ? { modified: true as const } : {}),
   };
 }
 
@@ -624,17 +624,12 @@ export class StandardSession implements SetupSteps, WifiSteps {
   finish(): void {
     const run = ++this.doneRuns;
     const ip = this.steps.ip ?? this.setUp.ip;
-    const wifi = this.setUp.wifiSsid;
-    const the = this.standard.the;
-
+    const last = this.steps.last;
     this.dispatch({
       type: 'done', done: {
         title: t('done.title'),
-        body: wifi
-          ? cap(t('done.body.onWifi', { the, ssid: wifi }))
-          // without touch nothing is done on the device itself: set-up's Wi-Fi step has no skip there
-          : !this.standard.touch && ip ? cap(t('done.body.onWifiAt', { the, ip }))
-          : ip ? t('done.body.onDeviceAt', { the, ip }) : t('done.body.onDevice', { the }),
+        // as the app said last: read again, and live, once the hand-off is through
+        ...(last ? { ha: doneHa(last) } : !ip && !this.setUp.wifiSsid ? { ha: { left: 'wifi' as const } } : {}),
         backup: this.s.backup && describeBackup(this.s.backup),
         ...(this.otherLaunchers?.length ? { otherLaunchers: this.otherLaunchers } : {}),
         ...(this.keptNewer ? { keptNewer: this.keptNewer } : {}),
@@ -650,7 +645,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
   private doneRuns = 0;
   private current(run: number): boolean { return run === this.doneRuns && !this.closed && this.s.screen === 'done'; }
 
-  /** Done's Silent updates block (issue 422): read back from the device, whatever route led to Done. */
+  /** Done's Updates line (issue 422): read back from the device, whatever route led to Done. */
   private async readUpdates(run: number): Promise<void> {
     const p = this.panel;
     if (!p) return;
@@ -697,7 +692,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
   }
 
   /**
-   * Done's fast start block: waits for the job, then reads what Android really prepared. Read-only, one look per job, and
+   * Done's Optimized line: waits for the job, then reads what Android really prepared. Read-only, one look per job, and
    * nothing but the block depends on it: a device unplugged meanwhile is one Kiln couldn't check. Leaving Done stops it, and
    * the next Done goes on with it.
    */
@@ -756,8 +751,24 @@ export class StandardSession implements SetupSteps, WifiSteps {
     if (run !== this.doneRuns || this.s.screen !== 'done') return;
     this.steps.close();
     const d = this.s.done;
-    if (!now || !d || !this.current(run)) return;
-    this.dispatch({ type: 'done', done: { ...d, managePage: `http://${now}:8099/` } });
+    if (!d || !this.current(run)) return;
+    const { last } = this.steps;
+    if (now || last) this.dispatch({ type: 'done', done: { ...d, ...(now ? { managePage: `http://${now}:8099/` } : {}), ...(last ? { ha: doneHa(last) } : {}) } });
+    if (last) await this.followHa(run);
+  }
+
+  /**
+   * Done's Home Assistant line, live: ticks itself once Home Assistant adds the device, or the person signs in. On a channel
+   * of its own, since the app restarts for a new display mode when set-up's closes. Only while something is left there.
+   */
+  private async followHa(run: number): Promise<void> {
+    await this.steps.follow((st) => {
+      const d = this.s.done;
+      if (!d || !this.current(run)) return false;
+      const ha = doneHa(st);
+      if (JSON.stringify(ha) !== JSON.stringify(d.ha)) this.dispatch({ type: 'done', done: { ...d, ha } });
+      return !!ha.left;
+    });
   }
 
   /** Done's download: only the wizard's install session has backups. */

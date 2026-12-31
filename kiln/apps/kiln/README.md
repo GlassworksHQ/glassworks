@@ -180,7 +180,9 @@ InstallFlow. Other `?demo=` names jump to one screen (`src/wizard/demo.ts`), for
 `app-keyboard` (the install's steps), `wifi` (the panel on Wi-Fi already) and `wifi-new` (it isn't),
 `radio-thread` and `radio-thread-old` (a Thread router on a Glassworks that gets the network from
 Home Assistant, and on 0.4.3, which can't), `done-launchers` (Done when another kiosk app was left on the panel), `done-kept-newer` (Done when the panel already had a newer Glassworks), and `done-old-boot` (Done on a boot image without the root update service,
-so its Silent updates block says each update asks for a tap). The error screen has one name per failure Kiln tells apart
+so its Updates line says each update asks for a tap). What is left in Home Assistant, as the app says it: `done-not-added`, `done-sign-in`,
+`done-no-wifi` and `done-older-app` (it doesn't say). Whether Android optimized the app: `done-fast-checking`, `-yes`, `-no`, `-memory`,
+`-again` and `-unknown`. `done-all` has every warning at once. The error screen has one name per failure Kiln tells apart
 (`src/wizard/explain.ts`): `error` (it disconnected), `error-written` (after a verified write), `error-no-recovery`,
 `error-secure-boot`, `error-not-this-panel`, `error-usb-unreliable`, `error-download`, `error-release`, `error-no-release`, `error-not-started`, `error-adb-held`,
 `error-loader-put-back` (unexpected boot data), `error-splash-logo`, `error-backup-verify`, `error-loader-unconfirmed`,

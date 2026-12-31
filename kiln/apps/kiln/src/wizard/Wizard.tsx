@@ -18,6 +18,7 @@ import { Browser, Connect, Done, Failure, Firing, SetUp, StorageCopy, Undo, Undo
 import { backupTruth, canProveOriginal, detectClientOs, doneTitle, failureAdvice, isIdentifying, showsPanelWelcome, undoTruth, type TruthFrame } from './truth';
 import type { Session } from './session';
 import { ROUTES, status } from './routes';
+import { installedTitle } from './Installed';
 import { milestones, rail, shownUpdates, stackLevel, type RailStep, type WizardState } from './state';
 import type { SilentWords } from '../components/SilentUpdates';
 
@@ -79,9 +80,9 @@ export function announce(
   }
   if (s.screen === 'done') {
     if (!s.done) return '';
-    const title = doneTitle(s.done, canProveOriginal(frame?.recipe ? { recipe: frame.recipe } : undefined), t, tx);
+    const title = s.flow === 'install' ? installedTitle(t, s) : doneTitle(s.done, canProveOriginal(frame?.recipe ? { recipe: frame.recipe } : undefined), t, tx);
     const updates = shownUpdates(s.done, silent);
-    return updates ? t('wizard.announce.doneUpdates', { title, word: updates.word }) : t('wizard.announce.done', { title });
+    return updates ? t('wizard.announce.doneUpdates', { title, word: updates.tone === 'y' ? t('done.updates.on') : updates.word }) : t('wizard.announce.done', { title });
   }
   return '';
 }
