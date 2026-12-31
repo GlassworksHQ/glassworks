@@ -433,7 +433,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
             val want = when {
                 !first -> restTopPx
                 firstTopPx > 0 && parent is MasonryColumnsLayout ->
-                    (firstTopPx - (c.visibleMarginFrame()?.paddingTop ?: 0)).coerceAtLeast(0)
+                    (firstTopPx - (c.outerMarginFrame()?.paddingTop ?: 0)).coerceAtLeast(0)
                 else -> firstTopPx
             }
             if (lp.topMargin != want) lp.topMargin = want

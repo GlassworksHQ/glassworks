@@ -157,10 +157,13 @@ internal fun CardSurface.coverPadding(child: View) {
 internal open class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)
 
 /** Only a conditional passes its child's box straight through. A stack or another card has its own box. */
-internal fun View.visibleMarginFrame(): MarginCardFrame? {
+internal fun View.outerMarginFrame(visibleOnly: Boolean = true): MarginCardFrame? {
     var item = this
-    while (item is ConditionalColumn && item.visibility != View.GONE) item = item.getChildAt(0) ?: return null
-    return if (item is MarginCardFrame && item.visibility != View.GONE) item else null
+    while (!visibleOnly || item.visibility != View.GONE) {
+        if (item !is ConditionalColumn) return item as? MarginCardFrame
+        item = item.getChildAt(0) ?: return null
+    }
+    return null
 }
 
 /**

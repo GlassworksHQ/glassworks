@@ -48,8 +48,8 @@ class CardMarginTest {
         }
     }
 
-    private fun dashboard(activity: Activity, view: String, version: String = "2026.12.4"): VitroView {
-        val store = EntityStore().apply {
+    private fun dashboard(activity: Activity, view: String, version: String = "2026.12.4", store: EntityStore = EntityStore()): VitroView {
+        store.apply {
             putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
             putLocal(EntityState("binary_sensor.door", "off", emptyMap()))
             putLocal(EntityState("todo.shopping", "0", emptyMap()))
@@ -137,6 +137,7 @@ class CardMarginTest {
             """{"type":"gauge","entity":"sensor.hall"}""", """{"type":"entity","entity":"sensor.hall"}""",
             """{"type":"glance","entities":["light.desk"]}""", """{"type":"markdown","content":"Hello"}""",
             """{"type":"entities","entities":["light.desk"]}""",
+            """{"type":"energy-sankey","title":"Energy flow"}""",
             """{"type":"custom:mushroom-entity-card","entity":"light.desk"}""",
             """{"type":"custom:mushroom-template-card","primary":"Desk"}""",
             """{"type":"custom:button-card","entity":"light.desk","section_mode":true}""",
@@ -168,6 +169,11 @@ class CardMarginTest {
                 val slot = frames(page).single()
                 val full = inSection || type != "vertical-stack"
                 assertEquals("$type, section $inSection", if (full) slot.height else slot.height - slot.paddingTop, slot.inner.height)
+                // 20261125.7 at 1.5x: beside the large clock the tile stretches to 85.2px. Above it the tile stays 56px.
+                val dp = activity.resources.displayMetrics.density
+                if (!inSection && dp == 1.5f && type != "grid") {
+                    assertEquals(if (full) 85.2 else 56.0, slot.inner.height / dp.toDouble(), 1.0)
+                }
             }
         }
     }
@@ -188,12 +194,17 @@ class CardMarginTest {
         for (release in listOf("2026.10", "2026.11", "2026.12", "2027.1.0b0")) {
             check("alert", release == "2027.1.0b0", version = release)
         }
-        for (type in listOf("energy-sankey", "power-sankey", "water-flow-sankey", "gas-sankey", "heat-sankey", "energy-resource-sankey")) {
+        for (type in listOf("energy-sankey", "power-sankey", "water-sankey", "water-flow-sankey", "gas-sankey", "gas-flow-sankey",
+            "heat-sankey", "energy-resource-sankey", "energy-resource-flow-sankey")) {
             check(type, true)
             check(type, true, "panel")
             check(type, false, null)
         }
-        for (type in listOf("energy-devices-graph", "energy-devices-detail-graph", "heat-devices-graph", "energy-distribution", "energy-sources-table", "energy-compare", "custom:mini-graph-card")) check(type, false)
+        for (resource in listOf("energy", "gas", "water", "heat")) {
+            check("$resource-devices-graph", false)
+            check("$resource-devices-detail-graph", false)
+        }
+        for (type in listOf("energy-distribution", "energy-sources-table", "energy-compare", "custom:mini-graph-card")) check(type, false)
         for (type in listOf("shopping-list", "energy-gas-graph", "energy-heat-graph", "custom:bar-card", "custom:modern-circular-gauge", "custom:mushroom-template-card")) check(type, true, null)
         check("custom:mushroom-entity-card", true)
         check("custom:mushroom-entity-card", false, null)
@@ -229,6 +240,29 @@ class CardMarginTest {
                 val slot = frames(page).single()
                 assertEquals(root, scroll.height, slot.inner.height)
                 assertEquals(root, scroll.height + slot.paddingTop, scroll.getChildAt(0).height)
+            }
+        }
+    }
+
+    @Test
+    fun anInitiallyHiddenPanelCardGetsItsMarginWhenShown() = densities { activity ->
+        val store = EntityStore()
+        val visibility = JSONArray(shown.replace("light.desk", "binary_sensor.door"))
+        val button = """{"type":"custom:button-card","entity":"light.desk","section_mode":true,"show_icon":false}"""
+        val card = JSONObject(mod(button)).put("visibility", visibility)
+        val root = """{"type":"conditional","conditions":$shown,"card":$card}"""
+        val page = dashboard(activity, """{"type":"panel","cards":[$root]}""", store = store)
+        val scroll = ParityViews.all(page).filterIsInstance<PanelScrollView>().single()
+        val slot = frames(page).single()
+        for (state in listOf("off", "on", "off")) {
+            store.putLocal(EntityState("binary_sensor.door", state, emptyMap()))
+            ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertEquals(state == "on", slot.isShown)
+            if (slot.isShown) {
+                assertEquals(scroll.height, slot.inner.height)
+                assertEquals(scroll.height + slot.paddingTop, scroll.getChildAt(0).height)
+            } else {
+                assertTrue(scroll.getChildAt(0).height <= scroll.height)
             }
         }
     }

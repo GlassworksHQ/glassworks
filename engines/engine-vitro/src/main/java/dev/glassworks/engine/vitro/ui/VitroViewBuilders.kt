@@ -166,7 +166,9 @@ private fun VitroView.panelContent(view: ViewConfig, ctx: VitroCardContext, card
         IslandPanelFrame(context).apply { addView(wrapped, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
     } else {
         PanelScrollView(context).apply {
-            fill(card.fillsPanel() || built.visibleMarginFrame() is SlotHeightFrame, exactly = flow && alone, height = height, card = built)
+            // The card can start hidden. Its height rule stays the same when its conditions change.
+            val fills = card.fillsPanel() || built.outerMarginFrame(visibleOnly = false) is SlotHeightFrame
+            fill(fills, exactly = flow && alone, height = height, card = built)
             isVerticalScrollBarEnabled = false
             addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             layerPanelCards(card, built, wrapped, this, panel)

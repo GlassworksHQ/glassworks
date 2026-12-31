@@ -135,7 +135,7 @@ internal class PanelScrollView(context: Context) : InsetScrollView(context) {
      * view, as it was the last time. Then only the card itself measures twice, and its rows once.
      */
     private fun heightFor(child: View, width: Int, room: Int): Int {
-        val margins = card?.visibleMarginFrame()?.let { it.paddingTop + it.paddingBottom } ?: 0
+        val margins = card?.outerMarginFrame()?.let { it.paddingTop + it.paddingBottom } ?: 0
         val full = room + margins
         val filled = MeasureSpec.makeMeasureSpec(full, MeasureSpec.EXACTLY)
         val own = MeasureSpec.makeMeasureSpec(full, MeasureSpec.UNSPECIFIED)
