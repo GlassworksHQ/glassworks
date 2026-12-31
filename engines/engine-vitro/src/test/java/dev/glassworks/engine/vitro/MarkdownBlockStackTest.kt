@@ -352,7 +352,7 @@ class MarkdownBlockStackTest {
 
     @Test fun aSidebarsNewFractionMeasuresOnlyWhatReadsIt() {
         // The same in a sections sidebar, which gives its sections their fractions itself (#3235 review).
-        fun sidebar(sections: List<View>) = SidebarColumn(activity, 0).apply { sections.forEach { addView(it) } }
+        fun sidebar(sections: List<View>) = SidebarColumn(activity, 0f).apply { sections.forEach { addView(it) } }
         val (whole, _) = sectionMeasures(40f, ::sidebar)
         val (fractional, given) = sectionMeasures(40.6f, ::sidebar)
         assertTrue("the later sections got a new fraction: $given", given.all { it != 0f })
@@ -469,7 +469,7 @@ class MarkdownBlockStackTest {
 
     @Test fun aChainOfSectionsInASidebarSettlesInOneMeasure() {
         // And so does a sections sidebar (#3235 review).
-        chainIn(SidebarColumn(activity, 0), List(5) { FractionTall(activity) })
+        chainIn(SidebarColumn(activity, 0f), List(5) { FractionTall(activity) })
     }
 
     /**

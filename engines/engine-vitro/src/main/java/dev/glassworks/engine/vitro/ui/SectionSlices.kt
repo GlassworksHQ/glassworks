@@ -84,8 +84,8 @@ internal fun VitroView.sectionSlices(
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
     val gapDp = dim("ha-section-grid-row-gap", 8f)
-    val gapPx = ctx.span(0f, gapDp)
-    val viewGapPx = ctx.span(0f, viewRowGapDp)
+    val gapPx = gapDp * dp
+    val viewGapPx = viewRowGapDp * dp
     val rowHeightDp = dim("ha-section-grid-row-height", 56f)
     val sectionPadPx = px(dim("ha-space-2", 8f))
     val sections = view.sections
@@ -133,13 +133,13 @@ internal fun VitroView.sectionSlices(
         }
         val cells = HaCssGrid.place(columns, spans)
         val rowCount = cells.withIndex().maxOfOrNull { (n, c) -> c.first + spans[n].second } ?: 0
-        val rows = HaCssGrid.rows(rowCount, cells.indices.map { HaCssGrid.Item(cells[it].first, spans[it].second, heights[it]) }, gapPx)
+        val rows = HaCssGrid.rowsExact(rowCount, cells.indices.map { HaCssGrid.Item(cells[it].first, spans[it].second, heights[it]) }, gapPx.toDouble(), exact = false)
         val tops = IntArray(rowCount)
         val padY = if (sec.background != null || i in alignedSections) sectionPadPx else 0
-        var y = padY
+        var y = padY.toDouble()
         for (r in 0 until rowCount) {
-            tops[r] = y
-            y += rows[r] + if (r < rowCount - 1) gapPx else 0
+            tops[r] = ExactOrigin.roundHalfUp(y)
+            y += rows[r] + if (r < rowCount - 1) gapPx else 0f
         }
         val first = IntArray(sec.cards.size) { -1 }
         val last = IntArray(sec.cards.size) { -1 }
@@ -148,24 +148,24 @@ internal fun VitroView.sectionSlices(
             first[k] = cells[n].first
             last[k] = cells[n].first + spans[n].second - 1
         }
-        Planned(tops, y + padY, first, last)
+        Planned(tops, ExactOrigin.roundHalfUp(y + padY), first, last)
     }
 
     // The sections grid as planned: each section's top in the view.
     val shown = sections.indices.filter { sectionShown[it] }
     val outerCells = HaCssGrid.place(cols, shown.map { sections[it].columnSpan.coerceIn(1, cols) to 1 }, view.denseSections)
     val outerCount = outerCells.maxOfOrNull { it.first + 1 } ?: 0
-    val outerRows = HaCssGrid.rows(outerCount, shown.indices.map { HaCssGrid.Item(outerCells[it].first, 1, planned[shown[it]]!!.height) }, viewGapPx)
+    val outerRows = HaCssGrid.rowsExact(outerCount, shown.indices.map { HaCssGrid.Item(outerCells[it].first, 1, planned[shown[it]]!!.height) }, viewGapPx.toDouble(), exact = false)
     val outerTops = IntArray(outerCount)
     // The badges above the grid (36 px and the row gap over them), then the grid's own top padding.
     // [startPx]: where the grid starts in the view (a stacked sidebar starts under the sections).
-    var y = startPx + (if (view.badges.isNotEmpty()) ctx.span(0f, viewRowGapDp + 36f) else 0) + viewGapPx
+    var y = startPx.toDouble() + (if (view.badges.isNotEmpty()) (viewRowGapDp + 36f) * dp else 0f) + viewGapPx
     for (r in 0 until outerCount) {
-        outerTops[r] = y
+        outerTops[r] = ExactOrigin.roundHalfUp(y)
         y += outerRows[r] + viewGapPx
     }
     // Where the planned grid ends: what a sidebar stacked under it starts at.
-    bottom?.set(0, y)
+    bottom?.set(0, ExactOrigin.roundHalfUp(y))
     val sectionTop = IntArray(sections.size)
     shown.forEachIndexed { n, i -> sectionTop[i] = outerTops[outerCells[n].first] }
 
@@ -301,7 +301,7 @@ internal fun VitroView.sectionGrid(ctx: VitroCardContext, span: Int): HaGridLayo
     val vars = ctx.theme.vars
     val rowGap = ThemeResolver.parseDimensionDp(vars["ha-section-grid-row-gap"], 8f)
     val colGap = ThemeResolver.parseDimensionDp(vars["ha-section-grid-column-gap"], 8f)
-    return HaGridLayout(context, 12 * span, colGap * dp, ctx.span(0f, rowGap), stretch = true).apply { cullsChildren = true }
+    return HaGridLayout(context, 12 * span, colGap * dp, rowGap * dp, stretch = true).apply { cullsChildren = true }
 }
 
 /**

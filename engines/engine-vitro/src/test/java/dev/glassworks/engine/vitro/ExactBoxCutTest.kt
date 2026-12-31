@@ -137,7 +137,7 @@ class ExactBoxCutTest {
             val page = dev.glassworks.engine.vitro.ui.dashboardContext(Robolectric.buildActivity(Activity::class.java).setup().get(), null)
             val card = GlanceCardView(testContext(page, store, theme = testTheme()), LovelaceParser.parseCard(JSONObject("""{"type":"glance","entities":[$item,$item,$item]}""")))
             val w = slot.toInt()
-            val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(page, 12, 0f, 0, stretch = false).apply { addView(card, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(12)) }
+            val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(page, 12, 0f, 0f, stretch = false).apply { addView(card, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(12)) }
             repeat(2) { grid.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED); grid.layout(0, 0, w, grid.measuredHeight) }
             fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
             val shown = all(card).filterIsInstance<GeckoCutText>().filter { it.text.startsWith("Inside") }.map(::shown)

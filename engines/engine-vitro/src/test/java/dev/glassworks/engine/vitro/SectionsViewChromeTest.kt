@@ -104,9 +104,10 @@ class SectionsViewChromeTest {
         val tiles = all(vv).filterIsInstance<TileCardView>()
         val first = GeckoSnap.topIn(tiles.first(), vv)
         val second = GeckoSnap.topIn(tiles.last(), vv)
-        // 56 CSS px for the toolbar, 24 above the section, then 8 between its cards.
+        // 56 CSS px for the toolbar, 24 above the section (80 -> 107), then 56 + 8 = 64 to the second card (144 -> 192):
+        // rounding the 56 px card to 75 and the 8 px gap to 11 separately put the second card at 193 (#4767).
         assertEquals(107, first)
-        assertEquals(11, second - first - tiles.first().height)
+        assertEquals(192, second)
     }
 
     // #2566: the exposed dashboard behind dialog-code-text, without opening the dialog.

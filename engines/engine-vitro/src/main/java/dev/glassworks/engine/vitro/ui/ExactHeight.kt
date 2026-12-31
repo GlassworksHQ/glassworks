@@ -108,7 +108,7 @@ interface ExactHeight {
          * heights ([mainOf]). [fy] is the stack's own exact-top fraction ([ExactOrigin.ofY]): a stack card in a section
          * at 74.4 px rounds from 0.4 (#2475). Right after the stack's own layout: moves only, no layout, no allocation.
          */
-        fun stack(group: ViewGroup, fy: Float = 0f) = stackEach(group, fy, View::getTop) { c, by -> if (by != 0) c.offsetTopAndBottom(by) }
+        fun stack(group: ViewGroup, fy: Float = 0f, gap: Float = 0f) = stackEach(group, fy, gap, View::getTop) { c, by -> if (by != 0) c.offsetTopAndBottom(by) }
 
         /** A column already read the heights while passing fractions down the stack. */
         private fun columnParams(group: ViewGroup, child: View) =
@@ -121,9 +121,10 @@ interface ExactHeight {
             columnParams(group, child)?.mainHeight(child) ?: mainOf(child, child.measuredHeight)
 
         /** [stack], for a parent that lays its children out itself: each one's whole-px top ([topOf]), and how far from it [place] puts it. */
-        internal inline fun stackEach(group: ViewGroup, fy: Float, topOf: (View) -> Int, place: (View, Int) -> Unit) {
+        internal inline fun stackEach(group: ViewGroup, fy: Float, gap: Float = 0f, topOf: (View) -> Int, place: (View, Int) -> Unit) {
             var extra = 0.0
             var pastMain = 0
+            var gaps = 0
             var exactRun = true
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i)
@@ -132,13 +133,16 @@ interface ExactHeight {
                     params?.forgetHeights()
                     continue
                 }
+                if (gaps > 0) extra += gap
                 val top = topOf(c)
                 val exact = if (exactRun) params?.exactHeight(c) ?: of(c, c.measuredHeight) else Double.NaN
                 if (exact.isNaN()) exactRun = false
-                val by = if (exactRun) ExactOrigin.snap(fy, top + extra) - top else -pastMain
+                val by = if (exactRun) ExactOrigin.snap(fy, top + extra) - top
+                    else ExactOrigin.roundHalfUp((top - pastMain) + gaps * gap.toDouble()) - top
                 place(c, by)
                 if (exactRun) extra += exact - c.measuredHeight
                 pastMain += c.measuredHeight - (params?.mainHeight(c) ?: mainOf(c, c.measuredHeight))
+                gaps++
                 // LocalRelayout can change both heights without another column measure.
                 params?.forgetHeights()
             }
@@ -154,12 +158,13 @@ interface ExactHeight {
         internal inline fun settleFractionsY(
             group: ViewGroup,
             fy: Float = 0f,
+            gap: Float = 0f,
             onLayOutAgain: (View) -> Unit = {},
             onRemeasure: (View) -> Unit = {},
             measure: () -> Unit,
         ) {
             var passes = 0
-            while (giveFractionsY(group, fy, onLayOutAgain, onRemeasure)) {
+            while (giveFractionsY(group, fy, gap, onLayOutAgain, onRemeasure)) {
                 measure()
                 if (++passes > group.childCount) break
             }
@@ -179,15 +184,18 @@ interface ExactHeight {
         internal inline fun giveFractionsY(
             group: ViewGroup,
             fy: Float = 0f,
+            gap: Float = 0f,
             onLayOutAgain: (View) -> Unit = {},
             onRemeasure: (View) -> Unit = {},
         ): Boolean {
             var extra = 0.0
+            var gaps = 0
             var exactRun = true
             var remeasure = false
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i)
                 if (c.visibility == View.GONE) continue
+                if (gaps > 0) extra += gap
                 val exact = if (exactRun) measured(group, c) else Double.NaN
                 if (exact.isNaN()) exactRun = false
                 val f = ExactOrigin.fraction(fy + if (exactRun) extra else 0.0)
@@ -203,6 +211,7 @@ interface ExactHeight {
                     }
                 }
                 if (exactRun) extra += exact - c.measuredHeight
+                gaps++
             }
             return remeasure
         }
@@ -213,16 +222,19 @@ interface ExactHeight {
          * (#3007 review). Under a child that reports no exact height, main's height: less what its children measured past
          * main's ([mainOf]), as [stack] moves them. [fy] as for [stack]. Measure only, no allocation.
          */
-        fun grownBy(group: ViewGroup, fy: Float = 0f): Int {
+        fun grownBy(group: ViewGroup, fy: Float = 0f, gap: Float = 0f): Int {
             var extra = 0.0
             var lastShift = 0
             var pastMain = 0
+            var gaps = 0
             var broken = false
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i)
                 if (c.visibility == View.GONE) continue
                 pastMain += c.measuredHeight - mainMeasured(group, c)
+                val had = gaps++
                 if (broken) continue
+                if (had > 0) extra += gap
                 val exact = measured(group, c)
                 if (exact.isNaN()) {
                     broken = true
@@ -231,7 +243,8 @@ interface ExactHeight {
                 lastShift = ExactOrigin.snap(fy, extra)
                 extra += exact - c.measuredHeight
             }
-            return if (broken) -pastMain else maxOf(ExactOrigin.snap(fy, extra), lastShift)
+            return if (broken) ExactOrigin.roundHalfUp((gaps - 1).coerceAtLeast(0) * gap.toDouble()) - pastMain
+                else maxOf(ExactOrigin.snap(fy, extra), lastShift)
         }
 
         /**

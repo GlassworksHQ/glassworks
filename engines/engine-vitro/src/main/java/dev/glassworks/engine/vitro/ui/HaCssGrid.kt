@@ -69,10 +69,15 @@ object HaCssGrid {
      * the growth limits, equally among the rows that have none yet. A row nothing sized is its base size; every row ends
      * at its growth limit, since the grid's height is its content.
      */
-    fun rows(count: Int, items: List<Item>, gap: Int): IntArray = rowsExact(count, items, gap, exact = false).let { r -> IntArray(count) { r[it].roundToInt() } }
+    fun rows(count: Int, items: List<Item>, gap: Int): IntArray = rows(count, items, gap.toDouble())
+
+    fun rows(count: Int, items: List<Item>, gap: Double): IntArray = rowsExact(count, items, gap, exact = false).let { r -> IntArray(count) { r[it].roundToInt() } }
 
     /** [rows] before rounding, from the items' [Item.exact] heights ([exact]) or their whole ones. */
-    fun rowsExact(count: Int, items: List<Item>, gap: Int, exact: Boolean = true): DoubleArray {
+    fun rowsExact(count: Int, items: List<Item>, gap: Int, exact: Boolean = true): DoubleArray = rowsExact(count, items, gap.toDouble(), exact)
+
+    /** [rows] before rounding, with fractional [gap] px kept unrounded until edges are placed (#4767). */
+    fun rowsExact(count: Int, items: List<Item>, gap: Double, exact: Boolean = true): DoubleArray {
         val inf = Double.POSITIVE_INFINITY
         val base = DoubleArray(count)
         val limit = DoubleArray(count) { inf }
@@ -88,7 +93,7 @@ object HaCssGrid {
             val planned = DoubleArray(count)
             for (item in group) {
                 val tracks = item.row until item.row + item.span
-                var space = (if (exact) item.exact else item.height.toDouble()) - tracks.sumOf { t -> base[t] } - gap.toDouble() * (item.span - 1)
+                var space = (if (exact) item.exact else item.height.toDouble()) - tracks.sumOf { t -> base[t] } - gap * (item.span - 1)
                 if (space <= 0) continue
                 val inc = DoubleArray(count)
                 while (space > 1e-9) {
@@ -113,7 +118,7 @@ object HaCssGrid {
             for (item in group) {
                 val tracks = item.row until item.row + item.span
                 fun affected(t: Int) = if (limit[t] == inf) base[t] else limit[t]
-                val space = (if (exact) item.exact else item.height.toDouble()) - tracks.sumOf { t -> affected(t) } - gap.toDouble() * (item.span - 1)
+                val space = (if (exact) item.exact else item.height.toDouble()) - tracks.sumOf { t -> affected(t) } - gap * (item.span - 1)
                 if (space <= 0) continue
                 val open = tracks.filter { t -> limit[t] == inf }.ifEmpty { tracks.toList() }
                 for (t in open) plannedLimit[t] = max(plannedLimit[t], space / open.size)
