@@ -4,7 +4,6 @@
 
 package dev.glassworks.pocket.setup
 
-import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
@@ -12,23 +11,20 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
-import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import dev.glassworks.platform.AppWindow
 import dev.glassworks.platform.Platform
 import dev.glassworks.setup.LoadingOverlay
+import dev.glassworks.setup.SetupMove
 import dev.glassworks.setup.SetupStage as PanelStage
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
 import dev.glassworks.ui.SetupLight
 import dev.glassworks.ui.StackView
-import dev.glassworks.welcome.WelcomeMotion
 import dev.glassworks.welcome.WelcomeScene
-import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
-import kotlin.math.sin
 
 /**
  * Where the setup happens: the sky over the whole window, and within what's clear of Android's bars and the keyboard the
@@ -40,13 +36,17 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     /** Where the plates are, in dp from the top of a phone 690 dp high, how large, and how many of the three are lit. */
     enum class Pose(val y: Float, val scale: Float, val lit: Int) {
         CHOOSE(84f, 1.65f, 0), FIND(102f, 1.45f, 0), FOUND(86f, 1.6f, 1), LOST(113f, 1.35f, 0), SIGN(34f, 0.68f, 1),
-        HELLO(92f, 1.6f, 2), PICK(-140f, 0.5f, 2), LAUNCH(232f, 1.9f, 2)
+        HELLO(92f, 1.6f, 2), PICK(-140f, 0.5f, 2), LAUNCH(232f, 1.9f, 2);
+
+        /** What the stack shows of it. Rings go out while it looks for a home, or asks one. */
+        val scene get() = PanelStage.Scene(plates = lit, seeks = this == FIND)
     }
 
     private val dp = resources.displayMetrics.density
     val sky = SetupSky(context)
-    private val rings = SetupRings(context)
-    private val plates = PlateStack(context, 60f, 60f, 9f)
+
+    /** The wall panel's own stack, with its light, its rings and its way of taking a home. */
+    private val plates = PanelStage(context).apply { can = SetupMove.of(context) }
     var sheet: SignInSheet? = null
         set(v) { field?.let(::removeView); field = v; v?.let { addView(it, LayoutParams(0, 0)) } }
     /** What stands beside the words on a low, wide screen, in the plates' place. It leaves with its scene. */
@@ -65,10 +65,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     init {
         unclipped()
         addView(sky, fill())
-        addView(rings, LayoutParams((SetupRings.WIDTH_DP * dp).toInt(), (SetupRings.HEIGHT_DP * dp).toInt()))
         addView(plates, fill())
-        plates.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        plates.plates.forEach { it.look.set(PlateStack.Look()) }
     }
 
     private val areaW get() = width - safe.left - safe.right
@@ -78,8 +75,9 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     fun theme(look: HomeLook?) {
         val colors = SetupLight.fromColors(look?.primary, look?.accent) ?: SetupLight.BRAND
         if (colors == sky.lamp.colors) return
-        plates.setColors(colors.a, colors.middle, colors.b)
-        sky.lamp.lamp(colors, if (isLaidOut && Motion.animatorsOn(context)) 1_600L else 0L)
+        val along = SetupMove.LIGHT in plates.can // else the plates have them at once
+        plates.turnTo(colors, if (along) PanelStage.TURN_MS else 0f)
+        sky.lamp.lamp(colors, if (isLaidOut && Motion.animatorsOn(context)) PanelStage.TURN_MS.toLong() else 0L, if (along) PanelStage.TURN_AFTER.toLong() else 0L)
     }
 
     /** Low and wide, a phone on its side: the plates on one half, the words on the other. */
@@ -170,6 +168,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
 
     fun screen(on: Boolean) {
         sky.screen(on)
+        plates.awake = on
         welcome?.screen(on)
         if (on) scheduleWarm() else stopWarm()
     }
@@ -228,24 +227,27 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         next.onceLaidOut {
             if (welcome !== over || scene !== next) return@onceLaidOut
             stand(to, leaving = true)
+            // As on the panel, the glass comes up inside the mark's outlines while they travel.
+            val along = over.drawsAll && room(to)
+            val mark = over.mark
+            if (along) { plates.alongWelcome(0f, mark); plates.alpha = 1f }
             var came = false
             fun comes() {
                 if (came) return
                 came = true
-                rings.going = to == Pose.FIND
                 if (Motion.animatorsOn(context)) next.animate().alpha(1f).setDuration(500).start() else next.alpha = 1f
             }
-            over.leave(at.takeIf { it.unit >= LEAST * dp }, arriving = {
-                plates.alpha = it
+            over.leave(at.takeIf { it.unit >= LEAST * dp }, going = { if (along) plates.alongWelcome(it, mark) }, arriving = {
+                if (!along) plates.alpha = it
                 if (it > 0f) comes()
             }, next = {
                 sky.lights = 1f
                 if (over.drawsAll) comes() // else the welcome's own words are still going
             }) {
+                if (along) plates.alongWelcome(null)
                 dropWelcome()
                 comes()
                 follow(next)
-                if (pose == to) seek(to == Pose.FIND)
                 scheduleWarm()
             }
         }
@@ -261,10 +263,13 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     private fun stand(to: Pose, leaving: Boolean = false) {
         at = place(to)
         light(to, if (leaving) 800L else 0L)
-        rings.translationX = at.left + 60 * at.unit - rings.width / 2f
-        rings.translationY = at.top + 41 * at.unit - rings.height / 2f
-        plates.plates.forEachIndexed { i, plate -> plate.to(plates.stacked(i, at), look(i, to), ms = 0) }
+        plates.stand(at, room(to), 0f)
+        plates.crown(to != Pose.LAUNCH)
+        plates.show(to.scene)
     }
+
+    /** The plates have a part to play in [to], and room for it. */
+    private fun room(to: Pose) = to != Pose.PICK && at.unit >= LEAST * dp
 
     /** The keyboard, or a word on what went wrong, pushes the words of [next] up: the plates make room. */
     private fun follow(next: SetupScene) {
@@ -298,8 +303,6 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         val first = pose == null
         pose = to
         if (to == Pose.LAUNCH) stopWarm()
-        rings.going = to == Pose.FIND
-        seek(false)
         next.onceLaidOut {
             if (scene !== next) return@onceLaidOut
             move(first)
@@ -332,29 +335,11 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         return PlateStack.Place(safe.left + areaW / 2f - 60 * u, safe.top + y, u)
     }
 
-    private fun look(i: Int, to: Pose) = PlateStack.Look().apply {
-        val n = 3 - i // from the bottom up, as they light
-        when {
-            to == Pose.PICK || at.unit < LEAST * dp -> Unit // no room for them, or no part to play
-            to == Pose.HELLO && n <= to.lit -> {
-                // The two plates catch the same light as the panel's, with some of the glow coming through.
-                glass = .78f
-                lit = if (n == 2) .8f else .62f
-                sheen = .9f
-                flash = .2f
-                rim = if (n == 2) .7f else .55f
-            }
-            n <= to.lit -> when (n) { 3 -> glassAt(1f); 2 -> { glass = 1f; lit = 0.42f; rim = 0.7f }; else -> { glass = 1f; lit = 0.3f; rim = 0.55f } }
-            to == Pose.LAUNCH -> Unit // the dashboard itself is the third
-            else -> empty = WelcomeMotion.EMPTY
-        }
-    }
-
     private fun light(to: Pose, ms: Long) {
         val foot = height - safe.bottom.toFloat()
         val words = safe.top + (scene?.contentTop ?: areaH)
         val top = if (to == Pose.SIGN) sheet?.top ?: words else words
-        val visible = keyboard == 0 && at.unit >= LEAST * dp && to != Pose.PICK
+        val visible = keyboard == 0 && room(to)
         val level = PanelStage.LEVELS[if (to == Pose.LAUNCH) 3 else to.lit]
         sky.under(at.left + 60 * at.unit, at.top + BOTTOM * at.unit, top.toFloat(), foot, level, visible, ms)
     }
@@ -364,61 +349,22 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         val before = at.unit
         at = place(to)
         light(to, if (first) 800L else 900L)
-        rings.translationX = at.left + 60 * at.unit - rings.width / 2f
-        rings.translationY = at.top + 41 * at.unit - rings.height / 2f
-        plates.plates.forEachIndexed { i, plate ->
-            val pose = plates.stacked(i, at)
-            val look = look(i, to)
-            if (first) { // they fall into place, the lowest first
-                plate.pose.set(pose).lift(150f)
-                plate.look.set(PlateStack.Look())
-            } else if (before < LEAST * dp) {
-                plate.pose.set(pose)
-            }
-            plate.to(pose, look, ms = if (first) 800 else 900, delay = if (first) (2 - i) * 90L else 0, ease = PlateStack.SETTLE) {
-                if (i == 0 && this.pose == to) seek(to == Pose.FIND)
-            }
-        }
+        val there = room(to)
+        if (first || before < LEAST * dp) plates.stand(at, first && there, 0f)
+        if (!first) plates.stand(at, there, 900f)
+        plates.crown(to != Pose.LAUNCH) // the dashboard itself is the third
+        plates.show(to.scene)
+        if (first && there) plates.fallIn()
     }
 
     /** A flash through the plate the dashboard just became. */
-    fun pop() = plates.plates.drop(1).forEach { p ->
-        val rest = PlateStack.Look().apply { set(p.look) }
-        p.look.flash = 0.35f
-        p.to(look = rest, ms = 500)
-    }
+    fun pop() = plates.flash()
 
     /** The plates give way to the dashboard that opens over them. */
-    fun clear() = plates.plates.forEach { it.to(look = PlateStack.Look(), ms = 600) }
-
-    private var seeking: ValueAnimator? = null
-
-    /** Each plate in turn lifts a little, from the top down, for as long as it looks for the home. */
-    private fun seek(on: Boolean) {
-        seeking?.cancel()
-        seeking = null
-        if (!on || !isAttachedToWindow || !Motion.animatorsOn(context)) return
-        seeking = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1_500
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
-            addUpdateListener {
-                val t = it.animatedValue as Float
-                plates.plates.forEachIndexed { i, p ->
-                    if (p.moving) return@forEachIndexed
-                    val k = sin(PI * ((t - (2 - i) * 0.107f + 1f) % 1f)).toFloat().let { s -> s * s }
-                    plates.stacked(i, at, p.pose).lift(4f * k)
-                    p.look.empty = WelcomeMotion.EMPTY + 0.24f * k
-                }
-                plates.invalidate()
-            }
-            start()
-        }
-    }
+    fun clear() = plates.leave()
 
     override fun onDetachedFromWindow() {
         stopWarm()
-        seek(false)
         super.onDetachedFromWindow()
     }
 
@@ -489,7 +435,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
                 else -> child.layout(0, 0, w, h)
             }
         }
-        if (resized && welcome == null) pose?.let { stand(it); seek(it == Pose.FIND) }
+        if (resized && welcome == null) pose?.let(::stand)
         lightWelcome(still = true)
     }
 
@@ -504,7 +450,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
             next.animate().cancel()
             next.alpha = 1f
             follow(next)
-            pose?.let { stand(it); rings.going = it == Pose.FIND; seek(it == Pose.FIND) }
+            pose?.let(::stand)
         }
     }
 

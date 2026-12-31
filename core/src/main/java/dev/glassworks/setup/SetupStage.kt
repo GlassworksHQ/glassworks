@@ -46,6 +46,8 @@ import kotlin.math.sin
  * every couple of seconds, and nothing moves twice. Where things are on each screen is [StageShape]'s, how glass looks
  * [StagePaint]'s, and everything that moves hangs on one [StageClock]. With animations off each scene is its own last
  * picture. Not read out: the words beside it say all of it. Main thread.
+ *
+ * Glassworks Pocket's setup has this same stack, and puts it where its own words leave room ([stand]).
  */
 class SetupStage(context: Context) : View(context) {
     /** What the stack holds up. */
@@ -104,6 +106,15 @@ class SetupStage(context: Context) : View(context) {
     private val camX = Num(0f); private val camY = Num(0f); private val camU = Num(1f); private val gap = Num(GAP); private val camA = Num(0f)
     private var settledUnit = camU.now
     private var landingUnit = camU.now
+
+    /** Where the stack is when whoever shows it puts it there itself ([stand]); null: where [shape] has it. */
+    private var own: PlateStack.Place? = null
+    private val restX get() = own?.let { it.left + 60 * it.unit } ?: (shape.rest.x * dp)
+    private val restY get() = own?.let { it.top + 60 * it.unit } ?: (shape.rest.y * dp)
+    private val restU get() = own?.unit ?: (shape.rest.unit * dp)
+
+    /** How much there is of the last plate. */
+    private val last = Num(1f)
 
     private class Plate {
         val lit = Num(0f); val drop = Num(0f); val flash = Num(0f); val sweep = Num(-1f); val label = Num(0f)
@@ -265,7 +276,7 @@ class SetupStage(context: Context) : View(context) {
 
     private fun place(s: Scene) {
         plates.forEachIndexed { i, p -> clock.set(p.lit, if (i < s.plates) 1f else 0f); clock.set(p.flash, 0f); clock.set(p.sweep, -1f); clock.set(p.drop, 0f); name(i, s) }
-        clock.set(camA, 1f)
+        if (own == null) clock.set(camA, 1f)
         aim(s, 0f)
         held = null
         goesDown = false
@@ -355,6 +366,7 @@ class SetupStage(context: Context) : View(context) {
 
     /** The camera to where [s] has it. */
     private fun aim(s: Scene, ms: Float, delay: Float = 0f) {
+        if (own != null) return
         val to = when {
             s.held != null -> shape.hold ?: run { clock.to(camA, 0f, 160f, LINEAR); return }
             s.camera == Camera.BIG -> shape.big
@@ -402,17 +414,64 @@ class SetupStage(context: Context) : View(context) {
 
     private fun seek(on: Boolean) {
         clock.clear(SEEK)
-        clock.to(seeking, if (on) 1f else 0f, 300f, LINEAR)
+        goes(seeking, on, 300f)
         if (!on || clock.still) return
         fun next() { ring(false, RING_MS); clock.after(RING_EVERY_MS, SEEK) { next() } }
         clock.after(150f, SEEK) { next() }
     }
+
+    /** [n] comes or goes. Nothing is drawn for one that's there already. */
+    private fun goes(n: Num, on: Boolean, ms: Float) { (if (on) 1f else 0f).let { if (n.goal != it) clock.to(n, it, ms, LINEAR) } }
 
     private fun ring(back: Boolean, ms: Float, far: Float = 2.45f) {
         if (clock.still) return
         rings += Ring(back, ms, far, clock.time)
         if (rings.size > MOST_RINGS) rings.removeAt(0)
     }
+
+    // ---- where Glassworks Pocket has it
+
+    /**
+     * The stack goes to [at], the mark's box in this view's pixels, and no scene moves it: Pocket's words leave it another
+     * place at every step. [there]: it can be seen there.
+     */
+    fun stand(at: PlateStack.Place, there: Boolean, ms: Float) {
+        own = at
+        move {
+            sizeTo(restU)
+            clock.to(camX, restX, ms, TRAVELS)
+            clock.to(camY, restY, ms, TRAVELS)
+            clock.to(camU, landingUnit, ms, TRAVELS)
+            clock.to(camA, if (there) 1f else 0f, ms * .5f, LINEAR)
+        }
+        run()
+    }
+
+    /** The plates fall into their places, the lowest first. */
+    fun fallIn() {
+        move {
+            plates.forEachIndexed { i, p -> clock.set(p.drop, 150f); clock.to(p.drop, 0f, FALL_MS, TRAVELS, 90f * i) }
+            val to = camA.goal
+            clock.set(camA, 0f)
+            clock.to(camA, to, FALL_MS, LINEAR)
+        }
+        run()
+    }
+
+    /** The last plate's place. Not there while something else comes down on it. */
+    fun crown(on: Boolean) { move { goes(last, on, 400f) }; run() }
+
+    /** Something came down on the stack: light goes through its lit plates. */
+    fun flash() {
+        move { plates.forEach { if (it.lit.goal > 0f) { clock.set(it.flash, .35f); clock.to(it.flash, 0f, 500f, OUT) } } }
+        run()
+    }
+
+    /** The stack gives way to what opens over it. */
+    fun leave() { move { clock.to(camA, 0f, 600f, LINEAR) }; run() }
+
+    /** Where the mark's box is now (tests). */
+    internal val now: PlateStack.Place get() = PlateStack.Place(camX.now - 60 * camU.now, camY.now - 60 * camU.now, camU.now)
 
     // ---- under the welcome
 
@@ -421,15 +480,14 @@ class SetupStage(context: Context) : View(context) {
      * outlines, in the same places, and their glass comes up as they travel. Null: it has arrived.
      */
     fun alongWelcome(seconds: Float?, mark: PlateStack.Place? = null) {
-        val to = shape.rest
         val t = seconds ?: 1f
         val x = ((t - .04f) / .8f).coerceIn(0f, 1f)
         val k = if (mark == null) 1f else x * x * x * (x * (x * 6 - 15) + 10)
         val from = mark ?: PlateStack.Place(0f, 0f, 1f)
-        sizeTo(to.unit * dp)
+        sizeTo(restU)
         clock.set(camU, if (k == 1f) landingUnit else mix(from.unit, landingUnit, k))
-        clock.set(camX, mix(from.left + 60 * from.unit, to.x * dp, k))
-        clock.set(camY, mix(from.top + 60 * from.unit, to.y * dp, k))
+        clock.set(camX, mix(from.left + 60 * from.unit, restX, k))
+        clock.set(camY, mix(from.top + 60 * from.unit, restY, k))
         val up = if (mark == null) 1f else smooth((t - .08f) / .8f)
         clock.set(camA, up)
         // The lamp goes with the stack, from under the one to under the other. It's on already, unless nobody saw it come.
@@ -737,6 +795,7 @@ class SetupStage(context: Context) : View(context) {
         landingUnit = camU.now
         // Plates and scene effects
         plates.forEach { p -> clock.set(p.lit, 0f); clock.set(p.drop, 0f); clock.set(p.flash, 0f); clock.set(p.sweep, -1f); clock.set(p.label, 0f); p.name = "" }
+        clock.set(last, 1f)
         clock.set(glow, 0f); clock.set(seeking, 0f); clock.set(labels, 1f); clock.set(floats, 0f); clock.set(sparks, 0f)
         // Lamp
         clock.set(level, 0f); clock.set(lampOn, 1f); clock.set(lampX, 0f); clock.set(lampY, 0f); clock.set(lampLong, 0f); clock.set(lampShows, 1f); clock.set(lampFlat, 1f)
@@ -752,7 +811,7 @@ class SetupStage(context: Context) : View(context) {
         devices = emptyList()
         scene = null
         old = new; turning = false; between.fill(null, 0, STEPS); clock.set(turned, 1f)
-        // Stays untouched: host config (can, shape, lamp, welcomeLimit, namesFit, inPlace), view lifecycle (awake, windowShows), painter cache (dropped by letGo), scratch draw objects.
+        // Stays untouched: host config (can, shape, own, lamp, welcomeLimit, namesFit, inPlace), view lifecycle (awake, windowShows), painter cache (dropped by letGo), scratch draw objects.
         lamp?.let { it.level(0f); light(it); it.turn(1f) }
         invalidate()
     }
@@ -772,6 +831,9 @@ class SetupStage(context: Context) : View(context) {
 
     /** What keeps it drawing, in words, for a test that says why it still does. */
     internal fun busyWith(): String = listOf(clock.time, clock.left(), rings.size, seeking.now, floats.now, sparks.now, held).toString()
+
+    /** How many rings are out over the floor (tests). */
+    internal val ringsOut: Int get() = rings.size
 
     /** Whether it's drawing frames now (tests). */
     val running: Boolean get() = frames.isStarted
@@ -881,11 +943,10 @@ class SetupStage(context: Context) : View(context) {
             links(canvas)
             if (sparks.now > 0f) bits(canvas, t, u, a, far = true)
             // When the welcome's mark travels here at this same size, land on the exact resting pixels.
-            val rest = shape.rest
-            val home = u == rest.unit * dp
-            val x = if (home) rest.x * dp else camX.now
-            val y = if (home) rest.y * dp else camY.now
-            for (i in 0..2) plate(canvas, i, t, u, a, x, y)
+            val home = u == restU
+            val x = if (home) restX else camX.now
+            val y = if (home) restY else camY.now
+            for (i in 0..2) plate(canvas, i, t, u, if (i == 2) a * last.now else a, x, y)
             if (sparks.now > 0f) bits(canvas, t, u, a, far = false)
             names(canvas, u, a)
             for (d in devices) device(canvas, d)
@@ -1138,6 +1199,10 @@ class SetupStage(context: Context) : View(context) {
         private const val LAND_APART = 150f
         private const val TURN_OVER_MS = 620f
         const val OPEN_MS = 1_050f
+        private const val FALL_MS = 800f
+
+        /** As Pocket's lamp goes along under it. */
+        private val TRAVELS: (Float) -> Float = { PlateStack.SETTLE.getInterpolation(it) }
 
         /** What's called off together ([StageClock.clear]). */
         private const val PLATES = 1
