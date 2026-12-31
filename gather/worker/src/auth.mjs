@@ -5,9 +5,16 @@ const appOrigin = 'https://gather.glassworks.dev';
 const callback = appOrigin + '/auth/callback';
 const github = 'https://github.com/login/oauth/';
 const repo = 'GlassworksHQ/glassworks';
-// GitHub App user tokens last eight hours. Stay just inside that, so a long
-// bring-up is not interrupted by an hourly sign-in.
-const lifetime = 8 * 3600 - 300;
+// GitHub App user tokens last eight hours and come with a refresh token that lasts six months
+// and works once. A login renews itself with it, so it only ends after six months without use.
+const renewMs = 10 * 60000;
+const retryMs = 30000;
+// A token GitHub sends without an expiry gets the same half year, counted from its last use.
+const idleMs = 180 * 24 * 3600000;
+// Agents can keep a login alive while its browser is closed, so its cookie lasts as long as
+// browsers allow. The page gets it again once a day while it is used.
+const cookieSeconds = 400 * 24 * 3600;
+const cookieMs = 24 * 3600000;
 const recheckMs = 60000;
 const graceMs = 10 * 60000;
 const handshake = '__Host-gather-login';
@@ -52,6 +59,60 @@ export const hosted = (url, env) =>
 export const local = (url, env) =>
   env.LOCAL_DEMO === '1' && /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(url.origin);
 
+// One coding agent's grant, in an object named after the hash of its secret.
+export const agentGrant = (env, id) => env.LOGINS.get(env.LOGINS.idFromName('coding-agent:' + id));
+
+// Trade a sign-in code or a refresh token for tokens. GitHub reports a refusal in the body, with a 200.
+async function exchange(env, fields) {
+  const response = await fetch(github + 'access_token', {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+    body: new URLSearchParams({
+      client_id: env.GITHUB_CLIENT_ID,
+      client_secret: env.GITHUB_CLIENT_SECRET,
+      ...fields,
+    }),
+    redirect: 'manual',
+    signal: AbortSignal.timeout(6000),
+  });
+  if (response.status >= 500) throw Error('GitHub is unavailable');
+  return response.json();
+}
+// What a login keeps of GitHub's answer. `access` is when the token ends, null if it never does.
+// `expires` is when the login ends unless it is renewed.
+function tokens(grant) {
+  const { access_token: token, refresh_token: refresh } = grant;
+  if (typeof token !== 'string' || !token) return null;
+  const now = Date.now();
+  const end = (seconds) => (Number(seconds) > 0 ? now + Number(seconds) * 1000 : null);
+  const access = end(grant.expires_in);
+  if (access && typeof refresh === 'string' && refresh)
+    return { token, refresh, access, expires: end(grant.refresh_token_expires_in) ?? now + idleMs };
+  return { token, refresh: null, access, expires: access ? access - 300000 : now + idleMs };
+}
+// Logins from before tokens were renewed have no `access`. They keep their fixed end.
+const renews = (login) => !!login?.refresh || login?.access === null;
+const expiring = (login, now) => !!login.refresh && login.access - now < renewMs;
+// Best effort. The login is already gone here, whatever GitHub answers.
+async function revoke(env, token) {
+  try {
+    await fetch('https://api.github.com/applications/' + encodeURIComponent(env.GITHUB_CLIENT_ID) + '/token', {
+      method: 'DELETE',
+      headers: {
+        Authorization: 'Basic ' + btoa(env.GITHUB_CLIENT_ID + ':' + env.GITHUB_CLIENT_SECRET),
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+        'User-Agent': 'Glassworks-Gather',
+      },
+      body: JSON.stringify({ access_token: token }),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(6000),
+    });
+  } catch {
+    /* The token ends by itself. */
+  }
+}
+
 async function api(path, token) {
   // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- the host is fixed to api.github.com and the login in the path is validated
   const res = await fetch('https://api.github.com/' + path, {
@@ -90,52 +151,123 @@ export class Login extends DurableObject {
       return attempt.verifier;
     });
   }
-  async signIn(token, seconds) {
-    const user = await permission(token);
+  async signIn(next) {
+    const user = await permission(next.token);
     if (!user) return false;
     const now = Date.now();
-    const expires = now + seconds * 1000;
-    await this.ctx.storage.setAlarm(expires);
-    await this.ctx.storage.put('session', { token, user, expires, checked: now });
+    await this.ctx.storage.setAlarm(next.expires);
+    await this.ctx.storage.put('session', { ...next, user, checked: now, cookie: now });
     return true;
   }
-  async identify(includeToken = false) {
+  async #session() {
     const current = await this.ctx.storage.get('session');
-    if (!current || current.expires <= Date.now()) return null;
-    let user = current.user;
+    return current && current.expires > Date.now() ? current : null;
+  }
+  #verifying;
+  #retryAt = 0;
+  // Never returns the refresh token. `keep` asks the caller to send the browser its cookie again.
+  async identify(includeToken = false, browser = false) {
+    let current = await this.#session();
+    if (!current) return null;
+    // Uploads and downloads arrive in many parts. Recheck the role once a minute rather than
+    // on each part. A renewal kills the old tokens at once, so renewals and role checks happen
+    // one at a time, and everyone who needs one waits for the same one.
     const now = Date.now();
-    // Uploads and downloads arrive in many parts. Recheck the role once a minute
-    // rather than on each part, and ride out a short GitHub outage. A definite
-    // refusal still ends the session at once.
-    if (!(now - current.checked < recheckMs)) {
-      try {
-        user = await permission(current.token);
-      } catch (error) {
-        const refused =
-          [401, 403, 404].includes(error.status) && !(error.status === 403 && now - current.checked < graceMs);
-        if (refused) user = null;
-        else if (!(now - current.checked < graceMs)) throw error;
+    if (this.#verifying || !(now - current.checked < recheckMs) || this.#renewable(current, now)) {
+      if (!this.#verifying) {
+        this.#verifying = this.#verify().finally(() => (this.#verifying = undefined));
+        // Finish and store a renewal even if the request that started it is gone.
+        this.ctx.waitUntil(this.#verifying.catch(() => {}));
       }
-      if (!user || user.id !== current.user.id) {
-        await this.clear();
-        return null;
-      }
-      // Somebody may have signed out during the check. Never write a session back.
-      const still = await this.ctx.storage.get('session');
-      if (still?.token !== current.token) return null;
-      if (user !== current.user) await this.ctx.storage.put('session', { ...still, checked: now });
+      await this.#verifying;
+      // Somebody may have signed out meanwhile.
+      current = await this.#session();
+      if (!current) return null;
     }
+    const keep = browser && renews(current) && !(Date.now() - current.cookie < cookieMs);
+    if (keep) await this.ctx.storage.put('session', { ...current, cookie: Date.now() });
     return {
-      ...user,
+      ...current.user,
       ...(includeToken ? { token: current.token } : {}),
+      ...(keep ? { keep } : {}),
       until: Math.min(current.expires, Date.now() + 300000),
     };
   }
+  // After a failed try, leave GitHub alone for a moment while the old token still works.
+  #renewable(current, now) {
+    return expiring(current, now) && !(now < this.#retryAt && now < current.access);
+  }
+  async #verify() {
+    let current = await this.#session();
+    if (current && this.#renewable(current, Date.now())) current = await this.#renew(current);
+    if (!current) return;
+    const now = Date.now();
+    if (now - current.checked < recheckMs) return;
+    // Ride out a short GitHub outage. A definite refusal still ends the session at once.
+    const grace = now - current.checked < graceMs;
+    let user = current.user;
+    try {
+      // GitHub would refuse a token that ended while it couldn't be renewed. That says nothing about the role.
+      if (current.refresh && current.access <= now) throw Error('Cannot renew GitHub access');
+      user = await permission(current.token);
+    } catch (error) {
+      if ([401, 403, 404].includes(error.status) && !(error.status === 403 && grace)) user = null;
+      else if (!grace) throw error;
+      else return;
+    }
+    if (!user || user.id !== current.user.id) return this.clear();
+    // Somebody may have signed out during the check. Never write a session back.
+    const still = await this.#session();
+    if (still?.token !== current.token) return;
+    const expires = still.access === null ? now + idleMs : still.expires;
+    await this.ctx.storage.put('session', { ...still, user, checked: now, expires });
+  }
+  async #renew(current) {
+    let next = null;
+    try {
+      const grant = await exchange(this.env, { grant_type: 'refresh_token', refresh_token: current.refresh });
+      if (grant.error === 'bad_refresh_token') {
+        await this.clear();
+        return null;
+      }
+      next = tokens(grant);
+    } catch {
+      /* Anything but a definite refusal can be tried again. */
+    }
+    const still = await this.#session();
+    if (still?.refresh !== current.refresh) {
+      // Signed out meanwhile. That revoked the old token, not the one that just arrived.
+      if (next) this.ctx.waitUntil(revoke(this.env, next.token));
+      return null;
+    }
+    if (!next) {
+      this.#retryAt = Date.now() + retryMs;
+      return still;
+    }
+    const renewed = { ...still, ...next };
+    await this.ctx.storage.put('session', renewed);
+    return renewed;
+  }
+  // The new sign-in took over this browser's cookie, so nobody could sign this one out anymore.
+  async replaced() {
+    if (renews(await this.#session())) await this.clear();
+  }
   async clear() {
+    const ended = await this.ctx.storage.get('session');
+    const agents = await this.agents();
     await this.ctx.storage.deleteAll();
+    if (ended?.token) this.ctx.waitUntil(revoke(this.env, ended.token));
+    // These stopped working just now. Without a clock of their own, nothing else would delete them.
+    for (const id of agents)
+      this.ctx.waitUntil(
+        agentGrant(this.env, id)
+          .release(this.ctx.id.toString())
+          .catch(() => {}),
+      );
   }
   // Pending challenges live in their own objects, under a hash of the agent's secret.
-  // A grant refers to the browser Login object, never to its cookie or GitHub token.
+  // A grant refers to the browser Login object, never to its cookie or GitHub token. It has no
+  // end of its own once approved: it works for as long as that login lists it.
   async challenge() {
     return this.ctx.blockConcurrencyWhile(async () => {
       if (await this.ctx.storage.get('delegation')) return false;
@@ -149,15 +281,18 @@ export class Login extends DurableObject {
     return this.ctx.blockConcurrencyWhile(async () => {
       const pending = await this.ctx.storage.get('delegation');
       if (!pending || pending.parent || pending.expires <= Date.now()) return false;
-      const expires = Date.now() + lifetime * 1000;
-      await this.ctx.storage.setAlarm(expires);
-      await this.ctx.storage.put('delegation', { parent, expires });
+      await this.ctx.storage.deleteAlarm();
+      await this.ctx.storage.put('delegation', { parent });
       return true;
     });
   }
   async grant() {
     const grant = await this.ctx.storage.get('delegation');
-    return grant?.expires > Date.now() ? grant : null;
+    return grant && !(grant.expires <= Date.now()) ? grant : null;
+  }
+  async release(parent) {
+    const grant = await this.ctx.storage.get('delegation');
+    if (grant?.parent === parent) await this.clear();
   }
   async agents() {
     const list = await this.ctx.storage.get('agents');
@@ -193,8 +328,17 @@ export class Login extends DurableObject {
       return { removed: list.includes(id) ? [id] : [], agents: next };
     });
   }
-  alarm() {
-    return this.clear();
+  // A renewed login ends later than its alarm was set for, and an approved agent has no end.
+  async alarm() {
+    const kept = await this.ctx.storage.get(['attempt', 'session', 'delegation']);
+    for (const { parent, expires } of kept.values()) {
+      if (parent && !expires) return;
+      if (expires > Date.now()) {
+        await this.ctx.storage.setAlarm(expires);
+        return;
+      }
+    }
+    await this.clear();
   }
 }
 
@@ -208,10 +352,24 @@ export async function principal(req, env, includeToken = false) {
   const key = value(req, session);
   if (!key) return null;
   try {
-    return await authObject(env, key).identify(includeToken);
+    // A browser keeps no cookie from a socket, so a socket never uses up the day's turn.
+    const found = await authObject(env, key).identify(includeToken, !req.headers.has('Upgrade'));
+    if (!found) return null;
+    const { keep, ...user } = found;
+    if (keep) renewed.set(req, cookie(session, key, cookieSeconds));
+    return user;
   } catch {
     return null;
   }
+}
+// Send the session cookie along with the answer, if this request renewed it.
+const renewed = new WeakMap();
+export function withCookie(req, res) {
+  const fresh = renewed.get(req);
+  if (!fresh) return res;
+  const answer = new Response(res.body, res);
+  answer.headers.append('Set-Cookie', fresh);
+  return answer;
 }
 
 export async function auth(req, env) {
@@ -246,25 +404,16 @@ export async function auth(req, env) {
   try {
     const verifier = await authObject(env, key).consume(url.searchParams.get('state'));
     if (!verifier) return denied();
-    const response = await fetch(github + 'access_token', {
-      method: 'POST',
-      headers: { Accept: 'application/json' },
-      body: new URLSearchParams({
-        client_id: env.GITHUB_CLIENT_ID,
-        client_secret: env.GITHUB_CLIENT_SECRET,
-        code,
-        code_verifier: verifier,
-        redirect_uri: callback,
-      }),
-      redirect: 'manual',
-      signal: AbortSignal.timeout(6000),
-    });
-    const grant = response.ok ? await response.json() : {};
-    const token = grant.access_token;
-    const next = random();
-    const seconds = Math.min(lifetime, Number(grant.expires_in) > 600 ? Number(grant.expires_in) - 300 : lifetime);
-    if (typeof token !== 'string' || !token || !(await authObject(env, next).signIn(token, seconds))) return denied();
-    return redirect('/', cookie(handshake), cookie(session, next, seconds));
+    const next = tokens(await exchange(env, { code, code_verifier: verifier, redirect_uri: callback }));
+    const fresh = random();
+    if (!next || !(await authObject(env, fresh).signIn(next))) return denied();
+    const old = value(req, session);
+    if (old)
+      await authObject(env, old)
+        .replaced()
+        .catch(() => {});
+    const seconds = renews(next) ? cookieSeconds : Math.floor((next.expires - Date.now()) / 1000);
+    return redirect('/', cookie(handshake), cookie(session, fresh, seconds));
   } catch {
     return denied();
   }

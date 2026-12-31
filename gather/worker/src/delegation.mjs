@@ -1,13 +1,11 @@
 // Authorizing a coding agent is an explicit action in the maintainer's authenticated browser.
 // No room link, frame publisher token, fingerprint or verification URL grants this access.
-import { browserLogin, principal, withAgent } from './auth.mjs';
+import { agentGrant as getGrant, browserLogin, principal, withAgent } from './auth.mjs';
 import { readJson } from './handoff.mjs';
 import { digest } from '../public/kiln-report.mjs';
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
 const deny = () => json({ error: 'Maintainer authorization required' }, 401);
-const keyName = (id) => 'coding-agent:' + id;
-const getGrant = (env, id) => env.LOGINS.get(env.LOGINS.idFromName(keyName(id)));
 const login = (env, id) => env.LOGINS.get(env.LOGINS.idFromString(id));
 const fingerprint = async (secret) => {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
@@ -18,9 +16,9 @@ async function account(env, id, local) {
   const grant = await getGrant(env, id).grant();
   if (!grant?.parent) return;
   const parent = login(env, grant.parent);
-  const user = local ? { id: 'demo', login: 'Local maintainer', until: grant.expires } : await parent.identify(true);
+  const user = local ? { id: 'demo', login: 'Local maintainer', until: Infinity } : await parent.identify(true);
   if (!user || !(await parent.hasAgent(id))) return;
-  return { ...user, delegated: id, until: Math.min(grant.expires, user.until, Date.now() + 60_000) };
+  return { ...user, delegated: id, until: Math.min(grant.expires ?? Infinity, user.until, Date.now() + 60_000) };
 }
 
 export async function activeAgent(env, id, local) {
@@ -60,11 +58,7 @@ export async function access(req, env, url, local) {
     }
     return live;
   };
-  const clearOwnedGrant = async (id) => {
-    const stub = getGrant(env, id);
-    const grant = await stub.grant();
-    if (grant?.parent === parentId) await stub.clear();
-  };
+  const clearOwnedGrant = (id) => getGrant(env, id).release(parentId);
   if (req.method === 'GET') {
     const agents = await activeAgents();
     return json({ login: user.login, agents, active: agents.at(-1) ?? null });

@@ -80,6 +80,10 @@ free-form command says its effects can't be known, and it voids earlier backups.
 
 Any signed-in maintainer can join any session. Losing the GitHub role ends access within about five minutes.
 
+A maintainer stays signed in while Gather is in use. GitHub's token lasts eight hours, and the Worker renews it when
+needed. A login ends when you sign out, when GitHub refuses it, or after six months without use by you or an agent.
+Signing in again in the same browser replaces the old login and ends its agents' access.
+
 ## Kiln inbox
 
 Open **Kiln inbox** in the maintainer workspace. The inbox uses the same GitHub role check as the
@@ -396,8 +400,13 @@ Ask your agent to run `gather_access` with action `authorize`. Open the link in 
 displayed fingerprint with the one in your agent, and approve within five minutes. Only do this for a
 computer you control. No GitHub token or browser cookie is copied to your agent. Its local key is held
 in a user-only file in `~/.glassworks/gather` (or `GATHER_STATE_DIR`) separately for each service origin.
-All threads using that installation share the grant until it expires with the authorizing login, is
-replaced, or you revoke it. Go to **Agent access** or use `gather_access` with action `revoke`.
+All threads using that installation share the grant.
+
+Access stays until you revoke it or sign out of Gather. To revoke it, go to **Agent access** or use `gather_access` with
+action `revoke`. An 11th agent replaces the oldest one. Access also ends with the login that approved it, for example
+when you lose the GitHub role or nobody uses that login for six months. **Agent access** only lists agents approved from the current login. If you lost that
+browser or cleared its cookies, revoke from the agent itself. You can also revoke the Gather app under **Settings >
+Applications > Authorized GitHub Apps** on GitHub, which ends all your Gather logins and their agents.
 
 The Worker checks the parent login and current grant on every API request. A connected room has a
 one-minute authorization lease and also checks the grant before applying messages. A grant cannot create
@@ -454,6 +463,9 @@ The hosted Worker needs `GITHUB_CLIENT_ID` and the secret `GITHUB_CLIENT_SECRET`
 repository with read access to metadata, and callback `https://gather.glassworks.dev/auth/callback`. Archiving a stock
 boot image privately also needs Contents write access on `glassworks-private-bins`. Never set `LOCAL_DEMO` on a hosted
 Worker.
+
+Keep **User-to-server token expiration** on in the App's optional features. Gather then gets tokens that last eight hours
+and renews them. With it off, sign-in still works, but each token stays valid until someone revokes it.
 
 ## Not there yet
 

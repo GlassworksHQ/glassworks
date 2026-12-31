@@ -57,7 +57,7 @@ function show(data, ask) {
     current.hidden = false;
     current.append(
       part('h2', agents.length === 1 ? 'Authorized agent' : `Authorized agents (${agents.length})`),
-      part('p', 'Threads sharing a local Gather state directory use the same permission. Up to 10 agents can stay authorized at once.'),
+      part('p', 'Access stays until you revoke it or sign out. Threads sharing a local Gather state directory use the same permission. Up to 10 agents can stay authorized at once.'),
     );
     const list = part('div', '', 'stack');
     for (const id of agents) {
@@ -85,6 +85,7 @@ function show(data, ask) {
           ? 'You already have 10 authorized agents. Authorizing this one will revoke the oldest agent below.'
           : 'You can keep up to 10 coding agents authorized across different machines or environments. The request expires in five minutes.',
       ),
+      part('p', 'Once authorized, it keeps access until you revoke it or sign out.'),
       control('Authorize as maintainer', { op: 'authorize', id: pending }),
     );
   } else if (!agents.length && !data.revoked) {
