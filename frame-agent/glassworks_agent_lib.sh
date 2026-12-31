@@ -168,12 +168,26 @@ take_app_file() {
 # Properties are hints only. The updater checks the ticket against this boot, PackageManager and the clock.
 optimize_request() {
   [ "$GW_OPTIMIZE" = 1 ] || return 0
-  # Some installers send ctl.start only once. If the old service died before exec, even a
-  # restarted agent can see the outstanding APK request. init still owns the single writer.
-  if [ -f "$APP_DATA/files/update/pending.apk" ] && [ "$(getprop sys.glassworks.update.status)" = requested ]; then
-    [ "$(getprop init.svc.glassworks_update)" = stopped ] && setprop ctl.start glassworks_update
+  # Some installers send ctl.start only once. Keep the three recovery starts with the
+  # outstanding APK so restarting the agent doesn't reset the limit.
+  apk_=$APP_DATA/files/update/pending.apk
+  attempts_=$DIR/apk-starts
+  if [ -f "$apk_" ] && [ "$(getprop sys.glassworks.update.status)" = requested ]; then
+    case "$(getprop init.svc.glassworks_update)" in ""|stopped) ;; *) return 0 ;; esac
+    id_=$(stat -c %Y:%s:%i "$apk_" 2>/dev/null) || return 0
+    last_=$(cat "$attempts_" 2>/dev/null)
+    [ "$(getprop sys.glassworks.update.status)" = requested ] || return 0
+    case "$last_" in
+      "$id_ 1") next_=2 ;;
+      "$id_ 2") next_=3 ;;
+      "$id_ 3") setp sys.glassworks.update.status "error: updater did not start after three attempts"; return 0 ;;
+      *) next_=1 ;;
+    esac
+    echo "$id_ $next_" > "$attempts_" || { setp sys.glassworks.update.status "error: cannot record updater attempt"; return 0; }
+    setprop ctl.start glassworks_update
     return 0
   fi
+  [ ! -f "$attempts_" ] || rm -f "$attempts_"
   [ -f "$APP_DATA/files/optimize" ] && [ -x "$VERIFY" ] || return 0
   take_app_file optimize 8 "$DIR/optimize" move || return 0
   cmd_=$(cat "$DIR/optimize"); rm -f "$DIR/optimize"

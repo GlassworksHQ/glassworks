@@ -97,8 +97,8 @@ PROFILES=${GWU_PROFILES:-/data/misc/profiles}
 # profman: in the ART APEX (Android 11) or the runtime APEX (Android 10). Used on API 29-30 only: the baseline
 # profile's format (010) is ART's on Android 9 to 11 (12 reads 015), and the copy was verified on Android 10.
 PROFMAN_BINS=${GWU_PROFMAN:-/apex/com.android.art/bin/profman /apex/com.android.runtime/bin/profman}
-# How long profman may take, s (toybox's timeout; as Clarity's 60 s root step): past it, the broadcast instead.
-PROFMAN_TIMEOUT=60
+# Seconds per profile tool. A slow compile itself can run to completion.
+PROFILE_TIMEOUT=60
 SELF=$0                                   # this script, to run again for a newer update (as the loader ran it)
 
 # Only our own files: $SRC belongs to the app (it clears files/update/ itself), and a root rm
@@ -137,6 +137,7 @@ bundle_busy() {
   [ -f "$DATA/files/frame/bundle-in/manifest" ] || [ "$(getprop init.svc.glassworks_bundle)" = running ] ||
     [ -n "$(getprop sys.glassworks.bundle.staged)" ] || return 1
   cstatus "skipped: frame update"
+  return 0
 }
 # Run this script again from the top for it: the same process, so init still tracks the service, with
 # the loader's GW_* environment. Never returns.
@@ -169,6 +170,24 @@ bg_dex2oat() {
     done
   done
 }
+# Watch the actual child (no timeout wrapper left holding it) so every step yields to an APK.
+wait_step() { # pid, scratch file, profman|broadcast|cmd
+  elapsed_=0
+  while kill -0 "$1" 2>/dev/null; do
+    if requested; then
+      kill -9 "$1" 2>/dev/null; wait "$1" 2>/dev/null; rm -f "$2"
+      newer "while compiling ($3 stopped after $elapsed_ s)"
+    fi
+    if [ "$3" = cmd ]; then bg_dex2oat
+    elif [ "$elapsed_" -ge "$PROFILE_TIMEOUT" ]; then
+      kill -9 "$1" 2>/dev/null; wait "$1" 2>/dev/null
+      return 124
+    fi
+    sleep 1
+    elapsed_=$((elapsed_ + 1))
+  done
+  wait "$1"
+}
 # Something else installed over $v_ since the last check (an adb install, the script run by hand): its
 # code isn't this update's, so this job stops.
 replaced() {
@@ -196,12 +215,11 @@ profman_ref() {
   rm -f "$STAGE_DIR"/baseline-*.prof
   unzip -p "$pa_" assets/dexopt/baseline.prof > "$pt_" 2>/dev/null; pe_=$?
   if [ ! -s "$pt_" ]; then rm -f "$pt_"; pwhy_="no baseline profile in the APK (unzip exit $pe_)"; return 1; fi
-  # Bounded: a profman that hangs would hold the service, and the app's next update with it.
-  to_=""; command -v timeout >/dev/null 2>&1 && to_="timeout $PROFMAN_TIMEOUT"
-  $to_ "$pb_" --copy-and-update-profile-key --profile-file="$pt_" --reference-profile-file="$PROFILES/ref/$PKG/primary.prof" \
-    --apk="$pa_" --dex-location="$pa_" >/dev/null 2>&1; pe_=$?
+  "$pb_" --copy-and-update-profile-key --profile-file="$pt_" --reference-profile-file="$PROFILES/ref/$PKG/primary.prof" \
+    --apk="$pa_" --dex-location="$pa_" >/dev/null 2>&1 &
+  wait_step "$!" "$pt_" profman; pe_=$?
   rm -f "$pt_"
-  [ -n "$to_" ] && [ "$pe_" = 124 ] && { pwhy_="profman timed out after $PROFMAN_TIMEOUT s"; return 1; }
+  [ "$pe_" = 124 ] && { pwhy_="profman timed out after $PROFILE_TIMEOUT s"; return 1; }
   [ "$pe_" = 0 ] || { pwhy_="profman exit $pe_"; return 1; }
   [ -s "$PROFILES/ref/$PKG/primary.prof" ] || { pwhy_="profman left no reference profile"; return 1; }
   say "compile: profman ($pb_) wrote the reference profile from the APK's baseline profile"
@@ -239,13 +257,17 @@ compile_app() { # <installed versionCode> [manual]
   # header). Else ProfileInstaller's broadcast, as the app's own first start does (which an install that
   # restarts the kiosk midway can lose); its receiver writes synchronously.
   requested && newer "before preparing the profile"
+  o_=$STAGE_DIR/compile-$$.out
   if profman_ref; then
     how_=profman; chk_="--check-prof false"   # compile from profman's reference alone: no merge of the current
   else
     say "compile: no profman profile ($pwhy_); ProfileInstaller's broadcast instead"
     how_=ProfileInstaller; chk_=""
-    out_=$(am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n "$PKG/androidx.profileinstaller.ProfileInstallReceiver" 2>&1)
-    r_=$(echo "$out_" | sed -n 's/.*Broadcast completed: result=\([0-9-]*\).*/\1/p' | tail -n 1)
+    requested && newer "before the broadcast"
+    am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n "$PKG/androidx.profileinstaller.ProfileInstallReceiver" > "$o_" 2>&1 &
+    wait_step "$!" "$o_" broadcast
+    r_=$(sed -n 's/.*Broadcast completed: result=\([0-9-]*\).*/\1/p' "$o_" | tail -n 1)
+    rm -f "$o_"
     say "compile: ProfileInstaller result=${r_:-none}"
     [ -s "$PROFILES/cur/0/$PKG/primary.prof" ] || [ -s "$PROFILES/ref/$PKG/primary.prof" ] ||
       { cstatus "skipped: no profile (ProfileInstaller result=${r_:-none})"; return; }
@@ -254,19 +276,10 @@ compile_app() { # <installed versionCode> [manual]
   requested && newer "before compiling"
   bundle_busy && return
   cstatus "running: speed-profile, versionCode $v_, ${m_:-?} MB available, $how_"
-  t0_=$(uptime_s); o_=$STAGE_DIR/compile-$$.out; seen=" "
+  t0_=$(uptime_s); seen=" "
   # shellcheck disable=SC2086  # $chk_ is two words or none
   cmd package compile -m speed-profile -f $chk_ "$PKG" > "$o_" 2>&1 &
-  p_=$!
-  while kill -0 "$p_" 2>/dev/null; do
-    bg_dex2oat
-    if requested; then # hand over before the app times out and removes pending.apk
-      kill -9 "$p_" 2>/dev/null; wait "$p_" 2>/dev/null; rm -f "$o_"
-      newer "while compiling (cmd stopped after $(( $(uptime_s) - t0_ )) s)"
-    fi
-    sleep 1
-  done
-  wait "$p_"
+  wait_step "$!" "$o_" cmd
   out_=$(cat "$o_" 2>/dev/null); rm -f "$o_"
   t_=$(( $(uptime_s) - t0_ ))
   replaced "while compiling" && return
