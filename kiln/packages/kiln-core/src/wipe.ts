@@ -4,9 +4,10 @@
 // the message and restarts into the device's software, as new. Frame-neutral: the frame names the partition
 // (installer.json `wayBack.wipe.part`); where its bootloader reads the message is the frame's research to confirm.
 //
-// Read first, write second: the message is written only over an empty one (all zero) or over this same request (a run
-// that stopped after it). The rest of the partition is written back as it was read. Recovery zeroes the message when it
-// is done, so afterwards the partition is byte for byte what Kiln read. The write is read back whole.
+// Read first, write second: the message is written only where no request waits and nobody else's instruction is left
+// (nothingWaits), and not again over this same request (a run that stopped after it). It is always written whole, so no
+// old instruction can end up beside the command. The rest of the partition is written back as it was read. Recovery
+// zeroes the message when it is done, so leftovers it held, an old status, say, are gone then. The write is read back whole.
 import type { InstallerLink } from './recipe';
 
 /** AOSP's `struct bootloader_message`, at offset 0 of misc: command[32], status[32], recovery[768], stage[32], reserved[1184]. */
@@ -98,15 +99,32 @@ export function readBootMessage(data: Uint8Array): BootMessage | undefined {
   return { command: command(data), args: first === 'recovery' ? args.filter(Boolean) : [] };
 }
 
+const every = (b: Uint8Array, x: number) => b.every((y) => y === x);
+const fieldOf = (head: Uint8Array, f: { at: number; size: number }) => head.subarray(f.at, f.at + f.size);
+
+/** Whether a field holds nothing at all: every byte cleared, or never written. Stricter than `waits`: a leftover behind a cleared first byte could show again in a write that breaks off. */
+const blank = (head: Uint8Array, f: { at: number; size: number }): boolean => every(fieldOf(head, f), 0) || every(fieldOf(head, f), 0xff);
+
 /**
- * Reads `part` and checks the message can be written: the partition holds one, and its message is empty or already
- * this request. Throws, with nothing written, otherwise. Returns what it read, for `queueWipe`.
+ * Whether the factory reset may be written over this message. More than Keep and Install ask (`waits`), as they leave the
+ * message alone: no command, and in the recovery field nothing but Kiln's own text. A bootloader that clears the command
+ * before it starts recovery leaves that text behind when the power goes in between.
+ * Someone else's text without a command starts nothing, but it isn't Kiln's to erase, and in a write that breaks off it
+ * could stand beside Kiln's command. The other fields start nothing.
+ */
+const nothingWaits = (head: Uint8Array): boolean =>
+  blank(head, COMMAND) && (blank(head, RECOVERY) || equal(fieldOf(head, RECOVERY), fieldOf(wipeMessage(), RECOVERY)));
+
+/**
+ * Reads `part` and checks the message can be written: the partition holds one, and nothing waits in it (nothingWaits) or
+ * it is already this request. Throws, with nothing written, otherwise. Returns what it read, for `queueWipe`.
  */
 export async function checkWipe(fb: InstallerLink, part: string): Promise<Uint8Array> {
   const now = await fb.readPartition(part);
   if (now.length < BCB_BYTES) throw new WipeRefused(`Kiln couldn't schedule a factory reset because the panel's reset area is smaller than expected (${now.length} bytes). Nothing was changed.`);
   const head = now.subarray(0, BCB_BYTES);
-  if (head.every((x) => x === 0) || equal(head, wipeMessage())) return now;
+  if (nothingWaits(head) || equal(head, wipeMessage())) return now;
+  if (blank(head, COMMAND)) throw new WipeRefused(`No command is waiting on the panel, but its reset area still holds a recovery instruction that Kiln didn't write, so Kiln stopped before scheduling a factory reset. Nothing was changed.`);
   const cmd = command(head);
   throw new WipeRefused(`The panel already has a pending recovery command${cmd ? ` ("${cmd}")` : ''}, so Kiln stopped before scheduling a factory reset. Nothing was changed.`);
 }

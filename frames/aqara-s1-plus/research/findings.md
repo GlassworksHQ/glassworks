@@ -164,3 +164,12 @@ or Install writes anything (#5189).
   because that repository is a similar Allwinner BSP U-Boot rather than the exact source of Aqara's
   stock U-Boot binary on this panel. Live-panel verification with an interrupted factory reset and
   an all-`0xFF` `misc` is `untested`.
+- **A factory reset cut off before recovery takes it (2026-12-31, `read`; nobody has seen it on a panel):** that U-Boot clears
+  `command` in the lines above and only then starts recovery (`sunxi_set_bootcmd()`). AOSP's `get_args`
+  (`android-10.0.0_r1`, `recovery_main.cpp`) writes `boot-recovery` and its arguments back once it runs. If the power
+  goes in between, `command` is empty and `recovery\n--wipe_data\n` is still there: the panel starts normally, without
+  the reset. Whether Aqara's own U-Boot keeps this order isn't known.
+- **Implication for the factory reset (`wipe.ts` `checkWipe`, #5408):** it overwrites the message, so it asks for more than
+  Keep and Install. `command` is all `0x00` or all `0xFF`, and `recovery` is empty, all `0xFF` or exactly Kiln's own text;
+  `status`, `stage` and `reserved` don't count. Anything else is refused with nothing written, also someone else's
+  `recovery` text without a command: it starts nothing, but it isn't Kiln's to erase. On a real S1: `untested`.
