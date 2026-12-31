@@ -31,9 +31,11 @@ class RegistryStreamsTest {
     private lateinit var refuse: (JSONObject?) -> Unit
     private var stopped = 0
     private var legacy = 0
+    private var epoch = 1L
     private var reads = 0
     private val session = testSession(
         EntityStore(), haConfig = { JSONObject().put("version", version) },
+        haConnectionEpoch = { epoch },
         callWs = { msg, done ->
             assertEquals("config/entity_registry/get", msg.getString("type"))
             reads++
@@ -101,6 +103,31 @@ class RegistryStreamsTest {
         assertEquals(1, heard.size)
         second()
         assertEquals(0, legacy)
+    }
+
+    @Test fun aSecondCardCannotConfirmAnAlarmSettingFromThePreviousConnection() {
+        val alarm = session.entityRegistryEntries.alarmDefaults
+        val key = listOf("alarm_control_panel.home")
+        val one = alarm.watch(key, {}) { error("unexpected fallback") }
+        send("""{"alarm_control_panel.home":{"options":{"alarm_control_panel":{"default_code":"fixture"}}}}""", first = true)
+        epoch++
+        val answers = mutableListOf<Boolean>()
+        val two = alarm.watch(key, { answers += it.getValue(key.single()) }) { error("unexpected fallback") }
+        assertTrue(answers.isEmpty())
+        send("""{"alarm_control_panel.home":null}""", first = true)
+        assertEquals(listOf(false), answers)
+        one()
+        two()
+    }
+
+    @Test fun decemberStillAnswersOnceOnFailureWithoutRetriesOrADelayedDefault() {
+        version = "2026.12.4"
+        val answers = mutableListOf<JSONObject?>()
+        val stop = session.entityRegistryEntries.watch("light.hall") { answers += it }
+        idleMainLooper(60, TimeUnit.SECONDS)
+        assertEquals(1, reads)
+        assertEquals(listOf(null), answers)
+        stop()
     }
 
     @Test fun aPartialSnapshotRetriesTheSharedReadTwiceAndStops() {

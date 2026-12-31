@@ -5,7 +5,10 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.isOffline
+import dev.glassworks.engine.vitro.ui.REGISTRY_WAIT_MS
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import java.util.WeakHashMap
@@ -30,31 +33,48 @@ internal class AlarmDefaultCode(private val ctx: VitroCardContext, private val e
     private var request = 0
 
     /** The "yes" from before isn't confirmed in time: it no longer hides the keypad. */
-    private val tooSlow = Runnable { set(false) }
+    private val tooSlow = Runnable {
+        waiting = false
+        set(false)
+    }
+    private var waiting = false
+    private var scoped = false
+
+    private fun awaitConfirmation() {
+        // A reconnect or another lookup must not postpone an already running deadline.
+        if (waiting && scoped) return
+        ctx.main.removeCallbacks(tooSlow)
+        waiting = true
+        ctx.main.postDelayed(tooSlow, ALARM_DEFAULT_WAIT_MS)
+    }
+
+    private fun stopWaiting() {
+        ctx.main.removeCallbacks(tooSlow)
+        waiting = false
+    }
 
     /** Asks now and follows the entry until the returned handle is called. */
     fun follow(): () -> Unit {
         var active = true
-        ctx.main.postDelayed(tooSlow, ALARM_DEFAULT_WAIT_MS)
+        scoped = HaRelease.hasReported(HaChange.REGISTRY_STREAMS, ctx.haConfig())
+        awaitConfirmation()
         val stop = ctx.session.entityRegistryEntries.alarmDefaults.watch(listOf(entityId), { entries ->
-            ctx.main.removeCallbacks(tooSlow)
+            stopWaiting()
             set(entries[entityId] == true)
         }, ::followLegacy)
         val connection = ctx.watchConnection { up ->
             ctx.main.post {
                 if (!active) return@post
-                if (request > 0) {
-                    if (up) ask()
-                } else if (!up) {
-                    // The next snapshot will confirm the setting. Don't let a stalled stream hide the keypad.
-                    ctx.main.removeCallbacks(tooSlow)
-                    ctx.main.postDelayed(tooSlow, ALARM_DEFAULT_WAIT_MS)
-                }
+                if (!up && scoped) {
+                    // Ignore an outstanding lookup on the old connection, even if it answers late.
+                    if (request > 0) request = ++requests
+                    awaitConfirmation()
+                } else if (up && request > 0) ask()
             }
         }
         return {
             active = false
-            ctx.main.removeCallbacks(tooSlow)
+            stopWaiting()
             connection()
             stop()
         }
@@ -75,12 +95,10 @@ internal class AlarmDefaultCode(private val ctx: VitroCardContext, private val e
     private fun ask() {
         val mine = ++requests
         request = mine
-        ctx.main.removeCallbacks(tooSlow)
-        ctx.main.postDelayed(tooSlow, ALARM_DEFAULT_WAIT_MS)
+        awaitConfirmation()
         lookupAlarmDefault(ctx, entityId) { stored ->
-            if (mine != request) return@lookupAlarmDefault
-            ctx.main.removeCallbacks(tooSlow)
-            // A reconnect asks again. Until then keep what was known.
+            if (mine != request || (scoped && stored == null)) return@lookupAlarmDefault
+            stopWaiting()
             if (stored != null) set(stored)
         }
     }
@@ -99,7 +117,7 @@ internal class AlarmDefaultCode(private val ctx: VitroCardContext, private val e
 }
 
 /** How long to wait before showing the keypad when Home Assistant has not answered. */
-internal const val ALARM_DEFAULT_WAIT_MS = 1_500L
+internal const val ALARM_DEFAULT_WAIT_MS = REGISTRY_WAIT_MS
 
 /** Only the presence of a default leaves the callback. Null means the connection went away. */
 internal fun lookupAlarmDefault(ctx: VitroCardContext, entityId: String, answer: (Boolean?) -> Unit) {

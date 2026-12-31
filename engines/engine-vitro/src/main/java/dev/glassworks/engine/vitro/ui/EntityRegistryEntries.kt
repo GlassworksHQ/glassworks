@@ -9,6 +9,11 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
 
+/** How long a control waits for its settings before offering usable defaults. */
+internal const val REGISTRY_WAIT_MS = 1_500L
+
+private val RETRY_DELAYS_MS = longArrayOf(500, 1_500)
+
 /**
  * Shared per-entity cache and live subscription for extended entity registry entries
  * (a scoped stream, or `config/entity_registry/get` refreshed on registry events and reconnect).
@@ -22,6 +27,7 @@ internal class EntityRegistryEntries(private val session: VitroSession) {
         var loaded = false
         var inFlight = false
         var generation = 0
+        var retry: Runnable? = null
         var entry: JSONObject? = null
         val listeners = LinkedHashSet<(JSONObject?) -> Unit>()
     }
@@ -47,8 +53,22 @@ internal class EntityRegistryEntries(private val session: VitroSession) {
      * [onEntry] on the main thread, now when already cached and on every subsequent update.
      * Returns an unsubscribe handle; when the last watcher leaves, the session subscriptions stop.
      */
-    fun watch(entityId: String, onEntry: (JSONObject?) -> Unit): () -> Unit =
-        entries.watch(listOf(entityId), { onEntry(it[entityId]) }) { watchLegacy(entityId, onEntry) }
+    fun watch(entityId: String, onEntry: (JSONObject?) -> Unit): () -> Unit {
+        if (!HaRelease.hasReported(HaChange.REGISTRY_STREAMS, session.haConfig())) return watchLegacy(entityId, onEntry)
+        // No saved options means defaults. Null would mean a confirmed removal, which clears light colors.
+        // The deadline belongs to this listener, never to the cached answer or a particular attempt.
+        val defaults = Runnable { onEntry(JSONObject()) }
+        session.main.postDelayed(defaults, REGISTRY_WAIT_MS)
+        val deliver = { entry: JSONObject? ->
+            session.main.removeCallbacks(defaults)
+            onEntry(entry)
+        }
+        val stop = entries.watch(listOf(entityId), { deliver(it[entityId]) }) { watchLegacy(entityId, deliver) }
+        return {
+            session.main.removeCallbacks(defaults)
+            stop()
+        }
+    }
 
     private fun watchLegacy(entityId: String, onEntry: (JSONObject?) -> Unit): () -> Unit {
         val slot = slots.getOrPut(entityId) { Slot() }
@@ -58,14 +78,14 @@ internal class EntityRegistryEntries(private val session: VitroSession) {
 
         if (slot.loaded) {
             onEntry(slot.entry)
-        } else if (!slot.inFlight) {
+        } else if (!slot.inFlight && slot.retry == null) {
             fetch(entityId, slot)
         }
 
         return {
             slot.listeners.remove(onEntry)
             if (slot.listeners.isEmpty()) {
-                slot.generation++
+                cancelRead(slot)
                 slots.remove(entityId)
                 if (slots.isEmpty()) stopSessionWatchers()
             }
@@ -112,8 +132,7 @@ internal class EntityRegistryEntries(private val session: VitroSession) {
     private fun handleRegistryEvent(action: String, entityId: String, oldEntityId: String) {
         if (oldEntityId.isNotEmpty() && oldEntityId != entityId) {
             slots[oldEntityId]?.let { slot ->
-                slot.generation++
-                slot.inFlight = false
+                cancelRead(slot)
                 slot.loaded = true
                 slot.entry = null
                 notify(slot)
@@ -121,8 +140,7 @@ internal class EntityRegistryEntries(private val session: VitroSession) {
         }
         val slot = slots[entityId] ?: return
         if (action == "remove") {
-            slot.generation++
-            slot.inFlight = false
+            cancelRead(slot)
             slot.loaded = true
             slot.entry = null
             notify(slot)
@@ -131,8 +149,16 @@ internal class EntityRegistryEntries(private val session: VitroSession) {
         }
     }
 
-    private fun fetch(entityId: String, slot: Slot) {
-        val gen = ++slot.generation
+    private fun cancelRead(slot: Slot) {
+        slot.generation++
+        slot.inFlight = false
+        slot.retry?.let { session.main.removeCallbacks(it) }
+        slot.retry = null
+    }
+
+    private fun fetch(entityId: String, slot: Slot, attempt: Int = 0) {
+        cancelRead(slot)
+        val gen = slot.generation
         slot.inFlight = true
         val req = JSONObject()
             .put("type", "config/entity_registry/get")
@@ -141,10 +167,16 @@ internal class EntityRegistryEntries(private val session: VitroSession) {
             session.main.post {
                 if (slots[entityId] !== slot || slot.generation != gen) return@post
                 slot.inFlight = false
-                // A failed fallback read cannot clear an earlier snapshot. Wait for a change or reconnect.
+                // Keep any earlier snapshot. A registry change or reconnect starts a fresh set of attempts.
                 val entry = (result as? JSONObject)?.takeIf { ok }
                 if (entry == null && error?.text("code") != "not_found" &&
-                    HaRelease.hasReported(HaChange.REGISTRY_STREAMS, session.haConfig())) return@post
+                    HaRelease.hasReported(HaChange.REGISTRY_STREAMS, session.haConfig())) {
+                    val delay = RETRY_DELAYS_MS.getOrNull(attempt) ?: return@post
+                    val retry = Runnable { fetch(entityId, slot, attempt + 1) }
+                    slot.retry = retry
+                    session.main.postDelayed(retry, delay)
+                    return@post
+                }
                 slot.loaded = true
                 slot.entry = entry
                 notify(slot)

@@ -26,7 +26,8 @@ internal class RegistryStreams<T>(private val session: VitroSession, private val
             if (values != null) changed(values) else stopFallback = fallback()
         }
         stream.listeners += listener
-        if (stream.refused) listener(null) else stream.last?.let(changed)
+        if (stream.refused) listener(null)
+        else if (session.haConnected() && stream.epoch == session.haConnectionEpoch()) stream.last?.let(changed)
         return {
             if (stream.listeners.remove(listener)) {
                 stopFallback?.invoke()
@@ -40,11 +41,18 @@ internal class RegistryStreams<T>(private val session: VitroSession, private val
 
     private inner class Stream(private val ids: List<String>) {
         val listeners = mutableSetOf<(Map<String, T>?) -> Unit>()
+        // A second alarm card must not take an old connection's answer as confirmation.
+        var epoch = 0L
         var last: Map<String, T>? = null
         var refused = false
         val stop = session.subscribeWsFresh(
             { JSONObject().put("type", "config/entity_registry/subscribe_entries").put("entity_ids", JSONArray(ids)) },
-            { event, first -> session.main.post { receive(event, first) } },
+            { event, first ->
+                val connection = session.haConnectionEpoch()
+                session.main.post {
+                    if (connection == session.haConnectionEpoch() && session.haConnected()) receive(event, first)
+                }
+            },
             { session.main.post { receive(null, false) } },
         )
 
@@ -53,6 +61,7 @@ internal class RegistryStreams<T>(private val session: VitroSession, private val
             val values = event?.let { update(it, first) }
             refused = values == null
             if (refused) stop()
+            epoch = session.haConnectionEpoch()
             last = values
             for (listener in listeners.toList()) if (listener in listeners) listener(values)
         }

@@ -407,6 +407,23 @@ class CoreCardCommandsTest {
         assertEquals(null, key(card, "1"))
     }
 
+    @Test fun anOfflineAnswerDoesNotCancelTheDeadlineOrExtendItOnReconnect() {
+        version = "2027.1.0b0"
+        val card = alarm()
+        scoped!!(JSONObject().put("alarm_control_panel.home", entry("fixture")))
+        idleMainLooper()
+        refuseScope!!(JSONObject().put("code", "unknown_command"))
+        idleMainLooper()
+        lookups.removeAt(0)(false, null, JSONObject().put("code", "disconnected"))
+        idleMainLooper(1000, TimeUnit.MILLISECONDS)
+        assertEquals(null, key(card, "1"))
+        listeners.toList().forEach { it(true) }
+        idleMainLooper(500, TimeUnit.MILLISECONDS)
+        assertTrue(key(card, "1") != null)
+        answer("fixture")
+        assertEquals(null, key(card, "1"))
+    }
+
     @Test fun aRefusedAlarmStreamFallsBackToTheKeypadLookup() {
         version = "2027.1.0b0"
         val card = alarm()
