@@ -331,7 +331,7 @@ class SetupStage(context: Context) : View(context) {
         if (gained) {
             val first = was.plates
             for (i in first until s.plates) if (!(held != null && from == i)) {
-                if (i == 0 && was.seeks) found(s) else clock.after(LAND_APART * (i - first), PLATES) { land(i, s) }
+                if (i == 0 && was.seeks) found(s) else clock.after(LAND_APART * (i - first), PLATES) { if (i < plateCount) land(i, s) }
             }
         }
         if (s.held == null && moves) aim(s, if (s.camera == Camera.KEYBOARD) 420f else if (s.camera == Camera.BIG) 1_000f else 800f)
@@ -418,7 +418,7 @@ class SetupStage(context: Context) : View(context) {
     private fun found(s: Scene) {
         rings.forEach { it.kill = min(it.kill, clock.time) }
         ring(back = true, ms = 520f)
-        clock.after(500f, PLATES) { land(0, s); press() }
+        clock.after(500f, PLATES) { if (plateCount > 0) { land(0, s); press() } } // unless that home was left meanwhile
     }
 
     private fun seek(on: Boolean) {
