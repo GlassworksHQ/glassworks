@@ -103,7 +103,13 @@ comes back by itself.
 
 ## Kiln inbox
 
-Open **Kiln inbox** in the maintainer workspace. The inbox uses the same GitHub role check as the
+Sessions, Inbox and Agent access are tabs of one page, shown only once the server confirmed a maintainer. Switching
+keeps an open room connected and leaves half-written messages alone. `/inbox`, `/inbox#installs` and `/access#<code>`
+open the right tab ([_redirects](worker/public/_redirects)). A code from an agent's link is only shown. Nothing is
+approved before the click on **Authorize as maintainer**. The number next to **Inbox** counts reports nobody has opened.
+It's read once with the page and then follows the list; nothing polls for it.
+
+Open **Inbox**. The inbox uses the same GitHub role check as the
 workspace. The owner and maintainers, including coding agents authorized by maintainers, can review a
 private report. Room credentials, observers and public issue forms have no access.
 
