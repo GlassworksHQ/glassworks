@@ -620,7 +620,7 @@ class EntityRows3aTest {
         assertTrue("secondary_info row end value wraps on narrow w150 (lines=${updateEnd.layout.lineCount})", updateEnd.layout.lineCount >= 2)
         val tempRow = all(c).filterIsInstance<EntityRowView>().single()
         assertEquals("toggle-entity sensor keeps 12.4 °C glued on 1 line at w150", 1, tempRow.drawnTexts().last().layout.lineCount)
-        val secLabel = all(c).filterIsInstance<TextView>().first { it.text == "Explicit row types" }
+        val secLabel = all(c).filterIsInstance<TextView>().first { it.text.toString() == "Explicit row types" }
         val secRow = secLabel.parent as View
         assertTrue("2-line section label wraps at w150 (lines=${secLabel.lineCount})", secLabel.lineCount == 2)
         assertEquals("2-line section height matches exact CSS 9+16+44.8+8 = 77.8dp", 77.8f * dp, secRow.height.toFloat(), 1.5f)
