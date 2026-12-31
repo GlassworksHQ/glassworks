@@ -390,6 +390,35 @@ class SetupScreensTest {
         }
     }
 
+    /** How far the plate is from its place, in dp, when the dashboard comes down on it, with a frame every [frame] ms. */
+    private fun offAsItLands(frame: Long): Float {
+        welcome("lands")
+        field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
+        field("account").set(activity, alex())
+        go("PICK")
+        pass(3_000)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(frame))
+        views(scene).filterIsInstance<TextView>().first { it.text.startsWith("Open ") }.performClick()
+        val dp = activity.resources.displayMetrics.density
+        var was: DashboardLeaf.Place? = null
+        repeat(400) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(frame))
+            val leaf = views(window).filterIsInstance<DashboardLeaf>().singleOrNull() ?: return@repeat
+            val now = leaf.place
+            if (leaf.isShown && now != null && now === was) { // it lies there until it opens
+                val at = plates.now
+                return kotlin.math.hypot(at.left + 60 * at.unit - now.m[4] - leaf.left, at.top + 11 * at.unit - now.m[5] - leaf.top) / dp
+            }
+            was = now
+        }
+        error("the dashboard never came down")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun theDashboardComesDownOnItsPlate() = offAsItLands(16).let { assertTrue("$it dp off", it < 5f) }
+
+    /** A slow phone draws about 15 frames a second. A long frame counts for a short one there, for the dashboard as for the plates. */
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun onASlowPhoneToo() = offAsItLands(67).let { assertTrue("$it dp off", it < 5f) }
+
     private val plates get() = views(window).filterIsInstance<dev.glassworks.setup.SetupStage>().single()
 
     private fun found() {
