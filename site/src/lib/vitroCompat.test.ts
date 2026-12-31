@@ -257,7 +257,7 @@ describe("auditDashboard and custom:button-card", () => {
       const element = { type: "custom:button-card", template: "from_url", style: { left: "50%", top: "50%", width: "20%" } };
       for (const el of [element, { type: "conditional", conditions: [], elements: [element] }]) {
         expect(audit([{ type: "picture-elements", image: "/local/plan.png", elements: [el] }], ext).triggers[0].reasons.join())
-          .toMatch(/^a `custom:button-card` on a picture-elements card \(change this and Vitro draws it: .*button_card_templates_url/);
+          .toMatch(/: a `custom:button-card` on a picture-elements card \(change this and Vitro draws it: .*button_card_templates_url/);
       }
     }
     for (const emptyUrl of ["", [], [""]]) {
