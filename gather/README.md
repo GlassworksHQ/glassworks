@@ -489,7 +489,7 @@ and renews them. With it off, sign-in still works, but each token stays valid un
 ### Emails about a private report
 
 Gather emails someone who left an address with a private Kiln report when a maintainer replies or asks something. It
-needs three more secrets. Without the first two there is no email, the receipt says so, and everything else works.
+needs three more secrets. Without all three there is no email, Kiln doesn't offer it, and everything else works.
 
 | Secret | What it is |
 | --- | --- |
@@ -502,7 +502,13 @@ mail's look is in [`mail-look.mjs`](worker/src/mail-look.mjs) and its words are 
 [`mail-words.mjs`](worker/src/mail-words.mjs). Nothing from a report goes into a mail, and no address, link or mail goes
 into a log. Tests use a pretend Resend.
 
-Deploy Gather before a Kiln that offers this. An older Gather refuses reports that ask for a week or an email.
+Each mail is one row, waiting or sent, with a keyed hash of its address. It is written before the mail goes out, so a
+restart neither forgets it nor sends another one. There are at most 5 mails about a report, 5 to an address and 50 in all
+per UTC day. When someone looks at the report, answers, stops the emails or changes the address, a waiting mail is
+canceled. A row goes with its report, or when the UTC day of its last attempt is over if that's later.
+
+Kiln asks a Gather what it offers first, so the two can be deployed in any order. Until both are there, reports live 24
+hours and there is no email.
 
 ## Not there yet
 

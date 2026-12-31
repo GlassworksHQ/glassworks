@@ -137,8 +137,9 @@ Two matching reads can precede a parser failure, so they do not prove that Kiln 
 
 On the hosted installer, **Review for Gather** offers a private handoff in addition to the local copy.
 The owner reviews the fields before sending anything. The report and follow-ups expire a week after
-the first receipt, or three days after a maintainer's last message if that's later. Kiln asks for the week, because
-it's what the owner was told. Gather sets every end itself. Reopen a report from **Your private Gather reports** in the
+the first receipt. A late message from a maintainer can keep them longer, up to two weeks in total.
+Before promising a week or an email, Kiln asks Gather for `/kiln-reports/offers`. Without an answer, the report lives 24
+hours and Kiln says nothing about email. Gather sets every end itself. Reopen a report from **Your private Gather reports** in the
 same browser. Only the public receipt id appears in a bookmark. A contact that is an email address gets an email about
 a reply. Its button opens `/reports#open=…`, which shows the reply on any device after a press, once. Clearing site storage removes local access. A temporary copy can be
 checked in the original tab only. A verified original can be reopened from its exact browser backup
