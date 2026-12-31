@@ -42,6 +42,8 @@ internal class SetupDashboard(
             dashboard = current,
             compatibility = buildMap { for ((label, result) in results) result.count?.let { put(label, it) } },
             outlines = buildMap { for ((label, result) in results) result.outline?.let { put(label, it) } },
+            home = results[DashboardOptions.DEFAULT]?.home,
+            sidebar = !prefs.hideSidebar,
         )
     }
 

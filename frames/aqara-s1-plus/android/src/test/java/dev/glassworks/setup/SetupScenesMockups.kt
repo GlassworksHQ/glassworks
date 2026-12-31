@@ -121,7 +121,7 @@ class SetupScenesMockups {
                 File(Mockup.dir!!, "home-$name-$what.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
             save("1-you", SetupStage.Scene(plates = 2, camera = SetupStage.Camera.BIG))
-            save("2-dashboard", SetupStage.Scene(plates = 2, held = SetupStage.Held.Dashboard(DashboardSketch(a).of("Home", 0, listOf("wg", "22o", "do")), "Home")))
+            save("2-dashboard", SetupStage.Scene(plates = 2, held = SetupStage.Held.Dashboard(DashboardSketch(a).of("Home", MadeUp.TABLET), "Home")))
             save("3-all", SetupStage.Scene(plates = 3, camera = SetupStage.Camera.END))
         }
     }
@@ -170,9 +170,9 @@ class SetupScenesMockups {
         stage.tiles(listOf(dev.glassworks.ui.LineIcon.MIC, dev.glassworks.ui.LineIcon.PLAY, dev.glassworks.ui.LineIcon.BLUETOOTH))
         stage.turnOn(booleanArrayOf(true, true, false))
         play("move-5-tiles", SetupStage.Scene(plates = 2, names = names), 900)
-        val home = SetupStage.Held.Dashboard(DashboardSketch(a).of("Home", 0), "Home")
+        val home = SetupStage.Held.Dashboard(DashboardSketch(a).of("Home", MadeUp.TABLET), "Home")
         play("move-6-dashboard", SetupStage.Scene(plates = 2, names = names, held = home), 600, 1_800)
-        play("move-7-another", SetupStage.Scene(plates = 2, names = names, held = SetupStage.Held.Dashboard(DashboardSketch(a).of("Kitchen", 1), "Kitchen")), 150, 300, 450, 700)
+        play("move-7-another", SetupStage.Scene(plates = 2, names = names, held = SetupStage.Held.Dashboard(DashboardSketch(a).of("Kitchen", MadeUp.TABLET), "Kitchen")), 150, 300, 450, 700)
         play("move-8-all", SetupStage.Scene(plates = 3, names = names, camera = SetupStage.Camera.END), 300, 600, 900, 1_200, 2_600)
         stage.previewUnfold(shot)
         var was = 0

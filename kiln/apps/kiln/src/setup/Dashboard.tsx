@@ -1,7 +1,8 @@
 import * as Radio from '@radix-ui/react-radio-group';
 import { DEFAULT_DASHBOARD, validHaUrl, type DashboardEngine } from '@glassworks/setup-channel';
 import { useEffect, useId, useRef, useState } from 'react';
-import { DashboardSketch, readableOutlines, WINDOW_SIZE } from './DashboardSketch';
+import { DashboardSketch } from './DashboardSketch';
+import { readPreviews, WINDOW_SIZE } from './outline';
 import { Foot } from '../components/Nav';
 import { useText } from '../i18n/I18n';
 import { useSetupT } from '../i18n/setup';
@@ -87,7 +88,7 @@ export function Dashboard({ busy, steps, setup, initial, current }: StepProps<'h
   const grid = useRef<HTMLDivElement>(null);
   // State replies recreate the names array. Re-observe only when the picker itself changes.
   const pickerOrder = names.length > WINDOW_SIZE ? JSON.stringify(names) : undefined;
-  const outlines = readableOutlines(ha.outlines, names.length);
+  const previews = readPreviews(ha.previews, ha.outlines, names.length);
   useEffect(() => {
     const list = grid.current;
     if (!list || !pickerOrder || !steps.dashboardVisible || typeof IntersectionObserver === 'undefined') return;
@@ -146,11 +147,11 @@ export function Dashboard({ busy, steps, setup, initial, current }: StepProps<'h
         steps.dashboardDraft = { ...steps.dashboardDraft, dashboard: value };
       }} aria-label={t('ha.dashboard')} disabled={disabled}>
         {names.map((name, index) => {
-          const columns = outlines.get(index);
+          const view = previews.views.get(index);
           const { label, color } = result(name);
           return (
             <Radio.Item key={name} value={name}>
-              {columns ? <DashboardSketch columns={columns}/> : <Bento/>}
+              {view ? <DashboardSketch view={view} previews={previews}/> : <Bento/>}
               <span className={s.caption}>{name}<small>{engine === 'vitro' && <i style={{ background: color }}/>}{label}</small></span>
               <Check/>
             </Radio.Item>

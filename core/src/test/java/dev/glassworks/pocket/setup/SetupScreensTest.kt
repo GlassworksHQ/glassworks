@@ -17,6 +17,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.dashboard.DashboardOutline
+import dev.glassworks.dashboard.HomeLook
 import dev.glassworks.Glassworks
 import dev.glassworks.GlassworksApp
 import dev.glassworks.auth.StoredAuth
@@ -38,6 +40,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -155,7 +158,7 @@ class SetupScreensTest {
     }
 
     private val sunset = JSONObject("""{"default_theme":"Sunset","themes":{"Sunset":{"primary-color":"#f59e5b","accent-color":"#2dd4bf","modes":{"dark":{},"light":{}}}}}""")
-    private fun outline(json: String) = DashboardOutline.of(JSONObject("""{"views":[{"sections":[$json]},{"title":"More"}]}"""))
+    private fun outline(json: String) = DashboardOutline.of(JSONObject("""{"views":[{"sections":[$json]},{"title":"More"}]}"""))!!
     private fun alex(dashboards: Int = 3) = HomeAccount("Alex", "Maple Street", HomeLook.of(sunset, null, night = true), listOf(
         HomeAccount.Dashboard("home-main", "Home", default = true, outline = outline("""{"cards":[{"type":"heading","heading":"Living room"},{"type":"tile","entity":"light.ceiling"},
             {"type":"tile","entity":"light.reading_lamp"},{"type":"tile","entity":"cover.blinds"},{"type":"tile","entity":"media_player.speaker"}]},
@@ -476,6 +479,32 @@ class SetupScreensTest {
         assertTrue(address.getGlobalVisibleRect(bounds) && bounds.height() == address.height && bounds.bottom <= window.height - keys)
         save("keyboard")
     }
+
+    /** The made-up home the wall panel's DashboardStepMockups has too, on the same screens. Only for its pictures. */
+    private fun madeUp(kind: String) {
+        assumeTrue(System.getProperty("s1.mockupDir") != null)
+        val made = JSONObject(RepoFiles.inModule("src/test/resources/dev/glassworks/dashboard/made-up.json").readText())
+        welcome("")
+        FirstRun.pickPocket(app, true)
+        field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
+        for (night in listOf(true, false)) {
+            this.kind = "pocket-$kind-${if (night) "dark" else "light"}"
+            fun of(name: String) = DashboardOutline.of(made.getJSONObject(name))!!
+            field("account").set(activity, HomeAccount("Alex", "Maple Street", HomeLook.of(made.getJSONObject("themes"), null, night), listOf(
+                HomeAccount.Dashboard("home", "", DashboardOutline.ofRooms(made.getJSONArray("areas"), made.getJSONArray("floors"))!!, default = true),
+                HomeAccount.Dashboard("home-main", "Tablet", of("home")), HomeAccount.Dashboard("energy", "Energy", of("energy")))))
+            go("PICK")
+            pass(1_400)
+            save("default")
+            views(window).filterIsInstance<CardRow>().last().card(1).performClick()
+            pass(1_400)
+            save("tablet")
+        }
+    }
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun madeUpOnASquare() = madeUp("480x480")
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun madeUpOnAPanel() = madeUp("1440x720")
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun madeUpOnATablet() = madeUp("1280x800")
+    @Test @Config(qualifiers = "w375dp-h667dp-xhdpi") fun madeUpOnAPhone() = madeUp("750x1334")
 
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun aPhone() = walk("phone", launch = true)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun theSmallestPhone() = walk("small")
