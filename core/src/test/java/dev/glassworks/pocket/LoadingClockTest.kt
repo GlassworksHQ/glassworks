@@ -7,9 +7,13 @@ package dev.glassworks.pocket
 import dev.glassworks.pocket.LoadingClock.Companion.CLOSED
 import dev.glassworks.pocket.LoadingClock.Companion.LAID
 import dev.glassworks.pocket.LoadingClock.Companion.LEAD
+import dev.glassworks.pocket.LoadingClock.Companion.MOVES
 import dev.glassworks.pocket.LoadingClock.Companion.RISEN
 import dev.glassworks.pocket.LoadingClock.Companion.STANDING
 import dev.glassworks.pocket.LoadingClock.Companion.UNFOLD
+import dev.glassworks.pocket.LoadingClock.Companion.UNFOLD_IN_THE_AIR
+import dev.glassworks.pocket.LoadingClock.Companion.UNFOLD_STANDING_PLATE
+import dev.glassworks.pocket.LoadingClock.Companion.VANISH
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,19 +34,84 @@ class LoadingClockTest {
         assertEquals(100f, clock.at, 0.01f)
     }
 
-    @Test fun aPageThatsAlreadyThereOpensFromThePocket() {
+    /** How long a page that's ready after [ms] still has this over it, in steps of a 60 Hz screen's frame or finer. */
+    private fun leftAfter(ms: Float): Float {
+        val c = LoadingClock().apply { start() }
+        var t = 0f
+        while (t < ms) { c.step(4f); t += 4f }
+        c.ready()
+        t = 0f
+        while (c.shown) { c.step(4f); t += 4f }
+        return t
+    }
+
+    @Test fun aPageThatsReadyIsOnItsOwnWithin400Ms() {
+        val most = mapOf(
+            0f to VANISH, 60f to VANISH, // before the plate moved
+            100f to 390f, 200f to 390f, 300f to 390f, // on its way out of the pocket
+            340f to UNFOLD_IN_THE_AIR, 500f to UNFOLD_IN_THE_AIR, 880f to UNFOLD_IN_THE_AIR,
+            920f to LEAD + UNFOLD, 1_600f to LEAD + UNFOLD, 5_000f to LEAD + UNFOLD, 60_000f to LEAD + UNFOLD)
+        for ((ready, longest) in most) {
+            val left = leftAfter(ready)
+            assertTrue("ready after $ready ms: $left ms, at most $longest", left <= longest + 8)
+        }
+        for (ready in 0..2_000 step 20) assertTrue("ready after $ready ms", leftAfter(ready.toFloat()) <= 400)
+    }
+
+    @Test fun aPageThereBeforeThePlateMovesJustFadesIn() {
         clock.ready()
         assertFalse("no longer waiting for it", clock.waiting)
         started()
-        pass(RISEN)
-        assertTrue(clock.shown)
-        assertEquals("as soon as the plate is out", 0f, clock.open, 0f)
-        assertEquals("with nothing to draw together first", 0f, clock.lead, 0f)
-        pass(300f)
-        assertEquals("standing, as it came out", RISEN, clock.at, 0f)
-        assertEquals("while the pocket falls away", RISEN + 300, clock.passed, 0.1f)
-        pass(UNFOLD)
+        pass(VANISH / 2)
+        assertEquals(0.5f, clock.vanished, 0.05f)
+        assertEquals("the plate stays in the pocket", 0f, clock.at, 0f)
+        assertEquals("and nothing unfolds", CLOSED, clock.open, 0f)
+        pass(VANISH / 2 + 10)
         assertFalse(clock.shown)
+        assertEquals("whole again for the next time", 0f, clock.vanished, 0f)
+    }
+
+    @Test fun aPageThatGoesWhileItFadesInHasThePlateBack() {
+        clock.ready()
+        started()
+        pass(60f)
+        clock.cover()
+        assertTrue(clock.waiting)
+        pass(200f)
+        assertEquals(0f, clock.vanished, 0f)
+        assertEquals("and goes on as ever", 200f, clock.at, 0.1f)
+        assertTrue(clock.shown)
+    }
+
+    @Test fun aPageReadyAsThePlateLeavesThePocketHurriesIt() {
+        started()
+        pass(MOVES + 10)
+        clock.ready()
+        pass(100f)
+        assertEquals("as soon as the plate is out", RISEN, clock.at, 0f)
+        assertEquals("with nothing to draw together first", 0f, clock.lead, 0f)
+        assertTrue("it opens", clock.open >= 0f)
+        pass(100f)
+        assertEquals("standing, as it came out", RISEN, clock.at, 0f)
+        assertTrue("while the pocket falls away", clock.passed > RISEN + 200)
+        pass(UNFOLD_STANDING_PLATE)
+        assertFalse(clock.shown)
+    }
+
+    @Test fun thePageTakesTouchesForTheLastThirdOfIt() {
+        started()
+        pass(2_000f)
+        assertFalse(clock.through)
+        clock.ready()
+        pass(LEAD + UNFOLD / 2)
+        assertFalse("half open", clock.through)
+        pass(UNFOLD / 4)
+        assertTrue(clock.through)
+        clock.cover()
+        assertFalse("the page went", clock.through)
+        clock.ready()
+        pass(LEAD + UNFOLD)
+        assertFalse("there's nothing to go through", clock.through)
     }
 
     @Test fun aPageReadyWhileThePlateLiesBackTakesItFromTheAir() {
@@ -53,11 +122,11 @@ class LoadingClockTest {
         assertTrue(clock.open >= 0f)
         assertEquals(0f, clock.lead, 0f)
         assertTrue("it keeps moving, so nothing stops short", clock.at > LAID - 100)
-        pass(600f)
+        pass(260f)
         val rest = clock.at
         assertTrue("it glides to a stop", rest < LAID + 50)
-        pass(100f)
-        assertEquals(rest, clock.at, 1f)
+        pass(60f)
+        assertEquals(rest, clock.at, 10f)
     }
 
     @Test fun aSlowPageOpensTheStackThatStands() {
@@ -76,7 +145,7 @@ class LoadingClockTest {
         started()
         pass(2_000f)
         clock.ready()
-        pass(400f)
+        pass(200f)
         val open = clock.open
         clock.ready()
         assertEquals("not from the start", open, clock.open, 0f)
@@ -90,7 +159,7 @@ class LoadingClockTest {
         started()
         pass(2_000f)
         clock.ready()
-        pass(500f)
+        pass(250f)
         val open = clock.open
         clock.cover()
         assertTrue(clock.waiting)
@@ -108,7 +177,7 @@ class LoadingClockTest {
         started()
         pass(2_000f)
         clock.ready()
-        pass(700f)
+        pass(300f)
         clock.cover()
         pass(50f)
         val open = clock.open
@@ -120,7 +189,7 @@ class LoadingClockTest {
     @Test fun aLaterCoverFoldsThePageBackIntoTheStack() {
         started()
         clock.ready()
-        pass(RISEN + UNFOLD + 20)
+        pass(VANISH + 20)
         assertFalse(clock.shown)
         clock.cover()
         assertTrue(clock.shown)

@@ -23,6 +23,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.testing.FreshFrames
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
 import java.io.File
@@ -33,6 +34,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -48,6 +50,7 @@ import org.robolectric.shadows.ShadowChoreographer
 @Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h767dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PocketLoadingTest {
+    @get:Rule val freshFrames = FreshFrames()
     private val app = RuntimeEnvironment.getApplication()
     private var tries = 0
     private lateinit var page: Page
@@ -166,7 +169,7 @@ class PocketLoadingTest {
         pass(2_000)
         loading.hide()
         assertFalse("ready is ready, whatever still moves", loading.isShowing)
-        pass(880)
+        pass(368)
         assertEquals(View.VISIBLE, loading.visibility)
         assertNotNull(page.animationMatrix)
         assertEquals("the page shows through the plate", Color.rgb(17, 17, 19), picture().run { getPixel(width / 2, height / 12) })
@@ -175,11 +178,77 @@ class PocketLoadingTest {
         assertTrue(page.animationMatrix?.isIdentity != false)
     }
 
+    /** A finger on the window, as Android hands it out: to what's on top first. */
+    private fun finger(action: Int) = MotionEvent.obtain(0, SystemClock.uptimeMillis(), action, 300f, 700f, 0)
+        .also { (loading.parent as View).dispatchTouchEvent(it); it.recycle() }
+
+    @Test fun aTapAsThePageComesIsWhollyThePagesOrNotAtAll() {
+        shown()
+        pass(2_000)
+        finger(MotionEvent.ACTION_DOWN)
+        loading.hide()
+        pass(320)
+        assertTrue(loading.clock.through)
+        finger(MotionEvent.ACTION_UP)
+        assertEquals("it began on the loading screen", emptyList<Int>(), page.touched)
+        finger(MotionEvent.ACTION_DOWN)
+        assertEquals("nearly there: the page's", listOf(MotionEvent.ACTION_DOWN), page.touched)
+        pass(200)
+        assertEquals(View.GONE, loading.visibility)
+        finger(MotionEvent.ACTION_UP)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), page.touched)
+    }
+
+    @Test fun aFingerThatStaysDownUntilThePageIsThereLeavesNoHalfTap() {
+        shown()
+        pass(2_000)
+        loading.hide()
+        pass(100)
+        finger(MotionEvent.ACTION_DOWN)
+        pass(600)
+        assertEquals(View.GONE, loading.visibility)
+        finger(MotionEvent.ACTION_MOVE)
+        finger(MotionEvent.ACTION_UP)
+        assertEquals(emptyList<Int>(), page.touched)
+    }
+
+    @Test fun talkBackGoesFromOneToTheOtherWithNothingOfThisLeft() {
+        shown()
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        pass(4_000)
+        loading.asks("I'm at home")
+        pass(100)
+        loading.hide()
+        pass(320)
+        assertTrue(loading.clock.through)
+        assertEquals("the page speaks", View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, page.importantForAccessibility)
+        assertEquals("and nothing over it does", emptyList<String>(), texts().filter { it.isShown }.map { it.text.toString() })
+        val finger = MotionEvent.obtain(0, 0, MotionEvent.ACTION_HOVER_MOVE, 40f, 40f, 0).apply { source = InputDevice.SOURCE_MOUSE }
+        assertFalse("a finger that explores finds the page", loading.dispatchGenericMotionEvent(finger))
+    }
+
+    @Test fun aPageThatWasThereFirstFadesInAndNothingStaysClear() {
+        added()
+        pass(48)
+        loading.connecting("homeassistant.local")
+        loading.hide()
+        loading.clock.start()
+        loading.connecting("homeassistant.local")
+        loading.hide()
+        pass(64)
+        assertTrue("on its way: ${loading.alpha}", loading.alpha > 0f && loading.alpha < 1f)
+        pass(100)
+        assertEquals(View.GONE, loading.visibility)
+        loading.connecting("homeassistant.local")
+        assertEquals(View.VISIBLE, loading.visibility)
+        assertEquals(1f, loading.alpha, 0f)
+    }
+
     @Test fun aPhoneTurnedInTheMiddleOfItOpensOnTheNewScreen() {
         shown()
         pass(2_000)
         loading.hide()
-        pass(500)
+        pass(200)
         val open = loading.clock.open
         layout(767 * 2, 360 * 2)
         pass(32)
@@ -245,7 +314,7 @@ class PocketLoadingTest {
         shown()
         pass(2_000)
         loading.hide()
-        pass(400)
+        pass(200)
         assertEquals(View.VISIBLE, loading.visibility)
         animatorScale(0f)
         pass(100)
@@ -402,7 +471,7 @@ class PocketLoadingTest {
         var ran = 0
         loading.hide()
         loading.afterwards { ran++ }
-        pass(500)
+        pass(200)
         assertEquals("not under it", 0, ran)
         loading.connecting("homeassistant.local")
         pass(1_000)
@@ -556,10 +625,13 @@ class PocketLoadingTest {
             at(it, now); now = it
             picture()
         })
-        now = 0
-        shown()
-        loading.hide()
-        sheet("already-loaded.png", listOf(176, 336, 432, 544, 688, 800, 944, 1152).map { at(it, now); now = it; picture() })
+        // One strip for each moment a page can be ready at: a picture every 64 ms from there.
+        for (ready in listOf(0, 160, 256, 560, 1_200, 3_008)) {
+            shown()
+            pass(ready.toLong())
+            loading.hide()
+            sheet("ready-at-$ready.png", (0 until 16).map { if (it > 0) pass(64); picture() })
+        }
         val states = ArrayList<Bitmap>()
         shown()
         pass(4_000)
@@ -575,6 +647,9 @@ class PocketLoadingTest {
     /** Stands in for a dashboard. */
     private class Page(context: Context) : View(context) {
         private val paint = android.graphics.Paint()
+        val touched = ArrayList<Int>()
+        @android.annotation.SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent) = true.also { touched += event.actionMasked }
         override fun onDraw(canvas: Canvas) {
             canvas.drawColor(Color.rgb(17, 17, 19))
             paint.color = Color.rgb(60, 60, 70)
