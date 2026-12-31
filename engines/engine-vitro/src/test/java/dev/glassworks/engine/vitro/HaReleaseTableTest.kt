@@ -151,6 +151,7 @@ class HaReleaseTableTest {
             "CARD_READ_SPACE" to "2027.1",
             "MEDIA_GRID_HEIGHT" to "2027.1",
             "MEDIA_JOIN_ERROR" to "2027.1",
+            "REGISTRY_STREAMS" to "2027.1",
             "MEDIA_PAGE_ROOT_SEARCH" to "2027.1",
             "SUMMARY_PANEL_EDITORS" to "2027.1",
             "MORE_INFO_DIRECTIONS" to "2027.1",

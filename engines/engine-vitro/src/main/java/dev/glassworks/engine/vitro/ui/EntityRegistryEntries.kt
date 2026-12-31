@@ -4,17 +4,18 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
 
 /**
  * Shared per-entity cache and live subscription for extended entity registry entries
- * (`config/entity_registry/get`, refreshed on `entity_registry_updated` and reconnect).
+ * (a scoped stream, or `config/entity_registry/get` refreshed on registry events and reconnect).
  *
  * Multiple tile features referencing the same entity (for example `cover-position-favorite` and
  * `cover-tilt-favorite` on one tile, or several tiles for the same cover/valve) share a single
- * `config/entity_registry/get` request and a single `entity_registry_updated` subscription for the
- * whole [VitroSession]. Main thread.
+ * subscription for the whole [VitroSession]. Main thread.
  */
 internal class EntityRegistryEntries(private val session: VitroSession) {
     private class Slot {
@@ -25,6 +26,7 @@ internal class EntityRegistryEntries(private val session: VitroSession) {
         val listeners = LinkedHashSet<(JSONObject?) -> Unit>()
     }
 
+    private val entries = RegistryStreams(session) { it }
     private val slots = HashMap<String, Slot>()
     private var eventUnsub: (() -> Unit)? = null
     private var connUnsub: (() -> Unit)? = null
@@ -34,7 +36,10 @@ internal class EntityRegistryEntries(private val session: VitroSession) {
      * [onEntry] on the main thread, now when already cached and on every subsequent update.
      * Returns an unsubscribe handle; when the last watcher leaves, the session subscriptions stop.
      */
-    fun watch(entityId: String, onEntry: (JSONObject?) -> Unit): () -> Unit {
+    fun watch(entityId: String, onEntry: (JSONObject?) -> Unit): () -> Unit =
+        entries.watch(listOf(entityId), { onEntry(it[entityId]) }) { watchLegacy(entityId, onEntry) }
+
+    private fun watchLegacy(entityId: String, onEntry: (JSONObject?) -> Unit): () -> Unit {
         val slot = slots.getOrPut(entityId) { Slot() }
         val wasEmpty = slots.size == 1 && slot.listeners.isEmpty()
         slot.listeners.add(onEntry)
@@ -121,12 +126,16 @@ internal class EntityRegistryEntries(private val session: VitroSession) {
         val req = JSONObject()
             .put("type", "config/entity_registry/get")
             .put("entity_id", entityId)
-        session.callWs(req) { ok, result, _ ->
+        session.callWs(req) { ok, result, error ->
             session.main.post {
                 if (slots[entityId] !== slot || slot.generation != gen) return@post
                 slot.inFlight = false
+                // A failed fallback read cannot clear an earlier snapshot. Wait for a change or reconnect.
+                val entry = (result as? JSONObject)?.takeIf { ok }
+                if (entry == null && error?.text("code") != "not_found" &&
+                    HaRelease.hasReported(HaChange.REGISTRY_STREAMS, session.haConfig())) return@post
                 slot.loaded = true
-                slot.entry = (result as? JSONObject)?.takeIf { ok }
+                slot.entry = entry
                 notify(slot)
             }
         }

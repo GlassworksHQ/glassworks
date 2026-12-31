@@ -728,6 +728,30 @@ class TileCoverValveFeaturesTest {
         assertEquals(listOf(0.0, 50.0), normalizeFavoritePositions(listOf(null, 50)))
     }
 
+    @Test fun januaryKeepsTheRowButOffersNoPositionUntilTheRegistryAnswers() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore().apply {
+            putLocal(EntityState("cover.shade", "open", mapOf("supported_features" to 4, "current_position" to 50)))
+        }
+        val calls = mutableListOf<ServiceCall>()
+        lateinit var entries: (JSONObject) -> Unit
+        val session = newSession(store, calls, "2027.1.0b0", subscribeWs = { msg, event, _ ->
+            if (msg.optString("type") == "config/entity_registry/subscribe_entries") entries = event
+            ({ })
+        })
+        val tile = tile(activity, store, session, """{"type":"tile","entity":"cover.shade","features":[{"type":"cover-position-favorite"}]}""")
+        mount(activity, tile, widthPx = 360)
+        val holder = featureView(tile, "cover-position-favorite")
+        assertTrue(holder.height > 0)
+        assertEquals(View.INVISIBLE, holder.visibility)
+        assertTrue(all(holder).filterIsInstance<TextView>().isEmpty())
+        entries(JSONObject("""{"cover.shade":{"options":{"cover":{"favorite_positions":[60]}}}}"""))
+        ShadowLooper.idleMainLooper()
+        assertEquals(View.VISIBLE, holder.visibility)
+        assertEquals(listOf("60%"), all(holder).filterIsInstance<TextView>().map { it.text.toString() })
+        assertTrue(calls.isEmpty())
+    }
+
     @Test
     fun favoritesRegistryEmptyPopulatedFailureAndReconnectUpdateVisibilityWithoutStateChange() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()

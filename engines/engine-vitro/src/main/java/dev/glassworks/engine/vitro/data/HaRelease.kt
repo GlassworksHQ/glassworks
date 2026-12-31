@@ -234,6 +234,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A speaker group error without a message uses Home Assistant’s translation. */
     MEDIA_JOIN_ERROR(2027, 1),
 
+    /** Follow registry settings for the requested entities and keep a timer’s preset row while they load. */
+    REGISTRY_STREAMS(2027, 1),
+
     /** The media page's first folder can be searched or filtered too, and collections have their own buttons. */
     MEDIA_PAGE_ROOT_SEARCH(2027, 1),
 

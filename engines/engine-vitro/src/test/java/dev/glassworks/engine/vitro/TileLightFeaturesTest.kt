@@ -50,16 +50,23 @@ class TileLightFeaturesTest {
     private val replies = ArrayList<(Boolean) -> Unit>()
     private var registry: ((Boolean, Any?, JSONObject?) -> Unit)? = null
     private var registryEvent: ((JSONObject) -> Unit)? = null
+    private var version = "2026.12.0"
+    private var entries: ((JSONObject) -> Unit)? = null
+    private var refused: ((JSONObject?) -> Unit)? = null
     private val session = testSession(
         store = store,
-        haConfig = { JSONObject().put("version", "2026.12.0") },
+        haConfig = { JSONObject().put("version", version) },
         callService = { d, s, data, _ -> calls += "$d.$s $data" },
         callServiceThen = { d, s, data, _, done ->
             calls += "$d.$s $data"
             replies += done
         },
         callWs = { msg, done -> if (msg.optString("type") == "config/entity_registry/get") registry = done else done(false, null, null) },
-        subscribeWs = { msg, onEvent, _ ->
+        subscribeWs = { msg, onEvent, error ->
+            if (msg.optString("type") == "config/entity_registry/subscribe_entries") {
+                entries = onEvent
+                refused = error
+            }
             if (msg.optString("event_type") == "entity_registry_updated") registryEvent = onEvent
             ({ })
         },
@@ -107,6 +114,25 @@ class TileLightFeaturesTest {
     }
 
     private fun color(v: View): Int = (v.background as GradientDrawable).color!!.defaultColor
+
+    @Test fun aFailureCannotEraseTheLastColorsButAnEmptyAnswerCan() {
+        version = "2027.1.0b0"
+        light()
+        val row = mount("light-color-favorites") as LightColorRow
+        val options = favorites(listOf("""{"rgb_color":[1,2,3]}"""))
+        entries!!(JSONObject().put(ID, JSONObject().put("options", JSONObject(options))))
+        assertEquals(listOf(Color.rgb(1, 2, 3)), shown(row).map(::color))
+        refused!!(JSONObject().put("code", "unknown_command"))
+        ShadowLooper.idleMainLooper()
+        registry!!(false, null, JSONObject().put("code", "timeout"))
+        val saved = shown(row).single()
+        saved.performClick()
+        assertEquals(listOf("""light.turn_on {"rgb_color":[1,2,3],"entity_id":"$ID"}"""), calls)
+        registryEvent!!(JSONObject().put("data", JSONObject().put("action", "update").put("entity_id", ID)))
+        ShadowLooper.idleMainLooper()
+        answer(favorites(emptyList()))
+        assertEquals(0, row.childCount)
+    }
 
     @Test
     fun theFavoritesAreTheRegistryEntrysAndATapSendsOneAsSaved() {
