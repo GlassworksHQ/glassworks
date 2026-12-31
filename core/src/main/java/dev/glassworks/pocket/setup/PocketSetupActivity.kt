@@ -80,7 +80,7 @@ private val T = Catalog("pocket")
  * the login someone is in the middle of too. From there on it's made again for whichever home opens.
  */
 class PocketSetupActivity : Activity() {
-    private enum class Step { WELCOME, CHOOSE, FIND, FOUND, LOST, ALREADY, SIGN, HELLO, PICK, LAUNCH }
+    private enum class Step { WELCOME, CHOOSE, LEAVE, FIND, FOUND, LOST, ALREADY, SIGN, HELLO, PICK, LAUNCH }
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -179,8 +179,9 @@ class PocketSetupActivity : Activity() {
 
     /** Where it was left, or the question. */
     private fun begin() {
-        val kept = if (!FirstRun.pocketPicked(this)) null else SetupHome.saved(this)
+        val kept = SetupHome.saved(this)
         home = kept
+        if (kept?.source == HaDiscovery.SOURCE_MANUAL) typed = kept.url
         when {
             !FirstRun.pocketPicked(this) -> go(Step.CHOOSE)
             kept == null -> find()
@@ -274,6 +275,7 @@ class PocketSetupActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() = when (step) {
         Step.WELCOME, Step.CHOOSE -> { moveTaskToBack(true); Unit }
+        Step.LEAVE -> go(Step.CHOOSE)
         Step.FIND, Step.FOUND -> toBeginning()
         Step.LOST -> if (news.isEmpty()) toBeginning() else go(Step.FOUND)
         Step.ALREADY -> go(if (news.isEmpty() || twice?.source == HaDiscovery.SOURCE_MANUAL) Step.LOST else Step.FOUND)
@@ -312,15 +314,20 @@ class PocketSetupActivity : Activity() {
         step = to
         turn++
         waiting = null
-        if (to != Step.LOST) { lost = null; hideKeyboard() }
+        if (to != Step.LOST) {
+            lost?.let { typed = it.field.text.toString() } // there again if someone comes back to it
+            lost = null
+            hideKeyboard()
+        }
         if (to != Step.SIGN) { sheet.close(); closePage() }
         Platform.darkNavigationButtons(window, dark = to == Step.SIGN && !night) // the sheet goes down under them
         if (to !in SEARCHES) stopLooking() else if (visible) look()
         when (to) {
             Step.WELCOME -> showWelcome()
             Step.CHOOSE -> stage.show(scenes.choose(phone = resources.configuration.smallestScreenWidthDp < TABLET_DP), Pose.CHOOSE)
+            Step.LEAVE -> stage.show(scenes.leave(signedIn = home?.auth != null), Pose.CHOOSE)
             Step.FIND -> {
-                stage.show(scenes.find(), Pose.FIND)
+                stage.show(scenes.find(first = !adding), Pose.FIND)
                 searchingSince = SystemClock.uptimeMillis()
                 search?.findAgain() // the one from the first question ends after a minute
                 heard()
@@ -357,10 +364,13 @@ class PocketSetupActivity : Activity() {
     private val taps = object : SetupScenes.Taps {
         override fun pocket() {
             FirstRun.pickPocket(this@PocketSetupActivity, true)
-            find()
+            home?.takeIf { it.auth != null }?.let(::goOn) ?: find() // back at the question once signed in: that still counts
         }
 
-        override fun wallPanel() = beWallPanel()
+        /** Its own setup starts from the beginning ([FirstRun.wallPanel]): what someone did here doesn't go without a word. */
+        override fun wallPanel() = if (home != null || typed.isNotBlank()) go(Step.LEAVE) else beWallPanel()
+        override fun wallPanelInstead() = toBeginning()
+        override fun wallPanelAnyway() = beWallPanel()
         override fun typeAddress() = go(Step.LOST)
         override fun lookAgain() { homes.clear(); stopLooking(); go(Step.FIND) }
         override fun use(home: HaDiscovery.Found) = useHome(SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name))
@@ -425,7 +435,7 @@ class PocketSetupActivity : Activity() {
         step = Step.LOST
         turn++
         gaveUp = why != null
-        lost = scenes.lost(why, typed).also { stage.show(it.scene, Pose.LOST) }
+        lost = scenes.lost(why, typed, first = !adding).also { stage.show(it.scene, Pose.LOST) }
     }
 
     /** At home as far as Android can say: on Wi-Fi, a cable or a VPN, not on the phone network alone. */

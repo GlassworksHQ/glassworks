@@ -8,30 +8,25 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Who gets asked "How will you use Glassworks?" ([FirstRun]): a fresh install by hand on an ordinary device, and nobody else. */
+/** Who gets asked "How will you use Glassworks?" ([FirstRun]): someone on an ordinary device that nobody has set up, and nobody else. */
 class FirstRunFactsTest {
-    private fun facts(
-        offered: Boolean = true, touch: Boolean = true, recognized: Boolean = false, updated: Boolean = false,
-        ranBefore: Boolean = false, setUp: Boolean = false, prepared: Boolean = false, wasPocket: Boolean = false,
-    ) = FirstRun.Facts(offered, touch, recognized, updated, ranBefore, setUp, prepared, wasPocket)
+    private fun facts(offered: Boolean = true, touch: Boolean = true, wall: Boolean = false, known: Boolean = false, prepared: Boolean = false, setUp: Boolean = false) =
+        FirstRun.Facts(offered, touch, wall, known, prepared, setUp)
 
     @Test fun oneReasonNotToIsEnough() {
         assertTrue(FirstRun.asks(facts()))
         assertFalse("an app that is only a wall panel, the legacy build too", FirstRun.asks(facts(offered = false)))
         assertFalse("no touch: the Mirror, a TV", FirstRun.asks(facts(touch = false)))
-        assertFalse("a frame", FirstRun.asks(facts(recognized = true)))
-        assertFalse("updated", FirstRun.asks(facts(updated = true)))
-        assertFalse("opened before", FirstRun.asks(facts(ranBefore = true)))
-        assertFalse("set up", FirstRun.asks(facts(setUp = true)))
+        assertFalse("the Mirror, a Shelly", FirstRun.asks(facts(wall = true)))
+        assertFalse("a Pixel Tablet", FirstRun.asks(facts(known = true)))
         assertFalse("Kiln's", FirstRun.asks(facts(prepared = true)))
+        assertFalse("set up", FirstRun.asks(facts(setUp = true)))
     }
 
-    @Test fun aPhoneThatWasPocketMayHaveBeenUpdatedAndNothingElse() {
-        assertTrue(FirstRun.asks(facts(updated = true, wasPocket = true)))
-        for (f in listOf(
-            facts(offered = false, wasPocket = true), facts(touch = false, wasPocket = true), facts(recognized = true, wasPocket = true),
-            facts(ranBefore = true, wasPocket = true), facts(setUp = true, wasPocket = true), facts(prepared = true, wasPocket = true),
-        )) assertFalse(FirstRun.asks(f))
+    /** The settings' way to Pocket: someone has to go there and confirm it, so what keeps the question away for a doubt doesn't count. */
+    @Test fun aPanelThatIsSetUpStillHasTheWayToPocket() {
+        for (f in listOf(facts(setUp = true), facts(prepared = true), facts(prepared = true, setUp = true), facts(known = true))) assertTrue(f.either)
+        for (f in listOf(facts(offered = false), facts(touch = false), facts(wall = true))) assertFalse(f.either)
     }
 
     @Test fun wallPanelsAreKnownByTheirMaker() {
