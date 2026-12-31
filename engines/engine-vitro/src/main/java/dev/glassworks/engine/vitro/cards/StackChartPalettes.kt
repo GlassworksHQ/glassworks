@@ -197,17 +197,17 @@ class GraphPalette internal constructor(private val ctx: VitroCardContext) {
         private data class VarKey(val name: String, val css: Boolean)
 
         @Synchronized
-        fun byIndex(theme: ResolvedTheme, index: Int, onMiss: () -> Unit): Int = indexCache.getOrPut(index) {
+        fun byIndex(theme: ResolvedTheme, pageTheme: ResolvedTheme, index: Int, onMiss: () -> Unit): Int = indexCache.getOrPut(index) {
             onMiss()
-            resolveGraphColor(theme, scope, index)
+            resolveGraphColor(theme, pageTheme, scope, index)
         }
 
         @Synchronized
-        fun scopedVar(theme: ResolvedTheme, name: String, css: Boolean, onMiss: () -> Unit): ScopedVar {
+        fun scopedVar(theme: ResolvedTheme, pageTheme: ResolvedTheme, name: String, css: Boolean, onMiss: () -> Unit): ScopedVar {
             val key = VarKey(name, css)
             varCache[key]?.let { return it }
             onMiss()
-            return resolveLocal(theme, scope, name, css).also { varCache[key] = it }
+            return resolveLocal(pageTheme, scope, name, css).also { varCache[key] = it }
         }
 
         @Synchronized
@@ -253,7 +253,7 @@ class GraphPalette internal constructor(private val ctx: VitroCardContext) {
         if (isPlain) return HaGraphColors.byIndex(ctx.theme, index)
         sync()
         val c = cache ?: return HaGraphColors.byIndex(ctx.theme, index)
-        return c.byIndex(ctx.theme, index) { lookupCounter.incrementAndGet() }
+        return c.byIndex(ctx.theme, ctx.graphPageTheme(), index) { lookupCounter.incrementAndGet() }
     }
 
     fun resolveList(count: Int): List<Int> = List(count) { byIndex(it) }
@@ -261,14 +261,15 @@ class GraphPalette internal constructor(private val ctx: VitroCardContext) {
     /** Main-thread snapshot for off-main-thread [HistoryWork]: shares the current [ScopeCache] thread-safely. */
     internal fun snapshot(): Snapshot {
         val theme = ctx.theme
+        val pageTheme = ctx.graphPageTheme()
         if (isPlain) return Snapshot({ i -> HaGraphColors.byIndex(theme, i) }, { _, fallback -> fallback() }, null)
         sync()
         val c = cache ?: return Snapshot({ i -> HaGraphColors.byIndex(theme, i) }, { _, fallback -> fallback() }, null)
-        val byIdx: (Int) -> Int = { i -> c.byIndex(theme, i) { lookupCounter.incrementAndGet() } }
+        val byIdx: (Int) -> Int = { i -> c.byIndex(theme, pageTheme, i) { lookupCounter.incrementAndGet() } }
         // HA's state-history-chart-line passes getPropertyValue(--state-climate-*-color / --state-humidifier-on-color)
         // straight to ECharts as CSS (preserving alpha and CSS named colors like `red`).
         val byVar: (String, () -> Int) -> Int? = { name, fallback ->
-            when (val local = c.scopedVar(theme, name, css = true) { lookupCounter.incrementAndGet() }) {
+            when (val local = c.scopedVar(theme, pageTheme, name, css = true) { lookupCounter.incrementAndGet() }) {
                 is ScopedVar.Color -> local.argb
                 ScopedVar.Empty -> null
                 ScopedVar.Unset -> fallback()
@@ -282,7 +283,7 @@ class GraphPalette internal constructor(private val ctx: VitroCardContext) {
         if (isPlain) return ThemeResolver.parseColor(ctx.theme.vars[name])
         sync()
         val c = cache ?: return ThemeResolver.parseColor(ctx.theme.vars[name])
-        return when (val local = c.scopedVar(ctx.theme, name, css = true) { lookupCounter.incrementAndGet() }) {
+        return when (val local = c.scopedVar(ctx.theme, ctx.graphPageTheme(), name, css = true) { lookupCounter.incrementAndGet() }) {
             is ScopedVar.Color -> local.argb
             ScopedVar.Empty -> null
             ScopedVar.Unset -> ThemeResolver.parseColor(ctx.theme.vars[name])
@@ -296,14 +297,15 @@ class GraphPalette internal constructor(private val ctx: VitroCardContext) {
         val next = cache
         if (next === prev) return false
         val theme = ctx.theme
+        val pageTheme = ctx.graphPageTheme()
         val (indices, vars) = prev.entries()
         for ((idx, old) in indices) {
-            val now = next?.byIndex(theme, idx) { lookupCounter.incrementAndGet() } ?: HaGraphColors.byIndex(theme, idx)
+            val now = next?.byIndex(theme, pageTheme, idx) { lookupCounter.incrementAndGet() } ?: HaGraphColors.byIndex(theme, idx)
             if (now != old) return true
         }
         for ((key, old) in vars) {
             val (name, css) = key
-            val now = next?.scopedVar(theme, name, css) { lookupCounter.incrementAndGet() } ?: ScopedVar.Unset
+            val now = next?.scopedVar(theme, pageTheme, name, css) { lookupCounter.incrementAndGet() } ?: ScopedVar.Unset
             if (now != old) return true
         }
         return false
@@ -326,24 +328,44 @@ internal class HistoryPaletteTracker(val palette: GraphPalette) {
     }
 }
 
-/** Entity `color:` options in `history-graph`, resolved via HA's `theme2hex` against the dashboard theme. */
-internal fun entityConfigColors(theme: ResolvedTheme, entityIds: List<String>, config: CardConfig): Map<String, Int> =
-    entityIds.mapNotNull { id ->
-        (config.raw.optJSONArray("entities")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.firstOrNull { it.text("entity") == id } })
-            ?.text("color")?.takeIf { it.isNotEmpty() }?.let { c -> HaStateColor.theme2hex(theme, c) }?.let { id to it }
-    }.toMap()
+/** Page theme (`document.body`), which HA's `theme2hex()` reads regardless of card/view `theme:`. */
+internal fun VitroCardContext.graphPageTheme(): ResolvedTheme =
+    scope.build.pageTheme?.takeIf { scope.beside == null }?.invoke() ?: theme
+
+/**
+ * Per-entity `color:` options in `history-graph` and `statistics-graph` (`_computeColors`), resolved via HA's
+ * `theme2hex` against the page theme (`document.body`). Later entries for the same entity win, and an entry
+ * without `color:` clears an earlier one, matching HA's `forEach`.
+ */
+internal fun entityConfigColors(theme: ResolvedTheme, entityIds: List<String>, config: CardConfig): Map<String, Int> {
+    val raw = config.raw.optJSONArray("entities") ?: return emptyMap()
+    val allowed = entityIds.toHashSet()
+    val out = LinkedHashMap<String, Int>()
+    for (i in 0 until raw.length()) {
+        when (val item = raw.opt(i)) {
+            is String -> out.remove(item)
+            is org.json.JSONObject -> {
+                val id = item.text("entity") ?: continue
+                if (id !in allowed) continue
+                val color = item.text("color")?.takeIf { it.isNotEmpty() }?.let { HaStateColor.theme2hex(theme, it) }
+                if (color != null) out[id] = color else out.remove(id)
+            }
+        }
+    }
+    return out
+}
 
 /** One-shot graph color lookup for callers without a cached [GraphPalette] (e.g., inline logbook rows). */
 internal fun resolveGraphColorForContext(ctx: VitroCardContext, index: Int): Int {
     if (ctx.cardVars.isEmpty() && ctx.scope.colors == null) return HaGraphColors.byIndex(ctx.theme, index)
     val scope = ctx.scope.colors?.current()
         ?: CssVariables(ctx.theme.elementInputs, CssVariables.cascade(ctx.theme.elementInputs, ctx.cardVars))
-    return resolveGraphColor(ctx.theme, scope, index)
+    return resolveGraphColor(ctx.theme, ctx.graphPageTheme(), scope, index)
 }
 
-internal fun resolveGraphColor(theme: ResolvedTheme, scope: CssVariables, index: Int): Int {
+internal fun resolveGraphColor(theme: ResolvedTheme, pageTheme: ResolvedTheme, scope: CssVariables, index: Int): Int {
     val graphKey = "graph-color-${index + 1}"
-    when (val localGraph = resolveLocal(theme, scope, graphKey, css = false)) {
+    when (val localGraph = resolveLocal(pageTheme, scope, graphKey, css = false)) {
         is ScopedVar.Color -> return localGraph.argb
         ScopedVar.Unset -> HaStateColor.chart(theme, graphKey)?.let { return it }
         // A local `initial`, empty, or unresolvable `var()` hides the theme's `--graph-color-N` and falls through to `--color-N`.
@@ -351,7 +373,7 @@ internal fun resolveGraphColor(theme: ResolvedTheme, scope: CssVariables, index:
     }
     val i = index % GRAPH_PALETTE_SIZE
     val colorKey = "color-${i + 1}"
-    return when (val localColor = resolveLocal(theme, scope, colorKey, css = false)) {
+    return when (val localColor = resolveLocal(pageTheme, scope, colorKey, css = false)) {
         is ScopedVar.Color -> localColor.argb
         ScopedVar.Unset -> HaStateColor.chart(theme, colorKey) ?: HaGraphColors.byIndex(DEFAULT_GRAPH_THEME, i)
         // A local `initial`, empty, or unresolvable `var()` hides the theme's and root's `--color-N`.
@@ -378,13 +400,14 @@ private fun resolveEnergyColor(
     secondaryText: () -> Int,
 ): Int {
     val theme = host.theme
+    val pageTheme = host.graphPageTheme()
     return ec.of(
         theme = theme,
-        scoped = { key, css -> (resolveLocal(theme, scope, key, css) as? ScopedVar.Color)?.argb },
+        scoped = { key, css -> (resolveLocal(pageTheme, scope, key, css) as? ScopedVar.Color)?.argb },
         hasLocal = { key -> scope.local(key) != null },
         primaryText = primaryText,
         secondaryText = secondaryText,
-        graphColor = { idx -> resolveGraphColor(theme, scope, idx) },
+        graphColor = { idx -> resolveGraphColor(theme, pageTheme, scope, idx) },
     )
 }
 

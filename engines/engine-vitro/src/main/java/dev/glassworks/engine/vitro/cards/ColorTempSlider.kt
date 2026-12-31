@@ -48,6 +48,12 @@ internal class ColorTempSliderView(
 
     var dragging = false
         private set
+    internal var onDragChanged: ((Boolean) -> Unit)? = null
+    private fun setDragging(active: Boolean) {
+        if (dragging == active) return
+        dragging = active
+        onDragChanged?.invoke(active)
+    }
 
     /** A drag or a key edit is under way: what the slider and its caption show is the user's, not HA's. */
     val adjusting: Boolean get() = dragging || access.editing
@@ -89,7 +95,8 @@ internal class ColorTempSliderView(
     var bubble: SliderBubble? = null
     private val pan = PanStart(this)
 
-    private fun says(k: Int) = HaFormat.formatNumberWithUnit(k, "K")
+    private val kelvinText = IntUnitText("K")
+    private fun says(k: Int): String = kelvinText.of(k)
 
     private fun showBubble() {
         // `inverted`: the warm end, at the top, is the lowest.
@@ -172,7 +179,7 @@ internal class ColorTempSliderView(
     fun cancelDrag() {
         if (!dragging) return
         live.end()
-        dragging = false
+        setDragging(false)
         parent?.requestDisallowInterceptTouchEvent(false)
         restore()
     }
@@ -228,7 +235,7 @@ internal class ColorTempSliderView(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
-                dragging = true
+                setDragging(true)
                 previewed = bound
                 live.end()
                 pan.begin(event.x, event.y)
@@ -248,7 +255,7 @@ internal class ColorTempSliderView(
             MotionEvent.ACTION_UP -> if (dragging) {
                 track(event.y)
                 live.end()
-                dragging = false
+                setDragging(false)
                 bubble?.hide()
                 parent?.requestDisallowInterceptTouchEvent(false)
                 kelvin?.let { onRelease?.invoke(it) }

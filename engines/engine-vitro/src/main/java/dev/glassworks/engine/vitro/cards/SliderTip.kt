@@ -6,25 +6,28 @@ package dev.glassworks.engine.vitro.cards
 
 import android.animation.ValueAnimator
 import android.graphics.Canvas
-import android.graphics.ColorFilter
 import android.graphics.Paint
-import android.graphics.PixelFormat
 import android.graphics.RectF
-import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
+import kotlin.math.ceil
 
 /**
  * A value a slider shows over the page while it's moved ([SliderBubble], [ThumbLabel]). It's drawn over the whole layer
  * the slider is in (the dashboard with its header, or the [MoreInfoSheet]), so neither the slider nor its card cuts it,
- * and what opens over that layer covers it too. It asks for no layout: a move draws it again, nothing else. While it's
- * there it stands where the slider is, also when the page scrolls under it: looked up before each frame, and only then.
+ * and what opens over that layer covers it too. It lives as a lightweight child [View] in the host's [ViewGroupOverlay]
+ * so moving or redrawing it only updates its own RenderNode without invalidating the full-screen host or asking for a
+ * layout pass. While it's there it stands where the slider is, also when the page scrolls under it: looked up before
+ * each frame, and only then.
  */
 internal abstract class SliderTip(protected val ctx: VitroCardContext, protected val slider: View, size: PageSize, private val fadeMs: Long) {
     protected val dp = ctx.dp
@@ -42,12 +45,14 @@ internal abstract class SliderTip(protected val ctx: VitroCardContext, protected
     /** How far it's in: 0 gone, 1 there. */
     protected var shown = 0f
         private set
-    private val drawable = Tip()
+    private val view = TipView()
     private var host: ViewGroup? = null
     private var animator: ValueAnimator? = null
     private val fadeOut = Runnable { fade(0f) }
     private val from = IntArray(2)
     private val to = IntArray(2)
+    private var drawnLabel: String? = null
+    private var drawnExtra = 0
 
     /** Where the slider was in the window when it was last placed. */
     private val placed = IntArray(2)
@@ -74,6 +79,9 @@ internal abstract class SliderTip(protected val ctx: VitroCardContext, protected
 
     protected abstract fun draw(canvas: Canvas)
 
+    /** Extra draw-state version for subclasses whose rendering can change without [label] or size changing. */
+    protected open fun drawVersion(): Int = 0
+
     protected fun reveal(value: String) {
         slider.removeCallbacks(fadeOut)
         val host = host ?: attach() ?: return
@@ -87,11 +95,19 @@ internal abstract class SliderTip(protected val ctx: VitroCardContext, protected
         slider.getLocationInWindow(from)
         from.copyInto(placed)
         host.getLocationInWindow(to)
-        // Where it was, and where it is.
-        drawable.invalidateSelf()
         val past = place(host, from[0] - to[0], from[1] - to[1])
-        drawable.setBounds((at.left - past).toInt() - 1, (at.top - past).toInt() - 1, (at.right + past).toInt() + 2, (at.bottom + past).toInt() + 2)
-        drawable.invalidateSelf()
+        val w = ceil(at.width() + 2f * past + 3f).toInt().coerceAtLeast(1)
+        val h = ceil(at.height() + 2f * past + 3f).toInt().coerceAtLeast(1)
+        val extra = drawVersion()
+        val sizeChanged = w != view.width || h != view.height
+        if (sizeChanged) view.layout(0, 0, w, h)
+        view.translationX = at.left - past - 1f
+        view.translationY = at.top - past - 1f
+        if (sizeChanged || label != drawnLabel || extra != drawnExtra) {
+            drawnLabel = label
+            drawnExtra = extra
+            view.invalidate()
+        }
     }
 
     /** Takes it away: at once, or after [delayMs]. One already on its way out goes at once, or as it was going to. */
@@ -115,8 +131,10 @@ internal abstract class SliderTip(protected val ctx: VitroCardContext, protected
     private fun detach() {
         val h = host ?: return
         host = null
-        h.overlay.remove(drawable)
+        h.overlay.remove(view)
         slider.viewTreeObserver.removeOnPreDrawListener(follow)
+        view.layout(0, 0, 0, 0)
+        drawnLabel = null
     }
 
     private fun attach(): ViewGroup? {
@@ -124,7 +142,7 @@ internal abstract class SliderTip(protected val ctx: VitroCardContext, protected
         while (v !is MoreInfoSheet && v.parent !is VitroView) v = v.parent as? View ?: break
         return (v as? ViewGroup)?.also {
             host = it
-            it.overlay.add(drawable)
+            it.overlay.add(view)
             slider.viewTreeObserver.addOnPreDrawListener(follow)
         }
     }
@@ -134,25 +152,36 @@ internal abstract class SliderTip(protected val ctx: VitroCardContext, protected
         val from = shown
         animator = HaMotion.run(slider, fadeMs) { t ->
             shown = HaMotion.lerp(from, to, t)
-            drawable.invalidateSelf()
+            view.invalidate()
             if (t >= 1f && to == 0f) detach()
         }
     }
 
-    private inner class Tip : Drawable() {
-        override fun draw(canvas: Canvas) {
-            if (shown > 0f) this@SliderTip.draw(canvas)
+    private inner class TipView : View(ctx.context) {
+        override fun onDraw(canvas: Canvas) {
+            if (shown <= 0f) return
+            canvas.save()
+            canvas.translate(-translationX, -translationY)
+            this@SliderTip.draw(canvas)
+            canvas.restore()
         }
-
-        override fun setAlpha(alpha: Int) = Unit
-        override fun setColorFilter(colorFilter: ColorFilter?) = Unit
-
-        @Deprecated("Deprecated in Java")
-        override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
     protected companion object {
         /** Whether a paint's shadow layer draws here: a hardware canvas draws none under a shape before Android 9. */
         fun shapeShadows(canvas: Canvas) = Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated
+    }
+}
+
+/** Caches formatted integer+unit strings (`%`, `K`) across repeated slider drag frames. */
+internal class IntUnitText(private val unit: String) {
+    private var lastValue = Int.MIN_VALUE
+    private var lastLocale: FrontendLocale? = null
+    private var lastText = ""
+
+    fun of(value: Int): String {
+        val loc = HaLocale.current
+        if (value == lastValue && loc == lastLocale) return lastText
+        return HaFormat.formatNumberWithUnit(value, unit).also { lastValue = value; lastLocale = loc; lastText = it }
     }
 }

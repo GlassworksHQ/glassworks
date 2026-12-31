@@ -359,6 +359,12 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         set(v) { if (field != v) { field = v; invalidate() } }
     var dragging = false
         private set
+    internal var onDragChanged: ((Boolean) -> Unit)? = null
+    private fun setDragging(active: Boolean) {
+        if (dragging == active) return
+        dragging = active
+        onDragChanged?.invoke(active)
+    }
 
     /** A drag or a key edit is under way: what the slider and its caption show is the user's, not HA's. */
     val adjusting: Boolean get() = dragging || access.editing
@@ -401,7 +407,8 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
 
     /** The value beside it while it moves ([SliderBubble]), as [says] writes it. */
     var bubble: SliderBubble? = null
-    var says: (Float) -> String = { HaFormat.formatNumberWithUnit(it.roundToInt(), "%") }
+    private val defaultPctText = IntUnitText("%")
+    var says: (Float) -> String = { defaultPctText.of(it.roundToInt()) }
     private val pan = PanStart(this)
 
     private fun showBubble() {
@@ -411,7 +418,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
     /** The drag is dropped: the slider goes back to HA's value, and nothing is sent. */
     fun cancelDrag() {
         if (!dragging) return
-        dragging = false
+        setDragging(false)
         bubble?.hide()
         parent?.requestDisallowInterceptTouchEvent(false)
         // The caption with it (onChange), without onRelease.
@@ -555,7 +562,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
-                dragging = true
+                setDragging(true)
                 pan.begin(event.x, event.y)
                 track(event.y)
             }
@@ -565,7 +572,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
             }
             MotionEvent.ACTION_UP -> if (dragging) {
                 track(event.y)
-                dragging = false
+                setDragging(false)
                 bubble?.hide()
                 parent?.requestDisallowInterceptTouchEvent(false)
                 release(pct)
