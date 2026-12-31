@@ -103,15 +103,35 @@ class PanelFillTest {
     }
 
     @Test
+    fun shoppingListKeepsThePanelHeightBelowAMultipleCardWarning() {
+        store.putLocal(EntityState("todo.shopping", "0", emptyMap()))
+        val pair = """{"type":"shopping-list","entity":"todo.shopping"},{"type":"tile","entity":"light.a"}"""
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-${dpi}dpi")
+            panel(pair) { scroll ->
+                val list = scroll.at(cards(scroll).first())
+                assertTrue(list.top > 0)
+                assertEquals(scroll.height, list.height())
+                assertEquals(scroll.height + list.top, scroll.getChildAt(0).height)
+            }
+        }
+    }
+
+    @Test
     fun onlyTheNewAlertSurfaceFillsThePanel() {
         store.putLocal(EntityState("binary_sensor.door", "on", emptyMap()))
         val card = """{"type":"alert","entity":"binary_sensor.door"}"""
         for (dpi in listOf(160, 213, 240, 320, 420)) {
             RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-${dpi}dpi")
-            for (version in listOf("2026.12.4", "2027.1.0b0")) panel(card, version = version) { scroll ->
-                val alert = cards(scroll).single() as AlertCardView
-                if (version == "2026.12.4") assertEquals(56.0, alert.cardBoxHeight * 160.0 / dpi, 1.0)
-                else assertEquals(scroll.height, alert.cardBoxHeight)
+            for (cardsJson in listOf(card, """$card,{"type":"tile","entity":"light.a"}""")) {
+                for (version in listOf("2026.12.4", "2027.1.0b0")) panel(cardsJson, version = version) { scroll ->
+                    val alert = cards(scroll).single() as AlertCardView
+                    if (version == "2026.12.4") assertEquals(56.0, alert.cardBoxHeight * 160.0 / dpi, 1.0)
+                    else {
+                        assertEquals(scroll.height, alert.cardBoxHeight)
+                        assertEquals(scroll.height + scroll.at(alert).top, scroll.getChildAt(0).height)
+                    }
+                }
             }
         }
     }

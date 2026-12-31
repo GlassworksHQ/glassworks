@@ -40,7 +40,9 @@ internal fun CardConfig.fillsPanel(): Boolean = when {
 /** Only transparent wrappers pass a panel's definite height on to its single card. */
 internal fun View.isPanelCard(): Boolean {
     var owner = parent
-    while (owner is ContainedCard || owner is MarginCardFrame || owner is ConditionalColumn) owner = owner.parent
+    while (owner is ContainedCard || owner is MarginCardFrame || owner is ConditionalColumn || owner is PanelWarning) {
+        owner = owner.parent
+    }
     return owner is PanelScrollView
 }
 
