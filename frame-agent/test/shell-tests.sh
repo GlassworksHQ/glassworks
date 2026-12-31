@@ -228,6 +228,7 @@ printf 'MemAvailable:     900000 kB\n' > "$T/meminfo"
 mock log 'shift 2; printf "%s\n" "$*" >> "$T/log"'
 # ProfileInstaller's receiver writes the current profile (unless $T/pi-writes-nothing) and answers result=1.
 mock am 'echo "$*" >> "$T/am.log"; case "$1" in broadcast)
+  [ ! -f "$T/broadcast-hangs" ] || exec sleep 9
   [ -f "$T/pi-writes-nothing" ] || printf "pi-profile" > "$T/profiles/cur/0/com.example.panel/primary.prof"
   echo "Broadcast completed: result=1" ;; esac'
 mock cmd 'case "$1 $2" in "package compile") echo "$*" >> "$T/cmd.log"; echo Success ;; *) exit 0 ;; esac'
@@ -240,24 +241,25 @@ mock unzip 'echo "$*" >> "$T/unzip.log"; [ "$1 $3" = "-p assets/dexopt/baseline.
 cat > "$T/profman-fake" <<'PF'
 #!/bin/sh
 echo "$0 $*" >> "$T/profman.log"
+[ ! -f "$T/profman-hangs" ] || exec sleep 9
 for a in "$@"; do case "$a" in --profile-file=*) src=${a#*=} ;; --reference-profile-file=*) ref=${a#*=} ;; esac; done
 echo "$src" > "$T/profman-src"; cat "$src" > "$T/profman-saw" 2>/dev/null
 e=$(cat "$T/profman-exit" 2>/dev/null || echo 0); [ "$e" = 0 ] || exit "$e"
 [ -f "$T/profman-writes-nothing" ] || cat "$src" > "$ref"
 PF
-# toybox's timeout: runs the rest, or answers 124 (timed out) with $T/profman-hangs, profman never run then.
-mock timeout 'echo "$*" >> "$T/timeout.log"; [ -f "$T/profman-hangs" ] && exit 124; shift; exec "$@"'
+# Shorten the real profile deadline and skip the post-install HOME delay.
+sed 's/^PROFILE_TIMEOUT=60$/PROFILE_TIMEOUT=2/;s/^sleep 3$/:/' "$FA_DIR/glassworks_update.sh" > "$T/update.sh"
 pm_bin() { cp "$T/profman-fake" "$T/apex/$1/profman"; chmod +x "$T/apex/$1/profman"; } # <art|runtime>
 # One update with the compile on and its waits at 0; $1 the API level ("" for none). Every case starts clean.
 prun() {
-  rm -rf "$T/profiles" "$T/timeout.log" "$T/log" "$T/am.log" "$T/cmd.log" "$T/unzip.log" "$T/profman.log" "$T/profman-src" "$T/profman-saw" "$T/setprop.log"
+  rm -rf "$T/profiles" "$T/log" "$T/am.log" "$T/cmd.log" "$T/unzip.log" "$T/profman.log" "$T/profman-src" "$T/profman-saw" "$T/setprop.log"
   mkdir -p "$T/profiles/cur/0/com.example.panel"
   [ -f "$T/no-ref-dir" ] || mkdir -p "$T/profiles/ref/com.example.panel"
   if [ -n "$1" ]; then setp ro.build.version.sdk "$1"; else rm -f "$T/props/ro.build.version.sdk"; fi
   GWU_DATA="$T/data" GWU_STAGE="$T/stage/update" GWU_RESTART_WAIT=0 GW_BOOT="$T/boot" \
     GWU_COMPILE_DELAY=0 GWU_COMPILE_RETRY=0 GWU_COMPILE_TRIES=2 GWU_MEMINFO="$T/meminfo" GWU_CGROUPS="$T/no-cgroups" \
     GWU_PROFILES="$T/profiles" GWU_PROFMAN="$T/apex/art/profman $T/apex/runtime/profman" \
-    "$SH" "$FA_DIR/glassworks_update.sh" >/dev/null 2>&1
+    "$SH" "$T/update.sh" >/dev/null 2>&1
 }
 cst() { prop sys.glassworks.compile.status; }
 APK=/data/app/com.example.panel/base.apk
@@ -282,7 +284,6 @@ has "profman (API 29): running status names profman" "$(grep '^sys.glassworks.co
 has "profman (API 29): logged" "$(cat "$T/log")" "compile: profman ($T/apex/runtime/profman) wrote the reference profile"
 has "profman (API 29): the test knobs logged" "$(cat "$T/log")" "profiles $T/profiles, profman $T/apex/art/profman $T/apex/runtime/profman"
 no_tmp "profman (API 29)"
-eq "profman (API 29): bounded by timeout's 60 s" "$(cut -d' ' -f1-2 "$T/timeout.log")" "60 $T/apex/runtime/profman"
 
 # Android 11: profman in the ART APEX, first when both are there.
 pm_bin art
@@ -324,9 +325,15 @@ touch "$T/profman-hangs"
 prun 30
 has "profman hangs: status ends ok, by ProfileInstaller" "$(cst)" ", ProfileInstaller"
 eq "profman hangs: the ProfileInstaller broadcast" "$(broadcast)" 1
-has "profman hangs: logged" "$(cat "$T/log")" "compile: no profman profile (profman timed out after 60 s); ProfileInstaller's broadcast instead"
+has "profman hangs: logged" "$(cat "$T/log")" "compile: no profman profile (profman timed out after 2 s); ProfileInstaller's broadcast instead"
 no_tmp "profman hangs"
 rm -f "$T/profman-hangs"
+touch "$T/broadcast-hangs"
+started=$SECONDS
+prun 31
+if (( SECONDS - started < 7 )); then ok "broadcast has its own deadline"; else no "broadcast held the updater"; fi
+eq "hung broadcast with no profile skips cmd" "$(cst)" "skipped: no profile (ProfileInstaller result=none)"
+rm "$T/broadcast-hangs"
 
 # A copy an earlier run left (the service stopped mid-step) is removed by the next one.
 printf stale > "$T/stage/update/baseline-1.prof"
@@ -387,6 +394,220 @@ prun 31
 has "a 10-digit versionCode: the running status whole" "$(grep '^sys.glassworks.compile.status=running' "$T/setprop.log")" "versionCode 2147483647, 878 MB available, ProfileInstaller"
 has "a 10-digit versionCode: the ok status whole" "$(cst)" "versionCode 2147483647, "
 has "...ending with the profile's source" "$(cst)" ", ProfileInstaller"
+rm -rf "$T"
+
+# --- 2c. Manage's manual compile, through each bundle's agent and one-shot updater -----------------
+fresh
+mkdir -p "$T/data/files/update" "$T/bundle/services" "$T/stage/update"
+printf 'MemAvailable:     900000 kB\n' > "$T/meminfo"
+setp init.svc.glassworks_update stopped
+setp sys.glassworks.update.status "ok: previous update"
+setp ro.build.version.sdk 27
+# Enforce the verifier contract, including its exact filename, uid and byte count. Only Android's
+# interpreter path in again() differs on the host.
+cat > "$T/boot/glassworks_verify" <<'VERIFY'
+#!/bin/sh
+src=$2/$3
+[ "$2" = "$T/data" ] && [ "$4" = 10999 ] && [ -f "$src" ] && [ ! -L "$src" ] &&
+  [ "$(stat -c %h "$src")" = 1 ] && [ "$(stat -c %s "$src")" = "$5" ] || exit 4
+case "$1 $3" in
+  "--move files/optimize") [ "$5" = 8 ] && [ ! -f "$T/wrong-owner" ] || exit 4 ;;
+  "--copy files/update/pending.apk") ;;
+  *) exit 4 ;;
+esac
+cp "$src" "$6" || exit 2
+echo "$5 $(stat -c %Y "$src")"
+if [ "$1" = --move ]; then rm "$src"; fi
+VERIFY
+chmod +x "$T/boot/glassworks_verify"
+cp "$FA_DIR/glassworks_agent_lib.sh" "$T/bundle/services/agent_lib.sh"
+sed "s|exec /system/bin/sh |exec $SH |" "$FA_DIR/glassworks_update.sh" > "$T/bundle/services/update.sh"
+mock am 'case "$1" in broadcast)
+  pkg=${5%%/*}; printf profile > "$T/profiles/cur/0/$pkg/primary.prof"
+  echo "Broadcast completed: result=1" ;; esac'
+mock cmd 'echo "$*" >> "$T/cmd.log"; echo Success'
+kick() {
+  GW_BOOT="$T/boot" GW_BUNDLE="$T/bundle" GW_SOURCE="bundle 1.2.3" GWA_BOOT_ID="$T/boot-id" GWU_STAGE="$T/stage/update" GWA_DIR="$T/agent" GWA_APP_DATA="$T/data" \
+    "$SH" -c 'CONTRACT=1; . "$T/bundle/services/agent_lib.sh"; gw_announce_agent; optimize_request'
+}
+service() {
+  GWU_DATA="$T/data" GWU_STAGE="$T/stage/update" GWU_BOOT_ID="$T/boot-id" GW_BOOT="$T/boot" GW_BUNDLE="$T/bundle" \
+    GWU_COMPILE_DELAY=0 GWU_COMPILE_RETRY=0 GWU_COMPILE_TRIES=2 GWU_MEMINFO="$T/meminfo" GWU_CGROUPS="$T/no-cgroups" \
+    GWU_PROFILES="$T/profiles" GWU_PROFMAN="$T/profman" "$SH" "$T/bundle/services/update.sh"
+}
+request_file="$T/data/files/optimize"
+echo first-boot > "$T/boot-id"
+ticket="$T/stage/update/optimize"
+manual_request() { printf optimize > "$request_file"; kick; }
+for frame in aqara-s1-plus dahua-vth5341g lululemon-mirror-1.1 shelly-wall-display-x1i shelly-wall-display-x2i \
+  shelly-wall-display-xl sonoff-nspanel-pro-120 sonoff-nspanel-pro-gen2; do
+  tools="$FA_DIR/../frames/$frame/tools"
+  src="$tools/root"; if [ "$frame" = aqara-s1-plus ]; then src="$tools/radio"; fi
+  for part in agent_lib update; do
+    has "$frame: bundle includes shared $part" "$(cat "$src/frame-bundle.sh")" "services/$part.sh=\$FRAME_AGENT/glassworks_$part.sh"
+  done
+  has "$frame: agent polls Manage" "$(cat "$src/glassworks_agent.sh")" "  optimize_request"
+  cp "$tools/root/glassworks_frame.sh" "$T/bundle/services/frame.sh"
+  pkg=$(sed -n 's/^PKG=//p' "$T/bundle/services/frame.sh")
+  mkdir -p "$T/profiles/cur/0/$pkg"
+  echo 123 > "$T/pm/$pkg"
+  rm -f "$T/cmd.log" "$T/props/ctl.start" "$T/setprop.log" "$T/props/sys.glassworks.compile.status"
+  manual_request
+  eq "$frame: capability names the running agent" "$(prop sys.glassworks.optimize.version)" "1:bundle 1.2.3"
+  eq "$frame: starts only the updater" "$(prop ctl.start)" glassworks_update
+  # init can lose a start. The next tap replaces the ticket, but one service consumes only one.
+  manual_request
+  eq "$frame: retry after a lost start" "$(grep -c '^ctl.start=' "$T/setprop.log")" 2
+  service
+  eq "$frame: only the installed package" "$(cat "$T/cmd.log")" "package compile -m speed-profile -f $pkg"
+  has "$frame: version-bound progress" "$(cat "$T/setprop.log")" "running: manual, versionCode 123,"
+  has "$frame: version-bound result" "$(cst)" "ok: manual, versionCode 123,"
+  eq "$frame: no install status" "$(prop sys.glassworks.update.status)" "ok: previous update"
+  if [ ! -e "$request_file" ] && [ ! -e "$ticket" ] && [ ! -e "$T/installed.apk" ]; then
+    ok "$frame: consumed once, no install"
+  else no "$frame: unexpected leftovers or install"; fi
+done
+
+rm -f "$T/cmd.log" "$T/props/ctl.start"
+manual_request; echo second-boot > "$T/boot-id"; service
+eq "a ticket from the previous boot expires immediately" "$(cat "$T/cmd.log" 2>/dev/null)" ""
+rm -f "$T/cmd.log" "$T/props/ctl.start"
+mock date 'echo "0+$(/bin/date +%s)"'
+manual_request
+eq "malformed clock never starts the service" "$(prop ctl.start)" ""
+rm "$T/bin/date"
+printf 'badinput' > "$request_file"; kick
+printf 'optimize extra' > "$request_file"; kick; rm -f "$request_file"
+ln -s "$T/meminfo" "$request_file"; kick; rm -f "$request_file"
+touch "$T/wrong-owner"; manual_request; rm "$T/wrong-owner"
+for offset in -130 130; do
+  printf optimize > "$request_file"; touch -d "@$(( $(date +%s) + offset ))" "$request_file"; kick
+done
+setp init.svc.glassworks_update running; manual_request; setp init.svc.glassworks_update stopped
+printf update > "$T/data/files/update/pending.apk"
+setp sys.glassworks.update.status requested; setp init.svc.glassworks_update running
+manual_request; setp sys.glassworks.update.status ""; setp init.svc.glassworks_update stopped
+eq "invalid, old, future or busy: no service started" "$(prop ctl.start)" ""
+chmod -x "$T/boot/glassworks_verify"; manual_request
+eq "no verifier: no button" "$(prop sys.glassworks.optimize.version)" ""
+chmod +x "$T/boot/glassworks_verify"
+mv "$T/bundle/services/update.sh" "$T/old"; kick
+eq "old updater: no button" "$(prop sys.glassworks.optimize.version)" ""
+mv "$T/old" "$T/bundle/services/update.sh"
+printf stale-apk > "$T/data/files/update/pending.apk"
+manual_request; echo 10998 > "$T/pm-uid.$pkg"; service; rm "$T/pm-uid.$pkg"
+echo '10999 1 second-boot' > "$ticket"; service
+eq "changed uid or expired ticket: no compile" "$(cat "$T/cmd.log" 2>/dev/null)" ""
+eq "a refused ticket never installs a leftover APK" "$(cat "$T/installed.apk" 2>/dev/null)" ""
+manual_request; setp init.svc.glassworks_bundle running; service
+eq "bundle started after pickup stops compilation" "$(cat "$T/cmd.log" 2>/dev/null)" ""
+setp init.svc.glassworks_bundle stopped
+manual_request; mkdir -p "$T/data/files/frame/bundle-in"; touch "$T/data/files/frame/bundle-in/manifest"; service
+eq "unpacked bundle blocks compilation even before init starts" "$(cat "$T/cmd.log" 2>/dev/null)" ""
+rm "$T/data/files/frame/bundle-in/manifest"
+manual_request; setp sys.glassworks.bundle.staged 1.2.4; service
+eq "staged bundle awaiting reboot blocks compilation" "$(cat "$T/cmd.log" 2>/dev/null)" ""
+setp sys.glassworks.bundle.staged ""
+rm -f "$T/cmd.log"
+setp sys.glassworks.update.status "running: stale"
+setp sys.glassworks.bundle.status "running: stale"
+manual_request; service
+has "dead services' stale properties don't block a new job" "$(cst)" "ok: manual, versionCode 123,"
+setp sys.glassworks.update.status ""; setp sys.glassworks.bundle.status ""
+rm -f "$T/cmd.log"
+printf 'MemAvailable:     100000 kB\n' > "$T/meminfo"
+manual_request; service
+has "low memory: skip with version" "$(cst)" "skipped: manual, versionCode 123,"
+has "low memory: reports why" "$(cst)" "low memory"
+eq "low memory: never compiled" "$(cat "$T/cmd.log" 2>/dev/null)" ""
+printf 'MemAvailable:     900000 kB\n' > "$T/meminfo"
+mock cmd 'echo Failure'
+manual_request; service
+has "compiler failure: version-bound error" "$(cst)" "error: manual, versionCode 123,"
+# Android 10: the same reference profile path as automatic optimization.
+setp ro.build.version.sdk 29
+mkdir -p "$T/profiles/ref/$pkg"
+mock unzip 'printf baseline'
+mock profman 'for arg in "$@"; do case "$arg" in --reference-profile-file=*) printf profile > "${arg#*=}" ;; esac; done'
+cp "$T/bin/profman" "$T/profman"
+mock cmd 'echo "$*" >> "$T/cmd.log"; echo Success'
+echo 'setprop init.svc.glassworks_bundle running' >> "$T/profman"
+manual_request; service
+eq "bundle starting during profile preparation wins before cmd" "$(cat "$T/cmd.log" 2>/dev/null)" ""
+setp init.svc.glassworks_bundle stopped
+rm -f "$T/cmd.log"
+cp "$T/bin/profman" "$T/profman"
+manual_request; service
+eq "manual: profman path" "$(cat "$T/cmd.log")" "package compile -m speed-profile -f --check-prof false $pkg"
+# Requests already queued and made mid-compile both install once. The mock compiler raises requested
+# and sleeps past the app's 30-second deadline unless the updater stops it first.
+write_frame_conf
+cp "$T/boot/glassworks_frame.sh" "$T/bundle/services/frame.sh"
+echo 100 > "$T/pm/com.example.panel"
+mkdir -p "$T/profiles/cur/0/com.example.panel"
+printf update > "$T/data/files/update/pending.apk"
+mv "$T/bin/pm" "$T/bin/pm-real"
+mock pm 'if [ "$1" = install ]; then echo install >> "$T/order"; fi; exec "$T/bin/pm-real" "$@"'
+mock cmd 'echo start >> "$T/order"; setprop persist.glassworks.compile_after_update off
+  setprop sys.glassworks.update.status requested; exec sleep 45'
+manual_request; setp init.svc.glassworks_update running
+started=$SECONDS
+service & worker=$!
+for _ in {1..100}; do [ "$(prop sys.glassworks.update.status)" = requested ] && break; sleep 0.05; done
+kick  # a new agent process, with none of the previous process's variables
+wait "$worker"
+setp init.svc.glassworks_update stopped
+if (( SECONDS - started < 30 )); then ok "45 s compile yields before the APK expires"; else no "APK handoff missed 30 s deadline"; fi
+eq "same service installs after a restarted agent" "$(tr '\n' ' ' < "$T/order")" "start install "
+eq "update wins with its own status" "$(prop sys.glassworks.update.status)" "ok: com.example.panel 100 -> 101"
+manual_request; printf optimize > "$request_file"; setp sys.glassworks.update.status requested; service
+eq "already requested update discards ticket" "$(prop sys.glassworks.update.status)" "ok: com.example.panel 101 -> 102"
+eq "install consumes a tap the agent hasn't seen yet" "$(cat "$request_file" 2>/dev/null)" ""
+eq "no extra manual compile" "$(tr '\n' ' ' < "$T/order")" "start install install "
+rm -f "$T/props/ctl.start" "$T/setprop.log"
+setp sys.glassworks.update.status requested
+kick
+eq "fresh agent restarts an APK request missed by a dead one-shot" "$(prop ctl.start)" glassworks_update
+kick; kick
+cp "$T/data/files/update/pending.apk" "$T/new.apk"; mv "$T/new.apk" "$T/data/files/update/pending.apk"
+kick; kick; kick
+eq "a replacement APK has its own three attempts" "$(grep -c '^ctl.start=' "$T/setprop.log")" 6
+for state in stopped ""; do
+  setp sys.glassworks.update.status ""; kick
+  setp init.svc.glassworks_update "$state"
+  setp sys.glassworks.update.status requested
+  : > "$T/setprop.log"
+  for pass in {1..6}; do kick; done
+  eq "lost starts (${state:-unset}): stop after three across agent restarts" "$(grep -c '^ctl.start=glassworks_update$' "$T/setprop.log")" 3
+  eq "lost starts (${state:-unset}): one terminal failure" "$(grep -c '^sys.glassworks.update.status=error:' "$T/setprop.log")" 1
+done
+setp init.svc.glassworks_update stopped
+
+# An update arrives while a profile tool is blocked. Skip only the post-install HOME delay.
+mock sleep '[ "$1" = 3 ] || exec /bin/sleep "$@"'
+mock cmd 'echo unexpected-compile >> "$T/order"'
+mkdir -p "$T/profiles/ref/com.example.panel"
+for step in profman broadcast; do
+  setp sys.glassworks.update.status ""
+  setp persist.glassworks.compile_after_update ""
+  : > "$T/order"
+  mock blocked 'echo profile >> "$T/order"; setprop persist.glassworks.compile_after_update off
+    setprop sys.glassworks.update.status requested; exec sleep 9'
+  if [ "$step" = profman ]; then
+    cp "$T/bin/blocked" "$T/profman"
+    manual_request
+    expected="profile install "
+  else
+    setp ro.build.version.sdk 27
+    mock am '[ "$1" != broadcast ] || exec "$T/bin/blocked"'
+    expected="install profile install "
+  fi
+  started=$SECONDS
+  service
+  if (( SECONDS - started < 7 )); then ok "$step yields promptly"; else no "APK waited for $step"; fi
+  eq "$step yields to the newer APK before cmd" "$(tr '\n' ' ' < "$T/order")" "$expected"
+  no_tmp "$step handoff"
+done
 rm -rf "$T"
 
 # --- 3. glassworks_firstboot.sh ------------------------------------------------------------------

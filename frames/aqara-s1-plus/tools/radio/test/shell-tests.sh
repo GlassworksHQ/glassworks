@@ -1165,7 +1165,10 @@ for f in backup_nvm router_bridge children_ok num_in take_app_dataset thread_lea
 done
 # Less the computers over USB adb (adb_*): the agent's alone, the old helper never had them.
 a=$(sed -n '/^while true; do/,$p' "$R/frames/aqara-s1-plus/tools/radio/glassworks_agent.sh" | grep -v '^  adb_' | grep -v '^  aq_apply ' | sed 's/glassworks/s1kiosk/g; s/GWA_/S1R_/g; s/the agent/the helper/g; s/gw_sleep /sleep /g')
-check "...and its main loop is the agent's" test -n "$a" -a "$a" = "$(sed -n '/^while true; do/,$p' "$R/frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh")"
+# Only the modern agent has the update slot. Require its request poll in every mode, before bt_publish.
+b=$(sed -n '/^while true; do/,$p' "$R/frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh" |
+  awk '{ print } $0 == "  thread_stored" { print "  optimize_request" }')
+check "...and the agent keeps its main loop with the Optimize poll" test -n "$a" -a "$a" = "$b"
 
 # ------------------------------------------------------------------------------- app updates
 echo "--- glassworks_update.sh"
@@ -1239,6 +1242,22 @@ request() { # <versionCode>: the app asks for the next update while the service 
   echo "$1" > "$T/pm-next"; stage; printf requested > "$T/props/sys.glassworks.update.status"
 }
 rm -f "$T/props/persist.glassworks.compile_after_update"; echo 3 > "$T/dex2oat-secs"
+# The boot verifier, with real app ownership. Even a correct command in another uid's file
+# cannot trigger a manual compile. An APK left in the app's update directory stays untouched.
+cprep
+manual_kick() {
+  GW_BOOT="$TB" GWA_APP_DATA="$APP" GWA_DIR="$T" /system/bin/sh -c '
+    CONTRACT=5; . "$GW_BOOT/glassworks_agent_lib.sh"; gw_announce_agent; optimize_request'
+}
+printf optimize > "$APP/files/optimize"; chown 10051 "$APP/files/optimize"
+manual_kick
+check "manual: wrong owner refused by verifier" test ! -e /data/glassworks/update/optimize
+chown 10050 "$APP/files/optimize"
+manual_kick
+check "manual: verified command consumed once" test ! -e "$APP/files/optimize" -a -f /data/glassworks/update/optimize
+crun
+check "manual: compiled the installed version" has "$(cstat)" "ok: manual, versionCode 30200,"
+check "manual: no install" test "$(cat "$T/pm-version")" = 30200 -a -z "$(prop sys.glassworks.update.status)"
 cbg
 until_ is_ok
 check "compile: the update's ok comes first, while the service still runs" has "$(prop sys.glassworks.update.status)" "ok: sh.edm.s1kiosk 30200 -> 30300"

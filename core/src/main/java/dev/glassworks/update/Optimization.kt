@@ -18,7 +18,11 @@ import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
 
 enum class Optimization(val refresh: Boolean = false) {
-    YES, NO, CHECKING(true), RUNNING(true), UNKNOWN
+    YES, NO, CHECKING(true), RUNNING(true), INCONCLUSIVE, UNKNOWN
+}
+
+class OptimizationReport(val state: Optimization, available: Boolean = false, val attempted: Boolean = false) {
+    val canOptimize = available && (state == Optimization.NO || state == Optimization.INCONCLUSIVE)
 }
 
 // Only pairs measured on panels. The ISA is the app process's, not necessarily the device's first ABI.
@@ -40,8 +44,10 @@ internal fun optimization(api: Int, isa: String, listed: Long, compiled: Long): 
     api to isa !in measured || listed < 1_000_000 || compiled <= 0 -> Optimization.UNKNOWN
     compiled >= 4 * listed -> Optimization.YES
     compiled <= 2 * listed -> Optimization.NO
-    else -> Optimization.UNKNOWN
+    else -> Optimization.INCONCLUSIVE
 }
+
+private fun compileVersion(status: String) = status.substringAfter("versionCode", "").substringBefore(',').trim()
 
 /** sys.glassworks.compile.status is cleared at boot, but may survive a dead or hung updater. */
 internal class CompileProgress(private val version: Int, private val now: () -> Long) {
@@ -49,7 +55,7 @@ internal class CompileProgress(private val version: Int, private val now: () -> 
 
     fun read(status: String, alive: Boolean): Optimization? {
         val waiting = status.startsWith("waiting:")
-        val code = status.substringAfter("versionCode", "").substringBefore(',').trim()
+        val code = compileVersion(status)
         val current = code == version.toString() || waiting && code.isEmpty()
         if (!alive || !current || !(waiting || status.startsWith("running:"))) {
             since = null
@@ -89,7 +95,63 @@ internal class OptimizationCheck(
         return next
     }
 
-    fun about(context: Context): Optimization = await(start(context), 1_000)
+    private var failed = false
+
+    fun about(context: Context, installing: () -> Boolean): OptimizationReport =
+        report(await(start(context), 1_000), context.filesDir, installing())
+
+    fun optimize(context: Context, installing: () -> Boolean): Boolean =
+        request(await(start(context), 1_000), context.filesDir, installing())
+
+    // The agent takes the request before init publishes progress. Keep the deadline and previous
+    // result in a separate app-private file so a process restart doesn't reopen that gap.
+    @Synchronized fun report(state: Optimization, files: File, installing: Boolean): OptimizationReport {
+        val source = property("sys.glassworks.agent.source")
+        if (source.isEmpty() || property("sys.glassworks.optimize.version") != "1:$source" ||
+            property("init.svc.glassworks_agent") != "running") return OptimizationReport(state)
+        val status = property("sys.glassworks.compile.status")
+        val busy = installing || property("init.svc.glassworks_bundle") == "running" ||
+            property("sys.glassworks.bundle.staged").isNotEmpty() || File(files, "frame/bundle-in/manifest").isFile ||
+            property("sys.glassworks.update.status") == "requested" && File(files, "update/pending.apk").isFile
+        val queued = File(files, "optimize.queued")
+        if (queued.isFile) {
+            val record = try {
+                DataInputStream(queued.inputStream()).use { it.readLong() to it.readUTF() }
+            } catch (_: IOException) { null }
+            if (!busy && state != Optimization.RUNNING && record != null && record.second == status) {
+                if (now() - record.first in 0L until 30_000L) return OptimizationReport(Optimization.RUNNING)
+                File(files, "optimize").delete()
+                failed = true
+            }
+            queued.delete()
+        }
+        val available = !busy && property("init.svc.glassworks_update") != "running" &&
+            property("persist.glassworks.compile_after_update") != "off"
+        val finished = status.substringBefore(':') in setOf("ok", "error", "skipped", "off") &&
+            status.substringAfter(": ").startsWith("manual,") && compileVersion(status) == version.toString()
+        return OptimizationReport(state, available, failed || finished)
+    }
+
+    @Synchronized fun request(state: Optimization, files: File, installing: Boolean): Boolean {
+        if (!report(state, files, installing).canOptimize) return false
+        val tmp = File(files, "optimize.tmp")
+        val queued = File(files, "optimize.queued")
+        failed = try {
+            tmp.writeText("optimize")
+            DataOutputStream(queued.outputStream()).use {
+                it.writeLong(now())
+                it.writeUTF(property("sys.glassworks.compile.status"))
+            }
+            !tmp.renameTo(File(files, "optimize"))
+        } catch (_: IOException) {
+            true
+        }
+        if (failed) {
+            tmp.delete()
+            queued.delete()
+        }
+        return !failed
+    }
 
     /** Count from About's first pending answer, not the update receiver. A dashboard that never
      * loads must not keep reloading About. A later manual visit can still get a real answer. */

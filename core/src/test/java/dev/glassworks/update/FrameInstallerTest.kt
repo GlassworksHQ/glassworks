@@ -130,6 +130,32 @@ class FrameInstallerTest {
         assertFalse("a signature never outlives its bundle", kept.exists())
     }
 
+    @Test fun aCompileOutlastingThirtySecondsFinishesBeforeTheLoaderTakesTheBundle() {
+        var remaining = 71_000L
+        val i = FrameInstaller("aqara-s1-plus", loader, files, model, net, onChange = {}, now = { clock },
+            updaterRunning = { remaining > 0 }, sleep = {
+                if (remaining > 0) {
+                    assertTrue(File(files, loader.stageDir + "/manifest").isFile)
+                    assertTrue(loader.calls.isEmpty())
+                    remaining -= it
+                }
+                clock += it
+            })
+        model.onChecked(FrameOffer.newest(listOf(release()), "aqara-s1-plus"))
+        i.run((model.begin(clock, null) as FrameUpdateModel.Begin.Started).attempt)
+        assertEquals(0L, remaining)
+        assertEquals(listOf("request", "restart"), loader.calls)
+    }
+
+    @Test fun aStuckUpdaterCannotStageOrRebootAfterTheFrameAttemptExpires() {
+        val i = FrameInstaller("aqara-s1-plus", loader, files, model, net, onChange = {}, now = { clock },
+            updaterRunning = { true }, sleep = { clock += it })
+        model.onChecked(FrameOffer.newest(listOf(release()), "aqara-s1-plus"))
+        i.run((model.begin(clock, null) as FrameUpdateModel.Begin.Started).attempt)
+        assertTrue(loader.calls.isEmpty())
+        assertFalse(model.busy)
+    }
+
     @Test fun theRestartComesOnlyAfterTheLoadersRecordSaysStaged() {
         loader.state = "none - 1000000 -"
         var stateAtRestart: String? = null
