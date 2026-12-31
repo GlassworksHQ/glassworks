@@ -436,11 +436,12 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val whiteSpace = decls["white-space"]?.value?.trim() ?: "nowrap"
         val wraps = whiteSpace !in setOf("nowrap", "pre")
         tv.maxLines = if (wraps) Int.MAX_VALUE else 1
-        tv.setHorizontallyScrolling(!wraps)
         // Neither is inherited: `unset` and the like are `clip` and `visible`, over `.ellipsis`.
         val clip = decls["text-overflow"]?.value?.trim()?.lowercase(Locale.ROOT) in setOf("clip", "unset", "initial", "inherit", "revert") ||
             decls["overflow"]?.value?.trim()?.lowercase(Locale.ROOT) in SPILLS
-        if (wraps || clip) tv.clearCut()
+        tv.clip = !wraps && clip
+        tv.setHorizontallyScrolling(!wraps)
+        if (wraps) tv.clearCut()
         tv.ellipsize = if (wraps || clip) null else TextUtils.TruncateAt.END
         // Its own, else the grid's, else `#container`'s. A flex box puts the text at its start, whatever the alignment.
         val align = (decls["text-align"]?.value?.trim()?.takeIf { it !in INHERITED } ?: card.align?.trim()?.takeIf { it !in INHERITED } ?: "center").lowercase(Locale.ROOT)

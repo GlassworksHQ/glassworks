@@ -1372,29 +1372,50 @@ def _spills(css: str) -> bool:
     return False
 
 
+def _button_card_valid(value: str) -> bool:
+    """Match ButtonCardCss.balanced and the site's valid() after removing trailing semicolons."""
+    depth, quote = 0, ""
+    for c in value:
+        if quote:
+            if c == quote:
+                quote = ""
+        elif c in "\"'":
+            quote = c
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth < 0:
+                return False
+        elif c in ";{}":
+            return False
+    return not quote and depth == 0
+
+
 def _button_card_declarations(entries: list) -> dict:
-    # Object.assign merges exact keys first. CSS names and priorities apply to the result.
+    # Object.assign merges exact keys first. Lit then updates CSS properties in key order.
     raw = {}
     for entry in entries:
         if isinstance(entry, dict):
             raw.update(entry)
     out = {}
-    important = set()
     for key, value in raw.items():
-        if not isinstance(key, str) or value is None or _spills(str(value)):
+        if not isinstance(key, str) or value is None:
             continue
         name = key.strip()
+        if "-" not in name:
+            if re.match(r"[A-Z]", name):
+                continue
+            name = re.sub(r"^(?:webkit|moz|ms|o)(?=[A-Z])|[A-Z]", r"-\g<0>", name)
         if not name.startswith("--"):
             name = name.lower()
-        css = strip_css_comments(str(value)).strip().rstrip("; ").lower()
+        if value == "":
+            out.pop(name, None)
+            continue
+        css = strip_css_comments(str(value)).strip().rstrip("; \t\r\n\f").lower()
         v = css.removesuffix("!important").strip()
-        if not v:
-            continue
-        if css.endswith("!important"):
-            important.add(name)
-        elif name in important:
-            continue
-        out[name] = v
+        if v and _button_card_valid(v):
+            out[name] = v
     return out
 
 
@@ -1407,6 +1428,8 @@ def _button_card_part(texts: list, part: str, field: str | None = None) -> dict:
         items = styles.get(part) if field is None else fields.get(field)
         if isinstance(items, list):
             entries.extend(items)
+        elif field is not None and field in fields:
+            entries.clear()
     return _button_card_declarations(entries)
 
 

@@ -182,7 +182,32 @@ class ButtonCardFlexAndLayoutTest {
         }
         checkRows(host, dp, """{"Align-Content":"end"}""", 125, 180)
         checkRows(host, dp, """{"align-content":"end"},{"Align-Content":"start"},{"align-content":"center"}""", 35, 90)
-        checkRows(host, dp, """{"align-content":"end !IMPORTANT"},{"Align-Content":"start"}""", 125, 180)
+        // Lit updates each spelling in order. The settled result can differ from the first style attribute.
+        checkRows(host, dp, """{"align-content":"end !IMPORTANT"},{"Align-Content":"start"}""", 35, 90)
+        checkRows(host, dp, """{"alignContent":"end"}""", 125, 180)
+        checkRows(host, dp, """{"align-content":"end"},{"Align-Content":""}""", 80, 135)
+        checkRows(host, dp, """{"align-content":"end"},{"Align-Content":"start)"}""", 125, 180)
+    }
+
+    @Test
+    fun aFieldListIsReplacedByStateTextButAnOrdinaryNameListStays() = atPanelDensities { host, dp ->
+        val options = """"name":"Desk","entity":"light.desk","show_icon":false,"custom_fields":{"f":"Field"},
+            "styles":{"name":[{"height":"35px","Height":"50px","backgroundColor":"red"}],
+            "custom_fields":{"f":[{"height":"50px"}]}},
+            "state":[{"value":"on","styles":{"name":"","custom_fields":{"f":""}}}]"""
+        val width = (200 * dp).roundToInt()
+        val card = buildCard(host, options, width)
+        val field = text(card, "Field")
+        val name = text(card, "Desk")
+        for (state in listOf("off", "on", "off")) {
+            store.putLocal(EntityState("light.desk", state, emptyMap()))
+            idleMainLooper()
+            card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST))
+            card.layout(0, 0, width, card.measuredHeight)
+            assertEquals((35 * dp).roundToInt(), name.height)
+            assertTrue(name.background != null)
+            if (state == "on") assertTrue(field.height < name.height) else assertEquals((50 * dp).roundToInt(), field.height)
+        }
     }
 
     @Test

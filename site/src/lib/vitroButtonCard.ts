@@ -298,17 +298,21 @@ function declarations(lists: unknown[]): Map<string, string> {
     }
   }
   const out = new Map<string, string>();
-  const important = new Set<string>();
   for (const [key, value] of raw) {
     if (value === null || value === undefined) continue;
-    const k = key.trim().startsWith("--") ? key.trim() : key.trim().toLowerCase();
+    const name = key.trim();
+    if (!name.includes("-") && /^[A-Z]/.test(name)) continue;
+    const cssName = name.includes("-") ? name : name.replace(/^(?:webkit|moz|ms|o)(?=[A-Z])|[A-Z]/g, "-$&");
+    const k = cssName.startsWith("--") ? cssName : cssName.toLowerCase();
+    if (value === "") {
+      out.delete(k);
+      continue;
+    }
     const text = stripCssComments(String(value)).trim();
     const at = topLevelSemicolon(text);
     const css = (at >= 0 && !/[^;\s]/.test(text.slice(at)) ? text.slice(0, at) : text).trim();
     const v = css.replace(/!important$/i, "").trim();
     if (!v || !valid(v)) continue;
-    if (v !== css) important.add(k);
-    else if (important.has(k)) continue;
     out.set(k, v);
   }
   return out;
@@ -334,6 +338,7 @@ function partStyles(config: Obj, state: Obj | null, part: string, field?: string
     const styles = o && isObj(o.styles) ? o.styles : {};
     return field === undefined ? styles[part] : isObj(styles.custom_fields) ? styles.custom_fields[field] : undefined;
   });
+  if (field !== undefined && lists[1] !== undefined && !Array.isArray(lists[1])) return new Map();
   const out = declarations(lists);
   for (const [k, value] of out) out.set(k, value.toLowerCase());
   return out;

@@ -50,11 +50,24 @@ object ButtonCardCss {
 
     /** The card's style part and its matched state's, as in _buildStyleGeneric and the custom field lists. */
     fun part(config: JSONObject, state: JSONObject?, part: String, field: String? = null): Map<String, Decl> {
-        fun of(o: JSONObject?): JSONArray? {
-            val styles = o?.optJSONObject("styles") ?: return null
-            return if (field == null) styles.optJSONArray(part) else styles.optJSONObject("custom_fields")?.optJSONArray(field)
-        }
-        return merged(of(config), of(state))
+        val base = config.optJSONObject("styles")
+        val active = state?.optJSONObject("styles")
+        if (field == null) return merged(base?.optJSONArray(part), active?.optJSONArray(part))
+        // mergeDeep concatenates two field lists, but a state with a non-list replaces the whole field.
+        val replacement = active?.optJSONObject("custom_fields")?.opt(field)
+        if (replacement != null && replacement !is JSONArray) return emptyMap()
+        return merged(base?.optJSONObject("custom_fields")?.optJSONArray(field), replacement as? JSONArray)
+    }
+
+    private val camelBoundary = Regex("""^(?:webkit|moz|ms|o)(?=[A-Z])|[A-Z]""")
+
+    // Lit leaves dashed names alone, and turns DOM names such as backgroundColor into CSS names.
+    private fun property(key: String): String? {
+        val name = key.trim()
+        if (name.startsWith("--")) return name
+        if ('-' in name) return name.lowercase(Locale.ROOT)
+        if (name.isEmpty() || name[0] in 'A'..'Z') return null // Height would be -height, which CSS ignores.
+        return if (name.any { it in 'A'..'Z' }) camelBoundary.replace(name) { "-" + it.value }.lowercase(Locale.ROOT) else name
     }
 
     private fun merged(base: JSONArray?, state: JSONArray?): Map<String, Decl> {
@@ -70,14 +83,17 @@ object ButtonCardCss {
         }
         append(base)
         append(state)
-        // Only now does lit write CSS. Different spellings can name the same property, except for custom properties.
+        // On update Lit sets each key separately. A later spelling replaces even an important declaration.
         val out = LinkedHashMap<String, Decl>()
         for ((key, value) in raw) {
             if (value == JSONObject.NULL) continue
-            val name = key.trim().let { if (it.startsWith("--")) it else it.lowercase(Locale.ROOT) }
+            val name = property(key) ?: continue
             val text = ButtonCardJs.value(if (value is String) value else jsString(value)) as String
+            if (text.isEmpty()) {
+                out.remove(name)
+                continue
+            }
             val d = toDecl(name, text) ?: continue
-            if (!d.important && out[name]?.important == true) continue
             out.remove(name)
             out[name] = d
         }
