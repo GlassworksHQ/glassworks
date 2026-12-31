@@ -532,13 +532,14 @@ on the way:
 - ✅ ESPHome **select** `Dashboard` (`select.s1_panel_dashboard` on a panel added before #63, `glassworks_panel_`
   on one added before #260, `aqara_s1_plus_` on a new S1, [Names](esphome.md#names); object_id `dashboard`) on the
   device page. Options: **Default** (HA's root, i.e. the user's default dashboard), then every
-  Lovelace dashboard by title (duplicates get the `url_path` appended), then **Custom** only while
+  Lovelace dashboard by title, Overview too if it has a dashboard of its own (duplicates get the `url_path`
+  appended), then **Custom** only while
   the saved URL matches none of them. Choosing one saves the dashboard URL and reloads; the URL stays
   on the same HA host, so no restart for the secure-context hosts. Default goes back to `auto` when
   discovery found that same HA, else to `<ha>/`. Code: `dashboard/DashboardOptions.kt` (pure,
   `DashboardOptionsTest`), `PanelDevice`.
-- ✅ Current state: `auto`, `<ha>/` and `<ha>/lovelace…` → Default; `<ha>/<url_path>[/view][?…]` → that
-  dashboard; any other path or host → Custom.
+- ✅ Current state: `auto` and `<ha>/` → Default; `<ha>/<url_path>[/view][?…]` → that dashboard (`<ha>/lovelace…`:
+  Overview); any other path or host → Custom.
 - ✅ **Where the list comes from:** the logged-in HA frontend in the GeckoView, so it works with
   today's cookie session as well as with external auth. `content.js` calls the page's own
   `document.querySelector('home-assistant').hass.callWS({type: 'lovelace/dashboards/list'})`
