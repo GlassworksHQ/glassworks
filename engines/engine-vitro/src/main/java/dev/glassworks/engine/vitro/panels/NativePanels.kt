@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.panels
 
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
@@ -100,6 +102,14 @@ internal object NativePanels {
     /** Closes the native panel over [view], if one shows. */
     fun close(view: VitroView): Boolean = view.closeNativePanel()
 
+    /** Whether [child] is part of the page under the native panel of [view], with nothing of it to be seen. */
+    fun occludes(view: VitroView, child: View): Boolean {
+        if (child !== view.shell && child !== view.backdrop && child !== view.overlayLayer) return false
+        // The page stands beside a docked sidebar, as the panel does: it's never under the sidebar.
+        val panel = view.nativePanel?.takeIf { it.hidesPage } ?: return false
+        return panel.left <= child.left && panel.top <= child.top && panel.right >= child.right && panel.bottom >= child.bottom
+    }
+
     /**
      * [close], except when [url] is another folder of the player the media page over [view] shows: [open] moves it there. One that
      * waits for Home Assistant's page to cover it is done, and a new one opens.
@@ -118,6 +128,10 @@ internal abstract class NativePanelView(ctx: VitroCardContext) : LinearLayout(ct
     abstract fun applyBottomCover(area: android.graphics.Rect?)
     abstract fun stop()
     abstract val isLoading: Boolean
+
+    /** Nothing of the page shows through it: a theme can give it a see-through `primary-background-color`. */
+    val hidesPage: Boolean
+        get() = visibility == View.VISIBLE && alpha >= 1f && (background as? ColorDrawable)?.let { Color.alpha(it.color) == 255 } == true
 
     /** What Labs calls the page, where it isn't a dashboard's. */
     open val pageName: String? get() = null

@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Region
 import android.view.Gravity
 import android.view.MotionEvent
@@ -41,6 +42,7 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.panels.rebuildNativePanelForLocale
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ProfileTheme
@@ -1187,6 +1189,9 @@ class VitroView(
         super.onWindowFocusChanged(hasWindowFocus)
         if (hasWindowFocus) idlePreparer.onScreenStateChanged()
     }
+
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
+        if (NativePanels.occludes(this, child)) false else super.drawChild(canvas, child, drawingTime)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
