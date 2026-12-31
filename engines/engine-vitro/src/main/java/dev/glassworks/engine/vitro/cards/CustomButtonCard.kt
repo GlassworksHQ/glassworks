@@ -29,6 +29,8 @@ import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.theme.cardEm
+import dev.glassworks.engine.vitro.theme.hasEmUnit
+import dev.glassworks.engine.vitro.theme.parseCardFontSizeDp
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ActionGestures
@@ -210,14 +212,27 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // button-card sets these on `ha-card` itself (`styleMap`): one whose variable the page doesn't have is `unset` there too (#4293).
         val asWritten = cardDecls.values.joinToString(";") { it.value }
         val page = if (!CssVarCalls.contains(asWritten)) cardVars else buttonCardPageVars(ctx, cardVars)
+        val needsSurfaceEm = raw.optJSONObject("card_mod") != null || ctx.scope.colors != null ||
+            surface.cardTheme.let { t ->
+                t.cardMod.emRadiusCss != null || t.cardMod.emBorderWidthCss != null ||
+                    hasEmUnit(t.vars["ha-card-border-radius"]) || hasEmUnit(t.vars["ha-card-border-width"]) ||
+                    hasEmUnit(t.vars["ha-card-box-shadow"]) || hasEmUnit(t.cardBorderRadiusCss) ||
+                    hasEmUnit(t.cardShadowCss) || t.cardShape.values.any(::hasEmUnit)
+            } ||
+            CARD_VAR_PROPS.any { (v, _) -> hasEmUnit(cardVars[v]) } ||
+            cardDecls.any { (k, d) -> k != "font-size" && hasEmUnit(ThemeResolver.resolveValue(d.value, page, 0)) }
         for (d in cardDecls.values) {
             val n = d.name.lowercase(Locale.ROOT)
             if (n !in surfaceProps) continue
+            if (n == "font-size" && !needsSurfaceEm) continue
             val v = CardModUnset.computed(n, d.value, page, knowsAll = true)?.trim() ?: continue
             if (n in ButtonCardPicture.UNDER && ButtonCardPicture.url(v) != null) { cardCss.append(ButtonCardPicture.UNDER[n]); continue }
             // `border-style: none` takes the theme's border off; `solid` keeps it.
             if (n == "border-style") { if (v == "none" || v == "hidden" || v == "unset") cardCss.append("border-width: 0;"); continue }
-            cardCss.append("$n: $v${if (d.important) " !important" else ""};")
+            val emitted = if (n == "font-size" && parseCardFontSizeDp(v, ctx.theme.haBodyEm) == null) {
+                fontSize(v, ctx.theme.haBodyEm, page)?.let { it.toString() + "px" } ?: v
+            } else v
+            cardCss.append("$n: $emitted${if (d.important) " !important" else ""};")
         }
         surface.picture.wanted = ButtonCardPicture.of(cardDecls.values) { ThemeResolver.resolveValue(it.value, cardVars, 0) }
         surface.setOwnCss(if (cardCss.isEmpty()) "" else "ha-card[style] { $cardCss }")
@@ -240,7 +255,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // Typography the card's texts inherit. Not the card's `text-align`: `#container` sets its own.
         val cardStyle = TextStyle(
             color = cardDecls["color"]?.let { resolveColor(it.value, cardVars) } ?: fontColor ?: ctx.cardInk,
-            sizePx = cardDecls["font-size"]?.let { fontSize(it.value, BASE_FONT_PX, cardVars) } ?: BASE_FONT_PX,
+            sizePx = cardDecls["font-size"]?.let { fontSize(it.value, ctx.theme.haBodyEm, cardVars) } ?: BASE_FONT_PX,
             weight = cardDecls["font-weight"]?.let { weight(it.value, 400) } ?: 400,
             italic = cardDecls["font-style"]?.value?.trim() == "italic" || cardDecls["font-style"]?.value?.trim() == "oblique",
             family = cardDecls["font-family"]?.value,
@@ -1044,7 +1059,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         FONT_KEYWORDS[s]?.let { return it }
         if (s == "smaller") return parentPx / 1.2f
         if (s == "larger") return parentPx * 1.2f
-        return css.length(s)?.px(parentPx, parentPx)
+        return css.fontSize(s, parentPx)
     }
 
     private fun weight(v: String, parent: Int): Int? = when (val s = v.trim().lowercase(Locale.ROOT)) {

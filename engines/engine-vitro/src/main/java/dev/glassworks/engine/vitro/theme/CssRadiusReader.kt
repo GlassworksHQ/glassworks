@@ -10,11 +10,17 @@ import java.util.Locale
  * Reads a `border-radius` as a browser does (CSS Values 4), all of it: what makes one part invalid makes the whole value so.
  * A value can be right and still say something Vitro doesn't work out: [unread].
  */
-internal class CssRadiusReader(value: String, private val em: Float) {
+internal class CssRadiusReader(
+    value: String,
+    private val em: Float,
+    private val vw: Float = Float.NaN,
+    private val vh: Float = Float.NaN,
+) {
     private val css = ThemeResolver.stripCssComments(value).lowercase(Locale.ROOT)
     private var at = 0
     private var depth = 0
     private var tooDeep = false
+    private var sawPercent = false
 
     /** The heights after a slash, or null when the widths apply down the sides too. */
     var heights: List<CssLength.Value>? = null
@@ -67,13 +73,12 @@ internal class CssRadiusReader(value: String, private val em: Float) {
 
     /** All of it as one length in px, of either sign: NaN for one Vitro doesn't work out, null when it's no length. */
     private fun length(): Float? {
-        if ('%' in css) return null
         space()
         if (at == css.length) return null
         val function = css[at].isLetter()
         val p = (if (function) function() else number()) ?: return if (tooDeep) Float.NaN else null
         space()
-        if (at < css.length || p.kind == Kind.NUMBER && (function || p.amount != 0f)) return null
+        if (sawPercent || at < css.length || p.kind == Kind.NUMBER && (function || p.amount != 0f)) return null
         return if (unread || p.amount.isInfinite()) Float.NaN else p.amount
     }
 
@@ -114,6 +119,7 @@ internal class CssRadiusReader(value: String, private val em: Float) {
         val n = css.substring(from, at).toFloatOrNull() ?: return null
         if (at < css.length && css[at] == '%') {
             at++
+            sawPercent = true
             return Part(Kind.LENGTH, n, percent = true)
         }
         return when (val unit = word()) {
@@ -128,7 +134,21 @@ internal class CssRadiusReader(value: String, private val em: Float) {
             "q" -> Part(Kind.LENGTH, n * (96f / 101.6f))
             "em" -> Part(Kind.LENGTH, n * em)
             "rem" -> Part(Kind.LENGTH, n * CssLength.HA_ROOT_FONT_PX)
-            else -> if (unit in UNITS) Part(Kind.LENGTH, n).also { if (n != 0f) unread = true } else null
+            else -> viewportUnit(unit)?.let { basis ->
+                if (vw.isFinite() && vh.isFinite()) Part(Kind.LENGTH, n * basis / 100f)
+                else Part(Kind.LENGTH, n).also { if (n != 0f) unread = true }
+            } ?: if (unit in UNITS) Part(Kind.LENGTH, n).also { if (n != 0f) unread = true } else null
+        }
+    }
+
+    private fun viewportUnit(unit: String): Float? {
+        val base = if (unit.length >= 3 && (unit[0] == 's' || unit[0] == 'l' || unit[0] == 'd')) unit.substring(1) else unit
+        return when (base) {
+            "vw", "vi" -> vw
+            "vh", "vb" -> vh
+            "vmin" -> minOf(vw, vh)
+            "vmax" -> maxOf(vw, vh)
+            else -> null
         }
     }
 
@@ -260,7 +280,8 @@ internal class CssRadiusReader(value: String, private val em: Float) {
             value.lowercase(Locale.ROOT) in KEYWORDS || CssRadiusReader(value, CssLength.HA_ROOT_FONT_PX).read() != null
 
         /** [value] as one length in px, an em being [em] px: written out or a `calc()`, of either sign. NaN for one only the browser works out, null for anything else. */
-        fun length(value: String, em: Float): Float? = CssRadiusReader(value, em).length()
+        fun length(value: String, em: Float, vw: Float = Float.NaN, vh: Float = Float.NaN): Float? =
+            CssRadiusReader(value, em, vw, vh).length()
 
         /** Only a fixed radius common to both axes can use the usual round rectangle. */
         fun fixed(value: String, fontScale: Float): Float? {

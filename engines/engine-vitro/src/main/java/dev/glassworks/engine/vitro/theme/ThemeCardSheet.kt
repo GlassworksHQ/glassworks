@@ -14,62 +14,137 @@ private val EM_UNIT = Regex("""(?<![a-z])em(?![a-z])""", RegexOption.IGNORE_CASE
 /** True when [raw] contains an `em` unit (and not only `rem`). */
 internal fun hasEmUnit(raw: String?): Boolean = raw != null && EM_UNIT.containsMatchIn(raw)
 
-/** CSS border-width length in dp (`em` against [em], `rem` against 14 px, `calc()`/`min()`/`max()`/`clamp()` included); null when not a valid non-negative length (math functions clamp below 0 to 0). */
-internal fun borderWidthLengthDp(raw: String, em: Float): Float? {
-    val trimmed = raw.trim()
-    val v = CssRadiusReader.length(trimmed, em)?.takeIf { it.isFinite() } ?: return null
-    return when {
-        v == 0f -> 0f
-        v > 0f -> v
-        isBorderMathFunction(trimmed.lowercase(Locale.ROOT)) -> 0f
-        else -> null
-    }
+/**
+ * Parsed CSS `border-width` (1 to 4 space-separated tokens, CSS Backgrounds 3 §4.3).
+ * - [Valid]: every token resolved cleanly; [firstDp] is the first side's width and [uniform] is true when all sides match.
+ * - [Keyword]: a single `thin` / `medium` / `thick` keyword (1 / 3 / 5 px).
+ * - [Unread]: syntactically valid CSS `border-width` using a unit or function Vitro doesn't evaluate (`vw`, `min(4px, 1vw)`, `env(x, 4px)`).
+ * - [Invalid]: syntactically invalid CSS `border-width` (empty, >4 tokens, bare non-zero number, literal negative, percentage, color, malformed math).
+ */
+internal sealed class BorderWidthSpec {
+    data class Valid(val firstDp: Float, val uniform: Boolean) : BorderWidthSpec()
+    data class Keyword(val dp: Float) : BorderWidthSpec()
+    object Unread : BorderWidthSpec()
+    object Invalid : BorderWidthSpec()
 }
 
 /** True when [token] (lowercased) opens a CSS math function valid as a border-width length. */
 internal fun isBorderMathFunction(token: String): Boolean =
     token.startsWith("calc(") || token.startsWith("min(") || token.startsWith("max(") || token.startsWith("clamp(")
 
+/** Classifies a CSS `border-width` value (1 to 4 space-separated tokens) as [BorderWidthSpec]. */
+internal fun readBorderWidth(raw: String, em: Float): BorderWidthSpec {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return BorderWidthSpec.Invalid
+    val lower = trimmed.lowercase(Locale.ROOT)
+    BORDER_WORDS[lower]?.let { return BorderWidthSpec.Keyword(it) }
+    val tokens = ThemeResolver.splitTopLevelSpaces(lower)
+    if (tokens.isEmpty() || tokens.size > 4) return BorderWidthSpec.Invalid
+    var first = Float.NaN
+    var uniform = true
+    var anyUnread = false
+    for (t in tokens) {
+        val word = BORDER_WORDS[t]
+        if (word != null) {
+            if (first.isNaN()) first = word
+            else if (word != first) uniform = false
+            continue
+        }
+        val v = CssRadiusReader.length(t, em) ?: return BorderWidthSpec.Invalid
+        val math = isBorderMathFunction(t)
+        if (!math && t.startsWith('-') && v != 0f) return BorderWidthSpec.Invalid
+        val clamped = when {
+            v.isNaN() -> { anyUnread = true; Float.NaN }
+            v == 0f -> 0f
+            v > 0f -> v
+            math -> 0f
+            else -> return BorderWidthSpec.Invalid
+        }
+        if (clamped.isFinite()) {
+            if (first.isNaN()) first = clamped
+            else if (clamped != first) uniform = false
+        }
+    }
+    return if (anyUnread) BorderWidthSpec.Unread else BorderWidthSpec.Valid(first, uniform)
+}
+
+/**
+ * Legacy fallback for a syntactically valid CSS `border-width` Vitro doesn't evaluate ([BorderWidthSpec.Unread]).
+ * For `env(name, fallback)`, evaluates the fallback length when known; otherwise delegates to [ThemeResolver.parseDimensionDp].
+ */
+internal fun legacyBorderWidthDp(raw: String, em: Float): Float? {
+    val s = raw.trim()
+    val lower = s.lowercase(Locale.ROOT)
+    if (lower.startsWith("env(") && lower.endsWith(")")) {
+        val comma = s.indexOf(',')
+        if (comma > 0) {
+            val fb = s.substring(comma + 1, s.length - 1).trim()
+            return when (val spec = readBorderWidth(fb, em)) {
+                is BorderWidthSpec.Valid -> spec.firstDp
+                is BorderWidthSpec.Keyword -> spec.dp
+                BorderWidthSpec.Unread -> ThemeResolver.parseDimensionDp(fb, -1f).takeIf { it >= 0f }
+                BorderWidthSpec.Invalid -> null
+            }
+        }
+    }
+    return ThemeResolver.parseDimensionDp(raw, -1f).takeIf { it >= 0f }
+}
+
+/**
+ * Reads a `border-width` value in dp. Where Vitro can't evaluate a valid CSS expression ([BorderWidthSpec.Unread]),
+ * falls back via [legacyBorderWidthDp] instead of silently dropping to a default; returns null for CSS-invalid
+ * values and bare keywords.
+ */
+internal fun borderWidthOrLegacy(raw: String, em: Float): Float? = when (val spec = readBorderWidth(raw, em)) {
+    is BorderWidthSpec.Valid -> spec.firstDp
+    BorderWidthSpec.Unread -> legacyBorderWidthDp(raw, em)
+    is BorderWidthSpec.Keyword, BorderWidthSpec.Invalid -> null
+}
+
 /** The widths CSS gives `thin`, `medium` and `thick` (CSS Backgrounds 3, §4.3; Gecko's 1, 3 and 5 px), or a length / math function. */
 internal fun borderWidthTokenDp(token: String, em: Float): Float? =
-    BORDER_WORDS[token] ?: borderWidthLengthDp(token, em)
+    BORDER_WORDS[token] ?: borderWidthOrLegacy(token, em)
 
 private val PCT_TOKEN = Regex("""(\d+(?:\.\d+)?|\.\d+)%""")
 
 /** Replaces percentage tokens in a `font-size` math function, where `100%` equals `1em` of the parent. */
 private fun fontSizePctToEm(raw: String): String =
-    if ('%' in raw) PCT_TOKEN.replace(raw) { "(" + it.groupValues[1] + "*0.01em)" } else raw
+    if ('%' in raw) PCT_TOKEN.replace(raw) {
+        runCatching { java.math.BigDecimal(it.groupValues[1]).movePointLeft(2).stripTrailingZeros().toPlainString() + "em" }
+            .getOrDefault(it.value)
+    } else raw
 
 private const val SHAPE_RADIUS = "ha-card-border-radius"
 private const val SHAPE_WIDTH = "ha-card-border-width"
-private val PLAIN_PCT = Regex("""^\+?(\d+(?:\.\d+)?|\.\d+)%$""")
-
-/** Uniform CSS `border-width` (1 to 4 tokens all resolving to the same length) in dp; null if invalid or sides differ. */
-internal fun uniformBorderWidthDp(raw: String, em: Float): Float? {
-    val tokens = ThemeResolver.splitTopLevelSpaces(raw.trim())
-    if (tokens.isEmpty() || tokens.size > 4) return null
-    val widths = tokens.map { borderWidthLengthDp(it, em) ?: return null }
-    return widths[0].takeIf { first -> widths.all { it == first } }
-}
+private val PLAIN_PCT = Regex("""^([+-]?(?:\d+(?:\.\d+)?|\.\d+))%$""")
 
 /**
  * Parses a CSS `font-size` value in dp (`px`, `pt`, `pc`, `cm`, `mm`, `in`, `q`, `em`/`%` against [parentFontDp],
- * `rem` against HA's 14 px root, `calc()`/`min()`/`max()`/`clamp()`, and valid `0`/`0px`). Negative math functions
- * clamp to `0f` (CSS Values 4); literal negatives and keywords return null.
+ * `rem` against HA's 14 px root, viewport units when [vw]/[vh] are finite, `calc()`/`min()`/`max()`/`clamp()`, and
+ * valid `0`/`0px`). Negative math functions clamp to `0f` (CSS Values 4); literal negatives and keywords return null.
  */
-internal fun parseCardFontSizeDp(raw: String, parentFontDp: Float = CssLength.HA_ROOT_FONT_PX): Float? {
+internal fun parseCardFontSizeDp(
+    raw: String,
+    parentFontDp: Float = CssLength.HA_ROOT_FONT_PX,
+    vw: Float = Float.NaN,
+    vh: Float = Float.NaN,
+): Float? {
     val s = raw.trim()
     if (s.isEmpty()) return null
     val lower = s.lowercase(Locale.ROOT)
     val expr = if ('%' in s) {
-        if (s.startsWith('-')) return null
         if (isBorderMathFunction(lower)) fontSizePctToEm(s)
         else {
             val m = PLAIN_PCT.matchEntire(s) ?: return null
-            return m.groupValues[1].toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }?.let { it * parentFontDp / 100f }
+            val n = m.groupValues[1].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
+            return when {
+                n == 0f -> 0f
+                n > 0f -> n * parentFontDp / 100f
+                else -> null
+            }
         }
     } else s
-    val v = CssRadiusReader.length(expr, parentFontDp)?.takeIf { it.isFinite() } ?: return null
+    val v = CssRadiusReader.length(expr, parentFontDp, vw, vh)?.takeIf { it.isFinite() } ?: return null
     return when {
         v == 0f -> 0f
         v > 0f -> v
@@ -86,16 +161,16 @@ internal val FONT_SIZE_KEYWORDS = setOf(
 /** True when [raw] (without `!important`) is a syntactically valid CSS `font-size` declaration value. */
 internal fun isValidFontSizeDecl(raw: String): Boolean {
     val s = raw.trim()
-    if (s.isEmpty() || s.startsWith('-')) return false
+    if (s.isEmpty()) return false
     val lower = s.lowercase(Locale.ROOT)
     if (CssVarCalls.contains(s) || lower in FONT_SIZE_KEYWORDS) return true
     if (parseCardFontSizeDp(s) != null) return true
+    if (s.startsWith('-')) return false
     return CssRadiusReader.length(if (isBorderMathFunction(lower)) fontSizePctToEm(s) else s, CssLength.HA_ROOT_FONT_PX) != null
 }
 
 internal val BORDER_STYLES = setOf("none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset")
 internal val COLOR_FUNCTION = Regex("""^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(""")
-private val BORDER_LENGTH = Regex("""0*\.?0+|\d*\.?\d+(?:px|r?em|pt|pc|cm|mm|in|q|vh|vw|vmin|vmax|ch|ex)""")
 private val IDENT = Regex("""-?[a-z_][a-z0-9_-]*""")
 
 /**
@@ -107,9 +182,11 @@ internal fun borderDeclValid(name: String, value: String): Boolean {
     if (value.isEmpty()) return false
     val lower = value.lowercase(Locale.ROOT)
     if (CssVarCalls.contains(value) || lower in CSS_WIDE) return true
-    fun width(t: String) = t in BORDER_WORDS ||
-        if (isBorderMathFunction(t)) CssRadiusReader.length(t, CssLength.HA_ROOT_FONT_PX) != null
-        else BORDER_LENGTH.matches(t)
+    fun width(t: String): Boolean {
+        if (t in BORDER_WORDS) return true
+        val v = CssRadiusReader.length(t, CssLength.HA_ROOT_FONT_PX) ?: return false
+        return if (v.isNaN()) !t.startsWith('-') else (v >= 0f || isBorderMathFunction(t))
+    }
     fun color(t: String) = CssColors.parse(t) != null || t == "currentcolor" || t == "transparent" ||
         COLOR_FUNCTION.containsMatchIn(t)
     val tokens = ThemeResolver.splitTopLevelSpaces(lower)
@@ -131,7 +208,7 @@ internal fun borderDeclValid(name: String, value: String): Boolean {
 
 /** The width a `border` shorthand gives: its length token, where a zero may drop its unit (`0.0 solid`). */
 internal fun shorthandWidthDp(value: String, em: Float): Float? =
-    ThemeResolver.splitTopLevelSpaces(value.lowercase(Locale.ROOT)).firstNotNullOfOrNull { borderWidthLengthDp(it, em) }
+    ThemeResolver.splitTopLevelSpaces(value.lowercase(Locale.ROOT)).firstNotNullOfOrNull { borderWidthOrLegacy(it, em) }
 
 /** The three parts can appear in any order. Keep spaces inside color functions together. */
 internal fun shorthandColor(value: String): Int? = ThemeResolver.splitTopLevelSpaces(value).firstNotNullOfOrNull(CssColors::parse)
@@ -170,13 +247,17 @@ internal class SheetSurface(
     val radiusCss = mod.borderRadiusCss ?: cornerRadius?.takeIf { mod.borderRadiusDp == null }
 
     private val rawWidth = vars["ha-card-border-width"]?.takeUnless { it.trim().lowercase(Locale.ROOT) in CSS_WIDE }
-    private val parsedWidth = rawWidth?.let { uniformBorderWidthDp(it, surfaceEm) }
-    private val widthWord = if (mod.borderWidthDp == null && parsedWidth == null) rawWidth?.trim()?.lowercase(Locale.ROOT)?.let(BORDER_WORDS::get) else null
-    private val invalidWidth = mod.borderWidthDp == null && parsedWidth == null && widthWord == null &&
-        rawWidth != null && (rawWidth.isBlank() || ('(' !in rawWidth && '/' !in rawWidth && !OTHER_LENGTH.containsMatchIn(rawWidth)))
-    val width = mod.emBorderWidthCss?.let { uniformBorderWidthDp(it, surfaceEm) }
+    private val widthSpec = rawWidth?.let { readBorderWidth(it, surfaceEm) }
+    private val parsedWidth: Float? = when (widthSpec) {
+        is BorderWidthSpec.Valid -> widthSpec.firstDp
+        BorderWidthSpec.Unread -> rawWidth?.let { legacyBorderWidthDp(it, surfaceEm) }
+        else -> null
+    }
+    private val widthWord = if (mod.borderWidthDp == null) (widthSpec as? BorderWidthSpec.Keyword)?.dp else null
+    private val invalidWidth = mod.borderWidthDp == null && widthSpec === BorderWidthSpec.Invalid
+    val width = mod.emBorderWidthCss?.let { borderWidthOrLegacy(it, surfaceEm) }
         ?: mod.borderWidthDp ?: parsedWidth ?: if (widthWord != null || invalidWidth) 0f else 1f
-    val borderDrawnDp: Float? = if (mod.borderWidthDp == null && parsedWidth == null) widthWord ?: if (invalidWidth) 3f else null else null
+    val borderDrawnDp: Float? = if (mod.borderWidthDp == null) widthWord ?: if (invalidWidth) 3f else null else null
     val borderInitial: Boolean = invalidWidth
 
     // ha-card.ts falls back to the divider, not an independent border color.
@@ -276,10 +357,10 @@ internal fun ResolvedTheme.radiusWithEm(emDp: Float): Float {
 
 /** The theme's own border width (including `card-mod-card` `em` widths) where it's in `em` and `ha-card`'s text is [emDp] CSS px. */
 internal fun ResolvedTheme.widthWithEm(emDp: Float): Float {
-    cardMod.emBorderWidthCss?.let { return uniformBorderWidthDp(it, emDp) ?: cardBorderWidthDp }
+    cardMod.emBorderWidthCss?.let { return borderWidthOrLegacy(it, emDp) ?: cardBorderWidthDp }
     if (cardMod.borderWidthDp != null) return cardBorderWidthDp
     val raw = if (SHAPE_WIDTH in cardShape) cardShape[SHAPE_WIDTH] else vars[SHAPE_WIDTH]
-    return raw?.takeIf(::hasEmUnit)?.let { uniformBorderWidthDp(it, emDp) } ?: cardBorderWidthDp
+    return raw?.takeIf(::hasEmUnit)?.let { borderWidthOrLegacy(it, emDp) } ?: cardBorderWidthDp
 }
 
 /**

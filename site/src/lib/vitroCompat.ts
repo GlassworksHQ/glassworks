@@ -2275,13 +2275,43 @@ function shownValue(value: string): string {
   return safe.length <= 80 ? safe : `${safe.slice(0, 80)}…`;
 }
 
+const BORDER_WIDTH_WORDS: Record<string, number> = { thin: 1, medium: 3, thick: 5 };
+const BORDER_KNOWN_LEN = /^\+?(\d+(?:\.\d+)?|\.\d+)(px|r?em|pt|pc|in|cm|mm|q)?$/i;
+const BORDER_ZERO_LEN = /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?$/i;
+const BORDER_UNIT_PX: Record<string, number> = {
+  px: 1, em: 14, rem: 14, in: 96, pt: 96 / 72, pc: 16, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6,
+};
+const BORDER_BROWSER_ONLY = /\b(?:round|mod|rem|abs|hypot|env)\(|\d(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))\b/i;
+
+function borderWidthToken(tok: string): number | string | "unread" | null {
+  const t = tok.trim().toLowerCase();
+  if (t in BORDER_WIDTH_WORDS) return BORDER_WIDTH_WORDS[t];
+  if (BORDER_ZERO_LEN.test(t)) return 0;
+  if (/^(?:calc|min|max|clamp)\(/i.test(t)) {
+    if (t.includes("%")) return null;
+    if (BORDER_BROWSER_ONLY.test(t) || /\b(?:infinity|nan)\b/i.test(t)) return "unread";
+    return `math:${t}`;
+  }
+  if (/^(?:round|mod|rem|abs|hypot|env)\(/i.test(t)) return "unread";
+  const m = BORDER_KNOWN_LEN.exec(t);
+  if (m) {
+    const n = Number(m[1]);
+    const u = m[2]?.toLowerCase() ?? "";
+    if (!u) return n === 0 ? 0 : null;
+    return n * BORDER_UNIT_PX[u];
+  }
+  if (/^\+?(?:\d+(?:\.\d+)?|\.\d+)(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))$/i.test(t)) {
+    return "unread";
+  }
+  return null;
+}
+
 /** Whether Vitro can't draw this value of one of ha-card's own variables, and leaves the theme's (CardVariables.undrawnShape). */
 function undrawnShape(name: string, value: string): boolean {
   if (name === "--ha-card-background") return backgroundProblem(value, true) !== null;
-  const browserOnly = /\b(?:round|mod|rem|abs|hypot|env)\(|\d(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))\b/i;
   if (name === "--ha-card-border-radius") {
     // CssRadiusReader evaluates min()/max()/clamp() on known non-percent lengths, and accepts percentages outside mixed calc()/math.
-    if (browserOnly.test(value)) return true;
+    if (BORDER_BROWSER_ONLY.test(value)) return true;
     return splitTopLevel(value.replace(/\s*\/\s*/g, " "), " ").some((tok) => {
       const t = tok.trim().toLowerCase();
       if (!t.includes("%")) return false;
@@ -2291,9 +2321,25 @@ function undrawnShape(name: string, value: string): boolean {
   }
   if (name === "--ha-card-box-shadow") return shadowKind(value) === "browser";
   if (name !== "--ha-card-border-width") return false;
-  return /^(?:calc|min|max|clamp)\(/i.test(value)
-    ? value.includes("%") || browserOnly.test(value)
-    : /^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]/.test(value);
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  const tokens = splitTopLevel(trimmed, " ").filter(Boolean);
+  if (tokens.length === 0 || tokens.length > 4) return false;
+  let first: number | string | undefined;
+  let uniform = true;
+  let unread = false;
+  for (const tok of tokens) {
+    const parsed = borderWidthToken(tok);
+    if (parsed === null) return false;
+    if (parsed === "unread") { unread = true; continue; }
+    if (first === undefined) first = parsed;
+    else if (typeof first === "number" && typeof parsed === "number") {
+      if (Math.abs(parsed - first) > 1e-4) uniform = false;
+    } else if (parsed !== first) {
+      uniform = false;
+    }
+  }
+  return unread || !uniform;
 }
 
 /** A templated or var() value can't be checked here: the property alone decides. */

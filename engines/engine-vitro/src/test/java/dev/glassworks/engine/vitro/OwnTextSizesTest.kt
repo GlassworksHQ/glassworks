@@ -498,7 +498,7 @@ class OwnTextSizesTest {
         assertEquals("border-width: 0.0", 0f, mod("border-width: 0.0;").borderWidthDp!!, 0.001f)
         assertNull("border-width: -1px", mod("border-width: -1px;").borderWidthDp)
         val twoSides = mod("border-width: 1em 2em;")
-        assertNull("border-width: 1em 2em is multi-side, not uniform", twoSides.borderWidthDp)
+        assertEquals("border-width: 1em 2em first side", 28f, twoSides.borderWidthDp!!, 0.05f)
         assertEquals("border-width: 1em 2em top", 28f, twoSides.borderSides!!.top.widthDp!!, 0.05f)
         assertEquals("border-width: 1em 2em right", 56f, twoSides.borderSides!!.right.widthDp!!, 0.05f)
         assertEquals("border-width: calc(1em + 2px)", 30f, mod("border-width: calc(1em + 2px);").borderWidthDp!!, 0.05f)
@@ -823,5 +823,76 @@ class OwnTextSizesTest {
         // `min(4px, infinity * 1px)` is unread (browser) in engine just like site and audit checkers.
         assertEquals(dev.glassworks.engine.vitro.theme.CssShadow.Kind.BROWSER, dev.glassworks.engine.vitro.theme.CssShadow.kind("0 0 min(4px, infinity * 1px) red"))
         assertEquals(true, dev.glassworks.engine.vitro.compat.CardVariables.undrawnShape("--ha-card-border-radius", "min(calc(4px + 2px), 50%)"))
+    }
+
+    /**
+     * Re-check guards:
+     * 1. Viewport units (`vw`, `vh`, `dvh`, `vmin`, `vmax`) in `styles.card` `font-size` drive `em` corners and shadow.
+     * 2. Multi-value theme/card-mod-card `border-width` (`4px 8px`, 3 and 4 sides) keeps first side (`4px`), not fallback `1px`.
+     * 3. Theme/card-mod-card unread widths (`min(4px, 1vw)`, `env(x, 4px)`) keep legacy `4px`, not fallback `1px`.
+     * 4. `ha-card { font-size: calc(-50% * -3); border-radius: 1em; }` evaluates to `21px`.
+     * 5. Invalid theme `ha-card-border-width` (`4px red`, `calc(8px+4px)`, `min(0, 2px)`) draws HA's 3 px `medium`.
+     * 6. `button-card` with fixed `px` radius does not re-parse or redraw its surface when only `font-size` changes.
+     */
+    @Test
+    @Config(qualifiers = "w800dp-h480dp-mdpi")
+    fun viewportFontSizeDrivesEmAndBorderFallbackAndSurfaceSkip() {
+        // 1. Viewport units in styles.card font-size at 800x480: 3vw=24px, 3vh=14.4px, 3dvh=14.4px, 3vmin=14.4px, 3vmax=24px.
+        for ((unit, expected) in listOf("3vw" to 24f, "3vh" to 14.4f, "3dvh" to 14.4f, "3vmin" to 14.4f, "3vmax" to 24f)) {
+            val btn = surfaceCard(
+                """{"type":"custom:button-card","entity":"light.hall","name":"Hall","styles":{"card":[{"font-size":"$unit"},{"border-radius":"1em"},{"box-shadow":"0 0 1em red"}]}}""",
+                theme(),
+            )
+            assertEquals("$unit radius", expected, btn.borderSurface!!.cornerRadius, 0.05f)
+            assertEquals("$unit shadow blur", expected, dev.glassworks.engine.vitro.theme.CssShadow.read(btn.activeCardMod.boxShadow!!, btn.activeCardMod.fontSizeSp!!)!!.single().lengths[2], 0.05f)
+            val nameTv = all(btn).filterIsInstance<TextView>().first { it.text.toString() == "Hall" }
+            assertEquals("$unit text size", expected, nameTv.textSize, 0.05f)
+        }
+
+        // 2. Multi-value theme and card-mod-card border-width keeps first side (`4px`), not fallback `1px`.
+        for (w in listOf("4px 8px", "4px 8px 12px", "4px 8px 12px 16px")) {
+            val t = theme("ha-card-border-width" to w)
+            assertEquals("theme $w -> 4px", 4f, t.cardBorderWidthDp, 0.001f)
+            val tm = theme("card-mod-theme" to "T", "card-mod-card" to "ha-card { border-width: $w; }")
+            assertEquals("card-mod-card $w -> 4px", 4f, tm.cardBorderWidthDp, 0.001f)
+        }
+
+        // 3. Unread valid CSS widths keep legacy `4px`, not fallback `1px`.
+        for (w in listOf("min(4px, 1vw)", "env(x, 4px)")) {
+            assertEquals("theme $w -> 4px", 4f, theme("ha-card-border-width" to w).cardBorderWidthDp, 0.001f)
+            assertEquals("card-mod-card $w -> 4px", 4f, theme("card-mod-theme" to "T", "card-mod-card" to "ha-card { border-width: $w; }").cardBorderWidthDp, 0.001f)
+        }
+
+        // 4. Negative percentage inside calc() product (`calc(-50% * -3)` = 150% = 21px).
+        val negPct = ThemeResolver.parseCardMod("ha-card { font-size: calc(-50% * -3); border-radius: 1em; }")
+        assertEquals("calc(-50% * -3) fontSizeSp", 21f, negPct.fontSizeSp!!, 0.01f)
+        assertEquals("calc(-50% * -3) 1em radius", 21f, negPct.borderRadiusDp!!, 0.01f)
+
+        // 5. Invalid theme border-width draws HA's 3px medium, not 1px.
+        for (bad in listOf("4px red", "calc(8px+4px)", "min(0, 2px)")) {
+            val t = theme("ha-card-border-width" to bad)
+            assertEquals("$bad width", 0f, t.cardBorderWidthDp, 0.001f)
+            assertEquals("$bad drawn", 3f, t.cardBorderDrawnDp!!, 0.001f)
+            assertTrue("$bad initial", t.cardBorderInitial)
+            assertEquals("$bad tile drawn 3px", 3, surfaceCard("""{"type":"tile","entity":"light.hall"}""", t).drawnBorderSides[0])
+        }
+
+        // 6. button-card with fixed px radius does not re-parse or redraw its surface when only font-size changes.
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        val session = vv.useTestSession()
+        val fixedJson = """{"type":"custom:button-card","entity":"light.hall","name":"Hall","styles":{"card":[{"border-radius":"12px"},{"font-size":"20px"}]},"state":[{"value":"off","styles":{"card":[{"font-size":"16px"}]}}]}"""
+        val view = vv.buildCard(LovelaceParser.parseCard(JSONObject(fixedJson)), testContext(activity, store, theme = theme(), session = session), false)
+        activity.setContentView(view)
+        ShadowLooper.idleMainLooper()
+        val surf = all(view).filterIsInstance<CardSurface>().first { it.cardType == "custom:button-card" }
+        val nameTv = all(view).filterIsInstance<TextView>().first { it.text.toString() == "Hall" }
+        assertEquals(20f, nameTv.textSize, 0.05f)
+        val bgBefore = surf.background
+        val modBefore = surf.activeCardMod
+        store.putLocal(EntityState("light.hall", "off", mapOf("friendly_name" to "Hall")))
+        ShadowLooper.idleMainLooper()
+        assertEquals("text size updates on state change", 16f, nameTv.textSize, 0.05f)
+        assertSame("surface drawable not rebuilt", bgBefore, surf.background)
+        assertSame("surface card_mod not re-parsed", modBefore, surf.activeCardMod)
     }
 }

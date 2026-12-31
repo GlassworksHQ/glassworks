@@ -855,13 +855,14 @@ object ThemeResolver {
      * plus the vertical offset, from the first visible outer shadow. `none`, blank, unparsable values and shadows
      * that are all inset or fully transparent give 0.
      */
-    fun parseBoxShadowElevationDp(raw: String?): Float {
+    fun parseBoxShadowElevationDp(raw: String?, em: Float = CssLength.HA_ROOT_FONT_PX): Float {
         val value = raw?.trim().orEmpty()
         if (value.isEmpty() || value.equals("none", ignoreCase = true) || CssShadow.kind(value) == CssShadow.Kind.INVALID) return 0f
         val first = splitTopLevelCommas(value).map { it.trim() }.firstOrNull { it.isNotEmpty() && isVisibleOuterShadow(it) } ?: return 0f
-        val lengths = SHADOW_LENGTH.findAll(SHADOW_COLOR.replace(first, " ").trim())
-            .mapNotNull { it.groupValues[1].toFloatOrNull() }.toList().takeIf { it.size >= 2 }
-            ?: CssShadow.read(first)?.firstOrNull()?.lengths ?: return 0f // in `em`, or a `calc()`
+        val lengths = CssShadow.read(first, em)?.firstOrNull()?.lengths
+            ?: SHADOW_LENGTH.findAll(SHADOW_COLOR.replace(first, " ").trim())
+                .mapNotNull { it.groupValues[1].toFloatOrNull() }.toList().takeIf { it.size >= 2 }
+            ?: return 0f
         val offsetY = lengths[1]
         val blur = lengths.getOrElse(2) { 0f }.coerceAtLeast(0f)
         return (blur / 2f + abs(offsetY)).coerceIn(1f, 12f)
@@ -1072,12 +1073,12 @@ object ThemeResolver {
             widthWin == null -> null
             widthWin.first == "border-width" -> widthWin.second
             noBorder(widthWin.second) -> null
-            else -> splitTopLevelSpaces(widthWin.second.lowercase(Locale.ROOT)).firstOrNull { borderWidthLengthDp(it, emFontDp) != null }
+            else -> splitTopLevelSpaces(widthWin.second.lowercase(Locale.ROOT)).firstOrNull { borderWidthOrLegacy(it, emFontDp) != null }
         }
         val bw: Float? = when {
             widthWin == null -> null
             widthWin.first == "border" && noBorder(widthWin.second) -> 0f
-            else -> widthToken?.let { uniformBorderWidthDp(it, emFontDp) }
+            else -> widthToken?.let { borderWidthOrLegacy(it, emFontDp) }
         }
         val colorWin = winner("border-color", "border")
         val bc: Int? = when {
@@ -1234,7 +1235,7 @@ object ThemeResolver {
         val widthWin = winner("border-width", "border")
         val bw: Float? = when {
             widthWin == null -> null
-            widthWin.first == "border-width" -> uniformBorderWidthDp(widthWin.second, emFontDp)
+            widthWin.first == "border-width" -> borderWidthOrLegacy(widthWin.second, emFontDp)
             noBorder(widthWin.second) -> 0f
             else -> shorthandWidthDp(widthWin.second, emFontDp)
         }
@@ -1258,7 +1259,7 @@ object ThemeResolver {
         val padding = paddingInsets?.top
         val gap = (prop("gap") ?: prop("grid-gap") ?: prop("row-gap"))
             ?.let { splitTopLevelSpaces(it).firstOrNull() }
-            ?.let { borderWidthLengthDp(it, emFontDp) }
+            ?.let { borderWidthOrLegacy(it, emFontDp) }
         val fontWeight = prop("font-weight")?.let(::parseFontWeight)
         val fontFamily = prop("font-family")?.replace(Regex("\\s+"), " ")?.trim()
             ?.let { if (it.equals("initial", ignoreCase = true)) INITIAL_FONT_FAMILY else it }
@@ -1334,7 +1335,7 @@ object ThemeResolver {
                 emFontDp = emFontDp,
                 allowAuto = true,
             ),
-            elevationDp = prop("box-shadow")?.let(::parseBoxShadowElevationDp),
+            elevationDp = prop("box-shadow")?.let { parseBoxShadowElevationDp(it, emFontDp) },
             boxShadow = prop("box-shadow"),
             borderSides = parseBorderSides(
                 declList,
@@ -1423,9 +1424,9 @@ object ThemeResolver {
                     if (!borderDeclValid("border", value)) continue
                     // `border: none` and `border: 0` are a style or a width, the other parts at their initial values.
                     // A `calc()` a variable held, which the checker couldn't see, is no width Vitro reads: Home Assistant's own then.
-                    val width = t.firstNotNullOfOrNull { borderWidthTokenDp(it, em) } ?: if (t.any { isBorderMathFunction(it) }) null else 3f
+                    val width = t.firstNotNullOfOrNull { borderWidthTokenDp(it, em) } ?: if (t.any { readBorderWidth(it, em) === BorderWidthSpec.Unread }) null else 3f
                     val style = t.firstOrNull { it in BORDER_STYLES } ?: "none"
-                    val c = t.firstOrNull { borderWidthTokenDp(it, em) == null && it !in BORDER_STYLES && !isBorderMathFunction(it) }
+                    val c = t.firstOrNull { borderWidthTokenDp(it, em) == null && it !in BORDER_STYLES && readBorderWidth(it, em) !== BorderWidthSpec.Unread }
                     val col = if (c == null) currentColor else color(c)
                     for (s in if (side >= 0) listOf(side) else (0..3).toList()) {
                         put(0, s, width, k)

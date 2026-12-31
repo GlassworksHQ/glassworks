@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Color
 import dev.glassworks.engine.vitro.cards.CssCorners
+import dev.glassworks.engine.vitro.theme.BorderWidthSpec
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssLength
@@ -17,7 +18,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.theme.borderSpecUsesInk
 import dev.glassworks.engine.vitro.theme.cardEm
 import dev.glassworks.engine.vitro.theme.hasEmUnit
-import dev.glassworks.engine.vitro.theme.uniformBorderWidthDp
+import dev.glassworks.engine.vitro.theme.readBorderWidth
 import dev.glassworks.engine.vitro.theme.withCardEm
 import java.util.Locale
 
@@ -212,11 +213,12 @@ internal object CardShape {
         else -> CssColors.parse(v) ?: if ('(' in v) null else invalid
     }
 
-    /** [v] in CSS px; [invalid] when the browser can't read it, null when only Vitro can't (`50%`, `2vw`, sides that differ). */
-    private fun length(v: String, invalid: Float, em: Float): Float? {
-        if (quoted(v)) return invalid
-        uniformBorderWidthDp(v, em)?.let { return it }
-        return if ('(' in v || '/' in v || OTHER_LENGTH.containsMatchIn(v)) null else invalid
+    /** [v] in CSS px; [invalid] when the browser can't read it, null when only Vitro can't (`2vw`, sides that differ). */
+    private fun length(v: String, invalid: Float, em: Float): Float? = when (val spec = readBorderWidth(v, em)) {
+        is BorderWidthSpec.Valid -> if (spec.uniform) spec.firstDp else null
+        is BorderWidthSpec.Keyword -> spec.dp
+        BorderWidthSpec.Unread -> null
+        BorderWidthSpec.Invalid -> invalid
     }
 
     /** A `box-shadow` has at least its two offsets. */
@@ -230,7 +232,6 @@ internal object CardShape {
     private const val MEDIUM = 3f
     private val BORDER_WORDS = mapOf("thin" to 1f, "medium" to MEDIUM, "thick" to 5f)
     private val SPACE = Regex("""\s+""")
-    private val OTHER_LENGTH = Regex("""\d(%|[a-z])""", RegexOption.IGNORE_CASE)
 }
 
 /**
