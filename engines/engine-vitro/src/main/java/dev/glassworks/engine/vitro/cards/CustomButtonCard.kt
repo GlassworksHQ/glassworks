@@ -255,25 +255,29 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             return
         }
 
-        val gridDecls = ButtonCardCss.part(raw, configState, "grid")
+        // What's in the card has the card's variables and the page's ([ButtonCardVars]).
+        val around by lazy(LazyThreadSafetyMode.NONE) { buttonCardPageVars(ctx, cardVars) }
+        fun part(name: String, field: String? = null) = ButtonCardVars.settled(ButtonCardCss.part(raw, configState, name, field)) { around }
+        val gridDecls = part("grid")
         // Typography the card's texts inherit. Not the card's `text-align`: `#container` sets its own.
         hasInlineFontSize = "font-size" in cardDecls
-        val resolvedSizePx = cardDecls["font-size"]?.let { d ->
+        val textDecls = ButtonCardVars.settled(cardDecls) { around }
+        val resolvedSizePx = textDecls["font-size"]?.let { d ->
             surface.activeCardMod.fontSizeSp?.takeIf { surface.activeCardMod.fontSizeImportant }
                 ?: fontSize(d.value, ctx.theme.inheritedFontPx, cardVars)
         } ?: BASE_FONT_PX
         renderedFontPx = resolvedSizePx
         val cardStyle = TextStyle(
-            color = cardDecls["color"]?.let { resolveColor(it.value, cardVars) } ?: fontColor ?: ctx.cardInk,
+            color = textDecls["color"]?.let { resolveColor(it.value, cardVars, ctx.cardInk) } ?: fontColor ?: ctx.cardInk,
             sizePx = resolvedSizePx,
-            weight = cardDecls["font-weight"]?.let { weight(it.value, 400) } ?: 400,
-            italic = cardDecls["font-style"]?.value?.trim() == "italic" || cardDecls["font-style"]?.value?.trim() == "oblique",
-            family = cardDecls["font-family"]?.value,
-            transform = cardDecls["text-transform"]?.value?.trim(),
-            letterSpacing = cardDecls["letter-spacing"]?.value,
+            weight = textDecls["font-weight"]?.let { weight(it.value, 400) } ?: 400,
+            italic = textDecls["font-style"]?.value?.trim() == "italic" || textDecls["font-style"]?.value?.trim() == "oblique",
+            family = textDecls["font-family"]?.value,
+            transform = textDecls["text-transform"]?.value?.trim(),
+            letterSpacing = textDecls["letter-spacing"]?.value,
             lineHeight = null,
             align = gridDecls["text-align"]?.value,
-        ).let { it.copy(lineHeight = lineHeight(cardDecls["line-height"], it.sizePx)) }
+        ).let { it.copy(lineHeight = lineHeight(textDecls["line-height"], it.sizePx)) }
 
         // What the card shows.
         val name = buildName(s, configState)
@@ -317,8 +321,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         )
 
         // The icon cell.
-        val cellDecls = ButtonCardCss.part(raw, configState, "img_cell")
-        val iconDecls = ButtonCardCss.part(raw, configState, "icon")
+        val cellDecls = part("img_cell")
+        val iconDecls = part("icon")
         imgCell.visibility = if (hasImg && cellDecls["display"]?.value?.trim() != "none") VISIBLE else GONE
         styleItem(imgCell, sheet.items["img-cell"].orEmpty(), cellDecls, cardStyle, cardVars, isText = false)
         val inheritedIcon = cellDecls["color"]?.let { resolveColor(it.value, cardVars) } ?: cardStyle.color
@@ -340,7 +344,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             picture.visibility = VISIBLE
             imgCell.showingPicture = true
             // `img#icon`: the icon's styles, then `styles.entity_picture` over them.
-            val picDecls = ButtonCardCss.part(raw, configState, "entity_picture")
+            val picDecls = part("entity_picture")
             picDecls["width"]?.let { css.length(it.value, auto = true) }?.takeIf { it.isAuto || it.value >= 0f }?.let { imgCell.iconWidth = it }
             blinks.beside(picture) { picture.alpha = picDecls["opacity"]?.let { opacity(it.value) } ?: iconOpacity }
             imgCell.picturePadding = sides(picDecls["padding"]?.let { css.box(it.value) } ?: ZERO_BOX, picDecls, "padding", cardVars)
@@ -374,16 +378,16 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         iconAnimator = animate(moving, animSpec, iconAnimator)
 
         // The texts.
-        setText(nameView, nameShown, sheet.items["name"].orEmpty(), ButtonCardCss.part(raw, configState, "name"), cardStyle, cardVars)
-        setText(stateView, stateShown, sheet.items["state"].orEmpty(), ButtonCardCss.part(raw, configState, "state"), cardStyle, cardVars)
-        setText(labelView, label, sheet.items["label"].orEmpty(), ButtonCardCss.part(raw, configState, "label"), cardStyle, cardVars)
+        setText(nameView, nameShown, sheet.items["name"].orEmpty(), part("name"), cardStyle, cardVars)
+        setText(stateView, stateShown, sheet.items["state"].orEmpty(), part("state"), cardStyle, cardVars)
+        setText(labelView, label, sheet.items["label"].orEmpty(), part("label"), cardStyle, cardVars)
         val values = LinkedHashMap<String, Any?>()
         raw.optJSONObject("custom_fields")?.let { f -> for (k in f.keys()) values[k] = f.opt(k) }
         configState?.optJSONObject("custom_fields")?.let { f -> for (k in f.keys()) values[k] = f.opt(k) }
         for ((key, tv) in fields) {
             val v = values[key]
             val shown = if (v == null || v == JSONObject.NULL) null else ButtonCardCompat.decodeText(ButtonCardJs.literal(jsString(v)))
-            val decls = ButtonCardCss.part(raw, configState, "custom_fields", key)
+            val decls = part("custom_fields", key)
             // A custom field is always shown when set, even empty; it has no justify-self of its own (it stretches).
             setText(tv, shown, emptyMap(), decls, cardStyle, cardVars, showEmpty = true)
             // Its name is its area, over a `grid-area` of its own (`{ ...styles, 'grid-area': key }`).
@@ -399,7 +403,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
                 .firstOrNull { it.isNotBlank() }
                 ?: ButtonCardText.name(null, s, ctx.haConfig()) ?: VitroAccess.iconWords(iconName).ifEmpty { null }
         lockOverlay?.let { lock ->
-            val decls = ButtonCardCss.part(raw, configState, "lock")
+            val decls = part("lock")
             lock.style(decls, decls["color"]?.let { resolveColor(it.value, cardVars) } ?: fontColor ?: ctx.primaryInk,
                 decls["opacity"]?.let { opacity(it.value) } ?: 0.5f,
                 sides(decls["padding"]?.let { css.box(it.value) } ?: ButtonCardLock.PADDING, decls, "padding", cardVars).map { px(it.px(0f)) })

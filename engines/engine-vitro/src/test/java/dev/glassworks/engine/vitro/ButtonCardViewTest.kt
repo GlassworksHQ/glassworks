@@ -122,6 +122,43 @@ class ButtonCardViewTest {
         assertEquals("a side of its own", padded.height - 20, card(""""padding": "20px 0"""", """"padding-top": "var(--not-there)"""").height)
     }
 
+    /** The same in the lists of what's in the card, which button-card puts on each element (`styleMap`). */
+    @Test fun aPartsStyleWhoseVariableIsMissingIsUnset() {
+        put("light.a", "on", "friendly_name" to "Lamp", "rgb_color" to listOf(255, 0, 0))
+        fun card(styles: String) = button("""{"type": "custom:button-card", "entity": "light.a", "color": "rgb(255, 0, 0)", "styles": {$styles}}""")
+        val ink = text(card(""), "Lamp").currentTextColor
+        val plain = card("")
+        assertEquals("the icon's own", 0xFFFF0000.toInt(), icon(plain).tintColor)
+        assertEquals("the text's around it", ink, icon(card(""""icon": [{"color": "var(--not-there)"}]""")).tintColor)
+        assertEquals("the cell's", 0xFF00FF00.toInt(), icon(card(""""img_cell": [{"color": "#00ff00"}], "icon": [{"color": "var(--not-there)"}]""")).tintColor)
+        assertEquals("a fallback", 0xFF0000FF.toInt(), icon(card(""""icon": [{"color": "var(--not-there, #0000ff)"}]""")).tintColor)
+        assertEquals("the card's", 0xFF00FF00.toInt(), text(card(""""card": [{"color": "#00ff00"}], "name": [{"color": "var(--not-there)"}]"""), "Lamp").currentTextColor)
+        assertEquals("the page's size, not 1.2rem", 14f, text(card(""""card": [{"font-size": "var(--not-there)"}]"""), "Lamp").textSize, 0.01f)
+        assertEquals("the card's size", 20f, text(card(""""card": [{"font-size": "20px"}], "name": [{"font-size": "var(--not-there)"}]"""), "Lamp").textSize, 0.01f)
+        assertEquals("the card's capitals", "LAMP", text(card(""""card": [{"text-transform": "uppercase"}], "name": [{"text-transform": "var(--not-there)"}]"""), "LAMP").text.toString())
+        assertEquals("opaque", 1f, text(card(""""name": [{"opacity": "var(--not-there)"}]"""), "Lamp").alpha)
+        assertEquals("no .ellipsis", Int.MAX_VALUE, text(card(""""name": [{"white-space": "var(--not-there)"}]"""), "Lamp").maxLines)
+    }
+
+    /** One the card, the theme or Home Assistant's page does have is that value, in every property of a part. */
+    @Test fun aPartsVariablesAreFilledIn() {
+        put("light.a", "on", "friendly_name" to "Lamp")
+        fun card(styles: String) = button("""{"type": "custom:button-card", "entity": "light.a", "styles": {$styles}}""")
+        fun same(what: String, vars: String, plain: String) {
+            val a = card(vars)
+            val b = card(plain)
+            assertEquals("$what: the height", b.height, a.height)
+            assertEquals("$what: the icon", box(b, icon(b)), box(a, icon(a)))
+            assertEquals("$what: the name", box(b, text(b, "Lamp")), box(a, text(a, "Lamp")))
+        }
+        same("the icon's width", """"card": [{"--size": "24px"}], "icon": [{"width": "var(--size)"}]""", """"icon": [{"width": "24px"}]""")
+        same("a part's own", """"icon": [{"--size": "24px"}, {"width": "var(--size)"}]""", """"icon": [{"width": "24px"}]""")
+        same("the name's padding, Home Assistant's", """"name": [{"padding": "var(--ha-space-4) 0"}]""", """"name": [{"padding": "16px 0"}]""")
+        same("the grid's gap", """"card": [{"--gap": "20px"}], "grid": [{"row-gap": "var(--gap)"}]""", """"grid": [{"row-gap": "20px"}]""")
+        val name = text(card(""""card": [{"--o": "0.4"}], "name": [{"opacity": "var(--o)"}]"""), "Lamp")
+        assertEquals(0.4f, name.alpha, 0.001f)
+    }
+
     private fun layout(v: View, width: Int) {
         shadowOf(Looper.getMainLooper()).idle()
         v.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
