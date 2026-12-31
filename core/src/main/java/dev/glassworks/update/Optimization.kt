@@ -76,6 +76,7 @@ internal class OptimizationCheck(
     private val property: (String) -> String,
 ) {
     private val progress = CompileProgress(version, now)
+    private val counts = ListedCodeCache()
     private var checkingSince: Long? = null
     private var task: FutureTask<Optimization>? = null
 
@@ -175,7 +176,7 @@ internal class OptimizationCheck(
         val status = property("sys.glassworks.compile.status")
         val alive = status.isNotEmpty() && property("init.svc.glassworks_update") == "running"
         progress.read(status, alive)?.let { return it }
-        val listed = cachedListedCode(apk, version, cache, ready) ?: return Optimization.CHECKING
+        val listed = counts.read(apk, version, cache, ready) ?: return Optimization.CHECKING
         if (!apk.isFile) return Optimization.UNKNOWN
         val odex = File(File(apk.parentFile, "oat"), "$isa/base.odex")
         val size = odex.length()
@@ -187,8 +188,17 @@ internal class OptimizationCheck(
 
 /** A disposable count, never the answer: Android can replace the ODEX without updating the APK.
  * One writer. A partial record after a crash is a miss, and a full cache mustn't hide a good result. */
-internal fun cachedListedCode(apk: File, version: Int, cache: File, ready: () -> Boolean): Long? {
-    val key = "$version:${apk.path}:${apk.lastModified()}:${apk.length()}"
+internal class ListedCodeCache {
+    private var last: Pair<String, Long>? = null
+
+    fun read(apk: File, version: Int, cache: File, ready: () -> Boolean): Long? {
+        val key = "$version:${apk.path}:${apk.lastModified()}:${apk.length()}"
+        last?.let { if (it.first == key) return it.second }
+        return count(apk, key, cache, ready)?.also { last = key to it }
+    }
+}
+
+private fun count(apk: File, key: String, cache: File, ready: () -> Boolean): Long? {
     try {
         DataInputStream(cache.inputStream()).use { if (it.readUTF() == key) return it.readLong() }
     } catch (_: IOException) {
@@ -205,7 +215,7 @@ internal fun cachedListedCode(apk: File, version: Int, cache: File, ready: () ->
     try {
         DataOutputStream(cache.outputStream()).use { it.writeUTF(key); it.writeLong(count) }
     } catch (_: IOException) {
-        // About can check again next time.
+        // Keep the result in memory even if there is no room for the file.
     }
     return count
 }
