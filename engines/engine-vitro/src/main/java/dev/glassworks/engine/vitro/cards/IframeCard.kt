@@ -273,6 +273,8 @@ class IframeCardView(
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         loading?.visibility()
+        // Shown behind an open dialog, as its condition is met: the page's layer would leave it blank.
+        if (isShown) dev.glassworks.engine.vitro.ui.LayerPool.liftLayersAbove(this)
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
