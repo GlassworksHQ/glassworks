@@ -42,6 +42,10 @@ function keepRequest(...request) {
     /* Then it lasts until the page is reloaded. */
   }
 }
+// A sign-in is there while the request waits, so it belongs to that sign-in, also before the server has said whose it is.
+function holdRequest() {
+  if (asking && !askedBy) keepRequest(asking, deadline, '?');
+}
 function ask(id) {
   const kept = askedFor();
   keepRequest(...(id === kept[0] ? kept : [id, Date.now() + 5 * 60_000, '']));
@@ -1980,7 +1984,7 @@ const host = {
 function member() {
   if (staff || out || (room ? room.role !== 'maintainer' : key && !over)) return;
   staff = true;
-  if (asking && !askedBy) keepRequest(asking, deadline, '?');
+  holdRequest();
   paint();
   titled();
   // Once, for the count. After that it follows the list whenever somebody opens or refreshes it.
@@ -2137,7 +2141,10 @@ function arrive() {
     location.reload();
     return;
   }
-  if (next === 'access' && isKey(link)) ask(link);
+  if (next === 'access' && isKey(link)) {
+    ask(link);
+    if (staff) holdRequest();
+  }
   go(next, next === 'inbox' && link === 'installs', true);
 }
 window.addEventListener('popstate', arrive);

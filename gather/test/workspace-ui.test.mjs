@@ -1106,7 +1106,7 @@ test('losing maintainer access takes everything away at once, whoever notices, a
     for (const [status, inRoom] of [[401, false], [403, true]]) {
       const state = server({ agents: [hex('1')] });
       // The list renews itself when a report expires. That stops too.
-      state.rows[3].expires = Date.now() + 150;
+      state.rows[3].expires = Date.now() + 500;
       const page = visit(t, at + (inRoom ? '?session' : ''), state, inRoom ? seat : undefined);
       const { el, open, tab, show, w } = page;
       if (inRoom) show({});
@@ -1138,7 +1138,7 @@ test('losing maintainer access takes everything away at once, whoever notices, a
       const asked = state.calls.length;
       // What the room still says brings nothing back. Only a sign-in does.
       if (inRoom) show({});
-      await delay(170);
+      await delay(520);
       gone();
       assert.equal(state.calls.length, asked, what);
       if (!inRoom) continue;
@@ -1378,6 +1378,210 @@ test('an agent’s request goes with the login that saw it, never to the next on
   assert.equal(shown(same), codeOf(hex('a')));
 });
 
+// Holds the answers that `match` picks until they are let go. Gather already did the work by then, as with a slow network.
+const holdBack = (state, match) => {
+  const { answer } = state;
+  const held = [];
+  state.answer = (url, init) => {
+    if (!match(url, init)) return answer(url, init);
+    const res = answer(url, init);
+    return new Promise((done) => held.push((other = res) => done(other)));
+  };
+  return { held, stop: () => (state.answer = answer) };
+};
+const requested = ({ el }) => (el('approval').hidden ? null : el('approval').querySelector('pre').textContent);
+const pressable = ({ el }) => [...el('approval').querySelectorAll('button'), ...el('agents').querySelectorAll('button')].map((b) => !b.disabled);
+const authorizing = (url, init) => url === '/maintainer-access' && init?.method === 'POST';
+
+test('the answer about one agent’s request never touches the next one', async (t) => {
+  for (const [what, reply] of [
+    ['refused', () => Response.json({}, { status: 409 })],
+    ['failed', () => Response.json({}, { status: 500 })],
+    ['approved', () => undefined],
+  ]) {
+    const state = server();
+    const page = visit(t, 'access#' + hex('a'), state);
+    await delay(20);
+    const { held } = holdBack(state, authorizing);
+    page.el('approval').querySelector('button').click();
+    page.w.location.hash = hex('c');
+    await delay(20);
+    // Shown, but nothing can be pressed while the first one is on its way.
+    assert.equal(requested(page), codeOf(hex('c')), what);
+    assert.ok(!pressable(page).includes(true), what);
+    held[0](reply());
+    await delay(20);
+    assert.equal(requested(page), codeOf(hex('c')), what);
+    assert.ok(!pressable(page).includes(false), what);
+    assert.match(page.w.sessionStorage.getItem('gather.approval'), new RegExp(hex('c')), what);
+    assert.equal(page.el('accessState').firstChild.textContent, 'Signed in as robin', what);
+    assert.deepEqual(state.calls.filter(([, body]) => body).map(([, body]) => body.id), [hex('a')]);
+  }
+});
+
+test('“Don’t authorize” is only offered while it is still true', async (t) => {
+  const state = server();
+  const page = visit(t, 'access#' + hex('a'), state);
+  await delay(20);
+  const { held } = holdBack(state, authorizing);
+  const [yes, no] = page.el('approval').querySelectorAll('button');
+  yes.click();
+  assert.deepEqual([yes.disabled, no.disabled], [true, true]);
+  no.click();
+  assert.equal(requested(page), codeOf(hex('a')));
+  // Coming back to the tab draws the buttons again, and they still wait.
+  state.agents = [];
+  page.tab('Sessions');
+  page.tab('Agent access');
+  await delay(20);
+  assert.equal(requested(page), codeOf(hex('a')));
+  assert.ok(!pressable(page).includes(true));
+  assert.doesNotMatch(page.el('accessState').textContent, /Not authorized/);
+  held[0](Response.json({ login: 'robin', agents: [hex('a')] }));
+  await delay(20);
+  assert.equal(requested(page), null);
+  assert.deepEqual(pressable(page), [true]);
+});
+
+test('a request that runs out while it is being authorized waits for Gather’s answer', async (t) => {
+  for (const reply of [undefined, () => Promise.reject(new TypeError('offline'))]) {
+    const state = server();
+    const page = visit(t, 'access', state, (w) =>
+      w.sessionStorage.setItem('gather.approval', JSON.stringify([hex('a'), Date.now() + 500, 'robin'])));
+    await delay(40);
+    const { held } = holdBack(state, authorizing);
+    page.el('approval').querySelector('button').click();
+    await delay(520);
+    assert.doesNotMatch(page.el('accessState').textContent, /expired/);
+    held[0](reply?.());
+    await delay(20);
+    assert.equal(requested(page), null);
+    if (reply) assert.match(page.el('accessState').textContent, /Approval expired or unavailable/);
+    else assert.match(page.el('agents').textContent, new RegExp(codeOf(hex('a'))));
+    assert.equal(page.w.sessionStorage.getItem('gather.approval'), null);
+  }
+});
+
+test('the end of one agent’s request doesn’t end the one that took its place', async (t) => {
+  const state = server();
+  const page = visit(t, 'access', state, (w) =>
+    w.sessionStorage.setItem('gather.approval', JSON.stringify([hex('a'), Date.now() + 500, 'robin'])));
+  await delay(40);
+  assert.equal(requested(page), codeOf(hex('a')));
+  const { held } = holdBack(state, (url) => url === '/maintainer-access');
+  page.w.location.hash = hex('c');
+  await delay(520);
+  assert.doesNotMatch(page.el('accessState').textContent, /expired/);
+  held[0]();
+  await delay(20);
+  assert.equal(requested(page), codeOf(hex('c')));
+});
+
+test('a list of agents from before a revocation never brings the agent back', async (t) => {
+  const state = server({ agents: [hex('1'), hex('2')] });
+  const page = visit(t, 'access', state);
+  await delay(20);
+  const { held, stop } = holdBack(state, (url, init) => url === '/maintainer-access' && init?.method === 'GET');
+  page.tab('Sessions');
+  page.tab('Agent access');
+  await delay(20);
+  stop();
+  const codes = () => [...page.el('agents').querySelectorAll('pre')].map((p) => p.textContent);
+  page.el('agents').querySelector('.agents button').click();
+  await delay(20);
+  assert.deepEqual(codes(), [codeOf(hex('2'))]);
+  held[0]();
+  await delay(20);
+  assert.deepEqual(codes(), [codeOf(hex('2'))]);
+});
+
+test('a link that arrives during a sign-in belongs to it, also before the tab could show it', async (t) => {
+  const state = server();
+  const page = visit(t, 'access', state);
+  await delay(20);
+  refuse(state, '/maintainer-access', 401);
+  page.w.location.hash = hex('a');
+  await delay(20);
+  assert.deepEqual([page.open(), page.w.sessionStorage.getItem('gather.approval')], [['signin'], null]);
+  assert.match(page.el('error').textContent, /see your authorized agents/);
+});
+
+test('a report that goes away doesn’t stop somebody on the way to something else', async (t) => {
+  const panel = (el) => el('kilnView').querySelector('h1')?.textContent;
+  for (const why of ['expired', 'deleted']) {
+    const state = server();
+    if (why === 'expired') state.rows[0].expires = Date.now() + 500;
+    const { el, tab } = visit(t, 'inbox', state);
+    await delay(20);
+    const [first, second] = el('kilnList').querySelectorAll('.row');
+    first.click();
+    await delay(20);
+    assert.equal(panel(el), 'Panel 1');
+    const { held } = holdBack(state, (url) => url === '/kiln-reports/' + state.rows[1].id);
+    second.click();
+    if (why === 'deleted') {
+      state.rows.shift();
+      tab('Sessions');
+      tab('Inbox');
+    }
+    await delay(why === 'expired' ? 520 : 20);
+    assert.equal(panel(el), 'Kiln reports', why);
+    assert.match(el('kilnState').textContent, /expired or was deleted/, why);
+    held.at(-1)();
+    await delay(20);
+    assert.deepEqual([panel(el), el('kilnState').textContent], ['Panel 2', ''], why);
+  }
+  // An answer about the report that went away doesn’t bring it back, not even for a moment.
+  const late = server();
+  const page = visit(t, 'inbox', late);
+  await delay(20);
+  page.el('kilnList').querySelector('.row').click();
+  await delay(20);
+  const reply = holdBack(late, (url, init) => init?.method === 'POST');
+  page.el('kilnView').querySelector('textarea').value = 'Try again';
+  [...page.el('kilnView').querySelectorAll('button')].find((b) => b.textContent === 'Send reply').click();
+  late.rows.shift();
+  page.tab('Sessions');
+  page.tab('Inbox');
+  await delay(20);
+  assert.equal(panel(page.el), 'Kiln reports');
+  const seen = [];
+  new page.w.MutationObserver(() => seen.push(panel(page.el))).observe(page.el('kilnView'), { childList: true });
+  reply.held[0]();
+  await delay(20);
+  assert.deepEqual([seen, panel(page.el)], [[], 'Kiln reports']);
+  // “All reports” still means that nothing opens any more.
+  const state = server();
+  const { el } = visit(t, 'inbox', state);
+  await delay(20);
+  el('kilnList').querySelector('.row').click();
+  await delay(20);
+  const { held } = holdBack(state, (url) => url === '/kiln-reports/' + state.rows[1].id);
+  el('kilnList').querySelectorAll('.row')[1].click();
+  el('kilnView').querySelector('.back').click();
+  held[0]();
+  await delay(20);
+  assert.equal(panel(el), 'Kiln reports');
+});
+
+test('the install counts still arrive when the report that was open goes away meanwhile', async (t) => {
+  const state = server();
+  const { el } = visit(t, 'inbox', state);
+  await delay(20);
+  el('kilnList').querySelector('.row').click();
+  await delay(20);
+  const { held } = holdBack(state, (url) => url === '/kiln-stats');
+  el('inbox').querySelector('[href="/inbox#installs"]').click();
+  state.rows.shift();
+  // The front page asks for the list again.
+  el('refresh').click();
+  await delay(20);
+  held[0]();
+  await delay(20);
+  assert.doesNotMatch(el('kilnState').textContent, /Loading/);
+  assert.ok(el('kilnView').firstChild);
+});
+
 test('a room’s update leaves the parts of the open tab alone', async (t) => {
   const state = server();
   const { answer } = state;
@@ -1468,10 +1672,10 @@ test('a reload keeps an agent’s request in this tab until it is answered or ov
   const late = visit(t, 'access', server(), again(JSON.stringify([id, Date.now() - 1, by])));
   await delay(20);
   assert.deepEqual([shown(late), kept(late.w)], [null, null]);
-  const ending = visit(t, 'access', server(), again(JSON.stringify([id, Date.now() + 80, by])));
+  const ending = visit(t, 'access', server(), again(JSON.stringify([id, Date.now() + 500, by])));
   await delay(30);
   assert.equal(shown(ending), codeOf(id));
-  await delay(100);
+  await delay(520);
   assert.deepEqual([shown(ending), kept(ending.w)], [null, null]);
   assert.match(ending.el('accessState').textContent, /request has expired/);
 });

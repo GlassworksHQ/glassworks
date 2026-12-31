@@ -59,6 +59,8 @@ let news = false;
 const drafts = new Map();
 const chosen = { frame: '', version: '' };
 let generation = 0;
+// The report that was asked for last, and the generation it was asked in.
+let wanted = { id: '', turn: 0 };
 let listing = 0;
 let expireTimer;
 let listTimer;
@@ -100,15 +102,16 @@ async function api(path, action, binary = false) {
   return binary ? r : r.json();
 }
 
-function close() {
+function close(stop = true) {
   clearTimeout(expireTimer);
-  generation++;
+  if (stop) generation++;
   current = '';
   root.classList.remove('reading');
 }
 // The open report is gone. Nothing of it stays, also when another tab is in front.
 function forget() {
-  close();
+  // Somebody may already be on the way to another report, or to the install counts. That goes on.
+  close(!trends && (wanted.turn !== generation || wanted.id === current));
   if (trends) return;
   intro();
   status.textContent = 'This report has expired or was deleted.';
@@ -386,6 +389,7 @@ async function list(quiet = false) {
 }
 async function read(id) {
   const before = ++generation;
+  wanted = { id, turn: before };
   try {
     const report = await api('/' + id);
     if (before !== generation) return;
@@ -402,6 +406,7 @@ async function read(id) {
     void list();
   } catch (e) {
     if (before !== generation) return;
+    wanted.id = current;
     failure(e, id);
   }
 }

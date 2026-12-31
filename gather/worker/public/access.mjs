@@ -13,6 +13,13 @@ let host;
 let pending = '';
 let asked = 0;
 let expiry;
+// The change that is on its way. Until Gather answers, nothing else here can be pressed: not even “Don’t authorize”, which
+// couldn't stop it any more.
+let sending;
+function busy(action) {
+  sending = action;
+  for (const box of [approval, current]) for (const b of box.querySelectorAll('button')) b.disabled = !!sending;
+}
 const code = (id) => id.slice(0, 6).toUpperCase() + ' · ' + id.slice(-6).toUpperCase();
 
 async function update(body) {
@@ -26,21 +33,28 @@ async function update(body) {
   if (!response.ok) throw Object.assign(Error(), { status: response.status });
   return response.json();
 }
-function control(text, action, cls = 'strong', keepAsk = false) {
+function control(text, action, cls = 'strong') {
   const b = part('button', text, cls);
   b.type = 'button';
   b.onclick = async () => {
-    b.disabled = true;
+    if (sending) return;
+    busy(action);
     try {
       const result = await update(action);
-      if (result) show(result, keepAsk);
+      // A list that was asked for before this change is out of date.
+      asked++;
+      show(result);
     } catch (e) {
       const why = 'Approval expired or unavailable. Check your agent and try again.';
-      // Gather says that this request can't be approved any more. Without an answer it may still be.
-      if (action.op === 'authorize' && e.status === 409) drop(why);
-      else state.textContent = why;
+      if (action.op !== 'authorize') state.textContent = why;
+      // Another request may have taken its place meanwhile, and this answer says nothing about that one.
+      else if (action.id === pending) {
+        // Gather says that this request can't be approved any more, or its time ran out. Otherwise it may still be.
+        if (e.status === 409 || host.until() <= Date.now()) drop(why);
+        else state.textContent = why;
+      }
     } finally {
-      b.disabled = false;
+      busy();
     }
   };
   return b;
@@ -60,7 +74,7 @@ function dismiss() {
   b.onclick = () => drop('Not authorized. The agent has no access.');
   return b;
 }
-function show(data, ask) {
+function show(data) {
   approval.replaceChildren();
   current.replaceChildren();
   approval.hidden = true;
@@ -82,19 +96,19 @@ function show(data, ask) {
     const list = part('div', '', 'agents');
     for (const agent of agents) {
       const row = part('div');
-      row.append(part('pre', code(agent)), control('Revoke', { op: 'revoke', id: agent }, 'ghost', ask));
+      row.append(part('pre', code(agent)), control('Revoke', { op: 'revoke', id: agent }, 'ghost'));
       list.append(row);
     }
     current.append(list);
     if (agents.length > 1) {
-      current.append(control('Revoke all agents', { op: 'revoke' }, 'strong', ask));
+      current.append(control('Revoke all agents', { op: 'revoke' }));
     }
   }
   if (agents.includes(id)) {
     pending = '';
     host.answered();
   }
-  if (ask && digest(id) && !agents.includes(id)) {
+  if (digest(id) && !agents.includes(id)) {
     approval.hidden = false;
     approval.append(
       part('h2', 'Authorize this coding agent?'),
@@ -115,12 +129,16 @@ function show(data, ask) {
     answers.append(control('Authorize as maintainer', { op: 'authorize', id }), dismiss());
     approval.append(answers);
     expiry = setTimeout(
-      () => drop('This request has expired. Ask your agent for a new one.'),
+      () => {
+        // While it is being authorized, Gather's answer says how it ended.
+        if (sending?.id !== id) drop('This request has expired. Ask your agent for a new one.');
+      },
       Math.max(0, host.until() - Date.now()),
     );
   } else if (!agents.length && !data.revoked) {
     state.append(part('p', 'No agent is connected to this login. Use gather_access to start from your coding agent.'));
   }
+  busy(sending);
 }
 // Called each time the tab opens. `request` is set when a link from an agent brought them here.
 export async function open(page, request) {
@@ -129,12 +147,13 @@ export async function open(page, request) {
   if (request !== pending) {
     // Another code never slips under a button that is already on screen.
     pending = request;
+    clearTimeout(expiry);
     approval.replaceChildren();
     approval.hidden = true;
   }
   try {
     const data = await update();
-    if (data && turn === asked) show(data, true);
+    if (data && turn === asked) show(data);
   } catch {
     if (turn === asked) state.textContent = 'Couldn’t verify your login. Refresh to try again.';
   }
@@ -144,6 +163,7 @@ export function clear() {
   host = undefined;
   pending = '';
   asked++;
+  sending = undefined;
   show(null);
   state.textContent = 'Checking your maintainer sign-in…';
 }
