@@ -286,7 +286,7 @@ test('a session is moved from the list with the keyboard or a finger, and a refu
     local: true,
   };
   const sent = [];
-  let answer = { status: 409, error: 'A device step is still open.' };
+  let answer = { status: 503, error: 'Move it there again.' };
   w.fetch = async (url, init) => {
     if (url === '/workspace') return Response.json(structuredClone(data));
     if (url !== '/rooms/frame') return Response.json([]);
@@ -313,7 +313,10 @@ test('a session is moved from the list with the keyboard or a finger, and a refu
   const submit = () => el('sheet').querySelector('form').dispatchEvent(new w.Event('submit', { cancelable: true }));
   submit();
   await delay(0);
-  assert.match(el('sheetBody').textContent, /Choose another frame first/);
+  // The list may have missed the last move, so the same frame goes to the server too.
+  assert.deepEqual(sent.splice(0), [[{ frame: 'other' }, 'Bearer ' + session.key]]);
+  assert.match(el('sheetBody').textContent, /Move it there again/);
+  answer = { status: 409, error: 'A device step is still open.' };
   const find = el('sheetBody').querySelector('input[type=search]');
   find.value = 'mirr';
   find.dispatchEvent(new w.Event('input'));

@@ -2522,8 +2522,9 @@ async function moveSession(session, current, name) {
   body.append(piece('p', 'Loading frames…'));
   const move = async () => {
     const picked = body.querySelector('input:checked')?.value;
-    if (!picked || picked === current) {
-      status.textContent = 'Choose another frame first.';
+    // The frame it's in already is a fine answer: that puts a list right that missed the last move.
+    if (!picked) {
+      status.textContent = 'Choose a frame first.';
       return false;
     }
     try {
