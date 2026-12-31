@@ -21,6 +21,8 @@ import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.pageCssPx
 import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.cards.pageWeight
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
@@ -30,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import dev.glassworks.engine.vitro.ui.pageRtl
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** What a tap in a folder asks for. */
@@ -40,10 +43,9 @@ internal interface MediaTaps {
 }
 
 /**
- * lit-virtualizer's grid layout for 175 px cells 16 px apart that share the width (`flex: { preserve: "aspect-ratio" }`,
- * `justify: "space-evenly"`), CSS px: a column more once half of one fits.
+ * lit-virtualizer's grid layout for 175 px cells 16 px apart that share the width (`justify: "space-evenly"`), CSS px: a column more once half of one fits.
  */
-internal class MediaColumns(width: Float, val portrait: Boolean) {
+internal class MediaColumns(width: Float, val portrait: Boolean, ctx: VitroCardContext) {
     val count: Int
     val cell: Int
 
@@ -61,7 +63,11 @@ internal class MediaColumns(width: Float, val portrait: Boolean) {
         if ((room - taken) / (CELL + GAP) >= .5f) fit++
         count = fit.coerceAtLeast(1)
         cell = ((room - GAP * (count - 1)) / count).roundToInt().coerceAtLeast(1)
-        step = ((if (portrait) 312f else 225f) / CELL * cell).roundToInt() + GAP.toInt()
+        // HA measures a grid card's border box and rounds up. Earlier grids scaled the whole card.
+        val height = if (HaRelease.has(HaChange.MEDIA_GRID_HEIGHT, ctx.haConfig())) {
+            ceil(MediaCell.high(ctx, cell.toFloat(), portrait)).toInt()
+        } else ((if (portrait) 312f else 225f) / CELL * cell).roundToInt()
+        step = height + GAP.toInt()
     }
 
     fun left(column: Int): Float = GAP + column * (cell + GAP)
@@ -105,7 +111,7 @@ internal class MediaList(
         this.items = items
         this.grid = grid
         showsRest = rest && !grid
-        columns = if (grid) MediaColumns(widthPx / ctx.dp, folder.look.portrait) else null
+        columns = if (grid) MediaColumns(widthPx / ctx.dp, folder.look.portrait, ctx) else null
         // A folder's cells are of its own shape. None of the last one's stay, nor their pictures.
         adapter = Entries()
         if (first > 0 || offset != 0) setSelectionFromTop(first, offset)
@@ -121,7 +127,7 @@ internal class MediaList(
     fun fit(widthPx: Int) {
         val folder = folder ?: return
         val before = columns ?: return
-        val now = MediaColumns(widthPx / ctx.dp, folder.look.portrait)
+        val now = MediaColumns(widthPx / ctx.dp, folder.look.portrait, ctx)
         if (now.count == before.count && now.cell == before.cell) return
         show(folder, items, true, widthPx, false, firstVisiblePosition * before.count / now.count)
     }
@@ -203,7 +209,7 @@ internal class MediaCell(ctx: VitroCardContext, pictures: MediaPictures, taps: M
     private val title = put(mediaText(ctx, PageSize.L, theme.primaryTextColor))
     private val border = theme.drawnBorderPx(ctx.dp) / ctx.dp
     private val size = ctx.pageCssPx(PageSize.L)
-    private var portrait = false
+    private val portrait get() = (parent as? MediaLine)?.portrait == true
     private var item: MediaItem? = null
 
     init {
@@ -233,17 +239,11 @@ internal class MediaCell(ctx: VitroCardContext, pictures: MediaPictures, taps: M
         VitroAccess.role(this, A11yRole.BUTTON, item.title)
     }
 
-    /** The card is as high as what's in it, a little more or less than its place in the grid. */
-    fun high(width: Float): Float {
-        portrait = (parent as? MediaLine)?.portrait == true
-        return 2 * border + thumbnail(width) + 16 + size * LINE + 16
-    }
-
-    private fun thumbnail(width: Float) = (width - 2 * border) * if (portrait) 1.5f else 1f
+    fun high(width: Float) = high(ctx, width, portrait)
 
     override fun arrange(width: Float): Float {
         val inner = width - 2 * border
-        val square = thumbnail(width)
+        val square = thumbnail(width, border, portrait)
         // `.centered-image { margin: 0 8px }`. The box is placed by its edges, so only the left one moves it.
         val inset = if (picture.fills) 0f else 8f
         place(picture, border + inset, border, inner - inset * 2, square)
@@ -252,10 +252,17 @@ internal class MediaCell(ctx: VitroCardContext, pictures: MediaPictures, taps: M
         return high(width)
     }
 
-    private companion object {
+    companion object {
+        fun high(ctx: VitroCardContext, width: Float, portrait: Boolean): Float {
+            val border = ctx.theme.drawnBorderPx(ctx.dp) / ctx.dp
+            return 2 * border + thumbnail(width, border, portrait) + 16 + ctx.pageCssPx(PageSize.L) * LINE + 16
+        }
+
+        private fun thumbnail(width: Float, border: Float, portrait: Boolean) = (width - 2 * border) * if (portrait) 1.5f else 1f
+
         /** 40 % of the 175 px cell, whatever the cell's own width. */
-        const val ICON = 70f
-        const val LINE = 1.6f
+        private const val ICON = 70f
+        private const val LINE = 1.6f
     }
 }
 

@@ -57,8 +57,9 @@ class GroupSpeakersDialogTest {
     private val followed = ArrayList<Set<String>>()
     private var following = 0
     private val opened = ArrayList<String>()
+    private var version = "2026.12.2"
     private val session = testSession(
-        store = store, haConfig = { JSONObject().put("version", "2026.12.2") }, openMoreInfo = { opened += it },
+        store = store, haConfig = { JSONObject().put("version", version) }, openMoreInfo = { opened += it },
         callServiceWithError = { d, s, data, target, done -> calls += "$d.$s ${target!!["entity_id"]} ${data!!.optJSONArray("group_members") ?: ""}".trim(); answers += done },
         followWhile = { ids -> followed += ids; following++; { following-- } },
     )
@@ -233,6 +234,30 @@ class GroupSpeakersDialogTest {
         answer(ServiceCallOutcome.REFUSED, "Retry failed")
         assertTrue(d.apply.isEnabled)
         assertEquals("Retry failed", d.error.contentDescription)
+    }
+
+    @Test fun aRefusalWithoutWordsUsesHomeAssistantsTranslationSinceJanuary() {
+        version = "2027.1.0b0"
+        val d = open()
+        try {
+            HaText.install("de", mapOf("ui.errors.supervisor.unknown_error" to "Unbekannter Fehler"))
+            d.rows.getValue("media_player.bath").switch.performClick()
+            d.apply.performClick()
+            answers.removeFirst()(ServiceCallOutcome.REFUSED, JSONObject().put("message", 123))
+            idle()
+            assertEquals("Unbekannter Fehler", d.error.contentDescription)
+            for (body in listOf("Try again", JSONObject().put("message", "Try again"))) {
+                d.apply.performClick()
+                answers.removeFirst()(ServiceCallOutcome.REFUSED, JSONObject().put("body", body).put("message", "Other"))
+                idle()
+                assertEquals("Try again", d.error.contentDescription)
+            }
+            d.apply.performClick()
+            answer(ServiceCallOutcome.REFUSED, "Busy")
+            assertEquals("Busy", d.error.contentDescription)
+        } finally {
+            HaText.reset()
+        }
     }
 
     @Test fun aRefusedJoinTakesNobodyOut() {

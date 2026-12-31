@@ -1,5 +1,6 @@
 {
  "2027.1": {
+  "ui.errors.supervisor.unknown_error": "Unknown error, see Supervisor logs",
   "ui.panel.energy.cards.energy_heat_graph_title": "Heat consumption",
   "ui.panel.energy.cards.heat_flow_sankey_title": "Current heat flow",
   "ui.panel.energy.cards.heat_sankey_title": "Heat flow",
