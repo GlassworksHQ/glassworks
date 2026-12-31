@@ -55,6 +55,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.FollowsViewport
 import dev.glassworks.engine.vitro.ui.viewport
+import dev.glassworks.engine.vitro.ui.showThrough
 
 // custom:button-card (custom-cards/button-card v7.1.1, MIT) drawn natively: its `_cardHtml`, `_gridHtml` and
 // `_getIconHtml`, its stylesheet (src/styles.ts: the grid of each `layout`) and its color rules, ported. Configs with

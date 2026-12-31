@@ -187,14 +187,6 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
         gecko = false
     }
 
-    /** Shows the text through [method], or as it is with null: under the direction mark and the cut, which stay this view's own. */
-    internal fun showThrough(method: TransformationMethod?) {
-        if (own(GeckoCutTransforms.unwrapCut(transformationMethod)) === method) return
-        gecko = false
-        transformationMethod = method
-        direct()
-    }
-
     /** True once Android's own layout didn't show the cut as GeckoView would for this view: it then shows [Cut]. */
     private var gecko = false
 
