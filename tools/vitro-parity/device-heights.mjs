@@ -3,33 +3,47 @@
 // The planner packs screens by these (lib/corpus.mjs, heightOf). One planned too short runs past its screen's bottom, which
 // is then drawn a second time in halves. Run it when a full run's log says "drawing it again as" often.
 //
-// Touches: reads the corpus and the draws of a full run; writes device-heights.json beside this file. No device, no network.
+// Touches: reads the corpus and, on stdin, the draws of a full run; writes device-heights.json beside this file. No device,
+// no network.
 //
 //   gh run download RUN --pattern 'vitro-parity-[0-9]*' --dir DRAWS     # a full run (a nightly) of a recent main
-//   node tools/vitro-parity/device-heights.mjs DRAWS
+//   grep -rh '' DRAWS --include=batch.json --include=web.json --exclude-dir=reuse-check | node tools/vitro-parity/device-heights.mjs
+//
+// (`reuse-check` has the first draw of the screens that were drawn twice to check a stored picture.)
 
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { drawnHeights, hostRow, loadCases, refOf } from './lib/corpus.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CORPUS = resolve(HERE, '..', '..', 'engines', 'engine-vitro', 'src', 'test', 'parity');
-const [draws] = process.argv.slice(2);
-if (!draws || !existsSync(draws)) { console.error('usage: device-heights.mjs DRAWS (a full run\'s vitro-parity-N artifacts, one folder each)'); process.exit(2); }
+if (process.stdin.isTTY) { console.error('usage: a full run\'s batch.json and web.json files, one after the other, on stdin (see the top of this file)'); process.exit(2); }
 
-const read = (f) => JSON.parse(readFileSync(f, 'utf8'));
 const seen = new Map();
-for (const shard of readdirSync(draws)) {
-  const dir = join(draws, shard, 'build', 'vitro-parity-device');
-  if (!existsSync(dir)) continue;
-  for (const b of readdirSync(dir)) {
-    const [batch, web] = ['batch.json', 'web.json'].map((f) => join(dir, b, f));
-    if (!existsSync(batch) || !existsSync(web)) continue;
-    for (const [id, h] of drawnHeights(read(batch), read(web).dump)) seen.set(id, Math.max(h, seen.get(id) ?? 0));
-  }
+const waiting = new Map();
+const paired = new Set();
+/** A screen's plan (batch.json) or HA's page of it (web.json), whichever comes first, waits for the other. */
+function take(part) {
+  const id = part.batch ?? part.id;
+  const other = waiting.get(id);
+  if (!other) { waiting.set(id, part); return; }
+  waiting.delete(id);
+  if (paired.has(id)) { console.error(`${id} is there twice: one run's draws, without its reuse-check folders`); process.exit(1); }
+  paired.add(id);
+  const [plan, web] = part.batch ? [other, part] : [part, other];
+  for (const [c, h] of drawnHeights(plan, web.dump)) seen.set(c, Math.max(h, seen.get(c) ?? 0));
 }
-if (!seen.size) { console.error(`no packed screens under ${draws}`); process.exit(1); }
+// Some files are one line, some are indented: only a file's first line starts with a brace that opens.
+let lines = [];
+const end = () => { if (lines.length) take(JSON.parse(lines.join('\n'))); lines = []; };
+for await (const line of createInterface({ input: process.stdin })) {
+  if (line.startsWith('{')) end();
+  lines.push(line);
+}
+end();
+if (!seen.size) { console.error('no packed screens on stdin'); process.exit(1); }
 const out = {};
 for (const c of loadCases(CORPUS)) {
   const h = seen.get(c.id);
