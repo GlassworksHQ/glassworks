@@ -136,6 +136,8 @@
   "explain.disconnected.fix": "Branche le câble directement sur cet ordinateur (sans hub) ou essaie un autre port USB, puis réessaie.",
   "explain.inAndroid.title": "Mets d’abord ton panneau en mode de récupération",
   "explain.inAndroid.fix": "Il est encore sous Android. Débranche-le, démarre-le en mode de récupération, puis réessaie.",
+  "explain.maskrom.title": "Débranche tout, y compris le câble USB",
+  "explain.maskrom.fix": "Essaie un autre câble de données USB ou un autre port. Un écran noir peut aussi indiquer le mode MaskROM, qui empêche Kiln de lire ton panneau. Si tu as déjà suivi ces étapes, arrête-toi et demande de l’aide.",
   "explain.loaderStopped.title": "Débranche ton panneau, puis recommence",
   "explain.loaderStopped.fix": "Remets-le en mode de récupération, puis réessaie. S’il s’arrête encore, utilise un autre câble USB de données ou un autre port.",
   "explain.cable.fix": "Essaie un autre câble USB de données ou un autre port, puis réessaie.",

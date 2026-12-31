@@ -136,6 +136,8 @@
   "explain.disconnected.fix": "Conecta el cable directamente a este ordenador (no a un hub) o prueba otro puerto USB y vuelve a intentarlo.",
   "explain.inAndroid.title": "Primero pon tu panel en modo de recuperación",
   "explain.inAndroid.fix": "Todavía está ejecutando Android. Desconéctalo, inícialo en modo de recuperación y vuelve a intentarlo.",
+  "explain.maskrom.title": "Desconecta toda la alimentación, incluido el USB",
+  "explain.maskrom.fix": "Prueba otro cable de datos USB u otro puerto. La pantalla negra también puede indicar el modo MaskROM, en el que Kiln no puede leer el panel. Si ya seguiste estos pasos, detente y pide ayuda.",
   "explain.loaderStopped.title": "Desconecta tu panel y vuelve a empezar",
   "explain.loaderStopped.fix": "Ponlo otra vez en modo de recuperación y vuelve a intentarlo. Si se detiene de nuevo, usa otro cable USB de datos u otro puerto.",
   "explain.cable.fix": "Prueba otro cable USB de datos u otro puerto y vuelve a intentarlo.",

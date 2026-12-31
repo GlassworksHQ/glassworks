@@ -6,6 +6,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoaderNotStarted, LoaderStopped, webRockUsb } from '@glassworks/kiln-core';
+import { kilnFrame as panel } from '@glassworks/sonoff-nspanel-pro-120-installer/kiln';
+import { kilnSim as panelSim } from '@glassworks/sonoff-nspanel-pro-120-installer/sim';
 import { kilnFrame as x2iFrame } from '@glassworks/shelly-wall-display-x2i-installer/kiln';
 import { kilnSim as x2iSim } from '@glassworks/shelly-wall-display-x2i-installer/sim';
 import { SIM_LAYOUT, temporaryLoader, xlRecipe } from '@glassworks/shelly-wall-display-xl-installer';
@@ -91,7 +93,6 @@ const STOPS: [string, Parameters<typeof bench>[0], string][] = [
   ['an answer comes too late', { faults: { late: 20 } }, 'usbSilent'],
   ['a transfer breaks', { faults: { breaks: 20 } }, 'usbLost'],
   ['the Loader refuses a command', { faults: { refuses: true } }, 'loaderRefused'],
-  ['the panel is in MaskROM', { as: 'maskrom' }, 'maskrom'],
 ];
 
 describe('Connect stops while it only reads the Loader', () => {
@@ -112,6 +113,29 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(document.body.textContent).toContain('nothing was written');
     // it was in its Loader: nothing about a panel that never got there
     expect(document.body.textContent).not.toContain('No command');
+  });
+
+  it('counts the missing answer separately from the MaskROM hint', async () => {
+    const b = await bench({ as: 'maskrom', productId: 0x330d });
+    expect(await b.connect()).toBe('stopped');
+    expect(counted).toEqual([{ frame: kilnFrame.id, result: 'failure', phase: 'boot', reason: 'maskromSilent', last: 'connected', step: 'read', try: 1, system: 'other' }]);
+    expect(b.session.store.state.failure?.fix).toContain('USB data cable');
+  });
+
+  it.each(['error-maskrom', 'error-maskrom-again'] as const)('%s: reconnect the open panel safely and offer help on a repeat', async (which) => {
+    const demo = { frame: panel, sim: panelSim };
+    const session = demoSession(demo, which);
+    sessions.push(session as Session);
+    await enterDemo(session, demo, which);
+    render(<Wizard session={session} frame={panel} base="/sonoff-nspanel-pro-120" />);
+    const steps = screen.getByRole('list', { name: 'Recovery mode steps' });
+    expect(steps.textContent).toMatch(/UBOOT and GND.*RST.*3–5 seconds/);
+    expect(steps.textContent).not.toContain('screws');
+    expect(document.body.textContent).toContain('rear power box disconnected');
+    expect(document.body.textContent).toContain('nothing was written');
+    expect(Boolean(screen.queryByRole('link', { name: 'Get help' }))).toBe(which === 'error-maskrom-again');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
+    expect(session.store.state.screen).toBe('connect');
   });
 
   it.each([0x0001, 0x0006, 0x0007, 0x0011])('a panel that still runs Android (2207:%s) is refused before Kiln opens it', async (productId) => {
@@ -156,6 +180,14 @@ describe('Connect stops while it only reads the Loader', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(counted).toEqual([expect.objectContaining({ result: 'failure', phase: 'boot', reason: 'loaderStart', step: 'return', try: 1 })]);
   }, 25_000);
+
+  it('a command refusal outweighs a MaskROM hint when choosing advice', async () => {
+    const b = await bench({ faults: { refuses: true }, productId: 0x330d });
+    Object.defineProperty(b.at.panel, 'usbVersionSubminor', { value: 0 });
+    expect(await b.connect()).toBe('stopped');
+    expect(counted[0]?.reason).toBe('maskromRefused');
+    expect(b.session.store.state.failure?.startOver).toBe('again');
+  });
 
   it('a Loader that answers is never refused for its MaskROM bit', async () => {
     const b = await bench();
@@ -205,7 +237,7 @@ describe('Connect stops while it only reads the Loader', () => {
     const from = Date.now();
     expect(await b.connect()).toBe('stopped');
     expect(Date.now() - from).toBeLessThan(11_500);
-    expect(counted[0]?.reason).toBe(how === 'maskrom' ? 'maskrom' : 'usbSilent');
+    expect(counted[0]?.reason).toBe(how === 'maskrom' ? 'maskromSilent' : 'usbSilent');
   });
 
   it('a browser that has no key for the panel is counted as that, whatever it says', async () => {

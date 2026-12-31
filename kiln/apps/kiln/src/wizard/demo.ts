@@ -24,7 +24,7 @@ import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
+  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-maskrom', 'error-maskrom-again', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-not-started-again', 'error-adb-held',
   'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
@@ -738,7 +738,9 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       install();
       dispatch({ type: 'fail', failure: explain(e.error, e.at, e.written ?? 'none', e.installed, e.earlier, 1, e.stop) });
       // after the session's own note of this stop, which can't know what a demo pretends
-      const again = which === 'error-stopped-again' ? { reason: 'usbSilent', step: 'read' } as const : which === 'error-not-started-again' ? { reason: 'startup' } as const : undefined;
+      const again = which === 'error-maskrom-again' ? { reason: 'maskromSilent', step: 'read' } as const
+        : which === 'error-stopped-again' ? { reason: 'usbSilent', step: 'read' } as const
+        : which === 'error-not-started-again' ? { reason: 'startup' } as const : undefined;
       const { failure } = session.store.state;
       if (again && failure) {
         for (const _ of [1, 2]) noteStop(session.standard.id);
@@ -748,12 +750,19 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
   }
 }
 
+const noAnswer = (maskromHint = false) => ({
+  error: new LoaderStopped('silent', new Error('USB read timed out after 10 s').message, { maskromHint }),
+  at: 2,
+});
+
 /** The failures explain.ts tells apart, as the engine raises them: each its own ?demo=error-…, for the error screen. */
 const ERRORS: Partial<Record<Demo, { error: unknown; at: number; written?: Written; installed?: boolean; earlier?: Changed; stop?: InstallStop }>> = {
   'error-no-recovery': { error: new DOMException('No device selected.', 'NotFoundError'), at: 1 },
   'error-in-android': { error: new LoaderStopped('android', 'USB ID 2207:0006'), at: 1 },
-  'error-no-answer': { error: new LoaderStopped('silent', new Error('USB read timed out after 10 s').message), at: 2 },
-  'error-stopped-again': { error: new LoaderStopped('silent', new Error('USB read timed out after 10 s').message), at: 2 },
+  'error-maskrom': noAnswer(true),
+  'error-maskrom-again': noAnswer(true),
+  'error-no-answer': noAnswer(),
+  'error-stopped-again': noAnswer(),
   'error-denied': { error: new Error('access denied'), at: 1 },
   'error-denied-written': { error: new Error('access denied'), at: 1, earlier: 'written' },
   'error-secure-boot': { error: new Error('secure boot is enabled on this chip (SID+0xa0 = 0x00000001): its boot ROM only runs signed code'), at: 1 },
