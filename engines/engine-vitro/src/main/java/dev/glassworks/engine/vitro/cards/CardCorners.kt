@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
+import dev.glassworks.engine.vitro.theme.UnreadCss
 import dev.glassworks.engine.vitro.ui.CardScope
 import dev.glassworks.engine.vitro.ui.CardShape
 import dev.glassworks.engine.vitro.ui.CardSurface

@@ -32,6 +32,9 @@ internal class ThumbLabel(ctx: VitroCardContext, slider: View) : SliderTip(ctx, 
 
     private val textAlpha = text.color ushr 24
     private val fillAlpha = fill.color ushr 24
+    private val fm = android.graphics.Paint.FontMetrics().also { text.getFontMetrics(it) }
+
+    override fun drawVersion(): Int = if (over) 1 else 0
 
     /** Shows [value] at the thumb, whose middle is [x] px from the slider's left. */
     fun show(value: Double, x: Float) {
@@ -69,7 +72,6 @@ internal class ThumbLabel(ctx: VitroCardContext, slider: View) : SliderTip(ctx, 
         fill.alpha = (fillAlpha * shown).roundToInt()
         canvas.drawRoundRect(at, RADIUS * dp, RADIUS * dp, fill)
         text.alpha = (textAlpha * shown).roundToInt()
-        val fm = text.fontMetrics
         canvas.drawText(said, at.left + 0.5f * text.textSize, at.centerY() - (fm.ascent + fm.descent) / 2f, text)
         canvas.restoreToCount(saved)
     }

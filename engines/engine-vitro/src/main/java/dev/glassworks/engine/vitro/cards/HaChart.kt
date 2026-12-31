@@ -27,6 +27,7 @@ import android.graphics.RectF
 import android.view.View
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.platform.Platform
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Calendar
@@ -439,7 +440,22 @@ class ChartView(context: Context, private val density: Float) : View(context) {
 
     /** What a tap put over the chart ([ChartTips]), or null. */
     internal var over: ChartScene? = null
-        set(v) { field = v; invalidate() }
+        set(v) {
+            if (field === v) return
+            field = v
+            if (v == null) clearBaseCache()
+            invalidate()
+        }
+
+    /** Cached GPU compositing layer of the static base scene while [over] is active (API 29+). */
+    internal var baseCache: Any? = null
+        private set
+
+    private fun clearBaseCache() {
+        val c = baseCache ?: return
+        baseCache = null
+        if (Platform.hasRenderNode) (c as ChartBaseCache).release()
+    }
 
     /** The scene last built for this chart's size, or null before its first layout (tests). */
     internal val builtScene: ChartScene? get() = scene
@@ -498,6 +514,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val boxW = boxWidthCss()
         val changed = builtWidth != w || builtBoxWidth != boxW || builtHeight != hCss
         if (changed) {
+            clearBaseCache()
             val sc = b(w, h)
             scene = sc
             builtWidth = w
@@ -605,19 +622,38 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     override fun onDraw(canvas: Canvas) {
         if (canvas.isHardwareAccelerated) widestLayer = canvas.maximumBitmapWidth
         val s = scene ?: return
+        val active = over
+        val frame = labels?.forFrame
+        val items = if (active != null && drawWithBaseCache(canvas, s, active, frame)) active.order else active?.over(s) ?: s.order
+        if (items.isEmpty()) return
         canvas.save()
         if (canvasLeft != 0f) canvas.translate(canvasLeft, 0f)
         canvas.clipRect(0f, 0f, shownWidth, shownHeight)
         canvas.scale(density * sx, density * sy)
-        val frame = labels?.forFrame
-        for (item in over?.over(s) ?: s.order) when (item) {
+        drawItems(canvas, items, frame, active)
+        canvas.restore()
+    }
+
+    private fun drawWithBaseCache(canvas: Canvas, s: ChartScene, active: ChartScene, frame: Map<ChartScene.Text, StretchedLabel>?): Boolean {
+        if (!Platform.hasRenderNode || !canvas.isHardwareAccelerated || canvasLeft < 0f) return false
+        val nodeW = max(width, ceil(canvasLeft + shownWidth).toInt())
+        val nodeH = max(height, ceil(shownHeight).toInt())
+        if (nodeW <= 0 || nodeH <= 0 || nodeW > widestLayer || nodeH > widestLayer || nodeW.toLong() * nodeH > MAX_BASE_CACHE_PIXELS) return false
+        val cache = (baseCache as? ChartBaseCache) ?: ChartBaseCache().also { baseCache = it }
+        cache.draw(canvas, s, active, frame, nodeW, nodeH, canvasLeft, shownWidth, shownHeight, density * sx, density * sy) { c ->
+            drawItems(c, active.baseOver(s), frame, active)
+        }
+        return true
+    }
+
+    private fun drawItems(canvas: Canvas, items: List<Any>, frame: Map<ChartScene.Text, StretchedLabel>?, active: ChartScene?) {
+        for (item in items) when (item) {
             is ChartScene.Text -> {
                 val label = frame?.get(item)
                 if (label == null) drawText(canvas, item) else drawStretchedText(canvas, label)
             }
-            else -> ChartScene.paint(canvas, item, paint, over)
+            else -> ChartScene.paint(canvas, item, paint, active)
         }
-        canvas.restore()
     }
 
     /** A text of the chart as it stands in this view, px: where its line begins, how wide it is, and its middle. */
@@ -640,6 +676,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
 
     override fun onDetachedFromWindow() {
         detached = true
+        clearBaseCache()
         labels?.cancel()
         labels = null
         super.onDetachedFromWindow()
@@ -673,6 +710,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     }
 
     companion object {
+        private const val MAX_BASE_CACHE_PIXELS = 2_073_600L
         private val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         /**

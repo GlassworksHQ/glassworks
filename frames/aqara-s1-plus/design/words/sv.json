@@ -46,8 +46,8 @@
       "**Släpp efter 2 sekunder.** En mörk skärm är normalt."
     ],
     "drivers": {
-      "win": "Om USB Device (1f3a:efe8) inte dyker upp eller inte går att öppna, använd Zadig för att ge den WinUSB-drivrutinen en gång, koppla sedan ur panelen och koppla in den igen.",
-      "linux": "Om USB Device (1f3a:efe8) inte dyker upp eller inte går att öppna, lägg till en udev-regel en gång för 1f3a:efe8 / 1f3a:1010, koppla sedan ur panelen och koppla in den igen."
+      "win": "Om USB Device (1f3a:efe8) inte dyker upp eller inte går att öppna, använd Zadig för att ge den WinUSB-drivrutinen en gång, koppla sedan ur panelen och starta den i återställningsläget igen.",
+      "linux": "Om USB Device (1f3a:efe8) inte dyker upp eller inte går att öppna, lägg till en udev-regel en gång för 1f3a:efe8 / 1f3a:1010, koppla sedan ur panelen och starta den i återställningsläget igen."
     },
     "undo": {
       "factory": {

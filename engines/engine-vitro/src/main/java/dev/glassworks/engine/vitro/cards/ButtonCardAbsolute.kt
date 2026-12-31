@@ -38,6 +38,7 @@ internal object ButtonCardAbsolute {
         padH: Int,
         margins: IntArray,
         px: (Float) -> Int,
+        align: (View, ButtonGridLayout.Params, Int) -> Unit = { _, _, _ -> },
     ) {
         val (t, r, b, l) = p.insets.map { it?.takeIf { i -> !i.isAuto } }
         val lPx = l?.let { px(it.px(cardW / dp, p.fontPx)) }
@@ -68,8 +69,10 @@ internal object ButtonCardAbsolute {
             maxH < Int.MAX_VALUE -> MeasureSpec.makeMeasureSpec(max(minH, maxH).coerceAtLeast(0), MeasureSpec.AT_MOST)
             else -> MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         }
+        align(v, p, if (MeasureSpec.getMode(wSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE else MeasureSpec.getSize(wSpec))
         v.measure(wSpec, hSpec)
         if (minW > 0 && v.measuredWidth < minW) {
+            align(v, p, minW)
             v.measure(MeasureSpec.makeMeasureSpec(minW, MeasureSpec.EXACTLY), hSpec)
         }
         if (minH > 0 && v.measuredHeight < minH) {

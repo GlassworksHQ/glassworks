@@ -48,8 +48,39 @@ describe('which try it was', () => {
   it('a closed device list is no try', async () => {
     run(xl, closed); run(xl, stop); run(xl, closed); run(xl, done);
     const all = await said();
-    expect(all.map((x) => [x.result, x.try])).toEqual([['abandoned', undefined], ['failure', 1], ['abandoned', undefined], ['success', 2]]);
+    expect(all.map((x) => [x.result, x.try])).toEqual([['abandoned', undefined], ['failure', 1], ['success', 2]]);
     expect(all[0]).not.toHaveProperty('try');
+  });
+
+  it('closed device lists count once per open page and device, however often the list is opened', async () => {
+    for (let i = 0; i < 5; i++) run(xl, closed);
+    const m = run(xl, closed); // the same install session again
+    run(xl, closed, m);
+    expect(m.active).toBe(false);
+    run(gen2, closed); run(gen2, closed);
+    expect((await said()).map((x) => [x.frame, x.reason])).toEqual([[xl, 'usbNotPicked'], [gen2, 'usbNotPicked']]);
+    window.dispatchEvent(new Event('pagehide')); // one that wasn't counted leaves nothing behind
+    m.abandonCurrent('leftFlow');
+    expect(await said()).toEqual([]);
+    run(xl, done); // a finished install starts the tries again, not the visit
+    run(xl, closed);
+    expect((await said()).map((x) => [x.result, x.try])).toEqual([['success', 1]]);
+  });
+
+  it('a counted closed list is never stored, and a reload or an opt-out forgets it', async () => {
+    shareInstalls(false);
+    run(xl, closed); // not sent, so not counted either
+    shareInstalls(true);
+    run(xl, closed);
+    expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toMatch(/shelly|usbNotPicked|list/);
+    shareInstalls(false); shareInstalls(true);
+    run(xl, closed); run(xl, closed);
+    expect(await said()).toHaveLength(2);
+    vi.resetModules(); // a new page load
+    const fresh = await import('../src/report/installs');
+    const m = new fresh.InstallMeasurement();
+    for (let i = 0; i < 2; i++) { m.begin(xl); m.fail('connect', 'usbNotPicked', 'none', 'pick'); }
+    expect(await said()).toHaveLength(1);
   });
 
   it('an install that stops and goes on is counted again, so its finish is too', async () => {

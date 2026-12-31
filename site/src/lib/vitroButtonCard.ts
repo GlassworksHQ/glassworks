@@ -329,6 +329,45 @@ function checkWrappedTexts(raw: Obj, out: string[]) {
   }
 }
 
+const CELL_BOX_KEYS = ["padding", "padding-top", "padding-right", "padding-bottom", "padding-left", "max-width", "max-height"];
+
+function uniformCellRadius(br: string, cell: Map<string, string>): boolean {
+  if (/var\(/i.test(br) || br.includes("/")) return false;
+  const tokens = br.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  if (tokens.every((t) => parseFloat(t) === 0)) return true;
+  if (tokens.every((t) => t === tokens[0] && !t.endsWith("%"))) return true;
+  if (tokens.length === 1 && tokens[0].endsWith("%")) {
+    const w = cell.get("width") ?? "";
+    const h = cell.get("height") ?? "";
+    if (w && w === h && isLength(w) && !w.endsWith("%") && parseFloat(w) > 0 && !CELL_BOX_KEYS.some((k) => cell.has(k))) return true;
+  }
+  return false;
+}
+
+const CELL_SPILLS = ["visible", "initial", "unset", "inherit", "revert"];
+
+/** Rotating icon/picture inside an `#img-cell` with non-uniform rounded corners (ButtonCardCompat.checkRotatingRoundedCell). */
+function checkRotatingRoundedCell(raw: Obj, out: string[]) {
+  const rotates = (anim: string | undefined, fallback: boolean) =>
+    anim !== undefined ? hasCssVar(anim) || anim.split(/\s+/).includes("rotating") : fallback;
+  for (const state of [null, ...(Array.isArray(raw.state) ? raw.state.filter(isObj) : [])]) {
+    const iconAnim = partStyles(raw, state, "icon").get("animation");
+    const picAnim = partStyles(raw, state, "entity_picture").get("animation") ?? iconAnim;
+    const rotateVal = state && "rotate" in state ? state.rotate : raw.rotate;
+    const rotate = truthy(rotateVal);
+    if (!rotates(iconAnim, rotate) && !rotates(picAnim, rotate)) continue;
+    const cell = partStyles(raw, state, "img_cell");
+    const br = cell.get("border-radius");
+    if (!br) continue;
+    if (CELL_SPILLS.includes(cell.get("overflow") ?? "")) continue;
+    if (!uniformCellRadius(br, cell)) {
+      out.push("`styles.img_cell` rounds a rotating icon or picture with non-uniform corners");
+      return;
+    }
+  }
+}
+
 function checkFields(o: Obj, where: string, out: string[]) {
   if (!isObj(o.custom_fields)) return;
   for (const [k, v] of Object.entries(o.custom_fields)) {
@@ -348,14 +387,26 @@ const aspectRatio = (v: unknown) => {
   return p.length === 2 && Number(p[0]) > 0 && Number(p[1]) > 0;
 };
 
+/** Whether the dashboard sets `button_card_templates_url` (`button-card.ts:1755`). */
+export function hasButtonCardTemplateUrls(value: unknown): boolean {
+  if (typeof value === "string") return value.trim().length > 0;
+  return Array.isArray(value) && value.some((u) => typeof u === "string" && u.trim().length > 0);
+}
+
 /**
  * Why Vitro sends this button-card to an island, empty when it draws it natively. [templates] is the dashboard's
- * `button_card_templates`.
+ * `button_card_templates`, and [hasTemplatesUrl] is whether the dashboard sets `button_card_templates_url`.
  */
-export function buttonCardReasons(card: Obj, templates: Obj): string[] {
+export function buttonCardReasons(card: Obj, templates: Obj, hasTemplatesUrl = false): string[] {
   const out: string[] = [];
   const raw = card.template ? expandTemplates(card, templates) : card;
-  if (!raw) return [`template \`${String(card.template)}\` isn't in the dashboard's \`button_card_templates\``];
+  if (!raw) {
+    return [
+      hasTemplatesUrl
+        ? `template \`${String(card.template)}\` isn't in \`button_card_templates\` (Vitro doesn't read \`button_card_templates_url\`, so copy it there)`
+        : `template \`${String(card.template)}\` isn't in the dashboard's \`button_card_templates\``,
+    ];
+  }
   const js: string[] = [];
   jsPaths(raw, "", js);
   if (js.length) out.push(`JavaScript templates (\`[[[ ]]]\`) in ${js.slice(0, 3).map((p) => `\`${p}\``).join(", ")}`);
@@ -388,6 +439,7 @@ export function buttonCardReasons(card: Obj, templates: Obj): string[] {
   checkFields(raw, "custom_fields", out);
   checkStyles(raw.styles, "styles", out);
   checkWrappedTexts(raw, out);
+  checkRotatingRoundedCell(raw, out);
   if (placesGradient(raw)) out.push("`styles.card` lays out a gradient");
   if (raw.state !== undefined && raw.state !== null) {
     if (!Array.isArray(raw.state)) out.push("`state:` isn't a list");

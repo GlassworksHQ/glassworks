@@ -981,11 +981,12 @@ jobs:
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
       # The legacy lint graph compiles release Kotlin while lint analyzes debug libraries.
-      # Limit concurrent tasks and give the Kotlin daemon its own heap (#3170).
-      - name: Bound API 23 build concurrency and size the Kotlin compiler heap
+      # Limit concurrent tasks and give both the Gradle daemon (in-process lint) and Kotlin daemon 5 GB each (#3170).
+      - name: Bound API 23 build concurrency and size the Gradle and Kotlin heaps
         run: |
           printf '\n%s\n' 'org.gradle.workers.max=2' >> gradle.properties
-          # Only the heap: the collector's flags stay the root's. Red when they aren't there to change.
+          # Only the heap: the rest of the flags stay the root's. Red when they aren't there to change.
+          sed -i '/^org\.gradle\.jvmargs=/s/-Xmx3g/-Xmx5g/' gradle.properties && grep -E '^org\.gradle\.jvmargs=.*-Xmx5g' gradle.properties
           sed -i '/^kotlin\.daemon\.jvmargs=/s/-Xmx4g/-Xmx5g/' gradle.properties && grep -E '^kotlin\.daemon\.jvmargs=.*-Xmx5g' gradle.properties
       - name: No new call above API 23
         run: |
@@ -1035,10 +1036,11 @@ jobs:
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
       # As api23 (#3170).
-      - name: Bound the build's concurrency and size the Kotlin compiler heap
+      - name: Bound the build's concurrency and size the Gradle and Kotlin heaps
         run: |
           printf '\n%s\n' 'org.gradle.workers.max=2' >> gradle.properties
-          # Only the heap: the collector's flags stay the root's. Red when they aren't there to change.
+          # Only the heap: the rest of the flags stay the root's. Red when they aren't there to change.
+          sed -i '/^org\.gradle\.jvmargs=/s/-Xmx3g/-Xmx5g/' gradle.properties && grep -E '^org\.gradle\.jvmargs=.*-Xmx5g' gradle.properties
           sed -i '/^kotlin\.daemon\.jvmargs=/s/-Xmx4g/-Xmx5g/' gradle.properties && grep -E '^kotlin\.daemon\.jvmargs=.*-Xmx5g' gradle.properties
       - name: The generic app's lint
         # Without the report's init script: every check, at its own minSdk. Its manifest asks for

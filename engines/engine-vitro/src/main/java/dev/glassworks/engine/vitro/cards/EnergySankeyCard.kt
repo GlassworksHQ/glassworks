@@ -49,8 +49,16 @@ import org.json.JSONObject
  * hui-water-gas-flow-sankey-card.ts, frontend 20261125.5): [EnergySankey]'s nodes and links over the collection's period, or
  * what the sensors read now, in a [SankeyChart]. A tap opens a node's entity, or says what a node or link carries.
  */
-class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private val config: CardConfig, private val kind: Kind) :
-    EnergyCardView(ctx, config, kind.parts) {
+class EnergySankeyCardView internal constructor(
+    ctx: VitroCardContext,
+    private val config: CardConfig,
+    private val kind: Kind,
+    private val hostContext: VitroCardContext = ctx,
+) : EnergyCardView(ctx, config, kind.parts) {
+    internal val hostPalette = EnergyHostPalette(this, hostContext, ctx)
+    private var seenPaletteVersion = -1L
+    private var drawnNodeColors: List<Int> = emptyList()
+    private var drawnAxisInk = 0
     /** What flows: [now], what the sensors read, else over a period; [meter], a source's type, for water, gas and heat. */
     internal enum class Kind(val now: Boolean, val meter: String?, statistics: EnergyPart? = null) {
         ENERGY(false, null), POWER(true, null), WATER(false, "water", EnergyPart.WATER), GAS(false, "gas", EnergyPart.GAS),
@@ -157,10 +165,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
     }
 
     init {
-        ctx.onColors(chart) {
-            chart.redraw()
-            ChartTips.repaint(chart)
-        }
+        ctx.onColors(chart) { refreshPalette() }
         if (title != null) column.addView(title, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         column.addView(LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
@@ -184,6 +189,26 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         if (now) observeAny(concerns = { it in live }) { follow() }
         // A room or floor renamed, or a device moved to another.
         observe(EntityStore.DISPLAY_KEY) { draw() }
+    }
+
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) = refreshPalette()
+
+    private fun refreshPalette() {
+        val v = hostPalette.sync()
+        if (v == seenPaletteVersion) return
+        seenPaletteVersion = v
+        val flow = drawn
+        if (flow != null) {
+            val nextNodes = flow.nodeColors.map(hostPalette::colorOf)
+            val nextInk = ctx.primaryInk
+            if (nextNodes != drawnNodeColors || nextInk != drawnAxisInk) {
+                drawnNodeColors = nextNodes
+                drawnAxisInk = nextInk
+                chart.redraw()
+                if (zoom.zoomed) plot.invalidate()
+            }
+        }
+        if (ChartTips.isOver(chart)) ChartTips.repaint(chart)
     }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -333,8 +358,10 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         chart.setSizedScene { w, h ->
             val flow = SankeyChart(sankey, vertical, ::written, shown, w, h, chart.boxWidthCss(), modern)
             drawn = flow
+            drawnNodeColors = flow.nodeColors.map(hostPalette::colorOf)
+            drawnAxisInk = ctx.primaryInk
             if (zoom.zoomed) plot.invalidate()
-            flow.scene(ctx).apply { straight = live }
+            flow.scene(ctx, hostPalette::colorOf).apply { straight = live }
         }
     }
 
@@ -358,8 +385,10 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         val y = box?.let { it.centerY() * zoom.scale + zoom.y } ?: tapY
         val node = hit.node
         if (!nowhere) node?.opens?.let { return ctx.openMoreInfo(it) }
-        val rows = if (node != null) listOf(ChartTip.Row(node.color.of(ctx.theme), node.label, null), ChartTip.Row(null, written(node.value), null))
-            else listOf(ChartTip.Row(null, "${hit.from!!.label} → ${hit.to!!.label}", null), ChartTip.Row(null, written(hit.link!!.value!!), null))
+        val rows = if (node != null) {
+            val dot = if (hostPalette.isLive) ({ hostPalette.colorOf(node.color) }) else null
+            listOf(ChartTip.Row(if (dot == null) hostPalette.colorOf(node.color) else null, node.label, null, liveDot = dot), ChartTip.Row(null, written(node.value), null))
+        } else listOf(ChartTip.Row(null, "${hit.from!!.label} → ${hit.to!!.label}", null), ChartTip.Row(null, written(hit.link!!.value!!), null))
         ChartTips.show(ctx, chart, ChartTip(listOf(ChartTip.Part(null, rows))), x, y)
     }
 
@@ -373,7 +402,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
 
 internal object EnergySankeyCardSpec : CardSpec(
     type = "energy-sankey",
-    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.ENERGY) },
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.ENERGY, hostContext) },
     masonry = MasonrySize.Static { 5 },
     gridDefaults = { HaGridSize(12, 6) },
     gridMinimums = { HaGridSize(6, 2) },
@@ -381,7 +410,7 @@ internal object EnergySankeyCardSpec : CardSpec(
 
 internal object PowerSankeyCardSpec : CardSpec(
     type = "power-sankey",
-    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.POWER) },
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.POWER, hostContext) },
     masonry = MasonrySize.Static { 5 },
     gridDefaults = { HaGridSize(12, 6) },
     gridMinimums = { HaGridSize(6, 2) },
@@ -389,7 +418,7 @@ internal object PowerSankeyCardSpec : CardSpec(
 
 internal object WaterSankeyCardSpec : CardSpec(
     type = "water-sankey",
-    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), "water", now = false)) },
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), "water", now = false), hostContext) },
     masonry = MasonrySize.Static { 5 },
     gridDefaults = { HaGridSize(12, 6) },
     gridMinimums = { HaGridSize(6, 2) },
@@ -397,7 +426,7 @@ internal object WaterSankeyCardSpec : CardSpec(
 
 internal object GasSankeyCardSpec : CardSpec(
     type = "gas-sankey",
-    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), "gas", now = false)) },
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), "gas", now = false), hostContext) },
     masonry = MasonrySize.Static { 5 },
     gridDefaults = { HaGridSize(12, 6) },
     gridMinimums = { HaGridSize(6, 2) },
@@ -405,7 +434,7 @@ internal object GasSankeyCardSpec : CardSpec(
 
 internal object WaterFlowSankeyCardSpec : CardSpec(
     type = "water-flow-sankey",
-    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), "water", now = true)) },
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), "water", now = true), hostContext) },
     masonry = MasonrySize.Static { 5 },
     gridDefaults = { HaGridSize(12, 6) },
     gridMinimums = { HaGridSize(6, 2) },
@@ -413,7 +442,7 @@ internal object WaterFlowSankeyCardSpec : CardSpec(
 
 internal object GasFlowSankeyCardSpec : CardSpec(
     type = "gas-flow-sankey",
-    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), "gas", now = true)) },
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), "gas", now = true), hostContext) },
     masonry = MasonrySize.Static { 5 },
     gridDefaults = { HaGridSize(12, 6) },
     gridMinimums = { HaGridSize(6, 2) },
@@ -422,7 +451,7 @@ internal object GasFlowSankeyCardSpec : CardSpec(
 /** 2027.1's, like the next two: an earlier Home Assistant's page says it has no such card ([dev.glassworks.engine.vitro.compat.NewerCards]). */
 internal object HeatSankeyCardSpec : CardSpec(
     type = "heat-sankey",
-    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), "heat", now = false)) },
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), "heat", now = false), hostContext) },
     masonry = MasonrySize.Static { 5 },
     gridDefaults = { HaGridSize(12, 6) },
     gridMinimums = { HaGridSize(6, 2) },
@@ -430,7 +459,7 @@ internal object HeatSankeyCardSpec : CardSpec(
 
 internal object EnergyResourceSankeyCardSpec : CardSpec(
     type = "energy-resource-sankey",
-    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), null, now = false)) },
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), null, now = false), hostContext) },
     masonry = MasonrySize.Static { 5 },
     gridDefaults = { HaGridSize(12, 6) },
     gridMinimums = { HaGridSize(6, 2) },
@@ -438,7 +467,7 @@ internal object EnergyResourceSankeyCardSpec : CardSpec(
 
 internal object EnergyResourceFlowSankeyCardSpec : CardSpec(
     type = "energy-resource-flow-sankey",
-    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), null, now = true)) },
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), null, now = true), hostContext) },
     masonry = MasonrySize.Static { 5 },
     gridDefaults = { HaGridSize(12, 6) },
     gridMinimums = { HaGridSize(6, 2) },

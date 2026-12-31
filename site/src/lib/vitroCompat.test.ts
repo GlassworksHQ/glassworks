@@ -125,6 +125,7 @@ describe("the published compatibility manifest", () => {
     expect(published.cardModNotApplied).toEqual(kotlinStringMap("CARD_MOD_NOT_APPLIED"));
     expect(published.fontSizeTypes).toEqual(kotlinSet("FONT_SIZE_TYPES"));
     expect(published.cardProperties).toEqual(kotlinSet("CARD_PROPERTIES"));
+    expect(published.textShadowTypes).toEqual(kotlinSet("TEXT_SHADOW_TYPES"));
     expect(published.cardFontProperties).toEqual(kotlinSet("CARD_FONT_PROPERTIES"));
     expect(published.cardSideBorderProperties).toEqual(kotlinSet("CARD_SIDE_BORDER_PROPERTIES"));
     expect(published.noSideBorderTypes).toEqual(kotlinSet("NO_SIDE_BORDER_TYPES"));
@@ -245,7 +246,19 @@ describe("auditDashboard and custom:button-card", () => {
     const templates = { button_card_templates: { base: { styles: { card: [{ filter: "blur(2px)" }] } }, ok: { color_type: "card" } } };
     expect(audit([{ type: "custom:button-card", template: "ok" }], templates).totals.tier3).toBe(0);
     expect(audit([{ type: "custom:button-card", template: "base" }], templates).triggers[0].reasons.join()).toMatch(/filter/);
-    expect(audit([{ type: "custom:button-card", template: "missing" }], templates).triggers[0].reasons.join()).toMatch(/button_card_templates/);
+    const missing = audit([{ type: "custom:button-card", template: "missing" }], templates).triggers[0].reasons.join();
+    expect(missing).toMatch(/button_card_templates/);
+    expect(missing).not.toMatch(/button_card_templates_url/);
+    for (const url of ["/local/templates.yaml", ["/local/a.yaml", "/local/b.yaml"]]) {
+      const ext = { ...templates, button_card_templates_url: url };
+      expect(audit([{ type: "custom:button-card", template: "ok" }], ext).totals.tier3).toBe(0);
+      expect(audit([{ type: "custom:button-card", entity: "light.a" }], ext).totals.tier3).toBe(0);
+      expect(audit([{ type: "custom:button-card", template: "from_url" }], ext).triggers[0].reasons.join()).toMatch(/button_card_templates_url/);
+    }
+    for (const emptyUrl of ["", [], [""]]) {
+      const r = audit([{ type: "custom:button-card", template: "missing" }], { button_card_templates_url: emptyUrl }).triggers[0].reasons.join();
+      expect(r).not.toMatch(/button_card_templates_url/);
+    }
   });
 
   it("sends cards in custom_fields, HTML and styles it doesn't draw to an island", () => {
@@ -1202,6 +1215,24 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       clockDateUndrawn(".date-container", "margin-top", value, true);
     }
     expect(performance.now() - started).toBeLessThan(4000);
+  });
+
+  // TextShadowTest: the same cases.
+  it("takes the text shadows Vitro draws, and names the rest", () => {
+    const { cases, styles } = JSON.parse(readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/text-shadow-cases.json"), "utf8")) as {
+      cases: { css: string; drawn: boolean }[];
+      styles: { style: string | Record<string, string>; drawn: boolean }[];
+    };
+    for (const { style, drawn } of styles) {
+      expect(native({ type: "markdown", content: "x", card_mod: { style } }).length === 0, JSON.stringify(style)).toBe(drawn);
+    }
+    for (const { css, drawn } of cases) {
+      const card_mod = { style: `ha-card { text-shadow: ${css}; }` };
+      expect(native({ type: "markdown", content: "x", card_mod }).length === 0, css).toBe(drawn);
+      expect(one({ type: "custom:clock-weather-card", entity: "weather.home", card_mod }).triggers.length === 0, css).toBe(drawn);
+    }
+    noted({ type: "clock", card_mod: { style: "ha-card { text-shadow: 0 0 4px #000; }" } }, "text-shadow");
+    noted({ type: "tile", entity: "light.a", card_mod: { style: "ha-card { text-shadow: 0 0 4px #000; }" } }, "text-shadow");
   });
 
   // CompatCheckerTest.aQuotedCommentOpenerDoesNotHideTheRulesAfterIt and ThemeResolverTest.aQuotedCommentOpenerIsTextNotAComment.

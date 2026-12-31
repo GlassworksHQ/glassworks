@@ -716,6 +716,23 @@ class PrYmlFollowsTheTable(unittest.TestCase):
         self.assertIn('run: ./gradlew :generic-android:lintDebug\n', two)
         self.assertEqual(self.yml.count(':generic-android:lintDebug'), 1)
 
+    def test_both_api23_jobs_raise_gradle_and_kotlin_heaps_to_5g(self):
+        props = (ROOT / 'gradle.properties').read_text(encoding='utf-8')
+        self.assertRegex(props, r'(?m)^org\.gradle\.jvmargs=-Xmx3g\b')
+        self.assertRegex(props, r'(?m)^kotlin\.daemon\.jvmargs=-Xmx4g\b')
+        for name in ('api23', 'api23-generic-lint'):
+            job = self.jobs[name]
+            self.assertIn(
+                "sed -i '/^org\\.gradle\\.jvmargs=/s/-Xmx3g/-Xmx5g/' gradle.properties && grep -E '^org\\.gradle\\.jvmargs=.*-Xmx5g' gradle.properties",
+                job,
+                name,
+            )
+            self.assertIn(
+                "sed -i '/^kotlin\\.daemon\\.jvmargs=/s/-Xmx4g/-Xmx5g/' gradle.properties && grep -E '^kotlin\\.daemon\\.jvmargs=.*-Xmx5g' gradle.properties",
+                job,
+                name,
+            )
+
     def test_push_to_main_skips_device_parity(self):
         for job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity'):
             job_if = re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)

@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.LogbookDetails
 import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.LogbookRows
+import dev.glassworks.engine.vitro.cards.MediaPosition
 import dev.glassworks.engine.vitro.cards.MoreInfoSheetHeader
 import dev.glassworks.engine.vitro.cards.MoreInfoStateCard
 import dev.glassworks.engine.vitro.data.EntityState
@@ -70,6 +71,25 @@ class MoreInfoFontDensityTest {
         assertEquals(at, 20f * scale * ctx.dp, main.textSize, 0.05f)
         assertEquals("$at: one over the other", main.top, crumb.bottom)
         assertTrue("$at: both in the bar", crumb.top >= 0 && main.bottom <= header.bar.height)
+    }
+
+    /** Its slider's times keep their size and their line as the clock moves on. */
+    @Test fun aPlayersTimesGrow() = each { ctx, scale, at ->
+        val position = MediaPosition(ctx) {}
+        fun bind(seconds: Int) {
+            position.bind(EntityState("media_player.den", "paused", mapOf("supported_features" to 2, "media_position" to seconds, "media_duration" to 245)), 245.0)
+            place(position, ctx.px(400f))
+        }
+        val times = position.getChildAt(1) as ViewGroup
+        for (seconds in listOf(61, 62)) {
+            bind(seconds)
+            for (i in 0..1) {
+                val time = times.getChildAt(i) as TextView
+                assertEquals(at, 10.5f * scale * ctx.dp, time.textSize, 0.05f)
+                assertEquals("$at: its line, ${time.text}", 10.5f * scale * ctx.dp, time.layout.height.toFloat(), 1f)
+            }
+        }
+        position.stop()
     }
 
     /** A time that's cut starts where its column does, a whole one ends where it does, on both kinds of page. */

@@ -92,6 +92,12 @@ internal class CalendarFeed(
     /** Whether a calendar's last answer had no events to give. */
     val failed: Boolean get() = refused.isNotEmpty()
 
+    /** A calendar hasn't answered for these days yet, so a card shows none of them. The Calendar page shows what it has. */
+    val waiting: Boolean get() = panel == null && !loaded
+
+    /** The events to draw: none while the card is [waiting]. */
+    fun shown(): List<CalendarEvent> = if (waiting) emptyList() else all()
+
     fun all(): List<CalendarEvent> = ids.flatMap { events[it].orEmpty() }
 
     fun errorNames(): String = if (panel == null) "" else refused.joinToString(", ", prefix = " ") { panel.name(it) }

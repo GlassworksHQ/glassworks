@@ -4,6 +4,7 @@
 
 package dev.glassworks.setup
 
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -69,10 +70,38 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
     /** How thick its line is: a large screen is looked at from further away. */
     val lampThick: Float = 3.5f * if (width > 1000f || height > 1000f) 1.4f else if (over && width < 500f) .86f else 1f
 
+    /** How wide the tile of a device is that the radio reaches. */
+    val tile: Float = if (on.fan) FAN_TILE * k else if (scale > 1f) 58f else 42f
+
+    /**
+     * The middles of those tiles, around the stack: beside the words, or over them. None is on the back arrow, past an edge
+     * or near a word, and nor is its line to the stack. Over the words there's room for two on each side, on a square screen in a flat fan.
+     */
+    val around: List<Point> = when {
+        on.fan -> FAN.map { Point(it.x * kx, it.y * ky) }
+        over -> (if (scale > 1f) 1.48f * rest.unit / 2.9f else .86f * min(1f, width / 390f)).let { far -> OVER.map { Point(it.x * far, it.y * far) } }
+        else -> min(rest.unit / 1.9f, 1.48f).let { far -> BESIDE.map { Point(it.x * far, it.y * far) } }
+    }.map { p ->
+        val half = tile / 2
+        val right = (if (over) width else words.x) - EDGE - half
+        besideBack((rest.x + p.x).coerceAtMost(right).coerceAtLeast(EDGE + half), max(6f + half, rest.y + p.y), half)
+    }
+
+    /** Beside the back arrow or under it, whichever is closer, never in a finger's way. */
+    private fun besideBack(x: Float, y: Float, half: Float): Point {
+        val free = BACK_ENDS + 6f + half
+        return if (x >= free || y >= free) Point(x, y) else if (free - x <= free - y) Point(free, y) else Point(x, free)
+    }
+
+    /** What's written beside the stack ends here: before the words, or the edge. */
+    val namesEnd: Float = (if (over) width else words.x) - NAME_GAP
+
     private class Laid(
         val w: Float, val h: Float, val rest: Spot, val big: Spot, val hold: Spot?, val held: Point, val code: Float, val phone: Point, val dash: Point,
         val words: Box, val end: Spot, val endTitle: Float, val endLetters: Float, val lamp: Lamp, val lampEnd: Lamp,
         val lampHeld: Lamp? = null, val wordsHeld: Box? = null, val scale: Float = 1f, val over: Boolean = false,
+        /** The devices stand in a flat fan. */
+        val fan: Boolean = false,
     )
 
     companion object {
@@ -83,6 +112,16 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
         const val BACK_EDGE = 8f
         const val BACK_SIZE = 52f
         const val BACK_ENDS = BACK_EDGE + BACK_SIZE
+
+        /** So far from the edges of the screen, and from the words beside them, the devices stay; and a name from both. */
+        private const val EDGE = 10f
+        private const val NAME_GAP = 14f
+
+        /** From the middle of the stack to each device: beside the words, over them, and on a square screen, where they're so wide. */
+        private val BESIDE = listOf(Point(-150f, -150f), Point(132f, -168f), Point(-176f, 30f), Point(168f, -20f), Point(-116f, 168f))
+        private val OVER = listOf(Point(-188f, -56f), Point(188f, -56f), Point(-180f, 42f), Point(180f, 42f))
+        private val FAN = listOf(Point(-98f, -30f), Point(98f, -30f), Point(-166f, 14f), Point(166f, 14f))
+        private const val FAN_TILE = 36f
 
         fun of(width: Float, height: Float, letters: Float = 1f): StageShape {
             val large = letters >= LARGE_LETTERS
@@ -111,7 +150,7 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
         private val SQUARE = Laid(
             480f, 480f, Spot(240f, 78f, .8f), Spot(240f, 77f, .92f), null, Point(122f, 240f), 190f, Point(136f, 243f), Point(190f, 190f),
             Box(28f, 154f, 424f, 314f), Spot(240f, 166f, 1.7f), 312f, 38f, Lamp(240f, 137f, 112f), Lamp(240f, 286f, 150f),
-            Lamp(122f, 376f, 128f), Box(238f, 16f, 218f, 448f), .92f, over = true,
+            Lamp(122f, 376f, 128f), Box(238f, 16f, 218f, 448f), .92f, over = true, fan = true,
         )
         private val WIDE = Laid(
             1280f, 800f, Spot(316f, 400f, 2.9f), Spot(316f, 400f, 3.3f), Spot(316f, 664f, 1.6f), Point(316f, 316f), 350f, Point(230f, 411f), Point(528f, 330f),

@@ -788,6 +788,7 @@ internal class LiveCameraFeed(
         val ok = guard(kind) {
             frame.addView(created.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             requireNotNull(target).addView(frame, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            if (hasLayerUnsafeChild(frame)) dev.glassworks.engine.vitro.ui.LayerPool.liftLayersAbove(frame)
             created.listener = listenerFor(kind, slot)
             sound.listenTo(created)
             slot.markStarted(created.surfaceReady, SystemClock.elapsedRealtime())

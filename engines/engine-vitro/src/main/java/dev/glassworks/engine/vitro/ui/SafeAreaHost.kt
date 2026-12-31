@@ -217,7 +217,11 @@ internal class IslandPanelFrame(context: Context) : FrameLayout(context), Bottom
  * `--safe-area-content-inset-left`); its bottom inset goes inside each view's scroll ([BottomInsetTarget]). With no safe
  * area, nothing changes. The insets are read here and passed on, never consumed.
  */
-internal class SafeAreaHost(context: Context, private val reservedLeft: () -> Int) : FrameLayout(context) {
+internal class SafeAreaHost(
+    context: Context,
+    private val reservedLeft: () -> Int,
+    private val reservedRight: () -> Int = { 0 },
+) : FrameLayout(context) {
     var safe = SafeArea.NONE
         private set
 
@@ -271,7 +275,8 @@ internal class SafeAreaHost(context: Context, private val reservedLeft: () -> In
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val left = if (reservedLeft() == 0) safe.left else 0
-        if (left != paddingLeft || safe.right != paddingRight) setPadding(left, paddingTop, safe.right, paddingBottom)
+        val right = if (reservedRight() == 0) safe.right else 0
+        if (left != paddingLeft || right != paddingRight) setPadding(left, paddingTop, right, paddingBottom)
         val insets = latest
         if (insets != null && missed.isNotEmpty()) {
             for (i in 0 until childCount) getChildAt(i).let { if (it.visibility != GONE && it in missed) give(it, insets) }

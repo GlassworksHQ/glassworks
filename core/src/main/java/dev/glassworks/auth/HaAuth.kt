@@ -42,6 +42,7 @@ import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardCompatibility
 import dev.glassworks.dashboard.DashboardCheck
 import dev.glassworks.dashboard.DashboardPlanner
+import dev.glassworks.dashboard.HomeScreen
 import dev.glassworks.dashboard.DashboardSession
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
@@ -1342,7 +1343,7 @@ object HaAuth {
             if (access !is Access.Ok || access.signIn != session.epoch || !current()) return@accessToken
             dashboardWorker.execute {
                 val origin = OAuth.origin(session.auth.haBase)?.takeIf { stillFor(access, it, home) } ?: return@execute
-                dashboardGateway(access).checkDashboards(origin, access.accessToken, paths, current, publish) { user, resources, config ->
+                dashboardGateway(access).checkDashboards(origin, access.accessToken, paths, HomeScreen.of(context, KioskPrefs(context).zoom), current, publish) { user, resources, config ->
                     planner?.openingView(context, origin, user, resources, config)
                 }
             }

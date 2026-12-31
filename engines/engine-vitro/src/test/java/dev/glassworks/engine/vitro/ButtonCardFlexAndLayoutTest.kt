@@ -957,6 +957,96 @@ class ButtonCardFlexAndLayoutTest {
     }
 
     @Test
+    fun cutTextInTallBoxKeepsTopGravityAndPageStart() {
+        val longName = "Very long cut text that definitely overflows a two hundred pixel card"
+        val card = buildCard(
+            activity,
+            """"show_icon": false, "name": "$longName",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "name": [{"height": "56px"}]}""",
+            cardWidthPx = 200,
+        )
+        val n = text(card, longName)
+        assertEquals(56, n.height)
+        assertEquals("cut text with height keeps TOP vertical gravity", Gravity.TOP, n.gravity and Gravity.VERTICAL_GRAVITY_MASK)
+        assertEquals("cut text in LTR aligns LEFT", Gravity.LEFT, n.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)
+    }
+
+    @Test
+    fun autoColumnsWithPercentPaddingKeepSameWidthsOnSecondMeasure() {
+        val card = buildCard(
+            activity,
+            """"show_icon": false, "show_name": false,
+                "custom_fields": {"a": "First", "b": "Second"},
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "grid": [{"grid-template-areas": "\"a b\""}, {"grid-template-columns": "auto auto"}],
+                "custom_fields": {"a": [{"width": "150px"}, {"padding": "0 10%"}], "b": [{"width": "60px"}]}}""",
+            cardWidthPx = 200,
+        )
+        val a = text(card, "First")
+        val b = text(card, "Second")
+        val firstPass = listOf(a.left, a.width, b.left, b.width)
+        card.requestLayout()
+        card.measure(
+            View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        val secondPass = listOf(a.left, a.width, b.left, b.width)
+        assertEquals("second measure keeps identical auto columns despite % side padding", firstPass, secondPass)
+    }
+
+    @Test
+    fun exactHeightReturnsNaNWhenLineHeightIsUnderOnePx() {
+        val subPx = buildCard(
+            activity,
+            """"show_icon": false, "name": "Tiny",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "name": [{"line-height": "0.4px"}]}""",
+            cardWidthPx = 200,
+        )
+        assertTrue("sub-1px line-height reports unknown (NaN) exact height", subPx.exactHeightPx.isNaN())
+
+        val wholePx = buildCard(
+            activity,
+            """"show_icon": false, "name": "Normal",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "name": [{"line-height": "20px"}]}""",
+            cardWidthPx = 200,
+        )
+        assertEquals(20f, wholePx.exactHeightPx, 0.01f)
+    }
+
+    @Test
+    fun lineHeightInitialResetsToNormalInsteadOfInheritingCard() {
+        val ref = buildCard(
+            activity,
+            """"show_icon": false, "name": "Ref",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "name": [{"line-height": "normal"}]}""",
+            cardWidthPx = 200,
+        )
+        val card = buildCard(
+            activity,
+            """"show_icon": false, "name": "Init", "show_label": true, "label": "Unset",
+                "custom_fields": {"inh": "Inherit"},
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"line-height": "40px"}],
+                "grid": [{"grid-template-areas": "\"n\" \"inh\" \"l\""}],
+                "name": [{"line-height": "initial"}],
+                "custom_fields": {"inh": [{"line-height": "inherit"}]},
+                "label": [{"line-height": "unset"}]}""",
+            cardWidthPx = 200,
+        )
+        val initName = text(card, "Init")
+        val inheritField = text(card, "Inherit")
+        val unsetLabel = text(card, "Unset")
+        assertEquals("line-height: initial uses normal, not card's 40px", text(ref, "Ref").height, initName.height)
+        assertTrue("initial height is noticeably smaller than 40px", initName.height < 35)
+        assertEquals("line-height: inherit keeps card's 40px", 40, inheritField.height)
+        assertEquals("line-height: unset keeps card's 40px", 40, unsetLabel.height)
+    }
+
+    @Test
     fun renderPreviewPicturesWhenRequested() {
         val dir = System.getProperty("vitro.mockupDir")?.let(::File) ?: return
         dir.mkdirs()
