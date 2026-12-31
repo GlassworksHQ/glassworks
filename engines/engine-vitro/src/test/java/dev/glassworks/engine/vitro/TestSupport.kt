@@ -199,6 +199,20 @@ class NoHaFrontendFetch : org.junit.rules.ExternalResource() {
     }
 }
 
+/**
+ * For a test that signs in through [dev.glassworks.auth.HaAuth] itself: takes the stored sign-in away after it, once its
+ * [org.junit.After] has run. HaAuth lives as long as the JVM, and so would the sign-in: Vitro then rightly keeps the
+ * token from every other Home Assistant ([PanelOrigin.tokenAllowed]) in the test classes that come later.
+ */
+class NoSignInLeft : org.junit.rules.ExternalResource() {
+    override fun after() {
+        val auth = dev.glassworks.auth.HaAuth
+        val prefs = auth.javaClass.getDeclaredField("prefs").apply { isAccessible = true }.get(auth) as? dev.glassworks.KioskPrefs
+        prefs?.auth = null
+        check(auth.signedInBase == null) { "this test's sign-in is still stored" }
+    }
+}
+
 class FakeHaServer {
     companion object {
         const val TOKEN = "test-token"
@@ -581,15 +595,20 @@ class FakeHaServer {
     fun describe(): String =
         "${connectUrls.size} connections, ${sockets.count { it.closed }} closed; timeline: ${timeline.joinToString(", ")}"
 
+    /** What each connection was sent, in order: the types only. */
+    private fun commandsSeen(): String =
+        sockets.joinToString("; ") { s -> "socket ${s.n}: ${s.received.joinToString { it.optString("type") }}" }
+
     /**
-     * [awaitCondition] for a wait across a reconnect (after [dropConnection]): a timeout adds the connections'
-     * [timeline] and where the client's threads are, so it says which step of the reconnect never came.
+     * [awaitCondition] for a wait across a new connection (after [dropConnection], or to another server): a timeout adds
+     * the connections' [timeline], the commands each one got and where the client's threads are, so it says which step of
+     * the reconnect never came.
      */
     fun awaitReconnect(message: String, timeoutMs: Long = 10_000, tick: () -> Unit = {}, cond: () -> Boolean) {
         try {
             awaitCondition(message, timeoutMs, tick, cond)
         } catch (e: AssertionError) {
-            throw AssertionError("${e.message}: ${describe()}, threads:\n${haClientThreads()}", e)
+            throw AssertionError("${e.message}: ${describe()}, commands: ${commandsSeen()}, threads:\n${haClientThreads()}", e)
         }
     }
 
