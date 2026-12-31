@@ -122,18 +122,25 @@ internal class HaButton(
         return advance
     }
 
+    private enum class QuietFill { REST, HOVER, ACTIVE }
+
     private val spinner = HaSpinner(ctx, 14f, small = true)
     private val fill = GradientDrawable().apply { cornerRadius = 999f * ctx.dp }
     private var restingBg: Int = Color.TRANSPARENT
-    private var pressTarget = false
-    private var pressProgress = 0f
+    private var quietState = QuietFill.REST
+    private var fillStartColor: Int = Color.TRANSPARENT
+    private var fillShownColor: Int = Color.TRANSPARENT
+    private var fillProgress = 1f
     private var pressAnimator: android.animation.ValueAnimator? = null
     private var loading = false
     /** [setProgressLook]'s variant while `ha-progress-button` makes the button an accent one, else null. */
     private var progressVariant: String? = null
     /** [setProgressLook]'s result: the label and the spinner hidden under the result icon. */
     private var resultShown = false
-    /** Plain brand `<ha-button>` uses `--ha-color-fill-primary-quiet-active` as its `:active` background (ha-button.ts:131,252). */
+    /**
+     * Plain brand `<ha-button>` uses `--ha-color-fill-primary-quiet-hover` on `:hover` (Web Awesome
+     * `--wa-color-brand-fill-quiet`) and `--ha-color-fill-primary-quiet-active` on `:active` (ha-button.ts:128,249).
+     */
     private val usesQuietActiveFill: Boolean
         get() = !accent && !filled && !outlined && variant == Variant.BRAND && progressVariant == null
 
@@ -147,14 +154,18 @@ internal class HaButton(
         isClickable = true
         // A dialog has its own window outside VitroView's accessibility pass.
         VitroAccess.role(this, A11yRole.BUTTON)
-        if (!usesQuietActiveFill) applyHaRipple(this, 999f * ctx.dp, ctx.theme.dark)
-        ctx.onColors(this) { if (usesQuietActiveFill && pressProgress > 0f) paintPressFill() }
+        if (usesQuietActiveFill) {
+            if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
+        } else {
+            applyHaRipple(this, 999f * ctx.dp, ctx.theme.dark)
+        }
+        ctx.onColors(this) { if (usesQuietActiveFill && quietState != QuietFill.REST) paintQuietFill() }
         setState(enabled = true, loading = false)
     }
 
     override fun drawableStateChanged() {
         super.drawableStateChanged()
-        if (usesQuietActiveFill) updatePressFill()
+        if (usesQuietActiveFill) updateQuietFill()
     }
 
     override fun onDetachedFromWindow() {
@@ -166,36 +177,53 @@ internal class HaButton(
     private fun cancelPressFade() {
         pressAnimator?.cancel()
         pressAnimator = null
-        pressTarget = false
-        pressProgress = 0f
+        quietState = QuietFill.REST
+        fillStartColor = restingBg
+        fillShownColor = restingBg
+        fillProgress = 1f
     }
 
-    private fun updatePressFill() {
-        val want = isPressed && isEnabled && !loading
-        if (want == pressTarget) return
-        pressTarget = want
+    private fun quietTargetColor(state: QuietFill): Int = when (state) {
+        QuietFill.REST -> restingBg
+        QuietFill.HOVER -> ctx.livePaint("ha-color-fill-primary-quiet-hover")
+        QuietFill.ACTIVE -> ctx.livePaint("ha-color-fill-primary-quiet-active")
+    }
+
+    private fun updateQuietFill() {
+        val want = when {
+            !isEnabled || loading -> QuietFill.REST
+            isPressed -> QuietFill.ACTIVE
+            isHovered -> QuietFill.HOVER
+            else -> QuietFill.REST
+        }
+        if (want == quietState) return
+        quietState = want
         pressAnimator?.cancel()
         pressAnimator = null
-        val target = if (want) 1f else 0f
         if (!AnimatorScale.animating(ctx.context) || !isAttachedToWindow) {
-            pressProgress = target
-            paintPressFill()
+            fillProgress = 1f
+            paintQuietFill()
             return
         }
-        val from = pressProgress
+        fillStartColor = fillShownColor
+        fillProgress = 0f
         pressAnimator = HaMotion.run(this, PRESS_FADE_MS, HaMotion.easeOut()) { t ->
-            pressProgress = HaMotion.lerp(from, target, t)
-            paintPressFill()
+            fillProgress = t
+            paintQuietFill()
         }
     }
 
-    private fun paintPressFill() {
+    private fun paintQuietFill() {
         if (!usesQuietActiveFill) return
-        val color = if (pressProgress <= 0f) {
-            restingBg
-        } else {
-            inkOpacity(ctx.livePaint("ha-color-fill-primary-quiet-active"), pressProgress)
+        val target = quietTargetColor(quietState)
+        val color = when {
+            fillProgress >= 1f -> target
+            fillProgress <= 0f -> fillStartColor
+            Color.alpha(fillStartColor) == 0 -> inkOpacity(target, fillProgress)
+            Color.alpha(target) == 0 -> inkOpacity(fillStartColor, 1f - fillProgress)
+            else -> HaMotion.lerpColor(fillStartColor, target, fillProgress)
         }
+        fillShownColor = color
         fill.setColor(color)
         invalidate()
     }
@@ -375,8 +403,8 @@ internal class HaButton(
         }
         restingBg = bg
         if (usesQuietActiveFill && enabled && !loading) {
-            updatePressFill()
-            paintPressFill()
+            updateQuietFill()
+            paintQuietFill()
         } else {
             cancelPressFade()
             fill.setColor(bg)

@@ -561,7 +561,8 @@ internal class ConfirmView(
 
     // HA draws focus outside the button. Keep the ripple for press and hover without tinting the fill.
     private fun outlineOnlyFocus(button: HaButton) {
-        val ripple = button.foreground
+        if (android.os.Build.VERSION.SDK_INT >= 26) button.defaultFocusHighlightEnabled = false
+        val ripple = button.foreground ?: return
         button.foreground = null // Detach the old callback before the wrapper takes it over.
         button.foreground = object : DrawableWrapper(ripple) {
             override fun onStateChange(state: IntArray): Boolean {

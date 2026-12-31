@@ -1021,4 +1021,53 @@ class CardModCascadeAndPaintTest {
             interpMid in 0.67f..0.70f && midAlpha in 168..180,
         )
     }
+
+    @Test
+    fun plainBrandHaButtonHoverFillPrecedenceAndClearOnDisableLoadingDetach() {
+        val hoverBlue = 0xFF2266CC.toInt()
+        val activeGreen = 0xFF00CC88.toInt()
+        val view = buildAndLayout(
+            """{
+                "type": "energy-distribution",
+                "title": "Energy today",
+                "link_dashboard": true,
+                "card_mod": {
+                    "style": "ha-card { --ha-color-fill-primary-quiet-hover: #2266cc; --ha-color-fill-primary-quiet-active: #00cc88; }"
+                }
+            }""",
+            ctx(dark = true),
+        ) as EnergyDistributionCardView
+        val button = allViews(view).filterIsInstance<HaButton>().single()
+        fun px() = renderBitmap(button).getPixel(4, button.height / 2)
+
+        // Resting and focused: transparent, never tinted.
+        assertEquals("resting is transparent", Color.TRANSPARENT, px())
+        button.isFocusableInTouchMode = true
+        assertTrue(button.requestFocus())
+        assertEquals("focus never tints plain brand button", Color.TRANSPARENT, px())
+
+        // Hover shows --ha-color-fill-primary-quiet-hover.
+        button.isHovered = true
+        assertEquals("hover shows quiet-hover", hoverBlue, px())
+
+        // Pressed wins over hover.
+        button.isPressed = true
+        assertEquals("pressed wins over hover", activeGreen, px())
+
+        // Releasing press while still hovered returns to hover.
+        button.isPressed = false
+        assertEquals("release while hovered returns to quiet-hover", hoverBlue, px())
+
+        // Disabled clears hover fill; re-enabling while hovered restores it.
+        button.setState(enabled = false, loading = false)
+        assertEquals("disabled clears hover fill", Color.TRANSPARENT, px())
+        button.setState(enabled = true, loading = true)
+        assertEquals("loading clears hover fill", Color.TRANSPARENT, px())
+        button.setState(enabled = true, loading = false)
+        assertEquals("re-enabled while hovered restores quiet-hover", hoverBlue, px())
+
+        // Detach clears hover fill.
+        (button.parent as ViewGroup).removeView(button)
+        assertEquals("detach clears hover fill", Color.TRANSPARENT, px())
+    }
 }

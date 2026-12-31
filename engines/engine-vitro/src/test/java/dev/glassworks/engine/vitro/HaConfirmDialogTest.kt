@@ -9,8 +9,6 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.drawable.DrawableWrapper
-import android.graphics.drawable.RippleDrawable
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
@@ -170,22 +168,66 @@ class HaConfirmDialogTest {
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun alertFocusLeavesThePillUntintedButStillShowsPressAndHover() {
         val alert = openAlert()
-        fun checkButton(button: View) {
-            assertTrue(button.isFocused)
-            button.isPressed = true
-            var effect = button.foreground
-            while (effect is DrawableWrapper) effect = effect.drawable
-            val ripple = effect as RippleDrawable
-            assertTrue(android.R.attr.state_pressed in ripple.state)
-            button.isPressed = false
-            assertFalse("focus is drawn by the outline alone", android.R.attr.state_focused in ripple.state)
-            button.isHovered = true
-            assertTrue(android.R.attr.state_hovered in ripple.state)
-            button.isHovered = false
+        val theme = ThemeResolver.resolve(ThemeCatalog(), true)
+        val sheetBg = 0xff1c1c1c.toInt()
+        fun pillBitmap(button: View): Bitmap {
+            val bmp = Bitmap.createBitmap(button.width, button.height, Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(sheetBg)
+            button.draw(Canvas(bmp))
+            return bmp
         }
-        checkButton(alert.confirmButton)
+        fun pillPixel(button: View): Int = pillBitmap(button).let { b ->
+            b.getPixel(button.paddingLeft / 2, button.height / 2).also { b.recycle() }
+        }
+        fun diffCount(a: Bitmap, b: Bitmap): Int {
+            var n = 0
+            for (y in 0 until a.height) for (x in 0 until a.width) if (a.getPixel(x, y) != b.getPixel(x, y)) n++
+            return n
+        }
+        // 1. Plain Cancel button: background fill draws quiet-hover / quiet-active; focus never tints.
         assertTrue(alert.dismissButton.requestFocusFromTouch())
-        checkButton(alert.dismissButton)
+        val cancel = alert.dismissButton
+        assertTrue(cancel.isFocused)
+        assertEquals("cancel focus leaves pill untinted", sheetBg, pillPixel(cancel))
+        cancel.isHovered = true
+        idle(200)
+        assertEquals("cancel hover fill", theme.color("ha-color-fill-primary-quiet-hover"), pillPixel(cancel))
+        cancel.isPressed = true
+        idle(200)
+        assertEquals("cancel press wins over hover", theme.color("ha-color-fill-primary-quiet-active"), pillPixel(cancel))
+        cancel.isPressed = false
+        idle(200)
+        assertEquals("cancel release while hovered returns to hover", theme.color("ha-color-fill-primary-quiet-hover"), pillPixel(cancel))
+        cancel.isHovered = false
+        idle(200)
+        assertEquals("cancel unhovered focused pill returns to resting", sheetBg, pillPixel(cancel))
+
+        // 2. Accent OK button: focus leaves pill untinted; hover and press tint via foreground feedback.
+        val ok = alert.confirmButton
+        assertTrue(ok.requestFocusFromTouch())
+        assertTrue(ok.isFocused)
+        // Draw once then settle so API 34 patterned RippleDrawable starts and finishes any animation.
+        fun settledPillBitmap(button: View): Bitmap {
+            pillBitmap(button).recycle()
+            idle(250)
+            return pillBitmap(button)
+        }
+        val restOk = settledPillBitmap(ok)
+        assertEquals("ok focus leaves pill untinted", theme.color("ha-color-fill-primary-loud-resting"), restOk.getPixel(ok.paddingLeft / 2, ok.height / 2))
+        ok.isHovered = true
+        val hoverOk = settledPillBitmap(ok)
+        val hoverDiffs = diffCount(restOk, hoverOk)
+        ok.isPressed = true
+        val pressOk = settledPillBitmap(ok)
+        val pressDiffs = diffCount(restOk, pressOk)
+        val pressOverHoverDiffs = diffCount(hoverOk, pressOk)
+        ok.isPressed = false
+        ok.isHovered = false
+        settledPillBitmap(ok).recycle()
+        restOk.recycle(); hoverOk.recycle(); pressOk.recycle()
+        assertTrue("ok hover tints pill (hoverDiffs=$hoverDiffs)", hoverDiffs > 0)
+        assertTrue("ok press tints pill (pressDiffs=$pressDiffs)", pressDiffs > 0)
+        assertTrue("ok press distinguishes from hover (pressOverHoverDiffs=$pressOverHoverDiffs)", pressOverHoverDiffs > 0)
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)

@@ -99,6 +99,7 @@ internal object ThemeDefaults {
         "ha-color-fill-neutral-normal-hover" to ("#cccccc" to "#363636"),
         "ha-color-fill-neutral-loud-resting" to ("#5e5e5e" to "#989898"),
         "ha-color-fill-primary-quiet-resting" to ("#eff9fe" to "#001721"),
+        "ha-color-fill-primary-quiet-hover" to ("#dff3fc" to "#002e3e"),
         "ha-color-fill-primary-quiet-active" to ("#eff9fe" to "#001721"),
         "ha-color-fill-primary-normal-resting" to ("#dff3fc" to "#002e3e"),
         "ha-color-fill-primary-normal-hover" to ("#b9e6fc" to "#004156"),
