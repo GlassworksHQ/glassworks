@@ -261,6 +261,48 @@ class PreparedStackTest {
         }
     }
 
+    @Test fun aChangeInsideTheBuildDropsTheFinishedChildExactlyOnce() {
+        for (signal in listOf<(Page) -> Unit>({ it.owner.connectionRestored() }, { it.owner.viewport.resized(850, 600) })) {
+            for (duringRoot in listOf(false, true)) {
+                val page = Page(grid)
+                var calls = 0
+                var released = 0
+                page.owner.testCards = { card, ctx ->
+                    if (card.type == (if (duringRoot) "grid" else "button") && calls++ == 0) {
+                        signal(page)
+                        FrameLayout(ctx.context).apply {
+                            endOnDrop(page.store.subscribe("sensor.late") {})
+                            endOnDrop { released++ }
+                        }
+                    } else null
+                }
+                page.idle()
+                page.drain()
+                assertEquals(1, calls)
+                assertFalse(1 in page.owner.viewCache)
+                assertEquals(0, page.store.listenerCount("sensor.late"))
+                assertEquals(1, released)
+                page.owner.testCards = null
+                page.idle()
+                page.drain()
+                assertTrue(1 in page.owner.viewCache.preparedViews)
+                assertEquals(1, released)
+            }
+        }
+    }
+
+    @Test fun aDeferredStepKeepsItsCleanupWhenAnotherStepComesFirst() {
+        val page = Page("$list,$button")
+        page.halfway()
+        page.owner.idlePreparer.onUserActivity()
+        val steps = page.owner.viewCache.unfinished.getValue(1).steps
+        assertTrue(steps.size > 1)
+        steps.addLast(steps.removeFirst())
+        page.owner.connectionRestored()
+        assertFalse(1 in page.owner.viewCache)
+        assertEquals(0, page.store.listenerCount("sensor.row_3"))
+    }
+
     @Test fun droppingAMidListBuildEndsAllListeners() {
         val page = Page(stack)
         page.halfway()

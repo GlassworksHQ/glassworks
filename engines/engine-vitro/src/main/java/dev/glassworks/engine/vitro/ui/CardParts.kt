@@ -12,6 +12,8 @@ import android.view.View
  */
 internal class CardParts(val displayGeneration: Int) {
     lateinit var root: View
+    val tree: View? get() = if (::root.isInitialized) root else null
+    var building = false
     private class Cursor(val owner: View, val next: () -> Unit)
     private val pending = ArrayDeque<Cursor>()
     val depth: Int get() = pending.size
@@ -79,8 +81,12 @@ internal class CardParts(val displayGeneration: Int) {
     }
 
     fun drop() {
-        releaseBuildListeners(root)
-        releaseIslandsIn(root)
+        // A synchronous cancellation can arrive inside make() or add(). The slice's finally
+        // releases the finished tree then, including anything the callback is still creating.
+        if (building) return
+        val view = tree ?: return
+        releaseBuildListeners(view)
+        releaseIslandsIn(view)
     }
 }
 
@@ -100,16 +106,16 @@ internal fun UnfinishedBuild.dropCardParts() {
 /** The detached card misses viewport notifications, and a reconnect can replace its inputs. */
 internal fun VitroView.discardCardParts() {
     for (index in viewCache.preparedViews.toList()) {
-        if (viewCache.unfinished[index]?.steps?.firstOrNull()?.parts == null) continue
+        if (viewCache.unfinished[index]?.steps?.any { it.parts != null } != true) continue
         keptViews.drop(index)
         idlePreparer.onPreparedDropped()
     }
 }
 
-internal fun VitroView.staleCardParts(index: Int): Boolean {
-    val parts = viewCache.unfinished[index]?.steps?.firstOrNull()?.parts ?: return false
-    return parts.displayGeneration != store.displayGeneration
-}
+internal fun VitroView.staleCardParts(index: Int): Boolean =
+    viewCache.unfinished[index]?.steps?.any { step ->
+        step.parts?.let { it.building || it.displayGeneration != store.displayGeneration } == true
+    } == true
 
 /** A first-screen slot has to have its final height before the first draw, even on an early tap. */
 internal fun CardStep.finishCard(): View {
@@ -130,15 +136,16 @@ internal fun CardStep.placeCard(view: View, hidden: Boolean) {
 /** Null yields the same step to the next frame. Never leave a build hook installed between frames. */
 internal fun VitroView.prepareCard(build: SlicedBuild, step: CardStep, from: Long): View? {
     val tag = viewCache.preparedNative[build.index]?.tag ?: return step.make()
-    if (step.parts == null && !step.card.needsParts()) return step.make()
-    if (staleCardParts(build.index)) {
+    val previous = step.parts
+    if (previous == null && !step.card.needsParts()) return step.make()
+    if (previous != null && previous.displayGeneration != store.displayGeneration) {
         keptViews.drop(build.index)
         idlePreparer.onPreparedDropped()
         return null
     }
-    val previous = step.parts
-    step.parts = null
     val work = previous ?: CardParts(store.displayGeneration)
+    step.parts = work
+    work.building = true
     tag.parts = work
     try {
         if (previous == null) {
@@ -150,16 +157,22 @@ internal fun VitroView.prepareCard(build: SlicedBuild, step: CardStep, from: Lon
             val spent = count > 0 && scheduler.sliceClock() - from >= BuildScheduler.OFFSCREEN_SLICE_BUDGET_MS
             scheduler.building !== build || spent || count++ >= MOST_AT_ONCE
         }
-        if (complete && work.displayGeneration == store.displayGeneration) {
+        if (scheduler.building !== build) return null
+        if (work.displayGeneration != store.displayGeneration) {
+            keptViews.drop(build.index)
+            idlePreparer.onPreparedDropped()
+        } else if (complete) {
+            step.parts = null
             work.placed()
             return work.root
-        }
-        if (scheduler.building === build) {
-            step.parts = work
-            if (work.checkMemory()) idlePreparer.checkCardMemory(build.index)
-        } else work.drop()
+        } else if (work.checkMemory()) idlePreparer.checkCardMemory(build.index)
         return null
     } finally {
         tag.parts = null
+        work.building = false
+        if (scheduler.building !== build && step.parts === work) {
+            step.parts = null
+            work.drop()
+        }
     }
 }
