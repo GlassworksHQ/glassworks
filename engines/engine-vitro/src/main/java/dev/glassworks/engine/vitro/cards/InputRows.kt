@@ -357,7 +357,7 @@ internal object InputRows {
 
 /** The date field, the time field or both of a row ([InputRows.dateTime]), side by side at the row's end. */
 @SuppressLint("ViewConstructor")
-internal class DateTimeFields(private val ctx: VitroCardContext, private val domain: String, private val rowContentWidth: () -> Int) : ViewGroup(ctx.context) {
+internal class DateTimeFields(private val ctx: VitroCardContext, private val domain: String, private val rowContentWidth: () -> Int) : ViewGroup(ctx.context), SnapsInRow {
     private var dateWidth = 0
 
     /** Only ha-date-input leaves the 8 px under its field. */
@@ -450,6 +450,12 @@ internal class DateTimeFields(private val ctx: VitroCardContext, private val dom
         if (time.visibility != GONE) time.layout(s.timeLeft, 0, s.timeLeft + time.measuredWidth, time.measuredHeight)
         // `.both` runs from the right on a right-to-left page: the date, then the time to its left.
         mirrorChildren(this)
+    }
+
+    override fun snapIn(row: View, topAu: Int, boxAu: Int) {
+        val from = topAu + (boxAu - GeckoSnap.au(heightDp * ctx.dp, ctx.dp)) / 2 - top * GeckoSnap.perPx(ctx.dp)
+        date.startAt(from)
+        time.startAt(from)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
