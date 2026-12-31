@@ -2,6 +2,11 @@
   "device": {
     "short": "Portal+",
     "the": "Portal+en",
+    "app": "Glassworks för Android",
+    "off": {
+      "title": "Kiln kan ännu inte installera Glassworks på Meta Portal+"
+    },
+    "noHome": "Kiln har återställt den ursprungliga startskärmen. Om du vill ta bort Glassworks väljer du ”Ångra installation” i Kiln.",
     "prepared": {
       "intro": "Fortsätt vara inloggad på Meta. Tryck en gång på ”ADB Enabled” och ange din pinkod om du blir ombedd. Raden ser likadan ut oavsett om ADB är på eller av.",
       "undoIntro": "ADB stängs av när enheten startar om. Tryck en gång på ”ADB Enabled” för att slå på det igen. Ange din pinkod om du blir ombedd.",
@@ -51,5 +56,21 @@
       "”ADB Enabled” aktiverat under Settings → Debug"
     ],
     "wayBack": "Ditt konto och Metas appar förblir oförändrade. Om du ångrar installationen återställer Kiln Metas startskärm och tar bort Glassworks."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Anslut"
+        },
+        {
+          "title": "Installera"
+        }
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Vinklingsbar smart bordsskärm på 14 tum med en tygklädd högtalare som fot. Modellen tillverkas inte längre. Glassworks körs på Android 9–10 i originalutförande utan rootåtkomst."
   }
 }

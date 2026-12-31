@@ -91,14 +91,15 @@ export function DeviceDetail({ data, step, id, turn }: {
   useImperativeHandle(turn, () => setAmount, []);
   const screen = data.screen;
   const design = FRAMES.find(f => f.id === data.frame);
-  if (step === 'pick') return <UsbPicker name={screen?.short ?? data.name} />;
-  if (!design || !screen) return null;
+  const picker = step === 'pick' ? <UsbPicker name={screen?.short ?? data.name} /> : null;
+  if (!design || !screen || (picker && !turn)) return picker;
   const at = data.port?.edge === 'back' ? data.port.at : undefined;
   // Look past the kickstand on the left, or around the speaker on the right.
   const yaw = at === 'speaker' ? 141 : -142;
   const pitch = at === 'pedestal' ? -5 : -13;
   const view = { rx: -5 + (pitch + 5) * amount, ry: -15 + (yaw + 15) * amount };
-  return (
+  // The player binds the cable to the rear SVG once. Keep it mounted behind the computer step.
+  const device = (
     <DeviceModel id={id} model={design.model} label={data.name} view={view} aspect={640 / 400}
       rear={turn && <>
         <svg className={s.hardware} data-case="" />
@@ -109,4 +110,5 @@ export function DeviceDetail({ data, step, id, turn }: {
       {(step === 'trust' || step === 'allow') && <TrustPrompt allow={step === 'allow'} />}
     </DeviceModel>
   );
+  return <>{device}{picker}</>;
 }

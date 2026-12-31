@@ -7,6 +7,11 @@
       "dat": "dem Portal Go",
       "gen": "des Portal Go"
     },
+    "app": "Glassworks für Android",
+    "off": {
+      "title": "Kiln kann Glassworks noch nicht auf Meta Portal Go installieren"
+    },
+    "noHome": "Kiln hat deinen ursprünglichen Startbildschirm wiederhergestellt. Zum Entfernen von Glassworks wähle in Kiln „Installation rückgängig machen“.",
     "prepared": {
       "intro": "Bleib bei Meta angemeldet. Tippe einmal auf „ADB Enabled“ und gib bei Bedarf deine PIN ein. Der Eintrag sieht ein- und ausgeschaltet gleich aus.",
       "undoIntro": "Nach einem Neustart ist ADB ausgeschaltet. Tippe zum Einschalten einmal auf „ADB Enabled“ und gib bei Bedarf deine PIN ein.",
@@ -60,5 +65,21 @@
       "Unter Settings → Debug muss ADB Enabled aktiviert sein"
     ],
     "wayBack": "Dein Meta-Konto, die Meta-Apps und die Einstellungen für Akku und Ladestation bleiben unverändert. Wenn du die Installation rückgängig machst, stellt Kiln den Meta-Startbildschirm wieder her und entfernt Glassworks."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Verbinden"
+        },
+        {
+          "title": "Installieren"
+        }
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Nicht mehr erhältliches, tragbares 10-Zoll-Smart-Display mit Akku, Ladestation und dem ursprünglichen Android 10. Glassworks lässt sich ohne Root über USB installieren."
   }
 }

@@ -9,6 +9,11 @@
       "in": "nel Portal+",
       "su": "sul Portal+"
     },
+    "app": "Glassworks per Android",
+    "off": {
+      "title": "Kiln non supporta ancora l’installazione di Glassworks su Meta Portal+"
+    },
+    "noHome": "Kiln ha ripristinato la schermata iniziale originale. Per rimuovere Glassworks, scegli «Annulla installazione» in Kiln.",
     "prepared": {
       "intro": "Mantieni attivo l’accesso a Meta. Tocca «ADB Enabled» una sola volta e inserisci il PIN se richiesto. La voce appare identica quando è attiva e quando è disattivata.",
       "undoIntro": "Al riavvio ADB si disattiva. Per riattivarlo, tocca «ADB Enabled» una volta e inserisci il PIN se richiesto.",
@@ -58,5 +63,21 @@
       "L’opzione «ADB Enabled» attiva in Settings → Debug"
     ],
     "wayBack": "Il tuo account e le app di Meta restano invariati. Se annulli l’installazione, Kiln ripristina la schermata Home di Meta e rimuove Glassworks."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Connetti"
+        },
+        {
+          "title": "Installa"
+        }
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Schermo intelligente da tavolo da 14 pollici, inclinabile e fuori produzione, con altoparlante rivestito in tessuto nella base. Glassworks funziona su Android 9–10 di serie senza root."
   }
 }

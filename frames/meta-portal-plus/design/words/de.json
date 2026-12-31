@@ -7,6 +7,11 @@
       "dat": "dem Portal+",
       "gen": "des Portal+s"
     },
+    "app": "Glassworks für Android",
+    "off": {
+      "title": "Kiln kann Glassworks noch nicht auf Meta Portal+ installieren"
+    },
+    "noHome": "Kiln hat deinen ursprünglichen Startbildschirm wiederhergestellt. Zum Entfernen von Glassworks wähle in Kiln „Installation rückgängig machen“.",
     "prepared": {
       "intro": "Bleib bei Meta angemeldet. Tippe einmal auf „ADB Enabled“ und gib bei Bedarf deine PIN ein. Der Eintrag sieht ein- und ausgeschaltet gleich aus.",
       "undoIntro": "Nach einem Neustart ist ADB ausgeschaltet. Tippe zum Einschalten einmal auf „ADB Enabled“ und gib bei Bedarf deine PIN ein.",
@@ -56,5 +61,21 @@
       "Unter Settings → Debug muss ADB Enabled aktiviert sein"
     ],
     "wayBack": "Dein Meta-Konto und die Meta-Apps bleiben unverändert. Wenn du die Installation rückgängig machst, stellt Kiln den Meta-Startbildschirm wieder her und entfernt Glassworks."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Verbinden"
+        },
+        {
+          "title": "Installieren"
+        }
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Nicht mehr erhältliches, neigbares 14-Zoll-Smart-Display mit stoffbezogenem Lautsprechersockel. Glassworks läuft ohne Root auf dem ursprünglichen Android 9–10."
   }
 }

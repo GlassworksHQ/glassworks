@@ -9,6 +9,11 @@
       "ins": "Portalem",
       "loc": "Portalu"
     },
+    "app": "Glassworks na Androida",
+    "off": {
+      "title": "Kiln nie obsługuje jeszcze instalacji Glassworks na urządzeniu Meta Portal"
+    },
+    "noHome": "Kiln przywrócił pierwotny ekran główny. Aby usunąć Glassworks, wybierz „Cofnij instalację” w Kiln.",
     "prepared": {
       "intro": "Nie wylogowuj się z konta Meta. Dotknij „ADB Enabled” tylko raz. W razie potrzeby wpisz PIN. Wygląd tej opcji nie zmienia się po włączeniu.",
       "undoIntro": "Po ponownym uruchomieniu urządzenia ADB jest wyłączone. Aby włączyć je ponownie, dotknij „ADB Enabled” raz. W razie potrzeby wpisz PIN.",
@@ -58,5 +63,21 @@
       "Włączona opcja „ADB Enabled” w menu Settings → Debug"
     ],
     "wayBack": "Konto i aplikacje Meta pozostają bez zmian. Po cofnięciu instalacji Kiln przywróci ekran główny Meta i usunie Glassworks."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Połącz"
+        },
+        {
+          "title": "Instalacja"
+        }
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Wycofane z produkcji inteligentne ekrany stołowe 8 i 10 cali w formie ramki na zdjęcia z fabrycznym Androidem 9–10. Glassworks instaluje się przez USB bez roota."
   }
 }

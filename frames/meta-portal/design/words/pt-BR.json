@@ -8,6 +8,11 @@
       "a": "ao Portal",
       "por": "pelo Portal"
     },
+    "app": "Glassworks para Android",
+    "off": {
+      "title": "O Kiln ainda não instala o Glassworks no Meta Portal"
+    },
+    "noHome": "O Kiln restaurou a tela inicial original. Para remover o Glassworks, escolha “Desfazer instalação” no Kiln.",
     "prepared": {
       "intro": "Mantenha a sessão da Meta aberta. Toque em “ADB Enabled” uma única vez e digite o PIN se solicitado. A opção tem a mesma aparência ativada ou desativada.",
       "undoIntro": "O ADB é desativado quando o dispositivo reinicia. Para reativá-lo, toque uma vez em “ADB Enabled” e digite o PIN se solicitado.",
@@ -57,5 +62,21 @@
       "A opção “ADB Enabled” ativada em Settings → Debug"
     ],
     "wayBack": "Sua conta e os apps da Meta permanecem intactos. Se você desfizer a instalação, o Kiln restaurará a tela inicial da Meta e removerá o Glassworks."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Conectar"
+        },
+        {
+          "title": "Instalar"
+        }
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Telas inteligentes de mesa de 8 e 10 polegadas em formato de porta-retrato, fora de linha, com Android 9–10 de fábrica. A instalação do Glassworks é feita por USB, sem root."
   }
 }

@@ -6,6 +6,11 @@
       "de": "du Portal Go",
       "a": "au Portal Go"
     },
+    "app": "Glassworks pour Android",
+    "off": {
+      "title": "Kiln ne permet pas encore d’installer Glassworks sur le Meta Portal Go"
+    },
+    "noHome": "Kiln a rétabli ton écran d’accueil d’origine. Pour retirer Glassworks, choisis « Annuler l’installation » dans Kiln.",
     "prepared": {
       "intro": "Garde ta session Meta ouverte. Appuie une seule fois sur « ADB Enabled » et saisis ton code PIN si nécessaire. La ligne ne change pas d’aspect.",
       "undoIntro": "ADB se désactive au redémarrage. Pour le réactiver, appuie une fois sur « ADB Enabled » et saisis ton code PIN si nécessaire.",
@@ -59,5 +64,21 @@
       "L’option « ADB Enabled » activée dans Settings → Debug"
     ],
     "wayBack": "Ton compte, les applications Meta et les réglages de la batterie et du socle de recharge restent intacts. Si tu annules l’installation, Kiln rétablit l’écran d’accueil de Meta et supprime Glassworks."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Se connecter"
+        },
+        {
+          "title": "Installer"
+        }
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Écran connecté portable de 10 pouces avec batterie, socle de recharge et Android 10 d’origine. Ce modèle n’est plus fabriqué. Glassworks s’installe par USB sans accès root."
   }
 }

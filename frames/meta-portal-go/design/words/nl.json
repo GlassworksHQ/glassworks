@@ -2,6 +2,11 @@
   "device": {
     "short": "Portal Go",
     "the": "de Portal Go",
+    "app": "Glassworks voor Android",
+    "off": {
+      "title": "Kiln kan Glassworks nog niet op de Meta Portal Go installeren"
+    },
+    "noHome": "Kiln heeft je oorspronkelijke startscherm hersteld. Kies ‘Installatie ongedaan maken’ in Kiln om Glassworks te verwijderen.",
     "prepared": {
       "intro": "Blijf aangemeld bij Meta. Tik één keer op ‘ADB Enabled’ en voer je pincode in als daarom wordt gevraagd. Je kunt niet zien of de optie aan of uit staat.",
       "undoIntro": "Na een herstart staat ADB uit. Tik één keer op ‘ADB Enabled’ om het weer aan te zetten. Voer je pincode in als daarom wordt gevraagd.",
@@ -55,5 +60,21 @@
       "De optie ‘ADB Enabled’ ingeschakeld onder Settings → Debug"
     ],
     "wayBack": "Je account, de apps van Meta en de instellingen voor de batterij en het laadstation blijven ongewijzigd. Als je de installatie ongedaan maakt, herstelt Kiln het startscherm van Meta en verwijdert het Glassworks."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Verbinden"
+        },
+        {
+          "title": "Installeren"
+        }
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Draagbaar slim scherm van 10 inch met accu, oplaadstation en de oorspronkelijke Android 10. Dit model is uit productie. Je installeert Glassworks via USB zonder roottoegang."
   }
 }

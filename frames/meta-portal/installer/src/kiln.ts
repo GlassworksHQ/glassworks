@@ -28,6 +28,7 @@ export const kilnFrame: UsbFrame = {
   apps: APPS,
   needs: { release: d.needs.release, local: d.needs.local },
   off: d.off,
+  noHome: d.noHome,
   prepared: d.prepared,
   brands: [],
   grants,

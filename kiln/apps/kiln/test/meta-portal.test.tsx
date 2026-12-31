@@ -9,7 +9,7 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 
 import { kilnFrame as metaPortal } from '@glassworks/meta-portal-installer/kiln';
 import { frameWordsIn } from '@glassworks/frames/words';
-import { kilnSim as metaPortalSim } from '@glassworks/meta-portal-installer/sim';
+import { kilnSim as metaPortalSim, SimMetaPortal } from '@glassworks/meta-portal-installer/sim';
 import { kilnFrame as metaPortalGo } from '@glassworks/meta-portal-go-installer/kiln';
 import { kilnSim as metaPortalGoSim } from '@glassworks/meta-portal-go-installer/sim';
 import { kilnFrame as metaPortalPlus } from '@glassworks/meta-portal-plus-installer/kiln';
@@ -17,7 +17,8 @@ import { kilnSim as metaPortalPlusSim } from '@glassworks/meta-portal-plus-insta
 import { detectWrongFrame } from '../src/standard/detectFrame';
 import { UsbReadingGuide } from '../src/components/ReadingGuide';
 import { displayFrame } from '../src/i18n/frameNames';
-import { mount } from '../src/recovery/player';
+import { useGuide } from '../src/recovery/Guide';
+import { mount, type RecoveryData } from '../src/recovery/player';
 import { frame as s1 } from './s1-frame';
 import { Screens } from '../src/device/UsbPage';
 import { usbDemo } from '../src/device/usbDemo';
@@ -58,6 +59,9 @@ describe('/meta-portal prepared USB flow with Allow prompt', () => {
   it('translates each illustrated step and keeps the firmware labels and installer intact', async () => {
     const words = await frameWordsIn(metaPortalGo.id, 'es');
     const dev = displayFrame(metaPortalGo, words);
+    expect(words?.frame?.summary).toContain('batería');
+    expect(dev.app).toBe('Glassworks para Android');
+    expect(dev.noHome).toContain('Deshacer instalación');
     expect(words?.picker?.wayBack).toContain('Al deshacer la instalación');
     expect(dev.grants.presence?.name).toBe('Encender la pantalla al acercarte');
     expect(dev.prepared?.walkthrough?.handleCover?.title).toBe('Levanta la cubierta de goma');
@@ -206,6 +210,39 @@ describe('/meta-portal prepared USB flow with Allow prompt', () => {
     fireEvent.click(player.getByRole('button', { name: /Replay animation/ }));
     expect(stage.querySelector('[data-rear]')).toBeNull();
     expect(stage.querySelector('[data-body]')).toBe(body);
+  });
+
+  it('keeps the same cable and rear surface when seeking back from the USB picker', () => {
+    const data: RecoveryData = {
+      frame: metaPortalGo.id, name: 'Portal Go', body: { w: 250, h: 170, thickness: 20 },
+      port: { edge: 'back', at: 'handle', kind: 'usb-c' },
+      screen: { short: 'Portal Go', settings: 'Settings', page: 'Debug', tap: 'ADB Enabled', undoSettings: 'Android settings' },
+      steps: ['corner', 'menu', 'cover', 'plug', 'pick', 'trust', 'allow'],
+      labels: { pick: 'Pick the Portal Go', plug: 'Connect the cable' },
+    };
+    function CombinedGuide() {
+      const guide = useGuide(data);
+      return <>{guide?.drawing}{guide?.controls}</>;
+    }
+    const { container } = render(<CombinedGuide />);
+    const hardware = container.querySelector('svg[data-case]');
+    expect(hardware).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Pause animation/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Pick the Portal Go/ }));
+    expect(container.querySelector('[data-scene="pick"]')?.textContent).toContain('USB');
+    fireEvent.click(screen.getByRole('button', { name: /Connect the cable/ }));
+    expect(container.querySelector('svg[data-case]')).toBe(hardware);
+    expect(Number(hardware?.querySelector('[id$="-plug"]')?.getAttribute('opacity'))).toBeGreaterThan(0);
+  });
+
+  it('explains the restored launcher instead of sending the owner to an unavailable chooser', async () => {
+    const session = await usbDemo(metaPortal, {
+      ...metaPortalSim,
+      demo: (name, options) => ({ ...metaPortalSim.demo(name, options), device: new SimMetaPortal({ refuseSetHome: true }) }),
+    }, 'done', true);
+    render(<Screens session={session} />);
+    expect(document.body.textContent).toContain('Kiln restored your original home screen');
+    expect(document.body.textContent).not.toContain('Default apps');
   });
 
   it('shows the browser picker before the trust prompt and never advances the installer from a preview', async () => {

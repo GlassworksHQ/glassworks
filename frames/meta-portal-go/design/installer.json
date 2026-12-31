@@ -28,6 +28,7 @@
       "follow": "https://github.com/GlassworksHQ/glassworks"
     },
     "picks": [],
+    "noHome": "Kiln restored your original home screen. To remove Glassworks, choose “Undo install” in Kiln.",
     "prepared": {
       "intro": "Stay signed in to Meta. Tap ADB Enabled once and enter your PIN if asked. The row looks the same on and off.",
       "undoIntro": "ADB turns off when the Portal Go restarts. To turn it back on, tap ADB Enabled once. Enter your PIN if asked.",

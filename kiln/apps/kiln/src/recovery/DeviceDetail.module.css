@@ -36,6 +36,7 @@
   /* The projected cable can extend past the edge as it approaches the socket. */
   overflow: clip;
 }
+.scene[data-scene="pick"] > div:not(.laptop) { display: none; }
 .laptop {
   position: absolute;
   inset: 15% 12%;

@@ -2,6 +2,11 @@
   "device": {
     "short": "Portal+",
     "the": "de Portal+",
+    "app": "Glassworks voor Android",
+    "off": {
+      "title": "Kiln kan Glassworks nog niet op de Meta Portal+ installeren"
+    },
+    "noHome": "Kiln heeft je oorspronkelijke startscherm hersteld. Kies ‘Installatie ongedaan maken’ in Kiln om Glassworks te verwijderen.",
     "prepared": {
       "intro": "Blijf aangemeld bij Meta. Tik één keer op ‘ADB Enabled’ en voer je pincode in als daarom wordt gevraagd. Je kunt niet zien of de optie aan of uit staat.",
       "undoIntro": "Na een herstart staat ADB uit. Tik één keer op ‘ADB Enabled’ om het weer aan te zetten. Voer je pincode in als daarom wordt gevraagd.",
@@ -51,5 +56,21 @@
       "De optie ‘ADB Enabled’ ingeschakeld onder Settings → Debug"
     ],
     "wayBack": "Je account en de apps van Meta blijven ongewijzigd. Als je de installatie ongedaan maakt, herstelt Kiln het startscherm van Meta en verwijdert het Glassworks."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Verbinden"
+        },
+        {
+          "title": "Installeren"
+        }
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Kantelbaar slim tafelscherm van 14 inch met een met stof beklede luidspreker als voet. Dit model is uit productie. Glassworks draait op de oorspronkelijke Android 9–10 zonder roottoegang."
   }
 }
