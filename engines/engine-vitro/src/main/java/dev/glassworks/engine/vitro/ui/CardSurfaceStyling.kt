@@ -10,7 +10,12 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.view.View
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.cards.MushroomAppearance
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CardModBorderSides
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.CssBackground
@@ -219,12 +224,24 @@ internal class SlotHeightFrame(context: android.content.Context, inner: View, pr
 internal fun sectionStack(type: String, ctx: VitroCardContext) =
     ctx.cardLayout == "grid" && (type == "vertical-stack" || type == "horizontal-stack" || type == "grid")
 
+/** Whether the card's own surface fills a definite slot. A conditional or stack doesn't pass on HA's layout. */
+private fun CardConfig.fillsSlot(ctx: VitroCardContext): Boolean = when {
+    // Before 2027.1 the alert's block host has no height for its ha-card to resolve 100% against.
+    type == "alert" -> HaRelease.has(HaChange.ALERT_GRID_AND_WARNING, ctx.haConfig())
+    isFlowCard -> ctx.cardLayout == "grid" || ctx.cardLayout == "panel"
+    type == "shopping-list" || type == "custom:mushroom-template-card" -> true
+    type in HaGridSize.MUSHROOM_BASE_CARDS -> ctx.cardLayout == "grid" || MushroomAppearance.of(raw).fillContainer
+    type == "custom:button-card" -> raw.optBoolean("section_mode", false)
+    else -> CardSpecs[type]?.fullHeight == true
+}
+
 /** The frame for [card]'s margin in [ctx], with [mod] its card_mod. */
-internal fun marginFrame(context: android.content.Context, card: dev.glassworks.engine.vitro.model.CardConfig, inner: View, mod: CardModStyle, ctx: VitroCardContext): MarginCardFrame {
+internal fun marginFrame(context: android.content.Context, card: CardConfig, inner: View, mod: CardModStyle, ctx: VitroCardContext): MarginCardFrame {
     if (!sectionStack(card.type, ctx)) {
-        // The clock's `ha-card { height: 100% }` (#5378), which only an `!important` height of card-mod's own replaces.
+        // Only an `!important` height of card-mod's own replaces the card's `height: 100%`.
         val ownHeight = mod.heightImportant && mod.fixedHeight != null && mod.fixedHeight != "100%"
-        return if (card.type != "clock" || ownHeight || mod.positionFixed) MarginCardFrame(context, inner)
+        val vertical = mod.marginInsets?.let { it.top != 0f || it.bottom != 0f } == true
+        return if (!vertical || ownHeight || mod.positionFixed || !card.fillsSlot(ctx)) MarginCardFrame(context, inner)
         else SlotHeightFrame(context, inner, 0, anywhere = true)
     }
     val pad = mod.paddingInsets?.let { ctx.px(it.top) + ctx.px(it.bottom) } ?: 0

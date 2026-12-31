@@ -9,7 +9,6 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.pageStates
@@ -79,8 +78,10 @@ class ShoppingListCardView(private val ctx: VitroCardContext, private val config
         removeAllViews()
         val raw = JSONObject(config.raw.toString()).put("type", "todo-list").put("entity", entity)
         val inner = TodoListCardView(ctx, CardConfig(type = "todo-list", raw = raw))
-        (inner as? CardSurface)?.applyCardMod(config)
-        addView(inner, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        inner.applyCardMod(config)
+        // hui-shopping-list-card inherits the to-do card directly. Pass the margin frame's height through this wrapper.
+        val vertical = inner.activeCardMod.marginInsets?.let { it.top != 0f || it.bottom != 0f } == true
+        addView(inner, LayoutParams(LayoutParams.MATCH_PARENT, if (vertical) LayoutParams.MATCH_PARENT else LayoutParams.WRAP_CONTENT))
         return true
     }
 

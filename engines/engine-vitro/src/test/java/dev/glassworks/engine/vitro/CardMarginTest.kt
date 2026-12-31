@@ -8,15 +8,20 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.View.MeasureSpec
+import dev.glassworks.engine.vitro.cards.AlertCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.theme.CardModStyle
+import dev.glassworks.engine.vitro.theme.EdgeInsetsDp
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.MarginCardFrame
+import dev.glassworks.engine.vitro.ui.SlotHeightFrame
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.marginFrame
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -105,6 +110,109 @@ class CardMarginTest {
             scroll.scrollTo(0, scroll.getChildAt(0).height)
             cull.update()
             assertTrue("off screen", cull.skips(root))
+        }
+    }
+
+    /** Frontends 20260930.5, 20261028.8, 20261125.7, 20261223.0 and 20261230.0, each drawn at 960 x 480 CSS px. */
+    @Test
+    fun aTileCountsTheMarginOnceForAnAutoRowThenFillsTheResultingRow() = densities { activity ->
+        val dp = activity.resources.displayMetrics.density
+        val cards = listOf(cell(mod(tile), "auto"), cell(mod(tile), 2), cell(tile, "auto"))
+        val page = dashboard(activity, section(cards.joinToString()))
+        val tiles = ParityViews.all(page).filterIsInstance<CardSurface>().filter { it.cardType == "tile" }.toList()
+        assertEquals(3, tiles.size)
+        for ((i, css) in listOf(80, 120, 56).withIndex()) {
+            assertEquals("$dp x, tile $i", (css * dp).toDouble(), tiles[i].height.toDouble(), 1.5)
+        }
+        for (slot in frames(page)) assertEquals(slot.height, slot.inner.height)
+    }
+
+    @Test
+    fun theBorderBoxFillsBothFixedAndAutoRows() = densities { activity ->
+        val dp = activity.resources.displayMetrics.density
+        val types = listOf(
+            tile, clock, """{"type":"date"}""", """{"type":"button","entity":"light.desk"}""",
+            """{"type":"gauge","entity":"sensor.hall"}""", """{"type":"entity","entity":"sensor.hall"}""",
+            """{"type":"glance","entities":["light.desk"]}""", """{"type":"markdown","content":"Hello"}""",
+            """{"type":"entities","entities":["light.desk"]}""",
+            """{"type":"custom:mushroom-entity-card","entity":"light.desk"}""",
+            """{"type":"custom:mushroom-template-card","primary":"Desk"}""",
+            """{"type":"custom:button-card","entity":"light.desk","section_mode":true}""",
+            """{"type":"custom:bar-card","entity":"sensor.hall"}""",
+            """{"type":"custom:modern-circular-gauge","entity":"sensor.hall"}""",
+        )
+        for (border in listOf(0, 1, 4)) for (row in listOf("auto", 2)) {
+            val cards = types.joinToString { cell(mod(it, "24px 8px 6px", border), row) }
+            val slots = frames(dashboard(activity, section(cards)))
+            assertEquals(types.size, slots.size)
+            for ((i, slot) in slots.withIndex()) {
+                val what = "${types[i]}, $dp x, $border px border, rows $row"
+                assertEquals(what, (24 * dp).roundToInt(), slot.inner.top)
+                assertEquals(what, slot.width - 2 * (8 * dp).roundToInt(), slot.inner.width)
+                assertEquals(what, slot.height, slot.inner.height)
+            }
+        }
+    }
+
+    @Test
+    fun onlyGridCellsAndRowsStretchTheirCardsInMasonry() = densities { activity ->
+        val m = mod(tile)
+        val conditional = """{"type":"conditional","conditions":$shown,"card":$m}"""
+        val tall = """{"type":"clock","clock_size":"large"}"""
+        for (type in listOf("horizontal-stack", "vertical-stack", "grid")) {
+            val group = """{"type":"$type","columns":2,"square":false,"cards":[$conditional,$tall]}"""
+            for (inSection in listOf(false, true)) {
+                val page = dashboard(activity, if (inSection) section(group) else """{"cards":[$group]}""")
+                val slot = frames(page).single()
+                val full = inSection || type != "vertical-stack"
+                assertEquals("$type, section $inSection", if (full) slot.height else slot.height - slot.paddingTop, slot.inner.height)
+            }
+        }
+    }
+
+    @Test
+    fun versionLayoutAndOptionsDetermineWhichCardsFill() = densities { activity ->
+        val ctx = testContext(activity)
+        val style = CardModStyle(marginInsets = EdgeInsetsDp(0f, 24f, 0f, 0f))
+        fun check(type: String, fills: Boolean, layout: String? = "grid", option: String? = null, version: String = "2026.12") {
+            val raw = JSONObject().put("type", type)
+            if (option != null) raw.put(option, true)
+            val config = LovelaceParser.parseCard(raw)
+            val session = testSession(haConfig = { JSONObject().put("version", version) })
+            val context = testContext(activity, cardLayout = layout, session = session)
+            val frame = marginFrame(activity, config, CardSurface(ctx), style, context)
+            assertEquals("$type $version $layout $option", fills, frame is SlotHeightFrame)
+        }
+        for (release in listOf("2026.10", "2026.11", "2026.12", "2027.1.0b0")) {
+            check("alert", release == "2027.1.0b0", version = release)
+        }
+        for (type in listOf("energy-sankey", "power-sankey", "water-flow-sankey", "gas-sankey", "heat-sankey", "energy-resource-sankey")) {
+            check(type, true)
+            check(type, true, "panel")
+            check(type, false, null)
+        }
+        for (type in listOf("energy-devices-graph", "energy-devices-detail-graph", "heat-devices-graph", "energy-distribution", "energy-sources-table", "energy-compare", "custom:mini-graph-card")) check(type, false)
+        for (type in listOf("shopping-list", "energy-gas-graph", "energy-heat-graph", "custom:bar-card", "custom:modern-circular-gauge", "custom:mushroom-template-card")) check(type, true, null)
+        check("custom:mushroom-entity-card", true)
+        check("custom:mushroom-entity-card", false, null)
+        check("custom:mushroom-light-card", true, null, "fill_container")
+        check("custom:button-card", false)
+        check("custom:button-card", true, option = "section_mode")
+    }
+
+    @Test
+    fun alertsHostAndTheShoppingListForwardTheHeightToTheVisibleSurface() = densities { activity ->
+        val alert = mod("""{"type":"alert","entity":"binary_sensor.door"}""")
+        val shopping = mod("""{"type":"shopping-list","entity":"todo.shopping"}""")
+        for (rows in listOf("auto", 4)) {
+            val config = section(cell(alert, rows) + "," + cell(shopping, rows))
+            val page = dashboard(activity, config, "2027.1.0b0")
+            val slots = frames(page)
+            assertEquals(slots[0].height, ParityViews.all(page).filterIsInstance<AlertCardView>().single().cardBoxHeight)
+            val list = ParityViews.all(slots[1]).filterIsInstance<CardSurface>().first()
+            assertEquals(slots[1].height, list.height)
+            val old = dashboard(activity, section(cell(alert, rows)))
+            assertTrue(ParityViews.all(old).filterIsInstance<AlertCardView>().single().cardBoxHeight < frames(old).single().height)
         }
     }
 }

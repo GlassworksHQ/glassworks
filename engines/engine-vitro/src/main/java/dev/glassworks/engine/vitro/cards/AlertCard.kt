@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
+import dev.glassworks.engine.vitro.ui.SlotHeightFrame
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
@@ -162,8 +163,8 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
             return
         }
-        if (empty || fixedInfoHeight) {
-            // An empty host keeps its cell. Since 2027.1 the alert itself fills a fixed grid cell too.
+        if (empty || fixedInfoHeight || warnAndFill && parent is SlotHeightFrame) {
+            // A stretched auto row fills the surface too, while its info keeps its natural height.
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
             return
         }
