@@ -121,7 +121,31 @@ internal open class ZeroSpacingRun : MetricAffectingSpan() {
  * Ends a shaping run and clears letter-spacing on a cut text's "…", so it is neither kerned against the last kept
  * glyph nor widened/shifted by letter-spacing, matching Gecko's `MakeEllipsisTextRun` ([GeckoCutText], [GeckoWrapText]).
  */
-internal class GeckoMarkerRun : ZeroSpacingRun()
+internal class GeckoMarkerRun : ZeroSpacingRun() {
+    /** While [drawCssLayout] draws the prefix, leave the marker's advance and draw its ink separately. */
+    private var apart = false
+    private var ink: TextPaint? = null
+
+    fun drawPrefix(draw: () -> Unit): TextPaint {
+        val copy = ink ?: TextPaint().also { ink = it }
+        apart = true
+        try {
+            draw()
+        } finally {
+            apart = false
+        }
+        return copy
+    }
+
+    override fun updateDrawState(textPaint: TextPaint) {
+        super.updateDrawState(textPaint)
+        if (apart) {
+            ink?.set(textPaint)
+            textPaint.alpha = 0
+            textPaint.clearShadowLayer()
+        }
+    }
+}
 
 /** Clears letter-spacing on any LRM/RLM direction marks in [sb] so Minikin keeps them zero-width under letter-spacing. */
 internal fun unspaceBidiMarks(sb: SpannableStringBuilder) {

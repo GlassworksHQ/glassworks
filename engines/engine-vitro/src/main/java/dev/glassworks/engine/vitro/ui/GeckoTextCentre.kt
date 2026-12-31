@@ -93,7 +93,8 @@ internal class GeckoTextCentre {
             if (cachedRtlWidth.isNaN()) cachedRtlWidth = line.getLineMax(0)
             box - cachedRtlWidth
         } else 0f
-        return left + paint.letterSpacing * paint.textSize / 2f - cachedAndroidLeft
+        val trailing = if (centredDir == Layout.DIR_RIGHT_TO_LEFT && !LetterSpacing.trimsEdges) paint.letterSpacing * paint.textSize else 0f
+        return left + trailing - cachedAndroidLeft
     }
 
     companion object {
@@ -129,7 +130,7 @@ internal class GeckoTextCentre {
             }
             val androidLeft = if (rtl) ((box - (-extent.toInt() and 1.inv())) shr 1) - extent
             else ((box - (extent.toInt() and 1.inv())) shr 1).toFloat()
-            return androidLeft + spacing / 2f
+            return if (spacing == 0f || LetterSpacing.trimsEdges) androidLeft else androidLeft + spacing / 2f
         }
 
         fun geckoCentreOffset(

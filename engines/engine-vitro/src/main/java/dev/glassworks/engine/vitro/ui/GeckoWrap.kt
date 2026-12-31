@@ -544,7 +544,7 @@ open class GeckoWrapText(context: Context) : TextView(context), PicksLigatures {
             canvas.translate(textOriginPx, 0f)
             super.onDraw(canvas)
             canvas.restoreToCount(save)
-        } else {
+        } else if (paint.letterSpacing == 0f || !drawText(canvas, 0)) {
             super.onDraw(canvas)
         }
     }
