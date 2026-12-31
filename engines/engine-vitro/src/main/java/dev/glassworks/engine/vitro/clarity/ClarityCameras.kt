@@ -53,6 +53,8 @@ internal class ClarityCameras(private val now: () -> Double) {
 
     private val recs = IdentityHashMap<CameraStream, Rec>()
     private val order = ArrayList<Rec>()
+    private class Players(val viewIndex: Int, val kind: CameraStreamKind, val views: Map<String, View>)
+    private var cachedPlayers: Players? = null
 
     /**
      * The view a top-level card belongs to (its index), of any view built now ([VitroClarity]'s registry); null for any
@@ -62,6 +64,7 @@ internal class ClarityCameras(private val now: () -> Double) {
 
     private fun rec(s: MeasuredCameraStream): Rec = recs.getOrPut(s) {
         Rec(s, s.entityId, s.kind, now()).also {
+            cachedPlayers = null
             order += it
             trim()
         }
@@ -125,6 +128,7 @@ internal class ClarityCameras(private val now: () -> Double) {
     internal fun closed(s: MeasuredCameraStream) {
         val r = rec(s)
         if (r.closedAt == null) r.closedAt = now()
+        cachedPlayers = null
     }
 
     /**
@@ -146,10 +150,20 @@ internal class ClarityCameras(private val now: () -> Double) {
         return open to live
     }
 
-    /** Only the requested transport, never the temporary player behind it. Main thread. */
-    fun players(viewIndex: Int, kind: CameraStreamKind, nav: Double): Map<String, View> =
-        ofView(viewIndex, nav, now()).filter { it.kind == kind && it.closedAt == null }
+    /**
+     * Only open players on the requested transport. Their membership is independent of navigation time and changes
+     * on open or close, or when a stream first finds its card. Until then retry on every tick. The caller still
+     * checks each player's visibility every tick, even when it hasn't reported a picture. Main thread.
+     */
+    fun players(viewIndex: Int, kind: CameraStreamKind, nav: Double): Map<String, View> {
+        cachedPlayers?.let { if (it.viewIndex == viewIndex && it.kind == kind) return it.views }
+        val views = ofView(viewIndex, nav, now()).filter { it.kind == kind && it.closedAt == null }
             .associate { it.entityId to it.stream.view }
+        if (order.none { it.closedAt == null && it.viewIndex == null }) {
+            cachedPlayers = Players(viewIndex, kind, views)
+        }
+        return views
+    }
 
     /** A camera's first picture on [kind] between [nav] and [end], or null. */
     private fun firstFrame(rs: List<Rec>, kind: CameraStreamKind, nav: Double, end: Double): Double? =
