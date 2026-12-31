@@ -360,11 +360,13 @@ internal class HaBootstrapMetadata(
 
     /** Recheck a missing panel, including on return from HA's recovery page with a list from early startup. */
     fun loadDashboard(path: String?) {
-        if (path != null && HaPanels.namedDashboard(path) && panels?.components?.containsKey(path) == false) {
-            // A drawn dashboard can lose access even if the config never answers.
-            pathLock.locked { if (stillShown(path) && deliveredDashboard == path) hasDelivered = true }
-            fetchPanels()
+        val recheck = pathLock.locked {
+            if (path == null || !HaPanels.namedDashboard(path) || panels?.components?.containsKey(path) != false) return@locked false
+            val drawn = stillShown(path) && deliveredDashboard == path
+            if (drawn) hasDelivered = true // A drawn dashboard can lose access even if the config never answers.
+            drawn || !dashboardActive
         }
+        if (recheck) fetchPanels()
         fetchDashboard(path)
     }
 
@@ -839,9 +841,7 @@ internal class HaBootstrapMetadata(
             if (resources.onCoreConfig(config)) ensureStrings(revalidate = true)
             generated.configChanged()
             defaultPanel.check()
-            if (pathLock.locked {
-                dashboardActive && retryOnStart == dashboardFetch && !core.dashboardsPending(drawnDashboard == requestedDashboardPath)
-            }) {
+            if (pathLock.locked { dashboardActive && retryOnStart == dashboardFetch && !core.dashboardsPending(drawnDashboard == requestedDashboardPath) }) {
                 fetchPanels()
                 pathLock.locked { if (dashboardActive && retryOnStart == dashboardFetch) fetchDashboard(requestedDashboardPath) }
             }

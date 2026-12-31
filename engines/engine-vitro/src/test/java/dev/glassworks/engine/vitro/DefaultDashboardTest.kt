@@ -500,7 +500,8 @@ class DefaultDashboardTest {
         server.dropConnection()
         server.awaitReconnect("repaired HA starting", tick = { after(100) }) { server.commands("get_panels").size > 1 }
         settle()
-        assertEquals("stay on HA's page during startup", 1, server.commands("lovelace/config").size)
+        assertEquals("$base/home/0", host.locations.last())
+        assertEquals("no retry of Wall during startup", 1, server.commands("lovelace/config").count { it.optString("url_path") == "wall-test" })
         // The YAML panel was still missing from the list at reconnect. No panels_updated reaches us.
         server.dashboards = all
         server.deletedDashboards = emptySet()
