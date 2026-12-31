@@ -97,15 +97,16 @@ class MushroomLooksTest {
         assertEquals("Mushroom's own", Color.rgb(0, 150, 136), card("""{"type": "custom:mushroom-vacuum-card", "entity": "vacuum.a"}""", build = ::MushroomVacuumCardView).iconColor())
     }
 
-    /** `getStateColor`: a closed cover's slider is in its closed color, with the icon in the disabled one. */
-    @Test fun aClosedCoversSliderHasItsOwnColor() {
+    /** `getStateColor`: a closed cover's slider and icon are in its closed color (`renderIcon` disables it only while unavailable). */
+    @Test fun aClosedCoverHasItsOwnColor() {
         put("cover.a", "closed", "supported_features" to 15, "current_position" to 0)
         val view = card("""{"type": "custom:mushroom-cover-card", "entity": "cover.a", "show_position_control": true}""",
             """{"mush-rgb-state-cover-closed": "1, 2, 3", "mush-rgb-disabled": "9, 9, 9"}""", ::MushroomCoverCardView)
         assertEquals(Color.rgb(1, 2, 3), view.slider().inactiveColor)
-        assertEquals(Color.rgb(9, 9, 9), view.iconColor())
+        assertEquals(Color.rgb(1, 2, 3), view.iconColor())
         put("cover.a", "unavailable", "supported_features" to 15)
         assertEquals(Color.rgb(9, 9, 9), view.slider().inactiveColor)
+        assertEquals(Color.rgb(9, 9, 9), view.iconColor())
     }
 
     /** `current-change`: the state text is the value under the finger, and the entity's again when nothing is sent. */

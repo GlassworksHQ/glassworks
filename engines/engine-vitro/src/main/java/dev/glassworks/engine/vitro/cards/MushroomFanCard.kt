@@ -13,7 +13,6 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -145,7 +144,7 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
 
 internal object MushroomFanCardSpec : CardSpec(
     type = "custom:mushroom-fan-card",
-    build = { if (!mushroomOnTile(card.raw) || HaGridSize.mushroomHasControls(card.type, card.raw, stateForBuild(card))) MushroomFanCardView(ctx, card) else TileCardView(ctx, card) },
+    build = { if (mushroomOnTile(card)) TileCardView(ctx, card) else MushroomFanCardView(ctx, card) },
     masonry = MushroomBaseSizes.MASONRY,
     gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
     gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,

@@ -380,7 +380,7 @@ internal fun VitroView.buildSection(
         val card = section.cards[k]
         // An island in the slot is told its layout and height, as hui-card tells its card. A Mushroom card with
         // collapsible controls has a row more while its entity is active (`getGridOptions`), which HA's grid redraws
-        // as the state changes: a native card's slot follows it ([followMushroomRows]). An island can't be told a
+        // as the state changes: a native card's slot follows it ([followMushroomSize]). An island can't be told a
         // new height yet, so there the card's own height decides it.
         val collapsible = card.type in HaGridSize.MUSHROOM_BASE_CARDS && card.raw.optBoolean("collapsible_controls") &&
             card.raw.optJSONObject("grid_options")?.has("rows") != true && card.raw.optJSONObject("layout_options")?.has("grid_rows") != true
@@ -428,7 +428,7 @@ internal fun VitroView.buildSection(
                     island.setGridSlot(dev.glassworks.engine.vitro.cards.IslandGrid(nextCss, next.rowSize, next.columns))
                 }
             }
-        if (collapsible && !inIsland && built !is ErrorCardView) followMushroomRows(card, cardView, ctx, lp.span, size.columns == null, size.rows) { r -> r * (rowHeight + rowGap) - rowGap }
+        if ((collapsible && !inIsland || HaGridSize.mushroomFollowsState(card) && islandsIn(built).isEmpty()) && built !is ErrorCardView) followMushroomSize(card, cardView, ctx, size, ::slotParams)
         return cardView
     }
 
@@ -491,18 +491,19 @@ internal fun VitroView.buildSection(
 }
 
 /**
- * A Mushroom card with `collapsible_controls` in a sections grid: its slot takes the rows `getGridOptions` gives
- * for each state of its entity (the controls' row only while it's active, [HaGridSize.mushroomGrid]), as HA's grid
- * sizes it again on every state. [rows] is the slot's rows as built; [cssHeight] gives the CSS px a number of rows spans.
+ * A Mushroom card whose controls come and go in a sections grid ([HaGridSize.mushroomFollowsState]): its slot takes the
+ * columns and rows `getGridOptions` gives for each state of its entity ([HaGridSize.mushroomGrid]: a row for the controls,
+ * and 6 columns, not 3, for a card with nothing else), as HA's grid sizes it again on every state. The config's own
+ * `grid_options` still win. [size] is the slot's as built; [params] makes a slot of a size.
  */
-internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, ctx: VitroCardContext, span: Int, full: Boolean, rows: Int?, cssHeight: (Int) -> Float) {
+internal fun VitroView.followMushroomSize(card: CardConfig, slot: View, ctx: VitroCardContext, size: HaGridSize, params: (HaGridSize) -> HaGridLayout.LayoutParams) {
     val eid = card.entity ?: return
-    var current = rows
+    var current = size
     fun update() {
-        val next = HaGridSize.of(card, store[eid]).rows
+        val next = HaGridSize.of(card, store[eid], haConfig = ctx.haConfig())
         if (next == current) return
         current = next
-        slot.layoutParams = HaGridLayout.LayoutParams.slot(span, next?.let(cssHeight), dp, next ?: 1, full)
+        slot.layoutParams = params(next)
     }
     // The card's own state read, off its own guard: one it can't take shows the card's error card ([runGuarded]).
     fun subscribe() = slot.pageStates(ctx).follow(eid, ::update)

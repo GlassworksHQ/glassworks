@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.drawable.GradientDrawable
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -67,16 +66,7 @@ class MushroomPersonCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     private fun setShapeOwnColors(iconName: String) {
         val c = ctx.theme.primaryTextColor
         shapeIcon.setIcon(config.icon ?: iconName, c)
-        val radius = mushIconRadiusPx(ctx)
-        shape.background = GradientDrawable().apply {
-            if (radius != null) {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = radius
-            } else {
-                shape = GradientDrawable.OVAL
-            }
-            setColor(CardSurface.withAlpha(c, 0.05f))
-        }
+        setDisc(CardSurface.withAlpha(c, 0.05f))
     }
 
     /**

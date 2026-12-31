@@ -8,7 +8,7 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
 
 internal object MushroomEntityCardSpec : CardSpec(
     type = "custom:mushroom-entity-card",
-    build = { if (mushroomOnTile(card.raw)) TileCardView(ctx, card) else MushroomEntityCardView(ctx, card) },
+    build = { if (mushroomOnTile(card)) TileCardView(ctx, card) else MushroomEntityCardView(ctx, card) },
     masonry = MushroomBaseSizes.MASONRY,
     gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
     gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,

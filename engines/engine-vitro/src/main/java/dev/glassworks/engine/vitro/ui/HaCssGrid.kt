@@ -363,6 +363,13 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
             raw.defaultOn("show_icon") && (raw.defaultOn("show_name") || raw.optBoolean("show_state", false))
 
         /**
+         * Whether [card]'s `getGridOptions` can change with its entity: it asks for a control, which it has only while
+         * the entity supports it (light, cover, climate, vacuum) or is active (`collapsible_controls`).
+         */
+        internal fun mushroomFollowsState(card: CardConfig): Boolean = card.type in MUSHROOM_BASE_CARDS && mushroomHasControls(card.type, card.raw) &&
+            (card.raw.optBoolean("collapsible_controls") || card.type in setOf("custom:mushroom-light-card", "custom:mushroom-cover-card", "custom:mushroom-climate-card", "custom:mushroom-vacuum-card"))
+
+        /**
          * Whether a Mushroom card draws its row of controls (Mushroom's `hasControls`): an option that is on and that
          * [state]'s entity supports (a brightness control for a light that dims; with no state yet, any option on).
          */

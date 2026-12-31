@@ -11,6 +11,8 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.LightColor
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.showRelativeOr
@@ -38,12 +40,13 @@ internal fun mushroomActive(s: EntityState): Boolean {
  * The icon color of Mushroom 5.3.0's entity, light, fan and cover cards (their `renderIcon`), or null for Mushroom's
  * `--rgb-disabled`: the entity card `--rgb-state-entity` (blue) while active, the light card `--rgb-state-light`
  * (orange, or the light's own color with `use_light_color`) while on, the fan card `--rgb-state-fan` (green) while on,
- * the cover card `--rgb-state-cover-open` (blue) while open or opening.
+ * the cover card `--rgb-state-cover-open` (blue) while open or opening, else `--rgb-state-cover-closed`.
  */
 internal fun mushroomIconColor(type: String, raw: org.json.JSONObject, s: EntityState?, ctx: VitroCardContext): Int? {
     if (s == null) return null
     return when (type) {
-        "custom:mushroom-cover-card" -> if (s.state == "open" || s.state == "opening") mushroomCoverColor(ctx, s.state) else null
+        // cover-card.ts `renderIcon`: `getStateColor`, a theme's color for closed too; only unavailable has the disabled look.
+        "custom:mushroom-cover-card" -> if (s.state == "unavailable") null else mushroomCoverColor(ctx, s.state)
         "custom:mushroom-light-card" -> if (mushroomActive(s)) mushroomLightTint(ctx, raw, s) else null
         "custom:mushroom-fan-card" -> if (mushroomActive(s)) mushroomFanColor(ctx) else null
         else -> if (mushroomActive(s)) mushroomIconOption(ctx, raw) ?: mushroomEntityColor(ctx) else null
@@ -66,10 +69,13 @@ internal fun mushroomLightTint(ctx: VitroCardContext, raw: JSONObject, s: Entity
     (if (raw.optBoolean("use_light_color", false)) s?.mushroomOwnColor() else null) ?: mushroomIconOption(ctx, raw) ?: mushroomLightColor(ctx)
 
 /**
- * Whether [TileCardView] draws an entity, light, fan or cover card without controls: with its icon, and its name first.
- * Every other look of `computeAppearance` is [MushroomShellCardView]'s.
+ * Whether [TileCardView] draws an entity, light, fan or cover card: one that asks for no control, with its icon, and its
+ * name first. Every other look of `computeAppearance` is [MushroomShellCardView]'s, and so is a card with a control its
+ * entity doesn't support now: a lamp that was unavailable as the page was built dims once it's back, and the tile
+ * couldn't add its slider then.
  */
-internal fun mushroomOnTile(raw: JSONObject): Boolean = MushroomAppearance.of(raw).let { it.iconType == "icon" && it.primaryInfo == "name" }
+internal fun mushroomOnTile(card: CardConfig): Boolean = !HaGridSize.mushroomHasControls(card.type, card.raw) &&
+    MushroomAppearance.of(card.raw).let { it.iconType == "icon" && it.primaryInfo == "name" }
 
 /**
  * The state line Mushroom 5.3.0 writes under a card's name: HA's `formatEntityState` (no tile extras), except that

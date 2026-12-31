@@ -12,7 +12,6 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
@@ -223,8 +222,7 @@ internal data class MushroomSliderRange(val min: Double, val max: Double) {
 
 internal object MushroomLightCardSpec : CardSpec(
     type = "custom:mushroom-light-card",
-    // Mushroom's light, fan and cover cards with their controls row; without one, the tile draws the looks it can.
-    build = { if (!mushroomOnTile(card.raw) || HaGridSize.mushroomHasControls(card.type, card.raw, stateForBuild(card))) MushroomLightCardView(ctx, card) else TileCardView(ctx, card) },
+    build = { if (mushroomOnTile(card)) TileCardView(ctx, card) else MushroomLightCardView(ctx, card) },
     masonry = MushroomBaseSizes.MASONRY,
     gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
     gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,

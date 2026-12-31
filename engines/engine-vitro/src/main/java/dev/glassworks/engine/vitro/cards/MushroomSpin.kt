@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.util.Property
@@ -12,6 +14,7 @@ import android.view.animation.LinearInterpolator
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.OnScreenWatch
+import dev.glassworks.engine.vitro.ui.cardMoves
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -34,7 +37,7 @@ internal enum class IconMotion(val durationMs: Long) {
  * Mushroom 5.3.0's `icon_animation` on [view] (`fan-card.ts` `.spin ha-state-icon`, `vacuum-card.ts`,
  * `utils/entity-styles.ts`): [motion], linear, at [durationMs] a round, only while [on] and visible (attached, shown, on
  * screen, not paused, and Android's animations enabled). It only turns and moves the icon's own view, so nothing is laid
- * out or drawn again, and a rest in the motion asks for no frame at all. Otherwise the icon stands upright at 0 deg. Main thread.
+ * out or drawn again, and a rest in the motion asks for no frame at all ([rest]). Otherwise the icon stands upright at 0 deg. Main thread.
  */
 internal class MushroomSpin(private val view: View, initialPaused: Boolean = false) {
     var on = false
@@ -79,11 +82,29 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
             sync()
         }
 
-    /** The spin under way; null while the icon stands still. */
+    /** The spin under way; null while the icon stands still, in a motion's rest ([resting]) too. */
     internal var animator: ObjectAnimator? = null
         private set
     private var watching = false
+
+    /**
+     * The card is drawn anew for each frame while [animator] runs: a layer on it, or on what holds it, would only add a
+     * detour ([cardMoves]). [resting] counts as moving: a layer made and dropped every 5 s would cost more than it saves.
+     */
+    private var marked = false
+        set(value) {
+            if (field == value) return
+            field = value
+            cardMoves(view, value)
+        }
     private val watch = OnScreenWatch(view) { sync() }
+
+    /** `cleaning`'s last 30 % is a rest: no animator asks for frames then, and this starts the next round. */
+    private var resting = false
+    private val afterRest = Runnable {
+        resting = false
+        sync()
+    }
 
     init {
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -113,27 +134,50 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
     }
 
     private fun start(fromAngle: Float = 0f) {
-        if (animator != null) return
+        if (animator != null || resting) return
         val moves = when (motion) {
             IconMotion.SPIN -> ObjectAnimator.ofFloat(view, View.ROTATION, fromAngle, fromAngle + 360f)
             IconMotion.RETURNING -> ObjectAnimator.ofFloat(view, View.ROTATION, 0f, 20f, 0f, -20f, 0f)
-            IconMotion.CLEANING -> ObjectAnimator.ofFloat(view, CleaningMotion, 0f, 1f)
+            IconMotion.CLEANING -> ObjectAnimator.ofFloat(view, CleaningMotion, 0f, CleaningMotion.MOVES)
         }
         animator = moves.apply {
-            duration = durationMs
-            repeatCount = ValueAnimator.INFINITE
+            if (motion == IconMotion.CLEANING) {
+                duration = (durationMs * CleaningMotion.MOVES).toLong()
+                doOnEnd(::rest)
+            } else {
+                duration = durationMs
+                repeatCount = ValueAnimator.INFINITE
+            }
             interpolator = LinearInterpolator()
             addUpdateListener { if (!watch.onScreen) view.post(::sync) }
             start()
         }
+        marked = true
     }
 
+    /** [ended] played to its end, not [stop]ped. */
+    private fun rest(ended: Animator) {
+        if (animator !== ended) return
+        animator = null
+        resting = true
+        view.postDelayed(afterRest, durationMs - (durationMs * CleaningMotion.MOVES).toLong())
+    }
+
+    private fun ObjectAnimator.doOnEnd(then: (Animator) -> Unit) = addListener(object : AnimatorListenerAdapter() {
+        override fun onAnimationEnd(animation: Animator) = then(animation)
+    })
+
     private fun stop() {
+        if (resting) {
+            resting = false
+            view.removeCallbacks(afterRest)
+        }
         val running = animator
         if (running != null) {
             animator = null
             running.cancel()
         }
+        marked = false
         if (view.rotation != 0f) view.rotation = 0f
         if (view.translationX != 0f) view.translationX = 0f
         if (view.translationY != 0f) view.translationY = 0f
@@ -142,6 +186,9 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
 
 /** `@keyframes cleaning` at a moment from 0 to 1: `rotate(angle) translate(0, y)`, the hop along the turned icon's own axis. */
 internal object CleaningMotion : Property<View, Float>(Float::class.java, "cleaning") {
+    /** The part of a round in which something moves. */
+    const val MOVES = .7f
+
     private val AT = floatArrayOf(0f, .05f, .1f, .15f, .2f, .25f, .3f, .35f, .4f, .45f, .5f, .55f, .6f, .7f, 1f)
     private val ANGLE = floatArrayOf(0f, 0f, 0f, 0f, 30f, 30f, 30f, 30f, 0f, -30f, -30f, -30f, -30f, 0f, 0f)
     private val HOP = floatArrayOf(0f, -3f, 1f, 0f, 0f, -3f, 1f, 0f, 0f, 0f, -3f, 1f, 0f, 0f, 0f)
@@ -156,7 +203,6 @@ internal object CleaningMotion : Property<View, Float>(Float::class.java, "clean
         val angle = at(ANGLE)
         val y = at(HOP) * view.resources.displayMetrics.density
         val turned = Math.toRadians(angle.toDouble())
-        // View ignores a value it already has, so the rest at the end invalidates nothing.
         view.rotation = angle
         view.translationX = -y * sin(turned).toFloat()
         view.translationY = y * cos(turned).toFloat()

@@ -281,14 +281,30 @@ class MushroomLookTest {
         assertNotNull(v.pulse)
     }
 
+    /** The vacuum starts, and from now on frames come only with the time a test lets pass. */
+    private fun holdFrames() {
+        // Robolectric plays an animation that ends to its end at once; the window needs its frames to take the card first.
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        store.putLocal(EntityState("vacuum.dusty", "cleaning", mapOf("supported_features" to 8212)))
+        shadowOf(Looper.getMainLooper()).idleFor(50, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    private fun dockedVacuum(host: Activity): MushroomVacuumCardView {
+        store.putLocal(EntityState("vacuum.dusty", "docked", mapOf("supported_features" to 8212)))
+        return build(host, card("vacuum", ""","icon_animation":true""")) as MushroomVacuumCardView
+    }
+
     @Test fun theVacuumMovesOnlyWhileSomeoneSeesIt() {
         val host = host()
         Settings.Global.putFloat(host.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         fun state(s: String) {
             store.putLocal(EntityState("vacuum.dusty", s, mapOf("supported_features" to 8212)))
-            shadowOf(Looper.getMainLooper()).idle()
+            // A frame the window waits for holds what's posted back until it's drawn.
+            shadowOf(Looper.getMainLooper()).idleFor(50, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
-        val v = build(host, card("vacuum", ""","icon_animation":true""")) as MushroomVacuumCardView
+        val v = dockedVacuum(host)
+        holdFrames()
         assertEquals(IconMotion.CLEANING, v.spin?.motion)
         assertNotNull(v.spin?.animator)
         assertEquals(5_000L, v.spin?.durationMs)
@@ -301,16 +317,25 @@ class MushroomLookTest {
         assertNull("still off screen", v.spin?.animator)
         v.setCulled(false)
         assertNotNull(v.spin?.animator)
+        // Turned off in Android's settings, which is another app: this one was away, and its card waited.
+        v.setCulled(true)
         Settings.Global.putFloat(host.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
-        v.spin?.sync()
+        v.setCulled(false)
         assertNull("animations off", v.spin?.animator)
+        v.setCulled(true)
         Settings.Global.putFloat(host.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        v.setCulled(false)
+        assertNotNull("and on again", v.spin?.animator)
         v.visibility = View.INVISIBLE
-        v.spin?.sync()
         assertNull("hidden", v.spin?.animator)
         v.visibility = View.VISIBLE
-        v.spin?.sync()
         assertNotNull(v.spin?.animator)
+        val parent = v.parent as ViewGroup
+        parent.removeView(v)
+        assertNull("out of the window", v.spin?.animator)
+        parent.addView(v)
+        showWindow(v)
+        assertNotNull("back in it", v.spin?.animator)
         for (still in listOf("docked", "paused", "idle", "error", "unavailable")) {
             state(still)
             assertNull(still, v.spin?.animator)
@@ -318,6 +343,39 @@ class MushroomLookTest {
             assertEquals(still, listOf(0f, 0f, 0f), listOf(icon.rotation, icon.translationX, icon.translationY))
         }
         assertNull("no option, no motion", (build(host, card("vacuum", "")) as MushroomVacuumCardView).spin)
+    }
+
+    /** `cleaning` ends with a rest of 1.5 s: no animator asks for frames in it, and nothing starts the next round unseen. */
+    @Test fun theCleaningIconRestsWithoutAnAnimator() {
+        val host = host()
+        Settings.Global.putFloat(host.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val v = dockedVacuum(host)
+        holdFrames()
+        fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        /** Lets time pass until [there], ms: how long it took. */
+        fun until(what: String, there: () -> Boolean): Int {
+            for (ms in 0..6_000 step 50) if (there()) return ms else pass(50)
+            throw AssertionError(what)
+        }
+        fun rest() {
+            assertNotNull(v.spin?.animator)
+            until("it rests") { v.spin?.animator == null }
+        }
+        assertEquals("it moves for 3.5 s", 3_500f, until("it rests") { v.spin?.animator == null }.toFloat(), 150f)
+        assertEquals("and rests for 1.5 s", 1_500f, until("the next round") { v.spin?.animator != null }.toFloat(), 100f)
+        for ((how, away, back) in listOf<Triple<String, () -> Unit, () -> Unit>>(
+            Triple("culled", { v.setCulled(true) }, { v.setCulled(false) }),
+            Triple("hidden", { v.visibility = View.INVISIBLE }, { v.visibility = View.VISIBLE }),
+        )) {
+            v.setCulled(true)
+            v.setCulled(false)
+            rest()
+            away()
+            pass(10_000)
+            assertNull("$how in its rest: no next round", v.spin?.animator)
+            back()
+            assertNotNull("$how, and back", v.spin?.animator)
+        }
     }
 
     @Test fun theCleaningKeyframesAreMushrooms() {

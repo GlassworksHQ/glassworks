@@ -67,6 +67,10 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
         (armButtons.values + listOfNotNull(disarmButton)).forEach { setMushroomButtonEnabled(it, enabled) }
     }
 
+    override fun onNotFound() {
+        pulse?.on = false
+    }
+
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
         pulse?.paused = paused

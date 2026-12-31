@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.SmallPicture
+import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.rtlByHand
@@ -152,12 +153,16 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     protected val controlButtonWidth = sizes.effectiveButtonWidth(horizontal || appearance.noContent)
     /** `--control-icon-size`, resolved against effective [controlHeight], dp. */
     protected val controlIconDp = sizes.effectiveControlIconSize(horizontal || appearance.noContent)
+    /** The controls sit beside the state item. With no content there's none to sit beside: they fill the card alone. */
+    private val beside = horizontal && !appearance.noContent
     /** The control rows, stacked under the header. */
     private val controlRows = CssColumn(ctx.context)
     protected val controls: LinearLayout = controlRows
     private val hideName = appearance.primaryInfo == "none"
     private val hideState = appearance.secondaryInfo == "none"
     private var pictureUrl: String? = null
+    /** The icon's disc as last set ([setDisc]). */
+    private var discColor = Color.TRANSPARENT
     /** `icon_animation: true` on [shapeIcon] (the fan and vacuum cards); made with the first state that moves it ([moveIcon]). */
     internal var spin: MushroomSpin? = null
         private set
@@ -179,7 +184,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             if (horizontal || appearance.noContent) gravity = Gravity.CENTER_VERTICAL
             // Beside the controls (horizontal): the state item's `--spacing` above and below. Its sides are the state
             // item's own padding and the actions' end padding (below), as in Mushroom.
-            if (horizontal) cssPadding(ctx, 0, sizes.spacingDp, 0, sizes.spacingDp)
+            if (beside) cssPadding(ctx, 0, sizes.spacingDp, 0, sizes.spacingDp)
             // Beside the controls (horizontal), the badge's overflow lands in this padding instead.
             clipChildren = false
             clipToPadding = false
@@ -271,12 +276,12 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             addView(stateItem, if (horizontal && appearance.noInfo) LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
                 else LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             // The state item's own `--spacing` end padding is the gap: a slider starts right after it (mushroom-light-horizontal).
-            if (horizontal) addView(controls, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (rtlByHand(controls)) leftMargin = spacingPx else marginEnd = spacingPx })
+            if (beside) addView(controls, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (rtlByHand(controls)) leftMargin = spacingPx else marginEnd = spacingPx })
         }
         if (hideName) primary.visibility = GONE
         if (hideState) secondary.visibility = GONE
         val controlPadPx = ctx.px(controlGap)
-        if (horizontal) {
+        if (beside) {
             column.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         } else if (appearance.noContent) {
@@ -302,6 +307,12 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             }
         }
 
+        // The action handler is mushroom-state-item's, which `no-content` doesn't draw (shared/card.ts): a tap beside the
+        // slider that has the card for itself does nothing.
+        if (!appearance.noContent) bindCard()
+    }
+
+    private fun bindCard() {
         isClickable = true
         val actions = MushroomActions.ofCard(config.type, config.raw)
         setGuardedClickListener { ctx.performAction(actions.tap, eid) }
@@ -445,18 +456,16 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             return
         }
         controls.visibility = GONE
+        // A relative time in either line would be written over these with its next tick.
+        for (line in arrayOf(primary, secondary)) TimestampText.show(line, null, "", ctx.now, { ctx.store[it] }, ctx.main, noRelative)
         // renderNotFound's own info: the id over "Entity not found", whatever the card hides.
         primary.text = eid.orEmpty()
         primary.visibility = VISIBLE
         secondary.visibility = VISIBLE
         secondary.text = "Entity not found"
-        shapePicture.visibility = GONE
-        shapeIcon.visibility = VISIBLE
-        pictureUrl = null
+        showPicture(null)
         shapeIcon.setIcon("mdi:help", mushroomDisabled)
-        shape.background = CornerShape(ctx.dp) { sizes.iconCorners }.apply {
-            setColor(CardSurface.withAlpha(mushroomDisabled, 0.2f))
-        }
+        setDisc(CardSurface.withAlpha(mushroomDisabled, 0.2f))
         setBadge("mdi:exclamation-thick", mushroomDanger)
     }
 
@@ -468,6 +477,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         }
         renderNotFound(false)
         shownState = s
+        // Only its controls are drawn, and nothing to press but them: TalkBack still hears whose they are.
+        if (appearance.noContent) contentDescription = nameText(s)
         if (plainInfos) primary.text = nameText(s)
         // mushroom-state-info's `<span class="primary">` with no text (`name: ""`) is an empty block: no line, so the
         // state sits alone beside the shape, as with `hide_name`.
@@ -496,11 +507,19 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             setShapeDisabled(iconName)
             return
         }
-        val tint = color
-        shapeIcon.setIcon(shapeIconName(iconName), tint)
-        shape.background = CornerShape(ctx.dp) { sizes.iconCorners }.apply {
-            setColor(CardSurface.withAlpha(tint, disc))
-        }
+        shapeIcon.setIcon(shapeIconName(iconName), color)
+        setDisc(CardSurface.withAlpha(color, disc))
+    }
+
+    /** The disc behind the icon, or its clear shape while a picture stands there: mushroom-shape-avatar has no fill of its own. */
+    protected fun setDisc(color: Int) {
+        discColor = color
+        shape.background = CornerShape(ctx.dp) { sizes.iconCorners }
+        paintDisc()
+    }
+
+    private fun paintDisc() {
+        (shape.background as? GradientDrawable)?.setColor(if (shapePicture.visibility == VISIBLE) Color.TRANSPARENT else discColor)
     }
 
     /**
@@ -510,42 +529,29 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
      */
     protected fun setShapeColor(color: Int?) {
         shapeIcon.tintColor = color ?: ctx.theme.primaryTextColor
-        (shape.background as? GradientDrawable)?.setColor(if (color == null) Color.TRANSPARENT else CardSurface.withAlpha(color, 0.2f))
+        setDisc(if (color == null) Color.TRANSPARENT else CardSurface.withAlpha(color, 0.2f))
     }
 
     /** `computeEntityPicture` (`utils/info.ts`): with `icon_type: entity-picture`, the entity's picture, when it has one. */
     protected fun pictureOf(s: EntityState?): String? =
         if (appearance.iconType == "entity-picture") s?.let(::mushroomPicture) else null
 
-    /** `mushroom-shape-avatar` has no fill of its own, where [render] just drew the icon's disc. */
-    private fun clearDisc() {
-        (shape.background as? GradientDrawable)?.setColor(Color.TRANSPARENT)
-    }
-
     /** Shows [url] ([pictureOf]) in the shape instead of the icon, or the icon again when null. */
     private fun showPicture(url: String?) {
-        if (url == pictureUrl) {
-            if (shapePicture.visibility == VISIBLE) clearDisc()
-            return
-        }
+        if (url == pictureUrl) return
         pictureUrl = url
         smallPicture.clear()
-        if (url == null) {
-            shapePicture.setImageDrawable(null)
-            shapePicture.visibility = GONE
-            shapeIcon.visibility = VISIBLE
-            return
-        }
         // The previous picture (another track's artwork) goes now: the icon shows until this one has loaded.
         shapePicture.setImageDrawable(null)
         shapePicture.visibility = GONE
         shapeIcon.visibility = VISIBLE
-        smallPicture.load(url) { bmp ->
+        paintDisc()
+        if (url != null) smallPicture.load(url) { bmp ->
             if (pictureUrl != url) return@load
             shapePicture.setImageBitmap(bmp)
             shapePicture.visibility = if (bmp != null) VISIBLE else GONE
             shapeIcon.visibility = if (bmp != null) GONE else VISIBLE
-            if (bmp != null) clearDisc()
+            paintDisc()
         }
     }
 
@@ -606,9 +612,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     private fun showInfo(view: TextView, info: String, s: EntityState?) {
         val relative = when (info) {
             // Mushroom's `state` info: a timestamp sensor's, a button's or a scene's state relative, as its other cards draw it.
-            "state" -> dev.glassworks.engine.vitro.ui.TimestampText.MUSHROOM
-            "last-changed" -> dev.glassworks.engine.vitro.ui.TimestampText.LAST_CHANGED
-            "last-updated" -> dev.glassworks.engine.vitro.ui.TimestampText.LAST_UPDATED
+            "state" -> TimestampText.MUSHROOM
+            "last-changed" -> TimestampText.LAST_CHANGED
+            "last-updated" -> TimestampText.LAST_UPDATED
             else -> noRelative
         }
         val otherwise = when (info) {
@@ -616,7 +622,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             "state" -> stateText
             else -> ""
         }
-        dev.glassworks.engine.vitro.ui.TimestampText.show(view, s, otherwise, ctx.now, { ctx.store[it] }, ctx.main, relative)
+        TimestampText.show(view, s, otherwise, ctx.now, { ctx.store[it] }, ctx.main, relative)
         view.visibility = if (info == "none" || view.text.isNullOrEmpty()) GONE else VISIBLE
     }
 
@@ -635,9 +641,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     protected fun setShapeDisabled(iconName: String) {
         val c = mushroomDisabled
         shapeIcon.setIcon(shapeIconName(iconName), c)
-        shape.background = CornerShape(ctx.dp) { sizes.iconCorners }.apply {
-            setColor(CardSurface.withAlpha(c, 0.2f))
-        }
+        setDisc(CardSurface.withAlpha(c, 0.2f))
     }
 
     /** A `mushroom-slider` in [color]: its track at 20%, the fill from the left; off, the disabled color. */

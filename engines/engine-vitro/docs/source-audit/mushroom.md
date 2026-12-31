@@ -126,7 +126,11 @@ The entity, light, fan, cover, climate, alarm, vacuum and number cards. Before: 
 | A6 | The cover card with no control the cover supports | No actions block | `showActive` | an empty row | match | `aCoverWithNoControlLeftHasNoActionsBlock` |
 | A7 | The vacuum card's `icon_animation` | `.cleaning` takes the `returning` keyframes, `.returning` none | `MushroomSpin` with each state's own keyframes | routed | differs on purpose ([differences](../../../../docs/vitro-differences.md)) | `theVacuumMovesOnlyWhileSomeoneSeesIt`, `theCleaningKeyframesAreMushrooms` |
 | A8 | Chips: the entity chip's `use_entity_picture`, the template chip's `picture` (`shared/chip.ts` `.avatar`) | A round picture at the start in the icon's place; alone, no content box | `ChipAvatar` | routed | match | `aChipsPictureTakesTheIconsPlace`, `mushroom-chips-pictures` |
-| A9 | `entity_id` on the title card and the template chip | More entities for the template's listeners | Nothing to do: Home Assistant follows what a template reads | routed | match | `native-options-cases.json` |
+| A9 | `entity_id` on the title card and the template chip | `entity_ids` of the `render_template` subscription | `subscribeMushroomField` | routed | match | `entityIdGoesAlongAsMoreEntitiesToListenTo` |
+| A10 | `no-content` (`shared/card.ts`): no icon and no infos | No state item, nor its action handler; the actions alone, in `layout: horizontal` too | `MushroomShellCardView`: nothing bound to the card | the card took taps, and horizontal kept an empty half | match | `aCardWithNoContentTakesNoTapBesideItsSlider`, `mushroom-look-no-content-horizontal` |
+| A11 | `_controls` and `getGridOptions` as the entity's features change | Asked again with each state | A configured control is always the shell's; `followMushroomSize` | the tile never got its control; the slot kept its columns | match | `aControlComesAndGoesWithWhatTheEntitySupports`, `aSectionSlotTakesTheColumnsOfItsControls`, `mushroom-section-collapsible-grows` |
+| A12 | The badge of a vertical card, right to left (`shared/state-item.ts`) | `left: -3px` | `snapMushroomIcon` | upper right | match | `theBadgeIsOnTheUpperLeftOfAVerticalIconInHebrew`, `rtl-he-mushroom-look-vertical-badge` |
+| A13 | The cover card's `renderIcon`, closed or closing | `--rgb-state-cover-closed`; disabled only while unavailable | `mushroomIconColor` | the disabled color, whatever a theme says | match | `aClosedCoverTakesTheThemesColor` |
 
 ## Cards with controls: where the parts sit (`shared/card.ts`, `shared/state-item.ts`, `utils/base-card.ts`)
 

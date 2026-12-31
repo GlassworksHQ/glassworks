@@ -192,7 +192,7 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
 
 internal object MushroomCoverCardSpec : CardSpec(
     type = "custom:mushroom-cover-card",
-    build = { if (!mushroomOnTile(card.raw) || HaGridSize.mushroomHasControls(card.type, card.raw, stateForBuild(card))) MushroomCoverCardView(ctx, card) else TileCardView(ctx, card) },
+    build = { if (mushroomOnTile(card)) TileCardView(ctx, card) else MushroomCoverCardView(ctx, card) },
     gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
     gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
     emptyWithoutEntity = true,
