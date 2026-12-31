@@ -1,14 +1,14 @@
 {
   "id": "skylight-calendar",
   "kind": "device",
-  "name": "Skylight Calendar 15",
+  "name": "Skylight Calendar & Frame 15",
   "brand": "Skylight",
-  "aka": "150-CAL, D156",
+  "aka": "150-CAL, 150-FRM, 15.6-inch Photo Frame, D156",
   "status": "alpha",
   "unverified": true,
-  "summary": "Turn the original 15-inch Skylight Calendar (D156) into a Home Assistant dashboard while keeping the Skylight app.",
-  "tagline": "Your dashboard on the 15-inch D156.",
-  "notice": "Experimental. Only for the D156 running stock Android 12 with USB debugging available. This installer still needs testing on a stock unit. Leave Skylight and its watchdog enabled or the calendar may get stuck starting up.",
+  "summary": "Turn a D156 Skylight Calendar 15 (150-CAL) or 15.6-inch photo frame (150-FRM) into a Home Assistant dashboard while keeping the Skylight app.",
+  "tagline": "Dashboard on D156 Calendars and photo frames.",
+  "notice": "Experimental. Only for D156 units (original 150-CAL Calendar 15 and 150-FRM 15.6-inch photo frame) running stock Android 12 with USB debugging available. Retail SKU or screen size alone does not guarantee compatible hardware: later 150-CAL/150-FRM units (AY7222A / RK3562), Calendar 2 and Calendar Max are out of scope. This installer still needs testing on real stock hardware. Leave Skylight and its watchdog enabled or the device may get stuck starting up.",
   "kiln": "/skylight-calendar",
   "model": {
     "body": { "shape": "rect", "width": 390, "height": 238, "depth": 32, "radius": 7 },
@@ -27,28 +27,28 @@
     { "id": "vitro", "maturity": "beta", "published": false }
   ],
   "specs": [
-    { "label": "Size", "value": "15-inch Calendar (150-CAL, D156), about 390 × 238 × 32 mm" },
-    { "label": "SoC", "value": "Rockchip RK3566, 2 GB RAM, 16 GB storage" },
-    { "label": "Android", "value": "Android 12 (arm64-v8a)" },
+    { "label": "Size", "value": "15-inch Calendar (150-CAL) or 15.6-inch photo frame (150-FRM) on D156; Calendar listed at about 390 × 238 × 32 mm" },
+    { "label": "SoC", "value": "Rockchip RK3566 (rk356x), 2 GB RAM, 16 GB storage (D156 only; RK3562 / AY7222A excluded)" },
+    { "label": "Android", "value": "Android 12 (API 31–32, arm64-v8a)" },
     { "label": "Screen", "value": "1920 × 1080 touchscreen" },
-    { "label": "Radio", "value": "Wi-Fi and Bluetooth" },
-    { "label": "Audio", "value": "Speaker. No built-in microphone reported." },
+    { "label": "Radio", "value": "Wi-Fi; Bluetooth hardware varies (BLE was not advertised on one reported D156.V1.3 Android 12 photo frame)" },
+    { "label": "Audio", "value": "Speaker reported; built-in microphone unconfirmed across units" },
     { "label": "Mount", "value": "Wall or tabletop, powered by the wall adapter" }
   ],
   "provides": ["speaker"],
   "panes": {
-    "assist": { "support": "no", "note": "The original Calendar has no reported built-in microphone." },
-    "timers": { "support": "no", "note": "Requires Assist." },
-    "sendspin": { "support": "alpha", "note": "Uses the calendar's speaker." },
+    "assist": { "support": "unknown", "note": "Built-in microphone is unconfirmed across D156 units: a Calendar report noted no microphone, while one D156.V1.3 photo frame advertised Android microphone support without verified voice pickup." },
+    "timers": { "support": "unknown", "note": "Requires Assist and a working microphone." },
+    "sendspin": { "support": "alpha", "note": "Uses the speaker; stock Android playback still needs testing." },
     "notifications": { "support": "alpha" },
     "video": { "support": "alpha" },
     "diagnostics": { "support": "alpha" },
-    "bluetooth-proxy": { "support": "unknown", "note": "Bluetooth LE access on stock Android still needs testing." },
-    "camera": { "support": "unknown", "note": "No camera confirmed on this model." }
+    "bluetooth-proxy": { "support": "unknown", "note": "Bluetooth LE was not advertised on a reported D156.V1.3 Android 12 photo frame; BLE access on stock Android still needs testing." },
+    "camera": { "support": "unknown", "note": "No camera confirmed on D156 units." }
   },
   "install": {
-    "how": "Use Chrome or Edge on a computer and a Micro-USB data cable. Kiln installs Glassworks for Android as the Home app. Undo removes Glassworks.",
-    "compatibility": "D156 on Android 12 only. Check the model before you start. The Calendar 2, Calendar Max and RK3562 models are outside this recipe."
+    "how": "Use Chrome or Edge on a computer and a USB data cable (Micro-USB on reported D156 Calendars). Kiln installs Glassworks for Android as the Home app. Undo removes Glassworks.",
+    "compatibility": "D156 on stock Android 12 only (original 150-CAL and 150-FRM). Retail SKU alone does not confirm the board: AY7222A / RK3562 units, Calendar 2 and Calendar Max are outside this recipe."
   },
   "ratings": {
     "difficulty": { "value": "medium", "detail": "Some firmware hides Android Settings. You need access to USB debugging." },
@@ -59,7 +59,7 @@
     "vendorApps": { "value": "kept", "detail": "Skylight and its watchdog stay in place." },
     "wipes": { "value": "no" },
     "backup": { "value": "none", "detail": "Kiln installs an app without flashing any partitions." },
-    "updates": { "value": "ha", "detail": "Android may ask you to confirm an app update on the calendar." }
+    "updates": { "value": "ha", "detail": "Android may ask you to confirm an app update on the Skylight." }
   },
   "credits": [
     {
@@ -81,14 +81,14 @@
       "who": { "name": "Wes Bos and contributors", "href": "https://github.com/wesbos" },
       "what": "D156 hardware and firmware research",
       "project": { "name": "Photo Frame Dashboard", "href": "https://github.com/wesbos/photo-frame-dashboard" },
-      "uses": "The device checks and full-frame assessment draw on reports from stock Android 12 calendars."
+      "uses": "The device checks and full-frame assessment draw on reports from stock Android 12 units."
     },
     {
       "id": "techo5",
       "who": { "name": "HuskerMinion and contributors", "href": "https://github.com/HuskerMinion" },
-      "what": "150-CAL hardware research",
+      "what": "D156 hardware and photo frame reports",
       "project": { "name": "TECHO5", "href": "https://github.com/HuskerMinion/techo5" },
-      "uses": "The hardware notes compare the D156.V1.3 board and its recovery limits."
+      "uses": "The hardware notes compare the D156.V1.3 Calendar Linux install and the TECHO5 Panel D156.V1.3 photo frame report."
     }
   ],
   "release": { "app": ["generic-android"] }

@@ -175,7 +175,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     expect(radioNames('Dahua')).toEqual(['Dahua VTH5341G-W, Beta']);
     expect(radioNames('Apolosign')).toEqual(['Apolosign Digital Calendar, Beta']);
     expect(radioNames('Amazon')).toEqual(['Amazon Fire Tablet, Beta']);
-    expect(radioNames('Skylight')).toEqual(['Skylight Calendar 15, Alpha']);
+    expect(radioNames('Skylight')).toEqual(['Skylight Calendar & Frame 15, Alpha']);
     expect(radioNames('Android')).toEqual([
       'Any tablet or phone, Generic Android',
     ]);
@@ -398,10 +398,10 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     expect(within(stage).getByText('Clarity · not measured yet')).toBeTruthy();
   });
 
-  it.each(['D156', '150-CAL'])('finds the Skylight Calendar by its %s model number', (value) => {
+  it.each(['D156', '150-CAL', '150-FRM', 'photo frame'])('finds the Skylight D156 entry by %s', (value) => {
     render(<Picker />);
     fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
-    expect(screen.getByRole('radio', { name: 'Skylight Calendar 15, Alpha' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Skylight Calendar & Frame 15, Alpha' })).toBeTruthy();
     expect(screen.getByText(/Keep Skylight and its watchdog enabled/)).toBeTruthy();
   });
 

@@ -15,10 +15,10 @@ beforeAll(() => {
 });
 afterEach(cleanup);
 
-describe('Skylight Calendar in Kiln', () => {
-  it('limits the install to stock Android 12 and explains a safe way back before connecting', async () => {
+describe('Skylight D156 (Calendar 15 & Photo Frame 15) in Kiln', () => {
+  it('limits the install to D156 stock Android 12, warns about SKUs/RK3562, and explains a safe way back before connecting', async () => {
     render(<Screens session={await usbDemo(frame, kilnSim, 'find', true)} />);
-    expect(screen.getByText(/D156 on stock Android 12 only.*Micro-USB data cable.*watchdog/)).toBeTruthy();
+    expect(screen.getByText(/150-CAL.*150-FRM.*stock Android 12 only.*RK3562.*AY7222A.*watchdog/)).toBeTruthy();
     expect(screen.queryByText(/Android 12 or newer/)).toBeNull();
     expect(screen.queryByText(/Download APK/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Photo Frame Dashboard' })).toBeTruthy();

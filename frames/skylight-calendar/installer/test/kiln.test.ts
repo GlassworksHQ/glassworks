@@ -1,33 +1,44 @@
 import { GENERIC, LEGACY, Refused, currentHome } from '@glassworks/generic-android-installer';
 import { fakeGenericApk } from '@glassworks/generic-android-installer/fakes';
 import { describe, expect, it } from 'vitest';
+import { STOCK_HOME_QUERY } from '../src/index';
 import { kilnFrame as frame } from '../src/kiln';
 import { Calendar } from '../src/sim';
 
 const apk = fakeGenericApk();
-const readOnly = /^(getprop |dumpsys package |am get-current-user$|cmd package query-activities |pm list packages )/;
+const readOnly = /^(getprop |dumpsys package |am get-current-user$|cmd package query-activities |pm list packages |settings get )/;
 const writes = (p: Calendar) => p.cmds.filter((cmd) => !readOnly.test(cmd));
 
-describe('Skylight Calendar 15', () => {
-  it('uses USB to suggest instructions only and never claims a hardware test', () => {
+describe('Skylight Calendar & Photo Frame 15 (D156)', () => {
+  it('uses USB to suggest instructions only and never claims a hardware test or assumes SKU proves the board', () => {
     expect(frame.identifyUsb({ vendorId: 0x2207, productName: 'D156' })).toMatchObject({
+      model: { frame: frame.id }, tested: false, pick: false,
+    });
+    expect(frame.identifyUsb({ vendorId: 0x2207, productName: 'rockchip D156' })).toMatchObject({
       model: { frame: frame.id }, tested: false, pick: false,
     });
     for (const usb of [
       { vendorId: 0x2207 }, { vendorId: 0x2207, productName: 'D156 Max' },
-      { vendorId: 0x2207, productName: 'Android' }, { vendorId: 0x1234, productName: 'D156' },
+      { vendorId: 0x2207, productName: '150-FRM' }, { vendorId: 0x2207, productName: '150-CAL' },
+      { vendorId: 0x2207, productName: 'AY7222A' }, { vendorId: 0x2207, productName: 'Android' },
+      { vendorId: 0x1234, productName: 'D156' },
     ]) {
-      expect(frame.identifyUsb(usb).pick).toBe(true);
-      expect(frame.identifyUsb(usb).model).toBeUndefined();
+      const id = frame.identifyUsb(usb);
+      expect(id.pick).toBe(true);
+      expect(id.model).toBeUndefined();
+      expect(id.why).toMatch(/Retail SKU alone/);
     }
     expect(frame.identifyPicked('skylight').steps.unlock.tap).toBe('Build number');
     expect(frame.onDevice).toBeUndefined();
     expect(frame.apps).toEqual([GENERIC]);
   });
 
-  it('checks stock Home before install and Undo, even on firmware with no separate watchdog', async () => {
-    const p = new Calendar({ sdk: 31 });
-    p.fingerprint = 'rockchip/D156/D156:12/AndroidS/skylightOS-D156-user-release-keys-20250311.212629:user/release-keys';
+  it.each([
+    ['March 2025 150-CAL production build (SDK 31)', 31, 'rockchip/D156/D156:12/AndroidS/skylightOS-D156-user-release-keys-20250311.212629:user/release-keys'],
+    ['D156.V1.3 photo frame build (SDK 32)', 32, 'rockchip/D156/D156:12/AndroidS/D156.V1.3:userdebug/release-keys'],
+  ])('checks stock Home before install and Undo on %s, even without a separate watchdog', async (_, sdk, fingerprint) => {
+    const p = new Calendar({ sdk });
+    p.fingerprint = fingerprint;
     const plan = await frame.plan(p, apk);
     expect(plan.identified.model?.frame).toBe(frame.id);
     expect(plan.abi).toBe('arm64-v8a');
@@ -36,13 +47,13 @@ describe('Skylight Calendar 15', () => {
     const first = await frame.install(p, { apk, handoff: false });
     expect(first.plan.identified.model?.frame).toBe(frame.id);
     expect(first.home.state).toBe('set');
-    expect(await currentHome(p, 31)).toBe(GENERIC.home);
-    const homeCheck = p.cmds.indexOf('cmd package query-activities --components --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT -p com.skylight');
+    expect(await currentHome(p, sdk)).toBe(GENERIC.home);
+    const homeCheck = p.cmds.indexOf(STOCK_HOME_QUERY);
     expect(homeCheck).toBeGreaterThanOrEqual(0);
     expect(homeCheck).toBeLessThan(p.cmds.findIndex((s) => s.startsWith('push ')));
     expect((await frame.install(p, { apk, handoff: false })).plan.installed).toBeDefined();
     expect((await frame.undo(p, {})).removed).toEqual([GENERIC]);
-    expect(await currentHome(p, 31)).toBe(p.stockHome);
+    expect(await currentHome(p, sdk)).toBe(p.stockHome);
     expect((await frame.undo(p, {})).removed).toEqual([]);
     expect(p.cmds.filter((cmd) => /skylight/i.test(cmd)).every((cmd) => readOnly.test(cmd))).toBe(true);
     expect(p.cmds.filter((cmd) => cmd.startsWith('pm uninstall'))).toEqual([`pm uninstall ${GENERIC.package}`]);
@@ -64,7 +75,7 @@ describe('Skylight Calendar 15', () => {
   });
 
   it.each([
-    ['different board', { hardware: 'other' }],
+    ['different board hardware', { hardware: 'other' }],
     ['hardware probe failed', { hardwareFails: true }],
     ['older Android version', { sdk: 30 }],
     ['newer Android version', { sdk: 33 }],
@@ -76,8 +87,17 @@ describe('Skylight Calendar 15', () => {
     await expectRefused(new Calendar({ ...options, installed: 600 }));
   });
 
+  it.each(['rk3562', 'rk3576', ''])(
+    'rejects a non-rk356x board platform (%s) even if hardware and fingerprint say D156', async (platform) => {
+      const p = new Calendar({ installed: 600 });
+      p.platform = platform;
+      await expectRefused(p);
+    },
+  );
+
   it.each([
-    'rockchip/rk3562_15_inch/rk3562_15_inch:12/AndroidS/other:user/release-keys',
+    'rockchip/rk3562_15_inch/rk3562_15_inch:12/AndroidS/skylightOS-rk3562_15_inch-user-release-keys-eng.root.20241123.052709:user/release-keys',
+    'rockchip/AY7222A/AY7222A:12/AndroidS/other:user/release-keys',
     'rockchip/D156/D156Max:12/AndroidS/other:user/release-keys',
     'rockchip/D156/D156:14/AndroidU/other:user/release-keys',
     '',
@@ -87,7 +107,7 @@ describe('Skylight Calendar 15', () => {
     await expectRefused(p);
   });
 
-  it.each(['', 'No activities found', 'com.skylight.other/.Home', 'com.skylight/.Home;invalid'])(
+  it.each(['', 'No activities found', 'com.skylight.other/.Home', 'com.skylight.frame/.MainActivity', 'com.skylight/.Home;invalid'])(
     'refuses an unavailable or unrelated stock launcher (%s)', async (stockHome) => {
       const p = new Calendar({ installed: 600 });
       p.stockHome = stockHome;
@@ -103,7 +123,7 @@ describe('Skylight Calendar 15', () => {
   });
 
   it.each([
-    'getprop ro.hardware', 'getprop ro.build.fingerprint', 'getprop ro.build.version.sdk',
+    'getprop ro.hardware', 'getprop ro.board.platform', 'getprop ro.build.fingerprint', 'getprop ro.build.version.sdk',
     'getprop ro.product.cpu.abilist', 'am get-current-user', 'cmd package query-activities', 'pm list packages',
   ])('refuses a failed %s read even with valid-looking output', async (command) => {
     class BrokenRead extends Calendar {

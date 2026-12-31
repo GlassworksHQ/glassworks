@@ -1,8 +1,10 @@
-# Skylight Calendar 15
+# Skylight Calendar & Frame 15
 
-**Status: alpha.** This device frame is for the original **D156 (150-CAL)** running 64-bit
-stock Android 12. The USB installer has passed simulation tests. Installation and Undo on
-a stock calendar still need verification.
+**Status: alpha.** This device frame covers original **D156** units running 64-bit stock
+Android 12 on the Rockchip RK3566 (`rk356x`) board: the **Skylight Calendar 15 (`150-CAL`)**
+and the **Skylight 15.6-inch photo frame (`150-FRM`)**. The USB installer has passed
+simulation tests. Installation and Undo on real stock Calendar and photo frame hardware
+still need verification.
 
 [Frame page on glassworks.dev](https://www.glassworks.dev/frames/skylight-calendar) ·
 [Install with Kiln](https://kiln.glassworks.dev/skylight-calendar) ·
@@ -24,47 +26,59 @@ agent or firmware download.
 described Home selection and recovery, crediting [dinewby88's Calendar Max guide](https://github.com/dinewby88/SkylightMaxCalendarADB)
 for reaching Android Settings. [Wes Bos and contributors](https://github.com/wesbos/photo-frame-dashboard)
 documented stock firmware, USB access and boot read-back. [HuskerMinion and the TECHO5 contributors](https://github.com/HuskerMinion/techo5)
-tested the D156.V1.3 hardware under Linux.
+tested the D156.V1.3 Calendar hardware under Linux, and a [TECHO5 Panel owner](https://github.com/HuskerMinion/techo5-panel/issues/10)
+reported a D156.V1.3 Android 12 15.6-inch photo frame.
 
 ## Before you start
 
-- Check the model and firmware in the calendar's device information. Skylight also sells a
-  Calendar 2 and a Calendar Max. Some 15-inch units have a different Rockchip RK3562 board.
-  Screen size or the label alone cannot tell you which software will work.
-- Use the wall adapter, a Micro-USB **data** cable and Chrome or Edge on a trusted computer.
-  Some D156 builds already have USB debugging on. Others only offer file transfer.
+- **Do not rely on the retail SKU (`150-CAL` or `150-FRM`) or screen size alone.** The
+  original `2AABK-150` FCC filing connects `150-CAL` and `150-FRM` on the D156 platform, but
+  later `150-CAL` and `150-FRM` units ship with different hardware (`AY7222A` / Rockchip
+  RK3562). Calendar 2, Calendar Max and smaller photo frames are also outside this recipe.
+  Kiln checks `ro.hardware`, `ro.board.platform`, `ro.build.fingerprint`, Android API level
+  and ABI before writing anything, and stops if they do not match a D156 on stock Android 12.
+- Use the wall adapter, a USB **data** cable (Micro-USB on reported D156 Calendars; check
+  the physical port on photo frame units) and Chrome or Edge on a trusted computer. Some D156
+  builds already have USB debugging on. Others only offer file transfer.
 - You need a way to return to Android Settings or reconnect over USB for Undo. If debugging
   is off and the kiosk hides Settings, stop. A [D156 owner](https://www.reddit.com/r/homeassistant/comments/1york8f/smart_home_hub_on_skylight/)
   reached Settings through App info in a System UI dialog. Access varies by firmware.
+- Kiln also requires `com.skylight` to be available as an enabled Home app before making any
+  changes. If a photo frame firmware ships a different stock launcher package name, Kiln will
+  refuse before writing anything; share redacted read-only probes from
+  [the hardware notes](research/hardware.md#how-to-reproduce).
 
 ## Install
 
 1. If needed, go to **Android Settings → About tablet** and tap **Build number** seven times.
    Under **System → Developer options**, turn on **USB debugging**.
-2. Keep the calendar on wall power. Open [Kiln](https://kiln.glassworks.dev/skylight-calendar)
-   on the computer, connect the cable and select the calendar. If Android prompts you, authorize
+2. Keep the Skylight on wall power. Open [Kiln](https://kiln.glassworks.dev/skylight-calendar)
+   on the computer, connect the cable and select the device. If Android prompts you, authorize
    only your computer. Close any other program using ADB first.
-3. Follow Kiln's prompts. Before copying the app, Kiln checks the D156 build, Android API level,
-   processor support, owner profile and whether Android still offers Skylight as a Home app.
-   If it refuses, keep the existing launcher and [check the hardware notes](research/hardware.md#how-to-reproduce).
+3. Follow Kiln's prompts. Before copying the app, Kiln checks the D156 board (`rk30board` /
+   `rk356x`), Android 12 build fingerprint, API level, arm64 ABI, owner profile, watchdog
+   state and whether Android still offers `com.skylight` as a Home app. If any check fails,
+   Kiln stops without changing anything; keep the existing launcher and
+   [check the hardware notes](research/hardware.md#how-to-reproduce).
 4. If Android asks, choose **Glassworks → Always**. If you don't see a chooser, open
    **Settings → Apps → Glassworks → Home app** and pick **Glassworks**. The combined
    Default apps list can hide this setting. If Glassworks is already open, tap its top-left
    corner five times quickly. On the device page, look for **Android settings**.
 5. Finish setup and sign in to Home Assistant. Check that Home opens Glassworks and that
-   Wi-Fi still works. Before mounting the calendar, restart it once and check again.
+   Wi-Fi still works. Before mounting the Skylight, restart it once and check again.
    If you can get back to Settings to enable debugging for Undo, turn it off when you're done.
 
-Android may require a tap on the calendar for future updates. One owner reported a delay
+Android may require a tap on the Skylight for future updates. One owner reported a delay
 before a dashboard light icon changed in the Companion app. Glassworks' WebView performance
-on this model still needs testing.
+on D156 hardware still needs testing.
 
 ## Undo
 
 Reconnect to [Kiln](https://kiln.glassworks.dev/skylight-calendar) with USB debugging on
-and choose **Undo install**. Kiln checks that the stock Home app is available again before removing
-Glassworks and its local settings. Pick **Skylight** if Android asks. Check that it opens,
-including after a restart. If Kiln cannot confirm a fallback, it stops before removing the app.
+and choose **Undo install**. Kiln checks the D156 identity, watchdog state and that
+`com.skylight` is available as Home before removing Glassworks and its local settings.
+Pick **Skylight** if Android asks. Check that it opens, including after a restart. If Kiln
+cannot confirm a fallback, it stops before removing the app.
 
 ### If you previously disabled Skylight
 
@@ -90,10 +104,14 @@ missing or a command fails, stop and keep the ADB connection available.
 
 ## Hardware
 
-The [original Calendar](https://myskylight.com/pages/compare-calendars) has a 1920 × 1080
-touchscreen, 2 GB of RAM and 16 GB of storage. The RK3566 board has a speaker, Wi-Fi and
-Bluetooth. The [hardware notes](research/hardware.md) distinguish observed hardware from
-estimates in the illustration.
+Reported D156 units (both [original Calendar 15](https://myskylight.com/pages/compare-calendars)
+and the [D156.V1.3 photo frame report](https://github.com/HuskerMinion/techo5-panel/issues/10))
+have a 1920 × 1080 touchscreen, Rockchip RK3566 (`rk356x`), 2 GB of RAM and Wi-Fi.
+Peripheral hardware varies or remains unconfirmed across units: a Calendar D156.V1.3 Linux
+report noted speaker, Bluetooth and no microphone, while a photo frame D156.V1.3 Android 12
+report advertised speaker, microphone and Wi-Fi without advertising Bluetooth LE. The
+[hardware notes](research/hardware.md) distinguish observed hardware from estimates in the
+illustration and list what still needs real-device testing.
 
 ## Panes
 
@@ -103,10 +121,10 @@ estimates in the illustration.
 | Video | Alpha | Test playback on the 1080p screen. |
 | Notifications | Alpha | Uses the Android app. |
 | Diagnostics | Alpha | Limited to what an unprivileged app can read. |
-| Bluetooth proxy | Unknown | Bluetooth LE scanning needs a stock Android test. |
-| Camera | Unknown | No camera confirmed on the D156. |
-| Assist | Not supported | No built-in microphone reported. |
-| Timers | Not supported | Requires Assist. |
+| Bluetooth proxy | Unknown | Bluetooth LE was not advertised on a reported D156.V1.3 Android 12 photo frame; BLE scanning needs a stock Android test. |
+| Camera | Unknown | No camera confirmed on D156 units. |
+| Assist | Unknown | Built-in microphone is unconfirmed across D156 units (no mic reported on a Calendar D156.V1.3; Android advertised mic support on one photo frame without verified voice pickup). |
+| Timers | Unknown | Requires Assist and a working microphone. |
 | Zigbee / Thread radio | Not supported | No supported radio identified. |
 | Time zone | Not supported | No privileged frame agent. |
 | Wall base | Not supported | No compatible wall base. |
@@ -114,5 +132,6 @@ estimates in the illustration.
 
 ## Research notes
 
-- [Can a D156 become a full frame?](research/hardware.md) Board and firmware differences,
-  USB and launcher checks, incomplete backups, and what a safe restore still needs.
+- [Can a D156 become a full frame?](research/hardware.md) Calendar (`150-CAL`) and photo
+  frame (`150-FRM`) board and firmware differences, USB and launcher checks, incomplete
+  backups, and what a safe restore still needs.
