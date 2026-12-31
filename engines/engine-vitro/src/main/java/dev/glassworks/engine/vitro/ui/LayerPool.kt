@@ -132,11 +132,80 @@ internal class LayerPool(context: Context) {
         return false
     }
 
+    /** True when an ancestor up to [VitroView] already holds a hardware layer managed by this pool. */
+    internal fun hasLayeredAncestor(v: View): Boolean {
+        var p = v.parent as? View
+        while (p != null && p !is VitroView) {
+            if (p.layerType == View.LAYER_TYPE_HARDWARE && checkFor(p) != null) return true
+            p = p.parent as? View
+        }
+        return false
+    }
+
+    /**
+     * Caches a static sibling column or section on [CardLayers.BIG] panels when another card in the view keeps
+     * animating ([keepsMoving]): without partial updates, animated icons otherwise re-rasterize every unlayered tile
+     * on screen on every tick. Shares the view's [CardLayerBudget], lifts any inner card layers to avoid nested FBOs,
+     * and restores them if the container ever drops its layer.
+     */
+    internal fun cacheStaticColumn(host: VitroView, container: View) {
+        if (cardLayers != CardLayers.BIG) return
+        val budget = buildingLayers ?: return
+        val want: (View, Int, Int) -> Int = { v, w, h ->
+            val eligible = w in 1..MAX_STATIC_COLUMN_SIDE && h in 1..MAX_STATIC_COLUMN_SIDE &&
+                v.visibility == View.VISIBLE &&
+                host.islandsIn(v).isEmpty() && !hasLiveSurface(v) &&
+                !spillsPastCard(v) && !movesInside(v) && !hasActiveMover(v)
+            if (!eligible) {
+                val wasHardware = v.layerType == View.LAYER_TYPE_HARDWARE
+                budget.release(v)
+                if (wasHardware) {
+                    v.setLayerType(View.LAYER_TYPE_NONE, null)
+                    restoreChildCardLayers(v)
+                }
+                View.LAYER_TYPE_NONE
+            } else {
+                liftChildCardLayers(v, budget)
+                if (budget.claim(v, w, h)) {
+                    View.LAYER_TYPE_HARDWARE
+                } else {
+                    budget.release(v)
+                    v.setLayerType(View.LAYER_TYPE_NONE, null)
+                    restoreChildCardLayers(v)
+                    View.LAYER_TYPE_NONE
+                }
+            }
+        }
+        watch(container, budget, want)
+        container.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob ->
+            // A deferred card can replace a placeholder without changing the section's size.
+            if (r - l != or - ol || b - t != ob - ot ||
+                (v.layerType == View.LAYER_TYPE_HARDWARE && spillsPastCard(v))) again(v)
+        }
+    }
+
+    private fun liftChildCardLayers(container: View, budget: CardLayerBudget) {
+        val g = container as? ViewGroup ?: return
+        for (i in 0 until g.childCount) {
+            val child = g.getChildAt(i)
+            if (child.layerType == View.LAYER_TYPE_HARDWARE && checkFor(child) != null) {
+                child.setLayerType(View.LAYER_TYPE_NONE, null)
+                budget.release(child)
+            }
+        }
+    }
+
+    private fun restoreChildCardLayers(container: View) {
+        val g = container as? ViewGroup ?: return
+        for (i in 0 until g.childCount) again(g.getChildAt(i))
+    }
+
     internal fun liftCoveringLayers(above: List<View>) {
         for (v in above) {
             if (v.layerType == View.LAYER_TYPE_HARDWARE) {
                 v.setLayerType(View.LAYER_TYPE_NONE, null)
                 checkFor(v)?.budget?.release(v)
+                restoreChildCardLayers(v)
             }
         }
     }
@@ -375,6 +444,7 @@ internal class LayerPool(context: Context) {
     companion object {
         /** Batch replacements on small views so a handful of cards can lay out without scanning one another. */
         private const val MIN_PRUNE_SIZE = 16
+        private const val MAX_STATIC_COLUMN_SIDE = 1536
 
         /**
          * Takes every hardware layer off the views between [child] and the VitroView holding it ([cacheCardAsLayer]):

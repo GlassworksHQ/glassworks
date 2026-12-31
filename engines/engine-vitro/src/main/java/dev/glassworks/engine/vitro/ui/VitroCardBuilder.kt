@@ -85,16 +85,16 @@ import dev.glassworks.engine.vitro.VitroFailures
  */
 internal fun VitroView.cacheCardAsLayer(
     cardView: View, card: CardConfig, ctx: VitroCardContext, rank: Int = 0, place: Int? = null,
-    layers: CardLayerBudget? = layerPool.buildingLayers, scrolls: () -> Boolean = { true },
+    preferLayer: Boolean = false, layers: CardLayerBudget? = layerPool.buildingLayers, scrolls: () -> Boolean = { true },
 ) {
     if (playsLiveVideo(card) || keepsMoving(card, context)) return
     val budget = layers ?: CardLayerBudget(layerPool.budgetBytes())
     val want = { v: View, w: Int, h: Int ->
         val wants = when {
-            !scrolls() || islandsIn(v).isNotEmpty() || LayerPool.hasLiveSurface(v) -> false
+            !scrolls() || islandsIn(v).isNotEmpty() || LayerPool.hasLiveSurface(v) || layerPool.hasLayeredAncestor(v) -> false
             // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
             spillsPastCard(v) || movesInside(v) || layerPool.hasActiveMover(v) -> false
-            else -> layerPool.cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)
+            else -> layerPool.cardLayers == CardLayers.ALL || (preferLayer && layers != null) || isBigCard(w, h, width, height)
         }
         // One that's refused waits for room; one that wants none gives its share back.
         if (!wants) budget.release(v)
