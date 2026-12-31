@@ -580,6 +580,15 @@ describe('compileInBackground', () => {
     expect(at('MemAvailable')).toBeLessThan(at('INSTALL_PROFILE'));
   });
 
+  it('names what the APK is built for, and a job started again keeps it', async () => {
+    const first = await compileInBackground(new Steps(on('29')), S1, fakeApk('sh.edm.s1kiosk', { libs: { 'armeabi-v7a': { 'libx.so': APK } } }));
+    expect(first).toMatchObject({ sdk: 29, isa: 'arm' });
+    const again = await compileInBackground(new Steps(on('29')), S1, first!);
+    expect(again).toMatchObject({ sdk: 29, isa: 'arm' });
+    expect(again!.want).toBe(first!.want);
+    expect(await compileInBackground(new Steps(on('29')), S1, APK)).not.toHaveProperty('isa');
+  });
+
   it('leaves Android 6, which compiles at install, and a device that names no version alone', async () => {
     for (const sdk of ['23', '']) {
       const s = on(sdk);

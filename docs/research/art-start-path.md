@@ -710,8 +710,8 @@ The listed code is computed from the public APKs. The compiled sizes are **verif
 the panel held the same 51,172 methods as the APK's list. The XL's size was read by adb's shell without root.
 
 **The rule.** At 4 times or more, with a filter that compiles, the app is prepared. At 2 times or less it isn't, if the job
-ended and the app is still the APK Kiln installed, by its size and version. Everything else is "couldn't check", also every Android version and
-processor type without a measured good value.
+ended and the app is still the APK Kiln installed, by its size and version. Everything else is "couldn't check". On an Android version or
+processor type without a measured good value Kiln doesn't look, and its last page has no line about it.
 
 **Why no fixed size:** the S1's list grew from 3.1 MB in 1.0.9 to 6.9 MB in 1.3.0-beta.2, so "about 17 MB" for a good compile was
 wrong within a month.

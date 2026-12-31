@@ -4,7 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
-import { JOB_MS, MEASURED, MEASURED_BAD, TIMES, compileFilter, jobCommand, listedCode, prepare, readFastStart, type FastStartJob } from '../src/fastStart';
+import { JOB_MS, MEASURED, MEASURED_BAD, TIMES, apkIsa, canJudge, compileFilter, jobCommand, listedCode, prepare, readFastStart, type FastStartJob } from '../src/fastStart';
 import { fakeApk, zip } from './fakes';
 
 const APP = { package: 'dev.example.app', activity: 'dev.example.app/.Main' };
@@ -158,7 +158,7 @@ function device(o: { polls?: number; uptime?: number; bytes?: number; compiled?:
   } as PanelShell;
   return { p, cmds };
 }
-const job = (o: Partial<FastStartJob> = {}): FastStartJob => ({ app: APP, sdk: 30, at: 0, pid: 4242, uptime: 400, want: Promise.resolve({ bytes: 116_000_000, code: 10_252, listed: 6_707_968 }), ...o });
+const job = (o: Partial<FastStartJob> = {}): FastStartJob => ({ app: APP, sdk: 30, isa: 'arm64', at: 0, pid: 4242, uptime: 400, want: Promise.resolve({ bytes: 116_000_000, code: 10_252, listed: 6_707_968 }), ...o });
 /** The clock runs only as far as the check sleeps, except for its own limits on one read. */
 const clock = () => { let t = 0; const sleep = async (ms: number) => { if (ms === 20_000) return new Promise<void>((r) => { setTimeout(r, 30); }); t += ms; }; return { sleep, now: () => t }; };
 const look = (d: ReturnType<typeof device>, j = job(), going?: () => boolean) => readFastStart(d.p, j, { ...clock(), ...(going ? { going } : {}) });
@@ -226,9 +226,23 @@ describe('what Android prepared', () => {
       expect(d.cmds).toEqual([]);
     }
     // Android 11 with a 32-bit app isn't measured, Android 10 with one is, and with a 64-bit one again isn't
+    for (const o of [{ isa: 'arm' }, { isa: undefined }, { sdk: 29 }] as const) {
+      const d = device();
+      expect((await look(d, job(o))).state, JSON.stringify(o)).toBe('unknown');
+      expect(d.cmds).toEqual([]);
+    }
+    expect((await look(device({ abi: 'armeabi-v7a' }), job({ sdk: 29, isa: 'arm' }))).state).toBe('yes');
+    // nor one that Android runs as another type than its APK is for
     for (const abi of ['armeabi-v7a', 'x86_64', 'x86', 'null']) for (const compiled of [41_547_160, 564_000]) expect((await look(device({ abi, compiled }))).state, abi).toBe('unknown');
-    expect((await look(device({ abi: 'armeabi-v7a' }), job({ sdk: 29 }))).state).toBe('yes');
-    expect((await look(device(), job({ sdk: 29 }))).state).toBe('unknown');
+  });
+
+  it('knows before it looks whether it can ever tell: by the Android version and what the APK is built for', () => {
+    const apk = (...abis: string[]) => zip([['classes.dex', dex([1], [])], ...abis.map((a): [string, Uint8Array] => [`lib/${a}/libx.so`, enc.encode('x')])]);
+    expect(apkIsa(apk('arm64-v8a'))).toBe('arm64');
+    expect(apkIsa(apk('armeabi-v7a'))).toBe('arm');
+    for (const none of [apk(), apk('x86_64'), apk('arm64-v8a', 'armeabi-v7a'), new Uint8Array([1, 2, 3])]) expect(apkIsa(none)).toBeUndefined();
+    for (const m of MEASURED) expect(canJudge(m)).toBe(true);
+    for (const o of [{ sdk: 34, isa: 'arm64' }, { sdk: 30, isa: 'arm' }, { sdk: 29, isa: 'arm64' }, { sdk: 30 }] as const) expect(canJudge(o)).toBe(false);
   });
 
   it('couldn\'t check when the APK lists nothing to go by', async () => {

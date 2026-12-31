@@ -45,7 +45,7 @@ function device(serial?: string) {
   } };
   return { p: serial ? Object.assign(p, { serial }) : p, now, cmds };
 }
-const job = (): FastStartJob => ({ app, sdk: 30, at: Date.now(), pid: 77, uptime: 800, want: Promise.resolve({ bytes: 1000, listed: 6_707_968 }) });
+const job = (): FastStartJob => ({ app, sdk: 30, isa: 'arm64', at: Date.now(), pid: 77, uptime: 800, want: Promise.resolve({ bytes: 1000, listed: 6_707_968 }) });
 
 /** A session on Done, its install's job given. The clock of its waits is short, so a job can still run while a test looks. */
 const session = (d: ReturnType<typeof device>, lid = 2) => new StandardSession({
@@ -128,6 +128,20 @@ describe('Done looks at what Android prepared', () => {
     await new Promise((r) => { setTimeout(r, 10); });
     expect(start(s)).toBeUndefined();
     expect(looks(d)).toBe(0);
+  });
+
+  it('says nothing of it where Kiln can never tell, not even while the job runs, and Back from Done brings nothing back', async () => {
+    for (const other of [{ sdk: 34 }, { sdk: 29 }, { isa: 'arm' as const }, { isa: undefined }]) {
+      const d = device('one');
+      d.now.running = true;
+      const s = await done(d, { ...job(), ...other });
+      expect(start(s), JSON.stringify(other)).toBeUndefined();
+      expect(s.keptFastStart).toBeUndefined();
+      d.now.running = false;
+      await new Promise((r) => { setTimeout(r, 20); });
+      expect(start(s), JSON.stringify(other)).toBeUndefined();
+      expect(looks(d)).toBe(0);
+    }
   });
 });
 

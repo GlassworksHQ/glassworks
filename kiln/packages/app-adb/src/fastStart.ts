@@ -17,7 +17,7 @@ export const TIMES = { prepared: 4, notPrepared: 2 } as const;
 
 /**
  * What was measured on real panels, in bytes: `listed` from the release's own APK, `compiled` as the panel had it. Only an
- * Android version and processor type with a good value here is ever judged; on any other one Kiln couldn't check.
+ * Android version and processor type with a good value here is ever judged (canJudge); of any other one Kiln says nothing.
  */
 export const MEASURED: readonly { sdk: number; isa: Isa; release: string; listed: number; compiled: number; times: number }[] = [
   { sdk: 27, isa: 'arm64', release: '0.5.1', listed: 3_516_646, compiled: 26_700_000, times: 7.6 }, // 2026-12-19, to 0.1 MB
@@ -47,11 +47,22 @@ const COMPILES = new Set(['speed-profile', 'speed', 'everything-profile', 'every
 /** What Kiln installed: the release it must still be, by size and version, and how much code its list names. Without one: it couldn't be read. */
 export interface Prepared { bytes: number; code?: number; listed?: number }
 
-/** The job as it was started. `pid` and `uptime`: which process, and how long the device had been on (none: it didn't say). */
-export interface FastStartJob { app: AppId; sdk: number; at: number; pid?: number; uptime?: number; want: Promise<Prepared> }
+/** The job as it was started. `isa`: the processor type the app runs as (none: its APK doesn't tell). `pid` and `uptime`: which process, and how long the device had been on (none: it didn't say). */
+export interface FastStartJob { app: AppId; sdk: number; isa?: Isa; at: number; pid?: number; uptime?: number; want: Promise<Prepared> }
 
 /** `memory`: the job gave up because the device was short of it. */
 export interface FastStart { state: 'yes' | 'no' | 'unknown'; why?: 'memory'; log: string }
+
+/** Whether Kiln can ever tell on this device: a good value was measured for its Android version and the app's processor type. */
+export const canJudge = (job: Pick<FastStartJob, 'sdk' | 'isa'>): boolean => MEASURED.some((m) => m.sdk === job.sdk && m.isa === job.isa);
+
+/** The processor type an APK is built for: one, for every release. None when it has code for several, or none Kiln knows. */
+export function apkIsa(apk: Uint8Array): Isa | undefined {
+  try {
+    const abis = new Set(zipNames(apk).flatMap((n) => /^lib\/([^/]+)\/[^/]+\.so$/.exec(n)?.[1] ?? []));
+    return abis.size === 1 ? ISA[[...abis][0]!] : undefined;
+  } catch { return undefined; }
+}
 
 const uleb = (b: Uint8Array, at: { i: number }): number => {
   let out = 0;
@@ -186,7 +197,7 @@ export async function readFastStart(p: PanelShell, job: FastStartJob, o: { sleep
     return (await p.run(cmd, ac.signal)).out;
   };
   try {
-    if (!MEASURED.some((m) => m.sdk === job.sdk)) return unknown(`no good value is known for Android API ${job.sdk}`);
+    if (!canJudge(job)) return unknown(`no good value is known for Android API ${job.sdk}, ${job.isa ?? 'processor type unknown'}`);
     const want = await job.want;
     if (!want.listed || want.listed < LISTED_MIN) return unknown('the APK lists too little to go by');
     let ended = false;
@@ -206,7 +217,7 @@ export async function readFastStart(p: PanelShell, job: FastStartJob, o: { sleep
     const code = /^\s*versionCode=(\d+)/m.exec(info)?.[1];
     if (code && want.code !== undefined && Number(code) !== want.code) return unknown('the app isn\'t the version Kiln installed');
     const isa = ISA[/^\s*primaryCpuAbi=(\S+)/m.exec(info)?.[1] ?? ''];
-    if (!isa || !MEASURED.some((m) => m.sdk === job.sdk && m.isa === isa)) return unknown('no good value is known for this processor type');
+    if (!isa || isa !== job.isa) return unknown('Android doesn\'t run the app as the processor type its APK is for');
     const apk = path(answerLines(await run(`pm path ${pkg}`)).flatMap((l) => /^package:(\/.*\/base\.apk)$/.exec(l.trim())?.[1] ?? []).at(0) ?? '');
     if (!apk) return unknown('Android didn\'t say where the app is');
     const size = async (file: string) => Number(/^\d+$/m.exec(await run(`stat -c %s ${file} 2>/dev/null`))?.[0] ?? NaN);

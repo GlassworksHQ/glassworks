@@ -7,11 +7,11 @@ import type { PanelShell } from '@glassworks/adb';
 import { ImprovSerialClient } from '@glassworks/improv-serial';
 import { answer, answerLines, firstLine } from './answer';
 import { apkCertificates } from './apk';
-import { prepare, type FastStartJob, type Prepared } from './fastStart';
+import { apkIsa, prepare, type FastStartJob } from './fastStart';
 import { ConnectionEnded, ReadTimeout, mustAnswer } from './limits';
 
 export { answer, answerLines, firstLine } from './answer';
-export { readFastStart, type FastStart, type FastStartJob } from './fastStart';
+export { canJudge, readFastStart, type FastStart, type FastStartJob } from './fastStart';
 
 /**
  * Which app the steps below act on: its package, the activity adb starts it with (and whose extras
@@ -294,10 +294,10 @@ const COMPILE_MIN_KB = 300 * 1024;
  * that is unplugged, or doesn't answer in time (`limit`, one for each command), has no job, and its install stays a success.
  * Android 6 compiles the whole app as it installs it, so it is skipped there. The result is in logcat, tag `Kiln`.
  *
- * `installed`: the APK that went on, or what an earlier job had of it. The answer is what readFastStart needs to look, once
+ * `installed`: the APK that went on, or an earlier job for it. The answer is what readFastStart needs to look, once
  * it is through, at what Android really prepared; none when no job was started.
  */
-export async function compileInBackground(r: Steps, app: AppId, installed: Uint8Array | Promise<Prepared>, limit?: () => AbortSignal): Promise<FastStartJob | undefined> {
+export async function compileInBackground(r: Steps, app: AppId, installed: Uint8Array | FastStartJob, limit?: () => AbortSignal): Promise<FastStartJob | undefined> {
   const ask = async (cmd: string) => {
     const own = new AbortController();
     const timer = limit ? undefined : setTimeout(() => { own.abort(new Error('the device didn\'t answer in time')); }, START_MS);
@@ -322,7 +322,8 @@ export async function compileInBackground(r: Steps, app: AppId, installed: Uint8
   r.detail(res.code === 0 ? 'started on the device; it takes a few minutes' : `not started (${typeof res.code === 'number' ? `exit ${res.code}` : res.code})`);
   if (res.code !== 0) return undefined;
   const [, pid, uptime] = /^(\d+) (\d+(?:\.\d+)?)/m.exec(res.out) ?? [];
-  return { app, sdk, at: Date.now(), ...(pid && uptime ? { pid: Number(pid), uptime: Number(uptime) } : {}), want: installed instanceof Uint8Array ? prepare(installed) : installed };
+  const { isa, want } = installed instanceof Uint8Array ? { isa: apkIsa(installed), want: prepare(installed) } : installed;
+  return { app, sdk, ...(isa ? { isa } : {}), at: Date.now(), ...(pid && uptime ? { pid: Number(pid), uptime: Number(uptime) } : {}), want };
 }
 
 /**

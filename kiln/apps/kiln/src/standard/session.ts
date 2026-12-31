@@ -5,7 +5,7 @@
 // page hands its device to one of these once its own install is through. No React; the screens read the store.
 import { AdbAuthTimeout, AdbBusy, type AdbKey, type PanelShell } from '@glassworks/adb';
 import type { DetectedFrame } from '@glassworks/frames/catalog';
-import { IMPROV_SOCKET, Steps, applySettings, compileInBackground, kioskVersion, readFastStart, type FastStartJob } from '@glassworks/app-adb';
+import { IMPROV_SOCKET, Steps, applySettings, canJudge, compileInBackground, kioskVersion, readFastStart, type FastStartJob } from '@glassworks/app-adb';
 import { fmtSize, type AppPhase, type AppResult, type AppSettings, type BackupFile, type Devices, type InstallStop } from '@glassworks/kiln-core';
 import { type DashboardEngine, openSignInWindow } from '@glassworks/setup-channel';
 import { kilnText as t } from '../i18n/kiln';
@@ -661,8 +661,11 @@ export class StandardSession implements SetupSteps, WifiSteps {
   private fastStart?: FastStartState;
   /** The serial of the device the job is on. Compared here only: never logged, shown, saved or sent. */
   private fastSerial?: string;
-  private startJob(job: FastStartJob | undefined, again = false): void {
+  private startJob(started: FastStartJob | undefined, again = false): void {
     this.earlier = undefined;
+    // where Kiln can never tell, Done says nothing of it, not even while the job runs
+    const job = started && canJudge(started) ? started : undefined;
+    if (started && !job) this.ui.note(`fast start: not checked (no good value is known for Android API ${started.sdk}, ${started.isa ?? 'processor type unknown'})`);
     this.fastJob = job;
     this.fastSerial = job && this.panel && usbSerial(this.panel);
     this.fastStart = job && { state: 'checking', ...(again ? { again: true as const } : {}) };
@@ -725,7 +728,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     this.trying = was;
     this.showFastStart({ state: 'checking', again: true });
     try {
-      const again = p && await compileInBackground(new Steps(p, (step, detail) => this.ui.note(step || `  ${detail}`)), job.app, job.want,
+      const again = p && await compileInBackground(new Steps(p, (step, detail) => this.ui.note(step || `  ${detail}`)), job.app, job,
         () => (here() ? this.lid() : AbortSignal.abort(new Error('the person went on first'))));
       if (this.fastJob !== job) return; // another install, meanwhile
       if (again) this.startJob(again, true);
