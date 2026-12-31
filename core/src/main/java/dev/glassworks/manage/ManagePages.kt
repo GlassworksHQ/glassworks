@@ -643,44 +643,109 @@ ${foot(viewer)}"""
             """<div class="row static"><div><b>${esc(browserLabel(x.browser))}${if (me) """ · <span class="me">${esc(manageText("manage.security.current"))}</span>""" else ""}</b><span>${esc(detail + who)}</span></div>
 <form method="post" action="/security/signout">${csrf(v)}<input type="hidden" name="id" value="${esc(x.id)}"><button class="pill sm" type="submit">${esc(manageText("manage.nav.signOut"))}</button></form></div>"""
         }
-        val pendingCard = if (pendingClients.isEmpty()) "" else {
-            val items = pendingClients.joinToString("") { req ->
-                val scopes = req.scopes.map { it.wire }.sorted().joinToString(", ")
-                val extras = buildList {
-                    add(manageText("manage.security.clientCode", "code" to req.verificationCode))
-                    add(manageText("manage.security.clientScopes", "scopes" to scopes))
-                    add(manageText("manage.security.clientExpires", "date" to duration(req.ttlMs)))
-                    if (req.service != ClientStore.DEFAULT_SERVICE) add(req.service)
-                }
-                val detail = extras.joinToString(" · ")
-                val approve = if (v.homeAssistant) {
-                    CLIENTS.fill("approve", "csrf" to v.csrf, "id" to req.id, "label" to manageText("manage.security.clientApprove"))
-                } else {
-                    CLIENTS.fill("note", "text" to manageText("manage.security.clientAdminApprove"))
-                }
-                val deny = CLIENTS.fill("deny", "csrf" to v.csrf, "id" to req.id, "label" to manageText("manage.security.clientDeny"))
-                CLIENTS.fill("pending", "name" to req.name, "detail" to detail, "approve_html" to approve, "deny_html" to deny)
+        val now = clock()
+        val pendingCards = pendingClients.filter { it.expiresMs > now }.joinToString("") { req ->
+            val domId = req.id.replace(DOM_ID_BAD, "_")
+            val scopesHtml = scopeTexts(req.scopes).joinToString("") { CLIENTS.fill("scope", "text" to it) }
+            val approve = if (v.homeAssistant) {
+                CLIENTS.fill("approve", "csrf" to v.csrf, "id" to req.id, "dom_id" to domId, "label" to manageText("manage.security.clientApprove"))
+            } else {
+                CLIENTS.fill("note", "text" to manageText("manage.security.clientAdminApprove"))
             }
-            CLIENTS.fill("card", "title" to manageText("manage.security.clientsPending"), "rows_html" to items)
+            val deny = CLIENTS.fill("deny", "csrf" to v.csrf, "id" to req.id, "dom_id" to domId, "label" to manageText("manage.security.clientDeny"))
+            CLIENTS.fill(
+                "pending",
+                "dom_id" to domId,
+                "waiting" to manageText("manage.security.clientWaiting"),
+                "heading_html" to pendingHeadingHtml(req),
+                "hint" to manageText("manage.security.clientHint"),
+                "may" to manageText("manage.oauth.may"),
+                "scopes_html" to scopesHtml,
+                "code_label" to manageText("manage.security.clientCodeLabel"),
+                "code" to req.verificationCode,
+                "approve_html" to approve,
+                "deny_html" to deny,
+                "expires" to pendingExpires(req.expiresMs - now),
+            )
         }
         val clientsCard = if (clients.isEmpty()) "" else {
             val items = clients.joinToString("") { c ->
-                val scopes = c.scopes.map { it.wire }.sorted().joinToString(", ")
+                val domId = c.id.replace(DOM_ID_BAD, "_")
+                val scopes = scopeTexts(c.scopes).joinToString("; ")
                 val detail = manageText("manage.security.clientScopes", "scopes" to scopes) + " · " +
                     manageText("manage.security.clientApprovedBy", "user" to c.approvedBy) + " · " +
                     manageText("manage.security.clientExpires", "date" to day(c.expiresMs))
-                CLIENTS.fill("client", "name" to c.name, "detail" to detail, "csrf" to v.csrf, "id" to c.id, "label" to manageText("manage.security.clientRevoke"))
+                CLIENTS.fill(
+                    "client",
+                    "dom_id" to domId,
+                    "name" to displayClientName(c.name),
+                    "detail" to detail,
+                    "csrf" to v.csrf,
+                    "id" to c.id,
+                    "label" to manageText("manage.security.clientRevoke"),
+                )
             }
             CLIENTS.fill("card", "title" to manageText("manage.security.clients"), "rows_html" to items)
         }
         val tokenCard = if (v.homeAssistant) createToken(v, newToken, mcpOnly = false) else ""
         val err = problem?.let { """<p class="err" role="alert">${esc(it)}</p>""" }.orEmpty()
-        val main = """<h1 class="ph">${esc(manageText("manage.nav.security"))}</h1><p class="sub">${esc(manageText("manage.security.intro"))}</p>$err
-<section class="card list"><div class="lh hd"><h2>${esc(manageText("manage.security.browsers"))}</h2></div>$rows</section>$pendingCard$clientsCard$tokenCard${ownCard(v, s, SECURITY)}$more"""
+        val main = """<h1 class="ph">${esc(manageText("manage.nav.security"))}</h1><p class="sub">${esc(manageText("manage.security.intro"))}</p>$err$pendingCards
+<section class="card list"><div class="lh hd"><h2>${esc(manageText("manage.security.browsers"))}</h2></div>$rows</section>$clientsCard$tokenCard${ownCard(v, s, SECURITY)}$more"""
         val sec = s.sections.firstOrNull { it.id == SECURITY }
         val overlay = if (dialog != null && sec != null) dialog(v, "/$SECURITY", sec, dialog) else ""
         return frame(s, "/$SECURITY", manageText("manage.nav.security"), v, main, notice, overlay)
     }
+
+    /** Plain scope texts in fixed [ManageScope.entries] order, never raw wire names. */
+    private fun scopeTexts(scopes: Set<ManageScope>): List<String> =
+        ManageScope.entries.filter { it in scopes }.map { manageText("manage.oauth.scope.${it.wire}") }
+
+    /**
+     * Heading for a pending client request: escapes and bidi-isolates the stranger's name inside the localized sentence,
+     * and names non-default services in plain words instead of the raw service id.
+     */
+    private fun pendingHeadingHtml(req: PendingEnrollments.PublicRequest): String {
+        val cleanName = displayClientName(req.name)
+        val raw = when (req.service) {
+            ClientStore.DEFAULT_SERVICE -> manageText("manage.security.clientWants", "name" to NAME_SLOT)
+            ManageApi.MCP_SERVICE -> manageText("manage.security.clientWantsMcp", "name" to NAME_SLOT)
+            else -> manageText("manage.security.clientWantsOther", "name" to NAME_SLOT)
+        }
+        return esc(raw).replace(NAME_SLOT, CLIENTS.fill("name", "name" to cleanName))
+    }
+
+    private fun pendingExpires(leftMs: Long): String =
+        if (leftMs < 60_000L) manageText("manage.security.clientExpiresSoon")
+        else manageText("manage.security.clientExpiresIn", "min" to (leftMs + 59_999L) / 60_000L)
+
+    /** Strips ISO control and Unicode bidi-override characters, collapses line breaks/whitespace, and caps length. */
+    private fun displayClientName(raw: String): String {
+        val sb = StringBuilder(raw.length.coerceAtMost(MAX_CLIENT_NAME))
+        var space = true
+        for (c in raw) {
+            if (c.isISOControl() || isBidiControl(c)) continue
+            val type = Character.getType(c)
+            val ws = c.isWhitespace() || type == Character.LINE_SEPARATOR.toInt() ||
+                type == Character.PARAGRAPH_SEPARATOR.toInt() || type == Character.SPACE_SEPARATOR.toInt()
+            if (ws) {
+                if (!space) {
+                    sb.append(' ')
+                    space = true
+                }
+            } else {
+                sb.append(c)
+                space = false
+            }
+        }
+        val clean = sb.toString().trim()
+        if (clean.isEmpty()) return manageText("manage.unknown")
+        if (clean.length <= MAX_CLIENT_NAME) return clean
+        val cut = if (Character.isHighSurrogate(clean[MAX_CLIENT_NAME - 2])) MAX_CLIENT_NAME - 2 else MAX_CLIENT_NAME - 1
+        return clean.substring(0, cut) + "…"
+    }
+
+    private fun isBidiControl(c: Char): Boolean =
+        c == '\u061C' || c == '\u200E' || c == '\u200F' || c in '\u202A'..'\u202E' || c in '\u2066'..'\u2069'
 
     /**
      * For an app that can't sign in by itself: a token to paste, on the MCP Server's page ([mcpOnly]) and on Security.
@@ -820,6 +885,9 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         private val PANELS_HEAD = Fragments("/dev/glassworks/manage/panels.html")
         private val CLIENTS = Fragments("/dev/glassworks/manage/clients.html")
         private val OAUTH = Fragments("/dev/glassworks/manage/oauth.html")
+        private val DOM_ID_BAD = Regex("[^A-Za-z0-9_-]")
+        private const val NAME_SLOT = "\u0001"
+        private const val MAX_CLIENT_NAME = 64
 
         /** The Security page's id; the core's section of that id draws on it ([security]). */
         const val SECURITY = "security"
@@ -934,7 +1002,7 @@ nav{display:flex;flex-direction:column;gap:1px;flex:1}nav h3{margin:18px 12px 4p
 .list{max-width:860px;padding:0;border:0;border-radius:0;background:none;margin-bottom:26px}.lh{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 12px;border-bottom:1px solid var(--edge)}.lh b{font-weight:500;font-size:17px}.lh span{color:var(--muted);font-size:14px}
 .lh h2{margin:0;font-size:12px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}#panes,.lh.hd{border-bottom:0;padding:26px 0 4px}.lh.hd span{font-weight:400}#panes{padding:26px 0 0;scroll-margin-top:12px}
 .row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--edge);text-decoration:none;min-height:62px}.row:last-child{border-bottom:0}.grp+.row{border-top:1px solid var(--edge)}
-.row>div{flex:1;min-width:0}.row b{display:block;font-weight:400;font-size:16.5px}.row span{display:block;color:var(--muted);font-size:15px;overflow-wrap:anywhere}.row em{font-style:normal;color:var(--muted);text-align:right;overflow-wrap:anywhere;max-width:55%}
+.row>div{flex:1;min-width:0}.row b{display:block;font-weight:400;font-size:16.5px;overflow-wrap:anywhere}.row span{display:block;color:var(--muted);font-size:15px;overflow-wrap:anywhere}.row em{font-style:normal;color:var(--muted);text-align:right;overflow-wrap:anywhere;max-width:55%}
 .row form{margin:0}.row .me{display:inline;font-size:inherit}
 .grp .lh{border-bottom:1px solid var(--edge)}.grp:not(:first-child) .lh{padding-top:22px}
 .chip{display:inline-flex;align-items:center;gap:${Tokens.Chip.GAP}px;padding:${Tokens.Chip.PAD_V}px ${Tokens.Chip.PAD_END}px ${Tokens.Chip.PAD_V}px ${Tokens.Chip.PAD_START}px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);font-size:${Tokens.Chip.TEXT}px;line-height:1.35;color:var(--muted);white-space:nowrap;flex:none}
@@ -983,6 +1051,14 @@ a.see{color:inherit;text-decoration:underline;text-underline-offset:3px}[id^="i-
 .shr time{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}.shr span{font-size:15.5px;line-height:1.4;overflow-wrap:anywhere}.shr.no span{color:var(--muted)}
 .empty{color:var(--muted);font-family:Inter,system-ui,-apple-system,sans-serif;margin:8px 0}
 input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font-size:15px}input[type=file]::file-selector-button{margin-right:12px;padding:7px 16px;border:1px solid var(--edge);border-radius:999px;background:var(--glass);color:var(--fg);font:inherit;font-size:14px;font-weight:500;cursor:pointer}input[type=file]:focus-visible{outline:2px solid var(--ink-sky);outline-offset:4px;border-radius:999px}
+.ask{max-width:860px;padding:26px 28px 24px;border-radius:22px;border:1px solid var(--edge);background:var(--glass);margin:0 0 18px}
+.ask+.list{margin-top:12px}
+.ask h2{margin:0 0 6px;font-size:24px;font-weight:400;letter-spacing:-.01em;line-height:1.25;overflow-wrap:anywhere}.ask h2 .nm{font-weight:500;unicode-bidi:isolate}
+.ask p{margin:0;color:var(--muted);font-size:15px}.ask .eye{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:500;margin:0 0 10px}
+.ask .grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:start;margin:22px 0 24px}.ask .grid>div{min-width:0}
+.ask ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:7px;font-size:15.5px}.ask li{display:flex;gap:11px;align-items:baseline;overflow-wrap:anywhere}.ask li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--fg);opacity:.55;flex:none;transform:translateY(-2px)}
+.ask .lbl{margin:0;font-weight:400;color:var(--muted);font-size:14px}.ask .vcode{text-align:right}.ask .vcode code{display:block;margin-top:4px;font:500 30px/1.15 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;user-select:all;-webkit-user-select:all;overflow-wrap:anywhere}
+.ask .two{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ask .two form{margin:0}.ask .two .no-ha{flex:1 1 100%;margin:0 0 4px}.ask .two .left{color:var(--muted);font-size:14px;margin-left:auto}.ask .pill{min-width:112px;text-align:center}
 @media (max-width:900px){.side{display:none}.main{margin:0;padding:18px 16px 40px}
 .top{display:flex;align-items:center;gap:12px;padding:16px 16px 10px;font-size:17px;font-weight:500;position:relative;z-index:5}.top .m{width:26px;height:26px}.top>span{flex:1}
 .menu>summary{list-style:none;cursor:pointer;width:28px;height:22px;display:flex;flex-direction:column;justify-content:center;gap:6px}.menu>summary::-webkit-details-marker{display:none}
@@ -993,7 +1069,8 @@ input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font
 .row.bp{flex-wrap:wrap;row-gap:10px}.row.bp>div:first-child{flex-basis:100%}
 .row{min-height:56px}.row.static{flex-wrap:wrap;row-gap:4px}.row em{flex-basis:100%;max-width:none;text-align:left}.row b{font-size:16px}.row span{font-size:14px}.chev{display:none}
 .ph{font-size:33px}.sub{font-size:15px;margin-bottom:18px}.lt{flex-direction:column;gap:0}.dl{text-align:left;margin:0 0 14px}.search{flex-basis:100%}
-.filters .seg{width:100%}.seg a{flex:1}.logs{font-size:13px}.lr{grid-template-columns:auto minmax(0,1fr);gap:3px 12px}.lr span{grid-column:1/-1}}"""
+.filters .seg{width:100%}.seg a{flex:1}.logs{font-size:13px}.lr{grid-template-columns:auto minmax(0,1fr);gap:3px 12px}.lr span{grid-column:1/-1}
+.ask{padding:22px 20px 20px}.ask h2{font-size:21px}.ask .grid{grid-template-columns:1fr;gap:20px}.ask .vcode{order:-1;text-align:left}.ask .two form{flex:1 1 108px;min-width:0}.ask .two form .pill{width:100%;min-width:0;padding:10px 12px}.ask .two .left{flex-basis:100%;order:3;text-align:center;margin-left:0;margin-top:6px}}"""
 
         val DIALOG_CSS = """.dim{position:fixed;inset:0;z-index:9;pointer-events:none;overflow:hidden}
 .scrim{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.58)}@media (prefers-color-scheme:light){.scrim{background:rgba(16,20,32,.32)}}

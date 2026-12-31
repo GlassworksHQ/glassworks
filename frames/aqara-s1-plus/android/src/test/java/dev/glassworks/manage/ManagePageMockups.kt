@@ -60,6 +60,67 @@ class ManagePageMockups {
         save("25-continue", b.post("/action/reboot", mapOf("csrf" to csrf)))
     }
 
+    /** Pending API client approval cards on Manage → Security: one request, two at once (with MCP), code sign-in, German, Polish, and long/RTL names. */
+    @Test
+    fun clientApproval() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", System.getProperty("s1.mockupDir") != null)
+        val f = ManageFixture()
+        val b = f.Browser(ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+            .also { it.signInWithHa(remember = false) }
+        f.Browser(ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")
+            .signInWithHa(remember = true)
+        f.clients.create("Home CLI", setOf(ManageScope.DIAGNOSTICS, ManageScope.SETTINGS), "Alex", f.haBase)
+        val enroll1 = b.postJson(
+            ManageApi.CLIENTS_ENROLL,
+            """{"name":"Claude Code","scopes":["screen","diagnostics","actions"]}""",
+        )
+        org.junit.Assert.assertEquals(202, enroll1.status)
+        f.now += PendingEnrollments.ENROLL_TTL_MS - 4 * 60_000L
+        save("26-security-client-pending", b.get("/security"))
+
+        dev.glassworks.i18n.Language.setProfile("de")
+        try {
+            save("26d-security-client-de", b.get("/security"))
+            dev.glassworks.i18n.Language.setProfile("pl")
+            save("26e-security-client-pl", b.get("/security"))
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+        }
+
+        val codeBrowser = f.Browser(remote = "192.0.2.78").apply {
+            get("/")
+            post("/manage/code", mapOf("next" to "/"))
+            post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code))
+        }
+        save("26c-security-client-code-signin", codeBrowser.get("/security"))
+
+        val enroll2 = b.postJson(
+            ManageApi.CLIENTS_ENROLL,
+            """{"name":"T3 Code","scopes":["diagnostics","settings"],"service":"mcp"}""",
+        )
+        org.junit.Assert.assertEquals(202, enroll2.status)
+        save("26b-security-client-two", b.get("/security"))
+
+        val edge = ManageFixture()
+        val eb = edge.Browser().also { it.signInWithHa(remember = false) }
+        org.junit.Assert.assertEquals(
+            202,
+            eb.postJson(
+                ManageApi.CLIENTS_ENROLL,
+                """{"name":"${"VeryLongUnbrokenClientNameWithoutSpaces".repeat(2).take(64)}","scopes":["diagnostics","software"]}""",
+            ).status,
+        )
+        org.junit.Assert.assertEquals(
+            202,
+            eb.postJson(
+                ManageApi.CLIENTS_ENROLL,
+                """{"name":"وكيل المنزل الذكي","scopes":["diagnostics","actions"]}""",
+            ).status,
+        )
+        edge.now += PendingEnrollments.ENROLL_TTL_MS - 4 * 60_000L
+        save("26f-security-client-edge", eb.get("/security"))
+    }
+
     @Test
     fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", System.getProperty("s1.mockupDir") != null)

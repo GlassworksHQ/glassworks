@@ -1012,4 +1012,208 @@ class ManageApiExtendedTest {
         assertEquals(32, capped.getJSONArray("unread_icon_sets").length())
         assertTrue(capped.getBoolean("unread_icon_sets_truncated"))
     }
+
+    // ------------------------------------------------------------------ Manage -> Security pending client approval cards
+
+    @Test fun securityPendingClientCardOrderScopesAndBothSignInKinds() {
+        val enroll = json(client().postJson(
+            ManageApi.CLIENTS_ENROLL,
+            JSONObject().put("name", "Claude Code").put("scopes", JSONArray(listOf("screen", "diagnostics", "actions"))),
+        ))
+        val reqId = enroll.getString("request_id")
+        val code = enroll.getString("verification_code")
+        f.now += PendingEnrollments.ENROLL_TTL_MS - 4 * 60_000L
+
+        val admin = f.Browser().also { it.signInWithHa() }
+        val page = admin.get("/security").text()
+
+        // Pending approval card comes at the top of Security, before Signed-in browsers.
+        val askAt = page.indexOf("""<section class="ask"""")
+        val browsersAt = page.indexOf("Signed-in browsers")
+        assertTrue("pending card must exist", askAt >= 0)
+        assertTrue("pending card must appear before Signed-in browsers", askAt < browsersAt)
+
+        val card = page.substring(askAt, page.indexOf("</section>", askAt))
+        assertTrue(card.contains("Waiting for you"))
+        assertTrue(card.contains("""<bdi class="nm">Claude Code</bdi> wants to manage this panel"""))
+        assertTrue(card.contains("Only approve it if you just asked for this and the code is the same there."))
+        assertTrue(card.contains("What it may do"))
+        assertTrue(card.contains("Code"))
+        assertTrue(card.contains("""dir="ltr">$code</code>"""))
+        assertTrue(card.contains("Expires in 4 min"))
+
+        // Only asked-for scopes appear, in fixed ManageScope order, never raw wire names.
+        val diagIdx = card.indexOf("See the panel's health, settings and log")
+        val actIdx = card.indexOf("Reload, restart or identify the panel")
+        val screenIdx = card.indexOf("Take pictures of the screen")
+        assertTrue("all asked-for scopes shown in fixed order", diagIdx in 0 until actIdx && actIdx < screenIdx)
+        assertFalse("unasked settings scope omitted", card.contains("Change settings"))
+        assertFalse("unasked software scope omitted", card.contains("Install updates and official shards"))
+        assertFalse("no raw scope name diagnostics", Regex("""\bdiagnostics\b""").containsMatchIn(card))
+        assertFalse("no raw scope name actions", Regex("""\bactions\b""").containsMatchIn(card))
+        assertFalse("no raw scope name screen in raw list", card.contains("Permissions:"))
+
+        // Approve (primary) and Deny forms keep paths, CSRF, id, and accessible descriptions.
+        assertTrue(card.contains("""action="/security/clients/approve""""))
+        assertTrue(card.contains("""class="pill primary""""))
+        assertTrue(card.contains("""action="/security/clients/deny""""))
+        assertTrue(card.contains("""name="id" value="$reqId""""))
+        assertTrue(card.contains("""aria-labelledby="ask-$reqId""""))
+        assertTrue(card.contains("""aria-describedby="ask-$reqId""""))
+
+        // Under 1 minute remaining uses the short expiry text.
+        f.now += 3 * 60_000L + 30_000L
+        assertTrue(admin.get("/security").text().contains("Expires in less than 1 min"))
+
+        // Code sign-in (without Home Assistant): no Approve button, admin note in its place, Deny stays.
+        val codeBrowser = f.Browser(remote = "192.0.2.78").also { b ->
+            b.get("/")
+            b.post("/manage/code", mapOf("next" to "/"))
+            b.post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code))
+        }
+        val codePage = codeBrowser.get("/security").text()
+        val codeAskAt = codePage.indexOf("""<section class="ask"""")
+        val codeCard = codePage.substring(codeAskAt, codePage.indexOf("</section>", codeAskAt))
+        assertFalse("no Approve form without Home Assistant", codeCard.contains("""action="/security/clients/approve""""))
+        assertTrue(codeCard.contains("Only a Home Assistant administrator can approve an API client. Sign in with Home Assistant to approve it."))
+        assertTrue("Deny stays without Home Assistant", codeCard.contains("""action="/security/clients/deny""""))
+
+        // Approved client list below also uses plain scope texts instead of raw scope names.
+        assertEquals(303, admin.post("/security/clients/approve", mapOf("csrf" to admin.csrf(), "id" to reqId)).status)
+        val after = admin.get("/security").text()
+        assertFalse("approved request leaves pending cards", after.contains("""<section class="ask""""))
+        val clientsAt = after.indexOf("<h2>API clients</h2>")
+        assertTrue(clientsAt > 0)
+        val clientsSection = after.substring(clientsAt, after.indexOf("</section>", clientsAt))
+        assertTrue(clientsSection.contains("See the panel's health, settings and log; Reload, restart or identify the panel; Take pictures of the screen"))
+        assertFalse(Regex("""\bdiagnostics\b""").containsMatchIn(clientsSection))
+        assertFalse(Regex("""\bactions\b""").containsMatchIn(clientsSection))
+    }
+
+    @Test fun securityPendingClientsTwoRequestsAndMcpServiceWording() {
+        val first = json(client().postJson(
+            ManageApi.CLIENTS_ENROLL,
+            JSONObject().put("name", "Claude Code").put("scopes", JSONArray(listOf("screen", "diagnostics"))),
+        ))
+        val second = json(client().postJson(
+            ManageApi.CLIENTS_ENROLL,
+            JSONObject().put("name", "T3 Code").put("scopes", JSONArray(listOf("settings", "diagnostics"))).put("service", ManageApi.MCP_SERVICE),
+        ))
+
+        val admin = f.Browser().also { it.signInWithHa() }
+        val page = admin.get("/security").text()
+        val cards = Regex("""<section class="ask"[\s\S]*?</section>""").findAll(page).map { it.value }.toList()
+        assertEquals("two requests render one card each", 2, cards.size)
+        val browsersAt = page.indexOf("Signed-in browsers")
+        assertTrue("both cards sit before Signed-in browsers", page.lastIndexOf("""<section class="ask"""") < browsersAt)
+
+        val mcpCard = cards.first { it.contains("T3 Code") }
+        val apiCard = cards.first { it.contains("Claude Code") }
+        assertTrue(mcpCard.contains("""<bdi class="nm">T3 Code</bdi> wants to use this panel through its MCP server"""))
+        assertFalse("no raw lowercase mcp service id", Regex(""">\s*mcp\s*<""").containsMatchIn(mcpCard))
+        assertTrue(mcpCard.contains("See the panel's health, settings and log"))
+        assertTrue(mcpCard.contains("Change settings"))
+        assertFalse(mcpCard.contains("Take pictures of the screen"))
+
+        assertTrue(apiCard.contains("""<bdi class="nm">Claude Code</bdi> wants to manage this panel"""))
+        assertTrue(apiCard.contains("Take pictures of the screen"))
+        assertFalse(apiCard.contains("Change settings"))
+
+        // Denying one leaves the other card intact.
+        assertEquals(303, admin.post("/security/clients/deny", mapOf("csrf" to admin.csrf(), "id" to second.getString("request_id"))).status)
+        val afterDeny = admin.get("/security").text()
+        assertEquals(1, Regex("""<section class="ask"""").findAll(afterDeny).count())
+        assertTrue(afterDeny.contains(first.getString("verification_code")))
+        assertFalse(afterDeny.contains(second.getString("verification_code")))
+    }
+
+    @Test fun securityPendingClientHostileLongAndRtlNamesAreIsolatedAndSafe() {
+        val xssName = """<script>alert(1)</script>"{{approve_html}}"""
+        val bidiRtlName = "وكيل\u202Eالمنزل"
+        val longName = "W".repeat(64)
+
+        assertEquals(202, client().postJson(ManageApi.CLIENTS_ENROLL, JSONObject().put("name", xssName).put("scopes", JSONArray(listOf("diagnostics")))).status)
+        assertEquals(202, client().postJson(ManageApi.CLIENTS_ENROLL, JSONObject().put("name", bidiRtlName).put("scopes", JSONArray(listOf("diagnostics")))).status)
+        assertEquals(202, client().postJson(ManageApi.CLIENTS_ENROLL, JSONObject().put("name", longName).put("scopes", JSONArray(listOf("diagnostics")))).status)
+        assertEquals("names over 64 chars are rejected", 422, client().postJson(ManageApi.CLIENTS_ENROLL, JSONObject().put("name", "W".repeat(65)).put("scopes", JSONArray(listOf("diagnostics")))).status)
+
+        val admin = f.Browser().also { it.signInWithHa() }
+        val page = admin.get("/security").text()
+        assertFalse("raw script tag never rendered", page.contains("<script>alert(1)</script>"))
+        assertTrue(page.contains("""<bdi class="nm">&lt;script&gt;alert(1)&lt;/script&gt;&quot;{{approve_html}}</bdi> wants to manage this panel"""))
+        assertFalse("bidi override character stripped", page.contains("\u202E"))
+        assertTrue("RTL name isolated in <bdi>", page.contains("""<bdi class="nm">وكيلالمنزل</bdi> wants to manage this panel"""))
+        assertTrue("64-char unbroken name preserved in <bdi>", page.contains("""<bdi class="nm">$longName</bdi>"""))
+
+        // Direct ManagePages rendering also caps over-length names, collapses Unicode line separators, and avoids raw unknown service ids.
+        val direct = ManagePages(clock = { f.now }).security(
+            s = f.status,
+            v = ManagePages.Viewer("Alex", "csrf-1", homeAssistant = true),
+            sessions = emptyList(),
+            mine = "",
+            notice = null,
+            pendingClients = listOf(
+                PendingEnrollments.PublicRequest(
+                    id = "req-direct",
+                    name = "Line1\u2028" + "X".repeat(120),
+                    scopes = setOf(ManageScope.DIAGNOSTICS),
+                    service = "custom-svc",
+                    ttlMs = ClientStore.DEFAULT_TTL_MS,
+                    verificationCode = "ABC-DEF",
+                    remote = "192.0.2.77",
+                    createdMs = f.now,
+                    expiresMs = f.now + 5 * 60_000L,
+                ),
+            ),
+        )
+        assertFalse("raw unknown service id not rendered", direct.contains("custom-svc"))
+        assertTrue(direct.contains("wants to use another service on this panel"))
+        assertFalse("line separator collapsed", direct.contains("\u2028"))
+        val renderedName = Regex("""<bdi class="nm">([^<]+)</bdi>""").find(direct)!!.groupValues[1]
+        assertEquals("over-length name capped at 64 chars", 64, renderedName.length)
+        assertTrue(renderedName.endsWith("…"))
+    }
+
+    @Test fun securityExpiredPendingRequestIsNotShownAndCannotBeApproved() {
+        val enroll = json(client().postJson(
+            ManageApi.CLIENTS_ENROLL,
+            JSONObject().put("name", "Ephemeral Tool").put("scopes", JSONArray(listOf("diagnostics"))),
+        ))
+        val reqId = enroll.getString("request_id")
+        val code = enroll.getString("verification_code")
+        val admin = f.Browser().also { it.signInWithHa() }
+        assertTrue(admin.get("/security").text().contains(code))
+
+        // After enrollment expiry, Security omits the card and Approve fails with 404.
+        f.now += PendingEnrollments.ENROLL_TTL_MS + 1_000L
+        val afterExpiry = admin.get("/security").text()
+        assertFalse(afterExpiry.contains("""<section class="ask""""))
+        assertFalse(afterExpiry.contains(code))
+        assertEquals(404, admin.post("/security/clients/approve", mapOf("csrf" to admin.csrf(), "id" to reqId)).status)
+        assertTrue(f.clients.list(f.haBase).isEmpty())
+
+        // Direct ManagePages rendering also omits an already-expired request.
+        val direct = ManagePages(clock = { f.now }).security(
+            s = f.status,
+            v = ManagePages.Viewer("Alex", "csrf-1", homeAssistant = true),
+            sessions = emptyList(),
+            mine = "",
+            notice = null,
+            pendingClients = listOf(
+                PendingEnrollments.PublicRequest(
+                    id = "req-expired",
+                    name = "Too Late",
+                    scopes = setOf(ManageScope.DIAGNOSTICS),
+                    service = ClientStore.DEFAULT_SERVICE,
+                    ttlMs = ClientStore.DEFAULT_TTL_MS,
+                    verificationCode = "ZZZ-999",
+                    remote = "192.0.2.77",
+                    createdMs = f.now - 10 * 60_000L,
+                    expiresMs = f.now,
+                ),
+            ),
+        )
+        assertFalse("expired request not rendered", direct.contains("""<section class="ask""""))
+        assertFalse(direct.contains("ZZZ-999"))
+    }
 }
