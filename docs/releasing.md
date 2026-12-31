@@ -928,10 +928,11 @@ If only some of the four variables are set, the build stops and names the missin
 
 ## Signed test builds of a branch
 
-Admins can push `test-build/<app>/<name>` to sign just one app. Use `s1`, `generic`, `legacy`
+Admins can push `test-build/<app>--<name>` to sign just one app. Use `s1`, `generic`, `legacy`
 (Android 6–7, including the first-generation Mirror), `shelly-xl`, `shelly-x1i`, `shelly-x2i`,
 `nspanel-pro-120`, `nspanel-pro-gen2` or `dahua-vth5341g`. Full release line names such as
 `aqara-s1-plus` work too. An unknown app fails before signing.
+The `release-signing` environment allows only one segment after `test-build/`, so use `--` to separate the prefix from the name.
 
 For a manual run, choose **Test build** for the S1 or **Generic test build** for the other apps.
 The manual choice overrides the branch. The [generic workflow](../.github/workflows/generic-test-build.yml)
@@ -939,10 +940,10 @@ uploads `glassworks-generic-test-<app>-<sha>` for one app or `glassworks-generic
 `all` (the default). Generic and legacy include the next version for arm64-v8a to try an update.
 
 ```sh
-git push origin HEAD:test-build/legacy/<name>   # just the legacy app
+git push origin HEAD:test-build/legacy--<name>  # just the legacy app
 git push origin HEAD:test-build/<name>          # all apps, each at its latest release
-git push origin HEAD:test-build/v1.2.3/<name>   # all apps, S1 as 1.2.3
-git push origin HEAD:test-build/s1/<name>       # just the S1
+git push origin HEAD:test-build/v1.2.3--<name>  # all apps, S1 as 1.2.3
+git push origin HEAD:test-build/s1--<name>      # just the S1
 gh run download <run-id> -n s1-kiosk-test-<sha>              # armeabi-v7a, for the S1
 adb install -r s1-kiosk-test-*.apk
 gh run download <run-id> -n s1-kiosk-test-arm64-v8a-<sha>    # arm64-v8a, its own artifact

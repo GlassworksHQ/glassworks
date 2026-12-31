@@ -24,17 +24,20 @@ APPS = {
 
 
 def select(branch, requested):
-    """Only test-build/<app>/<name> selects on push. vX.Y.Z is the existing S1 version override."""
-    if not requested:
-        parts = branch.split('/', 2)
-        if len(parts) != 3 or parts[0] != 'test-build' or re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', parts[1]):
-            return 'all'
-        requested = parts[1]
+    """Return the app and optional S1 version. Only one segment can follow test-build/."""
+    name = branch.removeprefix('test-build/') if branch.startswith('test-build/') else ''
+    if '/' in name:
+        raise ValueError('The release-signing environment refuses a second slash. '
+                         'Use test-build/legacy--fix or test-build/v1.2.3--fix.')
+    prefix, separator, _ = name.partition('--')
+    version = re.fullmatch(r'v([0-9]+\.[0-9]+\.[0-9]+)', prefix) if separator else None
+    requested = requested or (prefix if separator and not version else 'all')
+    s1_version = version[1] if version else ''
     if requested == 'all':
-        return 'all'
+        return 'all', s1_version
     for app, line in APPS.items():
         if requested in (app, line):
-            return app
+            return app, s1_version
     raise ValueError(f'Unknown app {requested!r}. Choose all or one of {", ".join(APPS)}')
 
 
@@ -102,8 +105,9 @@ def check_files(names, dist):
 def main(command):
     if command == 'select':
         branch = os.environ['GITHUB_REF_NAME']
-        app = select(branch, os.environ.get('INPUT_APP'))
+        app, version = select(branch, os.environ.get('INPUT_APP'))
         print(f'app={app}')
+        print(f's1_version={version}')
         if app == 'all' and 'legacy' in branch.lower():
             print('legacy_debug=true')
     elif command == 'plan':

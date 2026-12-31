@@ -12,25 +12,35 @@ import test_build as build  # noqa: E402
 
 class Selection(unittest.TestCase):
     def test_existing_pushes_still_build_everything(self):
-        for name in ('fix', 'legacy', 'play-try', 'v0.4.3/matter-thread-join', 'all/fix'):
-            self.assertEqual('all', build.select('test-build/' + name, ''))
+        for name in ('fix', 'legacy', 'play-try', 'v0.4.3', 'all--fix'):
+            self.assertEqual(('all', ''), build.select('test-build/' + name, ''))
+
+    def test_version_prefix_builds_all_and_sets_only_the_s1_version(self):
+        branch = 'test-build/v0.4.3--matter-thread-join'
+        self.assertEqual(('all', '0.4.3'), build.select(branch, ''))
+        self.assertEqual(('s1', '0.4.3'), build.select(branch, 's1'))
+
+    def test_nested_branches_explain_the_signing_rule_before_building(self):
+        for name in ('legacy/fix', 'v1.2.3/fix', 'generic--try/again', 'one/two'):
+            with self.assertRaisesRegex(ValueError, 'release-signing.*test-build/legacy--.*test-build/v1.2.3--'):
+                build.select('test-build/' + name, '')
 
     def test_scoped_pushes_accept_short_names_and_release_lines(self):
         for app, line in build.APPS.items():
             for name in (app, line):
-                self.assertEqual(app, build.select(f'test-build/{name}/try/again', ''))
+                self.assertEqual((app, ''), build.select(f'test-build/{name}--try--again', ''))
 
     def test_dispatch_wins_even_for_all_and_an_unknown_branch_prefix(self):
-        self.assertEqual('all', build.select('test-build/legacy/fix', 'all'))
-        self.assertEqual('legacy', build.select('test-build/s1/fix', 'legacy'))
-        self.assertEqual('s1', build.select('test-build/other/fix', 's1'))
+        self.assertEqual(('all', ''), build.select('test-build/legacy--fix', 'all'))
+        self.assertEqual(('legacy', ''), build.select('test-build/s1--fix', 'legacy'))
+        self.assertEqual(('s1', ''), build.select('test-build/other--fix', 's1'))
 
     def test_unknown_app_cannot_fall_back_to_all_or_write_an_output(self):
         for name in ('legcy', 'v1.2', '$(whoami)', 'all\napp=s1'):
             with self.assertRaisesRegex(ValueError, 'Unknown app'):
                 build.select('main', name)
             with self.assertRaisesRegex(ValueError, 'Unknown app'):
-                build.select(f'test-build/{name}/fix', '')
+                build.select(f'test-build/{name}--fix', '')
 
     def test_dispatch_choices_match_the_selector(self):
         workflow = (ROOT / '.github/workflows/generic-test-build.yml').read_text(encoding='utf-8')

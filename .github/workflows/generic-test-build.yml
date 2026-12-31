@@ -1,6 +1,6 @@
 # Signed test APKs for generic Android and the panel apps that share its key.
 #   git push origin HEAD:test-build/<name>          all apps, including the S1 in test-build.yml
-#   git push origin HEAD:test-build/legacy/<name>   Android 6-7 only (first-generation Mirror)
+#   git push origin HEAD:test-build/legacy--<name>  Android 6-7 only (first-generation Mirror)
 #   gh run download <run-id> -n glassworks-generic-test-legacy-<sha>
 #   adb install -r <apk>
 #

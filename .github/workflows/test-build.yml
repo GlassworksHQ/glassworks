@@ -3,8 +3,8 @@
 # uninstalling, which wipes Home Assistant's API key, the sign-in and the Sendspin pairing).
 #
 #   git push origin HEAD:test-build/<name>          all apps, each at its latest release
-#   git push origin HEAD:test-build/s1/<name>       S1 alone (other app prefixes skip this build)
-#   git push origin HEAD:test-build/v1.2.3/<name>   all apps, S1 as 1.2.3 (panel on an unreleased
+#   git push origin HEAD:test-build/s1--<name>      S1 alone (other app prefixes skip this build)
+#   git push origin HEAD:test-build/v1.2.3--<name>  all apps, S1 as 1.2.3 (panel on an unreleased
 #                                                   version: Android refuses a lower versionCode)
 #   or: Actions → Test build → Run workflow (version input)
 #   gh run download <run-id> -n s1-kiosk-test-<sha>              armeabi-v7a (the S1)
@@ -53,6 +53,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       app: ${{ steps.select.outputs.app }}
+      s1_version: ${{ steps.select.outputs.s1_version }}
       legacy_debug: ${{ steps.select.outputs.legacy_debug }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -84,13 +85,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
+          BRANCH_VERSION: ${{ needs.select.outputs.s1_version }}
         run: |
-          from_branch=""
-          if [[ "$GITHUB_REF_NAME" =~ ^test-build/v([0-9]+\.[0-9]+\.[0-9]+)/ ]]; then from_branch="${BASH_REMATCH[1]}"; fi
           # The newest S1 release (tag v1.2.3 or aqara-s1-plus-v1.2.3), not whatever release is newest in the repo.
           latest=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --exclude-pre-releases \
             --json tagName -q '[.[].tagName | select(test("^(aqara-s1-plus-)?v[0-9]+[.][0-9]+[.][0-9]+$"))][0] // ""')
-          v="${INPUT_VERSION:-${from_branch:-$latest}}"
+          v="${INPUT_VERSION:-${BRANCH_VERSION:-$latest}}"
           v="${v#aqara-s1-plus-}"
           v="${v#v}"
           if ! [[ "$v" =~ ^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]]; then
