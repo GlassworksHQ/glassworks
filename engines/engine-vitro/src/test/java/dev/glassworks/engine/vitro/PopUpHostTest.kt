@@ -1333,24 +1333,24 @@ class PopUpHostTest {
 
         // User-configured timer loop (auto_close + close_action) takes its full delay each round and touch/Back stay responsive.
         navs.clear()
-        val ta = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#ta","name":"TA","auto_close":1000,"close_action":{"action":"navigate","navigation_path":"#tb"},"cards":[${tile("TA")}]}"""
-        val tb = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#tb","name":"TB","auto_close":1000,"close_action":{"action":"navigate","navigation_path":"#ta"},"cards":[${tile("TB")}]}"""
+        val ta = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#ta","name":"TA","auto_close":1500,"close_action":{"action":"navigate","navigation_path":"#tb"},"cards":[${tile("TA")}]}"""
+        val tb = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#tb","name":"TB","auto_close":1500,"close_action":{"action":"navigate","navigation_path":"#ta"},"cards":[${tile("TB")}]}"""
         url = "https://ha.example/lovelace/a"
         show("""{"views":[{"path":"a","cards":[${tile("Home")}, $ta, $tb]}]}""")
         follow("#ta")
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
         assertEquals("round 1 stays on #ta for full auto_close", "#ta", sheetHash())
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1200))
         assertEquals("round 1 opens #tb after exit slide", "#tb", sheetHash())
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
         assertEquals("round 2 stays on #tb for full auto_close", "#tb", sheetHash())
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1400))
         assertEquals("round 2 returns to #ta after exit slide", "#ta", sheetHash())
         // Touch inside resets the timer window so the person can always interrupt.
         val s = sheet().shell
         touchAt(MotionEvent.ACTION_DOWN, (s.left + s.right) / 2f, (s.top + s.bottom) / 2f, 100L)
         touchAt(MotionEvent.ACTION_UP, (s.left + s.right) / 2f, (s.top + s.bottom) / 2f, 100L, 120L)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000))
         assertEquals("touch kept #ta open", "#ta", sheetHash())
         vv.popUps.reset()
     }

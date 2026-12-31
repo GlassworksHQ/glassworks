@@ -49,16 +49,16 @@ internal class PopUpHost(private val owner: VitroView) {
     private class Open(
         val view: Int, val viewPath: String?, val dashboardKey: String?, val hash: String, val sheet: BubblePopUpSheet, val cards: PopUpCards,
         val config: BubblePopUp, val ctx: VitroCardContext, val resources: List<LovelaceResource>, val icons: List<IconWebCard>,
-        var ready: Boolean = false,
-        var settling: Boolean = false,
-        var openActionFired: Boolean = false,
-        var closeActionFired: Boolean = false,
-        var runCloseActionOnFinish: Boolean = false,
-        var autoClose: Runnable? = null,
-        var lastTypedField: WeakReference<EditText>? = null,
-        var lastTypedText: String? = null,
     ) {
         val autoCloseMs: Long = BubblePopUps.autoCloseMs(config.card.raw)
+        var ready: Boolean = false
+        var settling: Boolean = false
+        var openActionFired: Boolean = false
+        var closeActionFired: Boolean = false
+        var runCloseActionOnFinish: Boolean = false
+        var autoClose: Runnable? = null
+        var lastTypedField: WeakReference<EditText>? = null
+        var lastTypedText: String? = null
     }
 
     private var open: Open? = null
