@@ -273,3 +273,19 @@ test('waking every room after a deploy needs the grant, counts as no activity an
   assert.equal(refused.code, 1);
   assert.match(refused.out, /authorization is missing/);
 });
+
+test('an authorized agent moves a session to a frame, and hears in words why it cannot', async (t) => {
+  const { call, authorize } = await setup(t);
+  const { room } = await call('workspace', { action: 'create', device: 'Example mirror', title: 'First look' });
+  await call('workspace', { action: 'join', room });
+  const move = (frame) => call('manage', { action: 'move', frame });
+  assert.deepEqual(await move('lululemon-mirror-1.1'), { ok: true });
+  const [listed] = (await call('workspace', { action: 'list' })).rooms;
+  assert.deepEqual([listed.id, listed.frame, listed.title], [room, 'lululemon-mirror-1.1', 'First look']);
+  await assert.rejects(move('no-such-frame'), /isn’t in the catalog/);
+  await assert.rejects(move(), /Give a frame id/);
+  // What older installs know still works.
+  assert.ok(await call('manage', { action: 'title', text: 'Renamed' }));
+  await authorize({ op: 'revoke' });
+  await assert.rejects(move('other'));
+});

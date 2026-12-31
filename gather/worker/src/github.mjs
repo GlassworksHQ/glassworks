@@ -130,11 +130,16 @@ export async function githubAction(stub, key, user, b, env) {
   try {
     if (!(await archiveAccess(user.token)))
       return response({ error: 'Write access to the private firmware archive is required.' }, 403);
-    claim = await stub.claimArchive(key, user.id, b.id, b.version, b.op);
+    claim = await stub.claimArchive(key, user.id, b);
     if (!claim)
       return response({ error: 'No eligible approved image, or this release is already being handled.' }, 409);
+    if (claim.moved) {
+      claim = undefined;
+      return response({ error: 'The session is filed under another frame now. Check it and confirm again.' }, 409);
+    }
     const { frame, file } = claim;
-    const tag = (prefixes[frame] ?? frame) + '-stock-' + b.version;
+    // The session may have moved to another frame since the draft. Its release keeps its name.
+    const tag = file.release?.tag ?? (prefixes[frame] ?? frame) + '-stock-' + b.version;
     const manifest = new TextEncoder().encode(file.sha + '  boot.img\n');
     const sum = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', manifest)), (v) =>
       v.toString(16).padStart(2, '0'),
