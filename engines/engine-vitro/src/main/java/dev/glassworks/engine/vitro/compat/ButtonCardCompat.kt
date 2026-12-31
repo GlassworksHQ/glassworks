@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.cards.ButtonCardCss
 import dev.glassworks.engine.vitro.cards.ButtonCardJs
 import dev.glassworks.engine.vitro.cards.ButtonCardTemplates
 import dev.glassworks.engine.vitro.cards.CssGridSpec
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -55,6 +56,7 @@ internal object ButtonCardCompat {
         checkCustomFields(raw, "custom_fields", reasons)
         checkStyles(raw.opt("styles"), "styles", reasons, notes)
         checkWrappedTexts(raw, reasons)
+        checkRotatingRoundedCell(raw, reasons)
         val states = raw.opt("state")
         val cardStyles = listOf(raw) + ((states as? JSONArray)?.let { a -> (0 until a.length()).mapNotNull(a::optJSONObject) }).orEmpty()
         if (ButtonCardCss.placesGradient(cardStyles.flatMap { ButtonCardCss.declarations(it.optJSONObject("styles")?.opt("card")).orEmpty() })) {
@@ -285,6 +287,49 @@ internal object ButtonCardCompat {
             }
         }
     }
+
+    /**
+     * A rotating icon or picture inside an `#img-cell` with non-uniform rounded corners: the clip must stay with the
+     * cell rather than turning with the child, which Android outlines only do for a uniform radius.
+     */
+    private fun checkRotatingRoundedCell(raw: JSONObject, reasons: MutableSet<String>) {
+        val states = (raw.opt("state") as? JSONArray)?.let { a -> (0 until a.length()).mapNotNull(a::optJSONObject) }.orEmpty()
+        fun rotates(anim: String?, fallback: Boolean): Boolean =
+            if (anim != null) CssVarCalls.contains(anim) || ButtonCardCss.animation(anim)?.name == "rotating" else fallback
+        for (state in listOf(null) + states) {
+            val iconAnim = ButtonCardCss.part(raw, state, "icon")["animation"]?.value?.trim()?.lowercase(Locale.ROOT)
+            val picAnim = ButtonCardCss.part(raw, state, "entity_picture")["animation"]?.value?.trim()?.lowercase(Locale.ROOT) ?: iconAnim
+            val rotate = truthy(ButtonCardJs.value(if (state?.has("rotate") == true) state.opt("rotate") else raw.opt("rotate")))
+            if (!rotates(iconAnim, rotate) && !rotates(picAnim, rotate)) continue
+            val cell = ButtonCardCss.part(raw, state, "img_cell")
+            val br = cell["border-radius"]?.value?.trim() ?: continue
+            val overflow = cell["overflow"]?.value?.trim()?.lowercase(Locale.ROOT)
+            if (overflow in CELL_SPILLS) continue
+            if (!uniformCellRadius(br, cell)) {
+                reasons += sets("styles.img_cell", ButtonCardCss.notDrawn("border-radius"))
+                return
+            }
+        }
+    }
+
+    private fun uniformCellRadius(br: String, cell: Map<String, ButtonCardCss.Decl>): Boolean {
+        if (CssVarCalls.contains(br) || '/' in br) return false
+        val tokens = br.trim().lowercase(Locale.ROOT).split(CELL_SPACES).filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) return true
+        if (tokens.all { ButtonCardCss.length(it)?.value == 0f }) return true
+        if (tokens.all { it == tokens[0] && !it.endsWith("%") }) return true
+        if (tokens.size == 1 && tokens[0].endsWith("%")) {
+            val w = cell["width"]?.value?.trim()?.lowercase(Locale.ROOT) ?: return false
+            val h = cell["height"]?.value?.trim()?.lowercase(Locale.ROOT) ?: return false
+            val fixed = ButtonCardCss.length(w)?.takeIf { it.unit != "%" && it.value > 0f } != null
+            if (fixed && w == h && CELL_BOX_KEYS.none { it in cell }) return true
+        }
+        return false
+    }
+
+    private val CELL_SPACES = Regex("""\s+""")
+    private val CELL_SPILLS = setOf("visible", "initial", "unset", "inherit", "revert")
+    private val CELL_BOX_KEYS = setOf("padding", "padding-top", "padding-right", "padding-bottom", "padding-left", "max-width", "max-height")
 
     private fun checkList(list: Any?, part: String, where: String, reasons: MutableSet<String>, notes: MutableSet<String>) {
         val decls = ButtonCardCss.declarations(list)

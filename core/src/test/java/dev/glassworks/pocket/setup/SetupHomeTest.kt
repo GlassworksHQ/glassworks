@@ -89,6 +89,7 @@ class SetupHomeTest {
         val home = SetupHome(base, HaDiscovery.SOURCE_MDNS)
         assertTrue(SetupHome.save(app, home))
         assertNull(SetupHome.saved(app)!!.auth)
+        assertTrue("someone picked it", prefs.haUrlChosen)
         assertTrue(SetupHome.save(app, home.with(auth = auth(base))))
         assertEquals(auth(base), SetupHome.saved(app)!!.auth)
         assertTrue("the app is signed in with it", HaAuth.signedIn)
@@ -96,6 +97,16 @@ class SetupHomeTest {
         assertEquals("$base/upstairs", prefs.url)
         assertEquals(HaDiscovery.SOURCE_MDNS, prefs.haUrlSource)
         assertTrue("the same sign-in all along", ended.isEmpty())
+    }
+
+    /** From before the question was asked, by the wall panel the app was until then. */
+    @Test fun anAddressTheAppFoundByItselfIsNothingOfTheSetup() {
+        prefs.setHaUrl(base, HaDiscovery.SOURCE_MDNS)
+        assertNull(SetupHome.saved(app))
+        prefs.setHaUrl(base, HaDiscovery.SOURCE_MDNS, chosen = true)
+        assertEquals(base, SetupHome.saved(app)?.url)
+        prefs.setHaUrl(base, HaDiscovery.SOURCE_MANUAL)
+        assertEquals(base, SetupHome.saved(app)?.url)
     }
 
     @Test fun theNetworkAndTheTypedHttpOutlastAnAppThatWasEnded() {

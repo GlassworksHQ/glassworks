@@ -137,6 +137,20 @@ class RestartActivityTest {
         assertEquals(android.os.Process.myPid(), sent.getIntExtra(RestartActivity.EXTRA_PID, 0))
     }
 
+    /**
+     * Another activity than the one it left: the mode changed, and Android ends the task that began at the old mode's launcher
+     * entry within a second of that entry going off. The restart isn't in that task, or the app would close (#5530).
+     */
+    @Test fun aRestartIntoTheOtherModeHasATaskOfItsOwn() {
+        class Other : Activity()
+        val from = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val own = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+        assertTrue(RestartActivity.start(from, Other::class.java))
+        assertEquals(own, shadowOf(from).nextStartedActivity.flags and own)
+        assertTrue(RestartActivity.start(from, Activity::class.java))
+        assertEquals("any other restart stays in the app's task", 0, shadowOf(from).nextStartedActivity.flags and own)
+    }
+
     @Test fun setupAloneGetsThePlainWindowAndStartsThePanelOnce() {
         val from = Robolectric.buildActivity(Activity::class.java).setup().get()
         assertTrue(RestartActivity.start(from, MainActivity::class.java, opening = true))
@@ -160,5 +174,7 @@ class RestartActivityTest {
             ?: error("RestartActivity isn't in the core's manifest")
         assertTrue(entry, entry.contains("""android:process=":restart""""))
         assertTrue(entry, entry.contains("""android:exported="false""""))
+        // Or the panel would come back in the task this one has to itself when the mode changes, which recent apps don't show.
+        assertTrue(entry, entry.contains("""android:taskAffinity="""""))
     }
 }

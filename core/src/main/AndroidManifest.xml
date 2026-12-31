@@ -13,6 +13,7 @@
         <activity
             android:name="dev.glassworks.RestartActivity"
             android:process=":restart"
+            android:taskAffinity=""
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
