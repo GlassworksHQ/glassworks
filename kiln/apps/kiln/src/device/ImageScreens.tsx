@@ -794,7 +794,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
       {checking}
       {!u.source && !u.options && !u.checking && <Note tone="turn" title={t('image.undo.pick.title')}>{u.needs ? t('image.undo.pick.first', { the: d.the }) : t('image.undo.pick.body')}</Note>}
       {u.options && !u.checking && <UndoChoice f={f} u={u} the={d.the} busy={s.connecting} />}
-      {u.blocked && !u.checking && <Note tone="turn" title={u.unlisted ? t('image.undo.unlisted.title') : t('image.undo.blocked.title')}>{u.unlisted ? t('image.undo.unlisted.body', { the: d.the }) : t('image.undo.blocked.body', { the: d.the })}{usb && <> {t('image.undo.blocked.usb', { the: d.the })}</>}</Note>}
+      {u.blocked && !u.checking && <Note tone="turn" title={u.unlisted ? t('image.undo.unlisted.title') : t('image.undo.blocked.title')}>{u.unlisted ? t('image.undo.unlisted.body', { the: d.the }) : t('image.undo.blocked.body', { the: d.the })}{usb && !u.onlyZip && <> {t('image.undo.blocked.usb', { the: d.the })}</>}</Note>}
       {u.unlisted && !u.checking && <pre className="raw">{u.unlisted}</pre>}
       {risky && u.source && !u.checking && <label className="check"><input type="checkbox" checked={!!u.risk} disabled={s.connecting} onChange={(e) => { f.takeRisk(e.target.checked); }} />{' '}{cap(t('image.undo.blocked.risk', { the: d.the }))}</label>}
       <div className="fields">

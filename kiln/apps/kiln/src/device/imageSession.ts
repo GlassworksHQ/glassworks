@@ -278,6 +278,8 @@ export interface UndoView {
   blocked?: boolean;
   /** Why this browser couldn't list its restore points. The picked zips go on without them, `blocked`: another one could be among them. */
   unlisted?: string;
+  /** `blocked` by one that holds, or may hold, the same first file: over USB nothing tells them apart, so only its zip lifts that there. */
+  onlyZip?: boolean;
   risk?: boolean;
   /** Read over USB, the device has a file this restore point's system doesn't record (`unknown`: not written, by the buttons only once the person took the `risk`), or an install's whose place none records (`unplaced`). `name`: the file. `elsewhere`: Kiln can't tell whether it read it on this device or on another. */
   misfit?: { why: 'unknown' | 'unplaced'; name: string; elsewhere?: true };
@@ -512,6 +514,8 @@ export class ImageSession {
   private readonly seenHere = memorySeen();
   /** The restore points the way back is open with, all of one device, and what was read of its files (`seen`). */
   private undoHere: readonly KnownRestore[] = [];
+  /** The ones of that device that can't be used. */
+  private undoBad: readonly BadRestore[] = [];
   private undoSeen: readonly SeenFile[] = [];
   private readonly compared = new Map<string, Promise<boolean>>();
   private get seen(): Seen { return this.d.seen ?? this.seenHere; }
@@ -1730,6 +1734,7 @@ export class ImageSession {
     options.sort((x, y) => rank[x.as] - rank[y.as] || (this.savedLast(x) < this.savedLast(y) ? -1 : 1));
     this.undoOptions = options;
     this.undoHere = points;
+    this.undoBad = bad;
     this.undoSeen = seen;
     this.undoFiles = undefined;
     this.undoPoint = undefined;
@@ -1737,9 +1742,22 @@ export class ImageSession {
     // `run` recorded where its files lay right before the write that stopped. An option that writes a file it doesn't
     // hold has that file's place from another install, so that one is as sure as without `run`
     const sure = !!run && options.every((x) => x.point.restored.every((f) => run.restored.some((g) => g.path === f.path)));
-    const view = { ...(sure ? (o.began ? {} : { run: true }) : bad.length ? { blocked: true, ...(unlisted ? { unlisted } : {}) } : {}) };
+    const view = { ...(sure ? (o.began ? {} : { run: true }) : bad.length ? { blocked: true, ...(unlisted ? { unlisted } : options.every((x) => this.sameAsBad(x)) ? { onlyZip: true } : {}) } : {}) };
     if (options.length > 1) return { ...view, ...this.optionsView(options) };
     return { ...view, ...this.takeOption(options[0]!) };
+  }
+
+  /**
+   * Whether one here that can't be used is, or may be, of the same first file as this one: by what was recorded of it
+   * when it was saved, else by its name, which starts with that file's SHA-256 (an install's; saveRestorePoint). The
+   * same file can lie in other blocks there, and those may be the right ones.
+   */
+  private sameAsBad(x: RestoreOption<KnownRestore>): boolean {
+    const f = x.point.restored.at(0);
+    return this.undoBad.some((b) => {
+      const known = [f && b.sums?.[f.file], /^[0-9a-f]{64}(?=$|\.)/i.exec(b.digest ?? '')?.[0]].flatMap((s) => (s ? [s.toLowerCase()] : []));
+      return !f || !known.length || known.includes(f.sha256.toLowerCase());
+    });
   }
 
   /** When an install last saved what this one puts back, for the person to choose by: one that was here already keeps the date it was first made on. */
@@ -1913,7 +1931,7 @@ export class ImageSession {
     const was = checking ? this.undoWas : now;
     this.undoWas = was;
     const turn = ++this.undoTurn;
-    const before = [this.undoOptions, this.undoFiles, this.undoKey, this.undoPoint, this.undoHere, this.undoSeen] as const;
+    const before = [this.undoOptions, this.undoFiles, this.undoKey, this.undoPoint, this.undoHere, this.undoSeen, this.undoBad] as const;
     this.undoStats.begin(this.frame.id, 'backup', this.d.simulated);
     this.set({ undo: { at: 'start', checking: true } });
     this.undoStats.progress('backup', 'none', { source: 'file' });
@@ -1932,7 +1950,7 @@ export class ImageSession {
       this.set({ undo: { at: 'start', ...view, fileName: name, ...(helped ? { helped: true } : {}) } });
     } catch (e) {
       if (turn !== this.undoTurn) return;
-      [this.undoOptions, this.undoFiles, this.undoKey, this.undoPoint, this.undoHere, this.undoSeen] = [...before];
+      [this.undoOptions, this.undoFiles, this.undoKey, this.undoPoint, this.undoHere, this.undoSeen, this.undoBad] = [...before];
       this.undoStats.fail(e, this.undoErrorContext(undefined, name), 'backupVerify');
       const error = (e as Error).message;
       if (was || !this.undoLook) { this.set({ undo: { ...was, at: 'start', error } }); return; }
@@ -2264,6 +2282,8 @@ export class ImageSession {
       if (state === 'other') throw new RestoreRefused(t('image.restorePoint.changed', { name, the }));
       this.log('', state === 'written' ? `${name} on ${the} is what an install wrote over the file this restore point holds` : `${name} on ${the} is the file this restore point holds: the restore writes the same bytes back`);
     }
+    // files that fit don't say which blocks they lie in, and one that can't be used may be the one that knows
+    if (u.blocked && !u.unlisted && this.sameAsBad(x)) throw new RestoreRefused(t('image.restorePoint.onlyZip', { name: nameOf(first.path), the }));
     if (u.blocked && !all) throw new RestoreRefused(t('image.restorePoint.unchecked', { the }));
     // a file that didn't fit when it was last read, and that couldn't be read now, still doesn't
     if (this.misfitOf(x)) throw new RestoreRefused(t('image.restorePoint.unfit', { the }));
