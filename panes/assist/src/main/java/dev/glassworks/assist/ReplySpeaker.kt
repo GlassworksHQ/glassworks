@@ -173,9 +173,10 @@ internal class ReplySpeaker(
     /** Voice is on. */
     @Volatile private var running = false
 
+    @Volatile private var entity = ""
+
     // From here on only [work] reads and writes.
     private var connected = false
-    private var entity = ""
     private var state: String? = null
     private var features = 0L
 
@@ -299,7 +300,12 @@ internal class ReplySpeaker(
         waiting.toList().also { waiting.clear() }.forEach { it(result) }
     }
 
-    override fun state(state: HomeAssistantState) = work.post { heard(state.id, state.value) }
+    override fun state(state: HomeAssistantState) {
+        // The worker may be asking Android which app is in front. Don't let a busy speaker
+        // wait behind the very microphone opening it should cancel.
+        if (state.id.attribute == null && state.id.entityId == entity && state.value !in SpeakerReply.AT_REST) interrupted = true
+        work.post { heard(state.id, state.value) }
+    }
 
     override fun available(available: Boolean) = work.post {
         connected = available
@@ -630,6 +636,7 @@ internal class ReplySpeaker(
 
     /** Takes back the extra wait that runs now. */
     @Volatile private var wait: (() -> Unit)? = null
+    @Volatile private var interrupted = false
 
     /** How often the panel listened by itself since a person last did something. */
     @Volatile private var rounds = 0
@@ -653,6 +660,7 @@ internal class ReplySpeaker(
     fun asked(): Boolean {
         val d = due.getAndSet(null) ?: return false
         if (rounds >= MAX_ROUNDS || doubt || ringing() || after != d.rule) return false
+        interrupted = false
         wait = work.after((prefs.replyWait * 1000).toLong()) { waited(d) }
         return true
     }
@@ -662,7 +670,7 @@ internal class ReplySpeaker(
         wait = null
         val open = try {
             // Android is asked first, as that takes longest. A mute is up to [listen], which looks as it opens.
-            after == d.rule && inFront() && !ringing() && listen(::heardOwn)
+            after == d.rule && inFront() && !ringing() && !interrupted && listen(::heardOwn)
         } catch (t: Throwable) {
             VoiceLog.w("Could not listen for the answer (${t.javaClass.simpleName})")
             false

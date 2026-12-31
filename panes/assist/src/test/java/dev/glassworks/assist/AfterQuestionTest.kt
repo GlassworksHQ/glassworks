@@ -469,6 +469,58 @@ class AfterQuestionTest {
 
     // ---- after the reply's length
 
+    @Test fun aPlayerStillBufferingAtTheEndOfTheLengthLeavesTheQuestionForATap() {
+        ready(AfterQuestion.LENGTH)
+        ask()
+        accept()
+        work.pass(200)
+        state("buffering")
+        work.pass(5_800)
+        assertEquals(1, asked)
+        assertFalse(soon)
+        assertTrue(controller.answerQuestion())
+    }
+
+    @Test fun afterBufferingTheLengthStartsAtPlaying() {
+        ready(AfterQuestion.LENGTH)
+        ask()
+        accept()
+        state("buffering")
+        work.pass(2_000)
+        state("playing")
+        work.pass(4_000)
+        state("idle")
+        work.pass(1_999)
+        assertEquals(1, asked)
+        work.pass(1)
+        assertEquals(2, asked)
+    }
+
+    @Test fun bufferingDuringTheExtraWaitCallsItOff() {
+        ready(AfterQuestion.LENGTH)
+        ask()
+        accept()
+        work.pass(4_500)
+        assertTrue(soon)
+        state("buffering")
+        work.pass(1_500)
+        assertEquals(1, calledOff)
+        assertEquals(1, asked)
+        assertTrue(controller.answerQuestion())
+    }
+
+    @Test fun bufferingWhileCheckingTheForegroundStillWins() {
+        ready(AfterQuestion.LENGTH)
+        // The worker is still inside inFront(), so it cannot run the queued state callback yet.
+        beforeFront = { link.listener!!.state(HomeAssistantState(HomeAssistantStateId(KITCHEN, null), "buffering")) }
+        ask()
+        accept()
+        work.pass(6_000)
+        assertEquals(1, asked)
+        assertEquals(1, calledOff)
+        assertTrue(controller.answerQuestion())
+    }
+
     @Test fun afterTheLengthTheClockStartsAtTheAnswerOrAtPlaying() {
         prefs.replyWait = 0f
         ready(AfterQuestion.LENGTH)

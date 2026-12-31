@@ -49,6 +49,7 @@ internal class SpeakerReply(
     private var answeredAt: Long? = null
     private var failed = false
     private var lost = false
+    private var buffering = false
     private var playingAt: Long? = null
     private var stoppedAt: Long? = null
 
@@ -76,6 +77,7 @@ internal class SpeakerReply(
     /** The player's state, as Home Assistant has it now. */
     fun state(value: String, at: Long) {
         if (!quietBefore || lost) return // with music before, `playing` says nothing about the reply
+        buffering = value == BUFFERING
         val started = playingAt
         when {
             value == PLAYING -> when {
@@ -130,7 +132,7 @@ internal class SpeakerReply(
         val stopped = stoppedAt
         val answered = answeredAt
         return when {
-            odd || played != null && stopped == null -> null // it still says that it plays
+            odd || buffering || played != null && stopped == null -> null // still loading or playing
             after == AfterQuestion.TAP -> null
             after == AfterQuestion.LENGTH -> (played ?: answered)?.let { maxOf(it + length, stopped ?: 0) }
             played != null -> stopped.takeIf { sure }
