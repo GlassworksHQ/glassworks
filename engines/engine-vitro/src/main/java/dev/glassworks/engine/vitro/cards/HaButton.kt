@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.showInkPast
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.platform.Platform
 
 /**
  * `ha-button` (webawesome's, 40 px): a pill with 16 px inside a 1 px border, a 14 px medium label. Supports all four
@@ -170,7 +171,7 @@ internal class HaButton(
         // A dialog has its own window outside VitroView's accessibility pass.
         VitroAccess.role(this, A11yRole.BUTTON)
         if (usesQuietActiveFill) {
-            if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
+            Platform.noFocusHighlight(this)
         } else {
             applyHaRipple(this, 999f * ctx.dp, ctx.theme.dark)
         }

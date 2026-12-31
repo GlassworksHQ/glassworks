@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.displayWidthPx
+import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -554,7 +555,7 @@ internal class ConfirmView(
     // HA draws focus outside the button. Keep the ripple for press and hover without tinting the fill.
     private fun outlineOnlyFocus(button: HaButton) {
         button.externalFocusRing = true
-        if (android.os.Build.VERSION.SDK_INT >= 26) button.defaultFocusHighlightEnabled = false
+        Platform.noFocusHighlight(button)
         val ripple = button.foreground ?: return
         button.foreground = null // Detach the old callback before the wrapper takes it over.
         button.foreground = object : DrawableWrapper(ripple) {
