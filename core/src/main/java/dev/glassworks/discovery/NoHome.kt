@@ -5,6 +5,7 @@
 package dev.glassworks.discovery
 
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.platform.Platform
 import java.io.EOFException
 import java.io.IOException
 import java.net.ConnectException
@@ -19,7 +20,9 @@ import java.security.cert.CertificateExpiredException
 import java.security.cert.CertificateNotYetValidException
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLException
+import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
+import javax.net.ssl.SSLProtocolException
 
 private val T = Catalog("onboarding")
 
@@ -43,6 +46,9 @@ enum class NoHome {
     /** The server or a gateway may be temporarily unavailable. */
     UNAVAILABLE,
 
+    /** The server refused this Android's TLS version. */
+    TLS_VERSION,
+
     /** From here on it's the certificate: nobody this device trusts has signed it. */
     UNTRUSTED,
 
@@ -62,6 +68,7 @@ enum class NoHome {
         REFUSED -> T("onboarding.address.refused")
         OTHER -> T("onboarding.address.other")
         UNAVAILABLE -> T("onboarding.address.unavailable")
+        TLS_VERSION -> T("onboarding.address.tls_version")
         UNTRUSTED -> T("onboarding.address.untrusted")
         ANOTHER_NAME -> T("onboarding.address.another_name")
         EXPIRED -> T("onboarding.address.expired")
@@ -85,6 +92,7 @@ enum class NoHome {
                 any { it is CertificateExpiredException } -> EXPIRED
                 any { it is SSLPeerUnverifiedException } -> ANOTHER_NAME
                 any { it is CertificateException || it is CertPathValidatorException || it is CertPathBuilderException } -> UNTRUSTED
+                any(::versionMismatch) && !Platform.hasTls13 -> TLS_VERSION
                 any(::refused) -> REFUSED
                 any { it is SocketTimeoutException } -> SILENT
                 any { it is SSLException || it is EOFException || it is ProtocolException || cutOff(it) } -> OTHER
@@ -100,6 +108,17 @@ enum class NoHome {
         private fun outOfDate(e: Throwable): CertificateException? {
             val its = (e as? CertPathValidatorException)?.certPath?.certificates?.firstOrNull() as? X509Certificate ?: return null
             return try { its.checkValidity(); null } catch (x: CertificateException) { x }
+        }
+
+        /**
+         * Conscrypt wraps BoringSSL's alert 70 in a protocol exception. Other providers spell the reason with spaces.
+         * A closed connection or WRONG_VERSION_NUMBER (often plain HTTP) doesn't identify the server's TLS versions.
+         */
+        private fun versionMismatch(e: Throwable): Boolean {
+            if (e !is SSLHandshakeException && e !is SSLProtocolException) return false
+            val reason = e.message?.uppercase()?.replace(' ', '_') ?: return false
+            return "TLSV1_ALERT_PROTOCOL_VERSION" in reason ||
+                reason == "RECEIVED_FATAL_ALERT:_PROTOCOL_VERSION" || reason == "NO_PROTOCOLS"
         }
 
         /** Android throws a [ConnectException] for a host that's out of reach as well: only its message tells them apart. */

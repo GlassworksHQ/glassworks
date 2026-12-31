@@ -243,6 +243,7 @@
   "onboarding.address.refused": "Enheten där nekade anslutningen. Kontrollera att Home Assistant körs på den.",
   "onboarding.address.other": "Det ser inte ut som Home Assistant. Kontrollera adressen (http:// eller https://) och porten.",
   "onboarding.address.unavailable": "Home Assistant kanske fortfarande startar. Vänta en minut och försök igen.",
+  "onboarding.address.tls_version": "Välj Mellannivå v6 i Home Assistant under Inställningar → System → Nätverk → HTTP-server → SSL-profil. Den här enheten behöver TLS 1.2.",
   "onboarding.address.untrusted": "Den här enheten litar inte på certifikatet där. Använd ett från en offentlig utfärdare, som Let's Encrypt.",
   "onboarding.address.another_name": "Certifikatet där gäller en annan adress. Skriv adressen som det är utfärdat för.",
   "onboarding.address.expired": "Certifikatet där har gått ut. Om datumet på den här enheten stämmer, förnya certifikatet.",

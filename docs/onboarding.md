@@ -672,6 +672,10 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    answered, or the certificate isn't trusted, is for another address, has expired or isn't valid yet. For HTTP 502, 503 or
    504, setup suggests waiting a minute before trying again. Home Assistant may still be starting, or a proxy may be
    unavailable. For other unexpected answers, setup suggests checking the port and whether to use HTTP or HTTPS.
+   On Android 9 and earlier, a TLS version mismatch points to **Intermediate v6** in Home Assistant's
+   [Settings → System → Network → HTTP server → SSL profile](https://www.home-assistant.io/integrations/http/).
+   This lets the device use TLS 1.2. If a reverse proxy handles HTTPS, it needs to accept TLS 1.2 there instead.
+   Certificate errors take priority. A connection closing during the handshake alone doesn't identify the cause.
    Where an address was tried in several ways, the reason that says most is the one shown. Discovery logs the source,
    protocol, result and elapsed time of each probe without the home's name or address.
    Glassworks Pocket's setup runs the same search, with the same words and times (`pocket/setup/SearchScenes.kt`). Only what

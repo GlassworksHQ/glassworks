@@ -209,6 +209,15 @@ class OwnHomeAssistantTest {
         assertEquals(2, d.homes.size)
     }
 
+    @Test @Config(sdk = [28]) fun aTlsVersionAlertIsMoreSpecificThanAnHttpErrorOnAnotherPort() {
+        val name = "homeassistant.local"
+        others["http://$name:8123"] = 503 to ""
+        why["https://$name:8123"] = SSLHandshakeException("Received fatal alert: protocol_version")
+        others["http://$name"] = 404 to ""
+        assertEquals(Triple(HaDiscovery.Typed.NOT_THERE, null, NoHome.TLS_VERSION), type(name))
+        assertEquals("", prefs.haUrl)
+    }
+
     @Test fun aSignedInPanelListsNobody() {
         settled()
         val before = d.homes
