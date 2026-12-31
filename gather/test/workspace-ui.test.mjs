@@ -381,3 +381,72 @@ test('a room keeps the name somebody typed for its device as its heading after a
     el('sheet').close?.();
   }
 });
+
+test('a maintainer’s agent looks and reads differently from the person, and nobody can type their way into that', async (t) => {
+  const { window: w } = new JSDOM(read('index.html'), {
+    url: 'https://gather.glassworks.dev/?session#' + 'a'.repeat(64),
+    runScripts: 'outside-only',
+  });
+  t.after(() => w.close());
+  let socket;
+  w.WebSocket = class {
+    constructor() {
+      socket = this;
+    }
+    send() {}
+    close() {}
+  };
+  w.fetch = async () => Response.json([]);
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
+  w.eval(app());
+  const el = (id) => w.document.getElementById(id);
+  const at = Date.now();
+  const say = (role, by, extra) => ({ at, type: 'chat', channel: 'all', role, by, text: 'Hello', ...extra });
+  const agent = { by: 'robin (agent)', agentOf: 'robin' };
+  const events = [
+    say('maintainer', 'robin'),
+    say('maintainer', agent.by, agent),
+    say('maintainer', agent.by, agent),
+    // Written before the server recorded agents.
+    say('maintainer', 'alex (agent)'),
+    say('owner', 'Sam (agent)'),
+    say('observer', 'robin (agent)'),
+    say('agent'),
+    { at, type: 'shared', role: 'maintainer', ...agent, title: 'log.txt' },
+    { at, type: 'request', requestedBy: 'maintainer', ...agent, id: 'x', title: 'Look', reason: 'Why' },
+  ].map((e, i) => ({ ...e, seq: i + 1 }));
+  const view = {
+    frame: { id: 'other', name: 'Panel' }, login: 'robin', joined: true, uploads: true, created: at, expires: at + 1e6, events, links: [],
+    people: [{ role: 'maintainer', name: agent.by, agentOf: 'robin', online: true }, { role: 'maintainer', name: 'robin', online: true }, { role: 'owner', name: 'Sam (agent)', online: true }],
+    files: [{ id: 'f', name: 'log.txt', size: 3, at, role: 'maintainer', ...agent }],
+  };
+  for (const [role, you, own] of [['owner', 'Sam (agent)', 'robin’s agent'], ['maintainer', 'robin', 'Your agent']]) {
+    socket.onmessage({ data: JSON.stringify({ ...view, role, you }) });
+    const me = role === 'maintainer';
+    const heads = [...el('feed').querySelectorAll('.msg')].map((li) => [
+      li.querySelector('.who b').textContent, li.querySelector('.who span').textContent, li.classList.contains('cont'),
+    ]);
+    assert.deepEqual(heads, [
+      [me ? 'You' : 'robin', 'Maintainer', false],
+      [own, 'Agent', false],
+      [own, 'Agent', true],
+      ['alex’s agent', 'Agent', false],
+      [me ? 'Sam (agent)' : 'You', 'Owner', false],
+      ['robin (agent)', 'Observer', false],
+      ['Gather AI', 'AI assistant', false],
+    ]);
+    const robots = [...el('feed').querySelectorAll('.msg')].map((li) => !!li.querySelector('.avatar.bot'));
+    assert.deepEqual(robots, [false, true, true, true, false, false, false]);
+    assert.match(el('feed').textContent, new RegExp(own + ' shared log.txt'));
+    assert.match(el('feed').textContent, new RegExp('Request · ' + own));
+    const people = [...el('roster').children].map((row) => [
+      row.querySelector('b').textContent, row.querySelector('small').textContent, !!row.querySelector('.bot'),
+    ]);
+    assert.deepEqual(people, [
+      [me ? 'You' : 'robin', 'Maintainer', false], [own, 'Agent', true], [me ? 'Sam (agent)' : 'You', 'Panel owner', false],
+    ]);
+    w.document.querySelector('[data-tab=files]').click();
+    assert.match(el('feed').textContent, new RegExp('From ' + own));
+    w.document.querySelector('[data-tab=all]').click();
+  }
+});

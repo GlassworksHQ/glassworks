@@ -5,6 +5,7 @@ import { qrImage } from './qr.mjs';
 import { asks, steps } from './steps.mjs';
 import { markdown } from './report.mjs';
 import * as seats from './seats.mjs';
+import { agentName, agentOf } from './names.mjs';
 import { download, upload } from './transfers.mjs';
 import { redact } from './bench/policy.mjs';
 
@@ -234,7 +235,12 @@ function icon(name) {
   svg.append(use);
   return svg;
 }
-function avatar(role, name) {
+function avatar(role, name, bot) {
+  if (bot) {
+    const span = piece('span', '', 'avatar bot');
+    span.append(icon('bot'));
+    return span;
+  }
   if (role === 'agent') {
     const span = piece('span', '', 'avatar ai');
     const img = document.createElement('img');
@@ -247,9 +253,13 @@ function avatar(role, name) {
   return piece('span', Array.from(from)[0].toUpperCase(), 'avatar ' + role);
 }
 const mine = (e) => e.role === room.role && (e.by || '') === (room.you || '');
+// A maintainer's coding agent has the maintainer's access, but is never shown as the person.
+const workerName = (login) => (room.role === 'maintainer' && login === room.you ? 'Your agent' : agentName(login));
 const speakerName = (e) =>
   e.role === 'agent'
     ? 'Gather AI'
+    : agentOf(e)
+      ? workerName(agentOf(e))
     : mine(e)
       ? 'You'
       : e.by || (e.role === 'maintainer' ? room.login : roleTag[e.role] || 'Guest');
@@ -258,11 +268,14 @@ function renderRoster() {
   const rows = [];
   for (const p of room.people || []) {
     const self = p.role === room.role && (p.name || '') === (room.you || '');
-    const name = p.name || roleTag[p.role];
-    rows.push([p.role, self ? 'You' : name, p.role === 'owner' ? 'Panel owner' : roleTag[p.role], p.online, name]);
+    const bot = agentOf({ ...p, by: p.name });
+    const name = bot ? workerName(bot) : p.name || roleTag[p.role];
+    const sub = bot ? 'Agent' : p.role === 'owner' ? 'Panel owner' : roleTag[p.role];
+    rows.push([p.role, self ? 'You' : name, sub, p.online, name, bot]);
   }
   const order = ['maintainer', 'owner', 'observer'];
-  rows.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+  // People first, then the agents that work for them.
+  rows.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]) || !!a[5] - !!b[5]);
   const a = room.agent;
   if (a)
     rows.push([
@@ -278,11 +291,11 @@ function renderRoster() {
       a.stage === 'connected' && !a.offline,
     ]);
   el('roster').replaceChildren(
-    ...rows.map(([role, name, sub, on, full]) => {
+    ...rows.map(([role, name, sub, on, full, bot]) => {
       const row = piece('div', '', 'person');
       const text = piece('div', '');
       text.append(piece('b', name), piece('small', on || role === 'agent' ? sub : sub + ' · Away'));
-      row.append(avatar(role, full), text, piece('span', '', 'dot' + (on ? '' : ' off')));
+      row.append(avatar(role, full, bot), text, piece('span', '', 'dot' + (on ? '' : ' off')));
       return row;
     }),
   );
@@ -527,17 +540,21 @@ const outcome = (status = '') =>
     : /complet|reply|approved|enabled|shared|verified|published|finished/i.test(status)
       ? 'ok'
       : 'neutral';
+const asker = (r) =>
+  r.requestedBy === 'agent' ? 'Gather AI' : agentOf(r) ? workerName(agentOf(r)) : r.by || room.login;
 function entry(e, prev, request) {
   const time = piece('time', clock(e.at));
   if (e.type === 'chat') {
     const li = piece('li', '', 'msg' + (e.channel === 'notes' ? ' notes' : ''));
-    if (prev?.type === 'chat' && prev.role === e.role && prev.by === e.by && e.at - prev.at < 300000)
+    const bot = agentOf(e);
+    const same = prev?.type === 'chat' && prev.role === e.role && prev.by === e.by && agentOf(prev) === bot;
+    if (same && e.at - prev.at < 300000)
       li.classList.add('cont');
     const body = piece('div', '');
     const who = piece('div', '', 'who');
-    who.append(piece('b', speakerName(e)), piece('span', roleTag[e.role] || ''), time);
+    who.append(piece('b', speakerName(e)), bot ? piece('span', 'Agent', 'tag') : piece('span', roleTag[e.role] || ''), time);
     body.append(who, formatted(e.text));
-    li.append(avatar(e.role, e.by), body);
+    li.append(avatar(e.role, e.by, bot), body);
     return li;
   }
   if ((e.type === 'result' && (e.output || e.reason)) || (e.type === 'request' && (e.reason || e.title))) {
@@ -546,7 +563,9 @@ function entry(e, prev, request) {
     top.append(
       piece(
         'span',
-        e.type === 'request' ? 'Request' + (e.requestedBy === 'agent' ? ' · Gather AI' : '') : e.status || 'Result',
+        e.type === 'request'
+          ? 'Request' + (e.requestedBy === 'agent' || agentOf(e) ? ' · ' + asker(e) : '')
+          : e.status || 'Result',
         'eyebrow',
       ),
       time,
@@ -565,7 +584,9 @@ function entry(e, prev, request) {
   }
   const li = piece('li', '', 'event ' + e.type + (e.type === 'result' ? ' ' + outcome(e.status) : ''));
   const text =
-    (e.type === 'observerJoined' || e.type === 'reinvite' ? (e.by || 'A maintainer') + ' ' : '') +
+    (e.type === 'observerJoined' || e.type === 'reinvite'
+      ? (agentOf(e) ? workerName(agentOf(e)) : e.by || 'A maintainer') + ' '
+      : '') +
       (labels[e.type] || '') ||
     (e.type === 'shared' && e.role ? speakerName(e) + ' shared ' + e.title : '') ||
     e.text ||
@@ -595,7 +616,7 @@ function proposalCard() {
         (p.impact === 'write' ? 'Writes storage' : p.impact === 'ram-only' ? 'Changes device state' : 'Read only'),
       'eyebrow',
     ),
-    piece('small', p.requestedBy === 'agent' ? 'From Gather AI' : 'From the maintainer'),
+    piece('small', 'From ' + (p.requestedBy === 'agent' || agentOf(p) ? asker(p) : 'the maintainer')),
   );
   const waits = p.status === 'pending' && p.armedUntil > Date.now();
   li.append(top, piece('h3', p.title), piece('p', p.explanation));
@@ -647,7 +668,7 @@ function reviewCard(r) {
   box.append(
     piece(
       'span',
-      (kind === r.title ? 'Request' : kind) + ' · ' + (r.requestedBy === 'agent' ? 'Gather AI' : r.by || room.login),
+      (kind === r.title ? 'Request' : kind) + ' · ' + asker(r),
       'eyebrow',
     ),
     piece('h3', r.title),
@@ -881,6 +902,7 @@ async function saveFile(file) {
     el('feedback').textContent = 'Could not verify the download. Try again.';
   }
 }
+const sharer = (file) => (file.role === 'agent' ? 'Gather AI' : agentOf(file) ? workerName(agentOf(file)) : file.by);
 function fileCard(file) {
   const li = piece('li', '', 'card file');
   const glyph = piece('span', '', 'fileicon');
@@ -895,7 +917,7 @@ function fileCard(file) {
         .filter(Boolean)
         .join(' · '),
     ),
-    piece('small', (file.by ? 'From ' + file.by + ' · ' : 'Shared ') + clock(file.at)),
+    piece('small', (file.by || file.role === 'agent' ? 'From ' + sharer(file) + ' · ' : 'Shared ') + clock(file.at)),
     actions,
   );
   if (file.name === 'boot.img' && !file.archive && room.role === 'maintainer') {
@@ -1553,7 +1575,7 @@ function announce(fresh) {
   const e = news.at(-1);
   const body =
     e.type === 'chat'
-      ? 'New message from ' + speakerName(e)
+      ? 'New message from ' + speakerName(e).replace(/^Your/, 'your')
       : e.type === 'request'
         ? room.role === 'owner'
           ? 'A step is waiting for you'
@@ -2022,7 +2044,9 @@ function drawDetail() {
         'small',
         [
           item.title && item.device,
-          item.login && !workspace.local ? 'Opened by @' + item.login : '',
+          item.login && !workspace.local
+            ? 'Opened by ' + (item.agentOf ? agentName('@' + item.login) : '@' + item.login)
+            : '',
           item.step,
           item.percent != null ? item.percent + '%' : '',
           ...(item.transports || []).map((t) => transports[t] || t),

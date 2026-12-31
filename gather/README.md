@@ -55,6 +55,8 @@ not anyone is there. A failed copy is tried again every five minutes and never h
   is proposed and again when it is claimed. A claim is used once and never replayed.
 - **A write needs a way back.** It must name a target that was backed up and verified over the same connection, and the
   owner must confirm they still have the copy saved on their computer. The result is read back.
+- **An agent never passes for a person.** The server marks everything a maintainer's coding agent does with `agentOf`,
+  from the grant it signed in with. A name proves nothing, so the page never guesses from one that people can choose.
 - **Audiences are enforced on the server.** A maintainer can delegate their seat to their own coding agent.
   Private text reaches the owner and maintainer seats. Team notes reach maintainer seats only.
   Guest AI gets Everyone, requests, results and shared files. Observers get the same without files.

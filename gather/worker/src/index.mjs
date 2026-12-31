@@ -14,6 +14,7 @@ import { kilnDiagnostic, redact } from '../../../tools/remote-bench/policy.mjs';
 
 import { auth, hosted, local, principal } from './auth.mjs';
 import { access as agentAccess, activeAgent, asMaintainer } from './delegation.mjs';
+import { signature } from '../public/names.mjs';
 import { kilnBeta } from '../../beta.mjs';
 import { teamCatalog, saveFrame } from './team-frames.mjs';
 import { catalog, frameScreen } from './catalog.mjs';
@@ -227,6 +228,7 @@ export default {
           frame,
           title: clean(input.title, 90),
           login: user.login,
+          agentOf: signature(user).agentOf,
           creator: user.id,
           local: isLocal,
         }),
@@ -255,7 +257,7 @@ export default {
       const user = await principal(req, env);
       if (user) {
         headers.set('X-Creator', user.id);
-        headers.set('X-Login', user.delegated ? user.login + ' (agent)' : user.login);
+        headers.set('X-Login', user.login);
         if (user.delegated) headers.set('X-Delegate', user.delegated);
         headers.set('X-Until', String(user.until));
       }
@@ -271,6 +273,7 @@ const typedName = ({ frame, typed }) =>
 // Where the team's list shows a room.
 const filed = (room) => ({ frame: room.frame.id, device: typedName(room) });
 const checks = { screen: 'Check the display', startup: 'Check Android startup' };
+const signed = ({ by, agentOf }) => ({ by, agentOf });
 function record(room, type, fields = {}) {
   room.events.push({ seq: ++room.seq, at: Date.now(), type, ...fields });
   // Snapshots carry a recent window. The complete log lives in SQLite, so an
@@ -313,7 +316,7 @@ export class Room extends DurableObject {
       const room = await store.get('room');
       if (req.method === 'POST') {
         if (room) return deny();
-        const { id, frame, title, creator, login, local } = await req.json();
+        const { id, frame, title, creator, login, agentOf, local } = await req.json();
         const keys = { maintainer: id + random(20), owner: id + random(20) };
         const created = Date.now(),
           expires = created + idleMs;
@@ -338,6 +341,7 @@ export class Room extends DurableObject {
           ...filed({ frame }),
           title,
           login,
+          agentOf,
           created,
           expires,
           idle: idleMs,
@@ -398,7 +402,8 @@ export class Room extends DurableObject {
         via,
         // The exact link that opened this tab. A later link of the same kind must not admit it.
         link: via ? key : undefined,
-        name: role === 'maintainer' ? req.headers.get('X-Login') : undefined,
+        // From the grant, never from anything a client says about itself.
+        ...(role === 'maintainer' && signature({ login: req.headers.get('X-Login'), delegated: delegation })),
         admitted: role === 'owner' ? room.joined && !via : role !== 'observer',
       });
       if (role === 'kiln' || role === 'agent') await this.commit(room);
@@ -522,7 +527,7 @@ export class Room extends DurableObject {
       const fresh = await this.authorizeTransfer(key, creator, id);
       if (!fresh || fresh.connection !== scope.connection) return false;
       const room = await this.ctx.storage.get('room');
-      const { name, login, ...stored } = file;
+      const { name, from, ...stored } = file;
       const entry = fresh.share
         ? { ...stored, id: crypto.randomUUID(), shared: true, name: fileName(name) }
         : scope.stage
@@ -530,7 +535,7 @@ export class Room extends DurableObject {
           : { ...stored, id, backup: fresh, name: fresh.screenshot ? 'screenshot.png' : 'device-read.bin' };
       entry.at = Date.now();
       // A maintainer testing an owner tab carries both credentials. The capability decides.
-      entry.by = key === room.keys.maintainer ? login : fresh.share?.by;
+      Object.assign(entry, { role: fresh.share?.role }, key === room.keys.maintainer ? from : { by: fresh.share?.by });
       (room.files ??= []).push(entry);
       // Don't leave the first copy to the activity timer. A deploy in that minute would lose it, and the file.
       await this.schedule(room);
@@ -541,6 +546,7 @@ export class Room extends DurableObject {
           status: 'File shared',
           role: fresh.share.role,
           by: entry.by,
+          agentOf: entry.agentOf,
           image: entry.image,
         });
       await this.commit(room);
@@ -813,7 +819,7 @@ export class Room extends DurableObject {
           !reason &&
           (await deviceMessage(room, role, connection, b, this.env.FILES, record, benchMode(this.env), (why) => {
             reason = why;
-          }));
+          }, attachment.agentOf));
         if (ok && role === 'agent' && b.action === 'propose') room.agent.thinking = false;
         if (ok && b.action === 'release') this.terminal?.stop(connection);
       }
@@ -886,7 +892,7 @@ export class Room extends DurableObject {
       // The current owner keeps their seat until the new link is used.
       room.keys.invite = b.cancel === true ? undefined : room.id + random(20);
       if (!room.keys.invite) delete room.keys.invite;
-      else record(room, 'reinvite', { by: attachment.name });
+      else record(room, 'reinvite', signed(attachment));
     } else if (b.op === 'phone' && role === 'owner') {
       room.keys.phone = room.id + random(20);
       room.phoneUntil = Date.now() + 600000;
@@ -903,7 +909,7 @@ export class Room extends DurableObject {
       record(room, 'chat', {
         role,
         channel,
-        by: role === 'owner' ? room.ownerName : attachment.name,
+        ...(role === 'owner' ? { by: room.ownerName } : signed(attachment)),
         text: clean(b.text, textLimit),
       });
     } else if (b.op === 'archive' && role === 'maintainer') {
@@ -959,7 +965,7 @@ export class Room extends DurableObject {
         id: crypto.randomUUID(),
         check: b.check,
         requestedBy: role,
-        by: attachment.name,
+        ...signed(attachment),
         chat: observers ? b.chat === true : undefined,
         title: file
           ? types[b.check].title
@@ -1017,12 +1023,14 @@ export class Room extends DurableObject {
       room.pending = {
         id: crypto.randomUUID(),
         requestedBy: role,
+        ...signed(attachment),
         check: b.check,
         title: checks[b.check],
         reason: clean(b.reason, 300),
         running: false,
       };
-      record(room, 'request', { title: room.pending.title, id: room.pending.id, check: b.check });
+      const { id, title, requestedBy } = room.pending;
+      record(room, 'request', { title, id, check: b.check, requestedBy, ...signed(attachment) });
     } else return this.reject(ws);
     await this.commit(room);
     if (role === 'agent' || attachment.delegation) this.ack(ws, true);
@@ -1196,8 +1204,8 @@ export class Room extends DurableObject {
     const add = (role, name, extra) => rows.set(role + ':' + name, { role, name, online: true, ...extra });
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === except || ws.readyState !== 1) continue;
-      const { role, name, admitted, until } = ws.deserializeAttachment();
-      if (role === 'maintainer' && until > Date.now()) add(role, name);
+      const { role, name, by, agentOf, admitted, until } = ws.deserializeAttachment();
+      if (role === 'maintainer' && until > Date.now()) add(role, by, { agentOf });
       if (role === 'observer' && admitted) add(role, name);
       if (role === 'owner' && admitted) add(role, room.ownerName || '');
     }
@@ -1244,11 +1252,13 @@ export class Room extends DurableObject {
         frame: room.frame,
         events,
         progress: room.progress,
-        files: (room.files || []).map(({ id, name, size, by, at, backup }) => ({
+        files: (room.files || []).map(({ id, name, size, role, by, agentOf, at, backup }) => ({
           id,
           name,
           size,
+          role,
           by,
+          agentOf,
           at,
           target: backup?.target,
         })),
@@ -1300,7 +1310,7 @@ export class Room extends DurableObject {
       title: room.title,
       typed: typedName(room),
       login: room.login,
-      you: role === 'owner' ? room.ownerName : state.name,
+      you: role === 'owner' ? room.ownerName : state.by,
       ownerName: room.ownerName,
       people: this.people(room),
       observers: room.observers ? { chat: room.observers.chat } : null,

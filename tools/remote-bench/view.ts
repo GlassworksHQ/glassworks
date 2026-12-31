@@ -8,6 +8,7 @@ export interface Proposal {
   id: string;
   kind: 'action' | 'command';
   requestedBy?: 'maintainer' | 'agent';
+  agentOf?: string;
   binaryRead?: boolean;
   localSave?: boolean;
   readIds?: string[];
@@ -176,8 +177,9 @@ export function step(p: Proposal | undefined, count: number) {
     card.append(
       el(
         'p',
-        (p.requestedBy === 'agent' ? 'Gather AI' : 'Maintainer') +
-          ' request. Read what it runs before you approve it.',
+        'Request from ' +
+          (p.requestedBy === 'agent' ? 'Gather AI' : p.agentOf ? p.agentOf + '’s coding agent' : 'the maintainer') +
+          '. Read what it runs before you approve it.',
       ),
     );
     if (p.impact === 'ram-only')

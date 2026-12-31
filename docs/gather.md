@@ -40,8 +40,9 @@ account or anything installed. On Windows, some panels need a driver first. Gath
   checked for addresses, keys and serial numbers. That check isn't perfect, so look before you share.
 - Device output is filtered in your browser before it's sent. Backups and screenshots are not filtered.
 
-You can remove a guest AI or observers at any time. A maintainer's own coding agent is identified as an
-agent in the room. It can propose a step and the owner decides whether it runs.
+You can remove a guest AI or observers at any time. A maintainer's own coding agent has a square robot picture, an
+**Agent** badge and a name like “robin's agent”, so you can always tell it from the person. It can propose a step and
+the owner decides whether it runs.
 Ending the session deletes the conversation and files for everyone. So
 does a week without activity. Anything someone already downloaded stays with them.
 
