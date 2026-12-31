@@ -420,6 +420,29 @@ class SetupScreensTest {
         assertEquals(listOf(1f, 1f, 0f), (0..2).map(plates::litNow))
     }
 
+    /** Two titles were readable through each other: the old one even waited for the delay it had come in with. */
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun oldWordsAreGoneBeforeTheNextOnesCanBeRead() {
+        welcome("stack")
+        go("CHOOSE"); pass(1_500)
+        FirstRun.pickPocket(app, true)
+        fun changes(what: String, step: () -> Unit) {
+            val old = scene
+            step()
+            val new = scene
+            assertTrue(what, old !== new)
+            var ms = 0
+            while (new.alpha < 1f || new.translationY != 0f) {
+                pass(16); ms += 16
+                assertTrue("$what, $ms ms: ${old.alpha} and ${new.alpha}", old.parent == null || minOf(old.alpha, new.alpha) < .05f)
+                assertTrue("$what takes no longer than it did", ms <= 780)
+            }
+            assertTrue("$what: the old ones are gone", old.parent == null)
+        }
+        changes("looking") { go("FIND") }
+        pass(1_000)
+        changes("found") { found() }
+    }
+
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun aHomesColorsComeOverThePlatesWithTheRoom() {
         welcome("stack")
         plates.can = dev.glassworks.setup.SetupMove.ALL

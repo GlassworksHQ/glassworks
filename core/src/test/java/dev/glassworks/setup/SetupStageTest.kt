@@ -76,6 +76,12 @@ class SetupStageTest {
 
     private fun picture() = Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888).also { b -> Canvas(b).let { it.drawColor(0xFF0A0B0F.toInt()); stage.draw(it) } }
 
+    /** The first row with something of the stack in it. */
+    private fun topOf(b: Bitmap): Int {
+        val row = IntArray(b.width)
+        return (0 until b.height).first { y -> b.getPixels(row, 0, b.width, 0, y, b.width, 1); row.any { Color.green(it) > 0x30 } }
+    }
+
     private fun light(b: Bitmap, x: Int, y: Int, w: Int, h: Int): Float {
         val px = IntArray(w * h)
         b.getPixels(px, 0, w, x, y, w, h)
@@ -108,12 +114,18 @@ class SetupStageTest {
         pass(1_000)
         assertEquals(listOf(200f, 90f, 1f), at())
         assertFalse(stage.running)
+        // The same size elsewhere: the plates themselves go there, with everything else, and don't jump.
         stage.can = SetupMove.QUIET // only the plates, no soft light around them
+        val from = topOf(picture())
         stage.stand(PlateStack.Place(200f, 150f, 1f), there = true, ms = 900f)
-        pass(200)
-        val halfway = picture()
-        pass(1_200)
-        assertFalse("the same size elsewhere: it goes there, it doesn't jump", halfway.sameAs(picture()))
+        repeat(6) {
+            pass(128)
+            val top = topOf(picture())
+            assertEquals("the plates are where the camera is", from + stage.now.top - 90f, top.toFloat(), 1f)
+            if (it == 0) assertTrue("neither here nor there yet: $top", top in from + 5..from + 55)
+        }
+        pass(1_000)
+        assertEquals(from + 60, topOf(picture()))
         stage.stand(PlateStack.Place(200f, 150f, 1f), there = false, ms = 0f)
         assertEquals("no room for it", 0f, stage.glassUp, 0f)
     }
