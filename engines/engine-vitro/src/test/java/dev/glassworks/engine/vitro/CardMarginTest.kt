@@ -323,6 +323,23 @@ class CardMarginTest {
     }
 
     @Test
+    fun masonrySharesTheGapWithTheNextCardsTopMargin() = densities { activity ->
+        val dp = activity.resources.displayMetrics.density
+        val hidden = JSONObject(tile).put("visibility", JSONArray(shown.replace("\"on\"", "\"off\"")))
+        val empty = """{"type":"conditional","conditions":$shown,"card":$hidden}"""
+        for (before in listOf(tile, empty, "$tile,$empty")) for (top in listOf(2, 6, 12, 24)) {
+            val page = dashboard(activity, """{"type":"masonry","cards":[$before,${mod(clock, "${top}px 0 0")}]}""")
+            val slot = frames(page).single()
+            val column = slot.parent as android.view.ViewGroup
+            val above = column.getChildAt(0)
+            // HA 20261125.7: after a tile ending at 64 the clock starts at 72, 72, 76 or 88.
+            // An empty conditional at the start leaves the larger of its two margins (8px).
+            val bottom = if (before == empty) 0 else above.bottom
+            assertEquals("$before $top", maxOf(8, top) * dp.toDouble(), (slot.top + slot.inner.top - bottom).toDouble(), 1.0)
+        }
+    }
+
+    @Test
     fun masonryDoesNotCollapseThroughAStack() = densities { activity ->
         val stack = """{"type":"vertical-stack","card_mod":{"style":":host { padding-top: 12px; border: 2px solid red; }"},"cards":[${mod(clock)}]}"""
         val page = dashboard(activity, """{"type":"masonry","cards":[$stack]}""")

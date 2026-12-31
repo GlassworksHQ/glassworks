@@ -423,20 +423,23 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val unbounded = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         var first = true
+        var gap = 0
+        val masonry = parent is MasonryColumnsLayout
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
             val lp = c.layoutParams as? MarginLayoutParams ?: continue
             (lp as? CardParams)?.forgetHeights()
-            // In masonry the first hui-card shares its top margin with the ha-card inside it.
-            // The frame already includes the inner margin. Only add what the column's margin exceeds it by.
-            val want = when {
-                !first -> restTopPx
-                firstTopPx > 0 && parent is MasonryColumnsLayout ->
-                    (firstTopPx - (c.outerMarginFrame()?.paddingTop ?: 0)).coerceAtLeast(0)
-                else -> firstTopPx
-            }
+            // The ha-card shares its top margin with its host and the preceding bottom margin.
+            // The frame already includes the inner margin, and the column already left `gap` above it.
+            val inner = if (masonry) c.outerMarginFrame()?.paddingTop ?: 0 else 0
+            val want = if (inner > 0 && firstTopPx >= 0 && lp.bottomMargin >= 0) {
+                val shared = if (first) firstTopPx else lp.bottomMargin + restTopPx
+                maxOf(inner, shared) - inner - gap
+            } else if (first) firstTopPx else restTopPx
             if (lp.topMargin != want) lp.topMargin = want
+            // A visible conditional with a hidden child has no content to separate its margins.
+            gap = if (c is ConditionalColumn && c.getChildAt(0)?.visibility == GONE) gap + want + lp.bottomMargin else lp.bottomMargin
             first = false
         }
         exactExtra = 0.0
