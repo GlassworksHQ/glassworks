@@ -1,0 +1,242 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.content.Context
+import android.os.Handler
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.widget.FrameLayout
+import dev.glassworks.auth.FrontendUrls
+import dev.glassworks.auth.OAuth
+import dev.glassworks.engine.vitro.data.DefaultPanel
+import dev.glassworks.engine.vitro.data.WarmDashboardCache
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.inUse
+import dev.glassworks.web.HaPageData
+
+/**
+ * Where Home Assistant's root (`/`) leads on this page: the panel's address when its dashboard is set to Default, and a
+ * link's. Home Assistant's frontend opens the user's default panel there ([DefaultPanel]), so a page goes to that panel's
+ * own address, and never draws the root itself (#5594).
+ *
+ * What Home Assistant said last is on disk ([WarmDashboardCache.root]), so a start opens the right dashboard before it
+ * says it again. Without it (the first start after an update or a sign-in) the page connects and waits for the answer.
+ *
+ * When the answer changes, the page follows at that moment or not at all: only if it's still where the root led, and
+ * nobody touched it for [ALONE_MS] (a start that opened the kept answer needs only nobody on it now). Otherwise the new
+ * one is for the next time the root is opened: Home, the return when idle, a start. A default panel that's gone never
+ * moves an open page: an integration may only be reloading, or its server away.
+ *
+ * Main thread.
+ */
+internal class RootPanel(
+    private val main: Handler,
+    private val kept: () -> WarmDashboardCache?,
+    private val onPanelsHa: (String) -> Boolean,
+    private val touches: TouchedFrame,
+    private val page: Page,
+) {
+    interface Page {
+        /** The address the panel is set to. */
+        val start: String?
+        /** Whether a dashboard, or Home Assistant's own page, is there to be replaced. */
+        val drawn: Boolean
+        /** The page is where [address] leads. */
+        fun shows(address: String): Boolean
+        /** Runs [go] now if nothing of anybody's is open. Home Assistant's own page says so a moment later ([idle]). */
+        fun whenUnused(go: () -> Unit)
+        /** Opens [address] in place of what's there. */
+        fun open(address: String)
+    }
+
+    /** The Home Assistant asked last, and the panel its root opens. Null in it: not known. */
+    private var known: Pair<String, String?>? = null
+
+    /** What the root opens while the default panel ([known]) is gone. */
+    private var instead: Pair<String, String>? = null
+
+    /** The address that waits for the answer, as it was asked for. */
+    private var waiting: String? = null
+
+    /** The address the root just led to, which the page opens next. */
+    private var leading: String? = null
+
+    /** The page opened [leading], not the same address for a link. */
+    private var led = false
+
+    /** Home Assistant's own page was sent to the root, and hasn't gone on from it yet ([frontend]). */
+    private var sent = false
+
+    /** No answer yet for the sign-in this page has: the one that corrects a start. */
+    private var first = true
+
+    /** The panel to leave, while Home Assistant's page is asked whether something is open in it. */
+    private var leaving: String? = null
+    private val tooLate = Runnable { leaving = null }
+
+    private var warm: WarmStart? = null
+
+    private fun path(origin: String): String? {
+        known?.takeIf { it.first == origin }?.let { return it.second }
+        return kept()?.root(name(origin)).also { known = origin to it }
+    }
+
+    /** The address [url] leads to when it's the root of the panel's Home Assistant, or null: another address, or not known yet. */
+    fun at(url: String): String? {
+        if (!isRoot(url)) return null
+        val origin = OAuth.origin(url)!!
+        return (instead?.takeIf { it.first == origin }?.second ?: path(origin))?.let { address(url, it) }
+    }
+
+    private fun isRoot(url: String): Boolean = addressPath(url).isEmpty() && OAuth.origin(url) != null && onPanelsHa(url)
+
+    /** The page opens [url]: [at]'s address if there is one. */
+    fun open(url: String): String? {
+        waiting = null
+        sent = false
+        led = leading == url
+        leading = null
+        if (!isRoot(url)) return null
+        stay()
+        // Still gone when the root is opened again: that's the answer now, until it's back.
+        instead?.takeIf { it.first == OAuth.origin(url) }?.let {
+            known = it
+            instead = null
+            warm?.rootPanel(it.second)
+        }
+        return at(url).also { if (it == null) waiting = url else leading = it }
+    }
+
+    /** The dashboard and view [url] opens, or [DefaultPanel.WAITING] for a root that isn't known yet. */
+    fun route(url: String): Pair<String?, String?> =
+        if (isRoot(url) && at(url) == null) DefaultPanel.WAITING to null else LovelaceParser.parseRoute(url)
+
+    /**
+     * The address for Home Assistant's own page when it opens [url]. A panel only its frontend draws leaves Vitro with no
+     * connection to hear of a change on, so where the root led there, it gets the root ([connected]: Vitro has one).
+     */
+    fun frontend(url: String, connected: Boolean): String {
+        sent = !connected && led
+        return if (sent) address(url, "") else url
+    }
+
+    /**
+     * Home Assistant's own page went to [url] from the root it was sent to ([frontend]): true while that's still the root,
+     * which its router replaces at once, and when it led to a dashboard that isn't the one Vitro knew, which Vitro opens.
+     */
+    fun routed(url: String?): Boolean {
+        if (!sent || url == null || FallbackReturn.inFrontendWorkflow(url)) return false
+        if (isRoot(url)) return true
+        val origin = OAuth.origin(url) ?: return false
+        val path = addressPath(url)
+        if (path.substringBefore('/') == "auth") return false
+        sent = false
+        val last = path(origin)
+        if (!LovelaceParser.isDashboardUrl(url) || !onPanelsHa(url) || path == last || path.startsWith("$last/")) return false
+        known = origin to path.substringBefore('/')
+        main.post { page.start?.takeIf(::isRoot)?.let(page::open) }
+        return true
+    }
+
+    /**
+     * Home Assistant said which panel the root opens ([DefaultPanel.Answer]): [settled] once it has started, [gone] when
+     * it's only in place of a default the user doesn't have. [warm]: its client's; [dashboard]: the one the page opens.
+     */
+    fun answered(origin: String, path: String, settled: Boolean, gone: Boolean, warm: WarmStart, dashboard: () -> String?) {
+        val last = path(origin)
+        if (last != null && !settled) return
+        this.warm = warm
+        val corrects = first
+        if (settled) first = false
+        instead = null
+        // Where the page is, if the root led it there.
+        val start = page.start?.takeIf { last != null && last != path && isRoot(it) && page.shows(address(it, last)) }
+        if (gone && last != null && (start == null || page.drawn)) {
+            if (path != last) instead = origin to path
+            return
+        }
+        known = origin to path
+        if (settled) warm.rootPanel(path)
+        waiting?.takeIf { OAuth.origin(it) == origin }?.let {
+            page.open(it)
+            return warm.onAccessKnown(dashboard()) // Home's kept layout, which nobody could ask for before
+        }
+        if (start == null) return
+        if (!page.drawn) return page.open(start)
+        if (!corrects && !touches.leftAloneFor(ALONE_MS)) return
+        leaving = last
+        main.postDelayed(tooLate, ANSWER_MS)
+        page.whenUnused(::idle)
+    }
+
+    /** Nothing of anybody's is open in the page, as asked. */
+    fun idle() {
+        val from = leaving ?: return
+        stay()
+        page.start?.takeIf { isRoot(it) && page.shows(address(it, from)) }?.let(page::open)
+    }
+
+    private fun stay() {
+        leaving = null
+        main.removeCallbacks(tooLate)
+    }
+
+    /** [url], the page's address, or the root if that's what led there: another user's leads elsewhere. */
+    fun asked(url: String?): String? {
+        val start = page.start?.takeIf(::isRoot) ?: return url
+        return if (url != null && at(start)?.let(page::shows) == true) start else url
+    }
+
+    /** Another Home Assistant or sign-in, or the page ends. */
+    fun forget() {
+        stay()
+        known = null
+        instead = null
+        warm = null
+        first = true
+    }
+
+    companion object {
+        /** How long nobody may have touched the page before it follows a changed default. */
+        const val ALONE_MS = 30_000L
+
+        /** How long Home Assistant's own page has to say that nothing is open in it: longer, and something is. */
+        const val ANSWER_MS = 2_000L
+
+        /** What the answer for [origin] is kept under: two homes at one address each have their own ([HaPageData.space]). */
+        fun name(origin: String): String = "$origin\u0000${HaPageData.space}"
+
+        /** As `navigate` in HA's `hass-router-page.ts`: the root's query stays, its fragment goes. */
+        private fun address(root: String, path: String): String =
+            "${OAuth.origin(root)}/$path" + root.substringBefore('#').substringAfter('?', "").let { if (it.isEmpty()) "" else "?$it" }
+    }
+}
+
+/** The page's frame, the native view and Home Assistant's page both in it: when somebody last touched either. */
+internal class TouchedFrame(context: Context) : FrameLayout(context) {
+    private var touched = Long.MIN_VALUE
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        touched = SystemClock.elapsedRealtime()
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        touched = SystemClock.elapsedRealtime()
+        return super.dispatchKeyEvent(event)
+    }
+
+    fun leftAloneFor(ms: Long): Boolean = touched == Long.MIN_VALUE || SystemClock.elapsedRealtime() - touched >= ms
+}
+
+/** Nobody is at the dashboard, nor has its sidebar or menu open. */
+internal fun VitroView.unused(): Boolean = !sidebar.open && !header.menu.open && !inUse()
+
+/** Whether the page at [location] is where [address] starts: that view, or its dashboard's first ([landsOn] knows the native ones). */
+internal fun startsAt(address: String, location: String?): Boolean =
+    location != null && OAuth.origin(location) == OAuth.origin(address) && !FrontendUrls.shouldReturnOnIdle(location, address)

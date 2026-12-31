@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.model.StrategyPanels
+
 /** The dashboards (origin and path) HA's frontend draws, not Vitro, and why, for Settings → Labs. Main thread. */
 internal class FrontendDashboards {
     /** Home Assistant has no config for them, Vitro doesn't draw what it has, or this user may not open them. */
@@ -45,6 +47,14 @@ internal class FrontendDashboards {
     }
 
     fun retryFailed() = failed.clear()
+
+    /** Reload: a panel of [origin]'s Home Assistant that had nothing to show and is [listed] may have by now (Energy, set up since). */
+    fun reload(origin: String?, listed: (panel: String) -> Boolean) {
+        retryFailed()
+        kept.entries.removeAll { (key, why) ->
+            why == VitroDrawing.NO_CONFIG && key.first == origin && key.second.let { it in StrategyPanels.ALL && listed(it!!) }
+        }
+    }
 
     fun clear() {
         kept.clear()

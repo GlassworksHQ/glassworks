@@ -238,6 +238,14 @@ While music plays, the panel's own [audio tab](sendspin.md#show-whats-playing) s
 | The energy summary of the Home dashboard, beside a card with its `collection_key` (`energy_home_dashboard`) | It shares that collection, so a period picked there is shown as today's energy (read in the source, not tried) | It has a collection of its own, always today's | The summary means today | #4057, `HomeSummaryCardTest` |
 | The power graph with its solar, battery or grid sources drawn as one, in a theme that names their color with a word (`energy-solar-color: red`) | The line has that color, but the area under it has none it can draw (read in the source, not tried) | The area has the line's color | An area without its color looks broken | #4217, `EnergyChartsTest` |
 
+## While Home Assistant restarts
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| Forecasts, to-do lists and the History page after a reconnect that comes before their integration is loaded, or their entity set up | Its subscriptions are refused and not sent again, so they stop updating until the page is reloaded; only the weather card asks again, if its entity is missing (read in `connection.ts`, `data/history.ts` and `hui-weather-forecast-card.ts`, not tried) | Sends them once more when their integration has loaded and their entity has a state, and at the latest when Home Assistant runs | Nobody reloads a wall panel | `HaDashboardClientTest.aHeldSubscriptionOutlivesARestartThatHasntLoadedItsIntegrationYet`, `HistoryPanelViewTest` |
+| The open Energy page | Shows a loading screen while its panel isn't listed (read in `partial-panel-resolver.ts`, not tried) | The page stays until Energy is loaded, and goes to Home Assistant's own only if it isn't once Home Assistant runs | The numbers from before the restart are still right | `HaDashboardClientTest.theOpenEnergyPageStaysWhileHomeAssistantRestarts` |
+| The list on the open Calendar page | Lists the calendars again when the entity registry is read, with the states loaded by then (read in `ha-panel-calendar.ts`, not tried) | Keeps the ones it lists until Home Assistant runs | A calendar shouldn't go and come back with every restart | `CalendarPanelTest.calendarsStayInTheListWhileHomeAssistantRestarts` |
+
 ## Custom cards
 
 | What | Home Assistant | Vitro | Why | Issue and test |

@@ -321,6 +321,15 @@ class EditedDashboardsTest {
         assertTrue(reads.isEmpty())
     }
 
+    @Test fun reloadTriesTheListedPanelsOfThisHomeAssistantAgain() {
+        val d = FrontendDashboards()
+        val other = "https://other.example"
+        val all = listOf(base to "energy", base to "light", base to "one", other to "energy")
+        all.forEach { d.keep(it, VitroDrawing.NO_CONFIG) }
+        d.reload(base) { it == "energy" }
+        assertEquals("an unlisted panel, a dashboard and another server's stay", listOf(false, true, true, true), all.map { it in d })
+    }
+
     @Test fun whatHomeAssistantsFrontendDrawsAndWhy() {
         val d = FrontendDashboards()
         val (one, two, admin) = listOf(base to "one", base to "two", base to "admin")

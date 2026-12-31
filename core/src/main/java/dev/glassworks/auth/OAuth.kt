@@ -506,15 +506,19 @@ object FrontendUrls {
      * True when [url] is a page of [dashboard], the one the panel is set to: the same origin ([originOf]) and, whatever
      * the query (`external_auth=1`), the same dashboard. A dashboard set without a view (`/dashboard-wall`) is on any
      * of its views (`/dashboard-wall/0`, as Vitro reports the one on screen), and Home Assistant's root (`/`) is on
-     * what HA's frontend shows for it: its Home panel (`/home`, 2026.11's default panel) or Overview (`/lovelace/…`).
+     * the panel it opened last ([firstView]: the user's default one, whichever that is), or, while that isn't known, on
+     * its Home panel (`/home`) or Overview (`/lovelace/…`).
      */
-    fun onDashboard(url: String, dashboard: String): Boolean {
+    fun onDashboard(url: String, dashboard: String, firstView: String? = null): Boolean {
         val a = originOf(url) ?: return false
         if (a != originOf(dashboard)) return false
         val u = segments(url)
         val d = segments(dashboard)
         return when {
-            d.isEmpty() -> u.isEmpty() || u[0] == "home" || u[0] == "lovelace"
+            d.isEmpty() -> {
+                val opened = firstView?.takeIf { originOf(it) == a }?.let(::segments)?.firstOrNull()
+                u.isEmpty() || if (opened != null) u[0] == opened else u[0] == "home" || u[0] == "lovelace"
+            }
             d.size == 1 -> u.isNotEmpty() && u[0] == d[0] && u.size <= 2
             else -> u == d
         }

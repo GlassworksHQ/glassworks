@@ -55,8 +55,7 @@ internal class AndroidTheme(private val owner: VitroView, private val follow: ()
 
     private fun now() = (owner.context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
-    private fun inUse() = owner.sheetOpen || owner.nativePanel != null || OpenDialogs.any(owner) || OpenWindows.holdsCards(owner) ||
-        owner.session?.stateDraws?.fingerOn == true || owner.typedWithin(STILL_MS)
+    private fun inUse() = owner.nativePanel != null || owner.inUse()
 
     companion object {
         const val LOOK_MS = 1_000L
@@ -65,6 +64,10 @@ internal class AndroidTheme(private val owner: VitroView, private val follow: ()
         const val STILL_MS = 120_000L
     }
 }
+
+/** Somebody is in the middle of something: a sheet or a dialog is open, a finger is on it, or text was typed lately. */
+internal fun VitroView.inUse(): Boolean = sheetOpen || OpenDialogs.any(this) || OpenWindows.holdsCards(this) ||
+    session?.stateDraws?.fingerOn == true || typedWithin(AndroidTheme.STILL_MS)
 
 /** The dialogs on screen, each a window of its own. Main thread. */
 internal object OpenDialogs {

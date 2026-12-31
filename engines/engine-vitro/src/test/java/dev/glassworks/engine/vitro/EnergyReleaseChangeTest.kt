@@ -89,6 +89,27 @@ class EnergyReleaseChangeTest {
         assertEquals("a patch changes nothing", 2, reads)
     }
 
+    /** A card first shown while Home Assistant starts: not empty until 20 past the hour. */
+    @Test fun settingsFirstAskedWhileHomeAssistantStartsAreAskedAgainOnceEnergyIsLoaded() {
+        fun state(state: String, vararg components: String) {
+            config = JSONObject().put("version", "2026.12.4").put("state", state).put("components", org.json.JSONArray(components.toList()))
+            watchers.toList().forEach { it(config) }
+            main.idle()
+        }
+        refuses = true
+        state("NOT_RUNNING")
+        val got = ArrayList<EnergyData>()
+        session.energyCollection("energy_one").read(got)
+        assertTrue("asked, and refused", reads == 1 && got.isEmpty())
+        state("NOT_RUNNING", "history")
+        assertEquals("not before it's loaded", 1, reads)
+        refuses = false
+        state("NOT_RUNNING", "history", "energy")
+        assertEquals("the settings once it is", listOf("grid"), got.lastOrNull()?.prefs?.sources?.map { it.type })
+        state("RUNNING", "history", "energy")
+        assertEquals("and no more", 2, reads)
+    }
+
     @Test fun settingsReadBeforeDecemberIsKnownAreNotReadTwice() {
         val got = ArrayList<EnergyData>()
         session.energyCollection("energy_one").read(got)

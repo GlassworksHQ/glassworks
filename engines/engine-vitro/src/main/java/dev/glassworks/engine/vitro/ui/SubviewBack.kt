@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.navigationPath
@@ -12,7 +13,7 @@ import dev.glassworks.engine.vitro.navigationPath
  * A subview's way back, as HA's back arrow takes it (frontend 20261125.1 `hui-root.ts` `_goBack`): to the view's
  * `back_path` in place of the subview; else back through the page's history; else, with no history (the panel started
  * on the subview), to the dashboard's root in place of the subview, or, when the dashboard's first view is a subview
- * itself, to HA's root, which Vitro opens as the Home panel (`/home`, see [subviewRoot]).
+ * itself, to HA's root ([subviewRoot]).
  *
  * The arrow and the host's Back key both go this way (#1001). A kiosk hides HA's header, and the arrow with it, so the
  * Back key or gesture is then the only way out of a subview, and it must never do nothing there.
@@ -43,15 +44,17 @@ internal val VitroView.onSubview: Boolean
 
 /**
  * HA's fallback: the dashboard's root only when its first view is a real one (`route.prefix`), else Home Assistant's
- * root, `navigate("/", {replace})`. HA's frontend opens its default panel there, the Home panel (2026.11
- * `src/data/panel.ts` DEFAULT_PANEL, `/home`) unless the user picked another. Vitro reads `/` as Overview, so on
- * Overview, whose first view is the subview on screen, `/` would open that subview again and Back would never leave it:
- * the Home panel's own path goes to HA's frontend, as HA's root does.
+ * root, `navigate("/", {replace})`, which opens the user's default panel ([dev.glassworks.engine.vitro.RootPanel]). When
+ * that's the dashboard on screen, whose first view is this subview, Back would open it again and never leave it: then,
+ * or while the default isn't known, it's the Home panel.
  */
-private fun VitroView.subviewRoot(views: List<ViewConfig>): String =
-    if (views.firstOrNull()?.subview == true) HA_ROOT else dashboardRoot() ?: HA_ROOT
+private fun VitroView.subviewRoot(views: List<ViewConfig>): String {
+    if (views.firstOrNull()?.subview != true) return dashboardRoot() ?: HOME
+    val root = haOrigin()?.let { sidebar.rootLeadsTo("$it/") } ?: return HOME
+    return if (LovelaceParser.parseRoute(root).first == drawnDashboard()) HOME else "/"
+}
 
-private const val HA_ROOT = "/home"
+private const val HOME = "/home"
 
 /**
  * HA's `sanitizeNavigationPath` and the navigation after it, as a browser resolves the path: the path on Home
