@@ -1531,13 +1531,15 @@ export function UsbReadingGuide({
 
   // The desktop stage follows the current section. On phones each player stays with its steps.
   const inline = narrow || info.printing;
-  const guide = useUsbSetupGuide(dev, 'install', { reveal: () => { jump('guide-debug'); } });
-  const undo = useUsbSetupGuide(dev, 'undo', { reveal: () => { jump('guide-undo'); } });
+  const chapter = active === 'guide-prepare' ? 'guide-debug' : active;
+  const reveal = (section: string) => inline || chapter === section ? undefined : () => { jump(section); };
+  const guide = useUsbSetupGuide(dev, 'install', { reveal: reveal('guide-debug') });
+  const undo = useUsbSetupGuide(dev, 'undo', { reveal: reveal('guide-undo') });
   const allow = useUsbSetupGuide(dev, 'allow');
-  const current = active === 'guide-undo' ? undo : active === 'guide-allow' ? allow : guide;
+  const current = chapter === 'guide-undo' ? undo : chapter === 'guide-allow' ? allow : guide;
   const desktopStage = inline && guide
     ? <DevicePreviewStage frameId={dev.id} label={dev.name} />
-    : !narrow && (active === 'guide-permissions' || active === 'guide-setup')
+    : !narrow && (chapter === 'guide-permissions' || chapter === 'guide-setup')
       ? <PanelStage frameId={dev.id} awake lamp={{ height: 1, cool: true }} />
       : current?.illustration ?? (
         <UplightStageFrame lamp={{ height: 0.72 }}>

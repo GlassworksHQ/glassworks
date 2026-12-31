@@ -46,8 +46,12 @@ describe('/meta-portal prepared USB flow with Allow prompt', () => {
     render(<UsbReadingGuide dev={metaPortalGo} base="/meta-portal-go" initialSection="guide-allow" />);
     expect(screen.getByRole('img', { name: 'Always allow from this computer' })).toBeTruthy();
     const undo = within(screen.getByRole('region', { name: 'The way back' }));
-    fireEvent.click(undo.getByRole('button', { name: /Open the Glassworks menu/ }));
-    expect(screen.getByRole('img', { name: 'Open the Glassworks menu' })).toBeTruthy();
+    const open = undo.getByRole('button', { name: /Open the Glassworks menu/ });
+    expect(open.hasAttribute('aria-controls')).toBe(false);
+    expect(open.hasAttribute('aria-current')).toBe(false);
+    fireEvent.click(open);
+    expect(open.getAttribute('aria-controls')).toBe(screen.getByRole('img', { name: 'Open the Glassworks menu' }).id);
+    expect(open.getAttribute('aria-current')).toBe('step');
     expect(undo.getByText(/Settings → Debug → ADB Enabled/)).toBeTruthy();
     expect(window.location.hash).toBe('#guide-undo');
   });

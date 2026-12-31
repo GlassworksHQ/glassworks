@@ -1,0 +1,101 @@
+import { DeviceModel } from '@glassworks/frame-card';
+import type { GuideStep, RecoveryData } from '@glassworks/kiln-core';
+import { FRAMES, RENDERS } from '../frames/catalog';
+import { useKilnT } from '../i18n/kiln';
+import { RearUsb } from './RearUsb';
+import s from './DeviceDetail.module.css';
+
+function UsbPicker({ name }: { name: string }) {
+  const t = useKilnT();
+  return (
+    <div className={s.laptop}>
+      <div className={s.browser}>
+        <div className={s.chooser}>
+          <b>USB</b>
+          <div className={s.choice}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 20V3l-2 3h4l-2-3M12 16l-5-4V9m5 4 5-4V7" />
+              <circle cx="12" cy="20" r="1.6" /><circle cx="7" cy="9" r="1" /><path d="M16 7h2V5h-2z" />
+            </svg>
+            {name}
+          </div>
+          <div className={s.connect}>{t('common.connect')}</div>
+          <svg className={s.cursor} viewBox="0 0 20 24" stroke="var(--night)" strokeWidth="1.5" fill="var(--s-fg)" strokeLinejoin="round">
+            <path d="M2 2v19l5-5 3.4 6 3.6-2-3.4-6H18Z" />
+          </svg>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Corner({ data, settings }: { data: RecoveryData; settings: string }) {
+  return (
+    <div className={s.screen}>
+      <img className={s.dashboard} src={RENDERS[data.frame]} alt="" />
+      <div className={s.gesture}><span className={s.touch} />×5</div>
+      <div className={s.drawer}>
+        <b>{data.screen?.short}</b>
+        <i /><i />
+        <div>{settings}<span className={s.chevron} /><span className={s.touch} /></div>
+      </div>
+    </div>
+  );
+}
+
+/** The labels are the ones to look for on the device. A tap is visible even on firmware
+ * where the switch looks exactly the same before and after it is pressed. */
+function Menu({ settings, page, tap }: { settings: string; page: string; tap: string }) {
+  return (
+    <div className={s.screen}>
+      <b className={s.heading}>{settings}</b>
+      <div className={s.sidebar}>
+        <i /><i /><i /><i /><i />
+        <b>{page}<span className={s.touch} /></b>
+      </div>
+      <div className={s.setting}>
+        <i />
+        <div>{tap}<span className={s.chevron} /><span className={s.touch} /></div>
+        <i />
+      </div>
+    </div>
+  );
+}
+
+function TrustPrompt({ allow }: { allow: boolean }) {
+  const t = useKilnT();
+  return (
+    <div className={s.screen}>
+      <div className={s.dialog}>
+        <b>{t('usb.allow.mock.title')}</b>
+        <span>{t('usb.allow.mock.fingerprint')}</span>
+        <div className={s.trust}>
+          <i>{allow ? '✓' : <span className={s.touch} />}</i>
+          {t('usb.allow.mock.always')}
+        </div>
+        <div className={s.actions}>
+          {t('usb.allow.mock.cancel')}
+          <b>{t('usb.allow.mock.allow')}{allow && <span className={s.touch} />}</b>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Static artwork for the active action. player.ts positions every moving part. */
+export function DeviceDetail({ data, step, id }: { data: RecoveryData; step: GuideStep; id: string }) {
+  const screen = data.screen;
+  const design = FRAMES.find(f => f.id === data.frame);
+  if (step === 'cover' || step === 'plug') {
+    return data.port?.edge === 'back' && <RearUsb at={data.port.at} lifting={step === 'cover'} />;
+  }
+  if (step === 'pick') return <UsbPicker name={screen?.short ?? data.name} />;
+  if (!design || !screen) return null;
+  return (
+    <DeviceModel id={id} model={design.model} label={data.name} view={{ rx: -5, ry: -15 }} aspect={1.36}>
+      {step === 'corner' && <Corner data={data} settings={screen.undoSettings} />}
+      {step === 'menu' && <Menu settings={screen.settings} page={screen.page} tap={screen.tap} />}
+      {(step === 'trust' || step === 'allow') && <TrustPrompt allow={step === 'allow'} />}
+    </DeviceModel>
+  );
+}

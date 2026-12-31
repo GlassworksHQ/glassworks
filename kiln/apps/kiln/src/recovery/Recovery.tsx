@@ -1,9 +1,8 @@
 'use client';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { BridgeHeader } from '@glassworks/kiln-core';
-import { LABELS, mount, type Player, type PlayerWords, type RecoveryData, type RecoveryPose } from './player';
-import { GuideControls } from '../components/GuideControls';
-import { useText } from '../i18n/I18n';
+import type { RecoveryData, RecoveryPose } from './player';
+import { useGuide } from './Guide';
 import { useKilnT } from '../i18n/kiln';
 
 /** Always-visible high-contrast 2D header pinout card so users never bridge power (+5V) or relay pins by mistake. */
@@ -111,69 +110,11 @@ export function Recovery({
   aboveClass?: string;
   belowClass?: string;
 }) {
-  const t = useKilnT();
-  const tx = useText();
-  const svg = useRef<SVGSVGElement>(null);
-  const player = useRef<Player | null>(null);
-  const [beat, setBeat] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  useEffect(() => {
-    const element = svg.current;
-    if (!element) return;
-    const words: PlayerWords = {
-      wiring: t('recovery.uart.wiring'), vcc: t('recovery.uart.vcc'),
-      uartTitle: (label, voltage) => t('recovery.uart.title', { label, voltage }),
-    };
-    const p = mount(element, data, (i) => { if (i >= 0) setBeat(i); }, words, { uplight, pose });
-    player.current = p;
-    if (pose !== 'play') {
-      setPlaying(false);
-      return () => {
-        p.stop();
-        player.current = null;
-      };
-    }
-    const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => {
-      if (motion.matches) {
-        p.stop();
-        p.seek(data.steps.length - 1);
-      } else p.play();
-      setPlaying(!motion.matches);
-    };
-    update();
-    motion.addEventListener('change', update);
-    return () => {
-      motion.removeEventListener('change', update);
-      p.stop();
-      player.current = null;
-    };
-  }, [data, t, uplight, pose]);
-  // a frame's own labels are its words; Kiln's are made texts (player.ts)
-  const label = (st: RecoveryData['steps'][number]) => data.labels?.[st] ?? tx(LABELS[st]!);
-  const labels = data.steps.map(label);
-  const wiring = data.uart ? ` ${t('recovery.uart.label', { label: data.uart.label, voltage: data.uart.voltage, what: data.uart.what })}` : '';
-  function toggle() {
-    if (playing) player.current?.stop();
-    else player.current?.play();
-    setPlaying(!playing);
-  }
-  const showControls = pose === 'play';
+  const guide = useGuide(data, { uplight, pose });
   const showPinout = (pose === 'play' || pose === 'waiting') && Boolean(data.button?.bridge?.header);
-  const controls = showControls || showPinout ? (
+  const controls = guide?.controls || showPinout ? (
     <>
-      {showControls && (
-        <GuideControls
-          labels={labels} beat={beat} playing={playing}
-          onSeek={(i) => { player.current?.seek(i); }}
-          onToggle={toggle}
-          onReplay={() => {
-            player.current?.play();
-            player.current?.seek(0);
-            setPlaying(true);
-          }}
-        />
-      )}
+      {guide?.controls}
       {showPinout && data.button?.bridge?.header && <PinoutCard header={data.button.bridge.header} />}
     </>
   ) : null;
@@ -183,7 +124,7 @@ export function Recovery({
       <div className="recview">
         <div className={aboveClass}>
           {lamp}
-          <svg ref={svg} role="img" aria-label={t('recovery.label', { name: data.name, steps: labels.join(', '), button: data.button?.what ?? '' }) + wiring} />
+          {guide?.drawing}
         </div>
         <div className={belowClass}>{controls}</div>
       </div>
@@ -192,7 +133,7 @@ export function Recovery({
 
   return (
     <div className="recview">
-      <svg ref={svg} role="img" aria-label={t('recovery.label', { name: data.name, steps: labels.join(', '), button: data.button?.what ?? '' }) + wiring} />
+      {guide?.drawing}
       {controls}
     </div>
   );

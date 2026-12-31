@@ -1,10 +1,15 @@
 import { useId } from 'react';
-import { MATERIAL as M } from '../recovery/materials';
-import s from './UsbSetupGuide.module.css';
+import type { RecoveryData } from '@glassworks/kiln-core';
+import { MATERIAL as M } from './materials';
+import s from './DeviceDetail.module.css';
+
+type Location = Extract<RecoveryData['port'], { edge: 'back' }>['at'];
 
 /** Rear landmarks at device scale, with the hands-on work enlarged in the inset.
  * The cable approaches along the socket's normal. Its metal tip disappears as it seats. */
-export function RearUsb({ covered, pedestal, lifting }: { covered: boolean; pedestal?: boolean; lifting: boolean }) {
+export function RearUsb({ at, lifting }: { at: Location; lifting: boolean }) {
+  const covered = at === 'handle';
+  const pedestal = at === 'pedestal';
   const id = useId();
   const paint = (name: string) => `url(#${id}-${name})`;
   const [x, y] = covered ? [184, 213] : pedestal ? [183, 356] : [238, 268];

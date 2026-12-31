@@ -35,7 +35,7 @@ export {
   LauncherError, type GiveBackProgress, type GiveBackResult, frameApk, frameFromInstaller, frameWayBack, frameWords,
   type AppPhase, type AppResult, type AppSettings, type AskCopy, type DemoFrame, type FrameCode, type FrameInstallerData, type FrameUsb, type FrameSim, type FrameTimes, type FrameWords, type KilnFrame, type RecoveryMethod, type SilentWords, type UndoDepth, type UndoWayBack,
 } from './frame';
-export type { BridgeHeader, Mm, RecoveryData, Rect, Screw, Shown } from './recovery';
+export type { BridgeHeader, GuideStep, Mm, RecoveryData, Rect, Screw, Shown } from './recovery';
 export {
   DEVICE_WORDS, IN_PLACE_WORDS, ProxyError, WrongImage, cap, pickInList, deviceWords, inPlaceWords,
   type AppOverAdb, type AppVersion, type DeviceCheck, type DeviceEntry, type DeviceFrame, type KilnEntry, type DevicePhase, type DeviceReport, type DeviceSim, type DeviceWord,

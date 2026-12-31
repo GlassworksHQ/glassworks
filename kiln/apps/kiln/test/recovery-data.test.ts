@@ -5,7 +5,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { GuideStep } from '@glassworks/kiln-core';
 import { LABELS, mount, timeline, type RecoveryData, type Screw } from '../src/recovery/player';
 
 const repo = (p: string) => join(dirname(fileURLToPath(import.meta.url)), '../../../..', p);
@@ -14,9 +15,12 @@ const frames = readdirSync(repo('frames'), { withFileTypes: true }).filter((d) =
 const withRecovery = frames.filter((id) => existsSync(join(repo('frames'), id, 'design', 'recovery.json')));
 const data = (id: string) => read(`frames/${id}/design/recovery.json`) as unknown as RecoveryData;
 
-const KEYS = ['frame', 'name', 'body', 'cover', 'stand', 'board', 'button', 'uart', 'port', 'cord', 'power', 'steps', 'labels', 'ready'];
-const MOVES = ['screws', 'cover', 'cord', 'uart', 'hold', 'plug', 'power'] as const;
-const STEP_NEEDS = { screws: 'cover', cover: 'cover', hold: 'button', uart: 'uart', plug: 'port', cord: 'cord', power: 'power' } as const;
+const KEYS = ['frame', 'name', 'body', 'cover', 'stand', 'board', 'button', 'uart', 'port', 'cord', 'power', 'steps', 'labels', 'ready', 'screen'];
+const STEP_NEEDS = {
+  screws: 'cover', cover: 'cover', hold: 'button', uart: 'uart', plug: 'port', cord: 'cord', power: 'power',
+  corner: 'screen', menu: 'screen', pick: 'screen', trust: 'screen', allow: 'screen',
+} as const satisfies Record<GuideStep, keyof RecoveryData>;
+const MOVES = Object.keys(STEP_NEEDS);
 
 it('the design copy of the S1 recovery data equals the frame\'s, photo aside', () => {
   const { photo, ...design } = read('docs/design/kiln/recovery/aqara-s1-plus.json');
@@ -31,6 +35,107 @@ it('the recovery steps read as instructions (#141: "Back off" read as "back off!
 it('the S1 and the Mirror have recovery data, and each frame.json names its file', () => {
   expect(withRecovery).toEqual(expect.arrayContaining(['aqara-s1-plus', 'lululemon-mirror']));
   for (const id of frames) expect(read(`frames/${id}/design/frame.json`).recovery, id).toBe(withRecovery.includes(id) ? 'recovery.json' : undefined);
+});
+
+describe('one instruction player for the enclosure, touchscreen and computer', () => {
+  const screen = { short: 'Display', settings: 'Settings', page: 'Debug', tap: 'ADB Enabled', undoSettings: 'Android settings' };
+  const guide: RecoveryData = {
+    frame: 'test', name: screen.short, body: { w: 250, h: 170, thickness: 20 },
+    port: { edge: 'back', at: 'handle', kind: 'usb-c' }, screen,
+    steps: ['corner', 'menu', 'cover', 'plug', 'pick', 'trust', 'allow'],
+  };
+
+  it('plays a screen action after the normal case sequence without moving the existing hold or plug', () => {
+    const original = data('aqara-s1-plus');
+    const mixed: RecoveryData = { ...original, screen, steps: [...original.steps, 'allow'] };
+    const before = timeline(original);
+    const after = timeline(mixed);
+    expect(after.beats.slice(0, -1)).toEqual(before.beats);
+    expect(after.plug).toEqual(before.plug);
+    expect(after.hold).toEqual(before.hold);
+    const node = document.createElement('div');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.dataset.case = '';
+    node.append(svg);
+    const beat = vi.fn();
+    const p = mount(node, mixed, beat);
+    const start = svg.innerHTML;
+    p.seek(mixed.steps.indexOf('plug'));
+    expect(svg.innerHTML).not.toBe(start);
+    p.seek(mixed.steps.indexOf('allow'));
+    expect(beat).toHaveBeenLastCalledWith(original.steps.length);
+    expect(Number(node.style.getPropertyValue('--tap-opacity'))).toBeGreaterThan(0.9);
+    p.seek(0);
+    expect(beat).toHaveBeenLastCalledWith(0);
+  });
+
+  it('uses cover and plug for a recessed USB-C port without a power-on countdown', () => {
+    const tl = timeline(guide);
+    expect(tl.beats).toHaveLength(guide.steps.length);
+    expect(tl.ready).toBeUndefined();
+    expect(tl.cover?.end).toBeLessThan(tl.plug?.start ?? 0);
+    if (!tl.plug) throw new Error('Missing USB insertion');
+    const node = document.createElement('div');
+    const beat = vi.fn();
+    const p = mount(node, guide, beat);
+    p.seek(2);
+    expect(node.style.getPropertyValue('--cover')).toContain('rotate');
+    p.seek(3);
+    expect(node.style.getPropertyValue('--plug')).toContain('translate');
+    p.draw(tl.plug.end);
+    expect(Number(node.style.getPropertyValue('--tip-opacity'))).toBe(0);
+    for (const [i, [start, end]] of tl.beats.entries()) {
+      p.draw((start + end) / 2);
+      expect(beat).toHaveBeenLastCalledWith(i);
+    }
+  });
+
+  it('renders exactly five presses before revealing the drawer, all within three seconds', () => {
+    const node = document.createElement('div');
+    const p = mount(node, guide);
+    let pressed = false, count = 0;
+    for (let frame = 0; frame < 180; frame++) {
+      p.draw(frame / 60);
+      const scale = parseFloat(node.style.getPropertyValue('--corner-touch').slice(6));
+      if (scale < 0.8 && !pressed) count++;
+      pressed = scale < 0.8;
+    }
+    expect(count).toBe(5);
+    p.draw(4.5);
+    expect(Number(node.style.getPropertyValue('--corner-opacity'))).toBe(0);
+    expect(Number(node.style.getPropertyValue('--tap-opacity'))).toBeGreaterThan(0.9);
+    p.seek(0);
+    expect(Number(node.style.getPropertyValue('--corner-opacity'))).toBe(1);
+    expect(Number(node.style.getPropertyValue('--tap-opacity'))).toBe(1);
+  });
+
+  it('waits offscreen, resumes at the same step and respects a manual pause after scrolling back', () => {
+    vi.useFakeTimers({ toFake: ['performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    try {
+      const node = document.createElement('div');
+      const beat = vi.fn();
+      const p = mount(node, guide, beat);
+      p.play();
+      vi.advanceTimersByTime(700);
+      p.setVisible(false);
+      const paused = node.style.cssText;
+      vi.advanceTimersByTime(12_000);
+      expect(node.style.cssText).toBe(paused);
+      p.setVisible(true);
+      vi.advanceTimersByTime(150);
+      expect(node.style.cssText).not.toBe(paused);
+      expect(beat).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(5_300);
+      expect(beat).toHaveBeenLastCalledWith(1);
+      p.stop();
+      p.setVisible(false);
+      p.setVisible(true);
+      vi.advanceTimersByTime(7_000);
+      expect(beat).toHaveBeenLastCalledWith(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe.each(withRecovery)('%s recovery.json', (id) => {
@@ -55,11 +160,14 @@ describe.each(withRecovery)('%s recovery.json', (id) => {
     expect(Object.keys(f).filter((k) => !KEYS.includes(k)), 'unknown fields').toEqual([]);
     expect([w, h, thickness].every((n) => n > 0), 'body').toBe(true);
     expect(f.steps.length).toBeGreaterThan(0);
-    expect(f.steps.filter((s) => !(MOVES as readonly string[]).includes(s)), 'unknown moves').toEqual([]);
+    expect(f.steps.filter(s => !MOVES.includes(s)), 'unknown moves').toEqual([]);
     expect(new Set(f.steps).size, 'a move twice').toBe(f.steps.length);
-    for (const s of f.steps) expect(f[STEP_NEEDS[s]], `${s} needs ${STEP_NEEDS[s]}`).toBeDefined();
+    for (const s of f.steps) {
+      const key = s === 'cover' && f.port?.edge === 'back' ? 'port' : STEP_NEEDS[s];
+      expect(f[key], `${s} needs ${key}`).toBeDefined();
+    }
     if (f.steps.includes('screws')) expect(f.cover?.screws.length).toBeGreaterThan(0);
-    expect(Object.keys(f.labels ?? {}).filter((k) => !f.steps.includes(k as never)), 'labels for moves it doesn\'t make').toEqual([]);
+    expect(Object.keys(f.labels ?? {}).filter(key => !f.steps.some(move => move === key)), 'labels for moves it doesn\'t make').toEqual([]);
     if (f.ready) expect(f.ready.seconds > 0 && /\S/.test(f.ready.says), 'ready').toBe(true);
     if (f.button) expect(f.button.what).toMatch(/\S/);
   });
@@ -103,7 +211,10 @@ describe.each(withRecovery)('%s recovery.json', (id) => {
       expect(f.uart.what).toMatch(/\S/);
       expect(f.uart.voltage).toBeGreaterThan(0);
     }
-    if (f.port) {
+    if (f.port?.edge === 'back') {
+      expect(['handle', 'speaker', 'pedestal']).toContain(f.port.at);
+      expect(f.port.kind).toBe('usb-c');
+    } else if (f.port) {
       expect(['top', 'bottom', 'left', 'right']).toContain(f.port.edge);
       expect(f.port.at).toBeGreaterThanOrEqual(0);
       expect(f.port.at).toBeLessThanOrEqual(['top', 'bottom'].includes(f.port.edge) ? w : h);
@@ -171,7 +282,7 @@ it('the NSPanel Pro 120: remove four screws, unclip the cover, then bridge just 
   expect(f.cover?.screws).toHaveLength(4);
   expect(f.cover?.features?.filter((x) => x.kind === 'clip')).toHaveLength(4);
   expect(f.port).toMatchObject({ edge: 'bottom', kind: 'micro-usb', at: f.body.w / 2 });
-  expect(f.port!.inset).toBeGreaterThan(0);
+  expect(f.port?.edge === 'bottom' && f.port.inset).toBeGreaterThan(0);
   const [left, row] = f.button!.at;
   const [right, otherRow] = f.button!.bridge!.to;
   expect(row).toBe(otherRow);

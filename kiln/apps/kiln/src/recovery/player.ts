@@ -1,4 +1,5 @@
-// The recovery-mode player from docs/design/kiln/recovery/player.js, typed. It draws a frame's device
+// Kiln's instruction player. One timeline controls the case,
+// touchscreen, rear USB close-up and browser chooser. The board drawing shows a device
 // face down at the brand's 30° angle and animates the steps into recovery mode from data alone, so
 // every frame gets this without its own art. Moves: screws (in the back or a side face, and a stand
 // that comes off with its screws), cover, uart, hold, plug, power (a switch in a side face); between them it
@@ -62,7 +63,7 @@ const onStand = (f: RecoveryData, [x, y, z]: Screw) => !!f.stand && z !== undefi
 
 interface Span { start: number; end: number }
 interface Timeline {
-  beats: [number, number][];
+  beats: [start: number, end: number][];
   screws?: { starts: number[]; dur: number };
   stand?: Span;
   cover?: Span; reveal?: Span; focus?: Span; hold?: Span; toPort?: Span; plug?: Span; click?: Span;
@@ -81,12 +82,16 @@ export function timeline(f: RecoveryData): Timeline {
   // On a big device the camera travels further, so its moves take longer.
   const pan = () => (far ? 1.5 : 0.8);
   // The move that switches the device on: the later of plug, power, and cord.
-  const powers = f.steps.filter((st) => st === 'plug' || st === 'power' || st === 'cord').pop();
+  // Inserting a data cable into a rear socket doesn't turn on an already running device.
+  const rear = f.port?.edge === 'back';
+  const powers = f.steps.filter(st => (st === 'plug' && !rear) || st === 'power' || st === 'cord').pop();
   // A short wait plays faster, as a quick button always has; a longer hold plays in real time, so the
   // animation never says "let go" before the device is ready (a 5 s hold).
   const seconds = f.ready?.seconds ?? 2;
   const wait = seconds <= 2 ? seconds * 0.4 + 0.2 : seconds;
-  let t = 0.3;
+  const firstStep = f.steps.at(0);
+  const lastStep = f.steps.at(-1);
+  let t = firstStep && isDetail(f, firstStep) ? 0 : 0.3;
   for (const step of f.steps) {
     const start = t;
     if (step === 'screws') {
@@ -101,9 +106,11 @@ export function timeline(f: RecoveryData): Timeline {
       tl.screws = { starts: screws.map((_, i) => t + i * 0.32 + (i > last ? shift : 0)), dur: 0.6 };
       t += screws.length * 0.32 + 0.6 + shift;
     } else if (step === 'cover') {
-      tl.cover = { start: t, end: t + 1.6 };
-      tl.reveal = { start: t + 1.4, end: t + 2.2 };
-      t += 1.8;
+      // A recessed insert needs time to bring a tool to its lip before lifting.
+      const pry = rear ? 1.6 : 0;
+      tl.cover = { start: t + pry, end: t + pry + (rear ? 1.9 : 1.6) };
+      tl.reveal = { start: t + (rear ? 2.1 : 1.4), end: t + (rear ? 2.8 : 2.2) };
+      t += rear ? 4.8 : 1.8;
     } else if (step === 'uart') {
       tl.toUart = { start: t, end: t + pan() };
       t = tl.toUart.end;
@@ -121,11 +128,17 @@ export function timeline(f: RecoveryData): Timeline {
       tl.cordClick = { start: t + d + 0.65, end: t + d + 1.2 };
       t += d + 1.2;
     } else if (step === 'plug') {
-      const d = pan();
+      const d = rear ? 2.2 : pan();
       tl.toPort = { start: t, end: t + d };
-      tl.plug = { start: t + d, end: t + d + 0.7 };
-      tl.click = { start: t + d + 0.65, end: t + d + 1.2 };
-      t += d + 0.7;
+      tl.plug = { start: t + d, end: t + d + (rear ? 0.9 : 0.7) };
+      tl.click = { start: t + d + (rear ? 0.85 : 0.65), end: t + d + (rear ? 1.4 : 1.2) };
+      t += d + (rear ? 2.2 : 0.7);
+    } else if (step === 'corner' || step === 'menu') {
+      t += 6;
+    } else if (step === 'pick') {
+      t += 5;
+    } else if (step === 'trust' || step === 'allow') {
+      t += 3;
     } else if (step === 'power') {
       const d = pan();
       tl.toSwitch = { start: t, end: t + d };
@@ -142,11 +155,19 @@ export function timeline(f: RecoveryData): Timeline {
   }
   if (tl.hold) tl.hold.end = tl.ready ? tl.ready.start : t;
   tl.out = t;
-  tl.T = t + 0.6;
+  tl.T = lastStep && isDetail(f, lastStep) ? t : t + 0.6;
   return tl;
 }
 
-export interface Player { draw(t: number): void; play(): void; seek(index: number): void; stop(): void; duration: number; beat(t: number): number }
+export interface Player {
+  draw(t: number): void;
+  play(): void;
+  seek(index: number): void;
+  stop(): void;
+  setVisible(visible: boolean): void;
+  duration: number;
+  beat(t: number): number;
+}
 
 export type RecoveryPose = 'play' | 'waiting' | 'found' | 'stopped';
 export interface MountOptions {
@@ -159,14 +180,14 @@ export interface MountOptions {
 /** Where the camera looks: `f` (pre-zoom) shows at `a` on screen, zoomed `z`; a spotlight of radius `r`, dimming `dim`. */
 interface Cam { f: Mm; a: Mm; z: number; r: number; dim: number }
 
-/** Draws `f` into `svg`. `onBeat` hears which step is playing (for the step chips). */
-export function mount(
+/** The isometric case and exposed board. Static poses share the same parts and dimensions. */
+function caseDrawing(
   svg: SVGSVGElement,
   f: RecoveryData,
-  onBeat?: (i: number) => void,
-  words: PlayerWords = PLAYER_WORDS,
+  tl: Timeline,
+  words: PlayerWords,
   options?: MountOptions,
-): Player {
+) {
   const uplight = Boolean(options?.uplight);
   const pose: RecoveryPose = options?.pose ?? 'play';
   const W = f.body.w, H = f.body.h;
@@ -221,7 +242,7 @@ export function mount(
   });
 
   let PORT: { top: Mm; at: Mm; angle: number; visible: boolean } | null = null;
-  if (f.port) {
+  if (f.port && f.port.edge !== 'back') {
     const a = u(f.port.at);
     const inset = u(f.port.inset ?? 0);
     const edge = { top: [a, inset, -30, false], bottom: [a, Hu - inset, 150, true], left: [inset, a, -150, false], right: [Wu - inset, a, 30, true] }[f.port.edge] as [number, number, number, boolean];
@@ -452,7 +473,6 @@ ${uartNote}
 <g id="kr-ready" opacity="0"><rect x="0" y="-16" width="${36 + 6.6 * says.length}" height="32" rx="16" style="fill:var(--night);stroke:var(--green)" fill-opacity=".92" stroke-opacity=".5"/><circle cx="16" cy="0" r="4" style="fill:var(--green)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">${says}</text></g>
 </g>`;
 
-  const tl = timeline(f);
   const $ = (id: string) => svg.querySelector('#kr-' + id);
   bridge?.labels.forEach((label, i) => { $('pad' + i)!.querySelector('text')!.textContent = label; });
   if (resistorText) { const rt = $('resistor')?.querySelector('text'); if (rt) rt.textContent = resistorText; }
@@ -462,8 +482,6 @@ ${uartNote}
   const adjacent = $('adjacent');
   if (adjacent && row) adjacent.textContent = row.label;
   const never: Span = { start: 1e9, end: 1e9 };
-  const beat = (t: number) => tl.beats.findIndex(([a, e]) => t >= a && t < e);
-  let lastBeat = -2;
 
   // The camera: where it starts, then each move to a close-up, in order. Full-size parts zoom a little
   // around what they look at (a panel); small ones zoom in to full size and put it in the middle.
@@ -624,8 +642,6 @@ ${uartNote}
     set('hold', 'opacity', holding ? 1 : 0);
     set('ready', 'opacity', tl.ready && t >= tl.ready.start && t < tl.out - 0.2 ? 1 : 0);
     set('all', 'opacity', (t < 0.4 ? seg(t, 0, 0.4) : 1 - seg(t, tl.out, tl.T)).toFixed(3));
-    const b = beat(t);
-    if (b !== lastBeat) { lastBeat = b; onBeat?.(b); }
   }
 
   function drawStaticPose(kind: Exclude<RecoveryPose, 'play'>) {
@@ -696,38 +712,166 @@ ${uartNote}
     set('all', 'opacity', '1');
   }
 
-  let raf = 0;
-  let position = 0.5;
-  function stop() {
-    cancelAnimationFrame(raf);
-    raf = 0;
+  if (pose !== 'play') drawStaticPose(pose);
+  return draw;
+}
+
+/** Front controls, the computer chooser and rear ports get a straight-on view. */
+export function isDetail(f: RecoveryData, step: RecoveryData['steps'][number]) {
+  return step === 'corner' || step === 'menu' || step === 'pick' || step === 'trust' || step === 'allow'
+    || (f.port?.edge === 'back' && (step === 'cover' || step === 'plug'));
+}
+
+/** The moving parts on the screen and in the rear-port close-up use the same
+ * time, easing and insertion spans as the isometric drawing. The pose lives on
+ * the stage so a React step change or a paused seek cannot miss its first frame. */
+function drawDetail(node: HTMLDivElement, f: RecoveryData, tl: Timeline, index: number, t: number, still: boolean) {
+  const span = tl.beats[index];
+  if (!span) return;
+  const step = f.steps[index];
+  const [start, end] = span;
+  const u = seg(t, start, end);
+  const phase = (a: number, b: number) => ease(seg(u, a, b));
+  const set = (part: string, value: string | number) => {
+    node.style.setProperty('--' + part, typeof value === 'number' ? value.toFixed(4) : value);
+  };
+  const shift = (x: number, y: number, unit = 'px') => `translate(${x.toFixed(2)}${unit}, ${y.toFixed(2)}${unit})`;
+  const enter = phase(0, 0.09);
+  set('view-opacity', 0.68 + 0.32 * enter - 0.22 * phase(0.95, 1));
+  set('view-shift', shift(0, 4 * (1 - enter)));
+
+  // A contact approaches the target, compresses on touch and fades as it lifts.
+  function tap(part: string, x: number, y: number, at: number, width: number) {
+    const since = (u - at) / width;
+    const approach = ease(seg(since, -1, -0.4));
+    const press = Math.sin(Math.PI * seg(since, -0.4, 0.4));
+    const release = ease(seg(since, 0.4, 1));
+    set(part + '-opacity', approach * (1 - release));
+    set(part, shift(x * (1 - approach), y * (1 - approach), '%') + ` scale(${1 - 0.32 * press + 0.35 * release})`);
   }
-  function play() {
-    if (pose !== 'play' || raf) return;
+
+  if (step === 'corner') {
+    // Five distinct presses inside the launcher's three-second window.
+    const press = Math.sin(Math.PI * 5 * seg(t - start, 0.45, 2.55)) ** 2;
+    set('corner-touch', `scale(${1.12 - 0.48 * press})`);
+    // In a still, show the five-tap shortcut and the menu it opens together.
+    set('corner-opacity', still ? 1 : 1 - phase(0.43, 0.51));
+    set('drawer', shift(100 * (1 - phase(0.43, 0.54)), 0, '%'));
+    tap('tap', -90, 100, 0.76, 0.19);
+  } else if (step === 'menu') {
+    set('menu-highlight', (100 * phase(0.24, 0.3)).toFixed(1) + '%');
+    set('menu-opacity', phase(0.25, 0.34));
+    set('menu-shift', shift(6 * (1 - phase(0.25, 0.34)), 0, '%'));
+    tap('first-tap', 80, 60, 0.25, 0.17);
+    tap('tap', -70, 160, 0.63, 0.21);
+  } else if (step === 'trust' || step === 'allow') {
+    tap('tap', 0, 0, 0.52, 0.48);
+  } else if (step === 'pick') {
+    const selected = phase(0.28, 0.32);
+    set('selected', (24 * selected).toFixed(1) + '%');
+    set('connect-opacity', 0.36 + 0.64 * selected);
+    const row = phase(0.07, 0.22), button = phase(0.36, 0.58), away = phase(0.8, 1);
+    const press = Math.sin(Math.PI * seg(u, 0.22, 0.34)) + Math.sin(Math.PI * seg(u, 0.6, 0.8));
+    set('pointer', shift(10 - 31 * row + 21 * button + 3 * away, -19 + 3 * row + 16 * button + 2 * away, 'cqw')
+      + ` scale(${1 - 0.25 * press})`);
+  } else if (step === 'cover' && tl.cover && tl.reveal) {
+    const contact = ease(seg(t, start + 0.6, tl.cover.start));
+    const lever = ease(seg(t, tl.cover.start, tl.reveal.start + 0.1));
+    const pull = ease(seg(t, tl.reveal.start + 0.1, tl.cover.end));
+    const lift = ease(seg(t, tl.cover.start, tl.cover.end));
+    set('tool', shift(136 - 133 * contact - lever + 163 * pull, 92 - 89 * contact - 17 * lever + 114 * pull)
+      + ` rotate(${15 * (lever - pull)}deg)`);
+    set('cover', shift(4 * (lever + pull), -16 * lever - 185 * pull) + ` rotate(${-6 * lever - 8 * lift}deg)`);
+    set('exposed', ease(seg(t, tl.reveal.start, tl.reveal.end)));
+  } else if (step === 'plug' && tl.plug && tl.toPort) {
+    const align = ease(seg(t, tl.toPort.start + 0.6, tl.toPort.end - 0.4));
+    const insert = outBack(seg(t, tl.plug.start, tl.plug.end));
+    set('plug', shift(118 - 59 * align - 99 * insert, 86 - 43 * align - 65 * insert));
+    set('tip-opacity', 1 - ease(seg(insert, 0.62, 0.95)));
+  }
+  if (step === 'cover' || step === 'plug') {
+    const locate = phase(0, 0.33);
+    const click = step === 'plug' && tl.click ? seg(t, tl.click.start, tl.click.end) : 0;
+    set('ring', `scale(${click ? 1 + 2.4 * click : 0.9 + 1.4 * locate})`);
+    set('ring-opacity', click ? 1 - click : phase(0, 0.05) * (1 - locate));
+  }
+}
+
+/** Mount one guide. A case-only guide can use the SVG directly. A guide that
+ * also shows the screen can contain that same SVG alongside the active detail. */
+export function mount(
+  node: SVGSVGElement | HTMLDivElement,
+  f: RecoveryData,
+  onBeat?: (index: number) => void,
+  words: PlayerWords = PLAYER_WORDS,
+  options?: MountOptions,
+): Player {
+  const tl = timeline(f);
+  const svg = node instanceof SVGSVGElement ? node : node.querySelector<SVGSVGElement>('svg[data-case]');
+  const drawCase = svg && caseDrawing(svg, f, tl, words, options);
+  const enabled = !options?.pose || options.pose === 'play';
+  let position = tl.beats[0]?.[0] === 0 ? 0 : 0.5;
+  let lastBeat = -2;
+  let playing = false;
+  let visible = true;
+  let raf: number | undefined;
+  const beat = (t: number) => tl.beats.findIndex(([start, end]) => t >= start && t < end);
+
+  function draw(t: number, still = false) {
+    const index = beat(t);
+    const step = f.steps[index];
+    if (node instanceof HTMLDivElement && step && isDetail(f, step)) {
+      drawDetail(node, f, tl, index, t, still);
+    } else drawCase?.(t);
+    if (index !== lastBeat) {
+      lastBeat = index;
+      onBeat?.(index);
+    }
+  }
+
+  function schedule() {
+    if (raf !== undefined) cancelAnimationFrame(raf);
+    raf = undefined;
+    if (!playing || !visible) return;
     const start = performance.now() - position * 1000;
-    const loop = (now: number) => {
+    const tick = (now: number) => {
       position = Math.max(0, (now - start) / 1000) % tl.T;
+      raf = requestAnimationFrame(tick);
       draw(position);
-      raf = requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame(loop);
+    raf = requestAnimationFrame(tick);
+  }
+
+  function play() {
+    if (!enabled || playing) return;
+    playing = true;
+    schedule();
+  }
+  function stop() {
+    playing = false;
+    schedule();
+  }
+  function setVisible(value: boolean) {
+    if (visible === value) return;
+    visible = value;
+    schedule();
   }
   function seek(index: number) {
-    if (pose !== 'play') return;
-    if (!Number.isInteger(index) || index < 0 || index >= tl.beats.length) return;
-    const span = tl.beats.at(index);
-    if (!span) return;
-    const playing = !!raf;
-    stop();
-    // When paused, show the action after the camera arrives, before the next move.
-    position = playing ? span[0] : Math.min(span[1] - 0.15, tl.ready?.start ? tl.ready.start - 0.4 : tl.out);
-    draw(position);
-    if (playing) play();
+    if (!enabled || !Number.isInteger(index)) return;
+    const span = tl.beats[index];
+    const step = f.steps[index];
+    if (!span || !step) return;
+    const [start, end] = span;
+    // Seek to the start when playing, or show the action itself when paused.
+    if (playing) position = start;
+    else if (isDetail(f, step)) {
+      const fraction = step === 'corner' ? 0.76 : step === 'menu' || step === 'pick' ? 0.57 : 0.5;
+      position = lerp(start, end, fraction);
+    } else position = Math.min(end - 0.15, tl.ready?.start ? tl.ready.start - 0.4 : tl.out);
+    draw(position, !playing);
+    schedule();
   }
-  if (pose !== 'play') {
-    drawStaticPose(pose);
-  } else {
-    draw(position);
-  }
-  return { draw, play, stop, seek, duration: tl.T, beat };
+
+  if (enabled) draw(position);
+  return { draw, play, stop, seek, setVisible, duration: tl.T, beat };
 }
