@@ -216,7 +216,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             // `border-style: none` takes the theme's border off; `solid` keeps it.
             if (n == "border-style") { if (v == "none" || v == "hidden" || v == "unset") cardCss.append("border-width: 0;"); continue }
             // Its ems are of the card's own font size, which the surface doesn't have.
-            val shown = if (n != "box-shadow") v else CssShadow.withoutEms(v, cardDecls["font-size"]?.let { fontSize(it.value, BASE_FONT_PX, cardVars) } ?: BASE_FONT_PX)
+            val shown = if (n != "box-shadow" && n != "border-radius") v else CssShadow.withoutEms(v, cardDecls["font-size"]?.let { fontSize(it.value, BASE_FONT_PX, cardVars) } ?: BASE_FONT_PX)
             cardCss.append("$n: $shown${if (d.important) " !important" else ""};")
         }
         surface.picture.wanted = ButtonCardPicture.of(cardDecls.values) { ThemeResolver.resolveValue(it.value, cardVars, 0) }

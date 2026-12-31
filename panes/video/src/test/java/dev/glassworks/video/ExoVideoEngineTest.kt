@@ -22,6 +22,7 @@ import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -42,14 +43,22 @@ class ExoVideoEngineTest {
         throw AssertionError("$what never came")
     }
 
+    /** Stops the player's own thread until the latch is counted down. */
+    private fun hold() = CountDownLatch(1).also { latch ->
+        Handler(ReflectionHelpers.getField<ExoPlayer>(engine, "player").playbackLooper).post { latch.await(10, TimeUnit.SECONDS) }
+    }
+
     @Test fun aLoadedVideoIsLetGoWhenTheAppEndsAlsoOneThatPlaysAgain() {
         assertFalse("nothing loaded", OpenDecoders.any)
         for (again in listOf({ engine.load("http://127.0.0.1:9/video.mp4", 0, emptyMap(), null) }, { engine.play() })) {
             again()
             assertTrue(OpenDecoders.any)
             var ended = false
+            // Held, or its thread can answer before the look below.
+            val held = hold()
             OpenDecoders.releaseThen { ended = true }
             assertFalse("it waits for the player", ended)
+            held.countDown()
             soon("the player's answer") { ended }
             assertFalse(OpenDecoders.any)
         }
@@ -69,9 +78,7 @@ class ExoVideoEngineTest {
     /** Media3's release() gives up after 500 ms without a word: the decoder counts until it's really free. */
     @Test fun aReleaseThatTimesOutKeepsItOnTheList() {
         engine.load("http://127.0.0.1:9/video.mp4", 0, emptyMap(), null)
-        val player = ReflectionHelpers.getField<ExoPlayer>(engine, "player")
-        val stuck = CountDownLatch(1)
-        Handler(player.playbackLooper).post { stuck.await() }
+        val stuck = hold()
         val returned = AtomicBoolean()
         val time = thread { while (!returned.get()) { Thread.sleep(20); ShadowSystemClock.advanceBy(Duration.ofMillis(100)) } }
         engine.release()

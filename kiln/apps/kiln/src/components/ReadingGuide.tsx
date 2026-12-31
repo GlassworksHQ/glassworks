@@ -1551,7 +1551,6 @@ export function UsbReadingGuide({
             <h2 id="guide-prepare-h" tabIndex={-1}>{t('picker.needs')}</h2>
             <p>
               {t('usb.find.needs', { needs: dev.needs.release })}
-              {dev.onDevice?.lines.legacy && dev.onDevice.lines.legacy !== dev.onDevice.lines.generic ? ` ${t('guide.tablet.legacyNote')}` : ''}
             </p>
           </div>
           <ul className={g.needsList}>

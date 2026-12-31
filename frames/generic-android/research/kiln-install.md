@@ -5,11 +5,12 @@ evidence: read
 
 # Kiln on any Android device: which adb commands work on which Android
 
-**Status (2026-11-16): untested on a device.** The recipe (`frames/generic-android/installer`) runs
+**Status (2026-12-30): verified on an Android 6.0 emulator, untested on a real Android 6 or 7 device.** The recipe (`frames/generic-android/installer`) runs
 against a fake device per API level. What each command does comes from Android's docs and source, read,
-not run. The root's Pixel Tablet run checks it (panel plan in the #403 trail).
+not run, except for the [Android 6.0 emulator run](#the-android-60-emulator-run). The root's Pixel Tablet run
+checks the newer Androids (panel plan in the #403 trail).
 
-Device: none yet. Tools: Kiln's adb over WebUSB (`kiln/packages/adb`).
+Device: an Android 6.0 emulator. Tools: Kiln's adb over WebUSB (`kiln/packages/adb`).
 
 ## Question
 
@@ -93,9 +94,41 @@ Developers for the general steps and LG, HTC and OnePlus; Samsung's and Amazon's
 Tablet's from #403 (read on the device, 2026-11-16). Lenovo's support pages refused automated reads
 (HTTP 403, 2026-11-16), so Lenovo shows Android's general steps.
 
+## The Android 6.0 emulator run
+
+2026-12-30, on Google's `system-images;android-23;default;x86_64` (API 23, userdebug). The recipe sent its
+real shell commands through the computer's adb. Kiln's page, WebUSB and the download from GitHub weren't part
+of it. The APK was a local `.legacy` build for x86_64, signed with a throwaway key.
+
+```
+npx tsx frames/generic-android/installer/run-node.ts --plan --apk <legacy.apk> --serial-file <file>
+npx tsx frames/generic-android/installer/run-node.ts --install --apk <legacy.apk> --serial-file <file>
+npx tsx frames/generic-android/installer/run-node.ts --undo --serial-file <file>
+```
+
+| Step | What happened | Confidence |
+|---|---|---|
+| Plan | Read API 23 and x86_64, chose `dev.glassworks.generic_android.legacy` | verified (emulator) |
+| Install | `pm install -r -g` took the APK | verified (emulator) |
+| Grants | Microphone, camera, secure settings, overlay and device admin read back as granted. Notifications weren't asked for: Android 6 has no such permission | verified (emulator) |
+| Home screen | Android's chooser listed Launcher3 and Glassworks. A script tapped Glassworks, then Always, and the pick read back as `dev.glassworks.generic_android.legacy/dev.glassworks.generic.Launcher` | verified (emulator) |
+| The same install again | Updated the app and found the home screen already set, with no second question | verified (emulator) |
+| Undo | Took the device admin off and removed the app. Android's own home screen came back | verified (emulator) |
+| Undo again | Found nothing to remove, and ended without an error | verified (emulator) |
+| Hand-off to setup | Stopped at "The device isn't on Wi-Fi yet", so the setup page wasn't reached | untested |
+| Android 7, and any maker's own Android 6 or 7 | Not run | untested |
+
+Dead ends:
+
+- An unsigned build fails with `INSTALL_PARSE_FAILED_NO_CERTIFICATES`, and nothing is installed. Release builds are signed.
+- Before anyone has picked Always, `--plan` says `home: "unknown (the lookup failed)"` on Android 6. Nothing
+  failed: there is no pick to read yet, and Android 6 has no `cmd` to ask. Only this command-line tool says it;
+  Kiln's page doesn't show it.
+
 ## How to reproduce
 
-`npm test -w @glassworks/generic-android-installer`. Touches no device.
+`npm test -w @glassworks/generic-android-installer`. Touches no device. For the emulator run, use the commands
+above with an emulator of your own.
 
 ## Open questions
 
