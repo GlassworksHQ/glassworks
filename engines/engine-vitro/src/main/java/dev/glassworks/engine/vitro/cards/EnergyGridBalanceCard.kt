@@ -45,17 +45,19 @@ import kotlin.math.max
  * and a bar of the two from its middle out, the larger one full, with the difference in full color on its side.
  */
 class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, config: CardConfig) : EnergyCardView(ctx, config), ExactHeight {
-    private data class Palette(val bought: Int, val sold: Int, val primary: Int, val secondary: Int, val icon: Int)
+    private data class Palette(val bought: Int, val sold: Int, val primary: Int, val title: Int, val secondary: Int, val icon: Int)
 
     internal var paletteResolves = 0
         private set
 
     private fun resolvePalette(): Palette {
         paletteResolves++
+        val primary = ctx.primaryInk
         return Palette(
             bought = ctx.liveColor("energy-grid-consumption-color"),
             sold = ctx.liveColor("energy-grid-return-color"),
-            primary = ctx.primaryInk,
+            primary = primary,
+            title = ctx.componentInk("ha-tile-info-primary-color") ?: primary,
             secondary = ctx.secondaryInk,
             icon = ctx.liveColor("state-inactive-color"),
         )
@@ -94,7 +96,7 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
             setPadding(ctx.px(6f), ctx.px(6f), ctx.px(6f), ctx.px(6f))
         }, LinearLayout.LayoutParams(ctx.px(36f), ctx.px(36f)).apply { marginEnd = pad })
         val title = config.raw.truthyText("title") ?: word("title")
-        titleView = cssText(ctx, ctx.pageSize(PageSize.M), palette.primary, Inter.MEDIUM).apply {
+        titleView = cssText(ctx, ctx.pageSize(PageSize.M), palette.title, Inter.MEDIUM).apply {
             (this as? GeckoCutText)?.pageParagraph = true
             text = title
             maxLines = 1
@@ -124,7 +126,7 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
         if (next == palette) return
         palette = next
         iconView.tintColor = next.icon
-        titleView.setTextColor(next.primary)
+        titleView.setTextColor(next.title)
         bar.setColors(next.sold, next.bought, next.primary)
         if (equation.childCount == 5) {
             (equation.getChildAt(0) as TextView).setTextColor(next.bought)

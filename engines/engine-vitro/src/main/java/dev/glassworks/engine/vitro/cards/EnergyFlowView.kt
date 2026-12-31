@@ -17,7 +17,6 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.energy.EnergyDistribution
-import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSpill
@@ -90,8 +89,8 @@ internal class EnergyFlowView(private val ctx: VitroCardContext, paused: () -> B
     }
 
     /** Shows [d] as [w] says it. */
-    fun show(d: EnergyDistribution, w: EnergyFlowStill.Words, theme: ResolvedTheme) {
-        still.show(d, w, theme)
+    fun show(d: EnergyDistribution, w: EnergyFlowStill.Words) {
+        still.show(d, w)
         dots.start()
     }
 
@@ -180,8 +179,6 @@ internal class EnergyFlowStill(private val ctx: VitroCardContext) : ViewGroup(ct
     private var circles: Map<String, Circle> = emptyMap()
     var lines: List<Line> = emptyList()
         private set
-    var theme: ResolvedTheme = ctx.theme
-        private set
     var contentCss = 0f
         private set
 
@@ -215,9 +212,8 @@ internal class EnergyFlowStill(private val ctx: VitroCardContext) : ViewGroup(ct
     }
 
     /** Shows [d] as [w] says it. */
-    fun show(d: EnergyDistribution, w: Words, theme: ResolvedTheme) {
+    fun show(d: EnergyDistribution, w: Words) {
         shown = d
-        this.theme = theme
         removeAllViews()
         val mainOf: (FlowPalette) -> Int = FlowPalette::primaryText
         val out = LinkedHashMap<String, Circle>()

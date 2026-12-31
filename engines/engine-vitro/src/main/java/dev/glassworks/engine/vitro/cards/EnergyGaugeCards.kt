@@ -84,8 +84,10 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
     private var lastPercent: Double? = null
 
     private val dial = GaugeCanvasView(ctx.context, palette.track, palette.ink, palette.needleStroke)
-    private val name = energyMessage(ctx, "").apply { centerLines = true; gravity = Gravity.CENTER_HORIZONTAL }
-    private val message = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
+    private val name = energyMessage(ctx, "") { ctx.primaryInk }.apply { centerLines = true; gravity = Gravity.CENTER_HORIZONTAL }
+    private val message = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading")) {
+        if (data != null) ctx.cardInk else ctx.theme.primaryTextColor
+    }
     private val column = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
@@ -268,6 +270,7 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
         lastPercent = null
         for (v in listOf(dial, name, info)) v.visibility = View.GONE
         message.visibility = View.VISIBLE
+        message.setTextColor(if (data != null) ctx.cardInk else ctx.theme.primaryTextColor)
         message.text = words
         lineBox(ctx, message, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
     }

@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.cards.EnergyFlowStill
 import dev.glassworks.engine.vitro.cards.EnergyGaugeCardView
 import dev.glassworks.engine.vitro.cards.EnergyGridBalanceCardView
 import dev.glassworks.engine.vitro.cards.EnergySourcesTableCardView
+import dev.glassworks.engine.vitro.cards.EnergyTip
 import dev.glassworks.engine.vitro.cards.GaugeCanvasView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -106,11 +107,12 @@ class EnergyCardPalettesTest {
     )
     private var growth = defaultGrowth
 
+    private var answerEnergyPrefs = true
     private val templateCallbacks = LinkedHashMap<String, (String) -> Unit>()
 
     private fun answerWs(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) {
         when (msg.getString("type")) {
-            "energy/get_prefs" -> done(
+            "energy/get_prefs" -> if (answerEnergyPrefs) done(
                 true,
                 JSONObject()
                     .put("energy_sources", sources)
@@ -192,6 +194,7 @@ class EnergyCardPalettesTest {
         growth = defaultGrowth
         fossilShares = mapOf(six to 0.70, six + 3_600_000L to 0.70)
         includeCompare = false
+        answerEnergyPrefs = true
         templateCallbacks.clear()
         setCo2Signal(true)
     }
@@ -215,6 +218,7 @@ class EnergyCardPalettesTest {
     @After
     fun tearDown() {
         drain()
+        EnergyTip.close()
         HaDisplay.reset()
         kept.edit().clear().commit()
         HaLocale.set(FrontendLocale(), notify = false)
@@ -559,14 +563,17 @@ class EnergyCardPalettesTest {
         assertTrue("moving dots draw overridden solar color", sawSolarDot)
         assertTrue("moving dots draw overridden gas color from ha-card", sawGasDot)
 
-        // Battery SoC live update keeps overridden --primary-text-color without extra palette resolves.
-        val batIconBefore = still.findAll<MdiIconView>().first { it.tintColor == cPrimaryText }
+        // Battery SoC live update changes the battery icon itself and keeps its overridden --primary-text-color without extra palette resolves.
+        val batIconBefore = still.findAll<MdiIconView>().single { it.icon.startsWith("mdi:battery") }
+        val iconNameBefore = batIconBefore.icon
         assertEquals(cPrimaryText, batIconBefore.tintColor)
         card.surfaceContext.store.putLocal(
-            EntityState("sensor.bat_soc", "64", mapOf("friendly_name" to "Battery SoC", "unit_of_measurement" to "%")),
+            EntityState("sensor.bat_soc", "30", mapOf("friendly_name" to "Battery SoC", "unit_of_measurement" to "%")),
         )
         drain()
-        assertEquals("showCharge keeps overridden primary text tint", cPrimaryText, still.findAll<MdiIconView>().first { it.tintColor == cPrimaryText }.tintColor)
+        val batIconAfter = still.findAll<MdiIconView>().single { it.icon.startsWith("mdi:battery") }
+        assertNotEquals("showCharge updated the battery icon for 30%", iconNameBefore, batIconAfter.icon)
+        assertEquals("showCharge keeps overridden primary text tint on the battery icon", cPrimaryText, batIconAfter.tintColor)
         assertEquals("showCharge does zero extra palette resolves", resolvesBeforeDots, still.paletteResolves)
 
         // Live template change + withdrawal while the first stack is still attached.
@@ -580,6 +587,9 @@ class EnergyCardPalettesTest {
         drain()
         val stockSolar = ThemeResolver.resolve(ThemeCatalog(), false).color("energy-solar-color")
         assertEquals("withdrawn solar line returns to theme default", stockSolar, still.lines.single { it.name == "solar" }.color)
+        val withdrawnStillBmp = renderBitmap(still)
+        assertTrue("withdrawn solar circle returns to theme default", withdrawnStillBmp.containsColor(stockSolar))
+        assertFalse("live solar circle color gone after withdrawal", withdrawnStillBmp.containsColor(cSolarLive))
 
         // Home border without ring uses --primary-color; inactive battery-grid line uses --primary-text-color.
         sources = JSONArray(
@@ -766,35 +776,169 @@ class EnergyCardPalettesTest {
         assertTrue("imported equation uses stack --energy-grid-consumption-color", texts.any { it.currentTextColor == cBought })
         assertTrue("exported equation uses stack --energy-grid-return-color", texts.any { it.currentTextColor == cSold })
 
-        val bmp = renderBitmap(balance)
-        assertTrue("bar net import fill uses stack --energy-grid-consumption-color", bmp.containsColor(cBought))
-        assertTrue("bar center line uses stack --primary-text-color", bmp.containsColor(cPrimary))
+        val barView = balance.findAll<View>().single { it.javaClass.simpleName == "Bar" }
+        val barBmp = renderBitmap(barView)
+        assertTrue("bar net import fill uses stack --energy-grid-consumption-color", barBmp.containsColor(cBought))
+        assertTrue("bar center line uses stack --primary-text-color", barBmp.containsColor(cPrimary))
 
         // Repeated draws do zero extra palette resolves.
         val resolvesBeforeDraw = balance.paletteResolves
-        repeat(5) { renderBitmap(balance) }
+        repeat(5) { renderBitmap(barView) }
         assertEquals("bar redraws do zero palette resolves", resolvesBeforeDraw, balance.paletteResolves)
 
-        // Live update + withdrawal.
+        // Live update + withdrawal on both equation and bar itself.
         val cLiveBought = 0xFF6200EA.toInt()
         cb(":host { --energy-grid-consumption-color: #6200ea; }")
         drain()
         assertTrue("live equation updates imported color", balance.findAll<TextView>().any { it.currentTextColor == cLiveBought })
-        assertTrue("live bar updates net fill color", renderBitmap(balance).containsColor(cLiveBought))
+        val liveBarBmp = renderBitmap(barView)
+        assertTrue("live bar updates net fill color", liveBarBmp.containsColor(cLiveBought))
+        assertFalse("old bar fill gone after live update", liveBarBmp.containsColor(cBought))
 
         cb(":host { }")
         drain()
         val stockBought = ThemeResolver.resolve(ThemeCatalog(), false).color("energy-grid-consumption-color")
         assertTrue("withdrawn equation restores stock consumption color", balance.findAll<TextView>().any { it.currentTextColor == stockBought })
-        assertTrue("withdrawn bar restores stock consumption color", renderBitmap(balance).containsColor(stockBought))
+        val withdrawnBarBmp = renderBitmap(barView)
+        assertTrue("withdrawn bar restores stock consumption color", withdrawnBarBmp.containsColor(stockBought))
+        assertFalse("live bar fill gone after withdrawal", withdrawnBarBmp.containsColor(cLiveBought))
+    }
+
+    @Test
+    fun gridBalanceTitleUsesTileInfoPrimaryColorDistinctFromCenterLine() {
+        val stackTpl = ":host { {{ 't' }} }"
+        val (_, built) = mountStack(
+            """{
+                "type": "vertical-stack",
+                "card_mod": { "style": "$stackTpl" },
+                "cards": [{ "type": "energy-grid-balance", "title": "Grid Balance" }]
+            }""",
+            widthPx = 460,
+        )
+        val balance = built.findAll<EnergyGridBalanceCardView>().single()
+        val barView = balance.findAll<View>().single { it.javaClass.simpleName == "Bar" }
+        val cb = templateCallbacks.getValue(stackTpl)
+
+        val cTitle = 0xFFD84315.toInt()
+        val cPrimary = 0xFF1A237E.toInt()
+        val cLiveTitle = 0xFF00C853.toInt()
+
+        cb(":host { --ha-tile-info-primary-color: #d84315; --primary-text-color: #1a237e; }")
+        drain()
+        val titleView = balance.findAll<TextView>().single { it.text.toString() == "Grid Balance" }
+        assertEquals("grid balance title follows --ha-tile-info-primary-color", cTitle, titleView.currentTextColor)
+        val barBmp = renderBitmap(barView)
+        assertTrue("center line stays on --primary-text-color", barBmp.containsColor(cPrimary))
+        assertFalse("center line does not take --ha-tile-info-primary-color", barBmp.containsColor(cTitle))
+
+        cb(":host { --ha-tile-info-primary-color: #00c853; --primary-text-color: #1a237e; }")
+        drain()
+        assertEquals("live --ha-tile-info-primary-color updates title", cLiveTitle, titleView.currentTextColor)
+
+        cb(":host { --primary-text-color: #1a237e; }")
+        drain()
+        assertEquals("withdrawn --ha-tile-info-primary-color falls back to --primary-text-color", cPrimary, titleView.currentTextColor)
+    }
+
+    @Test
+    fun energyTipUsesTooltipAndCardVariablesOnOpen() {
+        val stackTpl = ":host { {{ 'tip' }} }"
+        val (_, built) = mountStack(
+            """{
+                "type": "vertical-stack",
+                "card_mod": { "style": "$stackTpl" },
+                "cards": [{ "type": "energy-grid-neutrality-gauge" }]
+            }""",
+            widthPx = 360,
+        )
+        val gauge = built.findAll<EnergyGaugeCardView>().single()
+        val infoBtn = gauge.findAll<MdiIconView>().single().parent as View
+        val cb = templateCallbacks.getValue(stackTpl)
+
+        val cTipText = 0xFFFFEB3B.toInt()
+        val cTipBg = 0xFF1B5E20.toInt()
+        cb(":host { --ha-tooltip-text-color: #ffeb3b; --ha-tooltip-background-color: #1b5e20; }")
+        drain()
+        infoBtn.performClick()
+        val firstTip = requireNotNull(shadowOf(activity.application).latestPopupWindow?.contentView as? TextView)
+        firstTip.layout(0, 0, firstTip.measuredWidth, firstTip.measuredHeight)
+        assertEquals("tooltip text uses --ha-tooltip-text-color", cTipText, firstTip.currentTextColor)
+        assertTrue("tooltip background uses --ha-tooltip-background-color", renderBitmap(firstTip).containsColor(cTipBg))
+
+        // Reopen after template withdraws --ha-tooltip-* and overrides fallback vars (--primary-text-color / --ha-color-surface-default).
+        EnergyTip.close()
+        val cFallbackText = 0xFFE91E63.toInt()
+        val cFallbackBg = 0xFF311B92.toInt()
+        cb(":host { --primary-text-color: #e91e63; --ha-color-surface-default: #311b92; }")
+        drain()
+        infoBtn.performClick()
+        val secondTip = requireNotNull(shadowOf(activity.application).latestPopupWindow?.contentView as? TextView)
+        secondTip.layout(0, 0, secondTip.measuredWidth, secondTip.measuredHeight)
+        assertEquals("tooltip text falls back to --primary-text-color", cFallbackText, secondTip.currentTextColor)
+        assertTrue("tooltip background falls back to --ha-color-surface-default", renderBitmap(secondTip).containsColor(cFallbackBg))
+    }
+
+    @Test
+    fun energyMessagesFollowPerUseScopeAndColor() {
+        val stockTheme = ThemeResolver.resolve(ThemeCatalog(), false)
+        // 1. Plain loading text stays unaffected by inner ha-card { --primary-text-color }.
+        answerEnergyPrefs = false
+        val (_, loadingBuilt) = mountStack(
+            """{
+                "type": "vertical-stack",
+                "cards": [
+                    {
+                        "type": "energy-distribution",
+                        "card_mod": { "style": "ha-card { --primary-text-color: #e91e63; color: #ad1457; }" }
+                    },
+                    {
+                        "type": "energy-grid-neutrality-gauge",
+                        "card_mod": { "style": "ha-card { --primary-text-color: #e91e63; color: #ad1457; }" }
+                    }
+                ]
+            }""",
+            widthPx = 420,
+        )
+        val distLoading = loadingBuilt.findAll<EnergyDistributionCardView>().single()
+            .findAll<TextView>().first { it.visibility == View.VISIBLE && it.text.isNotEmpty() }
+        val gaugeLoading = loadingBuilt.findAll<EnergyGaugeCardView>().single()
+            .findAll<TextView>().first { it.visibility == View.VISIBLE && it.text.isNotEmpty() }
+        assertEquals("distribution loading keeps stock text color", stockTheme.primaryTextColor, distLoading.currentTextColor)
+        assertEquals("gauge loading keeps stock text color", stockTheme.primaryTextColor, gaugeLoading.currentTextColor)
+
+        // 2. Gauge .name uses explicit --primary-text-color, while "couldn't be calculated" inherits ha-card color.
+        answerEnergyPrefs = true
+        sources = JSONArray("""[{"type":"solar","stat_energy_from":"sensor.solar"}]""") // no to_grid -> solar gauge shows message
+        val (_, msgBuilt) = mountStack(
+            """{
+                "type": "vertical-stack",
+                "cards": [
+                    {
+                        "type": "energy-solar-consumed-gauge",
+                        "card_mod": { "style": "ha-card { --primary-text-color: #1a237e; color: #ad1457; }" }
+                    },
+                    {
+                        "type": "energy-self-sufficiency-gauge",
+                        "card_mod": { "style": "ha-card { --primary-text-color: #1a237e; color: #ad1457; }" }
+                    }
+                ]
+            }""",
+            widthPx = 360,
+        )
+        val (solarMsgGauge, suffGauge) = msgBuilt.findAll<EnergyGaugeCardView>()
+        val solarMessage = solarMsgGauge.findAll<TextView>().single { it.visibility == View.VISIBLE && it.text.isNotEmpty() }
+        assertEquals("gauge cannot-calculate message inherits ha-card color", 0xFFAD1457.toInt(), solarMessage.currentTextColor)
+        val suffName = suffGauge.findAll<TextView>().single { it.visibility == View.VISIBLE }
+        assertEquals("gauge .name uses explicit --primary-text-color, not ha-card color", 0xFF1A237E.toInt(), suffName.currentTextColor)
     }
 
     // -------------------------------------------------------------------------
-    // 5. Unstyled identity & 5 densities
+    // 5. Unstyled defaults & 5 densities
     // -------------------------------------------------------------------------
 
     @Test
-    fun plainCardsWithoutCardModProduceIdenticalDraws() {
+    fun plainCardsWithoutCardModKeepStockThemeColorsAndDoZeroExtraWork() {
+        val stock = ThemeResolver.resolve(ThemeCatalog(), false)
         val stack = """{
             "type": "vertical-stack",
             "cards": [
@@ -802,23 +946,32 @@ class EnergyCardPalettesTest {
                 { "type": "energy-distribution", "title": "Distribution" },
                 { "type": "energy-grid-neutrality-gauge" },
                 { "type": "energy-solar-consumed-gauge" },
-                { "type": "energy-grid-balance" }
+                { "type": "energy-grid-balance", "title": "Grid Balance" }
             ]
         }"""
         val (_, a) = mountStack(stack, widthPx = 480)
         val tableA = a.findAll<EnergySourcesTableCardView>().single()
         val stillA = a.findAll<EnergyFlowStill>().single()
-        val gaugeA = a.findAll<EnergyGaugeCardView>().first()
+        val gaugesA = a.findAll<EnergyGaugeCardView>()
         val balanceA = a.findAll<EnergyGridBalanceCardView>().single()
         assertEquals("plain table parses no :host CSS", 0, tableA.hostPalette.hostParseCount)
         assertEquals("plain table does zero scoped lookups", 0, tableA.hostPalette.colorLookups)
         assertEquals("plain flow resolves palette once at build", 1, stillA.paletteResolves)
-        assertEquals("plain gauge resolves palette once at build", 1, gaugeA.paletteResolves)
+        assertEquals("plain gauge resolves palette once at build", 1, gaugesA[0].paletteResolves)
         assertEquals("plain balance resolves palette once at build", 1, balanceA.paletteResolves)
-        val bmpA = renderBitmap(a)
-        val (_, b) = mountStack(stack, widthPx = 480)
-        val bmpB = renderBitmap(b)
-        assertTrue("plain unstyled energy cards draw identically", bmpA.sameAs(bmpB))
+
+        // Check concrete stock theme colors recorded from main.
+        assertEquals(stock.color("energy-solar-color"), stillA.lines.single { it.name == "solar" }.color)
+        assertEquals(stock.color("energy-grid-consumption-color"), stillA.lines.single { it.name == "grid" }.color)
+        assertEquals(stock.color("energy-grid-return-color"), stillA.lines.single { it.name == "return" }.color)
+        assertEquals(stock.color("energy-non-fossil-color"), stillA.lines.single { it.name == "lowCarbon" }.color)
+        assertEquals(stock.primaryTextColor, balanceA.findAll<TextView>().single { it.text.toString() == "Grid Balance" }.currentTextColor)
+        assertEquals(stock.color("state-inactive-color"), balanceA.findAll<MdiIconView>().single().tintColor)
+        assertEquals(stock.secondaryTextColor, gaugesA[0].findAll<MdiIconView>().single().tintColor)
+        assertTrue("plain table draws stock solar swatch", renderBitmap(tableA).containsColor(stock.color("energy-solar-color")))
+        assertTrue("plain solar gauge draws stock success arc", renderBitmap(gaugesA[1]).containsColor(stock.color("success-color")))
+        val plainBar = balanceA.findAll<View>().single { it.javaClass.simpleName == "Bar" }
+        assertTrue("plain balance bar draws stock consumption fill", renderBitmap(plainBar).containsColor(stock.color("energy-grid-consumption-color")))
     }
 
     @Test
@@ -907,5 +1060,45 @@ class EnergyCardPalettesTest {
                 }
             ]""",
         )
+
+        // Tooltip + grid balance title (--ha-tile-info-primary-color distinct from center line --primary-text-color).
+        val titleTipCss = ":host { --ha-tile-info-primary-color: #d84315; --primary-text-color: #1a237e; --energy-grid-consumption-color: #3949ab; --energy-grid-return-color: #00897b; --ha-tooltip-background-color: #1b5e20; --ha-tooltip-text-color: #ffeb3b; }"
+        fun renderTitleAndTip(style: String?): Bitmap {
+            val mod = if (style == null) "" else """, "card_mod": { "style": "$style" }"""
+            val (_, built) = mountStack(
+                """{ "type": "vertical-stack"$mod, "cards": [{ "type": "energy-grid-balance", "title": "Grid Balance" }] }""",
+                widthPx = 440,
+            )
+            val cardBmp = renderBitmap(built)
+            val importedBtn = built.findAll<TextView>().first { it.text.toString().contains("kWh") }
+            EnergyTip.close()
+            importedBtn.performClick()
+            val tipView = requireNotNull(shadowOf(activity.application).latestPopupWindow?.contentView)
+            tipView.layout(0, 0, tipView.measuredWidth, tipView.measuredHeight)
+            val tipBmp = renderBitmap(tipView)
+            EnergyTip.close()
+            val gap = 10
+            return Bitmap.createBitmap(maxOf(cardBmp.width, tipBmp.width), tipBmp.height + gap + cardBmp.height, Bitmap.Config.ARGB_8888).apply {
+                Canvas(this).apply {
+                    drawColor(0xFFF5F5F5.toInt())
+                    drawBitmap(tipBmp, 12f, 0f, null)
+                    drawBitmap(cardBmp, 0f, (tipBmp.height + gap).toFloat(), null)
+                }
+            }
+        }
+        val beforeTitleTip = renderTitleAndTip(null)
+        val afterTitleTip = renderTitleAndTip(titleTipCss)
+        val pad = 16
+        val combined = Bitmap.createBitmap(
+            beforeTitleTip.width + afterTitleTip.width + pad * 3,
+            maxOf(beforeTitleTip.height, afterTitleTip.height) + pad * 2,
+            Bitmap.Config.ARGB_8888,
+        )
+        Canvas(combined).apply {
+            drawColor(0xFFF5F5F5.toInt())
+            drawBitmap(beforeTitleTip, pad.toFloat(), pad.toFloat(), null)
+            drawBitmap(afterTitleTip, (pad * 2 + beforeTitleTip.width).toFloat(), pad.toFloat(), null)
+        }
+        File(dir, "energy-tooltip-and-balance-title-before-after.png").outputStream().use { combined.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

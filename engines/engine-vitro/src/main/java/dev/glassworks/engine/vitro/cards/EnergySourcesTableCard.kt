@@ -303,7 +303,7 @@ class EnergySourcesTableCardView internal constructor(
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(ctx.px(SIDE), 0, ctx.px(SIDE), 0)
                     gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
-                }.also(::addPrimaryText), LayoutParams(0, WRAP_CONTENT, 1f))
+                }, LayoutParams(0, WRAP_CONTENT, 1f))
                 val end = if (pageRtl(this)) Gravity.LEFT else Gravity.RIGHT
                 for ((i, c) in cells.withIndex()) addView(LinearLayout(ctx.context).apply {
                     orientation = VERTICAL
@@ -312,9 +312,9 @@ class EnergySourcesTableCardView internal constructor(
                     val rtl = end == Gravity.LEFT
                     // A number may be a fraction of a px wider than its cell's whole ones: it has the side before it too.
                     setPadding(if (rtl) side else 0, 0, if (rtl) 0 else side, 0)
-                    addView(text(c.text, size, bold, spacing, drawnPrimary).apply { maxLines = 1; gravity = end }.also(::addPrimaryText), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                    addView(text(c.text, size, bold, spacing, drawnPrimary).apply { maxLines = 1; gravity = end }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                     c.compared?.let {
-                        addView(text(it, small, r != null && bold, spacing, drawnSecondary).apply { cssWrap(); gravity = end }.also(::addSecondaryText),
+                        addView(text(it, small, r != null && bold, spacing, drawnSecondary).apply { cssWrap(); gravity = end },
                             LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (rtl) rightMargin = side - 1 else leftMargin = side - 1 })
                     }
                 }, LayoutParams(widths[i], WRAP_CONTENT))
@@ -355,8 +355,6 @@ class EnergySourcesTableCardView internal constructor(
         private var swatchBg: GradientDrawable? = null
         private var swatchView: View? = null
         private var swatchArgb = 0
-        private val primaryTexts = ArrayList<TextView>(3)
-        private val secondaryTexts = ArrayList<TextView>(2)
 
         fun bindSwatch(ec: EnergyColor, bg: GradientDrawable, view: View, argb: Int) {
             swatchColor = ec
@@ -364,9 +362,6 @@ class EnergySourcesTableCardView internal constructor(
             swatchView = view
             swatchArgb = argb
         }
-
-        fun addPrimaryText(tv: TextView) { primaryTexts += tv }
-        fun addSecondaryText(tv: TextView) { secondaryTexts += tv }
 
         fun repaint(swatches: Boolean, primary: Int, secondary: Int, divider: Int) {
             if (swatches) {
@@ -382,8 +377,14 @@ class EnergySourcesTableCardView internal constructor(
                     }
                 }
             }
-            for (tv in primaryTexts) if (tv.currentTextColor != primary) tv.setTextColor(primary)
-            for (tv in secondaryTexts) if (tv.currentTextColor != secondary) tv.setTextColor(secondary)
+            (getChildAt(1) as? TextView)?.let { if (it.currentTextColor != primary) it.setTextColor(primary) }
+            for (i in 2 until childCount) {
+                val cell = getChildAt(i) as? ViewGroup ?: continue
+                (cell.getChildAt(0) as? TextView)?.let { if (it.currentTextColor != primary) it.setTextColor(primary) }
+                if (cell.childCount > 1) {
+                    (cell.getChildAt(1) as? TextView)?.let { if (it.currentTextColor != secondary) it.setTextColor(secondary) }
+                }
+            }
             if (rule.color != divider) {
                 rule.color = divider
                 invalidate()
