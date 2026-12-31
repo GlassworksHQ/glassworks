@@ -1968,5 +1968,9 @@
   "usb.when.android15": "Android 15 och senare",
   "usb.brand.chip": "Den anger {chip}, tillverkaren av sitt chipp, inte sitt märke.",
   "usb.brand.silent": "Den anger inte vad den är.",
-  "usb.brand.unknown": "Kiln känner inte till ”{name}”."
+  "usb.brand.unknown": "Kiln känner inte till ”{name}”.",
+  "undo.reason.missing": "Den här säkerhetskopian saknar {parts}",
+  "undo.reason.and": "{first} och {last}",
+  "undo.reason.later": "Den här säkerhetskopian togs efter en tidigare installation. Välj den som gjordes innan Glassworks installerades på panelens nuvarande fasta programvara",
+  "undo.reason.changed": "I den här säkerhetskopian är ”{part}” redan ändrad. Välj den som gjordes innan Glassworks installerades på panelens nuvarande fasta programvara"
 }

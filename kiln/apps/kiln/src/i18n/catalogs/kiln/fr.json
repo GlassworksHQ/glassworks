@@ -1968,5 +1968,9 @@
   "usb.when.android15": "Android 15 et versions ultérieures",
   "usb.brand.chip": "Il indique {chip}, le fabricant de sa puce, et non sa marque.",
   "usb.brand.silent": "Il n’indique pas ce qu’il est.",
-  "usb.brand.unknown": "Kiln ne connaît pas « {name} »."
+  "usb.brand.unknown": "Kiln ne connaît pas « {name} ».",
+  "undo.reason.missing": "Il manque {parts} dans cette sauvegarde",
+  "undo.reason.and": "{first} et {last}",
+  "undo.reason.later": "Cette sauvegarde a été faite après une installation précédente. Choisis celle qui date d’avant l’installation de Glassworks sur le micrologiciel actuel de ton panneau",
+  "undo.reason.changed": "Dans cette sauvegarde, « {part} » est déjà modifié. Choisis celle qui date d’avant l’installation de Glassworks sur le micrologiciel actuel de ton panneau"
 }

@@ -1968,5 +1968,9 @@
   "usb.when.android15": "Android 15 y posteriores",
   "usb.brand.chip": "Indica {chip}, el fabricante de su chip, no su marca.",
   "usb.brand.silent": "No indica qué es.",
-  "usb.brand.unknown": "Kiln no conoce «{name}»."
+  "usb.brand.unknown": "Kiln no conoce «{name}».",
+  "undo.reason.missing": "A esta copia de seguridad le falta {parts}",
+  "undo.reason.and": "{first} y {last}",
+  "undo.reason.later": "Esta copia de seguridad se hizo después de una instalación anterior. Elige la que se hizo antes de instalar Glassworks en el firmware actual de tu panel",
+  "undo.reason.changed": "En esta copia de seguridad, «{part}» ya está modificado. Elige la que se hizo antes de instalar Glassworks en el firmware actual de tu panel"
 }

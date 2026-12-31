@@ -48,7 +48,7 @@
   "picker": {
     "needs": [
       "Un cavo dati USB-C (oppure installa direttamente dal browser Silk)",
-      "Debug USB attivo in Opzioni dispositivo → Opzioni sviluppatore"
+      "Debug USB attivo in «Device Options» → «Developer Options» (sul tuo tablet questi menu potrebbero avere un altro nome)"
     ],
     "wayBack": "Nessuno sblocco dell’avvio. Annulla rimuove Glassworks con un clic e ripristina i pacchetti e le impostazioni originali di Fire OS."
   },

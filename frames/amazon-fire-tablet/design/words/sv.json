@@ -41,7 +41,7 @@
   "picker": {
     "needs": [
       "En USB-C-datakabel (eller installera direkt från webbläsaren Silk)",
-      "USB-felsökning på under Enhetsalternativ → Utvecklaralternativ"
+      "USB-felsökning på under ”Device Options” → ”Developer Options” (på din surfplatta kan menyerna heta något annat)"
     ],
     "wayBack": "Startladdaren behöver inte låsas upp. Ångra tar bort Glassworks med ett klick och återställer Fire OS ursprungliga paket och inställningar."
   },

@@ -41,8 +41,8 @@
         "detail": "Nie potrzeba narzędzi. Włącz debugowanie USB na panelu, a Kiln uruchomi go w trybie odzyskiwania.",
         "steps": [
           "**Zdejmij ekran z podstawy zasilającej** i podłącz **kabel USB-C do USB-A z przesyłem danych** z tego komputera do portu na prawej krawędzi (kable USB-C do USB-C nie zadziałają).",
-          "**Odblokuj opcje programisty** (pomiń w oryginalnej wersji 2.7.4, jeśli debugowanie USB jest już włączone): w ustawieniach Shelly otwórz **General → About device**, a potem dotykaj **Firmware version (F)** i **Hardware revision (H)** w odstępach krótszych niż 2 s — **przed 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
-          "**Włącz debugowanie USB:** otwórz odblokowane przed chwilą menu Androida **Opcje programisty** i włącz **Debugowanie USB** (zaakceptuj pytania na panelu).",
+          "**Odblokuj „Developer options”** (pomiń w oryginalnej wersji 2.7.4, jeśli debugowanie USB jest już włączone): w ustawieniach Shelly otwórz **General → About device**, a potem dotykaj **Firmware version (F)** i **Hardware revision (H)** w odstępach krótszych niż 2 s — **przed 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
+          "**Włącz debugowanie USB:** otwórz odblokowane przed chwilą menu Androida **Developer options** i włącz **USB debugging** (zaakceptuj pytania na panelu). Nazwy menu są tu po angielsku; panel może pokazywać je w twoim języku.",
           "**Kliknij „Restart w trybie Loader”** i wybierz `Jenna (2207:0006)`. Poczekaj około 2 sekund, aż ekran zgaśnie w Rockchip Loader (`2207:330d`), a potem kliknij **„Połącz”**."
         ]
       },

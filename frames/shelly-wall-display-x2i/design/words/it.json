@@ -41,8 +41,8 @@
         "detail": "Non servono attrezzi. Attiva il debug USB sul pannello, poi lascia che Kiln lo riavvii in modalità di ripristino.",
         "steps": [
           "**Stacca lo schermo dalla base di alimentazione** e collega un **cavo dati da USB-C a USB-A** da questo computer alla porta sul bordo destro (i cavi da USB-C a USB-C non funzionano).",
-          "**Sblocca le opzioni sviluppatore** (salta questo passaggio con la versione 2.7.4 originale se il debug USB è già attivo): nelle impostazioni di Shelly apri **General → About device**, poi tocca **Firmware version (F)** e **Hardware revision (H)** a meno di 2 s l’uno dall’altro — **prima di 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
-          "**Attiva il debug USB:** apri il menu Android **Opzioni sviluppatore** appena sbloccato e attiva **Debug USB** (accetta le eventuali richieste sul pannello).",
+          "**Sblocca «Developer options»** (salta questo passaggio con la versione 2.7.4 originale se il debug USB è già attivo): nelle impostazioni di Shelly apri **General → About device**, poi tocca **Firmware version (F)** e **Hardware revision (H)** a meno di 2 s l’uno dall’altro — **prima di 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
+          "**Attiva il debug USB:** apri il menu Android **Developer options** appena sbloccato e attiva **USB debugging** (accetta le eventuali richieste sul pannello). Qui i nomi dei menu sono in inglese; il tuo pannello potrebbe mostrarli nella tua lingua.",
           "**Fai clic su «Riavvia in Loader»** e scegli `Jenna (2207:0006)`. Attendi circa 2 secondi che lo schermo si spenga in Rockchip Loader (`2207:330d`), poi fai clic su **«Connetti»**."
         ]
       },

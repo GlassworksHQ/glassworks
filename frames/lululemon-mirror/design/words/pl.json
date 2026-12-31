@@ -169,5 +169,23 @@
       "Przy pierwszej instalacji z oprogramowania lululemon: śrubokręt do tylnej obudowy"
     ],
     "wayBack": "Instalacja na systemie lululemon usuwa dane aplikacji, a następnie zapisuje punkt przywracania systemu. Pełny obraz na stałe zastępuje system lululemon."
+  },
+  "frame": {
+    "summary": "Lustro na całą sylwetkę z pionowym ekranem o przekątnej 40 cali. Możesz zachować system lululemon lub go zastąpić.",
+    "legacy": "Wersja legacy: zamrożony silnik, tylko twój Home Assistant"
+  },
+  "recovery": {
+    "button": {
+      "what": "VOL− (SW3): z dwóch przycisków obok siebie na małej zielonej płytce przy górnym końcu ten bliżej górnej krawędzi"
+    },
+    "ready": {
+      "says": "W trybie fastboot. Puść."
+    },
+    "labels": {
+      "screws": "Odkręć stojak i tył",
+      "cover": "Zdejmij tył",
+      "hold": "Przytrzymaj VOL−",
+      "plug": "Podłącz micro-USB"
+    }
   }
 }

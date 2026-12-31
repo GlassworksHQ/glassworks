@@ -38,8 +38,8 @@
         "detail": "Aucun outil nécessaire. Active le débogage USB sur le panneau, puis laisse Kiln le redémarrer en mode de récupération.",
         "steps": [
           "**Détache l’écran de sa base d’alimentation** et relie cet ordinateur au port du bord droit avec un **câble de données USB-C vers USB-A** (les câbles USB-C vers USB-C ne fonctionnent pas).",
-          "**Déverrouille les options pour les développeurs** (passe cette étape avec la version 2.7.4 d’origine si le débogage USB est déjà activé) : dans les paramètres Shelly, ouvre **General → About device**, puis appuie sur **Firmware version (F)** et **Hardware revision (H)** à moins de 2 s d’intervalle — **avant 2.8.4 :** `F H F F H F H H` · **2.8.4–2.8.5 :** `H F H H F F F F`.",
-          "**Active le débogage USB :** ouvre le menu Android **Options pour les développeurs** que tu viens de déverrouiller et active **Débogage USB** (accepte les demandes affichées sur le panneau).",
+          "**Déverrouille « Developer options »** (passe cette étape avec la version 2.7.4 d’origine si le débogage USB est déjà activé) : dans les paramètres Shelly, ouvre **General → About device**, puis appuie sur **Firmware version (F)** et **Hardware revision (H)** à moins de 2 s d’intervalle — **avant 2.8.4 :** `F H F F H F H H` · **2.8.4–2.8.5 :** `H F H H F F F F`.",
+          "**Active le débogage USB :** ouvre le menu Android **Developer options** que tu viens de déverrouiller et active **USB debugging** (accepte les demandes affichées sur le panneau). Les noms de menus sont ici en anglais ; ton panneau les affiche peut-être dans ta langue.",
           "**Clique sur « Redémarrer en mode Loader »** et choisis `Jenna (2207:0006)`. Attends environ 2 secondes que l’écran s’éteigne en Rockchip Loader (`2207:330d`), puis clique sur **« Se connecter »**."
         ]
       },

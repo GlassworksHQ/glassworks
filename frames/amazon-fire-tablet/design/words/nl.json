@@ -41,7 +41,7 @@
   "picker": {
     "needs": [
       "Een USB-C-datakabel (of installeer rechtstreeks vanuit de Silk-browser)",
-      "USB-foutopsporing aan onder Apparaatopties → Ontwikkelaarsopties"
+      "USB-foutopsporing aan onder “Device Options” → “Developer Options” (op je tablet heten deze menu’s misschien anders)"
     ],
     "wayBack": "De bootloader blijft vergrendeld. Met Ongedaan maken verwijder je Glassworks in 1 klik en zet je de pakketten en instellingen van Fire OS terug."
   },

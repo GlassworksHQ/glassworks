@@ -2007,5 +2007,9 @@
   "usb.when.android15": "Android 15 and newer",
   "usb.brand.chip": "It reports {chip}, the maker of its chip, not its brand.",
   "usb.brand.silent": "It doesn't say what it is.",
-  "usb.brand.unknown": "Kiln doesn't know \"{name}\"."
+  "usb.brand.unknown": "Kiln doesn't know \"{name}\".",
+  "undo.reason.missing": "This backup is missing {parts}",
+  "undo.reason.and": "{first} and {last}",
+  "undo.reason.later": "This backup was taken after an earlier install, so please choose the backup made before Glassworks was installed on your panel's current firmware",
+  "undo.reason.changed": "This backup's {part} is already modified, so please choose the backup made before Glassworks was installed on your panel's current firmware"
 }

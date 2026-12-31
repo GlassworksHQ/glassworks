@@ -48,7 +48,7 @@
   "picker": {
     "needs": [
       "Kabel USB-C z przesyłem danych (albo instalacja bezpośrednio w przeglądarce Silk)",
-      "Debugowanie USB włączone w Opcje urządzenia → Opcje programisty"
+      "Debugowanie USB włączone w „Device Options” → „Developer Options” (na twoim tablecie te menu mogą nazywać się inaczej)"
     ],
     "wayBack": "Bez odblokowywania rozruchu. Cofnij jednym kliknięciem usuwa Glassworks i przywraca oryginalne pakiety i ustawienia Fire OS."
   },

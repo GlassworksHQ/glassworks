@@ -46,7 +46,7 @@
   "picker": {
     "needs": [
       "Ein USB-C-Datenkabel (oder du installierst direkt im Silk-Browser)",
-      "USB-Debugging, eingeschaltet unter Geräteoptionen → Entwickleroptionen"
+      "USB-Debugging, eingeschaltet unter „Device Options“ → „Developer Options“ (auf deinem Tablet heißen die Menüs vielleicht anders)"
     ],
     "wayBack": "Der Bootloader bleibt gesperrt. „Rückgängig machen“ entfernt Glassworks mit einem Klick und stellt die Pakete und Einstellungen von Fire OS wieder her."
   },

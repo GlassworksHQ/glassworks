@@ -39,8 +39,8 @@
         "detail": "Kein Werkzeug nötig. Schalte auf dem Panel das USB-Debugging ein und lass Kiln es im Wiederherstellungsmodus neu starten.",
         "steps": [
           "**Nimm das Display vom Stromsockel ab** und verbinde diesen Computer über ein **USB-C-auf-USB-A-Datenkabel** mit dem Anschluss am rechten Rand (USB-C-auf-USB-C-Kabel funktionieren nicht).",
-          "**Schalte die Entwickleroptionen frei** (überspringe das bei der originalen Version 2.7.4, wenn USB-Debugging schon an ist): Öffne in den Shelly-Einstellungen **General → About device** und tippe dann mit weniger als 2 s Abstand auf **Firmware version (F)** und **Hardware revision (H)** — **vor 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
-          "**Schalte USB-Debugging ein:** Öffne das nun freigeschaltete Android-Menü **Entwickleroptionen** und aktiviere **USB-Debugging** (bestätige Nachfragen auf dem Panel).",
+          "**Schalte „Developer options“ frei** (überspringe das bei der originalen Version 2.7.4, wenn USB-Debugging schon an ist): Öffne in den Shelly-Einstellungen **General → About device** und tippe dann mit weniger als 2 s Abstand auf **Firmware version (F)** und **Hardware revision (H)** — **vor 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
+          "**Schalte USB-Debugging ein:** Öffne das nun freigeschaltete Android-Menü **Developer options** und aktiviere **USB debugging** (bestätige Nachfragen auf dem Panel). Die Menünamen stehen hier auf Englisch, auf deinem Panel vielleicht in deiner Sprache.",
           "**Klicke auf „Neustart in den Loader“** und wähle `Jenna (2207:0006)`. Warte etwa 2 Sekunden, bis der Bildschirm im Rockchip Loader (`2207:330d`) schwarz wird, und klicke dann auf **„Verbinden“**."
         ]
       },

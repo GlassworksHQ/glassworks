@@ -47,7 +47,7 @@
   "picker": {
     "needs": [
       "Um cabo de dados USB-C (ou instale direto pelo navegador Silk)",
-      "Depuração USB ativada em Opções do dispositivo → Opções do desenvolvedor"
+      "Depuração USB ativada em “Device Options” → “Developer Options” (no seu tablet, esses menus podem ter outro nome)"
     ],
     "wayBack": "Sem desbloqueio de boot. Desfazer remove o Glassworks com um clique e restaura os pacotes e as configurações originais do Fire OS."
   },

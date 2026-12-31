@@ -4,7 +4,7 @@
 import { KIND_TEXT, STAGE_TEXT, cardTags, testedText } from '@glassworks/frame-card';
 import { FRAME_WORDS, frameWordsIn, overlay } from '@glassworks/frames/words';
 import { translator, type Catalog } from '@glassworks/i18n';
-import type { RecoveryData, UsbDebugSteps } from '@glassworks/kiln-core';
+import { checkRestorable, type BackupPlan, type RecoveryData, type UsbDebugSteps } from '@glassworks/kiln-core';
 import { APOLOSIGN_STEPS } from '../../../../frames/apolosign-calendar/installer/src/index';
 import { FIRE_DEBUG_STEPS } from '../../../../frames/amazon-fire-tablet/installer/src/index';
 import { BRANDS, GENERIC_STEPS, identifyUsb } from '../../../../frames/generic-android/installer/src/devices';
@@ -22,6 +22,7 @@ import { KilnI18n } from '../src/i18n/KilnI18n';
 import { brandWhy, knows, usbSteps } from '../src/device/usbMenu';
 import { mount } from '../src/recovery/player';
 import { PLAYER_WORDS } from '../src/recovery/labels';
+import { backupReason } from '../src/wizard/backupReason';
 import { useTabTitle } from '../src/wizard/stepTitles';
 
 const LANGS = ['de', 'es', 'fr', 'it', 'nl', 'pl', 'pt-BR', 'sv'];
@@ -121,6 +122,32 @@ describe("a frame's own words, handed on by a session in English", () => {
   it("leaves one word, and anybody else's text, alone", async () => {
     await say('On');
     expect(screen.getByText('On')).toBeTruthy();
+  });
+});
+
+// The check itself says why, so its real sentences are what's translated here.
+describe("why a backup can't undo the install", () => {
+  const later = 'Dieses Backup stammt aus der Zeit nach einer früheren Installation. Wähle das Backup, das vor der Installation von Glassworks auf der aktuellen Firmware deines Panels erstellt wurde';
+  const plan = (over: object) => ({ parts: ['boot', 'vbmeta', 'splash'], restore: ['boot', 'vbmeta', 'splash'], isPatched: () => Promise.resolve(false), ...over }) as unknown as BackupPlan;
+  const files = (...parts: string[]) => new Map(parts.map((p) => [p, new Uint8Array(16)]));
+  const Reason = ({ s }: { s: string }) => <p data-testid="why">{useText()(kilnText('undo.check.body', { reason: backupReason(s) }, ['reason']))}</p>;
+
+  it.each([
+    ['one part', plan({}), files('boot', 'vbmeta'), 'In diesem Backup fehlt splash'],
+    ['two parts', plan({}), files('boot'), 'In diesem Backup fehlt vbmeta und splash'],
+    ['three parts', plan({}), files(), 'In diesem Backup fehlt boot und vbmeta und splash'],
+    ['a patched boot', plan({ isPatched: () => Promise.resolve(true) }), files('boot', 'vbmeta', 'splash'), later],
+    ['a splash of ours', plan({ ours: { splash: { what: 'splash', is: () => Promise.resolve(true) } } }), files('boot', 'vbmeta', 'splash'), 'In diesem Backup ist „splash“ schon verändert. Wähle das Backup, das vor der Installation von Glassworks auf der aktuellen Firmware deines Panels erstellt wurde'],
+  ])('%s', async (_, p, f, german) => {
+    const why = await checkRestorable(p, f).then(() => '', (e: Error) => e.message);
+    expect(backupReason(why)).toBe(why.charAt(0).toUpperCase() + why.slice(1));
+    render(<I18nProvider loaders={{}} initial={{ lang: 'de', catalogs: { kiln: catalog('de') } }}><Reason s={why} /></I18nProvider>);
+    expect(screen.getByTestId('why').textContent).toBe(`${german}. Auf deinem Panel wurde nichts geändert.`);
+  });
+
+  it('keeps a reason it does not know', () => {
+    expect(backupReason('something else.')).toBe('Something else');
+    expect(backupReason('')).toBe('');
   });
 });
 

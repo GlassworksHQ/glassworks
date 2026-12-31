@@ -17,6 +17,7 @@ import { FRAMES, kilnRoute } from '../frames/catalog';
 import { noteStop, tieStop } from '../report/tries';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
+import { backupReason } from './backupReason';
 import { explain, type Written } from './explain';
 import { firstStart, removalNote, undoCanFactoryReset, undoDone, type Changed } from './state';
 import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
@@ -29,6 +30,12 @@ export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-wai
   'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
+
+/** A simulated backup's "5 files · 146 MiB", said as a real one's is (standard/session.ts describeBackup). */
+const demoBackupInfo = (s: string) => {
+  const m = /^(\d+) files? · (.+)$/.exec(s);
+  return m ? t('done.backup.info', { count: Number(m[1]), size: m[2]! }) : s;
+};
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const IP = '192.0.2.50';
@@ -384,7 +391,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
   /** what the real check says of `files` against `p`, worded as the give-back shows it */
   const refused = async (p: typeof plan, files: Map<string, Uint8Array>) => {
     const why = await checkRestorable(p, files).then(() => '', (e: Error) => e.message);
-    dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: t('explain.backupRefused.title'), sub: t('undo.check.body', { reason: `${why.charAt(0).toUpperCase()}${why.slice(1).replace(/\.$/, '')}` }), link: { href: frame.help.undo, text: t('undo.check.guide') } } } });
+    dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: t('explain.backupRefused.title'), sub: t('undo.check.body', { reason: backupReason(why) }, ['reason']), link: { href: frame.help.undo, text: t('undo.check.guide') } } } });
   };
   const never = new AbortController().signal;
   const progress = (overall: number, phase: 'boot' | 'backup' | 'patch' | 'flash' | 'verify', title: string, sub: string) =>
@@ -532,7 +539,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       const updates = (await frame.updates(simulatedPanel(d, false, true, undefined, which !== 'done-old-boot'))).state;
       dispatch({ type: 'done', done: {
         title: t('done.title'), body: cap(t('done.body.onWifi', { the: 'the panel', ssid: 'Home Net' })),
-        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: t('backup.demoHint') },
+        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: demoBackupInfo(sim.backupInfo), hint: t('backup.demoHint') },
         managePage: `http://${IP}:8099/`,
         updates: frame.silent[updates], updatesState: updates,
         ...(which === 'done-launchers' ? { otherLaunchers: ['com.example.kiosk'] } : {}),
@@ -735,7 +742,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'log', line: '10:15:00 vbmeta flashed and verified' });
       dispatch({ type: 'fail', failure: {
         ...explain(new Error('boot: read-back does not match what was written'), 2, 'verified'),
-        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: t('backup.demoHint') },
+        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: demoBackupInfo(sim.backupInfo), hint: t('backup.demoHint') },
       } });
       return;
     default: {

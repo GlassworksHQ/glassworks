@@ -45,7 +45,7 @@
   "picker": {
     "needs": [
       "Un câble de données USB-C (ou une installation directe depuis le navigateur Silk)",
-      "Le débogage USB activé dans Options de l’appareil → Options pour les développeurs"
+      "Le débogage USB activé dans « Device Options » → « Developer Options » (ces menus portent peut-être un autre nom sur ta tablette)"
     ],
     "wayBack": "Aucun déverrouillage du démarrage. Annuler supprime Glassworks en un clic et restaure les paquets et les paramètres d’origine de Fire OS."
   },

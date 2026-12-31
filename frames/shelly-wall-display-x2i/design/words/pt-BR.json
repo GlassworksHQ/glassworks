@@ -40,8 +40,8 @@
         "detail": "Não precisa de ferramentas. Ative a depuração USB no painel e deixe o Kiln reiniciá-lo no modo de recuperação.",
         "steps": [
           "**Retire a tela da base de alimentação** e conecte um **cabo de dados USB-C para USB-A** deste computador à porta da borda direita (cabos USB-C para USB-C não funcionam).",
-          "**Libere as opções do desenvolvedor** (pule esta etapa na versão 2.7.4 original se a depuração USB já estiver ativada): nas configurações da Shelly, abra **General → About device** e toque em **Firmware version (F)** e **Hardware revision (H)** com menos de 2 s entre os toques — **antes do 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
-          "**Ative a depuração USB:** abra o menu **Opções do desenvolvedor** do Android, que você acabou de liberar, e ative **Depuração USB** (aceite o que o painel perguntar).",
+          "**Libere “Developer options”** (pule esta etapa na versão 2.7.4 original se a depuração USB já estiver ativada): nas configurações da Shelly, abra **General → About device** e toque em **Firmware version (F)** e **Hardware revision (H)** com menos de 2 s entre os toques — **antes do 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
+          "**Ative a depuração USB:** abra o menu **Developer options** do Android, que você acabou de liberar, e ative **USB debugging** (aceite o que o painel perguntar). Os nomes dos menus aparecem aqui em inglês; seu painel pode mostrá-los no seu idioma.",
           "**Clique em “Reiniciar no Loader”** e escolha `Jenna (2207:0006)`. Espere cerca de 2 segundos até a tela apagar no Rockchip Loader (`2207:330d`) e clique em **“Conectar”**."
         ]
       },
