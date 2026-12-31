@@ -78,7 +78,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
-/** HA's media page for one player (#1736), against ha-panel-media-browser of 20260930.5 to 20261223.0. */
+/** HA's media page for one player (#1736), against ha-panel-media-browser of 20260930.5 to 20261230.0. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -197,14 +197,58 @@ class MediaPanelTest {
         assertTrue("its page says it's unavailable", can("unavailable", 0))
     }
 
+    @Test fun januaryChangesTheSpaceBetweenRowsOfAlbums() {
+        for ((release, step) in listOf("2026.12.4" to 232, "2027.1.0b0" to 242)) {
+            version = release
+            show(width = 384, height = 810)
+            answer(folder(List(8) { item("Album $it", play = true) }), width = 384)
+            layout(384, 810)
+            val cells = all().filterIsInstance<MediaCell>().filter { it.isShown }.toList()
+            assertEquals(release, (step * activity.resources.displayMetrics.density).roundToInt(), top(cells[2], panel) - top(cells[0], panel))
+            System.getProperty("vitro.mockupDir")?.let { dir ->
+                val image = Bitmap.createBitmap(panel.width, panel.height, Bitmap.Config.ARGB_8888)
+                image.eraseColor(0xff111111.toInt())
+                panel.draw(android.graphics.Canvas(image))
+                java.io.File(dir, "albums-$release.png").apply { parentFile?.mkdirs() }.outputStream().use {
+                    image.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+            }
+        }
+    }
+
+    @Test fun theTitleKeepsItsHeightWhenTheThumbnailResizes() {
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        try {
+            for (scale in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = scale
+                for (kind in listOf("album", "movie")) {
+                    show(width = 384)
+                    answer(folder(List(8) { item("Title $it", kind) }, kids = kind), width = 384)
+                    for (width in listOf(384, 600, 960)) {
+                        layout(width, 850)
+                        val cells = all().filterIsInstance<MediaCell>().filter { it.isShown }.toList()
+                        val first = cells.first()
+                        val next = cells.first { top(it, panel) > top(first, panel) }
+                        val gap = top(next, panel) - top(first, panel) - first.height
+                        assertEquals("$kind at $width and $scale", 16.5 * scale, gap.toDouble(), 1.5 + scale / 2)
+                    }
+                }
+            }
+        } finally {
+            metrics.density = original
+        }
+    }
+
     @Test fun columnsAreHomeAssistants() {
+        version = "2026.12.4"
         // width, portrait: count, cell, step, as lit-virtualizer 2.1.1's grid placed them on HA's page.
         for ((width, portrait, want) in listOf(Triple(960f, false, Triple(5, 173, 238)), Triple(384f, false, Triple(2, 168, 232)),
             Triple(384f, true, Triple(2, 168, 316)), Triple(960f, true, Triple(5, 173, 324)))) {
-            val c = MediaColumns(width, portrait)
+            val c = MediaColumns(width, portrait, context())
             assertEquals("$width $portrait", want, Triple(c.count, c.cell, c.step))
         }
-        assertEquals(1, MediaColumns(120f, false).count)
+        assertEquals(1, MediaColumns(120f, false, context()).count)
     }
 
     @Test fun aClassNobodyKnowsIsADirectory() {
@@ -471,7 +515,7 @@ class MediaPanelTest {
                 answer(folder(List(7) { item("Album $it", play = true) }))
                 val cells = all().filterIsInstance<MediaCell>().filter { it.isShown }.toList()
                 near("second card", 205.0, left(cells[1], panel)) // The grid is left to right in any language.
-                near("second line", 310.0, top(cells[5], panel))
+                near("second line", 319.0, top(cells[5], panel))
                 near("card", 230.6, cells[0].height)
                 near("icon", 67.5, left(all(cells[0]).filterIsInstance<MdiIconView>().single(), panel))
                 version = "2027.1.0"

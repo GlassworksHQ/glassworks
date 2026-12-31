@@ -322,7 +322,7 @@ class VitroSession(
     /** The image loader's GETs: redirects followed hop by hop, the panel's token on HA's own origin only ([HaFetch]). */
     internal val http: HaFetch by lazy { HaFetch({ haBase }, accessToken) }
 
-    /** Shared per-entity cache and live subscription for `config/entity_registry/get` (numeric favorite tile features). */
+    /** Shared live registry settings for the cards and their features. */
     internal val entityRegistryEntries: EntityRegistryEntries by lazy { EntityRegistryEntries(this) }
 
     /** Main thread. Only the most recent Bubble slider for an entity may finish a delayed command.
