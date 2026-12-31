@@ -44,6 +44,12 @@ const ISA: Readonly<Record<string, Isa>> = { 'armeabi-v7a': 'arm', 'arm64-v8a': 
 /** The filters that compile what the profile lists, or all of it. The others only verify, or run from the APK. */
 const COMPILES = new Set(['speed-profile', 'speed', 'everything-profile', 'everything']);
 
+/** What `dumpsys package dexopt` says of each: it starts right after the app's path, or after what was said of the one before. */
+const OF_ISA: Readonly<Record<Isa, RegExp>> = {
+  arm: /(?:^|\.apk|\])arm:(.*?\](?=(?:arm|arm64|x86|x86_64):)|.*$)/,
+  arm64: /(?:^|\.apk|\])arm64:(.*?\](?=(?:arm|arm64|x86|x86_64):)|.*$)/,
+};
+
 /** What Kiln installed: the release it must still be, by size and version, and how much code its list names. Without one: it couldn't be read. */
 export interface Prepared { bytes: number; code?: number; listed?: number }
 
@@ -60,14 +66,15 @@ export const canJudge = (job: Pick<FastStartJob, 'sdk' | 'isa'>): boolean => MEA
 export function apkIsa(apk: Uint8Array): Isa | undefined {
   try {
     const abis = new Set(zipNames(apk).flatMap((n) => /^lib\/([^/]+)\/[^/]+\.so$/.exec(n)?.[1] ?? []));
-    return abis.size === 1 ? ISA[[...abis][0]!] : undefined;
+    const [abi, ...others] = abis;
+    return abi && !others.length ? ISA[abi] : undefined;
   } catch { return undefined; }
 }
 
 const uleb = (b: Uint8Array, at: { i: number }): number => {
   let out = 0;
   for (let shift = 0; shift < 35; shift += 7) {
-    const x = b[at.i++];
+    const x = b.at(at.i++);
     if (x === undefined) break;
     out |= (x & 0x7f) << shift;
     if (x < 0x80) return out >>> 0;
@@ -114,7 +121,7 @@ export async function listedCode(apk: Uint8Array): Promise<{ bytes: number; meth
   const dv = new DataView(prof.buffer);
   let at = 0;
   const parts: { name: string; types: number; hot: number; methods: number }[] = [];
-  for (let n = file[8] ?? 0; n > 0; n--) {
+  for (let n = file.at(8) ?? 0; n > 0; n--) {
     const name = dv.getUint16(at, true);
     parts.push({ types: dv.getUint16(at + 2, true), hot: dv.getUint32(at + 4, true), methods: dv.getUint32(at + 12, true),
       name: new TextDecoder().decode(prof.subarray(at + 16, at + 16 + name)) });
@@ -162,13 +169,13 @@ export function compileFilter(dump: string, pkg: string, isa: Isa): string | und
   const from = lines.findIndex((l) => l.trim() === `[${pkg}]`);
   if (from < 0) return undefined;
   const next = lines.findIndex((l, i) => i > from && /^\[[\w.]+\]$/.test(l.trim()));
-  const block = lines.slice(from + 1, next < 0 ? undefined : next).join('').replace(/\s+/g, '').split('knownsecondarydexfiles:')[0]!;
-  // a processor type starts right after the app's path, or after what was said of the one before
-  const own = new RegExp(`(?:^|\\.apk|\\])${isa}:(.*?\\](?=(?:arm|arm64|x86|x86_64):)|.*$)`).exec(block)?.[1] ?? '';
+  const block = lines.slice(from + 1, next < 0 ? undefined : next).join('').replace(/\s+/g, '').split('knownsecondarydexfiles:').at(0) ?? '';
+  const own = OF_ISA[isa].exec(block)?.[1] ?? '';
   const now = /^\[status=([\w-]+)\]/.exec(own)?.[1];
   if (now) return now;
   const old = [...own.matchAll(/\[status=(\w+),compilation_filter=([\w-]+)\]/g)];
-  return old.length === 1 && old[0]![1] === 'kOatUpToDate' ? old[0]![2] : undefined;
+  const [, state, filter] = old.length === 1 ? old.at(0) ?? [] : [];
+  return state === 'kOatUpToDate' ? filter : undefined;
 }
 
 /**
@@ -197,14 +204,15 @@ export async function readFastStart(p: PanelShell, job: FastStartJob, o: { sleep
     return (await p.run(cmd, ac.signal)).out;
   };
   try {
-    if (!canJudge(job)) return unknown(`no good value is known for Android API ${job.sdk}, ${job.isa ?? 'processor type unknown'}`);
+    const { isa } = job;
+    if (!isa || !canJudge(job)) return unknown(`no good value is known for Android API ${job.sdk}, ${isa ?? 'processor type unknown'}`);
     const want = await job.want;
     if (!want.listed || want.listed < LISTED_MIN) return unknown('the APK lists too little to go by');
     let ended = false;
     if (job.pid !== undefined && job.uptime !== undefined) for (;;) {
       if (!going()) return unknown('nobody waits for it');
       const out = await run(jobCommand(job.pid));
-      const up = Number(/^(\d+(?:\.\d+)?) /m.exec(out)?.[1] ?? NaN);
+      const up = Number(/^(\d+\.?\d*) /m.exec(out)?.[1] ?? NaN);
       if (!/^running/m.test(out)) {
         if (!/^other|^none: .*No such (?:file|process)/m.test(out)) return unknown('whether the job is still running can\'t be read');
         ended = up >= job.uptime; // a device that restarted took the job with it: that isn't its end
@@ -216,8 +224,7 @@ export async function readFastStart(p: PanelShell, job: FastStartJob, o: { sleep
     const info = await run(`dumpsys package ${pkg}`);
     const code = /^\s*versionCode=(\d+)/m.exec(info)?.[1];
     if (code && want.code !== undefined && Number(code) !== want.code) return unknown('the app isn\'t the version Kiln installed');
-    const isa = ISA[/^\s*primaryCpuAbi=(\S+)/m.exec(info)?.[1] ?? ''];
-    if (!isa || isa !== job.isa) return unknown('Android doesn\'t run the app as the processor type its APK is for');
+    if (ISA[/^\s*primaryCpuAbi=(\S+)/m.exec(info)?.[1] ?? ''] !== isa) return unknown('Android doesn\'t run the app as the processor type its APK is for');
     const apk = path(answerLines(await run(`pm path ${pkg}`)).flatMap((l) => /^package:(\/.*\/base\.apk)$/.exec(l.trim())?.[1] ?? []).at(0) ?? '');
     if (!apk) return unknown('Android didn\'t say where the app is');
     const size = async (file: string) => Number(/^\d+$/m.exec(await run(`stat -c %s ${file} 2>/dev/null`))?.[0] ?? NaN);
@@ -229,7 +236,7 @@ export async function readFastStart(p: PanelShell, job: FastStartJob, o: { sleep
     const said = `API ${job.sdk}, ${isa}, ${filter ?? 'filter unknown'}, ${compiled} bytes compiled of ${want.listed} listed, ${times.toFixed(1)} times`;
     if (times >= TIMES.prepared) return filter && COMPILES.has(filter) ? { state: 'yes', log: `fast start: prepared (${said})` } : unknown(said);
     if (times > TIMES.notPrepared || !ended) return unknown(ended ? said : `${said}; whether the job ended isn't known`);
-    const memory = new RegExp(`compile ${job.pid}: skipped, low memory`).test(await run('logcat -d -s Kiln').catch(() => ''));
+    const memory = (await run('logcat -d -s Kiln').catch(() => '')).includes(`compile ${job.pid}: skipped, low memory`);
     return { state: 'no', ...(memory ? { why: 'memory' as const } : {}), log: `fast start: not prepared (${said}${memory ? '; short of memory' : ''})` };
   } catch (e) {
     return unknown(e instanceof Error ? e.message : String(e));

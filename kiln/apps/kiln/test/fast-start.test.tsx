@@ -178,12 +178,12 @@ describe('one more try', () => {
     }
   });
 
-  it.each(['getprop', 'nohup'])('a device that stalls at %s keeps no other button from working, Undo least of all, and the try ends', async (at) => {
+  it.each([['getprop', /^getprop/], ['nohup', /^nohup/]])('a device that stalls at %s keeps no other button from working, Undo least of all, and the try ends', async (at, stalls) => {
     const d = device();
     d.now.compiled = 564_000;
     const s = await done(d, job(), 200);
     await vi.waitFor(() => { expect(start(s)).toEqual({ state: 'no' }); });
-    d.now.stalls = new RegExp(`^${at}`);
+    d.now.stalls = stalls;
     const tried = s.tryFastStart();
     await vi.waitFor(() => { expect(d.cmds.some((c) => c.startsWith(at))).toBe(true); });
     const undo = vi.fn();

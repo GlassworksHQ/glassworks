@@ -102,7 +102,8 @@ function FastStart({ start, app, busy, again }: { start: NonNullable<DoneState['
 /** `children`: what the frame's own install has to say on its last page. */
 export function Installed({ s, session, frame, children, proveOriginal = true }: { s: WizardState; session: StandardSession; frame: StandardFrame; children?: ReactNode; proveOriginal?: boolean }) {
   const t = useKilnT();
-  const d = s.done!;
+  const d = s.done;
+  if (!d) return null;
   const { the, app, name } = frame;
   const { ha } = d;
   const left = stillLeft(s);

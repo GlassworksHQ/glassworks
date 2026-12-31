@@ -743,14 +743,14 @@ const keptApp = (dev: UsbFrame, base: string): UsbApp => {
  */
 export function usbStandard(dev: UsbFrame, app: UsbApp, installed?: UsbInstalled, model?: string): StandardFrame {
   const release = installed ? installed.plan.device.release || dev.androidName(installed.plan.device.sdk) : '';
-  const read = dev.silent(installed?.silentUpdates, release), unread = dev.silent(undefined, release)!;
+  const read = dev.silent(installed?.silentUpdates, release), unread = dev.silent(undefined, release), words = read ?? unread;
   return {
     id: dev.id, name: dev.name, short: dev.short, the: dev.the, app: app.name, appId: app,
     connect: { ...dev.connect, pick: model ?? dev.connect.pick },
     credits: {},
-    silent: { install: read ?? unread, unknown: read ?? unread },
+    silent: words ? { install: words, unknown: words } : {},
     wifiName: (p, signal) => wifiSsid(p, signal),
-    updates: async () => ({ state: read && read.word !== unread.word ? 'install' : 'unknown', log: 'silent updates: as the install read them back' }),
+    updates: async () => ({ state: read && read.word !== unread?.word ? 'install' : 'unknown', log: 'silent updates: as the install read them back' }),
     ...standardData(dev.id),
   };
 }

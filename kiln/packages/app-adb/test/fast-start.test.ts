@@ -100,7 +100,10 @@ describe('the compile state Android names', () => {
   });
   /** As Android 8.1 prints it (AOSP IndentingPrintWriter, 120 columns): each line is cut at its width, wherever that is. */
   const printed = (pkg: string, dir: string, indent: number) => {
-    const line = (n: number, s: string) => (s.match(new RegExp(`.{1,${120 - n}}`, 'g')) ?? []).map((x) => `${' '.repeat(n)}${x}\n`).join('');
+    const line = (n: number, s: string) => {
+      const width = 120 - n;
+      return Array.from({ length: Math.ceil(s.length / width) }, (_, i) => `${' '.repeat(n)}${s.slice(i * width, (i + 1) * width)}\n`).join('');
+    };
     const one = (p: string, filter: string) => `${line(indent - 4, `[${p}]`)}${line(indent - 2, `path: /data/app/${p}-${dir}/base.apk`)}${line(indent, `arm64: /data/app/${p}-${dir}/oat/arm64/base.odex[status=kOatUpToDate, compilation_filter=${filter}]`)}`;
     return `Dexopt state:\n${one('com.android.other', 'quicken')}${one(pkg, 'speed-profile')}${one('com.android.third', 'verify')}`;
   };

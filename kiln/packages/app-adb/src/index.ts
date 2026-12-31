@@ -321,7 +321,7 @@ export async function compileInBackground(r: Steps, app: AppId, installed: Uint8
   const res = await ask(`nohup sh -c ${q(job)} </dev/null >/dev/null 2>&1 & echo "$! $(cat /proc/uptime)"`).catch((e: unknown) => ({ out: '', code: e instanceof Error ? e.message : String(e) }));
   r.detail(res.code === 0 ? 'started on the device; it takes a few minutes' : `not started (${typeof res.code === 'number' ? `exit ${res.code}` : res.code})`);
   if (res.code !== 0) return undefined;
-  const [, pid, uptime] = /^(\d+) (\d+(?:\.\d+)?)/m.exec(res.out) ?? [];
+  const [, pid, uptime] = /^(\d+) (\d+\.?\d*)/m.exec(res.out) ?? [];
   const { isa, want } = installed instanceof Uint8Array ? { isa: apkIsa(installed), want: prepare(installed) } : installed;
   return { app, sdk, ...(isa ? { isa } : {}), at: Date.now(), ...(pid && uptime ? { pid: Number(pid), uptime: Number(uptime) } : {}), want };
 }
