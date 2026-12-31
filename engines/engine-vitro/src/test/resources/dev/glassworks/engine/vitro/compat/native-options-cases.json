@@ -2511,6 +2511,15 @@
       ] } },
     { "what": "#3373: history-graph hwb() not converted by theme2hex falls back", "route": "frontend",
       "card": { "type": "history-graph", "entities": [{ "entity": "sensor.a", "color": "hwb(120 10% 20%)" }] } },
+    { "what": "#5596: statistics-graph theme2hex colors (theme name, CSS name, hex8, comma rgba) stay native", "route": "native",
+      "card": { "type": "statistics-graph", "entities": [
+        { "entity": "sensor.a", "color": "amber" },
+        { "entity": "sensor.b", "color": "rebeccapurple" },
+        { "entity": "sensor.c", "color": "#ff880080" },
+        { "entity": "sensor.d", "color": "rgba(10, 20, 30, 0.5)" }
+      ] } },
+    { "what": "#5596: statistics-graph var() color not converted by theme2hex falls back", "route": "frontend",
+      "card": { "type": "statistics-graph", "entities": [{ "entity": "sensor.a", "color": "var(--primary-color)" }] } },
     { "what": "#3373: gauge segment space rgb() and hwb() stay native", "route": "native",
       "card": { "type": "gauge", "entity": "sensor.a", "segments": [
         { "from": 0, "color": "rgb(255 120 0 / 80%)" },

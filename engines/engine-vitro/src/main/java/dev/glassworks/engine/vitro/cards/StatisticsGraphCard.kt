@@ -75,6 +75,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     private val taps = ChartTaps(ctx)
     internal val graphPalette = GraphPalette(ctx)
     private var seenPaletteVersion = -1L
+    private val entityColors: Map<String, Int> = entityConfigColors(ctx.graphPageTheme(), ids, config)
 
     /**
      * The chart's default height from the cell's exact width, as the history graph's (#3469), and the title's exact line.
@@ -376,6 +377,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             statUnits = ids.associateWith { id -> displayUnit(id, metadata[id]) },
             unit = unit,
             colors = graphPalette.resolveList(ids.size),
+            entityColors = entityColors,
             nowMs = ctx.now(),
             minYAxis = config.raw.optDouble("min_y_axis").takeIf { !it.isNaN() },
             maxYAxis = config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() },

@@ -91,7 +91,9 @@ internal class LiveColors(
         val changed = mod.inputs.any { (key, before) -> live[key] != before }
         val ownShape = mod.declarations
         val sheetChanged = base.sheet?.resolve(ownShape, view.cardScope.cardVars, live)?.let { it.cardMod != view.cardTheme.cardMod } == true
-        if (changed || sheetChanged || CardShape.NAMES.any { applied[it] != (ownShape[it] ?: live.shape(it, base) ?: base.cardShape[it]) }) {
+        val inkChanged = view.cardTheme.cardBorderUsesInk &&
+            CardShape.borderInk(view.cardScope, ownShape, live, view.cardTheme) != view.cardTheme.cardBorderColor
+        if (changed || sheetChanged || inkChanged || CardShape.NAMES.any { applied[it] != (ownShape[it] ?: live.shape(it, base) ?: base.cardShape[it]) }) {
             view.applyStyleCss(css, live)
         }
     }
