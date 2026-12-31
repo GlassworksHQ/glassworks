@@ -134,7 +134,8 @@ export async function githubAction(stub, key, user, b, env) {
     if (!claim)
       return response({ error: 'No eligible approved image, or this release is already being handled.' }, 409);
     const { frame, file } = claim;
-    const tag = (prefixes[frame] ?? frame) + '-stock-' + b.version;
+    // The session may have moved to another frame since the draft. Its release keeps its name.
+    const tag = file.release?.tag ?? (prefixes[frame] ?? frame) + '-stock-' + b.version;
     const manifest = new TextEncoder().encode(file.sha + '  boot.img\n');
     const sum = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', manifest)), (v) =>
       v.toString(16).padStart(2, '0'),

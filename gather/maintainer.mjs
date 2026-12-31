@@ -43,12 +43,13 @@ export const staffTools = [
   ],
   [
     'manage',
-    'Manage the current room as an authorized maintainer. Invite writes the private link to a local protected file. Authorize sending, publication, removal and session-ending actions separately. Never approve a device action for its owner.',
+    'Manage the current room as an authorized maintainer. Invite writes the private link to a local protected file. Move files the session under a frame id from gather_workspace, or `other` for none. Authorize sending, publication, removal and session-ending actions separately. Never approve a device action for its owner.',
     {
       action: choices(
-        'title invite observerInvite reinvite cancelInvite pair acceptAgent detach observers stopObservers stopObserverChat cancel cancelStep askArchive removeFile link unlink draft publish end',
+        'title move invite observerInvite reinvite cancelInvite pair acceptAgent detach observers stopObservers stopObserverChat cancel cancelStep askArchive removeFile link unlink draft publish end',
       ),
       text: text(90),
+      frame: text(80),
       id: text(36),
       code: text(10),
       ref: text(150),
@@ -248,6 +249,17 @@ export async function manage(origin, seat, links, args, send) {
       { op: action, id: args.id, version: args.version, ref: args.ref, confirm: args.confirm },
       seat,
     );
+  if (action === 'move') {
+    if (!args.frame) throw Error('Give a frame id from gather_workspace, or `other` for none.');
+    const response = await request(origin, await savedGrant(origin), '/rooms/frame', {
+      method: 'POST',
+      body: { frame: args.frame },
+      seat,
+    });
+    // These say what to do first, so pass them on.
+    if ([400, 409].includes(response.status)) throw Error((await response.json()).error);
+    return checked(response);
+  }
   const commands = {
     title: { op: 'title', text: args.text },
     reinvite: { op: 'reinvite' },

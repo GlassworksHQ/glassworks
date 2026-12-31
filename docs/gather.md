@@ -135,6 +135,7 @@ Sign in with GitHub. You need the maintain or admin role on this repository. You
 any of them.
 
 - For a panel we don't support yet, choose **A new device**.
+- If a session was opened under the wrong frame or none, choose **Move** in the list or next to its name.
 - Start from a **ready-made step** when you can. They're written for owners, and they're known to work.
 - If the panel only appears for a few seconds after it starts, ask the owner to choose **Run when it connects**.
 - **Connect AI** adds a coding thread. It can propose steps, never approve them.

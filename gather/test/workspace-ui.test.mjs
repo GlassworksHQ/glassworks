@@ -267,3 +267,66 @@ test('reviewed reports and customized checks are scoped to one frame and never p
   assert.equal(el('reports').querySelector('details'), null);
   assert.deepEqual(calls, ['/workspace', '/checks/index.json']);
 });
+
+test('a session is moved from the list with the keyboard or a finger, and a refusal stays readable', async (t) => {
+  const { window: w } = new JSDOM(read('index.html'), {
+    url: 'https://gather.glassworks.dev/',
+    runScripts: 'outside-only',
+  });
+  t.after(() => w.close());
+  const frame = (id, name, status = 'alpha') => ({ id, name, status });
+  const session = { key: 'a'.repeat(64), frame: 'other', device: 'Bathroom mirror', created: Date.now(), expires: Date.now() + 1e6 };
+  const data = {
+    frames: [frame('mirror', 'Example Mirror'), frame('panel', 'Example Panel', 'stable')],
+    rooms: [session],
+    local: true,
+  };
+  const sent = [];
+  let answer = { status: 409, error: 'A device step is still open.' };
+  w.fetch = async (url, init) => {
+    if (url === '/workspace') return Response.json(structuredClone(data));
+    if (url !== '/rooms/frame') return Response.json([]);
+    sent.push([JSON.parse(init.body), init.headers.Authorization]);
+    if (answer.status === 200) session.frame = 'mirror';
+    return Response.json({ error: answer.error }, { status: answer.status });
+  };
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
+  w.eval(app());
+  await delay(0);
+  const el = (id) => w.document.getElementById(id);
+  el('frames').querySelector('.new').click();
+  const card = el('directory').querySelector('.session');
+  // No button inside a link: each has its own name and place in the tab order.
+  assert.equal(card.querySelector('a button, button a'), null);
+  assert.match(card.querySelector('a').href, /session#a{64}$/);
+  const open = card.querySelector('button');
+  assert.equal(open.getAttribute('aria-label'), 'Move Bathroom mirror to a frame');
+  open.click();
+  await delay(0);
+  const picks = () => [...el('sheetBody').querySelectorAll('.framelist label')].filter((l) => !l.hidden);
+  assert.deepEqual(picks().map((l) => l.children[1].textContent), ['No frame', 'Example Mirror', 'Example Panel']);
+  assert.equal(w.document.activeElement.value, 'other');
+  const submit = () => el('sheet').querySelector('form').dispatchEvent(new w.Event('submit', { cancelable: true }));
+  submit();
+  await delay(0);
+  assert.match(el('sheetBody').textContent, /Choose another frame first/);
+  const find = el('sheetBody').querySelector('input[type=search]');
+  find.value = 'mirr';
+  find.dispatchEvent(new w.Event('input'));
+  // The chosen one stays, so the arrow keys still have somewhere to start.
+  assert.deepEqual(picks().map((l) => l.children[1].textContent), ['No frame', 'Example Mirror']);
+  picks()[1].querySelector('input').click();
+  submit();
+  await delay(0);
+  assert.match(el('sheetBody').textContent, /device step is still open/);
+  assert.ok(el('sheet').hasAttribute('open'));
+  answer = { status: 200 };
+  // Enter on the chosen frame is enough.
+  const enter = new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  picks()[1].querySelector('input').dispatchEvent(enter);
+  await delay(10);
+  assert.deepEqual(sent, Array(2).fill([{ frame: 'mirror' }, 'Bearer ' + session.key]));
+  assert.ok(!el('sheet').hasAttribute('open'));
+  assert.equal(el('name').textContent, 'Example Mirror');
+  assert.match(el('directory').textContent, /Bathroom mirror/);
+});

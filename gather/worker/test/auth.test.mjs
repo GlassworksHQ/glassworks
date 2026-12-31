@@ -390,6 +390,14 @@ test('hosted uploads stay private to the owner and signed-in maintainers', { tim
   assert.equal((await action({ ...request, op: 'publish' })).status, 502);
   assert.equal(draft.draft, true);
   corrupt = false;
+  // A draft keeps its name when the session moves to another frame before it is published.
+  const moved = await mf.dispatchFetch(origin + '/rooms/frame', {
+    method: 'POST',
+    headers: { cookie, origin, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ frame: 'other' }),
+  });
+  assert.equal(moved.status, 200);
+  await owner.next();
   assert.equal((await action({ ...request, op: 'publish' })).status, 200);
   assert.equal(draft.draft, false);
   for (let n = 0; n < 6; n++) assert.equal((await owner.next()).files[0].release, undefined);

@@ -82,6 +82,10 @@ free-form command says its effects can't be known, and it voids earlier backups.
 Any signed-in maintainer can join any session. Losing the GitHub role ends access within about a minute, or six minutes
 in a room that is already open. It can take ten while GitHub is down.
 
+A maintainer can move an open session to a frame from the catalog, a team frame, or back to no frame. The server looks
+the frame up. Messages, files, people and the title stay. An open device step or a live Kiln install has to end first,
+because both are bound to the old frame.
+
 A maintainer stays signed in while Gather is in use. GitHub's token lasts eight hours, and the Worker renews it when
 needed. A login ends when you sign out, when GitHub refuses it, after six months without use by you or an agent, or
 400 days after signing in. Browsers keep the cookie no longer than that. Signing in again in the same browser replaces
@@ -422,7 +426,7 @@ publisher cannot become a maintainer.
 | --- | --- |
 | `gather_workspace` | List frames and active rooms, create a room, join by its public id, check integrations and revisions |
 | `gather_inbox` | List private reports, read one, ask for a built-in check, reply, download a confirmed image, read aggregate install counts: `installs` has each frame's started and finished installs, by build and by system (`few`: not enough to say) |
-| `gather_manage` | Rename a room, manage invitations, observers and guest pairing, cancel pending steps, manage files and GitHub links, or end a session |
+| `gather_manage` | Rename a room, move it to a frame, manage invitations, observers and guest pairing, cancel pending steps, manage files and GitHub links, or end a session |
 | `gather_say` | Write to Everyone, the private owner channel (`direct`), or maintainer notes (`notes`). The page draws Markdown in messages; the evidence file keeps them as typed |
 | `gather_read`, `gather_history`, `gather_ask`, `gather_command`, `gather_share`, `gather_stage`, `gather_download` | Use the current seat’s permissions and the same approval, backup and transfer checks as the browser |
 
