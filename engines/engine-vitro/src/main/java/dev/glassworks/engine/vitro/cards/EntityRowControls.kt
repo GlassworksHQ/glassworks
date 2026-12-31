@@ -48,6 +48,7 @@ import kotlin.math.roundToLong
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.Typed
 import dev.glassworks.engine.vitro.ui.TypedField
+import dev.glassworks.engine.vitro.ui.span
 
 /**
  * The entities-card rows whose control isn't a switch, as HA's frontend (20261028.5) draws them inside
@@ -357,7 +358,7 @@ internal object EntityRowControls {
             // one made (the one-line measure above): one not made at this width is made again, in the button alone.
             if (b.layout?.width != width - b.compoundPaddingLeft - b.compoundPaddingRight) b.forceLayout()
             b.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            lp.height = max(ctx.px(32f), b.layout.height + ctx.px(8f))
+            lp.height = max(ctx.px(32f), b.layout.height + ctx.span(0f, 8f))
         }
     }
 

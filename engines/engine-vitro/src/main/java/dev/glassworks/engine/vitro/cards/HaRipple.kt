@@ -90,6 +90,15 @@ internal class HaRipple(
         if (corners != null) drawable = null
     }
 
+    /** Stops an in-flight ripple behind a newly opened modal overlay so it stops invalidating the shell layer. */
+    internal fun cancelAnimation() {
+        drawable?.let {
+            it.setVisible(false, false)
+            it.jumpToCurrentState()
+        }
+        drawable = null
+    }
+
     /** The ripple, made now if it isn't yet ([DrawableWrapper.setDrawable] hands it this drawable's bounds and state). */
     internal fun ripple(): android.graphics.drawable.Drawable = drawable ?: RippleDrawable(
         ColorStateList.valueOf(color()),

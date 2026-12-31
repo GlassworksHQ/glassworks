@@ -327,8 +327,12 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         half?.let { val s = ctx.px(HALF_START); it.layout(s, 0, s + it.measuredWidth, it.measuredHeight) }
         clip.reset()
         val c = 4f * ctx.dp
-        clip.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), floatArrayOf(c, c, c, c, 0f, 0f, 0f, 0f), Path.Direction.CW)
+        // The box may end a px further down, by where its row is.
+        clip.addRoundRect(0f, 0f, width.toFloat(), height + 1f, floatArrayOf(c, c, c, c, 0f, 0f, 0f, 0f), Path.Direction.CW)
     }
+
+    /** As [HaInputField.startAt]. */
+    fun startAt(au: Int) { if (look.place(au)) invalidate() }
 
     override fun draw(canvas: Canvas) {
         canvas.save()
