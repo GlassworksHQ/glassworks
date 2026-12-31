@@ -80,7 +80,7 @@ object ClimatePanel {
         fun card(id: String, slot: String?): JSONObject {
             val result = tile(id, attributes)
             val kind = (if (hidden == null) slot else sensors[id]) ?: return result
-            val name = localize("component.sensor.entity_component.$kind.name", emptyMap())
+            val name = localize("component.sensor.entity_component." + kind + ".name", emptyMap())
             if (name.isNotEmpty()) result.put("name", name)
             else if (hidden == null) result.put("name", if (kind == "temperature") "Temperature" else "Humidity")
             return result.put("features", trendGraph())
