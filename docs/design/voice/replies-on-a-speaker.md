@@ -130,8 +130,11 @@ it listens."*
 Home Assistant sends **no** answer when a player raises an error, so silence is the only sign of a failure. But some players
 answer only after the sound. A short wait would cut their good replies off.
 
-- **The wait** is the reply's length + 5 s from the call. Once a speaker has answered sooner than its reply was long, it is
-  known to answer first, and from then on the wait is 8 s. That is stored with the setting and forgotten with it.
+- **The wait** is the reply's length + 5 s from the call. Once a speaker has answered within 1 s, it is known to answer
+  first, and from then on the wait is 8 s. That is stored with the setting and forgotten with it.
+- **A stopped reply doesn't count.** A HomePod answers after the sound, but also right when somebody stops it halfway. If that
+  made it one that answers first, the panel would talk over every reply longer than 8 s. So an answer in the middle teaches
+  nothing, and any answer later than 1 s takes it back, also one that comes after the panel spoke. The 1 s is a guess.
 - **`playing` ends the wait,** if the player was quiet before.
 - **The overlay shows the reply's text from the start,** so nobody waits for the words.
 

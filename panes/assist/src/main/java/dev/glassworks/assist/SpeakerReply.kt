@@ -51,16 +51,11 @@ internal class SpeakerReply(
     /** What the player has said it plays since the call. It can say so before it says `playing`. */
     private var showing = ""
 
-    /** The player answered sooner than the reply is long: it answers when it accepts, not when it is done. */
-    var answeredFirst = false
-        private set
-
     /** Home Assistant answered the call. */
     fun answered(success: Boolean, at: Long) {
         if (lost) return
         if (!success) { failed = true; return }
         answeredAt = at
-        answeredFirst = at - calledAt < length
     }
 
     /** The player's state, as Home Assistant has it now. */

@@ -115,7 +115,13 @@ abstract class KeyboardRoomTest : EngineHarness() {
     @Test fun aFieldAtThePagesBottomShowsAboveTheKeyboard() {
         assumeFalse("not tried with the legacy GeckoView yet", Subjects.legacyGecko)
         // An emulator has a keyboard of its own, and Android's hint about full screen takes the first tap.
-        withSettings(mapOf("show_ime_with_hard_keyboard" to "1", "immersive_mode_confirmations" to "confirmed")) { typesInThePage() }
+        withSettings(mapOf("show_ime_with_hard_keyboard" to "1", "immersive_mode_confirmations" to "confirmed")) { typesInThePage(FakeHomeAssistant.KEYBOARD_PAGE) }
+    }
+
+    /** A field inside an inner scrollable dialog that overflows once the keyboard shrinks the page (#5569). */
+    @Test fun aFieldInAScrollableDialogShowsAboveTheKeyboard() {
+        assumeFalse("not tried with the legacy GeckoView yet", Subjects.legacyGecko)
+        withSettings(mapOf("show_ime_with_hard_keyboard" to "1", "immersive_mode_confirmations" to "confirmed")) { typesInThePage(FakeHomeAssistant.KEYBOARD_SCROLL_PAGE) }
     }
 
     /** Whether the keyboard is up and the page's field shows whole above it, on a page that got lower than [before]; and where each is. */
@@ -128,12 +134,12 @@ abstract class KeyboardRoomTest : EngineHarness() {
         return shows to "keyboard from $keyboard, field to $field, page ${now.top} to ${now.bottom} of ${now.height}, ${before.height} before"
     }
 
-    private fun typesInThePage() {
+    private fun typesInThePage(path: String) {
         val page = open()
         activity = page.view.context as Activity
         behindTheBars()
         assumeTrue("this device has no on-screen keyboard", hasAKeyboard())
-        load(page, "${ha.origin}${FakeHomeAssistant.KEYBOARD_PAGE}")
+        load(page, "${ha.origin}$path")
         await("the page says its sizes") { said() != null }
         // Vitro keeps its own view over a page that opens, and a touch is that view's until it goes.
         await("nothing over the page") { !loading(page) }
