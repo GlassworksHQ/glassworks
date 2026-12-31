@@ -198,11 +198,12 @@ class GenericAndroid(
         /**
          * Drops this app's active device administrator permission (without touching device owner) and opens Android's
          * app details screen so the owner can uninstall Glassworks without a computer. Returns null on success or an
-         * error line if Android's app details screen couldn't open.
+         * error line if the app became device owner or Android's app details screen couldn't open.
          */
         fun dropAdminAndOpenUninstall(context: Context): String? {
-            val app = context.applicationContext
-            (app as? GlassworksApp)?.glassworks?.screen?.removeAdmin()
+            // The confirmation can outlive the page's owner check. ScreenPolicy.removeAdmin also
+            // clears device ownership, which is reserved for Kiln's separate Undo flow.
+            if (SilentUpdates.deviceOwner(context)) return T("device.remove.owner")
             runCatching {
                 val dpm = context.getSystemService(DevicePolicyManager::class.java) ?: return@runCatching
                 dpm.activeAdmins.orEmpty()

@@ -23,6 +23,7 @@
   "device.remove": "Remove Glassworks",
   "device.remove.detail": "Drops device administrator permission and opens Android's app page so you can uninstall Glassworks without a computer.",
   "device.remove.action": "Remove",
+  "device.remove.owner": "Undo device ownership in Kiln before uninstalling Glassworks.",
   "device.remove.confirm.title": "Remove Glassworks?",
   "device.remove.confirm.body": "Glassworks will give up device administrator permission so Android can uninstall it, then open the app page to finish.",
   "device.remove.no_settings": "Device administrator permission was removed, but Android's app page couldn't open. Uninstall Glassworks in Android's settings."

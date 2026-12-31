@@ -23,6 +23,7 @@
   "device.remove": "Remover Glassworks",
   "device.remove.detail": "Remove a permissão de administrador do dispositivo e abre a página do app no Android para desinstalar o Glassworks sem computador.",
   "device.remove.action": "Remover",
+  "device.remove.owner": "Antes de desinstalar o Glassworks, remova a função de proprietário do dispositivo no Kiln.",
   "device.remove.confirm.title": "Remover o Glassworks?",
   "device.remove.confirm.body": "O Glassworks vai abrir mão da permissão de administrador do dispositivo para que o Android possa desinstalá-lo e abrirá a página do app para concluir.",
   "device.remove.no_settings": "A permissão de administrador do dispositivo foi removida, mas a página do app no Android não abriu. Desinstale o Glassworks nas configurações do Android."

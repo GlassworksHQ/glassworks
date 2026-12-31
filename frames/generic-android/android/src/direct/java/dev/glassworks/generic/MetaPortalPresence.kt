@@ -11,10 +11,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import dev.glassworks.screen.PresenceSource
-import java.io.BufferedReader
 import java.io.IOException
-import java.io.InputStreamReader
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.Locale
 
 /**
  * Clean-room [PresenceSource] for Meta Portal smart displays (corded tabletop models and battery-powered
@@ -106,55 +104,66 @@ internal class MetaPortalPresence(
         override fun cancel(task: Runnable) { handler.removeCallbacks(task) }
     }
 
-    private class LogcatLineStream(
-        private val command: List<String> = LOGCAT_COMMAND,
+    internal class LogcatLineStream(
+        private val launch: () -> Process = {
+            ProcessBuilder(logcatCommand(System.currentTimeMillis())).redirectErrorStream(true).start()
+        },
         private val retryDelayMs: Long = RETRY_DELAY_MS,
     ) : LineStream {
-        private val active = AtomicBoolean(false)
-        @Volatile private var process: Process? = null
-        @Volatile private var worker: Thread? = null
+        private var reader: Reader? = null
 
-        override fun start(onLine: (String) -> Unit) {
-            stop()
-            active.set(true)
-            val thread = Thread({
-                while (active.get()) {
-                    var proc: Process? = null
+        @Synchronized override fun start(onLine: (String) -> Unit) {
+            reader?.cancel()
+            reader = Reader(onLine).also { it.start() }
+        }
+
+        @Synchronized override fun stop() {
+            reader?.cancel()
+            reader = null
+        }
+
+        // A previous process can finish starting or reading after a restart. Only its own reader
+        // may release it, and cancelling one reader can never reactivate an earlier one.
+        private inner class Reader(private val onLine: (String) -> Unit) : Thread("MetaPortalPresence") {
+            @Volatile private var cancelled = false
+            @Volatile private var process: Process? = null
+
+            init { isDaemon = true }
+
+            fun cancel() {
+                cancelled = true
+                runCatching { process?.destroy() }
+                interrupt()
+            }
+
+            override fun run() {
+                while (!cancelled) {
                     try {
-                        proc = ProcessBuilder(command).redirectErrorStream(true).start()
+                        val proc = launch()
                         process = proc
-                        BufferedReader(InputStreamReader(proc.inputStream)).use { reader ->
-                            while (active.get()) {
-                                val line = reader.readLine() ?: break
-                                onLine(line)
+                        if (cancelled) return
+                        proc.inputStream.bufferedReader().use { input ->
+                            while (!cancelled) {
+                                val line = input.readLine() ?: break
+                                if (!cancelled) onLine(line)
                             }
                         }
                     } catch (e: IOException) {
-                        if (active.get()) Log.w(TAG, "Portal presence logcat stream stopped", e)
+                        if (!cancelled) Log.w(TAG, "Portal presence logcat stream stopped", e)
                     } catch (e: SecurityException) {
-                        if (active.get()) Log.w(TAG, "Portal presence logcat access denied", e)
+                        if (!cancelled) Log.w(TAG, "Portal presence logcat access denied", e)
                     } finally {
+                        runCatching { process?.destroy() }
                         process = null
-                        runCatching { proc?.destroy() }
                     }
-                    if (!active.get()) break
+                    if (cancelled) return
                     try {
                         Thread.sleep(retryDelayMs)
                     } catch (_: InterruptedException) {
-                        break
+                        return
                     }
                 }
-            }, "MetaPortalPresence").apply { isDaemon = true }
-            worker = thread
-            thread.start()
-        }
-
-        override fun stop() {
-            active.set(false)
-            runCatching { process?.destroy() }
-            process = null
-            worker?.interrupt()
-            worker = null
+            }
         }
     }
 
@@ -169,13 +178,11 @@ internal class MetaPortalPresence(
         const val CLEAR_AFTER_MS = 60_000L
         const val RETRY_DELAY_MS = 5_000L
 
-        /**
-         * `-T 1` starts at the tail of the ring buffer so stale historical logs do not false-wake on launch;
-         * `-s` filters in logcat itself to keep CPU and wakeups minimal.
-         */
-        val LOGCAT_COMMAND = listOf(
+        // A line count can replay a previous detection on every restart. Give logcat the
+        // start time in epoch seconds with a literal decimal point, in every locale.
+        fun logcatCommand(sinceMs: Long) = listOf(
             "logcat",
-            "-T", "1",
+            "-T", String.format(Locale.ROOT, "%d.%03d", sinceMs / 1000, sinceMs % 1000),
             "-v", "epoch",
             "-s",
             "PresenceManager:I",
@@ -184,7 +191,7 @@ internal class MetaPortalPresence(
         )
 
         private val PRESENCE_LINE = Regex(
-            """\bPresenceManager:\s+.*(?:Notify people presence|onNotifyPresence presence updated)""",
+            """\bPresenceManager:\s+.*(?:Notify people presence|onNotifyPresence presence updated)\b(?!\s*[:=]\s*false\b)""",
         )
         private val FAST_TRACK_LINE = Regex(
             """\baloha\.(?:CameraServiceController|TrackAndHoldAiDirectorDefaultNudgeMovement):\s+.*Forcing fast track movement""",

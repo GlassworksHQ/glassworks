@@ -257,6 +257,12 @@ class DeviceFrameTest {
             "device owner must undo in Kiln instead of local remove",
             frame.deviceSection(app).items.any { it is SettingsItem.Action && it.title == GenericAndroid.REMOVE_TITLE },
         )
+        // A confirmation opened while we were an ordinary admin can still fire after promotion.
+        action.run { err = it }
+        assertTrue(err?.contains("Kiln") == true)
+        assertTrue(dpm.isDeviceOwnerApp(app.packageName))
+        assertTrue(dpm.isAdminActive(admin))
+        assertNull(shadowOf(app).nextStartedActivity)
     }
 
     @Test fun aMirrorBootImageOnAnotherBoardIsNotAMirror() {

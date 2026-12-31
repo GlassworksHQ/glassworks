@@ -23,6 +23,7 @@
   "device.remove": "Ta bort Glassworks",
   "device.remove.detail": "Tar bort behörigheten som enhetsadministratör och öppnar Androids appsida så att du kan avinstallera Glassworks utan dator.",
   "device.remove.action": "Ta bort",
+  "device.remove.owner": "Ta bort rollen som enhetsägare i Kiln innan du avinstallerar Glassworks.",
   "device.remove.confirm.title": "Ta bort Glassworks?",
   "device.remove.confirm.body": "Glassworks släpper behörigheten som enhetsadministratör så att Android kan avinstallera appen, och öppnar sedan appsidan för att slutföra.",
   "device.remove.no_settings": "Behörigheten som enhetsadministratör har tagits bort, men Androids appsida kunde inte öppnas. Avinstallera Glassworks i Androids inställningar."

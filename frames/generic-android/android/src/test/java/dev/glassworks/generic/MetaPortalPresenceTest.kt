@@ -5,6 +5,12 @@
 package dev.glassworks.generic
 
 import android.app.Application
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,6 +57,55 @@ class MetaPortalPresenceTest {
         val scheduledCount: Int get() = pending.size
     }
 
+    @Test fun lateProcessFromAPreviousStartCannotReplaceTheNewReader() {
+        class LogProcess : Process() {
+            val reading = CountDownLatch(1)
+            val destroyed = CompletableFuture<Unit>()
+            override fun getInputStream() = object : InputStream() {
+                override fun read(): Int {
+                    reading.countDown()
+                    destroyed.join()
+                    return -1
+                }
+            }
+            override fun getOutputStream(): OutputStream = OutputStream.nullOutputStream()
+            override fun getErrorStream(): InputStream = InputStream.nullInputStream()
+            override fun waitFor() = 0
+            override fun exitValue() = 0
+            override fun destroy() { destroyed.complete(Unit) }
+        }
+        val first = LogProcess()
+        val second = LogProcess()
+        val starting = CountDownLatch(1)
+        val finishStarting = CompletableFuture<Unit>()
+        val launches = AtomicInteger()
+        val stream = MetaPortalPresence.LogcatLineStream(launch = {
+            if (launches.incrementAndGet() == 1) {
+                starting.countDown()
+                finishStarting.join() // Process creation can finish after stop interrupts the worker.
+                first
+            } else second
+        })
+        try {
+            stream.start {}
+            assertTrue(starting.await(5, TimeUnit.SECONDS))
+            stream.start {}
+            assertTrue(second.reading.await(5, TimeUnit.SECONDS))
+            finishStarting.complete(Unit)
+            first.destroyed.get(5, TimeUnit.SECONDS)
+            assertEquals(1L, first.reading.count)
+            assertFalse(second.destroyed.isDone)
+            stream.stop()
+            second.destroyed.get(5, TimeUnit.SECONDS)
+            assertEquals(2, launches.get())
+        } finally {
+            finishStarting.complete(Unit)
+            stream.stop()
+            first.destroy()
+            second.destroy()
+        }
+    }
+
     @Test fun classifiesPresenceHeartbeatsAndFastTrackLinesOnly() {
         assertTrue(MetaPortalPresence.classifyLine("1700000000.123  1200  1250 I PresenceManager: Notify people presence: true"))
         assertTrue(MetaPortalPresence.classifyLine("1700000030.456  1200  1250 I PresenceManager: onNotifyPresence presence updated"))
@@ -60,6 +115,8 @@ class MetaPortalPresenceTest {
         assertFalse(MetaPortalPresence.classifyLine("--------- beginning of main"))
         assertFalse(MetaPortalPresence.classifyLine("1700000032.000  1200  1300 I aloha.TrackAndHoldAiDirectorDefaultNudgeMovement: Forcing brake movement"))
         assertFalse(MetaPortalPresence.classifyLine("1700000032.500  1200  1250 I PresenceManager: state idle"))
+        assertFalse(MetaPortalPresence.classifyLine("1700000032.600  1200  1250 I PresenceManager: Notify people presence: false"))
+        assertFalse(MetaPortalPresence.classifyLine("1700000032.700  1200  1250 I PresenceManager: onNotifyPresence presence updated=false"))
         assertFalse(MetaPortalPresence.classifyLine("1700000033.000  1200  1250 I OtherTag: Notify people presence"))
     }
 
@@ -142,15 +199,16 @@ class MetaPortalPresenceTest {
         assertEquals("late callback ignored after stop", 1, readings.size)
     }
 
-    @Test fun logcatCommandStartsAtTailWithTagFiltersOnly() {
+    @Test fun logcatStartsAtTheNewReaderTimestampWithTagFiltersOnly() {
         assertEquals(
             listOf(
-                "logcat", "-T", "1", "-v", "epoch", "-s",
+                "logcat", "-T", "1700000000.007", "-v", "epoch", "-s",
                 "PresenceManager:I",
                 "aloha.CameraServiceController:I",
                 "aloha.TrackAndHoldAiDirectorDefaultNudgeMovement:I",
             ),
-            MetaPortalPresence.LOGCAT_COMMAND,
+            MetaPortalPresence.logcatCommand(1_700_000_000_007L),
         )
+        assertEquals("1700000005.000", MetaPortalPresence.logcatCommand(1_700_000_005_000L)[2])
     }
 }
