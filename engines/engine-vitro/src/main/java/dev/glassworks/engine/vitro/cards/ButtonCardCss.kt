@@ -267,7 +267,7 @@ object ButtonCardCss {
         if (name.startsWith("--")) return null
         if (name in VitroSupport.BENIGN_PROPERTIES) return null
         VitroSupport.BENIGN_VALUES[name]?.let { ok -> if (lv in ok) return null }
-        if (name != "align-content" && lv in GLOBAL_KEYWORDS && name !in INHERITING) return null
+        if (lv in GLOBAL_KEYWORDS && name !in INHERITING) return null
         val allowed = VitroSupport.BUTTON_CARD_STYLE_PROPERTIES[part] ?: return "a style part Vitro doesn't draw natively"
         if (name !in allowed) return "`${propertyName(name)}`, which Vitro doesn't draw natively"
         if (name == "align-content") return if (rowAlignment(v) != null) null else notDrawn(name)

@@ -315,6 +315,8 @@
       "card": {"type": "custom:button-card", "entity": "light.a", "styles": {"grid": [{"align-content": "var(--rows, space-around)"}]}} },
     { "what": "button-card options: align-content on the card instead of the grid", "route": "island",
       "card": {"type": "custom:button-card", "entity": "light.a", "styles": {"card": [{"align-content": "center"}]}} },
+    { "what": "button-card options: CSS-wide align-content keywords outside the grid", "route": "native",
+      "card": {"type": "custom:button-card", "entity": "light.a", "custom_fields": {"f": "F"}, "styles": {"card": [{"align-content": "unset"}], "name": [{"align-content": "initial"}], "label": [{"align-content": "inherit"}], "custom_fields": {"f": [{"align-content": "revert"}]}}} },
     { "what": "button-card: a style value that goes on past its semicolon", "route": "island",
       "card": {"type": "custom:button-card", "entity": "light.a", "styles": {"card": [{"color": "red; font-size: 20px"}]}} },
     { "what": "button-card: a style value that ends in its semicolon", "route": "native",

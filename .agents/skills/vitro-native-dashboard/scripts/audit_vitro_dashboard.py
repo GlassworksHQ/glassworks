@@ -1554,8 +1554,8 @@ def button_card_reason(card: dict, templates: dict, has_templates_url: bool = Fa
             if any(isinstance(v, str) and _spills(v) for entry in styles if isinstance(entry, dict) for v in entry.values()):
                 return "a style value that sets more after its `;`"
             align = _button_card_declarations(styles).get("align-content")
-            if align and (part != "grid" or align not in (
-                "start", "flex-start", "center", "end", "flex-end", "normal", "stretch", "initial", "unset", "inherit", "revert",
+            if align and align not in ("initial", "unset", "inherit", "revert") and (part != "grid" or align not in (
+                "start", "flex-start", "center", "end", "flex-end", "normal", "stretch",
             )):
                 return "an align-content style it doesn't draw natively"
     if _button_card_wrapped_text(texts):

@@ -459,7 +459,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
     def test_button_card_option_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith("button-card options:")]
-        self.assertEqual(len(cases), 14)
+        self.assertEqual(len(cases), 15)
         for case in cases:
             with self.subTest(what=case["what"]):
                 rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
