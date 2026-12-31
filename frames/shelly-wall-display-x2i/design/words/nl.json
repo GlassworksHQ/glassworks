@@ -1,6 +1,140 @@
 {
   "words": {
     "the": "het paneel",
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Achterkant van de Shelly Wall Display X2i, met de verzonken 12-pins aansluiting voor de voedingsbasis en de USB-C-poort aan de rechterrand.",
+    "asks": {
+      "fastboot": {
+        "title": "Eén korte klik om door te gaan",
+        "body": "Je paneel is klaar voor de volgende stap in het tijdelijke installatieprogramma van Kiln."
+      },
+      "adb": {
+        "title": "Nog één laatste klik",
+        "body": "Je paneel start zijn nieuwe software op. Laat het scherm even met rust tot het klaar is met opstarten."
+      },
+      "connect": {
+        "title": "Verbind met je paneel",
+        "body": "Sluit het aan op deze computer en laat het aan staan."
+      }
+    },
+    "time": {
+      "total": "ongeveer 10 minuten"
+    },
+    "recoveryNote": {
+      "title": "Gebruik een USB-C-naar-USB-A-datakabel (en niet gaatje G)",
+      "body": "USB-C-naar-USB-C-kabels maken geen verbinding met dit paneel, en in het gaatje onderaan zit alleen een resetknop. Bij Ongedaan maken start Kiln automatisch opnieuw op in herstelmodus."
+    },
+    "recoveryHelp": {
+      "title": "Zag je het Shelly-logo of een Android-robot (“No command”)?",
+      "body": "Het paneel zag geen USB-gegevensverbinding met deze computer. Koppel het los, haal het van de voedingsbasis en probeer een andere USB-C-naar-USB-A-datakabel of computerpoort."
+    },
+    "recoveryMethods": [
+      {
+        "title": "Shelly-firmware vóór 2.8.6 (alleen USB)",
+        "detail": "Geen gereedschap nodig. Zet USB-foutopsporing aan op het paneel en laat Kiln het opnieuw opstarten in herstelmodus.",
+        "steps": [
+          "**Haal het scherm van de voedingsbasis** en sluit een **USB-C-naar-USB-A-datakabel** van deze computer aan op de poort aan de rechterrand (USB-C-naar-USB-C-kabels werken niet).",
+          "**Ontgrendel “Developer options”** (sla dit over bij de originele versie 2.7.4 als USB-foutopsporing al aan staat): open in de Shelly-instellingen **General → About device** en tik met minder dan 2 s ertussen op **Firmware version (F)** en **Hardware revision (H)** — **vóór 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
+          "**Zet USB-foutopsporing aan:** open het zojuist ontgrendelde Android-menu **Developer options** en zet **USB debugging** aan (accepteer eventuele vragen op het paneel). De menunamen staan hier in het Engels; je paneel toont ze misschien in je eigen taal.",
+          "**Klik op Herstarten naar Loader** en kies `Jenna (2207:0006)`. Wacht ongeveer 2 seconden tot het scherm zwart wordt in Rockchip Loader (`2207:330d`) en klik dan op **Verbinden**."
+        ]
+      },
+      {
+        "title": "Elke firmwareversie (met een weerstand van 220 kΩ)",
+        "detail": "Werkt vanaf 2.8.6 of als Android niet start. Overbrugt DOWN en GND op de 12-pins aansluiting aan de achterkant.",
+        "steps": [
+          "**Haal het scherm van de voedingsbasis**, zodat alleen USB het paneel van stroom voorziet (gebruik gaatje G onderaan niet, dat is alleen voor een hardwarereset).",
+          "**Houd een weerstand van 220 kΩ** (220–270 kΩ) tussen de pinnen **DOWN** en **GND** van de 12-pins aansluiting voor de voedingsbasis aan de achterkant.",
+          "**Sluit een USB-C-naar-USB-A-datakabel** van deze computer aan op de USB-C-poort aan de rechterrand terwijl je de weerstand op zijn plaats houdt.",
+          "**Wacht ongeveer 2 seconden en haal de weerstand dan weg.** Het scherm blijft zwart in Rockchip Loader (`2207:330d`), dat is normaal."
+        ]
+      }
+    ],
+    "recoverySteps": [
+      "**Haal het scherm van de voedingsbasis**, zodat alleen USB het paneel van stroom voorziet.",
+      "**Sluit een USB-C-naar-USB-A-datakabel** van deze computer aan op de USB-C-poort aan de rechterrand.",
+      "**Start RockUSB Loader:** zet bij Shelly-firmware vóór 2.8.6 USB-foutopsporing aan (tik **F H F F H F H H** vóór 2.8.4, of **H F H H F F F F** bij 2.8.4–2.8.5) en klik op **Herstarten naar Loader**, of overbrug **DOWN** en **GND** met een **weerstand van 220 kΩ** (220–270 kΩ).",
+      "**Wacht ongeveer 2 seconden.** Het scherm blijft zwart in Rockchip Loader (`2207:330d`), dat is normaal."
+    ],
+    "drivers": {
+      "win": "Als Rockchip Loader (2207:330d) niet verschijnt of niet opent, gebruik dan Zadig om eenmalig het WinUSB-stuurprogramma toe te wijzen, koppel je paneel daarna los en zet het weer in herstelmodus.",
+      "winHelp": "Zodra het scherm in herstelmodus zwart blijft, open je Zadig (zadig.akeo.ie), zet je Options → List All Devices aan, kies je USB ID 2207 330D, kies je WinUSB en klik je op Install Driver (of Replace Driver). Koppel je paneel daarna los en zet het weer in herstelmodus.",
+      "linux": "Als Rockchip Loader (2207:330d) niet verschijnt of niet opent, voeg dan eenmalig een udev-regel toe voor 2207:330d, koppel je paneel daarna los en zet het weer in herstelmodus."
+    },
+    "undo": {
+      "factory": {
+        "title": "Originele software terugzetten (alleen herstelmodus)",
+        "detail": "Zet de originele software van Shelly direct in herstelmodus terug. Gebruik dit als Android niet start. Je gegevens blijven staan, zodat de cloudsleutel van Shelly bewaard blijft. Wil je daarna opnieuw beginnen, gebruik dan Fabrieksinstellingen in de instellingen van Shelly.",
+        "restored": "Je paneel start opnieuw op met de originele software van Shelly. Wil je terug naar de fabrieksinstellingen en de koppeling met Shelly Cloud behouden, gebruik dan Fabrieksinstellingen in de instellingen van Shelly."
+      },
+      "keep": {
+        "title": "Je instellingen bewaren",
+        "detail": "Zet de originele software en launcher van Shelly terug en bewaart je wifi en de instellingen van het paneel.",
+        "restored": "Je paneel start opnieuw op met de originele software en launcher van Shelly. Je wifi en instellingen zijn bewaard. Wil je later opnieuw beginnen, gebruik dan Fabrieksinstellingen in de instellingen van Shelly."
+      },
+      "giveBack": {
+        "lede": "Laat je paneel aan staan en aangesloten. Kiln verwijdert Glassworks, zet de Shelly-launcher weer aan en start direct opnieuw op in herstelmodus.",
+        "giving": "Glassworks wordt verwijderd",
+        "back": "Glassworks is verwijderd en de launcher van Shelly staat weer aan",
+        "stillOn": "Glassworks is nog actief"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Aan",
+        "line": "Updates vanuit Home Assistant worden automatisch op de achtergrond geïnstalleerd."
+      },
+      "missing": {
+        "word": "Elke keer tikken",
+        "line": "Elke update vraagt om een tik op je paneel. Start Kiln op elk moment opnieuw om automatische updates aan te zetten."
+      },
+      "unknown": {
+        "word": "Niet bevestigd",
+        "line": "Kiln kon dit niet automatisch controleren — kijk onder Instellingen → Apparaat op je paneel."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Een USB-C-naar-USB-A-datakabel (USB-C-naar-USB-C-kabels maken geen verbinding)",
+      "Shelly-firmware vóór 2.8.6 (alleen USB), of een weerstand van 220 kΩ (220–270 kΩ) vanaf 2.8.6 of als Android niet start"
+    ],
+    "wayBack": "Kiln maakt een back-up van je paneel voordat er iets wordt geschreven, en met Ongedaan maken zet je de originele software van Shelly terug zonder je koppeling met Shelly Cloud te wissen."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installeren"
+        },
+        {
+          "title": "Installeren"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Een 6,95-inch wandpaneel van 1440×720 met 2 GB RAM, automatisch draaien via versnellingsmeter, een verwisselbare voedingsbasis met 1 of 2 relais, een ingang voor een bedrade wandschakelaar en Wi-Fi 6. Je installeert in Chrome of Edge via USB, zonder de behuizing te openen."
+  },
+  "recovery": {
+    "button": {
+      "what": "de 12-pins aansluiting voor de voedingsbasis aan de achterkant (klemmen boven, USB-C rechts): overbrug DOWN linksonder en GND rechtsboven met een weerstand van 220 kΩ (220–270 kΩ); raak +5V rechtsonder niet aan",
+      "bridge": {
+        "header": {
+          "orientation": "12-pins aansluiting achterop · klemmen boven · USB-C rechts",
+          "warning": "Raak +5V en IO1/IO2 nooit aan: alleen DOWN (linksonder) en GND (rechtsboven)."
+        }
+      }
+    },
+    "ready": {
+      "says": "In Rockchip Loader (2207:330d)."
+    },
+    "labels": {
+      "hold": "Overbrug DOWN (linksonder) en GND (rechtsboven) met 220 kΩ",
+      "plug": "Sluit de USB-C-naar-USB-A-kabel aan"
+    }
   }
 }

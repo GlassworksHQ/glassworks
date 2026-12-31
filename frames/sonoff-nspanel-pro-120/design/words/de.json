@@ -69,7 +69,7 @@
         "restored": "Dein Panel startet mit der Originalsoftware von SONOFF neu. Deine Daten und Einstellungen sind geblieben, wie sie waren. Wenn das Startlogo länger als zwei Minuten zu sehen ist, zieh das Micro-USB-Kabel ab und steck es wieder ein."
       },
       "keep": {
-        "title": "Meine Einstellungen behalten",
+        "title": "Deine Einstellungen behalten",
         "detail": "Gibt eWeLink über ADB den Startbildschirm zurück, entfernt Glassworks und stellt dann das originale Boot-Image und U-Boot von SONOFF aus deinem Backup wieder her.",
         "restored": "Dein Panel startet mit der Originalsoftware von SONOFF und eWeLink als Startbildschirm neu. Deine Daten und Einstellungen sind erhalten geblieben. Wenn das Startlogo länger als zwei Minuten zu sehen ist, zieh das Micro-USB-Kabel ab und steck es wieder ein."
       },
@@ -104,5 +104,22 @@
       "Netzstrom getrennt: Versorge die offene Platine nur über USB"
     ],
     "wayBack": "Kiln sichert die Startsoftware deines Panels, bevor etwas geschrieben wird, und mit „Rückgängig machen“ spielst du sie wieder ein."
+  },
+  "frame": {
+    "summary": "Ein 4,7-Zoll-Wandpanel im Hochformat mit eingebautem Zigbee-Funkmodul, mit Android 8.1 und unsignierter Bootkette."
+  },
+  "recovery": {
+    "button": {
+      "what": "die sechs Kontakte unten links, mit der Micro-USB-Buchse unten. Überbrücke UBOOT und GND mit einem kleinen Stück blankem Metall, etwa einer aufgebogenen Büroklammer. Lass den mittleren Kontakt (RST) unberührt"
+    },
+    "ready": {
+      "says": "Loslassen. Der Bildschirm bleibt schwarz."
+    },
+    "labels": {
+      "screws": "Die vier Schrauben hinten entfernen",
+      "cover": "Die hintere Abdeckung abhebeln",
+      "hold": "UBOOT und GND überbrücken",
+      "plug": "Micro-USB-Kabel in die Platine stecken"
+    }
   }
 }

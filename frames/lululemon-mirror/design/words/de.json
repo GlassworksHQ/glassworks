@@ -167,5 +167,23 @@
       "Bei der ersten Installation über die Software von lululemon: ein Schraubendreher für die Rückwand"
     ],
     "wayBack": "Die Installation auf dem System von lululemon löscht die App-Daten und speichert dann einen Wiederherstellungspunkt für das System. Das vollständige Image ersetzt das System von lululemon dauerhaft."
+  },
+  "frame": {
+    "summary": "Ein Ganzkörperspiegel mit einem 40-Zoll-Bildschirm im Hochformat. Du kannst das System von lululemon behalten oder ersetzen.",
+    "legacy": "Legacy: Engine auf festem Stand, nur für dein eigenes Home Assistant"
+  },
+  "recovery": {
+    "button": {
+      "what": "VOL− (SW3): von den zwei Tasten nebeneinander auf der kleinen grünen Platine am oberen Ende die, die näher an der Oberkante liegt"
+    },
+    "ready": {
+      "says": "Im Fastboot-Modus. Loslassen."
+    },
+    "labels": {
+      "screws": "Ständer und Rückseite abschrauben",
+      "cover": "Die Rückseite abnehmen",
+      "hold": "VOL− halten",
+      "plug": "Micro-USB einstecken"
+    }
   }
 }

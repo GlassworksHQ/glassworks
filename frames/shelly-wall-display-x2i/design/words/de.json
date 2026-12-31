@@ -6,6 +6,140 @@
       "dat": "dem Panel",
       "gen": "des Panels"
     },
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Rückseite des Shelly Wall Display X2i mit dem versenkten 12-poligen Anschluss für den Stromsockel und dem USB-C-Anschluss am rechten Rand.",
+    "asks": {
+      "fastboot": {
+        "title": "Ein kurzer Klick zum Weitermachen",
+        "body": "Dein Panel ist bereit für den nächsten Schritt im temporären Installationsprogramm von Kiln."
+      },
+      "adb": {
+        "title": "Ein letzter Klick, dann sind wir drin",
+        "body": "Dein Panel startet seine neue Software. Lass den Bildschirm kurz in Ruhe, bis es fertig gestartet ist."
+      },
+      "connect": {
+        "title": "Mit dem Panel verbinden",
+        "body": "Schließe das Panel an diesen Computer an und lass es eingeschaltet."
+      }
+    },
+    "time": {
+      "total": "etwa 10 Minuten"
+    },
+    "recoveryNote": {
+      "title": "Verwende ein USB-C-auf-USB-A-Datenkabel (und nicht das Loch G)",
+      "body": "USB-C-auf-USB-C-Kabel stellen keine Verbindung zu diesem Panel her, und im Loch an der Unterseite sitzt nur eine Reset-Taste. Bei „Rückgängig machen“ startet Kiln automatisch in den Wiederherstellungsmodus."
+    },
+    "recoveryHelp": {
+      "title": "Zeigt der Bildschirm das Shelly-Logo oder einen Android-Roboter („No command“)?",
+      "body": "Das Panel erkennt keine USB-Datenverbindung zu diesem Computer. Zieh es ab, nimm es vom Stromsockel ab und probiere ein anderes USB-C-auf-USB-A-Datenkabel oder einen anderen Anschluss am Computer."
+    },
+    "recoveryMethods": [
+      {
+        "title": "Shelly-Firmware vor 2.8.6 (nur USB)",
+        "detail": "Kein Werkzeug nötig. Schalte auf dem Panel das USB-Debugging ein und lass Kiln es im Wiederherstellungsmodus neu starten.",
+        "steps": [
+          "**Nimm das Display vom Stromsockel ab** und verbinde diesen Computer über ein **USB-C-auf-USB-A-Datenkabel** mit dem Anschluss am rechten Rand (USB-C-auf-USB-C-Kabel funktionieren nicht).",
+          "**Schalte „Developer options“ frei** (überspringe das bei der originalen Version 2.7.4, wenn USB-Debugging schon an ist): Öffne in den Shelly-Einstellungen **General → About device** und tippe dann mit weniger als 2 s Abstand auf **Firmware version (F)** und **Hardware revision (H)** — **vor 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
+          "**Schalte USB-Debugging ein:** Öffne das nun freigeschaltete Android-Menü **Developer options** und aktiviere **USB debugging** (bestätige Nachfragen auf dem Panel). Die Menünamen stehen hier auf Englisch, auf deinem Panel vielleicht in deiner Sprache.",
+          "**Klicke auf „Neustart in den Loader“** und wähle `Jenna (2207:0006)`. Warte etwa 2 Sekunden, bis der Bildschirm im Rockchip Loader (`2207:330d`) schwarz wird, und klicke dann auf **„Verbinden“**."
+        ]
+      },
+      {
+        "title": "Jede Firmware-Version (mit einem 220-kΩ-Widerstand)",
+        "detail": "Funktioniert ab 2.8.6 oder wenn Android nicht startet. Überbrückt DOWN und GND am 12-poligen Anschluss auf der Rückseite.",
+        "steps": [
+          "**Nimm das Display vom Stromsockel ab**, damit nur USB das Panel mit Strom versorgt (nimm nicht das untere Loch G, es ist nur für den Hardware-Reset).",
+          "**Halte einen 220-kΩ-Widerstand** (220–270 kΩ) zwischen die Pins **DOWN** und **GND** am 12-poligen Anschluss für den Stromsockel auf der Rückseite.",
+          "**Steck ein USB-C-auf-USB-A-Datenkabel** von diesem Computer in den USB-C-Anschluss am rechten Rand, während du den Widerstand festhältst.",
+          "**Warte etwa 2 Sekunden und nimm dann den Widerstand weg.** Der Bildschirm bleibt im Rockchip Loader (`2207:330d`) schwarz. Das ist normal."
+        ]
+      }
+    ],
+    "recoverySteps": [
+      "**Nimm das Display vom Stromsockel ab**, damit nur USB das Panel mit Strom versorgt.",
+      "**Steck ein USB-C-auf-USB-A-Datenkabel** von diesem Computer in den USB-C-Anschluss am rechten Rand.",
+      "**Starte den RockUSB Loader:** Schalte bei Shelly-Firmware vor 2.8.6 das USB-Debugging ein (tippe vor 2.8.4 **F H F F H F H H** oder bei 2.8.4–2.8.5 **H F H H F F F F**) und klicke auf **„Neustart in den Loader“**, oder überbrücke **DOWN** und **GND** mit einem **220-kΩ-Widerstand** (220–270 kΩ).",
+      "**Warte etwa 2 Sekunden.** Der Bildschirm bleibt im Rockchip Loader (`2207:330d`) schwarz. Das ist normal."
+    ],
+    "drivers": {
+      "win": "Wenn Rockchip Loader (2207:330d) nicht auftaucht oder sich nicht öffnen lässt, weise ihm mit Zadig einmalig den WinUSB-Treiber zu, zieh dann dein Panel ab und versetze es wieder in den Wiederherstellungsmodus.",
+      "winHelp": "Sobald der Bildschirm im Wiederherstellungsmodus schwarz bleibt, öffne Zadig (zadig.akeo.ie), aktiviere Options → List All Devices, wähle die USB ID 2207 330D, wähle WinUSB und klicke auf Install Driver (oder Replace Driver). Zieh dann dein Panel ab und versetze es wieder in den Wiederherstellungsmodus.",
+      "linux": "Wenn Rockchip Loader (2207:330d) nicht auftaucht oder sich nicht öffnen lässt, füge einmalig eine udev-Regel für 2207:330d hinzu, zieh dann dein Panel ab und versetze es wieder in den Wiederherstellungsmodus."
+    },
+    "undo": {
+      "factory": {
+        "title": "Originalsoftware wiederherstellen (nur Wiederherstellungsmodus)",
+        "detail": "Stellt die Originalsoftware von Shelly direkt im Wiederherstellungsmodus wieder her. Nutze das, wenn Android nicht startet. Deine Daten bleiben erhalten, damit der Cloud-Bereitstellungsschlüssel von Shelly nicht verloren geht. Um danach neu anzufangen, setze das Panel in den Einstellungen von Shelly auf die Werkseinstellungen zurück.",
+        "restored": "Dein Panel startet mit der Originalsoftware von Shelly neu. Um es zurückzusetzen und die Bereitstellung für die Shelly Cloud zu behalten, nutze die Werkseinstellungen in den Einstellungen von Shelly."
+      },
+      "keep": {
+        "title": "Deine Einstellungen behalten",
+        "detail": "Stellt die Originalsoftware und den Launcher von Shelly wieder her. WLAN und Einstellungen des Panels bleiben erhalten.",
+        "restored": "Dein Panel startet mit der Originalsoftware und dem Launcher von Shelly neu. WLAN und Einstellungen bleiben erhalten. Um später neu anzufangen, setze es in den Einstellungen von Shelly auf die Werkseinstellungen zurück."
+      },
+      "giveBack": {
+        "lede": "Lass dein Panel eingeschaltet und angeschlossen. Kiln entfernt Glassworks, schaltet den Shelly-Launcher wieder ein und startet direkt in den Wiederherstellungsmodus.",
+        "giving": "Glassworks wird entfernt",
+        "back": "Glassworks ist entfernt und der Launcher von Shelly ist wieder aktiv",
+        "stillOn": "Glassworks ist noch aktiv"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "An",
+        "line": "Updates aus Home Assistant werden automatisch im Hintergrund installiert."
+      },
+      "missing": {
+        "word": "Jedes Mal tippen",
+        "line": "Jedes Update fragt nach einem Tippen auf deinem Panel. Starte Kiln jederzeit erneut, um automatische Updates einzuschalten."
+      },
+      "unknown": {
+        "word": "Nicht bestätigt",
+        "line": "Kiln konnte das nicht automatisch prüfen — schau auf deinem Panel unter Einstellungen → Gerät."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Ein USB-C-auf-USB-A-Datenkabel (USB-C-auf-USB-C-Kabel stellen keine Verbindung her)",
+      "Shelly-Firmware vor 2.8.6 (nur USB) oder ein 220-kΩ-Widerstand (220–270 kΩ) ab 2.8.6 oder wenn Android nicht startet"
+    ],
+    "wayBack": "Kiln sichert dein Panel, bevor etwas geschrieben wird. „Rückgängig machen“ stellt die Originalsoftware von Shelly wieder her, ohne deine Kopplung mit der Shelly Cloud zu löschen."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installieren"
+        },
+        {
+          "title": "Installieren"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Ein 6,95-Zoll-Wandpanel mit 1440×720, 2 GB RAM, automatischer Drehung per Beschleunigungssensor, austauschbarem Netzteilsockel mit 1 oder 2 Relais, Eingang für einen verkabelten Wandschalter und Wi-Fi 6. Installation in Chrome oder Edge über USB, ohne das Gehäuse zu öffnen."
+  },
+  "recovery": {
+    "button": {
+      "what": "der 12-polige Anschluss für den Stromsockel auf der Rückseite (Rastclips oben, USB-C rechts): DOWN unten links mit GND oben rechts über einen 220-kΩ-Widerstand (220–270 kΩ) überbrücken; +5V unten rechts nicht berühren",
+      "bridge": {
+        "header": {
+          "orientation": "12-poliger Anschluss hinten · Rastclips oben · USB-C rechts",
+          "warning": "Nie +5V oder IO1/IO2 berühren: nur DOWN (unten links) mit GND (oben rechts)."
+        }
+      }
+    },
+    "ready": {
+      "says": "Im Rockchip Loader (2207:330d)."
+    },
+    "labels": {
+      "hold": "DOWN (unten links) und GND (oben rechts) mit 220 kΩ überbrücken",
+      "plug": "USB-C-auf-USB-A-Kabel einstecken"
+    }
   }
 }

@@ -1,0 +1,71 @@
+{
+  "device": {
+    "short": "tablette Fire",
+    "the": "la tablette Fire",
+    "theForms": {
+      "de": "de la tablette Fire",
+      "a": "à la tablette Fire"
+    },
+    "app": "Glassworks pour Android",
+    "off": {
+      "title": "Kiln ne permet pas encore à tout le monde l’installation sur les tablettes Amazon Fire"
+    },
+    "connect": {
+      "title": "Connecte-toi à ta tablette Fire",
+      "body": "Branche un câble de données USB-C sur ta tablette Fire, avec le débogage USB activé. Sous Windows, WebUSB dans Chrome ou Edge a besoin du pilote WinUSB associé au VID USB Amazon 0x1949 (avec Zadig, par exemple). Tu peux aussi installer directement depuis le navigateur Silk."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Microphone",
+        "without": "Assist ne pourra pas t’entendre"
+      },
+      "camera": {
+        "name": "Caméra",
+        "without": "le volet Caméra ne pourra pas afficher d’image"
+      },
+      "notifications": {
+        "name": "Notifications",
+        "without": "l’accès aux notifications reste désactivé"
+      },
+      "secure-settings": {
+        "name": "Activation automatique de la localisation",
+        "without": "le proxy Bluetooth ne peut pas activer automatiquement la localisation"
+      },
+      "overlay": {
+        "name": "Afficher au-dessus des autres applications",
+        "without": "les codes d’appairage ne peuvent pas apparaître au-dessus d’autres applications"
+      },
+      "device-admin": {
+        "name": "Éteindre l’écran",
+        "without": "Glassworks ne peut pas éteindre l’écran automatiquement"
+      }
+    },
+    "noHome": "Fire OS a gardé le lanceur d’Amazon comme écran d’accueil (protégé à partir de Fire OS 7.3.2.2 et dans 8.3.x). Glassworks est installé et fonctionne. Si tu appuies sur Accueil, ouvre-le depuis la grille des applications."
+  },
+  "picker": {
+    "needs": [
+      "Un câble de données USB-C (ou une installation directe depuis le navigateur Silk)",
+      "Le débogage USB activé dans « Device Options » → « Developer Options » (ces menus portent peut-être un autre nom sur ta tablette)"
+    ],
+    "wayBack": "Aucun déverrouillage du démarrage. Annuler supprime Glassworks en un clic et restaure les paquets et les paramètres d’origine de Fire OS."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Se connecter"
+        },
+        {
+          "title": "Installer"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "Depuis la tablette Fire"
+  },
+  "frame": {
+    "summary": "Tablettes Fire HD abordables de 8 et 10,1 pouces exécutant Glassworks pour Android générique par WebUSB ADB avec des réglages Fire OS réversibles."
+  }
+}

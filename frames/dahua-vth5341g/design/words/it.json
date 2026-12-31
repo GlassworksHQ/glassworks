@@ -8,6 +8,107 @@
       "in": "nel pannello",
       "su": "sul pannello"
     },
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Scheda madre del Dahua VTH5341G-W con il SoC Rockchip PX30, la eMMC Toshiba, i contatti MaskROM TP1/TP2, la porta micro-USB OTG J2 e la presa Ethernet PoE.",
+    "asks": {
+      "fastboot": {
+        "title": "Un clic veloce per continuare",
+        "body": "Il tuo pannello si è riavviato nel Rockchip Loader originale."
+      },
+      "adb": {
+        "title": "Un ultimo clic e ci siamo",
+        "body": "Il tuo pannello sta avviando il nuovo software. Non toccare lo schermo mentre finisce di avviarsi."
+      },
+      "connect": {
+        "title": "Collegati al pannello",
+        "body": "Collegalo a questo computer e lascialo acceso."
+      }
+    },
+    "time": {
+      "total": "circa 8 minuti"
+    },
+    "recoveryNote": {
+      "title": "Togli il ponticello TP1–TP2 prima di connetterti",
+      "body": "TP1–TP2 porta a massa il bus della eMMC per entrare in MaskROM. Circa 2 secondi dopo che il PoE ha acceso il pannello, togli del tutto il ponticello prima di connetterti in Kiln, così la eMMC può inizializzarsi."
+    },
+    "recoverySteps": [
+      "**Togli il coperchio posteriore** (4 viti) per raggiungere la scheda madre e collega un **cavo dati micro-USB** da questo computer alla porta **J2** (bordo in alto a destra della scheda).",
+      "**Scollega l’Ethernet PoE** (e l’eventuale alimentazione a 12 V CC) in modo che il pannello sia spento.",
+      "**Collega TP1 e TP2** (accanto al chip eMMC, al centro della scheda) con una pinzetta, poi **ricollega l’Ethernet PoE**.",
+      "**Attendi circa 2 secondi, poi togli del tutto il ponticello.** È normale che lo schermo resti spento in Rockchip MaskROM (`2207:330d`)."
+    ],
+    "drivers": {
+      "win": "Se Rockchip MaskROM / Loader (2207:330d) non compare o non si apre, usa Zadig per assegnargli il driver WinUSB una volta sola, poi scollega il pannello e rimettilo in modalità di ripristino.",
+      "linux": "Se Rockchip MaskROM / Loader (2207:330d) non compare o non si apre, aggiungi una regola udev una volta sola per 2207:330d, poi scollega il pannello e rimettilo in modalità di ripristino."
+    },
+    "undo": {
+      "factory": {
+        "title": "Ripristina il software originale (solo in modalità di ripristino)",
+        "detail": "Ripristina l’immagine di avvio originale di Dahua direttamente in modalità di ripristino. Usa questa opzione se Android non si avvia.",
+        "restored": "Il pannello si sta riavviando con il software originale di Dahua."
+      },
+      "keep": {
+        "title": "Mantieni le tue impostazioni",
+        "detail": "Rimuove Glassworks e il modulo in RAM che disattiva le app superflue, riattiva le app di Dahua e ripristina l’immagine di avvio originale.",
+        "restored": "Il pannello si sta riavviando con il software e le app originali di Dahua."
+      },
+      "giveBack": {
+        "lede": "Tieni il pannello acceso e collegato alla micro-USB. Kiln rimuove Glassworks, riattiva le app di Dahua e riavvia direttamente in modalità di ripristino, senza usare TP1–TP2.",
+        "giving": "Rimozione di Glassworks",
+        "back": "Glassworks è stato rimosso e le app di Dahua sono di nuovo attive",
+        "stillOn": "Glassworks è ancora attivo"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Attivi",
+        "line": "Gli aggiornamenti da Home Assistant si installano automaticamente in background."
+      },
+      "missing": {
+        "word": "Un tocco per aggiornamento",
+        "line": "Ogni aggiornamento chiederà un tocco sul tuo pannello. Avvia di nuovo Kiln quando vuoi per attivare gli aggiornamenti automatici."
+      },
+      "unknown": {
+        "word": "Non confermati",
+        "line": "Kiln non ha potuto verificarlo in automatico — guarda in Impostazioni → Dispositivo sul tuo pannello."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un cavo dati micro-USB e un piccolo cacciavite per togliere il coperchio posteriore",
+      "Una pinzetta (o un filo) per collegare brevemente TP1–TP2 durante l’avvio a freddo da PoE alla prima installazione"
+    ],
+    "wayBack": "Kiln salva un backup prima di scrivere qualsiasi cosa e non tocca il bootloader né il sistema. Annulla riavvia automaticamente in modalità di ripristino per ripristinare il software originale di Dahua."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installa"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Un pannello citofonico a parete da 10 pollici (1024×600) con PoE e Wi-Fi, 2 GB di RAM, Android 8.1 a 64 bit, 8 ingressi di allarme cablati e 2 uscite GPIO cablate. Si installa in Chrome o Edge via USB con MaskROM senza toccare U-Boot."
+  },
+  "recovery": {
+    "button": {
+      "what": "i contatti di test TP1 e TP2 accanto al chip eMMC, vicino al centro della scheda (tra U1 e U9): collegali brevemente mentre inserisci l’alimentazione PoE, poi rilascia dopo circa 2 secondi"
+    },
+    "ready": {
+      "says": "In Rockchip PX30 MaskROM (2207:330d). Togli il ponticello TP1–TP2 prima di connetterti."
+    },
+    "labels": {
+      "screws": "Togli le 4 viti del coperchio posteriore in plastica",
+      "cover": "Solleva il coperchio posteriore per raggiungere la scheda madre",
+      "hold": "Collega TP1 e TP2 accanto al chip eMMC con una pinzetta",
+      "plug": "Collega un cavo dati micro-USB a J2 (bordo in alto a destra)",
+      "cord": "Collega l’Ethernet PoE (o 12 V CC), attendi circa 2 s, poi togli il ponticello"
+    }
   }
 }

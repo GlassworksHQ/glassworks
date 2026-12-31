@@ -102,5 +102,20 @@
       "Non devi aprire nulla. Il pulsante superiore sulla cornice avvia il programma di installazione"
     ],
     "wayBack": "Kiln salva un backup del tuo pannello prima di scrivere qualsiasi cosa, e Annulla ripristina il software originale."
+  },
+  "frame": {
+    "summary": "Un pannello a parete da 10,1 pollici con relè integrato a tensione di rete, quattro pulsanti fisici con LED sulla cornice e rilevamento della presenza con radar. Si installa automaticamente da Chrome o Edge via USB, senza aprire la scocca."
+  },
+  "recovery": {
+    "button": {
+      "what": "l’estremità superiore del pulsante più in alto sulla cornice (pulsante 1, accanto al LED superiore)"
+    },
+    "ready": {
+      "says": "Nell’installer. Rilascia."
+    },
+    "labels": {
+      "hold": "Tieni premuta l’estremità superiore del pulsante più in alto",
+      "plug": "Collega il cavo da USB-C a USB-A"
+    }
   }
 }

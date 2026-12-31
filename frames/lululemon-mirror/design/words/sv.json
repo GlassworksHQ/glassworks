@@ -162,5 +162,23 @@
       "Vid en första installation från lululemons programvara: en skruvmejsel till bakstycket"
     ],
     "wayBack": "Installationen på lululemons system raderar appdata och sparar sedan en återställningspunkt för systemet. Den fullständiga systemavbildningen ersätter lululemons system permanent."
+  },
+  "frame": {
+    "summary": "En helfigursspegel med en stående 40-tumsskärm. Du kan behålla lululemons system eller ersätta det.",
+    "legacy": "Äldre bygge: fryst motor, endast ditt Home Assistant"
+  },
+  "recovery": {
+    "button": {
+      "what": "VOL− (SW3): av de två knapparna bredvid varandra på det lilla gröna kortet i den övre änden, den som sitter närmast överkanten"
+    },
+    "ready": {
+      "says": "I fastboot-läge. Släpp."
+    },
+    "labels": {
+      "screws": "Skruva loss stativet och baksidan",
+      "cover": "Lyft av baksidan",
+      "hold": "Håll in VOL−",
+      "plug": "Anslut micro-USB"
+    }
   }
 }

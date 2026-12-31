@@ -43,7 +43,11 @@
       },
       "camera": {
         "name": "Kamera",
-        "without": "die Kamera-Pane zeigt kein Bild"
+        "without": "das Kamera-Modul zeigt kein Bild"
+      },
+      "notifications": {
+        "name": "Benachrichtigungen",
+        "without": "auf einem Samsung kann sich der Bildschirm nicht selbst einschalten"
       },
       "secure-settings": {
         "name": "Standort automatisch",
@@ -65,5 +69,9 @@
       "USB-Debugging auf dem Tablet: Kiln zeigt dir, wie es geht"
     ],
     "wayBack": "Auf dem Tablet wird nichts ersetzt. „Rückgängig machen“ entfernt die App."
+  },
+  "frame": {
+    "summary": "Der Kern und die Module, die keine besondere Hardware brauchen. Ohne Root.",
+    "legacy": "Auf Android 6–7 als Legacy-Build: Engine auf festem Stand, nur für dein eigenes Home Assistant"
   }
 }

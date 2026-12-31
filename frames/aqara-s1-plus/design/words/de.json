@@ -55,13 +55,17 @@
       "linux": "Wenn USB Device (1f3a:efe8) nicht auftaucht oder sich nicht öffnen lässt, füge einmalig eine udev-Regel für 1f3a:efe8 / 1f3a:1010 hinzu, zieh dann dein Panel ab und starte es wieder im Wiederherstellungsmodus."
     },
     "undo": {
+      "controllerSkipped": {
+        "verified": "Kiln hat die Startsoftware mit deinem Backup verglichen. Du kannst das Kabel abziehen, sobald dein Panel fertig gestartet ist.",
+        "next": "Wenn du die Firmware des Funkmoduls in Glassworks geändert hast, nutzt das Funkmodul sie vielleicht noch. Um die originale Funk-Firmware von Aqara wiederherzustellen, warte, bis Android gestartet ist, installiere Glassworks erneut und führe dann noch einmal „Rückgängig machen“ aus. Schließe diesmal den Schritt „Glassworks entfernen“ ab."
+      },
       "factory": {
         "title": "Auf Aqara-Werkseinstellungen zurücksetzen",
         "detail": "Die Originalsoftware von Aqara wird wiederhergestellt und das Panel zurückgesetzt. WLAN, Einstellungen und Aqara-Kopplung gehen verloren.",
         "restored": "Das Panel startet neu und wird zurückgesetzt. In wenigen Minuten erscheint die Ersteinrichtung von Aqara. Lass das Panel bis dahin angeschlossen."
       },
       "keep": {
-        "title": "Meine Einstellungen behalten",
+        "title": "Deine Einstellungen behalten",
         "detail": "Die Originalsoftware und die Apps von Aqara werden wiederhergestellt. WLAN und Einstellungen bleiben erhalten.",
         "restored": "Das Panel startet mit der Originalsoftware und den Apps von Aqara neu. WLAN und Einstellungen bleiben erhalten. Später kannst du es in den erweiterten Einstellungen von Aqara auf die Werkseinstellungen zurücksetzen. USB-Debugging ist noch an; das Zurücksetzen schaltet es mit aus."
       },
@@ -100,5 +104,16 @@
       "Ein kleiner Schraubendreher für die Rückwand"
     ],
     "wayBack": "Kiln sichert dein Panel, bevor etwas geschrieben wird, und mit „Rückgängig machen“ stellst du die Originalsoftware wieder her."
+  },
+  "frame": {
+    "summary": "Ein 6,9-Zoll-Touchscreen mit Zigbee-/Thread-Funkmodul und Relais im Wandsockel."
+  },
+  "recovery": {
+    "button": {
+      "what": "die kleine Taste auf der Platine, rechts neben der Aussparung der Abschirmung, unter dem runden Sensorfenster"
+    },
+    "ready": {
+      "says": "Im Wiederherstellungsmodus. Loslassen."
+    }
   }
 }

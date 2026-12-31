@@ -1,0 +1,72 @@
+{
+  "device": {
+    "short": "Fire-Tablet",
+    "the": "das Fire-Tablet",
+    "theForms": {
+      "acc": "das Fire-Tablet",
+      "dat": "dem Fire-Tablet",
+      "gen": "des Fire-Tablets"
+    },
+    "app": "Glassworks für Android",
+    "off": {
+      "title": "Kiln installiert noch nicht öffentlich auf Amazon-Fire-Tablets"
+    },
+    "connect": {
+      "title": "Mit deinem Fire-Tablet verbinden",
+      "body": "Schließe dein Fire-Tablet mit einem USB-C-Datenkabel an. USB-Debugging muss dabei an sein. Unter Windows braucht WebUSB in Chrome oder Edge den WinUSB-Treiber für die Amazon-USB-VID 0x1949 (zum Beispiel über Zadig). Du kannst auch direkt im Silk-Browser installieren."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Mikrofon",
+        "without": "Assist kann dich nicht hören"
+      },
+      "camera": {
+        "name": "Kamera",
+        "without": "das Kamera-Modul zeigt kein Bild"
+      },
+      "notifications": {
+        "name": "Benachrichtigungen",
+        "without": "der Benachrichtigungszugriff bleibt aus"
+      },
+      "secure-settings": {
+        "name": "Standort automatisch",
+        "without": "der Bluetooth-Proxy kann den Standort nicht automatisch einschalten"
+      },
+      "overlay": {
+        "name": "Über anderen Apps einblenden",
+        "without": "Kopplungscodes können nicht über anderen Apps erscheinen"
+      },
+      "device-admin": {
+        "name": "Bildschirm ausschalten",
+        "without": "Glassworks kann den Bildschirm nicht automatisch ausschalten"
+      }
+    },
+    "noHome": "Fire OS hat den Launcher von Amazon als Startbildschirm behalten (geschützt ab Fire OS 7.3.2.2 und in 8.3.x). Glassworks ist installiert und läuft. Öffne es über die App-Übersicht, wenn du auf Home gedrückt hast."
+  },
+  "picker": {
+    "needs": [
+      "Ein USB-C-Datenkabel (oder du installierst direkt im Silk-Browser)",
+      "USB-Debugging, eingeschaltet unter „Device Options“ → „Developer Options“ (auf deinem Tablet heißen die Menüs vielleicht anders)"
+    ],
+    "wayBack": "Der Bootloader bleibt gesperrt. „Rückgängig machen“ entfernt Glassworks mit einem Klick und stellt die Pakete und Einstellungen von Fire OS wieder her."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Verbinden"
+        },
+        {
+          "title": "Installieren"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "Auf dem Fire-Tablet"
+  },
+  "frame": {
+    "summary": "Günstige 8- und 10,1-Zoll-Fire-HD-Tablets mit Glassworks für generisches Android über WebUSB-ADB und umkehrbaren Fire-OS-Anpassungen."
+  }
+}

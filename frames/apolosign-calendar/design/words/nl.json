@@ -1,6 +1,62 @@
 {
   "device": {
     "short": "kalender",
-    "the": "de kalender"
+    "the": "de kalender",
+    "app": "Glassworks voor Android",
+    "off": {
+      "title": "Kiln installeert nog niet op digitale kalenders van Apolosign"
+    },
+    "connect": {
+      "title": "Verbind met je kalender",
+      "body": "Sluit een USB-A-naar-USB-C-datakabel aan op de USB-C-poort van de kalender, met USB-foutopsporing aan. Vraagt de kalender niet of hij deze computer mag toestaan, installeer dan rechtstreeks vanuit de browser van de kalender."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Microfoon",
+        "without": "Assist kan je niet horen"
+      },
+      "notifications": {
+        "name": "Meldingen",
+        "without": "de toegang tot meldingen blijft uit"
+      },
+      "secure-settings": {
+        "name": "Automatische locatie",
+        "without": "de Bluetooth-proxy kan Locatie niet automatisch aanzetten"
+      },
+      "overlay": {
+        "name": "Weergeven boven andere apps",
+        "without": "koppelcodes kunnen niet boven andere apps verschijnen"
+      },
+      "device-admin": {
+        "name": "Scherm uitzetten",
+        "without": "Glassworks kan het scherm niet automatisch uitzetten"
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Een USB-A-naar-USB-C-datakabel (of installeer rechtstreeks vanuit de browser van de kalender)",
+      "USB-foutopsporing aan in Instellingen"
+    ],
+    "wayBack": "Er wordt niets op de kalender vervangen. Met Ongedaan maken verwijder je de app."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Verbinden"
+        },
+        {
+          "title": "Installeren"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "Vanaf de kalender"
+  },
+  "frame": {
+    "summary": "Matte Android-wandkalenders van 15,6, 21,5 en 27 inch zonder accu, waarop Glassworks voor generiek Android draait."
   }
 }

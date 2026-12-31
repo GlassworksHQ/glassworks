@@ -330,7 +330,7 @@ class BubbleCardView internal constructor(
         answers = templates.bind(raw, eid, null, ::refreshTitle)
         val inset = renderTitle()
         // `.bubble-line`: 6 px, 6 px corners, 60% opaque, to 14 px before the end.
-        val line = View(ctx.context).apply {
+        val line = object : View(ctx.context) { override fun hasOverlappingRendering(): Boolean = false }.apply {
             background = GradientDrawable().apply {
                 cornerRadius = (look.number(BubbleStyles.LINE, "border-radius") ?: 6f) * ctx.dp
                 setColor(look.background(BubbleStyles.LINE) ?: palette.lineColor())
@@ -426,8 +426,11 @@ class BubbleCardView internal constructor(
         media = player
         val framed = bubbleBox(container, corner, look.background(containerSelectors) ?: palette.mainBackground(), border, ctx.dp)
         // `.bubble-background`: the switch's on color, at the opacity `changeButton` gives it.
-        val backgroundLayer = View(ctx.context)
         val layerBorder = if (isMedia) null else look.border(BubbleStyles.BACKGROUND)
+        val backgroundLayer = object : View(ctx.context) {
+            override fun hasOverlappingRendering(): Boolean =
+                layerBorder != null || (foreground as? HaRipple)?.drawable != null
+        }
         val conditional = raw.text("styles")?.takeIf { !inPopUp && !isMedia && "{%" in it }
         var colors = look
         // tools/init.js sets background: none and a 16 px radius inline on ha-card.
@@ -724,6 +727,8 @@ class BubbleCardView internal constructor(
         if (raw.optBoolean("force_icon", false) || ownIcon != null) return null
         return (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture
     }
+
+    override fun onPausedChanged(paused: Boolean) = syncBubbleMarquees(this, paused)
 
     private fun bubbleText(ctx: VitroCardContext, look: BubbleLook.TextLook): TextView =
         GeckoCutText(ctx.context).apply {

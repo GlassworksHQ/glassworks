@@ -16,8 +16,8 @@ import {
   buildSurgicalSparseImage, decodeStockBundle, encodeStockBundle, hideStockBloat, padZipToExactLength, patchStockServicesJar,
   unhideStockBloat, type FiemapExtent,
 } from '../src';
-import { GLASS_PANES_KEY_FINGERPRINT, adbFingerprint } from '../src/services';
-import { patchedKeyFingerprint, servicesJarOrigin } from '../src/stock';
+import { GLASS_PANES_KEY_FINGERPRINT, adbFingerprint, replaceDexString } from '../src/services';
+import { isPatchedFrom, patchedKeyFingerprint, servicesJarOrigin } from '../src/stock';
 import { fakeAdbKey } from './fakes';
 
 import { DEXDUMP, HAS_D8, START_CONFIRMATION_LOG_STRING, buildSyntheticStockServicesJar } from './synthetic-services';
@@ -331,18 +331,61 @@ describe('patchStockServicesJar', () => {
     expect(patchedKeyFingerprint((await zipEntry(re.patched, "classes.dex"))!)).toBe(fresh.fingerprint);
   }, 60_000);
 
-  // every version of the patch Kiln has had, by the options that make today's write that version's bytes; and tools/mirror's
-  it.skipIf(!HAS_D8).each([
+  /** `jar` with another classes.dex in it, at the same size: compressed, its headers' numbers and the padding to match. */
+  function withDex(jar: Uint8Array, dex: Uint8Array): Uint8Array {
+    const dir = mkdtempSync(join(tmpdir(), 'gw-newer-'));
+    try {
+      writeFileSync(join(dir, 'classes.dex'), dex);
+      execFileSync('python3', ['-I', '-c', `import sys, zipfile
+z = zipfile.ZipFile(sys.argv[2], 'w', zipfile.ZIP_DEFLATED, compresslevel=9)
+z.write(sys.argv[1], 'classes.dex')
+z.close()
+n = int(sys.argv[3]) - len(open(sys.argv[2], 'rb').read())
+z = zipfile.ZipFile(sys.argv[2], 'a')
+z.comment = b' ' * n
+z.close()`, join(dir, 'classes.dex'), join(dir, 'x.jar'), String(jar.length)]);
+      return new Uint8Array(readFileSync(join(dir, 'x.jar')));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
+
+  // every version of the patch Kiln has had, by the options that make today's write that version's bytes (compared with
+  // each version's own code when this was written); and tools/mirror's own
+  const VERSIONS = [
     ['#827, Device Owner only', { disableStockAp: false, appApprovesUsbDebugging: false, adbSetsClock: false }],
     ['#864, stock\'s hotspot off too', { appApprovesUsbDebugging: false, adbSetsClock: false }],
     ['#919 and later', {}],
     ['tools/mirror, USB debugging only', { enableDeviceOwner: false, disableStockAp: false, appApprovesUsbDebugging: false, adbSetsClock: false }],
-  ])('a services.jar an install changed is told from lululemon\'s own: %s', async (_what, options) => {
+  ] as const;
+  it.skipIf(!HAS_D8).each(VERSIONS)('a services.jar another install changed is told from its original, whoever\'s key it trusts: %s', async (_what, options) => {
     const jar = buildSyntheticStockServicesJar();
+    const theirs = (await patchStockServicesJar(jar, fakeAdbKey(0x70), options)).patched;
     expect(await servicesJarOrigin(jar)).toBe('original');
-    const changed = (await patchStockServicesJar(jar, fakeAdbKey(0x70), options)).patched;
-    expect(await servicesJarOrigin(changed)).toBe('changed');
-    expect(await servicesJarOrigin((await patchStockServicesJar(changed, fakeAdbKey(0x71))).patched)).toBe('changed');
+    expect(await servicesJarOrigin(theirs)).toBe('changed');
+    expect(await isPatchedFrom(jar, theirs)).toBe(true);
+    // and over that, a second install by today's Kiln with another key
+    expect(await isPatchedFrom(jar, (await patchStockServicesJar(theirs, fakeAdbKey(0x71))).patched)).toBe(true);
+    // one byte of the changed jar: its dex, or the padding after it
+    for (const at of [Math.floor(theirs.length / 2), theirs.length - 1]) {
+      const off = theirs.slice();
+      off[at] = off[at]! ^ 1;
+      expect(await isPatchedFrom(jar, off), `byte ${at}`).toBe(false);
+    }
+  }, 60_000);
+
+  it.skipIf(!HAS_D8)('not from this original: another build\'s jar, the original itself, and a change this version doesn\'t know', async () => {
+    const jar = buildSyntheticStockServicesJar();
+    const theirs = (await patchStockServicesJar(jar, fakeAdbKey(0x72))).patched;
+    const other = buildSyntheticStockServicesJar({ mirrorAp: 'none' });
+    expect(await isPatchedFrom(other, theirs)).toBe(false);
+    expect(await isPatchedFrom(jar, jar)).toBe(false);
+    expect(await isPatchedFrom(theirs, theirs)).toBe(false);
+    // a later version's extra change: one more permission string swapped inside the dex
+    const dex = (await zipEntry(theirs, 'classes.dex'))!;
+    const newer = await replaceDexString(dex, 'android.permission.MANAGE_USB', 'android.permission.MANAGE_USC');
+    const newerJar = withDex(theirs, newer);
+    expect(await servicesJarOrigin(newerJar)).toBe('changed');
+    expect(await isPatchedFrom(jar, newerJar)).toBe(false);
+    expect(await servicesJarOrigin(new Uint8Array(64))).toBe('unknown');
   }, 60_000);
 
   it('whose services.jar it is stays unknown for something that isn\'t one', async () => {

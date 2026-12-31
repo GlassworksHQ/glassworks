@@ -89,6 +89,9 @@ class MdiIconView(context: Context) : View(context), IconHost {
         invalidate()
     }
 
+    /** A single filled glyph path has no overlapping strokes/layers, so setting view alpha needs no offscreen saveLayer. */
+    override fun hasOverlappingRendering(): Boolean = picture != null
+
     /** The catalog arrived after this view drew a stand-in: look the icon up again. Main thread. */
     override fun reloadIcon() {
         iconPath = MdiIcons.pathFor(iconName)

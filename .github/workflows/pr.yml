@@ -1864,11 +1864,11 @@ jobs:
     needs: [changes, vitro-parity-select, vitro-parity-apk]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && (needs.vitro-parity-select.result == 'success' || github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'device-full')) && needs.vitro-parity-select.outputs.mode != 'skip' && (github.event_name != 'pull_request' || needs.vitro-parity-select.outputs.big == 'false') }}
     runs-on: ubuntu-24.04
-    # 50: the slowest shards take about 33 minutes, and a run capped at 16 shards whose stored web pictures mostly don't
-    # match could need nearly 50. A batch whose Vitro screen stops drawing is split to find the card (at most 6 redraws a
+    # 60: in a run capped at 16 shards, one takes 30 to 47 minutes (#5659). Runners differ by a fifth in speed, now and then
+    # by almost half. A batch whose Vitro screen stops drawing is split to find the card (at most 6 redraws a
     # shard, #1318), at about 90 s a screen. device.mjs stops a hung run itself (lib/hangwatch.mjs); this limit is for a
     # machine that freezes whole.
-    timeout-minutes: 50
+    timeout-minutes: 60
     # issues: read for the parity issue reporter's dry run (below), which reads the open parity issues; actions: read for
     # the stored pictures, an artifact of another run.
     permissions: &draw-permissions
@@ -2171,7 +2171,7 @@ jobs:
     needs: [changes, vitro-parity-select, vitro-parity-apk, vitro-parity-go]
     if: ${{ !cancelled() && needs.vitro-parity-go.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 60
     permissions: *draw-permissions
     strategy: *draw-shards
     name: vitro-parity (${{ matrix.shard }} of ${{ strategy.job-total }})

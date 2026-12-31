@@ -1,0 +1,67 @@
+{
+  "device": {
+    "short": "Fire-tablet",
+    "the": "de Fire-tablet",
+    "app": "Glassworks voor Android",
+    "off": {
+      "title": "Kiln installeert nog niet voor iedereen op Amazon Fire-tablets"
+    },
+    "connect": {
+      "title": "Verbind met je Fire-tablet",
+      "body": "Sluit een USB-C-datakabel aan op je Fire-tablet, met USB-foutopsporing aan. Op Windows heeft WebUSB in Chrome of Edge het WinUSB-stuurprogramma nodig voor Amazon USB VID 0x1949 (bijvoorbeeld via Zadig). Je kunt ook rechtstreeks vanuit de Silk-browser installeren."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Microfoon",
+        "without": "Assist kan je niet horen"
+      },
+      "camera": {
+        "name": "Camera",
+        "without": "de cameramodule heeft geen beeld"
+      },
+      "notifications": {
+        "name": "Meldingen",
+        "without": "de toegang tot meldingen blijft uit"
+      },
+      "secure-settings": {
+        "name": "Automatische locatie",
+        "without": "de Bluetooth-proxy kan Locatie niet automatisch aanzetten"
+      },
+      "overlay": {
+        "name": "Weergeven boven andere apps",
+        "without": "koppelcodes kunnen niet boven andere apps verschijnen"
+      },
+      "device-admin": {
+        "name": "Scherm uitzetten",
+        "without": "Glassworks kan het scherm niet automatisch uitzetten"
+      }
+    },
+    "noHome": "Fire OS heeft de launcher van Amazon als startscherm behouden (beveiligd vanaf Fire OS 7.3.2.2 en in 8.3.x). Glassworks is geïnstalleerd en actief. Druk je op Home, open het dan vanuit het app-overzicht."
+  },
+  "picker": {
+    "needs": [
+      "Een USB-C-datakabel (of installeer rechtstreeks vanuit de Silk-browser)",
+      "USB-foutopsporing aan onder “Device Options” → “Developer Options” (op je tablet heten deze menu’s misschien anders)"
+    ],
+    "wayBack": "De bootloader blijft vergrendeld. Met Ongedaan maken verwijder je Glassworks in 1 klik en zet je de pakketten en instellingen van Fire OS terug."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Verbinden"
+        },
+        {
+          "title": "Installeren"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "Vanaf de Fire-tablet"
+  },
+  "frame": {
+    "summary": "Betaalbare 8- en 10,1-inch Fire HD-tablets waarop Glassworks voor generiek Android draait via WebUSB ADB met omkeerbare Fire OS-aanpassingen."
+  }
+}

@@ -85,16 +85,16 @@ import dev.glassworks.engine.vitro.VitroFailures
  */
 internal fun VitroView.cacheCardAsLayer(
     cardView: View, card: CardConfig, ctx: VitroCardContext, rank: Int = 0, place: Int? = null,
-    layers: CardLayerBudget? = layerPool.buildingLayers, scrolls: () -> Boolean = { true },
+    preferLayer: Boolean = false, layers: CardLayerBudget? = layerPool.buildingLayers, scrolls: () -> Boolean = { true },
 ) {
     if (playsLiveVideo(card) || keepsMoving(card, context)) return
     val budget = layers ?: CardLayerBudget(layerPool.budgetBytes())
     val want = { v: View, w: Int, h: Int ->
         val wants = when {
-            !scrolls() || islandsIn(v).isNotEmpty() -> false
+            !scrolls() || islandsIn(v).isNotEmpty() || LayerPool.hasLiveSurface(v) || layerPool.hasLayeredAncestor(v) -> false
             // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
-            spillsPastCard(v) || movesInside(v) -> false
-            else -> layerPool.cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)
+            spillsPastCard(v) || movesInside(v) || layerPool.hasActiveMover(v) -> false
+            else -> layerPool.cardLayers == CardLayers.ALL || (preferLayer && layers != null) || isBigCard(w, h, width, height)
         }
         // One that's refused waits for room; one that wants none gives its share back.
         if (!wants) budget.release(v)
@@ -106,21 +106,19 @@ internal fun VitroView.cacheCardAsLayer(
     // auto-entities child, a conditional's) takes the card off its layer. A card whose size can't change (a fixed
     // grid_options.rows) never hears of that island here: the island lifts the layer itself ([LayerPool.liftLayersAbove]).
     cardView.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob ->
-        if (r - l == or - ol && b - t == ob - ot) return@addOnLayoutChangeListener
-        val layer = want(v, r - l, b - t)
-        if (v.layerType != layer) v.setLayerType(layer, null)
+        if (r - l != or - ol || b - t != ob - ot) layerPool.again(v)
     }
 }
 
 /**
- * A card surface inside one of the view's cards ([surface]) found its content spilling past it as it laid out, or
- * fitting again ([CardSurface.spillContent], [CardSurface.unspillContent]): the card it's part of takes its layer
- * again by its rule, off it (and its share of the budget given back) while it spills, on it again once it fits.
+ * A card surface inside one of the view's cards ([surface]) found its content spilling past it or fitting again
+ * ([CardSurface.spillContent], [CardSurface.unspillContent]): every watched card or container up to the view takes its
+ * layer again by its rule, off it (and its budget share released) while it spills, on it again once it fits.
  */
 internal fun VitroView.cardSpillChanged(surface: View) {
     var v: View? = surface
     while (v != null && v !== this) {
-        if (layerPool.again(v)) return
+        layerPool.again(v)
         v = v.parent as? View
     }
 }

@@ -8,6 +8,62 @@
       "da": "dal calendario",
       "in": "nel calendario",
       "su": "sul calendario"
+    },
+    "app": "Glassworks per Android",
+    "off": {
+      "title": "Kiln non supporta ancora l’installazione sui calendari digitali Apolosign"
+    },
+    "connect": {
+      "title": "Collegati al calendario",
+      "body": "Collega un cavo dati da USB-A a USB-C alla porta USB-C del calendario con il debug USB attivo. Se non chiede di consentire questo computer, installa direttamente dal browser del calendario."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Microfono",
+        "without": "Assist non sarà in grado di sentirti"
+      },
+      "notifications": {
+        "name": "Notifiche",
+        "without": "l’accesso alle notifiche resta disattivato"
+      },
+      "secure-settings": {
+        "name": "Posizione automatica",
+        "without": "il proxy Bluetooth non può attivare automaticamente la posizione"
+      },
+      "overlay": {
+        "name": "Mostra sopra altre app",
+        "without": "i codici di associazione non potranno apparire sopra le altre app"
+      },
+      "device-admin": {
+        "name": "Spegni lo schermo",
+        "without": "Glassworks non può spegnere lo schermo automaticamente"
+      }
     }
+  },
+  "picker": {
+    "needs": [
+      "Un cavo dati da USB-A a USB-C (oppure installa direttamente dal browser del calendario)",
+      "Debug USB attivo nelle impostazioni"
+    ],
+    "wayBack": "Niente sul calendario viene sostituito. Annulla rimuove l’app."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Connetti"
+        },
+        {
+          "title": "Installa"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "Dal calendario"
+  },
+  "frame": {
+    "summary": "Calendari Android opachi da parete da 15,6, 21,5 e 27 pollici senza batteria, con Glassworks per Android generico."
   }
 }

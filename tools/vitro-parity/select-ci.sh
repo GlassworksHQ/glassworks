@@ -61,7 +61,7 @@ if [ "$EVENT" = pull_request ]; then
   esac
   # Cap warm PR runs (e.g. device-full or large affected sets) to cut startup/boot overhead when there are stored pictures
   # to read (WEB_SET, lib/keptset.mjs); stay uncapped when cold, or when the run draws them all to check the set, so shards
-  # do not hit the 50-minute timeout.
+  # do not hit the 60-minute timeout.
   if [ -n "${WEB_SET:-}" ] && [ "${fresh:-0}" = 0 ] && [ "${PROVE:-}" != true ]; then WARM_CACHE=1; fi
 elif [ "$EVENT" = push ]; then
   # On pushes to main/exp/vitro, draw only the cases changed since the last non-cancelled push run
