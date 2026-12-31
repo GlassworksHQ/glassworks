@@ -10,7 +10,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
-import { BackupIntegrityError, readNamedBackupZip, sha256Hex, type InPlaceCode, type InPlaceSimDevice } from '@glassworks/kiln-core';
+import { BackupIntegrityError, readNamedBackupZip, recordRestoreFiles, sha256Hex, type InPlaceCode, type InPlaceSimDevice } from '@glassworks/kiln-core';
 import { FAKE_SERIAL, buildFakeGwsbBundle } from '@glassworks/lululemon-mirror-installer/fakes';
 import { kilnSim } from '@glassworks/lululemon-mirror-installer/sim';
 import type { PanelShell } from '@glassworks/adb';
@@ -2402,6 +2402,190 @@ describe('a second install keeps the way back to the original system', () => {
       expect(r.image.state.undo?.at).toBe('start');
       expect(r.flashed).toEqual([]);
     });
+  });
+
+  describe('restore points with the same services.jar in other blocks', () => {
+    /** A restore point of this Mirror as an install made it when services.jar and the boot animation lay somewhere else: every check in fastboot passes. */
+    async function moved(createdAt: string, by = 4096 * 1000) {
+      const b = await buildFakeGwsbBundle({ jarBytes: await stock(), bootAnimation: new Uint8Array(8192).fill(0x4c) });
+      const meta = structuredClone(b.meta) as { fiemap: { extents: { physical: number; block: number }[] }; bootAnimation: { fiemap: { extents: { physical: number; block: number }[] } } };
+      for (const e of [...meta.fiemap.extents, ...meta.bootAnimation.fiemap.extents]) { e.physical += by; e.block += by / 4096; }
+      const bundle = (await buildFakeGwsbBundle({ jarBytes: await stock(), metaPatch: { fiemap: meta.fiemap, bootAnimation: meta.bootAnimation } })).bytes;
+      const { restore, manifest, files } = await sim.code.build(bundle, { adbKey: 'QAAA= kiln@test', userdataBytes: 0, partitionBytes: { system: await sim.device({}).fastboot().partitionSize('system') }, serial: FAKE_SERIAL });
+      const kept = [{ filename: 'restore-services.sparse', data: await bytesOf(restore) }, ...Object.entries(files ?? {}).map(([filename, data]) => ({ filename, data }))];
+      const whole = { ...manifest, createdAt, deviceIdHash: await sha256Hex(new TextEncoder().encode(FAKE_SERIAL)), kiln: { files: await recordRestoreFiles(kept) } };
+      return [kept[0]!, { filename: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(whole)) }, ...kept.slice(1)];
+    }
+    const LATER = '2099-01-01T00:00:00.000Z';
+    /** This browser with the other one under the bundle's own digest, listed first; then an install, whose own goes beside it. `fail`: where that one stops. */
+    async function beside(o: Parameters<typeof rig>[0] = {}) {
+      const { restore } = installFakeIdb();
+      const store = idbInPlaceStore('test');
+      const digest = await sha256Hex(await stock());
+      expect(await store.putRestore(FAKE_SERIAL, digest, await moved(LATER))).toBe(digest);
+      const progress = tab();
+      const r = rig({ store, progress, ...o });
+      await toReceive(r);
+      await r.image.receive();
+      await r.image.connectFastboot();
+      await readyRestorePoint(r);
+      await saveCopy(r.image);
+      await r.image.continueInstall();
+      expect((await store.restores()).map((x) => x.digest)).toEqual([digest, `${digest}.2`]);
+      return { r, store, progress, digest, restore };
+    }
+    const stops = { appInstall: async () => { throw new Error('pm install failed'); } };
+    const comesBack = async (r: Rig) => {
+      await back(r, r.image.state.undo?.at === 'fastboot' ? 'adb' : 'hand');
+      expect(r.image.state.undo?.at).toBe('startup');
+      expect(await jar(r.dev)).toEqual(await stock());
+      expect(lululemons(await anim(r.dev))).toBe(true);
+    };
+
+    it.each(['in this page', 'after a reload'] as const)('a stop in the app\'s install %s goes back with this run\'s own, not the one made last', async (when) => {
+      const { r: a, store, progress, digest, restore } = await beside({ code: stops });
+      try {
+        expect(progress.mark).toMatchObject({ at: 'flashed', digest, point: `${digest}.2` });
+        const r = when === 'in this page' ? a : rig({ dev: a.dev, store, progress, code: stops });
+        await r.image.connectAdb();
+        expect(r.image.state).toMatchObject({ screen: 'error', work: { step: 'app-install' } });
+        await r.image.restoreAfterError();
+        expect(r.image.state.undo).toMatchObject({ at: 'start', source: 'browser', run: true });
+        await comesBack(r);
+      } finally { restore(); }
+    });
+
+    it('a bundle lost after a write, and a reload: this run\'s own too', async () => {
+      const { r: a, store, progress, digest, restore } = await beside({ fail: (what, n) => what === 'flash userdata' && n === 1 });
+      try {
+        expect(progress.mark).toMatchObject({ at: 'received', point: `${digest}.2`, wrote: ['system-in-place'] });
+        progress.mark = { ...progress.mark!, bundle: '0'.repeat(64) };
+        const r = rig({ dev: a.dev, store, progress });
+        await r.image.connectFastboot();
+        await vi.waitFor(() => { expect(r.image.state).toMatchObject({ screen: 'error', bundleLost: 'restore' }); });
+        await r.image.restoreAfterError();
+        expect(r.image.state.undo).toMatchObject({ at: 'fastboot', source: 'browser', run: true });
+        await r.image.undoFlash();
+        expect(r.image.state.undo?.at).toBe('startup');
+        expect(await jar(r.dev)).toEqual(await stock());
+      } finally { restore(); }
+    });
+
+    it.each(['both read', 'one unreadable'] as const)('a mark from before it named its restore point, %s: Kiln takes none by its date', async (how) => {
+      const { r: a, store, progress, digest, restore } = await beside({ code: stops });
+      try {
+        const { point: _, ...old } = progress.mark!;
+        progress.mark = old;
+        const r = rig({ dev: a.dev, store: how === 'both read' ? store : unreadable(store, `${digest}.2`), progress, code: stops });
+        await r.image.connectAdb();
+        await r.image.restoreAfterError();
+        expect(r.image.state.undo?.run).toBeUndefined();
+        if (how === 'both read') {
+          expect(r.image.state.undo).toMatchObject({ at: 'start', differ: 'place', options: [{ kind: 'original' }, { kind: 'original' }] });
+          expect(r.image.state.undo?.source).toBeUndefined();
+          await r.image.undoRestart();
+          expect(r.image.state.undo).toMatchObject({ at: 'start', fitAll: true }); // the files are the same: only the person knows
+        } else expect(r.image.state.undo).toMatchObject({ at: 'start', blocked: true });
+        r.image.undoByHand();
+        expect(r.image.state.undo?.at).toBe('start');
+        expect(r.flashed).toEqual([]);
+      } finally { restore(); }
+    });
+
+    it('an older mark with only one that can be this run\'s goes on with it', async () => {
+      const store = memoryInPlaceStore(), progress = tab();
+      const a = rig({ store, progress, code: stops });
+      await install(a);
+      const { point: _, ...old } = progress.mark!;
+      progress.mark = old;
+      const r = rig({ dev: a.dev, store, progress, code: stops });
+      await r.image.connectAdb();
+      await r.image.restoreAfterError();
+      expect(r.image.state.undo).toMatchObject({ at: 'start', source: 'browser', run: true });
+      expect((await readNamedBackupZip(await picked(await r.image.restoreZip()))).files).toHaveLength(4);
+    });
+
+    it('the copy to download is this run\'s, after a reload too; without its name, none is guessed', async () => {
+      const { r: a, store, progress, digest, restore } = await beside();
+      try {
+        const own = (await store.getRestore(FAKE_SERIAL, `${digest}.2`))!;
+        const sparse = async (r: Rig) => (await readNamedBackupZip(await picked(await r.image.restoreZip()))).files.find((f) => f.filename.endsWith('.sparse'))!.data;
+        const want = own.find((f) => f.filename.endsWith('.sparse'))!.data;
+        expect(await sparse(a)).toEqual(want);
+        expect(await sparse(rig({ dev: a.dev, store, progress }))).toEqual(want);
+        const { point: _, ...old } = progress.mark!;
+        progress.mark = old;
+        await expect(rig({ dev: a.dev, store, progress }).image.restoreZip()).rejects.toThrow();
+      } finally { restore(); }
+    });
+
+    it.each(['memory', 'IndexedDB'] as const)('an install that finds its restore point here already: the choice says when it was saved last (%s)', async (where) => {
+      const idb = where === 'IndexedDB' ? installFakeIdb() : undefined;
+      try {
+        const store = idb ? idbInPlaceStore('test') : memoryInPlaceStore();
+        const digest = await sha256Hex(await stock());
+        // the Mirror's system was put back into the blocks of the first one after the second was made
+        await store.putRestore(FAKE_SERIAL, digest, await moved('2020-01-01T00:00:00.000Z', 0));
+        await store.putRestore(FAKE_SERIAL, digest, await moved('2020-02-01T00:00:00.000Z'));
+        const one = rig({ store });
+        const from = new Date().toISOString();
+        await install(one);
+        expect((await store.restores()).map((x) => x.digest)).toEqual([digest, `${digest}.2`]);
+        const r = rig({ dev: one.dev, store });
+        await r.image.startUndo();
+        const made = r.image.state.undo!.options!.map((x) => x.made);
+        expect(made[0]).toBe('2020-02-01T00:00:00.000Z');
+        expect(made[1]! >= from).toBe(true);
+        r.image.chooseRestore(1);
+        await back(r, 'hand');
+        expect(await jar(one.dev)).toEqual(await stock());
+      } finally { idb?.restore(); }
+    });
+
+    it('a stopped install that left the boot animation alone can\'t say where it lies: another one that puts it back goes, as not compared', async () => {
+      const store = memoryInPlaceStore();
+      const one = rig({ store });
+      await install(one);
+      const two = rig({ dev: one.dev, store, deps: key('leave'), fail: (what, n) => what === 'flash system' && n === 0 });
+      await toReceive(two);
+      await two.image.receive();
+      await two.image.connectFastboot();
+      await readyRestorePoint(two);
+      await saveCopy(two.image);
+      await two.image.continueInstall();
+      expect(two.image.state.screen).toBe('error');
+      await two.image.restoreAfterError();
+      expect(two.image.state.undo).toEqual({ at: 'fastboot', restarted: false, source: 'browser' });
+      show(two);
+      expect(text()).toContain('Kiln couldn\'t compare');
+      cleanup();
+      await two.image.undoFlash();
+      expect(two.image.state.undo?.at).toBe('startup');
+      expect(await jar(one.dev)).toEqual(await stock());
+    });
+  });
+
+  it('a zip that finishes reading after another one was picked doesn\'t come back when the page is opened again', async () => {
+    const one = rig();
+    const { zip } = await install(one);
+    const files = (await latestRestore(one.store))!.files;
+    const other = await sha256Hex(new TextEncoder().encode('0000fake02'));
+    const theirs = await restorePointZip(RECIPE.id, files.map((f) => (f.filename === 'manifest.json'
+      ? { ...f, data: new TextEncoder().encode(JSON.stringify({ ...JSON.parse(new TextDecoder().decode(f.data)) as object, deviceIdHash: other })) } : f)));
+    const r = rig({ dev: one.dev, store: memoryInPlaceStore() });
+    await r.image.startUndo();
+    const blob = await picked(theirs), bytes = await blob.arrayBuffer();
+    let go = () => {};
+    const open = new Promise<void>((x) => { go = x; });
+    const reading = r.image.pickRestoreZip(Object.assign(blob, { arrayBuffer: async () => { await open; return bytes; } }), 'theirs.zip');
+    await r.image.pickRestoreZip(await picked(zip), 'mine.zip');
+    go();
+    await reading;
+    expect(r.image.state.undo).toMatchObject({ source: 'file', fileName: 'mine.zip' });
+    await r.image.startUndo();
+    expect(r.image.state.undo).toMatchObject({ source: 'file' });
+    await back(r); // this Mirror's: with the other's, the page would refuse it by its serial
+    expect(r.image.state.undo?.at).toBe('startup');
   });
 
   describe('a browser whose storage stops working', () => {
