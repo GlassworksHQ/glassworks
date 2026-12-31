@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -21,6 +22,8 @@ import dev.glassworks.engine.vitro.ui.IdleViewPreparer
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildView
 import dev.glassworks.engine.vitro.ui.canPrepare
+import dev.glassworks.engine.vitro.ui.endOnDrop
+import dev.glassworks.engine.vitro.ui.inParts
 import dev.glassworks.engine.vitro.ui.resolveViewTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -216,6 +219,46 @@ class PreparedStackTest {
         page.drain()
         assertTrue(1 in page.owner.viewCache.preparedViews)
         assertEquals(1, page.store.listenerCount("sensor.row_31"))
+    }
+
+    @Test fun failedContainersDropOnlyTheirOwnQueuedChildren() {
+        for (scenario in listOf("root", "nested", "add")) {
+            val page = Page(if (scenario == "root") grid else """{"type":"vertical-stack","cards":[$button,$grid,$button]}""")
+            var orphanSteps = 0
+            var released = 0
+            var siblings = 0
+            page.owner.testCards = { card, ctx ->
+                if (card.type == "button") siblings++
+                if (card.type != "grid") null else {
+                    val host = FrameLayout(ctx.context)
+                    fun fail(): Nothing {
+                        val orphan = FrameLayout(ctx.context)
+                        orphan.endOnDrop(page.store.subscribe("sensor.orphan") {})
+                        orphan.addView(object : View(ctx.context), IslandCard {
+                            override val islandConfig = card
+                            override fun holds(pages: Set<dev.glassworks.engine.Page>) = false
+                            override fun setShown(shown: Boolean) = Unit
+                            override fun handOff() = null
+                            override fun release() { released++ }
+                        })
+                        ctx.scope.build.inParts(orphan, card.childCards) { orphanSteps++ }
+                        error("after enqueue")
+                    }
+                    if (scenario != "add") fail()
+                    ctx.scope.build.inParts(host, card.childCards) { fail() }
+                    host
+                }
+            }
+            page.idle()
+            page.drain()
+            assertTrue(1 in page.owner.viewCache.preparedViews)
+            assertEquals(scenario, 0, orphanSteps)
+            assertEquals(scenario, 0, page.store.listenerCount("sensor.orphan"))
+            assertEquals(scenario, 1, released)
+            assertEquals(scenario, if (scenario == "root") 0 else 2, siblings)
+            page.owner.idlePreparer.discardForRebuild()
+            assertEquals(scenario, 1, released)
+        }
     }
 
     @Test fun droppingAMidListBuildEndsAllListeners() {

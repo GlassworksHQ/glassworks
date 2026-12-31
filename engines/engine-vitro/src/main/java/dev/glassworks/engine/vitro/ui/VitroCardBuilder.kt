@@ -346,6 +346,8 @@ internal fun VitroView.makeCard(
     val outer = buildFrames.get()
     val inside = ArrayList<View>()
     buildFrames.set(inside)
+    val parts = ctx.scope.build.parts
+    val depth = parts?.depth ?: 0
     val built = try {
         buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod, islandGrid, themedCtx).also { view ->
             if (template != null && ctx.scope.colors?.subscribed == false && view is android.view.ViewGroup) {
@@ -361,6 +363,7 @@ internal fun VitroView.makeCard(
     } finally {
         buildFrames.set(outer)
     }
+    parts?.keepInside(depth, built)
     (built.unwrapMarginFrame() as? CardSurface)?.let { scheduler.loading.bind(ctx.scope.build.viewIndex, card, it) }
     outer?.add(built)
     return built

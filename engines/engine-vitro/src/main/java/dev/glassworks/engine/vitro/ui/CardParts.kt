@@ -12,7 +12,9 @@ import android.view.View
  */
 internal class CardParts(val displayGeneration: Int) {
     lateinit var root: View
-    private val pending = ArrayDeque<() -> Unit>()
+    private class Cursor(val owner: View, val next: () -> Unit)
+    private val pending = ArrayDeque<Cursor>()
+    val depth: Int get() = pending.size
     private var gate: CardGate? = null
     private var sinceCheck = 0
 
@@ -36,24 +38,41 @@ internal class CardParts(val displayGeneration: Int) {
         gate?.let { root.endOnDrop(it.tie()) }
     }
 
+    // A wrapper can fail after its column queued work. A cursor only belongs to the returned
+    // tree if that tree contains its owner. Release the whole abandoned branch, including guards.
+    fun keepInside(before: Int, tree: View, failed: Boolean = false) {
+        while (pending.size > before) {
+            var host = pending.first().owner
+            while (host !== tree) host = host.parent as? View ?: break
+            if (host === tree && !failed) return
+            pending.removeFirst()
+            if (host !== tree) {
+                releaseBuildListeners(host)
+                releaseIslandsIn(host)
+            }
+        }
+    }
+
     // One cursor per depth. A child can push another cursor ahead of its parent's next item.
     fun <T> enqueue(owner: View, items: List<T>, finish: () -> Unit, add: (T) -> Unit) {
         var index = 0
-        fun next() {
+        lateinit var cursor: Cursor
+        cursor = Cursor(owner) {
             if (index == items.size) {
                 owner.runGuarded("build", finish)
-                return
+            } else {
+                val before = depth
+                pending.addFirst(cursor)
+                if (!owner.runGuarded("build") { add(items[index++]) }) keepInside(before, owner, failed = true)
             }
-            pending.addFirst(::next)
-            if (!owner.runGuarded("build") { add(items[index++]) }) index = items.size
         }
-        pending.addFirst(::next)
+        pending.addFirst(cursor)
     }
 
     fun advance(yieldNow: () -> Boolean): Boolean {
         while (pending.isNotEmpty()) {
             if (yieldNow()) return false
-            pending.removeFirst().invoke()
+            pending.removeFirst().next()
             sinceCheck++
         }
         return true
