@@ -4,7 +4,12 @@
 
 package dev.glassworks.engine.vitro
 
+import android.content.Context
 import android.os.Handler
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.widget.FrameLayout
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.data.DefaultPanel
@@ -21,8 +26,11 @@ import dev.glassworks.web.HaPageData
  *
  * What Home Assistant said last is on disk ([WarmDashboardCache.root]), so a start opens the right dashboard before it
  * says it again. Without it (the first start after an update or a sign-in) the page connects and waits for the answer.
- * When the answer has changed, a page that's still where the root led goes there, once nobody is using it: straight away
- * while nothing is drawn yet. A page somebody moved on from goes there the next time it opens the root.
+ *
+ * When the answer changes, the page follows at that moment or not at all: only if it's still where the root led, and
+ * nobody touched it for [ALONE_MS] (a start that opened the kept answer needs only nobody on it now). Otherwise the new
+ * one is for the next time the root is opened: Home, the return when idle, a start. A default panel that's gone never
+ * moves an open page: an integration may only be reloading, or its server away.
  *
  * Main thread.
  */
@@ -30,6 +38,7 @@ internal class RootPanel(
     private val main: Handler,
     private val kept: () -> WarmDashboardCache?,
     private val onPanelsHa: (String) -> Boolean,
+    private val touches: TouchedFrame,
     private val page: Page,
 ) {
     interface Page {
@@ -39,7 +48,7 @@ internal class RootPanel(
         val drawn: Boolean
         /** The page is where [address] leads. */
         fun shows(address: String): Boolean
-        /** Runs [go] now if nobody is using the page. Home Assistant's own page says so later ([idle]). */
+        /** Runs [go] now if nothing of anybody's is open. Home Assistant's own page says so a moment later ([idle]). */
         fun whenUnused(go: () -> Unit)
         /** Opens [address] in place of what's there. */
         fun open(address: String)
@@ -48,16 +57,29 @@ internal class RootPanel(
     /** The Home Assistant asked last, and the panel its root opens. Null in it: not known. */
     private var known: Pair<String, String?>? = null
 
+    /** What the root opens while the default panel ([known]) is gone. */
+    private var instead: Pair<String, String>? = null
+
     /** The address that waits for the answer, as it was asked for. */
     private var waiting: String? = null
+
+    /** The address the root just led to, which the page opens next. */
+    private var leading: String? = null
+
+    /** The page opened [leading], not the same address for a link. */
+    private var led = false
 
     /** Home Assistant's own page was sent to the root, and hasn't gone on from it yet ([frontend]). */
     private var sent = false
 
-    /** The panel the root led to before it changed, while the page may still have to follow. */
-    private var before: String? = null
+    /** No answer yet for the sign-in this page has: the one that corrects a start. */
+    private var first = true
 
-    private val look = Runnable { follow() }
+    /** The panel to leave, while Home Assistant's page is asked whether something is open in it. */
+    private var leaving: String? = null
+    private val tooLate = Runnable { leaving = null }
+
+    private var warm: WarmStart? = null
 
     private fun path(origin: String): String? {
         known?.takeIf { it.first == origin }?.let { return it.second }
@@ -65,7 +87,11 @@ internal class RootPanel(
     }
 
     /** The address [url] leads to when it's the root of the panel's Home Assistant, or null: another address, or not known yet. */
-    fun at(url: String): String? = if (isRoot(url)) path(OAuth.origin(url)!!)?.let { address(url, it) } else null
+    fun at(url: String): String? {
+        if (!isRoot(url)) return null
+        val origin = OAuth.origin(url)!!
+        return (instead?.takeIf { it.first == origin }?.second ?: path(origin))?.let { address(url, it) }
+    }
 
     private fun isRoot(url: String): Boolean = addressPath(url).isEmpty() && OAuth.origin(url) != null && onPanelsHa(url)
 
@@ -73,9 +99,17 @@ internal class RootPanel(
     fun open(url: String): String? {
         waiting = null
         sent = false
+        led = leading == url
+        leading = null
         if (!isRoot(url)) return null
-        stop()
-        return at(url).also { if (it == null) waiting = url }
+        stay()
+        // Still gone when the root is opened again: that's the answer now, until it's back.
+        instead?.takeIf { it.first == OAuth.origin(url) }?.let {
+            known = it
+            instead = null
+            warm?.rootPanel(it.second)
+        }
+        return at(url).also { if (it == null) waiting = url else leading = it }
     }
 
     /** The dashboard and view [url] opens, or [DefaultPanel.WAITING] for a root that isn't known yet. */
@@ -87,8 +121,7 @@ internal class RootPanel(
      * connection to hear of a change on, so where the root led there, it gets the root ([connected]: Vitro has one).
      */
     fun frontend(url: String, connected: Boolean): String {
-        val start = page.start?.takeIf(::isRoot) ?: return url
-        sent = !connected && at(start)?.let { samePage(it, url) } == true
+        sent = !connected && led
         return if (sent) address(url, "") else url
     }
 
@@ -110,54 +143,70 @@ internal class RootPanel(
         return true
     }
 
-    /** Home Assistant said which panel the root opens ([DefaultPanel.Answer]). [warm]: its client's; [dashboard]: the one the page opens. */
-    fun answered(origin: String, path: String, settled: Boolean, warm: WarmStart, dashboard: () -> String?) {
-        if (settled) warm.rootPanel(path)
+    /**
+     * Home Assistant said which panel the root opens ([DefaultPanel.Answer]): [settled] once it has started, [gone] when
+     * it's only in place of a default the user doesn't have. [warm]: its client's; [dashboard]: the one the page opens.
+     */
+    fun answered(origin: String, path: String, settled: Boolean, gone: Boolean, warm: WarmStart, dashboard: () -> String?) {
         val last = path(origin)
         if (last != null && !settled) return
+        this.warm = warm
+        val corrects = first
+        if (settled) first = false
+        instead = null
+        // Where the page is, if the root led it there.
+        val start = page.start?.takeIf { last != null && last != path && isRoot(it) && page.shows(address(it, last)) }
+        if (gone && last != null && (start == null || page.drawn)) {
+            if (path != last) instead = origin to path
+            return
+        }
         known = origin to path
+        if (settled) warm.rootPanel(path)
         waiting?.takeIf { OAuth.origin(it) == origin }?.let {
             page.open(it)
             return warm.onAccessKnown(dashboard()) // Home's kept layout, which nobody could ask for before
         }
-        if (last == null) return
-        val from = before ?: last
-        if (from == path) return stop()
-        before = from
-        main.removeCallbacks(look)
-        // A panel that's gone for a moment (an integration reloads) isn't a new default.
-        if (page.drawn) main.postDelayed(look, SETTLE_MS) else follow()
+        if (start == null) return
+        if (!page.drawn) return page.open(start)
+        if (!corrects && !touches.leftAloneFor(ALONE_MS)) return
+        leaving = last
+        main.postDelayed(tooLate, ANSWER_MS)
+        page.whenUnused(::idle)
     }
 
-    private fun follow() {
-        val from = before ?: return
-        val start = page.start?.takeIf(::isRoot) ?: return stop()
-        main.removeCallbacks(look)
-        main.postDelayed(look, LOOK_MS)
-        if (page.shows(address(start, from))) page.whenUnused(::idle)
-    }
-
-    /** Nobody is using the page. */
+    /** Nothing of anybody's is open in the page, as asked. */
     fun idle() {
-        val from = before ?: return
-        val start = page.start?.takeIf(::isRoot) ?: return stop()
-        if (page.shows(address(start, from))) page.open(start)
+        val from = leaving ?: return
+        stay()
+        page.start?.takeIf { isRoot(it) && page.shows(address(it, from)) }?.let(page::open)
     }
 
-    private fun stop() {
-        before = null
-        main.removeCallbacks(look)
+    private fun stay() {
+        leaving = null
+        main.removeCallbacks(tooLate)
+    }
+
+    /** [url], the page's address, or the root if that's what led there: another user's leads elsewhere. */
+    fun asked(url: String?): String? {
+        val start = page.start?.takeIf(::isRoot) ?: return url
+        return if (url != null && at(start)?.let(page::shows) == true) start else url
     }
 
     /** Another Home Assistant or sign-in, or the page ends. */
     fun forget() {
-        stop()
+        stay()
         known = null
+        instead = null
+        warm = null
+        first = true
     }
 
     companion object {
-        const val SETTLE_MS = 3_000L
-        const val LOOK_MS = 30_000L
+        /** How long nobody may have touched the page before it follows a changed default. */
+        const val ALONE_MS = 30_000L
+
+        /** How long Home Assistant's own page has to say that nothing is open in it: longer, and something is. */
+        const val ANSWER_MS = 2_000L
 
         /** What the answer for [origin] is kept under: two homes at one address each have their own ([HaPageData.space]). */
         fun name(origin: String): String = "$origin\u0000${HaPageData.space}"
@@ -166,6 +215,23 @@ internal class RootPanel(
         private fun address(root: String, path: String): String =
             "${OAuth.origin(root)}/$path" + root.substringBefore('#').substringAfter('?', "").let { if (it.isEmpty()) "" else "?$it" }
     }
+}
+
+/** The page's frame, the native view and Home Assistant's page both in it: when somebody last touched either. */
+internal class TouchedFrame(context: Context) : FrameLayout(context) {
+    private var touched = Long.MIN_VALUE
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        touched = SystemClock.elapsedRealtime()
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        touched = SystemClock.elapsedRealtime()
+        return super.dispatchKeyEvent(event)
+    }
+
+    fun leftAloneFor(ms: Long): Boolean = touched == Long.MIN_VALUE || SystemClock.elapsedRealtime() - touched >= ms
 }
 
 /** Nobody is at the dashboard, nor has its sidebar or menu open. */

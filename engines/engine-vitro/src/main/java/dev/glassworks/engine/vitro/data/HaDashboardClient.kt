@@ -106,8 +106,11 @@ class HaDashboardClient(
          */
         fun onDashboardRefused(urlPath: String?) {}
 
-        /** Home Assistant's root (`/`) opens the panel at [path] for this user, now ([DefaultPanel]). Not [settled] while it's starting. */
-        fun onDefaultPanel(path: String, settled: Boolean) {}
+        /**
+         * Home Assistant's root (`/`) opens the panel at [path] for this user, now ([DefaultPanel]). [gone]: in place of a
+         * default panel the user doesn't have. Not [settled] while it's starting, when that one may still come.
+         */
+        fun onDefaultPanel(path: String, settled: Boolean, gone: Boolean) {}
 
         /** The `defaultPanel` an old frontend kept in the browser, for a user and a system without a default. */
         fun storedDefaultPanel(): String? = null

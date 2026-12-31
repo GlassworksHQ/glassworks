@@ -27,8 +27,8 @@ internal class DefaultPanel(
 ) {
     class Known(val panels: HaPanels?)
 
-    /** [settled]: Home Assistant has started, so a panel that isn't there won't still come. */
-    data class Answer(val path: String, val settled: Boolean)
+    /** [gone]: the default isn't one of the user's panels, and [path] is in its place, for good once it's [settled] (Home Assistant has started). */
+    data class Answer(val path: String, val settled: Boolean, val gone: Boolean = false)
 
     /** One of the two defaults on this connection. */
     private class Choice(val scope: String) {
@@ -67,7 +67,7 @@ internal class DefaultPanel(
         val answer = resolve(chosen(user.path, system.path) { listener.storedDefaultPanel() }, panels, running)
         if (answer == told) return
         told = answer
-        listener.onDefaultPanel(answer.path, answer.settled)
+        listener.onDefaultPanel(answer.path, answer.settled, answer.gone)
     }
 
     companion object {
@@ -81,12 +81,12 @@ internal class DefaultPanel(
         /** Overview (`lovelace`) when there's nothing else to tell: the panels were refused, or have no `home`. */
         fun resolve(chosen: String, panels: HaPanels?, running: Boolean): Answer {
             val overview = HaDashboardClient.DEFAULT_DASHBOARD_PANEL
-            panels ?: return Answer(overview, settled = false)
+            panels ?: return Answer(overview, settled = false, gone = true)
             val there = chosen in panels.components && (chosen != overview || panels.panel(overview)?.optJSONObject("config") != null)
             return when {
                 there -> Answer(chosen, settled = true)
-                HomeDashboardStrategy.PANEL in panels.components -> Answer(HomeDashboardStrategy.PANEL, running)
-                else -> Answer(overview, running)
+                HomeDashboardStrategy.PANEL in panels.components -> Answer(HomeDashboardStrategy.PANEL, running, gone = true)
+                else -> Answer(overview, running, gone = true)
             }
         }
     }

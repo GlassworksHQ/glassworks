@@ -40,8 +40,8 @@ class DefaultPanelTest {
 
     @Test fun aPanelTheUserDoesNotHaveIsHome() {
         val panels = panels(overview = false, "home", "dashboard-wall")
-        assertEquals("deleted, or for administrators only", DefaultPanel.Answer("home", true), DefaultPanel.resolve("dashboard-gone", panels, running = true))
-        assertEquals("it may still come", DefaultPanel.Answer("home", false), DefaultPanel.resolve("dashboard-gone", panels, running = false))
+        assertEquals("deleted, or for administrators only", DefaultPanel.Answer("home", settled = true, gone = true), DefaultPanel.resolve("dashboard-gone", panels, running = true))
+        assertEquals("it may still come", DefaultPanel.Answer("home", settled = false, gone = true), DefaultPanel.resolve("dashboard-gone", panels, running = false))
     }
 
     @Test fun overviewWithoutADashboardOfItsOwnIsHome() {
@@ -51,6 +51,6 @@ class DefaultPanelTest {
 
     @Test fun overviewIsLeftWhenThereIsNoHomeOrNoAnswer() {
         assertEquals("lovelace", DefaultPanel.resolve("home", panels(overview = false, "map"), running = true).path)
-        assertEquals(DefaultPanel.Answer("lovelace", false), DefaultPanel.resolve("dashboard-wall", null, running = true))
+        assertEquals(DefaultPanel.Answer("lovelace", settled = false, gone = true), DefaultPanel.resolve("dashboard-wall", null, running = true))
     }
 }

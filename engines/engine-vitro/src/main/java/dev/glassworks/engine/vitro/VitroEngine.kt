@@ -247,7 +247,7 @@ class VitroEngine(
         private val recorder = RecorderStorage(main, host::trusts, { fallback.started != null }) {
             fallback.open(activity, it, android.graphics.Color.TRANSPARENT)
         }
-        private val container = FrameLayout(activity).apply { setBackgroundColor(backgroundColor) }
+        private val container = TouchedFrame(activity).apply { setBackgroundColor(backgroundColor) }
         private val assist = AssistDialog(activity, host, fallback, container, backgroundColor) { vitroView.cover.assistCovering = it }
         private val touchScreen = activity.touchScreen()
         private val store = EntityStore()
@@ -517,7 +517,7 @@ class VitroEngine(
         private var overviewHome: String? = null
 
         /** Where Home Assistant's `/` leads: the panel's page, set to Default. */
-        private val root = RootPanel(main, { if (warmStart) WarmDashboardCache.of(activity) else null }, ::onPanelsHa, object : RootPanel.Page {
+        private val root = RootPanel(main, { if (warmStart) WarmDashboardCache.of(activity) else null }, ::onPanelsHa, container, object : RootPanel.Page {
             override val start get() = settings(activity.applicationContext).dashboard
             override val drawn get() = displayedDashboard != null || fallbackInFront() || NativePanels.isOpen(vitroView)
             override fun shows(address: String) = if (fallbackInFront()) startsAt(address, fallbackLocation) else startsAt(address, currentUrl) || sameDisplayedView(address, currentUrl.orEmpty())
@@ -1363,7 +1363,7 @@ class VitroEngine(
         /** The panel signed in again: tear down through the single [clearForSignOut] path, then reconnect. */
         private fun signInChanged() {
             Log.i(logTag, "The panel signed in again; connecting to Home Assistant with the new sign-in")
-            val historyPanel = NativePanels.isOpen(vitroView); val reloadUrl = currentUrl
+            val historyPanel = NativePanels.isOpen(vitroView); val reloadUrl = root.asked(currentUrl)
             if (currentOrigin == null) return
             clearForSignOut(currentOrigin)
             if (nativeActive || historyPanel) reloadUrl?.let { loadPage(it, PageVisit.LOAD, keepPending = true) }
@@ -1671,7 +1671,7 @@ class VitroEngine(
             }
 
             override fun storedDefaultPanel() = HaPageStorage.of(activity).items(origin)?.optString("defaultPanel")
-            override fun onDefaultPanel(path: String, settled: Boolean) = post { if (warm.stillSignedIn()) root.answered(origin, path, settled, warm) { currentDashboardPath } }
+            override fun onDefaultPanel(path: String, settled: Boolean, gone: Boolean) = post { if (warm.stillSignedIn()) root.answered(origin, path, settled, gone, warm) { currentDashboardPath } }
 
             override fun onDevices(devices: JSONArray) { if (generation == clientGeneration) host.tellOwnDevice(devices, origin) }
 

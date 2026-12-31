@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
@@ -50,7 +51,7 @@ class DefaultDashboardTest {
 
     private val base = FakeHaServer.BASE
     private val server = FakeHaServer().apply {
-        acceptedTokens = setOf(WarmStartTest.TOKEN) // one that names its sign-in, which answers are kept under
+        acceptedTokens = setOf(WarmStartTest.TOKEN, WarmStartTest.OTHER_TOKEN) // one that names its sign-in, which answers are kept under
         haConfig.put("state", "RUNNING")
         otherPanels = mapOf("home" to "home", "energy" to "energy", "map" to "map")
         dashboards = org.json.JSONArray("""[{"url_path": "wall-test", "title": "Wall"}, {"url_path": "other-dash", "title": "Other"},
@@ -65,6 +66,8 @@ class DefaultDashboardTest {
     }
     private val host = RecordingHost()
     private var start = "$base/"
+    private var signIn = 1L
+    private var token: HaToken = HaToken.Ok(WarmStartTest.TOKEN, signIn = 1L)
     private lateinit var activity: Activity
     private val engines = ArrayList<VitroEngine>()
     private val opened = ArrayList<Page>()
@@ -100,7 +103,8 @@ class DefaultDashboardTest {
     private fun newPage(fb: RecordingEngine = RecordingEngine()): Page {
         val engine = VitroEngine(
             fallback = fb, settings = { EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = start) },
-            enabled = { true }, testDashboard = { null }, tokenProvider = { _, done -> done(HaToken.Ok(WarmStartTest.TOKEN)) }, socketFactory = server::connect,
+            enabled = { true }, testDashboard = { null }, tokenProvider = { _, done -> done(token) }, socketFactory = server::connect,
+            signedInBase = { base }, signInNumber = { signIn },
         ).also { engines += it }
         return engine.open(activity, host, Color.BLACK).also { opened += it; activity.setContentView(it.view); idle() }
     }
@@ -115,12 +119,16 @@ class DefaultDashboardTest {
         page.load(start)
         page.at(location)
         settle(100)
-        val done = CountDownLatch(1)
-        WarmDashboardCache.of(warmDir).flush { done.countDown() }
-        assertTrue(done.await(5, TimeUnit.SECONDS))
+        flush()
         stop(page)
         host.locations.clear()
         server.received.clear()
+    }
+
+    private fun flush() {
+        val done = CountDownLatch(1)
+        WarmDashboardCache.of(warmDir).flush { done.countDown() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
     }
 
     private val warmDir get() = File(activity.applicationContext.cacheDir, HaPageData.WARM_CACHE)
@@ -152,6 +160,67 @@ class DefaultDashboardTest {
         page.load("$base/?external_auth=1")
         page.at("other-dash/first")
         assertTrue(host.pageStarts.toString(), "$base/other-dash?external_auth=1" in host.pageStarts)
+        neverOverview()
+    }
+
+    @Test fun aDefaultNobodyPickedIsHome() {
+        for (value in listOf(JSONObject(), JSONObject().put("default_panel", JSONObject.NULL), JSONObject().put("showAdvanced", true))) {
+            server.userData["core"] = value // the subscription is fine, there's just no default in it
+            val page = newPage()
+            page.load(start)
+            page.at("home/overview")
+            neverOverview()
+            stop(page)
+            HaPageData.forgetWarmStart(activity.applicationContext.cacheDir)
+            host.locations.clear()
+        }
+    }
+
+    @Test fun aPageThatWaitsForTheAnswerSurvivesALostConnection() {
+        server.userData["core"] = JSONObject().put("default_panel", "wall-test")
+        server.holdTypes += "frontend/subscribe_user_data"
+        val page = newPage()
+        page.load(start)
+        awaitMain("asked") { server.commands("frontend/subscribe_system_data").isNotEmpty() }
+        settle(150)
+        assertEquals("nothing is opened before the answer", emptyList<String>(), asked())
+        val before = server.commands("frontend/subscribe_system_data").size
+        server.dropConnection()
+        awaitCondition("connected again", 20_000, tick = { after(100) }) { server.commands("frontend/subscribe_system_data").size > before }
+        settle(150)
+        assertEquals(emptyList<String>(), asked())
+        server.release("frontend/subscribe_user_data")
+        page.at("wall-test/living")
+        assertEquals(listOf("wall-test"), asked())
+        neverOverview()
+    }
+
+    @Test fun aPageThatWaitsForTheAnswerSurvivesASignIn() {
+        server.userData["core"] = JSONObject().put("default_panel", "wall-test")
+        val good = server.acceptedTokens
+        server.acceptedTokens = emptySet()
+        val page = newPage()
+        page.load(start)
+        awaitMain("sent to the sign-in") { after(50); host.locations.lastOrNull().orEmpty().startsWith("$base/auth/authorize") }
+        assertEquals(emptyList<String>(), asked())
+        server.acceptedTokens = good
+        page.load(start) // signed in: the app opens its page again
+        page.at("wall-test/living")
+        neverOverview()
+    }
+
+    /** Another user signs in: the page goes to their default, not to the last user's dashboard. */
+    @Test fun anotherSignInOpensTheRootAgain() {
+        val page = standing()
+        server.userData["core"] = JSONObject().put("default_panel", "other-dash")
+        HaPageData.forgetWarmStart(activity.applicationContext.cacheDir) // as HaAuth does when a sign-in replaces another
+        signIn = 2L
+        token = HaToken.Ok(WarmStartTest.OTHER_TOKEN, signIn = 2L)
+        host.pageStarts.clear()
+        page.javaClass.getDeclaredMethod("signInChanged").apply { isAccessible = true }.invoke(page)
+        page.at("other-dash/first")
+        assertEquals("$base/", host.pageStarts.first())
+        assertFalse(host.pageStarts.toString(), host.pageStarts.any { "wall-test" in it })
         neverOverview()
     }
 
@@ -189,43 +258,106 @@ class DefaultDashboardTest {
         host.locations.lastOrNull() == "$base/other-dash/first" && vitroView(this).currentViewBuilt
     }
 
-    @Test fun aDefaultChangedWhileThePanelRunsIsFollowedOnceNobodyIsUsingIt() {
-        server.userData["core"] = JSONObject().put("default_panel", "wall-test")
+    private fun Page.touch(action: Int) {
+        val now = SystemClock.uptimeMillis()
+        view.dispatchTouchEvent(MotionEvent.obtain(now, now, action, 5f, 5f, 0))
+    }
+
+    private fun Page.tap() { touch(MotionEvent.ACTION_DOWN); touch(MotionEvent.ACTION_UP) }
+
+    /** A panel that has stood on its default for a while, untouched. */
+    private fun standing(default: String = "wall-test", location: String = "wall-test/living"): Page {
+        server.userData["core"] = JSONObject().put("default_panel", default)
         val page = newPage()
         page.load(start)
-        page.at("wall-test/living")
-        val view = vitroView(page)
-        val now = SystemClock.uptimeMillis()
-        page.view.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 5f, 5f, 0))
-        assertTrue("a finger is on it", view.session!!.stateDraws.fingerOn)
+        page.at(location)
+        settle(150)
+        return page
+    }
+
+    /** Long enough for anything that would still move the page. */
+    private fun assertStays(location: String) {
+        settle(150)
+        after(5 * RootPanel.ALONE_MS)
+        settle(150)
+        assertEquals("$base/$location", host.locations.last())
+    }
+
+    @Test fun aDefaultChangedWhileThePanelStandsIdleIsFollowedAtOnce() {
+        val page = standing()
+        page.tap()
+        after(RootPanel.ALONE_MS)
         server.pushDefaultPanel("user", "other-dash")
-        settle(150)
-        after(RootPanel.SETTLE_MS + 500)
-        settle(150)
-        assertEquals("$base/wall-test/living", host.locations.last())
-        page.view.dispatchTouchEvent(MotionEvent.obtain(now, now + 50, MotionEvent.ACTION_UP, 5f, 5f, 0))
-        after(RootPanel.LOOK_MS + 500)
         page.at("other-dash/first")
         assertFalse(page.canGoBack)
         neverOverview()
     }
 
-    @Test fun aDefaultGoneForAMomentMovesNothing() {
-        server.userData["core"] = JSONObject().put("default_panel", "wall-test")
-        val page = newPage()
-        page.load(start)
-        page.at("wall-test/living")
-        val all = server.dashboards
-        server.dashboards = org.json.JSONArray()
-        server.pushPanelsUpdated()
+    /** Between two gestures too. It's for the next time then, not for the moment they stop. */
+    @Test fun aPageSomebodyUsesStaysAndOpensTheNewDefaultNextTime() {
+        val page = standing()
+        page.touch(MotionEvent.ACTION_DOWN)
+        server.pushDefaultPanel("user", "other-dash")
+        assertStays("wall-test/living")
+        page.touch(MotionEvent.ACTION_UP)
+        after(RootPanel.ALONE_MS / 2)
+        server.pushDefaultPanel("user", "wall-test")
         settle(150)
+        server.pushDefaultPanel("user", "other-dash")
+        assertStays("wall-test/living")
+        page.loadHome(start)
+        page.at("other-dash/first")
+    }
+
+    /** The one that goes back to the old default's first view after the change isn't thrown out of it. */
+    @Test fun goingBackToTheOldDefaultAfterTheChangeStaysThere() {
+        val page = standing()
+        page.load("$base/wall-test/kitchen")
+        page.at("wall-test/kitchen")
+        server.pushDefaultPanel("user", "other-dash")
+        assertStays("wall-test/kitchen")
+        page.tap()
+        page.goBack()
+        page.at("wall-test/living")
+        assertStays("wall-test/living")
+    }
+
+    private fun without(path: String): org.json.JSONArray =
+        org.json.JSONArray().also { left -> for (i in 0 until server.dashboards.length()) server.dashboards.getJSONObject(i).let { if (it.getString("url_path") != path) left.put(it) } }
+
+    /** An integration whose server is away, or that takes its time to reload: Home Assistant itself runs. */
+    @Test fun aDefaultThatIsGoneMovesNoOpenPageAndStaysTheOneThatIsKept() {
+        val page = standing()
+        val all = server.dashboards
+        server.dashboards = without("wall-test")
+        server.pushPanelsUpdated()
+        assertStays("wall-test/living")
+        assertEquals("wall-test", kept())
         server.dashboards = all
         server.pushPanelsUpdated()
-        settle(150)
-        after(RootPanel.LOOK_MS * 2)
-        settle(150)
-        assertEquals("$base/wall-test/living", host.locations.last())
+        assertStays("wall-test/living")
         assertFalse("Home wasn't opened", host.locations.any { it.orEmpty().startsWith("$base/home") })
+    }
+
+    @Test fun aRootOpenedWhileTheDefaultIsGoneIsHomeUntilItIsBack() {
+        val page = standing()
+        val all = server.dashboards
+        server.dashboards = without("wall-test")
+        server.pushPanelsUpdated()
+        settle(150)
+        page.loadHome(start)
+        page.at("home/overview")
+        assertEquals("home", kept())
+        server.dashboards = all
+        server.pushPanelsUpdated()
+        page.at("wall-test/living")
+        assertEquals("wall-test", kept())
+        neverOverview()
+    }
+
+    private fun kept(): String? {
+        flush()
+        return WarmDashboardCache.of(warmDir).root(RootPanel.name(base))
     }
 
     @Test fun aPageSomebodyMovedOnFromGoesThereWithTheReturnToTheDashboard() {
@@ -236,10 +368,7 @@ class DefaultDashboardTest {
         page.load("$base/wall-test/kitchen")
         page.at("wall-test/kitchen")
         server.pushDefaultPanel("user", "other-dash")
-        settle(150)
-        after(RootPanel.LOOK_MS + 500)
-        settle(150)
-        assertEquals("not under their hands", "$base/wall-test/kitchen", host.locations.last())
+        assertStays("wall-test/kitchen")
         page.loadHome(start) // the Home key, the return when idle
         page.at("other-dash/first")
         assertFalse(page.canGoBack)
@@ -318,6 +447,54 @@ class DefaultDashboardTest {
         again.at("other-dash/first")
     }
 
+    /** A notification or a link that names the page gets that page, whatever the default is by now. */
+    @Test fun aLinkToThatPanelOpensThatPanel() {
+        server.userData["core"] = JSONObject().put("default_panel", "map")
+        val first = RecordingEngine()
+        val page = newPage(first)
+        page.load(start)
+        awaitMain("Map") { first.fallbackLoads().isNotEmpty() }
+        settle(100)
+        flush()
+        stop(page)
+        val fb = RecordingEngine()
+        newPage(fb).load("$base/map")
+        awaitMain("Home Assistant's page") { fb.fallbackLoads().isNotEmpty() }
+        assertEquals(listOf("$base/map"), fb.fallbackLoads())
+    }
+
+    private class Document(override val url: String) : PagePort {
+        val asked = ArrayList<String>()
+        override val topLevel = true
+        override fun post(message: JSONObject) { asked += message.optString("type") }
+    }
+
+    /** Home Assistant's own page in front, with Vitro connected behind it: it says itself whether something is open in it. */
+    @Test fun homeAssistantsPageFollowsOnlyWhenNobodyIsAtIt() {
+        for (touched in listOf(false, true)) {
+            HaPageData.forgetWarmStart(activity.applicationContext.cacheDir)
+            server.userData["core"] = JSONObject().put("default_panel", "map")
+            val fb = RecordingEngine()
+            val page = newPage(fb)
+            page.load(start)
+            awaitMain("Map") { fb.fallbackLoads().isNotEmpty() }
+            val document = Document("$base/map")
+            fb.fallbackHost().onPageStart("$base/map")
+            fb.fallbackHost().onConnect(document)
+            settle(150)
+            if (touched) page.tap()
+            server.pushDefaultPanel("user", "other-dash")
+            settle(150)
+            assertEquals("asked, unless somebody just touched it", !touched, "whenIdle" in document.asked)
+            if (touched) after(RootPanel.ANSWER_MS) // and an answer to somebody else's question
+            fb.fallbackHost().onPortMessage(document, JSONObject().put("type", "frontendIdle"))
+            settle(150)
+            if (touched) assertEquals(View.GONE, vitroView(page).visibility) else page.at("other-dash/first")
+            stop(page)
+            host.locations.clear()
+        }
+    }
+
     @Test fun homeAssistantsPageLeadsBackToVitroWhenTheDefaultChangedMeanwhile() {
         for ((default, location) in listOf("home" to "home/overview", "wall-test" to "wall-test/living")) {
             WarmDashboardCache.forgetShared()
@@ -381,10 +558,7 @@ class DefaultDashboardTest {
         page.load(start)
         page.at("wall-test/living")
         server.pushDefaultPanel("user", "other-dash")
-        settle(150)
-        after(RootPanel.LOOK_MS * 2)
-        settle(150)
-        assertEquals("$base/wall-test/living", host.locations.last())
+        assertStays("wall-test/living")
         page.loadHome(start)
         settle(150)
         assertEquals("$base/wall-test/living", host.locations.last())
@@ -402,7 +576,7 @@ class DefaultDashboardTest {
         val page = newPage()
         page.load(start)
         settle(400)
-        after(RootPanel.LOOK_MS)
+        after(RootPanel.ALONE_MS)
         settle(150)
         assertFalse(host.locations.toString(), host.locations.any { it.orEmpty().startsWith("$base/home") })
         server.dashboards = all
