@@ -225,7 +225,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * sets others. What a card places against its border or its corners as it lays out reads them here.
      * Set, as the next, by [applyTheme] in init: declared before it.
      */
-    private val initialTheme = if (ctx.theme.sheet == null) ctx.theme else CardShape.styled(ctx.scope, emptyMap(), null)
+    private val initialTheme = if (ctx.theme.sheet == null && !ctx.theme.cardBorderUsesInk) ctx.theme else CardShape.styled(ctx.scope, emptyMap(), null)
     internal var cardTheme: ResolvedTheme = initialTheme
         private set
 
@@ -868,7 +868,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         activeCardCss = css
         if (retitle(ctx, mod.customProperties, previous.customProperties)) onTitleFont()
         takeCorners(mod.customProperties, css)
-        val theme = CardShape.styled(ctx.scope, mod.declarations, live)
+        val theme = CardShape.styledForCard(ctx.scope, mod.declarations, live, cardTheme, initialTheme)
         val opacityChanged = theme.cardMod.opacity != cardTheme.cardMod.opacity
         if (untouched && !borderless && theme === cardTheme && mod.sameAs(previous)) return onCardModApplied(mod)
         // Not on a card that draws no surface, or one of its own: there HA's property, or the card's, wins.

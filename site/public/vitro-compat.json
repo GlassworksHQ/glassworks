@@ -9709,7 +9709,8 @@
                     "entity": {
                       "pattern": "^[a-z0-9_]+[.:][^\\s]+$"
                     },
-                    "name": "@name"
+                    "name": "@name",
+                    "color": "@hexColor"
                   }
                 }
               ]
