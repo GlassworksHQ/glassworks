@@ -9,6 +9,10 @@ import dev.glassworks.pane.PanelEvent
 import dev.glassworks.pane.PanelTimer
 import java.util.concurrent.Future
 
+// HA 2026.12 rounds remaining seconds up. Allow two more seconds for clock drift and delivery:
+// HA's finish normally starts the blueprint's five-second wait for a chime before we report one.
+private const val FINISH_GRACE_MS = 2_000L
+
 /**
  * HA sends changes, with no replay on reconnect (core 2026.12, esphome/timer_list.py). Keep each
  * deadline until HA changes that id or it comes due, even if HA reconnects with an empty memory.
@@ -24,6 +28,7 @@ internal class AssistTimers(
     private val ended = linkedSetOf<String>()
     private var alarm: Future<*>? = null
     private var stopped = false
+    private var restoredAt = Long.MIN_VALUE
 
     @Synchronized fun restore() {
         val now = clock()
@@ -31,7 +36,8 @@ internal class AssistTimers(
         ended.addAll(saved.ended)
         if (saved.timers.isEmpty()) return
         for (t in saved.timers) timers[t.id] = t
-        update(now, restoring = true)
+        restoredAt = now
+        update(now)
     }
 
     @Synchronized fun stop() {
@@ -76,22 +82,24 @@ internal class AssistTimers(
         update(clock())
     }
 
-    private fun update(now: Long, restoring: Boolean = false, cancelledId: String? = null) {
+    private fun update(now: Long, cancelledId: String? = null) {
         alarm?.cancel(false)
         val running = timers.values.filter { it.active }.sortedBy { it.endsAt }
         for (timer in running) {
             val end = checkNotNull(timer.endsAt)
-            if (end > now) {
-                alarm = schedule((end - clock()).coerceAtLeast(0L), ::due)
+            val fallback = end + FINISH_GRACE_MS
+            if (fallback > now) {
+                alarm = schedule((fallback - clock()).coerceAtLeast(0L), ::due)
                 break
             }
             timers.remove(timer.id)
             remember(timer.id)
-            emit(PanelEvent.TimerFinished(timer.name, timer.id, if (restoring) now - end else null, timer.totalSeconds))
+            val missedBy = if (end <= restoredAt) now - end else null
+            emit(PanelEvent.TimerFinished(timer.name, timer.id, missedBy, timer.totalSeconds))
         }
         val snapshot = timers.values.map { t ->
             val end = t.endsAt ?: return@map t
-            t.copy(secondsLeft = ((end - now + 999) / 1000).toInt())
+            t.copy(secondsLeft = ((end - now + 999) / 1000).toInt().coerceAtLeast(0))
         }
         emit(PanelEvent.TimersChanged(snapshot, cancelledId))
         store.save(clock(), snapshot, ended)

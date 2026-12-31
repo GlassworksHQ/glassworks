@@ -40,11 +40,12 @@ class AssistTimersTest {
     @Test fun disconnectedBeforeZeroAndHomeAssistantRestartingBothLeaveTheCountdownRunning() {
         val timers = start()
         timers.tea(60)
-        assertEquals(60_000L, delay)
+        assertEquals(62_000L, delay)
         wall += 86_400_000L
-        elapsed += 59_999
+        elapsed += 61_999
         next()
         assertTrue(finishes.isEmpty())
+        assertEquals(0, running.single().secondsLeft)
         assertEquals(1L, delay)
         elapsed++
         next()
@@ -54,12 +55,15 @@ class AssistTimersTest {
         assertEquals(1, finishes.size)
     }
 
-    @Test fun homeAssistantFirstAtZeroAndDisconnectAfterwardsDontRingTwice() {
+    @Test fun homeAssistantInsideTheGraceRingsImmediatelyWithTheUsualTextAndOnlyOnce() {
         val timers = start()
         timers.tea(2)
         val pending = next
-        elapsed += 2_000
+        elapsed += 3_500
+        pending()
+        assertTrue(finishes.isEmpty())
         timers.tea(0, false, TimerEventType.FINISHED)
+        assertEquals(PanelEvent.TimerFinished("Tea", "tea", totalSeconds = 60), finishes.single())
         pending()
         assertEquals(1, finishes.size)
         assertTrue(running.isEmpty())
@@ -68,35 +72,44 @@ class AssistTimersTest {
     @Test fun cancellationOrPauseWinsAgainstAnAlreadyQueuedDeadlineAndRestartCanRingAgain() {
         val timers = start()
         timers.tea(5)
-        elapsed += 5_000
+        elapsed += 6_000
+        next()
         timers.tea(2, false, TimerEventType.UPDATED)
         next()
         assertEquals(2, running.single().secondsLeft)
         timers.tea(20, true, TimerEventType.UPDATED)
         val beforeExtension = next
-        elapsed += 10_000
+        elapsed += 21_000
+        next()
         timers.tea(30, true, TimerEventType.UPDATED)
         elapsed += 10_000
         beforeExtension()
-        assertEquals(20_000L, delay)
+        assertEquals(22_000L, delay)
+        elapsed += 21_999
+        next()
         timers.tea(0, false, TimerEventType.CANCELLED)
-        elapsed += 20_000
+        elapsed++
         next()
         timers.tea(0, false, TimerEventType.FINISHED)
         assertTrue(finishes.isEmpty())
         timers.tea(1)
-        elapsed += 1_000
+        elapsed += 3_000
         next()
         assertEquals(1, finishes.size)
     }
 
-    @Test fun simultaneousTimersKeepTheirIdsAndFinishTogether() {
+    @Test fun twoTimersWithinOneGraceEachGetTheirOwnDeadline() {
         val timers = start()
         timers.tea(10)
         elapsed += 1_500
         timers.onTimer(TimerEventType.STARTED, "two", "Tea", 8, 8, true)
-        assertEquals(8_000L, delay)
-        elapsed += 8_500
+        assertEquals(10_000L, delay)
+        elapsed += 10_000
+        next()
+        assertEquals(listOf("two"), finishes.map { it.id })
+        assertEquals(500L, delay)
+        assertEquals(0, running.single().secondsLeft)
+        elapsed += delay
         next()
         assertEquals(listOf("two", "tea"), finishes.map { it.id })
         assertTrue(running.isEmpty())
@@ -110,7 +123,7 @@ class AssistTimersTest {
         elapsed += 4_123
         wall -= 3_600_000
         start()
-        assertEquals(55_877L, delay)
+        assertEquals(57_877L, delay)
         elapsed += delay
         stale()
         assertTrue(finishes.isEmpty())
@@ -121,12 +134,12 @@ class AssistTimersTest {
     @Test fun homeAssistantCanResumeATimerAfterThePanelHasAlreadyRung() {
         val timers = start()
         timers.tea(1)
-        elapsed += 1_000
+        elapsed += 3_000
         next()
         timers.tea(4, false, TimerEventType.UPDATED)
         elapsed += 20_000
         timers.tea(4, true, TimerEventType.UPDATED)
-        assertEquals(4_000L, delay)
+        assertEquals(6_000L, delay)
         elapsed += delay
         next()
         assertEquals(listOf("tea", "tea"), finishes.map { it.id })
@@ -140,7 +153,34 @@ class AssistTimersTest {
         elapsed = 5_000
         wall = 5_000
         start()
-        assertEquals(30_000L, delay)
+        assertEquals(32_000L, delay)
+    }
+
+    @Test fun aRestoreWithinGraceWaitsOnlyTheRemainderAndMeasuresFromTheRealEnd() {
+        val timers = start()
+        timers.tea(10)
+        timers.stop()
+        elapsed += 11_250
+        start()
+        assertTrue(finishes.isEmpty())
+        assertEquals(0, running.single().secondsLeft)
+        assertEquals(750L, delay)
+        elapsed += delay
+        next()
+        assertEquals(2_000L, finishes.single().missedByMs)
+    }
+
+    @Test fun theBlueprintsShortTimerInAnotherRoomRingsOnceOnTheExplicitFinish() {
+        val timers = start()
+        val name = "Tea\u00a0· Kitchen"
+        timers.onTimer(TimerEventType.STARTED, "copy", name, 60, 60, true)
+        val pending = next
+        elapsed += 25
+        timers.onTimer(TimerEventType.FINISHED, "copy", name, 60, 0, false)
+        assertEquals(PanelEvent.TimerFinished(name, "copy", totalSeconds = 60), finishes.single())
+        elapsed += 62_000
+        pending()
+        assertEquals(1, finishes.size)
     }
 
     @Test fun afterRebootTheWallDeadlineRecoversTheAgeAndPausedTimersStayPaused() {

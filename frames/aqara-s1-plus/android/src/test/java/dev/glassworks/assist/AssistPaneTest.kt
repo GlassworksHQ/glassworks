@@ -9,6 +9,7 @@ import dev.glassworks.voice.WakeWords
 import android.app.Application
 import dev.glassworks.TimerBoard
 import dev.glassworks.timers.TimerChimes
+import dev.glassworks.timers.TimerTexts
 import dev.glassworks.timers.TimersPane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
@@ -28,6 +29,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import dev.glassworks.esphome.ApiServer
+import dev.glassworks.esphome.ActionCall
+import dev.glassworks.esphome.ApiAction
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.ProtoMessage
 import dev.glassworks.esphome.ProtoWriter
@@ -917,7 +920,50 @@ class AssistPaneTest {
     }
 
     @Test
-    fun thePanelFinishesAtZeroEvenIfHomeAssistantHasGoneAndIgnoresALateFinish() {
+    fun homeAssistantFinishingDuringGraceKeepsTheNormalDoneScreen() {
+        var elapsed = 10_000L
+        var chimes = 0
+        val board = TimersPane(
+            TimerChimes({ _, _ -> CompletableFuture<Unit>() }, { chimes++; 0 }, {}),
+            ui = { it() }, wakeScreen = {}, screenChanged = {}, screenUsed = {}, screenOn = { true },
+        )
+        TimerBoard.reset()
+        try {
+            onPanelEvent = board::onEvent
+            val ha = handler(started().apply { clock = { elapsed } })
+            ha.onTimer(TimerEventType.STARTED, "t1", "Tea", 60, 5, true)
+            elapsed += 6_000
+            ha.onTimer(TimerEventType.FINISHED, "t1", "Tea", 60, 0, false)
+            assertEquals(1, chimes)
+            val text = TimerTexts.done(TimerBoard.done, TimerBoard.timers, elapsed)
+            assertEquals(TimerTexts.DoneTexts("Timer done", "Tea", "1-minute timer", ""), text)
+        } finally {
+            onPanelEvent = {}
+            board.stop()
+            TimerBoard.reset()
+        }
+    }
+
+    @Test
+    fun thePanelRingsOfflineAndIgnoresALateFinishAfterATap() = localAlarm { _, played ->
+        TimerBoard.dismissFinished()
+        assertEquals(listOf("chime", "stop"), played)
+    }
+
+    @Test
+    fun theBlueprintCanSilenceAndDismissALocalAlarmByItsHomeAssistantId() = localAlarm { board, played ->
+        fun call(name: String) {
+            val action = board.entities().single { it.objectId == name } as ApiAction
+            assertNull(action.invoke(ActionCall(action, mapOf("timer_id" to "t1"), false)))
+        }
+        call("silence_timer")
+        assertTrue(TimerBoard.done.single().silenced)
+        assertEquals(listOf("chime", "stop"), played)
+        call("dismiss_timer")
+        assertTrue(TimerBoard.done.isEmpty())
+    }
+
+    private fun localAlarm(dismiss: (TimersPane, List<String>) -> Unit) {
         val elapsed = AtomicLong(10_000L)
         val finished = CountDownLatch(1)
         val played = mutableListOf<String>()
@@ -936,14 +982,14 @@ class AssistPaneTest {
             ha.onSubscribe(true)
             ha.onTimer(TimerEventType.STARTED, "t1", "Tea", 30, 1, true)
             ha.onSubscribe(false)
-            elapsed.addAndGet(1_000)
-            assertTrue("the scheduled alarm ran offline", finished.await(5, TimeUnit.SECONDS))
+            elapsed.addAndGet(3_000)
+            assertTrue("the scheduled alarm ran offline", finished.await(8, TimeUnit.SECONDS))
             assertEquals("Tea", TimerBoard.done.single().name)
             assertTrue(TimerBoard.timers.isEmpty())
-            TimerBoard.dismissFinished()
             ha.onSubscribe(true)
+            dismiss(board, played)
             ha.onTimer(TimerEventType.FINISHED, "t1", "Tea", 30, 0, false)
-            assertEquals(listOf("chime", "stop"), played)
+            assertEquals(1, played.count { it == "chime" })
             assertTrue(TimerBoard.done.isEmpty())
         } finally {
             onPanelEvent = {}

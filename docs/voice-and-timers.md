@@ -151,7 +151,9 @@ Each speaker needs its own setting, so another pick starts with **Tap to answer*
 
 Voice timers are managed by Home Assistant and displayed automatically on the panel whenever the Voice pane is active. There is no separate setup required—just ask your assistant to set, pause, cancel, or add time to a timer (for example, *"Set a 10-minute pasta timer"* or *"Pause the pasta timer"*).
 
-Once the panel has seen a running timer, it keeps counting down and rings even if it loses the connection or Home Assistant restarts. Home Assistant doesn't resend changes made while the panel was offline. A timer you canceled or paused elsewhere while disconnected can still ring here. The panel follows any changes it receives.
+Once the panel has seen a running timer, it keeps counting down even if it loses the connection or Home Assistant restarts. It rings as soon as Home Assistant reports the finish. If that message never arrives, the panel rings two seconds after reaching zero.
+
+Home Assistant doesn't resend changes made while the panel was offline. A timer you canceled or paused elsewhere while disconnected can still ring here. The panel follows any changes it receives.
 
 If the app or panel was off when a timer ended, the usual finish screen shows which timer ended and how long ago. Timers that ended more than an hour ago appear silently.
 

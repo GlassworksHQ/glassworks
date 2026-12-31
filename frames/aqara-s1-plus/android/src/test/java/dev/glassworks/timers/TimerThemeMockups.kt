@@ -151,6 +151,32 @@ class TimerThemeMockups {
         }
     }
 
+    @Test fun missedTimers() = missed("s1", 1440, 720)
+
+    @Test @Config(qualifiers = "w320dp-h480dp-port-mdpi")
+    fun missedTimersNarrow() = missed("narrow", 320, 480)
+
+    private fun missed(tag: String, w: Int, h: Int) {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
+        for (language in listOf("en", "de")) {
+            Language.setProfile(language)
+            for (dark in listOf(true, false)) {
+                val theme = if (dark) "dark" else "light"
+                val prefix = "missed-$tag-$language-$theme"
+                TimerBoard.reset()
+                val (root, timers) = scene(haPick(dark), w, h)
+                TimerBoard.finished(if (language == "de") "Nudeln" else "Pasta", id = "p", totalSeconds = 600, missedByMs = 720_000)
+                timers.refresh()
+                idle()
+                save("$prefix-one", root, w, h)
+                TimerBoard.finished(if (language == "de") "Eier" else "Eggs", id = "e", totalSeconds = 420, missedByMs = 180_000)
+                timers.refresh()
+                idle()
+                save("$prefix-two", root, w, h)
+            }
+        }
+    }
+
     @Test fun s1() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
         shootTheme("s1", "ha-dark", haPick(dark = true), 1440, 720, touch = true, allStates = true)
