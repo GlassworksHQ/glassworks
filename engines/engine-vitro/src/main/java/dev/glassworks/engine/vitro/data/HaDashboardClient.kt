@@ -265,7 +265,7 @@ class HaDashboardClient(
     internal fun fetchResources() = metadata.fetchResources()
     internal fun seedExtraModules(urls: List<String>) = metadata.seedExtraModules(urls)
     internal fun panels() = metadata.panels
-
+    internal fun recheckDashboard(path: String) = metadata.recheckDashboard(path)
     /**
      * Whether HA's frontend opens the dashboard at [urlPath] (the default one, `lovelace`, for none) for the signed-in
      * user: only the user's panels (`get_panels`), every one for an administrator ([HaBootstrapMetadata.mayOpen]).

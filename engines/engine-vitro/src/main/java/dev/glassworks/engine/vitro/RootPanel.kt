@@ -116,6 +116,7 @@ internal class RootPanel(
 
     /** The page opens [url]: [at]'s address if there is one. */
     fun open(url: String): String? {
+        cancelRemoval()
         waiting = null
         sent = false
         led = leading == url
@@ -151,27 +152,75 @@ internal class RootPanel(
      * missing address directly gets a bare 404 before that router even runs. Open the root instead, handing
      * the root itself to HA if we have no usable destination. Keep an open dialog until its owner is done.
      */
-    fun removed(url: String, path: String, client: HaDashboardClient, current: () -> Boolean, leave: (String?) -> Unit) {
+    fun removed(url: String, path: String, client: HaDashboardClient, drawn: Boolean, current: () -> Boolean, leave: (String?) -> Unit) {
         val connection = client.connection ?: return
-        val root = address(url, "")
-        fun check() {
-            if (!current() || client.connection != connection) return
+        val pending = removal
+        if (pending != null && pending.path == path && pending.client === client && pending.connection == connection) {
+            if (pending.stage == Stage.CHECKING) pending.confirmed()
+            return
+        }
+        cancelRemoval()
+        val check = Removal(address(url, ""), path, client, connection, current, leave)
+        removal = check
+        if (drawn) main.postDelayed(check, GRACE_MS) else check.confirmed()
+    }
+
+    private var removal: Removal? = null
+
+    init { touches.onDetach = ::cancelRemoval }
+
+    fun cancelRemoval() {
+        removal?.let { main.removeCallbacks(it) }
+        removal = null
+    }
+
+    /** An integration can register the panel again without a lovelace_updated event. */
+    fun panelsChanged() {
+        val pending = removal ?: return
+        if (!pending.current() || pending.client.connection != pending.connection) return cancelRemoval()
+        if (pending.client.panels()?.panel(pending.path) != null) {
+            cancelRemoval()
+            if (pending.stage != Stage.CHECKING) pending.client.fetchDashboard(pending.path)
+        }
+    }
+
+    private enum class Stage { GRACE, CHECKING, WAITING_FOR_IDLE }
+
+    /** Only an already drawn dashboard gets a grace period. A second negative answer may still need to wait for idle. */
+    private inner class Removal(
+        val root: String, val path: String, val client: HaDashboardClient, val connection: Int,
+        val current: () -> Boolean, val leave: (String?) -> Unit,
+    ) : Runnable {
+        var stage = Stage.GRACE
+
+        fun confirmed() {
+            main.removeCallbacks(this)
+            stage = Stage.WAITING_FOR_IDLE
+            run()
+        }
+
+        override fun run() {
+            if (removal !== this || !current() || client.connection != connection) return
+            if (stage == Stage.GRACE) {
+                stage = Stage.CHECKING
+                return client.recheckDashboard(path)
+            }
             var free = false
             page.whenUnused { free = true }
             if (!free || !client.accessKnown()) {
-                main.postDelayed(::check, RECHECK_MS)
+                main.postDelayed(this, RECHECK_MS)
                 return
             }
+            cancelRemoval()
             val panels = client.panels()
-            if (panels?.panel(path) != null) return client.fetchDashboard(path)
+            if (panels == null || panels.panel(path) != null) return client.fetchDashboard(path)
             val target = at(root)?.let(::addressPath)
-            val panel = target?.let { panels?.panel(it) }
+            val panel = target?.let { panels.panel(it) }
             val browser = panel == null || target == HaDashboardClient.DEFAULT_DASHBOARD_PANEL && panel.isNull("config")
             sent = browser
             leave(if (browser) root else null)
             if (!browser) page.open(root)
         }
-        check()
     }
 
     /**
@@ -257,6 +306,7 @@ internal class RootPanel(
 
     /** Another Home Assistant or sign-in, or the page ends. */
     fun forget() {
+        cancelRemoval()
         stay()
         known = null
         instead = null
@@ -265,6 +315,9 @@ internal class RootPanel(
     }
 
     companion object {
+        /** An integration may briefly take down both the panel and its config while it reloads. */
+        private const val GRACE_MS = 10_000L
+
         /** Check again while a gesture or dialog holds the removed dashboard. */
         private const val RECHECK_MS = 250L
 
@@ -286,6 +339,12 @@ internal class RootPanel(
 /** The page's frame, the native view and Home Assistant's page both in it: when somebody last touched either. */
 internal class TouchedFrame(context: Context) : FrameLayout(context) {
     private var touched = Long.MIN_VALUE
+    var onDetach: () -> Unit = {}
+
+    override fun onDetachedFromWindow() {
+        onDetach()
+        super.onDetachedFromWindow()
+    }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         touched = SystemClock.elapsedRealtime()

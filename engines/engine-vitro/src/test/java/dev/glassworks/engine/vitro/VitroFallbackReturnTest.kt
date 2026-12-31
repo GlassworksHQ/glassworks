@@ -4504,7 +4504,7 @@ class VitroFallbackReturnTest {
         awaitMain("panels_updated subscribed") { server.eventSubscriptionId("panels_updated") != null }
         server.panelRequireAdmin["wall-test"] = true
         server.pushPanelsUpdated()
-        awaitMain("fallback") { fb.opens.any { it.background == Color.BLACK } }
+        awaitMain("fallback") { after(500); fb.opens.any { it.background == Color.BLACK } }
         val fp = fb.fallbackPage()
         assertFallback(page, fp)
         assertEquals(listOf("$base/"), fp.loads.toList())
@@ -4526,7 +4526,7 @@ class VitroFallbackReturnTest {
         awaitMain("panels asked again") { server.commands("get_panels").size == 2 }
         // Back: the native view in Vitro's cache, then refused, and HA's frontend takes the root.
         page.goBack()
-        awaitMain("handed to HA's frontend") { fp.loads.contains("$base/") }
+        awaitMain("handed to HA's frontend") { after(500); fp.loads.contains("$base/") }
         assertFallback(page, fp)
         assertEquals(listOf("$base/todo", "$base/"), fp.loads.toList())
     }

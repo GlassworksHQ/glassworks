@@ -174,19 +174,7 @@ internal class HaBootstrapMetadata(
         if (!closed.get()) listener.onAccessKnown() // after the held answers: a config held for this reaches the listener first
     }
 
-    /**
-     * Whether HA's frontend opens the dashboard at [urlPath] (the default one, `lovelace`, for none) for the signed-in
-     * user: its router (`partial-panel-resolver`) routes only to the user's panels, `get_panels`, and sends any other
-     * URL to the user's default panel. An administrator has every panel there is: a path that is none is HA's to answer
-     * as not found. With no panels (HA refused them), Vitro can't tell for anyone else: the default dashboard opens,
-     * and HA's frontend decides for any other.
-     */
-    fun mayOpen(urlPath: String?): Boolean {
-        if (account?.admin == true) return true
-        val panel = urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL
-        val known = panels ?: return panel == DEFAULT_DASHBOARD_PANEL
-        return panel in known.components
-    }
+    fun mayOpen(urlPath: String?) = panels.mayOpenDashboard(urlPath, account?.admin == true)
 
     /**
      * Whether [urlPath]'s dashboard (`lovelace` for none) is a Lovelace dashboard ([panels]) HA listed for this user on this
@@ -368,10 +356,21 @@ internal class HaBootstrapMetadata(
     private var dashboardFetch = 0
     private val defaultConfig = DefaultConfigMark()
     private var retryOnStart: Int? = null
+    private var removalCheck: Int? = null
+
+    /** The page is still drawn. A disappearing panel might only be reloading. */
+    fun recheckDashboard(path: String) {
+        fetchPanels()
+        pathLock.locked {
+            if (!stillShown(path)) return
+            fetchDashboard(path)
+            removalCheck = dashboardFetch
+        }
+    }
 
     /** A restarting HA can answer before its YAML dashboards are registered. Under pathLock. */
     private fun waitForStart(path: String?, fetch: Int): Boolean {
-        if (!HaPanels.namedDashboard(path) || !core.starting) return false
+        if (!HaPanels.namedDashboard(path) || !core.dashboardsPending) return false
         retryOnStart = fetch
         return true
     }
@@ -397,6 +396,8 @@ internal class HaBootstrapMetadata(
             // over the socket's limit ([HaOversize]) won't be under it a few seconds later.
             val code = res.optJSONObject("error")?.optString("code", "").orEmpty()
             val ok = res.optBoolean("success", false)
+            // Record the failed read now. HA can finish starting before the user's panels arrive.
+            if (!ok && pathLock.locked { stillShown(urlPath) && dashboardFetch == fetch && waitForStart(urlPath, fetch) }) return@answer
             val temporary = !ok && code != CONFIG_NOT_FOUND && code != HaOversize.CODE
             if (temporary && attempt < configRetryMs.size) {
                 val due = transport.schedule(configRetryMs[attempt]) {
@@ -426,7 +427,8 @@ internal class HaBootstrapMetadata(
                     if ((!allowed || !ok) && waitForStart(urlPath, fetch)) return@afterAccessKnown
                     // Keep a dashboard through a failed refresh. A config HA did give but Vitro can't draw
                     // (including a strategy's failed generation) still goes to HA's page.
-                    if (allowed && temporary && hasDelivered && deliveredDashboard == urlPath && HaPanels.namedDashboard(urlPath)) return@afterAccessKnown
+                    val refresh = hasDelivered && deliveredDashboard == urlPath || removalCheck == fetch
+                    if (allowed && temporary && refresh && HaPanels.namedDashboard(urlPath)) return@afterAccessKnown
                     hasDelivered = allowed && (ok || code == CONFIG_NOT_FOUND && isPanel(urlPath))
                     deliveredDashboard = urlPath
                     allowed
@@ -838,7 +840,7 @@ internal class HaBootstrapMetadata(
             if (resources.onCoreConfig(config)) ensureStrings(revalidate = true)
             generated.configChanged()
             defaultPanel.check()
-            if (!core.starting && pathLock.locked { dashboardActive && retryOnStart == dashboardFetch }) {
+            if (!core.dashboardsPending && pathLock.locked { dashboardActive && retryOnStart == dashboardFetch }) {
                 fetchPanels()
                 pathLock.locked { if (dashboardActive && retryOnStart == dashboardFetch) fetchDashboard(requestedDashboardPath) }
             }

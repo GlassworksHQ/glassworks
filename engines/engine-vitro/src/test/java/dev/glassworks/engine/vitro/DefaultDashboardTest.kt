@@ -364,6 +364,41 @@ class DefaultDashboardTest {
     @Test fun anAdminStaysThroughAnIntegrationReload() = reloadIntegration(admin = true)
     @Test fun aMemberStaysThroughAnIntegrationReload() = reloadIntegration(admin = false)
 
+    @Test fun leavingThePageCancelsTheRemovalCheck() {
+        val page = standing()
+        wallDisappears()
+        assertEquals("$base/wall-test/living", host.locations.last())
+        page.load("/other-dash")
+        page.at("other-dash/first")
+        val reads = server.commands("get_panels").size
+        assertStays("other-dash/first")
+        assertEquals(reads, server.commands("get_panels").size)
+    }
+
+    @Test fun aTemporaryConfigErrorAtTheSecondCheckIsNotConfirmation() {
+        val page = newPage()
+        engines.single().configRetryMs = longArrayOf()
+        page.load("$base/wall-test")
+        page.at("wall-test/living")
+        wallDisappears()
+        val reads = server.commands("lovelace/config").size
+        server.deletedDashboards = emptySet()
+        server.configError = "home_assistant_error"
+        after(11_000)
+        awaitMain("the confirmation read") { server.commands("lovelace/config").size > reads }
+        assertStays("wall-test/living")
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
+    }
+
+    @Test fun detachingTheViewCancelsTheRemovalCheck() {
+        val page = standing()
+        wallDisappears()
+        val reads = server.commands("get_panels").size
+        (page.view.parent as ViewGroup).removeView(page.view)
+        assertStays("wall-test/living")
+        assertEquals(reads, server.commands("get_panels").size)
+    }
+
     @Test fun beforeLeavingAskForBothPanelsAndConfigEvenIfNoEventSaysTheDashboardIsBack() {
         val all = server.dashboards
         val page = standing()
@@ -425,13 +460,18 @@ class DefaultDashboardTest {
         assertEquals(listOf("$base/wall-test/kitchen"), fb.fallbackLoads())
     }
 
+    private fun Page.afterRemoval(location: String) = awaitMain(location) {
+        after(500)
+        host.locations.lastOrNull() == "$base/$location" && vitroView(this).currentViewBuilt
+    }
+
     @Test fun deletingTheDefaultItselfOpensHomeEvenWithOnlyAPanelsUpdate() {
         val page = standing()
         val view = vitroView(page)
         view.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", false))
         removeWall()
         server.pushPanelsUpdated()
-        page.at("home/overview")
+        page.afterRemoval("home/overview")
         assertEquals("home", kept())
         assertFalse(page.canGoBack)
         view.sidebar.toggle()
@@ -448,7 +488,7 @@ class DefaultDashboardTest {
         removeWall()
         server.pushPanelsUpdated()
         wallUpdated()
-        page.at("other-dash/first")
+        page.afterRemoval("other-dash/first")
         page.loadHome(start)
         page.at("other-dash/first")
         page.load("/wall-test/living")
@@ -474,7 +514,7 @@ class DefaultDashboardTest {
         settle()
         assertEquals("nothing to fetch while away", 1, server.commands("lovelace/config").size)
         page.goBack()
-        page.at("home/overview")
+        page.afterRemoval("home/overview")
         assertFalse(page.canGoBack)
     }
 
@@ -499,7 +539,7 @@ class DefaultDashboardTest {
         val page = standing("other-dash")
         server.panelRequireAdmin["wall-test"] = true
         server.pushPanelsUpdated()
-        page.at("other-dash/first")
+        page.afterRemoval("other-dash/first")
     }
 
     @Test fun deletingADashboardDuringATouchWaitsForTheFingerToLift() {
@@ -508,7 +548,8 @@ class DefaultDashboardTest {
         removeWall()
         server.pushPanelsUpdated()
         settle()
-        after(1_000)
+        after(12_000)
+        settle()
         assertEquals("$base/wall-test/living", host.locations.last())
         page.touch(MotionEvent.ACTION_UP)
         awaitMain("Home after release") { after(100); host.locations.lastOrNull() == "$base/home/overview" }
@@ -541,7 +582,7 @@ class DefaultDashboardTest {
         assertEquals(View.VISIBLE, vitroView(page).visibility)
         server.haConfig.put("state", "RUNNING")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
-        page.at("home/overview")
+        page.afterRemoval("home/overview")
     }
 
     @Test fun aDashboardThatReturnsAtStartupIsReadAgainAndNeverLeft() {

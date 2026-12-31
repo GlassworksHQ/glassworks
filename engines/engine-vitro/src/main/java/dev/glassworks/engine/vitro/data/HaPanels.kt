@@ -82,6 +82,16 @@ internal class HaPanels private constructor(
     }
 }
 
+/**
+ * HA's frontend routes only to the user's panels. An admin may read any dashboard. If HA refused
+ * get_panels, a member can open Overview and HA's frontend decides for any other dashboard.
+ */
+internal fun HaPanels?.mayOpenDashboard(path: String?, admin: Boolean): Boolean {
+    if (admin) return true
+    val key = path.orEmpty().ifEmpty { HaDashboardClient.DEFAULT_DASHBOARD_PANEL }
+    return if (this == null) key == HaDashboardClient.DEFAULT_DASHBOARD_PANEL else key in components
+}
+
 /** A panel must belong to this user on the current connection. */
 internal fun HaDashboardClient?.panelListed(path: String): Boolean {
     if (this == null || !accessKnown()) return false

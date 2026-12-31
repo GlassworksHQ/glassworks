@@ -1372,6 +1372,7 @@ class VitroEngine(
          * the page (it would render, report its location and signal ready behind the fallback).
          */
         private fun leaveNativeDashboard(releaseRest: Boolean = true) {
+            root.cancelRemoval()
             assist.close()
             clarity.stop()
             entities.onLeaveDashboard(releaseRest)
@@ -1550,6 +1551,7 @@ class VitroEngine(
                 warm.onAccessKnown(currentDashboardPath)
                 pageWatchers.forEach { it() } // the panel's name came with them
                 post {
+                    root.panelsChanged()
                     dropStaleHome(); vitroView.refreshHeader()
                     vitroView.nativePanel?.let { it.accessChanged(panelListed(it.sidebarPath)) }
                     if (fallbackInFront()) {
@@ -1684,6 +1686,7 @@ class VitroEngine(
                     edited.shown(urlPath)
                     // An older request's answer for a dashboard the page has left must not replace the current one.
                     if (urlPath != currentDashboardPath) return@answer
+                    root.cancelRemoval()
                     // A strategy dashboard has no views to draw: HA's frontend generates them, as it does for a
                     // dashboard with no saved config.
                     WebFallback.dashboardReason(config)?.let { reason ->
@@ -1776,7 +1779,7 @@ class VitroEngine(
 
             private fun missing(path: String, why: String) {
                 val c = ownClient ?: return
-                root.removed(currentUrl ?: return, path, c, current = {
+                root.removed(currentUrl ?: return, path, c, displayedDashboard == (origin to path), current = {
                     !disposed && nativeActive && client === c && currentDashboardPath == path && warm.stillSignedIn()
                 }) { browser ->
                     forgetDisplayed(path)
@@ -1784,6 +1787,7 @@ class VitroEngine(
                     history.removeAll(::gone)
                     lastNativeUrl = lastNativeUrl?.takeUnless(::gone)
                     if (browser != null) {
+                        currentUrl = browser
                         linkState.clearPending()
                         leaveNativeDashboard(releaseRest = false)
                         openInFallback(browser, wholeDashboard(why))
@@ -1809,7 +1813,8 @@ class VitroEngine(
                 val pageStays = edited.failedAgain(path)
                 if (!pageStays) {
                     if (path != currentDashboardPath) return
-                    if (permanent && path != null && HaPanels.namedDashboard(path) && client?.panels()?.panel(path) == null) return missing(path, why)
+                    if (permanent && path != null && HaPanels.namedDashboard(path) &&
+                        client?.accessKnown() == true && client?.panels()?.components?.containsKey(path) == false) return missing(path, why)
                 }
                 // HA's page shows an unreadable first load, or draws a built-in panel itself.
                 if (permanent) frontendDashboards.keep(currentOrigin to path, why) else frontendDashboards.fail(currentOrigin to path, why)
@@ -1837,6 +1842,7 @@ class VitroEngine(
                 Log.w(logTag, "HA WebSocket disconnected: ${forLog(reason)}")
                 connectionIs(false, generation)
                 post {
+                    root.cancelRemoval()
                     pendingHome = null
                     entities.onDisconnected(drawn = firstPaintReported)
                     if (firstPaintReported) {
