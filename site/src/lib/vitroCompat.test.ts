@@ -1154,6 +1154,20 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       [{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}, "--ha-switch-thumb-border-color: red", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 0; --ha-card-border-color: red; --ha-card-box-shadow: none", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 18pt", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px 4px", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px calc(2px + 2px)", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px calc(2px + 4px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px 8px", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px\t8px", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 1e1vw", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: min(4px, sqrt(4) * 1px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: min(4px, sqrt(4) * 1px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 2vw", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: env(x, 4px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: max(2px, 0.5em)", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: max(2px, 1vw)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px red", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 50%", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 20px / 10px", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(20px / 2)", false],
@@ -1309,8 +1323,11 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island(mushroom("ha-card { width: 50% }"), "only applies to pinned");
     native(mushroom("ha-card { box-shadow: 0 2px 4px #000, inset 0 0 4px #000 }"));
     native(mushroom("ha-card { box-shadow: inset 0 0 calc(2 * 1em) color-mix(in srgb, rgb(255, 0, 0) 50%, #000), 0 .2em 1rem }"));
-    for (const css of ["0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1em) red", "0 0 4px oklch(0.5 0.1 200)"])
+    native(mushroom("ha-card { box-shadow: inset 0 0 min(4px, 1em) red }"));
+    for (const css of ["0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1vw) red", "0 0 min(4px, infinity * 1px) red", "0 0 4px oklch(0.5 0.1 200)"])
       island(mushroom(`ha-card { box-shadow: ${css} }`), "only a browser reads");
+    expect(native(mushroom("ha-card { --ha-card-border-radius: min(calc(4px + 2px), 50%) }")).join(" | ")).toContain("--ha-card-border-radius");
+    expect(native(mushroom("ha-card { --ha-card-border-radius: min(4px, 8px) 50% }"))).toEqual([]);
     // One no browser takes is dropped: it costs nobody a native card.
     for (const css of ["0 2 4px red", "0 0 4px nocolor", "0 0 -4px red"]) native(mushroom(`ha-card { box-shadow: ${css} }`));
     island(mushroom("ha-card { color: red }"), "`color: red` isn't supported here");

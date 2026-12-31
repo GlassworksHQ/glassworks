@@ -154,6 +154,13 @@ class SidebarBaselineTest {
         val avatar = labels(dock).single { it.text.toString() == "S" }
         assertEquals((40 * owner.dp).roundToInt(), avatar.width)
         assertEquals((10 * owner.dp).roundToInt(), (avatar.layoutParams as ViewGroup.MarginLayoutParams).marginStart)
+
+        val clamped = theme.copy(vars = theme.vars + ("ha-space-8" to "min(24px, 40px)"))
+        val minDock = SidebarRows(owner, clamped, false, true, "profile")
+            .build(emptyList(), JSONObject().put("name", "Sam"), 0, 0)
+        minDock.place((256 * owner.dp).roundToInt(), (640 * owner.dp).roundToInt())
+        val minAvatar = labels(minDock).single { it.text.toString() == "S" }
+        assertEquals((24 * owner.dp).roundToInt(), minAvatar.width)
     }
 
     @Test fun alternatingProfileCornersClipThePictureAndInitials() {
