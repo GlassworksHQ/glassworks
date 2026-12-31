@@ -262,6 +262,8 @@ data class ResolvedTheme(
     internal val cardTextSize: Float? = null,
     /** The font-size a card's own `card_mod` gives its `ha-card`, CSS px; never leaks into page-level [em]. */
     internal val cardSurfaceFontSize: Float? = null,
+    /** Inherited CSS font-size from the page/host, px: a card's own `theme:` sets `--ha-font-size-m`, not `font-size`. */
+    internal val hostFontPx: Float? = null,
 ) {
     private val setsPageSize = "ha-font-size-m" in vars || "ha-font-size-scale" in vars
 
@@ -281,6 +283,7 @@ data class ResolvedTheme(
     /** [fontScale] of the page, which a card with sizes of its own ([sizedFor]) doesn't follow with its texts. */
     internal val pageScale = if (setsPageSize) ThemeResolver.parseFontScale(vars) else fontScale
     internal val haBodyEm: Float get() = if (setsPageSize) haBodyFontPx(vars) else CssLength.HA_ROOT_FONT_PX
+    internal val inheritedFontPx: Float get() = hostFontPx ?: haBodyEm
 
     /** An `em` of the page's (or `button-card`'s) text, CSS px; `ha-card` surface overrides live in [cardEm]. */
     internal val em: Float get() = cardTextSize ?: (CssLength.HA_ROOT_FONT_PX * pageScale)
@@ -742,7 +745,7 @@ object ThemeResolver {
         pickedName: String, dark: Boolean, resolved: Map<String, String>, themeDeclared: Map<String, String>,
         names: Set<String>, local: Map<String, String>, scope: Map<String, String>,
         viewBackground: String?, viewBackgroundObject: JSONObject?, inheritedText: Int? = null,
-        viewTheme: Boolean = false,
+        viewTheme: Boolean = false, inheritedFontPx: Float? = null,
     ): ResolvedTheme {
         // On HA's page a cycle leaves the variable unset, so the root takes its var() fallback (#3093).
         // An invalid color after substitution inherits. Only the document root takes initial black.
@@ -761,7 +764,7 @@ object ThemeResolver {
         fun colorOf(name: String): Int = parseColor(resolved[name]) ?: ThemeDefaults.color(name, dark)!!
         val bg = colorOf("primary-background-color")
         val cardMod = themeDeclared["card-mod-card"]?.let { css ->
-            ThemeCardSheet.parse(css, scope, resolved) { it in scope && CssVariables.declared(it, themeDeclared) }
+            ThemeCardSheet.parse(css, scope, resolved, inheritedFontPx ?: haBodyFontPx(resolved)) { it in scope && CssVariables.declared(it, themeDeclared) }
         } ?: CardModStyle()
         val fontScale = parseFontScale(resolved)
         val cardEmScale = (cardMod.surfaceEm ?: (CssLength.HA_ROOT_FONT_PX * fontScale)) / CssLength.HA_ROOT_FONT_PX
@@ -825,6 +828,7 @@ object ThemeResolver {
             localRules = local,
             themeDeclared = themeDeclared,
             fontScale = fontScale,
+            hostFontPx = inheritedFontPx,
         )
     }
 
@@ -1021,7 +1025,7 @@ object ThemeResolver {
         CssBackground.parseThemeBackground(spec, fallbackColor, forceAllFixed)
 
     /** Extracts safe container CSS properties from `card-mod-card` and flags complex rules. [theme]: all the theme's variables. */
-    fun parseCardMod(vars: Map<String, String>, theme: Map<String, String> = vars): CardModStyle {
+    fun parseCardMod(vars: Map<String, String>, theme: Map<String, String> = vars, parentFontPx: Float = haBodyFontPx(theme)): CardModStyle {
         val sheet = vars["card-mod-card"].orEmpty()
         val complex = "$" in sheet || "::part" in sheet || "@keyframes" in sheet || "{{" in sheet || "ha-state-icon" in sheet
         val css = CardModClasses.defaults(sheet)
@@ -1038,9 +1042,9 @@ object ThemeResolver {
         val own = prop("background-color", "background")?.let(CssColors::parse)
         // What lies over the card's own background is its fill. One that isn't a plain color leaves the theme's: both rules or neither.
         val bg = if (layer == null) own else CssColors.parse(layer)?.let { over(it, own ?: parseColor(theme["ha-card-background"]) ?: parseColor(theme["card-background-color"])) }
-        val fontSizeDecl = CardModClasses.cardFontSize(css, allowBare = true)?.resolve()
-        val fontSize = fontSizeDecl?.first?.let { parseCardFontSizeDp(it, haBodyFontPx(theme)) }
-        val fontSizeImportant = fontSize != null && fontSizeDecl.second
+        val resolvedFont = CardModClasses.cardFontSize(css, allowBare = true)?.resolveSize(parentFontPx)
+        val fontSize = resolvedFont?.sizeDp
+        val fontSizeImportant = fontSize != null && resolvedFont.beatsCard
         val emFontDp = fontSize ?: (CssLength.HA_ROOT_FONT_PX * parseFontScale(theme))
         val radiusCss = prop("border-radius")
         val radius = radiusCss?.let { CssRadiusReader.fixed(it, emFontDp / CssLength.HA_ROOT_FONT_PX) }
@@ -1216,10 +1220,11 @@ object ThemeResolver {
             else -> fill(color.second)
         }
         val radiusCss = prop("border-radius")
-        val fontSizeDecl = CardModClasses.cardFontSize(cleaned)?.resolve { computed("font-size", it) }
-        val fontSizeCss = fontSizeDecl?.first
-        val fontSize = fontSizeCss?.let { parseCardFontSizeDp(it, theme?.haBodyEm ?: CssLength.HA_ROOT_FONT_PX) }
-        val fontSizeImportant = fontSize != null && fontSizeDecl.second
+        val pageEm = theme?.inheritedFontPx ?: CssLength.HA_ROOT_FONT_PX
+        val resolvedFont = CardModClasses.cardFontSize(cleaned)?.resolveSize(pageEm) { computed("font-size", it) }
+        val fontSizeCss = resolvedFont?.css
+        val fontSize = resolvedFont?.sizeDp
+        val fontSizeImportant = fontSize != null && resolvedFont.beatsCard
         // An em is of the card's own text: the size this style gives it (when it beats button-card's 1.2rem), else the one it has.
         val emFontDp = fontSize?.takeIf { theme?.cardTextSize == null || fontSizeImportant } ?: theme?.cardEm ?: CssLength.HA_ROOT_FONT_PX
         val radius = radiusCss?.let { CssRadiusReader.fixed(it, emFontDp / CssLength.HA_ROOT_FONT_PX) }

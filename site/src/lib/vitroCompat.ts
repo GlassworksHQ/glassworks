@@ -2283,6 +2283,41 @@ const BORDER_UNIT_PX: Record<string, number> = {
 };
 const BORDER_BROWSER_ONLY = /\b(?:round|mod|rem|abs|hypot|env)\(|\d(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))\b/i;
 
+function evalSimpleBorderExpr(expr: string): number | null {
+  const s = expr.trim().toLowerCase();
+  const fn = /^(calc|min|max|clamp)\((.*)\)$/.exec(s);
+  if (!fn) {
+    if (BORDER_ZERO_LEN.test(s)) return 0;
+    const m = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|r?em|pt|pc|in|cm|mm|q)?$/i.exec(s);
+    if (!m) return null;
+    const n = Number(m[1]);
+    const u = m[2]?.toLowerCase() ?? "";
+    return u ? n * BORDER_UNIT_PX[u] : n === 0 ? 0 : null;
+  }
+  const name = fn[1];
+  const inner = fn[2].trim();
+  if (name !== "calc") {
+    const args = splitTopLevel(inner, ",").map(evalSimpleBorderExpr);
+    if (args.some((a) => a === null) || (name === "clamp" && args.length !== 3)) return null;
+    const nums = args as number[];
+    const v = name === "min" ? Math.min(...nums) : name === "max" ? Math.max(...nums) : Math.max(nums[0], Math.min(nums[1], nums[2]));
+    return Math.max(0, v);
+  }
+  const sum = /^(.+?)\s+([+-])\s+(.+)$/.exec(inner);
+  if (sum) {
+    const a = evalSimpleBorderExpr(sum[1]);
+    const b = evalSimpleBorderExpr(sum[3]);
+    return a === null || b === null ? null : Math.max(0, sum[2] === "+" ? a + b : a - b);
+  }
+  const mul = /^(.+?)\s*([*/])\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))$/.exec(inner);
+  if (mul) {
+    const a = evalSimpleBorderExpr(mul[1]);
+    const b = Number(mul[3]);
+    return a === null || (mul[2] === "/" && b === 0) ? null : Math.max(0, mul[2] === "*" ? a * b : a / b);
+  }
+  return evalSimpleBorderExpr(inner);
+}
+
 function borderWidthToken(tok: string): number | string | "unread" | null {
   const t = tok.trim().toLowerCase();
   if (t in BORDER_WIDTH_WORDS) return BORDER_WIDTH_WORDS[t];
@@ -2290,7 +2325,7 @@ function borderWidthToken(tok: string): number | string | "unread" | null {
   if (/^(?:calc|min|max|clamp)\(/i.test(t)) {
     if (t.includes("%")) return null;
     if (BORDER_BROWSER_ONLY.test(t) || /\b(?:infinity|nan)\b/i.test(t)) return "unread";
-    return `math:${t}`;
+    return evalSimpleBorderExpr(t) ?? `math:${t}`;
   }
   if (/^(?:round|mod|rem|abs|hypot|env)\(/i.test(t)) return "unread";
   const m = BORDER_KNOWN_LEN.exec(t);

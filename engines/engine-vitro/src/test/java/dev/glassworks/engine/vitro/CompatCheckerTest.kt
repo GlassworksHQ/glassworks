@@ -217,6 +217,8 @@ class CompatCheckerTest {
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 18pt", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px 4px", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px calc(2px + 2px)", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px calc(2px + 4px)", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px 8px", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 2vw", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: env(x, 4px)", true),

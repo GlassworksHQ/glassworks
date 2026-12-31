@@ -257,13 +257,23 @@ internal object CardModClasses {
 
     private val INHERITED_WORDS = setOf("inherit", "unset", "revert", "revert-layer")
 
+    internal data class ResolvedFontSize(val css: String, val beatsCard: Boolean, val sizeDp: Float?)
+
     internal data class FontSizeDecl(val direct: String?, val directBeatsCard: Boolean, val host: String?) {
-        /** Resolves `var()` on the winning direct `ha-card` declaration, falling back to `:host` if it inherits or is IACVT. */
-        fun resolve(computed: (String) -> String? = { it }): Pair<String, Boolean>? {
-            direct?.let(computed)?.trim()?.takeIf { it.isNotEmpty() && it.lowercase(java.util.Locale.ROOT) !in INHERITED_WORDS }
-                ?.let { return it to directBeatsCard }
-            return host?.let(computed)?.trim()?.takeIf { it.isNotEmpty() && it.lowercase(java.util.Locale.ROOT) !in INHERITED_WORDS }
-                ?.let { it to false }
+        /**
+         * Resolves `var()` on `:host` and direct `ha-card` declarations. Relative `font-size` values on `ha-card`
+         * (`100%`, `1em`, `120%`, `calc(100% + 2px)`) resolve against `:host`'s computed font size when `:host` sets
+         * one, otherwise against [pageEm] (the font size inherited from the page).
+         */
+        fun resolveSize(pageEm: Float, computed: (String) -> String? = { it }): ResolvedFontSize? {
+            val hostCss = host?.let(computed)?.trim()?.takeIf { it.isNotEmpty() && it.lowercase(java.util.Locale.ROOT) !in INHERITED_WORDS }
+            val hostPx = hostCss?.let { parseCardFontSizeDp(it, pageEm) }
+            val directCss = direct?.let(computed)?.trim()?.takeIf { it.isNotEmpty() && it.lowercase(java.util.Locale.ROOT) !in INHERITED_WORDS }
+            if (directCss != null) {
+                val parentPx = hostPx ?: pageEm
+                return ResolvedFontSize(directCss, directBeatsCard, parseCardFontSizeDp(directCss, parentPx))
+            }
+            return hostCss?.let { ResolvedFontSize(it, false, hostPx) }
         }
     }
 

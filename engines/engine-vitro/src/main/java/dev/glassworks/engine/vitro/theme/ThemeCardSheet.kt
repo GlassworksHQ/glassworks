@@ -313,7 +313,7 @@ internal class ThemeCardSheet(private val base: ResolvedTheme, val raw: String) 
 
     private fun derive(inputs: Map<String, String>): ResolvedTheme {
         val scope = CssVariables(base.elementInputs, inputs)
-        val mod = parse(raw, scope, base.vars) { it in scope }
+        val mod = parse(raw, scope, base.vars, base.inheritedFontPx) { it in scope }
         if (mod == base.cardMod) return base
         val cardEm = mod.surfaceFontSize(base) ?: base.em
         val surface = SheetSurface(mod, base.vars, base.dark, cardEm / CssLength.HA_ROOT_FONT_PX, base.primaryTextColor)
@@ -328,10 +328,16 @@ internal class ThemeCardSheet(private val base: ResolvedTheme, val raw: String) 
     }
 
     companion object {
-        fun parse(raw: String, scope: Map<String, String>, vars: Map<String, String>, has: (String) -> Boolean): CardModStyle {
+        fun parse(
+            raw: String,
+            scope: Map<String, String>,
+            vars: Map<String, String>,
+            parentFontPx: Float = haBodyFontPx(vars),
+            has: (String) -> Boolean,
+        ): CardModStyle {
             val sheet = CardModUnset.inSheet(raw, has)
             val filled = CssColorFrom.fillIn(ThemeResolver.resolveValue(sheet, scope, 0))
-            return ThemeResolver.parseCardMod(mapOf("card-mod-card" to filled), vars)
+            return ThemeResolver.parseCardMod(mapOf("card-mod-card" to filled), vars, parentFontPx)
         }
     }
 }

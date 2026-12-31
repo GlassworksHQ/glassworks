@@ -229,8 +229,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             if (n in ButtonCardPicture.UNDER && ButtonCardPicture.url(v) != null) { cardCss.append(ButtonCardPicture.UNDER[n]); continue }
             // `border-style: none` takes the theme's border off; `solid` keeps it.
             if (n == "border-style") { if (v == "none" || v == "hidden" || v == "unset") cardCss.append("border-width: 0;"); continue }
-            val emitted = if (n == "font-size" && parseCardFontSizeDp(v, ctx.theme.haBodyEm) == null) {
-                fontSize(v, ctx.theme.haBodyEm, page)?.let { it.toString() + "px" } ?: v
+            val emitted = if (n == "font-size" && parseCardFontSizeDp(v, ctx.theme.inheritedFontPx) == null) {
+                fontSize(v, ctx.theme.inheritedFontPx, page)?.let { it.toString() + "px" } ?: v
             } else v
             cardCss.append("$n: $emitted${if (d.important) " !important" else ""};")
         }
@@ -255,7 +255,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // Typography the card's texts inherit. Not the card's `text-align`: `#container` sets its own.
         val cardStyle = TextStyle(
             color = cardDecls["color"]?.let { resolveColor(it.value, cardVars) } ?: fontColor ?: ctx.cardInk,
-            sizePx = cardDecls["font-size"]?.let { fontSize(it.value, ctx.theme.haBodyEm, cardVars) } ?: BASE_FONT_PX,
+            sizePx = cardDecls["font-size"]?.let { fontSize(it.value, ctx.theme.inheritedFontPx, cardVars) } ?: BASE_FONT_PX,
             weight = cardDecls["font-weight"]?.let { weight(it.value, 400) } ?: 400,
             italic = cardDecls["font-style"]?.value?.trim() == "italic" || cardDecls["font-style"]?.value?.trim() == "oblique",
             family = cardDecls["font-family"]?.value,

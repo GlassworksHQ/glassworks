@@ -895,4 +895,77 @@ class OwnTextSizesTest {
         assertSame("surface drawable not rebuilt", bgBefore, surf.background)
         assertSame("surface card_mod not re-parsed", modBefore, surf.activeCardMod)
     }
+
+    /**
+     * Relative `font-size` on `ha-card` (`100%`, `1em`, `120%`, `calc(100% + 2px)`):
+     * resolves against `:host`'s computed font when `:host` sets one, else against what the card inherits from the page
+     * (never a card's own `theme:` `--ha-font-size-m`, which sets the variable on the card, not the inherited font).
+     */
+    @Test fun relativeHaCardFontSizeUsesHostElseInheritedPageFont() {
+        val relCases = listOf(
+            "100%" to { base: Float -> base },
+            "1em" to { base: Float -> base },
+            "120%" to { base: Float -> base * 1.2f },
+            "calc(100% + 2px)" to { base: Float -> base + 2f },
+        )
+
+        // 1. Plain 14 px page, no :host, no card theme.
+        for ((expr, expected) in relCases) {
+            val mod = ThemeResolver.parseCardMod("ha-card { font-size: $expr; border-radius: 1em; }")
+            assertEquals("14px page $expr fontSizeSp", expected(14f), mod.fontSizeSp!!, 0.05f)
+            assertEquals("14px page $expr 1em radius", expected(14f), mod.borderRadiusDp!!, 0.05f)
+        }
+
+        // 2. With :host (both !important and plain): direct ha-card relative size counts from :host's computed font.
+        for (hostRule in listOf(":host { font-size: 20px !important; }", ":host { font-size: 20px; }")) {
+            for ((expr, expected) in relCases) {
+                val mod = ThemeResolver.parseCardMod("$hostRule ha-card { font-size: $expr; border-radius: 1em; }")
+                assertEquals("$hostRule + $expr fontSizeSp", expected(20f), mod.fontSizeSp!!, 0.05f)
+                assertEquals("$hostRule + $expr 1em radius", expected(20f), mod.borderRadiusDp!!, 0.05f)
+            }
+        }
+
+        // 3. Page at 14 px, tile with its own `theme: Large` (`ha-font-size-m: 20px`):
+        // without :host -> inherits 14 px from page; with :host -> uses :host's computed font (18 px, not Large's 20 px).
+        val catalog = ThemeCatalog.parse(
+            JSONObject().put(
+                "themes",
+                JSONObject()
+                    .put("Page14", JSONObject().put("a", "b"))
+                    .put("Page20", JSONObject().put("ha-font-size-m", "20px"))
+                    .put("Large", JSONObject().put("ha-font-size-m", "20px").put("ha-card-border-radius", "1em"))
+                    .put("Small", JSONObject().put("ha-font-size-m", "10px")),
+            ),
+        )
+        fun themedCardOnPage(pageThemeName: String, cardThemeName: String?, style: String): CardSurface {
+            val vv = VitroView(activity, store, 0xFF000000.toInt())
+            vv.setThemes(catalog)
+            vv.setUserTheme(pageThemeName, true)
+            val session = vv.useTestSession()
+            // `entity` is in NativeOptions.themedCards (calls applyThemesOnElement in HA).
+            val card = JSONObject().put("type", "entity").put("entity", "light.hall")
+                .put("card_mod", JSONObject().put("style", style))
+            if (cardThemeName != null) card.put("theme", cardThemeName)
+            val pageTheme = ThemeResolver.resolve(catalog, true, pageThemeName)
+            val view = vv.buildCard(LovelaceParser.parseCard(card), testContext(activity, store, theme = pageTheme, session = session), false)
+            ShadowLooper.idleMainLooper()
+            return all(view).filterIsInstance<CardSurface>().first { it.cardType == "entity" }
+        }
+
+        for ((expr, expected) in relCases) {
+            // Card theme Large on 14 px page, no :host -> 14 px base (both explicit border-radius: 1em and theme --ha-card-border-radius: 1em).
+            val cardExplicit = themedCardOnPage("Page14", "Large", "ha-card { font-size: $expr; border-radius: 1em; }")
+            assertEquals("Page14 + theme:Large + $expr explicit 1em", expected(14f), cardExplicit.borderSurface!!.cornerRadius, 0.05f)
+            val cardThemeRadius = themedCardOnPage("Page14", "Large", "ha-card { font-size: $expr; }")
+            assertEquals("Page14 + theme:Large + $expr theme 1em", expected(14f), cardThemeRadius.borderSurface!!.cornerRadius, 0.05f)
+
+            // Card theme Large on 14 px page WITH :host { font-size: 18px !important } -> 18 px base (not 14, not 20).
+            val cardHost = themedCardOnPage("Page14", "Large", ":host { font-size: 18px !important; } ha-card { font-size: $expr; border-radius: 1em; }")
+            assertEquals("Page14 + theme:Large + :host 18px + $expr", expected(18f), cardHost.borderSurface!!.cornerRadius, 0.05f)
+
+            // Card theme Small (10px) on 20 px page, no :host -> inherits 20 px from page.
+            val cardOn20 = themedCardOnPage("Page20", "Small", "ha-card { font-size: $expr; border-radius: 1em; }")
+            assertEquals("Page20 + theme:Small + $expr", expected(20f), cardOn20.borderSurface!!.cornerRadius, 0.05f)
+        }
+    }
 }
