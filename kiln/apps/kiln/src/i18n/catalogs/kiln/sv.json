@@ -588,7 +588,7 @@
   "handoff.link.open": "Öppna svaret",
   "handoff.link.ended": "Länken har redan använts eller gäller inte längre. Vi kanske kan mejla en ny till adressen som sparats med rapporten.",
   "handoff.link.again": "Mejla mig en ny länk",
-  "handoff.link.sent": "Om vi kan skicka en ny länk kommer den med e-post inom ungefär en timme.",
+  "handoff.link.sent": "Om vi kan skicka en ny länk kommer den med e-post. Det kan ta en stund.",
   "handoff.link.failed": "Det gick inte. Kontrollera anslutningen och försök igen.",
   "handoff.link.report": "Din Kiln-rapport",
   "handoff.link.asked": "En projektansvarig har en fråga. Du kan svara i webbläsaren du skickade rapporten från.",

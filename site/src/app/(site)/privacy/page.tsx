@@ -207,7 +207,8 @@ export default function PrivacyPage() {
             No file goes with the initial report. You can decline a follow-up or separately approve a check result,
             checksum or original boot image. Kiln stores access to your receipt in this browser. Delete the report
             from the receipt, or it expires a week after delivery. A late message from us can keep it longer, up to two
-            weeks in total. Replies go with it. A boot image is deleted 24 hours after you send it. Incomplete uploads
+            weeks in total. Your receipt shows the date. If Gather can&rsquo;t confirm the week when you send it, it&rsquo;s
+            one day. Replies go with it. A boot image is deleted 24 hours after you send it. Incomplete uploads
             expire after 30 minutes without progress.
           </li>
           <li>

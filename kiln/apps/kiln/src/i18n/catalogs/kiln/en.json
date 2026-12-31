@@ -627,7 +627,7 @@
   "handoff.link.open": "Open the reply",
   "handoff.link.ended": "This link was used or has ended. We may be able to email a new one to the address saved with the report.",
   "handoff.link.again": "Email me a new link",
-  "handoff.link.sent": "If we can send a new link, it’ll arrive by email within about an hour.",
+  "handoff.link.sent": "If we can send a new link, it’ll arrive by email. That can take a while.",
   "handoff.link.failed": "That didn’t work. Check your connection and try again.",
   "handoff.link.report": "Your Kiln report",
   "handoff.link.asked": "A maintainer has a question. You can answer it in the browser you sent the report from.",

@@ -85,6 +85,8 @@ export function previewFacts(
 
 /** No report lives longer, however late a reply moves its end. */
 const longest = 14 * lifetime;
+/** Gather takes the link in a mail for this long. */
+const linkLife = 3 * lifetime;
 
 export interface Ticket {
   key: string;
@@ -307,8 +309,11 @@ export interface MailLink {
   id: string;
   token: string;
   key?: string;
+  /** The key the link was used with when no answer came. Only using the link again tells whether it works. */
+  pending?: string;
 }
 const opened = 'kiln:shared-reply:';
+const unsure = ':pending';
 /** Which mail a key came with. Too short a piece of the link to open anything. */
 const mark = (token: string) => token.slice(-8);
 
@@ -320,8 +325,8 @@ function readSaved(name: string) {
   }
 }
 /** This browser's keys to replies that can still be there. All others go. */
-function sharedKey(id: string, token: string): string | undefined {
-  let found: string | undefined;
+function sharedKeys(id: string, token: string): Pick<MailLink, 'key' | 'pending'> {
+  const found: Pick<MailLink, 'key' | 'pending'> = {};
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const name = localStorage.key(i);
@@ -329,29 +334,37 @@ function sharedKey(id: string, token: string): string | undefined {
       const saved = readSaved(name);
       if (!saved || !digest(saved.key) || !(Number(saved.until) > Date.now())) localStorage.removeItem(name);
       // A newer mail has a new link. Opening it ends the key the older one gave.
-      else if (name === opened + id && saved.mark === mark(token)) found = saved.key;
+      else if (saved.mark !== mark(token)) continue;
+      else if (name === opened + id) found.key = saved.key;
+      else if (name === opened + id + unsure) found.pending = saved.key;
     }
   } catch {
     /* browser storage blocked */
   }
   return found;
 }
-function keepShared(link: MailLink, r: SharedReply) {
+function keepKey(name: string, link: MailLink, key: string, until: number) {
   try {
-    const until = extendable(r) ? r.created + longest : r.expires;
-    localStorage.setItem(opened + link.id, JSON.stringify({ mark: mark(link.token), key: link.key, until }));
+    localStorage.setItem(opened + name, JSON.stringify({ mark: mark(link.token), key, until }));
   } catch {
     /* it stays on this page */
+  }
+}
+function dropKey(name: string) {
+  try {
+    localStorage.removeItem(opened + name);
+  } catch {
+    /* browser storage blocked */
   }
 }
 
 /** The link in the address, if it is one. It leaves the address bar at once, so it isn't bookmarked or shared by accident. */
 export function takeLink(): MailLink | undefined {
   const [, token = '', id = ''] = /^#open=(([a-f0-9]{32})[a-f0-9]{48})$/.exec(location.hash) ?? [];
-  const key = sharedKey(id, token);
+  const keys = sharedKeys(id, token);
   if (!token) return;
   history.replaceState(history.state, '', location.pathname + location.search);
-  return { id, token, ...(key ? { key } : {}) };
+  return { id, token, ...keys };
 }
 
 export async function readShared(link: MailLink, signal: AbortSignal) {
@@ -362,23 +375,34 @@ export async function readShared(link: MailLink, signal: AbortSignal) {
   } catch (e) {
     if (e instanceof HandoffError && e.status === 410) {
       delete link.key;
-      try {
-        localStorage.removeItem(opened + link.id);
-      } catch {
-        /* browser storage blocked */
-      }
+      dropKey(link.id);
     }
     throw e;
   }
 }
 
-/** Uses the link up: from here on only this browser's new key reads the reply. */
+/**
+ * Uses the link up: from here on only this browser's new key reads the reply. The key is saved before Gather hears of it,
+ * so a lost answer costs nothing, even after a reload. One from an older mail stays until this one works.
+ */
 export async function openLink(link: MailLink, signal: AbortSignal) {
-  link.key ??= toHex(crypto.getRandomValues(new Uint8Array(32)).buffer);
-  const r = (await (await ask('link', link.key, signal, { token: link.token })).json()) as SharedReply;
-  if (r.id !== link.id) throw new HandoffError(502);
-  keepShared(link, r);
-  return r;
+  const key = (link.pending ??= toHex(crypto.getRandomValues(new Uint8Array(32)).buffer));
+  keepKey(link.id + unsure, link, key, Date.now() + linkLife);
+  try {
+    const r = (await (await ask('link', key, signal, { token: link.token })).json()) as SharedReply;
+    if (r.id !== link.id) throw new HandoffError(502);
+    keepKey(link.id, link, key, extendable(r) ? r.created + longest : r.expires);
+    link.key = key;
+    delete link.pending;
+    dropKey(link.id + unsure);
+    return r;
+  } catch (e) {
+    if (e instanceof HandoffError && e.status === 410) {
+      delete link.pending;
+      dropKey(link.id + unsure);
+    }
+    throw e;
+  }
 }
 
 /** Another mail with a new link. It only ever goes to the address saved with the report. */

@@ -23,6 +23,8 @@ import { CopyReport, ReportPreview } from './CopyReport';
 import { ReceiptContact } from './ReceiptContact';
 import x from './handoff.module.css';
 
+/** How soon "seen" may be said again after it didn't reach Gather. A mail waits longer than that. */
+const sayAgain = 20_000;
 type Result = NonNullable<Awaited<ReturnType<typeof inspectEvidence>>>;
 const clock = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -244,17 +246,25 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
     if (!news || !mails) return;
     const op = new AbortController();
     const events = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'];
+    let pause: ReturnType<typeof setTimeout> | undefined;
+    // Which message: a newer one that isn't on this page yet still gets its mail.
     const seen = () => {
       stop();
-      readReceipt(ticket, op.signal, { op: 'seen' }).catch(() => undefined);
+      readReceipt(ticket, op.signal, { op: 'seen', at: news }).catch(() => {
+        if (!op.signal.aborted) pause = setTimeout(listen, sayAgain);
+      });
+    };
+    const listen = () => {
+      for (const e of events) window.addEventListener(e, seen, { passive: true });
     };
     const stop = () => {
       for (const e of events) window.removeEventListener(e, seen);
     };
     if (here.current) seen();
-    else for (const e of events) window.addEventListener(e, seen, { passive: true });
+    else listen();
     return () => {
       stop();
+      clearTimeout(pause);
       op.abort();
     };
   }, [news, mails, ticket]);
@@ -352,7 +362,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
               </span>
             </div>
           ))}
-          <ReceiptContact receipt={receipt} busy={busy} problem={badContact} save={saveContact} />
+          <ReceiptContact receipt={receipt} busy={busy} problem={badContact} edited={() => { setBadContact(false); }} save={saveContact} />
           <details>
             <summary>{t('handoff.show')}</summary>
             <ReportPreview title={receipt.title} body={receipt.body} />

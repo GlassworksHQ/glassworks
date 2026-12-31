@@ -588,7 +588,7 @@
   "handoff.link.open": "Antwoord openen",
   "handoff.link.ended": "Deze link is al gebruikt of verlopen. Misschien kunnen we een nieuwe mailen naar het adres dat bij het rapport is opgeslagen.",
   "handoff.link.again": "Mail me een nieuwe link",
-  "handoff.link.sent": "Als we een nieuwe link kunnen sturen, komt die binnen ongeveer een uur per e-mail.",
+  "handoff.link.sent": "Als we een nieuwe link kunnen sturen, komt die per e-mail. Dat kan even duren.",
   "handoff.link.failed": "Dat lukte niet. Controleer je verbinding en probeer het opnieuw.",
   "handoff.link.report": "Je Kiln-rapport",
   "handoff.link.asked": "Een beheerder heeft een vraag. Je kunt die beantwoorden in de browser waarmee je het rapport hebt gestuurd.",

@@ -206,10 +206,13 @@ export class KilnInbox extends DurableObject {
     );
   }
 
-  /** They are looking at the report: no mail now, and the next message may send one again. The caller saves it. */
-  #here(r) {
+  /**
+   * They are looking at the report: the next message may send a mail again, and there is none now, unless what they see
+   * is older than our last message. The caller saves it.
+   */
+  #here(r, latest = true) {
     if (r.mail) delete r.mail.away;
-    this.#cancelMail(r.id);
+    if (latest) this.#cancelMail(r.id);
   }
 
   #mailState({ mail }) {
@@ -332,7 +335,7 @@ export class KilnInbox extends DurableObject {
     }
     const local = env.LOCAL_DEMO === '1';
     const gather = local ? 'http://127.0.0.1:8792' : 'https://gather.glassworks.dev';
-    const { sent, again } = await sendMail(env, {
+    const { sent, again, none } = await sendMail(env, {
       address: mailAddress(r.contact),
       language: row.language,
       key: id,
@@ -342,6 +345,8 @@ export class KilnInbox extends DurableObject {
       privacy: 'https://www.glassworks.dev/privacy',
     });
 
+    // Nothing went out, now or before, so the next try is the first one again: a full day must not use up its time.
+    if (none && !row.first) this.sql.exec('UPDATE mails SET first = NULL WHERE id = ?', id);
     // Whatever happened to the report meanwhile, the answer is only about this mail. The webhook may have been faster.
     if (sent) this.sql.exec("UPDATE mails SET state = 'sent' WHERE id = ? AND state IN ('waiting', 'cancelled')", id);
     else if (again === 'tomorrow') later(tomorrow(Date.now()));
@@ -498,8 +503,9 @@ export class KilnInbox extends DurableObject {
       await this.#cleanup();
       return problem(204);
     }
-    if (action.op === 'seen' && knownKeys(action, ['op'])) {
-      this.#here(r);
+    if (action.op === 'seen' && knownKeys(action, ['op', 'at'])) {
+      // `at` is the message on their screen. If it isn't the last one, or the page doesn't say, the mail still goes out.
+      this.#here(r, Number.isSafeInteger(action.at) && action.at >= (r.reply ?? r.request)?.at);
       return this.#save(r, true);
     }
     if (action.op === 'contact' && knownKeys(action, ['op', 'contact', 'mail'])) {

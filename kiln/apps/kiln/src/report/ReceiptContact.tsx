@@ -20,11 +20,13 @@ function MailState({ mail, address }: { mail: Receipt['mail']; address: string }
 }
 
 /** Who to write to about this report: what was left with it, and the same field again to add or change it. */
-export function ReceiptContact({ receipt, busy, problem, save }: {
+export function ReceiptContact({ receipt, busy, problem, edited, save }: {
   receipt: Receipt;
   busy: boolean;
   /** Gather refused what was entered. */
   problem: boolean;
+  /** It is being corrected, so what was wrong with it no longer counts. */
+  edited: () => void;
   /** `language`: also mail to it, in that language. Resolves to whether the receipt shows what is saved now. */
   save: (contact: string | undefined, language?: string) => Promise<boolean>;
 }) {
@@ -67,6 +69,7 @@ export function ReceiptContact({ receipt, busy, problem, save }: {
           disabled={busy}
           onChange={(event) => {
             setValue(event.target.value);
+            edited();
           }}
         />
         <div className={x.actions}>

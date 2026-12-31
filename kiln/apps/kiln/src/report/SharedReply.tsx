@@ -104,7 +104,8 @@ export function SharedReply({ link }: { link: MailLink }) {
               className="btn ember"
               disabled={state === 'busy'}
               onClick={() => {
-                press((signal) => openLink(link, signal), 'idle');
+                // With a key that has worked, only reading failed. The link itself may be over by now.
+                press((signal) => (link.key ? readShared(link, signal) : openLink(link, signal)), 'idle');
               }}
             >
               {t('handoff.link.open')}

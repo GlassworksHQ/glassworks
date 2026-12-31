@@ -71,7 +71,10 @@ const days = (now, n) => new Date(now).setUTCHours(24 * n, 0, 0, 0);
 export const today = (now) => days(now, 0);
 export const tomorrow = (now) => days(now, 1) + 5 * minute;
 
-/** Sends one mail: { sent: true }, or { again: 'soon' | 'tomorrow' }, or {} when trying again can't help. */
+/**
+ * Sends one mail: { sent: true }, or { again: 'soon' | 'tomorrow' }, or {} when trying again can't help. With `none`,
+ * Resend turned this request away because of its limits. Otherwise a mail that is tried again may have gone out already.
+ */
 export async function sendMail(env, { address, language, key, ...links }) {
   const { subject, html, text, pictures } = look('report', language, links);
   try {
@@ -102,8 +105,9 @@ export async function sendMail(env, { address, language, key, ...links }) {
     const answer = await r.json().catch(() => ({}));
     if (r.ok && typeof answer.id === 'string') return { sent: true };
     console.warn('Mail not sent', r.status);
-    if (/^(daily|monthly)_quota_exceeded$/.test(answer.name)) return { again: 'tomorrow' };
-    return r.ok || r.status === 429 || r.status >= 500 || answer.name === 'concurrent_idempotent_requests'
+    if (/^(daily|monthly)_quota_exceeded$/.test(answer.name)) return { again: 'tomorrow', none: true };
+    if (r.status === 429) return { again: 'soon', none: true };
+    return r.ok || r.status >= 500 || answer.name === 'concurrent_idempotent_requests'
       ? { again: 'soon' }
       : {};
   } catch (error) {

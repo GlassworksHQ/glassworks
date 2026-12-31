@@ -526,7 +526,7 @@ into a log. Tests use a pretend Resend.
 
 Each mail is one row, waiting or sent, with a keyed hash of its address. It is written before the mail goes out, so a
 restart neither forgets it nor sends another one. There are at most 5 mails about a report, 5 to an address and 50 in all
-per UTC day. When someone looks at the report, answers, stops the emails or changes the address, a waiting mail is
+per UTC day. When someone sees our last message, answers, stops the emails or changes the address, a waiting mail is
 canceled. A row goes with its report, or when the UTC day of its last attempt is over if that's later. Each mail
 carries its row's random id as a Resend tag, and the webhook's events bring it back. So a bounce counts even if Resend's
 answer never reached us. A new link ends the older ones once it is opened, not before.

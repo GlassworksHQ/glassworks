@@ -588,7 +588,7 @@
   "handoff.link.open": "Apri la risposta",
   "handoff.link.ended": "Questo link è già stato usato o è scaduto. Forse possiamo inviarne uno nuovo all’indirizzo salvato con il rapporto.",
   "handoff.link.again": "Inviami un nuovo link",
-  "handoff.link.sent": "Se possiamo inviare un nuovo link, arriverà via email entro circa un’ora.",
+  "handoff.link.sent": "Se possiamo inviare un nuovo link, arriverà via email. Potrebbe volerci un po’.",
   "handoff.link.failed": "Non ha funzionato. Controlla la connessione e riprova.",
   "handoff.link.report": "Il tuo rapporto Kiln",
   "handoff.link.asked": "Un manutentore ha una domanda. Puoi rispondere nel browser da cui hai inviato il rapporto.",
