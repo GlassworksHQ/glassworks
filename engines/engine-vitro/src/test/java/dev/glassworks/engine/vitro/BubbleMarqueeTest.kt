@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardScope
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -109,10 +110,12 @@ class BubbleMarqueeTest {
     }
 
     /** m-bubble-state-light-off's card at [cssWidth] CSS px, laid out, and its name line: large, as Bubble lays it out in a sections view. */
-    private fun nameAt(cssWidth: Int, name: String = "Kitchen Pendant"): Pair<BubbleCardView, BubbleTextLine> {
+    private fun nameAt(cssWidth: Int, name: String = "Kitchen Pendant", lookOnly: Boolean = false): Pair<BubbleCardView, BubbleTextLine> {
         val store = EntityStore().apply { putLocal(EntityState("light.k", "off", mapOf("friendly_name" to name))) }
         val json = """{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "light.k", "card_layout": "large"}"""
-        val card = BubbleCardView(context(store), LovelaceParser.parseCard(JSONObject(json)))
+        val base = context(store)
+        val ctx = if (lookOnly) VitroCardContext(base.session, base.scope.copy(beside = CardScope.Beside(null, null))) else base
+        val card = BubbleCardView(ctx, LovelaceParser.parseCard(JSONObject(json)))
         ShadowLooper.idleMainLooper()
         val dp = activity.resources.displayMetrics.density
         card.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((56 * dp).toInt(), View.MeasureSpec.EXACTLY))
@@ -248,8 +251,17 @@ class BubbleMarqueeTest {
         line.layout(0, 0, width, height)
         val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         // Solid ink reveals the mask at every column, independent of glyph shapes and font hinting.
+        var painted = false
         line.draw(object : Canvas(image) {
-            override fun drawText(text: String, x: Float, y: Float, paint: Paint) = drawColor(-1)
+            override fun drawText(text: String, x: Float, y: Float, paint: Paint) {
+                if (painted) return
+                painted = true
+                if (paint.shader != null) {
+                    drawRect(0f, 0f, width.toFloat(), height.toFloat(), Paint(paint).apply { alpha = 255 })
+                } else {
+                    drawColor(-1)
+                }
+            }
         })
         for (x in 0 until width - 1) {
             val at = (x + 0.5f) / density + 1f
@@ -427,5 +439,193 @@ class BubbleMarqueeTest {
             assertEquals(name, 0, canvas.runs)
             assertEquals(name, 2, canvas.texts.count { it == name })
         }
+    }
+
+    @Test
+    fun scrollingMarqueeRespectsPausedAndAnimatorScale() {
+        val prevScale = dev.glassworks.engine.vitro.cards.AnimatorScale.reader
+        try {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 1f }
+            val (card, line) = nameAt(150)
+            val root = android.widget.FrameLayout(activity).apply {
+                addView(card, android.widget.FrameLayout.LayoutParams(card.width, card.height))
+            }
+            activity.setContentView(root)
+            showWindow(root)
+            root.measure(View.MeasureSpec.makeMeasureSpec(card.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(card.height, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, card.width, card.height)
+
+            line.drawn()
+            assertTrue("runs when attached and visible", line.running)
+
+            hideWindow(root)
+            assertFalse("stops without another draw when the window hides", line.running)
+            assertFalse(line.watchingScroll)
+            showWindow(root)
+            line.drawn()
+            assertTrue(line.running)
+
+            card.setViewHidden(true)
+            line.drawn()
+            assertFalse("stops while card is paused", line.running)
+
+            card.setViewHidden(false)
+            line.drawn()
+            assertTrue("resumes when card is unpaused", line.running)
+
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 0f }
+            line.resume()
+            line.drawn()
+            assertFalse("stops when animations are disabled", line.running)
+
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 1f }
+            line.resume()
+            line.drawn()
+            assertTrue("runs again when animations are enabled", line.running)
+
+            // Visible marquee keeps running even past Attention.AWAY_MS (matches Bubble Card in HA).
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(dev.glassworks.engine.vitro.ui.Attention.AWAY_MS + 1_000))
+            line.drawn()
+            assertTrue("stays running while visible even without recent touch", line.running)
+
+            // Host pause persists across resume() (e.g. media/sub-button lines without a custom paused callback).
+            line.setHostPaused(true)
+            line.resume()
+            line.drawn()
+            assertFalse("host pause stays active until explicitly unpaused", line.running)
+            assertFalse("host-paused marquee keeps scroll listener detached", line.watchingScroll)
+            line.setHostPaused(false)
+            line.drawn()
+            assertTrue("resumes when host pause clears", line.running)
+
+            root.removeView(card)
+            assertFalse("stops on detach", line.running)
+        } finally {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = prevScale
+        }
+    }
+
+    @Test
+    fun visibleScreensaverLabelScrollsEvenWithoutTouchControls() {
+        val (card, line) = nameAt(150, "Kitchen Pendant over the island", lookOnly = true)
+        activity.setContentView(card)
+        showWindow(card)
+        line.drawn()
+        assertTrue(line.running)
+    }
+
+    @Test
+    fun monochromeMarqueeAvoidsSaveLayerWhileEmojiKeepsIt() {
+        class LayerSpyCanvas(bitmap: Bitmap) : Canvas(bitmap) {
+            var layers = 0
+            override fun saveLayer(left: Float, top: Float, right: Float, bottom: Float, paint: Paint?): Int {
+                layers++
+                return super.saveLayer(left, top, right, bottom, paint)
+            }
+        }
+        val (_, plain) = nameAt(150, "Kitchen Pendant over the island")
+        (plain as HoldsStill).holdStill()
+        val plainSpy = LayerSpyCanvas(Bitmap.createBitmap(plain.width, plain.height, Bitmap.Config.ARGB_8888))
+        plain.draw(plainSpy)
+        assertEquals("monochrome marquee fades via shader without saveLayer", 0, plainSpy.layers)
+        assertNull("does not leak shader onto TextView paint", plain.paint.shader)
+
+        val (_, emoji) = nameAt(150, "Kitchen \uD83C\uDF73 Pendant lamp over the island")
+        (emoji as HoldsStill).holdStill()
+        val emojiSpy = LayerSpyCanvas(Bitmap.createBitmap(emoji.width, emoji.height, Bitmap.Config.ARGB_8888))
+        emoji.draw(emojiSpy)
+        assertEquals("emoji marquee falls back to saveLayer to fade color glyphs", 1, emojiSpy.layers)
+
+        for (bmpEmoji in listOf(
+            "Kitchen \u231A Pendant lamp over the island",
+            "Kitchen \u23F0 Pendant lamp over the island",
+            "Kitchen \u2B50 Pendant lamp over the island",
+            "Kitchen \u2B55 Pendant lamp over the island",
+        )) {
+            val (_, line) = nameAt(150, bmpEmoji)
+            (line as HoldsStill).holdStill()
+            val spy = LayerSpyCanvas(Bitmap.createBitmap(line.width, line.height, Bitmap.Config.ARGB_8888))
+            line.draw(spy)
+            assertEquals("BMP default-color emoji falls back to saveLayer: $bmpEmoji", 1, spy.layers)
+        }
+    }
+
+    @Test
+    fun nonOverflowingAndCoveredMarqueesDetachScrollListeners() {
+        val prevScale = dev.glassworks.engine.vitro.cards.AnimatorScale.reader
+        try {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 1f }
+
+            val (shortCard, shortLine) = nameAt(300, "Desk")
+            val (longCard, longLine) = nameAt(150, "Kitchen Pendant over the island")
+            val root = android.widget.LinearLayout(activity).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                addView(shortCard, android.widget.LinearLayout.LayoutParams(shortCard.width, shortCard.height))
+                addView(longCard, android.widget.LinearLayout.LayoutParams(longCard.width, longCard.height))
+            }
+            activity.setContentView(root)
+            showWindow(root)
+            root.measure(View.MeasureSpec.makeMeasureSpec(450, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 450, 300)
+
+            shortLine.draw(Canvas(Bitmap.createBitmap(shortLine.width, shortLine.height, Bitmap.Config.ARGB_8888)))
+            assertFalse("short non-overflowing line registers no scroll listener", shortLine.watchingScroll)
+
+            longLine.drawn()
+            assertTrue("overflowing marquee registers scroll listener while visible", longLine.watchingScroll)
+
+            longCard.setViewHidden(true)
+            assertFalse("hidden marquee detaches scroll listener", longLine.watchingScroll)
+
+            longCard.setViewHidden(false)
+            assertTrue("shown marquee re-attaches scroll listener", longLine.watchingScroll)
+
+            root.removeAllViews()
+            assertFalse("detached marquee cleans up scroll listener", longLine.watchingScroll)
+        } finally {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = prevScale
+        }
+    }
+
+    @Test
+    fun offScreenMarqueeRefreshesVisibilityOnAttachAndStopsRequestingFrames() {
+        val prevScale = dev.glassworks.engine.vitro.cards.AnimatorScale.reader
+        try {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 1f }
+            val (card, line) = nameAt(150, "Kitchen Pendant over the island")
+            val content = android.widget.LinearLayout(activity).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                addView(View(activity), android.widget.LinearLayout.LayoutParams(card.width, 600))
+                addView(card, android.widget.LinearLayout.LayoutParams(card.width, card.height))
+            }
+            val scroller = android.widget.ScrollView(activity).apply {
+                addView(content, android.widget.FrameLayout.LayoutParams(card.width, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT))
+            }
+            activity.setContentView(scroller)
+            showWindow(scroller)
+            scroller.measure(
+                View.MeasureSpec.makeMeasureSpec(card.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY),
+            )
+            scroller.layout(0, 0, card.width, 200)
+
+            // Draw the marquee while it sits below the ScrollView viewport (e.g. inside ViewportCull's buffer band).
+            line.drawn()
+            assertFalse("off-screen marquee stops requesting frames when watcher attaches during draw", line.running)
+        } finally {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = prevScale
+        }
+    }
+
+    @Test
+    fun bubbleBackgroundAndMdiIconAvoidOverlappingSaveLayer() {
+        val store = EntityStore().apply { putLocal(EntityState("light.k", "on", mapOf("friendly_name" to "Lamp"))) }
+        val card = BubbleCardView(context(store), LovelaceParser.parseCard(JSONObject("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "switch", "entity": "light.k"}""")))
+        ShadowLooper.idleMainLooper()
+        assertFalse("Bubble background layer does not trigger alpha saveLayer at rest", card.buttonTarget!!.hasOverlappingRendering())
+        card.buttonTarget!!.isPressed = true
+        assertTrue("Pressed Bubble background layer keeps overlapping group alpha for ripple", card.buttonTarget!!.hasOverlappingRendering())
+        val icon = dev.glassworks.engine.vitro.parity.ParityViews.all(card).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().first()
+        assertFalse("Filled MDI path icon does not trigger alpha saveLayer", icon.hasOverlappingRendering())
     }
 }
