@@ -1,4 +1,4 @@
-// The paint of the recovery view's drawn device: its case, board, screws and USB-C plug. These depict
+// Paint for the hardware in recovery and USB setup diagrams, including cases, boards and cables. These depict
 // hardware, not the brand, so they are the one place in Kiln with literal colours
 // (test/no-hex.test.ts). The frame cards' paint is @glassworks/frame-card's.
 export const MATERIAL = {

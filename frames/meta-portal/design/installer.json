@@ -29,13 +29,23 @@
     },
     "picks": [],
     "prepared": {
-      "intro": "On your Meta Portal (8\" Mini or 10\"), open Settings → Debug → ADB Enabled (enter your PIN if asked), then plug a USB-C data cable into the rear port. Stay signed in to your Meta account so the Debug menu stays available.",
-      "undoIntro": "ADB turns off when the Portal restarts. Open Android Settings from the Glassworks menu, go to Debug, tap ADB Enabled, and plug in a USB-C data cable. Without a computer, open Android Settings → Apps → Glassworks → Uninstall.",
-      "confirm": "Confirm this is a corded Meta Portal (8\" Mini or 10\"), not a Portal+, Portal Go, or Portal TV. Next, pick the Portal in the browser list and tap Allow on its screen. Kiln checks the exact model before changing anything.",
-      "undoConfirm": "Confirm this is the Meta Portal to restore. Next, pick the Portal in the browser list and tap Allow on its screen. Kiln restores Meta's Home screen first, then removes Glassworks.",
+      "intro": "Stay signed in to Meta. Tap ADB Enabled once and enter your PIN if asked. The row looks the same on and off.",
+      "undoIntro": "ADB turns off when the Portal restarts. To turn it back on, tap ADB Enabled once. Enter your PIN if asked.",
+      "guide": {
+        "corner": "Open the Glassworks menu",
+        "cornerDetail": "Tap the top-left corner five times quickly. Open the page named for your device, then tap Android settings.",
+        "undoSettings": "Android settings",
+        "cable": {
+          "title": "Plug in a USB-C data cable",
+          "detail": "Check by the rear speaker on the 10″ Portal shown here. On the 8″ Mini the port can be under the speaker grille. Don’t force it."
+        },
+        "offline": "Without a computer, go to Android settings → Apps → Glassworks → Uninstall."
+      },
+      "confirm": "Check that you have a corded 8″ Portal Mini or 10″ Portal. Kiln verifies the model before making changes.",
+      "undoConfirm": "Make sure this is the Portal you want to restore. Check that you have a corded 8″ Portal Mini or 10″ Portal.",
       "missing": "ADB isn't active over USB yet. The Portal's ADB Enabled switch looks the same on and off—tap ADB Enabled once more in Settings → Debug, then click Find device again.",
-      "note": "Corded 8\" Mini and 10\" Portals (use Meta Portal+ for 14\"/15.6\" models or Meta Portal Go for battery-powered Portal Go). Kiln checks the model before writing anything, saves Meta's Home screen first, and leaves your Meta account and apps untouched. Never use a factory reset to undo.",
-      "undoNote": "Undo restores Meta's Home screen, removes Glassworks, and leaves your Meta account and apps untouched. Never use a factory reset to undo.",
+      "note": "For the corded 8\" Mini and 10\" Portal. Kiln checks the model and saves Meta's Home screen first. Your Meta account and apps stay untouched. Never use a factory reset to undo.",
+      "undoNote": "Kiln restores Meta's Home screen first, then removes Glassworks. Your account and other apps stay in place. Never use a factory reset to undo.",
       "allowPrompt": true
     },
     "connect": {

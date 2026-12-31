@@ -44,6 +44,17 @@ None of the claims below have been verified by Glassworks on real hardware yet. 
 | On Portal+ models (`ohana`/`aloha` 1st gen and `cipher` 2nd gen), Meta's background voice service (`com.millennium`) holds the microphone unless disabled; `cipher` has a fixed landscape tilting arm with its accelerometer inside the arm | [portal-ha-bridge](https://github.com/RoadRunner-1024/portal-ha-bridge) (PolyForm Noncommercial 1.0.0 — facts only, no code used) | untested |
 | Portal's own "Install unknown apps" switch does not work, and Meta's package verifier may block in-app updates | [Immortal](https://github.com/starbrightlab/immortal), [TECHO5](https://github.com/HuskerMinion/techo5-panel/blob/main/docs/install.md) | untested |
 
+## Kiln walkthrough references
+
+| What the drawing shows | Evidence | Confidence |
+|---|---|---|
+| **Debug** in the Settings sidebar, then one tap on **ADB Enabled**. The drawing avoids showing a switch changing color. | [Meta’s instructions](https://developers.meta.com/vr/documentation/android-apps/portal-setup/) and a [photograph of the Settings screen](https://www.lprp.fr/2026/08/reutiliser-un-facebook-portal/) | read |
+| **Go**. Lift the rubber insert inside the rear handle. Leave the bottom of the device alone. | [Meta’s setup photo](https://developers.meta.com/vr/documentation/android-apps/portal-setup/) and an [owner showing the insert coming out](https://youtu.be/9jPYxNv_Kws) | read |
+| **Corded**. The illustration shows the 10″ model’s rear speaker. The 8″ Mini can have its port behind the speaker grille. Owners disagree on how to remove it, so the player doesn’t show a twist or pry motion. | [10″ walk-through](https://www.lprp.fr/2026/08/reutiliser-un-facebook-portal/) and [Mini owners’ reports](https://www.reddit.com/r/FacebookPortal/comments/1v9rwkj) | read / untested |
+| **Plus**. On the illustrated 14″ model the USB-C port is above the power jack. | [Portal+ review](https://www.androidcentral.com/facebook-portal-2021-review) | read |
+
+The five taps in the top-left corner open the Glassworks menu within the three-second window in [SettingsMenu.kt](../../../core/src/main/java/dev/glassworks/settings/SettingsMenu.kt). Verify Android settings opens the expected firmware screen on each model. The diagrams show representative hardware and need a physical check on the other generations.
+
 ## Result
 
 - **Model guard & frame separation before any write:** Kiln routes each Portal hardware group to its own frame with strict `ro.product.device` + `ro.product.model` + API + `arm64-v8a` checks before writing anything:

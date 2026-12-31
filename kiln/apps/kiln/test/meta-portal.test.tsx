@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // /meta-portal: UsbFrame.prepared with allowPrompt=true (ADB interface check on Find, normal Allow prompt,
 // undo-after-reboot instructions, and wrong-frame detection).
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -11,6 +11,8 @@ import { kilnFrame as metaPortal } from '@glassworks/meta-portal-installer/kiln'
 import { kilnSim as metaPortalSim } from '@glassworks/meta-portal-installer/sim';
 import { kilnFrame as metaPortalGo } from '@glassworks/meta-portal-go-installer/kiln';
 import { kilnSim as metaPortalGoSim } from '@glassworks/meta-portal-go-installer/sim';
+import { kilnFrame as metaPortalPlus } from '@glassworks/meta-portal-plus-installer/kiln';
+import { kilnSim as metaPortalPlusSim } from '@glassworks/meta-portal-plus-installer/sim';
 import { detectWrongFrame } from '../src/standard/detectFrame';
 import { Screens } from '../src/device/UsbPage';
 import { usbDemo } from '../src/device/usbDemo';
@@ -26,6 +28,57 @@ beforeAll(() => {
 afterEach(() => { cleanup(); registry.clear(); history.replaceState(null, '', '/'); });
 
 describe('/meta-portal prepared USB flow with Allow prompt', () => {
+  it('plays the instructions independently of USB, restarts at the hidden menu on Undo, and supports manual navigation', () => {
+    const findUsb = vi.fn(async () => { throw new Error('unexpected USB request'); });
+    const connect = vi.fn(async () => { throw new Error('unexpected connect'); });
+    const session = new UsbSession({ frame: metaPortalGo, findUsb, connect }, true);
+    render(<Screens session={session} />);
+    const player = within(screen.getByRole('group', { name: 'Animation controls' }));
+    const text = within(screen.getByRole('region', { name: 'Plug in the Portal Go' }));
+    const step = (label: RegExp) => player.getByRole('button', { name: label });
+    expect(step(/Settings → Debug/).getAttribute('aria-current')).toBe('step');
+    fireEvent.click(text.getByRole('button', { name: /Lift the rubber cover/ }));
+    expect(screen.getByRole('img', { name: 'Lift the rubber cover' })).toBeTruthy();
+    expect(step(/Lift the rubber cover/).getAttribute('aria-current')).toBe('step');
+    fireEvent.click(step(/Plug in a USB-C/));
+    expect(text.getByRole('button', { name: /Plug in a USB-C/ }).getAttribute('aria-current')).toBe('step');
+    fireEvent.click(step(/Pause animation/));
+    expect(step(/Play animation/)).toBeTruthy();
+    fireEvent.click(step(/Replay animation/));
+    expect(step(/Settings → Debug/).getAttribute('aria-current')).toBe('step');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo install' }));
+    expect(step(/Open the Glassworks menu/).getAttribute('aria-current')).toBe('step');
+    expect(screen.getByText(/top-left corner five times/)).toBeTruthy();
+    expect(screen.getByText(/Apps → Glassworks → Uninstall/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Install instead' }));
+    expect(step(/Settings → Debug/).getAttribute('aria-current')).toBe('step');
+    expect(player.queryByRole('button', { name: /Open the Glassworks menu/ })).toBeNull();
+    expect(findUsb).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [metaPortal, metaPortalSim], [metaPortalPlus, metaPortalPlusSim],
+  ] as const)('shows the rear cable without the Go handle on $id', async (frame, sim) => {
+    const session = await usbDemo(frame, sim, 'find', true);
+    render(<Screens session={session} />);
+    const player = within(screen.getByRole('group', { name: 'Animation controls' }));
+    expect(player.queryByRole('button', { name: /rubber cover/ })).toBeNull();
+    fireEvent.click(player.getByRole('button', { name: /Plug in a USB-C/ }));
+    expect(screen.getByRole('img', { name: 'Plug in a USB-C data cable' })).toBeTruthy();
+  });
+
+  it('shows the browser picker before the trust prompt and never advances the installer from a preview', async () => {
+    const session = await usbDemo(metaPortalGo, metaPortalGoSim, 'debug', true);
+    render(<Screens session={session} />);
+    expect(screen.getByRole('img', { name: 'Pick the Portal Go' })).toBeTruthy();
+    const player = within(screen.getByRole('group', { name: 'Animation controls' }));
+    fireEvent.click(player.getByRole('button', { name: /Tap Allow/ }));
+    expect(screen.getByRole('img', { name: 'Tap Allow on the Portal Go' })).toBeTruthy();
+    expect(session.get().screen).toBe('debug');
+    expect(screen.getByRole('button', { name: 'Connect and install' }).hasAttribute('disabled')).toBe(false);
+  });
+
   it('shows Portal ADB instructions on Find, and Undo-after-restart instructions on Undo Find', async () => {
     const s = await usbDemo(metaPortal, metaPortalSim, 'find', true);
     render(<Screens session={s} />);
@@ -154,9 +207,10 @@ describe('/meta-portal prepared USB flow with Allow prompt', () => {
     const s = await usbDemo(metaPortalGo, metaPortalGoSim, 'find', true);
     render(<Screens session={s} />);
     expect(screen.getByText('Plug in the Portal Go')).toBeTruthy();
-    expect(document.body.textContent).toContain('protective rubber cover over the USB-C port');
+    expect(document.body.textContent).toContain('Lift the rubber cover');
+    expect(document.body.textContent).toContain('inside the handle on the back');
     expect(document.body.textContent).toContain('Settings → Debug → ADB Enabled');
-    expect(document.body.textContent).toContain('battery/dock behavior untouched');
+    expect(document.body.textContent).toContain('account, apps, and charging setup');
 
     fireEvent.click(screen.getByRole('button', { name: 'Undo install' }));
     expect(screen.getByText('Plug in the Portal Go to undo')).toBeTruthy();

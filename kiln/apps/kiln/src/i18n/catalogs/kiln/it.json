@@ -1362,6 +1362,7 @@
   "usb.find.cable": "Collega {the} a questo computer con un cavo USB per il trasferimento dati. Per ora Kiln si limita a controllare il dispositivo. Puoi lasciare disattivato il debug USB.",
   "usb.find.prepared": "Kiln installa l’APK di prova, chiede l’accesso al microfono e al blocco schermo, poi controlla che l’app si apra prima di cambiare HOME. Annulla ripristina il launcher originale.",
   "usb.prepared.title": "Connetti ad Android",
+  "usb.prepared.pickAgain": "Quando il browser lo chiede di nuovo, scegli lo stesso dispositivo e fai clic su Connetti.",
   "usb.prepared.undoTitle": "Ripristina il launcher originale",
   "usb.prepared.undoNote": "Annulla rimuove Glassworks e i suoi dati. Il firmware resta invariato.",
   "usb.prepared.connectInstall": "Connetti e installa",

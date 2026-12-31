@@ -14,6 +14,7 @@ import { withBase } from '../basePath';
 import { lines, rich as frameRich } from '../device/rich';
 import { totalTime as deviceTotalTime, word } from '../device/words';
 import { USB_DEBUGGING_SWITCH, usbDebugPageOf, UsbGuide } from '../device/UsbGuide';
+import { useUsbSetupGuide } from '../device/UsbSetupGuide';
 import { useInstaller } from '../i18n/frameNames';
 import { cap, useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
@@ -1528,9 +1529,10 @@ export function UsbReadingGuide({
     { name: t('image.wayBack'), mark: active === 'guide-undo' ? 'now' : 'todo', go: { run: () => { jump('guide-undo'); } } },
   ];
 
+  const guide = useUsbSetupGuide(dev, 'install');
   const desktopStage = !narrow && (active === 'guide-permissions' || active === 'guide-setup')
     ? <PanelStage frameId={dev.id} awake lamp={{ height: 1, cool: true }} />
-    : (
+    : guide?.illustration ?? (
       <UplightStageFrame lamp={{ height: 0.72 }}>
         <UsbGuide />
       </UplightStageFrame>
@@ -1636,7 +1638,7 @@ export function UsbReadingGuide({
             </div>
           )}
 
-          {(info.printing && !dev.prepared ? brandIds : [brandId]).map(id => {
+          {guide ? <div data-steps="pre-usb">{guide.instructions}</div> : (info.printing && !dev.prepared ? brandIds : [brandId]).map(id => {
             const steps = dev.identifyPicked(id === 'other' ? undefined : id).steps;
             const one = steps.debugging.length === 1;
             const first = steps.debugging[0];
@@ -1747,7 +1749,10 @@ export function UsbReadingGuide({
         <section id="guide-undo" className={g.section} aria-labelledby="guide-undo-h">
           <div className={g.sectionHead}>
             <h2 id="guide-undo-h" tabIndex={-1}>{t('image.wayBack')}</h2>
-            <p>{t('usb.find.undoLede', { the: dev.the })}</p>
+            {dev.prepared?.guide && <p>{dev.prepared.guide.cornerDetail}</p>}
+            <p>{dev.prepared?.undoIntro ?? t('usb.find.undoLede', { the: dev.the })}</p>
+            {dev.prepared?.undoNote && <p>{dev.prepared.undoNote}</p>}
+            {dev.prepared?.guide && <p>{dev.prepared.guide.offline}</p>}
           </div>
         </section>
 

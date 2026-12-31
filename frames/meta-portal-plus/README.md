@@ -65,7 +65,7 @@ This folder defines the **Meta Portal+** device frame (`design/frame.json`, [for
 Meta Portal+ runs [Glassworks for Generic Android](../generic-android/README.md) (`dev.glassworks.generic_android`, `arm64-v8a`) over USB-C with no root or OS modification:
 
 1. Stay signed in to your Meta account and open **Settings → Debug → ADB Enabled** (enter your PIN if asked).
-2. Plug a USB-C data cable into the rear port and open **[kiln.glassworks.dev/meta-portal-plus](https://kiln.glassworks.dev/meta-portal-plus)** in Chrome or Edge.
+2. Connect a USB-C data cable to the rear port. On the 14″ model, it’s just above the power jack on the speaker base. Open **[kiln.glassworks.dev/meta-portal-plus](https://kiln.glassworks.dev/meta-portal-plus)** in Chrome or Edge.
 3. Click **Find device**. Because the Portal+'s **ADB Enabled** switch reportedly looks the same on and off, Kiln checks over USB whether ADB is actually active before continuing.
 4. Pick the Portal+ in the browser list and tap **Allow** on its screen.
 
@@ -73,7 +73,9 @@ Before making Glassworks the home screen, Kiln checks that Android Settings reso
 
 ### Way back to stock
 
-Never use a factory reset to undo: losing Meta sign-in can remove the **Debug** menu.
+**Never factory reset to undo.** Losing Meta sign-in can remove the **Debug** menu.
+
+To reach **Android settings** from Glassworks, tap the top-left corner five times within three seconds. Open the page named for your device and tap **Android settings**.
 
 - **With a computer (Kiln Undo):** If the Portal+ restarted, ADB turned off again. Open Android Settings from the Glassworks menu, go to **Debug**, tap **ADB Enabled**, then run **Undo install** in Kiln. Kiln restores Meta's saved Home screen first and confirms it, drops device admin if an older install had it active, uninstalls Glassworks, and confirms the app is gone.
 - **Without a computer:** Because this frame does not grant Device Admin, open Android Settings from the Glassworks menu and go to **Apps → Glassworks → Uninstall**.

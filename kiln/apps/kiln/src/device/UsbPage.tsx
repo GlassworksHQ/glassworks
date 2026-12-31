@@ -9,6 +9,7 @@ import { withBase } from '../basePath';
 import { useDisplayFrame } from '../i18n/frameNames';
 import { StoppedInstall } from '../report/CheckDetails';
 import { USB_DEBUGGING_SWITCH, usbDebugPageOf, UsbGuide } from './UsbGuide';
+import { useUsbSetupGuide } from './UsbSetupGuide';
 import { Outcome } from '../components/Outcome';
 import { loadOrCreateAdbKey } from '@glassworks/adb';
 import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim, type UsbUndoLeft } from '@glassworks/kiln-core';
@@ -191,7 +192,7 @@ function onDeviceHref(dev: UsbFrame, base?: string): string | undefined {
   return dev.onDevice && base !== undefined ? `${base}/${dev.onDevice.route}` : undefined;
 }
 
-function Find({ s, session, base }: { s: UsbState; session: UsbSession; base?: string }) {
+function Find({ s, session, base, instructions }: { s: UsbState; session: UsbSession; base?: string; instructions?: React.ReactNode }) {
   const t = useKilnT();
   const tx = useText();
   const dev = useDevice();
@@ -200,7 +201,7 @@ function Find({ s, session, base }: { s: UsbState; session: UsbSession; base?: s
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{s.flow === 'undo' ? t('usb.find.undoTitle', { the: dev.the }) : t('usb.find.title', { the: dev.the })}</h2>
-      <p className="lede">{dev.prepared ? (s.flow === 'undo' && dev.prepared.undoIntro ? dev.prepared.undoIntro : dev.prepared.intro) : s.flow === 'undo' ? t('usb.find.undoLede', { the: dev.the }) : t('usb.find.cable', { the: dev.the })}</p>
+      {instructions ?? <p className="lede">{dev.prepared ? (s.flow === 'undo' && dev.prepared.undoIntro ? dev.prepared.undoIntro : dev.prepared.intro) : s.flow === 'undo' ? t('usb.find.undoLede', { the: dev.the }) : t('usb.find.cable', { the: dev.the })}</p>}
       {!uplight && <UsbGuide />}
       <ApkField s={s} session={session} />
       {s.flow === 'install' && isBetaRelease(s.release) && <p className="small">{t('release.beta')}</p>}
@@ -239,12 +240,12 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
       <div className={f ? 'split' : undefined}>
         {f && (
           <div className="fc">
-            {RENDERS[f.id] && <img className="ph" src={RENDERS[f.id]} alt="" />}
+            {!dev.prepared?.guide && RENDERS[f.id] && <img className="ph" src={RENDERS[f.id]} alt="" />}
             <div className="spread"><b>{f.name}</b><span className="pill soon">{STAGE_TEXT[f.status]}</span></div>
             <span className="kind">{KIND_TEXT[f.kind]}</span>
           </div>
         )}
-        <div className="small what"><span>{t('usb.named.what')}</span><span className="muted">{t('usb.whatKilnDoes')}</span></div>
+        <div className="small what"><span>{t('usb.named.what')}</span><span className="muted">{s.flow === 'undo' && dev.prepared?.undoNote ? dev.prepared.undoNote : t('usb.whatKilnDoes')}</span></div>
       </div>
       <ApkField s={s} session={session} />
       {blocked && s.apk && <p className="status err" role="alert">{tx(blocked)}</p>}
@@ -295,14 +296,14 @@ const SWITCH = USB_DEBUGGING_SWITCH;
 /** Where the switch is: the path to the page it is on. */
 const pageOf = usbDebugPageOf;
 
-function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
+function Debug({ s, session, instructions }: { s: UsbState; session: UsbSession; instructions?: React.ReactNode }) {
   const t = useKilnT();
   const tx = useText();
   const dev = useDevice();
   if (dev.prepared) return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{s.flow === 'undo' ? t('usb.prepared.undoTitle') : t('usb.prepared.title')}</h2>
-      <p className="lede">{s.flow === 'undo' && dev.prepared.undoConfirm ? dev.prepared.undoConfirm : dev.prepared.confirm}</p>
+      <h2 id="h">{s.flow === 'undo' ? t('usb.prepared.undoTitle') : instructions ? dev.connect.title : t('usb.prepared.title')}</h2>
+      {instructions ?? <p className="lede">{s.flow === 'undo' && dev.prepared.undoConfirm ? dev.prepared.undoConfirm : dev.prepared.confirm}</p>}
       {s.flow === 'undo' && <p className="small">{dev.prepared.undoNote ?? t('usb.prepared.undoNote')}</p>}
       {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
       <Foot back={{ run: () => session.backFromSteps() }}>
@@ -358,7 +359,7 @@ function Allow({ s, session }: { s: UsbState; session: UsbSession }) {
         <span className="turn-label"><span className="pulse" />{t('wizard.yourTurn')}</span>
         <h2 id="h">{t('usb.allow.title', { the: dev.the })}</h2>
         <p className="lede">{cap(t('usb.allow.lede', { the: dev.the }))}</p>
-        <div className="tab" aria-hidden="true">
+        {!dev.prepared?.guide && <div className="tab" aria-hidden="true">
           <div className="scr">
             <div className="dlg">
               <b>{t('usb.allow.mock.title')}</b>
@@ -367,7 +368,7 @@ function Allow({ s, session }: { s: UsbState; session: UsbSession }) {
               <div className="acts"><span>{t('usb.allow.mock.cancel')}</span><span className="ring">{t('usb.allow.mock.allow')}</span></div>
             </div>
           </div>
-        </div>
+        </div>}
       </>}
       {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
       <Collapsible.Root open={help} onOpenChange={setHelp} className="tech">
@@ -375,7 +376,7 @@ function Allow({ s, session }: { s: UsbState; session: UsbSession }) {
           <ul className="tips">
             <li>{t('usb.allow.tip.pick', { the: dev.the })}</li>
             <li>{rich(t, 'usb.allow.tip.replug', { tryAgain: <b>{t('common.tryAgain')}</b> })}</li>
-            {!paired && <li>{t('usb.allow.tip.toggle')}</li>}
+            {!paired && <li>{dev.prepared?.guide ? dev.prepared.intro : t('usb.allow.tip.toggle')}</li>}
             <li>{rich(t, 'usb.allow.tip.otherTool', { cmd: <code>adb kill-server</code> }, { the: dev.the })}</li>
           </ul>
         </Collapsible.Content>
@@ -694,15 +695,18 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
   const p = { s, session };
   const usbSpec = usbStageTruth(s);
   const stageFrameId = frameOf(s.identified)?.id ?? dev.id;
+  const off = usbSpec.kind === 'device' && usbSpec.off;
+  const guide = useUsbSetupGuide(dev, s.screen === 'find' ? s.flow
+    : s.screen === 'named' || s.screen === 'debug' || s.screen === 'allow' ? s.screen : undefined, off);
   const stage = chip?.kind === 'bad'
     ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
-    : s.screen === 'find'
+    : guide?.illustration ?? (s.screen === 'find'
       ? (
-        <UplightStageFrame lamp={usbSpec.kind === 'device' && usbSpec.off ? { off: true } : { height: 0.72 }}>
+        <UplightStageFrame lamp={off ? { off: true } : { height: 0.72 }}>
           <UsbGuide />
         </UplightStageFrame>
       )
-      : <DeviceStage spec={usbSpec} frameId={stageFrameId} />;
+      : <DeviceStage spec={usbSpec} frameId={stageFrameId} />);
   const usbErr = s.error ?? s.connectError ?? s.findError;
   const support = useInstallSupport(dev.id);
   if (chip?.kind === 'bad' || (support !== undefined && !support.canInstall)) {
@@ -712,10 +716,10 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
     <UsbFrameContext.Provider value={dev}>
       <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen, failure: usbErr ? { detail: usbErr } : undefined }} diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip} stage={stage}>
         {s.screen === 'off' ? <Off />
-          : s.screen === 'find' ? <Find {...p} base={base} />
+          : s.screen === 'find' ? <Find {...p} base={base} instructions={guide?.instructions} />
           : s.screen === 'named' ? <Named {...p} />
           : s.screen === 'brand' ? <Brand {...p} />
-          : s.screen === 'debug' ? <Debug {...p} />
+          : s.screen === 'debug' ? <Debug {...p} instructions={guide?.instructions} />
           : s.screen === 'allow' ? <Allow {...p} />
           : s.screen === 'working' ? <Working s={s} />
           : s.screen === 'done' ? <Done {...p} />

@@ -1362,6 +1362,7 @@
   "usb.find.cable": "Sluit {the} met een USB-datakabel aan op deze computer. Kiln controleert hier alleen het apparaat. Je hoeft USB-foutopsporing nog niet aan te zetten.",
   "usb.find.prepared": "Kiln installeert de test-APK, vraagt toegang tot de microfoon en de schermvergrendeling en controleert dan of de app opent voordat HOME wordt gewijzigd. Ongedaan maken zet de oorspronkelijke launcher terug.",
   "usb.prepared.title": "Verbinden met Android",
+  "usb.prepared.pickAgain": "Als je browser het opnieuw vraagt, kies je hetzelfde apparaat en klik je op Verbinden.",
   "usb.prepared.undoTitle": "Oorspronkelijke launcher terugzetten",
   "usb.prepared.undoNote": "Ongedaan maken verwijdert Glassworks en de app-gegevens. De firmware blijft ongewijzigd.",
   "usb.prepared.connectInstall": "Verbinden en installeren",

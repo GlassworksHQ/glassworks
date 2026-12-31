@@ -29,18 +29,32 @@
     },
     "picks": [],
     "prepared": {
-      "intro": "On your Meta Portal Go, open Settings → Debug → ADB Enabled (enter your PIN if asked). Gently remove the protective rubber cover over the USB-C port with a flat-edge tool, then plug in a USB-C data cable. Stay signed in to your Meta account so the Debug menu stays available.",
-      "undoIntro": "ADB turns off when the Portal Go restarts. Open Android Settings from the Glassworks menu, go to Debug, tap ADB Enabled, and plug a USB-C data cable into the USB-C port under the rubber cover. Without a computer, open Android Settings → Apps → Glassworks → Uninstall.",
-      "confirm": "Confirm this is a battery-powered Meta Portal Go (not a corded Portal, Portal+, or Portal TV). Next, pick the Portal Go in the browser list and tap Allow on its screen. Kiln checks the exact model before changing anything.",
-      "undoConfirm": "Confirm this is the Meta Portal Go to restore. Next, pick the Portal Go in the browser list and tap Allow on its screen. Kiln restores Meta's Home screen first, then removes Glassworks.",
+      "intro": "Stay signed in to Meta. Tap ADB Enabled once and enter your PIN if asked. The row looks the same on and off.",
+      "undoIntro": "ADB turns off when the Portal Go restarts. To turn it back on, tap ADB Enabled once. Enter your PIN if asked.",
+      "guide": {
+        "corner": "Open the Glassworks menu",
+        "cornerDetail": "Tap the top-left corner five times quickly. Open the page named for your device, then tap Android settings.",
+        "undoSettings": "Android settings",
+        "handleCover": {
+          "title": "Lift the rubber cover",
+          "detail": "Look inside the handle on the back. Use a flat edge to gently lift out the whole rubber cover. Leave the base alone."
+        },
+        "cable": {
+          "title": "Plug in a USB-C data cable",
+          "detail": "Connect the port in the handle to your computer. A charge-only cable won’t work."
+        },
+        "offline": "Without a computer, go to Android settings → Apps → Glassworks → Uninstall."
+      },
+      "confirm": "Check for a handle on the back. The Portal Go has a battery and lifts off its charging dock. Kiln verifies the model before making changes.",
+      "undoConfirm": "Make sure this is the Portal Go you want to restore. Check for a handle on the back. The Portal Go has a battery and lifts off its charging dock.",
       "missing": "ADB isn't active over USB yet. The Portal Go's ADB Enabled switch looks the same on and off—tap ADB Enabled once more in Settings → Debug, then click Find device again.",
-      "note": "Battery-powered Portal Go only (use Meta Portal for corded 8\"/10\" models or Meta Portal+ for 14\"/15.6\" models). Kiln checks the model before writing anything, saves Meta's Home screen first, and leaves your Meta account, apps, and battery/dock behavior untouched. Never use a factory reset to undo.",
-      "undoNote": "Undo restores Meta's Home screen, removes Glassworks, and leaves your Meta account, apps, and battery/dock behavior untouched. Never use a factory reset to undo.",
+      "note": "Kiln checks the model and saves Meta’s Home screen. It leaves your account, apps, and charging setup alone. Never use a factory reset to undo.",
+      "undoNote": "Kiln restores Meta's Home screen first, then removes Glassworks. Your account and other apps stay in place. Never use a factory reset to undo.",
       "allowPrompt": true
     },
     "connect": {
       "title": "Connect to your Portal Go",
-      "body": "Plug a USB-C data cable into the Portal Go (under the protective rubber cover) with Settings → Debug → ADB Enabled turned on, then tap Allow on its screen.",
+      "body": "With Settings → Debug → ADB Enabled on, connect a USB-C data cable to the port under the rubber insert in the rear handle. Tap Allow on the Portal Go.",
       "pick": "your Portal Go"
     },
     "grants": {
@@ -63,7 +77,7 @@
   "picker": {
     "needs": [
       "A Meta Portal Go signed in to Meta (charged or on its dock)",
-      "A USB-C data cable (port is behind the rubber cover)",
+      "A USB-C data cable and a flat edge to lift the rubber insert in the rear handle",
       "Settings → Debug → ADB Enabled turned on"
     ],
     "wayBack": "Meta's apps, account, and battery/dock behavior stay untouched. Undo restores Meta's Home and removes Glassworks.",

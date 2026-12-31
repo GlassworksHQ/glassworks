@@ -1,0 +1,399 @@
+/* Keep the whole path readable without watching the player. Selecting a line replays that move. */
+.steps {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: 0 -10px;
+  padding: 0;
+}
+
+.steps button {
+  display: flex;
+  gap: 14px;
+  width: 100%;
+  text-align: start;
+  padding: 10px;
+  color: var(--fg);
+  background: none;
+  border: 0;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.steps button:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.steps b { font-weight: 550; font-size: 17px; line-height: 1.4; }
+.steps small { display: block; font-size: 14px; line-height: 1.45; color: var(--muted); margin-top: 3px; }
+.number {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--muted);
+}
+
+.steps [aria-current] .number {
+  color: var(--night);
+  box-shadow: none;
+  background: var(--ember-gradient);
+}
+
+.controls { width: min(100%, 440px); }
+.controls :global(.guide-controls) { color: var(--fg); text-align: center; font-size: 14px; }
+.controls :global(.guide-track) button[aria-current]::before {
+  background: linear-gradient(95deg, var(--ember-a), var(--ember-b));
+}
+
+.stage {
+  --screen-bg: color-mix(in srgb, var(--night) 80%, var(--s-fa));
+  --screen-panel: color-mix(in srgb, var(--night) 54%, var(--s-fa));
+  --screen-line: color-mix(in srgb, var(--night) 34%, var(--s-fa));
+  --screen-muted: color-mix(in srgb, var(--s-fg), var(--s-mu));
+  --screen-sky: color-mix(in srgb, var(--sky) 62%, var(--s-fg));
+  --tool-ink: color-mix(in srgb, var(--lamp-b) 55%, var(--night));
+  position: relative;
+  width: min(100%, 600px, max(365px, calc((100dvh - 242px) * 1.36)));
+  aspect-ratio: 1.36;
+  pointer-events: none;
+  margin-bottom: 8px;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  animation-name: present;
+}
+
+.rear { width: 100%; height: 100%; }
+.scene > div:not(.laptop), .preview { transform: scale(1.1); }
+.preview { animation: present .65s ease-out; }
+.laptop {
+  position: absolute;
+  inset: 15% 12%;
+  container-type: inline-size;
+  border-radius: 4% / 6%;
+  box-shadow: 0 0 0 1px var(--s-mu), 0 20px 36px color-mix(in srgb, var(--night) 30%, transparent);
+  background: var(--night);
+  color: var(--s-fg);
+}
+.laptop::after {
+  content: "";
+  position: absolute;
+  inset: 100% -8% -4%;
+  border-radius: 1px 1px 9% 9% / 0 0 100% 100%;
+  background: linear-gradient(var(--screen-muted), var(--s-mu) 45%, var(--screen-panel));
+}
+.browser {
+  position: absolute;
+  inset: 4% 3%;
+  background: linear-gradient(128deg, var(--screen-panel), var(--screen-bg));
+  border-radius: 2cqw;
+  display: grid;
+  place-items: center;
+}
+.chooser {
+  width: 81%;
+  position: relative;
+  display: grid;
+  gap: 3cqw;
+  font-size: 4.3cqw;
+  padding: 4cqw;
+  border-radius: 3cqw;
+  background: var(--screen-bg);
+  box-shadow: 0 1cqw 5cqw color-mix(in srgb, var(--night) 55%, transparent);
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+  border-radius: 1.4cqw;
+  padding: 2.2cqw;
+  background: color-mix(in srgb, var(--sky) 24%, var(--screen-panel));
+  animation-name: pick;
+}
+.choice svg { width: 6cqw; }
+.connect {
+  justify-self: end;
+  border-radius: 6cqw;
+  padding: 1.6cqw 4cqw;
+  background: var(--screen-sky);
+  color: var(--night);
+  font-weight: 520;
+  animation-name: enable;
+}
+.cursor {
+  position: absolute;
+  width: 6.5cqw;
+  left: 82%;
+  top: 84%;
+  animation-name: point;
+  filter: drop-shadow(0 1cqw 1cqw color-mix(in srgb, var(--night) 30%, transparent));
+}
+@keyframes pick { 0%, 28% { background: var(--screen-panel); } 32%, 100% { background: color-mix(in srgb, var(--sky) 24%, var(--screen-panel)); } }
+@keyframes enable { 0%, 28% { opacity: .36; } 32%, 100% { opacity: 1; } }
+@keyframes point {
+  0%, 7% { transform: translate(10cqw, -19cqw); }
+  22%, 36% { transform: translate(-21cqw, -16cqw); }
+  28% { transform: translate(-21cqw, -16cqw) scale(.75); }
+  58%, 80% { transform: none; }
+  70% { transform: scale(.75); }
+  100% { transform: translate(3cqw, 2cqw); }
+}
+.screen {
+  position: absolute;
+  inset: 0;
+  font-size: 5.1cqw;
+  color: var(--s-fg);
+  background: linear-gradient(145deg, var(--screen-panel), var(--screen-bg) 78%);
+  font-weight: 450;
+  line-height: 1.22;
+  text-align: start;
+}
+
+.heading {
+  display: block;
+  margin-top: 4%;
+  text-align: center;
+  font-weight: 580;
+  font-size: 6cqw;
+}
+.sidebar {
+  position: absolute;
+  inset: 27% auto 7% 5%;
+  width: 28%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.sidebar i, .setting i, .drawer i {
+  display: block;
+  width: 60%;
+  height: 1.5cqw;
+  border-radius: 2cqw;
+  background: var(--s-fa);
+  opacity: .42;
+}
+.sidebar i:nth-child(2n) { width: 41%; }
+.sidebar i:nth-child(3n) { width: 79%; }
+.sidebar b {
+  position: relative;
+  padding: 1.4cqw 2.2cqw;
+  margin-inline: -2.2cqw;
+  border-radius: 1.6cqw;
+  font-weight: 520;
+  background: var(--screen-line);
+  animation-name: selectPage;
+}
+.setting {
+  position: absolute;
+  inset: 27% 5% auto 41%;
+  padding-bottom: 4%;
+  border-bottom: 1px solid var(--screen-line);
+  animation-name: openPage;
+}
+.setting i:last-child { width: 91%; }
+.setting > div, .drawer > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  margin-block: 3.2cqw 2.5cqw;
+}
+.chevron {
+  width: 2.5cqw;
+  height: 2.5cqw;
+  margin-right: 1.75cqw;
+  border: solid var(--screen-muted);
+  border-width: .55cqw .55cqw 0 0;
+  transform: rotate(45deg);
+}
+.touch {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 6.4cqw;
+  height: 6.4cqw;
+  margin-top: -3.2cqw;
+  border-radius: 50%;
+  border: .55cqw solid var(--s-fg);
+  background: var(--ember-gradient);
+  box-shadow: 0 0 0 1.6cqw color-mix(in srgb, var(--lamp-a) 30%, transparent), 0 0 5cqw color-mix(in srgb, var(--ember-b) 60%, transparent);
+  animation-name: tap;
+}
+.sidebar .touch { animation-name: firstTap; opacity: 0; right: 3cqw; }
+.dialog {
+  position: absolute;
+  inset: 6% 7%;
+  padding: 4cqw;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1cqw;
+  color: var(--screen-muted);
+  background: var(--screen-panel);
+  border-radius: 3cqw;
+  box-shadow: 0 2cqw 6cqw color-mix(in srgb, var(--night) 55%, transparent);
+  font-size: 3.85cqw;
+  line-height: 1.18;
+}
+.dialog > b { color: var(--s-fg); font-size: 4.8cqw; font-weight: 530; }
+.trust, .actions { display: flex; align-items: center; gap: 3cqw; }
+.trust i {
+  position: relative;
+  width: 5cqw;
+  height: 5cqw;
+  flex: none;
+  color: var(--night);
+  border: .4cqw solid var(--screen-sky);
+  border-radius: .8cqw;
+  text-align: center;
+  font-style: normal;
+  font-weight: 750;
+}
+.scene[data-scene="allow"] .trust i { background: var(--screen-sky); }
+.trust .touch { right: -1.1cqw; }
+.actions { justify-content: flex-end; color: var(--screen-sky); gap: 7cqw; }
+.actions b { position: relative; margin-right: 3cqw; }
+.actions .touch { right: -3.9cqw; }
+.dialog .touch { animation-name: confirm; }
+
+.dashboard { width: 100%; height: 100%; object-fit: cover; opacity: .65; }
+.gesture {
+  position: absolute;
+  inset: 3% auto auto 2%;
+  padding: 1.6cqw 3cqw 1.6cqw 12cqw;
+  background: color-mix(in srgb, var(--night) 85%, transparent);
+  border-radius: 6cqw;
+  animation-name: gesture;
+}
+.gesture .touch { left: 2cqw; }
+.drawer {
+  position: absolute;
+  inset: 0 0 0 28%;
+  padding: 6cqw;
+  background: color-mix(in srgb, var(--screen-bg) 96%, transparent);
+  animation-name: drawer;
+}
+.drawer i { margin-top: 6cqw; }
+.drawer i + i { width: 43%; }
+.drawer > div {
+  padding-block: 3.8cqw;
+  border-block: 1px solid var(--screen-line);
+  margin-top: 6cqw;
+}
+.drawer .touch { animation-name: linkTap; }
+
+.locate { animation-name: locate; }
+.cap { animation-name: lift; }
+.insert { animation-name: uncover; }
+.reveal { animation-name: expose; }
+.wedge { animation-name: pry; }
+.plug { animation-name: insert; }
+.tip { animation-name: retract; }
+
+.scene, .scene * {
+  animation-duration: var(--duration);
+  animation-play-state: var(--play);
+  animation-fill-mode: both;
+  animation-timing-function: cubic-bezier(.33, 0, .2, 1);
+}
+
+/* Five taps inside the launcher's three-second window. */
+.gesture .touch { animation: cornerTap .42s ease-out .45s 5 var(--play) both; }
+@keyframes cornerTap {
+  0% { transform: scale(1.1); opacity: .82; }
+  48% { transform: scale(.64); opacity: 1; }
+  100% { transform: scale(1.22); opacity: .68; }
+}
+@keyframes gesture { 0%, 43% { opacity: 1; } 51%, 100% { opacity: 0; } }
+@keyframes drawer {
+  0%, 43% { transform: translateX(100%); }
+  54%, 100% { transform: none; }
+}
+@keyframes linkTap {
+  0%, 56% { opacity: 0; transform: translate(-90%, 100%); }
+  68%, 85% { opacity: 1; transform: none; }
+  78% { opacity: 1; transform: scale(.64); }
+  92%, 100% { opacity: 0; transform: scale(1.35); }
+}
+
+@keyframes present {
+  from { opacity: .68; transform: translateY(4px) scale(.985); }
+  9%, 95% { opacity: 1; transform: none; }
+  to { opacity: .78; }
+}
+@keyframes selectPage {
+  0%, 24% { background: transparent; }
+  30%, 100% { background: var(--screen-line); }
+}
+@keyframes openPage {
+  0%, 25% { opacity: 0; transform: translateX(6%); }
+  34%, 100% { opacity: 1; transform: none; }
+}
+@keyframes firstTap {
+  0%, 7% { opacity: 0; transform: translate(80%, 60%) scale(.7); }
+  17%, 32% { opacity: 1; transform: none; }
+  25% { opacity: 1; transform: scale(.68); }
+  40%, 100% { opacity: 0; transform: scale(1.45); }
+}
+@keyframes tap {
+  0%, 40% { opacity: 0; transform: translate(-80%, 180%) scale(.7); }
+  54%, 72% { opacity: 1; transform: none; }
+  65% { opacity: 1; transform: scale(.68); }
+  82%, 100% { opacity: 0; transform: scale(1.45); }
+}
+@keyframes confirm {
+  0%, 95%, 100% { opacity: 0; transform: scale(1.5); }
+  28%, 74% { opacity: 1; transform: none; }
+  53% { opacity: 1; transform: scale(.7); }
+}
+@keyframes locate {
+  0%, 32%, 100% { opacity: 0; }
+  5% { opacity: 1; transform: scale(.9); }
+  33%, 100% { transform: scale(2.3); }
+}
+@keyframes pry {
+  0%, 13% { transform: translate(136px, 92px); }
+  34% { transform: translate(3px, 3px); }
+  46% { transform: translate(2px, -14px) rotate(15deg); }
+  75%, 100% { transform: translate(165px, 100px); }
+}
+@keyframes lift {
+  0%, 34% { transform: none; }
+  48% { transform: translate(4px, -16px) rotate(-6deg); }
+  73%, 100% { transform: translate(8px, -201px) rotate(-14deg); }
+}
+@keyframes uncover { 0%, 44% { opacity: 1; } 59%, 100% { opacity: 0; } }
+@keyframes expose { 0%, 44% { opacity: 0; } 59%, 100% { opacity: 1; } }
+@keyframes insert {
+  0%, 14% { transform: translate(118px, 86px); }
+  40%, 51% { transform: translate(59px, 43px); }
+  70%, 100% { transform: translate(-40px, -22px); }
+}
+@keyframes retract {
+  0%, 60% { opacity: 1; }
+  66%, 100% { opacity: 0; }
+}
+
+@media (max-width: 860px) {
+  .stage { width: min(100%, 375px); margin-bottom: 2px; }
+  .controls { max-width: 352px; }
+  .steps { margin-block: 0; }
+  .steps b { font-size: 16px; }
+  .scene > div:not(.laptop), .preview { transform: scale(1.16); }
+}
+
+@media (prefers-reduced-motion: reduce), print {
+  .scene, .scene * { animation: none !important; }
+  .cap { transform: translate(-7px, -63px) rotate(-6deg); }
+  .wedge { transform: translate(4px, 10px); }
+  .reveal { opacity: 0; }
+  .plug { transform: translate(46px, 34px); }
+  .locate, .controls :global(.guide-toggle) { display: none; }
+  .sidebar .touch { opacity: 1; }
+  .controls :global(.guide-controls) > span { grid-column: 1 / -1; }
+}

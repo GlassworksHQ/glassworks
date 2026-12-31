@@ -1362,6 +1362,7 @@
   "usb.find.cable": "Podłącz {the.acc} do tego komputera kablem USB do transmisji danych. Na tym etapie Kiln tylko sprawdza urządzenie. Debugowanie USB może na razie pozostać wyłączone.",
   "usb.find.prepared": "Kiln instaluje testowy APK, prosi o dostęp do mikrofonu i blokady ekranu, a potem sprawdza, czy aplikacja się otwiera, zanim zmieni HOME. Cofnij przywraca oryginalny launcher.",
   "usb.prepared.title": "Połącz z Androidem",
+  "usb.prepared.pickAgain": "Gdy przeglądarka zapyta ponownie, wybierz to samo urządzenie i kliknij Połącz.",
   "usb.prepared.undoTitle": "Przywróć oryginalny launcher",
   "usb.prepared.undoNote": "Cofnij usuwa Glassworks i jego dane. Oprogramowanie układowe pozostaje bez zmian.",
   "usb.prepared.connectInstall": "Połącz i zainstaluj",

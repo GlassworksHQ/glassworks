@@ -64,7 +64,7 @@ This folder defines the **Meta Portal Go** device frame (`design/frame.json`, [f
 Meta Portal Go runs [Glassworks for Generic Android](../generic-android/README.md) (`dev.glassworks.generic_android`, `arm64-v8a`) over USB-C with no root or OS modification:
 
 1. Stay signed in to your Meta account and open **Settings → Debug → ADB Enabled** (enter your PIN if asked).
-2. Per [Meta's Portal setup guide](https://developers.meta.com/vr/documentation/android-apps/portal-setup/), gently remove the protective rubber cover over the USB-C port using a flathead screwdriver or rigid flat-edge tool, then plug in a USB-C data cable.
+2. Find the rubber insert **inside the handle on the back**. Slip a rigid flat edge under the lower lip and gently lift the insert out as shown in [Meta's setup photo](https://developers.meta.com/vr/documentation/android-apps/portal-setup/). Leave the base alone. Plug a USB-C data cable into the exposed port.
 3. Open **[kiln.glassworks.dev/meta-portal-go](https://kiln.glassworks.dev/meta-portal-go)** in Chrome or Edge and click **Find device**. Because the Portal's **ADB Enabled** switch reportedly looks the same on and off, Kiln checks over USB whether ADB is actually active before continuing.
 4. Pick the Portal Go in the browser list and tap **Allow** on its screen.
 
@@ -72,7 +72,9 @@ Before making Glassworks the home screen, Kiln checks that Android Settings reso
 
 ### Way back to stock
 
-Never use a factory reset to undo: losing Meta sign-in can remove the **Debug** menu.
+**Never factory reset to undo.** Losing Meta sign-in can remove the **Debug** menu.
+
+To reach **Android settings** from Glassworks, tap the top-left corner five times within three seconds. Open the page named for your device and tap **Android settings**.
 
 - **With a computer (Kiln Undo):** If the Portal Go restarted, ADB turned off again. Open Android Settings from the Glassworks menu, go to **Debug**, tap **ADB Enabled**, connect over USB-C, and run **Undo install** in Kiln. Kiln restores Meta's saved Home screen first and confirms it, drops device admin if an older install had it active, uninstalls Glassworks, and confirms the app is gone.
 - **Without a computer:** Because this frame does not grant Device Admin, open Android Settings from the Glassworks menu and go to **Apps → Glassworks → Uninstall**. (If an earlier install did grant Device Admin, Glassworks' **Device** page also offers **Remove Glassworks** to drop admin and open Uninstall.)

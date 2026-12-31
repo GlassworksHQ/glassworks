@@ -194,6 +194,16 @@ export interface UsbFrame {
     missing: string;
     note?: string;
     undoNote?: string;
+    /** Illustrated setup for a device with a direct debugging menu and a rear USB-C port.
+     * The menu path and switch label come from identifyPicked().steps.unlock. */
+    guide?: {
+      corner: string;
+      cornerDetail: string;
+      undoSettings: string;
+      handleCover?: { title: string; detail: string };
+      cable: { title: string; detail: string };
+      offline: string;
+    };
     /** True when the device shows Android's normal Allow USB debugging prompt instead of being pre-paired. */
     allowPrompt?: boolean;
   };

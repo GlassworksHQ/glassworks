@@ -54,17 +54,20 @@ function lampStyleOf(lamp: LampSpec): CSSProperties {
 export function UplightStageFrame({
   lamp = {},
   compact = true,
+  fit = false,
   below,
   children,
 }: {
   lamp?: LampSpec;
   compact?: boolean;
+  /** Keep an interactive diagram and its controls in reach beside the written steps on tall screens. */
+  fit?: boolean;
   below?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className={`${s.stage} ${compact ? s.stageCompact : ''}`}>
-      <div className={s.above}>
+      <div className={fit ? `${s.above} ${s.fitted}` : s.above}>
         <div className={s.hairline} aria-hidden="true" />
         <div className={s.lampWrap} aria-hidden="true">
           <div

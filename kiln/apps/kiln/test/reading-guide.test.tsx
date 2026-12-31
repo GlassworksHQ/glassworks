@@ -270,11 +270,17 @@ describe('reading guide covers every frame in ENGINE', () => {
     assertNoPreUsbKilnButtons(view.container);
 
     if (entry.kind === 'usb') {
-      expect(view.container.querySelector('.usb-guide svg')).toBeTruthy();
+      if (entry.frame.prepared?.guide) {
+        expect(screen.getByRole('group', { name: 'Animation controls' })).toBeTruthy();
+        expect(view.container.querySelector('#guide-debug')?.textContent).toContain(entry.frame.prepared.guide.cable.title);
+        expect(view.container.querySelector('#guide-debug')?.textContent).not.toMatch(/seven times|7 times/i);
+      } else expect(view.container.querySelector('.usb-guide svg')).toBeTruthy();
       expect(view.container.querySelector('.tab .dlg')).toBeTruthy();
       expect(screen.getByRole('heading', { name: /Turn on USB debugging/i })).toBeTruthy();
-      // Item 1: never claim the user can uninstall from Android Settings
-      expect(view.container.textContent).not.toMatch(/uninstall.*Android Settings|Android Settings.*uninstall/i);
+      // Only display an offline uninstall path on frames which explicitly support one.
+      if (entry.frame.prepared?.guide?.offline) {
+        expect(view.container.querySelector('#guide-undo')?.textContent).toContain(entry.frame.prepared.guide.offline);
+      } else expect(view.container.textContent).not.toMatch(/uninstall.*Android Settings|Android Settings.*uninstall/i);
       // Item 7: USB handoff appears BEFORE "Tap Allow"
       const usbBox = view.container.querySelector('[data-handoff="usb"]')!;
       const allowSection = view.container.querySelector('#guide-allow')!;

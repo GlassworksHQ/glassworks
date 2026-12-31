@@ -24,6 +24,8 @@
   overflow: visible;
 }
 
+.fitted { max-height: 498px; }
+
 /* Reserved row under the lit line: holds recovery player controls / pinout card without ever shifting the lamp. */
 .below {
   position: relative;

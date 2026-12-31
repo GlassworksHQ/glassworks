@@ -1362,6 +1362,7 @@
   "usb.find.cable": "Conecte {the} a este computador com um cabo USB de dados. Por enquanto, o Kiln só verifica o dispositivo. Você pode deixar a depuração USB desativada.",
   "usb.find.prepared": "O Kiln instala o APK de teste, pede acesso ao microfone e ao bloqueio de tela e verifica se o app abre antes de trocar o HOME. Desfazer restaura o launcher original.",
   "usb.prepared.title": "Conectar ao Android",
+  "usb.prepared.pickAgain": "Quando o navegador perguntar de novo, escolha o mesmo dispositivo e clique em Conectar.",
   "usb.prepared.undoTitle": "Restaurar o launcher original",
   "usb.prepared.undoNote": "Desfazer remove o Glassworks e os dados do app. O firmware não muda.",
   "usb.prepared.connectInstall": "Conectar e instalar",
