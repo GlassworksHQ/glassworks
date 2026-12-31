@@ -79,6 +79,10 @@
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md"
     },
     "undo": {
+      "controllerSkipped": {
+        "verified": "Kiln checked the startup software against your backup. You can unplug the cable once your panel finishes starting.",
+        "next": "If you changed the radio firmware in Glassworks, the radio may still be using it. To restore Aqara’s original radio firmware, wait for Android to start, reinstall Glassworks, then run Undo again. This time, complete the Remove Glassworks step."
+      },
       "factory": {
         "title": "Reset to Aqara factory settings",
         "detail": "Restores Aqara's original software and erases the panel so it starts like new. Wi-Fi, settings, and Aqara pairing will be removed.",

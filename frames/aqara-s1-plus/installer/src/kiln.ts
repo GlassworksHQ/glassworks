@@ -33,6 +33,7 @@ const code = {
     return { state: u.state, log: u.state === 'unknown' ? `silent updates: not read back (${u.detail})` : `silent updates: root update service ${u.state === 'on' ? 'in place' : 'missing'}` };
   },
   updateStates: Object.keys(UPDATE_STATES),
+  restoresControllerFirmwareOnRemoval: true,
   giveBack: (p: PanelShell, on: (step: string, detail?: string) => void) => unprovision(p, on),
 };
 

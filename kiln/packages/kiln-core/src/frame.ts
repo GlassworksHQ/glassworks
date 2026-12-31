@@ -50,6 +50,7 @@ export interface FrameWords {
    * `stillOn`: when the maker's apps are back on but our app is still active.
    */
   undo: {
+    controllerSkipped?: { verified: string; next: string };
     factory: { title: string; detail: string; restored: string };
     keep: { title: string; detail: string; restored: string };
     giveBack: { lede: string; giving: string; back: string; stillOn: string };
@@ -287,6 +288,7 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   need(o.undo?.factory, 'undo.factory.', ['title', 'detail', 'restored']);
   need(o.undo?.keep, 'undo.keep.', ['title', 'detail', 'restored']);
   need(o.undo?.giveBack, 'undo.giveBack.', ['lede', 'giving', 'back', 'stillOn']);
+  if (o.undo.controllerSkipped) need(o.undo.controllerSkipped, 'undo.controllerSkipped.', ['verified', 'next']);
   for (const k of silent) if (!o.silent?.[k]) throw new Error(`installer.json words.silent.${k}: missing`);
   for (const [k, s] of Object.entries(o.silent ?? {})) {
     need(s, `silent.${k}.`, ['word', 'line']);

@@ -826,7 +826,7 @@ export function WizardReadingGuide({
                       <>{t('guide.undo.skipFactoryOnly', { factory: frame.undo.factory.title, keep: frame.undo.keep.title })}{' '}</>
                     )}
                     {skipConsequence}
-                    {frame.restoresControllerFirmwareOnRemoval && <>{' '}{t('undo.done.radioNext')}</>}
+                    {frame.restoresControllerFirmwareOnRemoval && <>{' '}{frame.undo.controllerSkipped?.next ?? t('undo.done.radioNext')}</>}
                   </Note>
                 )}
               </section>

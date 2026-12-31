@@ -424,7 +424,9 @@ describe('reading guide covers every frame in ENGINE', () => {
       if (entry.frame.launcherOffIfSkipped) {
         expect(view!.container.textContent).toContain(`${entry.frame.launcherOffIfSkipped}’s home screen back on`);
       }
-      if (entry.frame.restoresControllerFirmwareOnRemoval) {
+      if (entry.frame.id === s1Frame.id) {
+        expect(view!.container.textContent).toContain('Aqara’s original radio firmware');
+      } else if (entry.frame.restoresControllerFirmwareOnRemoval) {
         expect(view!.container.textContent).toMatch(/Thread or Zigbee router firmware may still be on the radio/i);
       }
     }

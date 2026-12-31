@@ -919,7 +919,11 @@ export function StorageCopy({ session, ahead = false }: { session: Session; ahea
  * 7 · Done: calm Uplight completion with cool sky-to-violet light on the panel stage.
  * Backup download remains the single ember action when present; otherwise Back to Kiln leads.
  */
-export function Done({ s, session, frame, children, proveOriginal = true }: SP & { children?: ReactNode; proveOriginal?: boolean }) {
+export function Done({ s, session, frame, children, proveOriginal = true, radioSkipped }: SP & {
+  children?: ReactNode;
+  proveOriginal?: boolean;
+  radioSkipped?: KilnFrame['undo']['controllerSkipped'];
+}) {
   const t = useKilnT();
   const tx = useText();
   const d = s.done!;
@@ -946,8 +950,8 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
       {isUndo && d.removal && <RemovalResult note={d.removal} />}
       {isUndo && d.radioSkipped && (
         <>
-          <p className="small">{t('undo.done.bootVerified')}</p>
-          <Note tone="turn" title={t('undo.done.radioSkipped')}>{t('undo.done.radioNext')}</Note>
+          <p className="small">{radioSkipped?.verified ?? t('undo.done.bootVerified')}</p>
+          <Note tone="turn" title={t('undo.done.radioSkipped')}>{radioSkipped?.next ?? t('undo.done.radioNext')}</Note>
         </>
       )}
       {isUndo && !d.radioSkipped && (

@@ -148,9 +148,14 @@ describe.each([{ frame: xlFrame, sim: xlSim }, { frame: x1iFrame, sim: x1iSim },
   });
 });
 
-it('skipping removal on other frames leaves out radio recovery and Shelly\'s launcher', async () => {
+it('skipping removal on the S1 explains how to restore Aqara’s radio after the reset', async () => {
   const s = await undo('undo-done-skipped');
-  expect(document.body.textContent).not.toContain('radio recovery');
+  expect(s.store.state.done).toMatchObject({ radioSkipped: true, body: s1PlusUi.undo.factory.restored });
+  expect(document.body.textContent).toContain('Kiln skipped radio recovery');
+  expect(document.body.textContent).toContain('Aqara’s original radio firmware');
+  expect(document.body.textContent).toContain('reinstall Glassworks');
+  expect(document.body.textContent).toContain('Remove Glassworks');
+  expect(document.body.textContent).not.toMatch(/U-Boot Copy A|original Zigbee firmware|Every part checked/);
   expect(document.body.textContent).not.toContain('home screen?');
   s.close();
 });
