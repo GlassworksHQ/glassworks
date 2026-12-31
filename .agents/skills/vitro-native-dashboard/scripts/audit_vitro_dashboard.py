@@ -1817,7 +1817,7 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
         ids = [e.get("entity") if isinstance(e, dict) else e for e in entities]
         numeric = ("sensor", "input_number", "number", "counter")
         if not state_map and any(isinstance(i, str) and i.split(".")[0] not in numeric for i in ids):
-            add("mini-graph-card graphs only numbers without a `state_map`")
+            add("Add a `state_map` for nonnumeric states. The real mini-graph-card shows no graph either.")
     th = card.get("color_thresholds")
     if isinstance(th, list) and len(th) > 0:
         def valued(idx: int) -> bool:
@@ -1843,8 +1843,13 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
                 if c:
                     colors.append(c)
 
-    if any(not _mini_graph_color(c) for c in colors):
-        add("mini-graph-card color that isn't a CSS color or a theme's variable")
+    # Invalid literals are ignored by CSS. Never apply this to a fallback inside var().
+    def invalid_literal(raw):
+        v = raw.strip(_KOTLIN_WS_CHARS).lower()
+        return len(raw) <= 200 and any(re.search(p["pattern"], v) for p in NATIVE_OPTIONS["defs"]["miniGraphInvalidPaint"]["anyOf"])
+
+    if any(not _mini_graph_color(c) and not invalid_literal(c) for c in colors):
+        add("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.")
     own = " ".join(json.dumps(card.get(k)) for k in ("card_mod", "style"))
     if any(name in own for c in colors for name in _MINI_GRAPH_VARIABLE.findall(c)):
         add("mini-graph-card color from a variable its own card_mod sets")

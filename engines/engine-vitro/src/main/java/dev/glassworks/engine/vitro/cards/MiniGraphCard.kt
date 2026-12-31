@@ -137,6 +137,8 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private var left = false
 
     init {
+        // ha-card[group] wins over a plain ha-card rule, keeps the fill and radius, and yields to !important.
+        if (mg.group) makeBorderless()
         layout.header = if (mg.showName || mg.showIcon) MiniGraphLayout.Header(if (mg.showName) name else null, if (mg.showIcon) icon else null) else null
         layout.primary = if (mg.showState) MiniGraphLayout.StateRow(primary.indicator, primary.value, primary.uom, primary.under) else null
         layout.secondary = if (mg.showState) secondary.map { MiniGraphLayout.StateRow(it.indicator, it.value, it.uom, hit = it.hit) } else emptyList()
@@ -370,6 +372,8 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         if (mg.showIcon) icon.setIcon(MiniGraphStates.icon(mg.icon, s0), when {
             !mg.iconAdaptiveColor -> ctx.theme.stateIconColor
             colors.known(i0) -> color0
+            // Invalid inline color leaves .icon's rule in force. An unresolved var() instead inherits the text color.
+            colors.invalidPaint(i0) -> ctx.theme.stateIconColor
             else -> text
         })
         for (sv in listOf(primary) + secondary) {

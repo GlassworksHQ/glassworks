@@ -1,0 +1,150 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.MiniGraphCardView
+import dev.glassworks.engine.vitro.cards.MiniGraphConfig
+import dev.glassworks.engine.vitro.cards.MiniGraphLayout
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HistoryPoint
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.shadowReachPx
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
+
+/** mini-graph-card 0.13.0, style.js:49-61. Positions measured in HA's frontend from the edge of ha-card. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MiniGraphGroupTest {
+    private val now = 1_794_499_680_000L
+
+    private fun draw(width: Int, css: String = "", legend: Boolean = false): MiniGraphCardView {
+        val left = graphWorkLeft()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        val id = "binary_sensor.front_door"
+        store.putLocal(EntityState(id, "on", emptyMap()))
+        val theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(
+            cardBorderWidthDp = 3f, cardShadowCss = "0 3px 5px #470099", cardElevationDp = 3f,
+        )
+        val ctx = VitroCardContext(
+            context = activity, haBase = "http://192.0.2.1", store = store, theme = theme,
+            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> error("Mapped states need the original history") },
+            fetchStateHistory = { _, _, _, value, done ->
+                val minutes = listOf(1560, 840, 720, 540, 480, 360, 300, 40)
+                val states = listOf("off", "on", "off", "unavailable", "off", "on", "off", "on")
+                done(minutes.zip(states).mapNotNull { (m, s) -> value(s)?.let { HistoryPoint(now / 1000.0 - m * 60, it) } })
+            },
+            subscribeTemplate = { _, _ -> {} }, now = { now },
+        )
+        val raw = JSONObject("""{"type":"custom:mini-graph-card", "name":"Front door", "group":true,
+            "entities":[{"entity":"$id", "id":"unused"}], "state_map":["off",{"value":"on","label":true}],
+            "line_color":"#47bbee", "show":{"icon":false,"points":true}}""")
+        if (legend) {
+            raw.getJSONArray("entities").getJSONObject(0).put("name", "Front")
+            raw.getJSONArray("entities").put(JSONObject().put("entity", id).put("name", "Back"))
+            raw.getJSONObject("show").put("extrema", true).put("legend", true)
+        }
+        if (css.isNotEmpty()) raw.put("card_mod", JSONObject().put("style", css))
+        val config = LovelaceParser.parseCard(raw)
+        val card = MiniGraphCardView(ctx, config)
+        if (css.isNotEmpty()) card.applyCardMod(config)
+        awaitGraphWork(left)
+        card.measure(View.MeasureSpec.makeMeasureSpec((width * ctx.dp).roundToInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        return card
+    }
+
+    @Test fun groupKeepsTheGapsAndDropsOnlyTheOutsidePadding() {
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("${dpi}dpi")
+            // A 432 px sections page, alone and in a vertical-stack (416). Also exercise the narrower
+            // 378 px slot measured in an Entities card, where the whole view still runs in HA.
+            for (width in listOf(416, 378)) {
+                val card = draw(width)
+                val l = card.getChildAt(0) as MiniGraphLayout
+                val dp = card.resources.displayMetrics.density
+                fun edge(what: String, css: Double, actual: Int) {
+                    val px = (css * dp).roundToInt()
+                    assertTrue("$what at $dpi dpi, $width wide: $actual, expected $px", kotlin.math.abs(px - actual) <= 1)
+                }
+                assertEquals(0, card.contentInsetPx)
+                assertEquals(0, card.shadowReachPx)
+                assertEquals("true", l.primary!!.value.text.toString())
+                edge("header left", 0.0, l.header!!.name!!.left)
+                edge("header top", 0.0, l.header!!.name!!.top)
+                edge("state left", 0.0, l.primary!!.value.left)
+                // Android positions this TextView by its baseline. Compare the CSS line box and the ink separately.
+                val state = l.primary!!.value
+                edge("state line box", 39.515625, (l.cssBox(state)!!.top * dp).roundToInt())
+                edge("state baseline", 70.515625, state.top + state.baseline)
+                edge("graph top", 95.828125, l.chart.top)
+                edge("graph width", width.toDouble(), l.chart.width)
+                edge("bottom", 95.828125 + width / 5.0, card.height)
+
+                // The same child inside a vertical-stack still fills its column and starts at its top.
+                val stack = ExactStackColumn(card.context)
+                stack.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                stack.measure(View.MeasureSpec.makeMeasureSpec(card.width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                stack.layout(0, 0, stack.measuredWidth, stack.measuredHeight)
+                edge("stack header", 0.0, card.top + l.header!!.name!!.top)
+                edge("stack graph width", width.toDouble(), l.chart.width)
+                edge("stack bottom", 95.828125 + width / 5.0, stack.height)
+            }
+        }
+    }
+
+    @Test fun groupedInfoAndLegendRunToTheEdges() {
+        val card = draw(416, legend = true)
+        val l = card.getChildAt(0) as MiniGraphLayout
+        assertEquals(0, l.info.first().type.left)
+        assertEquals(416, l.info.last().type.right)
+        assertEquals(2, l.legend.size)
+        assertEquals(205, l.chart.top)
+    }
+
+    @Test fun onlyAnImportantBorderBeatsTheGroupRule() {
+        val normal = draw(416, "ha-card { border: 5px solid red; background: #224466; }")
+        assertEquals(0, normal.contentInsetPx)
+        val pixels = Bitmap.createBitmap(normal.width, normal.height, Bitmap.Config.ARGB_8888)
+        normal.draw(Canvas(pixels))
+        assertEquals(0xff224466.toInt(), pixels.getPixel(1, normal.height / 2))
+        val important = draw(416, "ha-card { border: 5px solid red !important; background: #224466; }")
+        assertEquals(5, important.contentInsetPx)
+    }
+
+    @Test fun labelsUseTheValueWhenFalsyAndPrintOtherScalarsAsWritten() {
+        val map = MiniGraphConfig(JSONObject("""{"state_map":[{"value":"a","label":""},{"value":"b","label":false},
+            {"value":"c","label":0},{"value":"d","label":true},{"value":"e","label":2.0},{"value":"f","label":1.25},
+            {"value":"g","label":"0"},{"value":"h"},{"value":"i","label":1e-7}]}"""))
+        assertEquals(listOf("a", "b", "c", "true", "2", "1.25", "0", "h", "1e-7"), map.stateMap.map { it.label })
+    }
+}

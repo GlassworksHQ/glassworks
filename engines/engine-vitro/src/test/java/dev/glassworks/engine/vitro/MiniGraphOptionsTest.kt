@@ -154,6 +154,19 @@ class MiniGraphOptionsTest {
 
     private fun value(card: View, s: String) = all(card).filterIsInstance<TextView>().single { it.text.toString() == s }
 
+    @Test fun invalidPaintLeavesTheIconRuleAndTextAloneAndFillsBlack() {
+        fun withPaint(paint: String) = layout(card(""""entities": [{"entity":"sensor.s0","state_adaptive_color":true,"show_indicator":true}],
+            "show":{"icon_adaptive_color":true,"name_adaptive_color":true},"line_color":"$paint"""", 416))
+        for (paint in listOf("", "amber", "#ggg", "rgb(., 2, 3)", "rgb(1, 2)", "var(accent, #f00)")) {
+            val l = withPaint(paint)
+            assertEquals(paint, theme.stateIconColor, l.header!!.icon!!.tintColor)
+            assertEquals(paint, theme.primaryTextColor, l.header!!.name!!.currentTextColor)
+            assertEquals(paint, theme.primaryTextColor, l.primary!!.value.currentTextColor)
+            assertEquals(paint, Color.BLACK, l.primary!!.indicator!!.color)
+        }
+        assertEquals(theme.primaryTextColor, withPaint("var(--missing)").header!!.icon!!.tintColor)
+    }
+
     @Test fun aColorThePageCantMakeOutLeavesTheTextAndFillsBlack() {
         val card = card("""${entities(4, """, "state_adaptive_color": true, "show_indicator": true""")}, "line_color": ["var(--nope)", "var(--nope, red)", "var(--primary-text-color)", "currentColor"]""", 498)
         val l = layout(card)

@@ -9,6 +9,7 @@ import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 
 /**
@@ -61,12 +62,22 @@ internal class MiniGraphConfig(raw: JSONObject) {
         (0 until arr.length()).mapNotNull { i ->
             when (val m = arr.opt(i)) {
                 is String -> Mapped(m, m)
-                is JSONObject -> m.nullishText("value").orEmpty().let { Mapped(it, m.text("label").orEmpty().ifEmpty { it }) }
+                is JSONObject -> {
+                    val value = m.nullishText("value").orEmpty()
+                    val label = m.opt("label")
+                    // buildConfig.js:147 uses || before Lit prints the label. The string "0" is truthy, the number 0 isn't.
+                    Mapped(value, when {
+                        !truthy(label, false) -> value
+                        label is Number -> VisibilityCondition.jsNumber(label.toDouble())
+                        else -> label.toString()
+                    })
+                }
                 else -> null
             }
         }
     }.orEmpty()
 
+    val group = raw.opt("group") == true
     val name: String? = raw.text("name")
     val icon: String? = raw.text("icon")
     val unit: String? = if (raw.has("unit") && !raw.isNull("unit")) raw.optString("unit") else null

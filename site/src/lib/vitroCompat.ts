@@ -1352,7 +1352,7 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
           const id = isObj(e) ? e.entity : e;
           return typeof id !== "string" || ["sensor", "input_number", "number", "counter"].includes(id.split(".")[0]);
         };
-        if (map.length === 0 && !entities.every(numeric)) reasons.add("mini-graph-card graphs only numbers without a `state_map`");
+        if (map.length === 0 && !entities.every(numeric)) reasons.add("Add a `state_map` for nonnumeric states. The real mini-graph-card shows no graph either.");
       }
       if (Array.isArray(card.color_thresholds) && card.color_thresholds.length > 0) {
         const th = card.color_thresholds;
@@ -1394,7 +1394,10 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
         const fallback = v.slice(comma + 1, v.length - 1);
         return kotlinTrim(fallback) === "" || drawable(fallback);
       };
-      if (colors.some((c) => !drawable(c))) reasons.add("mini-graph-card color that isn't a CSS color or a theme's variable");
+      // A syntactically invalid literal leaves the stylesheet in force. Invalid var() fallbacks behave differently.
+      if (colors.some((c) => !drawable(c) && (c.length > 200 || !INVALID_GRAPH_PAINT.some((p) => p.test(kotlinTrim(c).toLowerCase()))))) {
+        reasons.add("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.");
+      }
       const ownCss: string[] = [];
       const collectStrings = (v: unknown) => {
         if (typeof v === "string") ownCss.push(v);
@@ -1413,6 +1416,7 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
 }
 
 /** MiniGraphCompat's pattern of the same name. */
+const INVALID_GRAPH_PAINT = manifest.nativeOptions.defs.miniGraphInvalidPaint.anyOf.map(({ pattern }) => new RegExp(pattern));
 const MINI_GRAPH_OF_VARIABLES = /^(?:rgb|hsl)a?\((?:[ \t\r\n0-9.,%/]|var\([ \t\r\n]*--[A-Za-z0-9_-]+[ \t\r\n]*\))+\)$/i;
 
 /**
