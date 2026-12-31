@@ -247,9 +247,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             family = cardDecls["font-family"]?.value,
             transform = cardDecls["text-transform"]?.value?.trim(),
             letterSpacing = cardDecls["letter-spacing"]?.value,
-            lineHeight = cardDecls["line-height"]?.value,
+            lineHeight = null,
             align = gridDecls["text-align"]?.value,
-        )
+        ).let { it.copy(lineHeight = lineHeight(cardDecls["line-height"], it.sizePx)) }
 
         // What the card shows.
         val name = buildName(s, configState)
@@ -396,7 +396,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         tv.setCssLetterSpacing(st.letterSpacing?.let { ls ->
             if (ls.trim() == "normal") 0f else css.length(ls)?.let { it.px(sp, sp) / sp } ?: 0f
         } ?: 0f)
-        val linePx = st.lineHeight?.trim()?.takeIf { it != "normal" }?.let { lh -> (lh.toFloatOrNull()?.let { it * sp } ?: css.length(lh)?.px(sp, sp))?.times(ctx.dp) }
+        val linePx = st.lineHeight?.let { lh -> (lh.toFloatOrNull()?.times(ctx.scaledSp(sp)) ?: css.length(lh)?.px(0f))?.times(ctx.dp) }
         val whiteSpace = decls["white-space"]?.value?.trim() ?: "nowrap"
         val wraps = whiteSpace !in setOf("nowrap", "pre")
         tv.maxLines = if (wraps) Int.MAX_VALUE else 1
@@ -1156,8 +1156,18 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         family = decls["font-family"]?.value ?: family,
         transform = decls["text-transform"]?.value?.trim() ?: transform,
         letterSpacing = decls["letter-spacing"]?.value ?: letterSpacing,
-        lineHeight = decls["line-height"]?.value ?: lineHeight,
-    )
+    ).let { it.copy(lineHeight = lineHeight(decls["line-height"], it.sizePx) ?: lineHeight) }
+
+    /**
+     * A `line-height` as the texts inside inherit it: `normal` and a plain number as they are, any other as the px it is for
+     * a text of [sizePx], which the font scale makes larger. Null for none, and for a negative one, which CSS leaves out.
+     */
+    private fun lineHeight(decl: ButtonCardCss.Decl?, sizePx: Float): String? {
+        val v = decl?.value?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
+        if (v == "normal") return v
+        v.toFloatOrNull()?.let { return v.takeIf { _ -> it >= 0f } }
+        return css.length(v)?.px(ctx.scaledSp(sizePx), ctx.scaledSp(sizePx))?.takeIf { it >= 0f }?.let { "${it}px" }
+    }
 
     private fun fontSize(v: String, parentPx: Float, vars: Map<String, String>): Float? {
         val s = ThemeResolver.resolveValue(v, vars, 0).trim().lowercase(Locale.ROOT)

@@ -513,13 +513,14 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     private fun autoMargin(free: Int, before: Boolean, after: Boolean) = if (before && after) free / 2 else if (before) free else 0
 
     /**
-     * Puts a text at its `text-align` in its box [width] device px wide, but one that's cut at the box's start: in the browser
-     * the whole line is there, from the start and over the end, where Android would align what's left of it and its "…".
+     * Puts a text at its `text-align` in its box [width] device px wide, but one that's cut at the side the page reads from,
+     * whichever way the text does: in the browser the whole line is there, from that side and over the other, where Android
+     * would align what's left of it and its "…".
      */
     private fun alignText(v: View, p: Params, width: Int) {
         if (v !is TextView || p.textGravity == 0) return
         val cut = v.ellipsize != null && android.text.Layout.getDesiredWidth(v.text, v.paint) > width - v.compoundPaddingLeft - v.compoundPaddingRight
-        val gravity = if (cut) Gravity.START or Gravity.CENTER_VERTICAL else p.textGravity
+        val gravity = if (cut) (if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT) or Gravity.CENTER_VERTICAL else p.textGravity
         if (v.gravity != gravity) v.gravity = gravity
     }
 
@@ -658,7 +659,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
 
     /** A text's exact height: the whole px it measured at its width, whatever its cell's height made it since, and [Params.textRemainder]. */
     private fun TextView.exactTextOf(p: Params): Float = lineCount.let { n ->
-        if (n == 0) Float.NaN else contentPx.getValue(this) + p.textRemainder + (n * p.linePx).let { it - it.roundToInt() }
+        if (n == 0) Float.NaN else contentPx.getValue(this) + p.textRemainder + (n * p.linePx).let { it - CssLineBoxSpan.toPx(it) }
     }
 
     /** An item's exact content width in an area [area] device px wide: its own, or the area's. */
