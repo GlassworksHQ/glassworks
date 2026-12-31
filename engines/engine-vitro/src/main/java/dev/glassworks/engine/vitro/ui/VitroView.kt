@@ -401,17 +401,30 @@ class VitroView(
     internal fun addScreenCheck(check: Runnable) { screenChecks += check }
     internal fun removeScreenCheck(check: Runnable) { screenChecks -= check }
     private var windowOrientation = resources.configuration.orientation
+    private var windowDensityDpi = resources.configuration.densityDpi
 
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)
-        if (newConfig != null && windowOrientation != newConfig.orientation) {
+        // Display size can change the scale of every card without changing the window's pixel bounds.
+        if (newConfig != null && (windowOrientation != newConfig.orientation || windowDensityDpi != newConfig.densityDpi)) {
             windowOrientation = newConfig.orientation
+            windowDensityDpi = newConfig.densityDpi
             idlePreparer.invalidatePrepared()
         }
         androidTheme.changed()
-        viewportChanged()
+        // A bar can change screenHeightDp without changing the page. HostViewport reports actual resizes.
+        refreshScreen()
     }
-    override fun viewportChanged() = screenChecks.toList().forEach { it.run() }.also { layoutGridsResized(); backdropController.onViewportChanged() }
+    override fun viewportChanged() {
+        discardCardParts()
+        idlePreparer.onViewportResized()
+        refreshScreen()
+    }
+    private fun refreshScreen() {
+        screenChecks.toList().forEach { it.run() }
+        layoutGridsResized()
+        backdropController.onViewportChanged()
+    }
 
     /** Time and user conditions also re-check just after each minute boundary. */
     internal val periodicChecks = LinkedHashSet<PeriodicCheck>()
@@ -623,6 +636,7 @@ class VitroView(
     internal fun applyThemeConfig(config: org.json.JSONObject) {
         val warning = ProfileTheme.warning(config)
         val before = drawnConfig.also { drawnConfig = config }
+        if (before !== config) discardCardParts()
         val changed = HaRelease.drawnBy(before) != HaRelease.drawnBy(config)
         // Nothing to draw again, but only a known release can say that a view needs Home Assistant's page.
         if (!changed && HaRelease.knownVersion(before) == null) leaveForFrontend()
@@ -782,6 +796,7 @@ class VitroView(
      * (the cards' and the sheet's) try again what failed while it was down.
      */
     fun connectionRestored() {
+        discardCardParts()
         sidebar.connectionRestored()
         header.readResourceMode(reconnected = true)
         moreInfo?.takeIf { !it.isDismissed }?.reconnected()
@@ -1214,6 +1229,7 @@ class VitroView(
     }
 
     override fun onDetachedFromWindow() {
+        discardCardParts()
         idlePreparer.stop()
         backdropController.releaseForDetach()
         scheduler.onDetached()

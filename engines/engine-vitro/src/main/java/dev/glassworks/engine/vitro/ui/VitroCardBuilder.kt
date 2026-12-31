@@ -83,9 +83,12 @@ import dev.glassworks.engine.vitro.VitroFailures
  * with and makes them again each frame. On the S1, heavy's masonry columns made 39 entities cards big (36 MB of
  * layers): the path-mask cache went and issuing a scrolling frame's draw commands took 18 ms instead of 6.7.
  */
-internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext, rank: Int = 0, place: Int? = null, scrolls: () -> Boolean = { true }) {
+internal fun VitroView.cacheCardAsLayer(
+    cardView: View, card: CardConfig, ctx: VitroCardContext, rank: Int = 0, place: Int? = null,
+    layers: CardLayerBudget? = layerPool.buildingLayers, scrolls: () -> Boolean = { true },
+) {
     if (playsLiveVideo(card) || keepsMoving(card, context)) return
-    val budget = layerPool.buildingLayers ?: CardLayerBudget(layerPool.budgetBytes())
+    val budget = layers ?: CardLayerBudget(layerPool.budgetBytes())
     val want = { v: View, w: Int, h: Int ->
         val wants = when {
             !scrolls() || islandsIn(v).isNotEmpty() -> false
@@ -154,21 +157,27 @@ internal fun VitroView.buildCard(
     // While Clarity opens a view, each card type's own build time ([BuildSplit]).
     val split = buildSplit
     split?.cardStart()
+    // A custom wrapper may inspect its finished children (e.g. stack-in-card removes their surfaces).
+    val tag = parentCtx.scope.build
+    val queue = tag.parts
+    if (queue != null && !card.splittableContainer()) tag.parts = null
     try {
+        val parent = queue?.around(parentCtx) ?: parentCtx
         val conditions = card.visibility + card.conditionalConditions()
-        if (conditions.isEmpty()) return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod).also {
+        if (conditions.isEmpty()) return makeCard(card, parent, fillViewport, layout, islandGrid, ignoreStackCardMod).also {
             it.setTag(R.id.vitro_card_config, card)
             scheduler.made?.add(it)
         }
         // Hidden, it loads nothing, nor does a card in it: [wrapConditions] opens and closes its gate.
-        val gate = CardGate(parentCtx.scope.gate, shown = parentCtx.holds(conditions))
-        val ctx = VitroCardContext(parentCtx.session, parentCtx.scope.withGate(gate))
+        val gate = CardGate(parent.scope.gate, shown = parent.holds(conditions))
+        val ctx = VitroCardContext(parent.session, parent.scope.withGate(gate))
         return makeCard(card, ctx, fillViewport, layout, islandGrid, ignoreStackCardMod).also {
             it.setTag(R.id.vitro_card_config, card)
             it.setTag(R.id.vitro_card_gate, gate)
             scheduler.made?.add(it)
         }
     } finally {
+        if (queue != null) tag.parts = queue
         split?.cardEnd(card.type)
     }
 }
@@ -344,6 +353,8 @@ internal fun VitroView.makeCard(
     val outer = buildFrames.get()
     val inside = ArrayList<View>()
     buildFrames.set(inside)
+    val parts = ctx.scope.build.parts
+    val depth = parts?.depth ?: 0
     val built = try {
         buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod, islandGrid, themedCtx).also { view ->
             if (template != null && ctx.scope.colors?.subscribed == false && view is android.view.ViewGroup) {
@@ -352,13 +363,14 @@ internal fun VitroView.makeCard(
         }
     } catch (e: Throwable) {
         VitroFailures.containOrThrow(e)
-        inside.forEach { runCatching { releaseBuildListeners(it) } }
+        inside.forEach { runCatching { releaseIslandsIn(it); releaseBuildListeners(it) } }
         // One card that can't be built is HA's error card in its slot: the rest of the view builds as before.
         VitroFailures.report("build", card.type, e)
         errorCard(card, parentCtx)
     } finally {
         buildFrames.set(outer)
     }
+    parts?.keepInside(depth, built)
     (built.unwrapMarginFrame() as? CardSurface)?.let { scheduler.loading.bind(ctx.scope.build.viewIndex, card, it) }
     outer?.add(built)
     return built
@@ -471,6 +483,11 @@ internal fun VitroView.buildCardWithVars(
     val horizontalGap = cardGap(ctx, "horizontal-stack-card-gap", "stack-card-gap")
     val gridGap = cardGap(ctx, "grid-card-gap")
     fun applyStackPadding(v: View) = applyStackBox(v, stackMod, ctx)
+    fun stackChild(child: CardConfig, view: View = buildCard(child, ctx, false)): View {
+        val item = wrapVisibility(child, view, ctx)
+        if (ctx.scope.build.parts != null) setWaiting(item, true)
+        return item
+    }
     val spec = CardSpecs[card.type]
     // Anything outside Vitro's supported set goes to an island on purpose (CardCompat), decided once per card.
     if (ctx.scope.gate != null) viewCache.preparedNative[ctx.scope.build.viewIndex]?.record(card, store)
@@ -496,29 +513,29 @@ internal fun VitroView.buildCardWithVars(
                 heightIsDefinite = ctx.viewType in DEFINITE_STACKS
                 gapBetweenShown(verticalGap, vertical = true)
                 gapLostPx = cardGapCss(ctx, listOf("vertical-stack-card-gap", "stack-card-gap")) * ctx.dp - verticalGap
-                card.childCards.forEach { child ->
-                    addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                ctx.scope.build.inParts(this, card.childCards) { child ->
+                    addView(stackChild(child), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }
             })
             override fun horizontalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, HorizontalStackRow(context, horizontalGap).apply {
                 heightIsDefinite = ctx.viewType in DEFINITE_STACKS
                 gapBetweenShown(horizontalGap, vertical = false)
                 // Each card is stretched to the row (`align-items: normal`), a lone one too.
-                card.childCards.forEach { child ->
+                ctx.scope.build.inParts(this, card.childCards) { child ->
                     val view = buildCard(child, ctx, false)
                     // mini-graph-card (style.js:4–14) fills its stretched host only when it is the flex item.
                     if (child.type == MiniGraphCardSpec.type) {
                         val guard = view.unwrapMarginFrame() as? ContainedCard
                         (guard?.content as? OwnHeightSlot)?.stretchesInRow = true
                     }
-                    addView(wrapVisibility(child, view, ctx), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                    addView(stackChild(child, view), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                 }
             })
             // HA's `square` is on unless the config turns it off (`square !== false`).
             override fun grid(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, GridCardLayout(context, card.gridColumns(), gridGap, square = card.raw.opt("square") != false).apply {
                 gapLostPx = cardGapCss(ctx, listOf("grid-card-gap")) * ctx.dp - gridGap
-                card.childCards.forEach { child ->
-                    addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), android.view.ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                ctx.scope.build.inParts(this, card.childCards) { child ->
+                    addView(stackChild(child), android.view.ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }
             })
             override fun conditional(b: CardBuild): View {
