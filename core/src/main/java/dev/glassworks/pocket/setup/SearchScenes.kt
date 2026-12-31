@@ -63,6 +63,12 @@ internal class SearchScenes(private val context: Context, private val redraw: ()
             (quiet[0].layoutParams as LinearLayout.LayoutParams).let { if (it.topMargin != first) { it.topMargin = first; quiet[0].requestLayout() } }
         }
 
+        /** The [line] says itself as it changes, but not when it comes with the scene: then TalkBack gets it once that's on screen. */
+        fun tells() {
+            val what = line.text
+            if (said.bad && what.isNotEmpty()) line.post { if (up === this && line.isShown && line.text == what) line.announceForAccessibility(what) }
+        }
+
         private fun TextView.says(what: String?) {
             if (text.toString() != what.orEmpty()) text = what.orEmpty()
             visibility = if (what.isNullOrEmpty()) View.GONE else View.VISIBLE
@@ -86,6 +92,7 @@ internal class SearchScenes(private val context: Context, private val redraw: ()
             now.content != null && now.content !is EditText -> Pose.FOUND
             else -> Pose.LOST
         })
+        up?.tells()
     }
 
     /** Another step has the screen: the next draw brings a scene of its own. */

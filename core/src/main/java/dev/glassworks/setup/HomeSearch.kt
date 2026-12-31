@@ -177,7 +177,7 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
      */
     fun bindFound(url: String, found: List<HaDiscovery.Found>, news: Boolean = false) {
         val homes = if (url.isNotEmpty() && found.isNotEmpty() && found.none { it.url == url }) listOf(HaDiscovery.Found("", url)) + found else found
-        if (news && !typing) asksAddress = false
+        if (news && asksAddress && !typing) { asksAddress = false; problem = null } // what was wrong with an address says nothing of this one
         if (asksAddress) return bind(null)
         picking?.let { h -> scene.seeks(); scene.title(T("onboarding.connecting", "home" to name(h))); return }
         problem?.let { scene.line(it, bad = true) }

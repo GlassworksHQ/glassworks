@@ -136,8 +136,12 @@ class PocketSetupActivity : Activity() {
     /** How often it has looked since someone came to [Step.FIND]. */
     private var looks = 0
 
-    /** One answered just now, and another one may be about to. */
+    /** One answered just now, and another one may be about to ([settle]). */
     private var settling = false
+
+    /** An address was typed with the cursor in its field, and maybe with the keyboard up: both are back if it has to be typed again. */
+    private var typedIn = false
+    private var typedWithKeys = false
 
     private var home: SetupHome? = null
     private var account: HomeAccount? = null
@@ -268,14 +272,11 @@ class PocketSetupActivity : Activity() {
         stage.screen(true)
         // It has been opened, or removed, in the meantime: not this screen's any more.
         if (home?.id != null && SetupHome.unfinished(this)?.id != home?.id) startOver()
-        if (step in SEARCHES) look()
         if (step == Step.FIND) {
-            if (left) { // back, on another Wi-Fi maybe
-                finder.lookAnew()
-                if (finder.checks) callOff()
-            }
+            if (left) finder.lookAnew() // back, on another Wi-Fi maybe
             draw()
         }
+        if (step in SEARCHES) look() // unless a new look just began
         left = false
         waiting?.also { waiting = null }?.invoke()
     }
@@ -286,6 +287,11 @@ class PocketSetupActivity : Activity() {
         left = true
         if (!handedOver) stage.screen(false)
         if (covered) finish()
+        if (!handedOver) {
+            settle(false) // the home is there already, and is shown to whoever comes back
+            typedWithKeys = false
+            if (step == Step.FIND && finder.checks) callOff() // its answer would go on to a login page nobody looks at
+        }
         handler.removeCallbacks(redraw)
         stopLooking() // nobody is there to read what it finds
     }
@@ -362,11 +368,12 @@ class PocketSetupActivity : Activity() {
         step = to
         turn++
         waiting = null
-        settling = false
+        settle(false)
+        typedIn = false
         if (to != Step.FIND) { words.gone(); hideKeyboard() }
         if (to != Step.SIGN) { sheet.close(); closePage() }
         Platform.darkNavigationButtons(window, dark = to == Step.SIGN && !night) // the sheet goes down under them
-        if (to !in SEARCHES) stopLooking() else if (visible) look()
+        if (to !in SEARCHES) stopLooking()
         when (to) {
             Step.WELCOME -> showWelcome()
             Step.CHOOSE -> stage.show(scenes.choose(phone = resources.configuration.smallestScreenWidthDp < TABLET_DP), Pose.CHOOSE)
@@ -378,6 +385,7 @@ class PocketSetupActivity : Activity() {
             Step.PICK -> showPick(0)
             Step.LAUNCH -> Unit // launch() has it
         }
+        if (visible && step in SEARCHES) look() // unless a new look just began
         stage.theme(if (to >= Step.HELLO) account?.look else null)
     }
 
@@ -451,9 +459,16 @@ class PocketSetupActivity : Activity() {
         val new = homes.put(f.url, f) == null && !have(f)
         if (step != Step.FIND) return
         if (!new || !words.seeking || finder.asks) return draw(news = new)
-        if (settling) return
-        settling = true // a moment to see it happen, and for a second home to answer
-        later(SECOND_HOME_MS) { settling = false; draw(news = true) }
+        if (!settling) settle(true)
+    }
+
+    /** A moment to see it happen, and for a second home to answer. Whoever asked for the address field meanwhile keeps it. */
+    private val settled = Runnable { settling = false; draw(news = !finder.asks) }
+
+    private fun settle(on: Boolean) {
+        handler.removeCallbacks(settled)
+        settling = on
+        if (on) handler.postDelayed(settled, SECOND_HOME_MS)
     }
 
     private val redraw = Runnable { draw() }
@@ -462,6 +477,7 @@ class PocketSetupActivity : Activity() {
     private fun draw(news: Boolean = false) {
         handler.removeCallbacks(redraw)
         if (step != Step.FIND) return
+        if (finder.asks) settle(false)
         val found = if (settling) emptyList() else this.news
         words.draw {
             if (found.isNotEmpty()) return@draw finder.bindFound(found.singleOrNull()?.url.orEmpty(), found, news)
@@ -469,11 +485,18 @@ class PocketSetupActivity : Activity() {
             if (!adding && !finder.asks) words.last(T("pocket.setup.wall")) { toBeginning() }
         }
         if (!finder.canGoBack && address.hasFocus()) hideKeyboard()
-        if (finder.asks) settling = false
+        if (finder.canGoBack && typedIn) typeOn()
         if (!visible || found.isNotEmpty() || finder.asks) return
         val next = finder.next
         if (next == null) search?.findAgain() // it ends after a minute, and one that starts late is found all the same
         handler.postDelayed(redraw, next ?: LOOK_ON_MS)
+    }
+
+    /** The address didn't do, and its field is back: so are the cursor and the keyboard. */
+    private fun typeOn() {
+        typedIn = false
+        if (!address.requestFocus() || !typedWithKeys) return
+        address.post { if (address.hasFocus()) getSystemService(InputMethodManager::class.java)?.showSoftInput(address, 0) }
     }
 
     /** A look begins: the first goes on with what the question's one has heard, another one asks everybody anew. */
@@ -508,6 +531,8 @@ class PocketSetupActivity : Activity() {
     /** [text] was typed: [finder] hears what came of it. */
     private fun checkAddress(text: String) {
         typed = text
+        typedIn = address.hasFocus()
+        typedWithKeys = typedIn && stage.typing
         val candidates = TypedAddress.candidates(text)
         if (candidates.isEmpty()) return finder.answered(T("pocket.setup.address.wrong", "example" to example))
         look()

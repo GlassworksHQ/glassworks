@@ -1641,6 +1641,117 @@ class SetupFlowTest {
         until("the login page") { engine.loads.isNotEmpty() }
     }
 
+    /** A home answered, and while a second one is waited for someone asks for the address field: that's what they get. */
+    @Test fun whoeverChoseToTypeStaysThere() {
+        open()
+        hears("Cabin", one, wait = 200)
+        tap("Type the address instead")
+        assertTrue(address.requestFocus())
+        idle(1_000)
+        assertTrue(texts().toString(), "Type the address you open Home Assistant with." in texts())
+        assertTrue("with the cursor in it", address.isFocused)
+        back()
+        assertTrue("the home is one step back", "There it is" in texts() && "Cabin" in texts())
+    }
+
+    @Test fun aHomeHeardJustBeforeSomeoneLeftIsThereOnReturn() {
+        open()
+        hears("Cabin", one, wait = 100)
+        controller.pause().stop()
+        idle(1_000)
+        controller.start().resume()
+        idle()
+        assertTrue(texts().toString(), "There it is" in texts() && "Cabin" in texts())
+    }
+
+    /** The answer comes while the app is out of sight: it's dropped, as one that comes after someone is back. */
+    @Test fun anAddressIsntFollowedInTheBackground() {
+        open(); toAddress()
+        address.setText("192.168.1.21")
+        asking = CountDownLatch(1)
+        tap("Connect")
+        controller.pause().stop()
+        asking.countDown()
+        repeat(40) { Thread.sleep(5); idle() }
+        assertNull("nothing is kept", SetupHome.saved(app))
+        controller.start().resume()
+        repeat(20) { Thread.sleep(5); idle() }
+        assertTrue("no login page", engine.loads.isEmpty())
+        assertEquals("there to be asked again", "192.168.1.21", address.text.toString())
+        tap("Connect")
+        until("the login page") { engine.loads.isNotEmpty() }
+    }
+
+    private fun keyboard(height: Int) {
+        stage.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+            .setInsets(android.view.WindowInsets.Type.ime(), android.graphics.Insets.of(0, 0, 0, height)).build())
+        idle()
+    }
+    private val keys get() = shadowOf(app.getSystemService(android.view.inputmethod.InputMethodManager::class.java))
+
+    @Test fun afterAWrongAddressTheCursorAndTheKeyboardAreBack() {
+        open(); toAddress()
+        address.setText("home.example")
+        wrong = untrusted
+        tap("Connect"); see(NoHome.UNTRUSTED.text)
+        assertFalse("nobody was typing", address.isFocused || keys.isSoftInputVisible)
+        assertTrue(address.requestFocus())
+        tap("Connect"); see(NoHome.UNTRUSTED.text); idle()
+        assertTrue("the cursor", address.isFocused)
+        assertFalse("there was no keyboard", keys.isSoftInputVisible)
+        keyboard(500)
+        tap("Connect"); see(NoHome.UNTRUSTED.text); idle()
+        assertTrue("and the keyboard", address.isFocused && keys.isSoftInputVisible)
+    }
+
+    @Test fun whatWasWrongWithAnAddressIsntSaidOfAHomeThatAnswers() {
+        open(); toAddress()
+        address.setText("home.example")
+        wrong = untrusted
+        tap("Connect"); see(NoHome.UNTRUSTED.text)
+        address.setText("")
+        wrong = null
+        hears("Cabin", one)
+        assertTrue(texts().toString(), "There it is" in texts() && "Cabin" in texts())
+        assertFalse(texts().toString(), NoHome.UNTRUSTED.text in texts())
+    }
+
+    /** The scene comes with it: a live region alone says only what changes in it later. */
+    @Test fun talkBackHearsWhatWasWrong() {
+        shadowOf(app.getSystemService(android.view.accessibility.AccessibilityManager::class.java)).setEnabled(true)
+        open(); toAddress()
+        val said = ArrayList<String>()
+        stage.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onRequestSendAccessibilityEvent(host: ViewGroup, child: View, event: android.view.accessibility.AccessibilityEvent): Boolean {
+                if (event.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT) said += event.text.joinToString()
+                return super.onRequestSendAccessibilityEvent(host, child, event)
+            }
+        }
+        address.setText("home.example")
+        wrong = untrusted
+        tap("Connect"); see(NoHome.UNTRUSTED.text); idle(1_000)
+        assertEquals(listOf(NoHome.UNTRUSTED.text), said)
+    }
+
+    @Test fun oneSearchForEachLook() {
+        var made = 0
+        PocketSetupActivity.http = { ms -> if (ms == 4_000) made++; http }
+        open(); idle()
+        assertEquals(1, made)
+        controller.pause().stop().start().resume(); idle()
+        assertEquals("back", 2, made)
+        idle(SetupTimes.FIND_NOTHING_MS + 100)
+        tap("Look again")
+        assertEquals(3, made)
+        tap("Type the address instead")
+        address.setText("192.168.1.21")
+        tap("Connect")
+        until("the login page") { engine.loads.isNotEmpty() }
+        assertEquals("the address is asked by the one there is", 3, made)
+        back()
+        assertEquals("back from the login page", 4, made)
+    }
+
     @Test fun wifiIsChangedInAndroidsSettingsAndTheSearchStartsAgain() {
         wifi(false)
         open()

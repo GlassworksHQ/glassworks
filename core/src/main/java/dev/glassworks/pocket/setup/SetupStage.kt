@@ -59,6 +59,9 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     val safe = Rect()
     private var keyboard = 0
 
+    /** The keyboard is up. */
+    val typing get() = keyboard > 0
+
     init {
         unclipped()
         addView(sky, fill())

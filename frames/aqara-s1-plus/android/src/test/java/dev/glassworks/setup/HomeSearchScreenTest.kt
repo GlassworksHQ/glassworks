@@ -151,6 +151,19 @@ class HomeSearchScreenTest {
         assertTrue(texts(s).toString(), sees(s, "There it is"))
     }
 
+    @Test fun whatWasWrongWithAnAddressIsntSaidOfAHomeThatWasFound() {
+        tap(s, "Type the address instead")
+        field!!.setText("home.example")
+        tap(s, "Connect")
+        s.manualResult(dev.glassworks.discovery.NoHome.SILENT.text)
+        render(s.model!!)
+        assertTrue(texts(s).toString(), sees(s, dev.glassworks.discovery.NoHome.SILENT.text))
+        field!!.setText("")
+        render(model(house.url, listOf(house)))
+        assertTrue(texts(s).toString(), sees(s, "There it is"))
+        assertFalse(texts(s).toString(), sees(s, dev.glassworks.discovery.NoHome.SILENT.text))
+    }
+
     @Test fun anotherHomeHeardAfterLookingAgainIsOfferedAlongsideTheStoredOne() {
         after(SetupTimes.FIND_NOTHING_MS)
         tap(s, "Look again")
