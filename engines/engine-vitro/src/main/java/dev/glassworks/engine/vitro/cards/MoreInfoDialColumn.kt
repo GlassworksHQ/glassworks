@@ -94,7 +94,8 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         }
         dial.currentVersion = { ctx.store.deliveredVersion(entityId) }
         frames += Triple(frame, dial, steps)
-        controls.addView(frame, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        val at = toggle?.let(controls::indexOfChild)?.takeIf { it >= 0 } ?: controls.childCount
+        controls.addView(frame, at, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         return frame
     }
 
@@ -108,6 +109,11 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
             menu.minimumHeight = ctx.px(48f)
             selects.addView(menu, android.view.ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
+    }
+
+    protected fun addMenuAt(index: Int, menu: HaControlSelectMenu) {
+        menu.minimumHeight = ctx.px(48f)
+        selects.addView(menu, index.coerceIn(0, selects.childCount), android.view.ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
 
     /** Clears pending menu picks once Home Assistant has delivered a newer state than when they were made. */
