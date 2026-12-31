@@ -5,11 +5,13 @@ import { useId, useState } from 'react';
 import { useKilnT } from '../i18n/kiln';
 import s from './FilePick.module.css';
 
-export function FilePick({ label, accept, fileName, onFile }: {
+export function FilePick({ label, accept, fileName, onFile, disabled }: {
   label: string;
   accept: string;
   fileName?: string;
   onFile: (file: File) => void;
+  /** Something that uses the last file is running. */
+  disabled?: boolean;
 }) {
   const id = useId();
   const t = useKilnT();
@@ -22,6 +24,7 @@ export function FilePick({ label, accept, fileName, onFile }: {
         <input
           id={id}
           type="file"
+          disabled={disabled}
           accept={accept}
           className={s.input}
           aria-label={label}
