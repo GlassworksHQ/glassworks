@@ -6,7 +6,7 @@
 // VitroSupport.kt in the engine and to the audit script's lists.
 import { cssPaint } from "./vitroCssPaint";
 import manifest from "../../public/vitro-compat.json";
-import { buttonCardReasons, expandTemplates, hasButtonCardTemplateUrls } from "./vitroButtonCard";
+import { buttonCardReasons, expandButtonCards, hasButtonCardTemplateUrls } from "./vitroButtonCard";
 import { cssCustomPropertyName, cssDeclaredVarNames, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar, indexOfCssVar, isKotlinWhitespace, splitTopLevel, startsWithCssVar, stripCssComments } from "./vitroCss";
 import { shadowKind } from "./vitroCssShadow";
 import { drawsTextShadow, textApart } from "./vitroTextShadow";
@@ -932,25 +932,16 @@ const ENERGY_FOLLOWERS: Record<string, string> = manifest.energyFollowers;
  * The first custom card in `card`, itself or anywhere inside it, that takes its period from Home Assistant's energy
  * collection, which an island's page doesn't have (WebFallback.energyFollower).
  */
-function energyFollower(raw: Obj, depth = 0, enclosing: string[] = []): string | null {
+function energyFollower(card: Obj, depth = 0): string | null {
   if (depth > 32) return null;
-  let card = raw;
-  const type = typeof raw.type === "string" ? raw.type.trim() : "";
-  if (type === "custom:button-card" && raw.template) {
-    // The engine merges a button-card's templates before it looks (ButtonCardTemplates), but not one inside itself again.
-    const config = JSON.stringify(raw);
-    if (!enclosing.includes(config) && enclosing.length < 16) {
-      card = expandTemplates(raw, buttonCardTemplates) ?? raw;
-      enclosing = [...enclosing, config];
-    }
-  }
+  const type = typeof card.type === "string" ? card.type.trim() : "";
   if (type.startsWith("custom:") && !HACS.has(type)) {
     const off = Object.hasOwn(ENERGY_FOLLOWERS, type) ? ENERGY_FOLLOWERS[type] : undefined;
     if (card.energy_date_selection || card.collection_key || (off !== undefined && card[off] !== false)) return type;
   }
   const walk = (value: unknown, d: number): string | null => {
     if (d > 32) return null;
-    if (isObj(value)) return energyFollower(value, d, enclosing);
+    if (isObj(value)) return energyFollower(value, d);
     if (!Array.isArray(value)) return null;
     for (const item of value) {
       const hit = walk(item, d + 1);
@@ -993,6 +984,17 @@ export const IFRAME_PAGE = "its page runs in a browser view of its own (the view
 /** A card the island can't draw (CardCompat.staysNative): built in, or a custom card Vitro draws with one inside. */
 const staysNative = (card: Obj, type: string) => CORE.has(type) || (HACS.has(type) && needsHaFrontend(card));
 
+/** WebFallback.buttonElementReason: a button-card on a picture-elements card that Vitro doesn't draw. No browser view takes it: its page would cover the picture. */
+function buttonElementReasons(card: Obj): string[] {
+  if (!Array.isArray(card.elements)) return [];
+  return card.elements.filter(isObj).flatMap((el) => {
+    if (el.type === "conditional") return buttonElementReasons(el);
+    if (el.type !== "custom:button-card") return [];
+    const own = verdict(el);
+    return own.native ? [] : [`a \`custom:button-card\` on a picture-elements card (change this and Vitro draws it: ${own.reasons[0]})`];
+  });
+}
+
 function verdict(card: Obj): Verdict {
   const type = cardType(card);
   const reasons = new Set<string>();
@@ -1005,7 +1007,7 @@ function verdict(card: Obj): Verdict {
   const own = type === "shortcut" ? shortcutReason(card) : type === "iframe" && card.url && sameOriginIframe(optString(card, "url", "")) ? "an `iframe` card of a Home Assistant page" : null;
   if (!CORE.has(type) && !HACS.has(type)) {
     const builtIn = wrappedBuiltIn(card);
-    if (builtIn) return { native: false, frontend: true, reasons: [`a \`${type}\` card wrapping the built-in \`${builtIn}\` card`], notes: [] };
+    if (builtIn) return { native: false, frontend: true, reasons: [`\`${type}\`, a custom card Vitro doesn't have: a browser view can't draw the built-in \`${builtIn}\` card in it`], notes: [] };
   }
   const follower = energyFollower(card);
   if (follower) return { native: false, frontend: true, reasons: [`a \`${follower}\` card that follows Home Assistant's energy date picker`], notes: [] };
@@ -1032,6 +1034,7 @@ function verdict(card: Obj): Verdict {
     if (type === "custom:mod-card") checkCardMod(card, type, modCardReasons, new Set());
     const frontend = [
       ...options,
+      ...(type === "picture-elements" ? buttonElementReasons(card) : []),
       ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : []),
       ...(type === "clock" && card.clock_style === "analog" && hasUnsupportedAnalogFaceBackground(card) ? ["a gradient or image on the analog clock face"] : []),
       ...(type === "entity-filter" && hasUnsafeEntityFilterRegex(card) ? ["an entity-filter regex with nested quantifiers"] : []),
@@ -2673,9 +2676,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.triggers.push({ view: view.name, path: loc, type, reasons });
     return;
   }
-  // The engine expands a button-card's templates before it looks.
-  const own = type === "custom:button-card" ? expandTemplates(card, buttonCardTemplates) ?? card : card;
-  if (!drawsNothing(card) && namesIcon(own)) view.warnings.push(`${loc}: ${NAMED_ICON_NOTE}`);
+  if (!drawsNothing(card) && namesIcon(card)) view.warnings.push(`${loc}: ${NAMED_ICON_NOTE}`);
   if (NATIVE_OPTIONS.themedCards?.includes(type) && namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
   for (const note of cardGridNotes(NATIVE_OPTIONS, type, card)) view.warnings.push(`${loc}: ${note}`);
   // What a closed pop-up holds isn't part of its view.
@@ -2827,7 +2828,7 @@ export function auditDashboard(input: string, missing?: string[]): VitroAuditRes
   const views: ViewAudit[] = [];
   // a missing value or button-card template can be used in any view
   const anywhere = !!missing?.length || hasTag({ ...data, views: null }, tags);
-  data.views.forEach((v, vi) => {
+  (expandButtonCards(data.views, buttonCardTemplates) as unknown[]).forEach((v, vi) => {
     if (!isObj(v)) return;
     const name = String(v.path ?? v.title ?? `view_${vi}`);
     const sections = objects(v.sections);

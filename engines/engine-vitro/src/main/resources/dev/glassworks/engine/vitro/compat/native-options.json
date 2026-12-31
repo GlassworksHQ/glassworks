@@ -1343,10 +1343,21 @@
       "why": "HA's service button needs an action or a service"
     },
     "serviceButtonAction": {"pattern": "^[^.]+\\.[^.]", "why": "HA's service button shows an error for an action without a domain and an action name"},
+    "buttonElementStyle": {"anyOf": [
+      {"keys": {"width": {"pattern": "^[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%)[ \\t\\n\\r\\f]*$", "why": "Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there"}, "left": "@elementPosition", "right": "@elementPosition", "top": "@elementPosition", "bottom": "@elementPosition", "height": "@elementSize", "opacity": {"range": [0, 1]}, "z-index": "@elementLayer", "pointer-events": {"values": ["auto", "none"]}, "transform": "@elementTransform"}, "required": ["width"], "why": "Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there"},
+      {"keys": {"width": {"values": ["auto"]}, "left": "@elementPosition", "right": "@elementPosition", "top": "@elementPosition", "bottom": "@elementPosition", "height": "@elementSize", "opacity": {"range": [0, 1]}, "z-index": "@elementLayer", "pointer-events": {"values": ["auto", "none"]}, "transform": "@elementTransform"}, "required": ["left", "right"], "why": "Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there"}
+    ]},
     "pictureElement": {
       "by": "type",
       "default": "(none)",
       "cases": {
+        "custom:button-card": {
+          "note": "createHuiElement makes the card itself (`_customCreate`), with the element's `style`. What Vitro draws of it is button-card's own check (ButtonCardCompat, WebFallback.buttonElementReason)",
+          "keys": {"type": "any", "style": "@buttonElementStyle"},
+          "others": "any",
+          "required": ["style"],
+          "why": "Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there"
+        },
         "state-icon": {
           "keys": {
             "type": "any",
@@ -2695,6 +2706,15 @@
       "entity": "handleAction's switch reads it for `more-info` only (src/panels/lovelace/common/handle-action.ts:108-211)"
     },
     "cards": {
+      "tile": {
+        "features[].operation_list": "a water heater's attribute; no feature reads it from its config: src/panels/lovelace/card-features/ (hui-water-heater-operation-modes-card-feature.ts:47-49 reads `operation_modes`)"
+      },
+      "thermostat": {
+        "features[].operation_list": "a water heater's attribute; no feature reads it from its config: src/panels/lovelace/card-features/ (hui-water-heater-operation-modes-card-feature.ts:47-49 reads `operation_modes`)"
+      },
+      "history-graph": {
+        "entities[].attribute": "src/panels/lovelace/cards/hui-history-graph-card.ts:91-140 reads an entity's `entity`, `name` and `color` alone"
+      },
       "entities": {
         "entities[].toggle": "no row reads it: src/panels/lovelace/components/hui-generic-entity-row.ts, entity-rows/, special-rows/",
         "entities[].confirmation": "only the button, input-button, lock, scene and script rows read it (src/panels/lovelace/entity-rows/); a button row reads its actions' own (special-rows/hui-button-row.ts)",
