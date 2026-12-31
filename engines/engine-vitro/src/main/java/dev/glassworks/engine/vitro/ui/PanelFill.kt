@@ -30,10 +30,20 @@ internal fun CardConfig.fillsPanel(): Boolean = when {
         .let { LovelaceParser.parseCard(JSONObject().put("type", it)) }.fillsPanel()
     // An empty state in it centers its text in the view.
     type == "vertical-stack" -> hasPanelEmptyState()
-    isFlowCard -> true
+    isFlowCard || type == "shopping-list" -> true
+    type == "custom:button-card" -> raw.optBoolean("section_mode", false)
     type == "custom:mushroom-template-card" -> true
     type.startsWith("custom:mushroom-") -> raw.optBoolean("fill_container", false)
     else -> CardSpecs[type]?.fullHeight == true
+}
+
+/** Only transparent wrappers pass a panel's definite height on to its single card. */
+internal fun View.isPanelCard(): Boolean {
+    var owner = parent
+    while (owner is ContainedCard || owner is MarginCardFrame || owner is ConditionalColumn || owner is PanelWarning) {
+        owner = owner.parent
+    }
+    return owner is PanelScrollView
 }
 
 /** HA's flow cards (`energy-sankey`, `power-sankey`, the water and gas ones), `ha-card.is-panel { height: 100% }` and 400 or 500 px tall without that class. */
