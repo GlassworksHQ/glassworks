@@ -771,16 +771,18 @@ class ButtonCardFlexAndLayoutTest {
                 assertTrue("${dpi}dpi abs height: fit-content < 40", fitHAbs.height < px(40f))
                 assertEquals("${dpi}dpi abs height: fit-content y=10", px(10f), posIn(fitHAbs, c56).second)
 
-                // 7 & 8. Resolved via var() (static invalid values route to island above): max-width: auto keeps sheet 100%; negative dimensions are ignored (Firefox 162 p7/p8).
+                // 7 & 8. Invalid after var() (IACVT, Firefox 162): max-width unsets to `none` (> cardW), not sheet 100%; negative sizing props unset to auto/none.
                 val c78 = buildCard(
                     a,
-                    """"icon": "mdi:home", "name": "$longStr", "show_label": true, "label": "NegAll",
+                    """"icon": "mdi:home", "name": "$longStr", "show_state": true, "state_display": "State $longStr", "show_label": true, "label": "NegAll",
                         "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "120px"}],
                         "name": [{"max-width": "var(--mw, auto)"}],
+                        "state": [{"max-width": "var(--xw, -10px)"}],
                         "label": [{"width": "var(--w, -20px)"}, {"height": "var(--h, -10px)"}, {"min-width": "var(--nw, -10px)"}, {"max-width": "var(--xw, -10px)"}, {"min-height": "var(--nh, -5px)"}, {"max-height": "var(--xh, -5px)"}]}""",
                     cardWidthPx = wPx,
                 )
-                assertEquals("${dpi}dpi max-width: auto keeps sheet 100%", wPx, text(c78, longStr).width)
+                assertTrue("${dpi}dpi max-width: var(--mw, auto) IACVT -> none (> wPx)", text(c78, longStr).width > wPx)
+                assertTrue("${dpi}dpi max-width: var(--xw, -10px) IACVT -> none (> wPx)", text(c78, "State $longStr").width > wPx)
                 val neg = text(c78, "NegAll")
                 assertTrue("${dpi}dpi negative dimensions ignored (w=${neg.width}, h=${neg.height})", neg.width > px(20f) && neg.height > px(10f))
             }

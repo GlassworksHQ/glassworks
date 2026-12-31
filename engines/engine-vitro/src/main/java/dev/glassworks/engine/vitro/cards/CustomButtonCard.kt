@@ -472,7 +472,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         lp.maxWidth = when {
             maxWVal == null -> sheetDecls["max-width"]?.let { css.length(it) }
             maxWVal.equals("none", ignoreCase = true) -> null
-            else -> nonNeg(maxWVal) ?: sheetDecls["max-width"]?.let { css.length(it) }
+            // Invalid after var() (IACVT) unsets max-width to its initial `none`, not the stylesheet's 100%.
+            else -> nonNeg(maxWVal)
         }
         lp.maxHeight = resolved("max-height")?.takeUnless { it.equals("none", ignoreCase = true) }?.let { nonNeg(it) }
         lp.minHeight = nonNeg(resolved("min-height"))
