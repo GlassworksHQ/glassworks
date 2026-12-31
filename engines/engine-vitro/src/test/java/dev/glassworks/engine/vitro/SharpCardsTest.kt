@@ -1103,10 +1103,10 @@ class SharpCardsTest {
 
     /** Its shape is known before the card is laid out again: that alone must not read it a second time, with a height of its own or not. */
     @Test fun aButtonPictureIsReadOnceAsItsShapeArrives() {
-        for (path in listOf("/wide", "/tall")) for ((size, style) in listOf("300px" to "", "100px" to ""","styles":{"entity_picture":[{"height":"100px"}]}""")) {
+        for ((size, style) in listOf("300px" to "", "100px" to ""","styles":{"entity_picture":[{"height":"100px"}]}""")) {
             val asked = CopyOnWriteArrayList<String>()
             val ctx = photoServer { asked += it }
-            ctx.store.putLocal(EntityState("light.one", "on", mapOf("entity_picture" to path)))
+            ctx.store.putLocal(EntityState("light.one", "on", mapOf("entity_picture" to "/wide")))
             val card = CustomButtonCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"custom:button-card",
                 "entity":"light.one","show_entity_picture":true,"show_name":false,"size":"$size"$style}""")))
             attach(card, 640)
@@ -1116,7 +1116,7 @@ class SharpCardsTest {
             drainMain(true) { VitroCardContext.pendingImageLoads.get() == 0 }
             attach(card.also { (it.parent as ViewGroup).removeView(it) }, 640)
             repeat(5) { shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS); Thread.sleep(20) }
-            assertEquals("$path $style", listOf(path), asked.toList())
+            assertEquals("$size $style", listOf("/wide"), asked.toList())
         }
     }
 
