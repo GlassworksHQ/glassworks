@@ -14,6 +14,10 @@ import kotlin.math.exp
  * Two clocks run. [at] is the way in: the plate leaves the pocket and lies back as the stack, which then stands and
  * waits. [open] is the way out: the top plate unfolds into the page. It also runs backwards, when the page that was
  * ready goes again.
+ *
+ * The way in takes its time only while there's something to wait for. A page that's ready is on its own within 400 ms:
+ * the plate hurries out of the pocket ([HURRY]) and unfolds, faster the less of the stack there is ([unfold]). Before
+ * anything has moved there's nothing to finish, and the page just fades in ([vanished]).
  */
 internal class LoadingClock {
     /** It's on screen, over the page. */
@@ -38,6 +42,17 @@ internal class LoadingClock {
     /** How long the stack draws itself together before the plate lifts off. Nothing when the plate is still in the air. */
     var lead = LEAD
         private set
+
+    /** How long the plate then takes to unfold. */
+    var unfold = UNFOLD
+        private set
+
+    /** 0 to 1: all of it has faded off a page that was ready before the plate moved. */
+    var vanished = 0f
+        private set
+
+    /** The page takes the touches now: nearly all of it is there, and it's where it will be. */
+    val through get() = shown && ready && !folding && (open >= lead + unfold * THROUGH || vanished >= THROUGH)
 
     /** 0 to 1: the top plate is the dashed one. */
     var trouble = 0f
@@ -93,7 +108,8 @@ internal class LoadingClock {
             at = STANDING
             passed = at
             lead = LEAD
-            open = lead + UNFOLD
+            unfold = UNFOLD
+            open = lead + unfold
         }
         folding = open != CLOSED
         if (still || away) settle()
@@ -110,16 +126,24 @@ internal class LoadingClock {
         if (!moving) return
         // A page being built holds up the frames. The plates go on from where they are then, they don't jump.
         val dt = ms.coerceIn(0f, LONGEST_FRAME)
-        passed += dt
-        at += if (open != CLOSED && !folding && lead == 0f) { if (glide > 0f) dt * exp(-open / glide) else 0f } else dt
+        val early = ready && open == CLOSED && at < MOVES
+        vanished = towards(vanished, early, dt / VANISH)
+        if (early) { if (vanished == 1f) finish(); return }
+        passed += if (ready) dt * HURRY else dt
+        at = when {
+            open != CLOSED && !folding && lead == 0f -> at + if (glide > 0f) dt * exp(-open / glide) else 0f
+            ready && at < RISEN -> minOf(at + dt * HURRY, RISEN)
+            else -> at + dt
+        }
         if (at > STANDING + ROUNDS) at -= ROUNDS
         when {
             folding -> { open -= dt * FOLD_SPEED; if (open <= 0f) { open = CLOSED; folding = false } }
-            open != CLOSED -> { open += dt; if (open >= lead + UNFOLD) return finish() }
+            open != CLOSED -> { open += dt; if (open >= lead + unfold) return finish() }
             ready && at >= RISEN -> {
                 open = 0f
                 lead = if (at < LAID) 0f else LEAD
                 if (at < RISEN + LONGEST_FRAME) at = RISEN // it stood when it came out, and that's how it opens
+                unfold = if (at == RISEN) UNFOLD_STANDING_PLATE else if (lead == 0f) UNFOLD_IN_THE_AIR else UNFOLD
                 glide = minOf(at - RISEN, GLIDE)
             }
         }
@@ -135,6 +159,7 @@ internal class LoadingClock {
         at = maxOf(at, STANDING)
         passed = at
         open = CLOSED
+        vanished = 0f
         folding = false
         trouble = if (troubled) 1f else 0f
         said = if (says) 1f else 0f
@@ -145,6 +170,7 @@ internal class LoadingClock {
         ready = false
         folding = false
         open = CLOSED
+        vanished = 0f
         troubled = false
         says = false
         trouble = 0f
@@ -162,10 +188,22 @@ internal class LoadingClock {
 
         /** The stack is whole and the light climbs. */
         const val STANDING = 1_590f
-        const val LEAD = 140f
-        const val UNFOLD = 820f
+        const val LEAD = 60f
+
+        /** The stack's top plate unfolds. One that's still in the air has further to go, and one that just came out of the pocket is the page's shape already. */
+        const val UNFOLD = 320f
+        const val UNFOLD_IN_THE_AIR = 360f
+        const val UNFOLD_STANDING_PLATE = 260f
+
+        /** Up to here it's the launch splash's picture. */
+        const val MOVES = 90f
+        const val VANISH = 120f
+
+        /** How much faster the plate leaves the pocket once the page is ready. */
+        const val HURRY = 2.5f
+        const val THROUGH = 2 / 3f
         private const val FADE = 400f
-        private const val FOLD_SPEED = 2f
+        private const val FOLD_SPEED = 0.8f
         private const val GLIDE = 120f
         private const val LONGEST_FRAME = 50f
 
