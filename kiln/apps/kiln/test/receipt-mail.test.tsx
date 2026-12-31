@@ -437,6 +437,26 @@ describe('the button in a mail', () => {
     expect(document.activeElement).toBe(screen.getByText('If we can send a new link, it’ll arrive by email. That can take a while.'));
   });
 
+  it('can ask for a new link again when asking failed, and doesn’t go back to the used one', async () => {
+    let again: () => Response = () => new Response('{}', { status: 429 });
+    answer = ({ path }) => path === 'link/again' ? again() : new Response('{}', { status: 410 });
+    await visit();
+    await press('Open the reply');
+    const ended = 'This link was used or has ended. We may be able to email a new one to the address saved with the report.';
+    for (const next of [() => { throw new TypeError('offline'); }, () => new Response(null, { status: 202 })]) {
+      await press('Email me a new link');
+      expect(screen.getByRole('alert').textContent).toMatch(/try again/);
+      expect(screen.getByText(ended)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Open the reply' })).toBeNull();
+      again = next;
+    }
+    await press('Email me a new link');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('If we can send a new link, it’ll arrive by email. That can take a while.')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(calls.map((c) => c.path).slice(1)).toEqual(['link/again', 'link/again', 'link/again']);
+  });
+
   it('shows a question, to be answered where the report came from', async () => {
     answer = () => Response.json({ ...shared, reply: undefined, asked: { kind: 'logo', at: created } });
     await visit();
