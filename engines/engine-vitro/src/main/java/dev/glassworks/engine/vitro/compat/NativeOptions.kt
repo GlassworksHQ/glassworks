@@ -216,8 +216,8 @@ object NativeOptions {
         for ((i, c) in cardObjs.withIndex()) {
             if (isAutoGridMeasurable(c)) continue
             val at = placed.cells[i]
-            if (placed.columns > 1 && (at.c0 < own.first || at.c1 > own.last + 1)) return "cards[${shown[i]}].view_layout" to "layoutCardOutsideCard"
-            if (places[i].justify != GridPlaces.Self.STRETCH) return "cards[${shown[i]}].view_layout.place-self" to "layoutCardPlacedCard"
+            if (placed.columns > 1 && (at.c0 < own.first || at.c1 > own.last + 1)) return "cards[" + shown[i] + "].view_layout" to "layoutCardOutsideCard"
+            if (places[i].justify != GridPlaces.Self.STRETCH) return "cards[" + shown[i] + "].view_layout.place-self" to "layoutCardPlacedCard"
         }
         return null
     }
