@@ -140,11 +140,11 @@ it('a waiting reset offers neither, however often it stopped before', async () =
 it('a loader that answers after all is no reason to stop any more', async () => {
   const { t } = await neverStarts();
   t.s.store.dispatch({ type: 'start', flow: 'install', now: Date.now() });
-  const inside = t.s as unknown as { loaderStarted<T>(x: Promise<T>): Promise<T>; measurement: { known?: string } };
+  const inside = t.s as unknown as { loaderStarted<T>(x: Promise<T>): Promise<T>; measurement: { known?: { code: string } } };
   await inside.loaderStarted(Promise.reject(new LoaderNotStarted('x'))).catch(() => {});
-  expect(inside.measurement.known).toBe('loaderStart');
+  expect(inside.measurement.known?.code).toBe('loaderStart');
   await inside.loaderStarted(Promise.resolve(undefined)); // not plugged in: still the last thing known
-  expect(inside.measurement.known).toBe('loaderStart');
+  expect(inside.measurement.known?.code).toBe('loaderStart');
   await inside.loaderStarted(Promise.resolve({}));
   expect(inside.measurement.known).toBeUndefined();
   t.s.close();

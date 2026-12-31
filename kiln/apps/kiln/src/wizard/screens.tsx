@@ -1490,8 +1490,9 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
     ? () => { void session.click('restore-anyway', () => (session as Session).undoRestoreAnyway()); }
     : undefined;
   useEffect(() => { setOs(detectClientOs()); }, []);
-  const advice = failureAdvice(s, os, frame, t, tx, session.canUndo);
-  const reportFirst = f.startOver === 'maskrom' && !f.wrote && advice.primaryAction === 'retry' && reportAvailability(session, s.flow).card;
+  const maskromReport = f.startOver === 'maskrom' ? reportAvailability(session, s.flow) : undefined;
+  const advice = failureAdvice(s, os, frame, t, tx, session.canUndo, maskromReport?.enabled);
+  const reportFirst = !!maskromReport?.card && !f.wrote && advice.primaryAction === 'retry';
   const recoveryHelp = f.connectHelp || f.startOver === 'android' ? frame?.recoveryHelp : undefined;
   // a weak cable or port stops a panel's Loader, and its first start too: the screen takes the most power
   const cableNote = (f.startOver || (startup && (answer === 'logo' || answer === 'blank'))) && frame?.recoveryNote?.scope === 'cable'

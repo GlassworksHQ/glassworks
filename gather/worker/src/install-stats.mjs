@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { principal } from './auth.mjs';
 import { kilnOrigin } from './kiln.mjs';
 import { frames, reportFiles } from './local-catalog.mjs';
-import { kilnBuildTime, validOutcome } from '../public/install-stats.mjs';
+import { abandonReasons, detailLimit, errors, kilnBuildTime, validOutcome } from '../public/install-stats.mjs';
 import { counts, frameInstalls } from '../public/install-tries.mjs';
 import { readJson } from './handoff.mjs';
 
@@ -11,6 +11,7 @@ const week = 7 * day;
 // A tab left open for longer than the counts are kept, or a name somebody made up. It says nothing about a deploy.
 const oldest = 60 * day;
 const mostBuilds = 60;
+const mostDetails = 64;
 const startOfWeek = () => Math.floor((Date.now() - 4 * day) / week) * week + 4 * day;
 
 // This database has no private report rows, per-install objects or per-install timestamps.
@@ -37,13 +38,17 @@ export class InstallCounts extends DurableObject {
     const apart = counts(made < Date.now() - oldest ? { ...input, kiln: 'other' } : input);
     const { frame, result, phase, reason, last, step, firmware, build, android, duration, apkLine, abi } = apart.result;
     const version = { frame, result, firmware, build, android };
+    const { flow, choice, source, skippedRemove, radio, check, startup } = apart.result;
     const bucket =
-      result === 'success'
-        ? { ...version, duration }
-        : result === 'download'
-          ? { ...version, apkLine, abi }
-          : { ...version, phase, reason, last, step };
+      flow === 'undo'
+        ? { frame, flow, result, step, last, choice, source, skippedRemove, radio, check, startup, reason }
+        : result === 'success'
+          ? { ...version, duration }
+          : result === 'download'
+            ? { ...version, apkLine, abi }
+            : { ...version, phase, reason, last, step };
     const now = startOfWeek();
+    if (apart.result.detail && this.keepDetail(now, frame, apart.result.detail)) bucket.detail = apart.result.detail;
     this.sql.exec(
       'INSERT INTO totals VALUES (?, ?, 1) ON CONFLICT(week, bucket) DO UPDATE SET n = n + 1',
       now,
@@ -53,6 +58,16 @@ export class InstallCounts extends DurableObject {
     if (apart.system) this.add(now, 'system', apart.system);
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(now + week);
     return true;
+  }
+
+  // A new string beyond this week's limit still counts under its reason. Existing groups keep growing.
+  keepDetail(week, frame, detail) {
+    const seen = this.sql.exec(
+      "SELECT DISTINCT json_extract(bucket,'$.detail') AS detail FROM totals " +
+        "WHERE week = ? AND json_extract(bucket,'$.frame') = ? AND json_extract(bucket,'$.detail') IS NOT NULL",
+      week, frame,
+    ).toArray();
+    return seen.length < mostDetails || seen.some((row) => row.detail === detail);
   }
 
   add(week, kind, bucket) {
@@ -88,24 +103,35 @@ export class InstallCounts extends DurableObject {
 
   summary() {
     const from = startOfWeek() - week * 3;
-    const rows = this.sql
+    const all = this.sql
       .exec(
         'SELECT bucket, SUM(n) AS count FROM totals WHERE week >= ? GROUP BY bucket ORDER BY count DESC, bucket ASC',
         from,
       )
       .toArray()
       .map((row) => ({ ...JSON.parse(row.bucket), count: row.count }));
+    // Older rows have no flow. Undo never enters an install total, build, system or weekly trend.
+    const rows = all.filter((row) => row.flow !== 'undo');
+    const byFrame = new Map();
+    for (const row of all) {
+      if (row.flow !== 'undo') continue;
+      const entry = byFrame.get(row.frame) ?? { frame: row.frame, started: 0, finished: 0, stopped: 0, left: 0, rows: [] };
+      entry.rows.push(row);
+      entry.started += row.count;
+      entry[row.result === 'success' ? 'finished' : row.result === 'failure' ? 'stopped' : 'left'] += row.count;
+      byFrame.set(row.frame, entry);
+    }
     // The version stays with each weekly count, so the trend can follow the page's filters.
     const weeks = this.sql
       .exec(
-        "SELECT week, json_extract(bucket,'$.result') AS result, json_extract(bucket,'$.frame') AS frame, json_extract(bucket,'$.firmware') AS firmware, json_extract(bucket,'$.build') AS build, json_extract(bucket,'$.android') AS android, SUM(n) AS count FROM totals WHERE week >= ? GROUP BY week, result, frame, firmware, build, android ORDER BY week",
+        "SELECT week, json_extract(bucket,'$.result') AS result, json_extract(bucket,'$.frame') AS frame, json_extract(bucket,'$.firmware') AS firmware, json_extract(bucket,'$.build') AS build, json_extract(bucket,'$.android') AS android, SUM(n) AS count FROM totals WHERE week >= ? AND json_extract(bucket,'$.flow') IS NULL GROUP BY week, result, frame, firmware, build, android ORDER BY week",
         from,
       )
       .toArray();
-    const seen = new Set(rows.map((row) => row.frame));
+    const seen = new Set(all.map((row) => row.frame));
     const names = Object.fromEntries(frames.filter((f) => seen.has(f.id)).map((f) => [f.id, f.name]));
     const installs = frameInstalls(rows, this.tries('build', from), this.tries('system', from));
-    return { from, rows, weeks, names, installs };
+    return { from, rows, weeks, names, installs, undo: [...byFrame.values()] };
   }
 
   async alarm() {
@@ -138,7 +164,14 @@ export async function installStats(req, env, url, local) {
         'Access-Control-Allow-Headers': 'Content-Type',
       },
     });
-  const data = req.method === 'POST' && (await readJson(req, 512));
+  // Leave room for escaped Unicode. A malformed optional detail never costs a count.
+  const data = req.method === 'POST' && (await readJson(req, 8192));
+  if (data?.result === 'failure' || data?.result === 'abandoned') {
+    if (typeof data.detail === 'string') data.detail = data.detail.slice(0, detailLimit);
+    else delete data.detail;
+    if (typeof data.reason === 'string' &&
+        !Object.hasOwn(errors, data.reason) && !Object.hasOwn(abandonReasons, data.reason)) data.reason = 'other';
+  }
   const ok = validOutcome(data, reportFiles) && (await db.count(data));
   return new Response(null, { status: ok ? 204 : 400, headers });
 }

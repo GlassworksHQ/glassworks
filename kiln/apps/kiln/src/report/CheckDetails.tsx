@@ -10,7 +10,7 @@ import { LogReview } from './LogReview';
 import { ContactField } from './ReportDialog';
 import { ReceiptPanel } from './Receipt';
 import { Note } from '../components/Kit';
-import { gatherService } from './gatherService';
+import { gatherService, reportsEnabled } from './gatherService';
 import {
   HandoffError,
   hasAllowedReportMark,
@@ -242,8 +242,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
 }
 
 export function reportAvailability(session: StandardSession, flow?: Props['flow'], localOnly = false) {
-  const service = gatherService();
-  const enabled = !!service && !localOnly && (!session.simulated || service.startsWith('http://127.0.0.1:'));
+  const enabled = !localOnly && reportsEnabled(session);
   return { enabled, card: enabled && stoppedAgain(session.standard.id, flow) };
 }
 

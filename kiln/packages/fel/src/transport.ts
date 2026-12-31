@@ -1,4 +1,21 @@
 /// <reference types="w3c-web-usb" preserve="true" />
+
+// A connection or a failed open can be traced to its existing descriptor. No extra USB calls, no
+// device properties on the exception or in JSON, and no process-wide "last device" across sessions.
+const contexts = new WeakMap<object, { device: USBDevice; operation?: string }>();
+
+export function rememberUsb<T>(target: T, device?: USBDevice, operation?: string): T {
+  if (device && target && typeof target === 'object' && !contexts.has(target)) contexts.set(target, { device, operation });
+  return target;
+}
+
+export const usbContext = (target: unknown) => target && typeof target === 'object' ? contexts.get(target) : undefined;
+
+export async function openingUsb<T>(device: USBDevice, open: () => Promise<T>): Promise<T> {
+  try { return rememberUsb(await open(), device); }
+  catch (e) { throw rememberUsb(e, device, 'open'); }
+}
+
 // A bulk IN/OUT pair. WebUSB in the browser; simulated devices in the tests.
 
 export interface BulkTransport {
@@ -58,7 +75,9 @@ export class WebUsbBulk implements BulkTransport {
     let off = 0;
     while (off < data.length) {
       const chunk = data.subarray(off, Math.min(off + this.maxOut, data.length));
-      const r = await withTimeout(this.device.transferOut(this.epOut, chunk as Uint8Array<ArrayBuffer>), 'write', timeoutMs);
+      let r;
+      try { r = await withTimeout(this.device.transferOut(this.epOut, chunk as Uint8Array<ArrayBuffer>), 'write', timeoutMs); }
+      catch (e) { throw rememberUsb(e, this.device, 'transferOut'); }
       if (r.status !== 'ok') throw new Error(`USB write failed (${r.status})`);
       if (r.bytesWritten === 0) throw new Error('USB write sent nothing');
       off += r.bytesWritten;
@@ -66,7 +85,9 @@ export class WebUsbBulk implements BulkTransport {
   }
 
   async inPacket(maxLength: number, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Uint8Array> {
-    const r = await withTimeout(this.device.transferIn(this.epIn, maxLength), 'read', timeoutMs);
+    let r;
+    try { r = await withTimeout(this.device.transferIn(this.epIn, maxLength), 'read', timeoutMs); }
+    catch (e) { throw rememberUsb(e, this.device, 'transferIn'); }
     if (r.status !== 'ok' || !r.data) throw new Error(`USB read failed (${r.status})`);
     return new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
   }

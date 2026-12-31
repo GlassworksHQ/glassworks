@@ -285,7 +285,7 @@ test('refuses identifiers, logs, invalid dimensions, credentials and unrelated o
   for (const extra of [
     { last: 'secret' },
     { phase: 'private' },
-    { reason: 'other text' },
+    { reason: 42 },
     { device: 'unknown' },
     { android: 11 },
   ])
@@ -765,4 +765,64 @@ test('counts without the new part, as an older Worker sends them, still show', (
   const ui = page(t, mixed);
   assert.equal(ui.main.querySelectorAll('.installs').length, 0);
   assert.equal(frameInstalls([], [], []).length, 0);
+});
+
+test('new error text is outside text, capped and counted separately without losing old results', async (t) => {
+  const row = { ...stopped, frame: 'sonoff-nspanel-pro-120', reason: 'newReason' };
+  const detail = 'NewError: <img src=x onerror=alert(1)> & “try again”';
+  for (const value of [detail, detail, 'x'.repeat(900), null, {}, undefined])
+    assert.equal((await post({ ...row, detail: value })).status, 204);
+  const rows = (await summary()).rows.filter((r) => r.frame === row.frame && r.reason === 'other');
+  assert.equal(rows.find((r) => r.detail === detail).count, 2);
+  assert.equal(rows.find((r) => !r.detail).count, 3);
+  assert.equal(rows.find((r) => r.detail?.startsWith('x')).detail, 'x'.repeat(600));
+  const ui = page(t, { rows });
+  assert.ok(ui.main.textContent.includes(detail));
+  assert.equal(ui.main.querySelector('img[onerror]'), null);
+  for (let i = 0; i < 64; i++) assert.equal((await post({ ...row, detail: 'error ' + i })).status, 204);
+  assert.equal((await post({ ...row, detail })).status, 204);
+  const more = (await summary()).rows.filter((r) => r.frame === row.frame && r.reason === 'other');
+  assert.equal(more.filter((r) => r.detail).length, 64);
+  assert.equal(more.find((r) => r.detail === detail).count, 3);
+  assert.equal(more.reduce((n, r) => n + r.count, 0), 71);
+  const left = { ...row, result: 'abandoned', reason: 'newExit', detail };
+  assert.equal((await post(left)).status, 204);
+  assert.ok((await summary()).rows.some((r) => r.result === 'abandoned' && r.reason === 'other' && r.detail === detail));
+});
+
+test('a new reason of any length keeps its detail and counts as other', async () => {
+  const detail = 'Error: unexpected transfer';
+  for (const reason of ['', 'x'.repeat(1000)])
+    assert.equal((await post({ ...stopped, reason, detail })).status, 204);
+  assert.ok((await summary()).rows.some((r) => r.reason === 'other' && r.detail === detail && r.count === 2));
+});
+
+test('Undo alone or alongside installs is separate, including skipped steps, source and unverified startup', async (t) => {
+  const before = await summary();
+  const base = { frame: 'aqara-s1-plus', flow: 'undo', choice: 'factory', source: 'file', skippedRemove: true, radio: 'skipped' };
+  const done = { ...base, result: 'success', step: 'done', last: 'restored', check: 'readBack', startup: 'unchecked' };
+  const fail = { ...base, skippedRemove: false, radio: 'unconfirmed', result: 'failure', step: 'verify', last: 'written', reason: 'verify', detail: 'Error: <usb> read failed' };
+  for (const row of [done, fail, fail, { ...base, skippedRemove: false, radio: 'restored', result: 'abandoned', step: 'recovery', reason: 'tabClosed', last: 'backup' }])
+    assert.equal((await post(row)).status, 204);
+  for (const extra of [{ file: 'backup.zip' }, { source: 'other' }, { choice: 'bad' }, { radio: 'unknown' }, { radio: true }, { check: undefined }])
+    assert.equal((await post({ ...done, ...extra })).status, 400);
+  const after = await summary();
+  const { undo, ...install } = after;
+  assert.deepEqual(install.rows, before.rows);
+  assert.deepEqual(install.installs, before.installs);
+  assert.deepEqual(install.weeks, before.weeks);
+  assert.deepEqual(undo[0], { frame: base.frame, started: 4, finished: 1, stopped: 2, left: 1, rows: undo[0].rows });
+  assert.deepEqual(undo[0].rows[0], { ...fail, count: 2 });
+  const ui = page(t, { rows: [], undo });
+  assert.match(ui.main.textContent, /Undo.*Started.*4.*Finished.*1.*Stopped.*2.*Left.*1/s);
+  assert.match(ui.main.textContent, /start not checked/i);
+  assert.ok(ui.main.textContent.includes(fail.detail));
+  assert.match(ui.main.textContent, /May have written/);
+  assert.doesNotMatch(ui.main.textContent, /After a write|Write verified/);
+  const installsOnly = page(t, { rows: [{ ...stopped, last: 'written', count: 1 }] });
+  assert.match(installsOnly.main.textContent, /Write verified/);
+  assert.match(ui.main.textContent, /radio restore skipped/i);
+  assert.match(ui.main.textContent, /radio restored/i);
+  assert.match(ui.main.textContent, /radio restore unconfirmed/i);
+  assert.equal(ui.main.querySelector('usb'), null);
 });

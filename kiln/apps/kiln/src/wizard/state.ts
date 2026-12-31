@@ -658,11 +658,19 @@ export function removalNote(r: GiveBackResult, frame: KilnFrame): NonNullable<Un
   return { kind: r.launcher === 'enabled' ? 'ok' : 'err', title, sub };
 }
 
+/** Only a deliberate skip or an already pending reset tells us the radio step was skipped. */
+export function undoRadio(u: UndoState, frame: KilnFrame): DoneState['radioWarning'] | 'restored' {
+  if (!frame.restoresControllerFirmwareOnRemoval) return undefined;
+  if (u.appsBack || u.controllerRestored) return 'restored';
+  return u.skipped || u.resetWaiting ? 'skipped' : 'unconfirmed';
+}
+
 export function undoDone(u: UndoState, frame: KilnFrame): DoneState {
   const skipped = u.skipped && !u.appsBack;
   const body = frame.undo[skipped ? 'factory' : undoDepth(u, frame)].restored;
-  if (frame.restoresControllerFirmwareOnRemoval && !u.appsBack && !u.controllerRestored) {
-    return { title: t('undo.done.bootOnly'), body, radioWarning: skipped || u.resetWaiting ? 'skipped' : 'unconfirmed' };
+  const radio = undoRadio(u, frame);
+  if (radio && radio !== 'restored') {
+    return { title: t('undo.done.bootOnly'), body, radioWarning: radio };
   }
   if (u.appsBack && u.removal) {
     return { title: t('undo.restored.title'), body: t('undo.result.restarting'), removal: u.removal };
