@@ -39,6 +39,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /**
  * Two Home Assistants on one network: a panel that is signed in stays with its own, follows it to a new address once the
@@ -230,6 +231,18 @@ class OwnHomeAssistantTest {
         assertEquals(TEST, prefs.haUrl)
     }
 
+    @Test fun aTemporaryFailureKeepsTheHostOutOfTheLogAndWaitsForTheUser() {
+        val url = "https://homeassistant.local:8123"
+        others[url] = 503 to "Unavailable at $url"
+        val reason = type(url).third!!
+        assertEquals(listOf(url), asked.toList())
+        assertEquals("", prefs.haUrl)
+        val lines = ShadowLog.getLogsForTag("Glassworks.Discovery").map { it.msg }
+        assertFalse(lines.toString(), lines.any { "homeassistant.local" in it })
+        assertTrue(lines.toString(), lines.any { "503" in it && reason.name in it })
+        assertEquals(NoHome.UNAVAILABLE, reason)
+    }
+
     @Test fun aTypedAddressSaysWhatWasWrongWithIt() {
         assertEquals(Triple(HaDiscovery.Typed.NOT_ONE, null, null), type("http://"))
         assertEquals(Triple(HaDiscovery.Typed.NOT_THERE, null, NoHome.SILENT), type("192.0.2.99"))
@@ -259,7 +272,10 @@ class OwnHomeAssistantTest {
         assertEquals("something is there", NoHome.OTHER, says(plain to refused, secure to refused))
         assertEquals("but a certificate says more", NoHome.UNTRUSTED, says(plain to refused, secure to certificate))
         others[web] = 502 to ""
-        assertEquals(NoHome.OTHER, says(plain to late, secure to late))
+        assertEquals(NoHome.UNAVAILABLE, says(plain to late, secure to late))
+        others[plain] = 200 to "<html>a router</html>"
+        assertEquals(NoHome.UNAVAILABLE, says(secure to late))
+        assertEquals(NoHome.UNTRUSTED, says(secure to certificate))
         assertEquals("nothing was kept", "", prefs.haUrl)
         up += web
         assertEquals("one that answers is the one, whatever the others did", Triple(HaDiscovery.Typed.FOUND, web, null), type(name))

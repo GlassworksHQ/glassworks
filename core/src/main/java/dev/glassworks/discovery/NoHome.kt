@@ -40,6 +40,9 @@ enum class NoHome {
     /** Something answered, and not as Home Assistant does. */
     OTHER,
 
+    /** The server or a gateway may be temporarily unavailable. */
+    UNAVAILABLE,
+
     /** From here on it's the certificate: nobody this device trusts has signed it. */
     UNTRUSTED,
 
@@ -58,6 +61,7 @@ enum class NoHome {
         SILENT -> T("onboarding.address.silent")
         REFUSED -> T("onboarding.address.refused")
         OTHER -> T("onboarding.address.other")
+        UNAVAILABLE -> T("onboarding.address.unavailable")
         UNTRUSTED -> T("onboarding.address.untrusted")
         ANOTHER_NAME -> T("onboarding.address.another_name")
         EXPIRED -> T("onboarding.address.expired")
@@ -65,6 +69,13 @@ enum class NoHome {
     }
 
     companion object {
+        /** Null for a Home Assistant manifest. A gateway failure alone can't tell us whether it's starting. */
+        fun of(status: Int, body: String): NoHome? = when {
+            status in 502..504 -> UNAVAILABLE
+            HaUrls.looksLikeHaManifest(status, body) -> null
+            else -> OTHER
+        }
+
         /** What kept a request from its answer. Android and the JVM wrap the reason, so all that [e] carries counts. */
         fun of(e: IOException): NoHome {
             val all = everything(e).let { it + it.mapNotNull(::outOfDate) }

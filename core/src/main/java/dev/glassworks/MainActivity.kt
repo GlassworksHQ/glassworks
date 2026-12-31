@@ -99,7 +99,6 @@ import dev.glassworks.welcome.WelcomeShow
 import dev.glassworks.ui.SetupLight
 import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.provisioning.ImprovWifiStatus
-import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
 import dev.glassworks.web.WebContexts
 import org.json.JSONObject
@@ -844,9 +843,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (!prefs.isAutoUrl && route != loggedRoute) {
             loggedRoute = route
             when (route) {
-                is LocalRoute.ByAddress -> Log.i(TAG, "Dashboard through ${route.address}: Android can't resolve ${route.name} before 12")
-                is LocalRoute.NoAddressYet -> Log.i(TAG, "Dashboard at ${route.name} as set: Android can't resolve it before 12, and Home Assistant's address isn't known yet")
-                is LocalRoute.KeptForCertificate -> Log.i(TAG, "Dashboard at ${route.name} as set, though Android can't resolve it before 12: https, and its certificate is for the name")
+                is LocalRoute.ByAddress -> Log.i(TAG, "Dashboard through the discovered address: Android can't resolve .local before 12")
+                is LocalRoute.NoAddressYet -> Log.i(TAG, "Dashboard as set: Android can't resolve .local before 12, and Home Assistant's address isn't known yet")
+                is LocalRoute.KeptForCertificate -> Log.i(TAG, "Dashboard as set despite .local before Android 12: https, and its certificate is for the name")
                 is LocalRoute.AsSet -> Unit
             }
         }
@@ -1802,7 +1801,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                     HaDiscovery.Typed.NOT_THERE -> if (why == NoHome.NAME && dev.glassworks.pocket.setup.TypedAddress.run { candidates(raw).firstOrNull()?.let(::localName) == true } && !Platform.resolvesLocalNames) T("panel.find.no_local_names") else (why ?: NoHome.SILENT).text
                     HaDiscovery.Typed.NOT_ONE -> T("panel.find.not_one")
                 })
-                if (url != null) { insteadOfTheSetOne(url); onHaFound(url) }
+                if (url != null) { insteadOfTheSetOne(url); onHaFound() }
             }
         }
     }
@@ -1830,7 +1829,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             handler.post {
                 if (isFinishing || isDestroyed) return@post
                 val another = saved && !prefs.wouldUse(home.url)
-                if (another) { insteadOfTheSetOne(home.url); onHaFound(home.url) }
+                if (another) { insteadOfTheSetOne(home.url); onHaFound() }
                 refreshSetup()
                 then(if (saved) null else T("panel.find.not_saved"))
             }
@@ -1838,10 +1837,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     /** Discovery (or manual entry) found Home Assistant. */
-    private fun onHaFound(url: String) {
-        val setting = if (prefs.isAutoUrl) KioskPrefs.AUTO else LocalName.forLog(prefs.urlSetting)
-        Log.i(TAG, "Home Assistant at ${LocalName.forLog(url)} (dashboard setting: $setting)")
+    private fun onHaFound() {
         val loads = prefs.loadsFoundAddress && glassworks.screen.testDashboard == null
+        Log.i(TAG, "Home Assistant found (load dashboard: $loads)")
         if (loads && !engineHasAddress) moved()
         refreshSetup()
         if (loads) loadAtItsAddress()
@@ -1988,7 +1986,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 return
             }
         }
-        intent.getStringExtra("ha_discovered")?.let { if (fromNewIntent) onHaFound(it) }
+        if (fromNewIntent && intent.getStringExtra("ha_discovered") != null) onHaFound()
         if (intent.getBooleanExtra("open_settings", false)) glassworks.frame.openSystemSettings(this)
         // From the web installer: the panel's language (it recreates this activity if it changes).
         intent.getStringExtra("set_locale")?.let { tag ->
