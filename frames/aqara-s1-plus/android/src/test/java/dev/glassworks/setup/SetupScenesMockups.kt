@@ -50,13 +50,14 @@ class SetupScenesMockups {
 
     /** Finding Home Assistant alone, with every reason a typed address can fail for: English, then the longest. */
     private fun find(w: Int, h: Int, prefix: String, frame: (Context) -> Frame) {
-        shape(w, h, prefix, frame).find()
+        shape(w, h, prefix, frame).run { find(); found() }
         dev.glassworks.i18n.Language.setProfile("de")
         try { shape(w, h, "$prefix-de", frame).find() } finally { dev.glassworks.i18n.Language.setProfile(null) }
     }
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun findS1() = find(1440, 720, "s1") { TestFrames.s1() }
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun findSquare() = find(480, 480, "480x480") { TestFrames.tablet(it) }
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun findPhone() = find(720, 1600, "phone") { TestFrames.phone(it) }
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun findTablet() = find(1280, 800, "1280x800") { TestFrames.tablet(it) }
 
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun s1() = shape(1440, 720, "s1") { TestFrames.s1() }.all()
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun tablet() = shape(1280, 800, "1280x800") { TestFrames.tablet(it) }.all()

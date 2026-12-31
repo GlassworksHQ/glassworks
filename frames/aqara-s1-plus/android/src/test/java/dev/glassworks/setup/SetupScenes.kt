@@ -129,9 +129,14 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         show("03f-find-which", at(SetupFlow.SIGNIN).copy(homes = homes))
     }
 
+    /** The only one there is. */
+    fun found() = show("04-found", at(SetupFlow.SIGNIN).copy(homes = homes.take(1)))
+
     /** The address that was typed, and each reason it can have for not being the one. [find] goes on from here. */
     private fun reasons() {
         SetupEyes.views(s).filterIsInstance<android.widget.EditText>().first { it.isShown }.setText("homeassistant.local")
+        SetupEyes.tap(s, words("onboarding.find.connect"))
+        save("03d-find-connecting")
         s.manualResult(words("onboarding.address.none"))
         save("03e-find-none")
         for (why in NoHome.values()) {
@@ -160,7 +165,7 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         show("02-wifi-joining", at(SetupFlow.WIFI, wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTING, "Maple Street"), haUrl = null))
         wifiHere()
         find()
-        show("04-found", at(SetupFlow.SIGNIN).copy(homes = homes.take(1)))
+        found()
         SetupEyes.tap(s, words("onboarding.found.go"))
         save("05-signin")
         for ((n, did) in listOf("05b-signin-phone" to SignInServer.Phone.OPENED, "05c-signin-expired" to SignInServer.Phone.RAN_OUT, "05d-signin-failed" to SignInServer.Phone.FAILED))
