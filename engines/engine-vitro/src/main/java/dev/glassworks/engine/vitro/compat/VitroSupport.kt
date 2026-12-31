@@ -203,6 +203,8 @@ object VitroSupport {
         "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
         "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
         "background-color", "border-radius", "width", "max-width", "min-width",
+        "height", "max-height", "min-height",
+        "position", "top", "right", "bottom", "left",
     )
 
     /** The properties Vitro draws in each button-card style part (values are checked in `ButtonCardCompat`). */
@@ -217,7 +219,7 @@ object VitroSupport {
         "name" to BUTTON_CARD_TEXT,
         "state" to BUTTON_CARD_TEXT,
         "label" to BUTTON_CARD_TEXT,
-        "custom_field" to BUTTON_CARD_TEXT + setOf("position", "top", "right", "bottom", "left", "grid-area"),
+        "custom_field" to BUTTON_CARD_TEXT + setOf("grid-area"),
         "icon" to setOf("color", "width", "height", "opacity", "animation", "display", "max-width", "max-height"),
         "img_cell" to setOf(
             "width", "height", "justify-self", "align-self", "justify-content", "align-items", "background-color",

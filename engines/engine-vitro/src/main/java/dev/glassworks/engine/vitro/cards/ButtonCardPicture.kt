@@ -124,10 +124,26 @@ internal object ButtonCardPicture {
     class Entity(ctx: VitroCardContext) : PhotoView(ctx.context) {
         var aspect = 1f
             private set
+        /** Intrinsic width in CSS px (0 until a bitmap is set), for CSS Flexbox §4.5 `min-width: auto`. */
+        var naturalWidthCss = 0f
+            private set
         private var url: String? = null
         private val load by lazy(LazyThreadSafetyMode.NONE) {
             SizedPicture(ctx, this) {
                 box(width - paddingLeft - paddingRight, 0, false, resources.displayLongerPx)
+            }
+        }
+
+        override fun setImageDrawable(drawable: Drawable?) {
+            super.setImageDrawable(drawable)
+            val bmp = (drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+            if (bmp != null && !bmp.isRecycled) {
+                val (w, h) = VitroImageCache.naturalSize(bmp) ?: (bmp.width to bmp.height)
+                naturalWidthCss = w.toFloat()
+                aspect = h.toFloat() / w.coerceAtLeast(1)
+            } else {
+                naturalWidthCss = 0f
+                aspect = 1f
             }
         }
 
@@ -143,15 +159,10 @@ internal object ButtonCardPicture {
             if (next == null) {
                 load.clear()
                 setImageDrawable(null)
-                aspect = 1f
                 return
             }
             load.load(next, keepCover = drawable != null) { bmp ->
                 if (bmp == null) setImageDrawable(null) else setImageBitmap(bmp)
-                aspect = bmp?.let {
-                    val (w, h) = VitroImageCache.naturalSize(it) ?: (it.width to it.height)
-                    h.toFloat() / w.coerceAtLeast(1)
-                } ?: 1f
                 requestLayout()
             }
         }

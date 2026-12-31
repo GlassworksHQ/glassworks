@@ -1,0 +1,745 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ButtonCardPicture
+import dev.glassworks.engine.vitro.cards.CustomButtonCardView
+import dev.glassworks.engine.vitro.compat.ButtonCardCompat
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroImageCache
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper.idleMainLooper
+import java.io.File
+import kotlin.math.roundToInt
+
+/**
+ * Tests button-card `#img-cell` flex-shrink and default `max-height: 100%` (#5605), plus `height` / `min-height` /
+ * `max-height` on text parts and `position` / insets on `name`, `state`, and `label` (#5592), verified against
+ * Firefox/Gecko measurements across all five panel densities.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ButtonCardFlexAndLayoutTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+
+    private fun reasons(json: String) = LinkedHashSet<String>().also { ButtonCardCompat.check(JSONObject(json), it, LinkedHashSet()) }
+
+    private fun all(v: View): List<View> =
+        listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    private fun icon(root: View) = all(root).filterIsInstance<MdiIconView>().single()
+    private fun picture(root: View) = all(root).filterIsInstance<ButtonCardPicture.Entity>().single()
+    private fun text(root: View, label: String) = all(root).filterIsInstance<TextView>().single { it.text.toString() == label }
+
+    private fun buildCard(
+        hostActivity: Activity,
+        options: String,
+        cardWidthPx: Int = 200,
+        bitmap: Bitmap? = null,
+    ): CustomButtonCardView {
+        val json = """{"type": "custom:button-card", $options}"""
+        assertEquals("drawn natively", emptySet<String>(), reasons(json))
+        val v = CustomButtonCardView(testContext(hostActivity, store), LovelaceParser.parseCard(JSONObject(json)))
+        val page = FrameLayout(hostActivity).apply { clipChildren = false; clipToPadding = false }
+        page.addView(v, FrameLayout.LayoutParams(cardWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
+        hostActivity.setContentView(page)
+        idleMainLooper()
+        if (bitmap != null) picture(v).setImageBitmap(bitmap)
+        page.measure(View.MeasureSpec.makeMeasureSpec(cardWidthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST))
+        page.layout(0, 0, cardWidthPx, page.measuredHeight)
+        return v
+    }
+
+    private fun posIn(child: View, ancestor: View): Pair<Int, Int> {
+        var x = 0
+        var y = 0
+        var v: View? = child
+        while (v != null && v !== ancestor) {
+            x += v.left
+            y += v.top
+            v = v.parent as? View
+        }
+        return x to y
+    }
+
+    private fun solidBitmap(w: Int, h: Int, color: Int, natW: Int = w, natH: Int = h): Bitmap =
+        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(color)
+            VitroImageCache.recordNaturalSize(this, natW, natH)
+        }
+
+    // --- #5605: #img-cell row-axis flex-shrink and default max-height: 100% ---
+
+    @Test
+    fun inFlowIconShrinksToImgCellInnerWidthAlongRowAxisAndClampsDefaultMaxHeight() {
+        // Gecko A1: position: relative, cell 72x72, icon width 140px -> shrinks to 72x72.
+        val a1 = buildCard(
+            activity,
+            """"icon": "mdi:stop", "show_name": false,
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                "icon": [{"width": "140px"}]}""",
+        )
+        assertEquals(72 to 72, icon(a1).let { it.width to it.height })
+
+        // Gecko A2: icon width 140px, height 140px -> width shrinks to 72, default max-height: 100% clamps height to 72.
+        val a2 = buildCard(
+            activity,
+            """"icon": "mdi:stop", "show_name": false,
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                "icon": [{"width": "140px"}, {"height": "140px"}]}""",
+        )
+        assertEquals(72 to 72, icon(a2).let { it.width to it.height })
+
+        // Gecko A3: max-height: none uncaps height while flex-shrink still shrinks width along the row axis -> 72x140.
+        val a3 = buildCard(
+            activity,
+            """"icon": "mdi:stop", "show_name": false,
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                "icon": [{"width": "140px"}, {"height": "140px"}, {"max-height": "none"}]}""",
+        )
+        assertEquals(72 to 140, icon(a3).let { it.width to it.height })
+
+        // Gecko A5: cell width 72px + padding 0 16px (outer 104x72, inner 72x72) -> icon 72x72 at x=16.
+        val a5 = buildCard(
+            activity,
+            """"icon": "mdi:stop", "show_name": false,
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}, {"padding": "0 16px"}],
+                "icon": [{"width": "140px"}]}""",
+        )
+        val ic5 = icon(a5)
+        assertEquals(72 to 72, ic5.width to ic5.height)
+        assertEquals(16, ic5.left)
+
+        // Gecko A6: percent > 100% (width: 150%) also shrinks to inner width 72.
+        val a6 = buildCard(
+            activity,
+            """"icon": "mdi:stop", "show_name": false,
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                "icon": [{"width": "150%"}]}""",
+        )
+        assertEquals(72 to 72, icon(a6).let { it.width to it.height })
+
+        // Gecko A7: no cell width in a 200px card, icon width 240px -> shrinks to 200x200 (naturalHeight shrinks too).
+        val a7 = buildCard(
+            activity,
+            """"icon": "mdi:stop", "show_name": false,
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "icon": [{"width": "240px"}]}""",
+        )
+        assertEquals(200 to 200, icon(a7).let { it.width to it.height })
+        assertEquals(200, a7.height)
+
+        // Gecko A13: overflow: visible does not stop row-axis flex-shrink.
+        val a13 = buildCard(
+            activity,
+            """"icon": "mdi:stop", "show_name": false,
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}, {"overflow": "visible"}],
+                "icon": [{"width": "140px"}]}""",
+        )
+        assertEquals(72 to 72, icon(a13).let { it.width to it.height })
+    }
+
+    @Test
+    fun fixedHeightCardUsesAbsolutePositionNoFlexShrinkStillAppliesDefaultMaxHeight() {
+        // Gecko A10: fixed card height -> icon is position: absolute -> width stays 140, default max-height: 100% clamps height to 72.
+        val a10 = buildCard(
+            activity,
+            """"icon": "mdi:stop", "show_name": false,
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "116px"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                "icon": [{"width": "140px"}, {"height": "140px"}]}""",
+        )
+        assertEquals(140 to 72, icon(a10).let { it.width to it.height })
+
+        // Gecko A11: max-height: none uncaps height -> 140x140.
+        val a11 = buildCard(
+            activity,
+            """"icon": "mdi:stop", "show_name": false,
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "116px"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                "icon": [{"width": "140px"}, {"height": "140px"}, {"max-height": "none"}]}""",
+        )
+        assertEquals(140 to 140, icon(a11).let { it.width to it.height })
+
+        // Gecko P6: fixed card with cell vertical padding 10px 0 (padding-box height 92px) -> abs max-height: 100% is 92px.
+        val p6 = buildCard(
+            activity,
+            """"icon": "mdi:stop", "show_name": false,
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "120px"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}, {"padding": "10px 0"}],
+                "icon": [{"width": "140px"}, {"height": "140px"}]}""",
+        )
+        assertEquals(140 to 92, icon(p6).let { it.width to it.height })
+        assertEquals(0, icon(p6).top)
+    }
+
+    @Test
+    fun entityPictureFlexShrinkFollowsAutomaticMinimumSizeAndPercentRules() {
+        // Gecko P1: natural 40x40, width 140px, cell 72x72 -> min-width: auto = 40 <= 72 -> shrinks to 72x72.
+        val p1 = buildCard(
+            activity,
+            """"show_name": false, "show_entity_picture": true, "entity_picture": "/local/a.png",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                "entity_picture": [{"width": "140px"}]}""",
+            bitmap = solidBitmap(40, 40, Color.RED),
+        )
+        assertEquals(72 to 72, picture(p1).let { it.width to it.height })
+
+        // Gecko P2: natural 40x40, width 140px, padding 10px -> shrinks outer to 72x72 (content 52x52 + 20px pad).
+        val p2 = buildCard(
+            activity,
+            """"show_name": false, "show_entity_picture": true, "entity_picture": "/local/a.png",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                "entity_picture": [{"width": "140px"}, {"padding": "10px"}]}""",
+            bitmap = solidBitmap(40, 40, Color.RED),
+        )
+        assertEquals(72 to 72, picture(p2).let { it.width to it.height })
+
+        // Gecko A8: natural 100x100, width 140px, cell 72x72 -> min-width: auto = 100 -> stops at 100x100.
+        val a8 = buildCard(
+            activity,
+            """"show_name": false, "show_entity_picture": true, "entity_picture": "/local/a.png",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                "entity_picture": [{"width": "140px"}]}""",
+            bitmap = solidBitmap(100, 100, Color.RED),
+        )
+        assertEquals(100 to 100, picture(a8).let { it.width to it.height })
+
+        // Gecko P3: natural 200x100, width 140px -> min-width: auto = min(200, 140) = 140 -> stays 140x70.
+        val p3 = buildCard(
+            activity,
+            """"show_name": false, "show_entity_picture": true, "entity_picture": "/local/a.png",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                "entity_picture": [{"width": "140px"}]}""",
+            bitmap = solidBitmap(200, 100, Color.RED),
+        )
+        assertEquals(140 to 70, picture(p3).let { it.width to it.height })
+
+        // Gecko P4 & P5: percentage width 150% has min-width: auto = 0 -> shrinks to 72x36 (and 72x46 with 10px pad).
+        val p4 = buildCard(
+            activity,
+            """"show_name": false, "show_entity_picture": true, "entity_picture": "/local/a.png",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                "entity_picture": [{"width": "150%"}]}""",
+            bitmap = solidBitmap(200, 100, Color.RED),
+        )
+        assertEquals(72 to 36, picture(p4).let { it.width to it.height })
+
+        val p5 = buildCard(
+            activity,
+            """"show_name": false, "show_entity_picture": true, "entity_picture": "/local/a.png",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                "entity_picture": [{"width": "150%"}, {"padding": "10px"}]}""",
+            bitmap = solidBitmap(200, 100, Color.RED),
+        )
+        assertEquals(72 to 46, picture(p5).let { it.width to it.height })
+
+        // Gecko A9: fixed card height -> position: absolute -> no flex-shrink -> 140x140.
+        val a9 = buildCard(
+            activity,
+            """"show_name": false, "show_entity_picture": true, "entity_picture": "/local/a.png",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "116px"}],
+                "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                "entity_picture": [{"width": "140px"}]}""",
+            bitmap = solidBitmap(40, 40, Color.RED),
+        )
+        assertEquals(140 to 140, picture(a9).let { it.width to it.height })
+    }
+
+    // --- #5592: height / min-height / max-height on text parts, and position / insets on name, state, label ---
+
+    @Test
+    fun heightOnTextPartsMatchesGeckoUnitsPaddingMinMaxAndTopAlignment() {
+        // Gecko B1: height: 60px -> box 60px tall, text gravity TOP (not vertically centered).
+        val b1 = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "TopText",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "name": [{"height": "60px"}]}""",
+        )
+        val n1 = text(b1, "TopText")
+        assertEquals(60, n1.height)
+        assertEquals(Gravity.TOP, n1.gravity and Gravity.VERTICAL_GRAVITY_MASK)
+
+        // Gecko B3: height: 50% in a definite 80px grid row -> 40px tall, centered vertically in the row.
+        val b3 = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "HalfRow",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "120px"}],
+                "grid": [{"grid-template-rows": "40px 80px"}],
+                "name": [{"height": "50%"}]}""",
+        )
+        val n3 = text(b3, "HalfRow")
+        assertEquals(40, n3.height)
+        assertEquals(60, posIn(n3, b3).second)
+
+        // Gecko B4: height: 2em at card's 1.2rem (16.8px) -> 34px (33.6 rounded).
+        val b4 = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "TwoEm",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "name": [{"height": "2em"}]}""",
+        )
+        assertEquals((2f * 16.8f).roundToInt(), text(b4, "TwoEm").height)
+
+        // Gecko B5 & B17: content-box height + vertical padding -> 40 + 8*2 = 56 on name, 50 + 6*2 = 62 on custom field.
+        val b5 = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "PadName", "custom_fields": {"f": "PadField"},
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "grid": [{"grid-template-areas": "\"i\" \"n\" \"f\""}, {"grid-template-rows": "40px min-content min-content"}],
+                "name": [{"height": "40px"}, {"padding": "8px 0"}],
+                "custom_fields": {"f": [{"height": "50px"}, {"padding": "6px 0"}]}}""",
+        )
+        assertEquals(56, text(b5, "PadName").height)
+        assertEquals(62, text(b5, "PadField").height)
+
+        // Gecko C12 & C13: min-height wins over height; max-height caps height.
+        val c12 = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "MinWin", "show_label": true, "label": "MaxCap",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "name": [{"height": "40px"}, {"min-height": "60px"}],
+                "label": [{"height": "60px"}, {"max-height": "30px"}]}""",
+        )
+        assertEquals(60, text(c12, "MinWin").height)
+        assertEquals(30, text(c12, "MaxCap").height)
+
+        // Gecko B18: height: auto leaves natural height and normal centering.
+        val b18 = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "AutoH",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "name": [{"height": "auto"}]}""",
+        )
+        val n18 = text(b18, "AutoH")
+        assertTrue("auto height stays compact", n18.height in 14..28)
+        assertEquals(Gravity.CENTER_VERTICAL, n18.gravity and Gravity.VERTICAL_GRAVITY_MASK)
+    }
+
+    @Test
+    fun positionStaticRelativeAndAbsoluteOnNameStateAndLabelMatchGecko() {
+        // Asymmetric card padding (20 10 0 30): card 200x120, grid [30..190, 20..120] (160x100).
+        // Gecko B6: static ignores insets.
+        val b6 = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "Same",
+                "styles": {"card": [{"padding": "10px"}, {"border": "none"}, {"height": "100px"}],
+                "name": [{"position": "static"}, {"top": "20px"}, {"left": "30px"}]}""",
+        )
+        val staticPos = posIn(text(b6, "Same"), b6)
+
+        // Gecko B7: relative shifts by (20, 10) from its normal grid placement.
+        val b7 = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "Same",
+                "styles": {"card": [{"padding": "10px"}, {"border": "none"}, {"height": "100px"}],
+                "name": [{"position": "relative"}, {"top": "10px"}, {"left": "20px"}]}""",
+        )
+        val relPos = posIn(text(b7, "Same"), b7)
+        assertEquals(staticPos.first + 20, relPos.first)
+        assertEquals(staticPos.second + 10, relPos.second)
+
+        // Gecko C1, C2, C3: abs with no insets / top only / left only aligns missing axis inside #container [30..190, 20..120].
+        val c1 = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "AbsNone",
+                "styles": {"card": [{"padding": "20px 10px 0 30px"}, {"border": "none"}, {"height": "120px"}],
+                "name": [{"position": "absolute"}]}""",
+        )
+        val n1 = text(c1, "AbsNone")
+        val p1 = posIn(n1, c1)
+        assertEquals(30 + ((160 - n1.width) / 2f).roundToInt(), p1.first)
+        assertEquals(20 + (100 - n1.height) / 2, p1.second)
+
+        val c2 = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "AbsTop",
+                "styles": {"card": [{"padding": "20px 10px 0 30px"}, {"border": "none"}, {"height": "120px"}],
+                "name": [{"position": "absolute"}, {"top": "4px"}]}""",
+        )
+        val n2 = text(c2, "AbsTop")
+        assertEquals(30 + ((160 - n2.width) / 2f).roundToInt(), posIn(n2, c2).first)
+        assertEquals(4, posIn(n2, c2).second)
+
+        val c3 = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "AbsLeft",
+                "styles": {"card": [{"padding": "20px 10px 0 30px"}, {"border": "none"}, {"height": "120px"}],
+                "name": [{"position": "absolute"}, {"left": "8px"}]}""",
+        )
+        val n3 = text(c3, "AbsLeft")
+        assertEquals(8, posIn(n3, c3).first)
+        assertEquals(20 + (100 - n3.height) / 2, posIn(n3, c3).second)
+
+        // Gecko B12 & C7: left 10 + right 20 centers by default (justify-self: center), stretches with justify-self: stretch.
+        val b12 = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "CenterLR", "show_label": true, "label": "StretchLR",
+                "styles": {"card": [{"padding": "20px 10px 0 30px"}, {"border": "none"}, {"height": "120px"}],
+                "name": [{"position": "absolute"}, {"left": "10px"}, {"right": "20px"}, {"top": "5px"}],
+                "label": [{"position": "absolute"}, {"left": "10px"}, {"right": "20px"}, {"top": "5px"}, {"justify-self": "stretch"}]}""",
+        )
+        val nc = text(b12, "CenterLR")
+        assertEquals(10 + ((170 - nc.width) / 2f).roundToInt(), posIn(nc, b12).first)
+        val ls = text(b12, "StretchLR")
+        assertEquals(10, posIn(ls, b12).first)
+        assertEquals(170, ls.width)
+
+        // Gecko B13 & B19: abs height: 50% (of 120 = 60) and abs height: 40px + padding 6px 0 (= 52).
+        val b13 = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "AbsHalf", "show_label": true, "label": "AbsPad",
+                "styles": {"card": [{"padding": "10px"}, {"border": "none"}, {"height": "120px"}],
+                "name": [{"position": "absolute"}, {"top": "4px"}, {"left": "8px"}, {"height": "50%"}],
+                "label": [{"position": "absolute"}, {"right": "8px"}, {"bottom": "6px"}, {"height": "40px"}, {"padding": "6px 0"}]}""",
+        )
+        val nh = text(b13, "AbsHalf")
+        assertEquals(60, nh.height)
+        assertEquals(8 to 4, posIn(nh, b13))
+        val np = text(b13, "AbsPad")
+        assertEquals(52, np.height)
+        assertEquals(200 - 8 - np.width, posIn(np, b13).first)
+        assertEquals(120 - 6 - 52, posIn(np, b13).second)
+    }
+
+    @Test
+    fun absoluteOneInsetShrinkToFitBothInsetsMarginsAndStretchMatchFirefox162() {
+        val long = "Very long wrapping text that exceeds one hundred fifty pixels easily"
+
+        // Point 1 (Firefox 162 n1/n2/f3): wrapping text with left: 50px or right: 50px uses room = cardW - 50 = 150px.
+        val wrapL = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "$long", "custom_fields": {"f": "$long"},
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "120px"}],
+                "name": [{"position": "absolute"}, {"top": "8px"}, {"left": "50px"}, {"white-space": "normal"}],
+                "custom_fields": {"f": [{"position": "absolute"}, {"top": "8px"}, {"right": "50px"}, {"white-space": "normal"}]}}""",
+        )
+        // Two views share `long`; inspect name and field directly.
+        val texts = all(wrapL).filterIsInstance<TextView>().filter { it.text.toString() == long }
+        assertEquals(2, texts.size)
+        assertEquals("left: 50px wrapping name width <= 150", 150, texts[0].width)
+        assertEquals("left: 50px x", 50, posIn(texts[0], wrapL).first)
+        assertEquals("right: 50px wrapping field width <= 150", 150, texts[1].width)
+        assertEquals("right: 50px x", 0, posIn(texts[1], wrapL).first)
+
+        // Point 1 (Firefox 162 P1_name_left50_long & P1_field_left50_long): nowrap has min-content == full line
+        // (capped only by max-width: 100% on #name = 200; uncapped on custom_field).
+        val nowrapL = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "$long", "custom_fields": {"f": "Another $long"},
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "120px"}],
+                "name": [{"position": "absolute"}, {"top": "8px"}, {"left": "50px"}],
+                "custom_fields": {"f": [{"position": "absolute"}, {"top": "40px"}, {"left": "50px"}]}}""",
+        )
+        val nNowrap = text(nowrapL, long)
+        val fNowrap = text(nowrapL, "Another $long")
+        assertEquals("nowrap name capped by max-width: 100% = 200", 200, nNowrap.width)
+        assertEquals(50, posIn(nNowrap, nowrapL).first)
+        assertTrue("nowrap field without max-width keeps full line width > 200", fNowrap.width > 200)
+        assertEquals(50, posIn(fNowrap, nowrapL).first)
+
+        // Point 2 (Firefox 162 P2_name_tb_short vs P2_field_tb_short): both top+bottom centers #name (align-self: center)
+        // and stretches custom_field (align-self: auto -> stretch, ignoring #container's align-items: center).
+        val bothTB = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "NameTB", "custom_fields": {"f": "FieldTB"},
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "120px"}],
+                "name": [{"position": "absolute"}, {"top": "10px"}, {"bottom": "20px"}, {"left": "8px"}],
+                "custom_fields": {"f": [{"position": "absolute"}, {"top": "10px"}, {"bottom": "20px"}, {"right": "8px"}]}}""",
+        )
+        val nTB = text(bothTB, "NameTB")
+        val fTB = text(bothTB, "FieldTB")
+        assertTrue("name keeps content height < 40", nTB.height < 40)
+        assertEquals("name centered in [10..100] with odd-up rounding", 10 + Math.floorDiv(90 - nTB.height + 1, 2), posIn(nTB, bothTB).second)
+        assertEquals("field stretches to 120 - 10 - 20 = 90", 90, fTB.height)
+        assertEquals(10, posIn(fTB, bothTB).second)
+        assertEquals(Gravity.TOP, fTB.gravity and Gravity.VERTICAL_GRAVITY_MASK)
+
+        // Point 3 (Firefox 162 P3_* & n6/f7): margins on absolute items offset x/y, reduce inset room, and center with auto.
+        val absM = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "MarginTL", "show_label": true, "label": "MarginRB",
+                "custom_fields": {"f1": "FixM", "f2": "AutoM"},
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "120px"}],
+                "name": [{"position": "absolute"}, {"top": "4px"}, {"left": "8px"}, {"margin": "10px 0 0 12px"}],
+                "label": [{"position": "absolute"}, {"bottom": "4px"}, {"right": "8px"}, {"margin": "0 12px 10px 0"}],
+                "custom_fields": {
+                    "f1": [{"position": "absolute"}, {"top": "4px"}, {"left": "10px"}, {"right": "20px"}, {"margin": "0 15px 0 5px"}],
+                    "f2": [{"position": "absolute"}, {"top": "40px"}, {"left": "10px"}, {"right": "20px"}, {"width": "60px"}, {"margin": "0 auto"}]
+                }}""",
+        )
+        assertEquals(20 to 14, posIn(text(absM, "MarginTL"), absM))
+        val lRB = text(absM, "MarginRB")
+        assertEquals(200 - 8 - 12 - lRB.width, posIn(lRB, absM).first)
+        assertEquals(120 - 4 - 10 - lRB.height, posIn(lRB, absM).second)
+        val f1 = text(absM, "FixM")
+        assertEquals("left 10 + marginLeft 5", 15, posIn(f1, absM).first)
+        assertEquals("200 - 10 - 20 - 5 - 15 = 150", 150, f1.width)
+        val f2 = text(absM, "AutoM")
+        assertEquals("60px centered in 170px at left 10 -> 65", 65, posIn(f2, absM).first)
+        assertEquals(60, f2.width)
+
+        // Point 4 (Firefox 162 P4): align-self: stretch (without height) puts text at Gravity.TOP.
+        val stretch = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "Stretched",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "120px"}],
+                "grid": [{"grid-template-rows": "40px 80px"}],
+                "name": [{"align-self": "stretch"}]}""",
+        )
+        val ns = text(stretch, "Stretched")
+        assertEquals(80, ns.height)
+        assertEquals(Gravity.TOP, ns.gravity and Gravity.VERTICAL_GRAVITY_MASK)
+
+        // Point 5: cut (ellipsized) text inside a height: 56px box keeps Gravity.TOP and TruncateAt.END.
+        val cutTall = buildCard(
+            activity,
+            """"icon": "mdi:home", "name": "$long",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "name": [{"height": "56px"}]}""",
+        )
+        val nCut = text(cutTall, long)
+        assertEquals(56, nCut.height)
+        assertEquals(Gravity.TOP, nCut.gravity and Gravity.VERTICAL_GRAVITY_MASK)
+        assertEquals(android.text.TextUtils.TruncateAt.END, nCut.ellipsize)
+    }
+
+    @Test
+    fun flexShrinkHeightAndPositionScaleAcrossAllFiveDensities() {
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val a = controller.get()
+                val dp = a.resources.displayMetrics.density
+                val wPx = (200 * dp).roundToInt()
+
+                // #5605: in-flow icon shrinks to cell 72dp; pic 100dp natural stops at 100dp; abs icon keeps 140dp width & 72dp max-height.
+                val flexCard = buildCard(
+                    a,
+                    """"icon": "mdi:stop", "show_name": false,
+                        "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                        "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                        "icon": [{"width": "140px"}, {"height": "140px"}]}""",
+                    cardWidthPx = wPx,
+                )
+                val d72 = (72 * dp).roundToInt()
+                val d140 = (140 * dp).roundToInt()
+                assertEquals("${dpi}dpi in-flow icon shrinks to 72dp square", d72 to d72, icon(flexCard).let { it.width to it.height })
+
+                val absCard = buildCard(
+                    a,
+                    """"icon": "mdi:stop", "show_name": false,
+                        "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "116px"}],
+                        "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                        "icon": [{"width": "140px"}, {"height": "140px"}]}""",
+                    cardWidthPx = wPx,
+                )
+                assertEquals("${dpi}dpi abs icon keeps 140dp width, clamps height to 72dp", d140 to d72, icon(absCard).let { it.width to it.height })
+
+                val picCard = buildCard(
+                    a,
+                    """"show_name": false, "show_entity_picture": true, "entity_picture": "/local/a.png",
+                        "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                        "img_cell": [{"width": "72px"}, {"height": "72px"}],
+                        "entity_picture": [{"width": "140px"}]}""",
+                    cardWidthPx = wPx,
+                    bitmap = solidBitmap((100 * dp).roundToInt(), (100 * dp).roundToInt(), Color.RED, natW = 100, natH = 100),
+                )
+                val d100 = (100 * dp).roundToInt()
+                assertEquals("${dpi}dpi pic stops at natural 100dp", d100 to d100, picture(picCard).let { it.width to it.height })
+
+                // #5592: height + padding + absolute insets scale with dp.
+                val posCard = buildCard(
+                    a,
+                    """"icon": "mdi:home", "name": "Badge", "show_label": true, "label": "Tall",
+                        "styles": {"card": [{"padding": "10px"}, {"border": "none"}, {"height": "120px"}],
+                        "name": [{"position": "absolute"}, {"top": "6px"}, {"left": "12px"}, {"height": "30px"}, {"padding": "4px 0"}],
+                        "label": [{"height": "40px"}, {"padding": "5px 0"}]}""",
+                    cardWidthPx = wPx,
+                )
+                val badge = text(posCard, "Badge")
+                assertEquals("${dpi}dpi abs top+left", (12 * dp).roundToInt() to (6 * dp).roundToInt(), posIn(badge, posCard))
+                assertEquals("${dpi}dpi abs height+pad", (30 * dp).roundToInt() + 2 * (4 * dp).roundToInt(), badge.height)
+                assertEquals("${dpi}dpi flow height+pad", (40 * dp).roundToInt() + 2 * (5 * dp).roundToInt(), text(posCard, "Tall").height)
+
+                // Padded nowrap name/state/label: max-width: 100% is content-box (areaW + side paddings), overflowing into card padding.
+                val padL = (12 * dp).roundToInt()
+                val padR = (24 * dp).roundToInt() - padL
+                val areaW = wPx - padL - padR
+                val textPadX = (8 * dp).roundToInt()
+                val paddedCard = buildCard(
+                    a,
+                    """"icon": "mdi:home",
+                        "name": "Very long padded name that must fill content-box max-width",
+                        "show_state": true, "state_display": "Very long padded state that must fill content-box max-width",
+                        "show_label": true, "label": "Very long padded label that must fill content-box max-width",
+                        "styles": {"card": [{"padding": "12px"}, {"border": "none"}],
+                        "name": [{"height": "56px"}, {"padding": "6px 8px"}],
+                        "state": [{"padding": "6px 8px"}],
+                        "label": [{"padding": "6px 8px"}]}""",
+                    cardWidthPx = wPx,
+                )
+                for ((tag, str) in listOf(
+                    "name" to "Very long padded name that must fill content-box max-width",
+                    "state" to "Very long padded state that must fill content-box max-width",
+                    "label" to "Very long padded label that must fill content-box max-width",
+                )) {
+                    val tv = text(paddedCard, str)
+                    assertEquals("${dpi}dpi padded $tag width = areaW + side paddings", areaW + 2 * textPadX, tv.width)
+                    assertEquals("${dpi}dpi padded $tag centered symmetrically into card padding", padL - textPadX, posIn(tv, paddedCard).first)
+                }
+
+                // Wrapping or stretched padded text stays within areaW (no overflow into card padding).
+                val wrapStretch = buildCard(
+                    a,
+                    """"icon": "mdi:home",
+                        "name": "Very long wrapping padded name inside area width",
+                        "show_label": true, "label": "Very long stretched padded label inside area width",
+                        "styles": {"card": [{"padding": "12px"}, {"border": "none"}],
+                        "name": [{"padding": "6px 8px"}, {"white-space": "normal"}],
+                        "label": [{"padding": "6px 8px"}, {"justify-self": "stretch"}]}""",
+                    cardWidthPx = wPx,
+                )
+                val wrapN = text(wrapStretch, "Very long wrapping padded name inside area width")
+                val stretchL = text(wrapStretch, "Very long stretched padded label inside area width")
+                assertEquals("${dpi}dpi wrapping padded name stays at areaW", areaW, wrapN.width)
+                assertEquals("${dpi}dpi wrapping padded name x", padL, posIn(wrapN, wrapStretch).first)
+                assertEquals("${dpi}dpi stretched padded label stays at areaW", areaW, stretchL.width)
+                assertEquals("${dpi}dpi stretched padded label x", padL, posIn(stretchL, wrapStretch).first)
+            }
+        }
+    }
+
+    @Test
+    fun renderPreviewPicturesWhenRequested() {
+        val dir = System.getProperty("vitro.mockupDir")?.let(::File) ?: return
+        dir.mkdirs()
+        RuntimeEnvironment.setQualifiers("w960dp-h800dp-160dpi")
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val a = controller.get()
+            MdiIcons.init(a)
+            MdiIcons.catalogSize()
+            val dp = a.resources.displayMetrics.density
+            val cardW = (200 * dp).roundToInt()
+            val gap = (10 * dp).roundToInt()
+            fun sampleBmp(natW: Int, natH: Int): Bitmap {
+                val sW = (natW * dp).roundToInt()
+                val sH = (natH * dp).roundToInt()
+                return Bitmap.createBitmap(sW, sH, Bitmap.Config.ARGB_8888).apply {
+                    val c = Canvas(this)
+                    c.drawColor(Color.rgb(36, 99, 166))
+                    val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                    p.color = Color.rgb(245, 180, 65)
+                    c.drawCircle(sW * 0.5f, sH * 0.5f, minOf(sW, sH) * 0.28f, p)
+                    VitroImageCache.recordNaturalSize(this, natW, natH)
+                }
+            }
+            val flexCases = listOf(
+                """"name": "In-flow shrink", "icon": "mdi:stop",
+                    "styles": {"card": [{"padding": "12px"}],
+                    "img_cell": [{"width": "72px"}, {"height": "72px"}, {"background-color": "#244669"}],
+                    "icon": [{"width": "140px"}, {"height": "140px"}, {"color": "#58c0de"}]}""" to null,
+                """"name": "Abs max-h 100%", "icon": "mdi:stop",
+                    "styles": {"card": [{"padding": "12px"}, {"height": "132px"}],
+                    "img_cell": [{"width": "72px"}, {"height": "72px"}, {"background-color": "#244669"}],
+                    "icon": [{"width": "140px"}, {"height": "140px"}, {"color": "#58c0de"}]}""" to null,
+                """"name": "Abs max-h none", "icon": "mdi:stop",
+                    "styles": {"card": [{"padding": "12px"}, {"height": "132px"}],
+                    "img_cell": [{"width": "48px"}, {"height": "48px"}, {"background-color": "#244669"}, {"overflow": "visible"}],
+                    "icon": [{"width": "96px"}, {"height": "96px"}, {"max-height": "none"}, {"color": "#58c0de"}]}""" to null,
+                """"name": "Pic 150% shrink", "show_entity_picture": true, "entity_picture": "/local/a.png",
+                    "styles": {"card": [{"padding": "12px"}],
+                    "img_cell": [{"width": "72px"}, {"height": "72px"}, {"background-color": "#426842"}],
+                    "entity_picture": [{"width": "150%"}]}""" to (200 to 100),
+                """"name": "Pic padded 150%", "show_entity_picture": true, "entity_picture": "/local/a.png",
+                    "styles": {"card": [{"padding": "12px"}],
+                    "img_cell": [{"width": "72px"}, {"height": "72px"}, {"background-color": "#426842"}],
+                    "entity_picture": [{"width": "150%"}, {"padding": "10px"}]}""" to (200 to 100),
+            )
+            val layoutCases = listOf(
+                """"name": "Very long cut text in tall 56px box", "icon": "mdi:home",
+                    "styles": {"card": [{"padding": "12px"}],
+                    "name": [{"height": "56px"}, {"background-color": "#244669"}, {"padding": "6px 8px"}]}""" to null,
+                """"name": "Very long wrapping text at left 50px", "icon": "mdi:home",
+                    "styles": {"card": [{"padding": "12px"}, {"height": "132px"}],
+                    "name": [{"position": "absolute"}, {"top": "8px"}, {"left": "50px"}, {"white-space": "normal"}, {"background-color": "#244669"}]}""" to null,
+                """"name": "Centered LR", "icon": "mdi:home", "custom_fields": {"f": "Stretched LR"},
+                    "styles": {"card": [{"padding": "12px"}, {"height": "132px"}],
+                    "name": [{"position": "absolute"}, {"left": "10px"}, {"right": "20px"}, {"top": "8px"}, {"background-color": "#244669"}],
+                    "custom_fields": {"f": [{"position": "absolute"}, {"left": "10px"}, {"right": "20px"}, {"bottom": "8px"}, {"background-color": "#426842"}]}}""" to null,
+                """"name": "Margin TL", "icon": "mdi:home", "show_label": true, "label": "Bottom-right",
+                    "styles": {"card": [{"padding": "12px"}, {"height": "132px"}],
+                    "name": [{"position": "absolute"}, {"top": "4px"}, {"left": "8px"}, {"margin": "8px 0 0 12px"}, {"background-color": "#244669"}, {"padding": "2px 6px"}],
+                    "label": [{"position": "absolute"}, {"bottom": "8px"}, {"right": "10px"}, {"background-color": "#426842"}, {"padding": "2px 6px"}]}""" to null,
+                """"name": "Stretched row", "icon": "mdi:home",
+                    "styles": {"card": [{"padding": "0"}, {"height": "132px"}],
+                    "grid": [{"grid-template-rows": "52px 80px"}],
+                    "name": [{"align-self": "stretch"}, {"background-color": "#244669"}]}""" to null,
+            )
+            fun renderColumn(items: List<Pair<String, Pair<Int, Int>?>>, name: String) {
+                val theme = testTheme(dark = true)
+                val col = LinearLayout(a).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(gap, gap, gap, gap)
+                    setBackgroundColor(Color.rgb(20, 22, 26))
+                }
+                for ((opts, picNat) in items) {
+                    val json = """{"type": "custom:button-card", $opts}"""
+                    val card = CustomButtonCardView(testContext(a, store, theme = theme), LovelaceParser.parseCard(JSONObject(json)))
+                    if (picNat != null) picture(card).setImageBitmap(sampleBmp(picNat.first, picNat.second))
+                    col.addView(card, LinearLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = gap })
+                }
+                a.setContentView(col)
+                idleMainLooper()
+                val totalW = cardW + 2 * gap
+                col.measure(View.MeasureSpec.makeMeasureSpec(totalW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.AT_MOST))
+                col.layout(0, 0, totalW, col.measuredHeight)
+                val out = Bitmap.createBitmap(col.width.coerceAtLeast(1), col.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                col.draw(Canvas(out))
+                File(dir, "$name.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            renderColumn(flexCases, "vitro-flex-5605")
+            renderColumn(layoutCases, "vitro-layout-5592")
+        }
+    }
+}
