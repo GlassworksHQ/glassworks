@@ -928,17 +928,27 @@ If only some of the four variables are set, the build stops and names the missin
 
 ## Signed test builds of a branch
 
-To try a branch on a panel that runs a release, without losing the app's data, let CI sign it:
+Admins can push `test-build/<app>/<name>` to sign just one app. Use `s1`, `generic`, `legacy`
+(Android 6–7, including the first-generation Mirror), `shelly-xl`, `shelly-x1i`, `shelly-x2i`,
+`nspanel-pro-120`, `nspanel-pro-gen2` or `dahua-vth5341g`. Full release line names such as
+`aqara-s1-plus` work too. An unknown app fails before signing.
+
+For a manual run, choose **Test build** for the S1 or **Generic test build** for the other apps.
+The manual choice overrides the branch. The [generic workflow](../.github/workflows/generic-test-build.yml)
+uploads `glassworks-generic-test-<app>-<sha>` for one app or `glassworks-generic-test-<sha>` for
+`all` (the default). Generic and legacy include the next version for arm64-v8a to try an update.
 
 ```sh
-git push origin HEAD:test-build/<name>          # builds as the latest release's version
-git push origin HEAD:test-build/v1.2.3/<name>   # builds as 1.2.3 (panel on an unreleased version)
+git push origin HEAD:test-build/legacy/<name>   # just the legacy app
+git push origin HEAD:test-build/<name>          # all apps, each at its latest release
+git push origin HEAD:test-build/v1.2.3/<name>   # all apps, S1 as 1.2.3
+git push origin HEAD:test-build/s1/<name>       # just the S1
 gh run download <run-id> -n s1-kiosk-test-<sha>              # armeabi-v7a, for the S1
 adb install -r s1-kiosk-test-*.apk
 gh run download <run-id> -n s1-kiosk-test-arm64-v8a-<sha>    # arm64-v8a, its own artifact
 ```
 
-[`test-build.yml`](../.github/workflows/test-build.yml) builds the release
+For the S1, [`test-build.yml`](../.github/workflows/test-build.yml) builds the release
 variant with the release key, once per ABI, without the unit tests (pull requests that touch the app run those), so a branch is on a
 panel in minutes. It takes the latest release's version, or the one in the branch name
 (Android refuses to install a lower versionCode, so a panel on an unreleased version needs that). The

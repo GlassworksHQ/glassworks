@@ -132,7 +132,8 @@ Kiln's Generic Android recipe ([`installer/`](installer)) guides you through ena
 5. Sets Glassworks as the home screen and checks whether a screen lock PIN/password is active so it can warn you if unlocking will be required after sleep.
 6. Hands off to network setup (`http://<panel>:8099/setup`).
 
-To test an unreleased branch, grab the APK from the `glassworks-generic-test-<commit>` artifact produced by [generic-test-build.yml](../../.github/workflows/generic-test-build.yml) (which includes both standard and legacy APKs) and run `adb install -r <apk>`.
+For a [signed test build](../../docs/releasing.md#signed-test-builds-of-a-branch), choose `generic` or `legacy` (Android 6–7, including the first-generation Mirror) in **Actions → Generic test build**, or push `test-build/legacy/<name>` for legacy alone.
+Download `glassworks-generic-test-<app>-<commit>` from the run and install the APK with `adb install -r <apk>`. The default `all` artifact, `glassworks-generic-test-<commit>`, includes both builds.
 
 ### Install with Obtainium (Android 8+, no computer)
 

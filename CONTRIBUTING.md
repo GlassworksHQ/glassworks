@@ -62,8 +62,8 @@ python3 tools/check-status.py                        # status labels agree with 
 
 Coding agents: start at [AGENTS.md](AGENTS.md).
 
-A signed test build is made for any branch named `test-build/vX.Y.Z/<name>`
-([releasing.md](docs/releasing.md)).
+Admins can request [signed test builds](docs/releasing.md#signed-test-builds-of-a-branch)
+for one app with `test-build/<app>/<name>` or all apps with `test-build/<name>`.
 
 ## Branding
 
