@@ -72,8 +72,14 @@ class VitroWebRtcTest {
         stream.start()
         assertTrue(OpenDecoders.any)
         var ended = false
+        // Held, or its thread can answer before the look below.
+        val held = java.util.concurrent.CountDownLatch(1)
+        val player = org.robolectric.util.ReflectionHelpers.getField<Any>(stream, "player")
+        org.robolectric.util.ReflectionHelpers.getField<Handler>(player, "worker")
+            .post { held.await(10, TimeUnit.SECONDS) }
         OpenDecoders.releaseThen { ended = true }
         assertFalse("it waits for the player", ended)
+        held.countDown()
         // The clock stands still, so this is the player's answer, not the limit.
         repeat(2_000) { if (!ended) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) } }
         assertTrue("the player said its decoders are free", ended)
