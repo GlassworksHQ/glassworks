@@ -14,7 +14,7 @@ import { clockDateHasNoWidth, clockDatePart, clockDateSettles, clockDateUndrawn,
 import type { Filled } from "./vitroTemplate";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
-import { type HaReads, type NativeOptionsSchema, cardGridNotes, cardOptionReasons, confirmationNotes, gapReason, gridNotes, viewOptionReasons } from "./vitroNativeOptions";
+import { type HaReads, type NativeOptionsSchema, Walk, cardGridNotes, cardOptionReasons, confirmationNotes, gapReason, gridNotes, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
 
@@ -1396,7 +1396,7 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
         return kotlinTrim(fallback) === "" || drawable(fallback);
       };
       // A syntactically invalid literal leaves the stylesheet in force. Invalid var() fallbacks behave differently.
-      if (colors.some((c) => !drawable(c) && (c.length > 200 || !INVALID_GRAPH_PAINT.some((p) => p.test(kotlinTrim(c).toLowerCase()))))) {
+      if (colors.some((c) => !drawable(c) && !invalidGraphPaint(c))) {
         reasons.add("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.");
       }
       const ownCss: string[] = [];
@@ -1416,8 +1416,15 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
   }
 }
 
+/** Check bounded dashboard text against the same named rule as the other two checkers. */
+function invalidGraphPaint(color: string): boolean {
+  if (color.length > 200) return false;
+  const walk = new Walk(NATIVE_OPTIONS, "mini-graph-card");
+  walk.check(kotlinTrim(color).toLowerCase(), "@miniGraphInvalidPaint", "line_color", null);
+  return walk.reasons.size === 0;
+}
+
 /** MiniGraphCompat's pattern of the same name. */
-const INVALID_GRAPH_PAINT = manifest.nativeOptions.defs.miniGraphInvalidPaint.anyOf.map(({ pattern }) => new RegExp(pattern));
 const MINI_GRAPH_OF_VARIABLES = /^(?:rgb|hsl)a?\((?:[ \t\r\n0-9.,%/]|var\([ \t\r\n]*--[A-Za-z0-9_-]+[ \t\r\n]*\))+\)$/i;
 
 /**
