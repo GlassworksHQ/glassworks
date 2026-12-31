@@ -357,12 +357,6 @@ internal class IconLine(context: android.content.Context, val lineHeight: Float)
 /** The header's segments, `overflow: hidden` on `padding-block: 0.2em`: how far past the line their letters show, em. */
 internal const val HEADER_INK = 0.2f
 
-/**
- * A run the card never cuts (`.label`, `.temperature-low`, the list's temperatures: no `overflow` or `text-overflow` of
- * their own): one line, its own width, never ellipsized. The card's other texts are cut where GeckoView would cut them,
- * which dropped the "C" of a strip's "12°C" on the device (its advances there are wider than Android's by a fraction of
- * a pixel).
- */
 /** Pauses or restarts all animated Meteocons inside a [ClockWeatherCardView] when card pause state flips. */
 internal fun syncClockWeatherIcons(v: View, paused: Boolean) {
     if (v is MeteoconView) {
@@ -390,6 +384,22 @@ internal class HeaderDetailsBox(context: Context, val padY: Int, val inner: View
 }
 
 /**
+ * The forecast list's box. A layer cuts all that shows past the box's edges, so the list goes without one while something
+ * does ([showsPast]). [changed] runs when that may have changed.
+ */
+internal class ListSection(context: Context, private val changed: () -> Unit) : CssColumn(context) {
+    /** The highs run on past a narrow card, as [ListGrid] last laid them out. Kept while the card is off the page. */
+    var runsPast = false
+        set(value) { if (field != value) { field = value; changed() } }
+
+    /** The texts have a shadow, which reaches past the box (card_mod's `text-shadow`). */
+    var castsPast = false
+        set(value) { if (field != value) { field = value; changed() } }
+
+    val showsPast: Boolean get() = runsPast || castsPast
+}
+
+/**
  * Isolates static forecast sections and header text onto hardware layers while only the header Meteocon animates so
  * 15 fps header icon ticks do not force full-card display-list redraws on panels without partial updates.
  */
@@ -398,7 +408,7 @@ internal fun syncClockWeatherSectionLayers(
     active: Boolean,
     strip: View,
     stripAnimated: Boolean,
-    list: View,
+    list: ListSection,
     listAnimated: Boolean,
     headerDetails: View? = null,
 ) {
@@ -409,9 +419,15 @@ internal fun syncClockWeatherSectionLayers(
     val allMove = MeteoconView.allMove(card.context)
     set(headerDetails, active)
     set(strip, active && (!stripAnimated || !allMove))
-    set(list, active && (!listAnimated || !allMove))
+    set(list, active && !list.showsPast && (!listAnimated || !allMove))
 }
 
+/**
+ * A run the card never cuts (`.label`, `.temperature-low`, the list's temperatures: no `overflow` or `text-overflow` of
+ * their own): one line, its own width, never ellipsized. The card's other texts are cut where GeckoView would cut them,
+ * which dropped the "C" of a strip's "12°C" on the device (its advances there are wider than Android's by a fraction of
+ * a pixel).
+ */
 internal fun wholeText(ctx: VitroCardContext, size: Float, color: Int, weight: Int): android.widget.TextView =
     dev.glassworks.engine.vitro.ui.InkText(ctx.context).apply {
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)

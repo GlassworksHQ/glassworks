@@ -229,7 +229,7 @@ class MeteoconMotionTest {
 
     @Test
     fun maskedAnimatedIconsCompositeCleanlyAcrossFrames() {
-        for (name in listOf("rain", "snow", "sleet", "hail", "thunderstorms-day-rain")) {
+        for (name in listOf("rain", "snow", "sleet", "hail", "thunderstorms-day-rain", "partly-cloudy-day", "fog-day", "extreme-rain")) {
             val svg = MeteoconSvg.icon("line", name)!!
             val film = svg.film(96f, 96f, 0.5f)
             fun frame(ms: Long) = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { film.draw(Canvas(it), ms) }
@@ -240,6 +240,34 @@ class MeteoconMotionTest {
             assertTrue("$name renders visible pixels ($nonEmpty)", nonEmpty > 200)
             assertTrue("$name animates across frames ($changed)", changed > 20)
         }
+    }
+
+    /** What lets an icon share one scratch bitmap between its frames' parts ([MeteoconFilm]). */
+    @Test
+    fun anIconHasOneMaskedPartAtMost() {
+        val masks = Regex("""\smask="url""")
+        val text = MeteoconSvg::class.java.getResourceAsStream("/dev/glassworks/engine/vitro/meteocons.txt")!!.use { it.readBytes().toString(Charsets.UTF_8) }
+        val counts = text.split("#meteocon ").filter { it.isNotBlank() }.associate { it.substringBefore('\n').trim() to masks.findAll(it).count() }
+        assertEquals(88, counts.size)
+        assertEquals(37, counts.values.count { it == 1 })
+        assertEquals(emptyMap<String, Int>(), counts.filterValues { it > 1 })
+    }
+
+    /** The header's icon starts between two px: the sun behind the cloud is masked, and lies where the unmasked parts do. */
+    @Test
+    fun aMaskedPartKeepsItsPlaceBetweenTwoPx() {
+        val film = MeteoconSvg.icon("line", "partly-cloudy-day")!!.film(96f, 96f, 0.5f)
+        // The middle of the orange px: the cloud's are bluer than they're red.
+        fun sunAt(x: Float): Float {
+            val b = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+            film.draw(Canvas(b).apply { drawColor(Color.BLACK); translate(x, 1f) }, 0L)
+            var sum = 0f
+            var at = 0f
+            for (i in 0 until 100 * 100) b.getPixel(i % 100, i / 100).let { p -> maxOf(0, Color.red(p) - Color.blue(p)).let { w -> sum += w; at += w * (i % 100) } }
+            return at / sum
+        }
+        val whole = sunAt(1f)
+        for (part in listOf(0.25f, 0.4f, 0.5f, 0.6f, 0.75f)) assertEquals("$part px on", part, sunAt(1f + part) - whole, 0.1f)
     }
 
     private companion object {

@@ -73,7 +73,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     private val headerIcon = MeteoconView(ctx.context) { paused || ctx.scope.lookOnly }
     private val header: HeaderGrid?
     private val stripSection = CssColumn(ctx.context)
-    private val listSection = CssColumn(ctx.context).apply { clipChildren = false }
+    private val listSection = ListSection(ctx.context) { syncLayers() }.apply { clipChildren = false }
     private val content: LinearLayout
 
     /** Forecast lists by type, as the subscriptions last pushed them; absent until the first push. */
@@ -329,7 +329,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         if (failure == null && running && isShown && !paused) ctx.main.postDelayed(tick, 60_000L - (now % 60_000L))
     }
 
-    private fun syncLayers() = syncClockWeatherSectionLayers(this, running && !paused && isShown && header != null && headerIcon.moves, stripSection, model.stripAnimated, listSection, model.listAnimated, header?.detailsBox)
+    private fun syncLayers(): Unit = syncClockWeatherSectionLayers(this, running && !paused && isShown && header != null && headerIcon.moves, stripSection, model.stripAnimated, listSection, model.listAnimated, header?.detailsBox)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -766,9 +766,6 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             }
         }
     }
-
-    // --- The forecast list --------------------------------------------------------------------------------------------
-
 }
 
 /**

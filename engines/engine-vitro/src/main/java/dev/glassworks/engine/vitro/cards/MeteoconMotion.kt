@@ -90,6 +90,16 @@ internal class MeteoconFilm(private val parts: List<Part>, private val boxW: Flo
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val keep = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val v = FloatArray(3)
+    /**
+     * The scratch bitmap lies between whole px where the header's icon does: its px are blended there, as the other parts'
+     * are. Without the anti-aliasing Skia puts a bitmap that is only moved on whole px, filter or not.
+     */
+    private val blend = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+    /**
+     * One for the whole icon, as each has at most one masked part. With a second one, a hardware canvas, which draws a
+     * bitmap only once the frame is recorded, would show the last one's picture in both places.
+     */
     private var scratchBmp: Bitmap? = null
     private var scratchCanvas: Canvas? = null
     private var maskBmp: Bitmap? = null
@@ -130,7 +140,7 @@ internal class MeteoconFilm(private val parts: List<Part>, private val boxW: Flo
         } finally {
             usingScratch = false
         }
-        canvas.drawBitmap(sb, 0f, 0f, null)
+        canvas.drawBitmap(sb, 0f, 0f, blend)
     }
 
     /** Draws the frame [ms] after the picture loaded, its box at the canvas's origin. */

@@ -9,15 +9,18 @@ import android.app.Application
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.AnimatorScale
 import dev.glassworks.engine.vitro.cards.ClockWeatherCardModel
 import dev.glassworks.engine.vitro.cards.ClockWeatherCardView
 import dev.glassworks.engine.vitro.cards.ListGrid
+import dev.glassworks.engine.vitro.cards.ListSection
 import dev.glassworks.engine.vitro.cards.MeteoconSvg
 import dev.glassworks.engine.vitro.cards.MeteoconView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -1251,6 +1254,105 @@ class ClockWeatherCardTest {
         } finally {
             dev.glassworks.engine.vitro.cards.AnimatorScale.reader = prevScale
             dev.glassworks.engine.vitro.cards.MeteoconView.panel = prevPanel
+        }
+    }
+
+    /** A card whose header icon moves, with four days whose highs run past the list on a narrow card. */
+    private class Moving(val card: ClockWeatherCardView, val host: FrameLayout, val density: Float, val push: (JSONObject) -> Unit) {
+        fun at(widthCss: Int) {
+            card.layoutParams = FrameLayout.LayoutParams(Math.round(widthCss * density), FrameLayout.LayoutParams.WRAP_CONTENT)
+            ShadowLooper.idleMainLooper()
+            val w = View.MeasureSpec.makeMeasureSpec(Math.round(600 * density), View.MeasureSpec.EXACTLY)
+            val h = View.MeasureSpec.makeMeasureSpec(Math.round(600 * density), View.MeasureSpec.EXACTLY)
+            host.measure(w, h)
+            host.layout(0, 0, host.measuredWidth, host.measuredHeight)
+        }
+
+        fun all(v: View = card): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val grid get() = all().filterIsInstance<ListGrid>().single()
+        val list get() = grid.parent as ListSection
+        val header get() = all().filterIsInstance<dev.glassworks.engine.vitro.cards.HeaderDetailsBox>().single()
+
+        /** How many px the list shows outside its box, the page's color being none of its own. */
+        fun shownPast(): Int {
+            val page = 0xff00ff00.toInt()
+            val b = android.graphics.Bitmap.createBitmap(host.width, host.height, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(page) }
+            host.draw(android.graphics.Canvas(b))
+            val at = android.graphics.Rect(0, 0, card.width, card.height).also { host.offsetDescendantRectToMyCoords(card, it) }
+            return (at.top until at.bottom).sumOf { y -> (0 until b.width).count { x -> (x < at.left || x >= at.right) && b.getPixel(x, y) != page } }
+        }
+    }
+
+    private fun days(high: Double, low: Double) = JSONObject().put("forecast", org.json.JSONArray().apply {
+        for (d in 12..15) put(JSONObject().put("datetime", "2026-11-${d}T12:00:00+00:00").put("condition", "rainy").put("temperature", high + d).put("templow", low - d))
+    })
+
+    private fun moving(density: Float, language: String?, run: (Moving) -> Unit) {
+        val scale = AnimatorScale.reader
+        val panel = MeteoconView.panel
+        AnimatorScale.reader = { 1f }
+        MeteoconView.panel = { dev.glassworks.engine.vitro.ui.LayerPool.CardLayers.BIG }
+        org.robolectric.RuntimeEnvironment.setQualifiers("w800dp-h700dp-land-${Math.round(density * 160)}dpi")
+        if (language != null) HaLocale.set(FrontendLocale(language = language), notify = false)
+        try {
+            val store = EntityStore()
+            store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 1)))
+            var push: (JSONObject) -> Unit = {}
+            val (card, host) = attached(store, """{"type": "custom:clock-weather-card", "entity": "weather.home", "sections": {"header": {"animated_icons": true}, "forecast_strip": {"hide": true}}}""") { _, onEvent, _ -> push = onEvent; {} }
+            host.clipChildren = false
+            host.setPadding(Math.round(100 * density), 0, 0, 0)
+            host.clipToPadding = false
+            run(Moving(card, host, density) { push(it); ShadowLooper.idleMainLooper() })
+        } finally {
+            AnimatorScale.reader = scale
+            MeteoconView.panel = panel
+            HaLocale.reset()
+        }
+    }
+
+    /** The highs run past a narrow card, as Home Assistant's do. A layer on the list cut them off while the header's icon moved. */
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aNarrowCardShowsItsHighsWhileItsIconMoves() {
+        for (density in listOf(1f, 1.33125f, 1.5f, 2f, 2.625f)) for (language in listOf(null, "he")) moving(density, language) { m ->
+            val what = "$density $language"
+            m.push(days(14.0, 9.0))
+            m.at(150)
+            assertEquals("$what: the icon moves", View.LAYER_TYPE_HARDWARE, m.header.layerType)
+            assertTrue("$what: ${m.shownPast()} px of the highs beside the card", m.shownPast() > 100 * density * density)
+            assertEquals(what, View.LAYER_TYPE_NONE, m.list.layerType)
+        }
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun theListsLayerComesAndGoesWithWhatRunsPastIt() {
+        for (language in listOf(null, "he")) moving(1.5f, language) { m ->
+            fun layer(what: String, wanted: Boolean) {
+                assertEquals("$language: $what", if (wanted) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE, m.list.layerType)
+                assertEquals("$language: $what: the icon still moves", View.LAYER_TYPE_HARDWARE, m.header.layerType)
+            }
+            m.push(days(14.0, 9.0))
+            m.at(400); layer("wide", true)
+            m.at(150); layer("made narrow", false)
+            m.at(400); layer("made wide again", true)
+            // Its width stays, just too narrow, and other days come, with fewer digits.
+            val tight = (150..400 step 2).last { m.at(it); m.list.runsPast }
+            m.at(tight); layer("long temperatures", false)
+            m.push(days(-10.0, 16.0)); m.at(tight); layer("short ones", true)
+            m.push(days(14.0, 9.0)); m.at(tight); layer("long ones again", false)
+            // Off the page and back, with nothing laid out in between.
+            m.host.removeView(m.card)
+            m.host.addView(m.card)
+            layer("back on the page", false)
+            m.card.setViewHidden(true)
+            assertEquals(View.LAYER_TYPE_NONE, m.list.layerType)
+            m.card.setViewHidden(false); layer("shown again", false)
+            // A shadow of its texts keeps the layer away too.
+            m.at(400); layer("wide", true)
+            m.list.castsPast = true; layer("with a shadow", false)
+            m.at(150); m.at(400); layer("still with it", false)
+            m.list.castsPast = false; layer("without it", true)
         }
     }
 }

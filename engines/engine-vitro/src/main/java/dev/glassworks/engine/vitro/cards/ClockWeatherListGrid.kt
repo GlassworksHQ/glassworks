@@ -147,7 +147,9 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
             place(highs[i], (barX + barW + gap).roundToInt())
         }
         // Past the grid, the highs run past the card too, as HA's do (`ha-card` doesn't clip): "15°C" at w150.
-        if (highs.any { it.right > width || it.left < 0 }) spill.spill() else spill.unspill()
+        val past = highs.any { it.right > width || it.left < 0 }
+        if (past) spill.spill() else spill.unspill()
+        (parent as? ListSection)?.runsPast = past
     }
 
     override fun dispatchDraw(canvas: Canvas) {
