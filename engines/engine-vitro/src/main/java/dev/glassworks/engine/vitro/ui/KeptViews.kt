@@ -101,6 +101,7 @@ internal class KeptViews(private val owner: VitroView) {
         low = true
         owner.idlePreparer.onLowMemory()
         owner.backdropController.glass.lowMemory()
+        owner.shell.dropLayer()
         look()
     }
 

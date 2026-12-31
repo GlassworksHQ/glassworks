@@ -321,7 +321,7 @@ internal class HaBootstrapMetadata(
         { account }, { panels?.components }, { panelsAnswered }, { ready ->
             ensureStrings()
             HaFrontend.afterRead(ready)
-        },
+        }, { home, version -> listener.onHomeSettings(home, version) }, { listener.homeVersionWanted() },
     ) { listener.onEnergyPrefs(it) }
 
     /** A socket can already accept commands before its `auth_ok` reaches this client. A null list targets the area. */

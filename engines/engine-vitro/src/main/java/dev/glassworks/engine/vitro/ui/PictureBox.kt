@@ -118,7 +118,7 @@ internal class ShapeFirst(private val ctx: VitroCardContext, private val url: St
             ctx.main.post {
                 if (!first) {
                     if (key.generation != VitroImageCache.generation) none(LoadedPicture(null))
-                    else if (got?.bitmap != null || got?.failedDepth == !full) again(got.body)
+                    else if (got?.bitmap != null || got?.stopped == true || got?.failedDepth == !full) again(got.body)
                     else none(got ?: LoadedPicture(null))
                 }
                 ImageLoads.end(load)

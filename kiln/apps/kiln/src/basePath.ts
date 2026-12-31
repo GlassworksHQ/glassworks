@@ -5,6 +5,8 @@ const VALID_BETA_BASE = /^\/beta\/[1-9]\d{0,8}$/;
 const rawBase = process.env.NEXT_PUBLIC_KILN_BETA_BASE ?? '';
 
 export const BASE_PATH = VALID_BETA_BASE.test(rawBase) ? rawBase : '';
+/** This version of Kiln, a time and a short commit, the same for everyone. Unset outside a deploy (web-deploy.yml). */
+export const KILN_BUILD = process.env.NEXT_PUBLIC_KILN_BUILD ?? '';
 export const IS_BETA_BUILD = Boolean(process.env.NEXT_PUBLIC_KILN_BETA);
 
 export function withBase(path: string, base = BASE_PATH): string {

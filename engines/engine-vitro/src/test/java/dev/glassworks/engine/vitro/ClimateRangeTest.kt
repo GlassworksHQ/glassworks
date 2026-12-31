@@ -315,9 +315,126 @@ class ClimateRangeTest {
         assertTrue(high.actionList.contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD))
         sheet.byDescription("Decrease upper target temperature").performClick()
         assertEquals(23.5f to 23.5f, dial.shownRange())
+        // Another panel's newer low end: the press only pushed that one along.
         st.putLocal(heatCool("target_temp_low" to 23.0))
         ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
-        assertRange(calls.single(), 23.5, 23.5)
+        assertRange(calls.single(), 23.0, 23.5)
+    }
+
+    /** A thermostat card's or its dialog's dial at [low]–[high] °C, and its store. */
+    private fun buttonDials(low: Double, high: Double, check: (ThermostatDialView, EntityStore) -> Unit) {
+        for (moreInfo in listOf(false, true)) {
+            calls.clear()
+            val st = store(heatCool("target_temp_low" to low, "target_temp_high" to high))
+            val view: View = if (moreInfo) MoreInfoSheet(context(st)) {}.apply { show("climate.hall") }
+                else ThermostatCardView(context(st), card("""{"type":"thermostat","entity":"climate.hall"}"""))
+            ShadowLooper.idleMainLooper()
+            check(view.dial(), st)
+        }
+    }
+
+    private fun second() = ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+
+    /** − and + as a drag ([aJanuaryDragDecidesAgainstTheStoreNotTheLastBind]) and a tile: the chosen end stays and pushes the other. */
+    @Test fun aJanuaryDialPressPushesAnEndAnotherPanelMovedMeanwhile() {
+        release = "2027.1.0"
+        buttonDials(20.0, 24.0) { dial, st ->
+            repeat(4) { dial.nudge(1) }
+            st.putLocal(heatCool("target_temp_high" to 21.0))
+            ShadowLooper.idleMainLooper()
+            assertEquals("shown as it's sent", 22f to 22f, dial.shownRange())
+            second()
+            assertRange(calls.single(), 22.0, 22.0)
+        }
+        buttonDials(20.0, 24.0) { dial, st ->
+            dial.select(ClimateHandle.HIGH)
+            repeat(4) { dial.nudge(-1) }
+            // The store has it, the bind is still in the queue.
+            st.putLocal(heatCool("target_temp_low" to 23.0))
+            dial.finishEdits()
+            assertRange(calls.single(), 22.0, 22.0)
+        }
+    }
+
+    @Test fun beforeJanuaryADialPressStopsAtAnEndAnotherPanelMovedMeanwhile() {
+        release = "2026.12.0"
+        buttonDials(20.0, 24.0) { dial, st ->
+            repeat(4) { dial.nudge(1) }
+            st.putLocal(heatCool("target_temp_high" to 21.0))
+            ShadowLooper.idleMainLooper()
+            assertEquals(21f to 21f, dial.shownRange())
+            second()
+            assertRange(calls.single(), 21.0, 21.0)
+        }
+    }
+
+    /** As on the tile ([aJanuaryTilePushGivesWayToAnotherPanelsNewerEnd]). */
+    @Test fun aJanuaryDialPushGivesWayToAnotherPanelsNewerEnd() {
+        release = "2027.1.0"
+        buttonDials(24.0, 24.0) { dial, st ->
+            dial.nudge(1)
+            assertEquals(24.5f to 24.5f, dial.shownRange())
+            st.putLocal(heatCool("target_temp_low" to 24.0, "target_temp_high" to 26.0))
+            ShadowLooper.idleMainLooper()
+            assertEquals("shown as it's sent", 24.5f to 26f, dial.shownRange())
+            dial.nudge(1)
+            second()
+            assertRange(calls.single(), 25.0, 26.0)
+        }
+        buttonDials(24.0, 24.0) { dial, st ->
+            dial.select(ClimateHandle.HIGH)
+            dial.nudge(-1)
+            st.putLocal(heatCool("target_temp_low" to 22.0))
+            dial.finishEdits()
+            assertRange(calls.single(), 22.0, 23.5)
+        }
+    }
+
+    /** As on the tile ([aJanuaryTilePushStaysWhenTheChosenEndStepsBack]). */
+    @Test fun aJanuaryDialPushStaysWhenTheChosenEndStepsBack() {
+        release = "2027.1.0"
+        buttonDials(24.0, 24.0) { dial, st ->
+            dial.nudge(1)
+            // An update that leaves the pushed end alone isn't a newer value for it.
+            st.putLocal(heatCool("target_temp_low" to 24.0, "current_temperature" to 23.0))
+            ShadowLooper.idleMainLooper()
+            dial.nudge(-1)
+            assertEquals(24f to 24.5f, dial.shownRange())
+            second()
+            assertRange(calls.single(), 24.0, 24.5)
+        }
+        buttonDials(24.0, 24.0) { dial, st ->
+            dial.nudge(1)
+            dial.nudge(-1)
+            st.putLocal(heatCool("target_temp_low" to 24.0, "target_temp_high" to 26.0))
+            second()
+            assertRange(calls.single(), 24.0, 26.0)
+        }
+    }
+
+    /** Pressed for itself, the pushed end is the user's as well: both presses win. */
+    @Test fun aJanuaryDialKeepsAPushedEndThatIsThenPressed() {
+        release = "2027.1.0"
+        buttonDials(24.0, 24.0) { dial, st ->
+            dial.nudge(1)
+            dial.select(ClimateHandle.HIGH)
+            dial.nudge(1)
+            st.putLocal(heatCool("target_temp_low" to 22.0, "target_temp_high" to 28.0))
+            second()
+            assertRange(calls.single(), 24.5, 25.0)
+        }
+    }
+
+    /** A drag takes a press with it ([aQueuedPressOnTheOtherEndStaysWhenTheStoreMovesOn]), not an end that press only pushed along. */
+    @Test fun aJanuaryDragAfterAPushLeavesAnotherPanelsNewerEnd() {
+        release = "2027.1.0"
+        val (dial, commits) = rangeDial()
+        dial.bind(10.0, 30.0, 0.5, 22.0, null, "heat_cool", "idle", "Heat/Cool", low = 24.0, high = 24.0)
+        dial.nudge(1)
+        touch(dial, MotionEvent.ACTION_DOWN, 20.0)
+        dial.bind(10.0, 30.0, 0.5, 22.0, null, "heat_cool", "idle", "Heat/Cool", low = 24.0, high = 26.0)
+        touch(dial, MotionEvent.ACTION_UP, 20.0)
+        assertEquals(20.0 to 26.0, commits.single())
     }
 
     @Test
@@ -604,6 +721,66 @@ class ClimateRangeTest {
         card.byDescription("Increase lower target temperature").performClick()
         ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(before, calls.size)
+    }
+
+    /** As the dial does ([aJanuaryDragDecidesAgainstTheStoreNotTheLastBind]): the chosen end stays, and pushes one another panel moved past it. */
+    @Test fun aJanuaryTilePressPushesAnEndAnotherPanelMovedMeanwhile() {
+        release = "2027.1.0"
+        val st = store(heatCool())
+        val tile = TileCardView(context(st), card(
+            """{"type": "tile", "entity": "climate.hall", "features": [{"type": "target-temperature"}]}""",
+        ))
+        ShadowLooper.idleMainLooper()
+        val name = dev.glassworks.engine.vitro.data.HaDisplay.attributeName(st["climate.hall"]!!, "target_temp_low")
+        repeat(4) {
+            val value = tile.all().single { it.visible() && it.contentDescription?.toString()?.startsWith("$name, ") == true }
+            (value.parent as ViewGroup).getChildAt(2).performClick()
+        }
+        // The user chose 22 °C. Within the second before it's sent, another panel sets the high end to 21 °C.
+        st.putLocal(heatCool("target_temp_high" to 21.0))
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertRange(calls.single(), 22.0, 22.0)
+    }
+
+    /** A 2027.1 tile whose ends start at 24 °C, both, and a press of its low end's button ([up] or down). */
+    private fun meetingEnds(): Pair<EntityStore, (Boolean) -> Unit> {
+        release = "2027.1.0"
+        val st = store(heatCool("target_temp_low" to 24.0))
+        val tile = TileCardView(context(st), card(
+            """{"type": "tile", "entity": "climate.hall", "features": [{"type": "target-temperature"}]}""",
+        ))
+        ShadowLooper.idleMainLooper()
+        val name = dev.glassworks.engine.vitro.data.HaDisplay.attributeName(st["climate.hall"]!!, "target_temp_low")
+        return st to { up ->
+            val value = tile.all().single { it.visible() && it.contentDescription?.toString()?.startsWith("$name, ") == true }
+            (value.parent as ViewGroup).getChildAt(if (up) 2 else 1).performClick()
+        }
+    }
+
+    /** The user never touched the high end: the push alone doesn't take another panel's newer value from it. */
+    @Test fun aJanuaryTilePushGivesWayToAnotherPanelsNewerEnd() {
+        val (st, press) = meetingEnds()
+        press(true)
+        st.putLocal(heatCool("target_temp_low" to 24.0, "target_temp_high" to 26.0))
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertRange(calls.single(), 24.5, 26.0)
+    }
+
+    /** As HA's `pushTargetTemperature`: stepping back leaves the pushed end where it's shown. */
+    @Test fun aJanuaryTilePushStaysWhenTheChosenEndStepsBack() {
+        val (st, press) = meetingEnds()
+        press(true)
+        press(false)
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertRange(calls.single(), 24.0, 24.5)
+        // Another panel's newer value still wins over the push after the step back.
+        st.putLocal(heatCool("target_temp_low" to 24.0))
+        ShadowLooper.idleMainLooper()
+        press(true)
+        st.putLocal(heatCool("target_temp_low" to 24.0, "target_temp_high" to 26.0))
+        press(false)
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertRange(calls.last(), 24.0, 26.0)
     }
 
     @Test

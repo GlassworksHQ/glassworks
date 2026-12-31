@@ -12,6 +12,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / ".agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"
+OTHERS = r"  (?:HA PAGE|BROWSER VIEW)  "
 spec = importlib.util.spec_from_file_location("audit_vitro_dashboard", SCRIPT)
 auditor = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(auditor)
@@ -77,7 +78,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 elif "unchecked" in case:
                     self.assertEqual(2, rc)
                     self.assertIn(f"aren't in this file: {', '.join(case['unchecked'])}.", out)
-                    self.assertNotIn("-> NATIVE", out)
+                    self.assertNotIn("-> ALL DRAWN BY VITRO", out)
                 else:
                     self.assertEqual((0, ""), (rc, err))
 
@@ -174,9 +175,9 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertIsNotNone(auditor.card_mod_reason(card, card["type"]))
 
     def test_iframe_errors_do_not_open_an_island(self):
-        for options, expected in [({}, "-> NATIVE"), ({"url": None}, "-> NATIVE"),
-                                  ({"url": ""}, "[HA FRONTEND]"), ({"url": "/history"}, "[HA FRONTEND]"),
-                                  ({"url": "https://example.com/"}, "[GECKOVIEW]")]:
+        for options, expected in [({}, "-> ALL DRAWN BY VITRO"), ({"url": None}, "-> ALL DRAWN BY VITRO"),
+                                  ({"url": ""}, "  HA PAGE  "), ({"url": "/history"}, "  HA PAGE  "),
+                                  ({"url": "https://example.com/"}, "  BROWSER VIEW  ")]:
             with self.subTest(options=options):
                 _, out, _ = run_audit({"views": [{"cards": [{"type": "iframe", **options}]}]})
                 self.assertIn(expected, out)
@@ -191,16 +192,16 @@ class AuditVitroDashboardTest(unittest.TestCase):
                       {"color": "rgba(255,0,0,.)"}, {"color": "hsla(0, 100%, 50% / 50%)"}):
             with self.subTest(style=style):
                 _, out, _ = run_audit(view(style))
-                self.assertNotIn("-> NATIVE", out)
+                self.assertNotIn("-> ALL DRAWN BY VITRO", out)
         _, out, _ = run_audit(view({"color": "rgba(255, 0, 0, .5)", "left": "33.33333333%"}))
-        self.assertIn("-> NATIVE", out)
+        self.assertIn("-> ALL DRAWN BY VITRO", out)
         # An opacity as text is read as the panel reads a number: ASCII digits, and only CSS whitespace around them.
         for opacity in ("\u00a00.25", "\u0660.\u0665"):
             with self.subTest(opacity=opacity):
                 _, out, _ = run_audit(view({"opacity": opacity}))
-                self.assertNotIn("-> NATIVE", out)
+                self.assertNotIn("-> ALL DRAWN BY VITRO", out)
         _, out, _ = run_audit(view({"opacity": " 0.25 "}))
-        self.assertIn("-> NATIVE", out)
+        self.assertIn("-> ALL DRAWN BY VITRO", out)
 
     def test_icons_of_other_sets_are_noted_where_the_engine_draws_them(self):
         def noted(dashboard):
@@ -224,8 +225,35 @@ class AuditVitroDashboardTest(unittest.TestCase):
         rc, out, err = run_audit({"views": [{"path": "home", "cards": [{"type": "tile", "entity": "light.lamp"}]}]})
         self.assertEqual(rc, 0)
         self.assertEqual(err, "")
-        self.assertIn("-> NATIVE", out)
-        self.assertIn("PASS: 100% Vitro-native", out)
+        self.assertIn("-> ALL DRAWN BY VITRO", out)
+        self.assertIn("cards itself.\n", out)
+
+    def test_button_card_templates_url_is_named_as_reason(self):
+        local = {"ok": {"color_type": "card"}}
+        for url in ("/local/templates.yaml", ["/local/a.yaml", "/local/b.yaml"]):
+            rc, out, err = run_audit({
+                "button_card_templates_url": url,
+                "button_card_templates": local,
+                "views": [{"path": "home", "cards": [
+                    {"type": "custom:button-card", "template": "from_url", "entity": "light.a"},
+                    {"type": "custom:button-card", "template": "ok", "entity": "light.a"},
+                    {"type": "custom:button-card", "entity": "light.a"},
+                ]}],
+            })
+            self.assertEqual(err, "")
+            self.assertEqual(rc, 1, out)
+            self.assertIn("button_card_templates_url", out)
+            self.assertIn("home/card[0]", out)
+            self.assertNotIn("home/card[1]", out)
+            self.assertNotIn("home/card[2]", out)
+        for empty in ("", [], [""]):
+            rc, out, _ = run_audit({
+                "button_card_templates_url": empty,
+                "views": [{"path": "home", "cards": [{"type": "custom:button-card", "template": "missing", "entity": "light.a"}]}],
+            })
+            self.assertEqual(rc, 1, out)
+            self.assertIn("button_card_templates", out)
+            self.assertNotIn("button_card_templates_url", out)
 
     def test_entities_buttons_header_footer_is_native_where_ha_draws_it(self):
         def card(**hf):
@@ -242,7 +270,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                    {"type": "graph", "entity": " sensor.a"}):
             rc, out, _ = run_audit(card(footer=hf))
             self.assertEqual(rc, 1, f"{hf}: {out}")
-            self.assertIn("TIER 3", out)
+            self.assertRegex(out, OTHERS)
 
     def test_picture_urls_the_browser_resolves_are_native(self):
         # ImageBody.resolve handles leading whitespace, tabs, protocol-relative URLs and backslashes as the browser
@@ -262,7 +290,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         for image in ("   ", "data:image/bmp;base64,AA=="):
             rc, out, _ = run_audit(card(image))
             self.assertEqual(rc, 1, f"{image!r}: {out}")
-            self.assertIn("TIER 3", out)
+            self.assertRegex(out, OTHERS)
 
     def test_an_svg_picture_by_url_is_native(self):
         # Since #1804 Vitro draws an SVG by URL with AndroidSVG, and sends its view to HA's frontend once it has loaded
@@ -275,7 +303,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         # Unsupported SVG data: URI still goes to HA's frontend.
         rc, out, _ = run_audit(card("data:image/svg+xml,<svg><foreignObject/></svg>"))
         self.assertEqual(rc, 1, out)
-        self.assertIn("TIER 3", out)
+        self.assertRegex(out, OTHERS)
         for image in ("/local/svg/plan.png", "/local/plan.png?from=a.svg", "/local/a.png ", "/local/a.svg\u2028", "/local/a.svg\u0085"):
             rc, out, _ = run_audit(card(image))
             self.assertEqual(rc, 0, f"{image!r}: {out}")
@@ -286,9 +314,9 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertEqual(err, "")
         self.assertIn("-> CHECK ON PANEL", out)
         self.assertIn("CHECK ON PANEL:", out)
-        self.assertNotIn("PASS:", out)
-        self.assertNotIn("FAIL:", out)
-        self.assertNotIn("TIER 3", out)
+        self.assertNotIn("draws all", out)
+        self.assertNotIn("still works", out)
+        self.assertNotRegex(out, OTHERS)
         self.assertIn(auditor.ORIGINAL_STATES_NOTE, out)
 
     def test_original_states_view_ignores_saved_cards_replaced_by_engine(self):
@@ -300,8 +328,8 @@ class AuditVitroDashboardTest(unittest.TestCase):
             }]
         })
         self.assertEqual(rc, 2)
-        self.assertIn("Tier1=0 Tier2=0 Tier3=0 -> CHECK ON PANEL", out)
-        self.assertNotIn("TIER 3", out)
+        self.assertIn("0 cards -> CHECK ON PANEL", out)
+        self.assertNotRegex(out, OTHERS)
 
     def test_original_states_view_with_unsupported_view_option_still_fails(self):
         rc, out, _ = run_audit({
@@ -312,9 +340,9 @@ class AuditVitroDashboardTest(unittest.TestCase):
             }]
         })
         self.assertEqual(rc, 1)
-        self.assertIn("-> BOOTS GECKOVIEW", out)
+        self.assertIn("-> OPENS IN HOME ASSISTANT'S OWN PAGE", out)
         self.assertIn("top_margin", out)
-        self.assertIn("FAIL:", out)
+        self.assertIn("The rest still works:", out)
 
     def test_mixed_original_states_and_tier3_view_fails_overall(self):
         rc, out, _ = run_audit({
@@ -324,16 +352,16 @@ class AuditVitroDashboardTest(unittest.TestCase):
             ]
         })
         self.assertEqual(rc, 1)
-        self.assertIn("View 'overview' (masonry): Tier1=0 Tier2=0 Tier3=0 -> CHECK ON PANEL", out)
-        self.assertIn("View 'charts' (masonry): Tier1=0 Tier2=0 Tier3=1 -> BOOTS GECKOVIEW", out)
-        self.assertIn("FAIL:", out)
+        self.assertIn("View 'overview' (masonry): 0 cards -> CHECK ON PANEL", out)
+        self.assertIn("View 'charts' (masonry): 1 cards -> 1 IN BROWSER VIEWS", out)
+        self.assertIn("The rest still works:", out)
 
-    def test_other_view_strategies_still_boot_geckoview(self):
+    def test_other_view_strategies_open_in_home_assistants_page(self):
         for strategy in ({"type": "map"}, {"type": "custom:my-strategy"}, "original-states"):
             with self.subTest(strategy=strategy):
                 rc, out, _ = run_audit({"views": [{"path": "other", "strategy": strategy}]})
                 self.assertEqual(rc, 1)
-                self.assertIn("-> BOOTS GECKOVIEW", out)
+                self.assertIn("-> OPENS IN HOME ASSISTANT'S OWN PAGE", out)
                 self.assertIn("strategy", out)
 
     def test_dashboard_level_strategy_takes_precedence_over_views(self):
@@ -379,7 +407,27 @@ class AuditVitroDashboardTest(unittest.TestCase):
             with self.subTest(what=case["what"]):
                 rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
                 self.assertEqual(err, "")
-                self.assertEqual("-> NATIVE" in out, case["route"] == "native", out)
+                self.assertEqual("-> ALL DRAWN BY VITRO" in out, case["route"] == "native", out)
+
+    def test_button_card_option_cases_match_engine_shared_cases(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith("button-card options:")]
+        self.assertEqual(len(cases), 9)
+        for case in cases:
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
+                self.assertEqual(err, "")
+                self.assertEqual("-> ALL DRAWN BY VITRO" in out, case["route"] == "native", out)
+
+    def test_button_card_rounded_cell_rotation_cases_match_engine_shared_cases(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith("#5522:")]
+        self.assertEqual(len(cases), 16)
+        for case in cases:
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
+                self.assertEqual(err, "")
+                self.assertEqual("-> ALL DRAWN BY VITRO" in out, case["route"] == "native", out)
 
     def test_mushroom_card_mod_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
@@ -389,7 +437,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
             with self.subTest(what=case["what"]):
                 rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
                 self.assertEqual(err, "")
-                self.assertEqual("-> NATIVE" in out, case["route"] == "native", out)
+                self.assertEqual("-> ALL DRAWN BY VITRO" in out, case["route"] == "native", out)
 
     def test_the_clocks_date_matches_engine_shared_cases(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/clock-date-style-cases.json"
@@ -406,6 +454,22 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual((rc, err), (0, ""), out)
                 self.assertEqual([" ".join(m) for m in re.findall(r"`(\S+) \{ ([\w-]+) \}` isn't drawn natively", out)], case["undrawn"], out)
                 self.assertEqual("WARN" in out, bool(case["undrawn"]), out)
+
+    def test_text_shadows_match_engine_shared_cases(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/text-shadow-cases.json"
+        cards = ({"type": "markdown", "content": "x"}, {"type": "custom:clock-weather-card", "entity": "weather.home"})
+        shared = json.loads(path.read_text(encoding="utf-8"))
+        for case in shared["styles"]:
+            with self.subTest(style=case["style"]):
+                self.assertEqual(auditor.card_mod_reason({**cards[0], "card_mod": {"style": case["style"]}}, "markdown") is None, case["drawn"])
+        for case in shared["cases"]:
+            for card in cards:
+                with self.subTest(css=case["css"], card=card["type"]):
+                    mod = {"card_mod": {"style": f"ha-card {{ text-shadow: {case['css']}; }}"}}
+                    self.assertEqual(auditor.card_mod_reason({**card, **mod}, card["type"]) is None, case["drawn"])
+        for kind in ("clock", "tile"):
+            self.assertIsNotNone(auditor.card_mod_reason({"type": kind, "card_mod": {"style": "ha-card { text-shadow: 0 0 4px #000 }"}}, kind))
+            self.assertIsNotNone(auditor.card_mod_reason({"type": kind, "card_mod": {"style": "ha-card { text-shadow: inherit }"}}, kind))
 
     def test_a_long_clock_sheet_takes_no_more_than_its_length(self):
         n = 400_000
@@ -432,7 +496,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 rc, out, err = run_audit({"views": [{"cards": [card]}]})
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
-                self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
+                self.assertEqual("  HA PAGE  " in out, case["route"] == "frontend", out)
                 self.assertNotIn(auditor.MATCHED_ROWS_NOTE, out)
 
     def test_filtered_badges_match_the_engine(self):
@@ -445,7 +509,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 rc, out, err = run_audit({"views": [case["view"]]})
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
-                self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
+                self.assertEqual("  HA PAGE  " in out, case["route"] == "frontend", out)
 
     def test_a_card_mod_that_names_home_assistants_own_variables_stays(self):
         """The same styles as CompatCheckerTest and vitroCompat.test.ts (#3984)."""
@@ -479,9 +543,9 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 rc, out, err = run_audit({"button_card_templates": case.get("templates", {}), "views": [{"cards": [case["card"]]}]})
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
-                self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
+                self.assertEqual("  HA PAGE  " in out, case["route"] == "frontend", out)
                 if case["route"] == "island":
-                    self.assertIn("[GECKOVIEW]", out)
+                    self.assertIn("  BROWSER VIEW  ", out)
 
     def test_pop_ups_and_their_links_match_engine_shared_views(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
@@ -492,7 +556,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 rc, out, err = run_audit({"views": [case["view"]]})
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
-                self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
+                self.assertEqual("  HA PAGE  " in out, case["route"] == "frontend", out)
                 self.assertIn(case.get("reason", ""), out)
                 if case.get("nativePopUp"):
                     self.assertNotIn("the pop-up opens in Home Assistant's frontend", out)
@@ -530,7 +594,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 rc, out, err = run_audit({"views": [{"cards": [card]}]})
                 self.assertEqual(err, "")
                 self.assertEqual(rc, int(frontend), out)
-                self.assertEqual("[HA FRONTEND]" in out, frontend, out)
+                self.assertEqual("  HA PAGE  " in out, frontend, out)
 
     def test_mod_card_host_selectors_and_surface_values(self):
         for css, frontend in (
@@ -570,8 +634,8 @@ class AuditVitroDashboardTest(unittest.TestCase):
         def reasons(items):
             return auditor.option_reasons(dict(card, state_content=items), card["type"])
 
-        self.assertEqual([], reasons(["entity-id", "area_name", "last-updated", "missing", "fan_modes"]))
-        for item in ["{{ value }}", "{% if on %}", "room.name", "items[0]", "forecast"]:
+        self.assertEqual([], reasons(["entity-id", "area_name", "last-updated", "missing", "fan_modes", "{{ value }}", "{% if on %}On{% endif %}"]))
+        for item in ["${state}", "[[[ return foo ]]]", "room.name", "items[0]", "forecast"]:
             with self.subTest(item=item):
                 self.assertIn("state_content", reasons(["state", item])[0])
 
@@ -585,15 +649,15 @@ class AuditVitroDashboardTest(unittest.TestCase):
         for case in cases:
             out = audit(case["card"])
             if case["route"] == "native":
-                self.assertNotIn("TIER 3", out)
+                self.assertNotRegex(out, OTHERS)
             else:
-                self.assertIn("[GECKOVIEW]" if case["route"] == "island" else "[HA FRONTEND]", out)
+                self.assertIn("  BROWSER VIEW  " if case["route"] == "island" else "  HA PAGE  ", out)
                 self.assertIn(case["reason"], out)
         footer = next(c["card"] for c in cases if c["route"] == "frontend")
         for built in [footer, {"type": "vertical-stack", "cards": [footer]},
                       {"type": "custom:auto-entities", "card": footer, "filter": {}}]:
             out = audit(built)
-            self.assertIn("[HA FRONTEND]", out)
+            self.assertIn("  HA PAGE  ", out)
             self.assertIn("footer", out)
 
     def test_a_stacked_menu_still_requires_room_in_a_two_row_layout(self):
@@ -667,10 +731,10 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(err, "")
                 if c["route"] == "native":
                     self.assertEqual(rc, 0, f"{c['what']}: expected native, got:\n{out}")
-                    self.assertIn("-> NATIVE", out)
+                    self.assertIn("-> ALL DRAWN BY VITRO", out)
                 else:
                     self.assertEqual(rc, 1, f"{c['what']}: expected {c['route']}, got:\n{out}")
-                    self.assertIn("TIER 3", out)
+                    self.assertRegex(out, OTHERS)
                     if "reason" in c:
                         reasons = auditor.option_reasons(c["card"], "custom:mini-graph-card")
                         self.assertTrue(reasons, f"{c['what']}: expected reasons")
@@ -775,7 +839,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 1, out)
-                self.assertIn("TIER 3 [HA FRONTEND]", out)
+                self.assertIn("HA PAGE", out)
                 self.assertIn("an entity-filter regex with nested quantifiers", out)
         for safe in (r"^kitchen_\d+$", "(a|b)?x", "^(on|off)$"):
             with self.subTest(safe=safe):
@@ -784,7 +848,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 })
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 0, out)
-                self.assertIn("-> NATIVE", out)
+                self.assertIn("-> ALL DRAWN BY VITRO", out)
 
     def test_auto_entities_unsafe_regex_and_dynamic_options_fall_back(self):
         unsafe_cards = [
@@ -798,7 +862,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 1, out)
-                self.assertIn("TIER 3 [HA FRONTEND]", out)
+                self.assertIn("HA PAGE", out)
                 self.assertIn("an auto-entities regex with nested quantifiers", out)
                 custom = {**card, "card": {"type": "custom:mushroom-entity-card"}}
                 rc2, out2, err2 = run_audit({"views": [{"path": "home", "cards": [custom]}]})
@@ -815,7 +879,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 1, out)
-                self.assertIn("TIER 3 [HA FRONTEND]", out)
+                self.assertIn("HA PAGE", out)
                 self.assertIn("auto-entities options with this.entity_id or eval_js", out)
 
         rc, out, err = run_audit({
@@ -823,7 +887,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         })
         self.assertEqual(err, "")
         self.assertEqual(rc, 0, out)
-        self.assertIn("-> NATIVE", out)
+        self.assertIn("-> ALL DRAWN BY VITRO", out)
 
     def test_analog_clock_face_background_selector_classes_and_strict_gradients(self):
         native_cards = [
@@ -835,7 +899,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 0, out)
-                self.assertIn("-> NATIVE", out)
+                self.assertIn("-> ALL DRAWN BY VITRO", out)
 
         fallback_cards = [
             ("matched-no-background-class", {"type": "clock", "clock_style": "analog", "no_background": True, "card_mod": {"style": "ha-card.no-background { --ha-clock-card-analog-face-background: url(/local/dial.png); }"}}),
@@ -847,7 +911,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 1, out)
-                self.assertIn("TIER 3 [HA FRONTEND]", out)
+                self.assertIn("HA PAGE", out)
 
     def test_mini_media_player_primitive_idle_view_and_template_card_font_weight(self):
         for val in (True, False, None, "on", 5):
@@ -857,7 +921,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 ]}]})
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 0, out)
-                self.assertIn("-> NATIVE", out)
+                self.assertIn("-> ALL DRAWN BY VITRO", out)
         for val in ([], {"after": 5}):
             with self.subTest(idle_view_fallback=val):
                 rc, out, err = run_audit({"views": [{"path": "home", "cards": [
@@ -865,7 +929,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 ]}]})
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 1, out)
-                self.assertIn("TIER 3 [GECKOVIEW]", out)
+                self.assertIn("BROWSER VIEW", out)
 
         fw = {"style": "ha-card { font-weight: 600; }"}
         for label, card in [
@@ -881,29 +945,29 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 0, out)
-                self.assertIn("-> NATIVE", out)
+                self.assertIn("-> ALL DRAWN BY VITRO", out)
         rc, out, err = run_audit({"views": [{"path": "home", "cards": [
             {"type": "custom:mushroom-template-card", "entity": "light.a", "primary": "Lamp",
              "features": [{"type": "toggle"}], "card_mod": fw}
         ]}]})
         self.assertEqual(err, "")
         self.assertEqual(rc, 1, out)
-        self.assertIn("TIER 3 [GECKOVIEW]", out)
+        self.assertIn("BROWSER VIEW", out)
 
-    def test_horizon_card_hc_card_mod_falls_back_to_geckoview(self):
+    def test_horizon_card_hc_card_mod_opens_in_a_browser_view(self):
         rc, out, err = run_audit({"views": [{"path": "home", "cards": [
             {"type": "custom:horizon-card"}
         ]}]})
         self.assertEqual(err, "")
         self.assertEqual(rc, 0, out)
-        self.assertIn("-> NATIVE", out)
+        self.assertIn("-> ALL DRAWN BY VITRO", out)
 
         rc, out, err = run_audit({"views": [{"path": "home", "cards": [
             {"type": "custom:horizon-card", "card_mod": {"style": "ha-card { --hc-day-color: red; }"}}
         ]}]})
         self.assertEqual(err, "")
         self.assertEqual(rc, 1, out)
-        self.assertIn("TIER 3 [GECKOVIEW]", out)
+        self.assertIn("BROWSER VIEW", out)
 
 
 if __name__ == "__main__":

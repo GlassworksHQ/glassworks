@@ -1,0 +1,107 @@
+{
+ "title": "Zoom 1.33 (213 dpi, where GeckoView's CSS px isn't Android's dp): tiles by rows and with features, and a stack of Mushroom cards (#4880)",
+ "frames": [],
+ "zoom": 1.33,
+ "view_config": {
+  "type": "sections",
+  "max_columns": 1,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "grid_options": {
+       "columns": 12,
+       "rows": 1
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "vertical": true,
+      "grid_options": {
+       "columns": 12,
+       "rows": 3
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "vertical": true,
+      "features": [
+       {
+        "type": "light-brightness"
+       },
+       {
+        "type": "light-brightness"
+       }
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": "auto"
+      }
+     },
+     {
+      "type": "vertical-stack",
+      "cards": [
+       {
+        "type": "custom:mushroom-entity-card",
+        "entity": "switch.pump",
+        "name": "First"
+       },
+       {
+        "type": "custom:mushroom-entity-card",
+        "entity": "switch.pump",
+        "name": "Second",
+        "layout": "vertical"
+       },
+       {
+        "type": "custom:mushroom-entity-card",
+        "entity": "switch.pump",
+        "name": "Third"
+       },
+       {
+        "type": "custom:mushroom-entity-card",
+        "entity": "switch.pump",
+        "name": "Fourth"
+       }
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": "auto"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "theme_vars": {
+  "ha-view-sections-column-max-width": "324px"
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 128,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 0
+    }
+   },
+   "switch.pump": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Pond pump"
+    }
+   }
+  }
+ }
+}

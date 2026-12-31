@@ -222,6 +222,15 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A timer's `finishes_at` in `state_content` is a date and time. */
     TIMER_FINISHES_AT(2026, 12),
 
+    /** A media folder of ten or more has a field to filter it by. */
+    MEDIA_PAGE_FILTER(2026, 11),
+
+    /** The media page's list rows are 48 px, or 64 with pictures, and its player button gives way to the controls. */
+    MEDIA_PAGE_ROWS(2026, 12),
+
+    /** The media page's first folder can be searched or filtered too, and collections have their own buttons. */
+    MEDIA_PAGE_ROOT_SEARCH(2027, 1),
+
     /** The to-do list's rows are `ha-list-item-option`s: 12 px above and below, a 1.6 line height. */
     TODO_LIST_ROWS(2026, 12),
 
@@ -361,8 +370,11 @@ enum class HaChange(val year: Int, val month: Int) {
     /** Build cards independently while their first states load. */
     CARD_PLACEHOLDERS(2027, 1),
 
-    /** A card takes the room its own first read will fill: a list's rows, a graph's charts, a forecast's days, a statistic's number. */
+    /** A card takes the room its own first read will fill: a list's rows, a graph's charts, a forecast's or calendar's days, a statistic's number. */
     CARD_READ_SPACE(2027, 1),
+
+    /** A large date card is 12 columns by 3 rows in a section unless its config says otherwise. */
+    DATE_LARGE_SIZE(2027, 1),
 
     /** Lights, Climate and Maintenance have an editor of their own on HA's page, as Security has had since before. */
     SUMMARY_PANEL_EDITORS(2027, 1),
@@ -381,4 +393,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Explain confirmed missing and restored entities in place of their controls. */
     MORE_INFO_UNAVAILABLE(2027, 1),
+
+    /** A link that adds a to-do item finds a list that takes items, and says which one doesn't or that there's none. */
+    TODO_ADD_FINDS_LIST(2027, 1),
 }

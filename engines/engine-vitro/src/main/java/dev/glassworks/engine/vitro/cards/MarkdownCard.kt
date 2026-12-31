@@ -11,11 +11,13 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.CssTextShadow
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
+import dev.glassworks.engine.vitro.ui.TextCast
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHaActions
@@ -263,6 +265,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         // the card's content): the cascade's background for ha-card fills the card.
         cascadeFill = if (!textOnly && cardCss?.contains(":has(") == true) haCard.style?.background else null
         cascadeFill?.let { fillFromCascade(it) }
+        header?.let { TextCast.set(it, haCard.style!!.textShadow.takeIf { s -> s != CssTextShadow.NONE }, ctx.dp) }
         val ms = haMarkdown.style!!
         hostInsetsPx = (ms.padding[0] + ms.padding[2]) * ctx.dp
         host.setPadding(

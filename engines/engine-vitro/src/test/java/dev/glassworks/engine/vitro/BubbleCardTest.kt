@@ -237,6 +237,7 @@ class BubbleCardTest {
     fun theSeparatorAndThePlainButtonsAreNativeAndEverythingElseGoesToTheIsland() {
         for (json in listOf(
             """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "icon": "mdi:lightbulb-group"}""",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "name": "{{ states('sensor.x') }}"}""",
             """{"type": "custom:bubble-card", "card_type": "separator", "name": "House", "icon": "", "card_layout": "large", "modules": ["default"]}""",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk"}""",
             """{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "sensor.t", "show_last_changed": true,
@@ -262,7 +263,6 @@ class BubbleCardTest {
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{"entity": "switch.fan", "sub_button_type": "slider"}]}""" to "always_visible",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { margin: 0; }"}""" to "styles",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "card_layout": "large-3-rows"}""" to "card_layout",
-            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "name": "{{ states('sensor.x') }}"}""" to "name",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "weather.home", "show_attribute": true, "attribute": "forecast"}""" to "attribute",
             """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "sub_button": [{"entity": "light.desk", "select_attribute": "alarm_modes"}]}""" to "sub_button",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "conversation.home"}""" to "entity",

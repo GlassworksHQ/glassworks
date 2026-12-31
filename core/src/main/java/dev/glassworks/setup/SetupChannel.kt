@@ -5,8 +5,6 @@
 package dev.glassworks.setup
 
 import dev.glassworks.improv.ScannedNetwork
-import dev.glassworks.dashboard.CompatibilityChecks
-import dev.glassworks.dashboard.DashboardOutline
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.PanelExtensions
 import dev.glassworks.pane.SetupOp
@@ -75,7 +73,7 @@ data class ChannelState(
         val dashboard: String? = null,
         val engine: String? = null,
         val compatibility: Map<String, Int> = emptyMap(),
-        val outlines: Map<String, List<String>> = emptyMap(),
+        val previews: DashboardPreviews? = null,
     )
 
     /** The core's part of the `SetupState` shape of channel.ts; optional fields are left out when unknown. */
@@ -97,15 +95,10 @@ data class ChannelState(
             ha.dashboard?.let { put("dashboard", it) }
             ha.engine?.let { put("engine", it) }
             if (ha.compatibility.isNotEmpty()) put("compatibility", JSONObject(ha.compatibility))
-            if (paired && ha.signedIn && ha.outlines.isNotEmpty()) {
-                // Index into this same message's picker. No dashboard or card text in the preview field.
-                val outlines = JSONObject()
-                for ((index, label) in ha.dashboards.orEmpty().withIndex()) {
-                    val columns = ha.outlines[label] ?: continue
-                    if (DashboardOutline.valid(columns)) outlines.put(index.toString(), JSONArray(columns))
-                    if (outlines.length() == CompatibilityChecks.MAX_DASHBOARDS) break
-                }
-                if (outlines.length() > 0) put("outlines", outlines)
+            if (paired && ha.signedIn) ha.previews?.let { p ->
+                // By index into this same message's picker. No dashboard or card text in either.
+                p.toJson(ha.dashboards.orEmpty())?.let { put("previews", it) }
+                p.columns(ha.dashboards.orEmpty())?.let { put("outlines", it) }
             }
         })
         return o

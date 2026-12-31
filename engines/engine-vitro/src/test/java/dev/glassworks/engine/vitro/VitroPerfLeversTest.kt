@@ -502,6 +502,60 @@ class VitroPerfLeversTest {
         held.forEach { assertEquals("no layer on ${it.javaClass.simpleName} over the island", View.LAYER_TYPE_NONE, it.layerType) }
     }
 
+    // Drawn anew in every frame while a finger moves its slider, a tile is off its layer, and on it again as the finger lifts.
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun aTileIsOffItsLayerOnlyWhileItsSliderMoves() {
+        val store = EntityStore()
+        put(store, "light.kitchen", "on", "brightness" to 128, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness")
+        val vv = vitroView(store, """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.ALL
+        activity.setContentView(vv)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "cards": [
+            {"type": "tile", "entity": "light.kitchen", "features": [{"type": "light-brightness"}]}]}]}""")), null)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        idle()
+        val slider = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.HaHorizontalSliderView>().single()
+        fun layered() = generateSequence(slider as View) { it.parent as? View }.takeWhile { it !== vv }.any { it.layerType == View.LAYER_TYPE_HARDWARE }
+        fun finger(action: Int, at: Float) = android.view.MotionEvent.obtain(0, 16, action, slider.width * at, slider.height / 2f, 0).let { slider.dispatchTouchEvent(it); it.recycle() }
+        assertTrue("at rest", layered())
+        finger(android.view.MotionEvent.ACTION_DOWN, 0.2f)
+        finger(android.view.MotionEvent.ACTION_MOVE, 0.6f)
+        assertFalse("moving", layered())
+        finger(android.view.MotionEvent.ACTION_UP, 0.6f)
+        assertTrue("let go", layered())
+    }
+
+    // Two sliders in one card, a finger on each: the first one let go doesn't bring the layer back under the other.
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun aTileStaysOffItsLayerUntilNoneOfItsSlidersMoves() {
+        val store = EntityStore()
+        put(store, "light.kitchen", "on", "brightness" to 128, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness")
+        val vv = vitroView(store, """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.ALL
+        activity.setContentView(vv)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "cards": [
+            {"type": "tile", "entity": "light.kitchen", "features": [{"type": "light-brightness"}, {"type": "light-brightness"}]}]}]}""")), null)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        idle()
+        val (first, second) = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.HaHorizontalSliderView>()
+        fun layered() = generateSequence(first as View) { it.parent as? View }.takeWhile { it !== vv }.any { it.layerType == View.LAYER_TYPE_HARDWARE }
+        fun View.finger(action: Int, at: Float) = android.view.MotionEvent.obtain(0, 16, action, width * at, height / 2f, 0).let { dispatchTouchEvent(it); it.recycle() }
+        assertTrue("at rest", layered())
+        for (slider in listOf(first, second)) {
+            slider.finger(android.view.MotionEvent.ACTION_DOWN, 0.2f)
+            slider.finger(android.view.MotionEvent.ACTION_MOVE, 0.6f)
+        }
+        assertFalse("both move", layered())
+        first.finger(android.view.MotionEvent.ACTION_UP, 0.6f)
+        assertFalse("one still moves", layered())
+        second.finger(android.view.MotionEvent.ACTION_UP, 0.6f)
+        assertTrue("both let go", layered())
+    }
+
     // A history graph's title wider than a narrow card spills past it as the card lays out (CardHeaderRow): the card
     // comes off its layer and gives its share of the budget back, and once the title fits again (a wider view) it clips
     // and takes its layer as a card built at that width would.
@@ -730,5 +784,76 @@ class VitroPerfLeversTest {
             {"type": "picture-entity", "entity": "camera.porch", "camera_view": "live"}]}]}""")))
         assertFalse(playsLiveVideo(card("""{"type": "picture-entity", "entity": "camera.porch"}""")))
         assertFalse(playsLiveVideo(card("""{"type": "markdown", "content": "camera_view: live"}""")))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun openingModalSettlesActiveRipples() {
+        val store = EntityStore()
+        put(store, "light.b1", "on", "friendly_name" to "Light 1")
+        val vv = vitroView(store, """{"views": [{"title": "Home", "cards": [
+            {"type": "tile", "entity": "light.b1"}
+        ]}]}""")
+        activity.setContentView(vv)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        idle()
+
+        val button = all(vv).first { it.foreground is dev.glassworks.engine.vitro.cards.HaRipple }
+        val ripple = button.foreground as dev.glassworks.engine.vitro.cards.HaRipple
+        button.isPressed = true
+        ripple.ripple()
+        assertTrue("ripple created on press", ripple.drawable != null)
+        vv.openMoreInfo("light.b1")
+        assertFalse("pressed state cleared behind modal overlay", button.isPressed)
+        assertEquals("active ripple dropped behind modal overlay", null, ripple.drawable)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun aRippleRunsOutBehindADialogWhereThePageHasNoLayer() {
+        val store = EntityStore()
+        put(store, "light.b1", "on")
+        val vv = vitroView(store, """{"views": [{"title": "Home", "cards": [{"type": "tile", "entity": "light.b1"}]}]}""")
+        activity.setContentView(vv)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        idle()
+        vv.shell.addView(android.view.SurfaceView(activity)) // live video keeps the page off a layer
+        val button = all(vv).first { it.foreground is dev.glassworks.engine.vitro.cards.HaRipple }
+        button.isPressed = true
+        vv.openMoreInfo("light.b1")
+        assertEquals(View.LAYER_TYPE_NONE, vv.shell.layerType)
+        assertTrue("it runs out", (button.foreground as dev.glassworks.engine.vitro.cards.HaRipple).drawable != null)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun moreInfoClimateAndLightDeferUnusedOptionalControls() {
+        val store = EntityStore()
+        put(
+            store, "climate.hall", "heat",
+            "friendly_name" to "Hall thermostat",
+            "hvac_modes" to listOf("off", "heat", "cool", "auto"),
+            "min_temp" to 7, "max_temp" to 35, "target_temp_step" to 0.5,
+            "current_temperature" to 20.5, "temperature" to 21,
+            "hvac_action" to "heating", "supported_features" to 385,
+        )
+        put(
+            store, "light.dim", "on",
+            "friendly_name" to "Dimmer",
+            "supported_color_modes" to listOf("brightness"),
+            "color_mode" to "brightness", "brightness" to 180, "supported_features" to 0,
+        )
+        val climateSheet = MoreInfoSheet(ctx(store)) {}
+        climateSheet.show("climate.hall")
+        assertEquals(1, all(climateSheet).filterIsInstance<dev.glassworks.engine.vitro.cards.ThermostatDialView>().size)
+        assertEquals(1, all(climateSheet).filterIsInstance<dev.glassworks.engine.vitro.cards.HaControlSelectMenu>().size)
+
+        val lightSheet = MoreInfoSheet(ctx(store)) {}
+        lightSheet.show("light.dim")
+        assertEquals(0, all(lightSheet).filterIsInstance<dev.glassworks.engine.vitro.cards.RgbColorWheelView>().size)
+        assertEquals(0, all(lightSheet).filterIsInstance<dev.glassworks.engine.vitro.cards.HaControlSelectMenu>().size)
+        assertEquals(0, all(lightSheet).filterIsInstance<dev.glassworks.engine.vitro.cards.FavoriteColorsView>().size)
     }
 }

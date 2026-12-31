@@ -29,6 +29,16 @@ export const BUILT_KEYS = [
       source: 'dev/glassworks/engine/vitro/cards/AreaControls.kt',
       literals: ['"ui.card_features.area_controls." + "$key.$action"', `"${group}"`, `"${action}"`],
     }))),
+  // The media page's layouts, and what it calls each class of media.
+  ...['auto', 'grid', 'list'].map((layout) => ({
+    key: 'ui.components.media-browser.' + layout, source: 'dev/glassworks/engine/vitro/panels/MediaPanelView.kt',
+    literals: ['"ui.components.media-browser." + choice.key'],
+  })),
+  ...['album', 'app', 'artist', 'channel', 'composer', 'contributing_artist', 'directory', 'episode', 'game', 'genre',
+    'image', 'movie', 'music', 'playlist', 'podcast', 'season', 'track', 'tv_show', 'url', 'video'].map((name) => ({
+    key: 'ui.components.media-browser.class.' + name, source: 'dev/glassworks/engine/vitro/panels/MediaHeader.kt',
+    literals: ['"ui.components.media-browser.class." + item.mediaClass'],
+  })),
   // data/panel.ts uses the panel's title as a key, with the title itself as fallback.
   ...['demo', 'apps', 'energy', 'calendar', 'states', 'map', 'logbook', 'history', 'todo', 'media_browser',
     'light', 'security', 'climate', 'home', 'maintenance'].map((title) => ({

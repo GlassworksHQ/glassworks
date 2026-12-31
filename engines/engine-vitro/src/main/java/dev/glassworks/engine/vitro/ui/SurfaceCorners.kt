@@ -12,13 +12,12 @@ import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.HaRipple
 import dev.glassworks.engine.vitro.cards.RoundClip
 import dev.glassworks.engine.vitro.theme.CardModStyle
-import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
 /** Where a single fixed radius suffices, keep the card's usual round rect and Android outline. */
 internal fun CardModStyle.surfaceCorners(theme: ResolvedTheme, dp: Float): SurfaceCorners? {
     val raw = borderRadiusCss ?: if (borderRadiusDp == null) theme.cardBorderRadiusCss else null
-    val css = raw?.let { CssCorners.parse(it, CssLength.HA_ROOT_FONT_PX * theme.fontScale) } ?: return null
+    val css = raw?.let { CssCorners.parse(it, fontSizeSp ?: theme.em) } ?: return null
     return if (css.even != null) null else SurfaceCorners(css, dp)
 }
 

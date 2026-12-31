@@ -19,6 +19,7 @@ import dev.glassworks.manage.SettingsRequests
 import dev.glassworks.manage.settingsNav
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.pane.PanelEvent
 import dev.glassworks.shard.Claim
 import dev.glassworks.shard.HomeAssistantMedia
@@ -827,15 +828,15 @@ class ShardPaneTest {
         val p = pane(shard, id = "intercom", uses = listOf("microphone"), panel = panel)
         policy.start(app)
         try {
-            overlays.attach(layer, { false }, { policy.wake("shard") })
+            overlays.attach(layer, { false }, { policy.wake(ScreenReason.SHARD) })
             p.start()
-            policy.sleep("before ring")
+            policy.sleep(ScreenReason.shard("before ring"))
             assertTrue(policy.blackout)
             assertTrue(shard.ctx.microphone.take())
             val options = dev.glassworks.shard.OverlayOptions(urgent = true, wakeScreen = true, ownDismiss = true)
             val ring = shard.ctx.overlays.show(View(app), options)
             assertTrue(policy.screenOn)
-            policy.sleep("home assistant")
+            policy.sleep(ScreenReason.HOME_ASSISTANT)
             main.idleFor(java.time.Duration.ofSeconds(4))
             assertTrue(policy.screenOn)
             ring.update(View(app), options) // A remote answer updates the ringing card without a second wake.

@@ -338,6 +338,7 @@ open class AppManage(
                 aspect = if (dm.heightPixels > 0) dm.widthPixels / dm.heightPixels.toFloat() else PanelStatus.WIDE,
                 gitCommit = buildCommit.ifEmpty { runtime.build.testBuild },
                 display = display,
+                screenDid = runtime.screen.history.latest(),
             )
         }
 

@@ -122,6 +122,16 @@ class RoundClipTest {
         assertEquals(listOf(true, false, true, false), cut(v))
     }
 
+    @Test fun aRoundClipIsRebuiltAfterUnequalCornersAtTheSameSize() {
+        val v = Filled { r, c -> r.clip(c, 12f) }
+        val round = listOf(true, true, true, true)
+        assertEquals(round, cut(v))
+        v.how = { r, c -> r.clip(c, CssCorners.parse("20px 0", 16f)!!, 1f) }
+        assertEquals(listOf(true, false, true, false), cut(v))
+        v.how = { r, c -> r.clip(c, 12f) }
+        assertEquals(round, cut(v))
+    }
+
     @Test fun aSoftwareCanvasTakesAPath() {
         assertEquals(listOf(true, true, true, true), cut(Filled { r, c -> r.clip(c, CssCorners.of(12f), 1f) }))
     }

@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.text.BoringLayout
+import android.text.Layout
 import android.text.SpannableString
 import android.text.Spanned
 import android.view.View
@@ -92,9 +94,19 @@ internal class LogbookListLines(
         else value.measure(exactly(0), FREE)
         // Keep the fractional flex allocation when the value reaches its 60% limit.
         val used = if (hasValue && value.measuredWidth == limit.roundToInt()) limit else value.measuredWidth.toFloat()
+        // A 28.85 px word fits Android's 29 px but exceeds the 28.8 px flex item (#5032).
+        // Reflow only when a line actually used the extra fraction. The subject keeps its allocation.
+        if (value.measuredWidth > limit && overLimit(limit)) value.measure(exactly(limit.toInt()), FREE)
         val left = (contentPx - used - if (hasValue) px(PART_GAP_CSS) else 0).coerceAtLeast(0f)
         subject.fitName(left / dp)
         subject.measure(exactly(left.roundToInt()), FREE)
+    }
+
+    private fun overLimit(limit: Float): Boolean {
+        val lines = value.layout ?: return false
+        // BoringLayout reports a whole-pixel width even for a shorter single line.
+        if (lines is BoringLayout) return Layout.getDesiredWidth(lines.text, value.paint) > limit
+        return (0 until lines.lineCount).any { lines.getLineMax(it) > limit }
     }
 
     /** `.secondary`: `.trailing` (the badge and the time, `flex-shrink: 0`) keeps its width, and the context has the rest. */

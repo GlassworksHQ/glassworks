@@ -55,16 +55,19 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     var onCancel: (() -> Unit)? = null
         set(v) { field = v; if (active) applyTexts() }
 
+    /** Answers the question that waits (state `question`): a tap calls it, and the overlay stays for the run that follows. */
+    var onAnswer: (() -> Unit)? = null
+
     /** The overlay started appearing (true) or going (false); TimerOverlay and screen policy follow it. */
     var onShowingChanged: ((Boolean) -> Unit)? = null
 
-    /** A touch screen: shows tap hints and takes taps to cancel/close. Without touch (Mirror), hides hints and ignores taps. */
+    /** A touch screen: shows tap hints and takes taps to cancel/close. Without touch (Mirror), hides them and ignores taps; a question says how to answer. */
     var touch: () -> Boolean = { true }
 
     /** The overlays' theme now: read when attached, when shown, and when settings change. */
     var theme: () -> Themes.Pick = { KioskPrefs(context).overlayPick }
 
-    private enum class Phase { WAKE, LISTENING, THINKING, SPEAKING, DONE, ERROR }
+    private enum class Phase { WAKE, LISTENING, THINKING, SPEAKING, QUESTION, DONE, ERROR }
 
     private val dp = resources.displayMetrics.density
     private fun px(v: Float) = (v * dp).roundToInt()
@@ -327,6 +330,11 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
                 removeCallbacks(holdEnd)
                 enter(if (st == "thinking") Phase.THINKING else Phase.SPEAKING, now)
             }
+            st == "question" -> {
+                if (cancelledRun && !active) return
+                removeCallbacks(holdEnd) // idle ends it, after 30 s
+                enter(Phase.QUESTION, now)
+            }
             st.startsWith("error") -> if (fresh) {
                 // A panel-side problem (mic, models) outside a run doesn't pop the overlay up.
                 if (next.errorLocal && !active) return
@@ -351,7 +359,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         Phase.WAKE, Phase.LISTENING -> 0
         Phase.THINKING -> 1
         Phase.SPEAKING -> 2
-        Phase.DONE -> 3
+        Phase.QUESTION, Phase.DONE -> 3
         Phase.ERROR -> 4
     }
 
@@ -447,6 +455,10 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
 
     private fun onTap() {
         if (!active || !isTouch()) return
+        if (phase == Phase.QUESTION) {
+            onAnswer?.invoke()
+            return
+        }
         if (phase != Phase.DONE && phase != Phase.ERROR) {
             cancelledRun = true
             cancelledRunEnded = false
@@ -526,7 +538,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
                 errorSub.visibility = View.GONE
                 mainText = heardCap.ifEmpty { VoiceTexts.PROMPT }
             }
-            Phase.SPEAKING, Phase.DONE -> {
+            Phase.SPEAKING, Phase.QUESTION, Phase.DONE -> {
                 eyebrow.visibility = View.GONE
                 errorDot.visibility = View.GONE
                 errorSub.visibility = View.GONE
@@ -551,7 +563,15 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         val canTap = isTouch()
         isClickable = active && canTap
         when {
+            !canTap && phase == Phase.QUESTION -> { // the only way to answer there
+                hint.text = assistText("assist.sayAnswer")
+                hint.visibility = View.VISIBLE
+            }
             !canTap -> hint.visibility = View.GONE
+            phase == Phase.QUESTION -> {
+                hint.text = assistText("assist.tapAnswer")
+                hint.visibility = View.VISIBLE
+            }
             phase == Phase.SPEAKING || phase == Phase.DONE || phase == Phase.ERROR -> {
                 hint.text = assistText("assist.tapClose")
                 hint.visibility = View.VISIBLE
@@ -564,7 +584,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         }
 
         val wasLong = isLongReply
-        isLongReply = (phase == Phase.SPEAKING || phase == Phase.DONE) && mainText.length > 68
+        isLongReply = (phase == Phase.SPEAKING || phase == Phase.QUESTION || phase == Phase.DONE) && mainText.length > 68
         if (wasLong != isLongReply && lastW > 0 && lastH > 0) layoutMetrics(lastW, lastH)
 
         val changed = mainText != currentMainText
@@ -607,7 +627,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     }
 
     /** A screen reader says answers and errors; listening, the words heard so far and thinking stay quiet. */
-    private fun saysMainText() = phase == Phase.SPEAKING || phase == Phase.DONE || phase == Phase.ERROR
+    private fun saysMainText() = phase == Phase.SPEAKING || phase == Phase.QUESTION || phase == Phase.DONE || phase == Phase.ERROR
 
     private fun fitMainText(text: String) {
         val compact = isCompact()
@@ -735,7 +755,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
                         tBar = 1f
                     }
                 }
-                Phase.DONE -> {
+                Phase.QUESTION, Phase.DONE -> {
                     tSy = 0.44f
                     tGlow = 0.55f
                     tSlit = 0.78f

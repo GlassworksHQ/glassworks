@@ -12,6 +12,7 @@ import android.view.View
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MushroomClimateCardView
 import dev.glassworks.engine.vitro.cards.ThermostatCardView
+import dev.glassworks.engine.vitro.cards.ThermostatDialView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -48,6 +49,30 @@ class ClimateRangeMockups {
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
+
+    /** The thermostat card a second after − or +, while another panel moved the other end: the dial's one call, answered. */
+    @Test
+    fun dialButtonsWithAnotherPanel() {
+        assumeTrue("only with -PvitroMockupDir", dir != null)
+        fun shot(name: String, low: Double, high: Double, presses: Int, highThen: Double) {
+            for (dark in listOf(true, false)) {
+                val store = store("idle")
+                fun set(lo: Double, hi: Double) = store["climate.hall"]!!.let { store.putLocal(it.copy(attributes = it.attributes + ("target_temp_low" to lo) + ("target_temp_high" to hi))) }
+                set(low, high)
+                val view = ThermostatCardView(context(store, dark), card("""{"type": "thermostat", "entity": "climate.hall"}"""))
+                ShadowLooper.idleMainLooper()
+                val dial = all(view).filterIsInstance<ThermostatDialView>().first()
+                repeat(presses) { dial.nudge(1) }
+                set(low, highThen)
+                ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+                save("$name-${if (dark) "dark" else "light"}", view, 340, null, dark)
+            }
+        }
+        shot("dial-press-22-other-panel-21", 20.0, 24.0, presses = 4, highThen = 21.0)
+        shot("dial-push-other-panel-26", 24.0, 24.0, presses = 1, highThen = 26.0)
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     private fun store(action: String) = EntityStore().also {
         it.putLocal(EntityState(

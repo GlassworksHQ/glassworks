@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.content.Context
 import android.text.Layout
 import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextUtils
 import android.graphics.Typeface
@@ -20,6 +21,26 @@ import dev.glassworks.engine.vitro.ui.directionMark
 import dev.glassworks.engine.vitro.ui.hebrewLine
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.ceil
+
+/**
+ * Minikin scans printable ASCII for '@' and breaks before dots. A leading LTR mark lets break-word
+ * use the last fitting letter instead (#5032). Only the layout gets it, never the source or TalkBack.
+ */
+internal class MdMail {
+    companion object : TransformationMethod {
+        fun starts(text: Spanned) = text.getSpans(0, text.length, MdMail::class.java).map(text::getSpanStart).sortedDescending()
+
+        fun display(text: CharSequence): CharSequence {
+            if (text !is Spanned) return text
+            val starts = starts(text)
+            if (starts.isEmpty()) return text
+            return SpannableStringBuilder(text).apply { for (at in starts) insert(at, "\u200E") }
+        }
+
+        override fun getTransformation(text: CharSequence?, view: View?): CharSequence? = text?.let(::display)
+        override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) = Unit
+    }
+}
 
 /**
  * HA Markdown inherits the page direction even when a paragraph starts in another script.
@@ -39,6 +60,14 @@ internal fun TextView.markdownParagraphs(text: SpannableStringBuilder, runs: Lis
         else -> View.TEXT_ALIGNMENT_TEXT_START
     }
 
+    // Android moves the spans when a mark is inserted. CSS line boxes keep their own offsets,
+    // including those shared with images that may learn their natural size after layout.
+    fun shiftRuns(at: Int) {
+        for (run in runs) {
+            if (run.start >= at) run.start++
+            if (run.end > at) run.end++
+        }
+    }
     var start = 0
     while (start < text.length) {
         val end = TextUtils.indexOf(text, '\n', start).let { if (it < 0) text.length else it }
@@ -46,14 +75,17 @@ internal fun TextView.markdownParagraphs(text: SpannableStringBuilder, runs: Lis
         if (mark != null) {
             if (contentDescription == null) contentDescription = text.toString()
             text.insert(start, mark.toString())
-            // Android moves the spans. CSS line boxes keep their own offsets, including those
-            // shared with images that may learn their natural size after layout.
-            for (run in runs) {
-                if (run.start >= start) run.start++
-                if (run.end > start) run.end++
-            }
+            shiftRuns(start)
         }
         start = end + if (mark == null) 1 else 2
+    }
+    if ('@' in text) {
+        val addresses = MdMail.starts(text)
+        if (addresses.isNotEmpty()) {
+            if (contentDescription == null) contentDescription = text.toString()
+            for (at in addresses) shiftRuns(at)
+            if (this is MdWrapText) transformationMethod = MdMail
+        }
     }
 }
 
@@ -115,6 +147,8 @@ internal class MdLineText(
     private val clampLines: Int,
     private val clips: Boolean,
 ) : GeckoUnderlineText(context) {
+    override val cutsItself: Boolean get() = clips
+
     /** The text the caller set, and whether this view is changing how it shows it (which sets the text again). */
     private var whole: CharSequence = ""
     private var setting = false
@@ -221,9 +255,10 @@ internal class MdLineText(
         ) {
             return
         }
-        val cut = if (box > 0 && whole.isNotEmpty()) cut(whole, box) else null
-        if (cut != null) {
-            show(Shown(whole.toString(), cut))
+        val display = MdMail.display(whole)
+        val cut = if (box > 0 && display.isNotEmpty()) cut(display, box) else null
+        if (cut != null || display !== whole) {
+            show(Shown(whole.toString(), cut ?: display))
             cutShown = true
         } else {
             showWhole()
@@ -301,7 +336,7 @@ internal class MdLineText(
             cutEnd = e
         }
         // Not one character before the "…": Gecko drops the marker, and the line is only clipped.
-        if (cutStart <= 0 || cutEnd <= cutStart) return false
+        if (cutStart <= 0 || cutEnd <= cutStart || (0 until cutStart).all { sb[start + it].isBidiControl() }) return false
         sb.replace(start + cutStart, start + cutEnd, ELLIPSIS)
         // The line boxes' inline runs count characters: those after the cut move back with the text.
         for (span in sb.getSpans(0, sb.length, CssLineBoxSpan::class.java)) {

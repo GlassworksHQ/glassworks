@@ -395,6 +395,9 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
 
     fun restoreAfter(gap: MasonryGap, start: Int) {
         var at = start
+        // The move itself tells a card nothing. In a gap that shows they hear that they're shown, as in any view that
+        // was GONE: a clock that found itself hidden in there has stopped, and starts only when told.
+        gap.visibility = VISIBLE
         while (gap.childCount > 0) {
             val child = gap.takeFirst()
             attachViewToParent(child, at++, child.layoutParams)
@@ -483,7 +486,7 @@ internal fun VitroView.cardMargin(ctx: VitroCardContext): FloatArray =
         ctx.theme.vars["masonry-view-card-margin"],
         allowNegative = true,
         allowPercent = false,
-    )?.toDp(emFontDp = dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
+    )?.toDp(emFontDp = ctx.theme.em)
         ?: floatArrayOf(4f, 4f, 8f, 4f)
 
 /**

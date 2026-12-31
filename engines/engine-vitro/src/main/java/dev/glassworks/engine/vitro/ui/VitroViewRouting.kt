@@ -226,6 +226,7 @@ internal fun VitroView.buildView(
     scheduler.sliceAll = sliceAll
     // The view's old tree, if it has one, goes first: its islands wait for this build to take them back.
     dropView(index, keepIslands = true)
+    baseCtx.session.cardModSizes.buildStarted(index)
     viewCache.staleViews -= index
     if (viewGate != null) viewCache.viewGates[index] = viewGate
     if (nativeOnly && !foreground) viewCache.preparedNative[index] = PreparedViewInputs(isAdminForBuild())
@@ -549,7 +550,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     if (!scrollBg) applyBackdrop(theme)
     val iconWebChanged = !previousIcons.sameCards(iconWeb)
     val inputs = viewCache.preparedNative[index]
-    val outdated = inputs?.matches(store, isAdminForBuild()) == false || inputs?.partial?.stillFits?.invoke() == false
+    val outdated = inputs?.matches(store, isAdminForBuild()) == false || inputs?.stillFits?.invoke() == false
     // Nobody has seen it. If it's built now anyway, it waits for its states as a page opened for the first time does.
     if (inputs != null && (outdated || inputs.partial != null) && scheduler.wouldHoldForStates(index, viewCfg)) {
         dropView(index, keepIslands = false)
@@ -767,5 +768,6 @@ internal fun VitroView.wrapViewInScroller(view: ViewConfig, ctx: VitroCardContex
     }
     scroll.addView(withBadges, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     // A subview keeps HA's toolbar, its back arrow, even with the kiosk's header hidden (#1001): fixed, as HA's.
-    return if (view.subview) SubviewFrame(context, subviewBackRow(view, ctx), scroll) else scroll
+    return if (view.subview) SubviewFrame(context, subviewBackRow(view, ctx), scroll,
+        banner = if (drawnDashboard() == dev.glassworks.engine.vitro.model.HomeDashboardStrategy.PANEL) HomeWelcomeBanner(context, this, inSubview = true) else null) else scroll
 }

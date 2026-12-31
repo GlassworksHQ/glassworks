@@ -14,6 +14,7 @@ import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.screen.ScreenPolicy
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.screen.ScreenSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -585,10 +586,10 @@ class NotificationsPaneTest {
             ),
             prefs, localHub,
             screen = object : NotificationScreen {
-                override fun wake() = policy.wake("notification")
-                override fun hold() = policy.hold("notification")
-                override fun release() = policy.release("notification")
-                override fun stayReadable(on: Boolean) = policy.stayReadable("notification", on, keepOn = false)
+                override fun wake() = policy.wake(ScreenReason.NOTIFICATION)
+                override fun hold() = policy.hold(ScreenReason.NOTIFICATION)
+                override fun release() = policy.release(ScreenReason.NOTIFICATION)
+                override fun stayReadable(on: Boolean) = policy.stayReadable(ScreenReason.NOTIFICATION, on, keepOn = false)
             },
             play = { _, done -> done() },
             silence = {},
@@ -619,7 +620,7 @@ class NotificationsPaneTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(35))
             assertTrue("Mirror went to blackout sleep", policy.blackout)
             assertEquals("black Mirror stays black", 0f, window, 0f)
-            policy.wake("presence")
+            policy.wake(ScreenReason.shard("presence"))
             assertEquals("waking while alert is still up keeps 10%", 0.1f, window, 0f)
             localHub.dismiss(localHub.state.cards.single().id)
             assertEquals("alert dismissed: back to 5%", 0.05f, window, 0f)
@@ -640,11 +641,11 @@ class NotificationsPaneTest {
             // Cleared while sleeping: black Mirror stays black, and wakes back at 5%.
             send("Leak", """{"priority":"critical","tag":"leak"}""")
             assertEquals(0.1f, window, 0f)
-            policy.sleep("home assistant")
+            policy.sleep(ScreenReason.HOME_ASSISTANT)
             assertEquals(0f, window, 0f)
             send("clear_notification", """{"tag":"leak"}""")
             assertEquals("clearing while asleep keeps blackout", 0f, window, 0f)
-            policy.wake("home assistant")
+            policy.wake(ScreenReason.HOME_ASSISTANT)
             assertEquals("wakes back at 5%", 0.05f, window, 0f)
 
             // Second alert arriving while the first is up keeps 10% until the last urgent alert leaves.

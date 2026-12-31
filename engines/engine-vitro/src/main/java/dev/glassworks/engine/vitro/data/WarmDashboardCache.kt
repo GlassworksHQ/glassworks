@@ -28,7 +28,8 @@ import java.util.concurrent.Executors
  *
  * - the themes (`frontend/get_themes`) with the Home Assistant version they came with, the user's theme and dark mode
  *   (the `theme` user-data key), and the Lovelace resources (`lovelace/resources`, with whether
- *   Bubble Card modules apply), in one small file per [Key];
+ *   Bubble Card modules apply), and for Home's one-time welcome whether somebody dismissed it and the version the home
+ *   was set up with, in one small file per [Key];
  * - each dashboard's config (`lovelace/config`) as Home Assistant sent it, or Home's finished layout under
  *   a key that also binds the current user, roles and release, in a file of its own, for the
  *   [MAX_DASHBOARDS] dashboards opened last and at most [MAX_DASHBOARD_BYTES] of them together.
@@ -86,8 +87,9 @@ internal class WarmDashboardCache(
         val resources: LovelaceResourceList?,
         /** The requested dashboard's config, parsed off the main thread. */
         val config: DashboardConfig?,
+        val homeWelcome: JSONObject? = null,
     ) {
-        val isEmpty: Boolean get() = themes == null && userTheme == null && resources == null && config == null
+        val isEmpty: Boolean get() = themes == null && userTheme == null && resources == null && config == null && homeWelcome == null
     }
 
     /** Each server file's record as last read or written, by file name. [io] thread only. */
@@ -124,7 +126,7 @@ internal class WarmDashboardCache(
         }
         // Home needs the live user's key. Never use a legacy copy written under the sign-in alone.
         val config = if (path == HomeDashboardStrategy.PANEL) null else config(key, path)
-        done(Bundle(themes, userTheme, resources, config))
+        done(Bundle(themes, userTheme, resources, config, server?.optJSONObject("home_welcome")))
     }
 
     fun loadHome(key: Key, done: (DashboardConfig?) -> Unit) = onIo {
@@ -152,6 +154,9 @@ internal class WarmDashboardCache(
 
     /** Write-through of the user's theme choice. */
     fun putUserTheme(key: Key, theme: ProfileTheme) = updateServer(key, "user_theme") { theme.json() }
+
+    /** Write-through of what Home's welcome goes by ([dev.glassworks.engine.vitro.ui.HomeWelcome.homeSettings]). */
+    fun putHomeWelcome(key: Key, known: JSONObject) = updateServer(key, "home_welcome") { known }
 
     /** Write-through of the Lovelace resources, and whether Bubble Card modules apply. */
     fun putResources(key: Key, resources: List<LovelaceResource>) = updateServer(key, "resources") {

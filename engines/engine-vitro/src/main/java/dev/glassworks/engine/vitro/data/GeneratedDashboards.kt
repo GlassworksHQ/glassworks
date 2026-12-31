@@ -57,6 +57,10 @@ internal class GeneratedDashboards(
     /** Whether this connection's `get_panels` has answered: until then [panels] says nothing (null is no list yet). */
     private val panelsKnown: () -> Boolean,
     private val loadEnergyWords: (() -> Unit) -> Unit,
+    /** `home`'s system data, each time Home is made ([dev.glassworks.engine.vitro.ui.HomeWelcome]). */
+    private val onHomeSettings: (JSONObject, HomeWelcomeRead.Answer?) -> Unit = { _, _ -> },
+    /** Whether the welcome still needs to know the version the home was set up with: read with Home then. */
+    private val homeVersionWanted: () -> Boolean = { false },
     private val onEnergyPrefs: (EnergyPrefs) -> Unit = {},
 ) {
     /** The registries the feed gave last ([watchRegistries]): the Home overview reads the entities and devices from them. */
@@ -501,10 +505,20 @@ internal class GeneratedDashboards(
         val early = if (registries != null && initial.optString("state") == "RUNNING") HomeOverviewRead.overviewCommands() else emptyMap()
         if (early.isNotEmpty()) read.start(transport, initial)
         val commands = HomeOverviewRead.commands(early)
+        val sendFailed = JSONObject().put("success", false).put("error", JSONObject().put("code", HaDashboardClient.SEND_FAILED))
+        var version: HomeWelcomeRead.Answer? = null
         val results = HashMap<String, JSONObject?>()
         val left = java.util.concurrent.atomic.AtomicInteger(commands.size)
+        lateinit var ask: (String, JSONObject) -> Unit
         val settle = settle@{ key: String, res: JSONObject? ->
             if (!read.active) return@settle
+            if (key == "core") synchronized(results) { version = HomeWelcomeRead.answer(res) }
+            // Only a home whose welcome may still show needs the version, and only until it's known.
+            val settings = if (key == "home" && res?.optBoolean("success", false) == true) res.optJSONObject("result") else null
+            if (settings != null && !HomeWelcomeRead.dismissed(settings.optJSONObject("value")) && homeVersionWanted()) {
+                left.incrementAndGet()
+                ask("core", HomeWelcomeRead.command("core"))
+            }
             synchronized(results) { results[key] = if (key in early) res else res?.takeIf { it.optBoolean("success", false) } }
             if (key == "areas") res?.takeIf { it.optBoolean("success", false) }?.optJSONArray("result")?.let { lastAreas = it }
             if (key == "security") {
@@ -525,6 +539,7 @@ internal class GeneratedDashboards(
                     if (epoch != mine || !read.active) return@settle
                     homeRead = readNow(config, panelsNow)
                 }
+                results["home"]?.optJSONObject("result")?.let { onHomeSettings(it.optJSONObject("value") ?: JSONObject(), version) }
                 val areas = lastAreas
                 if (areas == null) return@settle done(null, results["areaError"]?.optString("code") ?: "unknown_error")
                 // Its overview generated as HA's `hui-root` generates it ([HomeOverviewRead]).
@@ -540,8 +555,8 @@ internal class GeneratedDashboards(
                 }
             }
         }
-        val sendFailed = JSONObject().put("success", false).put("error", JSONObject().put("code", HaDashboardClient.SEND_FAILED))
-        for ((key, msg) in commands) if (transport.request(msg) { settle(key, it) } < 0) settle(key, sendFailed)
+        ask = { key, msg -> if (transport.request(msg) { settle(key, it) } < 0) settle(key, sendFailed) }
+        for ((key, msg) in commands) ask(key, msg)
     }
 
     /**

@@ -96,6 +96,9 @@ internal fun VitroView.idleInputs(view: ViewConfig): ViewConfig {
 internal class PreparedViewInputs(val admin: Boolean) {
     /** Null when idle time builds every card. */
     var partial: PreparedPartial? = null
+
+    /** Whether the cards would still go where they are if the page were built now. Null when that can't change. */
+    var stillFits: (() -> Boolean)? = null
     private val controls = HashMap<String, Pair<Any?, Any?>?>()
     private var changed = false
 

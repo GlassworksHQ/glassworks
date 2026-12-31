@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.CompatReport
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -41,11 +42,14 @@ import dev.glassworks.engine.vitro.ui.Typed
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.applySidebarInset
 import dev.glassworks.engine.vitro.ui.headerText
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.sidebarSafeSides
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.Inter
 import dev.glassworks.web.HaPageStorage
+import org.json.JSONArray
 import org.json.JSONObject
 
 private val T = Catalog("vitro")
@@ -61,6 +65,7 @@ internal class TodoPanelView(
     internal class Restored(val selected: String?, val drafts: Map<String, String>, val typed: Typed?, val scrollY: Int, val listScrollY: Int)
 
     override val sidebarPath = "todo"
+    override val pageName get() = HaText.ui("panel.todo")
     private val theme = ctx.theme
     private val modern = HaRelease.has(HaChange.TODO_LIST_ROWS, ctx.haConfig())
     private val title = HaText.ui("panel.todo")
@@ -78,11 +83,26 @@ internal class TodoPanelView(
     private val scrollRestore = PanelScrollRestore()
     private val listScrollRestore = PanelScrollRestore()
     private val popup = HaDropdownPopup()
-    private var leaving = false
     private var stopWatching: (() -> Unit)? = null
     private var release: (() -> Unit)? = null
     private var followed = emptySet<String>()
+
+    /** Home Assistant's to-do lists while the store has only a dashboard's entities, null until it answers. */
+    private var discovered: Set<String>? = null
+
+    /** The store's lists that weren't in that answer, until Home Assistant sends them again. */
+    private var gone = emptyMap<String, EntityState>()
+
+    /** The moment `get_states` is asked: the connection, the entities registered, and [haStarted]. */
+    private class Asked(val epoch: Long, val registered: Set<String>, var started: Boolean)
+
+    /** The latest question, and the one [discovered] answers. */
+    private var asked: Asked? = null
+    private var heard: Asked? = null
+    private var asking = false
+    private var generation = 0
     private val refresh = Runnable { if (isAttachedToWindow && !leaving) update() }
+    private val again = Runnable { discoverAgain() }
     private val timeout = Runnable { if (!initialized && isAttachedToWindow) handOff(originalPath()) }
     override val isLoading get() = !initialized || card?.receivedItems == false
 
@@ -147,8 +167,8 @@ internal class TodoPanelView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val wide = width > px(750)
-        val left = if ((layoutParams as? FrameLayout.LayoutParams)?.marginStart == 0) safe.left else 0
-        bar.setPadding(left + px(12), safe.top, safe.right + px(12), 0)
+        val (left, right) = sidebarSafeSides(safe)
+        bar.setPadding(left + px(12), safe.top, right + px(12), 0)
         bar.layoutParams.height = px(56) + safe.top
         heading.visibility = if (wide) VISIBLE else GONE
         val trigger = bar.getChildAt(2)
@@ -157,8 +177,8 @@ internal class TodoPanelView(
         pane.visibility = heading.visibility
         val body = getChildAt(1) as LinearLayout
         body.getChildAt(1).visibility = pane.visibility
-        body.setPadding(left, 0, safe.right, safe.bottom)
-        val room = width - left - safe.right - (if (wide) px(250) else 0)
+        body.setPadding(left, 0, right, safe.bottom)
+        val room = width - left - right - (if (wide) px(250) else 0)
         val margin = maxOf(px(8), (room - px(500)) / 2)
         column.setPadding(margin, px(8), margin, px(78))
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -172,12 +192,7 @@ internal class TodoPanelView(
 
     override fun sidebar(owner: VitroView, docked: Boolean) {
         lead.visibility = if (docked) GONE else VISIBLE
-        val lp = layoutParams as FrameLayout.LayoutParams
-        if (lp.marginStart != owner.sidebar.inset) {
-            lp.marginStart = owner.sidebar.inset
-            lp.resolveLayoutDirection(owner.layoutDirection)
-            forceLayout()
-        }
+        if (applySidebarInset(owner)) forceLayout()
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -196,14 +211,72 @@ internal class TodoPanelView(
         super.onAttachedToWindow()
         val store = ctx.store
         val states = store.subscribeAny { ids -> if (ids.any { it.startsWith("todo.") }) ctx.main.post(refresh) }
-        val display = store.subscribe(EntityStore.DISPLAY_KEY) { ctx.main.post(refresh) }
+        val display = store.subscribe(EntityStore.DISPLAY_KEY) { ctx.main.post(refresh); ctx.main.post(again) }
         val snapshot = store.subscribeSnapshot { ctx.main.post(refresh) }
-        stopWatching = { states(); display(); snapshot() }
+        // Read on each connection, and again once Home Assistant has started.
+        val config = ctx.watchConfig { ctx.main.post(refresh); ctx.main.post(again) }
+        stopWatching = { states(); display(); snapshot(); config() }
         update()
         if (!initialized) ctx.main.postDelayed(timeout, 5000L)
+        if (!store.answeredAll) discover()
+    }
+
+    /**
+     * A scoped dashboard has only part of hass.states, and the page can open before the entity registry is in, which
+     * leaves out a list without a registry entry anyway. The registry was asked for first, so it's in with this answer.
+     */
+    private fun discover() {
+        val store = ctx.store
+        val gen = ++generation
+        val question = Asked(ctx.haConnectionEpoch(), HaDisplay.registry.keys, haStarted())
+        asked = question
+        asking = true
+        ctx.callWs(JSONObject().put("type", "get_states")) { ok, result, error ->
+            val ids = if (ok && result is JSONArray) stateIds(result, "todo.") else null
+            ctx.main.post {
+                if (gen != generation) return@post
+                asking = false
+                if (store.answeredAll) asked = null
+                if (leaving || store.answeredAll) return@post
+                val unconfirmed = !complete() && selected !in discovered.orEmpty()
+                if (ids != null) {
+                    discovered = ids
+                    heard = question
+                    // The open list may only not be loaded yet while Home Assistant starts.
+                    gone = store.orderedIds().filter { it.startsWith("todo.") && it !in ids && (question.started || it != selected) }
+                        .mapNotNull { store[it] }.associateBy { it.entityId }
+                }
+                // A linked list can still come by itself, and a new connection asks again: [timeout] waits for both.
+                val lost = if (ids == null) !initialized && route.entity == null && !AskWhenBack.isLost(error)
+                    // As HA's page, which keeps a list that goes away while it's open.
+                    else unconfirmed && gone.keys.any { it == selected }
+                if (lost) handOff(if (selected == route.entity) originalPath() else path()) else update()
+                discoverAgain()
+            }
+        }
+    }
+
+    /** While Home Assistant starts, `get_states` leaves out what isn't loaded yet. Its config may not be in either. */
+    private fun haStarted() = ctx.haConfig().optString("state") == "RUNNING"
+
+    /** Whether the lists known are all of them, and not only those a starting Home Assistant has so far. */
+    private fun complete() = if (ctx.store.answeredAll) haStarted() else heard?.started == true
+
+    /** Lists come and go with a new connection, a start and the registry. One without an entry has no event of its own. */
+    private fun discoverAgain() {
+        val last = asked ?: return
+        if (leaving) return
+        // Asked before this connection's config was in, by the last one's.
+        if (!haStarted()) { last.started = false; return }
+        if (last.epoch != ctx.haConnectionEpoch() || !asking && (!last.started || last.registered != HaDisplay.registry.keys)) discover()
     }
 
     override fun stop() {
+        generation++
+        discovered = null
+        asked = null
+        heard = null
+        asking = false
         stopWatching?.invoke()
         stopWatching = null
         release?.invoke()
@@ -213,6 +286,7 @@ internal class TodoPanelView(
         scrollRestore.cancel()
         listScrollRestore.cancel()
         ctx.main.removeCallbacks(refresh)
+        ctx.main.removeCallbacks(again)
         ctx.main.removeCallbacks(timeout)
     }
 
@@ -250,18 +324,10 @@ internal class TodoPanelView(
         frontend(url)
     }
 
-    override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        if (leaving && visibility != VISIBLE && changedView !== this) {
-            stop()
-            post { (parent as? VitroView)?.let { if (it.nativePanel === this) it.closeNativePanel() } }
-        }
-    }
-
     /** A dashboard may have subscribed to just its own entities. Borrow the rest of this domain until detach. */
     private fun update() {
         val store = ctx.store
-        val ids = HaDisplay.registry.keys.filterTo(linkedSetOf()) { it.startsWith("todo.") }
+        val ids = HaDisplay.registry.keys.filterTo(discovered.orEmpty().toMutableSet()) { it.startsWith("todo.") }
         route.entity?.let(ids::add)
         if (ids != followed) {
             val before = release
@@ -269,27 +335,44 @@ internal class TodoPanelView(
             release = if (ids.isEmpty()) null else ctx.session.followWhile(ids)
             before?.invoke()
         }
-        val next = ctx.todoChoices()
+        val old = if (store.answeredAll) emptyMap() else gone
+        fun current(id: String) = store[id]?.takeIf { it !== old[id] }
+        val next = ctx.todoChoices(old)
         if (choices != next) {
             choices = next
             rebuildPicker()
         }
         if (!initialized || (selected == null && choices.isNotEmpty())) {
             val initial = !initialized
+            // Which list comes first takes them all. A linked one is known.
+            if (route.entity == null && !store.answeredAll && discovered == null) return
             if (ids.any { !store.isAnswered(it) }) return
-            if (route.entity != null && store[route.entity] == null) {
+            if (route.entity != null && current(route.entity) == null) {
                 post { if (isAttachedToWindow) handOff(originalPath()) }
                 return
             }
-            initialized = true
-            ctx.main.removeCallbacks(timeout)
-            val remembered = ctx.pageStorage()?.optString(SELECTED)?.trim('"')?.takeIf { it.startsWith("todo.") && store[it] != null }
-            val restoredId = restored?.selected?.takeIf { store[it] != null }
-            select(restoredId ?: route.entity ?: remembered ?: choices.firstOrNull()?.id, notifyMoved = restored == null)
+            // A list to add to can still come: [timeout] waits for it.
+            if (route.entity == null && route.add && restored == null && choices.isEmpty() && !complete()) return
+            val remembered = ctx.pageStorage()?.optString(SELECTED)?.trim('"')?.takeIf { it.startsWith("todo.") && current(it) != null }
+            val restoredId = restored?.selected?.takeIf { current(it) != null }
+            val first = restoredId ?: route.entity ?: remembered ?: choices.firstOrNull()?.id
+            // HA's page then looks for a list that takes items, and says which one doesn't or that there's none.
+            if (initial && route.add && restored == null && !takesItems(first) && HaRelease.has(HaChange.TODO_ADD_FINDS_LIST, ctx.haConfig())) {
+                post { if (isAttachedToWindow) handOff(originalPath()) }
+                return
+            }
+            open(first, notifyMoved = restored == null)
             if (initial && route.add && restored == null) post {
                 if (isAttachedToWindow && !leaving && add.visibility == VISIBLE && add.isEnabled) addItem()
             }
         } else updateTitle()
+    }
+
+    /** The page's first list, or the one tapped: one tapped before Home Assistant has answered stays. */
+    private fun open(id: String?, notifyMoved: Boolean = true) {
+        initialized = true
+        ctx.main.removeCallbacks(timeout)
+        select(id, notifyMoved)
     }
 
     private fun select(id: String?, notifyMoved: Boolean = true) {
@@ -330,10 +413,14 @@ internal class TodoPanelView(
         val text = state?.let { ctx.todoName(it) } ?: selected.orEmpty()
         pickerName.text = text
         VitroAccess.role(picker, A11yRole.BUTTON, text.ifEmpty { title })
-        val features = (state?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
-        add.visibility = if (features and TodoFeature.CREATE != 0) VISIBLE else GONE
+        add.visibility = if (takesItems(selected)) VISIBLE else GONE
         add.isEnabled = state?.isUnavailable == false
         add.alpha = if (add.isEnabled) 1f else .5f
+    }
+
+    private fun takesItems(id: String?): Boolean {
+        val features = (id?.let { ctx.store[it] }?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
+        return features and TodoFeature.CREATE != 0
     }
 
     private fun addItem() {
@@ -346,7 +433,7 @@ internal class TodoPanelView(
         if (options.isEmpty()) return handOff()
         popup.options(picker, theme, options, selected, icon = { id ->
             if (id.isEmpty()) "mdi:plus" else choices.firstOrNull { it.id == id }?.icon
-        }) { id -> if (id.isEmpty()) handOff() else select(id) }
+        }) { id -> if (id.isEmpty()) handOff() else open(id) }
     }
 
     private fun rebuildPicker() {
@@ -381,7 +468,7 @@ internal class TodoPanelView(
             marginStart = px(if (modern) 16 else 10)
         })
         VitroAccess.role(this, A11yRole.BUTTON, choice.name)
-        setOnClickListener { if (choice.id.isEmpty()) handOff() else select(choice.id) }
+        setOnClickListener { if (choice.id.isEmpty()) handOff() else open(choice.id) }
     }
 
     private fun label(value: String, size: PageSize, ink: Int, weight: Int) = cssText(ctx, ctx.pageSize(size), ink, weight).apply {
