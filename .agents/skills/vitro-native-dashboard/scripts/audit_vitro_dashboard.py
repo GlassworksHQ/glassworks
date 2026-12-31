@@ -1374,19 +1374,24 @@ def _spills(css: str) -> bool:
     return False
 
 
+def _button_card_declarations(entries: list) -> dict:
+    own = {}
+    for entry in entries:
+        for k, v in (entry.items() if isinstance(entry, dict) else ()):
+            own.pop(k, None)
+            if v is not None and not _spills(str(v)):
+                own[k] = re.sub(r"!important$", "", strip_css_comments(str(v)).strip().rstrip("; ")).strip().lower()
+    return own
+
+
 def _button_card_part(texts: list, part: str, field: str | None = None) -> dict:
     """A part's styles as a render merges them, the card's then a state's (ButtonCardCss.part)."""
     out = {}
     for t in texts:
         styles = t.get("styles") if isinstance(t.get("styles"), dict) else {}
         fields = styles.get("custom_fields") if isinstance(styles.get("custom_fields"), dict) else {}
-        own = {}
-        for entry in (styles.get(part) if field is None else fields.get(field)) or []:
-            for k, v in (entry.items() if isinstance(entry, dict) else ()):
-                own.pop(k, None)
-                if v is not None and not _spills(str(v)):
-                    own[k] = re.sub(r"!important$", "", strip_css_comments(str(v)).strip().rstrip("; ")).strip().lower()
-        out.update(own)
+        entries = styles.get(part) if field is None else fields.get(field)
+        out.update(_button_card_declarations(entries or []))
     return out
 
 
@@ -1457,12 +1462,12 @@ def _button_card_rotating_rounded_cell(texts: list) -> bool:
 
 
 def _button_card_style_lists(styles):
-    """The style lists of a `styles:`: each part's, and each custom field's."""
+    """The part and style list for each part of `styles:`, including each custom field."""
     for part, value in (styles.items() if isinstance(styles, dict) else ()):
         if part == "custom_fields" and isinstance(value, dict):
-            yield from (v for v in value.values() if isinstance(v, list))
+            yield from ((part, v) for v in value.values() if isinstance(v, list))
         elif isinstance(value, list) and part not in ("tooltip", "spinner"):
-            yield value
+            yield part, value
 
 
 def _has_template_urls(value) -> bool:
@@ -1544,9 +1549,15 @@ def button_card_reason(card: dict, templates: dict, has_templates_url: bool = Fa
     # Without JavaScript, `operator: template` matches every state in button-card.
     if any(st.get("operator") == "template" and st.get("value") for st in texts[1:]):
         return "a template operator without JavaScript"
-    if any(isinstance(v, str) and _spills(v) for t in texts for styles in _button_card_style_lists(t.get("styles"))
-           for entry in styles if isinstance(entry, dict) for v in entry.values()):
-        return "a style value that sets more after its `;`"
+    for t in texts:
+        for part, styles in _button_card_style_lists(t.get("styles")):
+            if any(isinstance(v, str) and _spills(v) for entry in styles if isinstance(entry, dict) for v in entry.values()):
+                return "a style value that sets more after its `;`"
+            align = _button_card_declarations(styles).get("align-content")
+            if align and (part != "grid" or align not in (
+                "start", "flex-start", "center", "end", "flex-end", "normal", "stretch", "initial", "unset", "inherit", "revert",
+            )):
+                return "an align-content style it doesn't draw natively"
     if _button_card_wrapped_text(texts):
         return "a wrapped text that's justified or in a flex box"
     if _button_card_rotating_rounded_cell(texts):

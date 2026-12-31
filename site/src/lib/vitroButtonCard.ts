@@ -192,6 +192,10 @@ function problem(part: string, name: string, value: string): string | null {
   const allowed = STYLE_PROPS[part];
   if (!allowed) return `the \`${part}\` style part`;
   if (!allowed.includes(n)) return `\`${n}\``;
+  if (n === "align-content") {
+    return ["start", "flex-start", "center", "end", "flex-end", "normal", "stretch", "initial", "unset", "inherit", "revert"].includes(v)
+      ? null : "`align-content`";
+  }
   if (hasCssVar(value)) return null;
   const bad = (() => {
     switch (n) {
