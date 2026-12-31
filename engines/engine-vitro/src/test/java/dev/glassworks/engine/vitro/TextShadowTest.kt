@@ -268,6 +268,22 @@ class TextShadowTest {
         assertEquals("only in the shadow's color", emptyList<String>(), shadow.filter { Color.red(it) < 200 || Color.green(it) > 40 || Color.blue(it) > 40 }.map(Integer::toHexString).distinct())
     }
 
+    /** An inline `code` box lies under its text's shadow, in its place whatever the offset, and is drawn once. */
+    @Test
+    fun aSharpShadowLiesOnTheBoxBehindTheText() {
+        fun card(shadow: String) = config(
+            JSONObject().put("type", "markdown").put("text_only", true).put("content", "`HHHH`"),
+            "ha-card { color: transparent; $shadow }", "ha-markdown-element code { background: rgba(0, 0, 255, 0.6); }",
+        ).let { drawn(show(MarkdownCardView(testContext(activity, store), it), it), 0) }
+        fun Bitmap.box() = (0 until height).flatMap { y -> (0 until width).filter { x -> getPixel(x, y).let { Color.blue(it) > 200 && Color.red(it) < 20 } }.map { x -> Triple(x, y, Color.alpha(getPixel(x, y))) } }
+        val plain = card("").box()
+        assertTrue("${plain.size}", plain.size > 200)
+        val on = card("text-shadow: 0 0 0 #ffc107;")
+        assertTrue("letters on the box", on.solid(0 until on.height).count { Color.red(it) > 200 && Color.green(it) > 150 } > 20)
+        assertTrue("the box is drawn once", on.box().all { it in plain })
+        assertEquals("the box stays in its place", plain, card("text-shadow: 90px 20px 0 #ffc107;").box())
+    }
+
     /** A shadow's alpha is its own, sharp or blurred: `color: transparent` with a shadow is how people color an emoji. */
     @Test
     fun aSeeThroughTextHasItsWholeShadow() {

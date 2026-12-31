@@ -21,7 +21,6 @@ import android.widget.TextView
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.CastingText
-import dev.glassworks.engine.vitro.ui.TextCast
 
 /** Horizontal padding participates in wrapping. Keep each pad with its text and leave the code itself breakable. */
 internal fun SpannableStringBuilder.codePadding(px: Float) {
@@ -71,9 +70,13 @@ internal class MdInlineBackgrounds(private val view: TextView) : LineBackgroundS
         canvas: Canvas, paint: Paint, left: Int, right: Int, top: Int, baseline: Int, bottom: Int,
         text: CharSequence, start: Int, end: Int, lineNumber: Int,
     ) {
-        if (TextCast.sharpPass) return
         val spans = text as? Spanned ?: return
         val layout = view.layout ?: return
+        fun all() = drawBoxes(canvas, spans, layout, baseline, start, end, lineNumber)
+        (view as? CastingText)?.cast?.beneath(canvas, ::all) ?: all()
+    }
+
+    private fun drawBoxes(canvas: Canvas, spans: Spanned, layout: Layout, baseline: Int, start: Int, end: Int, lineNumber: Int) {
         for (index in boxes.indices.reversed()) {
             val box = boxes[index]
             val first = spans.getSpanStart(box)

@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.theme.CssTextShadow
 import dev.glassworks.platform.Platform
 import java.util.WeakHashMap
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 
 /** A text view that can draw a CSS `text-shadow` ([TextCast]); null, as nearly all are, costs a null check. */
@@ -34,9 +35,13 @@ open class CastingText(context: Context) : TextView(context) {
 
     override fun draw(canvas: Canvas) = cast?.draw(canvas, this) { super.draw(canvas) } ?: super.draw(canvas)
 
-    /** TextView draws in its own color, however see-through; a sharp shadow is drawn of opaque letters ([TextCast.ink]). */
+    /**
+     * TextView draws in its own color, however see-through; a sharp shadow is drawn of opaque letters ([TextCast.ink]). The
+     * cut at the box moved with the shadow, and what is drawn in its own place then ([TextCast.beneath]) lies past it.
+     */
     override fun onDraw(canvas: Canvas) {
-        if (!TextCast.sharpPass || !drawText(canvas, 0)) super.onDraw(canvas)
+        val reach = cast?.reach ?: 0f
+        if (!TextCast.sharpPass || !drawText(canvas, ceil(reach).toInt(), side = reach)) super.onDraw(canvas)
     }
 }
 
@@ -177,6 +182,16 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
         canvas.drawRect(0f, 0f, 0f, 0f, paint)
     }
 
+    /** Draws a [box] behind the text once and in its place, under a sharp shadow, as CSS does. */
+    fun beneath(canvas: Canvas, box: () -> Unit) {
+        if (sharp == null) return box()
+        if (!sharpPass) return
+        canvas.save()
+        canvas.translate(-shadow.dx * dp, -shadow.dy * dp)
+        box()
+        canvas.restore()
+    }
+
     fun draw(canvas: Canvas, view: View, text: () -> Unit) {
         // A line's letters reach past it ([ShowsInkPastLine]), "everywhere" at most as far as it's high.
         val tall = reach + ((view as? ShowsInkPastLine)?.inkPast ?: 0).coerceAtMost(view.height)
@@ -225,7 +240,7 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
             return if (skia) ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.1f) else Math.round((sigma - 0.6f) / 0.35f).coerceIn(1, 25).toFloat()
         }
 
-        /** A sharp shadow is being drawn: icons, pictures and fills in the text cast none. Main thread. */
+        /** A sharp shadow is being drawn: icons and pictures in the text cast none. Main thread. */
         var sharpPass = false
             private set
 
