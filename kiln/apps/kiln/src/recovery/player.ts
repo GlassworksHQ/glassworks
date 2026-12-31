@@ -569,8 +569,8 @@ ${uplight ? '' : `<rect width="${VB.w}" height="${VB.h}" style="fill:var(--night
 ${callouts}
 ${resistorTag}
 ${uartNote}
-<g id="kr-hold" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--ember-a)" fill-opacity=".92" stroke-opacity=".45"/><circle cx="16" cy="0" r="4" style="fill:var(--ember-a)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">Keep holding</text></g>
-<g id="kr-ready" opacity="0"><rect x="0" y="-16" width="${36 + 6.6 * says.length}" height="32" rx="16" style="fill:var(--night);stroke:var(--green)" fill-opacity=".92" stroke-opacity=".5"/><circle cx="16" cy="0" r="4" style="fill:var(--green)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">${says}</text></g>
+<g id="kr-hold" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--ember-a)" fill-opacity=".92" stroke-opacity=".45"/><circle cx="16" cy="0" r="4" style="fill:var(--ember-a)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">${words.hold}</text></g>
+<g id="kr-ready" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--green)" fill-opacity=".92" stroke-opacity=".5"/><circle cx="16" cy="0" r="4" style="fill:var(--green)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">${says}</text></g>
 </g>`;
 
   const { $, set, plugIn } = bindDrawing(svg, drawing, tl);
@@ -578,6 +578,15 @@ ${uartNote}
   if (resistorText) { const rt = $('resistor')?.querySelector('text'); if (rt) rt.textContent = resistorText; }
   const title = $('uartTitle');
   if (title && uart) title.textContent = words.uartTitle(uart.label, uart.voltage);
+  // Each note's pill fits its text, which is much longer in some languages than others. Tests have no text to measure.
+  const pill = (id: string, text: string) => {
+    const label = svg.querySelector<SVGTextElement>(`#kr-${id} text`);
+    const drawn = typeof label?.getComputedTextLength === 'function' ? label.getComputedTextLength() : 0;
+    const width = Math.ceil(28 + Math.max(6.6 * text.length, drawn) + 14);
+    svg.querySelector(`#kr-${id} rect`)?.setAttribute('width', String(width));
+    return width;
+  };
+  const holdW = pill('hold', words.hold), readyW = pill('ready', says);
   const adjacent = $('adjacent');
   if (adjacent && row) adjacent.textContent = row.label;
   const never: Span = { start: 1e9, end: 1e9 };
@@ -720,8 +729,8 @@ ${uartNote}
     // Beside the button; kept in view while the camera is on something else far away (the switch).
     const lx = ax + (bx - fx) * z + 46, ly = ay + (by - fy) * z - (pads ? 100 : 56);
     const inView = (x: number, y: number, w: number) => `translate(${Math.min(Math.max(x, 8), VB.w - w - 8)} ${Math.min(Math.max(y, 24), VB.h - 24)})`;
-    set('hold', 'transform', inView(lx, ly, 132));
-    set('ready', 'transform', inView(lx, ly, 36 + 6.6 * says.length));
+    set('hold', 'transform', inView(lx, ly, holdW));
+    set('ready', 'transform', inView(lx, ly, readyW));
     set('hold', 'opacity', holding ? 1 : 0);
     set('ready', 'opacity', tl.ready && t >= tl.ready.start && t < tl.out - 0.2 ? 1 : 0);
     set('all', 'opacity', (t < 0.4 ? seg(t, 0, 0.4) : 1 - seg(t, tl.out, tl.T)).toFixed(3));

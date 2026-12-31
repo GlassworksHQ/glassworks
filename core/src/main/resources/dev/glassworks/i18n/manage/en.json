@@ -280,6 +280,7 @@
   "manage.off": "Off",
   "manage.on": "On",
   "manage.overview.legacy": "The legacy build for Android 6 and 7. Its frozen web engine gets no security fixes, so it loads only your Home Assistant (no map tiles or web cards from other sites), and remote debugging is off.",
+  "manage.overview.legacyChip": "Legacy",
   "manage.overview.noUpdates": "The update service isn't running.",
   "manage.overview.on": "{count} on",
   "manage.overview.reboot": "Reboot",

@@ -187,7 +187,8 @@ internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> 
     viewCache.preparedViews -= index
     viewCache.preparedBytes.remove(index)
     viewCache.viewGates.remove(index)
-    viewCache.unfinished.remove(index)
+    viewCache.layerBudgets.remove(index)
+    viewCache.unfinished.remove(index)?.dropCardParts()
     if (viewCache.preparedFontWaiters.remove(index)) viewCache.lostFontWaiter = true
     val trees = listOfNotNull(viewCache.remove(index), viewCache.overlayFrames.remove(index))
     trees.forEach { retireIslands(it, keepIslands) }
@@ -236,6 +237,8 @@ internal fun VitroView.dropBuiltViews(keepIslands: Boolean, rebuilding: Boolean 
     viewCache.preparedViews.clear()
     viewCache.preparedBytes.clear()
     viewCache.viewGates.clear()
+    viewCache.layerBudgets.clear()
+    viewCache.unfinished.values.forEach(UnfinishedBuild::dropCardParts)
     viewCache.unfinished.clear()
     viewCache.preparedFontWaiters.clear()
     viewCache.lostFontWaiter = false
@@ -291,6 +294,7 @@ internal fun VitroView.updateIslandsShown() {
  */
 internal fun VitroView.updateCardsHidden() {
     val onScreen = nativeShown || dashboardShown && drawingCurrent
+    if (!onScreen) popUps.sheet?.releaseSlideLayer()
     fun follow(root: View) {
         val hidden = !onScreen || root.visibility != VISIBLE
         if ((viewCache.cardsHidden[root] ?: false) == hidden) return

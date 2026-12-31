@@ -667,6 +667,8 @@ describe('adb\'s linker warnings around every answer', () => {
     const noise = 'WARNING: linker: libexample.so has text relocations. This is wasting memory and prevents security hardening. Please fix.\n';
     p.run = async (cmd) => { const r = await plain(cmd); return { ...r, out: noise + r.out + noise }; };
     const got = await installGeneric(p, { apk: apkFor(LEVELS[level]!.sdk!), haUrl: HA, sleep: noSleep, homeTimeoutMs: 60_000, setupTries: 2 });
-    expect(got).toEqual(want.res);
+    // each started its job at its own moment
+    const timeless = (x: typeof got) => ({ ...x, ...(x.fastStart ? { fastStart: { ...x.fastStart, at: 0 } } : {}) });
+    expect(timeless(got)).toEqual(timeless(want.res));
   });
 });

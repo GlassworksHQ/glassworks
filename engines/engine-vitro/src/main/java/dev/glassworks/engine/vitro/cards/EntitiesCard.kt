@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.inParts
 import dev.glassworks.engine.vitro.ui.pageStates
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
@@ -731,7 +732,7 @@ class EntitiesCardView(
             return holder
         }
 
-        for (rowCfg in rows) {
+        fun addRow(rowCfg: EntityRowConfig) {
             if (rowCfg.rowType == "divider") {
                 // hui-divider-row is a 1 px line and nothing else: what keeps it from its neighbours is the card's
                 // row gap, so it takes the gap as a row does, and none at the card's top or bottom (parity case
@@ -745,21 +746,21 @@ class EntitiesCardView(
                 col.exactHeight(line) { ctx.dp }
                 gapRows += line
                 dividerRows += line
-                continue
+                return
             }
             if (rowCfg.rowType == "section") {
                 val firstNoHeader = headerView == null && parts.header == null && col.childCount == 0
                 val sec = EntityRowSupport.buildSectionRow(ctx, rowCfg.name, firstNoHeader)
                 gapRows += sec
                 col.addView(sec, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                continue
+                return
             }
             if (!rowCfg.isEntity) {
-                val built = specialRow(rowCfg) ?: continue
+                val built = specialRow(rowCfg) ?: return
                 gapRows += built
                 if (rowCfg.inner?.rowType == "divider") dividerRows += built
                 col.addView(built, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                continue
+                return
             }
             col.addView(entityRow(rowCfg), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             if (rowCfg.countsForHeaderToggle()) {
@@ -767,12 +768,15 @@ class EntitiesCardView(
                 toggleRows += rowCfg.entity to { rowVisible[idx] }
             }
         }
-        // A button row or a card names its entity too, and is never filtered out.
-        rows.filter { !it.isEntity && it.countsForHeaderToggle() }.forEach { toggleRows += it.entity to { true } }
-        // Every toggle entity keeps the header switch current, a button row's included (its own row doesn't).
-        if (masterSwitch != null) toggleRows.map { it.first }.distinct().forEach { id -> observe(id) { refreshMaster() } }
-        building = false
-        refreshFilter()
+        fun finish() {
+            // A button row or a card names its entity too, and is never filtered out.
+            rows.filter { !it.isEntity && it.countsForHeaderToggle() }.forEach { toggleRows += it.entity to { true } }
+            // Every toggle entity keeps the header switch current, a button row's included (its own row doesn't).
+            if (masterSwitch != null) toggleRows.map { it.first }.distinct().forEach { id -> observe(id) { refreshMaster() } }
+            building = false
+            refreshFilter()
+        }
+        ctx.scope.build.inParts(this, rows, ::finish, ::addRow)
         // HA's `header` and `footer` around the column ([EntitiesHeaderFooter]).
         val (card, height) = parts.around(scroll ?: col)
         addView(card, LayoutParams(MATCH_PARENT, if (scroll != null) MATCH_PARENT else height))

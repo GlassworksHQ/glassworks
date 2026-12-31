@@ -4,7 +4,7 @@
 // writing nothing; then installs and grants, reading each grant back, and hands the device to the standard flow. Undo
 // removes the app. The frame's code is behind UsbFrame, in frames/<id>/installer; these types are what the engine reads.
 import type { PanelShell } from '@glassworks/adb';
-import type { AppId } from '@glassworks/app-adb';
+import type { AppId, FastStartJob } from '@glassworks/app-adb';
 import type { AskCopy, SilentWords } from './frame';
 
 /** An app the frame installs: its ids, and what the screens call it. */
@@ -65,6 +65,8 @@ export interface UsbInstalled {
   handoff: { setupPage?: string; why?: string };
   /** `secure` with a PIN, pattern or password; undefined when Kiln can't tell */
   screenLock?: 'secure' | 'none';
+  /** the job that has Android prepare the app for a fast start (app-adb compileInBackground), for Done to look at once it is through */
+  fastStart?: FastStartJob;
 }
 
 /** The parts of the install the screen follows, in order. `home` with `pick`: waiting for the person's tap. */

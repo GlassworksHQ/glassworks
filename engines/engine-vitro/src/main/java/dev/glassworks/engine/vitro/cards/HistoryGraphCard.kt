@@ -724,8 +724,8 @@ internal fun historyEntry(ctx: VitroCardContext, child: View, timeline: Boolean,
     val box = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     if (!first) {
         box.addView(View(ctx.context).apply {
-            setBackgroundColor(ctx.liveColor("divider-color"))
-            ctx.onColors(this) { setBackgroundColor(ctx.liveColor("divider-color")) }
+            setBackgroundColor(ctx.shortBorderColor("divider-color"))
+            ctx.onColors(this) { setBackgroundColor(ctx.shortBorderColor("divider-color")) }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(2f * ctx.dp)))
     }
     if (!timeline) box.setPadding(0, if (first) Math.round(8f * ctx.dp) else 0, 0, 0)

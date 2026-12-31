@@ -122,6 +122,50 @@ and didn't listen, and the new speaker got nothing.
 The players are Home Assistant's own group, universal and demo players, and three from the test integration. **No real speaker of
 another make was used.** This shows what the panel does with an untested kind, not how a Sonos or a HomePod behaves.
 
+## When the person lets the panel listen by itself (#5544)
+
+**Stand-ins only: no real Sonos, HomePod or Music Assistant took part.** For a kind without a test, the person can pick when the panel listens after a
+question ([design](../design/voice/replies-on-a-speaker.md#after-a-question-the-persons-choice)). Three stand-in players pass the reply on to panel B, so the sound
+is real, and tell Home Assistant what the real integration would, as read in the source of 2026.12.4:
+
+| Stand-in | Answers the call | Its state |
+|---|---|---|
+| Sonos | When it has the reply | Doesn't change |
+| HomePod | 0.6 s after the reply's length | Doesn't change |
+| Music Assistant | The same, and plays its chime first unless told not to | Doesn't change |
+
+Questions of 2 s, and two of 8 s. From the end of the sound to A listening:
+
+| Speaker and choice | Extra wait | Runs | A listened after |
+|---|---|---|---|
+| Any of the three, tap to answer | | 3 | Never |
+| Sonos, when it's done | | 1 | Never: the choice isn't there, and setting it from Home Assistant is refused |
+| Sonos, after its length | 2 s | 7 | 1.50 to 1.66 s |
+| Sonos, after its length | 0.5 s | 2 | 0.17 and 0.19 s |
+| HomePod, when it's done | 1 s | 5 | 0.97 to 1.17 s |
+| Music Assistant, when it's done | 1 s | 5 | 1.07 to 1.17 s |
+| HomePod, after its length | 2 s | 1 | 4.26 s |
+| Music Assistant, after its length | 2 s | 1 | 4.13 s |
+
+- **0.5 s was only just enough here**, with a speaker that starts after about half a second. One that starts later would be heard. That's why it starts at 2 s.
+- **"After its length" is slow with a speaker that answers when it is done:** the length then counts from that answer. "When it's done" fits those.
+- **Music Assistant was asked for no chime** with every reply.
+- **With a wait of 5 s, A stayed closed** after a mute, with the app not in front, after another speaker or "Tap to answer" was picked, and after Home Assistant
+  disconnected (1 run each). With nothing in between it listened 4.69 s after the sound. A tap in the wait opened it at once (3 runs).
+- **A shorter wait, a longer one or another choice, set during the wait, also kept A closed** (1 run each).
+- **A HomePod's reply of 10 s, stopped after about 1 s, didn't make A talk over the next two** of 10 s. After the first of them A waited for a tap, after the second it
+  listened by itself again.
+- **"When it's done" on a Sonos, and any choice on a TV that can only be turned on, were refused** when set from Home Assistant right after the pick.
+- **After three rounds by itself A waited for a tap.** It also did after an answer that began with the reply's last words.
+
+**The first set found two faults, both fixed.** One early answer kept "when it's done" from ever working again for that speaker, which would happen to a HomePod
+somebody stops halfway. And a choice did nothing for a minute after an earlier reply, which is when people try it. That set's HomePod and Music Assistant
+stand-ins were also wrong: they answered some replies too early. A later set found that a TV that can't play took a choice sent before its state had arrived. The numbers above are from
+the last set, after all of that was fixed.
+
+**Not run here:** the wake word in the wait, and stopping a run when A hears the reply's end at once. The emulator's microphone is silent, so only
+unit tests cover those two.
+
 ## What this decides
 
 - **Another Glassworks panel may play and listen** (`TestedSpeakers`). It never said "finished" more than 43 ms early here, or 74 ms after the
@@ -134,7 +178,7 @@ another make was used.** This shows what the panel does with an untested kind, n
 over 1 s, A would hear the end of the reply. The 1 s stays an assumption until two real panels have been measured.
 
 It says nothing about when other speakers are quiet, ESPHome's others included: those share the integration, not the player. They get the
-replies, and after a question the person taps.
+replies, and after a question the person taps, or picks another way (#5544).
 
 ## How to reproduce
 
@@ -151,4 +195,5 @@ On two real panels, in January. It installs a build with #5423 and changes one s
 ## Open questions
 
 - The real delay, above. The panels with the slowest sound output first.
+- When a real Sonos, HomePod and Music Assistant player start and answer. The extra waits to start with, 1 s and 2 s, are guesses until then.
 - Replies over a slow or busy Wi-Fi. Here everything ran on one computer.

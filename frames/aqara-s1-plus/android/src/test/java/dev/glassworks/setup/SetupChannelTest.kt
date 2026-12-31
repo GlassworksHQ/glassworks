@@ -175,6 +175,15 @@ class SetupChannelTest {
         }
     }
 
+    /** An app that doesn't know leaves it out, as every app before it did: Kiln then claims neither. */
+    @Test
+    fun saysWhetherHomeAssistantAddedThePanel() {
+        fun ha(added: Boolean?) = ChannelState(null, ChannelState.Ha(null, "", true, null, added = added)).toJson().getJSONObject("ha")
+        assertEquals(true, ha(true).get("added"))
+        assertEquals(false, ha(false).get("added"))
+        assertFalse(ha(null).has("added"))
+    }
+
     @Test
     fun saysWhetherTheScreenTakesATap() {
         val ha = ChannelState.Ha(null, "", false, null)

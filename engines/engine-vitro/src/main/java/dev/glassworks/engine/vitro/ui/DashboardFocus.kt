@@ -75,7 +75,7 @@ internal fun VitroView.isCoveredByOverlay(v: android.view.View): Boolean {
     val overlay = openSheet != null || cover.assistCovering || OpenWindows.hasModalDialog(this)
     if (overlay) return true
     if (!pageCovered) return false
-    val popup = popUps.content ?: return true
+    val popup = popUps.sheet ?: popUps.content ?: return true
     var p: android.view.View? = v
     while (p != null) {
         if (p === popup) return false
@@ -94,7 +94,7 @@ internal fun VitroView.updateCamerasCovered() {
     }
     viewCache.values.forEach { apply(it, dashboard) }
     viewCache.overlayFrames.values.forEach { apply(it, dashboard) }
-    popUps.content?.let { apply(it, overlay) }
+    (popUps.sheet ?: popUps.content)?.let { apply(it, overlay) }
 }
 
 /** Ends the ripple of the tap that opened what covers the page: each of its frames would draw the page's whole layer again. */

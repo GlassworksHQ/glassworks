@@ -303,6 +303,9 @@ class FakeHaServer {
     /** Dashboards HA has no saved config for: `lovelace/config` answers `config_not_found`. */
     @Volatile var missingDashboards: Set<String> = setOf("missing")
 
+    /** Unlike [missingDashboards], these have lost the panel too. */
+    @Volatile var deletedDashboards: Set<String> = emptySet()
+
     /**
      * HA's panels that are no Lovelace dashboard, url path to `component_name` (`light` to `light`, the Home panel's
      * summaries'): in `get_panels`, and `lovelace/config` answers `config_not_found` for them, as HA core does for a
@@ -398,6 +401,7 @@ class FakeHaServer {
         missingDashboards.forEach { own.putIfAbsent(it, false) }
         val out = JSONObject()
         for ((path, requireAdmin) in own) {
+            if (path in deletedDashboards) continue
             val effective = panelRequireAdmin[path] ?: requireAdmin
             if (effective && !admin) continue
             out.put(path, JSONObject().put("component_name", "lovelace").put("url_path", path).put("require_admin", effective))
@@ -784,7 +788,7 @@ class FakeHaServer {
                 val error = configError ?: configFailures.poll()
                 when {
                     // No url_path is the default dashboard, `lovelace`.
-                    m.optString("url_path").ifEmpty { "lovelace" }.let { it in missingDashboards || it in otherPanels } -> fail(sock, id, "config_not_found")
+                    m.optString("url_path").ifEmpty { "lovelace" }.let { it in missingDashboards || it in deletedDashboards || it in otherPanels } -> fail(sock, id, "config_not_found")
                     error != null -> fail(sock, id, error)
                     else -> ok(sock, id, dashboardConfigs[m.optString("url_path").ifEmpty { "lovelace" }] ?: dashboardConfig)
                 }

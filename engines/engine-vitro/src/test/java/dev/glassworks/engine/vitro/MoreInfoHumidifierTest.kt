@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -389,7 +390,15 @@ class MoreInfoHumidifierTest {
             sheet.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
             sheet.layout(0, 0, 360, 720)
             val bitmap = Bitmap.createBitmap(surface.width, surface.height, Bitmap.Config.ARGB_8888)
-            surface.draw(Canvas(bitmap))
+            val dialRadius = dial.width / 2f
+            var ditheredGlow = false
+            surface.draw(object : Canvas(bitmap) {
+                override fun drawCircle(cx: Float, cy: Float, radius: Float, paint: Paint) {
+                    if (radius > dialRadius && paint.shader is RadialGradient) ditheredGlow = paint.isDither
+                    super.drawCircle(cx, cy, radius, paint)
+                }
+            })
+            if (action == "drying") assertTrue("glow paint must be dithered", ditheredGlow)
             val surfaceLoc = IntArray(2).also { surface.getLocationInWindow(it) }
             val dialLoc = IntArray(2).also { dial.getLocationInWindow(it) }
             return bitmap to intArrayOf(dialLoc[0] - surfaceLoc[0] + dial.width / 2, dialLoc[1] - surfaceLoc[1] + dial.height + 6)
@@ -401,8 +410,6 @@ class MoreInfoHumidifierTest {
         assertEquals(idlePt[0], cx)
         assertEquals(idlePt[1], belowBox)
         assertNotEquals("pixel just outside the dial's box must carry glow", idleBitmap.getPixel(cx, belowBox), glowBitmap.getPixel(cx, belowBox))
-        val glowPaint = ThermostatDialView::class.java.getDeclaredField("glowPaint").apply { isAccessible = true }.get(dial) as Paint
-        assertTrue("glow paint must be dithered", glowPaint.isDither)
         // Touch area stays confined to the dial's own box (<= 320 px, not enlarged for the glow).
         assertEquals(dial.width, dial.height)
         assertTrue(dial.height <= 320)

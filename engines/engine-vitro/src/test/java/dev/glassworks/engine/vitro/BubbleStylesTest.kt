@@ -598,6 +598,61 @@ class BubbleStylesTest {
         }
     }
 
+    @Test fun separatorStylesFollowItsEntityIconAndFriendlyName() {
+        val icon = ".bubble-icon { color: red; opacity: 0.5; --mdc-icon-size: 30px }"
+        val name = ".bubble-name { color: blue; opacity: 0.75; font-size: 18px }"
+        fun separator(css: String, more: String = "") =
+            build(card(css, """"entity": "light.lamp", $more""", "separator"))
+        for (css in listOf(icon, name, "$icon $name")) {
+            val view = separator(css)
+            if (icon in css) {
+                val glyph = view.first<MdiIconView>()
+                assertEquals(RED, glyph.tintColor)
+                assertEquals(30, glyph.width)
+                assertEquals(0.5f, glyph.alpha, 0.001f)
+            }
+            if (name in css) {
+                val title = view.first<android.widget.TextView>()
+                assertEquals("Desk Lamp", title.text.toString())
+                assertEquals(BLUE, title.currentTextColor)
+                assertEquals(18f, title.textSize, 0.01f)
+                assertEquals(0.75f, title.alpha, 0.001f)
+            }
+        }
+        val named = separator("$icon $name", """"button_type": "name",""")
+        assertEquals(RED, named.first<MdiIconView>().tintColor)
+        assertTrue(all(named).none { it is android.widget.TextView })
+    }
+
+    @Test fun onlyColorsForPartsTheSeparatorCanShowRequireTheWebView() {
+        val entity = """"entity": "light.lamp","""
+        val named = """"button_type": "name", $entity"""
+        fun web(part: String, more: String): Int {
+            val styled = card(".bubble-$part { color: var(--my-glow) }", more, "separator")
+            val view = host(themes("my-glow" to gradient), styled)
+            assertEquals(1, view.bubble() + view.web())
+            assertEquals(view.web(), view.lastMetrics.webIslandCards)
+            return view.web()
+        }
+        for (part in listOf("icon", "name")) {
+            assertEquals(1, web(part, entity))
+            assertEquals(0, web(part, ""))
+        }
+        assertEquals(1, web("icon", named))
+        assertEquals(0, web("name", named))
+        assertEquals(1, web("name", """"name": "Office", $named"""))
+    }
+
+    @Test fun aSeparatorCountsInheritedCardModColorsBeforeItsEntityArrives() {
+        val styled = card(".bubble-name { color: var(--my-panel) }", """"entity": "light.pending",""", "separator")
+        fun view(color: String) = host(themes(emptyMap()),
+            """{"type": "vertical-stack", "card_mod": {"style": ":host { --my-panel: $color }"}, "cards": [$styled]}""")
+        val unreadable = view(gradient)
+        assertEquals(1, unreadable.web())
+        assertEquals(1, unreadable.lastMetrics.webIslandCards)
+        assertEquals(1, view("#123456").bubble())
+    }
+
     @Test fun withoutBubblesScriptTheViewGoesToTheFrontendAndItsWebCardsCountToTheBudget() {
         val styled = card(".bubble-line { background: var(--my-glow) }", """"name": "Den",""", "separator")
         fun view(n: Int) = LovelaceParser.parseView(0, JSONObject("""{"cards": [${List(n) { styled }.joinToString()}]}"""))
@@ -821,6 +876,14 @@ class BubbleStylesTest {
         assertEquals(0.8f, layered.popUpBackground.alpha, 0f)
         assertEquals(0xFF112233.toInt(), layered.containerBackgroundColor)
         assertNull("container background draws in onDraw so fading edges fade it", layered.scroller.background)
+        assertEquals("layered pop-up keeps the mask", 0, layered.scroller.solidColor)
+        assertEquals("default 88% pop-up keeps the mask", 0, popUpSheet("").scroller.solidColor)
+        val opaque = popUpSheet("", """"bg_opacity": 100,""")
+        assertEquals("Android draws caps in the opaque background color", fill(opaque.shell), opaque.scroller.solidColor)
+        assertEquals("no fade when the cards fit", 0, opaque.scroller.verticalFadingEdgeLength)
+        assertEquals("the old format always fades", 40, popUpSheet("", old = true).scroller.verticalFadingEdgeLength)
+        assertEquals("rounded corners behind the scroller", 0, popUpSheet("", """"bg_opacity": 100, "show_header": false,""").scroller.solidColor)
+        assertEquals("theme border", 0, popUpSheet("", """"bg_opacity": 100,""", theme("bubble-border" to "2px solid red")).scroller.solidColor)
         assertEquals(0.7f, layered.scroller.alpha, 0f)
         assertEquals(0xFF223344.toInt(), fill(layered.closeButton))
         assertEquals(GradientDrawable.OVAL, (layered.closeButton.background as GradientDrawable).shape)
@@ -828,6 +891,10 @@ class BubbleStylesTest {
         assertEquals(GREEN, layered.closeIcon.tintColor)
         assertEquals(0.5f, layered.closeIcon.alpha, 0f)
         assertEquals(0xFF010203.toInt(), (layered.scrim.background as ColorDrawable).color)
+        assertFalse("Pop-up scrim does not trigger full-screen alpha saveLayer during fade", layered.scrim.hasOverlappingRendering())
+        assertFalse("Borderless separate pop-up background skips alpha saveLayer", layered.popUpBackground.hasOverlappingRendering())
+        val borderedBg = popUpSheet(".bubble-pop-up-background { background: #00f; border: 4px solid #fff; opacity: 0.5 }")
+        assertTrue("Bordered translucent pop-up background keeps group alpha", borderedBg.popUpBackground.hasOverlappingRendering())
         assertEquals("confined .bubble-backdrop is (0,2,0) after .bubble-backdrop.is-visible -> wins without !important", 0.4f, layered.scrim.alpha, 0f)
 
         // 2. --bubble-pop-up-background-color is inline on .bubble-pop-up (create.js:356):
@@ -1375,6 +1442,43 @@ class BubbleStylesTest {
         assertEquals("sub-button sits 8px inside the 3px end border", 300 - 3 - 8, subRightInOuter)
         val row = inner.getChildAt(0) as ViewGroup
         assertTrue("row keeps end padding for sub-button inside border", row.paddingEnd >= sub.width + 22)
+    }
+
+    @Test fun opaquePopUpFadesMatchTheMaskAtEveryDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                fun draw(extra: String): Bitmap {
+                    val css = ".bubble-pop-up-background { background: #00f } .bubble-pop-up-container { background: #f00 } $extra"
+                    val raw = JSONObject(card(css, """"hash":"#p","show_close_button":false,""", "pop-up"))
+                    val popUp = BubblePopUp(LovelaceParser.parseCard(raw), "#p", emptyList(), old = false)
+                    val sheet = BubblePopUpSheet(context(theme()), popUp, View(activity).apply { minimumHeight = 2000 }, {}, {})
+                    val size = (320 * dp).roundToInt()
+                    val spec = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
+                    sheet.measure(spec, spec)
+                    sheet.layout(0, 0, size, size)
+                    val scroll = sheet.scroller
+                    scroll.scrollTo(0, (scroll.getChildAt(0).height - scroll.height) / 2)
+                    val bitmap = Bitmap.createBitmap(size, scroll.height, Bitmap.Config.ARGB_8888)
+                    sheet.shell.draw(Canvas(bitmap).apply { translate(0f, -scroll.top.toFloat()) })
+                    return bitmap
+                }
+                val caps = draw("")
+                val mask = draw(".bubble-pop-up { background: #000 }")
+                val border = draw(".bubble-pop-up-background { border: 4px solid #0f0 }")
+                assertTrue("border shows through at $dp", Color.green(border.getPixel(1, 0)) > 230)
+                for (y in 0 until caps.height) {
+                    val expected = minOf(1f, (y + 0.5f) / (24 * dp).roundToInt(), (caps.height - y - 0.5f) / (16 * dp).roundToInt())
+                    val red = Color.red(caps.getPixel(caps.width / 2, y))
+                    assertEquals("cap at $dp, row $y", 255 * expected, red.toFloat(), 3f)
+                    assertEquals("mask at $dp, row $y", red.toFloat(), Color.red(mask.getPixel(mask.width / 2, y)).toFloat(), 2f)
+                }
+            }
+        } finally {
+            metrics.density = saved
+        }
     }
 
     @Test fun popUpContainerBackgroundFadesInsideScrollerEdges() {

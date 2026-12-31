@@ -330,8 +330,8 @@ export function choiceTruth(
 export type DeviceStageSpec =
   | { kind: 'device'; dim: boolean; off: boolean }
   | { kind: 'recovery'; off: boolean; wait: boolean }
-  | { kind: 'panel'; screen: 'awake' | 'welcome' | 'dark'; lamp: 'warm' | 'cool' | 'off'; aside: 'kept' | 'missing' | 'none'; asideLabel?: 'original' | 'not-kept' }
-  | { kind: 'stack'; ember: readonly [number, number, number]; off: boolean; aside: 'kept' | 'missing' | 'none'; asideLabel?: 'original'; coolTop?: boolean; undoReturn?: 'mid' | 'done' };
+  | { kind: 'panel'; screen: 'awake' | 'welcome' | 'dark'; lamp: 'warm' | 'cool' | 'off'; aside: 'kept' | 'missing' | 'none'; asideLabel?: 'original' | 'backup' | 'not-kept' }
+  | { kind: 'stack'; ember: readonly [number, number, number]; off: boolean; aside: 'kept' | 'missing' | 'none'; asideLabel?: 'original' | 'backup'; coolTop?: boolean; undoReturn?: 'mid' | 'done'; undoLabel?: 'backup' };
 
 export interface OnDeviceStageSpec {
   lamp: 'warm' | 'cool' | 'off';
@@ -342,9 +342,17 @@ export interface OnDeviceStageSpec {
  * Single source of truth for the stage across every screen of an image/in-place device flow.
  * Never claims a saved restore point before `restorePoint.status === 'ready'`, never shows `"No copy yet"` beside a
  * refused or unreadable restore point, keeps the device's drawing consistent with the choice, uses a dark screen while
- * waiting in fastboot/adb or for community images, and keeps the Glassworks layer stack empty for community images.
+ * waiting in fastboot/adb or for community images, and keeps the Glassworks layer stack empty for community images. A
+ * restore point that an earlier install had changed already is a backup, never "Your original".
  */
-export function imageStageTruth(
+export function imageStageTruth(...a: Parameters<typeof imageStage>): DeviceStageSpec {
+  const [s] = a;
+  const spec = imageStage(...a);
+  if (!(s.screen === 'undo' ? s.undo?.kind === 'changed' : s.restorePoint?.notOriginal && s.restorePoint.notOriginal !== 'partly') || (spec.kind !== 'stack' && spec.kind !== 'panel')) return spec;
+  return { ...spec, ...(spec.asideLabel === 'original' ? { asideLabel: 'backup' as const } : {}), ...(spec.kind === 'stack' && spec.undoReturn ? { undoLabel: 'backup' as const } : {}) };
+}
+
+function imageStage(
   s: Pick<ImageState, 'screen' | 'resumed' | 'round' | 'work' | 'fastboot' | 'restarted' | 'connectError' | 'connecting' | 'receive' | 'restorePoint' | 'undo' | 'key'>,
   recipe: Pick<ImageRecipe, 'mode' | 'community'>,
   from?: Pick<ImageRecipe, 'mode' | 'community'>,
@@ -455,7 +463,7 @@ export function imageStageTruth(
         ember: [0, 0, 0],
         off: false,
         coolTop: true,
-        aside: u.error ? 'none' : u.source ? 'kept' : 'missing',
+        aside: u.error || u.checking || u.needs || (u.options && !u.source) ? 'none' : u.source ? 'kept' : 'missing',
         asideLabel: 'original',
       };
     }
@@ -660,7 +668,9 @@ export function failureAdvice(
   const isStorage = titleKey === 'explain.storage.title' || titleKey === 'explain.storageRefused.title' || titleKey === 'explain.storageCopy.title';
   // the same try would stop at the same place: the way on is the Undo page (an older copy to delete), or someone's help
   const copyFull = titleKey === 'explain.storageCopy.title';
-  const cantFlush = fixKey === 'explain.storageRefused.fixFlush';
+  const cantFlush = fixKey === 'explain.storageRefused.fixFlush' || fixKey === 'explain.writesStopped.fixFlush';
+  // an install the device refused before a write: installing again is the way on, also when this try or an earlier one wrote
+  const writesRefused = titleKey === 'explain.writesRefused.title' || titleKey === 'explain.writesStopped.title';
   const appOutcome = s.undo?.appOutcome;
   const appRemovedPreBootStop = Boolean(
     s.flow === 'undo'
@@ -831,7 +841,7 @@ export function failureAdvice(
     primaryAction = 'help';
   } else if (copyFull) {
     primaryAction = 'undo';
-  } else if (copyRefused) {
+  } else if (copyRefused || writesRefused) {
     primaryAction = 'retry';
     secondaryUndo = Boolean((f.wrote || f.loaderKept) && s.flow === 'install' && canUndo);
   } else if (s.flow === 'install' && !f.wrote && !s.touched && !s.wrote && f.diagnosis && needsReview(f.diagnosis)) {

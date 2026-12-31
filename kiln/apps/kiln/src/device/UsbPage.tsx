@@ -8,14 +8,15 @@
 import { withBase } from '../basePath';
 import { useDisplayFrame } from '../i18n/frameNames';
 import { StoppedInstall } from '../report/CheckDetails';
-import { USB_DEBUGGING_SWITCH, usbDebugPageOf, UsbGuide, UsbSources } from './UsbGuide';
+import { UsbGuide, UsbSources } from './UsbGuide';
 import { useUsbSetupGuide } from './UsbSetupGuide';
 import { ConnectAction } from '../components/ConnectSteps';
 import x from '../wizard/screens.module.css';
+import { brandWhy, useUsbSteps } from './usbMenu';
 import { Outcome } from '../components/Outcome';
 import { loadOrCreateAdbKey } from '@glassworks/adb';
-import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim, type UsbUndoLeft } from '@glassworks/kiln-core';
-import { KIND_TEXT, STAGE_TEXT, type FrameDesign } from '@glassworks/frame-card';
+import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbSilentUpdates, type UsbSim, type UsbUndoLeft } from '@glassworks/kiln-core';
+import type { FrameDesign } from '@glassworks/frame-card';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import Link from 'next/link';
@@ -257,7 +258,7 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
   const i = s.identified!;
   const f = frameOf(i);
   const who = i.model?.name ?? i.brand?.name ?? deviceName(dev, s);
-  const lede = f ? `${f.brand ?? i.brand?.name} · ${KIND_TEXT[f.kind].toLowerCase()}.` : i.model ? t('usb.named.untested', { brand: i.brand?.name ?? '' }) : t('usb.named.brandOnly');
+  const lede = f ? `${f.brand ?? i.brand?.name} · ${t(`frame.kindIn.${f.kind}`)}.` : i.model ? t('usb.named.untested', { brand: i.brand?.name ?? '' }) : t('usb.named.brandOnly');
   const blocked = session.blocked();
   return (
     <section className="card" aria-labelledby="h">
@@ -267,8 +268,8 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
         {f && (
           <div className="fc">
             {!dev.prepared?.walkthrough && RENDERS[f.id] && <img className="ph" src={RENDERS[f.id]} alt="" />}
-            <div className="spread"><b>{f.name}</b><span className="pill soon">{STAGE_TEXT[f.status]}</span></div>
-            <span className="kind">{KIND_TEXT[f.kind]}</span>
+            <div className="spread"><b>{f.name}</b><span className="pill soon">{t(`frame.stage.${f.status}`)}</span></div>
+            <span className="kind">{t(`frame.kind.${f.kind}`)}</span>
           </div>
         )}
         <div className="small what"><span>{t('usb.named.what')}</span><span className="muted">{s.flow === 'undo' && dev.prepared?.undoNote ? dev.prepared.undoNote : t('usb.whatKilnDoes')}</span></div>
@@ -292,7 +293,7 @@ function Brand({ s, session }: { s: UsbState; session: UsbSession }) {
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('usb.brand.title')}</h2>
-      <p className="lede">{s.identified?.why ? tx(s.identified.why) : t('usb.brand.lede')}</p>
+      <p className="lede">{s.identified?.why ? brandWhy(t, s.identified.why) : t('usb.brand.lede')}</p>
       <RadioGroup.Root className="brands" value={s.brand ?? ''} onValueChange={(v) => session.pickBrand(v)} aria-labelledby="h">
         {dev.brands.map((b) => (
           <RadioGroup.Item key={b.id} value={b.id} className="brand-pick">{b.name}</RadioGroup.Item>
@@ -318,14 +319,11 @@ function Path({ path }: { path: string[] }) {
   );
 }
 
-const SWITCH = USB_DEBUGGING_SWITCH;
-/** Where the switch is: the path to the page it is on. */
-const pageOf = usbDebugPageOf;
-
 function Debug({ s, session, instructions }: { s: UsbState; session: UsbSession; instructions?: React.ReactNode }) {
   const t = useKilnT();
   const tx = useText();
   const dev = useDevice();
+  const own = useUsbSteps();
   if (dev.prepared) return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{s.flow === 'undo' ? t('usb.prepared.undoTitle') : instructions ? dev.connect.title : t('usb.prepared.title')}</h2>
@@ -340,7 +338,8 @@ function Debug({ s, session, instructions }: { s: UsbState; session: UsbSession;
       </UsbConnectActions>
     </section>
   );
-  const st = s.identified!.steps;
+  if (!s.identified) return null;
+  const st = own(s.identified.steps);
   const one = st.debugging.length === 1;
   const first = st.debugging[0];
   return (
@@ -351,15 +350,16 @@ function Debug({ s, session, instructions }: { s: UsbState; session: UsbSession;
         <li><b>{t('usb.debug.open')}</b> <Path path={st.unlock.path} />
           <small>{rich(t, 'usb.debug.tap', { tap: <b>{st.unlock.tap}</b> })}{st.unlock.note && <> {st.unlock.note}</>}</small>
         </li>
-        <li><b>{t('usb.debug.then')}</b> {one && first && <Path path={pageOf(first)} />}
+        <li><b>{t('usb.debug.then')}</b> {one && first && <Path path={first.path} />}
           {!one && (
             <ul className="when">
-              {st.debugging.map((p) => <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={pageOf(p)} /></li>)}
+              {st.debugging.map((p) => <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={p.path} /></li>)}
             </ul>
           )}
-          <small>{rich(t, 'usb.debug.turnOn', { switch: <b>{SWITCH}</b> })}{st.debugging.map((p) => p.note).filter(Boolean).map((n) => ` ${n}`).join('')}</small>
+          <small>{rich(t, 'usb.debug.turnOn', { switch: <b>{st.turnOn}</b> })}{st.debugging.map((p) => p.note).filter(Boolean).map((n) => ` ${n}`).join('')}</small>
         </li>
       </ol>
+      {st.english && <p className="small">{t('usb.menu.english')}</p>}
       {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
       <UsbSources sources={st.sources} />
       <Foot back={{ run: () => session.backFromSteps() }}>
@@ -620,7 +620,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
       {f ? (
         <div className="fc">
           <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">{t('usb.done.notMeasured')}</span>}</div>
-          <span className="kind">{KIND_TEXT[f.kind]} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <span className="kind">{t(`frame.kind.${f.kind}`)} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
         </div>
       ) : (
         <div className="fc">
@@ -776,13 +776,14 @@ const keptApp = (dev: UsbFrame, base: string): UsbApp => {
  */
 export function usbStandard(dev: UsbFrame, app: UsbApp, installed?: UsbInstalled, model?: string): StandardFrame {
   const release = installed ? installed.plan.device.release || dev.androidName(installed.plan.device.sdk) : '';
+  const read = dev.silent(installed?.silentUpdates, release), unread = dev.silent(undefined, release), words = read ?? unread;
   return {
     id: dev.id, name: dev.name, short: dev.short, the: dev.the, app: app.name, appId: app,
     connect: { ...dev.connect, pick: model ?? dev.connect.pick },
     credits: {},
-    silent: { install: dev.silent(installed?.silentUpdates, release) ?? dev.silent(undefined, release)! },
+    silent: words ? { install: words, unknown: words } : {},
     wifiName: (p, signal) => wifiSsid(p, signal),
-    updates: async () => ({ state: 'install', log: 'silent updates: as the install read them back' }),
+    updates: async () => ({ state: read && read.word !== unread?.word ? 'install' : 'unknown', log: 'silent updates: as the install read them back' }),
     ...standardData(dev.id),
   };
 }
@@ -821,7 +822,7 @@ export function UsbOutcome({ session }: { session: UsbSession }) {
       {f ? (
         <div className="fc">
           <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">{t('usb.done.notMeasured')}</span>}</div>
-          <span className="kind">{KIND_TEXT[f.kind]} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <span className="kind">{t(`frame.kind.${f.kind}`)} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
         </div>
       ) : (
         <div className="fc">
@@ -894,7 +895,7 @@ function ActiveUsbPage({ frame: dev, demo: sim, base }: { frame: UsbFrame; demo?
     try { sessionStorage.setItem(appKey(base), installed.plan.app.package); } catch { /* storage off: a reload talks to the frame's first app */ }
     const e = registry.set(standardEntry(usbStandard(dev, installed.plan.app, installed, installed.plan.device.model), base, { demo: start.demo, device: start.demo ? p : undefined }));
     e.handed = true;
-    void e.session.handOver(p, { keptNewer: installed.keptNewer });
+    void e.session.handOver(p, { keptNewer: installed.keptNewer, fastStart: installed.fastStart });
     return e.session;
   };
   const [demo, setDemo] = useState<UsbSession>();

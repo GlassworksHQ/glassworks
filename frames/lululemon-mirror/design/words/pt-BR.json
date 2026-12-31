@@ -168,5 +168,23 @@
       "Na primeira instalação a partir do software da lululemon, uma chave de fenda para a tampa traseira"
     ],
     "wayBack": "A instalação no sistema da lululemon apaga os dados dos apps e depois salva um ponto de restauração do sistema. A imagem completa substitui o sistema da lululemon de vez."
+  },
+  "frame": {
+    "summary": "Um espelho de corpo inteiro com tela vertical de 40 polegadas. Você pode manter o sistema da lululemon ou substituí-lo.",
+    "legacy": "Versão legada: motor congelado, só o seu Home Assistant"
+  },
+  "recovery": {
+    "button": {
+      "what": "VOL− (SW3): dos dois botões lado a lado na placa verde pequena da parte de cima, o mais próximo da borda superior"
+    },
+    "ready": {
+      "says": "No modo fastboot. Solte."
+    },
+    "labels": {
+      "screws": "Desparafuse o suporte e a parte de trás",
+      "cover": "Retire a parte de trás",
+      "hold": "Mantenha VOL− pressionado",
+      "plug": "Conecte o micro-USB"
+    }
   }
 }

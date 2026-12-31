@@ -13,8 +13,9 @@ import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } fr
 import { withBase } from '../basePath';
 import { lines, rich as frameRich } from '../device/rich';
 import { totalTime as deviceTotalTime, word } from '../device/words';
-import { USB_DEBUGGING_SWITCH, usbDebugPageOf, UsbGuide, UsbSources } from '../device/UsbGuide';
+import { UsbGuide, UsbSources } from '../device/UsbGuide';
 import { useUsbSetupGuide } from '../device/UsbSetupGuide';
+import { useUsbSteps } from '../device/usbMenu';
 import { useInstaller } from '../i18n/frameNames';
 import { cap, useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
@@ -1499,9 +1500,6 @@ function Path({ path }: { path: string[] }) {
   );
 }
 
-const SWITCH = USB_DEBUGGING_SWITCH;
-const pageOf = usbDebugPageOf;
-
 /** Reading guide for any USB-debugging Android UsbFrame. */
 export function UsbReadingGuide({
   dev,
@@ -1520,6 +1518,7 @@ export function UsbReadingGuide({
   const narrow = useNarrowLayout();
   const info = useGuideClient(dev.id, pathname, support);
   const inst = useInstaller(dev.id);
+  const ownSteps = useUsbSteps();
   const std = useMemo(() => standardData(dev.id), [dev.id]);
   const [brandId, setBrandId] = useState(() => dev.brands[0]?.id ?? 'other');
   const onDeviceHref = dev.onDevice ? `${base}/${dev.onDevice.route}` : undefined;
@@ -1669,7 +1668,7 @@ export function UsbReadingGuide({
               <UsbSources sources={dev.identifyPicked().steps.sources} />
             </div>
           ) : (info.printing && !dev.prepared ? brandIds : [brandId]).map(id => {
-            const steps = dev.identifyPicked(id === 'other' ? undefined : id).steps;
+            const steps = ownSteps(dev.identifyPicked(id === 'other' ? undefined : id).steps);
             const one = steps.debugging.length === 1;
             const first = steps.debugging[0];
             return (
@@ -1687,20 +1686,21 @@ export function UsbReadingGuide({
                     <small>{rich(t, 'usb.debug.tap', { tap: <b>{steps.unlock.tap}</b> })}{steps.unlock.note && <> {forReader(steps.unlock.note, info.handheld)}</>}</small>
                   </li>
                   <li>
-                    <b>{t('usb.debug.then')}</b> {one && first && <Path path={pageOf(first)} />}
+                    <b>{t('usb.debug.then')}</b> {one && first && <Path path={first.path} />}
                     {!one && (
                       <ul className="when">
                         {steps.debugging.map((p) => (
-                          <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={pageOf(p)} /></li>
+                          <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={p.path} /></li>
                         ))}
                       </ul>
                     )}
                     <small>
-                      {rich(t, 'usb.debug.turnOn', { switch: <b>{SWITCH}</b> })}
+                      {rich(t, 'usb.debug.turnOn', { switch: <b>{steps.turnOn}</b> })}
                       {steps.debugging.map((p) => p.note).filter((n): n is string => Boolean(n)).map((n) => ` ${forReader(n, info.handheld)}`).join('')}
                     </small>
                   </li>
                 </ol>
+                {steps.english && <p className="small">{t('usb.menu.english')}</p>}
 
                 <UsbSources sources={steps.sources} />
               </div>

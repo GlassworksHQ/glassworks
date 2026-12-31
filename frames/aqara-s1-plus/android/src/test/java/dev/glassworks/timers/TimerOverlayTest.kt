@@ -96,10 +96,11 @@ class TimerOverlayTest {
 
     @Test fun lastTenSecondsGrowsPillInThemeInkWithoutAmberOrEdgeGlow() {
         val t = overlay()
-        assertEquals("only 5 child layers (no TimerEdgeGlow)", 5, t.childCount)
+        assertEquals("nothing is made without a timer", 0, t.childCount)
 
         TimerBoard.update(listOf(Entry("p", "Pasta", 600, 480, true)))
         t.refresh(); idle()
+        assertEquals("only 5 child layers (no TimerEdgeGlow)", 5, t.childCount)
         val pill = find(t, EdgePillView::class.java).single()
         val normalH = pill.measuredHeight
 

@@ -1,0 +1,67 @@
+{
+  "device": {
+    "short": "Fire-surfplatta",
+    "the": "Fire-surfplattan",
+    "app": "Glassworks för Android",
+    "off": {
+      "title": "Kiln installerar inte för alla på Amazon Fire-surfplattor än"
+    },
+    "connect": {
+      "title": "Anslut till din Fire-surfplatta",
+      "body": "Anslut en USB-C-datakabel till din Fire-surfplatta med USB-felsökning på. I Windows behöver WebUSB i Chrome eller Edge WinUSB-drivrutinen för Amazons USB-VID 0x1949 (till exempel via Zadig). Du kan också installera direkt från webbläsaren Silk."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Mikrofon",
+        "without": "Assist kan inte höra dig"
+      },
+      "camera": {
+        "name": "Kamera",
+        "without": "kameramodulen får ingen bild"
+      },
+      "notifications": {
+        "name": "Aviseringar",
+        "without": "åtkomsten till aviseringar förblir av"
+      },
+      "secure-settings": {
+        "name": "Automatisk plats",
+        "without": "Bluetooth-proxyn kan inte slå på plats automatiskt"
+      },
+      "overlay": {
+        "name": "Visa över andra appar",
+        "without": "parkopplingskoder kan inte visas ovanpå andra appar"
+      },
+      "device-admin": {
+        "name": "Stäng av skärmen",
+        "without": "Glassworks kan inte stänga av skärmen automatiskt"
+      }
+    },
+    "noHome": "Fire OS behöll Amazons startskärm (skyddad från och med Fire OS 7.3.2.2 och i 8.3.x). Glassworks är installerat och igång. Öppna det från applistan om du trycker på Hem."
+  },
+  "picker": {
+    "needs": [
+      "En USB-C-datakabel (eller installera direkt från webbläsaren Silk)",
+      "USB-felsökning på under ”Device Options” → ”Developer Options” (på din surfplatta kan menyerna heta något annat)"
+    ],
+    "wayBack": "Startladdaren behöver inte låsas upp. Ångra tar bort Glassworks med ett klick och återställer Fire OS ursprungliga paket och inställningar."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Anslut"
+        },
+        {
+          "title": "Installera"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "Från Fire-surfplattan"
+  },
+  "frame": {
+    "summary": "Prisvärda 8- och 10,1-tums Fire HD-surfplattor som kör Glassworks för generisk Android via WebUSB ADB med återställningsbara Fire OS-justeringar."
+  }
+}

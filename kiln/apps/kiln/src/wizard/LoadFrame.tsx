@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { DevicePage } from '../device/DevicePage';
 import { UsbRoutes } from '../device/UsbPage';
 import { FrameWizard } from './FrameWizard';
+import { useTabTitle } from './stepTitles';
 
 const loads = new Map<string, Promise<KilnEntry>>();
 
@@ -23,6 +24,7 @@ function load(id: string): Promise<KilnEntry> {
 export function LoadFrame({ id, base }: { id: string; base: string }) {
   const [d, setD] = useState<KilnEntry>();
   const [failed, setFailed] = useState<unknown>();
+  useTabTitle(id);
   useEffect(() => {
     let here = true;
     load(id).then((x) => { if (here) setD(x); }, (e: unknown) => { if (here) setFailed(e ?? new Error(`couldn't load ${id}`)); });

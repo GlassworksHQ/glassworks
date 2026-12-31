@@ -18,10 +18,13 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.VacuumAreas
+import dev.glassworks.engine.vitro.model.jsTruthy
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -261,10 +264,29 @@ internal object GroupSpeakersDialog {
                     // A late unjoin from a failed attempt cannot enable editing during a retry.
                     if (released || submission != attempt || apply.isEnabled) return@post
                     if (outcome == ServiceCallOutcome.ACCEPTED) return@post done()
-                    say(if (outcome == ServiceCallOutcome.UNKNOWN) HaText.ui("ui.notification_toast.connection_lost") else VacuumAreas.errorMessage(refused) ?: "Unknown error, see supervisor logs")
+                    val fallback = "Unknown error, see supervisor logs"
+                    val message = when {
+                        outcome == ServiceCallOutcome.UNKNOWN -> HaText.ui("ui.notification_toast.connection_lost")
+                        HaRelease.has(HaChange.MEDIA_JOIN_ERROR, ctx.haConfig()) ->
+                            apiMessage(refused)
+                                ?: HaText.ui("ui.errors.supervisor.unknown_error").ifEmpty { fallback }
+                        else -> VacuumAreas.errorMessage(refused) ?: fallback
+                    }
+                    say(message)
                     editing(true)
                 }
             }
+        }
+
+        /** extractApiErrorMessage in data/hassio/common.ts. A response body takes precedence. */
+        private fun apiMessage(error: JSONObject?): String? {
+            val body = error?.opt("body")
+            val message = when {
+                body is JSONObject -> body.opt("message")
+                jsTruthy(body) -> body
+                else -> error?.opt("message")
+            }
+            return (message as? String)?.takeIf { it.isNotEmpty() }
         }
 
         private fun say(words: String?) {

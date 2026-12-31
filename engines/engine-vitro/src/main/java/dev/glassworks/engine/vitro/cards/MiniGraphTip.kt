@@ -24,7 +24,7 @@ internal class MiniGraphTip(
     /** The bar or point drawn as touched, by its place in the series' own list; -1 for a legend's name. */
     val point: Int,
     val value: Double,
-    val state: String?,
+    val state: Any?,
     val under: String,
 ) {
     companion object {

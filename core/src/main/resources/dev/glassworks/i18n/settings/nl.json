@@ -33,6 +33,8 @@
   "settings.dashboard.account": "Aanmelding dashboard",
   "settings.dashboard.addressHint": "Automatisch gevonden (bijv. http://homeassistant.local:8123)",
   "settings.dashboard.auto": "Automatisch",
+  "settings.dashboard.custom": "Aangepast",
+  "settings.dashboard.default": "Standaard",
   "settings.dashboard.found": "Automatisch gevonden",
   "settings.dashboard.foundHost": "{host} · automatisch gevonden",
   "settings.dashboard.full": "Volledig scherm",

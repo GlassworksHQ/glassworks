@@ -119,7 +119,7 @@ class EnergySankeyCardView internal constructor(
         fun paint() {
             glyph.setIcon("mdi:restart", ctx.liveColor("primary-color"))
             surface.setColor(ctx.localFill("card-background-color", ctx.theme.plainCardColor))
-            surface.setStroke(ctx.px(1f).coerceAtLeast(1), ctx.liveColor("divider-color"))
+            surface.setStroke(ctx.px(1f).coerceAtLeast(1), ctx.shortBorderColor("divider-color"))
         }
         paint()
         ctx.onColors(this) { paint() }

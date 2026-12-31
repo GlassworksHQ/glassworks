@@ -22,6 +22,7 @@ export function useGuide(data?: RecoveryData, { uplight = false, pose = 'play' }
     if (!node || !data) return;
     element.current = node;
     const p = mount(node, data, i => { if (i >= 0) setBeat(i); }, {
+      hold: t('recovery.hold'),
       wiring: t('recovery.uart.wiring'), vcc: t('recovery.uart.vcc'),
       uartTitle: (label, voltage) => t('recovery.uart.title', { label, voltage }),
     }, { uplight, pose, onTurn: amount => turn.current?.(amount) });

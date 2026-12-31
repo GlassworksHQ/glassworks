@@ -31,6 +31,8 @@ import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.ViewCache
 import dev.glassworks.engine.vitro.ui.buildBadge
+import dev.glassworks.engine.vitro.ui.cacheCardAsLayer
+import dev.glassworks.engine.vitro.ui.cardMoves
 import dev.glassworks.engine.vitro.ui.LayerPool.Companion.cardLayerBudgetBytes
 import dev.glassworks.engine.vitro.ui.wrapVisibility
 import dev.glassworks.engine.vitro.ui.playsLiveVideo
@@ -855,5 +857,316 @@ class VitroPerfLeversTest {
         assertEquals(0, all(lightSheet).filterIsInstance<dev.glassworks.engine.vitro.cards.RgbColorWheelView>().size)
         assertEquals(0, all(lightSheet).filterIsInstance<dev.glassworks.engine.vitro.cards.HaControlSelectMenu>().size)
         assertEquals(0, all(lightSheet).filterIsInstance<dev.glassworks.engine.vitro.cards.FavoriteColorsView>().size)
+    }
+
+    @Test
+    fun twoMoversInOneCardKeepCardAndCoveringLayerLiftedUntilBothStop() {
+        val vv = vitroView(EntityStore(), """{"views": [{"title": "Home", "cards": []}]}""")
+        activity.setContentView(vv)
+        idle()
+        val budget = LayerPool.CardLayerBudget(LayerPool.BIG_LAYER_BUDGET_BYTES)
+        val container = FrameLayout(activity)
+        val card = FrameLayout(activity)
+        val moverA = View(activity)
+        val moverB = View(activity)
+        card.addView(moverA, FrameLayout.LayoutParams(100, 40))
+        card.addView(moverB, FrameLayout.LayoutParams(100, 40))
+        container.addView(card, FrameLayout.LayoutParams(300, 300))
+        vv.addView(container, FrameLayout.LayoutParams(300, 300))
+        container.layout(0, 0, 300, 300)
+        card.layout(0, 0, 300, 300)
+
+        vv.layerPool.watch(container, budget) { v, w, h ->
+            if (!vv.layerPool.hasActiveMover(v) && budget.claim(v, w, h)) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE
+        }
+        vv.layerPool.watch(card, budget) { v, w, h ->
+            if (!vv.layerPool.hasActiveMover(v) && budget.claim(v, w, h)) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE
+        }
+        vv.layerPool.again(container)
+        vv.layerPool.again(card)
+        assertEquals(View.LAYER_TYPE_HARDWARE, container.layerType)
+        assertEquals(View.LAYER_TYPE_HARDWARE, card.layerType)
+
+        cardMoves(moverA, true)
+        cardMoves(moverB, true)
+        assertEquals(View.LAYER_TYPE_NONE, container.layerType)
+        assertEquals(View.LAYER_TYPE_NONE, card.layerType)
+
+        // First mover stops: second mover still holds both card and covering ancestor off their layers.
+        cardMoves(moverA, false)
+        assertEquals(View.LAYER_TYPE_NONE, container.layerType)
+        assertEquals(View.LAYER_TYPE_NONE, card.layerType)
+
+        // Second mover stops: covering ancestor and card restore cleanly.
+        cardMoves(moverB, false)
+        assertEquals(View.LAYER_TYPE_HARDWARE, container.layerType)
+        assertEquals(View.LAYER_TYPE_HARDWARE, card.layerType)
+    }
+
+    @Test
+    fun hidingOnePageOnlyClearsMovesForThatPage() {
+        val vv = vitroView(EntityStore(), """{"views": [{"title": "Home", "cards": []}]}""")
+        activity.setContentView(vv)
+        idle()
+        val budgetA = LayerPool.CardLayerBudget(LayerPool.BIG_LAYER_BUDGET_BYTES)
+        val budgetB = LayerPool.CardLayerBudget(LayerPool.BIG_LAYER_BUDGET_BYTES)
+
+        fun buildPage(budget: LayerPool.CardLayerBudget): Triple<FrameLayout, FrameLayout, View> {
+            val page = FrameLayout(activity)
+            val container = FrameLayout(activity)
+            val card = FrameLayout(activity)
+            val mover = View(activity)
+            card.addView(mover, FrameLayout.LayoutParams(100, 40))
+            container.addView(card, FrameLayout.LayoutParams(300, 300))
+            page.addView(container, FrameLayout.LayoutParams(300, 300))
+            vv.addView(page, FrameLayout.LayoutParams(300, 300))
+            page.layout(0, 0, 300, 300)
+            container.layout(0, 0, 300, 300)
+            card.layout(0, 0, 300, 300)
+            vv.layerPool.watch(container, budget) { v, w, h ->
+                if (!vv.layerPool.hasActiveMover(v) && budget.claim(v, w, h)) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE
+            }
+            vv.layerPool.watch(card, budget) { v, w, h ->
+                if (!vv.layerPool.hasActiveMover(v) && budget.claim(v, w, h)) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE
+            }
+            vv.layerPool.again(container)
+            vv.layerPool.again(card)
+            return Triple(page, container, mover)
+        }
+
+        val (pageA, containerA, moverA) = buildPage(budgetA)
+        val (pageB, containerB, moverB) = buildPage(budgetB)
+
+        cardMoves(moverA, true)
+        cardMoves(moverB, true)
+        assertEquals(View.LAYER_TYPE_NONE, containerA.layerType)
+        assertEquals(View.LAYER_TYPE_NONE, containerB.layerType)
+
+        // Hiding pageA clears pageA's move state without interrupting pageB's active move.
+        vv.layerPool.follow(pageA, hidden = true)
+        assertFalse(vv.layerPool.hasActiveMover(containerA))
+        assertTrue(vv.layerPool.hasActiveMover(containerB))
+        assertEquals(View.LAYER_TYPE_NONE, containerB.layerType)
+
+        // A layout check on pageB while moverB is still active must not put containerB's layer back.
+        vv.layerPool.again(containerB)
+        assertEquals(View.LAYER_TYPE_NONE, containerB.layerType)
+
+        // Stopping moverB restores containerB, and showing pageA restores containerA.
+        cardMoves(moverB, false)
+        assertEquals(View.LAYER_TYPE_HARDWARE, containerB.layerType)
+        vv.layerPool.follow(pageA, hidden = false)
+        assertEquals(View.LAYER_TYPE_HARDWARE, containerA.layerType)
+    }
+
+    @Test
+    fun layoutPassDuringDragDoesNotRestoreCardOrAncestorLayer() {
+        val store = EntityStore()
+        val vv = vitroView(store, """{"views": [{"title": "Home", "cards": []}]}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.ALL
+        activity.setContentView(vv)
+        idle()
+        vv.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 800, 600)
+
+        val budget = LayerPool.CardLayerBudget(LayerPool.BIG_LAYER_BUDGET_BYTES)
+        vv.layerPool.buildingLayers = budget
+        val container = FrameLayout(activity)
+        val nestedCard = FrameLayout(activity)
+        val nestedControl = View(activity)
+        nestedCard.addView(nestedControl, FrameLayout.LayoutParams(120, 40))
+        container.addView(nestedCard, FrameLayout.LayoutParams(300, 200))
+        val standaloneCard = FrameLayout(activity)
+        val standaloneControl = View(activity)
+        standaloneCard.addView(standaloneControl, FrameLayout.LayoutParams(120, 40))
+        vv.addView(container, FrameLayout.LayoutParams(300, 200))
+        vv.addView(standaloneCard, FrameLayout.LayoutParams(300, 200))
+        val dummyCfg = LovelaceParser.parseCard(JSONObject("""{"type": "markdown", "content": "x"}"""))
+        vv.cacheCardAsLayer(container, dummyCfg, ctx(store))
+        vv.cacheCardAsLayer(nestedCard, dummyCfg, ctx(store))
+        vv.cacheCardAsLayer(standaloneCard, dummyCfg, ctx(store))
+        vv.layerPool.buildingLayers = null
+        container.layout(0, 0, 300, 200)
+        nestedCard.layout(0, 0, 300, 200)
+        standaloneCard.layout(0, 0, 300, 200)
+        assertEquals(View.LAYER_TYPE_HARDWARE, container.layerType)
+        assertEquals("nested card avoids duplicate hardware layer under layered container", View.LAYER_TYPE_NONE, nestedCard.layerType)
+        assertEquals(View.LAYER_TYPE_HARDWARE, standaloneCard.layerType)
+
+        // Start drags, then resize mid-drag (triggering OnLayoutChangeListener).
+        cardMoves(nestedControl, true)
+        cardMoves(standaloneControl, true)
+        assertEquals(View.LAYER_TYPE_NONE, container.layerType)
+        assertEquals(View.LAYER_TYPE_NONE, standaloneCard.layerType)
+        container.layout(0, 0, 320, 220)
+        nestedCard.layout(0, 0, 320, 220)
+        standaloneCard.layout(0, 0, 320, 220)
+        assertEquals("mid-drag layout must not restore covering ancestor layer", View.LAYER_TYPE_NONE, container.layerType)
+        assertEquals("mid-drag layout must not restore moving card layer", View.LAYER_TYPE_NONE, standaloneCard.layerType)
+
+        // Ending the drags restores layers cleanly at the new dimensions without nesting.
+        cardMoves(nestedControl, false)
+        cardMoves(standaloneControl, false)
+        assertEquals(View.LAYER_TYPE_HARDWARE, container.layerType)
+        assertEquals(View.LAYER_TYPE_NONE, nestedCard.layerType)
+        assertEquals(View.LAYER_TYPE_HARDWARE, standaloneCard.layerType)
+    }
+
+    @Test
+    fun lateCameraSurfaceLiftsCoveringLayersWithoutResize() {
+        val store = EntityStore()
+        val vv = vitroView(store, """{"views": [{"title": "Home", "cards": []}]}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.ALL
+        activity.setContentView(vv)
+        idle()
+        vv.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 800, 600)
+
+        val budget = LayerPool.CardLayerBudget(LayerPool.BIG_LAYER_BUDGET_BYTES)
+        vv.layerPool.buildingLayers = budget
+        val container = FrameLayout(activity)
+        val card = FrameLayout(activity)
+        container.addView(card, FrameLayout.LayoutParams(300, 200))
+        vv.addView(container, FrameLayout.LayoutParams(300, 200))
+        val dummyCfg = LovelaceParser.parseCard(JSONObject("""{"type": "markdown", "content": "x"}"""))
+        vv.cacheCardAsLayer(container, dummyCfg, ctx(store))
+        vv.cacheCardAsLayer(card, dummyCfg, ctx(store))
+        vv.layerPool.buildingLayers = null
+        container.layout(0, 0, 300, 200)
+        card.layout(0, 0, 300, 200)
+        assertEquals(View.LAYER_TYPE_HARDWARE, container.layerType)
+        assertEquals(View.LAYER_TYPE_NONE, card.layerType)
+        assertTrue(budget.used > 0L)
+
+        // Attach a late-arriving CameraFitFrame + TextureView inside the fixed-size card without resizing anything.
+        val camFrame = dev.glassworks.engine.vitro.camera.CameraFitFrame(activity, dev.glassworks.engine.vitro.camera.CameraFitFrame.CONTAIN)
+        camFrame.addView(android.view.TextureView(activity), ViewGroup.LayoutParams(300, 200))
+        card.addView(camFrame, FrameLayout.LayoutParams(300, 200))
+        assertEquals("late camera must lift covering ancestor layer", View.LAYER_TYPE_NONE, container.layerType)
+        assertEquals("late camera must keep card off hardware layer", View.LAYER_TYPE_NONE, card.layerType)
+        assertEquals("lifted layers must release their budget share", 0L, budget.used)
+
+        // Re-checking layers later must keep both off hardware while the camera surface is present.
+        vv.layerPool.again(container)
+        vv.layerPool.again(card)
+        assertEquals(View.LAYER_TYPE_NONE, container.layerType)
+        assertEquals(View.LAYER_TYPE_NONE, card.layerType)
+    }
+
+    @Test
+    fun aColumnWithoutAPageBudgetDoesNotGetItsOwnAllowance() {
+        val store = EntityStore()
+        val vv = vitroView(store, """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+        vv.layout(0, 0, 800, 600)
+        val tile = View(activity)
+        val config = LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.kitchen"}"""))
+        vv.cacheCardAsLayer(tile, config, ctx(store), preferLayer = true)
+        tile.layout(0, 0, 200, 60)
+        assertEquals(View.LAYER_TYPE_NONE, tile.layerType)
+        val column = FrameLayout(activity)
+        vv.layerPool.cacheStaticColumn(vv, column)
+        column.layout(0, 0, 400, 600)
+        assertEquals(View.LAYER_TYPE_NONE, column.layerType)
+    }
+
+    @Test
+    fun aFixedSlotFilledByASpillingCardLiftsTheSectionLayer() {
+        val vv = vitroView(EntityStore(), """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+        val budget = LayerPool.CardLayerBudget(LayerPool.BIG_LAYER_BUDGET_BYTES)
+        val section = FrameLayout(activity)
+        vv.layerPool.buildingLayers = budget
+        vv.layerPool.cacheStaticColumn(vv, section)
+        vv.layerPool.buildingLayers = null
+        fun layout() {
+            section.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+            section.layout(0, 0, 300, 200)
+        }
+        section.addView(View(activity))
+        layout()
+        assertEquals(View.LAYER_TYPE_HARDWARE, section.layerType)
+        section.removeAllViews()
+        section.addView(object : View(activity), dev.glassworks.engine.vitro.ui.SpillsPastEdges {})
+        layout()
+        assertEquals(View.LAYER_TYPE_NONE, section.layerType)
+        assertEquals(0L, budget.used)
+    }
+
+    @Test
+    fun growingPastTheBudgetRestoresTheChildLayersThatFit() {
+        val store = EntityStore()
+        val vv = vitroView(store, """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+        vv.layout(0, 0, 800, 600)
+        val budget = LayerPool.CardLayerBudget(LayerPool.layerBytes(300, 200))
+        val column = FrameLayout(activity)
+        val card = View(activity)
+        column.addView(card, FrameLayout.LayoutParams(300, 200))
+        vv.layerPool.buildingLayers = budget
+        vv.layerPool.cacheStaticColumn(vv, column)
+        vv.cacheCardAsLayer(card, LovelaceParser.parseCard(JSONObject("""{"type": "markdown", "content": "x"}""")), ctx(store))
+        vv.layerPool.buildingLayers = null
+        column.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+        column.layout(0, 0, 300, 200)
+        assertEquals(View.LAYER_TYPE_HARDWARE, column.layerType)
+        assertEquals(View.LAYER_TYPE_NONE, card.layerType)
+        column.layout(0, 0, 300, 600)
+        assertEquals(View.LAYER_TYPE_NONE, column.layerType)
+        assertEquals(View.LAYER_TYPE_HARDWARE, card.layerType)
+        assertEquals(budget.limit, budget.used)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun movingCardCachesStaticSiblingColumnsWithinBudgetAndLiftsOnDragOrLateCamera() {
+        val prevScale = dev.glassworks.engine.vitro.cards.AnimatorScale.reader
+        dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 1f }
+        try {
+            val store = EntityStore()
+            put(store, "weather.home", "rainy", "temperature" to 14.0, "temperature_unit" to "°C", "supported_features" to 3)
+            for (i in 1..10) put(store, "light.t$i", "on")
+            val tiles = (1..10).joinToString(",") { """{"type": "tile", "entity": "light.t$it"}""" }
+            val vv = vitroView(store, """{"views": []}""")
+            vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+            activity.setContentView(vv)
+            idle()
+            vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "type": "masonry", "cards": [
+                {"type": "custom:clock-weather-card", "entity": "weather.home", "sections": {"header": {"animated_icons": true}}},
+                $tiles
+            ]}]}""")), null)
+            vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1280, 800)
+
+            val columns = all(vv).filter { it.javaClass.simpleName == "CardColumn" }
+            assertTrue("multiple masonry columns (${columns.size})", columns.size >= 3)
+            val movingCol = columns.single { c -> all(c).any { it.javaClass.simpleName == "ClockWeatherCardView" } }
+            val staticCols = columns.filter { it !== movingCol }
+            assertEquals("moving column is not layered as a whole", View.LAYER_TYPE_NONE, movingCol.layerType)
+            assertTrue("static sibling columns are hardware layered", staticCols.all { it.layerType == View.LAYER_TYPE_HARDWARE })
+            // No nested hardware layers inside a layered static column.
+            for (col in staticCols) {
+                val g = col as ViewGroup
+                for (i in 0 until g.childCount) {
+                    assertEquals("no nested child layer inside cached column", View.LAYER_TYPE_NONE, g.getChildAt(i).layerType)
+                }
+            }
+            // Dragging a tile inside a cached static column lifts its column layer, then restores it when done.
+            val draggedTile = all(staticCols[0]).filterIsInstance<TileCardView>().first()
+            cardMoves(draggedTile, true)
+            assertEquals("drag lifts covering column layer", View.LAYER_TYPE_NONE, staticCols[0].layerType)
+            cardMoves(draggedTile, false)
+            assertEquals("column layer restores after drag ends", View.LAYER_TYPE_HARDWARE, staticCols[0].layerType)
+
+            // A late-arriving camera surface inside a static column lifts the column layer without any resize.
+            val camFrame = dev.glassworks.engine.vitro.camera.CameraFitFrame(activity, dev.glassworks.engine.vitro.camera.CameraFitFrame.CONTAIN)
+            camFrame.addView(android.view.TextureView(activity), ViewGroup.LayoutParams(100, 100))
+            (draggedTile as ViewGroup).addView(camFrame, ViewGroup.LayoutParams(100, 100))
+            assertEquals("late camera lifts covering static column layer", View.LAYER_TYPE_NONE, staticCols[0].layerType)
+        } finally {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = prevScale
+        }
     }
 }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { Miniflare } from 'miniflare';
 import { readFileSync } from 'node:fs';
+import { emptied } from './modules.mjs';
 
 const origin = 'http://127.0.0.1:8792';
 const kiln = 'http://127.0.0.1:5174';
@@ -286,7 +287,7 @@ test(
     assert.equal((await bucket.list()).objects.length, 1);
     m.send({ op: 'end' });
     await o.until((d) => d.ended);
-    assert.equal((await bucket.list()).objects.length, 0);
+    assert.ok(await emptied(mf));
     assert.equal((await transfer(key, id)).status, 404);
     other.m.send({ op: 'end' });
   },
@@ -549,12 +550,12 @@ test(
     await assert.rejects(upload(origin, agentKey, 'stage', bytes.subarray(0, 10), sha));
     m.send({ op: 'end' });
     await o.until((d) => d.ended);
-    assert.equal((await objects()).length, 0);
+    assert.ok(await emptied(mf, key.slice(0, 24) + '/'));
   },
 );
 
 test(
-  'room activity extends the 24 h idle window, synchronizes the workspace and the alarm removes files',
+  'room activity extends the idle window, synchronizes the workspace and the alarm removes files',
   { timeout: 10000 },
   async (t) => {
     const original = mf;
@@ -563,7 +564,7 @@ test(
     mf = new Miniflare({
       ...options,
       script: source
-        .replace('24 * 60 * 60_000', '1800')
+        .replace("import { idleMs, lengthen } from './idle.mjs';", 'const idleMs = 1800, lengthen = () => false;')
         .replace('const refreshMs = 60_000', 'const refreshMs = 100')
         .replace('18 * 60 * 60_000', '1100'),
     });
@@ -597,6 +598,6 @@ test(
     await m.until((d) => d.ended);
     assert.equal((await upgrade(key)).status, 404);
     assert.deepEqual(await directory(), []);
-    assert.equal((await (await mf.getR2Bucket('FILES')).list()).objects.length, 0);
+    assert.ok(await emptied(mf));
   },
 );

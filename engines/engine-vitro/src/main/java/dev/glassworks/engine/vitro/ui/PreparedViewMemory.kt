@@ -100,6 +100,7 @@ internal class PreparedViewMemory(private val owner: VitroView, private val cloc
             }
         }
         walk(owner.viewCache[index])
+        owner.viewCache.unfinished[index]?.steps?.forEach { walk(it.parts?.tree) }
         walk(owner.viewCache.overlayFrames[index])
         val estimated = BASE_TREE_BYTES + views * PER_VIEW_BYTES + cards * PER_CARD_BYTES + layerBytes + bitmapBytes
         return estimated.coerceAtLeast(IdleViewPreparer.MIN_VIEW_BYTES)

@@ -17,7 +17,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CardStates
 import dev.glassworks.engine.vitro.cards.CardSpecs
-import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
@@ -150,32 +149,6 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
     }
 }
 
-private fun VitroView.panelContent(view: ViewConfig, ctx: VitroCardContext, card: CardConfig): FrameLayout {
-    // The warning over a card scrolls with it: the card's own height isn't known apart there.
-    val alone = view.cards.size == 1
-    val height = layoutStyle(card, ctx).takeIf { it.heightImportant && alone }?.let(card::panelStyle)
-    val panel = ctx.forPanel(card.type).let { if (height?.setsPanelHeight() == true) VitroCardContext(it.session, it.scope.inFixedSlot()) else it }
-    // A flow card draws itself into the view's height, told that it's in one.
-    val flow = card.isFlowCard
-    val built = buildCard(card, panel, fillViewport = true, layout = if (flow) "panel" else null)
-    val island = built.unwrapMarginFrame() is IslandCard
-    val wrapped = wrapVisibility(card, built, ctx).let { if (view.cards.size > 1) PanelWarning(ctx, it, scrolls = !island) else it }
-    // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
-    // card's conditions the card inside it, so returning to the view can't undo a hidden card.
-    return if (island) {
-        IslandPanelFrame(context).apply { addView(wrapped, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
-    } else {
-        PanelScrollView(context).apply {
-            // The card can start hidden. Its height rule stays the same when its conditions change.
-            val fills = card.fillsPanel() || built.outerMarginFrame(visibleOnly = false) is SlotHeightFrame
-            fill(fills, exactly = flow && alone, height = height, card = built)
-            isVerticalScrollBarEnabled = false
-            addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            layerPanelCards(card, built, wrapped, this, panel)
-        }
-    }
-}
-
 /**
  * A subview's tree: its toolbar ([subviewBackRow]) over the view's scroller. HA's header is `position: fixed`, so the
  * toolbar stays while the cards scroll under it; [VitroView.currentScroll] finds [scroll] inside, and the bottom inset
@@ -295,6 +268,13 @@ internal fun VitroView.buildSectionsLayout(
             view.sections.isNotEmpty() && !(maxColumns <= 1 && view.sidebar?.tabbed == true)
     }
     populateSections(view, ctx, grid, sectionViews, builtSpans, rowGap, { columnsFor(it.toLong()) }, prep, extraSteps) {
+        if (layerPool.cardLayers == LayerPool.CardLayers.BIG && view.sections.any { s -> s.cards.any { keepsMoving(it, context) } }) {
+            for ((i, sec) in view.sections.withIndex()) {
+                if (sec.cards.none { keepsMoving(it, context) || playsLiveVideo(it) }) {
+                    layerPool.cacheStaticColumn(this, sectionViews[i])
+                }
+            }
+        }
         applyColumns()
         grid.onChildVisibilityChanged = { applyColumns() }
     }
@@ -578,17 +558,30 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         HaMasonry.place(placed.map { it.value }, viewport.widthDp, now, sidebar.docked) { shownNow(it, ctx) }.first.contentEquals(placement)
     }
     columns.forEach { row.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT)) }
+    val viewHasMoving = layerPool.cardLayers == LayerPool.CardLayers.BIG && placed.any { (_, card) -> keepsMoving(card, context) }
+    val columnHasMoving = BooleanArray(count)
+    val columnHasLive = BooleanArray(count)
+    if (viewHasMoving) {
+        placed.forEachIndexed { k, (_, card) ->
+            val colIdx = placement[k]
+            if (keepsMoving(card, context)) columnHasMoving[colIdx] = true
+            if (playsLiveVideo(card)) columnHasLive[colIdx] = true
+        }
+        for (c in 0 until count) {
+            if (!columnHasMoving[c] && !columnHasLive[c]) layerPool.cacheStaticColumn(this, columns[c])
+        }
+    }
     val viewIndex = scheduler.buildingIndex
     // hui-masonry-view._updateColumns counts viewport media queries, then
     // subtracts one column for an open dock. A cached view checks on return.
     rebuildWhenOther(row, viewIndex) {
         min(HaMasonry.available(viewport.widthDp, sidebar.docked), placed.size)
     }
-    fun make(configIndex: Int, card: CardConfig, earlyCameras: Boolean): View {
+    fun make(configIndex: Int, card: CardConfig, earlyCameras: Boolean, preferLayer: Boolean): View {
         val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
         clarity?.cardBuilt(viewIndex, configIndex, card, v)
         viewCache.masonryListenerForTests?.let(v::addOnAttachStateChangeListener)
-        cacheCardAsLayer(v, card, ctx, place = configIndex)
+        cacheCardAsLayer(v, card, ctx, place = configIndex, preferLayer = preferLayer)
         if (earlyCameras) startCamerasEarly(v)
         return v
     }
@@ -631,12 +624,13 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         val top = takeTop(k, card)
         if (refreshed != null) refreshed[k] = top
         val onFirst = top < firstScreenDp || playsLiveVideo(card)
+        val preferLayer = viewHasMoving && columnHasMoving[placement[k]]
         if (deferred == null || (!scheduler.sliceAll && onFirst)) {
-            column.addView(make(configIndex, card, earlyCameras = top < viewportDp), cardMarginParams(ctx))
+            column.addView(make(configIndex, card, earlyCameras = top < viewportDp, preferLayer = preferLayer), cardMarginParams(ctx))
         } else {
             val slot = (if (mixed) MasonryGap(context) else View(context)).apply { visibility = GONE }
             column.addView(slot, cardMarginParams(ctx))
-            deferred += CardStep(card, { make(configIndex, card, earlyCameras = (refreshed?.get(k) ?: top) < viewportDp) }, { v ->
+            deferred += CardStep(card, { make(configIndex, card, earlyCameras = (refreshed?.get(k) ?: top) < viewportDp, preferLayer = preferLayer) }, { v ->
                 val at = column.indexOfChild(slot)
                 if (slot is MasonryGap) column.restoreAfter(slot, at + 1)
                 column.removeViewAt(at)
@@ -663,19 +657,41 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
     val viewportDp = (viewport.heightPx / dp).toDouble()
     var mainTop = 4.0
     var sideTop = 4.0
+    val viewHasMoving = split && layerPool.cardLayers == LayerPool.CardLayers.BIG && cards.any { keepsMoving(it, context) }
+    var mainMoving = false
+    var sideMoving = false
+    fun CardConfig.inSidebar() = raw.optJSONObject("view_layout")?.optString("position") == "sidebar"
+    if (viewHasMoving) {
+        var mainLive = false
+        var sideLive = false
+        for (card in cards) {
+            val moving = keepsMoving(card, context)
+            val live = playsLiveVideo(card)
+            if (card.inSidebar()) {
+                sideMoving = sideMoving || moving
+                sideLive = sideLive || live
+            } else {
+                mainMoving = mainMoving || moving
+                mainLive = mainLive || live
+            }
+        }
+        if (!mainMoving && !mainLive) layerPool.cacheStaticColumn(this, main)
+        if (!sideMoving && !sideLive) layerPool.cacheStaticColumn(this, side)
+    }
     for ((cardIndex, card) in cards.withIndex()) {
         if (pinIfFixed(card, ctx)) continue
-        val inSidebar = card.raw.optJSONObject("view_layout")?.optString("position") == "sidebar"
+        val inSidebar = card.inSidebar()
         val column = if (inSidebar) side else main
         val top = if (inSidebar && split) sideTop else mainTop
         if (shownNow(card, ctx)) {
             val step = HaCardSize.of(card, { shownNow(it, ctx) }, states) * 50.0 + margin[0] + margin[2]
             if (inSidebar && split) sideTop += step else mainTop += step
         }
+        val preferLayer = viewHasMoving && (if (inSidebar) sideMoving else mainMoving)
         fun make(): View {
             val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
             clarity?.cardBuilt(viewIndex, cardIndex, card, v)
-            cacheCardAsLayer(v, card, ctx)
+            cacheCardAsLayer(v, card, ctx, preferLayer = preferLayer)
             if (top < viewportDp) startCamerasEarly(v)
             return v
         }

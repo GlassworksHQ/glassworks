@@ -267,6 +267,7 @@ internal class BuildScheduler(private val view: VitroView) {
         VitroThreads.assertMain("BuildScheduler.cancelPending")
         loading.clear()
         routeLog.invalidate(replan = false)
+        view.discardCardParts()
         view.idlePreparer.stop()
         cancelDeferredRebuild()
         cancelBuild(dropPartial = false)
@@ -535,6 +536,7 @@ internal class BuildScheduler(private val view: VitroView) {
         building = null
         b.unschedule()
         b.unfinished.prepSteps.clear()
+        b.unfinished.dropCardParts()
         b.steps.clear()
         if (dropPartial) view.dropView(b.index, keepIslands = false) else view.viewCache.unfinished.remove(b.index)
     }
@@ -599,8 +601,12 @@ internal class BuildScheduler(private val view: VitroView) {
                     // next chunk stretches the cards of the row it splits once more.
                     break
                 }
-                val step = b.steps.removeFirst()
-                made += step to if (b.foreground) step.make() else view.trackOffscreenFontAsks(b.index) { step.make() }
+                val step = if (b.foreground) b.steps.removeFirst() else b.steps.first()
+                val card = if (b.foreground) step.finishCard() else view.trackOffscreenFontAsks(b.index) {
+                    view.prepareCard(b, step, from)
+                } ?: break
+                if (!b.foreground && building === b) b.steps.removeFirst()
+                made += step to card
                 if (typing && view.typedFields.isAwaited(made.last().second)) typing = false
             }
             android.os.Trace.beginSection("Vitro chunk: ${made.size} cards")

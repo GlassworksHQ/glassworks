@@ -698,11 +698,11 @@ internal fun energyChip(ctx: VitroCardContext, words: String, said: String): Tex
     lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.2f, cumulative = true, gecko = true)
     val line = dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
     setPadding(ctx.px(8f) + line, ctx.px(4f) + line + paddingTop, ctx.px(8f) + line, ctx.px(4f) + line + paddingBottom)
-    val edge = GradientDrawable().apply { cornerRadius = 8f * ctx.dp; setStroke(line, ctx.liveColor("divider-color")) }
+    val edge = GradientDrawable().apply { cornerRadius = 8f * ctx.dp; setStroke(line, ctx.shortBorderColor("divider-color")) }
     background = edge
     ctx.onColors(this) {
         setTextColor(ctx.primaryInk)
-        edge.setStroke(line, ctx.liveColor("divider-color"))
+        edge.setStroke(line, ctx.shortBorderColor("divider-color"))
     }
     VitroAccess.role(this, A11yRole.BUTTON, said)
     setGuardedClickListener { EnergyTip.toggle(ctx, this, said, above = true) }

@@ -257,7 +257,7 @@ line, both ways:
 - `{"id":1,"op":"state"}` → `{"id":1,"ok":true,"state":…}`. The state is channel.ts's `SetupState`:
   `ip` (wlan0 IPv4), `ha.discovered` (the HA address the app found itself: `ha_url_source` `mdns` or
   `esphome`, not `manual`), `ha.url` (the address in use, `KioskPrefs.haBase`, "" until known),
-  `ha.signedIn`, `ha.signinUrl` (`http://<ip>:8099/signin` once there is an ip and an HA address),
+  `ha.signedIn`, `ha.added` (Home Assistant has added the panel, `KioskPrefs.haSeen`; false when that was left for later), `ha.signinUrl` (`http://<ip>:8099/signin` once there is an ip and an HA address),
   `ha.dashboards` (selectable dashboard labels once signed in),
   `ha.dashboard` (the current label), `ha.engine` (`browser` or `vitro`), and optional `ha.compatibility` (label to browser card count, -1 for the full frontend, absent for unchecked),
   `shards` (USB only, available official packages with their names, descriptions and required resources),

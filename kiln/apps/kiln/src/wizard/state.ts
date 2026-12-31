@@ -3,7 +3,7 @@
 // derived from it by the selectors below, so a screen never keeps its own copy.
 import type { DetectedFrame } from '@glassworks/frames/catalog';
 import { LOADER_KEPT, LOADER_PUT_BACK, type AskKind, type BackupMeta, type PartState, type PendingResetKind, type Phase, type Progress } from '@glassworks/kiln-core';
-import type { SetupState } from '@glassworks/setup-channel';
+import { validHaUrl, type SetupState } from '@glassworks/setup-channel';
 import type { Go } from '../components/Nav';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
@@ -195,6 +195,12 @@ export interface UndoState {
   left?: readonly UsbUndoLeft[];
 }
 
+/**
+ * Whether Android prepared the app for a fast start (issue 4769), read back once its job is through. `why`: the job gave up,
+ * as the device was short of memory. `again`: the person had it done once more, so Done offers no further try.
+ */
+export interface FastStartState { state: 'checking' | 'yes' | 'no' | 'unknown'; why?: 'memory'; again?: true }
+
 export interface DoneState {
   /** Boot verification alone cannot confirm the radio firmware. */
   radioWarning?: 'skipped' | 'unconfirmed';
@@ -206,10 +212,13 @@ export interface DoneState {
   left?: readonly UsbUndoLeft[];
   removal?: UndoState['removal'];
   title: string;
-  body: string;
+  /** What Undo gave back. An install's Done says what is left to do instead (Installed.tsx). */
+  body?: string;
+  /** What is left in Home Assistant after an install, as far as the app says. */
+  ha?: DoneHa;
   /** The device's Manage page (`http://<address>:8099/`, #34), when the app on it has one: Done hands off to it. */
   managePage?: string;
-  backup?: { name: string; info: string; hint: string; error?: string; diagnostic?: true };
+  backup?: { name: string; info: string; hint: string; error?: string; diagnostic?: true; modified?: true };
   /** Whether the app's updates install by themselves, as read back from the device (issue 422). */
   updates?: SilentWords;
   /** The read-back's state (the key of [updates] in the frame's `silent`), so Done can say it in the page's language. */
@@ -218,7 +227,28 @@ export interface DoneState {
   otherLaunchers?: string[];
   /** The newer version of the app the device had already, which stayed. */
   keptNewer?: string;
+  /** Whether the app opens fast, once Kiln knows; none when the install started no such job (Android 6), or after a reload. */
+  fastStart?: FastStartState;
 }
+
+/**
+ * Home Assistant on an install's Done. `left`: what is still to do, read live from the app. Without it, `added` says that
+ * Home Assistant has the device; without both, an older app that doesn't say. `url`: its devices page.
+ */
+export interface DoneHa { left?: 'wifi' | 'sign-in' | 'add'; added?: true; signedIn?: boolean; url?: string }
+
+/** The same as the app's setup state says it. */
+export function doneHa(st: Pick<SetupState, 'ip' | 'online' | 'ha'>): DoneHa {
+  const { added, signedIn, url } = st.ha;
+  const left = !(st.online ?? !!st.ip) ? 'wifi' : added ? undefined : !signedIn ? 'sign-in' : added === false ? 'add' : undefined;
+  return { ...(left ? { left } : {}), ...(added ? { added: true } : {}), signedIn, ...(url && validHaUrl(url) ? { url: `${new URL(url).origin}/config/integrations` } : {}) };
+}
+
+/** What an install's Done has left to do, in its order: a backup that is only in this browser, then Home Assistant. */
+export const stillLeft = (s: Pick<WizardState, 'done' | 'downloaded'>): ('backup' | 'ha')[] => [
+  ...(s.done?.backup && `${s.downloaded}.zip` !== s.done.backup.name ? ['backup' as const] : []),
+  ...(s.done?.ha?.left ? ['ha' as const] : []),
+];
 
 /**
  * Done's Silent updates words in the page's language: the read-back's state looked up in [silent], the display frame's
@@ -285,6 +315,8 @@ export interface WizardState extends Partial<SetupOffers> {
   log: string[];
   parts: [string, Part][];
   setup: Setup;
+  /** The id of the backup that was downloaded: until then, the only copy may be this browser's. */
+  downloaded?: string;
   undo: UndoState;
   failure?: Failure;
   done?: DoneState;
@@ -318,6 +350,8 @@ export type Action =
   | { type: 'busy'; busy?: string }
   | { type: 'changed'; by: Changed }
   | { type: 'backup'; backup: SavedBackup }
+  /** The backup with this id went to the person's downloads. */
+  | { type: 'downloaded'; id: string }
   /** A write this attempt had announced was refused before its first byte (kiln-core StorageNotErased). */
   | { type: 'nothing-written' }
   | { type: 'offered'; steps: SetupOffers }
@@ -438,6 +472,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       return { ...s, busy: a.busy };
     case 'backup':
       return { ...s, backup: a.backup, backupSavedThisRun: true };
+    case 'downloaded':
+      return { ...s, downloaded: a.id };
     case 'offered':
       return !!s.panes === a.steps.panes && !!s.shards === a.steps.shards && !!s.dashboard === a.steps.dashboard ? s : { ...s, ...a.steps };
     case 'wrong-frame':

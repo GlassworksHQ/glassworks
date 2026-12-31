@@ -52,9 +52,20 @@ class TileActionFeaturesTest {
     private var registry: ((Boolean, Any?, JSONObject?) -> Unit)? = null
     private var services: ((Boolean, Any?, JSONObject?) -> Unit)? = null
     private var user: String? = null
+    private var version = "2026.12.0"
+    private var entries: ((JSONObject) -> Unit)? = null
+    private var refused: ((JSONObject?) -> Unit)? = null
     private val session = testSession(
         store = store, haUser = { JSONObject().put("id", user) },
-        haConfig = { JSONObject().put("version", "2026.12.0") },
+        haConfig = { JSONObject().put("version", version) },
+        subscribeWs = { msg, event, error ->
+            if (msg.optString("type") == "config/entity_registry/subscribe_entries") {
+                assertEquals("""["timer.tea"]""", msg.getJSONArray("entity_ids").toString())
+                entries = event
+                refused = error
+            }
+            ({ })
+        },
         openMoreInfo = { opened += it },
         callService = { d, s, data, _ -> calls += "$d.$s $data" },
         callServiceThen = { d, s, data, _, done ->
@@ -317,6 +328,57 @@ class TileActionFeaturesTest {
 
     @Test
     fun aScriptWhoseFieldsCantBeReadDoesntRun() = assertEquals(listOf("more info script.f"), script("f", "", null))
+
+    @Test fun theTimerKeepsAnInertRowUntilItsPresetsArrive() {
+        version = "2027.1.0b0"
+        state("timer.tea", "idle")
+        val row = mount("timer.tea", """{"type":"timer-presets"}""") as TextButtonGroup
+        val height = row.height
+        assertTrue(height > 0)
+        assertEquals(View.INVISIBLE, row.visibility)
+        assertTrue(calls.isEmpty())
+        entries!!(JSONObject("""{"timer.tea":{"options":{"timer":{"presets":[300]}}}}"""))
+        layout()
+        assertEquals(height, row.height)
+        assertEquals(View.VISIBLE, row.visibility)
+        row.at(0).press()
+        assertEquals(listOf("""timer.start {"entity_id":"timer.tea","duration":300}"""), calls)
+        entries!!(JSONObject().put("timer.tea", JSONObject.NULL))
+        layout()
+        assertEquals(View.GONE, row.visibility)
+    }
+
+    @Test fun aFailedFallbackReleasesTheTimerRowAndALateRetryCanRestoreIt() {
+        version = "2027.1.0b0"
+        state("timer.tea", "idle")
+        val row = mount("timer.tea", """{"type":"timer-presets"}""") as TextButtonGroup
+        refused!!(JSONObject().put("code", "unknown_command"))
+        layout()
+        val first = registry!!
+        first(false, null, JSONObject().put("code", "timeout"))
+        ShadowLooper.idleMainLooper(1400, TimeUnit.MILLISECONDS)
+        assertEquals(View.INVISIBLE, row.visibility)
+        ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+        assertEquals(View.GONE, row.visibility)
+        assertTrue(first !== registry)
+        presets(listOf(120))
+        assertEquals(View.VISIBLE, row.visibility)
+        row.at(0).press()
+        assertEquals(listOf("""timer.start {"entity_id":"timer.tea","duration":120}"""), calls)
+    }
+
+    @Test fun aRefusedSubscriptionKeepsTheDropdownSlotForTheOrdinaryRead() {
+        version = "2027.1.0b0"
+        state("timer.tea", "idle")
+        val row = mount("timer.tea", """{"type":"timer-presets","style":"dropdown"}""")
+        assertEquals(View.INVISIBLE, row.visibility)
+        refused!!(JSONObject().put("code", "unknown_command"))
+        layout()
+        assertEquals(View.INVISIBLE, row.visibility)
+        presets(listOf(300))
+        assertEquals(View.VISIBLE, row.visibility)
+        assertTrue(calls.isEmpty())
+    }
 
     private fun presets(p: List<Int>) {
         registry!!(true, JSONObject("""{"entity_id":"timer.tea","options":{"timer":{"presets":[${p.joinToString(",")}]}}}"""), null)

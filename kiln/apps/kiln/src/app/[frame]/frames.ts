@@ -2,6 +2,7 @@
 // frame's step routes, from its data: every frame has the same kind of page (issue 621).
 import { ENGINE, FRAMES, INSTALLERS } from '@glassworks/frames/catalog';
 import en from '../../i18n/catalogs/kiln/en.json';
+import { routeTitles, standardTitles } from '../../wizard/routeTitles';
 import { notFound } from 'next/navigation';
 
 export type FrameParams = { params: Promise<{ frame: string }> };
@@ -17,36 +18,15 @@ export function frameAt(segment: string): { id: string; route: string; name: str
   return { id, route: i.route, name: FRAMES.find((f) => f.id === id)?.name ?? id };
 }
 
-/** The standard flow's routes (wizard/routes.ts), every frame's after its install, and their titles' first part. */
-export const STANDARD_ROUTES: Readonly<Record<string, string>> = {
-  'set-up': 'Set up', 'set-up/wifi': 'Wi-Fi', 'set-up/home-assistant': 'Home Assistant', 'set-up/shards': en['wizard.rail.sub.shards'], 'set-up/panes': 'Panes', 'set-up/radio': 'Radio',
-  done: 'Done', resume: 'Finish setting up',
-};
+/** What each page is called, in English: the browser puts the person's language in the tab (wizard/stepTitles.ts). */
+const english = (key: string) => (en as Record<string, string>)[key] ?? key;
 
-/**
- * Undo's routes, for a frame whose way back restores its backup (installer.json `wayBack.how`: restore-backup), or a
- * flow's way back writes its restore point over the blocks it changed (a flow's `wayBack.how`: restore-blocks).
- */
-export const UNDO_ROUTES: Readonly<Record<string, string>> = {
-  undo: 'Undo', 'undo/connect': 'Undo: connect', 'undo/restore': 'Undo: restore', 'undo/done': 'Undo: done',
-};
+/** The standard flow's routes, every frame's after its install, and their titles' first part. */
+export const STANDARD_ROUTES: Readonly<Record<string, string>> = standardTitles(english);
 
-/** The wizard's Undo only (restore-backup): the step that gives the device back to its own apps before recovery mode. */
-export const UNDO_REMOVE_ROUTE: Readonly<Record<string, string>> = { 'undo/remove': 'Undo: remove app' };
-
-/**
- * A frame's step routes under its own and their titles: each flow step's `route` (installer.json), the standard flow's,
- * and undo's when its way back is a restore. A frame can't leave the standard flow's out: its routes are every frame's.
- */
+/** A frame's step routes under its own and their titles (wizard/routeTitles.ts). */
 export function routesOf(id: string): Record<string, string> {
-  const i = INSTALLERS[id]!;
-  const own: Record<string, string> = {};
-  for (const flow of Object.values(i.flows ?? {})) {
-    for (const s of flow.steps) if (s.route) own[s.route] = s.title ?? s.id;
-  }
-  // an install from the device's own browser, when the frame declares one (installer.json `onDevice`)
-  if (i.onDevice) own[i.onDevice.route] = i.onDevice.title;
-  const backup = i.wayBack?.how === 'restore-backup';
-  const restores = backup || Object.values(i.flows ?? {}).some((f) => f.wayBack?.how === 'restore-blocks');
-  return { ...own, ...STANDARD_ROUTES, ...(restores ? UNDO_ROUTES : {}), ...(backup ? UNDO_REMOVE_ROUTE : {}) };
+  const installer = INSTALLERS[id];
+  if (!installer) notFound();
+  return routeTitles(installer, english);
 }

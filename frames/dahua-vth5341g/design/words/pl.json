@@ -8,6 +8,107 @@
       "ins": "panelem",
       "loc": "panelu"
     },
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Płyta główna Dahua VTH5341G-W z układem Rockchip PX30, pamięcią eMMC Toshiba, polami MaskROM TP1/TP2, portem micro-USB OTG J2 i gniazdem Ethernet PoE.",
+    "asks": {
+      "fastboot": {
+        "title": "Jeszcze jedno kliknięcie",
+        "body": "Panel uruchomił się ponownie w swoim oryginalnym Rockchip Loader."
+      },
+      "adb": {
+        "title": "Ostatnie kliknięcie i gotowe",
+        "body": "Twój panel uruchamia nowe oprogramowanie. Zostaw ekran w spokoju, aż zakończy uruchamianie."
+      },
+      "connect": {
+        "title": "Połącz z panelem",
+        "body": "Podłącz go do tego komputera i zostaw włączony."
+      }
+    },
+    "time": {
+      "total": "około 8 minut"
+    },
+    "recoveryNote": {
+      "title": "Usuń zworkę TP1–TP2 przed połączeniem",
+      "body": "TP1–TP2 zwiera magistralę eMMC do masy, aby wejść w MaskROM. Około 2 sekund po włączeniu zasilania panelu przez PoE całkowicie usuń zworkę, zanim połączysz się w Kiln, żeby pamięć eMMC mogła się zainicjować."
+    },
+    "recoverySteps": [
+      "**Zdejmij tylną pokrywę** (4 śruby), aby dostać się do płyty głównej, i podłącz **kabel micro-USB z przesyłem danych** z tego komputera do portu **J2** (prawa górna krawędź płyty).",
+      "**Odłącz Ethernet PoE** (i ewentualne zasilanie 12 V DC), aby panel był wyłączony.",
+      "**Zewrzyj TP1 i TP2** (obok układu eMMC na środku płyty) pęsetą, a potem **podłącz Ethernet PoE z powrotem**.",
+      "**Poczekaj około 2 sekund, a potem całkowicie usuń zworkę.** Ekran pozostanie czarny w Rockchip MaskROM (`2207:330d`), co jest normalne."
+    ],
+    "drivers": {
+      "win": "Jeśli Rockchip MaskROM / Loader (2207:330d) nie pojawia się albo nie chce się otworzyć, użyj programu Zadig, żeby raz przypisać mu sterownik WinUSB, a potem odłącz panel i ponownie wprowadź go w tryb odzyskiwania.",
+      "linux": "Jeśli Rockchip MaskROM / Loader (2207:330d) nie pojawia się albo nie chce się otworzyć, dodaj jednorazową regułę udev dla 2207:330d, a potem odłącz panel i ponownie wprowadź go w tryb odzyskiwania."
+    },
+    "undo": {
+      "factory": {
+        "title": "Przywróć oryginalne oprogramowanie (tylko tryb odzyskiwania)",
+        "detail": "Przywraca oryginalny obraz rozruchowy Dahua bezpośrednio w trybie odzyskiwania. Użyj tej opcji, jeśli Android się nie uruchamia.",
+        "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem Dahua."
+      },
+      "keep": {
+        "title": "Zachowaj swoje ustawienia",
+        "detail": "Usuwa Glassworks i działający w pamięci RAM moduł wyłączający zbędne aplikacje, ponownie włącza aplikacje Dahua i przywraca oryginalny obraz rozruchowy.",
+        "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem i aplikacjami Dahua."
+      },
+      "giveBack": {
+        "lede": "Zostaw panel włączony i podłączony przez micro-USB. Kiln usunie Glassworks, ponownie włączy aplikacje Dahua i uruchomi panel od razu w trybie odzyskiwania, bez użycia TP1–TP2.",
+        "giving": "Usuwanie Glassworks",
+        "back": "Glassworks został usunięty, a aplikacje Dahua znów są włączone",
+        "stillOn": "Glassworks jest nadal aktywny"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Włączone",
+        "line": "Aktualizacje z Home Assistant instalują się automatycznie w tle."
+      },
+      "missing": {
+        "word": "Stuknięcie za każdym razem",
+        "line": "Każda aktualizacja poprosi o stuknięcie na panelu. Uruchom Kiln ponownie w dowolnej chwili, żeby włączyć automatyczne aktualizacje."
+      },
+      "unknown": {
+        "word": "Niepotwierdzone",
+        "line": "Kiln nie mógł tego sprawdzić automatycznie — zajrzyj w Ustawienia → Urządzenie na swoim panelu."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Kabel micro-USB z przesyłem danych i mały śrubokręt do zdjęcia tylnej pokrywy",
+      "Pęseta (lub kawałek przewodu) do krótkiego zwarcia TP1–TP2 podczas zimnego startu przez PoE przy pierwszej instalacji"
+    ],
+    "wayBack": "Kiln tworzy kopię zapasową, zanim cokolwiek zapisze, i nie zmienia bootloadera ani systemu. Cofnij automatycznie uruchamia panel w trybie odzyskiwania, aby przywrócić oryginalne oprogramowanie Dahua."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Instalacja"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "frame": {
+    "summary": "10-calowy ścienny panel domofonowy 1024×600 z PoE i Wi-Fi, 2 GB RAM, 64-bitowym Androidem 8.1, 8 przewodowymi wejściami alarmowymi i 2 przewodowymi wyjściami GPIO. Instaluje się w Chrome lub Edge przez USB w trybie MaskROM bez ruszania U-Boota."
+  },
+  "recovery": {
+    "button": {
+      "what": "pola testowe TP1 i TP2 obok układu eMMC, blisko środka płytki (między U1 a U9): zewrzyj je na chwilę podczas podłączania zasilania PoE i puść po około 2 sekundach"
+    },
+    "ready": {
+      "says": "W Rockchip PX30 MaskROM (2207:330d). Usuń zworkę TP1–TP2 przed połączeniem."
+    },
+    "labels": {
+      "screws": "Wykręć 4 śruby plastikowej tylnej pokrywy",
+      "cover": "Zdejmij tylną pokrywę, aby odsłonić płytę główną",
+      "hold": "Zewrzyj pęsetą TP1 i TP2 obok układu eMMC",
+      "plug": "Podłącz kabel micro-USB z przesyłem danych do J2 (prawa górna krawędź)",
+      "cord": "Podłącz Ethernet PoE (lub 12 V DC), poczekaj około 2 s i usuń zworkę"
+    }
   }
 }

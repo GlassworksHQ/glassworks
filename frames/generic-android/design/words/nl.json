@@ -40,6 +40,10 @@
         "name": "Camera",
         "without": "de cameramodule heeft geen beeld"
       },
+      "notifications": {
+        "name": "Meldingen",
+        "without": "op een Samsung kan het scherm niet zelf aangaan"
+      },
       "secure-settings": {
         "name": "Automatische locatie",
         "without": "de Bluetooth-proxy kan Locatie niet automatisch aanzetten"
@@ -60,5 +64,9 @@
       "USB-foutopsporing op de tablet: Kiln laat zien hoe"
     ],
     "wayBack": "Er wordt niets op de tablet vervangen. Met Ongedaan maken verwijder je de app."
+  },
+  "frame": {
+    "summary": "De kern en de modules die geen speciale hardware nodig hebben. Zonder root.",
+    "legacy": "Op Android 6–7 als legacy-build: bevroren engine, alleen voor je eigen Home Assistant"
   }
 }

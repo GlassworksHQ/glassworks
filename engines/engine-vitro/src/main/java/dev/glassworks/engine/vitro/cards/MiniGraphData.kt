@@ -63,15 +63,17 @@ internal object MiniGraphData {
     /** `getMin`, `getAvg` and `getMax` (`utils.js:3-11`) over the entity's history, or null without one. */
     fun extrema(history: List<HistoryPoint>): Extrema? {
         if (history.isEmpty()) return null
+        val attributes = history as? MiniGraphAttributePoints
+        fun number(p: HistoryPoint) = attributes?.number(p) ?: MiniGraphStates.plain(p.value)
         var lo = history[0]
         var hi = history[0]
         var sum = 0.0
         for (p in history) {
-            val v = MiniGraphStates.plain(p.value)
-            if (v < MiniGraphStates.plain(lo.value)) lo = p
-            if (v > MiniGraphStates.plain(hi.value)) hi = p
+            val v = number(p)
+            if (v < number(lo)) lo = p
+            if (v > number(hi)) hi = p
             sum += v
         }
-        return Extrema(lo, sum / history.size, hi)
+        return Extrema(attributes?.display(lo) ?: lo, sum / history.size, attributes?.display(hi) ?: hi)
     }
 }

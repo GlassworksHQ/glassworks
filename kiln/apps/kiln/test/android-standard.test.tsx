@@ -78,8 +78,9 @@ describe('the tablet after its install', () => {
   it('Done is the S1\'s, with the tablet\'s Manage page', async () => {
     const { standard } = await show('done');
     await vi.waitFor(() => expect(standard.store.state.done?.managePage).toBeDefined());
-    expect(screen.getByRole('heading', { name: 'You’re all set' })).toBeTruthy();
-    expect(screen.getByText(/change any of these later on the Manage page, using a 6-digit code shown on the tablet/i)).toBeTruthy();
+    await screen.findByRole('heading', { name: 'You’re all set' }); // Home Assistant has it, and a tablet has no backup to save
+    expect(screen.getByRole('listitem', { name: 'Updates' }).textContent).toBe('UpdatesAutomatic'); // as the install read it back
+    expect(screen.getByRole('link', { name: 'Manage page' }).getAttribute('href')).toBe(standard.store.state.done!.managePage);
   });
 
   it('reads the frame from the catalog: the standard steps less Radio, touch on', () => {

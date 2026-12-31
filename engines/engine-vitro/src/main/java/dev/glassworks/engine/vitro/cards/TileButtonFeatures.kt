@@ -9,6 +9,8 @@ import android.view.View
 import android.view.View.GONE
 import android.view.View.VISIBLE
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardScope
 import dev.glassworks.engine.vitro.ui.OpenWindows
@@ -93,6 +95,7 @@ internal fun TileCardView.buildButtonFeature(cfg: JSONObject, entityId: String):
  */
 internal fun TileCardView.buildTimerPresetsFeature(cfg: JSONObject, entityId: String): View {
     val ctx = cardContext
+    var waiting = HaRelease.hasReported(HaChange.REGISTRY_STREAMS, ctx.haConfig())
     var presets: List<Int> = emptyList()
     fun start(seconds: Int) {
         val now = ctx.store[entityId]
@@ -109,7 +112,7 @@ internal fun TileCardView.buildTimerPresetsFeature(cfg: JSONObject, entityId: St
             labelKey = "ui.card.timer.presets", domain = "timer", slotIcon = "mdi:timer-outline",
             own = DropdownOptions({ presets.map { "$it" to MoreInfoTimerView.presetLabel(it) } }) { start(it.toInt()) },
         )
-        show = featureBinders.last()
+        show = featureBinders.removeAt(featureBinders.lastIndex)
     } else {
         val group = TextButtonGroup(ctx)
         view = group
@@ -121,11 +124,14 @@ internal fun TileCardView.buildTimerPresetsFeature(cfg: JSONObject, entityId: St
                 TextButton(label, HaText.ui("ui.dialogs.more_info_control.timer.preset.set", "value" to label), s.state == "unavailable") { start(p) }
             })
         }
-        featureBinders += show
+    }
+    featureBinders += { state ->
+        if (waiting && state?.domain == "timer") view.visibility = View.INVISIBLE else show(state)
     }
     renewingSubscription {
         ctx.whileShown.hold {
             ctx.session.entityRegistryEntries.watch(entityId) { entry ->
+                waiting = false
                 presets = MoreInfoTimerView.presetsOf(entry?.optJSONObject("options")?.optJSONObject("timer")?.optJSONArray("presets"))
                 show(ctx.store[entityId])
                 refreshFeatureLayout?.invoke()

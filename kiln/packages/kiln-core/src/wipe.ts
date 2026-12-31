@@ -62,6 +62,15 @@ export class StorageNotErased extends Error {
   constructor(message: string, readonly started: boolean, readonly why?: 'copy' | 'flush') { super(message); this.name = 'StorageNotErased'; }
 }
 
+/**
+ * An install stopped before a write, because the device can't take or keep it: before its first one (InstallerLink.checkWrites),
+ * with nothing written, or `wrote`, before a later one. `why`: `flush`, the device can't confirm that a write is stored,
+ * so the same try would stop at the same place.
+ */
+export class WritesRefused extends Error {
+  constructor(message: string, readonly why?: 'flush', readonly wrote = false) { super(message); this.name = 'WritesRefused'; }
+}
+
 /** A waiting bootloader message: its command, and what it asks of recovery, line by line (`--wipe_data`, `--reason=…`). */
 export interface BootMessage { command: string; args: string[] }
 

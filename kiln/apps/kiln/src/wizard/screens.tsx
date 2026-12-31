@@ -9,7 +9,6 @@ import type { DetectedFrame } from '@glassworks/frames/catalog';
 import { fmtSize, parseBackupDate } from '@glassworks/kiln-core';
 import Link from 'next/link';
 import { BuiltOn, stepCredits } from '../components/Credit';
-import { SilentUpdates } from '../components/SilentUpdates';
 import { StarOnGitHub } from '../components/StarOnGitHub';
 import { LastRun } from '../components/LastRun';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -35,6 +34,7 @@ import { useKilnT } from '../i18n/kiln';
 import { useSetupT } from '../i18n/setup';
 import { rich } from '../i18n/rich';
 import { upperFirst } from '../i18n/made';
+import { Installed } from './Installed';
 import {
   backupHint,
   canProveOriginal,
@@ -644,7 +644,7 @@ export function Firing({ s, session, frame }: P) {
 
       {!undo && safety.truth.hasFullBackup && s.backup && (
         <div className={x.step} role="group" aria-label={t('firing.savedBackup')}>
-          <BackupDownload backup={describeBackup(s.backup)} session={session} stopped proveOriginal={safety.truth.canProveOriginal} />
+          <BackupDownload backup={describeBackup(s.backup)} session={session} proveOriginal={safety.truth.canProveOriginal} />
         </div>
       )}
 
@@ -824,10 +824,9 @@ export function ManagePageRow({ href, the }: { href: string; the: string }) {
   );
 }
 
-function BackupDownload({ backup, session, stopped = false, proveOriginal = true }: {
+function BackupDownload({ backup, session, proveOriginal = true }: {
   backup: NonNullable<DoneState['backup']>;
   session: StandardSession;
-  stopped?: boolean;
   proveOriginal?: boolean;
 }) {
   const t = useKilnT();
@@ -859,11 +858,11 @@ function BackupDownload({ backup, session, stopped = false, proveOriginal = true
             </span>
           )}
         </div>
-        <button type="button" className={stopped || backup.diagnostic ? 'btn ghost' : 'btn ember'} disabled={preparing} aria-describedby="backup-info" onClick={() => { void saveBackup(); }}>
-          {preparing ? t('backup.preparing') : backup.diagnostic ? t('backup.downloadDiagnostic') : stopped ? t('backup.download') : t('backup.downloadZip')}
+        <button type="button" className="btn ghost" disabled={preparing} aria-describedby="backup-info" onClick={() => { void saveBackup(); }}>
+          {preparing ? t('backup.preparing') : backup.diagnostic ? t('backup.downloadDiagnostic') : t('backup.download')}
         </button>
       </div>
-      <p className="small">{backupHint(backup, proveOriginal, t, tx)}{!stopped && !backup.diagnostic && <> {rich(t, 'backup.restore', { undo: <b>{t('backup.undo')}</b>, choose: <b>{t('backup.choose')}</b> })}</>}</p>
+      <p className="small">{backupHint(backup, proveOriginal, t, tx)}</p>
       {error && <p role="alert" className="status err">{backup.diagnostic ? t('backup.failedDiagnostic') : t('backup.failed')}</p>}
       {preview && <p role="status" className="small">{t('backup.demo')}</p>}
       {backup.error && <p className="status err" role="alert">{tx(backup.error)}</p>}
@@ -912,8 +911,8 @@ export function StorageCopy({ session, ahead = false }: { session: Session; ahea
 }
 
 /**
- * 7 · Done: calm Uplight completion with cool sky-to-violet light on the panel stage.
- * Backup download remains the single ember action when present; otherwise Back to Kiln leads.
+ * 7 · Done: calm Uplight completion with cool sky-to-violet light on the panel stage. After an install it is the list of
+ * what is left (Installed.tsx); after Undo, what is back.
  */
 export function Done({ s, session, frame, children, proveOriginal = true, radioSkipped }: SP & {
   children?: ReactNode;
@@ -923,34 +922,23 @@ export function Done({ s, session, frame, children, proveOriginal = true, radioS
   const t = useKilnT();
   const tx = useText();
   const d = s.done!;
-  const isUndo = s.flow === 'undo';
-  const heading = doneTitle(d, proveOriginal, t, tx);
+  if (s.flow === 'install') return <Installed s={s} session={session} frame={frame} proveOriginal={proveOriginal}>{children}</Installed>;
   return (
     <section className="card" aria-labelledby="h">
       <p className={x.eyebrow}>
         <i className={x.dot} aria-hidden="true" />
-        {isUndo ? t('undo.done.eyebrow') : t('shell.complete')}
+        {t('undo.done.eyebrow')}
       </p>
-      <h2 id="h">{heading}</h2>
-      {/* with a backup, two steps in order (issue 672): keep the backup first, then Home Assistant */}
-      {d.backup ? <>
-        <div className={x.step} role="group" aria-labelledby="backup-h">
-          <h3 id="backup-h">{t('done.backup.title')}</h3>
-          <BackupDownload backup={d.backup} session={session} proveOriginal={proveOriginal} />
-        </div>
-        <div className={x.step} role="group" aria-labelledby="next-h">
-          <h3 id="next-h">{t('done.next.title')}</h3>
-          <p className="lede">{tx(d.body)}</p>
-        </div>
-      </> : <p className="lede">{tx(d.body)}</p>}
-      {isUndo && d.removal && <RemovalResult note={d.removal} />}
-      {isUndo && d.radioWarning && (
+      <h2 id="h">{doneTitle(d, proveOriginal, t, tx)}</h2>
+      {d.body && <p className="lede">{tx(d.body)}</p>}
+      {d.removal && <RemovalResult note={d.removal} />}
+      {d.radioWarning && (
         <>
           <p className="small">{radioSkipped?.verified ?? t('undo.done.bootVerified')}</p>
           <Note tone="turn" title={d.radioWarning === 'skipped' ? t('undo.done.radioSkipped') : t('undo.done.radioUnconfirmed')}>{radioSkipped?.next ?? t('undo.done.radioNext')}</Note>
         </>
       )}
-      {isUndo && !d.radioWarning && (
+      {!d.radioWarning && (
         <div className={x.uCard}>
           <div className={x.uCardBody}>
             <b>{t('undo.done.verifiedTitle')}</b>
@@ -958,44 +946,25 @@ export function Done({ s, session, frame, children, proveOriginal = true, radioS
           </div>
         </div>
       )}
-      {isUndo && !!d.left?.length && (
+      {!!d.left?.length && (
         <Note tone="info">
           {d.left.some((l) => l.what === 'network-check') && <span>{t('undo.done.leftNetworkCheck')} </span>}
           {d.left.some((l) => l.what === 'adb-key-timeout') && <span>{t('undo.done.leftKeyTimeout')}</span>}
         </Note>
       )}
-      {isUndo && d.launcherOff && (
+      {d.launcherOff && (
         <Note tone="info" title={t('undo.done.launcherOff', { maker: d.launcherOff })}>
           {t('undo.done.launcherOffBody', { maker: d.launcherOff, app: frame.app })}
         </Note>
       )}
-      {d.updates && <SilentUpdates words={shownUpdates(d, frame.silent) ?? null} />}
-      {d.keptNewer && (
-        <Note tone="info" title={t('done.keptNewer.title', { app: frame.app, version: d.keptNewer })}>{t('done.keptNewer.body')}</Note>
-      )}
-      {!!d.otherLaunchers?.length && (
-        <Note tone="turn" title={t('done.launchers.title', { app: frame.app })}>
-          {rich(t, 'done.launchers.body', { apps: <code>{d.otherLaunchers.join(', ')}</code> })}
-        </Note>
-      )}
       {children}
-      {d.managePage && <ManagePageRow href={d.managePage} the={`the ${frame.short}`} />}
-      {s.flow === 'install' && <BuiltOn credits={stepCredits(frame.id, frame.credits)} />}
-      {s.flow === 'install' && <StarOnGitHub />}
-      {isUndo ? (
-        <div className={x.undoActs}>
-          <Link className="btn ember" href="/">{t('done.backToKiln')}</Link>
-          <button type="button" className={x.quietLink} onClick={() => { void session.route('install'); }}>
-            {t('undo.done.installAgain')}
-          </button>
-        </div>
-      ) : (
-        <Foot back={null}>
-          <Link className={`btn ${d.backup ? 'ghost' : 'ember'}`} href="/">{t('done.backToKiln')}</Link>
-          {s.flow === 'install' && session.canUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('done.undo')}</button>}
-        </Foot>
-      )}
-      {isUndo && d.showLog && <TechLog s={s} lines />}
+      <div className={x.undoActs}>
+        <Link className="btn ember" href="/">{t('done.backToKiln')}</Link>
+        <button type="button" className={x.quietLink} onClick={() => { void session.route('install'); }}>
+          {t('undo.done.installAgain')}
+        </button>
+      </div>
+      {d.showLog && <TechLog s={s} lines />}
     </section>
   );
 }
@@ -1510,7 +1479,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
   const saved = f.backup && (
     <div className={x.step} role="group" aria-label={f.backup.diagnostic ? t('diagnosis.privateCopy') : t('failure.savedBackup')}>
       {f.backup.diagnostic && <h3>{t('diagnosis.privateCopy')}</h3>}
-      <BackupDownload backup={f.backup} session={session} stopped proveOriginal={proveOriginal} />
+      <BackupDownload backup={f.backup} session={session} proveOriginal={proveOriginal} />
     </div>
   );
   return (

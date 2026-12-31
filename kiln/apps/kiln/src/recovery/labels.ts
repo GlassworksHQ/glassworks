@@ -9,12 +9,14 @@ export const LABELS: Record<string, string> = {
 
 /** The drawing's own words (player.ts `mount`): English here; the screen passes its language's. */
 export interface PlayerWords {
+  hold: string;
   wiring: string;
   vcc: string;
   uartTitle(label: string, voltage: number): string;
 }
 
 export const PLAYER_WORDS: PlayerWords = {
+  hold: t('recovery.hold'),
   wiring: t('recovery.uart.wiring'), vcc: t('recovery.uart.vcc'),
   uartTitle: (label, voltage) => t('recovery.uart.title', { label, voltage }),
 };

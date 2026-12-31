@@ -753,6 +753,28 @@ class TwoWakeWordsTest {
         assertEquals("the one that asked", 2, ha.assistant(ha.client.received().request().string(5)))
     }
 
+    /** #5544: whether Home Assistant turns the word down before or after the app would listen makes no difference. */
+    @Test fun fromAWakeWordOnTheQuestionWaitsForAPerson() {
+        firstWordCheckedWhileAQuestionWaits()
+        assertFalse("while it is checked", panel.controller.answerByItself { false })
+        ha.client.event(VoiceEventType.WAKE_WORD_REJECTED)
+        ha.client.event(VoiceEventType.RUN_END)
+        ha.client.received()
+        assertFalse("and after it", panel.controller.answerByItself { false })
+        assertTrue(ha.client.received().none { it.type == Msg.VOICE_ASSISTANT_REQUEST })
+        assertEquals(VoiceEvent.Question, panel.events.last())
+        assertTrue("a tap answers", panel.controller.answerQuestion())
+        ha.client.startResponse()
+        ha.client.event(VoiceEventType.RUN_START)
+        ha.client.event(VoiceEventType.INTENT_END, "conversation_id" to "abc", "continue_conversation" to "1")
+        ha.client.event(VoiceEventType.TTS_END, "url" to "http://192.0.2.1/b.mp3")
+        ha.client.event(VoiceEventType.RUN_END)
+        ha.client.received()
+        panel.finishPlayback!!(true)
+        assertEquals(VoiceEvent.Question, panel.events.last())
+        assertTrue("the next question starts afresh", panel.controller.answerByItself { false })
+    }
+
     @Test fun theTapOnTheQuestionTakesOverFromACheck() {
         firstWordCheckedWhileAQuestionWaits()
         assertTrue(panel.controller.answerQuestion())

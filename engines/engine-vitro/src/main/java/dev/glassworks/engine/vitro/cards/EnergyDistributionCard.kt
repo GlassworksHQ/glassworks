@@ -140,15 +140,16 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
             }
         }
         val border = borderPx(1f, ctx.dp)
+        // ha-card.ts:69 `.card-actions { border-top: 1px solid var(--divider-color, #e8e8e8); }`
         val bar = object : FrameLayout(ctx.context) {
-            val rule = android.graphics.Paint().apply { color = ctx.liveColor("divider-color") }
+            val rule = android.graphics.Paint().apply { color = ctx.shortBorderColor("divider-color", 0xFFE8E8E8.toInt()) }
             override fun dispatchDraw(canvas: android.graphics.Canvas) {
                 canvas.drawRect(0f, 0f, width.toFloat(), border.toFloat(), rule)
                 super.dispatchDraw(canvas)
             }
         }
         ctx.onColors(bar) {
-            val next = ctx.liveColor("divider-color")
+            val next = ctx.shortBorderColor("divider-color", 0xFFE8E8E8.toInt())
             if (bar.rule.color != next) {
                 bar.rule.color = next
                 bar.invalidate()

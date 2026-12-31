@@ -103,5 +103,22 @@
       "Secteur débranché : alimente la carte ouverte uniquement par USB"
     ],
     "wayBack": "Kiln enregistre une sauvegarde du logiciel de démarrage de ton panneau avant de rien écrire, et Annuler le remet en place."
+  },
+  "frame": {
+    "summary": "Un panneau mural portrait de 4,7 pouces avec radio Zigbee intégrée, sous Android 8.1 avec une chaîne de démarrage non signée."
+  },
+  "recovery": {
+    "button": {
+      "what": "les six pastilles en bas à gauche, le port micro-USB en bas. Relie UBOOT et GND avec un petit morceau de métal nu, comme un trombone déplié. Ne touche pas la pastille du milieu (RST)"
+    },
+    "ready": {
+      "says": "Relâche. L’écran reste noir."
+    },
+    "labels": {
+      "screws": "Retire les quatre vis du capot arrière",
+      "cover": "Déclipse le capot arrière",
+      "hold": "Relie UBOOT et GND",
+      "plug": "Branche le câble micro-USB sur la carte"
+    }
   }
 }

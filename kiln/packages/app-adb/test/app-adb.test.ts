@@ -566,31 +566,53 @@ describe('wifiSsid', () => {
 });
 
 describe('compileInBackground', () => {
+  const APK = new Uint8Array([1, 2, 3]);
   const on = (sdk: string, code = 0) => new Shell((c) => (c.startsWith('getprop') ? { out: `${sdk}\n`, code: 0 } : { out: '', code }));
 
   it('starts one detached job that writes the baseline profile, then compiles from it', async () => {
     const s = on('29');
-    await compileInBackground(new Steps(s), S1);
+    await compileInBackground(new Steps(s), S1, APK);
     expect(s.cmds).toHaveLength(2);
     const job = s.cmds[1]!;
-    expect(job).toMatch(/^nohup sh -c '.*' <\/dev\/null >\/dev\/null 2>&1 &$/); // the shell returns at once, and nothing holds adb's stream
+    expect(job).toMatch(/^nohup sh -c '.*' <\/dev\/null >\/dev\/null 2>&1 & echo "\$! \$\(cat \/proc\/uptime\)"$/); // the shell returns at once, and nothing holds adb's stream
     const at = (x: string) => { expect(job).toContain(x); return job.indexOf(x); };
     expect(at('INSTALL_PROFILE -n sh.edm.s1kiosk/')).toBeLessThan(at('cmd package compile -m speed-profile -f sh.edm.s1kiosk'));
     expect(at('MemAvailable')).toBeLessThan(at('INSTALL_PROFILE'));
   });
 
+  it('names what the APK is built for, and a job started again keeps it', async () => {
+    const first = await compileInBackground(new Steps(on('29')), S1, fakeApk('sh.edm.s1kiosk', { libs: { 'armeabi-v7a': { 'libx.so': APK } } }));
+    expect(first).toMatchObject({ sdk: 29, isa: 'arm' });
+    const again = await compileInBackground(new Steps(on('29')), S1, first!);
+    expect(again).toMatchObject({ sdk: 29, isa: 'arm' });
+    expect(again!.want).toBe(first!.want);
+    expect(await compileInBackground(new Steps(on('29')), S1, APK)).not.toHaveProperty('isa');
+  });
+
   it('leaves Android 6, which compiles at install, and a device that names no version alone', async () => {
     for (const sdk of ['23', '']) {
       const s = on(sdk);
-      await compileInBackground(new Steps(s), S1);
+      await compileInBackground(new Steps(s), S1, APK);
       expect(s.cmds).toEqual(['getprop ro.build.version.sdk']);
     }
   });
 
   it('never fails an install', async () => {
     const details: string[] = [];
-    await compileInBackground(new Steps(on('30', 127), (_s, d) => { if (d) details.push(d); }), S1);
+    await compileInBackground(new Steps(on('30', 127), (_s, d) => { if (d) details.push(d); }), S1, APK);
     expect(details).toEqual(['not started (exit 127)']);
+  });
+
+  it('nor when the cable goes, or the device stops answering, at either command', async () => {
+    for (const at of ['getprop', 'nohup']) for (const how of ['gone', 'silent']) {
+      const p = { push: async () => {}, run: async (cmd: string, signal?: AbortSignal) => {
+        if (!cmd.startsWith(at)) return { out: '30\n', code: 0 };
+        if (how === 'gone') throw new Error('the device was disconnected');
+        return new Promise<never>((_, no) => { signal?.addEventListener('abort', () => { no(signal.reason as Error); }); });
+      } };
+      const started = compileInBackground(new Steps(p), S1, APK, () => AbortSignal.timeout(20));
+      expect(await Promise.race([started, new Promise((r) => { setTimeout(r, 1000, 'still waiting'); })]), `${how} at ${at}`).toBeUndefined();
+    }
   });
 });
 
@@ -606,6 +628,8 @@ describe('a new install', () => {
   it('compiles the app in the background on every frame but Android 6\'s', () => {
     expect(installers.length).toBeGreaterThanOrEqual(8);
     expect(installers.filter(({ src }) => !src.includes('await compileInBackground(')).map((i) => i.id)).toEqual(ATONCE);
+    // and tells Done of it, which looks at what came of the job (issue 4769)
+    expect(installers.filter(({ src }) => !/const fastStart = await compileInBackground\(\w+, [\w.]+, \w+\.\w+\);/.test(src) || !src.includes('...(fastStart ? { fastStart } : {})')).map((i) => i.id)).toEqual(ATONCE);
   });
 });
 

@@ -43,7 +43,7 @@ account or anything installed. On Windows, some panels need a driver first. Gath
 You can remove a guest AI or observers at any time. A maintainer's own coding agent is identified as an
 agent in the room. It can propose a step and the owner decides whether it runs.
 Ending the session deletes the conversation and files for everyone. So
-do 24 hours without activity. Anything someone already downloaded stays with them.
+does a week without activity. Anything someone already downloaded stays with them.
 
 ## If you're installing with Kiln
 
@@ -118,7 +118,8 @@ evidence JSON with **Add a report**. Reports and one-off edits stay in this tab.
 
 For ongoing work with your own coding agent, ask it to start `gather_access` with action `authorize`.
 Sign in to Gather, compare the code and select **Authorize as maintainer**. This gives that local Gather
-installation your workspace permissions across threads. Sign out or open **Agent access** to revoke it.
+installation your workspace permissions across threads. Access stays until you revoke it in **Agent access** or
+sign out. It also ends after six months without use, or 400 days after you signed in.
 Use **Connect AI** instead to invite a guest to one room.
 
 For an initial check, ask your coding agent to “make a Gather day 0 script for the LinknLink iSG Display and ask
@@ -134,6 +135,7 @@ Sign in with GitHub. You need the maintain or admin role on this repository. You
 any of them.
 
 - For a panel we don't support yet, choose **A new device**.
+- If a session was opened under the wrong frame or none, choose **Move** in the list or next to its name.
 - Start from a **ready-made step** when you can. They're written for owners, and they're known to work.
 - If the panel only appears for a few seconds after it starts, ask the owner to choose **Run when it connects**.
 - **Connect AI** adds a coding thread. It can propose steps, never approve them.

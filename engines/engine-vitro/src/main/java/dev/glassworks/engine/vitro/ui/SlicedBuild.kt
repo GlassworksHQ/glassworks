@@ -33,6 +33,7 @@ internal class CardStep(
 ) {
     /** Its place among the page's steps ([PreparedPartial]). */
     var order = 0
+    var parts: CardParts? = null
 }
 
 /**
@@ -115,7 +116,7 @@ internal class SlicedBuild(
     fun place(view: VitroView, made: List<Pair<CardStep, View>>) {
         fun attach() {
             for ((step, card) in made) {
-                step.place(card)
+                step.placeCard(card, view.viewCache[index]?.let { view.viewCache.cardsHidden[it] } == true)
                 unfinished.partial?.placed(step, card)
             }
             if (foreground) unfinished.partial?.advanced(steps)

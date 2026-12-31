@@ -33,6 +33,8 @@
   "settings.dashboard.account": "Dashboard-Anmeldung",
   "settings.dashboard.addressHint": "Automatisch gefunden (z. B. http://homeassistant.local:8123)",
   "settings.dashboard.auto": "Automatisch",
+  "settings.dashboard.custom": "Benutzerdefiniert",
+  "settings.dashboard.default": "Standard",
   "settings.dashboard.found": "Automatisch gefunden",
   "settings.dashboard.foundHost": "{host} · automatisch gefunden",
   "settings.dashboard.full": "Vollbild",

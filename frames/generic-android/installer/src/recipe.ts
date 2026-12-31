@@ -13,7 +13,7 @@
 // 6. Hand over to setup over the LAN (#34): the app's setup channel gives its address, Kiln links its page.
 // 7. Read whether the device has a PIN, pattern or password (#522), for Done's advice. Read-only.
 import type { PanelShell } from '@glassworks/adb';
-import { ConnectionEnded, OtherKey, Steps, answer, answerLines, apkInfo, apkPermissions, ReadTimeout, compileInBackground, dropAdmin, firstLine, isDowngrade, isInstalled, kioskVersion, limitReads, mustAnswer, overlayAllowed, startApp, type ApkInfo, type StepFn } from '@glassworks/app-adb';
+import { ConnectionEnded, OtherKey, Steps, answer, answerLines, apkInfo, apkPermissions, ReadTimeout, compileInBackground, dropAdmin, firstLine, isDowngrade, isInstalled, kioskVersion, limitReads, mustAnswer, overlayAllowed, startApp, type ApkInfo, type FastStartJob, type StepFn } from '@glassworks/app-adb';
 import { parsePreferredHome } from '@glassworks/lululemon-mirror-installer';
 import { SETUP_SOCKET, SetupChannel, type SetupState } from '@glassworks/setup-channel';
 import { APPS, MIN_API, androidName, appFor, type GenericApp } from './app';
@@ -94,7 +94,7 @@ export interface SilentUpdatesResult {
  */
 export type ScreenLock = 'secure' | 'none';
 
-export interface GenericInstalled { plan: Plan; app: AppVersion; updated: boolean; keptNewer?: string; grants: Grant[]; silentUpdates: SilentUpdatesResult; home: HomeResult; handoff: Handoff; screenLock?: ScreenLock }
+export interface GenericInstalled { plan: Plan; app: AppVersion; updated: boolean; keptNewer?: string; grants: Grant[]; silentUpdates: SilentUpdatesResult; home: HomeResult; handoff: Handoff; screenLock?: ScreenLock; fastStart?: FastStartJob }
 
 /** The parts of install the screen follows, in order. `home` with `pick`: waiting for the person's tap. */
 export type GenericPhase =
@@ -581,8 +581,8 @@ export async function installGeneric(shell: PanelShell, o: GenericOptions): Prom
     r.detail(handoff.setupPage ? `setup page: ${handoff.setupPage}` : handoff.why ?? '');
   }
   const screenLock = await readScreenLock(r);
-  await compileInBackground(r, app);
-  return { plan, app: version, updated: !!plan.installed && !keptNewer, ...(keptNewer ? { keptNewer } : {}), grants, silentUpdates: silent, home, handoff, ...(screenLock ? { screenLock } : {}) };
+  const fastStart = await compileInBackground(r, app, o.apk);
+  return { plan, app: version, updated: !!plan.installed && !keptNewer, ...(keptNewer ? { keptNewer } : {}), grants, silentUpdates: silent, home, handoff, ...(screenLock ? { screenLock } : {}), ...(fastStart ? { fastStart } : {}) };
 }
 
 const FIRE_LAUNCHER_PKG = 'com.amazon.firelauncher';

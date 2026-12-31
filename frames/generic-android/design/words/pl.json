@@ -26,7 +26,7 @@
       "ins": "tabletem",
       "loc": "tablecie"
     },
-    "app": "Glassworks dla Androida",
+    "app": "Glassworks na Androida",
     "needs": {
       "release": "Android 6",
       "local": "Android 6"
@@ -46,6 +46,10 @@
       "camera": {
         "name": "Aparat",
         "without": "moduł kamery nie będzie miał obrazu"
+      },
+      "notifications": {
+        "name": "Powiadomienia",
+        "without": "na Samsungu ekran nie może sam się włączyć"
       },
       "secure-settings": {
         "name": "Automatyczna lokalizacja",
@@ -67,5 +71,9 @@
       "Debugowanie USB na tablecie: Kiln pokaże ci, jak je włączyć"
     ],
     "wayBack": "Nic na tablecie nie zostanie zastąpione. Cofnij usuwa aplikację."
+  },
+  "frame": {
+    "summary": "Podstawowa aplikacja i moduły, które nie wymagają specjalnego sprzętu. Bez roota.",
+    "legacy": "Na Androidzie 6–7 wersja legacy: zamrożony silnik, tylko twój Home Assistant"
   }
 }

@@ -84,7 +84,7 @@ internal fun TileCardView.buildLockOpenDoorFeature(entityId: String): View {
         if (s != null && shown) {
             val confirm = at == OpenDoor.CONFIRM
             val text = HaText.ui(if (confirm) "ui.card.lock.open_door_confirm" else "ui.card.lock.open_door")
-            group.bind(listOf(TextButton(text, text, !MoreInfoLockView.canOpen(s), fill = if (confirm) ctx.liveColor("warning-color") else null, onTap = ::press)))
+            group.bind(listOf(TextButton(text, text, !MoreInfoLockView.canOpen(s), fill = if (confirm) ctx.livePaint("warning-color") else null, onTap = ::press)))
         }
     }
     renewingSubscription {

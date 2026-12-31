@@ -35,7 +35,7 @@ beforeAll(() => {
 const sessions: Session[] = [];
 afterEach(() => { cleanup(); for (const s of sessions.splice(0)) s.close(); });
 
-const block = () => document.querySelector('[aria-label="Silent updates"]')?.textContent;
+const block = () => document.querySelector('[aria-labelledby="updates-h"]')?.textContent;
 const until = async (what: string, f: () => boolean) => {
   for (let i = 0; i < 500 && !f(); i++) await act(() => new Promise((r) => setTimeout(r, 10)));
   if (!f()) throw new Error(`timed out waiting for ${what}`);
@@ -51,14 +51,14 @@ describe('the S1', () => {
 
   it('Done: On when the boot image has the root update service', async () => {
     await s1('done');
-    expect(block()).toBe('Silent updatesOnUpdates from Home Assistant install automatically in the background.');
+    expect(block()).toBe('UpdatesAutomatic');
     // it lands after Done opens, so the live region says it too
-    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('You’re all set. Silent updates: On.');
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('One thing left. Added to Home Assistant. Updates: Automatic.');
   });
 
   it('Done: a tap each on a boot image from before the service, and how to add it', async () => {
     await s1('done-old-boot');
-    expect(block()).toBe('Silent updatesA tap eachEach update asks for a tap on your panel. Run Kiln again anytime to turn on automatic updates.');
+    expect(block()).toBe('!UpdatesA tap eachEach update asks for a tap on your panel. Run Kiln again anytime to turn on automatic updates.');
   });
 
   it('Done names another app that may take the screen, and says nothing of it when there is none', async () => {
@@ -81,16 +81,16 @@ describe('the S1', () => {
   it("Done in German: the frame's own word for the read-back, in the block and the live region", async () => {
     const de = (ns: string) => JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/${ns}/de.json`, 'utf8'));
     const german = { lang: 'de', catalogs: { setup: de('setup'), kiln: de('kiln'), names: await loadFrameNames('de') } };
-    const s = demoSession(s1Demo, 'done');
+    const s = demoSession(s1Demo, 'done-old-boot');
     sessions.push(s);
     render(<I18nProvider loaders={{}} initial={german}><Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" /></I18nProvider>);
-    await act(() => enterDemo(s, s1Demo, 'done'));
-    const word = document.querySelector('.su i')?.textContent;
-    expect(word).toBe('An');
-    expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain(': An.');
+    await act(() => enterDemo(s, s1Demo, 'done-old-boot'));
+    const { word, line } = JSON.parse(readFileSync(`${process.cwd()}/../../../frames/aqara-s1-plus/design/words/de.json`, 'utf8')).words.silent.missing;
+    expect(block()).toBe(`!Updates${word}${line}`);
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain(`Updates: ${word}.`);
     // the session keeps the English words; only the screen says them in the page's language
-    expect(s.store.state.done?.updates?.word).toBe('On');
-    expect(s.store.state.done?.updatesState).toBe('on');
+    expect(s.store.state.done?.updates?.word).toBe('A tap each');
+    expect(s.store.state.done?.updatesState).toBe('missing');
   });
 
   /** A set-up session on the simulated panel reaches Done; `prop` is what the panel answers for the update service's prop. */
@@ -130,14 +130,14 @@ describe('the Mirror', () => {
     const h = handTo();
     await imageDemo(mirrorEntry, 'flash-done', true, {}, h.handOver);
     await done(h.standard());
-    expect(block()).toBe('Silent updatesOnUpdates from Home Assistant install automatically in the background.');
+    expect(block()).toBe('UpdatesAutomatic');
   });
 
   it('Done after the app alone over adb: a normal app, so a click each, and what makes it silent', async () => {
     const h = handTo();
     await appDemo(mirrorEntry, 'done', true, h.handOver);
     await done(h.standard());
-    expect(block()).toBe('Silent updatesA click eachAndroid asks before each update, which needs a USB mouse since the Mirror has no touchscreen. Installing over fastboot makes updates automatic.');
+    expect(block()).toBe('!UpdatesA click eachAndroid asks before each update, which needs a USB mouse since the Mirror has no touchscreen. Installing over fastboot makes updates automatic.');
   });
 
   it('Done after an adb update of the image\'s copy: On', async () => {
@@ -148,23 +148,23 @@ describe('the Mirror', () => {
     await s.install();
     await setUp();
     await done(standard());
-    expect(screen.getByRole('group', { name: 'Silent updates' }).textContent).toMatch(/^Silent updatesOn/);
+    expect(block()).toBe('UpdatesAutomatic');
   });
 
   it("Done in another language: the block and the live line both take the frame's word for it", async () => {
     const de = (ns: string) => JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/${ns}/de.json`, 'utf8'));
     // The Mirror's German words file has no Silent updates words yet: these stand in for one that does.
-    const names = { the: new Map(), frames: new Map([['lululemon-mirror', { device: { silent: { on: { word: 'An' } } } }]]) };
+    const names = { the: new Map(), frames: new Map([['lululemon-mirror', { device: { silent: { 'normal-app': { word: 'Ein Klick' } } } }]]) };
     const h = handTo();
-    await imageDemo(mirrorEntry, 'flash-done', true, {}, h.handOver);
+    await appDemo(mirrorEntry, 'done', true, h.handOver);
     const ss = h.standard();
     render(<I18nProvider loaders={{}} initial={{ lang: 'de', catalogs: { setup: de('setup'), kiln: de('kiln'), names } }}>
       <StandardWizard session={ss} base="/lululemon-mirror" before={[]} />
     </I18nProvider>);
-    await until('Done', () => ss.store.state.screen === 'done' && !!document.querySelector('.su i'));
-    expect(document.querySelector('.su i')?.textContent).toBe('An');
-    expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain(': An.');
-    expect(ss.store.state.done?.updates?.word).toBe('On');
+    await until('Done', () => ss.store.state.screen === 'done' && !!block());
+    expect(block()).toContain('UpdatesEin Klick');
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain('Updates: Ein Klick.');
+    expect(ss.store.state.done?.updates?.word).toBe('A click each');
   });
 
   it('a read that fails says Not confirmed, and undo shows no block', async () => {
@@ -182,7 +182,7 @@ describe('the Mirror', () => {
     await s.install();
     await setUp();
     await done(standard());
-    expect(block()).toBe('Silent updatesNot confirmedKiln couldn\'t check this automatically — look under Settings → Device on the Mirror.');
+    expect(block()).toBe('UpdatesNot confirmedKiln couldn\'t check this automatically — look under Settings → Device on the Mirror.');
     cleanup();
     render(<AppFlow session={await appDemo(mirrorEntry, 'undo-done', true)} />);
     expect(block()).toBeUndefined();

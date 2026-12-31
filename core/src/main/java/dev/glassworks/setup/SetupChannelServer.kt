@@ -124,6 +124,7 @@ object SetupChannelServer {
                     discovered = ChannelState.discovered(prefs.haUrl, prefs.haUrlSource),
                     url = haUrl,
                     signedIn = HaAuth.signedIn,
+                    added = prefs.haSeen || SetupSignals.haSubscribed,
                     signinUrl = ChannelState.signinUrl(ip, haUrl),
                     dashboards = choices?.dashboards,
                     dashboard = choices?.dashboard,

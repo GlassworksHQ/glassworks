@@ -50,6 +50,44 @@ describe("a frame's words", () => {
     }
   });
 
+  // check.py says which of a frame's strings are text and lets only those into a words file. So whatever is in one has
+  // to come out on the page: a key only one of the two calls data is a translation nobody ever sees.
+  it('shows every text tools/i18n/check.py lets into a words file', async () => {
+    const hidden: string[] = [];
+    const look = (at: string, patch: unknown, shown: unknown) => {
+      if (typeof patch === 'string') { if (shown !== patch) hidden.push(at); return; }
+      if (patch === null || typeof patch !== 'object') return;
+      // a noun's forms sit beside it for nounOf, and have no English to lie over
+      for (const [k, v] of Object.entries(patch)) if (k !== 'theForms') look(`${at}.${k}`, v, (shown as Record<string, unknown> | undefined)?.[k]);
+    };
+    for (const [id, langs] of Object.entries(FRAME_WORDS)) {
+      for (const lang of Object.keys(langs)) {
+        // `frame` is the picker's (useDesigns), which takes its two texts as they are
+        const { frame: _frame, recovery, ...words } = (await frameWordsIn(id, lang))!;
+        if (recovery) look(`${id} ${lang} recovery`, recovery, overlay(JSON.parse(readFileSync(join(repo, 'frames', id, 'design/recovery.json'), 'utf8')) as unknown, recovery));
+        look(`${id} ${lang}`, words, overlay(INSTALLERS[id] as unknown, words));
+      }
+    }
+    expect(hidden).toEqual([]);
+  });
+
+  it('lets a line through only under silent', () => {
+    const english = { silent: { on: { word: 'On', line: 'Updates install on their own.' } }, screenLock: { line: 'a lock' }, apk: { line: 'generic-android' }, line: 'release line' };
+    expect(overlay(english, { silent: { on: { word: 'An', line: 'Updates kommen von selbst.' } }, screenLock: { line: 'x' }, apk: { line: 'x' }, line: 'x' }))
+      .toEqual({ ...english, silent: { on: { word: 'An', line: 'Updates kommen von selbst.' } } });
+  });
+
+  // The site translates frame.json by its English (site/src/i18n/data). Kiln's picker shows the same lines.
+  it("says a frame's one-line summary as glassworks.dev does", async () => {
+    for (const [id, langs] of Object.entries(FRAME_WORDS)) {
+      const frame = JSON.parse(readFileSync(join(repo, 'frames', id, 'design/frame.json'), 'utf8')) as Record<string, string>;
+      for (const lang of Object.keys(langs)) {
+        const site = JSON.parse(readFileSync(join(repo, 'site/src/i18n/data', `${lang}.json`), 'utf8')) as Record<string, string>;
+        for (const [k, own] of Object.entries((await frameWordsIn(id, lang))?.frame ?? {})) expect(own, `${id} ${lang} ${k}`).toBe(site[frame[k]!]);
+      }
+    }
+  });
+
   it('allows step titles but keeps routes and link targets from the installer', () => {
     const step = { title: 'Install', route: 'install', transport: 'adb' };
     const patch = { title: 'Installieren', route: 'other', transport: 'other' };
@@ -82,13 +120,14 @@ describe("a frame's words", () => {
     expect(overlay({ title: 'Undo' }, { title: '  ' })).toEqual({ title: 'Undo' });
   });
 
-  it("lays each frame's file over its installer.json without losing a field", async () => {
+  it("lays each frame's file over its own data without losing a field", async () => {
     for (const [id, langs] of Object.entries(FRAME_WORDS)) {
       for (const lang of Object.keys(langs)) {
         const words = (await frameWordsIn(id, lang))!;
+        const design = (name: string) => JSON.parse(readFileSync(join(repo, 'frames', id, 'design', name), 'utf8')) as Record<string, unknown>;
         const installer = INSTALLERS[id] as unknown as Record<string, unknown>;
         for (const [section, patch] of Object.entries(words)) {
-          const english = installer[section];
+          const english = section === 'frame' ? design('frame.json') : section === 'recovery' ? design('recovery.json') : installer[section];
           expect(english, `${id} ${lang} ${section}`).toBeTruthy();
           expect(Object.keys(overlay(english, patch) as object).sort()).toEqual(Object.keys(english as object).sort());
         }

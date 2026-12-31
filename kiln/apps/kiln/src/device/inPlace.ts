@@ -7,7 +7,7 @@
 // IndexedDB and never in the log; the Wi-Fi password never reaches this module.
 import { kilnText as t } from '../i18n/kiln';
 import {
-  BackupStore, BundleSignatureError, backupId, namedBackupZip, sha256Hex, verifyGwsbBundle,
+  BackupStore, BundleSignatureError, backupId, isBackupIdTaken, namedBackupZip, sha256Hex, verifyGwsbBundle,
   type BackupFile, type BackupMeta, type InPlaceCode, type NamedPart,
 } from '@glassworks/kiln-core';
 import {
@@ -19,11 +19,19 @@ import {
 export interface InPlaceStore {
   putBundle(serial: string, digest: string, bytes: Uint8Array): Promise<void>;
   getBundle(serial: string, digest: string): Promise<Uint8Array | undefined>;
-  /** The restore point: the restore image, its manifest and what else the frame keeps with it. */
-  putRestore(serial: string, digest: string, files: readonly NamedPart[]): Promise<void>;
+  /**
+   * Keeps a restore point: the restore image, its manifest and what else the frame keeps with it. One that is kept is
+   * never written over or deleted, also when this browser runs out of room: the same one again changes nothing, and
+   * another under the same digest goes beside it (`<digest>.2`). Returns the digest it is kept under.
+   */
+  putRestore(serial: string, digest: string, files: readonly NamedPart[]): Promise<string>;
   getRestore(serial: string, digest: string): Promise<NamedPart[] | undefined>;
-  /** The newest restore point kept. The caller can redact listed keys even if reading the files fails. */
-  latestRestore(onList?: (records: readonly BackupMeta[]) => void): Promise<{ serial: string; digest: string; files: NamedPart[] } | undefined>;
+  /** The SHA-256 of each file of a kept restore point, as recorded when it was saved: known also when the files can't be read. */
+  restoreSums(serial: string, digest: string): Promise<Record<string, string> | undefined>;
+  /** Every restore point kept, the one saved last first. `saved`: when an install saved it again (markSaved), later than its manifest says. */
+  restores(): Promise<{ serial: string; digest: string; saved?: string }[]>;
+  /** Records when an install saved a restore point that was here already: it stays as it was, its date too. */
+  markSaved(serial: string, digest: string, at: string): Promise<void>;
   /**
    * Records that a copy of this restore point went to the computer: `sum`, its restore image's SHA-256. Continue waits
    * for that copy, and a reload that saves the same restore point again doesn't ask for it twice.
@@ -35,7 +43,42 @@ export interface InPlaceStore {
   persist(): Promise<boolean>;
 }
 
-interface Kept { serial: string; digest: string; bundle?: Uint8Array; restore?: NamedPart[]; copied?: string; at: number }
+interface Kept { serial: string; digest: string; bundle?: Uint8Array; restore?: NamedPart[]; copied?: string; saved?: string; at: number }
+
+/** When a restore point was made, as its manifest says. */
+export const madeOf = (manifest: Uint8Array | undefined): string | undefined => {
+  try {
+    const at = (JSON.parse(new TextDecoder().decode(manifest)) as { createdAt?: unknown }).createdAt;
+    return typeof at === 'string' ? at : undefined;
+  } catch { return undefined; }
+};
+
+/** Whether two saves are the same restore point: the same files, and a manifest that differs only in when it was made. */
+export function sameRestorePoint(a: readonly NamedPart[], b: readonly NamedPart[]): boolean {
+  const text = (d: Uint8Array) => new TextDecoder().decode(d);
+  const undated = (d: Uint8Array) => { try { return JSON.stringify({ ...(JSON.parse(text(d)) as object), createdAt: undefined }); } catch { return text(d); } };
+  return a.length === b.length && a.every((f) => {
+    const g = b.find((x) => x.filename === f.filename)?.data;
+    if (!g) return false;
+    return f.filename === 'manifest.json' ? undated(f.data) === undated(g) : g.length === f.data.length && g.every((x, i) => x === f.data[i]);
+  });
+}
+
+/**
+ * putRestore's rule, on whatever keeps them: `get` (`unreadable`: one is kept there and can't be read back, so its place
+ * is taken) and `add` (false when it's taken by now). Storage that can't be opened or listed says nothing about any one
+ * place: `get` rejects then, and so does this, or it would look for a free place forever.
+ */
+async function keepRestore(digest: string, files: readonly NamedPart[], get: (d: string) => Promise<readonly NamedPart[] | 'unreadable' | undefined>, add: (d: string) => Promise<boolean>): Promise<string> {
+  const isThis = (kept: Awaited<ReturnType<typeof get>>) => !!kept && kept !== 'unreadable' && sameRestorePoint(kept, files);
+  for (let n = 1; ; n++) {
+    const at = n === 1 ? digest : `${digest}.${n}`;
+    const kept = await get(at);
+    if (kept ? isThis(kept) : await add(at)) return at;
+    // another tab kept one there just now: it may be this same one
+    if (!kept && isThis(await get(at))) return at;
+  }
+}
 
 /** An InPlaceStore in memory: demos and tests (one per simulated browser). */
 export function memoryInPlaceStore(): InPlaceStore {
@@ -45,12 +88,15 @@ export function memoryInPlaceStore(): InPlaceStore {
   return {
     async putBundle(s, d, bytes) { Object.assign(at(s, d), { bundle: bytes.slice(), at: ++tick }); },
     async getBundle(s, d) { return kept.get(`${s}\n${d}`)?.bundle?.slice(); },
-    async putRestore(s, d, files) { Object.assign(at(s, d), { restore: files.map((f) => ({ filename: f.filename, data: f.data.slice() })), at: ++tick }); },
+    putRestore: (s, d, files) => keepRestore(d, files, async (x) => kept.get(`${s}\n${x}`)?.restore,
+      async (x) => { if (at(s, x).restore) return false; Object.assign(at(s, x), { restore: files.map((f) => ({ filename: f.filename, data: f.data.slice() })), at: ++tick }); return true; }),
     async getRestore(s, d) { return kept.get(`${s}\n${d}`)?.restore?.map((f) => ({ ...f, data: f.data.slice() })); },
-    async latestRestore() {
-      const k = [...kept.values()].filter((x) => x.restore).sort((a, b) => b.at - a.at)[0];
-      return k && { serial: k.serial, digest: k.digest, files: k.restore! };
+    async restoreSums(s, d) {
+      const files = kept.get(`${s}\n${d}`)?.restore;
+      return files && Object.fromEntries(await Promise.all(files.map(async (f) => [f.filename, await sha256Hex(f.data)])));
     },
+    async restores() { return [...kept.values()].filter((x) => x.restore).sort((a, b) => b.at - a.at).map(({ serial, digest, saved }) => ({ serial, digest, ...(saved ? { saved } : {}) })); },
+    async markSaved(s, d, when) { Object.assign(at(s, d), { saved: when, at: ++tick }); },
     async markCopied(s, d, sum) { at(s, d).copied = sum; },
     async copied(s, d, sum) { return kept.get(`${s}\n${d}`)?.copied === sum; },
     async persist() { return true; },
@@ -60,6 +106,8 @@ export function memoryInPlaceStore(): InPlaceStore {
 const BUNDLE = 'bundle';
 /** The part that records a downloaded copy of the restore point: its restore image's SHA-256. Not under `restore/`. */
 const COPIED = 'restore-copied';
+/** The part that records when an install saved a restore point that was here already. */
+const SAVED = 'restore-saved';
 
 export const inPlaceId = (serial: string, digest: string) => `${serial}-${digest}`;
 
@@ -72,31 +120,43 @@ export function idbInPlaceStore(db: string): InPlaceStore {
   const store = new BackupStore(db);
   const find = async (serial: string, digest: string) => (await store.list()).find((m) => m.id === inPlaceId(serial, digest));
   const filesOf = async (m: BackupMeta | undefined) => (m ? store.files(m) : []);
-  const save = async (serial: string, digest: string, parts: { part: string; data: Uint8Array }[]) => {
+  const save = async (serial: string, digest: string, parts: { part: string; data: Uint8Array }[], replace: 'parts' | 'new-parts' = 'parts') => {
     const byPart = new Map(parts.map((f) => [f.part, f]));
     const files: BackupFile[] = await Promise.all([...byPart.values()].map(async (f) => ({ part: f.part, data: f.data, sha256: await sha256Hex(f.data), crc: 0 })));
     await store.save({ id: inPlaceId(serial, digest), created: new Date().toISOString(), serial, bootWasPatched: false,
-      files: files.map((f) => ({ part: f.part, size: f.data.byteLength, sha256: f.sha256 })) }, files, { replace: 'parts' });
+      files: files.map((f) => ({ part: f.part, size: f.data.byteLength, sha256: f.sha256 })) }, files, { replace });
   };
+  const restoreOf = async (m: BackupMeta | undefined) => {
+    const parts = (await filesOf(m)).filter((f) => f.part.startsWith('restore/'));
+    return parts.length ? parts.map((f) => ({ filename: f.part.slice('restore/'.length), data: f.data })) : undefined;
+  };
+  const getRestore = async (s: string, d: string) => restoreOf(await find(s, d));
   return {
     putBundle: (s, d, bytes) => save(s, d, [{ part: BUNDLE, data: bytes }]),
     async getBundle(s, d) { return (await filesOf(await find(s, d))).find((f) => f.part === BUNDLE)?.data; },
-    putRestore: (s, d, files) => save(s, d, files.map((f) => ({ part: `restore/${f.filename}`, data: f.data }))),
-    async getRestore(s, d) {
-      const parts = (await filesOf(await find(s, d))).filter((f) => f.part.startsWith('restore/'));
-      return parts.length ? parts.map((f) => ({ filename: f.part.slice('restore/'.length), data: f.data })) : undefined;
-    },
-    async latestRestore(onList) {
-      const records = await store.list();
-      onList?.(records);
-      for (const m of records.reverse()) {
-        if (!m.files.some((f) => f.part.startsWith('restore/'))) continue;
-        const { serial, digest } = inPlaceKey(m);
-        const files = (await store.files(m)).filter((f) => f.part.startsWith('restore/')).map((f) => ({ filename: f.part.slice('restore/'.length), data: f.data }));
-        return { serial, digest, files };
+    putRestore: (s, d, files) => keepRestore(d, files, async (x) => { const m = await find(s, x); return restoreOf(m).catch(() => 'unreadable' as const); }, async (x) => {
+      try { await save(s, x, files.map((f) => ({ part: `restore/${f.filename}`, data: f.data })), 'new-parts'); return true; } catch (e) {
+        if (isBackupIdTaken(e)) return false;
+        throw e;
       }
-      return undefined;
+    }),
+    getRestore,
+    async restoreSums(s, d) {
+      const parts = (await find(s, d))?.files.filter((f) => f.part.startsWith('restore/'));
+      return parts?.length ? Object.fromEntries(parts.map((f) => [f.part.slice('restore/'.length), f.sha256])) : undefined;
     },
+    // by when each was made, as its manifest says, or saved again: the record's own date moves when a bundle or a copy's mark joins it
+    async restores() {
+      const kept = (await store.list()).filter((m) => m.files.some((f) => f.part.startsWith('restore/')));
+      const part = async (m: BackupMeta, name: string) => (await store.file(m, name).catch(() => undefined))?.data;
+      const dated = await Promise.all(kept.map(async (m) => {
+        const made = madeOf(await part(m, 'restore/manifest.json')) ?? m.created, again = await part(m, SAVED);
+        const saved = again && new TextDecoder().decode(again);
+        return { ...inPlaceKey(m), ...(saved ? { saved } : {}), last: saved && saved > made ? saved : made };
+      }));
+      return dated.reverse().sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0)).map(({ last: _, ...k }) => k);
+    },
+    markSaved: (s, d, when) => save(s, d, [{ part: SAVED, data: new TextEncoder().encode(when) }]),
     markCopied: (s, d, sum) => save(s, d, [{ part: COPIED, data: new TextEncoder().encode(sum) }]),
     async copied(s, d, sum) {
       const got = (await filesOf(await find(s, d))).find((f) => f.part === COPIED);

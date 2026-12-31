@@ -189,6 +189,22 @@ class Catalogs(unittest.TestCase):
         self.assertTrue(any("k.drop uses ['other.dat']" in p for p in problems), problems)
         self.assertEqual(2, len(problems), problems)
 
+    def test_a_web_translation_merges_a_preposition_with_the_devices_article(self):
+        r = Repo({'demo.title': 'Timers'})
+        self.addCleanup(r.close)
+        write(r.root, 'web/src/i18n/catalogs/kiln/en.json', {'k.files': 'The files of {the}', 'k.on': 'On {the}'})
+        write(r.root, 'web/src/App.ts', "t('k.files'); t('k.on');\n")
+        for lang, bad, good in (('es', 'Los archivos de {the}', 'Los archivos {the.de}'), ('es', 'Conectado a {the}', 'Conectado {the.a}'),
+                                ('fr', 'Connecté à {the}', 'Connecté {the.a}'), ('it', 'Su {the}', 'I file {the.su}'),
+                                ('pt-BR', 'Instale em {the}', 'Antes de {the} parar')):
+            file = f'web/src/i18n/catalogs/kiln/{lang}.json'
+            write(r.root, file, {'k.files': bad, 'k.on': 'Hola, {the}'})
+            code, problems = r.problems('--web', 'web/src/i18n/catalogs=web/src')
+            self.assertEqual((1, 1), (code, len(problems)), problems)
+            self.assertIn('k.files has "', problems[0])
+            write(r.root, file, {'k.files': good, 'k.on': 'Hola, {the}'})
+            self.assertEqual((0, []), r.problems('--web', 'web/src/i18n/catalogs=web/src'), good)
+
     def test_a_kotlin_translation_names_no_form_yet(self):
         r = Repo({'demo.title': 'Close {the}'}, {'de': {'demo.title': 'Schließ {the.acc}'}})
         self.addCleanup(r.close)
@@ -225,6 +241,30 @@ class Catalogs(unittest.TestCase):
                      'words.nope: installer.json has none', 'en.json: en is not a translation'):
             self.assertTrue(any(want in p for p in problems), (want, problems))
         self.assertEqual(9, len(problems), problems)
+
+    def test_a_frames_picker_and_recovery_words(self):
+        r = Repo({'demo.title': 'Timers'})
+        self.addCleanup(r.close)
+        write(r.root, 'frames/demo/design/frame.json', {'summary': 'A tablet.', 'name': 'Demo'})
+        write(r.root, 'frames/demo/design/words/de.json', {'frame': {'summary': 'Ein Tablet.'}})
+        self.assertEqual((0, []), r.problems(), 'a tested device has no installer.json')
+        write(r.root, 'frames/demo/design/words/de.json', {
+            'frame': {'summary': 'Ein Tablet.', 'name': 'Vorschau', 'legacy': 'x'}, 'recovery': {'labels': {'hold': 'Halten'}}})
+        code, problems = r.problems()
+        self.assertEqual(1, code)
+        self.assertTrue(any('frame.name: not text a person reads' in p for p in problems), problems)
+        self.assertTrue(any('recovery: no recovery.json to translate' in p for p in problems), problems)
+        write(r.root, 'frames/demo/design/recovery.json', {
+            'steps': ['hold'], 'labels': {'hold': 'Hold it'}, 'button': {'what': 'the button', 'bridge': {'resistor': '220'}}})
+        write(r.root, 'frames/demo/design/words/de.json', {
+            'recovery': {'labels': {'hold': 'Halten', 'plug': 'x'}, 'button': {'what': 'die Taste', 'bridge': {'resistor': 'x'}}, 'steps': ['x']}})
+        code, problems = r.problems()
+        self.assertEqual(2, len(problems), problems)
+        for want in ('recovery.button.bridge.resistor', 'recovery.steps'):
+            self.assertTrue(any(f'{want}: not text a person reads' in p for p in problems), (want, problems))
+        write(r.root, 'frames/demo/design/words/de.json', {'recovery': {'labels': {'hold': 'Halten', 'plug': 'x'}}})
+        code, problems = r.problems()
+        self.assertTrue(any('recovery.labels.plug: recovery.json has none' in p for p in problems), problems)
 
     def test_a_frames_words_leave_its_data_alone(self):
         r = Repo({'demo.title': 'Timers'})

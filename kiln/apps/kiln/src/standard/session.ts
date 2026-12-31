@@ -5,18 +5,17 @@
 // page hands its device to one of these once its own install is through. No React; the screens read the store.
 import { AdbAuthTimeout, AdbBusy, type AdbKey, type PanelShell } from '@glassworks/adb';
 import type { DetectedFrame } from '@glassworks/frames/catalog';
-import { IMPROV_SOCKET, Steps, applySettings, kioskVersion } from '@glassworks/app-adb';
+import { IMPROV_SOCKET, Steps, applySettings, canJudge, compileInBackground, kioskVersion, readFastStart, type FastStartJob } from '@glassworks/app-adb';
 import { fmtSize, type AppPhase, type AppResult, type AppSettings, type BackupFile, type Devices, type InstallStop } from '@glassworks/kiln-core';
 import { type DashboardEngine, openSignInWindow } from '@glassworks/setup-channel';
 import { kilnText as t } from '../i18n/kiln';
-import { cap } from '../i18n/made';
 import { usbKey } from '../device/usbKey';
 import { AdbSetUp } from '../setup/adbSetUp';
 import type { SetupSteps, WifiSteps } from '../setup/channelSetup';
 import { explain, type FailureStop } from '../wizard/explain';
 import type { BootEvidence } from '../report/bootEvidence';
 import { AskBridge, flowUi } from '../wizard/flowUi';
-import { initial, reduce, type Action, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
+import { doneHa, initial, reduce, type Action, type FastStartState, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
 import { identifyFrame } from './detectFrame';
 
@@ -26,6 +25,7 @@ export function describeBackup(b: SavedBackup) {
     name: `${b.id}.zip`,
     info: t('done.backup.info', { count: b.files.length, size: fmtSize(total) }),
     hint: b.bootWasPatched ? t('done.backup.modified') : t('done.backup.original'),
+    ...(b.bootWasPatched ? { modified: true as const } : {}),
   };
 }
 
@@ -64,6 +64,9 @@ export interface StandardDeps {
    */
   wayBack?: () => void;
 }
+
+/** What a session knows of the job that has Android prepare the app, for the next one on the same device. Kept in memory only: `serial` is never saved. */
+export interface KeptFastStart { job: FastStartJob; start: FastStartState; serial?: string }
 
 /** The device that came back is another frame's: refused, with nothing written to it. */
 export class OtherFrame extends Error {
@@ -258,12 +261,13 @@ export class StandardSession implements SetupSteps, WifiSteps {
   /**
    * A frame's own install is through and left the device connected with the app on it: the standard flow starts at its
    * first step. `changed`: the install wrote to the device, so a later failure must not say nothing was.
-   * `keptNewer`: the newer version of the app the install found and left there, for Done.
+   * `keptNewer`: the newer version of the app the install found and left there, for Done. `fastStart`: the job it started.
    */
-  handOver(panel: PanelShell, o: { keptNewer?: string } = {}): Promise<void> {
+  handOver(panel: PanelShell, o: { keptNewer?: string; fastStart?: FastStartJob } = {}): Promise<void> {
     this.began = true;
     this.keptNewer = o.keptNewer;
     this.panel = panel;
+    this.startJob(o.fastStart);
     this.hasApp = true;
     this.dispatch({ type: 'changed', by: 'written' });
     this.dispatch({ type: 'go', screen: 'setup', flow: 'install' });
@@ -459,6 +463,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
       this.setUp.ip = res.ip;
       this.otherLaunchers = res.otherLaunchers;
       this.keptNewer = res.keptNewer;
+      if (res.fastStart || !this.applies()) this.startJob(res.fastStart); // a step that only applied settings leaves the install's own
       const sw = res.switched;
       this.setUp.wifiHint = sw?.wifi === 'lost'
         ? (sw.ssid ? t('standard.wifiForgotten', { ssid: sw.ssid }) : t('standard.wifiForgottenIts'))
@@ -566,11 +571,13 @@ export class StandardSession implements SetupSteps, WifiSteps {
         throw new OtherFrame(frame);
       }
       const { held } = this, serial = usbSerial(p);
-      if (!held || (serial && serial === held.serial)) return (mine = true);
+      if (!held || (serial && serial === held.serial)) { this.takeEarlier(serial); return (mine = true); }
       const other = !!serial && !!held.serial && held.from === 'set-up';
       this.ui.log(other ? 'Another device of this kind answered. Stopped before writing anything to it.' : 'Kiln can\'t tell whether this is the same device. Asking.');
       const a = await this.askSamePanel(other ? 'other' : 'unsure');
-      return (mine = current() && !other && a === 'same');
+      mine = current() && !other && a === 'same';
+      if (mine) this.takeEarlier(serial, true);
+      return mine;
     } finally {
       if (!mine) await p.close?.(); // one that can't be let go is an error: switching to its own page would find it taken
     }
@@ -617,23 +624,20 @@ export class StandardSession implements SetupSteps, WifiSteps {
   finish(): void {
     const run = ++this.doneRuns;
     const ip = this.steps.ip ?? this.setUp.ip;
-    const wifi = this.setUp.wifiSsid;
-    const the = this.standard.the;
-
+    const last = this.steps.last;
     this.dispatch({
       type: 'done', done: {
         title: t('done.title'),
-        body: wifi
-          ? cap(t('done.body.onWifi', { the, ssid: wifi }))
-          // without touch nothing is done on the device itself: set-up's Wi-Fi step has no skip there
-          : !this.standard.touch && ip ? cap(t('done.body.onWifiAt', { the, ip }))
-          : ip ? t('done.body.onDeviceAt', { the, ip }) : t('done.body.onDevice', { the }),
+        // as the app said last: read again, and live, once the hand-off is through
+        ...(last ? { ha: doneHa(last) } : !ip && !this.setUp.wifiSsid ? { ha: { left: 'wifi' as const } } : {}),
         backup: this.s.backup && describeBackup(this.s.backup),
         ...(this.otherLaunchers?.length ? { otherLaunchers: this.otherLaunchers } : {}),
         ...(this.keptNewer ? { keptNewer: this.keptNewer } : {}),
+        ...(this.fastStart ? { fastStart: this.fastStart } : {}),
       },
     });
     void this.readUpdates(run);
+    void this.checkFastStart();
     void this.handOff(ip, run);
   }
 
@@ -641,7 +645,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
   private doneRuns = 0;
   private current(run: number): boolean { return run === this.doneRuns && !this.closed && this.s.screen === 'done'; }
 
-  /** Done's Silent updates block (issue 422): read back from the device, whatever route led to Done. */
+  /** Done's Updates line (issue 422): read back from the device, whatever route led to Done. */
   private async readUpdates(run: number): Promise<void> {
     const p = this.panel;
     if (!p) return;
@@ -651,6 +655,96 @@ export class StandardSession implements SetupSteps, WifiSteps {
     if (!d || !this.current(run)) return;
     this.dispatch({ type: 'done', done: { ...d, updates: this.standard.silent[u.state], updatesState: u.state } });
   }
+
+  /** The job that has Android prepare the app for a fast start (issue 4769), and what Kiln knows of it so far. */
+  private fastJob?: FastStartJob;
+  private fastStart?: FastStartState;
+  /** The serial of the device the job is on. Compared here only: never logged, shown, saved or sent. */
+  private fastSerial?: string;
+  private startJob(started: FastStartJob | undefined, again = false): void {
+    this.earlier = undefined;
+    // where Kiln can never tell, Done says nothing of it, not even while the job runs
+    const job = started && canJudge(started) ? started : undefined;
+    if (started && !job) this.ui.note(`fast start: not checked (no good value is known for Android API ${started.sdk}, ${started.isa ?? 'processor type unknown'})`);
+    this.fastJob = job;
+    this.fastSerial = job && this.panel && usbSerial(this.panel);
+    this.fastStart = job && { state: 'checking', ...(again ? { again: true as const } : {}) };
+  }
+
+  /** What the session before this one knew of a job (the registry hands it on), until the device says whether it is that one. */
+  private earlier?: KeptFastStart;
+  get keptFastStart(): KeptFastStart | undefined {
+    return this.fastJob && this.fastStart ? { job: this.fastJob, start: this.trying ?? this.fastStart, serial: this.fastSerial } : this.earlier;
+  }
+  set keptFastStart(k: KeptFastStart | undefined) { this.earlier = k; }
+  /**
+   * The job of the session before goes on here only for the device it is on: the same serial, or, where one of the two has
+   * none, the person's word that it is the same (`said`). For any other device, Done says nothing of it.
+   */
+  private takeEarlier(serial: string | undefined, said = false): void {
+    const k = this.earlier;
+    this.earlier = undefined;
+    if (!k || this.fastJob || (serial && k.serial ? serial !== k.serial : !said)) return;
+    this.fastJob = k.job;
+    this.fastStart = k.start;
+    this.fastSerial = k.serial ?? serial;
+  }
+  private showFastStart(f: FastStartState): void {
+    this.fastStart = f;
+    if (this.s.screen === 'done' && this.s.done && !this.closed) this.dispatch({ type: 'done', done: { ...this.s.done, fastStart: f } });
+  }
+
+  /**
+   * Done's Optimized line: waits for the job, then reads what Android really prepared. Read-only, one look per job, and
+   * nothing but the block depends on it: a device unplugged meanwhile is one Kiln couldn't check. Leaving Done stops it, and
+   * the next Done goes on with it.
+   */
+  private async checkFastStart(): Promise<void> {
+    const job = this.fastJob, was = this.fastStart;
+    if (!job || was?.state !== 'checking' || this.checkingStart === job || this.trying) return;
+    this.checkingStart = job;
+    const waiting = () => !this.closed && this.s.screen === 'done' && this.fastJob === job;
+    try {
+      const p = this.panel;
+      const r = p ? await readFastStart(p, job, { sleep: this.sleep, going: waiting }) : { state: 'unknown' as const, log: 'fast start: couldn\'t check (the device isn\'t connected)' };
+      if (!waiting()) return;
+      this.ui.note(r.log);
+      this.showFastStart({ ...was, state: r.state, ...('why' in r && r.why ? { why: r.why } : {}) });
+    } finally {
+      if (this.checkingStart === job) this.checkingStart = undefined;
+    }
+  }
+  private checkingStart?: FastStartJob;
+
+  /**
+   * Done's one more try, after a sure `no`: the same job again, once, and only from this click. It never goes through
+   * click(): a device that stalls here must not keep Undo, or any other button, from working. Every command has its time
+   * limit, and none is sent once the person has left Done.
+   */
+  async tryFastStart(): Promise<void> {
+    const { fastJob: job, fastStart: was, panel: p } = this;
+    if (this.running || this.trying || !job || was?.state !== 'no' || was.again) return;
+    const here = () => !this.closed && this.s.screen === 'done';
+    this.trying = was;
+    this.showFastStart({ state: 'checking', again: true });
+    try {
+      const again = p && await compileInBackground(new Steps(p, (step, detail) => this.ui.note(step || `  ${detail}`)), job.app, job,
+        (starts) => {
+          if (!here()) return AbortSignal.abort(new Error('the person went on first'));
+          if (starts) this.trying = { state: 'unknown', again: true }; // from here on it may run, whether or not its answer comes
+          return this.lid();
+        });
+      if (this.fastJob !== job) return; // another install, meanwhile
+      if (again) this.startJob(again, true);
+      // left before it could start: the try is still there
+      else this.showFastStart(here() ? { state: 'unknown', again: true } : this.trying);
+    } finally {
+      this.trying = undefined;
+    }
+    if (here()) void this.checkFastStart();
+  }
+  /** That try is being started: what a Done after this one goes on with. What this one said before it, until it may have started. */
+  private trying?: FastStartState;
 
   /**
    * The hand-off to the device's own setup page (#34): a page on https can't reach the device's http, so Done gives
@@ -664,8 +758,24 @@ export class StandardSession implements SetupSteps, WifiSteps {
     if (run !== this.doneRuns || this.s.screen !== 'done') return;
     this.steps.close();
     const d = this.s.done;
-    if (!now || !d || !this.current(run)) return;
-    this.dispatch({ type: 'done', done: { ...d, managePage: `http://${now}:8099/` } });
+    if (!d || !this.current(run)) return;
+    const { last } = this.steps;
+    if (now || last) this.dispatch({ type: 'done', done: { ...d, ...(now ? { managePage: `http://${now}:8099/` } : {}), ...(last ? { ha: doneHa(last) } : {}) } });
+    if (last) await this.followHa(run);
+  }
+
+  /**
+   * Done's Home Assistant line, live: ticks itself once Home Assistant adds the device, or the person signs in. On a channel
+   * of its own, since the app restarts for a new display mode when set-up's closes. Only while something is left there.
+   */
+  private async followHa(run: number): Promise<void> {
+    await this.steps.follow((st) => {
+      const d = this.s.done;
+      if (!d || !this.current(run)) return false;
+      const ha = doneHa(st);
+      if (JSON.stringify(ha) !== JSON.stringify(d.ha)) this.dispatch({ type: 'done', done: { ...d, ha } });
+      return !!ha.left;
+    });
   }
 
   /** Done's download: only the wizard's install session has backups. */

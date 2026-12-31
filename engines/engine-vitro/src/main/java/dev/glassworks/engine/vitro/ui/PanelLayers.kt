@@ -19,13 +19,15 @@ import dev.glassworks.engine.vitro.model.CardConfig
  * so does everything in a view that fits on the screen: nothing moves there, and a layer would only cost memory. While
  * nobody sees the view it holds none ([LayerPool.follow]). [ctx]: the panel's own, whose cards cast no shadow ([forPanel]).
  */
-internal fun VitroView.layerPanelCards(card: CardConfig, built: View, wrapped: View, scroller: View, ctx: VitroCardContext) {
+internal fun VitroView.layerPanelCards(
+    card: CardConfig, built: View, wrapped: View, scroller: View, ctx: VitroCardContext, layers: LayerPool.CardLayerBudget?,
+) {
     val column = if (card.type == "vertical-stack") PanelLayers.columnOf(built) else null
     val cards = if (column == null) listOf(wrapped to card) else card.childCards.mapIndexedNotNull { i, child -> column.getChildAt(i)?.let { it to child } }
-    layerPool.buildingLayers?.parks = true
+    layers?.parks = true
     val scrolls = { wrapped.height > scroller.height - scroller.paddingTop - scroller.ownPaddingBottom }
     fun shown(v: View) = v.visibility == View.VISIBLE
-    for ((view, config) in cards) PanelLayers.rank(config)?.let { cacheCardAsLayer(view, config, ctx, it) { scrolls() && shown(view) } }
+    for ((view, config) in cards) PanelLayers.rank(config)?.let { cacheCardAsLayer(view, config, ctx, it, layers = layers) { scrolls() && shown(view) } }
     // The cards are laid out before the stack has its height: they look again when the view starts or stops scrolling, and
     // when conditions hide or show one of them, which may leave every size as it was. A hidden one holds none.
     var before = emptyList<Boolean>()

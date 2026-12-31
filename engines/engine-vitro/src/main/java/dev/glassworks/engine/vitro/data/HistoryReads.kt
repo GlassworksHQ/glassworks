@@ -27,14 +27,7 @@ internal class HistoryReads(private val transport: HaWsTransport) {
 
     private fun read(entityIds: List<String>, startMs: Long, endMs: Long, valueOf: (id: String) -> (String) -> Double?, onPoints: (Map<String, List<HistoryPoint>>) -> Unit) {
         if (entityIds.isEmpty()) return
-        val msg = JSONObject()
-            .put("type", "history/history_during_period")
-            .put("entity_ids", JSONArray(entityIds))
-            .put("start_time", formatIsoUtc(startMs))
-            .put("end_time", formatIsoUtc(endMs))
-            .put("minimal_response", true)
-            .put("no_attributes", true)
-            .put("significant_changes_only", false)
+        val msg = command(entityIds, startMs, endMs, attributes = false)
         transport.request(msg) { res ->
             if (!res.optBoolean("success", false)) return@request
             val statesObj = res.optJSONObject("result") ?: return@request
@@ -64,18 +57,31 @@ internal class HistoryReads(private val transport: HaWsTransport) {
         else -> null
     }
 
-    /** Time of a history point: `lu`/`lc` (compressed, epoch seconds) or `last_updated`/`last_changed` (ISO or epoch). */
-    private fun pointTime(p: JSONObject): Double {
-        for (key in arrayOf("lu", "lc", "last_updated", "last_changed")) {
-            val t = EntityStore.parseTimestamp(p.opt(key))
-            if (t > 0.0) return t
-        }
-        return 0.0
-    }
+    companion object {
+        fun command(entityIds: List<String>, startMs: Long, endMs: Long, attributes: Boolean) = JSONObject()
+            .put("type", "history/history_during_period")
+            .put("entity_ids", JSONArray(entityIds))
+            .put("start_time", formatIsoUtc(startMs))
+            .put("end_time", formatIsoUtc(endMs))
+            .put("minimal_response", !attributes)
+            .put("no_attributes", !attributes)
+            .put("significant_changes_only", false)
 
-    private fun formatIsoUtc(epochMs: Long): String {
-        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
-        fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
-        return fmt.format(java.util.Date(epochMs))
+        private val timeKeys = arrayOf("lu", "last_updated", "lc", "last_changed")
+
+        /** Time of a history point: `lu`/`lc` (compressed, epoch seconds) or `last_updated`/`last_changed` (ISO or epoch). */
+        fun pointTime(p: JSONObject): Double {
+            for (key in timeKeys) {
+                val t = EntityStore.parseTimestamp(p.opt(key))
+                if (t > 0.0) return t
+            }
+            return 0.0
+        }
+
+        private fun formatIsoUtc(epochMs: Long): String {
+            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+            fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
+            return fmt.format(java.util.Date(epochMs))
+        }
     }
 }

@@ -21,6 +21,7 @@ internal class MiniGraphConfig(raw: JSONObject) {
     /** One `entities` entry, a string made `{entity}` (`buildConfig.js:139-141`). */
     class Entity(val raw: JSONObject) {
         val entity: String = raw.optString("entity")
+        val attribute = (raw.opt("attribute") as? String)?.takeIf { it.isNotEmpty() }?.let(::MiniGraphAttribute)
         val name: String? = raw.optString("name").takeIf { raw.has("name") && !raw.isNull("name") && it.isNotEmpty() }
         val color: String? = raw.optString("color").takeIf { raw.has("color") && it.isNotEmpty() }
         val unit: String? = if (raw.has("unit") && !raw.isNull("unit")) raw.optString("unit") else null
@@ -77,6 +78,7 @@ internal class MiniGraphConfig(raw: JSONObject) {
         }
     }.orEmpty()
 
+    val cache = truthy(raw.opt("cache"), true)
     val group = raw.opt("group") == true
     val name: String? = raw.text("name")
     val icon: String? = raw.text("icon")

@@ -61,17 +61,18 @@ class PaneOverlaysTest {
         assertTrue("Thread join sits below the camera dot by elevation", threadJoin.elevation < cameraDot.elevation)
     }
 
-    /** #4655: at startup, the three shared stages hold zero lamp bytes. */
+    /** #4655: at startup, the three layers have made no views, so no stage holds a lamp. */
     @Test fun theStartPreparesOnlyWhatThisPanelCanShow() {
         ShadowBuild.setHardware(AqaraS1Plus.HARDWARE) // Robolectric's generic frame has no microphone.
         GeckoPinHarness().use { h ->
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
             val kids = h.rootChildren()
             val timers = kids.filterIsInstance<TimerOverlay>().single()
-            val stage = (0 until timers.childCount).map(timers::getChildAt).filterIsInstance<dev.glassworks.timers.TimerDoneView>().single()
-            assertEquals("voice idle lamp memory", 0, kids.filterIsInstance<VoiceOverlay>().single().lampBytes)
-            assertEquals("timers idle lamp memory", 0, stage.lampBytes)
-            assertEquals("critical alert idle lamp memory", 0, kids.filterIsInstance<NotificationOverlay>().single().criticalLampBytes)
+            val voice = kids.filterIsInstance<VoiceOverlay>().single()
+            val notes = kids.filterIsInstance<NotificationOverlay>().single()
+            assertEquals("views made at startup", listOf(0, 0, 0), listOf(timers, voice, notes).map { it.childCount })
+            assertEquals("voice idle lamp memory", 0, voice.lampBytes)
+            assertEquals("critical alert idle lamp memory", 0, notes.criticalLampBytes)
         }
     }
 

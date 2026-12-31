@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HistoryPoint
 
 /**
  * What mini-graph-card 0.13.0 makes of a state: its number on the graph and its text, through the `state_map` when there
@@ -20,18 +21,52 @@ internal class MiniGraphStates(private val mg: MiniGraphConfig) {
         val i = mg.stateMap.indexOfFirst { it.value == state }
         if (i >= 0) return i.toDouble()
         val n = if (state.isBlank()) Double.NaN else MiniGraphColors.jsNumber(state)
-        return if (n.isNaN()) null else if (isPlace(n)) Math.nextUp(n) else n
+        return if (n.isNaN()) null else unmapped(n)
     }
 
     /** `computeState` of an entity's state: its label, else its number, "NaN" when it's none. */
-    fun text(state: String?, language: String): String =
-        mg.stateMap.firstOrNull { it.value == state }?.label
-            ?: MiniGraphColors.formatState(MiniGraphColors.parseFloatJs(state ?: ""), mg.decimals, language)
+    fun text(state: Any?, language: String): String {
+        if (state is Number) return text(state.toDouble(), language)
+        if (state is String) mg.stateMap.firstOrNull { it.value == state }?.let { return it.label }
+        val n = when (state) {
+            null -> Double.NaN // A missing path is undefined. An explicit JSON null is Number(null).
+            org.json.JSONObject.NULL, false -> 0.0
+            true -> 1.0
+            is String -> MiniGraphColors.parseFloatJs(state)
+            else -> MiniGraphColors.jsNumber(miniGraphArrayText(state))
+        }
+        return MiniGraphColors.formatState(n, mg.decimals, language)
+    }
+
+    /** main.js:961–978 maps a string strictly, then graph.js:214–258 reads numeric prefixes. */
+    fun addAttribute(points: MiniGraphAttributePoints, time: Double, value: Any?) {
+        if (value is Number) {
+            points += HistoryPoint(time, value.toDouble())
+            return
+        }
+        val raw = value as? String ?: miniGraphArrayText(value) ?: return
+        val i = if (value is String) mg.stateMap.indexOfFirst { it.value == value } else -1
+        if (i >= 0) {
+            points += HistoryPoint(time, i.toDouble())
+            return
+        }
+        val n = MiniGraphColors.parsePrefix(raw)
+        if (!n.isFinite()) return
+        // Only text gets the label's comma substitution. An array uses Number(array) even when parseFloat found a point.
+        val label = when {
+            !MiniGraphColors.jsNumber(raw).isNaN() -> null
+            value is String -> unmapped(MiniGraphColors.parseFloatJs(raw))
+            else -> Double.NaN
+        }
+        points.append(HistoryPoint(time, unmapped(n)), label)
+    }
 
     /** `computeState` of a value on the graph: a whole one is a place in the `state_map`. */
     fun text(value: Double, language: String): String =
         value.takeIf(::isPlace)?.let { mg.stateMap[it.toInt()].label }
             ?: MiniGraphColors.formatState(value, mg.decimals, language)
+
+    private fun unmapped(value: Double) = if (isPlace(value)) Math.nextUp(value) else value
 
     private fun isPlace(value: Double) = value == Math.rint(value) && value >= 0 && value < mg.stateMap.size
 

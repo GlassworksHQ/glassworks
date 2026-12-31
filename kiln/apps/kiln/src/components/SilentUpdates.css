@@ -7,3 +7,5 @@
 .su .n { color: var(--faint); }
 .su .w { color: var(--turn-ink); }
 .su .small { line-height: 1.45; }
+/* a button under the block's words: room above and below it, beside the block's own 6px */
+.su .su-act { margin: 8px 0 6px; }

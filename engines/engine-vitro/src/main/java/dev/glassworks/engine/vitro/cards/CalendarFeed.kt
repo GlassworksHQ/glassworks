@@ -117,8 +117,11 @@ internal class CalendarFeed(
             refused.clear()
         }
         if (ids.isEmpty()) return
-        askColors(gen)
-        followRegistry(gen)
+        handles["colors"] = if (panel != null) followRegistry(gen) else {
+            ctx.session.entityRegistryEntries.calendarColors.watch(ids, { entries ->
+                if (gen == generation) setColors(entries.mapNotNull { (id, color) -> color?.let { id to it } }.toMap())
+            }) { followRegistry(gen) }
+        }
         for (id in ids) if (panel == null || id !in panel.excluded) followEvents(gen, id, start, end)
     }
 
@@ -174,14 +177,19 @@ internal class CalendarFeed(
         })
     }
 
-    private fun followRegistry(gen: Int) {
+    private fun followRegistry(gen: Int): () -> Unit {
+        askColors(gen)
         val msg = JSONObject().put("type", "subscribe_events").put("event_type", "entity_registry_updated")
-        handles["registry"] = ctx.subscribeWs(msg, { ev ->
+        val registry = ctx.subscribeWs(msg, { ev ->
             val id = (ev.optJSONObject("data") ?: ev).opt("entity_id")
             if (id in ids) ctx.main.post { if (gen == generation) askColors(gen) }
         }, { _ -> })
         // The subscription comes back by itself after a reconnect, but not what happened in between.
-        handles["connection"] = ctx.watchConnection { up -> if (up) ctx.main.post { if (gen == generation) askColors(gen) } }
+        val connection = ctx.watchConnection { up -> if (up) ctx.main.post { if (gen == generation) askColors(gen) } }
+        return {
+            registry()
+            connection()
+        }
     }
 
     /** Reads `options.calendar.color` of each calendar's registry entry; a request that fails is made again later. */
@@ -198,17 +206,19 @@ internal class CalendarFeed(
             ctx.main.post {
                 if (gen != generation || request != colorRequest) return@post
                 val entries = (result as? JSONObject).takeIf { ok }
-                val before = colors
-                if (entries != null) colors = ids.mapNotNull { id ->
+                if (entries == null && panel == null) retry(gen) { if (request == colorRequest) askColors(gen) }
+                setColors(if (entries == null) colors else ids.mapNotNull { id ->
                     (entries.optJSONObject(id)?.optJSONObject("options")?.optJSONObject("calendar")?.opt("color") as? String)?.let { id to it }
-                }.toMap()
-                else if (panel == null) retry(gen) { if (request == colorRequest) askColors(gen) }
-                // Nothing to draw again for the colors it already has.
-                if (colorsAnswered && colors == before) return@post
-                colorsAnswered = true
-                changed()
+                }.toMap())
             }
         }
+    }
+
+    private fun setColors(next: Map<String, String>) {
+        if (colorsAnswered && colors == next) return
+        colors = next
+        colorsAnswered = true
+        changed()
     }
 
     /** Runs [again] in [RETRY_MS] unless [stop] comes first. */

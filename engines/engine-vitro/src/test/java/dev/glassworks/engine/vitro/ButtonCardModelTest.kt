@@ -322,6 +322,30 @@ class ButtonCardModelTest {
     }
 
     @Test
+    fun exactKeysMergeBeforeLitUpdatesEachCssPropertyInOrder() {
+        val base = JSONObject("""{"styles":{"name":[{"backgroundColor":"red"},{"background-color":"blue"},{"backgroundColor":"green"},
+            {"--Ink":"red","--ink":"blue"},{"Height":"50px"},{"width":"1px"},{"padding":"0"},{"margin":"1px"}],
+            "custom_fields":{"f":[{"height":"20px"},{"color":"green"}]}}}""")
+        val state = JSONObject("""{"styles":{"name":[{"padding":null},{"margin":""},{"backgroundColor":"black"}],
+            "custom_fields":{"f":[{"height":null}]}}}""")
+        val name = ButtonCardCss.part(base, state, "name")
+        assertEquals("blue", name["background-color"]?.value)
+        assertEquals("red", name["--Ink"]?.value)
+        assertEquals("blue", name["--ink"]?.value)
+        assertEquals("1px", name["width"]?.value)
+        assertFalse("height" in name || "padding" in name || "margin" in name)
+        assertEquals(setOf("color"), ButtonCardCss.part(base, state, "custom_fields", "f").keys)
+        fun changed(value: String) = ButtonCardCss.part(base, JSONObject("""{"styles":{"name":[{"background-color":$value}]}}"""), "name")
+        assertEquals("green", changed("null")["background-color"]?.value)
+        assertEquals("green", changed("\"red)\"")["background-color"]?.value)
+        assertFalse("background-color" in changed("\"\""))
+        for (replacement in listOf("null", "false", "\"\"", "\"word\"")) {
+            val look = JSONObject("""{"styles":{"custom_fields":{"f":$replacement}}}""")
+            assertTrue(ButtonCardCss.part(base, look, "custom_fields", "f").isEmpty())
+        }
+    }
+
+    @Test
     fun theGridSheetCascadesByCssSpecificity() {
         val vertical = ButtonCardSheet.resolve(setOf("vertical", "no-state", "no-label"))
         assertEquals(listOf(listOf("i"), listOf("n"), listOf("s"), listOf("l")), vertical.areas)

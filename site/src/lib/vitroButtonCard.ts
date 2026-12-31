@@ -178,7 +178,7 @@ function placesGradient(raw: Obj): boolean {
   const all: [string, string][] = [];
   for (const o of [raw, ...(Array.isArray(raw.state) ? raw.state : [])]) {
     const list = isObj(o) && isObj(o.styles) ? o.styles.card : undefined;
-    if (Array.isArray(list)) for (const e of list) if (isObj(e)) for (const [k, v] of Object.entries(e)) if (v !== null) all.push([k.toLowerCase(), String(v).toLowerCase()]);
+    for (const [k, v] of declarations([list])) all.push([k, v.toLowerCase()]);
   }
   return all.some(([k]) => k === "background-size" || k === "background-repeat") && all.some(([k, v]) => (k === "background" || k === "background-image") && (v.includes("gradient(") || v.includes("var(")));
 }
@@ -265,13 +265,12 @@ function problem(part: string, name: string, value: string): string | null {
 }
 
 function checkList(list: unknown, part: string, where: string, out: string[]) {
-  if (list === undefined || list === null) return;
+  if (!truthy(list) || typeof list === "string") return;
   if (!Array.isArray(list)) {
-    out.push(`\`${where}\` isn't a list of styles`);
+    out.push(`\`${where}\` isn't a list of styles. button-card itself shows an error for this`);
     return;
   }
-  const decls = new Map<string, string>();
-  for (const e of list) if (isObj(e)) for (const [k, v] of Object.entries(e)) if (v !== null && v !== undefined) decls.set(k, typeof v === "string" ? v : String(v));
+  const decls = declarations([list]);
   let spills = false;
   for (const e of list) {
     if (!isObj(e)) continue;
@@ -283,28 +282,50 @@ function checkList(list: unknown, part: string, where: string, out: string[]) {
     }
   }
   if (spills) out.push(`\`${where}\` has a value that sets more after its \`;\``);
-  for (const [k, raw] of decls) {
-    // Comments first, quote-aware (ButtonCardCss.toDecl): a quoted `/*` is text, not a comment.
-    const text = stripCssComments(raw).trim();
-    const at = topLevelSemicolon(text);
-    // `24px;` is `24px`.
-    const v = (at >= 0 && !/[^;\s]/.test(text.slice(at)) ? text.slice(0, at) : text).trim().replace(/!important$/, "").trim();
-    if (!v || !valid(v) || isJs(raw)) continue;
+  for (const [k, v] of decls) {
+    if (isJs(v)) continue;
     const p = problem(part, k, v);
     if (p) out.push(`\`${where}\` ${p}`);
   }
 }
 
-function checkStyles(styles: unknown, where: string, out: string[]) {
-  if (styles === undefined || styles === null) return;
-  if (!isObj(styles)) {
-    out.push(`\`${where}\` isn't a map of style lists`);
-    return;
+// Object.assign merges exact keys before styleMap writes the CSS (ButtonCardCss.merged).
+function declarations(lists: unknown[]): Map<string, string> {
+  const raw = new Map<string, unknown>();
+  for (const list of lists) {
+    if (Array.isArray(list)) for (const entry of list) if (isObj(entry)) {
+      for (const [key, value] of Object.entries(entry)) raw.set(key, value);
+    }
   }
+  const out = new Map<string, string>();
+  for (const [key, value] of raw) {
+    if (value === null || value === undefined) continue;
+    const name = key.trim();
+    if (!name.includes("-") && /^[A-Z]/.test(name)) continue;
+    const cssName = name.includes("-") ? name : name.replace(/^(?:webkit|moz|ms|o)(?=[A-Z])|[A-Z]/g, "-$&");
+    const k = cssName.startsWith("--") ? cssName : cssName.toLowerCase();
+    if (value === "") {
+      out.delete(k);
+      continue;
+    }
+    const text = stripCssComments(String(value)).trim();
+    const at = topLevelSemicolon(text);
+    const css = (at >= 0 && !/[^;\s]/.test(text.slice(at)) ? text.slice(0, at) : text).trim();
+    const v = css.replace(/!important$/i, "").trim();
+    if (!v || !valid(v)) continue;
+    out.set(k, v);
+  }
+  return out;
+}
+
+function checkStyles(styles: unknown, where: string, fields: Obj[], out: string[]) {
+  if (!isObj(styles)) return;
   for (const [part, list] of Object.entries(styles)) {
     if (!BC.styleParts.includes(part) || part === "tooltip" || part === "spinner") continue;
     if (part === "custom_fields") {
-      if (isObj(list)) for (const [f, l] of Object.entries(list)) checkList(l, "custom_field", `${where}.custom_fields.${f}`, out);
+      if (isObj(list)) for (const [f, l] of Object.entries(list)) {
+        if (fields.some((o) => o[f] != null)) checkList(l, "custom_field", `${where}.custom_fields.${f}`, out);
+      }
       continue;
     }
     checkList(list, part, `${where}.${part}`, out);
@@ -313,24 +334,13 @@ function checkStyles(styles: unknown, where: string, out: string[]) {
 
 /** A part's styles as a render merges them: the config's, then a state's over them (ButtonCardCss.part). */
 function partStyles(config: Obj, state: Obj | null, part: string, field?: string): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const o of [config, state]) {
+  const lists = [config, state].map((o) => {
     const styles = o && isObj(o.styles) ? o.styles : {};
-    const list = field === undefined ? styles[part] : isObj(styles.custom_fields) ? styles.custom_fields[field] : undefined;
-    const own = new Map<string, string>();
-    for (const e of Array.isArray(list) ? list : []) {
-      if (!isObj(e)) continue;
-      for (const [k, raw] of Object.entries(e)) {
-        own.delete(k);
-        if (raw === null || raw === undefined) continue;
-        const text = stripCssComments(String(raw)).trim();
-        const at = topLevelSemicolon(text);
-        const v = (at >= 0 && !/[^;\s]/.test(text.slice(at)) ? text.slice(0, at) : text).trim().replace(/!important$/, "").trim();
-        if (v && valid(v)) own.set(k, v.toLowerCase());
-      }
-    }
-    for (const [k, v] of own) out.set(k, v);
-  }
+    return field === undefined ? styles[part] : isObj(styles.custom_fields) ? styles.custom_fields[field] : undefined;
+  });
+  if (field !== undefined && lists[1] !== undefined && !Array.isArray(lists[1])) return new Map();
+  const out = declarations(lists);
+  for (const [k, value] of out) out.set(k, value.toLowerCase());
   return out;
 }
 
@@ -458,7 +468,8 @@ export function buttonCardReasons(card: Obj, templates: Obj, hasTemplatesUrl = f
   if (isObj(raw.confirmation) && "exemptions" in raw.confirmation) out.push("`confirmation.exemptions` isn't run natively");
   if (isObj(raw.lock) && raw.lock.unlock !== undefined && !["tap", "hold", "double_tap"].includes(String(raw.lock.unlock))) out.push("a `lock.unlock` Vitro doesn't run");
   checkFields(raw, "custom_fields", out);
-  checkStyles(raw.styles, "styles", out);
+  const fields = [raw, ...(Array.isArray(raw.state) ? raw.state.filter(isObj) : [])].map((o) => o.custom_fields).filter(isObj);
+  checkStyles(raw.styles, "styles", fields, out);
   checkWrappedTexts(raw, out);
   checkRotatingRoundedCell(raw, out);
   if (placesGradient(raw)) out.push("`styles.card` lays out a gradient");
@@ -475,7 +486,7 @@ export function buttonCardReasons(card: Obj, templates: Obj, hasTemplatesUrl = f
         for (const k of ["name", "label", "state_display"]) if (typeof s[k] === "string" && !isJs(s[k] as string) && isHtml(s[k] as string)) out.push(`\`state[${i}].${k}\` holds HTML`);
         if (nameHasHtml(s.name)) out.push(`\`state[${i}].name\` holds HTML`);
         checkFields(s, `state[${i}].custom_fields`, out);
-        checkStyles(s.styles, `state[${i}].styles`, out);
+        checkStyles(s.styles, `state[${i}].styles`, fields, out);
       });
   }
   return out;

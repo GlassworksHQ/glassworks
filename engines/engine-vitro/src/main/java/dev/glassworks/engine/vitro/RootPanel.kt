@@ -13,12 +13,15 @@ import android.widget.FrameLayout
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.data.DefaultPanel
+import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaPanels
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.inUse
 import dev.glassworks.web.HaPageData
+import org.json.JSONObject
 
 /**
  * Where Home Assistant's root (`/`) leads on this page: the panel's address when its dashboard is set to Default, and a
@@ -31,7 +34,8 @@ import dev.glassworks.web.HaPageData
  * When the answer changes, the page follows at that moment or not at all: only if it's still where the root led, and
  * nobody touched it for [ALONE_MS] (a start that opened the kept answer needs only nobody on it from then on). Otherwise the new
  * one is for the next time the root is opened: Home, the return when idle, a start. A default panel that's gone never
- * moves an open page: an integration may only be reloading, or its server away.
+ * moves an open page by itself: an integration may only be reloading. A dashboard confirmed missing or refused
+ * to the user is different ([removed]).
  *
  * Main thread.
  */
@@ -75,6 +79,15 @@ internal class RootPanel(
     /** Home Assistant's own page was sent to the root, and hasn't gone on from it yet ([frontend]). */
     private var sent = false
 
+    /** HA's recovery card is in front in place of a dashboard that couldn't open. */
+    private var recovering = false
+
+    fun serverState(config: JSONObject) {
+        if (recovering && config.optString("state") == "RUNNING" && !config.optBoolean("recovery_mode")) {
+            page.start?.let(page::open)
+        }
+    }
+
     /** No answer yet for the sign-in this page has: the one that corrects a start. */
     private var first = true
 
@@ -114,6 +127,8 @@ internal class RootPanel(
 
     /** The page opens [url]: [at]'s address if there is one. */
     fun open(url: String): String? {
+        cancelRemoval()
+        recovering = false
         waiting = null
         sent = false
         led = leading == url
@@ -145,11 +160,116 @@ internal class RootPanel(
     }
 
     /**
+     * HA's partial-panel-resolver replaces an unknown route with the user's default. A browser loading the
+     * missing address directly gets a bare 404 before that router even runs. Open the root instead, handing
+     * the root itself to HA if we have no usable destination. Keep an open dialog until its owner is done.
+     */
+    fun removed(url: String, path: String, client: HaDashboardClient, drawn: Boolean, current: () -> Boolean, leave: (String?) -> Unit) {
+        val connection = client.connection ?: return
+        if (!drawn && client.haConfig.optBoolean("recovery_mode")) {
+            recovering = true
+            return leave(address(url, ""))
+        }
+        val pending = removal
+        if (pending != null && pending.path == path && pending.client === client && pending.connection == connection) {
+            if (pending.stage == Stage.CHECKING) pending.confirmed()
+            return
+        }
+        cancelRemoval()
+        val check = Removal(address(url, ""), path, client, connection, current, leave)
+        removal = check
+        if (drawn) main.postDelayed(check, GRACE_MS) else check.confirmed()
+    }
+
+    private var removal: Removal? = null
+
+    init { touches.onDetach = ::cancelRemoval }
+
+    fun cancelRemoval() {
+        removal?.let { main.removeCallbacks(it) }
+        removal = null
+    }
+
+    fun unavailable(client: HaDashboardClient?, path: String) = HaPanels.namedDashboard(path) &&
+        (client?.haConfig?.optBoolean("recovery_mode") == true ||
+            client?.accessKnown() == true && client.panels()?.components?.containsKey(path) == false)
+
+    private var admin = false
+
+    /**
+     * A demotion takes effect with get_panels, even if lovelace/config hasn't answered yet or its
+     * refusal already started the grace period. An integration reload leaves the user's role alone.
+     */
+    fun panelsChanged(client: HaDashboardClient?, displayed: String?, revoked: (String) -> Unit) {
+        val panels = client?.takeIf { it.accessKnown() }?.panels()
+        if (panels != null) {
+            val now = client.currentUser.opt("is_admin") as? Boolean
+            val demoted = admin && now == false
+            if (now != null) admin = now
+            if (demoted && displayed != null && HaPanels.namedDashboard(displayed) && panels.panel(displayed) == null) {
+                cancelRemoval()
+                return revoked(displayed)
+            }
+        }
+        // An integration can register the panel again without a lovelace_updated event.
+        val pending = removal ?: return
+        if (!pending.current() || pending.client.connection != pending.connection) return cancelRemoval()
+        if (pending.client.panels()?.panel(pending.path) != null) {
+            cancelRemoval()
+            if (pending.stage != Stage.CHECKING) pending.client.fetchDashboard(pending.path)
+        }
+    }
+
+    private enum class Stage { GRACE, CHECKING, WAITING_FOR_IDLE }
+
+    /** Only an already drawn dashboard gets a grace period. A second negative answer may still need to wait for idle. */
+    private inner class Removal(
+        val root: String, val path: String, val client: HaDashboardClient, val connection: Int,
+        val current: () -> Boolean, val leave: (String?) -> Unit,
+    ) : Runnable {
+        var stage = Stage.GRACE
+
+        fun confirmed() {
+            main.removeCallbacks(this)
+            stage = Stage.WAITING_FOR_IDLE
+            run()
+        }
+
+        override fun run() {
+            if (removal !== this || !current() || client.connection != connection) return
+            if (stage == Stage.GRACE) {
+                stage = Stage.CHECKING
+                return client.fetchDashboard(path)
+            }
+            var free = false
+            page.whenUnused { free = true }
+            if (!free || !client.accessKnown()) {
+                main.postDelayed(this, RECHECK_MS)
+                return
+            }
+            cancelRemoval()
+            val panels = client.panels()
+            if (panels == null || panels.panel(path) != null) return client.fetchDashboard(path)
+            val target = at(root)?.let(::addressPath)
+            val panel = target?.let { panels.panel(it) }
+            val browser = panel == null || target == HaDashboardClient.DEFAULT_DASHBOARD_PANEL && panel.isNull("config")
+            sent = browser
+            leave(if (browser) root else null)
+            if (!browser) page.open(root)
+        }
+    }
+
+    /**
      * Home Assistant's own page went to [url] from the root it was sent to ([frontend]): true while that's still the root,
      * which its router replaces at once, and when it led to a dashboard that isn't the one Vitro knew, which Vitro opens.
      * Any other panel, such as Calendar, is where the root leads now too, and stays that page's.
      */
     fun routed(url: String?): Boolean {
+        if (recovering && url != null) {
+            if (isRoot(url)) return true
+            val panel = addressPath(url).substringBefore('/')
+            if (!onPanelsHa(url) || panel != "home" && panel != "auth") recovering = false
+        }
         if (!sent || url == null || FallbackReturn.inFrontendWorkflow(url)) return false
         if (isRoot(url)) return true
         val origin = OAuth.origin(url) ?: return false
@@ -157,6 +277,7 @@ internal class RootPanel(
         val panel = path.substringBefore('/')
         if (panel == "auth") return false
         sent = false
+        if (page.start?.let(::isRoot) != true) return false
         val last = path(origin)
         // No panel has a dot: that's a page such as onboarding.html.
         if (!onPanelsHa(url) || '.' in panel || path == last || path.startsWith("$last/")) return false
@@ -226,6 +347,9 @@ internal class RootPanel(
 
     /** Another Home Assistant or sign-in, or the page ends. */
     fun forget() {
+        cancelRemoval()
+        admin = false
+        recovering = false
         stay()
         known = null
         instead = null
@@ -234,6 +358,12 @@ internal class RootPanel(
     }
 
     companion object {
+        /** An integration may briefly take down both the panel and its config while it reloads. */
+        private const val GRACE_MS = 10_000L
+
+        /** Check again while a gesture or dialog holds the removed dashboard. */
+        private const val RECHECK_MS = 250L
+
         /** How long nobody may have touched the page before it follows a changed default. */
         const val ALONE_MS = 30_000L
 
@@ -252,6 +382,12 @@ internal class RootPanel(
 /** The page's frame, the native view and Home Assistant's page both in it: when somebody last touched either. */
 internal class TouchedFrame(context: Context) : FrameLayout(context) {
     private var touched = Long.MIN_VALUE
+    var onDetach: () -> Unit = {}
+
+    override fun onDetachedFromWindow() {
+        onDetach()
+        super.onDetachedFromWindow()
+    }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         touched = SystemClock.elapsedRealtime()

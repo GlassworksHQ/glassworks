@@ -109,7 +109,7 @@ Things to know:
 
 ### Hearing replies on another speaker
 
-You can ask the panel and hear the answer from any speaker in Home Assistant: a Sonos, a HomePod, a player in Music Assistant, or another Glassworks panel. The difference comes after a question. With another Glassworks panel, this one can listen for your answer by itself. With any other speaker, you tap the panel or say the wake word.
+You can ask the panel and hear the answer from any speaker in Home Assistant: a Sonos, a HomePod, a player in Music Assistant, or another Glassworks panel. The difference comes after a question. With another Glassworks panel, this one can listen for your answer by itself. With any other speaker, you tap the panel or say the wake word, or [set it to listen by itself](#answering-hands-free).
 
 1. **Let the panel use the speaker.** In Home Assistant, open **Settings → Devices & services → ESPHome**, choose the panel's options, and turn on **Allow the device to perform Home Assistant actions**. This covers every action, not only speakers.
 2. **Tap Find** on the panel under **Settings → Panes → Assist**, or on the [Manage page](manage.md) under **Voice**. It's next to **Find speakers**.
@@ -119,13 +119,33 @@ Things to know:
 
 - **Only the assistant's replies move.** The wake sound, timers and announcements stay on the panel you talk to.
 - **A reply starts a little later,** as the panel first gets all of it to know how long it is.
-- **When the assistant asks you something,** the question stays on the screen for 30 seconds. **Tap to answer,** or say the same wake word again, which is how it works on screens without touch, such as the Mirror. The panel must not hear the speaker and take it for you, so it listens by itself only with another Glassworks panel, and only once that one is quiet. If music was playing there, you tap as well.
+- **When the assistant asks you something,** the question stays on the screen for 30 seconds. **Tap to answer,** or say the same wake word again, which is how it works on screens without touch, such as the Mirror. If music was playing on the speaker, you always answer this way.
 - **If music is playing there,** speakers that can play a message over it do, such as Sonos and Music Assistant. With one that can't, such as Google Cast or a HomePod, the panel says the reply itself, as the music wouldn't come back.
 - **If the speaker doesn't play it,** the panel says the reply itself after a few seconds, and after a question it waits for a tap or the wake word. After three in a row, replies stay on the panel until the speaker's state in Home Assistant changes.
 - **If you hear nothing at all,** the speaker said yes and stayed silent, which the panel can't notice. The answer is on the screen. Pick another speaker.
 - **The panel leaves itself out of the list,** and groups it plays in. Home Assistant can't always tell who is in a group, so if replies go missing, pick a single speaker.
 - **Everyone in that room hears the answer.**
 - **To set it from Home Assistant**, enable the **Play replies on** (`text`) entity. It takes the media player's entity ID.
+
+#### Answering hands-free
+
+With a speaker that isn't a Glassworks panel, you choose what happens under **After a question**, below **Play replies on**:
+
+| Choice | When the panel listens | Usually fits |
+|---|---|---|
+| **Tap to answer** (default) | When you tap it or say the wake word | Any speaker |
+| **When it's done** | When Home Assistant shows that the speaker is done | HomePod, Music Assistant |
+| **After its length** | When the reply's length is over | Sonos, which doesn't show when it's done |
+
+**This is based on how Home Assistant works with these speakers. It hasn't been tested on real ones yet.**
+
+1. **Pick a choice and ask something that ends in a question,** such as "Turn on the light" where the assistant has to ask which one.
+2. **Set the extra wait.** If it's too short, the panel may hear the speaker and take that for your answer. Start long, then lower it until answering feels right. **Last reply** shows how long the reply was and when the panel listened.
+3. **If the panel never listens** with **When it's done**, try **After its length**.
+
+During the extra wait you can already tap the panel or say the wake word. Muting, stopping, a timer that goes off or music on the speaker cancel it, and the question then waits for a tap. After three answers in a row without a tap or the wake word, the next question waits for a tap too, and so does one after the panel seems to have heard the speaker. The panel only listens by itself while Glassworks is on the screen.
+
+Each speaker needs its own setting, so another pick starts with **Tap to answer** again.
 
 ## Voice timers
 
@@ -189,6 +209,8 @@ Home Assistant creates the standard Assist entities on your panel's device page 
 | **Timer sound** (`switch`) | No | Plays a chime when a timer finishes (on by default). |
 | **Wake sound URL**, **Timer sound URL** (`text`) | No | The address of [your own sound](#using-your-own-sounds) for each. Setting it downloads the sound; clearing it brings the built-in chime back. |
 | **Play replies on** (`text`) | No | The entity ID of the media player that says the assistant's [replies](#hearing-replies-on-another-speaker), or empty for this panel. |
+| **After a question** (`select`) | No | What the panel does after a question on that speaker: tap to answer, listen when the speaker is done, or listen after the reply's length. See [Answering hands-free](#answering-hands-free). |
+| **Extra wait after a reply** (`number`, 0–5 s) | No | How long the panel waits after that before it listens by itself. |
 | **Voice overlay** (`switch`) | No | Shows the full-screen voice overlay while listening, thinking, and speaking (on by default). |
 | **Mic gain** (`number`, 0.5–4x) | No | Adjusts microphone gain before wake word detection and speech streaming. |
 | **Wake word threshold** (`number`, 0.10–0.99) | No | Sets detection sensitivity for the active wake word, or the first of two. [A word picked only under **Wake word 2**](#two-wake-words-each-with-its-own-assistant) may use its model's own threshold instead. Lower values make the panel more sensitive; switching wake words resets this to the new model's default cutoff. |

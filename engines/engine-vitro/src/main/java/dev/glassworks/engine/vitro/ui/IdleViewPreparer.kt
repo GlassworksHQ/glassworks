@@ -165,6 +165,11 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         if (canScheduleNow()) scheduleLater(IDLE_DELAY_MS)
     }
 
+    /** A burst of window resizes restarts a dropped stack only after the last size has settled. */
+    fun onViewportResized() {
+        if (scheduled) retryTick(IDLE_DELAY_MS)
+    }
+
     /** A visited view went after its time ([KeptViews]): it can wait again, smaller, not drawn yet. */
     fun onVisitedDropped() = scheduleLater(IDLE_DELAY_MS)
 
@@ -173,8 +178,12 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val timing = onTiming
         val t0 = if (timing != null) System.nanoTime() else 0L
         owner.trackOffscreenFontAsks(index) { preLayoutPrepared(index, cull = false) }
-        if (!memory.measure(index, currentBudget())) scheduleLater(NEXT_VIEW_DELAY_MS)
+        checkCardMemory(index)
         if (timing != null) timing("preLayout", index, System.nanoTime() - t0)
+    }
+
+    fun checkCardMemory(index: Int) {
+        if (!memory.measure(index, currentBudget())) scheduleLater(NEXT_VIEW_DELAY_MS)
     }
 
     /** An off-screen prepared view finished all of its slices. */

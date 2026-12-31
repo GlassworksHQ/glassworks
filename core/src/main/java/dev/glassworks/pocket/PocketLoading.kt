@@ -110,12 +110,14 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     /** Under both: [asks]. Of its own, so that no other button turns into it under a finger. */
     private val mine = button("") { if (SystemClock.elapsedRealtime() - askedAt > HomeWord.LATE_TAP_MS) atHome() }
     private var askedAt = 0L
+    private var asking = false
 
     /** Asks on [button] whether someone is at home, or, with null, not any more. A tap that was on its way as it came up doesn't count. */
     fun asks(button: String?) {
-        if ((button != null) == (mine.visibility == VISIBLE)) return
+        if ((button != null) == asking) return
+        asking = button != null
         if (button != null) { mine.text = button; askedAt = SystemClock.elapsedRealtime() }
-        mine.visibility = if (button != null) VISIBLE else GONE
+        mine.visibility = if (asking) VISIBLE else GONE
     }
 
     private fun button(words: String, act: () -> Unit) = text(15f, Inter.MEDIUM, Glass.TX).apply {
@@ -515,7 +517,9 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
 
     /** Everything as it is at the clock's time. */
     private fun frame() {
-        hush(clock.shown && isAttachedToWindow)
+        hush(clock.shown && !clock.through && isAttachedToWindow)
+        val there = 1 - clock.vanished
+        if (alpha != there) alpha = there
         val seen = if (clock.shown) VISIBLE else GONE
         if (visibility != seen) visibility = seen
         if (!clock.shown) {
@@ -528,6 +532,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         val at = clock.at
         val open = clock.open
         val lead = clock.lead
+        fun way(from: Float, to: Float) = if (open >= 0f) span(open, lead + from * clock.unfold, lead + to * clock.unfold) else 0f
         val bad = clock.trouble
         val fade = if (fadesIn) PlateStack.OUT.getInterpolation(span(at, 0f, 120f)) else 1f
 
@@ -552,7 +557,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         // The other two come out from under it.
         val a = at - SPLASH_MS
         val squeeze = if (lead > 0f && open >= 0f) wave(span(open, 0f, lead)) else 0f
-        val drop = if (open >= 0f) span(open, lead, lead + 320) else 0f
+        val drop = way(0f, 0.39f)
         second.pose.set(stood[1]).lift(PlateStack.GAP * (1 - PlateStack.SETTLE.getInterpolation(span(a, 430f, 860f))) + 6 * squeeze - 70 * drop * drop)
         third.pose.set(stood[2]).lift(2 * PlateStack.GAP * (1 - PlateStack.SETTLE.getInterpolation(span(a, 480f, 980f))) + 11 * squeeze - 95 * drop * drop)
         second.look.line = PlateStack.SECOND * span(a, 430f, 600f) * (1 - drop)
@@ -561,22 +566,23 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         stack.phase = a / 1000 * LoadingClock.LIGHT
 
         // And the top one opens: lifted off, over the whole screen, clear.
-        val unfold = if (open >= 0f) span(open, lead, lead + LoadingClock.UNFOLD) else 0f
+        val unfold = way(0f, 1f)
         if (open >= 0f) {
             above.set(top.pose).lift(-3 * squeeze)
             via.set(top.pose).lift(34f).grow(1.5f)
             val ease = PlateStack.IN_OUT.getInterpolation(unfold)
             top.pose.bend(above, via, full, if (lead > 0f) ease else 0.4f * unfold + 0.6f * ease)
         }
-        val clear = if (open >= 0f) wave(span(open, lead + 340, lead + 720)) else 0f
+        val clear = wave(way(0.415f, 0.88f))
         top.look.glassAt(fade * (1 - bad) * (1 - clear))
         top.look.standing = 1 - lying
-        top.look.rim *= if (open >= 0f) 1 - span(open, lead + 100, lead + 420) else 1f // it grows with the plate, to a thick gray band
+        top.look.rim *= 1 - way(0.12f, 0.51f) // it grows with the plate, to a thick gray band
         top.look.trouble = bad
         stack.invalidate()
 
-        val spoken = if (open >= 0f) 1 - span(open, 0f, 200f) else 1f
-        word.alpha = PlateStack.OUT.getInterpolation(span(a, 420f, 820f)) * spoken
+        // All of it is out of sight before the page takes touches, for TalkBack too.
+        val spoken = if (open >= 0f) 1 - span(open, 0f, 0.25f * clock.unfold) else 1f
+        show(word, PlateStack.OUT.getInterpolation(span(a, 420f, 820f)) * spoken)
         show(line, clock.said * spoken)
         show(wait, bad * spoken)
         show(again, bad * spoken)
@@ -591,7 +597,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         other.translationX = aloneX * (1 - bad)
         other.translationY = aloneY * (1 - bad)
         other.isEnabled = offered && open < 0f
-        mine.alpha = clock.said * spoken
+        if (asking) show(mine, clock.said * spoken) else mine.alpha = clock.said * spoken
         again.isEnabled = clock.troubled && open < 0f && (retryAt > 0 || stuck != null) // not while it's trying already
 
         night = span(clock.passed, 0f, 400f)
@@ -688,8 +694,15 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
 
     override fun onHoverEvent(event: MotionEvent): Boolean {
         super.onHoverEvent(event)
-        return true
+        return !clock.through
     }
+
+    /**
+     * Once the page is nearly there ([LoadingClock.through]), a finger that comes down is the page's, from its first touch to
+     * its last. One that came down before that stays here until it lifts: the page never gets half a tap.
+     */
+    override fun dispatchTouchEvent(event: MotionEvent) =
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && clock.through) false else super.dispatchTouchEvent(event)
 
     /** What's under this: TalkBack says nothing of a page nobody can see. What's [over] it still speaks. */
     private var hushed: Hush? = null

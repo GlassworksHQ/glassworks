@@ -369,20 +369,20 @@ export function DeviceStage({ spec, frameId, recovery }: {
     );
   }
   if (spec.kind === 'panel') {
-    const asideLabel = spec.asideLabel === 'not-kept' ? t('stage.notKept') : t('stage.yourOriginal');
+    const asideLabel = spec.asideLabel === 'not-kept' ? t('stage.notKept') : spec.asideLabel === 'backup' ? t('stage.yourBackup') : t('stage.yourOriginal');
     const lamp: LampSpec = spec.lamp === 'off' ? { off: true } : { height: spec.lamp === 'cool' ? 1 : 0.72, cool: spec.lamp === 'cool' };
     return <PanelStage frameId={frameId} screen={spec.screen} lamp={lamp} aside={spec.aside} asideLabel={asideLabel} />;
   }
   if (spec.kind === 'stack') {
-    const origLabel = t('stage.yourOriginal');
+    const labelOf = (x?: 'original' | 'backup') => (x === 'backup' ? t('stage.yourBackup') : t('stage.yourOriginal'));
     return (
       <StackStage
         lamp={spec.off ? { off: true } : { height: spec.undoReturn === 'done' ? 0.85 : 0.72 }}
         ember={spec.ember}
         coolTop={spec.coolTop}
-        originalInStack={spec.undoReturn ? { at: spec.undoReturn === 'done' ? 'bottom' : 'mid', label: origLabel } : undefined}
+        originalInStack={spec.undoReturn ? { at: spec.undoReturn === 'done' ? 'bottom' : 'mid', label: labelOf(spec.undoLabel) } : undefined}
         aside={spec.aside}
-        asideLabel={origLabel}
+        asideLabel={labelOf(spec.asideLabel)}
       />
     );
   }

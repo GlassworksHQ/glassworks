@@ -326,6 +326,423 @@ class DefaultDashboardTest {
     private fun without(path: String): org.json.JSONArray =
         org.json.JSONArray().also { left -> for (i in 0 until server.dashboards.length()) server.dashboards.getJSONObject(i).let { if (it.getString("url_path") != path) left.put(it) } }
 
+    private fun removeWall() {
+        server.dashboards = without("wall-test")
+        server.deletedDashboards = setOf("wall-test")
+    }
+
+    private fun wallUpdated() = server.pushEvent(server.eventSubscriptionId("lovelace_updated")!!,
+        JSONObject().put("event_type", "lovelace_updated").put("data", JSONObject().put("url_path", "wall-test")))
+
+    private fun wallDisappears() {
+        val before = server.commands("get_panels").size
+        removeWall()
+        server.pushPanelsUpdated()
+        awaitMain("panel list without Wall") { server.commands("get_panels").size > before }
+        settle()
+    }
+
+    private fun reloadIntegration(admin: Boolean) {
+        server.currentUser!!.put("is_admin", admin)
+        val all = server.dashboards
+        val page = standing()
+        val starts = host.pageStarts.size
+        wallDisappears()
+        after(8_000)
+        assertEquals("$base/wall-test/living", host.locations.last())
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
+        server.dashboards = all
+        server.deletedDashboards = emptySet()
+        server.pushPanelsUpdated()
+        settle()
+        val reads = server.commands("get_panels").size
+        assertStays("wall-test/living")
+        assertEquals("no pending check", reads, server.commands("get_panels").size)
+        assertEquals("no loading screen", starts, host.pageStarts.size)
+    }
+
+    @Test fun anAdminStaysThroughAnIntegrationReload() = reloadIntegration(admin = true)
+    @Test fun aMemberStaysThroughAnIntegrationReload() = reloadIntegration(admin = false)
+
+    @Test fun leavingThePageCancelsTheRemovalCheck() {
+        val page = standing()
+        wallDisappears()
+        assertEquals("$base/wall-test/living", host.locations.last())
+        page.load("/other-dash")
+        page.at("other-dash/first")
+        val reads = server.commands("get_panels").size
+        assertStays("other-dash/first")
+        assertEquals(reads, server.commands("get_panels").size)
+    }
+
+    @Test fun aTemporaryConfigErrorAtTheSecondCheckIsNotConfirmation() {
+        val page = newPage()
+        engines.single().configRetryMs = longArrayOf()
+        page.load("$base/wall-test")
+        page.at("wall-test/living")
+        wallDisappears()
+        val reads = server.commands("lovelace/config").size
+        server.deletedDashboards = emptySet()
+        server.configError = "home_assistant_error"
+        after(11_000)
+        awaitMain("the confirmation read") { server.commands("lovelace/config").size > reads }
+        assertStays("wall-test/living")
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
+    }
+
+    @Test fun detachingTheViewCancelsTheRemovalCheck() {
+        val page = standing()
+        wallDisappears()
+        val reads = server.commands("get_panels").size
+        (page.view.parent as ViewGroup).removeView(page.view)
+        assertStays("wall-test/living")
+        assertEquals(reads, server.commands("get_panels").size)
+    }
+
+    @Test fun aDisconnectCancelsTheOldConnectionsGracePeriod() {
+        val all = server.dashboards
+        val page = standing()
+        wallDisappears()
+        after(6_000)
+        server.dashboards = all
+        server.deletedDashboards = emptySet()
+        server.holdPanels = true
+        val reads = server.commands("get_panels").size
+        server.dropConnection()
+        server.awaitReconnect("new connection", tick = { after(100) }) { server.commands("get_panels").size > reads }
+        assertStays("wall-test/living")
+        assertEquals("only the new connection asked", reads + 1, server.commands("get_panels").size)
+        server.releasePanels()
+        page.at("wall-test/living")
+    }
+
+    @Test fun beforeLeavingAskForBothPanelsAndConfigEvenIfNoEventSaysTheDashboardIsBack() {
+        val all = server.dashboards
+        val page = standing()
+        wallDisappears()
+        val reads = server.commands("lovelace/config").size
+        val lists = server.commands("get_panels").size
+        server.dashboards = all
+        server.deletedDashboards = emptySet()
+        server.dashboardConfigs.getValue("wall-test").put("title", "Restored")
+        after(11_000)
+        settle()
+        assertTrue(server.commands("get_panels").size > lists)
+        assertTrue(server.commands("lovelace/config").size > reads)
+        assertEquals("Restored", vitroView(page).dashboard?.title)
+        assertEquals("$base/wall-test/living", host.locations.last())
+    }
+
+    private fun recoveryStart(admin: Boolean, fb: RecordingEngine, url: String = start): Page {
+        server.currentUser!!.put("is_admin", admin)
+        server.haConfig.put("recovery_mode", true)
+        removeWall()
+        val page = newPage(fb)
+        page.load(url)
+        awaitMain("the missing dashboard") { server.commands("lovelace/config").isNotEmpty() && server.commands("get_panels").isNotEmpty() }
+        awaitCondition("the recovery card", 3_000, tick = { idle() }) { fb.fallbackLoads().isNotEmpty() }
+        assertEquals(listOf("$base/"), fb.fallbackLoads())
+        fb.fallbackHost().onLocationChange("$base/")
+        fb.fallbackHost().onLocationChange("$base/home/0")
+        idle()
+        return page
+    }
+
+    @Test fun anAdminStartingInRecoveryModeSeesHomeAssistantsPage() {
+        start = "$base/wall-test/kitchen"
+        recoveryStart(true, RecordingEngine())
+    }
+
+    @Test fun aMemberStartingInRecoveryModeSeesHomeAssistantsPage() {
+        start = "$base/wall-test/kitchen"
+        recoveryStart(false, RecordingEngine())
+    }
+
+    @Test fun aRefusedListInRecoveryModeStillOpensTheRoot() {
+        start = "$base/wall-test/kitchen"
+        server.failPanels = true
+        recoveryStart(false, RecordingEngine())
+    }
+
+    @Test fun aLateCoreConfigReleasesAColdStartIntoRecoveryMode() {
+        start = "$base/wall-test"
+        server.haConfig.put("recovery_mode", true)
+        server.holdTypes += "get_config"
+        removeWall()
+        val fb = RecordingEngine()
+        newPage(fb).load(start)
+        awaitMain("the missing config before the server state") { "lovelace/config" in server.answered && "get_panels" in server.answered }
+        settle()
+        assertTrue(fb.fallbackLoads().isEmpty())
+        server.release("get_config")
+        awaitMain("the recovery card") { fb.fallbackLoads().isNotEmpty() }
+        assertEquals(listOf("$base/"), fb.fallbackLoads())
+    }
+
+    @Test fun aRepairDoesNotTakeSomeoneAwayFromSettings() {
+        start = "$base/wall-test"
+        val fb = RecordingEngine()
+        recoveryStart(true, fb)
+        fb.fallbackHost().onLocationChange("$base/config/dashboard")
+        server.haConfig.put("recovery_mode", false)
+        server.dropConnection()
+        server.awaitReconnect("repaired", tick = { after(100) }) { server.commands("get_panels").size > 1 }
+        assertStays("config/dashboard")
+        assertEquals(1, server.commands("lovelace/config").size)
+    }
+
+    @Test fun repairAndRestartReopensTheSavedDashboardWithoutAnIdleReturn() {
+        val all = server.dashboards
+        start = "$base/wall-test/kitchen"
+        val fb = RecordingEngine()
+        val page = recoveryStart(false, fb)
+        server.haConfig.put("recovery_mode", false).put("state", "STARTING")
+        server.dropConnection()
+        server.awaitReconnect("repaired HA starting", tick = { after(100) }) { server.commands("get_panels").size > 1 }
+        settle()
+        assertEquals("$base/home/0", host.locations.last())
+        assertEquals("no retry of Wall during startup", 1, server.commands("lovelace/config").count { it.optString("url_path") == "wall-test" })
+        // The YAML panel was still missing from the list at reconnect. No panels_updated reaches us.
+        server.dashboards = all
+        server.deletedDashboards = emptySet()
+        server.haConfig.put("state", "RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        page.at("wall-test/kitchen")
+        assertEquals(listOf("$base/"), fb.fallbackLoads())
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun aLinkInRecoveryModeReturnsToThePanelsOwnStartAfterRepair() {
+        val all = server.dashboards
+        start = "$base/other-dash/first"
+        val page = recoveryStart(false, RecordingEngine(), "$base/wall-test/kitchen")
+        server.dashboards = all
+        server.deletedDashboards = emptySet()
+        server.haConfig.put("recovery_mode", false)
+        server.dropConnection()
+        server.awaitReconnect("saved start", tick = { after(100) }) { host.locations.lastOrNull() == start }
+        page.at("other-dash/first")
+    }
+
+    @Test fun inRecoveryModeEvenRunningHasNoNamedDashboards() {
+        val page = standing()
+        server.haConfig.put("recovery_mode", true)
+        removeWall()
+        server.dropConnection()
+        server.awaitReconnect("recovery mode", tick = { after(100) }) { server.commands("get_panels").size > 1 }
+        assertStays("wall-test/living")
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
+        server.haConfig.put("recovery_mode", false)
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitMain("Home after recovery") { after(500); host.locations.lastOrNull() == "$base/home/overview" }
+    }
+
+    @Test fun aMissingConfigReceivedDuringStartupIsStaleEvenIfAccessIsKnownOnlyAfterStartup() {
+        val page = standing()
+        server.haConfig.put("state", "STARTING")
+        server.deletedDashboards = setOf("wall-test")
+        server.holdPanels = true
+        server.dropConnection()
+        server.awaitReconnect("the held answer", tick = { after(100) }) {
+            server.commands("get_panels").size > 1 && server.answered.count { it == "lovelace/config" } > 1
+        }
+        settle()
+        server.deletedDashboards = emptySet()
+        server.dashboardConfigs.getValue("wall-test").put("title", "After startup")
+        server.haConfig.put("state", "RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitMain("running") { server.answered.count { it == "get_config" } >= 3 }
+        settle()
+        server.releasePanels()
+        settle()
+        assertEquals("After startup", vitroView(page).dashboard?.title)
+        assertEquals("$base/wall-test/living", host.locations.last())
+    }
+
+    @Test fun aRefusedPanelListIsNoEvidenceThatTheDashboardIsGone() {
+        server.currentUser!!.put("is_admin", false)
+        server.failPanels = true
+        val fb = RecordingEngine()
+        newPage(fb).load("$base/wall-test/kitchen")
+        awaitMain("HA decides") { fb.fallbackLoads().isNotEmpty() }
+        assertEquals(listOf("$base/wall-test/kitchen"), fb.fallbackLoads())
+    }
+
+    private fun Page.afterRemoval(location: String) = awaitMain(location) {
+        after(500)
+        host.locations.lastOrNull() == "$base/$location" && vitroView(this).currentViewBuilt
+    }
+
+    @Test fun deletingTheDefaultItselfOpensHomeEvenWithOnlyAPanelsUpdate() {
+        val page = standing()
+        val view = vitroView(page)
+        view.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", false))
+        removeWall()
+        server.pushPanelsUpdated()
+        page.afterRemoval("home/overview")
+        assertEquals("home", kept())
+        assertFalse(page.canGoBack)
+        view.sidebar.toggle()
+        assertTrue("the sidebar is available", view.sidebar.open || view.sidebar.inset > 0)
+    }
+
+    @Test fun aDeletedStartPageAndLaterVisitsToItNeverLoadTheMissingAddressInTheBrowser() {
+        start = "$base/wall-test/kitchen"
+        server.userData["core"] = JSONObject().put("default_panel", "other-dash")
+        val fb = RecordingEngine()
+        val page = newPage(fb)
+        page.load(start)
+        page.at("wall-test/kitchen")
+        removeWall()
+        server.pushPanelsUpdated()
+        wallUpdated()
+        page.afterRemoval("other-dash/first")
+        page.loadHome(start)
+        page.at("other-dash/first")
+        page.load("/wall-test/living")
+        page.at("other-dash/first")
+        assertTrue(fb.fallbackLoads().toString(), fb.fallbackLoads().isEmpty())
+    }
+
+    @Test fun aColdLinkToADeletedDashboardCanLeadToABrowserDefault() {
+        server.userData["core"] = JSONObject().put("default_panel", "map")
+        removeWall()
+        val fb = RecordingEngine()
+        newPage(fb).load("$base/wall-test/living?external_auth=1")
+        awaitMain("Map") { fb.fallbackLoads().isNotEmpty() }
+        assertEquals(listOf("$base/map?external_auth=1"), fb.fallbackLoads())
+    }
+
+    @Test fun backToACachedDashboardChecksItsRemovalForAnAdminToo() {
+        val page = standing()
+        page.load("/config/dashboard")
+        removeWall()
+        server.pushPanelsUpdated()
+        awaitMain("the new panels") { server.answered.count { it == "get_panels" } >= 2 }
+        settle()
+        assertEquals("nothing to fetch while away", 1, server.commands("lovelace/config").size)
+        page.goBack()
+        page.afterRemoval("home/overview")
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun deletionWaitsForMoreInfoEvenWhenTheConfigAnswerComesFirst() {
+        val page = standing()
+        val view = vitroView(page)
+        view.openMoreInfo("light.lounge_lamp")
+        awaitMain("More Info") { view.openSheet != null }
+        removeWall()
+        wallUpdated()
+        settle()
+        server.pushPanelsUpdated()
+        assertStays("wall-test/living")
+        assertTrue(view.openSheet != null)
+        view.closeMoreInfo()
+        awaitMain("Home after dismissal") { after(100); host.locations.lastOrNull() == "$base/home/overview" }
+    }
+
+    @Test fun losingAdminAccessDropsTheDashboardBeforeItsConfigArrives() {
+        loseAdminAccess(configFirst = false)
+    }
+
+    @Test fun losingAdminAccessDropsTheDashboardEvenWhenConfigComesFirst() {
+        loseAdminAccess(configFirst = true)
+    }
+
+    private fun loseAdminAccess(configFirst: Boolean) {
+        start = "$base/wall-test"
+        server.panelRequireAdmin["wall-test"] = true
+        val page = standing("other-dash")
+        val view = vitroView(page)
+        view.openMoreInfo("light.lounge_lamp")
+        awaitMain("More Info") { view.openSheet != null }
+        val held = listOf("auth/current_user", "get_panels", "lovelace/config")
+        server.holdTypes.addAll(held)
+        server.currentUser = JSONObject(server.currentUser.toString()).put("is_admin", false)
+        server.dropConnection()
+        server.awaitReconnect("access and config requests", tick = { after(100) }) {
+            held.all { server.commands(it).size >= 2 }
+        }
+        if (configFirst) server.release("lovelace/config")
+        server.release("get_panels")
+        server.release("auth/current_user")
+        // No grace period for lost privileges, even with a dialog open.
+        awaitMain("the admin's controls are gone") { view.openSheet == null && view.dashboard?.title != "Wall" }
+        if (!configFirst) server.release("lovelace/config")
+        page.at("other-dash/first")
+    }
+
+    @Test fun makingTheOpenDashboardAdminOnlyOpensTheUsersDefault() {
+        server.currentUser!!.put("is_admin", false)
+        start = "$base/wall-test"
+        val page = standing("other-dash")
+        server.panelRequireAdmin["wall-test"] = true
+        server.pushPanelsUpdated()
+        page.afterRemoval("other-dash/first")
+    }
+
+    @Test fun deletingADashboardDuringATouchWaitsForTheFingerToLift() {
+        val page = standing()
+        page.touch(MotionEvent.ACTION_DOWN)
+        removeWall()
+        server.pushPanelsUpdated()
+        settle()
+        after(12_000)
+        settle()
+        assertEquals("$base/wall-test/living", host.locations.last())
+        page.touch(MotionEvent.ACTION_UP)
+        awaitMain("Home after release") { after(100); host.locations.lastOrNull() == "$base/home/overview" }
+    }
+
+    @Test fun aTemporaryReadFailureLeavesTheOpenDashboardAndItsNextEditAlone() {
+        val page = newPage()
+        engines.single().configRetryMs = longArrayOf()
+        page.load("$base/wall-test")
+        page.at("wall-test/living")
+        server.configError = "home_assistant_error"
+        wallUpdated()
+        awaitMain("read again") { server.commands("lovelace/config").size > 1 }
+        assertStays("wall-test/living")
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
+        server.configError = null
+        server.dashboardConfigs.getValue("wall-test").put("title", "Updated")
+        wallUpdated()
+        awaitMain("an edit still reaches the dashboard") { vitroView(page).dashboard?.title == "Updated" }
+    }
+
+    @Test fun aYamlDashboardRemovedDuringARestartIsLeftOnlyOnceHomeAssistantRuns() {
+        server.yamlPanels = setOf("wall-test")
+        val page = standing()
+        server.haConfig.put("state", "NOT_RUNNING")
+        removeWall()
+        server.dropConnection()
+        awaitCondition("connected again", 20_000, tick = { after(100) }) { server.commands("get_panels").size > 1 }
+        assertStays("wall-test/living")
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
+        server.haConfig.put("state", "RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        page.afterRemoval("home/overview")
+    }
+
+    @Test fun aDashboardThatReturnsAtStartupIsReadAgainAndNeverLeft() {
+        val page = standing()
+        val all = server.dashboards
+        val before = host.locations.size
+        server.haConfig.put("state", "STARTING")
+        removeWall()
+        server.dropConnection()
+        server.awaitReconnect("the incomplete list", tick = { after(100) }) { server.commands("get_panels").size > 1 }
+        settle()
+        server.dashboards = all
+        server.deletedDashboards = emptySet()
+        server.dashboardConfigs.getValue("wall-test").put("title", "Restored")
+        server.haConfig.put("state", "RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitMain("the dashboard as it is now") { vitroView(page).dashboard?.title == "Restored" }
+        assertTrue(host.locations.drop(before).all { it == "$base/wall-test/living" })
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
+    }
+
     /** An integration whose server is away, or that takes its time to reload: Home Assistant itself runs. */
     @Test fun aDefaultThatIsGoneMovesNoOpenPageAndStaysTheOneThatIsKept() {
         val page = standing()

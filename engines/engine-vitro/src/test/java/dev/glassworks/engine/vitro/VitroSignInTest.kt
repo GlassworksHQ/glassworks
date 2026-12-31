@@ -191,9 +191,22 @@ class VitroSignInTest {
     // ---- A new sign-in ----
 
     @Test fun aNewSignInForTheSameDashboardConnectsAgainAsTheNewUser() {
+        signInAsMember(emptyList())
+    }
+
+    @Test fun aNewSignInRefusesTheOldDashboardWhenConfigComesFirst() {
+        signInAsMember(listOf("lovelace/config", "get_panels", "auth/current_user"))
+    }
+
+    @Test fun aNewSignInRefusesTheOldDashboardWhenAccessComesFirst() {
+        signInAsMember(listOf("auth/current_user", "get_panels", "lovelace/config"))
+    }
+
+    private fun signInAsMember(order: List<String>) {
         server.panelRequireAdmin["wall-test"] = true
         val fb = fallback
         val p = readyPage()
+        server.holdTypes.addAll(order)
         val connects = server.connectUrls.size
         assertEquals(listOf(FakeHaServer.TOKEN), auths())
         // The panel is signed in again from Manage, as another Home Assistant user who isn't an administrator. The core
@@ -205,8 +218,13 @@ class VitroSignInTest {
         p.load(living)
         awaitMain("connected again as the new sign-in") { auths().lastOrNull() == "kid-token" }
         assertTrue("a new connection: ${server.describe()}", server.connectUrls.size > connects)
-        // The new user's access decides: the admin-only dashboard is no longer drawn natively, HA's frontend takes it.
-        awaitMain("the admin-only dashboard goes to HA's frontend") { fb.pages.any { it.loads.contains(living) } }
+        awaitMain("the new sign-in's requests") { order.all { server.commands(it).size >= 2 } }
+        assertNull(vitroView(p).dashboard)
+        assertEquals(0, vitroView(p).contentHost.childCount)
+        order.forEach(server::release)
+        awaitMain("the admin-only dashboard goes to HA's frontend") { fb.pages.any { it.loads.isNotEmpty() } }
+        // Only HA's root can route to the new user's default. The old address can return a bare 404.
+        assertEquals(listOf("$base/"), fb.pages.flatMap { it.loads })
         assertEquals("kid-user", client(p)?.currentUser?.optString("id"))
     }
 

@@ -1349,7 +1349,7 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       if (map.some((m) => m == null)) reasons.add("mini-graph-card with an empty `state_map` entry (the card shows an error)");
       if (entities) {
         const numeric = (e: unknown) => {
-          if (isObj(e) && e.show_graph === false) return true;
+          if (isObj(e) && (e.show_graph === false || (typeof e.attribute === "string" && e.attribute))) return true;
           const id = isObj(e) ? e.entity : e;
           return typeof id !== "string" || ["sensor", "input_number", "number", "counter"].includes(id.split(".")[0]);
         };

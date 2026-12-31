@@ -431,8 +431,8 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
     cleanup();
 
     await show('done', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
-    expect(document.body.textContent).toContain('Your backup is saved.');
-    expect(document.body.textContent).not.toMatch(/Original software, backed up|Your original software is backed up/i);
+    expect(document.body.textContent).toContain('You need it to go back to the earlier software.');
+    expect(document.body.textContent).not.toMatch(/original software/i);
     cleanup();
 
     await show('error-written', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
@@ -544,6 +544,7 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
 
   it('Done uses real apostrophe and cools the Uplight lamp to sky-violet', async () => {
     await show('done');
+    fireEvent.click(screen.getByRole('button', { name: 'Download' })); // the one thing left
     expect(screen.getByRole('heading', { name: 'You’re all set' })).toBeTruthy();
     expect(document.querySelector('.uplight-lamp.cool')).not.toBeNull();
   });

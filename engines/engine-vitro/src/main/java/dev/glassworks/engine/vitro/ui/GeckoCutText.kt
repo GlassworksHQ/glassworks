@@ -165,27 +165,27 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
     var afterInline: Boolean = false
 
     /**
-     * HA's `white-space: nowrap; overflow: hidden` with no `text-overflow` (or with the ellipsis on a parent the text
-     * isn't an inline of: a flex container, a block around the text's own block): Gecko lays the whole line out and
-     * clips it at the box, with no marker, so the last glyph can be cut through ([GeckoTextCut.clipEdge]). The view
-     * then lays its text out on one unbounded line, never ellipsized, and draws it clipped at its content box, or at
-     * [exactBox] in app units when that's narrower. Its content box is the overflow element's padding box: Gecko
-     * clips a scroll container at its scroll port, inside the border. Set it when the view is built.
+     * For `white-space: nowrap; overflow: hidden` without an ellipsis on this line, Gecko clips the whole line
+     * inside the border, even through a glyph ([GeckoTextCut.clipEdge]). The view clips its unbounded line
+     * at the content box or [exactBox], whichever is narrower. Set it when the view is built.
      */
     var clip: Boolean = false
         set(v) {
             if (field == v) return
             field = v
-            if (v) {
-                if (GeckoCutTransforms.isCut(transformationMethod)) transformationMethod = GeckoCutTransforms.cutInner(transformationMethod)
-                gecko = false
-            } else if (clipScrolling) {
+            if (v) clearCut() else if (clipScrolling) {
                 setHorizontallyScrolling(false)
                 clipScrolling = false
             }
             requestLayout()
             invalidate()
         }
+
+    /** A new style wraps or clips the text. Restore the whole line before applying it. */
+    internal fun clearCut() {
+        transformationMethod = GeckoCutTransforms.unwrapCut(transformationMethod)
+        gecko = false
+    }
 
     /** True once Android's own layout didn't show the cut as GeckoView would for this view: it then shows [Cut]. */
     private var gecko = false
