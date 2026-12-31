@@ -1,5 +1,6 @@
 import { mergeScripts } from '../../checks/frames.mjs';
 import { DurableObject } from 'cloudflare:workers';
+import { lengthen } from './idle.mjs';
 
 const appOrigin = 'https://gather.glassworks.dev';
 const callback = appOrigin + '/auth/callback';
@@ -442,6 +443,12 @@ export async function auth(req, env) {
 
 // Index the team's active sessions. No transcripts or owner credentials.
 export class Workspace extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      for (const [id, row] of await ctx.storage.list()) if (lengthen(row)) await ctx.storage.put(id, row);
+    });
+  }
   async frames() {
     return [...(await this.ctx.storage.list({ prefix: 'frame:' })).values()];
   }
@@ -478,6 +485,8 @@ export class Workspace extends DurableObject {
     const now = Date.now();
     let next = Infinity;
     for (const [id, row] of await this.ctx.storage.list()) {
+      // Team frames are stored here too, and never end.
+      if (!row.expires) continue;
       if (row.expires <= now) await this.remove(id);
       else next = Math.min(next, row.expires);
     }

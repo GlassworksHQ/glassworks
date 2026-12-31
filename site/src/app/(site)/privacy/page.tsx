@@ -210,7 +210,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>Live Gather rooms.</b> A room stores messages, files and results you share. Check the audience before
-            sending. Ending the room or leaving it idle for 24 hours deletes its history and files. Deleting a report
+            sending. Ending the room or leaving it idle for a week deletes its history and files. Deleting a report
             or room can&rsquo;t recall copies someone already downloaded.
           </li>
           <li>

@@ -153,28 +153,179 @@ test('one lost file is reported and does not stop the others from being kept', l
   });
   try {
     const { m, resume } = await room(s);
-    const share = async (name) => {
-      const body = Buffer.from(name);
-      const sha = createHash('sha256').update(body).digest('hex');
-      const headers = { Origin: s.origin, Authorization: 'Bearer ' + resume, 'X-SHA256': sha, 'X-Name': name };
-      const res = await fetch(s.origin + '/transfer/share', { method: 'PUT', headers, body });
-      assert.equal(res.status, 200);
-      return (await res.json()).id;
-    };
     const bucket = await s.mf.getR2Bucket('FILES');
-    await share('lost.txt');
+    await share(s, resume, 'lost.txt');
     const [gone] = (await bucket.list()).objects;
-    const kept = await share('kept.txt');
+    const kept = await share(s, resume, 'kept.txt');
     await bucket.delete(gone.key);
     const told = await m.until((d) => d.events?.at(-1)?.type === 'removed', 6000);
     assert.equal(told.events.at(-1).title, 'lost.txt');
-    // Our own upkeep is not activity: the day still counts from the last upload.
-    assert.ok(told.expires - told.events.at(-1).at < 24 * 3600000 - 400);
+    // Our own upkeep is not activity: the week still counts from the last upload.
+    assert.ok(told.expires - told.events.at(-1).at < 7 * 24 * 3600000 - 400);
     await sleep(1500);
     const read = await fetch(s.origin + '/artifacts/' + kept, { headers: { Authorization: 'Bearer ' + resume } });
     assert.equal(await read.text(), 'kept.txt');
     m.send({ op: 'end' });
   } finally {
     await s.mf.dispose();
+  }
+});
+
+const share = async (s, resume, name) => {
+  const body = Buffer.from(name);
+  const sha = createHash('sha256').update(body).digest('hex');
+  const headers = { Origin: s.origin, Authorization: 'Bearer ' + resume, 'X-SHA256': sha, 'X-Name': name };
+  const res = await fetch(s.origin + '/transfer/share', { method: 'PUT', headers, body });
+  assert.equal(res.status, 200);
+  return (await res.json()).id;
+};
+const read = async (s, resume, id) =>
+  (await fetch(s.origin + '/artifacts/' + id, { headers: { Authorization: 'Bearer ' + resume } })).text();
+const rooms = async (s) => (await (await fetch(s.origin + '/workspace')).json()).rooms;
+
+test('a quiet room keeps its files for its whole week, copy after copy', limit, async () => {
+  const s = await start({ 'index.mjs': [['18 * 60 * 60_000', '400']] });
+  try {
+    const { m, o, resume } = await room(s);
+    const id = await share(s, resume, 'kept.txt');
+    const { expires } = await m.until((d) => d.events?.at(-1)?.type === 'shared');
+    m.kill();
+    o.kill();
+    const bucket = await s.mf.getR2Bucket('FILES');
+    const seen = new Set();
+    for (let i = 0; i < 60 && seen.size < 5; i++) {
+      for (const { key } of (await bucket.list()).objects) seen.add(key);
+      await sleep(100);
+    }
+    assert.ok(seen.size >= 5);
+    assert.equal(await read(s, resume, id), 'kept.txt');
+    assert.equal((await bucket.list()).objects.length, 1);
+    // Copying is no activity.
+    assert.equal((await rooms(s))[0].expires, expires);
+  } finally {
+    await s.mf.dispose();
+  }
+});
+
+test('a file that cannot be copied is tried again and holds up no other', limit, async () => {
+  const s = await start({
+    'index.mjs': [
+      ['18 * 60 * 60_000', '500'],
+      ['5 * 60_000;', '400;'],
+      [
+        'const source = await bucket.get(file.object);',
+        `if (file.name === 'stuck.txt' && (globalThis.tries = (globalThis.tries ?? 0) + 1) <= 3) throw Error('R2 is away');
+    const source = await bucket.get(file.object);`,
+      ],
+    ],
+  });
+  try {
+    const { m, resume } = await room(s);
+    const bucket = await s.mf.getR2Bucket('FILES');
+    const stuck = await share(s, resume, 'stuck.txt');
+    const [first] = (await bucket.list()).objects;
+    const other = await share(s, resume, 'other.txt');
+    const second = (await bucket.list()).objects.find((f) => f.key !== first.key);
+    await sleep(1000);
+    let keys = (await bucket.list()).objects.map((f) => f.key);
+    assert.ok(keys.includes(first.key), 'still waiting');
+    assert.ok(!keys.includes(second.key), 'the other one was copied');
+    await sleep(2000);
+    keys = (await bucket.list()).objects.map((f) => f.key);
+    assert.ok(!keys.includes(first.key), 'copied in the end');
+    assert.equal(await read(s, resume, stuck), 'stuck.txt');
+    assert.equal(await read(s, resume, other), 'other.txt');
+    m.send({ op: 'end' });
+  } finally {
+    await s.mf.dispose();
+  }
+});
+
+test('rooms from when sessions lasted a day get their week without anyone opening them', limit, async () => {
+  const store = mkdtempSync(join(tmpdir(), 'gather-week-'));
+  const extra = { durableObjectsPersist: join(store, 'do'), r2Persist: join(store, 'r2') };
+  const hour = 3600_000,
+    day = 24 * hour;
+  // Store a room and its row as they were before, ending at the given time.
+  const seed = {
+    'index.mjs': [
+      [
+        '    const url = new URL(req.url);',
+        `    const url = new URL(req.url);
+    if (url.pathname === '/before') {
+      const { id, expires } = await req.json();
+      await env.ROOMS.get(env.ROOMS.idFromName(id)).before(expires);
+      await directory(env).before(id, expires);
+      return new Response();
+    }`,
+      ],
+      [
+        '  async seat(key) {',
+        `  async before(expires) {
+    const room = await this.ctx.storage.get('room');
+    delete room.idle;
+    await this.ctx.storage.put('room', { ...room, expires });
+    await this.ctx.storage.setAlarm(Math.max(expires, Date.now() + 1000));
+  }
+  async seat(key) {`,
+      ],
+    ],
+    'auth.mjs': [
+      [
+        '  async summary(id, fields) {',
+        `  async before(id, expires) {
+    const row = await this.ctx.storage.get(id);
+    delete row.idle;
+    await this.ctx.storage.put(id, { ...row, expires });
+  }
+  async summary(id, fields) {`,
+      ],
+    ],
+  };
+  let s = await start(seed, extra);
+  try {
+    const made = [];
+    // One ends during the update, one after it, one ended long ago.
+    for (const left of [1000, 4000, -2 * hour]) {
+      const r = await room(s);
+      const file = await share(s, r.resume, 'backup.txt');
+      r.m.kill();
+      r.o.kill();
+      made.push({ ...r, id: r.key.slice(0, 24), file, left });
+    }
+    await sleep(300);
+    const at = Date.now();
+    await Promise.all(
+      made.map(async (r) => {
+        r.expires = at + r.left;
+        const res = await fetch(s.origin + '/before', { method: 'POST', body: JSON.stringify(r) });
+        assert.equal(res.status, 200);
+      }),
+    );
+    await s.mf.dispose();
+    await sleep(Math.max(0, at + 1300 - Date.now()));
+    s = await start({}, extra);
+    // Nobody opens anything until every old end has passed.
+    await sleep(Math.max(0, at + 4500 - Date.now()));
+    const listed = await rooms(s);
+    const [ending, next, over] = made;
+    assert.deepEqual(new Set(listed.map((r) => r.key)), new Set([ending.key, next.key]));
+    for (const r of [ending, next]) {
+      const expires = r.expires + 6 * day;
+      assert.equal(listed.find((x) => x.key === r.key).expires, expires);
+      const back = await raw(s.port, r.resume);
+      const view = await back.until((d) => d.role === 'owner');
+      assert.equal(view.expires, expires);
+      assert.ok(view.events.some((e) => e.type === 'shared'));
+      assert.equal(await read(s, r.resume, r.file), 'backup.txt');
+      // From here on it is a room like any other.
+      back.send({ op: 'chat', text: 'Back again' });
+      const later = await back.until((d) => d.events?.at(-1)?.text === 'Back again');
+      assert.ok(Math.abs(later.expires - Date.now() - 7 * day) < 5000);
+    }
+    await assert.rejects(raw(s.port, over.resume), { status: 404 });
+  } finally {
+    await s.mf.dispose();
+    rmSync(store, { recursive: true, force: true });
   }
 });

@@ -68,7 +68,7 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
       {
         frame: 'aqara-s1-plus',
         created: Date.now(),
-        expires: Date.now() + 24 * 60 * 60_000,
+        expires: Date.now() + 7 * 24 * 60 * 60_000,
         key: crypto.randomUUID(),
         pending: true,
         artifacts: [{ name: 'boot.img', size: 500 }],
@@ -86,7 +86,7 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
   assert.match(el('frameWork').textContent, /PR #42/);
   assert.match(el('frameFiles').querySelector('a').href, /files#/);
   assert.match(el('directory').textContent, /Review pending/);
-  assert.match(el('directory').textContent, /Ends after 24 h idle/);
+  assert.match(el('directory').textContent, /Ends after a week idle/);
   el('metrics').querySelector('[data-view=files]').click();
   assert.ok(el('sessionsView').hidden);
   assert.equal(el('filesView').hidden, false);
@@ -124,6 +124,30 @@ test('a remembered owner seat answers an invitation, never a maintainer’s own 
     window.eval(app());
     assert.deepEqual(opened, [used], path);
   }
+});
+
+test('a remembered seat outlasts the room, and one the server calls over is forgotten', async (t) => {
+  const { window: w } = new JSDOM(read('index.html'), {
+    url: 'https://gather.glassworks.dev/',
+    runScripts: 'outside-only',
+  });
+  t.after(() => w.close());
+  const [open, over, old] = ['a', 'b', 'c'].map((x) => x.repeat(64));
+  const at = (days) => Date.now() - days * 86400000;
+  const seat = (key, days) => [key.slice(0, 24), { key, name: 'Seat ' + key[0], at: at(days) }];
+  w.localStorage.setItem('gather.seats', JSON.stringify(Object.fromEntries([seat(open, 20), seat(over, 9), seat(old, 90)])));
+  w.fetch = async (url, init) => {
+    if (url !== '/seat') return new Response(null, { status: 401 });
+    return new Response(null, { status: init.headers.Authorization.endsWith(over) ? 410 : 204 });
+  };
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
+  w.eval(app());
+  await delay(20);
+  const list = w.document.getElementById('seatList');
+  assert.equal(list.children.length, 1);
+  assert.match(list.textContent, /Seat a/);
+  const kept = Object.keys(JSON.parse(w.localStorage.getItem('gather.seats')));
+  assert.ok(kept.includes(open.slice(0, 24)) && !kept.includes(over.slice(0, 24)));
 });
 
 test('a frame review link opens the workspace, never joins a room, and saves only when confirmed', async (t) => {

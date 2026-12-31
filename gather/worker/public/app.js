@@ -118,7 +118,7 @@ function render() {
   show('room');
   el('status').replaceChildren(
     piece('span', '', 'dot' + (room.joined ? '' : ' pending')),
-    (room.joined ? 'Live' : 'Waiting for the owner') + ' · Ends after 24 h idle',
+    (room.joined ? 'Live' : 'Waiting for the owner') + ' · Ends after a week idle',
   );
   el('end').hidden = el('report').hidden = watching;
   el('bell').hidden = !('Notification' in window);
@@ -2028,7 +2028,7 @@ function drawDetail() {
           item.files ? item.files + (item.files === 1 ? ' file' : ' files') : '',
         ]
           .filter(Boolean)
-          .concat('Ends after 24 h idle')
+          .concat('Ends after a week idle')
           .join(' · '),
       ),
     );
@@ -2426,7 +2426,7 @@ el('end').onclick = () => {
         'p',
         'This deletes the conversation' +
           (count ? ' and ' + count + (count === 1 ? ' file' : ' files') : '') +
-          ' for everyone, right away. It can’t be undone. You can also just close this tab and come back within 24 hours.',
+          ' for everyone, right away. It can’t be undone. You can also just close this tab and come back within a week.',
       ),
       ...(room.files?.some((f) => f.target)
         ? [
@@ -2669,6 +2669,16 @@ function drawSeats() {
   el('seats').hidden = !rows.length;
   el('seatList').replaceChildren(
     ...rows.map((seat) => {
+      // Only the server knows whether a session is really over.
+      const headers = { Authorization: 'Bearer ' + seat.key };
+      fetch('/seat', { cache: 'no-store', headers })
+        .then(({ status }) => {
+          if (status !== 410) return;
+          seats.drop(seat.key);
+          row.remove();
+          el('seats').hidden = !el('seatList').children.length;
+        })
+        .catch(() => {});
       const row = button('', () => {
         setKey(seat.key);
         location.assign('/#' + seat.key);

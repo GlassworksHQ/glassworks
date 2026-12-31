@@ -209,7 +209,7 @@ for (const mode of ['full', 'diagnostics']) {
       const initial = await m.next();
       assert.equal(initial.local, false);
       assert.equal(initial.benchMode, mode);
-      assert.equal(initial.expires - initial.created, 24 * 60 * 60_000);
+      assert.equal(initial.expires - initial.created, 7 * 24 * 60 * 60_000);
       const o = participant((await connect(initial.invite)).webSocket);
       assert.equal((await o.next()).benchMode, mode);
       o.send({ op: 'join' });

@@ -27,9 +27,10 @@ export function drop(key) {
   write(seats);
 }
 export function list() {
-  // The server is the authority. This only avoids listing long-gone rooms.
-  const week = Date.now() - 7 * 86400000;
+  // The server is the authority. A room lasts a week after anyone's last activity, so it can outlast
+  // the owner's last visit by more than that.
+  const oldest = Date.now() - 60 * 86400000;
   return Object.values(read())
-    .filter((s) => /^[a-f0-9]{64}$/.test(s?.key) && s.at > week)
+    .filter((s) => /^[a-f0-9]{64}$/.test(s?.key) && s.at > oldest)
     .sort((a, b) => b.at - a.at);
 }

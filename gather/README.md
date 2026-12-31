@@ -45,8 +45,9 @@ NEXT_PUBLIC_KILN_BENCH=1 npm run dev -w @glassworks/kiln-app -- --hostname 127.0
 | Checks an owner can run alone, with no room | [checks](checks) |
 | The terminal runner and research drafts | [cli.mjs](cli.mjs), [cli](cli) |
 
-A room lasts until someone ends it or 24 hours pass with no activity. Then its messages and files are deleted. An alarm
-renews stored files in busy rooms, because the bucket deletes any object after a day.
+A room lasts until someone ends it or a week passes with no activity. Then its messages and files are deleted. The
+bucket deletes any object after a day, so the room's alarm copies each file to a new object every 18 hours, whether or
+not anyone is there. A failed copy is tried again every five minutes and never holds up the other files.
 
 ## Rules that must not bend
 

@@ -554,7 +554,7 @@ test(
 );
 
 test(
-  'room activity extends the 24 h idle window, synchronizes the workspace and the alarm removes files',
+  'room activity extends the idle window, synchronizes the workspace and the alarm removes files',
   { timeout: 10000 },
   async (t) => {
     const original = mf;
@@ -563,7 +563,7 @@ test(
     mf = new Miniflare({
       ...options,
       script: source
-        .replace('24 * 60 * 60_000', '1800')
+        .replace("import { idleMs, lengthen } from './idle.mjs';", 'const idleMs = 1800, lengthen = () => false;')
         .replace('const refreshMs = 60_000', 'const refreshMs = 100')
         .replace('18 * 60 * 60_000', '1100'),
     });
