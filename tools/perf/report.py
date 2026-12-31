@@ -202,7 +202,7 @@ def usable_on_screen(page, presents_ms, period=None, free=True):
     if not u or u.get("rendered_tick_ms") is None:
         return None, "the page didn't report when it was usable"
     if u.get("head_cards") is not None and (u.get("first_screen_cards") or 0) < u["head_cards"]:
-        # F1: every view's head (10 cards) is on its first screen; fewer means it wasn't all drawn.
+        # F1: every configured head card must be on the first screen, for either layout.
         return None, f"usable with {u.get('first_screen_cards')} cards on the first screen, fewer than the {u['head_cards']} head cards"
     period = period or P.BUDGET_MS
     earliest = P.page_to_mono_ms(page, u["rendered_tick_ms"]) + period - PRESENT_SLACK_MS
@@ -2461,6 +2461,8 @@ def markdown(rep):
            *([compiled, ""] if compiled else []),
            *([f"**Warning: {warning}.**", ""] if warning else []),
            f"**{g['headline']}**", "", notes_md(rep.get("notes") or N.notes(rep)), "",
+           *(["First screen: " + dev["head"] + ". Compare timings only with the same first-screen layout.", ""]
+             if dev.get("head") else []),
            # Rubric 2: a frame without touch isn't graded on scrolling, and says so plainly.
            *[x for task, why in na.items() for x in (f"{NA_WORDS.get(task, task)}: not applicable, {why}.", "")],
            # A measurement missing that can't change the letter: why it is missing (the headline says it can't).

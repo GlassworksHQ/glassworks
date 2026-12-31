@@ -1,11 +1,13 @@
 """Clarity's own page files are self-contained (nothing from the network) and seeded (no randomness);
 the harness and the fixed home are what docs/perf.md says they are."""
 import collections
+import hashlib
 import json
 import os
 import re
 import sys
 import unittest
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = os.path.join(os.path.dirname(HERE), "page")
@@ -13,6 +15,7 @@ FILES = sorted(f for f in os.listdir(PAGE) if f.endswith((".html", ".js")))
 SVG_NS = "http://www.w3.org/2000/svg"
 sys.path.insert(0, os.path.dirname(HERE))
 import dashboards as D  # noqa: E402
+import perflib as P  # noqa: E402
 
 # The screen's tokens on glassworks.dev (src/app/globals.css): night, its ink, sky and violet, and the
 # glass surface (rgba(255,255,255,.045)) laid over night. Ember and the status colours aren't here.
@@ -142,6 +145,64 @@ class Harness(unittest.TestCase):
         self.assertIn("if (!frames.ticking) return;", self.text)
         self.assertIn("frames.ticking = false;", self.text)
         self.assertNotIn("requestAnimationFrame(function loop", self.text)
+
+
+class FirstScreen(unittest.TestCase):
+    def test_standard_panels_keep_the_original_dashboard_and_both_harness_configs(self):
+        for panel, size, density in [
+            ("S1", (1440, 720), 240), ("XL", (1280, 800), 160), ("X2i", (1440, 720), 240),
+            ("Dahua", (1024, 600), 160), ("Pixel Tablet", (1600, 2560), 320),
+            ("Mirror", (1920, 1080), 240), ("NSPanel 120", (750, 1334), 250),
+        ]:
+            with self.subTest(panel=panel):
+                self.assertEqual(P.reference_head(size, str(density)), "standard")
+        # Bytes from before the compact layout, including card order and the pinned frontend.
+        dashboard = json.dumps(D.lovelace(D.DASHBOARD)).encode()
+        cfg = D.asset("config.json")[1]
+        self.assertEqual(hashlib.sha256(dashboard).hexdigest(),
+                         "9924baf88445835bf4e659cb1637b789bd3f1863bc499d06bc633682064513a7")
+        self.assertEqual(hashlib.sha256(cfg).hexdigest(),
+                         "5773bb7ac1a7d929ab4cb958177fc41f52f438ec9ba052e52e843a0fc1e7795c")
+        self.assertIn(b"window.GW_CLARITY = " + cfg + b";", D.asset("harness.js")[1])
+
+    def test_uses_the_effective_viewport_in_css_pixels(self):
+        size = P.wm_size("Physical size: 1440x720\nOverride size: 720x720\n")
+        self.assertEqual(P.reference_head(size, "240"), "compact")
+        self.assertEqual(P.reference_head((480, 480), "160"), "compact")
+        self.assertEqual(P.reference_head((720, 720), "160"), "standard")
+        self.assertEqual(P.reference_head((480, 600), "160"), "standard")
+        self.assertEqual(P.reference_head(None, "160"), "standard")
+        self.assertEqual(P.reference_head((480, 0), "160"), "standard")
+        self.assertEqual(P.reference_head(size, None), "standard")
+
+    def test_compact_keeps_the_workload_and_puts_each_live_entity_on_one_head_card(self):
+        original = {v: D.view_cards(v) for v in D.VIEWS}
+        standard = D.Stream(None, D.states())
+        with patch.object(D, "COMPACT", True):
+            cfg = D.asset("config.json")[1]
+            self.assertIn(b"window.GW_CLARITY = " + cfg + b";", D.asset("harness.js")[1])
+            config = json.loads(cfg)
+            self.assertEqual(config["HEAD_CARDS"], 6)
+            self.assertEqual(config["LIVE"], D.TIERS["LIVE"])
+            stream = D.Stream(None, D.states())
+            self.assertEqual(stream.switches, standard.switches)
+            self.assertEqual([stream.sensor_change(k) for k in range(18)], [standard.sensor_change(k) for k in range(18)])
+            targets = standard.targets + standard.switches + ["light.living_room"]
+            for view, before in original.items():
+                with self.subTest(view=view):
+                    cards = D.view_cards(view)
+                    self.assertEqual(collections.Counter(c["type"] for c in cards),
+                                     collections.Counter(c["type"] for c in before))
+                    self.assertEqual(config["CARDS"][view], len(before))
+                    self.assertEqual(cards[1], before[1])
+                    self.assertTrue(cards[0]["show_seconds"])
+                    self.assertEqual(cards[5]["entities"], config["HEAD_ENTITIES"]["rows"])
+                    live, deck = json.dumps(cards[:6]), json.dumps(cards[6:])
+                    for entity in targets:
+                        self.assertEqual(live.count(json.dumps(entity)), 1, entity)
+                        self.assertNotIn(json.dumps(entity), deck)
+                    cameras = D.plain_pictures(view) if view in D.PLAIN else D.camera_cards(view)
+                    self.assertEqual(cards[6:6 + len(cameras)], before[10:10 + len(cameras)])
 
 
 class FixedHome(unittest.TestCase):

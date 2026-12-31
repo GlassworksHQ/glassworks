@@ -2444,8 +2444,9 @@ class FakeLog(unittest.TestCase):
             self.assertEqual(got, want and os.path.join(tmp, want, "budgets.json"), fid)
 
     def test_the_head_must_be_on_the_first_screen(self):
-        page = dict(Usable.page, usable=dict(Usable.page["usable"], first_screen_cards=8, head_cards=10))
-        self.assertIn("fewer than the 10 head cards", R.usable_on_screen(page, [99_520])[1])
+        for seen, needed in [(8, 10), (5, 6)]:
+            page = dict(Usable.page, usable=dict(Usable.page["usable"], first_screen_cards=seen, head_cards=needed))
+            self.assertIn(f"fewer than the {needed} head cards", R.usable_on_screen(page, [99_520])[1])
 
 
 def ram_idle(label, main_kb, cpu=1.0):

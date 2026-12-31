@@ -135,6 +135,7 @@ class Runner(unittest.TestCase):
     def test_report_has_every_part(self):
         r = self.rep
         self.assertEqual(r["schema"], "glassworks.perf/4")
+        self.assertEqual(r["frame"]["device"]["head"], "standard")
         self.assertEqual(r["frame"]["device"]["model"], "Test Panel")
         self.assertEqual(r["frame"]["app"]["geckoview"], "159.0")
         g = r["grade"]

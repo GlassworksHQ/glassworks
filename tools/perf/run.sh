@@ -477,7 +477,8 @@ if [ "$SYNTH" = 1 ] || [ "$REF" = 1 ] || [ -n "$PANE_RAM" ]; then
     exit 2
   fi
   # fakeha.jsonl: every command the frontend sent, and the stream's sends (report.py checks them).
-  "$FAKE_PY" "$HERE/fakeha.py" --port "$PORT" --turn-port "$TURN_PORT" --webrtc-transport "$WEBRTC_TRANSPORT" \
+  HEAD_LAYOUT=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["head"])' "$OUT/device.json")
+  "$FAKE_PY" "$HERE/fakeha.py" --head "$HEAD_LAYOUT" --port "$PORT" --turn-port "$TURN_PORT" --webrtc-transport "$WEBRTC_TRANSPORT" \
     --bind "$HA_HOST" --log "$OUT/fakeha.jsonl" >"$OUT/server.log" 2>&1 &
   SERVER_PID=$!
   for _ in $(seq 1 60); do curl -s -o /dev/null --connect-timeout 1 --max-time 3 "$HA_URL/manifest.json" && break; sleep 0.5; done
