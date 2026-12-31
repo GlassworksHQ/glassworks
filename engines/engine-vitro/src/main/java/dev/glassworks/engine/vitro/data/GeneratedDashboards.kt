@@ -127,24 +127,7 @@ internal class GeneratedDashboards(
     private var liveOriginalStates = false
     private var energy: HomeEnergy? = null
 
-    // The deadline and the socket can finish Home on different threads. The first one drains
-    // the queue, including anything that arrives while it parses or calls the listener.
-    private val homeAnswers = java.util.ArrayDeque<() -> Unit>()
-
-    private fun inHomeOrder(answer: () -> Unit) {
-        lock.locked {
-            homeAnswers.addLast(answer)
-            if (homeAnswers.size > 1) return
-        }
-        var next = answer
-        while (true) {
-            HaWsTransport.contained("home.delivery", next)
-            next = lock.locked {
-                homeAnswers.removeFirst()
-                homeAnswers.peekFirst() ?: return
-            }
-        }
-    }
+    private val homeAnswers = AnswersInOrder("home.delivery")
 
     /** The Home panel's generation while one runs ([configChanged] starts it again), else null. */
     @Volatile private var onConfigChange: (() -> Unit)? = null
@@ -480,7 +463,7 @@ internal class GeneratedDashboards(
                 if (lock.locked { epoch == mine }) readPanel(panel, mine, selected, ::finish)
             }
             panel != null -> readPanel(panel, mine, selected, ::finish)
-            read != null -> readHome(mine, raw, read, account?.admin == true, selected) { config, error -> inHomeOrder { finish(config, error) } }
+            read != null -> readHome(mine, raw, read, account?.admin == true, selected) { config, error -> homeAnswers.deliver { finish(config, error) } }
             else -> read(mine, account!!.admin) { inputs, error -> finish(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
         }
     }
@@ -570,8 +553,15 @@ internal class GeneratedDashboards(
         val connection = transport.generation
         val isEnergy = panel == EnergyPanel.PANEL
         if (settings.refused != null && access()?.admin == true) return done(null, settings.refused)
-        if (isEnergy && !EnergyPanelRead.available(core.answer)) return done(null, HaDashboardClient.CONFIG_NOT_FOUND)
+        // `energy` lists its panel as it loads, a moment before Home Assistant's config says it's loaded.
+        if (isEnergy && !EnergyPanelRead.available(core.answer)) return when {
+            waitsForStart(mine) { StrategyPanels.energySupported(core.answer) } -> done(null, null)
+            else -> done(null, HaDashboardClient.CONFIG_NOT_FOUND)
+        }
+        // ha-home-summary-panel-base.ts: the page on screen stays until Home Assistant runs, as its states come back an integration at a time.
+        if (!isEnergy && waitsForStart(mine) { shownPanel.isShown(panel) }) return done(null, null)
         fun commands(config: JSONObject) = if (isEnergy) EnergyPanelRead.commands() else SummaryPanelRead.commands(panel, config, settings)
+        var starts = core.starts
         val results = HashMap<String, JSONObject?>()
         val left = java.util.concurrent.atomic.AtomicInteger()
         lateinit var ask: (Map<String, JSONObject>) -> Unit
@@ -583,6 +573,8 @@ internal class GeneratedDashboards(
                 // Checked again as the reads end: the panels may have gone, or be a new connection's not answered yet.
                 if (!panelListed(panel, mine, panelsNow, done)) return@settle
                 val config = if (isEnergy) core.answer ?: return@settle done(null, null) else core.current
+                // Home Assistant has started during the reads: its states may lack what came last, so everything is read again.
+                if (!isEnergy && core.starts != starts) return@settle ask(commands(config).also { starts = core.starts })
                 // The first read has nothing for [configChanged] to compare with. If the config came meanwhile and needs
                 // more (Maintenance's energy settings), ask for that too: each command goes out once, so this ends.
                 val more = commands(config) - all.keys
@@ -630,6 +622,12 @@ internal class GeneratedDashboards(
             panelRequests.send(reg, commands, settle)
         }
         ask(commands(core.current))
+    }
+
+    /** Whether generation [mine] waits for Home Assistant to have started, if [unready] until then. [configChanged] runs it again. */
+    private fun waitsForStart(mine: Int, unready: () -> Boolean): Boolean = lock.locked {
+        // Under [lock], as [configChanged]'s look at the wait: the config that says it runs finds this wait, or is seen here.
+        (core.starting && unready()).also { if (it && epoch == mine) shownPanel.awaitConfig() }
     }
 
     /**

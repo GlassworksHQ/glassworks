@@ -1127,7 +1127,7 @@ class VitroEngine(
         override fun reload() {
             assist.close()
             // Dashboards that failed to read and islands given up after crashes are tried again (#1549), each island once (#1826).
-            frontendDashboards.retryFailed()
+            frontendDashboards.reload(currentOrigin, ::panelListed)
             vitroView.retryIslandGiveUps()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {

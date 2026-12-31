@@ -85,9 +85,9 @@ internal class HaBootstrapMetadata(
     private val requester: Any,
     /** The entities whose display data is loaded ([HaEntitySync.displayIds]). */
     private val displayIds: () -> Collection<String>,
+    private val core: HaCoreConfig,
 ) {
     @Volatile private var requestedDashboardPath: String? = null
-    private val core = HaCoreConfig()
     val haConfig get() = core.current
 
     /** The version HA's `auth_ok` reported, which the themes carry (HA's base theme follows its frontend release). */
@@ -690,9 +690,8 @@ internal class HaBootstrapMetadata(
             if (!closed.get() && !displayCount.isLast(gen)) store.renotifyWordsIn()
         },
         loadedComponents = { gen -> initialComponents?.takeIf { it.first == gen }?.second },
-        onComponentsSettled = {
-            if (!closed.get() && transport.isAuthenticated) ensureStrings(revalidate = true)
-        },
+        onComponentsSettled = { if (!closed.get() && transport.isAuthenticated) ensureStrings(revalidate = true) },
+        onComponentLoaded = core::componentLoaded,
     )
 
     /**

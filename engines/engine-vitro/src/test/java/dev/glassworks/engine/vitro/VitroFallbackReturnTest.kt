@@ -3341,6 +3341,31 @@ class VitroFallbackReturnTest {
         assertTrue(server.commands("lovelace/config").none { it.opt("url_path") == "energy" })
     }
 
+    /** Handed over because Home Assistant ran without it: Reload asks again, and only while it's listed. */
+    @Test fun reloadBringsEnergyBackOnceItIsSetUp() {
+        gridMeter()
+        server.haConfig.put("components", org.json.JSONArray())
+        server.otherPanels = summaryPanels
+        val fb = RecordingEngine()
+        val url = "$base/energy"
+        val page = page(engine(fb, settings.copy(dashboard = url)))
+        page.load(url)
+        awaitMain("Home Assistant's page without Energy") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        page.reload()
+        awaitMain("still without Energy") { fp.loads.size + fp.reloads > 1 }
+        assertFallback(page, fp)
+
+        server.haConfig.put("components", org.json.JSONArray().put("energy"))
+        val read = server.commands("get_config").size
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitMain("the config with Energy") { server.commands("get_config").size > read }
+        after(500)
+        page.reload()
+        awaitMain("Vitro's Energy page") { vitroView(page).dashboard?.views?.firstOrNull()?.path == "electricity" && host.messages("ready").isNotEmpty() }
+        assertNative(page, fp)
+    }
+
     @Test fun januaryEnergyOpensAHomeWithHeatAndItsHeatTabFromALink() {
         server.haConfig.put("version", "2027.1.0b0").put("components", org.json.JSONArray().put("energy"))
         server.energyPrefs = januaryWithHeat()
@@ -4123,6 +4148,32 @@ class VitroFallbackReturnTest {
         repeat(10) { Thread.sleep(20); after(50) }
         assertTrue("never handed off to HA", fb.opens.isEmpty())
         assertEquals("$base/light", host.locations.last())
+    }
+
+    /** What's on the page meanwhile says what Home Assistant says of it, as its own page does. */
+    @Test fun aLampUnavailableWhileHomeAssistantStartsSaysSoOnTheOpenLightsPage() {
+        fun lamp(state: String) = JSONObject().put("light.lounge_lamp", JSONObject().put("s", state).put("a", JSONObject().put("friendly_name", "Lounge lamp")))
+        server.otherPanels = summaryPanels
+        server.initialEntities = lamp("on")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/light")
+        val view = vitroView(page)
+        fun tiles() = all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().filter { it.isShown }
+        fun words() = all(view).filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }
+        awaitMain("the lamp") { tiles().size == 1 }
+        server.haConfig.put("state", "NOT_RUNNING")
+        server.initialEntities = lamp("unavailable")
+        val before = server.connectUrls.size
+        server.dropConnection()
+        server.awaitReconnect("back while it starts", tick = { after(50) }) { server.connectUrls.size > before }
+        awaitMain("unavailable: ${words()}") { after(50); words().any { "navailable" in it } }
+        val tile = tiles().single()
+        server.initialEntities = lamp("off")
+        server.haConfig.put("state", "RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        repeat(10) { Thread.sleep(20); after(50) }
+        assertTrue("the same page, not a new one", tiles().single() === tile)
+        assertTrue(fb.opens.isEmpty())
     }
 
     @Test fun emptyLightsIsReadyForThePanelAndHeaderReaders() {

@@ -272,7 +272,7 @@ class HaDashboardClientTest {
         // every component's words can go.
         assertEquals(
             listOf(
-                "frontend/subscribe_user_data", "subscribe_events", "get_config", "subscribe_events", "frontend/get_themes",
+                "frontend/subscribe_user_data", "subscribe_events", "subscribe_events", "get_config", "frontend/get_themes",
                 "subscribe_events", "lovelace/dashboards/list", "lovelace/resources", "lovelace/config", "subscribe_events",
                 "subscribe_entities",
             ),
@@ -280,8 +280,8 @@ class HaDashboardClientTest {
         )
         assertEquals("language", sent[0].getString("key"))
         assertEquals("component_loaded", sent[1].getString("event_type"))
-        // HA's config, followed as home-assistant-js-websocket's subscribeConfig follows it.
-        assertEquals("core_config_updated", sent[3].getString("event_type"))
+        // HA's config, followed as home-assistant-js-websocket's subscribeConfig follows it, and its changes first: none is missed.
+        assertEquals("core_config_updated", sent[2].getString("event_type"))
         assertEquals((1..11).toList(), sent.take(11).map { it.getInt("id") })
         // After the user's: their panels (what HA's frontend opens for them), and HA's changes to them.
         assertEquals(listOf("get_panels", "subscribe_events"), sent.drop(14).take(2).map { it.getString("type") })
@@ -6056,6 +6056,508 @@ class HaDashboardClientTest {
         Thread.sleep(200)
         assertEquals(1, server.commands("acme/unknown_subscribe").size)
         assertEquals(1, errors.size)
+    }
+
+    /** Home Assistant's config as it starts ([state]), with the integrations loaded so far. */
+    private fun haStarts(state: String, vararg components: String) {
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", state).put("components", JSONArray(components.toList()))
+    }
+
+    /** Home Assistant says its config changed; back once the client has read it. */
+    private fun HaDashboardClient.configUpdated() {
+        val asked = server.commands("get_config").size
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("the config read again") { server.commands("get_config").size > asked }
+        roundTrip() // the config is in, and what it made the client send
+        roundTrip() // is out
+    }
+
+    private val todoFeed = "todo/item/subscribe"
+
+    /** What a to-do list's subscription heard: its events, and its refusals. */
+    private class Heard { val events = AtomicInteger(); val errors = CopyOnWriteArrayList<String?>(); lateinit var stop: () -> Unit }
+
+    private fun HaDashboardClient.followTodo() = Heard().also { h ->
+        h.stop = subscribeWsFresh({ JSONObject().put("type", todoFeed).put("entity_id", "todo.shopping") },
+            { _, _ -> h.events.incrementAndGet() }, { h.errors += it?.optString("code") })
+    }
+
+    /**
+     * Home Assistant restarts under an open to-do list. Its web server starts with `frontend` (bootstrap.py, stage 0),
+     * before `history`, `logbook`, `todo` and `weather` (stage 2): a panel that reconnects in between is told
+     * `unknown_command`.
+     */
+    private fun restartedTooEarly(c: HaDashboardClient): Heard {
+        val heard = c.followTodo()
+        awaitCondition("the first answer") { heard.events.get() == 1 }
+        haStarts("NOT_RUNNING")
+        server.notLoaded = setOf(todoFeed)
+        server.dropConnection()
+        awaitConnection(2, "asked too early") { server.commands(todoFeed).size == 2 }
+        c.roundTrip()
+        return heard
+    }
+
+    @Test
+    fun aHeldSubscriptionOutlivesARestartThatHasntLoadedItsIntegrationYet() {
+        val c = connected()
+        val heard = restartedTooEarly(c)
+        haStarts("STARTING")
+        c.configUpdated()
+        assertEquals("not before it runs", 2, server.commands(todoFeed).size)
+        server.notLoaded = emptySet()
+        haStarts("RUNNING", "todo")
+        c.configUpdated()
+        awaitCondition("heard again once Home Assistant runs") { heard.events.get() == 2 }
+        c.configUpdated()
+        assertEquals("sent once", 3, server.commands(todoFeed).size)
+        assertEquals("nobody hears of the early refusal", emptyList<String?>(), heard.errors.toList())
+    }
+
+    /** `RUNNING` waits for the slowest integration, up to minutes; one without an entity goes out once its own has loaded. */
+    @Test
+    fun aHeldSubscriptionGoesOutOnceItsIntegrationHasLoaded() {
+        server.historyStream = JSONObject().put("states", JSONObject())
+        val c = connected()
+        val feed = "history/stream"
+        val heard = Heard()
+        heard.stop = c.subscribeWsFresh({ JSONObject().put("type", feed) }, { _, _ -> heard.events.incrementAndGet() },
+            { heard.errors += it?.optString("code") })
+        awaitCondition("the first answer") { heard.events.get() == 1 }
+        haStarts("NOT_RUNNING")
+        server.notLoaded = setOf(feed)
+        server.dropConnection()
+        awaitConnection(2, "asked too early") { server.commands(feed).size == 2 }
+        c.roundTrip()
+        componentLoaded("logbook")
+        c.roundTrip()
+        c.roundTrip()
+        assertEquals("another integration's", 2, server.commands(feed).size)
+        server.notLoaded = emptySet()
+        componentLoaded("history")
+        awaitCondition("heard again while the rest still loads") { heard.events.get() == 2 }
+        haStarts("RUNNING", "history")
+        c.configUpdated()
+        assertEquals("sent once", 3, server.commands(feed).size)
+        assertEquals(emptyList<String?>(), heard.errors.toList())
+    }
+
+    private fun todoState(state: String) = entityState("todo.shopping", state)
+
+    private fun entityState(id: String, state: String) = server.pushEvent(server.lastId("subscribe_entities")!!,
+        JSONObject().put("a", JSONObject().put(id, JSONObject().put("s", state).put("a", JSONObject()))))
+
+    /** `todo` loads a moment before its lists: asked for in between, Home Assistant knows no such entity. */
+    @Test
+    fun aHeldListGoesOutOnceItsEntityHasAState() {
+        val c = connected()
+        val heard = restartedTooEarly(c)
+        server.notLoaded = emptySet()
+        componentLoaded("todo")
+        todoState("unavailable")
+        c.roundTrip()
+        c.roundTrip()
+        assertEquals("not set up yet", 2, server.commands(todoFeed).size)
+        todoState("unknown")
+        awaitCondition("heard again while the rest still loads") { heard.events.get() == 2 }
+        todoState("3")
+        haStarts("RUNNING", "todo")
+        c.configUpdated()
+        assertEquals("sent once", 3, server.commands(todoFeed).size)
+        assertEquals(emptyList<String?>(), heard.errors.toList())
+    }
+
+    @Test
+    fun aHeldListRefusedAgainWaitsUntilHomeAssistantRuns() {
+        val c = connected()
+        val heard = restartedTooEarly(c)
+        for (count in 1..3) todoState("$count")
+        c.roundTrip()
+        todoState("4")
+        c.roundTrip()
+        c.roundTrip()
+        assertEquals("once, not with every change", 3, server.commands(todoFeed).size)
+        server.notLoaded = emptySet()
+        haStarts("RUNNING", "todo")
+        c.configUpdated()
+        awaitCondition("heard again") { heard.events.get() == 2 }
+        assertEquals(4, server.commands(todoFeed).size)
+        assertEquals(emptyList<String?>(), heard.errors.toList())
+    }
+
+    @Test
+    fun aHeldSubscriptionRefusedWhenHomeAssistantRunsIsReportedOnce() {
+        val c = connected()
+        val heard = restartedTooEarly(c)
+        haStarts("RUNNING")
+        c.configUpdated()
+        awaitCondition("the integration is gone for good") { heard.errors.isNotEmpty() }
+        c.configUpdated()
+        assertEquals(listOf<String?>("unknown_command"), heard.errors.toList())
+        assertEquals(3, server.commands(todoFeed).size)
+        assertEquals(0, c.heldCount())
+    }
+
+    @Test
+    fun aHeldSubscriptionStoppedWhileHomeAssistantStartsIsNeverSent() {
+        val c = connected()
+        val heard = restartedTooEarly(c)
+        assertEquals("it waits", emptyList<String?>() to 1, heard.errors.toList() to c.heldCount())
+        val unsubscribed = server.commands("unsubscribe_events").size
+        heard.stop()
+        server.notLoaded = emptySet()
+        haStarts("RUNNING", "todo")
+        c.configUpdated()
+        assertEquals(2, server.commands(todoFeed).size)
+        assertEquals("Home Assistant has nothing to unsubscribe", unsubscribed, server.commands("unsubscribe_events").size)
+        assertEquals(0, c.heldCount())
+        assertEquals(1, heard.events.get())
+    }
+
+    /** It never says it runs: nothing is asked in a loop, and the next connection asks again. */
+    @Test
+    fun aHeldSubscriptionWaitingForTheStartGoesOutOnTheNextConnection() {
+        val c = connected()
+        val heard = restartedTooEarly(c)
+        Thread.sleep(300)
+        assertEquals(2, server.commands(todoFeed).size)
+        server.notLoaded = emptySet()
+        server.dropConnection()
+        awaitConnection(3, "heard on the next connection") { heard.events.get() == 2 }
+        assertEquals(3, server.commands(todoFeed).size)
+        assertEquals(emptyList<String?>(), heard.errors.toList())
+    }
+
+    /** Before the connection's first `get_config` has answered nobody knows whether it's starting. */
+    @Test
+    fun aHeldSubscriptionRefusedBeforeTheConfigIsKnownIsSentOnceMore() {
+        val c = connected()
+        val heard = c.followTodo()
+        awaitCondition("the first answer") { heard.events.get() == 1 }
+        server.holdTypes += "get_config"
+        server.notLoaded = setOf(todoFeed)
+        server.dropConnection()
+        awaitConnection(2, "asked too early") { server.commands(todoFeed).size == 2 }
+        val refused = java.util.concurrent.CompletableFuture<Boolean>()
+        c.callWs(JSONObject().put("type", todoFeed)) { _, _, _ -> refused.complete(true) } // after the held one's refusal
+        refused.get(10, TimeUnit.SECONDS)
+        val sent = server.commands(todoFeed).size
+        assertEquals(emptyList<String?>(), heard.errors.toList())
+        server.notLoaded = emptySet()
+        server.release("get_config")
+        awaitCondition("heard again") { heard.events.get() == 2 }
+        assertEquals(sent + 1, server.commands(todoFeed).size)
+    }
+
+    /**
+     * `weather` is loaded and its entity not set up yet: `invalid_entity_id` (weather/websocket_api.py). Tiles and More Info
+     * wouldn't ask again; HA's weather card does, after two seconds.
+     */
+    @Test
+    fun aHeldForecastRefusedBeforeItsEntityIsSetUpGoesOutOnceItHasAState() {
+        val feed = "weather/subscribe_forecast"
+        val c = connected()
+        val heard = AtomicInteger()
+        c.subscribeForecast("weather.home", "daily") { heard.incrementAndGet() }
+        awaitCondition("the first answer") { heard.get() == 1 }
+        haStarts("NOT_RUNNING", "weather")
+        server.noEntity = setOf(feed)
+        server.dropConnection()
+        awaitConnection(2, "asked too early") { server.commands(feed).size == 2 }
+        c.roundTrip()
+        entityState("light.lounge_lamp", "on")
+        c.roundTrip()
+        c.roundTrip()
+        assertEquals("not for another entity", 2, server.commands(feed).size)
+        server.noEntity = emptySet()
+        entityState("weather.home", "sunny")
+        awaitCondition("heard again while the rest still loads") { heard.get() == 2 }
+        haStarts("RUNNING", "weather")
+        c.configUpdated()
+        assertEquals("sent once", 3, server.commands(feed).size)
+        assertEquals(1, c.heldCount())
+    }
+
+    /** A list deleted during the restart: its card hears so once Home Assistant runs, and at once from then on. */
+    @Test
+    fun aHeldListWhoseEntityIsGoneIsReportedOnceHomeAssistantRuns() {
+        val c = connected()
+        val heard = c.followTodo()
+        awaitCondition("the first answer") { heard.events.get() == 1 }
+        haStarts("STARTING", "todo")
+        server.noEntity = setOf(todoFeed)
+        server.dropConnection()
+        awaitConnection(2, "asked too early") { server.commands(todoFeed).size == 2 }
+        c.roundTrip()
+        assertEquals("it may still come", emptyList<String?>(), heard.errors.toList())
+        haStarts("RUNNING", "todo")
+        c.configUpdated()
+        awaitCondition("gone for good") { heard.errors.isNotEmpty() }
+        c.configUpdated()
+        assertEquals(listOf<String?>("invalid_entity_id"), heard.errors.toList())
+        assertEquals(3, server.commands(todoFeed).size)
+        val again = c.followTodo()
+        awaitCondition("a running Home Assistant's answer is final") { again.errors.isNotEmpty() }
+        assertEquals(4, server.commands(todoFeed).size)
+        assertEquals(0, c.heldCount())
+    }
+
+    /** The page's states come in two subscriptions: while only the first is in, the store has the old connection's of the second. */
+    @Test
+    fun aStateFromBeforeTheReconnectSendsNothingAgain() {
+        val feed = "weather/subscribe_forecast"
+        val lamp = "light.lounge_lamp"
+        fun state(id: String, state: String) = JSONObject().put(id, JSONObject().put("s", state).put("a", JSONObject()))
+        server.initialEntities = state("weather.home", "sunny").put(lamp, state(lamp, "on").getJSONObject(lamp))
+        val c = newClient()
+        c.followEntities(setOf(lamp, "weather.home"), first = setOf(lamp))
+        c.start(null)
+        awaitCondition("the weather") { store.get("weather.home") != null }
+        val heard = AtomicInteger()
+        c.subscribeForecast("weather.home", "daily") { heard.incrementAndGet() }
+        awaitCondition("the first answer") { heard.get() == 1 }
+        haStarts("NOT_RUNNING", "weather")
+        server.noEntity = setOf(feed)
+        server.holdEntitySnapshot = true
+        server.dropConnection()
+        awaitConnection(2, "asked too early") { server.commands(feed).size == 2 }
+        c.roundTrip()
+        val parts = server.sockets.last().received.filter { it.optString("type") == "subscribe_entities" }
+        assertEquals(listOf(lamp, "weather.home"), parts.map { it.getJSONArray("entity_ids").getString(0) })
+        server.pushEvent(parts[0].getInt("id"), JSONObject().put("a", state(lamp, "off")))
+        c.roundTrip()
+        c.roundTrip()
+        assertEquals("the weather isn't back", 2, server.commands(feed).size)
+        server.noEntity = emptySet()
+        server.pushEvent(parts[1].getInt("id"), JSONObject().put("a", state("weather.home", "sunny")))
+        awaitCondition("the same state, from this connection") { heard.get() == 2 }
+        assertEquals(3, server.commands(feed).size)
+    }
+
+    /** Restarted again before it ran: each connection asks once, and what waited for the first start waits for the second. */
+    @Test
+    fun aHeldSubscriptionAndAnOpenPageOutliveTwoRestartsInARow() {
+        val c = lightsPage("light.kept", "light.deleted")
+        val heard = restartedTooEarly(c)
+        haStarts("STARTING")
+        c.configUpdated()
+        server.initialEntities = lamps("light.deleted")
+        haStarts("NOT_RUNNING")
+        server.dropConnection()
+        awaitConnection(3, "too early again") { server.commands(todoFeed).size == 3 && server.commands("get_panels").size == 3 }
+        c.roundTrip()
+        c.roundTrip()
+        haStarts("STARTING")
+        c.configUpdated()
+        assertEquals("nothing until it runs", 3 to listOf(listOf("light.kept", "light.deleted")), server.commands(todoFeed).size to lampsShown())
+        server.notLoaded = emptySet()
+        server.initialEntities = lamps("light.kept")
+        haStarts("RUNNING", "todo")
+        c.configUpdated()
+        awaitCondition("both are back") { heard.events.get() == 2 && lampsShown().size == 2 }
+        c.roundTrip()
+        assertEquals("once", 4 to listOf(listOf("light.kept", "light.deleted"), listOf("light.kept")), server.commands(todoFeed).size to lampsShown())
+        assertEquals(emptyList<String?>(), heard.errors.toList())
+        assertTrue(listener.failedConfigs.isEmpty())
+    }
+
+    private fun lamps(vararg ids: String) = JSONObject().apply { ids.forEach { put(it, JSONObject().put("s", "on").put("a", JSONObject())) } }
+
+    /** The lamps on each Lights page delivered so far. */
+    private fun lampsShown() = listener.configs.filter { it.first == "light" }.map { (_, page) ->
+        page.views.toString().let { drawn -> listOf("light.kept", "light.deleted").filter { it in drawn } }
+    }
+
+    private fun lightsPage(vararg ids: String, connect: (String) -> HaSocket = server::connect): HaDashboardClient {
+        server.otherPanels = mapOf("light" to "light")
+        server.initialEntities = lamps(*ids)
+        return connected(dashboardPath = "light", connect = connect)
+    }
+
+    /** `RUNNING` right after the answer that says it starts: Home Assistant tells it once, to those who listen by then. */
+    @Test
+    fun aHomeAssistantThatRunsRightAfterTheConfigsAnswerIsNoticed() {
+        val answered = java.util.concurrent.atomic.AtomicReference<(() -> Unit)?>()
+        lightsPage("light.kept", "light.deleted", connect = { url ->
+            SpySocket(server.connect(url), after = { if (it.optString("type") == "get_config") answered.getAndSet(null)?.invoke() })
+        })
+        assertEquals(listOf(listOf("light.kept", "light.deleted")), lampsShown())
+        haStarts("NOT_RUNNING")
+        server.initialEntities = lamps("light.kept")
+        answered.set {
+            haStarts("RUNNING")
+            server.eventSubscriptionId("core_config_updated")?.let { server.pushEvent(it, JSONObject().put("event_type", "core_config_updated")) }
+        }
+        server.dropConnection()
+        awaitConnection(2, "drawn again") { lampsShown().size > 1 }
+        assertEquals(listOf("light.kept"), lampsShown().last())
+    }
+
+    /** A page opened while it starts, whose settings answer late: its states were read before it ran, and it has run by then. */
+    @Test
+    fun aSecurityPageReadWhileHomeAssistantStartsIsReadAgainWhenItRunsMeanwhile() {
+        haStarts("STARTING")
+        val c = connected()
+        server.otherPanels = mapOf("security" to "security")
+        server.initialEntities = lamps("lock.early")
+        server.pushPanelsUpdated()
+        awaitCondition("the page is listed") { c.panels()?.components?.containsKey("security") == true }
+        val settings = "frontend/get_system_data"
+        server.holdTypes += settings
+        c.fetchDashboard("security")
+        awaitCondition("its settings asked for") { server.commands(settings).isNotEmpty() && "get_states" in server.answered }
+        c.roundTrip()
+        server.initialEntities = lamps("lock.early", "lock.late")
+        haStarts("RUNNING")
+        c.configUpdated()
+        fun pages() = listener.configs.filter { it.first == "security" }.map { (_, page) ->
+            page.views.toString().let { drawn -> listOf("lock.early", "lock.late").filter { it in drawn } }
+        }
+        assertEquals("it waits for its settings", emptyList<List<String>>(), pages())
+        server.release(settings)
+        awaitCondition("the page") { pages().isNotEmpty() }
+        c.roundTrip()
+        c.roundTrip()
+        assertEquals("one page, with every lock", listOf(listOf("lock.early", "lock.late")), pages())
+        assertEquals("read once more", 2, server.commands("get_states").size)
+    }
+
+    /** Any other refusal is an answer, while it starts too. */
+    @Test
+    fun aHeldSubscriptionRefusedForAnotherReasonWhileHomeAssistantStartsIsFinal() {
+        haStarts("NOT_RUNNING")
+        val c = connected()
+        server.failTemplate = true
+        val errors = CopyOnWriteArrayList<String?>()
+        c.subscribeTemplate("{{ nope( }}", {}, { errors += it?.optString("code") })
+        awaitCondition("refused") { errors.isNotEmpty() }
+        haStarts("RUNNING")
+        c.configUpdated()
+        assertEquals(listOf<String?>("template_error"), errors.toList())
+        assertEquals(1, server.commands("render_template").size)
+    }
+
+    /** The Energy page is open, and Home Assistant restarts: it's back with nothing of Energy loaded yet. */
+    private fun energyWhileStarting(): HaDashboardClient {
+        gridEnergy()
+        val c = connected(dashboardPath = "energy")
+        haStarts("NOT_RUNNING")
+        server.otherPanels = emptyMap()
+        server.dropConnection()
+        awaitConnection(2, "Energy isn't loaded") { c.panels()?.components?.containsKey("energy") == false }
+        return c
+    }
+
+    /** `energy` lists its panel as it loads (its `async_setup`), a moment before Home Assistant's config says it's loaded. */
+    private fun energyListed(c: HaDashboardClient) {
+        server.otherPanels = mapOf("energy" to "energy")
+        server.pushPanelsUpdated()
+        awaitCondition("Energy's panel is listed") { c.panels()?.components?.containsKey("energy") == true }
+        c.roundTrip()
+        c.roundTrip()
+    }
+
+    private val energyPages get() = listener.configs.count { it.first == "energy" }
+
+    @Test
+    fun theOpenEnergyPageStaysWhileHomeAssistantRestarts() {
+        val c = energyWhileStarting()
+        energyListed(c)
+        haStarts("STARTING")
+        c.configUpdated()
+        assertEquals("handed to Home Assistant's page", emptyList<Pair<String?, String>>(), listener.failedConfigs.toList())
+        val pages = energyPages
+        haStarts("RUNNING", "energy")
+        c.configUpdated()
+        awaitCondition("read again once it runs") { energyPages > pages }
+        assertEquals("electricity", listener.configs.last().second.views.single().path)
+        assertEquals(emptyList<Pair<String?, String>>(), listener.failedConfigs.toList())
+    }
+
+    /** Home Assistant sends no new config when an integration has loaded, and `RUNNING` waits for the slowest one. */
+    @Test
+    fun theOpenEnergyPageGoesOnAsSoonAsEnergyIsLoaded() {
+        val c = energyWhileStarting()
+        energyListed(c)
+        val pages = energyPages
+        haStarts("NOT_RUNNING", "energy")
+        val asked = server.commands("get_config").size
+        componentLoaded("sensor")
+        componentLoaded("energy")
+        awaitCondition("read again while the rest still loads") { energyPages > pages }
+        c.roundTrip()
+        assertEquals("the config, once, besides the round trip's", asked + 2, server.commands("get_config").size)
+        assertEquals(emptyList<Pair<String?, String>>(), listener.failedConfigs.toList())
+    }
+
+    @Test
+    fun theOpenEnergyPageGoesToHomeAssistantWhenItRunsWithoutEnergy() {
+        val c = energyWhileStarting()
+        energyListed(c)
+        assertEquals("not before it runs", emptyList<Pair<String?, String>>(), listener.failedConfigs.toList())
+        haStarts("RUNNING")
+        c.configUpdated()
+        awaitCondition("Energy isn't set up any more") { listener.failedConfigs.isNotEmpty() }
+        assertEquals(listOf("energy" to HaDashboardClient.CONFIG_NOT_FOUND), listener.failedConfigs.toList())
+    }
+
+    @Test
+    fun energyOpenedWhileHomeAssistantStartsWaitsForIt() {
+        gridEnergy()
+        haStarts("NOT_RUNNING")
+        val c = newClient()
+        c.start("energy")
+        awaitCondition("the panel list and registries") { c.panels() != null && server.commands("config/area_registry/list").isNotEmpty() }
+        c.roundTrip()
+        c.roundTrip()
+        assertTrue("${listener.failedConfigs}", listener.failedConfigs.isEmpty() && listener.configs.isEmpty())
+        haStarts("RUNNING", "energy")
+        c.configUpdated()
+        awaitCondition("the page") { energyPages == 1 }
+        assertTrue(listener.failedConfigs.isEmpty())
+    }
+
+    @Test fun theOpenLightsPageStaysWhileHomeAssistantRestarts() = summaryPageStays("light", "light.kept", "light.deleted", "{}")
+    @Test fun theOpenClimatePageStaysWhileHomeAssistantRestarts() = summaryPageStays("climate", "climate.kept", "climate.deleted", "{}")
+    @Test fun theOpenSecurityPageStaysWhileHomeAssistantRestarts() = summaryPageStays("security", "lock.kept", "lock.deleted", "{}")
+    @Test fun theOpenMaintenancePageStaysWhileHomeAssistantRestarts() =
+        summaryPageStays("maintenance", "sensor.kept", "sensor.deleted", """{"device_class":"battery"}""")
+
+    /**
+     * ha-home-summary-panel-base.ts sets its page up again only when Home Assistant runs: until then the states come
+     * back an integration at a time.
+     */
+    private fun summaryPageStays(panel: String, kept: String, deleted: String, attributes: String) {
+        fun states(vararg ids: String) = JSONObject().apply { ids.forEach { put(it, JSONObject().put("s", "50").put("a", JSONObject(attributes))) } }
+        server.otherPanels = mapOf(panel to panel)
+        server.initialEntities = states(kept, deleted)
+        val c = connected(dashboardPath = panel)
+        fun pages() = listener.configs.filter { it.first == panel }.map { (_, page) ->
+            page.views.toString().let { drawn -> listOf(kept, deleted).filter { it in drawn } }
+        }
+        assertEquals(listOf(listOf(kept, deleted)), pages())
+
+        server.initialEntities = JSONObject()
+        haStarts("NOT_RUNNING")
+        server.dropConnection()
+        awaitConnection(2, "the panels are known") { server.commands("get_panels").size == 2 }
+        c.roundTrip()
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        server.initialEntities = states(deleted)
+        haStarts("STARTING")
+        c.configUpdated()
+        Thread.sleep(700) // past the registry's own wait
+        c.roundTrip()
+        assertEquals("nothing new until it runs", listOf(listOf(kept, deleted)), pages())
+
+        server.initialEntities = states(kept)
+        haStarts("RUNNING")
+        c.configUpdated()
+        awaitCondition("drawn again once it runs: ${pages()}") { pages().size > 1 }
+        c.roundTrip()
+        c.roundTrip()
+        assertEquals("once, without the one deleted meanwhile", listOf(listOf(kept, deleted), listOf(kept)), pages())
+        assertTrue(listener.failedConfigs.isEmpty())
     }
 
     @Test
