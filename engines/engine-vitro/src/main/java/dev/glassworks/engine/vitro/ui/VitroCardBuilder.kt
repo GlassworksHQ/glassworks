@@ -124,7 +124,7 @@ internal fun cardMoves(inside: View, moves: Boolean) {
     val view = generateSequence(inside.parent) { it.parent }.firstOrNull { it is VitroView } as VitroView? ?: return
     var v: View? = inside
     while (v != null && v !== view) {
-        if (view.layerPool.moves(v, moves)) return
+        if (view.layerPool.moves(v, inside, moves)) return
         v = v.parent as? View
     }
 }
