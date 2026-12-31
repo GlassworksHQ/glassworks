@@ -107,6 +107,8 @@ data class CardModStyle(
     val fixedCenterX: Boolean = false,
     /** `color:` (the text color, not `background-color`). */
     val textColor: Int? = null,
+    /** `text-shadow`, which every text in the card inherits; null for none, or for one Vitro doesn't draw. */
+    val textShadow: CssTextShadow? = null,
     /** `text-align:` lowercased (`left`, `start`, `center`, `right`, `end`), or null. */
     val textAlign: String? = null,
     /**
@@ -1340,6 +1342,7 @@ object ThemeResolver {
             fixedCenterY = centerY,
             fixedCenterX = centerX,
             textColor = textColor,
+            textShadow = prop("text-shadow")?.let { css -> CssTextShadow.read(css, emFontDp).also { if (it == null && "{{" !in css) UnreadCss.note("text-shadow", css, variable = false) } }?.takeIf { it != CssTextShadow.NONE },
             textAlign = prop("text-align")?.lowercase(Locale.ROOT),
             customProperties = if (custom.isEmpty()) custom else custom.filterValues { !it.equals("initial", true) },
             rawCustomProperties = rawCustom,

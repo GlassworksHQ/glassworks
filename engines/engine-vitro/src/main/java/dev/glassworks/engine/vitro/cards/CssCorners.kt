@@ -8,10 +8,10 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.util.Log
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.CssRadiusReader
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.UnreadCss
 
 /**
  * A `border-radius` a theme sets: one to four lengths, from the top left clockwise. A percentage is of the box's width
@@ -185,17 +185,4 @@ internal class CssCorners private constructor(
 internal fun ResolvedTheme.evenCorners(name: String): Float? {
     val value = vars[name] ?: return null
     return CssCorners.parse(value, em)?.even.also { if (it == null) UnreadCss.note(name, value) }
-}
-
-/** The values of a theme's variables that a browser reads and Vitro doesn't, each told to the log once: which ones to add. */
-internal object UnreadCss {
-    private val told = HashSet<String>()
-
-    /** Whether this is the first time. */
-    @Synchronized
-    fun note(name: String, value: String): Boolean =
-        (told.size < MOST && told.add("$name: ${value.take(LONG)}")).also { if (it) Log.i("Vitro", "theme: --$name isn't read: ${value.take(LONG)}") }
-
-    private const val MOST = 50
-    private const val LONG = 80
 }

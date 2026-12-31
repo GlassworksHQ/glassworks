@@ -504,7 +504,7 @@ interface PicksLigatures {
 }
 
 /** A plain text that can wrap as CSS does (`cssWrap`), its ligatures picked by its text. */
-internal open class CssWrapText(context: Context) : TextView(context), PicksLigatures {
+internal open class CssWrapText(context: Context) : CastingText(context), PicksLigatures {
     override var ligatureRule: CssLigatureRule? = null
 
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {

@@ -428,6 +428,22 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual([" ".join(m) for m in re.findall(r"`(\S+) \{ ([\w-]+) \}` isn't drawn natively", out)], case["undrawn"], out)
                 self.assertEqual("WARN" in out, bool(case["undrawn"]), out)
 
+    def test_text_shadows_match_engine_shared_cases(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/text-shadow-cases.json"
+        cards = ({"type": "markdown", "content": "x"}, {"type": "custom:clock-weather-card", "entity": "weather.home"})
+        shared = json.loads(path.read_text(encoding="utf-8"))
+        for case in shared["styles"]:
+            with self.subTest(style=case["style"]):
+                self.assertEqual(auditor.card_mod_reason({**cards[0], "card_mod": {"style": case["style"]}}, "markdown") is None, case["drawn"])
+        for case in shared["cases"]:
+            for card in cards:
+                with self.subTest(css=case["css"], card=card["type"]):
+                    mod = {"card_mod": {"style": f"ha-card {{ text-shadow: {case['css']}; }}"}}
+                    self.assertEqual(auditor.card_mod_reason({**card, **mod}, card["type"]) is None, case["drawn"])
+        for kind in ("clock", "tile"):
+            self.assertIsNotNone(auditor.card_mod_reason({"type": kind, "card_mod": {"style": "ha-card { text-shadow: 0 0 4px #000 }"}}, kind))
+            self.assertIsNotNone(auditor.card_mod_reason({"type": kind, "card_mod": {"style": "ha-card { text-shadow: inherit }"}}, kind))
+
     def test_a_long_clock_sheet_takes_no_more_than_its_length(self):
         n = 400_000
         started = time.perf_counter()

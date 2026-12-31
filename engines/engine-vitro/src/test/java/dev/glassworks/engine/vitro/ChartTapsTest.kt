@@ -890,4 +890,41 @@ class ChartTapsTest {
         assertTrue(showing()!!, showing()!!.endsWith("Inside: 21 °C"))
         assertNotEquals(null, charts(p).single().over)
     }
+
+
+    @Test fun sortedNearestTimeMatchesLinearTieBreakingAndSkipsIdenticalMarks() {
+        val sorted = listOf(doubleArrayOf(0.0, 4.0, 10.0), doubleArrayOf(2.0, 7.0, 12.0))
+        val flags = booleanArrayOf(true, true)
+        assertEquals(4.0, nearestTime(sorted, 4.0, flags)!!, 0.0)
+        assertEquals("tie prefers earlier", 4.0, nearestTime(sorted, 5.5, flags)!!, 0.0)
+        assertEquals("tie across series prefers earlier", 2.0, nearestTime(sorted, 3.0, flags)!!, 0.0)
+        assertEquals("before start", 0.0, nearestTime(sorted, -5.0, flags)!!, 0.0)
+        assertEquals("past end", 12.0, nearestTime(sorted, 20.0, flags)!!, 0.0)
+    }
+
+    @Test fun scrubbingSameTimestampReusesTappedAndCachesZoomedWords() {
+        sensor("sensor.in", "Inside", "kWh", "2")
+        val result = JSONObject().put("sensor.in", rowsOf(hour, mapOf("min" to 1.0, "mean" to 2.0, "max" to 3.0), mapOf("min" to 1.5, "mean" to 2.5, "max" to 3.5)))
+        val input = StatisticsChartData.Input(
+            ids = listOf("sensor.in"), result = result, statTypes = listOf("min", "mean", "max"), hideLegend = true,
+            names = mapOf("sensor.in" to ""), current = emptyMap(), statUnits = emptyMap(), unit = "kWh",
+            colors = listOf(0xFF4269D0.toInt()), nowMs = now, minYAxis = null, maxYAxis = null, fitYData = false,
+        )
+        val out = StatisticsChartData.prepare(input, 600f, 1f)
+        val scene = HaLineChart.scene(out.spec(300f), 600f, ctx)
+        var created = 0
+        var zoom = ChartZoom.WHOLE
+        val zoomed = dev.glassworks.engine.vitro.cards.ZoomedWords({ zoom }) { z -> created++; StatisticsWords(ctx, out, z) }
+        val x = scene.xOf((now - 2 * hour).toDouble())
+        val first = zoomed.at(scene, x, 100f)!!
+        val second = zoomed.at(scene, x + 1f, 100f)!!
+        assertEquals("ZoomedWords creates StatisticsWords once for unchanged zoom/scene", 1, created)
+        assertTrue("same snapped timestamp returns cached Tapped", first === second)
+        assertTrue("pointer stroke pre-splits vertical dash segments", first.marks.strokes.single().dash!!.toList() == listOf(4f, 2f))
+        zoom = ChartZoom(20.0, 80.0)
+        zoomed.at(scene, x, 100f)
+        assertEquals("zoom change rebuilds cached ChartTapWords", 2, created)
+    }
+
+
 }
