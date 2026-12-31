@@ -115,6 +115,8 @@ internal class MdLineText(
     private val clampLines: Int,
     private val clips: Boolean,
 ) : GeckoUnderlineText(context) {
+    override val cutsItself: Boolean get() = clips
+
     /** The text the caller set, and whether this view is changing how it shows it (which sets the text again). */
     private var whole: CharSequence = ""
     private var setting = false
