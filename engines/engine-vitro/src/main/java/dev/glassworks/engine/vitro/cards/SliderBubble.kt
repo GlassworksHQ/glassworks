@@ -5,9 +5,10 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Canvas
-import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.engine.vitro.ui.BoxShadow
+import dev.glassworks.engine.vitro.ui.BoxShadows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.roundToInt
@@ -37,6 +38,11 @@ internal class SliderBubble(ctx: VitroCardContext, slider: View, private val hor
 
     private var level = 0f
     private var track = Track.START
+    private val shadow = BoxShadows(listOf(BoxShadow(0f, 2f, 5f, 0f, 0x33000000)), dp, RADIUS * dp, keep = true)
+    private val shadowRadii = FloatArray(8) { RADIUS * dp }
+    private val fm = android.graphics.Paint.FontMetrics().also { text.getFontMetrics(it) }
+    private var measuredLabel = ""
+    private var measuredW = 0f
 
     init {
         fill.color = ctx.theme.color("clear-background-color")
@@ -57,10 +63,13 @@ internal class SliderBubble(ctx: VitroCardContext, slider: View, private val hor
         // `:dir(rtl)` swaps what `.start` and `.end` take off; the cursor's is the same both ways.
         val side = if (track != Track.CURSOR && pageRtl(slider)) -track.offset else track.offset
         val offset = (level * range + side * spacing).coerceIn(0f, length.toFloat())
-        val fm = text.fontMetrics
         // `padding: 0.2em 0.4em` round a `line-height: normal` line.
         val h = fm.descent - fm.ascent + 0.4f * text.textSize
-        val w = text.measureText(label) + 0.8f * text.textSize
+        if (label != measuredLabel) {
+            measuredLabel = label
+            measuredW = text.measureText(label)
+        }
+        val w = measuredW + 0.8f * text.textSize
         val edge = EDGE * dp
         val left = if (horizontal) {
             (x + offset - w / 2f).coerceIn(edge, maxOf(edge, host.width - edge - w))
@@ -72,15 +81,12 @@ internal class SliderBubble(ctx: VitroCardContext, slider: View, private val hor
     }
 
     override fun draw(canvas: Canvas) {
+        if (shapeShadows(canvas)) shadow.draw(canvas, at, shadowRadii, alpha = shown, filter = true)
         val alpha = (shown * 255).roundToInt()
         fill.alpha = alpha
-        // `0 2px 5px rgba(0, 0, 0, 0.2)`: a blur is twice the deviation, Android's radius a deviation of 0.57735 r + 0.5.
-        if (shapeShadows(canvas)) {
-            fill.setShadowLayer(((2.5f * dp - 0.5f) / 0.57735f).coerceAtLeast(0.1f), 0f, 2f * dp, Color.argb((0.2f * alpha).roundToInt(), 0, 0, 0))
-        }
         canvas.drawRoundRect(at, RADIUS * dp, RADIUS * dp, fill)
         text.alpha = alpha
-        canvas.drawText(label, at.left + 0.4f * text.textSize, at.top + 0.2f * text.textSize - text.fontMetrics.ascent, text)
+        canvas.drawText(label, at.left + 0.4f * text.textSize, at.top + 0.2f * text.textSize - fm.ascent, text)
     }
 
     private companion object {

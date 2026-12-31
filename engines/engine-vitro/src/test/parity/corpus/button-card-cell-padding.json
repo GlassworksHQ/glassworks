@@ -1,0 +1,154 @@
+{
+ "title": "button-card's image cell with paddings: outside its 100% width and height, and an icon sized in %",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:button-card",
+    "entity": "light.living_room_lamp",
+    "show_name": false,
+    "styles": {
+     "card": [
+      {
+       "height": "96px"
+      }
+     ],
+     "img_cell": [
+      {
+       "padding": "0 60px"
+      },
+      {
+       "background-color": "#58c0de"
+      }
+     ],
+     "icon": [
+      {
+       "width": "15%"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "entity": "light.living_room_lamp",
+    "show_name": false,
+    "styles": {
+     "card": [
+      {
+       "height": "96px"
+      }
+     ],
+     "img_cell": [
+      {
+       "padding": "20px 0"
+      },
+      {
+       "background-color": "#58c0de"
+      }
+     ],
+     "icon": [
+      {
+       "height": "50%"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "entity": "light.living_room_lamp",
+    "show_name": false,
+    "styles": {
+     "card": [
+      {
+       "height": "96px"
+      }
+     ],
+     "img_cell": [
+      {
+       "width": "120px"
+      },
+      {
+       "padding": "0 40px"
+      },
+      {
+       "background-color": "#58c0de"
+      }
+     ],
+     "icon": [
+      {
+       "width": "30%"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "entity": "light.living_room_lamp",
+    "show_name": false,
+    "styles": {
+     "card": [],
+     "img_cell": [
+      {
+       "width": "120px"
+      },
+      {
+       "padding": "0 40px"
+      },
+      {
+       "background-color": "#58c0de"
+      }
+     ],
+     "icon": [
+      {
+       "width": "30%"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "entity": "light.living_room_lamp",
+    "show_name": false,
+    "styles": {
+     "card": [],
+     "img_cell": [
+      {
+       "width": "50%"
+      },
+      {
+       "padding": "12px 5%"
+      },
+      {
+       "background-color": "#58c0de"
+      }
+     ],
+     "icon": [
+      {
+       "width": "48px"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.living_room_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Living Room Lamp",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

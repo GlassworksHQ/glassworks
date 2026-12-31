@@ -26,21 +26,51 @@ internal class DialSteps(private val main: Handler, private val waitMs: Long = W
     var high: Double? = null
         private set
 
+    /** The end that a press on the other one only pushed along, and what Home Assistant had there; null for none. */
+    private var pushed: ClimateHandle? = null
+    private var pushedFrom: Double? = null
+
     val waiting: Boolean get() = target != null || low != null || high != null
 
     private val due = Runnable { send() }
 
-    /** A press moved [end] of the range (null: the single target) to [value]. */
-    fun press(end: ClimateHandle?, value: Double, both: Boolean = false) {
-        if (both) {
-            low = value
-            high = value
-        } else when (end) {
-            null -> target = value
-            ClimateHandle.LOW -> low = value
-            ClimateHandle.HIGH -> high = value
+    /** A press moved [end] of the range (null: the single target) to [value], and the other end, reported at [pushes], along with it. */
+    fun press(end: ClimateHandle?, value: Double, pushes: Double? = null) {
+        if (end == null) target = value else set(end, value)
+        // Pressed for itself, it's the user's.
+        if (pushed == end) pushed = null
+        if (end != null && pushes != null) {
+            val other = if (end == ClimateHandle.LOW) ClimateHandle.HIGH else ClimateHandle.LOW
+            if ((if (other == ClimateHandle.LOW) low else high) == null) {
+                pushed = other
+                pushedFrom = pushes
+            }
+            set(other, value)
         }
         restart()
+    }
+
+    private fun set(end: ClimateHandle, value: Double?) = if (end == ClimateHandle.LOW) low = value else high = value
+
+    /**
+     * The ends to show and send while Home Assistant reports [nowLow] and [nowHigh]; null for one that stays as reported.
+     * Another panel's newer value wins over a push, and with [push] (2027.1) an end pressed for pushes one that was moved
+     * past it, as a drag does.
+     */
+    fun ends(nowLow: Double?, nowHigh: Double?, push: Boolean): Pair<Double?, Double?> {
+        pushed?.let {
+            if ((if (it == ClimateHandle.LOW) nowLow else nowHigh) != pushedFrom) {
+                set(it, null)
+                pushed = null
+            }
+        }
+        val lo = low
+        val hi = high
+        return when {
+            push && lo != null && hi == null && nowHigh != null && ClimateHandle.LOW.crosses(lo, nowHigh) -> lo to lo
+            push && hi != null && lo == null && nowLow != null && ClimateHandle.HIGH.crosses(hi, nowLow) -> hi to hi
+            else -> lo to hi
+        }
     }
 
     /** Drop the whole pending change if either edited end would now be clamped. */
@@ -64,6 +94,7 @@ internal class DialSteps(private val main: Handler, private val waitMs: Long = W
         target = null
         low = null
         high = null
+        pushed = null
     }
 
     companion object {

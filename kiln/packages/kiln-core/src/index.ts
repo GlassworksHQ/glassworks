@@ -20,9 +20,9 @@ export {
   type FrameAccess, type ImageFile, type ImageLink, type ImageRecipe, type ImageStep, type PlannedStep, type RestorePoint, type SafetyStep, type StepKind,
 } from './images';
 export {
-  RockUsbDirectInstaller, RockUsbInstaller, RockUsbLoader, RockUsbMaskromLoader, USBPLUG_RESET_TO_LOADER,
+  LoaderNotStarted, LoaderStopped, RockUsbDirectInstaller, RockUsbInstaller, RockUsbLoader, RockUsbMaskromLoader, USBPLUG_RESET_TO_LOADER,
   checkRockUsbDirectLayout, checkRockUsbLayout, webRockUsb, webRockUsbMaskrom, copyAName, copyAState,
-  type CopyAState, type LoaderRead, type MakeLoader, type RockUsbDirectLayout, type RockUsbLayout,
+  type CopyAState, type LoaderRead, type LoaderStopWhy, type MakeLoader, type RockUsbDirectLayout, type RockUsbLayout,
 } from './rockusb';
 export { checkInPlace, mergeRanges, parseSparseWriteRanges, parseSparseWrites, type ByteRange, type InPlaceCheckInput, type SparseWrites } from './inplace';
 export { BCB_BYTES, PendingReset, StorageNotErased, WipeFailed, WipeRefused, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe, readBootMessage, wipeMessage, type BootMessage, type PendingResetKind } from './wipe';

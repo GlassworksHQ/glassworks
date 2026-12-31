@@ -71,13 +71,7 @@ class VitroView(
     internal var viewport = HostViewport(resources, this)
 
     private val surfaces = DashboardSurfaces()
-    internal val shell = object : LinearLayout(context) {
-        init { orientation = VERTICAL }
-
-        // A surface in the overlay above the dashboard doesn't need a walk through the cards below it.
-        override fun gatherTransparentRegion(region: Region?): Boolean =
-            surfaces.canSkip(this, region) || super.gatherTransparentRegion(region)
-    }
+    internal val shell = ShellLayout(context, surfaces)
 
     /**
      * The theme's backdrop when it is a picture (gradients, layers, an image): its own view under everything, on a
@@ -89,7 +83,7 @@ class VitroView(
     internal val header = DashboardHeader(this)
     internal val sidebar = DashboardSidebar(this)
     /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
-    internal val contentHost = SafeAreaHost(context) { sidebar.inset }
+    internal val contentHost = SafeAreaHost(context, { if (sidebar.isRtl) 0 else sidebar.inset }, { if (sidebar.isRtl) sidebar.inset else 0 })
 
     /**
      * Viewport-pinned cards (`card_mod` `position: fixed`), above the scrolling content and below the More-Info sheet
@@ -491,20 +485,7 @@ class VitroView(
         if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && mh > 0) measuredViewportHeightPx = mh
         val mw = MeasureSpec.getSize(widthMeasureSpec)
         if (viewport.page === this) viewport.resized(mw, mh)
-        val previous = sidebar.inset
-        sidebar.prepare(mw)
-        // A keyboard changes the height alone. The width can change without moving the dock.
-        if (sidebar.inset != previous || measuredWidth > 0 && mw > 0 && measuredWidth != mw) {
-            idlePreparer.invalidatePrepared()
-        }
-        if (sidebar.inset != previous) {
-            for (child in insetViews + listOfNotNull(popUps.sheet)) {
-                val lp = child.layoutParams as LayoutParams
-                lp.marginStart = sidebar.inset
-                lp.resolveLayoutDirection(layoutDirection)
-                child.forceLayout()
-            }
-        }
+        sidebar.syncInsets(mw, measuredWidth)
         val split = buildSplit ?: return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val from = split.now()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -701,6 +682,7 @@ class VitroView(
         if (next == drawnLocale) return
         drawnLocale = next
         onRestyled?.invoke()
+        sidebar.refresh()
         if (dashboard == null) return
         localeRebuilds++
         drawnConfig = session?.haConfig?.invoke()
@@ -1233,6 +1215,7 @@ class VitroView(
         super.onDetachedFromWindow()
         // A detach can cut a sheet's exit short (its animation is cancelled, so it never calls back): finish it here.
         tidyMoreInfo()
+        if (shell.layerType == LAYER_TYPE_HARDWARE) shell.setLayerType(LAYER_TYPE_NONE, null)
     }
 
     companion object {

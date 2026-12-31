@@ -75,6 +75,17 @@ class DiscoveryStoppedTest {
         assertEquals("", KioskPrefs(app).haUrl)
     }
 
+    /** Its minute isn't waited for: every look on a phone makes one of these. */
+    @Test fun itsThreadEndsWithIt() {
+        val d = HaDiscovery(app, homeAssistant, found = {}) { _, _ -> }
+        val exec = HaDiscovery::class.java.getDeclaredField("exec").apply { isAccessible = true }.get(d) as java.util.concurrent.ScheduledThreadPoolExecutor
+        d.start()
+        listener()
+        await("the end of its minute") { exec.queue.singleOrNull() }
+        d.stop()
+        assertTrue(exec.awaitTermination(10, TimeUnit.SECONDS))
+    }
+
     /** Someone picks a home on a phone that has one already: #4358's choice is a wall panel's. */
     @Test fun theFinderOnlyTellsAndChoosesNothing() {
         dev.glassworks.testing.FakeAndroidKeyStore.install()

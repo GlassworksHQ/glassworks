@@ -28,7 +28,7 @@
       },
       "connect": {
         "title": "Verbind met je paneel",
-        "body": "Sluit het aan op deze computer terwijl Glassworks draait."
+        "body": "Sluit het aan op deze computer en laat het aan staan."
       }
     },
     "time": {
@@ -46,8 +46,8 @@
       "**Laat na 2 seconden los.** Een donker scherm is normaal."
     ],
     "drivers": {
-      "win": "Als USB Device (1f3a:efe8) niet verschijnt of niet opent, gebruik dan Zadig om eenmalig het WinUSB-stuurprogramma toe te wijzen, haal je paneel los en sluit het weer aan.",
-      "linux": "Als USB Device (1f3a:efe8) niet verschijnt of niet opent, voeg dan eenmalig een udev-regel toe voor 1f3a:efe8 / 1f3a:1010, haal je paneel los en sluit het weer aan."
+      "win": "Als USB Device (1f3a:efe8) niet verschijnt of niet opent, gebruik dan Zadig om eenmalig het WinUSB-stuurprogramma toe te wijzen, haal je paneel los en zet het weer in herstelmodus.",
+      "linux": "Als USB Device (1f3a:efe8) niet verschijnt of niet opent, voeg dan eenmalig een udev-regel toe voor 1f3a:efe8 / 1f3a:1010, haal je paneel los en zet het weer in herstelmodus."
     },
     "undo": {
       "factory": {

@@ -14,6 +14,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.TextCast
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -59,6 +60,8 @@ class MdListSymbol(
     /** The item's font size in device px: the marker's, as `::marker` inherits it. */
     private val textSizePx: Float,
     private val rtl: Boolean,
+    /** `text-shadow`, which the bullet casts as the text does. */
+    private val cast: TextCast? = null,
 ) : View(context) {
     /** The marker's advance, "• " in `-moz-bullet-font`, in device px. */
     private val advance = (GLYPH_ADVANCE + SPACE_ADVANCE) * textSizePx / UNITS_PER_EM
@@ -86,6 +89,8 @@ class MdListSymbol(
         }
     }
 
+    override fun draw(canvas: Canvas) = cast?.draw(canvas, this) { super.draw(canvas) } ?: super.draw(canvas)
+
     override fun onDraw(canvas: Canvas) {
         // The content and this view share the list item's frame; the marker's glyph starts `advance` before it.
         val baseline = (baselineIn(content) ?: return) + content.top - top
@@ -93,6 +98,7 @@ class MdListSymbol(
         val origin = if (rtl) rightEdgeOffset + SPACE_ADVANCE * unit else width - advance
         fun box(l: Float, b: Float, r: Float, t: Float) = oval.set(origin + l * unit, baseline - t * unit, origin + r * unit, baseline - b * unit)
         paint.color = color
+        cast?.shape(paint)
         paint.style = Paint.Style.FILL
         when (kind) {
             0 -> { box(115f, 133f, 458f, 476f); canvas.drawOval(oval, paint) }

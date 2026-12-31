@@ -403,7 +403,7 @@ internal fun VitroView.buildSection(
         // new height yet, so there the card's own height decides it.
         val collapsible = card.type in HaGridSize.MUSHROOM_BASE_CARDS && card.raw.optBoolean("collapsible_controls") &&
             card.raw.optJSONObject("grid_options")?.has("rows") != true && card.raw.optJSONObject("layout_options")?.has("grid_rows") != true
-        val planned = HaGridSize.of(card, stateForBuild(card))
+        val planned = HaGridSize.of(card, stateForBuild(card), haConfig = ctx.haConfig())
         // A collapsible card's island sizes itself, until it answers getGridOptions (which follows its state).
         val islandAnswered = dev.glassworks.engine.vitro.compat.IslandCardSizes.gridOptions(card.raw) != null
         val islandGrid = dev.glassworks.engine.vitro.cards.IslandGrid(
@@ -434,7 +434,7 @@ internal fun VitroView.buildSection(
             ?.takeIf { it.config.raw.toString() == card.raw.toString() }
             ?.let { island ->
                 island.onGridOptions = { options ->
-                    val next = HaGridSize.of(card, stateForBuild(card), options)
+                    val next = HaGridSize.of(card, stateForBuild(card), options, ctx.haConfig())
                     val nextSpan = next.columns?.coerceAtMost(columns) ?: columns
                     val nextCss = heightCss(next.rowSize)
                     val now = cardView.layoutParams as? HaGridLayout.LayoutParams
@@ -480,7 +480,7 @@ internal fun VitroView.buildSection(
         // Below the first screen (or every card during a sliced off-screen build): a placeholder holds the slot until its chunk.
         // A card that waits for the page to open reads its state then: none is waited for on its account.
         val waits = viewCache.preparedNative[scheduler.buildingIndex]?.partial?.waits(card) == true
-        val lp = slotParams(HaGridSize.of(card, if (waits) peekState(card) else stateForBuild(card)))
+        val lp = slotParams(HaGridSize.of(card, if (waits) peekState(card) else stateForBuild(card), haConfig = ctx.haConfig()))
         val slot = View(context).apply {
             layoutParams = lp
             if (lp.fixedHeight == null) minimumHeight = slices.autoHeightPx(k)

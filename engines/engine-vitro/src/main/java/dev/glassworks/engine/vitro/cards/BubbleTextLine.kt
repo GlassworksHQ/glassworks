@@ -136,7 +136,11 @@ internal class BubbleTextLine(
     private fun settle() {
         measureTexts()
         if (width <= 0) return
-        val box = (width - paddingLeft - paddingRight) / ctx.dp
+        val box = availableCss ?: ((width - paddingLeft - paddingRight) / ctx.dp)
+        // A template can widen a label between layout and draw. Bubble measures the two together in
+        // requestAnimationFrame. Don't start scrolling against a box sized to the previous text:
+        // the extra separator would keep it scrolling after layout. A running timer still settles.
+        if (!animated && availableCss != null && measuredTextCss <= box + 0.5f && contentPx / ctx.dp > measuredTextCss) return
         if (!dirty && abs(box - boxCss) < 0.01f) return
         dirty = false
         boxCss = box
@@ -146,6 +150,16 @@ internal class BubbleTextLine(
         if (!animated) startedAt = -1L
         animated = true
         durationMs = (max(1f, (if (refits) half else content) / 16f) * 100f).roundToInt() * 10L
+    }
+
+    /** A sub-button measures its flex item before snapping the two edges, like getBoundingClientRect(). */
+    private var availableCss: Float? = null
+    private var measuredTextCss = 0f
+
+    fun subButtonBox(available: Float, natural: Float) {
+        if (availableCss != available || measuredTextCss != natural) dirty = true
+        availableCss = available
+        measuredTextCss = natural
     }
 
     /** Whether its box gets another width once it scrolls: a sub-button's, which shares the room with an arrow. */

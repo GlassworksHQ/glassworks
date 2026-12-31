@@ -4,12 +4,16 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.view.View
+import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.LightColor
+import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.styleVars
 import kotlin.math.roundToInt
 
@@ -133,4 +137,32 @@ internal fun mushroomInputWait(ctx: VitroCardContext, raw: JSONObject): Long {
 internal fun mushroomSlideAfter(ctx: VitroCardContext, raw: JSONObject): Float {
     val css = cardModVar(raw, ctx.styleVars(), "slider-threshold") ?: ctx.styleVars()["mush-slider-threshold"]
     return AutoEntitiesFilter.jsParseFloat(css).toFloat().takeUnless { it.isNaN() } ?: SliderTouch.PAN
+}
+
+private val NO_MUSHROOM_RELATIVE: (EntityState, Long) -> String? = { _, _ -> null }
+
+/**
+ * Mushroom 5.3.0 `computeInfoDisplay` (`utils/info.ts`) for `custom:mushroom-entity-card`'s `secondary_info` on
+ * [TileCardView]: `name`, `state`, `last-changed`, `last-updated`, or `none`.
+ */
+internal fun bindMushroomEntitySecondary(
+    ctx: VitroCardContext,
+    view: TextView,
+    info: String,
+    s: EntityState?,
+    name: String,
+) {
+    val relative = when (info) {
+        "state" -> TimestampText.MUSHROOM
+        "last-changed" -> TimestampText.LAST_CHANGED
+        "last-updated" -> TimestampText.LAST_UPDATED
+        else -> NO_MUSHROOM_RELATIVE
+    }
+    val otherwise = when (info) {
+        "name" -> name
+        "state" -> s?.let { mushroomStateLine("custom:mushroom-entity-card", it) } ?: "…"
+        else -> ""
+    }
+    ctx.showRelativeOr(view, s, otherwise, relative)
+    view.visibility = if (info == "none" || view.text.isNullOrEmpty()) View.GONE else View.VISIBLE
 }

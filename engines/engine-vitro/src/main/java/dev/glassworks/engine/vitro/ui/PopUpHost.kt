@@ -280,7 +280,7 @@ internal class PopUpHost(private val owner: VitroView) {
             made = Open(view.index, popUp.hash, sheet, cards, popUp, owner.resourcesList, icons)
             open = made
             if (slides) cards.makeFirst(began) else cards.makeAll()
-            owner.addView(sheet, at, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { marginStart = owner.sidebar.inset })
+            owner.addView(sheet, at, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).also { it.applySidebarInset(owner) })
             owner.blockDashboardFocus(owner.openSheet != null)
             then(sheet, cards)
             owner.updateIslandsShown()

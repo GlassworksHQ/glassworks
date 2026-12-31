@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.UnreadCss
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -232,7 +233,7 @@ internal fun VitroCardContext.pageWeight(weight: PageWeight): Int {
  */
 internal fun VitroCardContext.cssVarSize(name: String): Float? {
     val value = cssVar(name) ?: return null
-    val reader = CssRadiusReader(value, CssLength.HA_ROOT_FONT_PX * theme.fontScale)
+    val reader = CssRadiusReader(value, theme.em)
     val size = reader.read()?.singleOrNull()?.takeIf { !reader.unread && !it.isPercent }?.amount?.coerceAtMost(LARGEST)
     if (size == null) UnreadCss.note(name, value)
     return size

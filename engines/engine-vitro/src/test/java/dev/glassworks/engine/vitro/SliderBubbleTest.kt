@@ -415,4 +415,24 @@ class SliderBubbleTest {
         assertTrue("${temp.bubble!!.box} in ${sheet.width}", temp.bubble!!.box.left >= 0f && temp.bubble!!.box.right <= sheet.width)
         assertEquals("${temp.bubble!!.box}", over, spot(sheet, temp, temp.bubble!!).second < 0)
     }
+
+    // A density of its own: tests share kept shadows, by density among the rest, and this counts the ones it makes.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [34], qualifiers = "w480dp-h800dp-340dpi")
+    fun cursorBandAndSliderBubbleUseCachedShadowTiles() {
+        val sheet = open(light())
+        val temp = sheet.kelvins()
+        temp.finger(MotionEvent.ACTION_DOWN, 0.5f)
+        temp.finger(MotionEvent.ACTION_MOVE, 0.5f)
+        val bmp = android.graphics.Bitmap.createBitmap(sheet.width.coerceAtLeast(1), sheet.height.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+        val before = dev.glassworks.engine.vitro.ui.BoxShadows.made
+        sheet.draw(android.graphics.Canvas(bmp))
+        val afterFirst = dev.glassworks.engine.vitro.ui.BoxShadows.made
+        assertTrue("cached shadow tiles created on first draw ($before -> $afterFirst)", afterFirst > before)
+        // Dragging further reuses the cached tiles without allocating new ones.
+        temp.finger(MotionEvent.ACTION_MOVE, 0.7f)
+        sheet.draw(android.graphics.Canvas(bmp))
+        assertEquals("subsequent drag frames reuse cached shadow tiles", afterFirst, dev.glassworks.engine.vitro.ui.BoxShadows.made)
+    }
 }
