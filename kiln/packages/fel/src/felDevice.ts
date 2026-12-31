@@ -9,8 +9,7 @@
 import { A133, FEL_CHUNK } from './a133.ts';
 import { readSctlr, readWord, warmReset64, type ReadRoutine, type Routine } from './routines.ts';
 import { splLength, splWrites, thunkImage } from './spl.ts';
-import { openingUsb } from '../../usbContext.ts';
-import { WebUsbBulk, type BulkTransport } from './transport.ts';
+import { WebUsbBulk, openingUsb, type BulkTransport } from './transport.ts';
 
 export const FEL_FILTER = { vendorId: 0x1f3a, productId: 0xefe8 } as const;
 
