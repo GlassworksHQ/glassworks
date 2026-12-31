@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.web.HaPageData
+import dev.glassworks.web.HaPageStorage
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -86,6 +87,7 @@ class WarmStartTest {
 
     @After
     fun tearDown() {
+        HaPageStorage.closed = false // a reset's clear() closes it until the process ends: the next test starts open
         engines.forEach { runCatching { it.islandServer.stop() } }
         opened.forEach(::closeClient)
         server.shutdown()

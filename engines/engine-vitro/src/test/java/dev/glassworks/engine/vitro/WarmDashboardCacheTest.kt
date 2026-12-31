@@ -12,7 +12,9 @@ import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.web.HaPageData
+import dev.glassworks.web.HaPageStorage
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -32,6 +34,11 @@ class WarmDashboardCacheTest {
     private val app: Application = RuntimeEnvironment.getApplication()
     private val dir = File(app.cacheDir, HaPageData.WARM_CACHE)
     private var now = 1_000_000L
+
+    @After
+    fun reopen() {
+        HaPageStorage.closed = false // a reset's clear() closes it until the process ends: the next test starts open
+    }
 
     /** A cache that does its file work on the caller's thread, with a clock that moves 10 s per stamp. */
     private fun cache() = WarmDashboardCache(dir, io = { it.run() }, clock = { now += 10_000; now })
