@@ -896,7 +896,7 @@ _AREA_WS = re.compile(r"[ \t\r\n\f]+")
 _AREA_REPEAT = re.compile(r"^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$")
 
 
-def _parse_area_info(raw) -> tuple[int, set[str]] | None:
+def _parse_area_info(raw) -> tuple[int, set[str], dict[str, tuple], int] | None:
     if not isinstance(raw, str):
         return None
     s = raw.strip()
@@ -909,7 +909,7 @@ def _parse_area_info(raw) -> tuple[int, set[str]] | None:
     cols = len(rows[0])
     if any(len(r) != cols for r in rows):
         return None
-    names: set[str] = set()
+    names: dict[str, tuple] = {}
     for name in {n for row in rows for n in row}:
         if all(ch == "." for ch in name):
             continue
@@ -918,8 +918,8 @@ def _parse_area_info(raw) -> tuple[int, set[str]] | None:
         c0 = min(c for _, c in cells); c1 = max(c for _, c in cells)
         if len(cells) != (r1 - r0 + 1) * (c1 - c0 + 1):
             return None
-        names.add(name)
-    return cols, names
+        names[name] = ((r0, r1 + 1), (c0, c1 + 1))
+    return cols, set(names), names, len(rows)
 
 
 def _expand_column_tokens(raw) -> list[str]:
@@ -956,6 +956,125 @@ def _expand_column_tokens(raw) -> list[str]:
     return out
 
 
+# Gecko and Chromium keep a grid's lines within this many of the first and the last (CSS Grid §5.4).
+_MAX_GRID_LINE = 10_000
+
+
+def _grid_lines(view_layout) -> tuple[dict, str]:
+    """A card's grid lines and its horizontal `place-self` by its `view_layout`, whose keys layout-card sets one after another
+    (GridPlaces.of in the engine): {"row": [start, end], "column": [start, end]}, each None, a line, ("span", n) or an area."""
+    lines = {"row": [None, None], "column": [None, None]}
+    justify = "stretch"
+
+    def line(text):
+        text = text.strip()
+        if text.lower() in ("", "auto"):
+            return None
+        if m := re.fullmatch(r"([+-]?)0*([1-9][0-9]*)", text, re.A):
+            n = min(_MAX_GRID_LINE, int(m.group(2)[:12]))  # Python won't read a number of thousands of digits.
+            return -n if m.group(1) == "-" else n
+        if m := re.fullmatch(r"span\s+0*([1-9][0-9]*)", text, re.A | re.I):
+            return ("span", min(_MAX_GRID_LINE, int(m.group(1)[:12])))
+        return text
+
+    for key, value in view_layout.items() if isinstance(view_layout, dict) else ():
+        m = re.fullmatch(r"grid-(area|row|column)(?:-(start|end))?", key) if isinstance(key, str) else None
+        if key == "place-self":
+            words = str(value or "").lower().split()
+            justify = words[-1] if words else "stretch"
+        if not m or m.group(1) == "area" and m.group(2):
+            continue
+        parts = [line(p) for p in ("auto" if value is None else str(value)).split("/")]
+        # One that's left out is the area of the one it goes with, or auto.
+        same = lambda i: parts[i] if isinstance(parts[i], str) else None  # noqa: E731
+        if m.group(1) == "area":
+            row_start = parts[0]
+            column_start = parts[1] if len(parts) > 1 else same(0)
+            row_end = parts[2] if len(parts) > 2 else same(0)
+            column_end = parts[3] if len(parts) > 3 else column_start if isinstance(column_start, str) else None
+            lines = {"row": [row_start, row_end], "column": [column_start, column_end]}
+        elif m.group(2):
+            lines[m.group(1)][m.group(2) == "end"] = parts[0]
+        else:
+            lines[m.group(1)] = [parts[0], parts[1] if len(parts) > 1 else same(0)]
+    return lines, "stretch" if justify in ("auto", "normal", "stretch") else justify
+
+
+def _grid_axis(start, end, tracks: int, areas: dict[str, tuple[int, int]]) -> tuple[int | None, int]:
+    """The first track (None: any) and the number of tracks of a card's place in a direction with `tracks` in the template."""
+    span = lambda v: v[1] if isinstance(v, tuple) else 1  # noqa: E731
+
+    def index(v, side: int):
+        if isinstance(v, str):
+            return areas[v][side] if v in areas else tracks + 1
+        return v - 1 if v > 0 else tracks + 1 + v
+
+    definite = lambda v: v is not None and not isinstance(v, tuple)  # noqa: E731
+    if definite(start):
+        a = min(index(start, 0), _MAX_GRID_LINE - 1)
+        b = min(index(end, 1) if definite(end) else a + span(end), _MAX_GRID_LINE - 1)
+        if a == b:
+            a, b = (a - 1, a) if a == _MAX_GRID_LINE - 1 else (a, a + 1)
+        return min(a, b), abs(b - a)
+    if definite(end):
+        b = min(index(end, 1), _MAX_GRID_LINE - 1)
+        return b - span(start), span(start)
+    return None, span(start) if isinstance(start, tuple) else span(end)
+
+
+def _place_in_grid(areas: dict, columns: int, rows: int, cards: list[dict]) -> tuple[list[tuple], int, int, int]:
+    """Where CSS Grid (§8.3, §8.5) puts cards of these lines: each [first row, first column, end row, end column], the rows
+    and columns before the template, and all its columns (GridPlaces.place in the engine)."""
+    asked = [(_grid_axis(*c["row"], rows, {n: a[0] for n, a in areas.items()}), _grid_axis(*c["column"], columns, {n: a[1] for n, a in areas.items()})) for c in cards]
+    row_shift = -min([0] + [r[0] for r, _ in asked if r[0] is not None])
+    column_shift = -min([0] + [c[0] for _, c in asked if c[0] is not None])
+    asked = [((None if r[0] is None else r[0] + row_shift, r[1]), (None if c[0] is None else c[0] + column_shift, c[1])) for r, c in asked]
+    placed: list[tuple | None] = [None] * len(cards)
+
+    def over(row, row_span, column, column_span):
+        return next((p for p in placed if p and row < p[2] and row + row_span > p[0] and column < p[3] and column + column_span > p[1]), None)
+
+    def put(i, row, column):
+        row = min(row, row_shift + _MAX_GRID_LINE - 2)
+        placed[i] = (row, column, row + asked[i][0][1], column + asked[i][1][1])
+
+    for i, (r, c) in enumerate(asked):
+        if r[0] is not None and c[0] is not None:
+            put(i, r[0], c[0])
+    # The cards with a row of their own, each after the last one of that row.
+    after: dict[int, int] = {}
+    for i, (r, c) in enumerate(asked):
+        if r[0] is None or c[0] is not None:
+            continue
+        column = after.get(r[0], 0)
+        while hit := over(r[0], r[1], column, c[1]):
+            column = hit[3]
+        put(i, r[0], column)
+        after[r[0]] = column + c[1]
+    width = max([1, columns + column_shift] + [p[3] for p in placed if p] + [(c[0] or 0) + c[1] for _, c in asked])
+    row = column = 0
+    for i, (r, c) in enumerate(asked):
+        if placed[i]:
+            continue
+        if c[0] is not None:
+            if c[0] < column:
+                row += 1
+            column = c[0]
+            while hit := over(row, r[1], column, c[1]):
+                row = hit[2]
+        else:
+            while True:
+                if column + c[1] > width:
+                    row, column = row + 1, 0
+                hit = over(row, r[1], column, c[1])
+                if not hit:
+                    break
+                column = hit[3]
+        put(i, row, column)
+        column += c[1]
+    return placed, row_shift, column_shift, width
+
+
 def _is_auto_grid_measurable(card: dict, allowed: set[str]) -> bool:
     ctype = card.get("type") if isinstance(card.get("type"), str) and card.get("type") else "entities"
     if ctype not in allowed:
@@ -979,7 +1098,9 @@ def _is_auto_grid_measurable(card: dict, allowed: set[str]) -> bool:
 def _auto_grid_column_reason(subject: str, layout, cards) -> str | None:
     if not isinstance(layout, dict) or not isinstance(cards, list) or not cards:
         return None
-    card_objs = [c for c in cards if isinstance(c, dict)]
+    # A card that never shows isn't in the grid. One that shows at times counts as if it did.
+    shown = [i for i, c in enumerate(cards) if isinstance(c, dict) and not (isinstance(vl := c.get("view_layout"), dict) and vl.get("show") == "never")]
+    card_objs = [cards[i] for i in shown]
     if not card_objs:
         return None
     allowed = set(NATIVE_OPTIONS.get("autoGridWidthCards") or ())
@@ -991,11 +1112,21 @@ def _auto_grid_column_reason(subject: str, layout, cards) -> str | None:
     if multi_auto and any(not _is_auto_grid_measurable(c, allowed) for c in card_objs):
         return f"{subject} `layout.grid-template-columns` isn't drawn natively: an `auto` column with a card whose width Vitro doesn't measure"
     names = areas[1] if areas else set()
-    for c in card_objs:
-        vl = c.get("view_layout")
-        ga = vl.get("grid-area").strip() if isinstance(vl, dict) and isinstance(vl.get("grid-area"), str) else ""
-        if ga and ga != "auto" and "/" not in ga and ga not in names and not _is_auto_grid_measurable(c, allowed):
+    # A column past the template is as wide as its cards, and so is a card that doesn't fill its place across.
+    asked = [_grid_lines(c.get("view_layout")) for c in card_objs]
+    for c, (lines, _) in zip(card_objs, asked):
+        area = lines["column"][0]
+        if isinstance(area, str) and area not in names and not _is_auto_grid_measurable(c, allowed):
             return f"{subject} `layout.grid-template-areas` isn't drawn natively: an unknown `grid-area` with a card whose width Vitro doesn't measure"
+    rows = max(areas[3] if areas else 0, len(_expand_column_tokens(layout.get("grid-template-rows"))))
+    placed, _, before, width = _place_in_grid(areas[2] if areas else {}, total_cols, rows, [lines for lines, _ in asked])
+    for i, c in enumerate(card_objs):
+        if _is_auto_grid_measurable(c, allowed):
+            continue
+        if width > 1 and (placed[i][1] < before or placed[i][3] > before + total_cols):
+            return f"{subject} `cards[{shown[i]}].view_layout` isn't drawn natively: a column past the template, as wide as its cards, with a card whose width Vitro doesn't measure"
+        if asked[i][1] != "stretch":
+            return f"{subject} `cards[{shown[i]}].view_layout.place-self` isn't drawn natively: a place that leaves the card as wide as its content, with a card whose width Vitro doesn't measure"
     return None
 
 
@@ -1004,8 +1135,8 @@ GRID_QUERY_NOTE = ("layout-card: while a `mediaquery` of the grid matches that p
                    "the card, the view opens in Home Assistant's frontend")
 
 
-# What a layout-card grid whose `grid-gap` has a `var()` is native on.
-GRID_GAP_NOTE = ("layout-card: if the variable in the grid's `grid-gap` isn't a length Vitro reads (such as `2vw`), the view opens in "
+# What a layout-card grid one of whose gaps has a `var()` is native on.
+GRID_GAP_NOTE = ("layout-card: if the variable in one of the grid's gaps isn't a length Vitro reads (such as `2vw`), the view opens in "
                  "Home Assistant's frontend")
 
 
@@ -1014,14 +1145,18 @@ def grid_notes(layout, cards) -> list[str]:
     if not isinstance(layout, dict):
         return []
     queries = layout.get("mediaquery")
-    queries = [over for over in queries.values() if isinstance(over, dict)] if isinstance(queries, dict) else []
+    layouts = [layout]
+    for over in queries.values() if isinstance(queries, dict) else ():
+        if isinstance(over, dict):
+            # The script sets its keys after the layout's own (LayoutGrids.now).
+            read = {k: v for k, v in over.items() if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content"))}
+            layouts.append({**{k: v for k, v in layout.items() if k not in read}, **read})
     notes = []
-    for over in queries:
-        now = {**layout, **{k: v for k, v in over.items() if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content"))}}
-        if _auto_grid_column_reason("", now, cards):
-            notes.append(GRID_QUERY_NOTE)
-            break
-    if any("var(" in gap for gap in (part.get("grid-gap") for part in [layout, *queries]) if isinstance(gap, str)):
+    if any(_auto_grid_column_reason("", now, cards) for now in layouts[1:]):
+        notes.append(GRID_QUERY_NOTE)
+    # The last key to set each gap decides (gridGapKeys).
+    gaps = [next((now[k] for k in reversed(now) if k in (own, "grid-gap")), None) for now in layouts for own in ("grid-row-gap", "grid-column-gap")]
+    if any(isinstance(gap, str) and "var(" in gap for gap in gaps):
         notes.append(GRID_GAP_NOTE)
     return notes
 

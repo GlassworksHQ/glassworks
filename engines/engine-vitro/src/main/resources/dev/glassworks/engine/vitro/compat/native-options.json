@@ -2557,28 +2557,47 @@
         }
       }}]
     },
+    "gridLines": {
+      "anyOf": [
+        {"pattern": "^\\s*(?:auto|[+-]?0*[1-9][0-9]*|span\\s+0*[1-9][0-9]*)(?:\\s*/\\s*(?:auto|[+-]?0*[1-9][0-9]*|span\\s+0*[1-9][0-9]*))?\\s*$", "why": "a line, a span, or one to another, without a line's name"},
+        {"range": [null, -1], "integer": true},
+        {"range": [1, null], "integer": true}
+      ]
+    },
+    "gridLine": {
+      "anyOf": [
+        {"pattern": "^\\s*(?:auto|[+-]?0*[1-9][0-9]*|span\\s+0*[1-9][0-9]*)\\s*$", "why": "a line or a span, without a line's name"},
+        {"range": [null, -1], "integer": true},
+        {"range": [1, null], "integer": true}
+      ]
+    },
+    "gridArea": {
+      "anyOf": [
+        {"pattern": "^[ \\t\\r\\n\\f]*(?!(?:span|inherit|initial|unset|revert|revert-layer)(?:[ \\t\\r\\n\\f]*$))(?:[A-Za-z_]|[^\\x00-\\x7f]|-(?:[A-Za-z_-]|[^\\x00-\\x7f]))(?:[A-Za-z0-9_-]|[^\\x00-\\x7f])*[ \\t\\r\\n\\f]*$", "why": "an area's name, or up to four lines or spans without a line's name"},
+        {"pattern": "^\\s*(?:(?:auto|[+-]?0*[1-9][0-9]*|span\\s+0*[1-9][0-9]*))(?:\\s*/\\s*(?:auto|[+-]?0*[1-9][0-9]*|span\\s+0*[1-9][0-9]*)){0,3}\\s*$", "why": "an area's name, or up to four lines or spans without a line's name"},
+        {"range": [null, -1], "integer": true},
+        {"range": [1, null], "integer": true}
+      ]
+    },
+    "gridPlaceSelf": {
+      "pattern": "^\\s*(?:auto|normal|stretch|center|start|end|flex-start|flex-end|self-start|self-end)(?:\\s+(?:auto|normal|stretch|center|start|end|flex-start|flex-end|self-start|self-end))?\\s*$",
+      "why": "stretch, start, center or end, down and across",
+      "note": "layout-card sets no `align-self` or `justify-self` (2.4.7 src/layouts/grid.ts, `_placeCards`), so those do nothing"
+    },
     "layoutCardCells": {
       "list": {
         "keys": {
           "view_layout": {
             "keys": {
               "show": "@layoutCardShow",
-              "grid-column": {
-                "anyOf": [
-                  {"range": [1, null], "integer": true, "why": "a column's number"},
-                  {"pattern": "^\\s*(?:span\\s+[1-9]\\d*|[1-9]\\d*(?:\\s*/\\s*(?:-?[1-9]\\d*|span\\s+[1-9]\\d*))?)\\s*$", "why": "a column, a span, or a column to another"}
-                ]
-              },
-              "grid-column-start": {"gap": "a place in the grid Vitro doesn't draw"},
-              "grid-column-end": {"gap": "a place in the grid Vitro doesn't draw"},
-              "grid-row": {"gap": "a place in the grid Vitro doesn't draw"},
-              "grid-row-start": {"gap": "a place in the grid Vitro doesn't draw"},
-              "grid-row-end": {"gap": "a place in the grid Vitro doesn't draw"},
-              "grid-area": {
-                "pattern": "^[ \\t\\r\\n\\f]*(?:(?!(?:span|inherit|initial|unset|revert|revert-layer)(?:[ \\t\\r\\n\\f]*$))(?:[A-Za-z_]|[^\\x00-\\x7f]|-(?:[A-Za-z_-]|[^\\x00-\\x7f]))(?:[A-Za-z0-9_-]|[^\\x00-\\x7f])*|[1-9][0-9]*[ \\t\\r\\n\\f]*/[ \\t\\r\\n\\f]*[1-9][0-9]*(?:[ \\t\\r\\n\\f]*/[ \\t\\r\\n\\f]*(?:-1|[1-9][0-9]*|span[ \\t\\r\\n\\f]+[1-9][0-9]*|auto)(?:[ \\t\\r\\n\\f]*/[ \\t\\r\\n\\f]*(?:-1|[1-9][0-9]*|span[ \\t\\r\\n\\f]+[1-9][0-9]*|auto))?)?)[ \\t\\r\\n\\f]*$",
-                "why": "an area name or positive grid line numbers"
-              },
-              "place-self": {"gap": "a place in the grid Vitro doesn't draw"}
+              "grid-column": "@gridLines",
+              "grid-column-start": "@gridLine",
+              "grid-column-end": "@gridLine",
+              "grid-row": "@gridLines",
+              "grid-row-start": "@gridLine",
+              "grid-row-end": "@gridLine",
+              "grid-area": "@gridArea",
+              "place-self": "@gridPlaceSelf"
             },
             "others": "any"
           }
@@ -2606,6 +2625,10 @@
       "anyOf": [{"pattern": "^[ \\t\\r\\n\\f]*(?:(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\)|calc\\((?:[0-9A-Za-z.+*/ -]|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\))+\\))(?:[ \\t\\r\\n\\f]+(?:(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\)|calc\\((?:[0-9A-Za-z.+*/ -]|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\))+\\)))?[ \\t\\r\\n\\f]*$", "why": "one px or em value, or two (the rows' gap, then the columns')"}, {"values": [0]}],
       "note": "The number 0 is \"0\". A `var()` takes the theme's value and `calc()` is worked out as the view opens (LayoutGridRoute.kt): one Vitro can't read then opens the view in Home Assistant's frontend"
     },
+    "layoutCardGapOne": {
+      "anyOf": [{"pattern": "^[ \\t\\r\\n\\f]*(?:(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\)|calc\\((?:[0-9A-Za-z.+*/ -]|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\))+\\))[ \\t\\r\\n\\f]*$", "why": "one px or em value"}, {"values": [0]}],
+      "note": "Read as `layoutCardGap` is"
+    },
     "layoutCardQuery": {
       "pattern": "^(?:screen and )?\\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\)(?: and \\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\))*(?:, (?:screen and )?\\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\)(?: and \\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\))*)*$",
       "why": "a width or a height in whole px and the orientation, written as the browser writes a media query",
@@ -2613,25 +2636,34 @@
     },
     "layoutCardAutoCard": {"gap": "an `auto` column with a card whose width Vitro doesn't measure"},
     "layoutCardGapValue": {"gap": "a variable whose value Vitro doesn't read as a length"},
+    "layoutCardOutsideCard": {"gap": "a column past the template, as wide as its cards, with a card whose width Vitro doesn't measure"},
+    "layoutCardPlacedCard": {"gap": "a place that leaves the card as wide as its content, with a card whose width Vitro doesn't measure"},
     "layoutCardUnknownAreaCard": {"gap": "an unknown `grid-area` with a card whose width Vitro doesn't measure"},
+    "gridOptionGap": {"gap": "a grid option Vitro doesn't draw"},
     "layoutCardGrid": {
       "keys": {
-        "grid_columns": "any", "grid_rows": "any", "grid_min_columns": "any", "grid_max_columns": "any", "grid_min_rows": "any", "grid_max_rows": "any",
         "grid-template-columns": "@layoutCardTracks",
         "grid-template-rows": "@layoutCardRowTracks",
         "grid-template-areas": "@layoutCardAreas",
         "grid-gap": "@layoutCardGap",
+        "grid-row-gap": "@layoutCardGapOne",
+        "grid-column-gap": "@layoutCardGapOne",
+        "grid": "@gridOptionGap", "grid-template": "@gridOptionGap", "grid-auto-flow": "@gridOptionGap", "grid-auto-rows": "@gridOptionGap", "grid-auto-columns": "@gridOptionGap", "place-items": "@gridOptionGap", "place-content": "@gridOptionGap",
+        "height": {"gap": "a grid of a set height, which stretches its rows and scrolls"},
         "mediaquery": {
           "keys": {},
           "names": "@layoutCardQuery",
           "others": {
-            "keys": {"grid-template-columns": "@layoutCardTracks", "grid-template-rows": "@layoutCardRowTracks", "grid-template-areas": "@layoutCardAreas", "grid-gap": "@layoutCardGap", "margin": "any", "padding": "any"},
-            "note": "only `grid…`, `place-items` and `place-content` count under a query (`_setGridStyles`): a margin or padding there does nothing"
+            "keys": {"grid-template-columns": "@layoutCardTracks", "grid-template-rows": "@layoutCardRowTracks", "grid-template-areas": "@layoutCardAreas", "grid-gap": "@layoutCardGap", "grid-row-gap": "@layoutCardGapOne", "grid-column-gap": "@layoutCardGapOne", "grid": "@gridOptionGap", "grid-template": "@gridOptionGap", "grid-auto-flow": "@gridOptionGap", "grid-auto-rows": "@gridOptionGap", "grid-auto-columns": "@gridOptionGap", "place-items": "@gridOptionGap", "place-content": "@gridOptionGap"},
+            "others": "any",
+            "note": "only `grid…`, `place-items` and `place-content` count under a query (`_setGridStyles`): a margin, a width or a height there does nothing"
           }
         },
         "margin": "@cssMarginBox",
         "padding": "@cssBox"
-      }
+      },
+      "others": "any",
+      "note": "layout-card's grid reads its `grid…` keys, `place-items`, `place-content`, `margin`, `padding`, `height` and `mediaquery` alone (2.4.7 src/layouts/grid.ts): a `gap`, `row-gap`, `width` or `min-height` does nothing"
     },
     "columnCount": {"range": [1, 2147483647], "integer": true, "numberOnly": true, "why": "the column count must be a positive whole number"},
     "layoutCardColumns": {

@@ -11,10 +11,9 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.LayoutCardView
-import dev.glassworks.engine.vitro.cards.columnGap
-import dev.glassworks.engine.vitro.cards.gapText
-import dev.glassworks.engine.vitro.cards.readsGap
-import dev.glassworks.engine.vitro.cards.rowGap
+import dev.glassworks.engine.vitro.cards.GridGaps
+import dev.glassworks.engine.vitro.cards.gapDp
+import dev.glassworks.engine.vitro.cards.gridGaps
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LayoutGrids
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -120,6 +119,23 @@ class LayoutGridRouteTest {
         assertEquals(listOf("the view `layout.grid-gap` isn't drawn natively: a variable whose value Vitro doesn't read as a length"), web)
     }
 
+    /** The script sets the gaps one after another, so a value another one goes over doesn't matter (#5568). */
+    @Test fun aGapAnotherGoesOverDoesntSendTheViewAway() {
+        fun gaps(text: String) = """{"cards": [{"type": "custom:layout-card", "layout_type": "custom:grid-layout",
+            "layout": {"grid-template-columns": "1fr", "grid-template-areas": "\"b\" \"c\"", $text}, "cards": $cards}]}"""
+        val both = """"grid-row-gap": "4px", "grid-column-gap": "4px""""
+        assertEquals("both after it", listOf(4f), drawnGaps(show(gaps(""""grid-gap": "var(--my-gap)", $both"""), "2vw")))
+        assertEquals("a whole one after it", listOf(6f), drawnGaps(show(gaps(""""grid-row-gap": "var(--my-gap)", "grid-gap": "6px""""), "2vw")))
+        val query = """"mediaquery": {"(min-width: 800px)": {$both}}"""
+        assertEquals("a query that matches", listOf(4f), drawnGaps(show(gaps(""""grid-gap": "var(--my-gap)", $query"""), "2vw")))
+        assertEquals(emptyList<String>(), web)
+        show(gaps(""""grid-gap": "var(--my-gap)", ${query.replace("min-width", "max-width")}"""), "2vw")
+        show(gaps(""""grid-gap": "var(--my-gap)", "grid-row-gap": "4px""""), "2vw")
+        show(gaps("""$both, "grid-gap": "var(--my-gap)""""), "2vw")
+        assertEquals("a query that doesn't match, a column gap it still sets, and one after both", 3, web.size)
+        assertTrue(web.toString(), web.all { "layout.grid-gap" in it })
+    }
+
     /** Neither layout-card nor a stack reads `theme:` in Home Assistant. */
     @Test fun aThemeOnTheCardOrItsStackIsntRead() {
         val narrow = """, "theme": "narrow""""
@@ -164,7 +180,9 @@ class LayoutGridRouteTest {
         walk(vv)
     }
 
-    private fun gap(value: Any, vararg vars: Pair<String, String>) = gapText(JSONObject().put("grid-gap", value), mapOf(*vars))
+    private fun gap(value: Any, vararg vars: Pair<String, String>) = gridGaps(JSONObject().put("grid-gap", value), mapOf(*vars))
+    private fun rowGap(gaps: GridGaps) = gapDp(gaps.rows)
+    private fun columnGap(gaps: GridGaps) = gapDp(gaps.columns)
 
     @Test fun gapsFromTheTheme() {
         assertEquals(12f, rowGap(gap("var(--g)", "g" to "12px")))
@@ -175,12 +193,12 @@ class LayoutGridRouteTest {
         assertEquals("a variable that isn't there", 0f, rowGap(gap("var(--g)")))
         assertEquals("the number 0", 0f, rowGap(gap(0)))
         assertEquals("less than nothing", 0f, rowGap(gap("calc(4px - 8px)")))
-        assertNull(rowGap(null))
+        assertNull(rowGap(gridGaps(JSONObject(), emptyMap())))
     }
 
     @Test fun gapsVitroDoesntRead() {
-        for (text in listOf("2vw", "calc(1px + 2%)", "4px 4px 4px", "min(2px, 3px)", "normal", "calc(2vw + 8px)", "calc(8px + (2ch * 2))")) assertFalse(text, readsGap(text))
-        for (text in listOf("0", "8px", "0.5em", "calc(2px * 3)", "calc(2px * 3) 4px", "calc(calc(1rem + .5em) - 2pt)")) assertTrue(text, readsGap(text))
+        for (text in listOf("2vw", "calc(1px + 2%)", "4px 4px 4px", "min(2px, 3px)", "normal", "calc(2vw + 8px)", "calc(8px + (2ch * 2))")) assertFalse(text, gap(text).read)
+        for (text in listOf("0", "8px", "0.5em", "calc(2px * 3)", "calc(2px * 3) 4px", "calc(calc(1rem + .5em) - 2pt)")) assertTrue(text, gap(text).read)
     }
 
     @Test fun theFirstQueryThatMatchesGivesItsGridKeysOnly() {
