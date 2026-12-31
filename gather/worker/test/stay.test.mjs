@@ -14,6 +14,7 @@ const minute = 60_000,
   hour = 60 * minute,
   day = 24 * hour;
 const cookieAge = 400 * 24 * 3600;
+const badGateway = () => new Response(null, { status: 502 });
 
 const clock = `
 const RealDate = globalThis.Date;
@@ -30,6 +31,13 @@ const patch = {
       `  async peek() { return Object.fromEntries(await this.ctx.storage.list()); }
   async seed(values) { await this.ctx.storage.put(values); }
   async ring() { await this.alarm(); return this.peek(); }
+  async fail(method, times) {
+    const real = Login.prototype[method];
+    Login.prototype[method] = function (...args) {
+      if (times-- > 0) throw Error('Storage failed');
+      return real.apply(this, args);
+    };
+  }
   async clear() {`,
     ],
   ],
@@ -104,10 +112,12 @@ async function world(t, { expiring = true, refreshes = true } = {}) {
       if (url.pathname.endsWith('/contents/frames')) return Response.json([{ name: 'aqara-s1-plus', type: 'dir' }]);
       if (url.hostname === 'raw.githubusercontent.com')
         return Response.json({ id: 'aqara-s1-plus', name: 'Test frame', status: 'alpha', render: 'render.webp' });
-      if (hub.down) return new Response(null, { status: 502 });
       const token = req.headers.get('Authorization')?.slice(7);
       if (!(hub.access.get(token)?.ends > now())) return new Response(null, { status: 401 });
-      if (url.pathname === '/user') return Response.json({ id: hub.id, login: 'demo' });
+      if (url.pathname === '/user') return (await hub.onUser?.()) ?? Response.json({ id: hub.id, login: 'demo' });
+      const odd = await hub.onPermission?.();
+      if (odd) return odd;
+      if (!(hub.access.get(token)?.ends > now())) return new Response(null, { status: 401 });
       return Response.json({ role_name: hub.role, user: { id: hub.id } });
     },
   });
@@ -141,11 +151,30 @@ async function world(t, { expiring = true, refreshes = true } = {}) {
         headers: { cookie: handshake + (cookie ? '; ' + cookie : '') },
       });
       const set = done.headers.getSetCookie().find((c) => c.startsWith('__Host-gather='));
-      return { cookie: set.split(';')[0], set };
+      return { cookie: set?.split(';')[0], set, to: done.headers.get('location') };
     },
     get: (cookie, path = '/workspace') => send(path, { headers: { cookie } }),
     status: async (cookie) => (await me.get(cookie)).status,
     logout: (cookie) => send('/auth/logout', { method: 'POST', headers: { cookie, origin } }),
+    /** The lease a maintainer's room connection gets right now. */
+    lease: async (cookie, key) => {
+      const { webSocket } = await send('/events', {
+        headers: { cookie, origin, Upgrade: 'websocket', 'Sec-WebSocket-Protocol': 'gather, ' + key },
+      });
+      const first = new Promise((resolve) => webSocket.addEventListener('message', (e) => resolve(JSON.parse(e.data))));
+      webSocket.accept();
+      const { reauthorize } = await first;
+      webSocket.close();
+      return reauthorize - now();
+    },
+    room: async (cookie) =>
+      (
+        await send('/rooms', {
+          method: 'POST',
+          headers: { cookie, origin, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ frame: 'aqara-s1-plus' }),
+        })
+      ).json().key,
     access: (cookie, body) =>
       send('/maintainer-access', {
         method: body ? 'POST' : 'GET',
@@ -197,12 +226,10 @@ test('a login that sat unused for months renews on the next visit, and ends afte
   const { cookie } = await w.signIn();
   await w.age(150 * day);
   assert.equal(await w.status(cookie), 200);
-  await w.age(150 * day);
-  assert.equal(await w.status(cookie), 200);
-  assert.equal(w.hub.refreshed, 2);
+  assert.equal(w.hub.refreshed, 1);
   await w.age(185 * day);
   assert.equal(await w.status(cookie), 401);
-  assert.equal(w.hub.tried, 2);
+  assert.equal(w.hub.tried, 1);
 });
 
 test('requests that arrive together share one renewal', async (t) => {
@@ -221,7 +248,7 @@ test('requests that arrive together share one renewal', async (t) => {
 });
 
 const failures = {
-  'a server error': () => new Response(null, { status: 502 }),
+  'a server error': badGateway,
   'a page instead of JSON': () => new Response('<html>'),
   'a dropped connection': () => {
     throw Error('Connection reset');
@@ -283,18 +310,120 @@ test('a role removed after days of renewals ends access at the next check', asyn
   assert.equal(await w.status(cookie), 401);
 });
 
-test('the role check still rides out ten minutes of outage, no more', async (t) => {
+test('an outage is ridden out for ten minutes, then access pauses until GitHub is back', async (t) => {
   const w = await world(t);
   const { cookie } = await w.signIn();
+  const agent = await w.agent(cookie);
   await w.age(9 * hour);
   assert.equal(await w.status(cookie), 200);
-  w.hub.down = true;
+  const key = await w.room(cookie);
+  assert.ok((await w.lease(cookie, key)) > 4 * minute);
+  w.hub.onUser = badGateway;
+  await w.age(9 * minute);
+  assert.equal(await w.status(cookie), 200);
+  // No lease reaches past the ten minutes.
+  const lease = await w.lease(cookie, key);
+  assert.ok(lease > 0 && lease <= minute, 'leased for ' + lease);
+  await w.age(2 * minute);
+  assert.equal(await w.status(cookie), 401);
+  await w.age(5 * day);
+  assert.equal(await w.status(cookie), 401);
+  w.hub.onUser = undefined;
+  assert.equal(await w.status(cookie), 200);
+  assert.equal(await agent.status(), 200);
+});
+
+test('a check that starts within the ten minutes and fails after them gives no access', async (t) => {
+  const w = await world(t);
+  const { cookie } = await w.signIn();
+  await w.age(9 * minute + 55_000);
+  w.hub.onUser = async () => {
+    await w.age(10_000);
+    return badGateway();
+  };
+  assert.equal(await w.status(cookie), 401);
+  w.hub.onUser = undefined;
+  assert.equal(await w.status(cookie), 200);
+});
+
+for (const back of [true, false]) {
+  test('a token that ends between two calls is no refusal, and renewing ' + (back ? 'works' : 'still fails'), async (t) => {
+    const w = await world(t);
+    const { cookie } = await w.signIn();
+    w.hub.broken = badGateway;
+    await w.age(7 * hour + 55 * minute);
+    assert.equal(await w.status(cookie), 200);
+    await w.age(4 * minute + 50_000);
+    w.hub.onPermission = async () => {
+      w.hub.onPermission = undefined;
+      if (back) w.hub.broken = undefined;
+      await w.age(15_000);
+    };
+    assert.equal(await w.status(cookie), 200);
+    assert.equal(w.hub.refreshed, back ? 1 : 0);
+    w.hub.broken = undefined;
+    await w.age(minute);
+    assert.equal(await w.status(cookie), 200);
+    assert.equal(w.hub.refreshed, 1);
+  });
+}
+
+test('a refused token that should still work ends the login at once', async (t) => {
+  const w = await world(t);
+  const { cookie } = await w.signIn();
+  await w.age(2 * minute);
+  w.hub.access.clear();
+  assert.equal(await w.status(cookie), 401);
+  assert.equal(w.hub.tried, 0);
+  assert.deepEqual(await w.login(cookie, 'peek'), {});
+});
+
+const limits = {
+  'a 403 with Retry-After': [403, { 'Retry-After': '60' }],
+  'a 403 with nothing remaining': [403, { 'X-RateLimit-Remaining': '0' }],
+  'a 403 that only says so': [403, {}, { message: 'You have exceeded a secondary rate limit.' }],
+  'a 429': [429, {}],
+};
+for (const [name, [status, headers, body = {}]] of Object.entries(limits)) {
+  test('a rate limit of an hour, ' + name + ', pauses access and ends nothing', async (t) => {
+    const w = await world(t);
+    const { cookie } = await w.signIn();
+    const agent = await w.agent(cookie);
+    let asked = 0;
+    w.hub.onUser = () => {
+      asked++;
+      return Response.json(body, { status, headers });
+    };
+    await w.age(5 * minute);
+    assert.equal(await w.status(cookie), 200);
+    // GitHub wants a minute of quiet.
+    assert.equal(await w.status(cookie), 200);
+    assert.equal(asked, 1);
+    for (let i = 0; i < 6; i++) {
+      await w.age(10 * minute);
+      assert.equal(await w.status(cookie), 401);
+      assert.equal(await agent.status(), 401);
+    }
+    assert.equal(asked, 7);
+    w.hub.onUser = undefined;
+    await w.age(minute);
+    assert.equal(await w.status(cookie), 200);
+    assert.equal(await agent.status(), 200);
+  });
+}
+
+test('any other 403 is ridden out for ten minutes, then ends the login', async (t) => {
+  const w = await world(t);
+  const { cookie } = await w.signIn();
+  w.hub.onUser = () =>
+    Response.json({ message: 'Forbidden' }, { status: 403, headers: { 'X-RateLimit-Remaining': '4999' } });
   await w.age(9 * minute);
   assert.equal(await w.status(cookie), 200);
   await w.age(2 * minute);
   assert.equal(await w.status(cookie), 401);
-  w.hub.down = false;
-  assert.equal(await w.status(cookie), 200);
+  w.hub.onUser = undefined;
+  assert.equal(await w.status(cookie), 401);
+  assert.deepEqual(await w.login(cookie, 'peek'), {});
 });
 
 test('signing out during a renewal is final, and revokes the pair that arrives late', async (t) => {
@@ -359,6 +488,21 @@ test('an agent stays authorized for months, until it is revoked or its login sig
   await eventually(async () => !Object.keys(await w.login(other.grant, 'peek')).length);
 });
 
+test('a revoked agent whose grant is still around does not keep its old login alive', async (t) => {
+  const w = await world(t);
+  const { cookie } = await w.signIn();
+  const agent = await w.agent(cookie);
+  const { delegation } = await w.login(agent.grant, 'peek');
+  assert.equal((await w.access(cookie, { op: 'revoke', id: agent.id })).status, 200);
+  await w.login(agent.grant, 'seed', { delegation });
+  for (let i = 0; i < 19; i++) {
+    await w.age(10 * day);
+    assert.equal(await agent.status(), 401);
+  }
+  assert.equal(w.hub.tried, 0);
+  assert.equal(await w.status(cookie), 401);
+});
+
 test('a request nobody approved still ends after five minutes', async (t) => {
   const w = await world(t);
   const { cookie } = await w.signIn();
@@ -409,44 +553,34 @@ test('a login and a grant from before the update work until their old end', asyn
   assert.equal(w.hub.tried, 0);
 });
 
-test('the cookie lasts as long as browsers allow and is renewed once a day while used', async (t) => {
-  const w = await world(t);
-  const { cookie, set } = await w.signIn();
-  const full = cookie + '; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=' + cookieAge;
-  assert.equal(set, full);
-  const agent = await w.agent(cookie);
-  assert.equal((await w.get(cookie)).headers.get('set-cookie'), null);
-  await w.age(day + minute);
-  // Neither an agent nor a socket can pass a cookie on, and neither uses up the page's turn.
-  assert.equal((await w.send('/workspace', { headers: agent.headers })).headers.get('set-cookie'), null);
-  const key = (await w.send('/rooms', {
-    method: 'POST',
-    headers: { ...agent.headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ frame: 'aqara-s1-plus' }),
-  })).json().key;
-  const { webSocket } = await w.send('/events', {
-    headers: { cookie, origin, Upgrade: 'websocket', 'Sec-WebSocket-Protocol': 'gather, ' + key },
+for (const expiring of [true, false]) {
+  test('a login in steady use ends with its cookie, 400 days on, ' + (expiring ? 'renewed' : 'without token expiry'), async (t) => {
+    const w = await world(t, { expiring });
+    const { cookie, set } = await w.signIn();
+    assert.equal(set, cookie + '; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=' + cookieAge);
+    const agent = await w.agent(cookie);
+    for (let days = 0; days < 390; days += 10) {
+      await w.age(10 * day);
+      const answer = await w.get(cookie);
+      assert.equal(answer.status, 200);
+      // Only signing in sets the cookie. A late answer could put an old one back.
+      assert.equal(answer.headers.get('set-cookie'), null);
+      assert.equal(await agent.status(), 200);
+    }
+    await w.age(10 * day - minute);
+    assert.equal(await w.status(cookie), 200);
+    assert.equal(await agent.status(), 200);
+    await w.age(2 * minute);
+    assert.equal(await agent.status(), 401);
+    assert.equal(await w.status(cookie), 401);
+    assert.deepEqual(await w.login(cookie, 'ring'), {});
   });
-  const first = new Promise((resolve) => webSocket.addEventListener('message', (e) => resolve(JSON.parse(e.data))));
-  webSocket.accept();
-  // A room keeps its short lease, however long the login lasts.
-  const { reauthorize } = await first;
-  assert.ok(reauthorize > w.now() && reauthorize <= w.now() + 5 * minute);
-  webSocket.close();
-  assert.equal((await w.get(cookie)).headers.get('set-cookie'), full);
-  assert.equal((await w.get(cookie)).headers.get('set-cookie'), null);
-  await w.age(day + minute);
-  assert.equal((await w.access(cookie)).headers.get('set-cookie'), full);
-  await w.logout(cookie);
-  await w.age(2 * day);
-  assert.equal((await w.get(cookie)).headers.get('set-cookie'), null);
-});
+}
 
-test('without token expiry at GitHub, a login lasts six months from its last use', async (t) => {
+test('without token expiry at GitHub, a login ends after six months without use', async (t) => {
   const w = await world(t, { expiring: false });
-  const { cookie, set } = await w.signIn();
-  assert.match(set, new RegExp('Max-Age=' + cookieAge + '$'));
-  for (let i = 0; i < 3; i++) {
+  const { cookie } = await w.signIn();
+  for (let i = 0; i < 2; i++) {
     await w.age(170 * day);
     assert.equal(await w.status(cookie), 200);
   }
@@ -482,6 +616,27 @@ test('signing in again in the same browser ends the login nobody could reach any
   // Another browser is left alone.
   await w.signIn();
   assert.equal(await w.status(next.cookie), 200);
+});
+
+test('a sign-in that cannot end the old login is denied, and leaves the old one in charge', async (t) => {
+  const w = await world(t);
+  const old = await w.signIn();
+  const agent = await w.agent(old.cookie);
+  await w.login('any', 'fail', 'replaced', 2);
+  const denied = await w.signIn(old.cookie);
+  assert.match(denied.to, /denied/);
+  assert.equal(denied.set, undefined);
+  assert.equal(await w.status(old.cookie), 200);
+  assert.equal(await agent.status(), 200);
+  // Nothing is left of the new login.
+  await eventually(() => w.hub.revoked.length === 1);
+  assert.equal(w.hub.access.size, 1);
+  // One failure is tried again.
+  await w.login('any', 'fail', 'replaced', 1);
+  const next = await w.signIn(old.cookie);
+  assert.equal(await w.status(next.cookie), 200);
+  assert.equal(await w.status(old.cookie), 401);
+  assert.equal(await agent.status(), 401);
 });
 
 test('the alarm of a renewed login waits for its new end', async (t) => {

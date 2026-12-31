@@ -11,7 +11,7 @@ import { visible, page, append, fileName } from './history.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { kilnDiagnostic, redact } from '../../../tools/remote-bench/policy.mjs';
 
-import { auth, hosted, local, principal, withCookie } from './auth.mjs';
+import { auth, hosted, local, principal } from './auth.mjs';
 import { access as agentAccess, activeAgent, asMaintainer } from './delegation.mjs';
 import { kilnBeta } from '../../beta.mjs';
 import { teamCatalog, saveFrame } from './team-frames.mjs';
@@ -69,11 +69,6 @@ const seats = { maintainer: 12, owner: 4, observer: 20, agent: 3, kiln: 4 };
 const roomBytes = 8 * 1024 ** 3;
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 export default {
-  async fetch(req, env, ctx) {
-    return withCookie(req, await routes.fetch(req, env, ctx));
-  },
-};
-const routes = {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     let origin = req.headers.get('Origin');

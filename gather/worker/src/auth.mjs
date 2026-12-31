@@ -9,12 +9,13 @@ const repo = 'GlassworksHQ/glassworks';
 // and works once. A login renews itself with it, so it only ends after six months without use.
 const renewMs = 10 * 60000;
 const retryMs = 30000;
+// A role check makes two calls of up to six seconds. A token this close to its end may end between them.
+const endingMs = 30000;
 // A token GitHub sends without an expiry gets the same half year, counted from its last use.
 const idleMs = 180 * 24 * 3600000;
-// Agents can keep a login alive while its browser is closed, so its cookie lasts as long as
-// browsers allow. The page gets it again once a day while it is used.
-const cookieSeconds = 400 * 24 * 3600;
-const cookieMs = 24 * 3600000;
+// Browsers keep a cookie for 400 days at most. However much it is used, a login ends then too,
+// so neither it nor its agents outlive the page that can end them.
+const longest = 400 * 24 * 3600;
 const recheckMs = 60000;
 const graceMs = 10 * 60000;
 const handshake = '__Host-gather-login';
@@ -124,7 +125,16 @@ async function api(path, token) {
     redirect: 'manual',
     signal: AbortSignal.timeout(6000),
   });
-  if (!res.ok) throw Object.assign(Error('Cannot verify GitHub access'), { status: res.status });
+  if (!res.ok) {
+    // GitHub reports a rate limit as 429 or 403. A secondary one may only say so in its message.
+    const limited =
+      res.status === 429 ||
+      (res.status === 403 &&
+        (res.headers.has('Retry-After') ||
+          res.headers.get('X-RateLimit-Remaining') === '0' ||
+          /rate limit/i.test(await res.text())));
+    throw Object.assign(Error('Cannot verify GitHub access'), { status: res.status, limited });
+  }
   return res.json();
 }
 async function permission(token) {
@@ -155,8 +165,10 @@ export class Login extends DurableObject {
     const user = await permission(next.token);
     if (!user) return false;
     const now = Date.now();
-    await this.ctx.storage.setAlarm(next.expires);
-    await this.ctx.storage.put('session', { ...next, user, checked: now, cookie: now });
+    const latest = now + longest * 1000;
+    const expires = Math.min(next.expires, latest);
+    await this.ctx.storage.setAlarm(expires);
+    await this.ctx.storage.put('session', { ...next, user, checked: now, expires, latest });
     return true;
   }
   async #session() {
@@ -165,8 +177,9 @@ export class Login extends DurableObject {
   }
   #verifying;
   #retryAt = 0;
-  // Never returns the refresh token. `keep` asks the caller to send the browser its cookie again.
-  async identify(includeToken = false, browser = false) {
+  #askAt = 0;
+  // Never returns the refresh token.
+  async identify(includeToken = false) {
     let current = await this.#session();
     if (!current) return null;
     // Uploads and downloads arrive in many parts. Recheck the role once a minute rather than
@@ -184,43 +197,55 @@ export class Login extends DurableObject {
       current = await this.#session();
       if (!current) return null;
     }
-    const keep = browser && renews(current) && !(Date.now() - current.cookie < cookieMs);
-    if (keep) await this.ctx.storage.put('session', { ...current, cookie: Date.now() });
+    // Ride out a short GitHub outage. After that, access pauses until GitHub answers again.
+    const until = Math.min(current.expires, Date.now() + 300000, current.checked + graceMs);
+    if (!(until > Date.now())) throw Error('Cannot verify GitHub access');
     return {
       ...current.user,
       ...(includeToken ? { token: current.token } : {}),
-      ...(keep ? { keep } : {}),
-      until: Math.min(current.expires, Date.now() + 300000),
+      until,
     };
   }
   // After a failed try, leave GitHub alone for a moment while the old token still works.
   #renewable(current, now) {
     return expiring(current, now) && !(now < this.#retryAt && now < current.access);
   }
+  // Renews and checks the role as needed, and deletes the login on a definite refusal. When GitHub
+  // gives no clear answer everything stays as it was, and `checked` tells how old the last one is.
   async #verify() {
     let current = await this.#session();
     if (current && this.#renewable(current, Date.now())) current = await this.#renew(current);
-    if (!current) return;
-    const now = Date.now();
-    if (now - current.checked < recheckMs) return;
-    // Ride out a short GitHub outage. A definite refusal still ends the session at once.
-    const grace = now - current.checked < graceMs;
-    let user = current.user;
-    try {
-      // GitHub would refuse a token that ended while it couldn't be renewed. That says nothing about the role.
-      if (current.refresh && current.access <= now) throw Error('Cannot renew GitHub access');
-      user = await permission(current.token);
-    } catch (error) {
-      if ([401, 403, 404].includes(error.status) && !(error.status === 403 && grace)) user = null;
-      else if (!grace) throw error;
-      else return;
+    // A token that ended during the check is renewed and gets one more try.
+    for (let tries = 0; current && tries < 2; tries++) {
+      const now = Date.now();
+      if (now - current.checked < recheckMs) return;
+      // It ended and couldn't be renewed. GitHub would refuse it, which says nothing about the role.
+      if ((current.refresh && current.access <= now) || now < this.#askAt) return;
+      let user;
+      try {
+        user = await permission(current.token);
+      } catch (error) {
+        const failed = Date.now();
+        // GitHub bans apps that keep asking while limited, and wants them to wait a minute.
+        if (error.limited) this.#askAt = failed + 60000;
+        if (error.status === 401 && current.refresh && current.access - failed < endingMs) {
+          const next = await this.#renew(current);
+          if (next?.token === current.token) return;
+          current = next;
+          continue;
+        }
+        const refused =
+          !error.limited &&
+          ([401, 404].includes(error.status) || (error.status === 403 && !(failed - current.checked < graceMs)));
+        if (!refused) return;
+      }
+      if (!user || user.id !== current.user.id) return this.clear();
+      // Somebody may have signed out during the check. Never write a session back.
+      const still = await this.#session();
+      if (still?.token !== current.token) return;
+      const expires = still.access === null ? Math.min(now + idleMs, still.latest) : still.expires;
+      return this.ctx.storage.put('session', { ...still, user, checked: now, expires });
     }
-    if (!user || user.id !== current.user.id) return this.clear();
-    // Somebody may have signed out during the check. Never write a session back.
-    const still = await this.#session();
-    if (still?.token !== current.token) return;
-    const expires = still.access === null ? now + idleMs : still.expires;
-    await this.ctx.storage.put('session', { ...still, user, checked: now, expires });
   }
   async #renew(current) {
     let next = null;
@@ -244,7 +269,7 @@ export class Login extends DurableObject {
       this.#retryAt = Date.now() + retryMs;
       return still;
     }
-    const renewed = { ...still, ...next };
+    const renewed = { ...still, ...next, expires: Math.min(next.expires, still.latest) };
     await this.ctx.storage.put('session', renewed);
     return renewed;
   }
@@ -352,24 +377,10 @@ export async function principal(req, env, includeToken = false) {
   const key = value(req, session);
   if (!key) return null;
   try {
-    // A browser keeps no cookie from a socket, so a socket never uses up the day's turn.
-    const found = await authObject(env, key).identify(includeToken, !req.headers.has('Upgrade'));
-    if (!found) return null;
-    const { keep, ...user } = found;
-    if (keep) renewed.set(req, cookie(session, key, cookieSeconds));
-    return user;
+    return await authObject(env, key).identify(includeToken);
   } catch {
     return null;
   }
-}
-// Send the session cookie along with the answer, if this request renewed it.
-const renewed = new WeakMap();
-export function withCookie(req, res) {
-  const fresh = renewed.get(req);
-  if (!fresh) return res;
-  const answer = new Response(res.body, res);
-  answer.headers.append('Set-Cookie', fresh);
-  return answer;
 }
 
 export async function auth(req, env) {
@@ -408,11 +419,15 @@ export async function auth(req, env) {
     const fresh = random();
     if (!next || !(await authObject(env, fresh).signIn(next))) return denied();
     const old = value(req, session);
-    if (old)
-      await authObject(env, old)
-        .replaced()
-        .catch(() => {});
-    const seconds = renews(next) ? cookieSeconds : Math.floor((next.expires - Date.now()) / 1000);
+    const replace = async () => old && (await authObject(env, old).replaced());
+    try {
+      await replace().catch(replace);
+    } catch {
+      // The old login may still be there, and only its cookie can end it. Keep that one instead.
+      await authObject(env, fresh).clear();
+      return denied();
+    }
+    const seconds = renews(next) ? longest : Math.floor((next.expires - Date.now()) / 1000);
     return redirect('/', cookie(handshake), cookie(session, fresh, seconds));
   } catch {
     return denied();

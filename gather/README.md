@@ -81,8 +81,10 @@ free-form command says its effects can't be known, and it voids earlier backups.
 Any signed-in maintainer can join any session. Losing the GitHub role ends access within about five minutes.
 
 A maintainer stays signed in while Gather is in use. GitHub's token lasts eight hours, and the Worker renews it when
-needed. A login ends when you sign out, when GitHub refuses it, or after six months without use by you or an agent.
-Signing in again in the same browser replaces the old login and ends its agents' access.
+needed. A login ends when you sign out, when GitHub refuses it, after six months without use by you or an agent, or
+400 days after signing in. Browsers keep the cookie no longer than that. Signing in again in the same browser replaces
+the old login and ends its agents' access. When GitHub is down or limits requests, access pauses after ten minutes and
+comes back by itself.
 
 ## Kiln inbox
 
@@ -404,9 +406,10 @@ All threads using that installation share the grant.
 
 Access stays until you revoke it or sign out of Gather. To revoke it, go to **Agent access** or use `gather_access` with
 action `revoke`. An 11th agent replaces the oldest one. Access also ends with the login that approved it, for example
-when you lose the GitHub role or nobody uses that login for six months. **Agent access** only lists agents approved from the current login. If you lost that
-browser or cleared its cookies, revoke from the agent itself. You can also revoke the Gather app under **Settings >
-Applications > Authorized GitHub Apps** on GitHub, which ends all your Gather logins and their agents.
+when you lose the GitHub role, after six months without use, or 400 days after signing in. **Agent access** only lists
+agents approved from the current login. If you lost that browser or cleared its cookies, revoke from the agent itself.
+You can also revoke the Gather app under **Settings > Applications > Authorized GitHub Apps** on GitHub, which ends all
+your Gather logins and their agents.
 
 The Worker checks the parent login and current grant on every API request. A connected room has a
 one-minute authorization lease and also checks the grant before applying messages. A grant cannot create
