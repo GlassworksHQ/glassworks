@@ -1595,10 +1595,17 @@
     "bubbleIcon": {"anyOf": ["@icon", {"values": [""]}, "@bubbleJinja"], "why": "an icon is a set and a name, such as `mdi:lamp`"},
     "bubbleLayout": {"values": ["normal", "large"], "why": "Vitro draws a pop-up's header in Bubble's normal and large layouts"},
     "bubbleLayouts": {"values": ["normal", "large", "large-2-rows", "large-sub-buttons-grid"]},
+    "bubbleColumns": {
+      "range": [1, 4], "integer": true,
+      "why": "Bubble uses one to four columns, each three sections grid columns wide"
+    },
+    "bubbleSeparatorRows": {
+      "anyOf": [{"range": [0.5, 24], "why": "a row size Vitro doesn't lay out"}, {"values": ["auto"]}],
+      "note": "A separator lets its title, icon and sub-buttons extend beyond the row. BubbleCardView centers them even in half a row."
+    },
     "bubbleRows": {
-      "range": [0.8, 24],
-      "why": "a row size Vitro doesn't lay out",
-      "note": "A separator's own default is 0.8. Below it a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS"
+      "anyOf": [{"range": [0.8, 24], "why": "a row size Vitro doesn't lay out"}, {"values": ["auto"]}],
+      "note": "Below 0.8 a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS"
     },
     "bubbleGridOptions": {
       "keys": {
@@ -1607,7 +1614,17 @@
         "max_columns": "any",
         "min_rows": "any",
         "max_rows": "any",
-        "rows": {"anyOf": ["@bubbleRows", {"values": ["auto"]}], "why": "a row size Vitro doesn't lay out"}
+        "rows": "@bubbleRows"
+      }
+    },
+    "bubbleSeparatorGridOptions": {
+      "keys": {
+        "columns": "any",
+        "min_columns": "any",
+        "max_columns": "any",
+        "min_rows": "any",
+        "max_rows": "any",
+        "rows": "@bubbleSeparatorRows"
       }
     },
     "bubbleEntity": {
@@ -1877,6 +1894,7 @@
         "state_color": "@bool",
         "scrolling_effect": "@bool",
         "card_layout": "@bubbleLayouts",
+        "columns": "@bubbleColumns",
         "rows": "@bubbleRows",
         "grid_options": "@bubbleGridOptions",
         "tap_action": "@action",
@@ -2059,6 +2077,7 @@
         "state_color": "@bool",
         "scrolling_effect": "@bool",
         "card_layout": "@bubbleLayouts",
+        "columns": "@bubbleColumns",
         "rows": "@bubbleRows",
         "grid_options": "@bubbleGridOptions",
         "tap_action": "@action",
@@ -3793,6 +3812,7 @@
               ]
             },
             "card_layout": {"values": ["normal", "large"]},
+            "columns": "@bubbleColumns",
             "rows": "@bubbleRows",
             "grid_options": "@bubbleGridOptions",
             "hide_main_background": "@bool",
@@ -3812,18 +3832,21 @@
         "separator": {
           "keys": {
             "card_type": "any",
+            "entity": "@bubbleEntity",
+            "button_type": {"values": ["switch", "state", "name"]},
             "sub_button": "@bubbleSubButtons",
             "name": "@bubbleText",
             "icon": "@bubbleIcon",
             "card_layout": "@bubbleLayouts",
-            "rows": "@bubbleRows",
-            "grid_options": "@bubbleGridOptions",
+            "columns": "@bubbleColumns",
+            "rows": "@bubbleSeparatorRows",
+            "grid_options": "@bubbleSeparatorGridOptions",
             "styles": "@bubbleStyles",
             "modules": "any"
           }
         },
         "media-player": {
-          "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_*, button_type and sub-buttons that are menus or sliders.",
+          "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_*, button_type and tap-to-open sliders.",
           "keys": {
             "card_type": "any",
             "entity": {"entity": ["media_player"]},
@@ -3842,6 +3865,7 @@
             "use_accent_color": "@bool",
             "state_color": "@bool",
             "card_layout": "@bubbleLayouts",
+            "columns": "@bubbleColumns",
             "rows": "@bubbleRows",
             "grid_options": "@bubbleGridOptions",
             "hide": {"keys": {"power_button": "@bool", "previous_button": "@bool", "next_button": "@bool", "volume_button": "@bool", "play_pause_button": "@bool"}},
@@ -3859,7 +3883,7 @@
           }
         },
         "pop-up": {
-          "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. Not here: popup_mode, popup_style, triggers, auto_close, open and close actions, the previous button, sub-buttons along the bottom and styles beyond bubblePopUpStyles. Its `cards` are checked as it opens (PopUpHost)",
+          "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. The default bubble sheet only, without triggers, automatic closing, open and close actions, the previous button or sub-buttons along the bottom. Its `cards` are checked as it opens (PopUpHost)",
           "keys": {
             "card_type": "any",
             "button_type": {"values": ["switch", "state", "name"]},
@@ -3885,6 +3909,7 @@
             "state_color": "@bool",
             "scrolling_effect": "@bool",
             "card_layout": "@bubbleLayout",
+            "columns": "@bubbleColumns",
             "rows": "@bubbleRows",
             "grid_options": "@bubbleGridOptions",
             "tap_action": "@action",
@@ -3895,6 +3920,14 @@
             "modules": "any",
             "hash": "any",
             "cards": "any",
+            "popup_mode": {"values": ["default"]},
+            "popup_style": {"values": ["bubble"]},
+            "shadow_opacity": {"values": [0, "0"]},
+            "close_on_click": {"values": [false]},
+            "background_update": {"values": [false]},
+            "auto_close": {"values": [0, false]},
+            "show_previous_button": {"values": [false]},
+            "with_bottom_offset": {"values": [false]},
             "width_desktop": "@bubblePopUpLength",
             "margin": "@bubblePopUpLength",
             "margin_top_mobile": "@bubblePopUpLength",

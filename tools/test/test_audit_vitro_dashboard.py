@@ -615,7 +615,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
 
     def test_a_pop_up_vitro_cannot_draw_is_named_but_leaves_its_view_native(self):
         pop_up = {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "cards": [{"type": "tile", "entity": "light.a"}]}
-        for change, why in (({}, None), ({"popup_mode": "centered"}, "`popup_mode`"), ({"cards": [{"type": "map"}]}, "the built-in `map` card")):
+        for change, why in (
+            ({}, None),
+            ({"popup_mode": "centered"}, "`popup_mode: centered`"),
+            ({"close_on_click": True}, "`close_on_click: true`"),
+            ({"cards": [{"type": "map"}]}, "the built-in `map` card"),
+        ):
             with self.subTest(change=change):
                 rc, out, err = run_audit({"views": [{"cards": [{**pop_up, **change}]}]})
                 self.assertEqual((rc, err), (0, ""), out)
