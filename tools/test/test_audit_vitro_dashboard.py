@@ -392,6 +392,16 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(err, "")
                 self.assertEqual("-> ALL DRAWN BY VITRO" in out, case["route"] == "native", out)
 
+    def test_button_card_rounded_cell_rotation_cases_match_engine_shared_cases(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith("#5522:")]
+        self.assertEqual(len(cases), 16)
+        for case in cases:
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
+                self.assertEqual(err, "")
+                self.assertEqual("-> ALL DRAWN BY VITRO" in out, case["route"] == "native", out)
+
     def test_mushroom_card_mod_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if any(f"(#{n})" in c["what"] for n in (4011, 4012, 4013))]

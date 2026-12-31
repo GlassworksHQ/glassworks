@@ -90,6 +90,39 @@ internal class CssCorners private constructor(
         if (!r.isNaN()) path.addRoundRect(box, r, r, Path.Direction.CW) else path.addRoundRect(box, radii(box.width(), box.height(), dp), Path.Direction.CW)
     }
 
+    /**
+     * Whether [inner] lies completely inside [outer] rounded by these corners (neither past [outer]'s edges nor inside
+     * any non-zero corner cutout). When true, intersecting [inner] with this rounded path is a no-op.
+     */
+    fun contains(inner: RectF, outer: RectF, dp: Float): Boolean =
+        contains(inner, outer, radii(outer.width(), outer.height(), dp))
+
+    /**
+     * Content-edge corner radii (CSS Backgrounds & Borders §5.3): each outer corner radius minus its adjacent padding,
+     * clamped to 0, and squared when either axis of a corner hits 0. Writes into [out] (length 8) and returns whether
+     * any corner remains rounded.
+     */
+    fun insetRadii(w: Float, h: Float, dp: Float, pl: Float, pt: Float, pr: Float, pb: Float, out: FloatArray): Boolean {
+        val r = radii(w, h, dp)
+        fun pair(i: Int, dx: Float, dy: Float): Boolean {
+            val rx = (r[i] - dx).coerceAtLeast(0f)
+            val ry = (r[i + 1] - dy).coerceAtLeast(0f)
+            if (rx == 0f || ry == 0f) {
+                out[i] = 0f
+                out[i + 1] = 0f
+                return false
+            }
+            out[i] = rx
+            out[i + 1] = ry
+            return true
+        }
+        val tl = pair(0, pl, pt)
+        val tr = pair(2, pr, pt)
+        val br = pair(4, pr, pb)
+        val bl = pair(6, pl, pb)
+        return tl || tr || br || bl
+    }
+
     private val scratch by lazy(LazyThreadSafetyMode.NONE) { Path() }
 
     /** Fills [box] with [paint]. */
@@ -98,7 +131,28 @@ internal class CssCorners private constructor(
         if (!r.isNaN()) canvas.drawRoundRect(box, r, r, paint) else canvas.drawPath(path(box, dp), paint)
     }
 
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is CssCorners && at == other.at && down == other.down && list == other.list && most == other.most)
+
+    override fun hashCode(): Int {
+        var r = at.hashCode()
+        r = 31 * r + down.hashCode()
+        r = 31 * r + list.hashCode()
+        r = 31 * r + most.hashCode()
+        return r
+    }
+
     companion object {
+        /** Whether [inner] lies completely inside [outer] rounded by [r] (8 radii from [radii] or [insetRadii]). */
+        fun contains(inner: RectF, outer: RectF, r: FloatArray): Boolean {
+            if (inner.left < outer.left || inner.top < outer.top || inner.right > outer.right || inner.bottom > outer.bottom) return false
+            if (r[0] > 0f && r[1] > 0f && inner.left < outer.left + r[0] && inner.top < outer.top + r[1]) return false
+            if (r[2] > 0f && r[3] > 0f && inner.right > outer.right - r[2] && inner.top < outer.top + r[3]) return false
+            if (r[4] > 0f && r[5] > 0f && inner.right > outer.right - r[4] && inner.bottom > outer.bottom - r[5]) return false
+            if (r[6] > 0f && r[7] > 0f && inner.left < outer.left + r[6] && inner.bottom > outer.bottom - r[7]) return false
+            return true
+        }
+
         fun of(css: Float): CssCorners = CssLength.Value(css, "px").let { CssCorners(CssLength.Box(it, it, it, it)) }
 
         val SQUARE = of(0f)
