@@ -174,14 +174,20 @@ test('one lost file is reported and does not stop the others from being kept', l
 const share = async (s, resume, name) => {
   const body = Buffer.from(name);
   const sha = createHash('sha256').update(body).digest('hex');
-  const headers = { Origin: s.origin, Authorization: 'Bearer ' + resume, 'X-SHA256': sha, 'X-Name': name };
-  const res = await fetch(s.origin + '/transfer/share', { method: 'PUT', headers, body });
+  const headers = {
+    Origin: s.origin,
+    Authorization: 'Bearer ' + resume,
+    'Content-Length': String(body.length),
+    'X-SHA256': sha,
+    'X-Name': name,
+  };
+  const res = await s.mf.dispatchFetch(s.origin + '/transfer/share', { method: 'PUT', headers, body });
   assert.equal(res.status, 200);
   return (await res.json()).id;
 };
 const read = async (s, resume, id) =>
-  (await fetch(s.origin + '/artifacts/' + id, { headers: { Authorization: 'Bearer ' + resume } })).text();
-const rooms = async (s) => (await (await fetch(s.origin + '/workspace')).json()).rooms;
+  (await s.mf.dispatchFetch(s.origin + '/artifacts/' + id, { headers: { Authorization: 'Bearer ' + resume } })).text();
+const rooms = async (s) => (await (await s.mf.dispatchFetch(s.origin + '/workspace')).json()).rooms;
 
 test('a quiet room keeps its files for its whole week, copy after copy', limit, async () => {
   const s = await start({ 'index.mjs': [['18 * 60 * 60_000', '400']] });
