@@ -4,9 +4,12 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Color
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -35,4 +38,11 @@ internal fun calendarNavigation(ctx: VitroCardContext, icon: String, description
     }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
     applyHaRipple(this, ctx.px(16f).toFloat(), ctx.theme.dark)
     setGuardedClickListener { onClick() }
+}
+
+/** The text color that shows on an event's color [bg] (HA's getContrastedColorHex, from 2027.1 with `MIN_WHITE_TEXT_CONTRAST`). */
+internal fun calendarContrast(ctx: VitroCardContext, bg: Int): Int {
+    val light = HaGraphColors.luminosity(bg)
+    val white = HaRelease.has(HaChange.CALENDAR_WHITE_TEXT, ctx.haConfig()) && 1.05 / (light + 0.05) >= 4
+    return if (white || light <= 0.179) Color.WHITE else Color.BLACK
 }

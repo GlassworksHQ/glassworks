@@ -32,7 +32,7 @@
   "foot.label": "Pied de page",
   "foot.blueprints": "Blueprints",
   "gallery.title": "Galerie de tableaux de bord",
-  "gallery.try": "Essayez Rooms ou Lake House avec vos lumières et vos capteurs.",
+  "gallery.try": "Essaie Rooms ou Lake House avec tes lumières et tes capteurs.",
   "gallery.caption": "Vitro sur un émulateur Android avec des données fictives.",
   "gallery.seo.title": "Galerie de tableaux de bord Home Assistant",
   "gallery.seo.description": "Prévisualise des tableaux de bord pour téléphones, tablettes et panneaux muraux. Télécharge le YAML Home Assistant ou copie un prompt pour adapter un design avec ton assistant IA.",
@@ -729,7 +729,7 @@
   "shards.official": "Shards officiels",
   "shards.official.lede": "Nous les créons et les signons nous-mêmes. Ton panneau les identifie par la mention « De Glassworks » et vérifie chaque téléchargement avant de l’installer.",
   "shards.community": "Shards de la communauté",
-  "shards.community.lede": "Créés et signés par d’autres personnes. Un programme vérifie chaque version à la recherche d’erreurs, mais personne chez Glassworks ne relit le code. Pour en ajouter un, collez son lien sur la page Manage de votre panneau, sous Shards.",
+  "shards.community.lede": "Créés et signés par d’autres personnes. Un programme vérifie chaque version à la recherche d’erreurs, mais personne chez Glassworks ne relit le code. Pour en ajouter un, colle son lien sur la page Manage de ton panneau, sous Shards.",
   "shards.community.by": "Par {publisher}, version {version}",
   "shards.community.key": "Clé {key}",
   "shards.community.unreviewed": "Non vérifié par Glassworks",
@@ -1121,5 +1121,5 @@
   "guide.other.ipad.body": "Non. Glassworks est une appli Android.",
   "guide.other.ask": "Tu as un appareil qu’on devrait prendre en charge ?",
   "guide.other.tellUs": "Dis-le-nous.",
-  "device.kiln.readable": "S’installe dans Chrome ou Edge sur un ordinateur — ouvrez-le sur votre téléphone ou un autre navigateur pour lire d’abord chaque étape."
+  "device.kiln.readable": "S’installe dans Chrome ou Edge sur un ordinateur — ouvre-le sur ton téléphone ou un autre navigateur pour lire d’abord chaque étape."
 }

@@ -741,6 +741,28 @@ class SetupStageTest {
         ShadowChoreographer.setPaused(false)
     }
 
+    /** What a dashboard looks like is known a moment after its name: its picture comes up through the blank one, not at once. */
+    @Test fun aPictureThatIsKnownLaterFadesIn() {
+        fun of(color: Int) = Bitmap.createBitmap(96, 48, Bitmap.Config.ARGB_8888).also { it.eraseColor(color) }
+        fun held(color: Int, name: String = "Home") = SetupStage.Scene(plates = 2, held = SetupStage.Held.Dashboard(of(color), name))
+        /** How much green there is, of all of it. */
+        fun green(): Float { val b = picture(); val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height); return px.sumOf { (Color.green(it) - Color.red(it)).coerceAtLeast(0).toLong() }.toFloat() }
+        stage.show(held(Color.BLACK))
+        pass(4_000)
+        val none = green()
+        stage.show(held(Color.GREEN))
+        pass(160)
+        val some = green()
+        pass(3_000)
+        val all = green()
+        assertTrue("$none, $some, $all", some > none + all * .05f && some < all * .9f)
+        stage.show(held(Color.BLACK))
+        pass(100)
+        stage.show(held(Color.BLACK, "Energy"))
+        pass(3_000)
+        assertEquals("another one in the middle of it turns the plate, and stays", none, green(), all * .02f)
+    }
+
     /** The panel's screen goes off: no frames, whatever it was at. What changed meanwhile is there, whole, and a look that goes on goes on with the screen. */
     @Test fun withTheScreenOffItDrawsNothing() {
         fun dark(what: String, goesOn: Boolean, meanwhile: () -> Unit = {}) {

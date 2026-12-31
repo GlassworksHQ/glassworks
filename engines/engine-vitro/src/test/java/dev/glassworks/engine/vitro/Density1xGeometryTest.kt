@@ -81,6 +81,7 @@ import kotlin.math.roundToInt
 class Density1xGeometryTest {
     private val prevTz = TimeZone.getDefault()
     private val prevLoc = HaLocale.current
+    private val left = graphWorkLeft()
 
     private val allDpis = listOf(160, 213, 240, 280, 320, 360, 420, 480, 520, 560)
 
@@ -260,10 +261,12 @@ class Density1xGeometryTest {
             }
             val card = EnergyGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"energy-water-graph"}""")), EnergyGraphCardView.Kind.WATER)
             act.setContentView(LinearLayout(act).apply { addView(card, LinearLayout.LayoutParams(cardWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+            awaitGraphWork(left)
             repeat(4) { shadowOf(Looper.getMainLooper()).idle() }
             val chartView = all(card).filterIsInstance<ChartView>().single()
             val xTexts = chartView.builtScene!!.texts.filter { it.align == android.graphics.Paint.Align.CENTER }.map { it.text }
             assertEquals("w324 energy labels ($qualifiers)", listOf("8:00 AM", "4:00 PM"), xTexts)
+            awaitGraphWork(left)
         }
     }
 

@@ -131,6 +131,8 @@ class CalendarCardView internal constructor(
             for (i in 0 until body.childCount) body.getChildAt(i).let { it.forceLayout(); it.requestLayout() }
         }
     private val body = FrameLayout(ctx.context)
+    private val firstRead = CalendarFirstRead(this, body) { feed.waiting }
+    internal override val room = firstRead.room
     /** The card's own title line (`title`), the calendar's header and its controls, for the grid's exact top ([gridShift]). */
     private var titleLine: View? = null
     private lateinit var header: View
@@ -230,9 +232,9 @@ class CalendarCardView internal constructor(
     private fun onFeed() {
         // The same month under a finger, or still moving, is drawn again once it stands.
         if (drawn == view to anchor && weeksScroll?.hold(::onFeed) == true) return
-        val waiting = panel == null && !feed.loaded
-        spinner.visibility = if (waiting) VISIBLE else GONE
-        column.visibility = if (waiting) INVISIBLE else VISIBLE
+        val covered = feed.waiting && !firstRead.showsDays
+        spinner.visibility = if (covered) VISIBLE else GONE
+        column.visibility = if (covered) INVISIBLE else VISIBLE
         panel?.colors?.invoke(feed::colorOf)
         if (feed.failed != (warning != null) || panel != null && feed.failed) {
             warning?.let(column::removeView)
@@ -240,7 +242,7 @@ class CalendarCardView internal constructor(
             warning = if (!feed.failed) null else errorCardContent(ctx, HaErrorSeverity.WARNING, HaText.ui("ui.components.calendar.event_retrieval_error") + feed.errorNames(), over = ctx.theme.cardBackgroundColor)
                 .also { column.addView(it, column.indexOfChild(header), LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(CardSurface.ERROR_CARD_MIN_DP))) }
         }
-        renderBody()
+        if (!(feed.waiting && firstRead.showsDays && drawn == view to anchor)) renderBody() // the days that wait stay as they are
     }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -304,6 +306,7 @@ class CalendarCardView internal constructor(
 
     private fun stop() {
         feed.stop()
+        firstRead.end()
         midnight.cancel()
         closeOverlays()
     }
@@ -370,6 +373,7 @@ class CalendarCardView internal constructor(
         val (start, end) = range(view, anchor, HaLocale.timeZone())
         feed.follow(start, end)
         onFeed()
+        firstRead.ask()
         midnight.setPaused(paused)
         scheduleMidnight()
     }
@@ -450,11 +454,12 @@ class CalendarCardView internal constructor(
 
     private fun renderBody() {
         // Nothing is drawn under the spinner but the first empty calendar of a card as tall as its events, for its height.
-        if (panel == null && !feed.loaded && !(autoHeight && body.childCount == 0)) return
+        if (feed.waiting && !firstRead.showsDays && !(autoHeight && body.childCount == 0)) return
         // The same days again (an event came or went) stay scrolled where they were.
         val scrolled = (body.getChildAt(0) as? CalendarListView)?.scrolledTo?.takeIf { drawn == view to anchor } ?: 0
         if (drawn != view to anchor) monthDrag = null
         drawn = view to anchor
+        val height = if (autoHeight) body.height else 0
         body.removeAllViews()
         weeksScroll = null
         val tz = HaLocale.timeZone()
@@ -469,6 +474,7 @@ class CalendarCardView internal constructor(
             // The panel's --calendar-border-width is `1px 0`. The grid's side lines go outside, where they're cut off.
             if (panel != null && shown is MonthGrid) CardSurface.borderPx(1f, ctx.dp).let { leftMargin = -it; rightMargin = -it }
         })
+        if (firstRead.showsDays) firstRead.drawn(shown, feed.waiting, height)
         // On the page there's no card behind the view. A see-through color is the grid's and the list's own already.
         val fill = CalendarSurface.days(ctx.theme)
         if (panel != null) body.background = ColorDrawable(fill).takeIf { Color.alpha(fill) == 255 || shown is CalendarEmptyList }
@@ -478,7 +484,7 @@ class CalendarCardView internal constructor(
     private fun listView(tz: TimeZone): View {
         val words = FullCalendarLocale.of(HaLocale.current.language, HaRelease.has(HaChange.CALENDAR_LANGUAGES, ctx.haConfig()))
         val (start, end) = range(LIST, anchor, tz)
-        val all = feed.all().inHaOrder()
+        val all = feed.shown().inHaOrder()
         val days = generateSequence(start) { addDays(it, 1, tz) }.takeWhile { it < end }.mapNotNull { day ->
             val next = addDays(day, 1, tz)
             val rows = all.filter { overlaps(it, day, next) }.map { e ->
@@ -528,7 +534,8 @@ class CalendarCardView internal constructor(
          * a day a row of its own, a level like a bar's ([CalendarTimedEvent]) instead of a dot after the bars.
          */
         private val desktop: Boolean,
-    ) : ViewGroup(ctx.context) {
+    ) : ViewGroup(ctx.context), CalendarDaysWait {
+        override val words get() = names + weeks
         private val line = Paint().apply { color = divider }
 
         /**
@@ -552,7 +559,7 @@ class CalendarCardView internal constructor(
         private val days = ArrayList<Long>()
         private val moreLinks = arrayOfNulls<TextView>(cols * rows)
         private val strict = !desktop && panel?.modernOrder != false
-        private val all = feed.all().inHaOrder().let { s -> if (!strict) s else s.sortedBy { if (isDot(it)) 1 else 0 } }
+        private val all = feed.shown().inHaOrder().let { s -> if (!strict) s else s.sortedBy { if (isDot(it)) 1 else 0 } }
 
         /** A bar's part in one week: its columns, whether the event starts and ends there, its level, its pieces. */
         private inner class Bar(val event: CalendarEvent, val row: Int, val from: Int, val to: Int, val isStart: Boolean, val isEnd: Boolean, val order: Int) {
@@ -779,7 +786,7 @@ class CalendarCardView internal constructor(
          * fc-classic-pKG`, theme.css; HA 20261125.1 pins fullcalendar 7.1.5, package.json:100, and adds nothing on the
          * title, ha-full-calendar.ts:835-842) ([GeckoCutText.clip]).
          */
-        private fun barView(e: CalendarEvent, words: String = e.title, weight: Int = Inter.REGULAR): TextView = calendarLabel(ctx, ctx.fixedTextSize(12f), if (e.tentative) null else contrast(ctx, colorOf(e.calendarId)), weight, clip = true).apply {
+        private fun barView(e: CalendarEvent, words: String = e.title, weight: Int = Inter.REGULAR): TextView = calendarLabel(ctx, ctx.fixedTextSize(12f), if (e.tentative) null else calendarContrast(ctx, colorOf(e.calendarId)), weight, clip = true).apply {
             text = words
             maxLines = 1
             setHorizontallyScrolling(true)
@@ -1311,13 +1318,6 @@ class CalendarCardView internal constructor(
             return baseline - link.baseline
         }
 
-        /** The text color that shows on an event's color [bg] (HA's getContrastedColorHex, from 2027.1 with `MIN_WHITE_TEXT_CONTRAST`). */
-        internal fun contrast(ctx: VitroCardContext, bg: Int): Int {
-            val light = HaGraphColors.luminosity(bg)
-            val white = HaRelease.has(HaChange.CALENDAR_WHITE_TEXT, ctx.haConfig()) && 1.05 / (light + 0.05) >= 4
-            return if (white || light <= 0.179) Color.WHITE else Color.BLACK
-        }
-
         const val MONTH = "dayGridMonth"
         internal const val WEEK = "dayGridWeek"
         const val DAY = "dayGridDay"
@@ -1370,7 +1370,6 @@ class CalendarCardView internal constructor(
         /** The more link's line, CSS px: 12 narrow (11 px text), 16 wide (12 px). */
         private const val NARROW_LINK_LINE = 12f
         private const val LINK_LINE = 16f
-
 
         /** The calendar entities the card names: `entities` (strings or objects), else `entity`. */
         fun calendarIds(config: CardConfig, distinct: Boolean = true): List<String> {

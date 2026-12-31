@@ -9,10 +9,12 @@ import dev.glassworks.engine.vitro.cards.ButtonCardJs
 import dev.glassworks.engine.vitro.cards.ButtonCardTemplates
 import dev.glassworks.engine.vitro.cards.CssGridSpec
 import dev.glassworks.engine.vitro.theme.CssVarCalls
+import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
+private val T = Catalog("vitro")
 
 /**
  * Which `custom:button-card` configs Vitro draws natively. Its JavaScript templates (`[[[ … ]]]`) go to an island on
@@ -21,9 +23,13 @@ import java.util.Locale
  * ([ButtonCardTemplates.expandDashboard]): a `template:` left in it is one the dashboard doesn't define.
  */
 internal object ButtonCardCompat {
-    fun check(raw: JSONObject, reasons: MutableSet<String>, notes: MutableSet<String>) {
+    fun check(raw: JSONObject, reasons: MutableSet<String>, notes: MutableSet<String>, hasTemplateUrls: Boolean = false) {
         raw.opt("template")?.takeIf { it != JSONObject.NULL && it != "" && it != false }?.let {
-            reasons += "button-card `template:` names a template that isn't in the dashboard's `button_card_templates`"
+            reasons += if (hasTemplateUrls) {
+                T("vitro.fallback.buttonCardTemplatesUrl")
+            } else {
+                "button-card `template:` names a template that isn't in the dashboard's `button_card_templates`"
+            }
         }
         val js = ButtonCardJs.paths(raw)
         if (js.isNotEmpty()) {

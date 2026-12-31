@@ -92,11 +92,18 @@ class DeviceParityReportTest {
         val fadedNotChecked: Int = 0,
         val fragmentsChecked: Int = 0,
         val fragmentsNotChecked: Int = 0,
+        val fill: FlatArea.Fill? = null,
     ) {
+        // A one-pixel alignment retry can change the window score but cannot excuse a different flat fill.
+        val regionScore get() = max(region, fill?.score ?: 0.0)
+
         fun failures(): List<String> = buildList {
             if (ink > ParityGates.MAX_INK_SHARE) add("ink ${pct(ink)}")
             if (ssim < ParityGates.MIN_SSIM) add("shape SSIM ${f2(ssim)}")
-            if (region > ParityGates.MAX_REGION) add("region color Δ${f2(region)}")
+            if (regionScore > ParityGates.MAX_REGION) {
+                val area = fill?.takeIf { it.score > ParityGates.MAX_REGION }
+                add("region color Δ${f2(regionScore)}" + if (area == null) "" else " (flat fill $area)")
+            }
             if (strayAlone()) add("stray color Δ${f2(stray)}")
             if (weight != null && abs(weight) > weightTol) add("weight ${signed(weight)} (“${weightText?.take(30)}”)" + if (weightTol > ParityGates.MAX_WEIGHT) ", past its ±${pct(weightTol)}" else "")
             if (width != null && abs(width) > widthTol) add("width ${signed(width)} (“${widthText?.take(30)}”)")
@@ -115,7 +122,7 @@ class DeviceParityReportTest {
          * Whether a fill's color is one the other side lacks, where the region color doesn't say so already: `stray` sees
          * what a 16 px square's mean can't, and one wrong color is one check, under one name in device-known.json.
          */
-        private fun strayAlone(margin: Double = 1.0): Boolean = stray > StrayColor.LIMIT * margin && region <= ParityGates.MAX_REGION
+        private fun strayAlone(margin: Double = 1.0): Boolean = stray > StrayColor.LIMIT * margin && regionScore <= ParityGates.MAX_REGION
 
         /**
          * The failing checks by name ([DeviceKnown]'s and report_issues.py's): one per gate, text by kind. With [clear],
@@ -126,7 +133,7 @@ class DeviceParityReportTest {
             val m = if (clear) CLEAR_MARGIN else 1.0
             if (ink > ParityGates.MAX_INK_SHARE * m) add("ink")
             if (ssim < ParityGates.MIN_SSIM - (m - 1) * (1 - ParityGates.MIN_SSIM)) add("shape")
-            if (region > ParityGates.MAX_REGION * m) add("region")
+            if (regionScore > ParityGates.MAX_REGION * m) add("region")
             if (strayAlone(m)) add("stray")
             if (weight != null && abs(weight) > weightTol * m) add("weight")
             if (width != null && abs(width) > widthTol * m) add("width")
@@ -149,7 +156,7 @@ class DeviceParityReportTest {
         fun clearlyPasses(check: String): Boolean = when (check) {
             "ink" -> ink <= ParityGates.MAX_INK_SHARE / CLEAR_MARGIN
             "shape" -> ssim >= ParityGates.MIN_SSIM + (CLEAR_MARGIN - 1) * (1 - ParityGates.MIN_SSIM)
-            "region" -> region <= ParityGates.MAX_REGION / CLEAR_MARGIN
+            "region" -> regionScore <= ParityGates.MAX_REGION / CLEAR_MARGIN
             "stray" -> stray <= StrayColor.LIMIT / CLEAR_MARGIN
             "weight" -> !unmeasured && (weight?.let { abs(it) <= weightTol / CLEAR_MARGIN } ?: textProblems.isEmpty())
             "width" -> !unmeasured && (width?.let { abs(it) <= widthTol / CLEAR_MARGIN } ?: textProblems.isEmpty())
@@ -160,7 +167,7 @@ class DeviceParityReportTest {
             else -> textProblems.none { textCheck(it) == check }
         }
 
-        fun json() = JSONObject().put("pixel", pixel).put("ink", ink).put("region", region).put("ssim", ssim).put("stray", stray)
+        fun json() = JSONObject().put("pixel", pixel).put("ink", ink).put("region", regionScore).put("ssim", ssim).put("stray", stray)
             .put("weight", weight ?: JSONObject.NULL).put("weightText", weightText ?: JSONObject.NULL).put("weightTol", weightTol)
             .put("width", width ?: JSONObject.NULL).put("widthText", widthText ?: JSONObject.NULL)
             .put("textProblems", JSONArray(textProblems)).put("size", size ?: JSONObject.NULL).put("fails", JSONArray(failures()))
@@ -566,7 +573,12 @@ class DeviceParityReportTest {
                             p.web.box?.let { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) },
                             p.vitro?.box?.let { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) },
                         ) }
-                    val unread = (masked + slackCuts).map { b ->
+                    val regionMasks = masked + slackCuts
+                    val fill = FlatArea.worst(
+                        FlatArea.Screen(wpx, wb.width, wb.height, wr), FlatArea.Screen(vpx, vb.width, vb.height, vr),
+                        density, regionMasks, m,
+                    )
+                    val unread = regionMasks.map { b ->
                         Rect(floor(b[0] / density).toInt(), floor(b[1] / density).toInt(), ceil((b[0] + b[2]) / density).toInt(), ceil((b[1] + b[3]) / density).toInt())
                     }
                     val pixel = ParityDiff.compare(ab, cb, sw, sh, unread)
@@ -643,7 +655,8 @@ class DeviceParityReportTest {
                         unmeasured = weightUnmeasured(leftOut.size + counts.rowEnds.size, prof.size, unjudged.size),
                         chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
-                        chromeMissing = chrome?.missing.orEmpty(), overflow = overflow?.first, overflowSide = overflow?.second, stray = pixel.stray.delta)
+                        chromeMissing = chrome?.missing.orEmpty(), overflow = overflow?.first, overflowSide = overflow?.second,
+                        stray = pixel.stray.delta, fill = fill)
                     gates = gates?.let { old -> worse(old, g) } ?: g
                     val accepted = if (!PixelShift.sameSize(ws[wi], dpr, vr) || !PixelShift.textsInPlace(pairs, wr, vr)) null else
                         PixelShift.judge(g, PixelShift.Crop(a, c, cw, ch, density, unread, shapeBoxes, inkMask)) {
@@ -1420,6 +1433,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 ov.overflow, ov.overflowSide, max(a.stray, b.stray), a.widthTol,
                 a.colorsChecked + b.colorsChecked, a.fadedNotChecked + b.fadedNotChecked,
                 a.fragmentsChecked + b.fragmentsChecked, a.fragmentsNotChecked + b.fragmentsNotChecked,
+                listOfNotNull(a.fill, b.fill).maxByOrNull { it.score },
             )
         }
 
@@ -1451,7 +1465,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         internal fun slotSeverity(g: Gates): Double {
             val ink = g.ink / ParityGates.MAX_INK_SHARE
             val shape = (1.0 - g.ssim) / (1.0 - ParityGates.MIN_SSIM)
-            val region = g.region / ParityGates.MAX_REGION
+            val region = g.regionScore / ParityGates.MAX_REGION
             val stray = g.stray / StrayColor.LIMIT
             val weight = g.weight?.let { abs(it) / g.weightTol } ?: 0.0
             val width = g.width?.let { abs(it) / g.widthTol } ?: 0.0
