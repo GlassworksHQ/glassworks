@@ -2,7 +2,7 @@
 // real install only code can say. Each frame's installer package declares one (`kilnFrame`) and Kiln reads it through
 // the frames registry (packages/frames), so Kiln names no frame (issue 621).
 import type { PanelShell } from '@glassworks/adb';
-import type { AppId } from '@glassworks/app-adb';
+import type { AppId, FastStartJob } from '@glassworks/app-adb';
 import type { AskKind } from './flow';
 import type { Devices } from './flow';
 import type { LoaderDevice, Recipe, StepCredits } from './recipe';
@@ -101,8 +101,9 @@ export interface AppSettings { locale?: string; timezone?: string; clock24: bool
  * What the frame's setUp tells the wizard back. `switched.wifi` lost: the Wi-Fi step asks for it again.
  * `otherLaunchers`: apps left on the device that may take the screen, by package; Done names them.
  * `keptNewer`: the device already had this newer version of the app, which stayed; Done says so.
+ * `fastStart`: the job that has Android prepare the app for a fast start; Done looks at what came of it.
  */
-export interface AppResult { ip?: string; switched?: { wifi: 'kept' | 'resent' | 'lost'; ssid?: string }; otherLaunchers?: string[]; keptNewer?: string }
+export interface AppResult { ip?: string; switched?: { wifi: 'kept' | 'resent' | 'lost'; ssid?: string }; otherLaunchers?: string[]; keptNewer?: string; fastStart?: FastStartJob }
 
 export interface GiveBackResult {
   app: 'removed' | 'disabled' | 'running';

@@ -683,3 +683,35 @@ broadcast's weakness, a write lost when the app restarts in the middle, is why t
 
 **Untested:** every frame but the XL, and what a panel does when it loses power during the compile. Nothing should be left
 half-written, and the panel stays uncompiled until its next update.
+
+### Did it work? What Kiln reads back (2026-12-31)
+
+**Question.** `Success` and `speed-profile` can stand over next to no compiled code ([above](#profman-before-the-compile-2026-12-04)). How does
+Kiln tell, without a number kept by hand for every release (#4769)?
+
+**What it compares.** The APK's baseline profile lists the methods to compile. Kiln holds that APK, so it adds up the size of
+their code and compares it with the size of `base.odex` once the job is through (`kiln/packages/app-adb/src/fastStart.ts`). All
+reads go over plain `adb shell`: `dumpsys package`, `pm path`, `stat`, `dumpsys package dexopt`, and the job's process.
+
+| Panel | Android, app | Release | Listed code | `base.odex` | Times |
+|---|---|---|---|---|---|
+| SONOFF NSPanel Pro 120 | 8.1, 64-bit | 0.5.1 | 3,516,646 B (51,172 methods) | 26.7 MB | **7.6** |
+| Aqara S1 Plus | 10, 32-bit | 1.3.0-beta.2 | 6,924,946 B (102,215 methods) | 44,044,448 B | **6.4** |
+| Shelly Wall Display XL | 11, 64-bit | 1.3.0-beta.2 | 6,707,968 B (98,444 methods) | 41,547,160 B | **6.2** |
+| Aqara S1 Plus, a test build | 10, 32-bit | nearest: 1.0.9 | about 3.1 MB | 17.0–17.4 MB | about 5.6 |
+| Aqara S1 Plus, a bad merge | 10, 32-bit | nearest: 1.0.9 | about 3.1 MB | 564 KB | about 0.2 |
+| SONOFF NSPanel Pro 120, never compiled | 8.1, 64-bit | 0.5.1 | 3,516,646 B | 5.8 MB | 1.6 |
+
+The listed code is computed from the public APKs. The compiled sizes are **verified** on the panels: the two of 1.3.0-beta.2 on
+2026-12-31, the others in the sections above and in
+[interpreted-libraries.md](../../frames/sonoff-nspanel-pro-120/research/interpreted-libraries.md). On the SONOFF, the profile on
+the panel held the same 51,172 methods as the APK's list. The XL's size was read by adb's shell without root.
+
+**The rule.** At 4 times or more, with a filter that compiles, the app is prepared. At 2 times or less it isn't, if the job
+ended and the app is still the APK Kiln installed. Everything else is "couldn't check", also every Android version and
+processor type without a measured good value.
+
+**Why no fixed size:** the S1's list grew from 3.1 MB in 1.0.9 to 6.9 MB in 1.3.0-beta.2, so "about 17 MB" for a good compile was
+wrong within a month.
+
+**Untested:** Kiln's own check on a real panel, and a bad compile of a current release.

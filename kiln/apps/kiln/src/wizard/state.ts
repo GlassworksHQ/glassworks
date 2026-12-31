@@ -195,6 +195,12 @@ export interface UndoState {
   left?: readonly UsbUndoLeft[];
 }
 
+/**
+ * Whether Android prepared the app for a fast start (issue 4769), read back once its job is through. `why`: the job gave up,
+ * as the device was short of memory. `again`: the person had it done once more, so Done offers no further try.
+ */
+export interface FastStartState { state: 'checking' | 'yes' | 'no' | 'unknown'; why?: 'memory'; again?: true }
+
 export interface DoneState {
   /** Boot verification alone cannot confirm the radio firmware. */
   radioWarning?: 'skipped' | 'unconfirmed';
@@ -218,6 +224,8 @@ export interface DoneState {
   otherLaunchers?: string[];
   /** The newer version of the app the device had already, which stayed. */
   keptNewer?: string;
+  /** Whether the app opens fast, once Kiln knows; none when the install started no such job (Android 6), or after a reload. */
+  fastStart?: FastStartState;
 }
 
 /**

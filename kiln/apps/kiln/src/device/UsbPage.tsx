@@ -861,7 +861,7 @@ function ActiveUsbPage({ frame: dev, demo: sim, base }: { frame: UsbFrame; demo?
     try { sessionStorage.setItem(appKey(base), installed.plan.app.package); } catch { /* storage off: a reload talks to the frame's first app */ }
     const e = registry.set(standardEntry(usbStandard(dev, installed.plan.app, installed, installed.plan.device.model), base, { demo: start.demo, device: start.demo ? p : undefined }));
     e.handed = true;
-    void e.session.handOver(p, { keptNewer: installed.keptNewer });
+    void e.session.handOver(p, { keptNewer: installed.keptNewer, fastStart: installed.fastStart });
     return e.session;
   };
   const [demo, setDemo] = useState<UsbSession>();

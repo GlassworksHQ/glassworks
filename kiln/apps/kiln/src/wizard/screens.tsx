@@ -9,6 +9,7 @@ import type { DetectedFrame } from '@glassworks/frames/catalog';
 import { fmtSize, parseBackupDate } from '@glassworks/kiln-core';
 import Link from 'next/link';
 import { BuiltOn, stepCredits } from '../components/Credit';
+import { FastStart } from '../components/FastStart';
 import { SilentUpdates } from '../components/SilentUpdates';
 import { StarOnGitHub } from '../components/StarOnGitHub';
 import { LastRun } from '../components/LastRun';
@@ -974,6 +975,7 @@ export function Done({ s, session, frame, children, proveOriginal = true, radioS
         </Note>
       )}
       {d.updates && <SilentUpdates words={shownUpdates(d, frame.silent) ?? null} />}
+      {s.flow === 'install' && <FastStart start={d.fastStart} app={frame.app} busy={!!s.busy} again={() => { void session.tryFastStart(); }} />}
       {d.keptNewer && (
         <Note tone="info" title={t('done.keptNewer.title', { app: frame.app, version: d.keptNewer })}>{t('done.keptNewer.body')}</Note>
       )}

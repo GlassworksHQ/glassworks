@@ -18,17 +18,23 @@ import { noteStop, tieStop } from '../report/tries';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
 import { explain, type Written } from './explain';
-import { firstStart, removalNote, undoCanFactoryReset, undoDone, type Changed } from './state';
+import { firstStart, removalNote, undoCanFactoryReset, undoDone, type Changed, type FastStartState } from './state';
 import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
 import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-maskrom', 'error-maskrom-again', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-writes-refused', 'error-writes-stopped', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
+  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'done-fast-checking', 'done-fast-yes', 'done-fast-no', 'done-fast-memory', 'done-fast-again', 'done-fast-unknown', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-maskrom', 'error-maskrom-again', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-writes-refused', 'error-writes-stopped', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-not-started-again', 'error-adb-held',
   'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
+
+/** What Done says of the fast start in its demos. */
+const FAST: Partial<Record<Demo, FastStartState>> = {
+  'done-fast-checking': { state: 'checking' }, 'done-fast-yes': { state: 'yes' }, 'done-fast-no': { state: 'no' },
+  'done-fast-memory': { state: 'no', why: 'memory' }, 'done-fast-again': { state: 'no', again: true }, 'done-fast-unknown': { state: 'unknown' },
+};
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const IP = '192.0.2.50';
@@ -528,6 +534,12 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'done':
     case 'done-kept-newer': // a newer app was on the panel already
     case 'done-launchers': // another kiosk app was on the panel before
+    case 'done-fast-checking': // whether Android prepared the app for a fast start (issue 4769): not known yet, then each answer
+    case 'done-fast-yes':
+    case 'done-fast-no':
+    case 'done-fast-memory':
+    case 'done-fast-again':
+    case 'done-fast-unknown':
     case 'done-old-boot': { // set up on a panel whose boot image is from before the root update service
       const updates = (await frame.updates(simulatedPanel(d, false, true, undefined, which !== 'done-old-boot'))).state;
       dispatch({ type: 'done', done: {
@@ -537,6 +549,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
         updates: frame.silent[updates], updatesState: updates,
         ...(which === 'done-launchers' ? { otherLaunchers: ['com.example.kiosk'] } : {}),
         ...(which === 'done-kept-newer' ? { keptNewer: '1.4.0' } : {}),
+        ...(FAST[which] ? { fastStart: FAST[which] } : {}),
       } });
       return;
     }

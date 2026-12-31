@@ -5,11 +5,13 @@
 // reference CLI's install.sh.
 import type { PanelShell } from '@glassworks/adb';
 import { ImprovSerialClient } from '@glassworks/improv-serial';
-import { answerLines, firstLine } from './answer';
+import { answer, answerLines, firstLine } from './answer';
 import { apkCertificates } from './apk';
+import { prepare, type FastStartJob, type Prepared } from './fastStart';
 import { ConnectionEnded, ReadTimeout, mustAnswer } from './limits';
 
 export { answer, answerLines, firstLine } from './answer';
+export { readFastStart, type FastStart, type FastStartJob } from './fastStart';
 
 /**
  * Which app the steps below act on: its package, the activity adb starts it with (and whose extras
@@ -287,19 +289,26 @@ const COMPILE_MIN_KB = 300 * 1024;
  * starts after the app's first seconds and once there is memory for it (up to about 3 minutes), and Android runs it at
  * background priority. A device that loses power first just stays as it was, until its next update. Never fails.
  * Android 6 compiles the whole app as it installs it, so it is skipped there. The result is in logcat, tag `Kiln`.
+ *
+ * `installed`: the APK that went on, or what an earlier job had of it. The answer is what readFastStart needs to look, once
+ * it is through, at what Android really prepared; none when no job was started.
  */
-export async function compileInBackground(r: Steps, app: AppId): Promise<void> {
-  const sdk = Number((await r.try('getprop ro.build.version.sdk').catch(() => '')).trim());
-  if (!(sdk >= 24)) return;
+export async function compileInBackground(r: Steps, app: AppId, installed: Uint8Array | Promise<Prepared>): Promise<FastStartJob | undefined> {
+  const sdk = Number(answer(await r.try('getprop ro.build.version.sdk').catch(() => '')));
+  if (!(sdk >= 24)) return undefined;
   const job = [
     'i=0',
-    `while sleep 20; m=$(sed -n "s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p" /proc/meminfo); [ "\${m:-0}" -lt ${COMPILE_MIN_KB} ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln "compile: skipped, low memory"; exit; }; done`,
+    `while sleep 20; m=$(sed -n "s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p" /proc/meminfo); [ "\${m:-0}" -lt ${COMPILE_MIN_KB} ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln "compile $$: skipped, low memory"; exit; }; done`,
     `am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n ${app.package}/androidx.profileinstaller.ProfileInstallReceiver`,
-    `log -t Kiln "compile: $(cmd package compile -m speed-profile -f ${app.package} 2>&1)"`,
+    `log -t Kiln "compile $$: $(cmd package compile -m speed-profile -f ${app.package} 2>&1)"`,
   ].join('; ');
   r.step('Compile the app in the background');
-  const res = await r.p.run(`nohup sh -c ${q(job)} </dev/null >/dev/null 2>&1 &`);
-  r.detail(res.code === 0 ? 'started on the device; it takes a minute or two' : `not started (exit ${res.code})`);
+  // the job's process, and how long the device has been on: so Kiln can tell later that it ended, and not by a restart
+  const res = await r.p.run(`nohup sh -c ${q(job)} </dev/null >/dev/null 2>&1 & echo "$! $(cat /proc/uptime)"`);
+  r.detail(res.code === 0 ? 'started on the device; it takes a few minutes' : `not started (exit ${res.code})`);
+  if (res.code !== 0) return undefined;
+  const [, pid, uptime] = /^(\d+) (\d+(?:\.\d+)?)/m.exec(res.out) ?? [];
+  return { app, sdk, at: Date.now(), ...(pid && uptime ? { pid: Number(pid), uptime: Number(uptime) } : {}), want: installed instanceof Uint8Array ? prepare(installed) : installed };
 }
 
 /**

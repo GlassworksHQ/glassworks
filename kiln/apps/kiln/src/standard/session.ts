@@ -5,7 +5,7 @@
 // page hands its device to one of these once its own install is through. No React; the screens read the store.
 import { AdbAuthTimeout, AdbBusy, type AdbKey, type PanelShell } from '@glassworks/adb';
 import type { DetectedFrame } from '@glassworks/frames/catalog';
-import { IMPROV_SOCKET, Steps, applySettings, kioskVersion } from '@glassworks/app-adb';
+import { IMPROV_SOCKET, Steps, applySettings, compileInBackground, kioskVersion, readFastStart, type FastStartJob } from '@glassworks/app-adb';
 import { fmtSize, type AppPhase, type AppResult, type AppSettings, type BackupFile, type Devices, type InstallStop } from '@glassworks/kiln-core';
 import { type DashboardEngine, openSignInWindow } from '@glassworks/setup-channel';
 import { kilnText as t } from '../i18n/kiln';
@@ -16,7 +16,7 @@ import type { SetupSteps, WifiSteps } from '../setup/channelSetup';
 import { explain, type FailureStop } from '../wizard/explain';
 import type { BootEvidence } from '../report/bootEvidence';
 import { AskBridge, flowUi } from '../wizard/flowUi';
-import { initial, reduce, type Action, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
+import { initial, reduce, type Action, type FastStartState, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
 import { identifyFrame } from './detectFrame';
 
@@ -258,11 +258,12 @@ export class StandardSession implements SetupSteps, WifiSteps {
   /**
    * A frame's own install is through and left the device connected with the app on it: the standard flow starts at its
    * first step. `changed`: the install wrote to the device, so a later failure must not say nothing was.
-   * `keptNewer`: the newer version of the app the install found and left there, for Done.
+   * `keptNewer`: the newer version of the app the install found and left there, for Done. `fastStart`: the job it started.
    */
-  handOver(panel: PanelShell, o: { keptNewer?: string } = {}): Promise<void> {
+  handOver(panel: PanelShell, o: { keptNewer?: string; fastStart?: FastStartJob } = {}): Promise<void> {
     this.began = true;
     this.keptNewer = o.keptNewer;
+    this.startJob(o.fastStart);
     this.panel = panel;
     this.hasApp = true;
     this.dispatch({ type: 'changed', by: 'written' });
@@ -459,6 +460,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
       this.setUp.ip = res.ip;
       this.otherLaunchers = res.otherLaunchers;
       this.keptNewer = res.keptNewer;
+      if (res.fastStart) this.startJob(res.fastStart); // a step that only applied settings leaves the install's own
       const sw = res.switched;
       this.setUp.wifiHint = sw?.wifi === 'lost'
         ? (sw.ssid ? t('standard.wifiForgotten', { ssid: sw.ssid }) : t('standard.wifiForgottenIts'))
@@ -631,9 +633,11 @@ export class StandardSession implements SetupSteps, WifiSteps {
         backup: this.s.backup && describeBackup(this.s.backup),
         ...(this.otherLaunchers?.length ? { otherLaunchers: this.otherLaunchers } : {}),
         ...(this.keptNewer ? { keptNewer: this.keptNewer } : {}),
+        ...(this.fastStart ? { fastStart: this.fastStart } : {}),
       },
     });
     void this.readUpdates(run);
+    void this.checkFastStart();
     void this.handOff(ip, run);
   }
 
@@ -650,6 +654,54 @@ export class StandardSession implements SetupSteps, WifiSteps {
     const d = this.s.done;
     if (!d || !this.current(run)) return;
     this.dispatch({ type: 'done', done: { ...d, updates: this.standard.silent[u.state], updatesState: u.state } });
+  }
+
+  /** The job that has Android prepare the app for a fast start (issue 4769), and what Kiln knows of it so far. */
+  private fastJob?: FastStartJob;
+  private fastStart?: FastStartState;
+  private startJob(job: FastStartJob | undefined, again = false): void {
+    this.fastJob = job;
+    this.fastStart = job && { state: 'checking', ...(again ? { again: true as const } : {}) };
+  }
+  private showFastStart(f: FastStartState): void {
+    this.fastStart = f;
+    if (this.s.screen === 'done' && this.s.done && !this.closed) this.dispatch({ type: 'done', done: { ...this.s.done, fastStart: f } });
+  }
+
+  /**
+   * Done's fast start block: waits for the job, then reads what Android really prepared. Read-only, one look per job, and
+   * nothing but the block depends on it: a device unplugged meanwhile is one Kiln couldn't check. Leaving Done stops it, and
+   * the next Done goes on with it.
+   */
+  private async checkFastStart(): Promise<void> {
+    const job = this.fastJob, was = this.fastStart;
+    if (!job || was?.state !== 'checking' || this.checkingStart === job) return;
+    this.checkingStart = job;
+    const waiting = () => !this.closed && this.s.screen === 'done' && this.fastJob === job;
+    try {
+      const p = this.panel;
+      const r = p ? await readFastStart(p, job, { sleep: this.sleep, going: waiting }) : { state: 'unknown' as const, log: 'fast start: couldn\'t check (the device isn\'t connected)' };
+      if (!waiting()) return;
+      this.ui.note(r.log);
+      this.showFastStart({ ...was, state: r.state, ...('why' in r && r.why ? { why: r.why } : {}) });
+    } finally {
+      if (this.checkingStart === job) this.checkingStart = undefined;
+    }
+  }
+  private checkingStart?: FastStartJob;
+
+  /** Done's one more try, after a sure `no`: the same job again, once, and only from this click. */
+  tryFastStart(): Promise<void> {
+    return this.click('fast-start', async () => {
+      const { fastJob: job, fastStart: was, panel: p } = this;
+      if (!job || was?.state !== 'no' || was.again) return;
+      const again = p && (await this.alive()) ? await compileInBackground(new Steps(p, (step, detail) => this.ui.note(step || `  ${detail}`)), job.app, job.want).catch(() => undefined) : undefined;
+      if (this.closed || this.s.screen !== 'done') return;
+      if (!again) { this.showFastStart({ state: 'unknown', again: true }); return; }
+      this.startJob(again, true);
+      this.showFastStart({ state: 'checking', again: true });
+      void this.checkFastStart();
+    });
   }
 
   /**
