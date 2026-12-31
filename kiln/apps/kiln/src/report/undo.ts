@@ -2,7 +2,7 @@ import type { Milestone, UndoFacts, UndoResult, UndoStep } from '../../../../../
 import { IS_BETA_BUILD } from '../basePath';
 import { gatherService } from './gatherService';
 import { errorDetail, type ErrorContext } from './errorDetail';
-import { classifyError, sendOutcome, sharesInstalls } from './installs';
+import { classifyError, failureReason, sendOutcome, sharesInstalls } from './installs';
 import { timesForgotten } from './tries';
 
 // Each attempt has one outcome. A retry after a stop starts a new attempt. Nothing is persisted or awaited.
@@ -36,7 +36,8 @@ export class UndoMeasurement {
     const pickingBackup = this.run?.step === 'backup';
     this.end(() => {
       const code = reason ?? classifyError(error) ?? 'other';
-      return { result: code === 'usbNotPicked' ? 'abandoned' : 'failure', reason: code,
+      const canceled = code === 'usbNotPicked';
+      return { result: canceled ? 'abandoned' : 'failure', reason: canceled ? code : failureReason(code),
         detail: errorDetail(error, { ...context, backupCheck: code === 'backupVerify' || pickingBackup }) };
     });
   }

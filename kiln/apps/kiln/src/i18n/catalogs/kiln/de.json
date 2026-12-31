@@ -544,7 +544,7 @@
   "stats.build": "Jedes Installationsergebnis nennt auch die Kiln-Version, die du verwendest, und das System deines Computers: Windows, macOS, Linux, ChromeOS, Android oder ein anderes.",
   "stats.setting": "Das Teilen ist standardmäßig aktiv. Entferne das Häkchen zum Abwählen. Beim Löschen der Kiln-Websitedaten wird deine Wahl zurückgesetzt.",
   "stats.undo": "Rückgängig",
-  "stats.undoHint": "Kiln hat ein Browser-Backup wiederhergestellt und geprüft. Das Entfernen von Glassworks und die Wiederherstellung der Funk-Firmware wurden übersprungen. Kiln konnte den Start nicht prüfen.",
+  "stats.undoHint": "Kiln hat das Browser-Backup nach dem Wiederherstellen geprüft. Die Entfernung wurde übersprungen. Kiln konnte den Start nicht prüfen und meldet, ob die Funk-Firmware wiederhergestellt, der Schritt übersprungen oder das Ergebnis nicht bestätigt wurde.",
   "stats.policy": "Datenschutzerklärung",
   "stats.storage": "Das Teilen ist auf dieser Seite aus. Dein Browser konnte die Änderung nicht für künftige Besuche speichern.",
   "diagnosis.review": "Prüfdetails ansehen",

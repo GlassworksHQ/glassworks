@@ -544,7 +544,7 @@
   "stats.build": "Cada resultado de instalación indica también la versión de Kiln que usas y el sistema de tu ordenador: Windows, macOS, Linux, ChromeOS, Android u otro.",
   "stats.setting": "Compartir está activado por defecto. Desmarca la casilla para desactivarlo. Si borras los datos del sitio de Kiln, tu elección se restablece.",
   "stats.undo": "Deshacer",
-  "stats.undoHint": "Kiln restauró una copia del navegador y comprobó el resultado. Se omitieron la eliminación de Glassworks y la restauración de la radio. Kiln no pudo comprobar el arranque.",
+  "stats.undoHint": "Kiln verificó la copia del navegador tras restaurarla. Omitió la eliminación y no pudo comprobar el arranque. Kiln indica si restauró la radio, omitió ese paso o no pudo confirmar el resultado.",
   "stats.policy": "Política de privacidad",
   "stats.storage": "Compartir está desactivado en esta página. Tu navegador no pudo guardar el cambio para futuras visitas.",
   "diagnosis.review": "Ver detalles de comprobación",

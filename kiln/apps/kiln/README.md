@@ -158,7 +158,8 @@ installation of the app, before optional dashboard setup. Submissions include a 
 version or Generic Android major version when available. A stop can include the original error message, related errors and USB details
 (up to 600 characters). Kiln removes known serials, addresses, network and user names, passwords and tokens.
 Undo shares the same error details and uses separate counts for its steps, backup source, reset choice,
-skipped removal or radio recovery and verification. No backup name, date, digest or contents are sent.
+skipped removal and verification. Kiln reports whether it restored the radio, skipped the step or
+couldn’t confirm the result. No backup name, date, digest or contents are sent.
 Gather groups matching results for four calendar weeks. Private support and anonymous counting have separate controls, endpoints and storage.
 
 ## Commands

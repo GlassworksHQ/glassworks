@@ -19,7 +19,7 @@ import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence
 import { appFailure, connectStep, failureFacts, InstallMeasurement, type WizardBootStage } from '../report/installs';
 import { tieStop } from '../report/tries';
 import type { FailureStop } from './explain';
-import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
+import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, undoRadio, type Flow, type UndoBackupOption, type WizardState } from './state';
 
 export { Store } from '../standard/session';
 
@@ -196,7 +196,12 @@ export class Session extends StandardSession {
     const { screen, undo, progress, failure, touched, wrote } = this.s;
     const stats = this.undoStats;
     if (screen === 'done') {
-      if (entering) stats.finish('readBack', 'unchecked');
+      if (entering) {
+        // Done remembers a pending reset even if the restore cleared it.
+        if (this.d.frame.restoresControllerFirmwareOnRemoval)
+          stats.progress('done', undefined, { radio: this.s.done?.radioWarning ?? 'restored' });
+        stats.finish('readBack', 'unchecked');
+      }
       this.undoConnection = undefined;
       return; // Done clears the backup choice.
     }
@@ -212,9 +217,9 @@ export class Session extends StandardSession {
     }
     const skipped = !undo.appsBack && !!(undo.skipped || undo.resetWaiting || undo.resumingInterrupted);
     // A pending reset can clear during the restore. Remember that it bypassed Android until removal runs.
-    const bypass = skipped || undo.appsBack ? {
+    const removal = skipped || undo.appsBack || undo.giveBackStarted || undo.tried ? {
       skippedRemove: skipped || undefined,
-      skippedRadio: skipped && this.d.frame.restoresControllerFirmwareOnRemoval || undefined,
+      radio: undoRadio(undo, this.d.frame),
     } : {};
     const afterWrite = undo.bootWriteStarted || undo.giveBackStarted || undo.appsBack ||
       (screen === 'firing' && (touched || wrote));
@@ -222,7 +227,7 @@ export class Session extends StandardSession {
       screen === 'firing' && (this.restoringBackup || progress.phase === 'flash') ? 'restore' : step;
     stats.progress(at, afterWrite ? 'written' : undo.ready ? 'backup' : undefined, {
       source: undo.source, choice: undoDepth(undo, this.d.frame),
-      ...bypass,
+      ...removal,
     });
   }
 

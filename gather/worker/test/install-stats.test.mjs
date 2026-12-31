@@ -792,12 +792,12 @@ test('new error text is outside text, capped and counted separately without losi
 
 test('Undo alone or alongside installs is separate, including skipped steps, source and unverified startup', async (t) => {
   const before = await summary();
-  const base = { frame: 'aqara-s1-plus', flow: 'undo', choice: 'factory', source: 'file', skippedRemove: true, skippedRadio: true };
+  const base = { frame: 'aqara-s1-plus', flow: 'undo', choice: 'factory', source: 'file', skippedRemove: true, radio: 'skipped' };
   const done = { ...base, result: 'success', step: 'done', last: 'restored', check: 'readBack', startup: 'unchecked' };
-  const fail = { ...base, result: 'failure', step: 'verify', last: 'written', reason: 'verify', detail: 'Error: <usb> read failed' };
-  for (const row of [done, fail, fail, { ...base, result: 'abandoned', step: 'recovery', reason: 'tabClosed', last: 'backup' }])
+  const fail = { ...base, skippedRemove: false, radio: 'unconfirmed', result: 'failure', step: 'verify', last: 'written', reason: 'verify', detail: 'Error: <usb> read failed' };
+  for (const row of [done, fail, fail, { ...base, skippedRemove: false, radio: 'restored', result: 'abandoned', step: 'recovery', reason: 'tabClosed', last: 'backup' }])
     assert.equal((await post(row)).status, 204);
-  for (const extra of [{ file: 'backup.zip' }, { source: 'other' }, { choice: 'bad' }, { skippedRadio: 1 }, { check: undefined }])
+  for (const extra of [{ file: 'backup.zip' }, { source: 'other' }, { choice: 'bad' }, { radio: 'unknown' }, { radio: true }, { check: undefined }])
     assert.equal((await post({ ...done, ...extra })).status, 400);
   const after = await summary();
   const { undo, ...install } = after;
@@ -811,5 +811,7 @@ test('Undo alone or alongside installs is separate, including skipped steps, sou
   assert.match(ui.main.textContent, /start not checked/i);
   assert.ok(ui.main.textContent.includes(fail.detail));
   assert.match(ui.main.textContent, /radio restore skipped/i);
+  assert.match(ui.main.textContent, /radio restored/i);
+  assert.match(ui.main.textContent, /radio restore unconfirmed/i);
   assert.equal(ui.main.querySelector('usb'), null);
 });

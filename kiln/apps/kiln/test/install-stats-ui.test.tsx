@@ -42,8 +42,8 @@ it('offers the opt-out, remembers it on remount and follows other tabs without a
     expect(data.result).toBe(result);
     if (name === 'Failure') expect(data.detail).toContain('INSTALL_FAILED_INVALID_APK');
     if (name === 'Undo') {
-      expect(data).toMatchObject({ flow: 'undo', step: 'done', source: 'browser', startup: 'unchecked' });
-      expect(dialog.textContent).toContain('radio recovery');
+      expect(data).toMatchObject({ flow: 'undo', step: 'done', source: 'browser', radio: 'skipped', startup: 'unchecked' });
+      expect(dialog.textContent).toContain('couldn’t confirm');
       continue;
     }
     if (name === 'Download') expect(data.android).toBeTruthy();

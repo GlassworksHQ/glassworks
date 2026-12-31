@@ -155,7 +155,8 @@ export default function PrivacyPage() {
           <li>On a successful install, Kiln includes an elapsed time range.</li>
           <li>
             We count Undo separately. Kiln shares the step, whether it wrote to the device, your reset choice,
-            whether it skipped removal or radio recovery, and what it could verify. It can say whether a backup
+            whether it skipped removal and what it could verify. It reports whether it restored the radio,
+            skipped that step or couldn&rsquo;t confirm the result. It can say whether a backup
             came from this browser or a file. It does not send the backup, its name, date or digest.
           </li>
           <li>

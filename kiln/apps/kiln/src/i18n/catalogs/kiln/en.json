@@ -583,7 +583,7 @@
   "stats.build": "Each install result also names the version of Kiln you’re using and your computer’s system: Windows, macOS, Linux, ChromeOS, Android or other.",
   "stats.setting": "Sharing is on by default. Uncheck the box to opt out. Clearing Kiln site data resets your choice.",
   "stats.undo": "Undo",
-  "stats.undoHint": "Kiln restored a browser backup and checked the result. Remove Glassworks and radio recovery were skipped. Kiln couldn’t check startup.",
+  "stats.undoHint": "Kiln restored a browser backup and checked the result. It skipped removal and couldn’t check startup. Kiln reports whether it restored the radio, skipped that step or couldn’t confirm the result.",
   "stats.policy": "Privacy policy",
   "stats.storage": "Sharing is off on this page. Your browser couldn’t save the change for future visits.",
   "diagnosis.review": "Review check details",

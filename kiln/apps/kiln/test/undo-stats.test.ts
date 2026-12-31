@@ -27,13 +27,18 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
 
-it.each([s1, rock])('counts verified recovery on $id separately and omits backup metadata', async (frame) => {
+function session(frame = s1) {
   const s = new Session({
     frame, recipe: frame.recipe, requestFel: vi.fn(), asset: vi.fn(), hasAsset: vi.fn(),
     backups: { save: vi.fn(), original: vi.fn(), files: vi.fn() },
     loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
     devices: { knownFastboot: vi.fn(), requestFastboot: vi.fn(), knownAdb: vi.fn(), requestAdb: vi.fn() },
   }, initial('undo'));
+  return s;
+}
+
+it.each([s1, rock])('counts verified recovery on $id separately and omits backup metadata', async (frame) => {
+  const s = session(frame);
   await s.openUndo();
   s.store.dispatch({ type: 'undo', patch: { source: 'file', file: 'private.zip', ready: true, skipped: true, depth: frame === rock ? 'keep' : 'factory' } });
   s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
@@ -41,8 +46,43 @@ it.each([s1, rock])('counts verified recovery on $id separately and omits backup
   s.close();
   await Promise.resolve();
   expect(sent).toEqual([{ frame: frame.id, flow: 'undo', result: 'success', last: 'restored', step: 'done',
-    choice: frame === rock ? 'keep' : 'factory', source: 'file', skippedRemove: true, ...(frame.restoresControllerFirmwareOnRemoval && { skippedRadio: true }),
+    choice: frame === rock ? 'keep' : 'factory', source: 'file', skippedRemove: true, radio: 'skipped',
     check: 'readBack', startup: 'unchecked' }]);
+});
+
+it.each([
+  [{ giveBackStarted: true }, 'unconfirmed'],
+  [{ giveBackStarted: true, controllerRestored: true }, 'restored'],
+  [{ appsBack: true }, 'restored'],
+  [{ resumingInterrupted: true }, 'unconfirmed'],
+  [{ resetWaiting: true }, 'skipped'],
+] as const)('reports the radio outcome on the final screen for %j', async (patch, radio) => {
+  const s = session();
+  await s.openUndo();
+  s.store.dispatch({ type: 'undo', patch });
+  s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
+  s.store.dispatch({ type: 'done', done: undoDone(s.store.state.undo, s1) });
+  s.close();
+  await Promise.resolve();
+  expect(sent).toEqual([expect.objectContaining({ result: 'success', radio })]);
+});
+
+it.each([false, true])('keeps the controller result on a stop during removal (restored = %s)', async restored => {
+  const s = session();
+  await s.openUndo();
+  s.store.dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+  s.store.dispatch({ type: 'undo', patch: { giveBackStarted: true, controllerRestored: restored } });
+  s.close();
+  await Promise.resolve();
+  expect(sent).toEqual([expect.objectContaining({ result: 'abandoned', last: 'written', radio: restored ? 'restored' : 'unconfirmed' })]);
+});
+
+it('keeps an unknown failure and its original message', async () => {
+  const u = new UndoMeasurement();
+  u.begin(rock.id, 'restore');
+  u.fail(new Error('future error'), {}, 'futureCode');
+  await Promise.resolve();
+  expect(sent).toEqual([expect.objectContaining({ result: 'failure', reason: 'other', detail: 'Error: future error' })]);
 });
 
 it('a broken browser backup reports the original error without its id, date or digest', async () => {

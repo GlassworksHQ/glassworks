@@ -129,7 +129,8 @@ build line (`generic` or `legacy`) and ABI (`arm64-v8a` or `armeabi-v7a`). Kiln 
 **Undo** has its own section per frame in the stats page and the inbox. Started counts attempts with a
 result, including retries. Finished, stopped and left count their outcomes. Each row says how far the attempt
 got and flags a stop after writing. When relevant it includes the choice to keep settings or reset, whether the
-backup came from this browser or a file, and skipped removal or radio recovery. No backup name, date, digest
+backup came from this browser or a file and whether removal was skipped. Kiln reports whether it restored
+the radio, skipped the step or couldn’t confirm the result. No backup name, date, digest
 or contents are part of the count. A recovery restore distinguishes verified read-back from fastboot accepting
 the writes. Kiln marks startup unchecked unless someone confirms seeing it. Undo never enters install trends.
 

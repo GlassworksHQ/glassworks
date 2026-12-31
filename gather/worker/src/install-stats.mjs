@@ -38,10 +38,10 @@ export class InstallCounts extends DurableObject {
     const apart = counts(made < Date.now() - oldest ? { ...input, kiln: 'other' } : input);
     const { frame, result, phase, reason, last, step, firmware, build, android, duration, apkLine, abi } = apart.result;
     const version = { frame, result, firmware, build, android };
-    const { flow, choice, source, skippedRemove, skippedRadio, check, startup } = apart.result;
+    const { flow, choice, source, skippedRemove, radio, check, startup } = apart.result;
     const bucket =
       flow === 'undo'
-        ? { frame, flow, result, step, last, choice, source, skippedRemove, skippedRadio, check, startup, reason }
+        ? { frame, flow, result, step, last, choice, source, skippedRemove, radio, check, startup, reason }
         : result === 'success'
           ? { ...version, duration }
           : result === 'download'

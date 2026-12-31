@@ -544,7 +544,7 @@
   "stats.build": "Każdy wynik instalacji podaje też wersję Kiln, której używasz, i system Twojego komputera: Windows, macOS, Linux, ChromeOS, Android lub inny.",
   "stats.setting": "Udostępnianie jest domyślnie włączone. Odznacz pole, aby zrezygnować. Wyczyszczenie danych witryny Kiln resetuje Twój wybór.",
   "stats.undo": "Cofnij",
-  "stats.undoHint": "Kiln przywrócił kopię z przeglądarki i sprawdził wynik. Pominięto usunięcie Glassworks i przywrócenie radia. Kiln nie mógł sprawdzić uruchomienia.",
+  "stats.undoHint": "Kiln sprawdził wynik przywracania kopii z przeglądarki. Pominął usuwanie i nie mógł sprawdzić uruchomienia. Kiln podaje, czy przywrócił radio, pominął ten krok czy nie mógł potwierdzić wyniku.",
   "stats.policy": "Polityka prywatności",
   "stats.storage": "Udostępnianie jest wyłączone na tej stronie. Przeglądarka nie mogła zapisać tej zmiany na kolejne wizyty.",
   "diagnosis.review": "Szczegóły kontroli",

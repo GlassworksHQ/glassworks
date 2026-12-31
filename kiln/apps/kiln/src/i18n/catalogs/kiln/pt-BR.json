@@ -544,7 +544,7 @@
   "stats.build": "Cada resultado de instalação também informa a versão do Kiln que você está usando e o sistema do seu computador: Windows, macOS, Linux, ChromeOS, Android ou outro.",
   "stats.setting": "O compartilhamento vem ativado por padrão. Desmarque a caixa para desativar. Limpar os dados do site do Kiln redefine sua escolha.",
   "stats.undo": "Desfazer",
-  "stats.undoHint": "O Kiln restaurou um backup do navegador e verificou o resultado. A remoção do Glassworks e a restauração do rádio foram puladas. O Kiln não conseguiu verificar a inicialização.",
+  "stats.undoHint": "O Kiln verificou o resultado da restauração do backup do navegador. Pulou a remoção e não pôde verificar a inicialização. O Kiln informa se restaurou o rádio, pulou essa etapa ou não conseguiu confirmar o resultado.",
   "stats.policy": "Política de privacidade",
   "stats.storage": "O compartilhamento está desativado nesta página. Seu navegador não conseguiu salvar a alteração para futuras visitas.",
   "diagnosis.review": "Ver detalhes da verificação",

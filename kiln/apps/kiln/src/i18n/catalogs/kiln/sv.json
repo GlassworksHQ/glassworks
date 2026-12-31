@@ -544,7 +544,7 @@
   "stats.build": "Varje installationsresultat anger också vilken version av Kiln du använder och datorns system: Windows, macOS, Linux, ChromeOS, Android eller något annat.",
   "stats.setting": "Delning är på som standard. Avmarkera rutan för att välja bort den. Om du rensar Kilns webbplatsdata återställs ditt val.",
   "stats.undo": "Ångra",
-  "stats.undoHint": "Kiln återställde en säkerhetskopia från webbläsaren och kontrollerade resultatet. Borttagningen av Glassworks och återställningen av radion hoppades över. Kiln kunde inte kontrollera starten.",
+  "stats.undoHint": "Kiln kontrollerade resultatet efter att ha återställt säkerhetskopian från webbläsaren. Kiln hoppade över borttagningen och kunde inte kontrollera starten. Kiln anger om radion återställdes, steget hoppades över eller resultatet inte kunde bekräftas.",
   "stats.policy": "Integritetspolicy",
   "stats.storage": "Delning är av på den här sidan. Webbläsaren kunde inte spara ändringen för framtida besök.",
   "diagnosis.review": "Granska kontrolldetaljer",

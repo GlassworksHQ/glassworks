@@ -28,7 +28,7 @@ export const examples = {
     last: 'copied',
   },
   undo: {
-    frame: 'sonoff-nspanel-pro-gen2',
+    frame: 'aqara-s1-plus',
     flow: 'undo',
     result: 'success',
     step: 'done',
@@ -36,7 +36,7 @@ export const examples = {
     choice: 'factory',
     source: 'browser',
     skippedRemove: true,
-    skippedRadio: true,
+    radio: 'skipped',
     check: 'readBack',
     startup: 'unchecked',
   },
@@ -348,10 +348,11 @@ export const undoSteps = {
 };
 
 function validUndo(event) {
-  const common = ['frame', 'flow', 'result', 'step', 'last', 'source', 'choice', 'skippedRemove', 'skippedRadio'];
+  const common = ['frame', 'flow', 'result', 'step', 'last', 'source', 'choice', 'skippedRemove', 'radio'];
   if (!allowed(undoSteps, event.step) || !allowed(lastSteps, event.last) ||
       ![undefined, 'browser', 'file'].includes(event.source) || ![undefined, 'keep', 'factory'].includes(event.choice) ||
-      ![event.skippedRemove, event.skippedRadio].every((v) => v === undefined || typeof v === 'boolean')) return false;
+      (event.skippedRemove !== undefined && typeof event.skippedRemove !== 'boolean') ||
+      ![undefined, 'restored', 'skipped', 'unconfirmed'].includes(event.radio)) return false;
   if (event.result === 'success') {
     return knownKeys(event, [...common, 'check', 'startup']) && event.step === 'done' && event.last === 'restored' &&
       ['readBack', 'accepted', 'removed'].includes(event.check) && [undefined, 'unchecked', 'confirmed'].includes(event.startup);

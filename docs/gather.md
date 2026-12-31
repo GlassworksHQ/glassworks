@@ -64,8 +64,9 @@ picker, Android landing page or installer to opt out in this browser. **What’s
 submission includes the model and, when recognized, the firmware or OS build (or Android major version for
 Generic Android). Failures and abandoned runs (closing the tab, leaving the flow or canceling a picker) include
 a step, a short reason and the last milestone. If there is an error, Kiln also shares its message, related errors
-and USB details after removing known serials, addresses, network and user names, passwords and tokens. Undo counts separately. It includes the step, backup source, reset choice, any skipped removal or radio
-recovery, and what Kiln could verify. Kiln does not send the backup, its name, date or digest.
+and USB details after removing known serials, addresses, network and user names, passwords and tokens. Undo counts
+separately. It includes the step, backup source, reset choice, whether removal was skipped and what Kiln
+could verify. Kiln reports whether it restored the radio, skipped the step or couldn’t confirm the result. Kiln does not send the backup, its name, date or digest.
 Each install result can also say which try it was (1st, 2nd, 3rd to 5th, later),
 the version of Kiln and the computer's system in one word, and where in the connect part it stopped. Successes include
 a time range. APK download clicks include the build line and ABI. See the [privacy policy](https://www.glassworks.dev/privacy#kiln-stats) and

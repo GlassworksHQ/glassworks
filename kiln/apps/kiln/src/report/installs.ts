@@ -79,7 +79,7 @@ export function choiceElsewhere(event: Pick<StorageEvent, 'key'>): void {
   if ((event.key === null || event.key === preference) && !sharesInstalls()) forgetTries();
 }
 
-function reason(code: string | undefined) {
+export function failureReason(code: string | undefined) {
   return code && Object.hasOwn(errors, code) ? code : 'other';
 }
 
@@ -114,11 +114,11 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   if (error instanceof OwnFrameRefused) return 'wrongFrame';
   if (error instanceof LoaderNotStarted) return 'loaderStart';
   if (error instanceof LoaderStopped) {
-    return reason(error.maskromHint && error.why !== 'android' ? MASKROM_STOPS[error.why] : LOADER_STOPS[error.why]);
+    return failureReason(error.maskromHint && error.why !== 'android' ? MASKROM_STOPS[error.why] : LOADER_STOPS[error.why]);
   }
   if (error instanceof KeyBlocked) return 'browserKey';
   if (error instanceof UsbDisconnectedError) return 'usbLost';
-  if (error instanceof AssetError) return reason(error.check);
+  if (error instanceof AssetError) return failureReason(error.check);
   if (error instanceof StartupUnconfirmed) return 'startup';
   if (error instanceof AdbAuthTimeout) return 'adbAuth';
   if (error instanceof AdbBusy) return 'usbClaimed';
@@ -245,7 +245,7 @@ export function failureFacts(s: WizardState, error?: unknown, stage?: WizardBoot
           : phase === 'connect'
             ? 'deviceCheck'
             : 'other';
-  const code = d?.loader === 'unconfirmed' ? 'loaderRecovery' : reason(checkCode ?? classified ?? fallback);
+  const code = d?.loader === 'unconfirmed' ? 'loaderRecovery' : failureReason(checkCode ?? classified ?? fallback);
   const step = connectStep(s, error, stage);
   return { phase, last, code, ...(step && stepFits(step, phase) && { step }) };
 }
@@ -307,7 +307,7 @@ export function appFailure(
     return { phase: 'setup', code: 'prefs', last: 'installed' };
   }
   if (current?.step === 'start') return { phase: 'app', code: 'launch', last: 'installed' };
-  return { phase: installed ? 'setup' : 'app', code: reason(classified), last };
+  return { phase: installed ? 'setup' : 'app', code: failureReason(classified), last };
 }
 
 export function usbFailure(
@@ -664,7 +664,7 @@ export class InstallMeasurement {
       this.abandon(phase, code as AbandonReason, last, step, error, context);
       return undefined;
     }
-    const why = { reason: reason(code), ...(step && { step }) };
+    const why = { reason: failureReason(code), ...(step && { step }) };
     // another panel was plugged in and refused: that is no try of this one's install, and no stop of it
     const refused = code === 'wrongFrame';
     if (refused) this.untried(); else noteStop(this.frame);

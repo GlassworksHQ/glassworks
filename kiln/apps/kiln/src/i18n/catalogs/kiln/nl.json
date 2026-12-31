@@ -544,7 +544,7 @@
   "stats.build": "Elk installatieresultaat noemt ook de Kiln-versie die je gebruikt en het systeem van je computer: Windows, macOS, Linux, ChromeOS, Android of een ander.",
   "stats.setting": "Delen staat standaard aan. Vink het vakje uit om je af te melden. Het wissen van Kiln-sitegegevens zet je keuze terug.",
   "stats.undo": "Ongedaan maken",
-  "stats.undoHint": "Kiln heeft een back-up uit de browser teruggezet en het resultaat gecontroleerd. Glassworks verwijderen en de radio herstellen zijn overgeslagen. Kiln kon het opstarten niet controleren.",
+  "stats.undoHint": "Kiln heeft de back-up uit de browser na het terugzetten gecontroleerd. Kiln sloeg het verwijderen over en kon het opstarten niet controleren. Kiln meldt of de radio is hersteld, die stap is overgeslagen of het resultaat onzeker is.",
   "stats.policy": "Privacybeleid",
   "stats.storage": "Delen staat uit op deze pagina. Je browser kon de wijziging niet opslaan voor toekomstige bezoeken.",
   "diagnosis.review": "Controledetails bekijken",

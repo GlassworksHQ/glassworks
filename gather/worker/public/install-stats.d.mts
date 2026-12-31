@@ -27,7 +27,7 @@ export interface UndoFacts {
   choice?: 'factory' | 'keep';
   source?: 'browser' | 'file';
   skippedRemove?: boolean;
-  skippedRadio?: boolean;
+  radio?: 'restored' | 'skipped' | 'unconfirmed';
 }
 export type UndoOutcome = UndoFacts & {
   frame: string;
