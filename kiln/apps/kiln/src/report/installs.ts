@@ -88,11 +88,17 @@ export class UsbDisconnectedError extends Error {}
 
 const LOADER_STOPS: Record<LoaderStopWhy, string> = {
   android: 'stillAndroid',
-  maskrom: 'maskrom',
   silent: 'usbSilent',
   garbled: 'usbGarbled',
   refused: 'loaderRefused',
   lost: 'usbLost',
+};
+
+const MASKROM_STOPS: Record<Exclude<LoaderStopWhy, 'android'>, string> = {
+  silent: 'maskromSilent',
+  garbled: 'maskromGarbled',
+  refused: 'maskromRefused',
+  lost: 'maskromLost',
 };
 
 function errorMessage(error: unknown, raw?: string): string {
@@ -105,7 +111,9 @@ function errorMessage(error: unknown, raw?: string): string {
 export function classifyError(error?: unknown, raw?: string): string | undefined {
   if (error instanceof OwnFrameRefused) return 'wrongFrame';
   if (error instanceof LoaderNotStarted) return 'loaderStart';
-  if (error instanceof LoaderStopped) return reason(LOADER_STOPS[error.why]);
+  if (error instanceof LoaderStopped) {
+    return reason(error.maskromHint && error.why !== 'android' ? MASKROM_STOPS[error.why] : LOADER_STOPS[error.why]);
+  }
   if (error instanceof KeyBlocked) return 'browserKey';
   if (error instanceof UsbDisconnectedError) return 'usbLost';
   if (error instanceof AssetError) return reason(error.check);

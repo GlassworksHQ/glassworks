@@ -14,6 +14,7 @@ import android.text.style.LineHeightSpan
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.TodoText
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -160,7 +161,24 @@ class ParityWrapTest {
         assertEquals(listOf(0, 1, 2, 4, 5), at("a-lam", "a-l\nam"))
         assertEquals(listOf(0, 1, 3, 4), at("a-la", "a-\u200bla"))
         assertEquals("a line break of the text's own stays its own", listOf(0, 1, 3), at("a\nb", "a\n\u200bb"))
+        assertEquals("an inserted break can precede a retained space", listOf(0, 2, 3), at("a b", "a\n b"))
+        assertEquals("a zero-width break cannot replace a space", null, at("a b", "a\u200bb\n"))
         for (other in listOf("a-la", "a-lb\n", "a-\u2026la", "a- la")) assertEquals(other, null, at("a-la", other))
+    }
+
+    @Test
+    fun aMinimumWidthAlertBreaksInsideWordsAndInPlaceOfSpaces() {
+        val source = "WW WW"
+        val tv = TodoText(slot.context).apply {
+            text = source
+            wrap = TodoText.Wrap.ALERT_MINIMUM
+        }
+        slot.addView(tv, FrameLayout.LayoutParams(32, 300))
+        layout()
+        assertEquals("W\nW\nW\nW", tv.layout.text.toString())
+        val lines = ha(source, height(tv, 4), listOf(1, 3, 4), lh = tv.lineHeight)
+        assertEquals(emptyList<String>(), wraps(measure(2, lines)))
+        assertEquals("a missing letter is not a break", null, ParityViews.withBreaks(source, "W\nW\nW\n"))
     }
 
     @Test

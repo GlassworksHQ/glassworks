@@ -24,7 +24,7 @@ import { Shards } from './Shards';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
-import { CheckDetails } from '../report/CheckDetails';
+import { CheckDetails, reportAvailability } from '../report/CheckDetails';
 import type { StartupScreen } from './diagnosis';
 import { BackButton, Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
@@ -891,7 +891,7 @@ export function StorageCopy({ session, ahead = false }: { session: Session; ahea
   }, [session]);
   const remove = () => {
     setState('deleting');
-    session.deleteStorageCopies().then(() => { setState('deleted'); }, () => { setState('failed'); });
+    session.deleteStorageCopies(copies).then(() => { setState('deleted'); }, () => { setState('failed'); });
   };
   const oldest = copies.at(-1);
   if (!ahead && !oldest) return null;
@@ -919,7 +919,11 @@ export function StorageCopy({ session, ahead = false }: { session: Session; ahea
  * 7 · Done: calm Uplight completion with cool sky-to-violet light on the panel stage.
  * Backup download remains the single ember action when present; otherwise Back to Kiln leads.
  */
-export function Done({ s, session, frame, children, proveOriginal = true }: SP & { children?: ReactNode; proveOriginal?: boolean }) {
+export function Done({ s, session, frame, children, proveOriginal = true, radioSkipped }: SP & {
+  children?: ReactNode;
+  proveOriginal?: boolean;
+  radioSkipped?: KilnFrame['undo']['controllerSkipped'];
+}) {
   const t = useKilnT();
   const tx = useText();
   const d = s.done!;
@@ -944,13 +948,13 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
         </div>
       </> : <p className="lede">{tx(d.body)}</p>}
       {isUndo && d.removal && <RemovalResult note={d.removal} />}
-      {isUndo && d.radioSkipped && (
+      {isUndo && d.radioWarning && (
         <>
-          <p className="small">{t('undo.done.bootVerified')}</p>
-          <Note tone="turn" title={t('undo.done.radioSkipped')}>{t('undo.done.radioNext')}</Note>
+          <p className="small">{radioSkipped?.verified ?? t('undo.done.bootVerified')}</p>
+          <Note tone="turn" title={d.radioWarning === 'skipped' ? t('undo.done.radioSkipped') : t('undo.done.radioUnconfirmed')}>{radioSkipped?.next ?? t('undo.done.radioNext')}</Note>
         </>
       )}
-      {isUndo && !d.radioSkipped && (
+      {isUndo && !d.radioWarning && (
         <div className={x.uCard}>
           <div className={x.uCardBody}>
             <b>{t('undo.done.verifiedTitle')}</b>
@@ -1487,6 +1491,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
     : undefined;
   useEffect(() => { setOs(detectClientOs()); }, []);
   const advice = failureAdvice(s, os, frame, t, tx, session.canUndo);
+  const reportFirst = f.startOver === 'maskrom' && !f.wrote && advice.primaryAction === 'retry' && reportAvailability(session, s.flow).card;
   const recoveryHelp = f.connectHelp || f.startOver === 'android' ? frame?.recoveryHelp : undefined;
   // a weak cable or port stops a panel's Loader, and its first start too: the screen takes the most power
   const cableNote = (f.startOver || (startup && (answer === 'logo' || answer === 'blank'))) && frame?.recoveryNote?.scope === 'cable'
@@ -1583,7 +1588,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       )}
       {!advice.connectNotFound && <DriverNote os={advice.driverOs} line={advice.driver} guide={driverGuide} />}
       {!f.backup?.diagnostic && saved}
-      {!f.pendingReset && advice.primaryAction !== 'review' && <CheckDetails again session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} screen={startup ? answer : undefined} />}
+      {!f.pendingReset && advice.primaryAction !== 'review' && <CheckDetails again primary={reportFirst} session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} screen={startup ? answer : undefined} />}
       <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
         {advice.connectNotFound ? (
           <div className={x.notPickedActs}>
@@ -1618,7 +1623,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
             ) : advice.primaryAction === 'by-hand' ? (
               <button type="button" className="btn ember" onClick={showByHand}>{t('failure.byHand')}</button>
             ) : (
-              <button type="button" className="btn ember" onClick={retry}>{startup ? t('diagnosis.startup.resume') : t('common.tryAgain')}</button>
+              <button type="button" className={reportFirst ? 'btn ghost' : 'btn ember'} onClick={retry}>{startup ? t('diagnosis.startup.resume') : t('common.tryAgain')}</button>
             )}
             {advice.secondaryChooseBackup && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('failure.chooseAnotherBackup')}</button>}
             {advice.secondaryByHand && help?.undoCli && <button type="button" className="btn ghost" onClick={showByHand}>{t('failure.byHand')}</button>}
