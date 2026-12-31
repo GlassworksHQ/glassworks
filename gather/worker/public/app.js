@@ -2789,8 +2789,8 @@ function drawSeats() {
         .then(({ status }) => {
           if (status !== 410) return;
           seats.drop(seat.key);
-          row.remove();
-          el('seats').hidden = !el('seatList').children.length;
+          // Another tab may have a newer seat in this room by now. It gets the button instead.
+          drawSeats();
         })
         .catch(() => {});
       const row = button('', () => {

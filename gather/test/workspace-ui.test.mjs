@@ -135,11 +135,13 @@ test('a remembered seat outlasts the room, and one the server calls over is forg
   const [open, over, old, moved] = ['a', 'b', 'c', 'd'].map((x) => x.repeat(64));
   const newer = moved.slice(0, 24) + 'e'.repeat(40);
   const at = (days) => Date.now() - days * 86400000;
+  const asked = [];
   const seat = (key, days) => [key.slice(0, 24), { key, name: 'Seat ' + key[0], at: at(days) }];
   w.localStorage.setItem('gather.seats', JSON.stringify(Object.fromEntries([seat(open, 20), seat(over, 9), seat(old, 90), seat(moved, 3)])));
   w.fetch = async (url, init) => {
     if (url !== '/seat') return new Response(null, { status: 401 });
     const key = init.headers.Authorization.slice(7);
+    asked.push(key);
     if (key === moved) {
       // Another tab takes a new seat in that room before the answer about the old one arrives.
       const seats = JSON.parse(w.localStorage.getItem('gather.seats'));
@@ -152,8 +154,10 @@ test('a remembered seat outlasts the room, and one the server calls over is forg
   w.eval(app());
   await delay(20);
   const list = w.document.getElementById('seatList');
-  assert.equal(list.children.length, 1);
-  assert.match(list.textContent, /Seat a/);
+  // The newer seat has the button now, and the one it replaced is not asked about again.
+  assert.deepEqual([...list.children].map((row) => row.firstChild.textContent), ['Seat d', 'Seat a']);
+  assert.ok(asked.includes(newer));
+  assert.equal(asked.filter((key) => key === moved).length, 1);
   const kept = JSON.parse(w.localStorage.getItem('gather.seats'));
   assert.ok(kept[open.slice(0, 24)] && !kept[over.slice(0, 24)]);
   assert.equal(kept[moved.slice(0, 24)].key, newer);
