@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.panels
 
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
@@ -91,8 +93,22 @@ internal object NativePanels {
         return true
     }
 
+    /** Whether [url] is on [view]'s active Home Assistant session's origin. */
+    private fun sameOrigin(view: VitroView, url: String) =
+        OAuth.origin(url)?.let { it == view.session?.haBase?.let(OAuth::origin) } == true
+
     /** Whether [url] is a folder this page browsed, for Back from Home Assistant's page. */
-    fun browsed(view: VitroView, url: String) = MediaRoute.parse(url)?.player?.let { it == view.session?.browsedPlayer } == true
+    fun browsed(view: VitroView, url: String) =
+        sameOrigin(view, url) && MediaRoute.parse(url)?.player?.let { it == view.session?.browsedPlayer } == true
+
+    /** Forgets the browsed player once neither [currentUrl] nor [history] holds any of its folders (#5512). */
+    fun forgetBrowsedIfGone(view: VitroView, currentUrl: String?, history: Iterable<String>) {
+        val session = view.session ?: return
+        if (session.browsedPlayer == null) return
+        if (currentUrl != null && browsed(view, currentUrl)) return
+        if (history.any { browsed(view, it) }) return
+        session.browsedPlayer = null
+    }
 
     /** Whether the native panel shows over [view]. */
     fun isOpen(view: VitroView): Boolean = view.nativePanel != null
@@ -100,13 +116,21 @@ internal object NativePanels {
     /** Closes the native panel over [view], if one shows. */
     fun close(view: VitroView): Boolean = view.closeNativePanel()
 
+    /** Whether [child] is part of the page under the native panel of [view], with nothing of it to be seen. */
+    fun occludes(view: VitroView, child: View): Boolean {
+        if (child !== view.shell && child !== view.backdrop && child !== view.overlayLayer) return false
+        // The page stands beside a docked sidebar, as the panel does: it's never under the sidebar.
+        val panel = view.nativePanel?.takeIf { it.hidesPage } ?: return false
+        return panel.left <= child.left && panel.top <= child.top && panel.right >= child.right && panel.bottom >= child.bottom
+    }
+
     /**
-     * [close], except when [url] is another folder of the player the media page over [view] shows: [open] moves it there. One that
-     * waits for Home Assistant's page to cover it is done, and a new one opens.
+     * [close], except when [url] is another folder of the player the media page over [view] shows, on the same Home Assistant:
+     * [open] moves it there. One that waits for Home Assistant's page to cover it is done, and a new one opens.
      */
     fun closeUnlessItMoves(view: VitroView, url: String) {
         val media = view.nativePanel as? MediaPanelView
-        if (media == null || media.leaving || MediaRoute.parse(url)?.player != media.player) close(view)
+        if (media == null || media.leaving || !sameOrigin(view, url) || MediaRoute.parse(url)?.player != media.player) close(view)
     }
 }
 
@@ -117,6 +141,10 @@ internal abstract class NativePanelView(ctx: VitroCardContext) : LinearLayout(ct
     abstract fun applyBottomCover(area: android.graphics.Rect?)
     abstract fun stop()
     abstract val isLoading: Boolean
+
+    /** Nothing of the page shows through it: a theme can give it a see-through `primary-background-color`. */
+    val hidesPage: Boolean
+        get() = visibility == View.VISIBLE && alpha >= 1f && (background as? ColorDrawable)?.let { Color.alpha(it.color) == 255 } == true
 
     /** What Labs calls the page, where it isn't a dashboard's. */
     open val pageName: String? get() = null

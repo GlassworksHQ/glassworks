@@ -269,7 +269,7 @@ class JanuaryLateAnswersTest {
         val session = energySession()
         val collection = session.energyCollection("energy_one")
         val off = collection.subscribe {}
-        answer(januaryWithHeat())
+        answer(januaryWithAnUnknownSource())
         assertNotNull(session.energyResources)
         off()
         main.idleFor(Duration.ofMillis(EnergyCollection.UNSUB_GRACE_MS + 1_000))
@@ -280,12 +280,12 @@ class JanuaryLateAnswersTest {
         answer(januaryEnergy())
         assertNull(session.energyResources)
         session.energyCollection("energy_three").subscribe {}
-        answer(januaryWithHeat())
+        answer(januaryWithAnUnknownSource())
         assertNotNull(session.energyResources)
         session.updateEnergyPrefs(januaryPrefs(januaryEnergy())) {}
         assertNull("the panel's own read", session.energyResources)
         session.energyCollection("energy_four").subscribe {}
-        answer(januaryWithHeat())
+        answer(januaryWithAnUnknownSource())
         session.energyCollection("energy_five").subscribe {}
         answer(null)
         assertNull("no Energy set up", session.energyResources)

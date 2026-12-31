@@ -9,6 +9,8 @@ import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.energy.EnergyResources
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.i18n.Catalog
@@ -20,10 +22,13 @@ private val T = Catalog("vitro")
  * What sends a view to HA's frontend that its config alone doesn't say, but this Home Assistant, theme and screen do: a card
  * newer than Vitro's lists, an icon color, a clock's face, a layout grid, and more entities than Vitro can load. It needs
  * no view, so a view that opens ([fallbackDecision]) and Settings → Labs ([dev.glassworks.engine.vitro.VitroDrawing.planned])
- * ask the same. [themes] isn't safe to share between threads: each asker brings its own.
+ * ask the same. [themes] isn't safe to share between threads: each asker brings its own. [generated]: Home's, its summary
+ * panels' and the Energy panel's views, made for the release and only of cards Vitro draws. When Home Assistant goes back a
+ * release, the last one's stay until the new ones are there.
  */
 internal class ViewChecks(
     val scripts: IslandScripts,
+    private val generated: Boolean,
     private val haConfig: JSONObject?,
     private val energy: EnergyResources?,
     private val widthCss: Float,
@@ -33,7 +38,7 @@ internal class ViewChecks(
 ) {
     /** Why [view] goes, the first reason in the order it's told, or null. [iconSets]: an icon set's, which only the page knows. */
     fun decision(view: ViewConfig, iconSets: WebFallback.Decision? = null): WebFallback.Decision? =
-        NewerCards.decision(view, haConfig, energy)
+        (if (generated) null else NewerCards.decision(view, haConfig, energy))
             ?: view.iconColors.fixed.firstNotNullOfOrNull { iconColor(view, it.cards, it.colors) }
             ?: iconSets
             ?: analogFace(view)
@@ -67,8 +72,12 @@ internal class ViewChecks(
     fun windowMatches(query: String): Boolean = VisibilityCondition.evaluateMediaQuery(query, widthCss, heightCss) == true
 }
 
+/** What Vitro can't read in the energy settings still counts on Home: its energy summary shows them. */
+private fun VitroView.hasGeneratedViews(): Boolean = header.isEnergyPanel ||
+    session?.energyResources == null && drawnDashboard().let { it == HomeDashboardStrategy.PANEL || it in StrategyPanels.ALL }
+
 /** The [ViewChecks] of this page as it is now. [themes]: the page's own, for its main thread. */
 internal fun VitroView.viewChecks(themes: () -> DashboardThemes = ::themes): ViewChecks = ViewChecks(
-    IslandScripts.of(resourcesList), session?.haConfig?.invoke(), session?.energyResources,
+    IslandScripts.of(resourcesList), hasGeneratedViews(), session?.haConfig?.invoke(), session?.energyResources,
     viewport.widthCss, viewport.heightCss, entityReason, themes,
 )
