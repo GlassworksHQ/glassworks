@@ -291,13 +291,13 @@ internal class ExactHeights(private val maxOfChildren: (View) -> Boolean) {
         while (c !== root) {
             val p = c.parent as? android.view.ViewGroup ?: break
             y += if (p is android.widget.LinearLayout && p.orientation == android.widget.LinearLayout.VERTICAL) {
-                var acc = p.paddingTop.toFloat()
+                var acc = (p as? CssColumn)?.uncutTopPx ?: p.paddingTop.toFloat()
                 for (i in 0 until p.childCount) {
                     val k = p.getChildAt(i)
                     if (k === c) break
                     if (k.visibility != View.GONE) acc += outer(k)
                 }
-                acc + ((c.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin ?: 0)
+                acc + ((c.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin ?: 0) + ((c.layoutParams as? CssColumn.RowParams)?.lostAbovePx ?: 0f)
             } else c.top.toFloat()
             c = p
         }
@@ -328,20 +328,6 @@ internal fun iconLine(ctx: VitroCardContext, probe: android.widget.TextView, nam
             android.widget.FrameLayout.LayoutParams(size.roundToInt(), size.roundToInt()).apply { topMargin = (iconTop - min(strutTop, iconTop)).roundToInt() })
         // Its height rounded; in the header the rows' edges are rounded at their exact running sum (HeaderGrid).
         layoutParams = android.widget.LinearLayout.LayoutParams(size.roundToInt(), lineH.roundToInt())
-    }
-}
-
-/**
- * The card's column. A px or more off its exact height, by dividers that whole px cut from 2.6 to 2 px, it takes that one: from there on
- * whatever holds the card would lay out in whole px (#3493). More than 3 px off, [exacts] doesn't know a box in it.
- */
-internal class ExactHeightColumn(context: android.content.Context, private val exacts: ExactHeights) : CssColumn(context) {
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val exact = exacts.of(this)
-        if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY && kotlin.math.abs(exact - measuredHeight) in 1f..3f) {
-            setMeasuredDimension(measuredWidth, dev.glassworks.engine.vitro.ui.ExactOrigin.roundHalfUp(exact.toDouble()))
-        }
     }
 }
 

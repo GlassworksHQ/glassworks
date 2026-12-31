@@ -80,6 +80,9 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
         setPadding(left, ctx.px(topCss), right, ctx.px(bottomCss))
     }
 
+    /** Its padding above before it's cut, device px. */
+    val uncutTopPx: Float get() = paddingTop + lostTopPx
+
     /** Its paddings above and below before they're cut, device px. */
     val uncutPaddingsPx: Float get() = paddingTop + paddingBottom + lostTopPx + lostBottomPx
 

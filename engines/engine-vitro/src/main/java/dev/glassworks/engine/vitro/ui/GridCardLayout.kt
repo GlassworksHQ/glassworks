@@ -308,6 +308,8 @@ class GridCardLayout(
         val innerRight = (r - l) - paddingRight
         shown().forEachIndexed { i, v ->
             val c = i % n
+            // Shown since the measure: it has a cell in the layout it asked for.
+            if (i / n !in rowTop.indices || c !in colLeft.indices) return@forEachIndexed
             val top = paddingTop + rowTop[i / n]
             val left = if (rtl) innerRight - colRight[c] else paddingLeft + colLeft[c]
             val laid = (v.layoutParams as CellParams).laidHeight

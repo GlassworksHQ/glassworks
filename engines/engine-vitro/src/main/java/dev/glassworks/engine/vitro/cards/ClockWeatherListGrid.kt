@@ -18,6 +18,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.plainCardColor
@@ -33,7 +34,9 @@ import kotlin.math.roundToInt
  * `max(14px, bar + 8px)` round, the card's background with a 2 px ring in the text color. Null [bars]: the
  * skeleton the card shows until the first forecast.
  */
-internal class ListGrid(private val card: ClockWeatherCardView, private val bars: List<ClockWeatherCardModel.ListBar>?) : ViewGroup(card.context) {
+internal class ListGrid(private val card: ClockWeatherCardView, private val bars: List<ClockWeatherCardModel.ListBar>?) : ViewGroup(card.context), ExactHeight {
+    override val exactHeightPx get() = exacts.of(this)
+
     private val ctx = card.cardCtx
     private val model = card.model
     private val text = card.text
@@ -115,14 +118,19 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
     /** How far the grid's exact top (Gecko's, [ExactHeights]) is below its whole-px one: its rows are placed by it. */
     private var shiftY = 0f
 
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = place()
+
+    /** Puts the rows where GeckoView has them, from the grid's own place in the card as it is now. */
+    fun place() {
         var actual = 0f
         var c: View = this
         while (c !== card) { actual += c.top; c = c.parent as? View ?: break }
         // Rounding moves a box by under a px, and a column of them by a px or two at most. A larger difference means a
         // box ExactHeights doesn't model (a title that wrapped, a view another card added): the grid then keeps its
         // whole-px place rather than drawing its rows away from its texts' row boxes.
-        shiftY = (exacts.top(this, card) - actual).coerceIn(-2f, 2f)
+        val shift = (exacts.top(this, card) - actual).coerceIn(-2f, 2f)
+        if (shift != shiftY) invalidate()
+        shiftY = shift
         // The grid's columns run from inline-start: mirrored under RTL.
         val rtl = pageRtl(this)
         // All three text columns share the same font. Snap their baseline once a row, from the

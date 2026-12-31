@@ -10,9 +10,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.CardFeaturesBox
+import dev.glassworks.engine.vitro.cards.DateTimeFields
 import dev.glassworks.engine.vitro.cards.EmptyStateCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.GlanceCardView
@@ -92,18 +94,36 @@ class UncutCardSizesTest {
         val store = EntityStore().apply {
             repeat(6) { putLocal(EntityState("input_text.t$it", "Text", mapOf("friendly_name" to "Name", "min" to 0, "max" to 100, "mode" to "text"))) }
         }
-        val rows = (0 until 6).joinToString { "\"input_text.t$it\"" }
-        val card = EntitiesCardView(testContext(page, store), LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": [$rows]}"""))).at(324f)
+        lines(card(store, "input_text.t"), listOf((250 * dp).toInt()))
+    }
+
+    /** The same under a row's date and the hour and minute beside it. */
+    private fun dateLines() {
+        val store = EntityStore().apply {
+            repeat(6) { putLocal(EntityState("input_datetime.t$it", "2026-11-12 10:08:00", mapOf("friendly_name" to "Name", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 11, "day" to 12, "hour" to 10, "minute" to 8, "second" to 0))) }
+        }
+        val card = card(store, "input_datetime.t")
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
+        val fields = all(card).filterIsInstance<DateTimeFields>()
+        assertEquals(6, fields.size)
+        lines(card, listOf(fields[0].date, fields[0].time).map { Rect(0, 0, it.width, it.height).also { r -> card.offsetDescendantRectToMyCoords(it, r) }.left + (12 * dp).toInt() })
+    }
+
+    private fun card(store: EntityStore, id: String): EntitiesCardView {
+        val rows = (0 until 6).joinToString { "\"$id$it\"" }
+        return EntitiesCardView(testContext(page, store), LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": [$rows]}"""))).at(400f)
+    }
+
+    private fun lines(card: View, across: List<Int>) {
         val picture = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
-        val x = (250 * dp).toInt()
-        for (i in 0 until 6) {
+        for (x in across) for (i in 0 until 6) {
             val from = card.paddingTop + (16.0 + 72 * i) * dp
             val top = ExactOrigin.roundHalfUp(from + 55 * dp)
             val end = ExactOrigin.roundHalfUp(from + 56 * dp)
             val line = picture.getPixel(x, top)
-            assertEquals("$dp, line $i", List(end - top) { line }, (top until end).map { picture.getPixel(x, it) })
-            assertNotEquals("$dp, over line $i", line, picture.getPixel(x, top - 1))
-            assertNotEquals("$dp, under line $i", line, picture.getPixel(x, end))
+            assertEquals("$dp, line $i at $x", List(end - top) { line }, (top until end).map { picture.getPixel(x, it) })
+            assertNotEquals("$dp, over line $i at $x", line, picture.getPixel(x, top - 1))
+            assertNotEquals("$dp, under line $i at $x", line, picture.getPixel(x, end))
         }
     }
 
@@ -144,6 +164,7 @@ class UncutCardSizesTest {
         glance()
         features()
         fieldLines()
+        dateLines()
         emptyState()
         gridRows()
     }

@@ -35,7 +35,7 @@ internal inline fun LinearLayout.exactColumnPx(of: (View) -> Float?): Float {
         if (c.visibility == View.GONE) continue
         val lp = c.layoutParams as ViewGroup.MarginLayoutParams
         val css = lp as? CssColumn.RowParams
-        val own = css?.heightPx?.takeIf { it.toInt() == c.measuredHeight } ?: c.measuredHeight.toFloat()
+        val own = css?.heightPx?.takeIf { !it.isNaN() && it.toInt() == c.measuredHeight } ?: c.measuredHeight.toFloat()
         px += (of(c) ?: own) + lp.topMargin + lp.bottomMargin + (css?.run { lostAbovePx + lostBelowPx } ?: 0f)
     }
     return px

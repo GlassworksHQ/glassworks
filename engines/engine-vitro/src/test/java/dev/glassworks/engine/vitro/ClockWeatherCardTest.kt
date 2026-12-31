@@ -1190,10 +1190,11 @@ class ClockWeatherCardTest {
         assertNull(ClockWeatherCardModel.gradientKey("\u001F20"))
     }
 
-    /** The card is as high as its sizes add up to, give or take the px its edge rounds to: the strip's own and the dividers' were cut, 2.6 px at 2.625x (#3493). */
-    @Test
-    @Config(qualifiers = "420dpi")
-    fun theStripsSizesAddUpUncut() {
+    /**
+     * The card is as high as its sizes add up to, give or take the px its edge rounds to, and its last section ends 16 CSS px over its
+     * column's end: the strip's sizes and the two dividers' were cut, 2.6 px at 2.625x (#3493).
+     */
+    private fun itsSizesAddUp() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val store = EntityStore()
         store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("temperature" to 12.2, "temperature_unit" to "\u00b0C", "supported_features" to 3)))
@@ -1201,13 +1202,26 @@ class ClockWeatherCardTest {
         val session = testSession(store = store, now = { now }, subscribeWs = { _, onEvent, _ -> pushes += onEvent; {} })
         val page = dev.glassworks.engine.vitro.ui.dashboardContext(activity, null)
         val view = ClockWeatherCardView(testContext(page, store, session = session), CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC")))
-        activity.setContentView(FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams(850, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+        activity.setContentView(FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams((324 * page.resources.displayMetrics.density).toInt(), FrameLayout.LayoutParams.WRAP_CONTENT)) })
         val days = org.json.JSONArray()
         for (d in 12..16) days.put(JSONObject().put("datetime", "2026-11-${d}T12:00:00+00:00").put("condition", "sunny").put("temperature", 14.7).put("templow", 9.1))
         pushes.forEach { it(JSONObject().put("forecast", days)) }
         ShadowLooper.idleMainLooper()
-        assertEquals(view.exactHeightPx, view.height.toFloat(), 0.99f)
+        val dp = page.resources.displayMetrics.density
+        assertEquals("$dp", view.exactHeightPx, view.height.toFloat(), 0.99f)
+        val column = view.getChildAt(0) as ViewGroup
+        val content = column.getChildAt(column.childCount - 1) as ViewGroup
+        assertEquals("$dp: the header, the strip and the list", 3, content.childCount)
+        assertEquals("$dp", column.height, content.bottom)
+        assertEquals("$dp", 16 * dp, (content.height - content.getChildAt(2).bottom).toFloat(), 1f)
+        for (i in 1..2) assertEquals("$dp, section $i", content.getChildAt(i - 1).bottom.toFloat(), content.getChildAt(i).top.toFloat(), 1f)
     }
+
+    @Test @Config(qualifiers = "mdpi") fun itsSizesAddUpAt1() = itsSizesAddUp()
+    @Test @Config(qualifiers = "tvdpi") fun itsSizesAddUpAt133() = itsSizesAddUp()
+    @Test @Config(qualifiers = "hdpi") fun itsSizesAddUpAt15() = itsSizesAddUp()
+    @Test @Config(qualifiers = "xhdpi") fun itsSizesAddUpAt2() = itsSizesAddUp()
+    @Test @Config(qualifiers = "420dpi") fun itsSizesAddUpAt2625() = itsSizesAddUp()
 
     /** `grid-auto-rows: minmax(28px, auto)`: 73.5 device px a row at 2.625x, five of them 367.5 and not 365 (#3493). */
     @Test
