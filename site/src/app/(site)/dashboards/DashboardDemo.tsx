@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useT } from "@/i18n/client";
 import { DemoDetails, LakeControls, TileControls } from "./DemoControls";
 import { DemoPicture, SymbolIcon, type Act } from "./DemoPicture";
-import { sceneStates, setBrightness, toggle, type Example, type States } from "./sampleHome";
+import { perform, sceneStates, toggle, type Example, type States } from "./sampleHome";
 import s from "./Demo.module.css";
 
 const reduceMotion = "(prefers-reduced-motion: reduce)";
@@ -56,14 +56,12 @@ export function DashboardDemo({ example }: { example: Example }) {
       setDetails(entity);
     } else if (action.action === "toggle") {
       change(toggle(states, entity));
-    } else if (action.perform_action === "light.turn_on") {
-      const id = action.target!.entity_id;
-      const before = states[id].state === "on" ? Math.round(Number(states[id].attributes.brightness) / 2.55) : 0;
-      change(setBrightness(states, id, before + action.data!.brightness_step_pct!));
     } else if (action.perform_action === "input_select.select_option") {
       // The fictional home pairs each mood with sample states. The downloaded dropdown doesn't set real lights.
       const mood = scenes.findIndex(scene => scene.id === action.data?.option?.toLowerCase());
       if (mood !== -1) select(mood);
+    } else if (action.action === "perform-action") {
+      change(perform(states, action));
     }
   };
 

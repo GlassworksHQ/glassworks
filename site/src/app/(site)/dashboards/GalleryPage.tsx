@@ -5,9 +5,10 @@ import { ListCard, PageHead, manage as m } from "@/components/Manage";
 import { linkIn } from "@/i18n/langs";
 import { rich } from "@/i18n/rich";
 import { textFor } from "@/i18n/text";
-import { CREDIT, dashboards, dollhouseInspiration } from "@/lib/dashboards";
+import { CREDIT, dashboards, dollhouseInspiration, loftSource } from "@/lib/dashboards";
 import { links } from "@/lib/links";
 import { breadcrumbLd, pageMetadata } from "@/lib/seo";
+import { LoftCredit } from "./LoftCredit";
 import s from "./gallery.module.css";
 
 export function galleryMetadata(lang: string) {
@@ -32,7 +33,7 @@ export function GalleryPage({ lang }: { lang: string }) {
         title={t("gallery.heading")}
         lede={t("gallery.lede")}
       />
-      <div className={`${m.tiles} ${m.trio}`}>
+      <div className={m.cols2}>
         {dashboards.map(d => (
           <Link key={d.slug} href={at(`/dashboards/${d.slug}`)} className={`${m.tile} ${s.entry}`}>
             <Image
@@ -42,7 +43,7 @@ export function GalleryPage({ lang }: { lang: string }) {
               height={800}
               alt={t("gallery.card.alt", { title: d.title })}
             />
-            <small>{t(`gallery.item.${d.slug}.screen`)}</small>
+            <small>{t(`gallery.item.${d.slug}.screen`)}{d.slug === "loft" && ` · ${loftSource.author}`}</small>
             <h2>{d.title} ›</h2>
             <p>{t(`gallery.item.${d.slug}.description`)}</p>
             <small>{t(`gallery.item.${d.slug}.cards`)}</small>
@@ -50,6 +51,7 @@ export function GalleryPage({ lang }: { lang: string }) {
         ))}
       </div>
       <p className={s.note}>
+        <LoftCredit t={t} />{" "}
         {rich(t, "gallery.note", { license: <a href="/dashboards/LICENSE.txt">{t("gallery.license")}</a> }, { credit: CREDIT })}{" "}
         {rich(t, "gallery.inspiration", { author: <a href={dollhouseInspiration.url}>{dollhouseInspiration.author}</a> })}
       </p>

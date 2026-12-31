@@ -52,6 +52,13 @@
   touch-action: pan-y pinch-zoom;
 }
 
+/* Loft's wall display is wider than the other tablets. Align both screens at the bottom too. */
+@media (min-width: 821px) {
+  .screens:has(.surface[data-example="loft"]) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 13.1fr);
+  }
+}
+
 .phone, .tablet {
   container-type: inline-size;
   box-shadow: 0 0 0 1px var(--edge);
@@ -85,6 +92,21 @@
   --muted-text: #c3c2cc;
   color: #fafafa;
   background: #111;
+}
+
+.surface[data-example="loft"] {
+  background: #0d0e10;
+  color: #f9f9f9;
+  font-family: Roboto, Arial, sans-serif;
+  aspect-ratio: 1120 / 556;
+  --u: calc(100cqw / 1040);
+}
+
+.surface[data-example="loft"][data-dark="false"] { background: #dee1e4; }
+
+.phone .surface[data-example="loft"] {
+  aspect-ratio: 480 / 1040;
+  --u: calc(100cqw / 351);
 }
 
 .surface[data-example="dollhouse"] {

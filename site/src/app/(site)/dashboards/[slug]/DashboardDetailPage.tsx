@@ -12,6 +12,7 @@ import { textFor, type T } from "@/i18n/text";
 import { CREDIT, dashboardPrompt, dashboards, skillUrl, themeRepo } from "@/lib/dashboards";
 import { breadcrumbLd, pageMetadata } from "@/lib/seo";
 import { DashboardDemo } from "../DashboardDemo";
+import { LoftCredit } from "../LoftCredit";
 import { loadExample } from "../loadExample";
 import s from "../gallery.module.css";
 
@@ -75,6 +76,7 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
   const d = findDashboard(slug);
   const t = textFor(lang);
   const at = (href: string) => linkIn(lang, href);
+  const loft = d.slug === "loft";
   const rooms = d.slug === "rooms";
   const lake = d.slug === "lake-house";
   const example = loadExample(d.slug);
@@ -108,6 +110,7 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
       >
         <a className={m.btn} href="#use">{t("gallery.detail.use")}</a>
       </PageHead>
+      {loft && <p className={s.note}><LoftCredit t={t} /></p>}
       {"inspiration" in d && (
         <p className={s.note}>
           {rich(t, "gallery.inspiration", { author: <a href={d.inspiration.url}>{d.inspiration.author}</a> })}
@@ -119,7 +122,7 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
         </ClientText>
         <details className={s.captures}>
           <summary>{t("gallery.demo.originals")}</summary>
-          <p className={s.note}>{t("gallery.detail.note", { sizes: "1080 × 2340, 1280 × 800" })}</p>
+          <p className={s.note}>{t(loft ? "gallery.detail.loft.note" : "gallery.detail.note", { sizes: "1080 × 2340, 1280 × 800" })}</p>
           <div className={s.shots}>
             {example.scenes.map(scene => (
               <figure key={scene.id}>
@@ -227,6 +230,8 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
                     dateLine: <code>sensor.date_line</code>,
                     houseLine: <code>sensor.house_line</code>,
                     mood: <code>input_select.mood</code>,
+                  }) : loft ? rich(t, "gallery.detail.manual.step3Loft", {
+                    helpers: <a href={`${source}#helpers`}>{t("gallery.detail.manual.loftHelpers")}</a>,
                   }) : rich(t, "gallery.detail.manual.step3Dollhouse", {
                     dateLine: <code>sensor.date_line</code>,
                     weatherLine: <code>sensor.weather_line</code>,
@@ -240,14 +245,14 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
                 })}
               </li>
             </ol>
-            <p>{t(rooms ? "gallery.detail.manual.tipRooms" : lake ? "gallery.detail.manual.tipLake" : "gallery.detail.manual.tipDollhouse")}</p>
+            <p>{t(rooms ? "gallery.detail.manual.tipRooms" : lake ? "gallery.detail.manual.tipLake" : loft ? "gallery.detail.manual.tipLoft" : "gallery.detail.manual.tipDollhouse")}</p>
           </details>
         </div>
       </ListCard>
       <ListCard id="checks" title={t("gallery.detail.checks.title")}>
         <div className={s.body}>
           <p>
-            {rich(t, rooms ? "gallery.detail.checks.p1Rooms" : lake ? "gallery.detail.checks.p1Lake" : "gallery.detail.checks.p1Dollhouse", {
+            {rich(t, rooms ? "gallery.detail.checks.p1Rooms" : lake ? "gallery.detail.checks.p1Lake" : loft ? "gallery.detail.checks.p1Loft" : "gallery.detail.checks.p1Dollhouse", {
               checker: <Link prefetch={false} href={at("/vitro#vitro-check")}>{t("gallery.detail.checks.checker")}</Link>,
             })}
           </p>
@@ -257,9 +262,9 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
             })}
           </p>
           <p>{t("gallery.detail.checks.undo")}</p>
-          <p>
-            {rich(t, "gallery.detail.checks.credit", { license: <a href="/dashboards/LICENSE.txt">{t("gallery.license")}</a> }, { credit: CREDIT })}
-          </p>
+          {!loft && (
+            <p>{rich(t, "gallery.detail.checks.credit", { license: <a href="/dashboards/LICENSE.txt">{t("gallery.license")}</a> }, { credit: CREDIT })}</p>
+          )}
         </div>
       </ListCard>
     </>

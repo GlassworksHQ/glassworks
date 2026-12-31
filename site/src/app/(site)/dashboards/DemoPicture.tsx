@@ -86,6 +86,13 @@ const stillImages: Record<string, string> = {
   "/local/lakehouse/smoke.webp": "/local/lakehouse/smoke.png",
 };
 
+function stillImage(src: string) {
+  if (src.startsWith("/local/loft/") && /-(vacuum-trail|fan-blades)-/.test(src)) {
+    return src.replace(/\.webp$/, "-still.webp");
+  }
+  return stillImages[src] ?? src;
+}
+
 /** The actual positions, action targets, conditions and illustrations in the downloadable picture-elements card. */
 export function DemoPicture({ root, layout, states, dark, phone, motion, act }: PictureProps) {
   const file = (src: string) => root + src.replace(/^\/local\//, "/www/");
@@ -106,12 +113,12 @@ export function DemoPicture({ root, layout, states, dark, phone, motion, act }: 
       let body: ReactNode;
       if (layer.type === "image") {
         const src = layer.state_image?.[entity?.state] ?? (dark ? layer.dark_mode_image : undefined) ?? layer.image!;
-        const image = motion ? src : (stillImages[src] ?? src);
+        const image = motion ? src : stillImage(src);
         style.aspectRatio = layer.aspect_ratio?.replace(":", " / ");
         if (!/\/(?:none|clear)\.png$/.test(image)) style.backgroundImage = `url("${file(image)}")`;
       } else if (layer.type === "state-label") {
         style.padding = unit(8);
-        body = (layer.prefix ?? "") + (layer.attribute ? entity.attributes[layer.attribute] : display(entity));
+        body = (layer.prefix ?? "") + (layer.attribute ? entity.attributes[layer.attribute] : display(entity)) + (layer.suffix ?? "");
       } else {
         body = <SymbolIcon name={layer.icon!} />;
       }

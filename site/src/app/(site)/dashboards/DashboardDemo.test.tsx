@@ -3,12 +3,12 @@ import { join } from "node:path";
 import { imageSize } from "image-size";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { dashboardPrompt, dashboards, dollhouseInspiration } from "@/lib/dashboards";
+import { dashboardPrompt, dashboards, dollhouseInspiration, loftSource } from "@/lib/dashboards";
 import { DashboardDetailPage } from "./[slug]/DashboardDetailPage";
 import { DemoPicture } from "./DemoPicture";
 import { GalleryPage } from "./GalleryPage";
 import { loadExample } from "./loadExample";
-import { sceneStates, setBrightness, toggle, update, type Example, type States } from "./sampleHome";
+import { perform, sceneStates, setBrightness, toggle, update, type Example, type States } from "./sampleHome";
 
 function picture(example: Example, states: States, phone: boolean, view = example.scenes[0].view, motion = true, dark = false) {
   const layout = example.views[view][phone ? "phone" : "tablet"];
@@ -51,6 +51,68 @@ it("keeps the original wall panel credit with the gallery, example, prompt and Y
   ]) {
     expect(text).toContain(author);
     expect(text).toContain(url);
+  }
+});
+
+it("credits the original GitHub project and keeps the upstream MIT notice with Loft", () => {
+  const loft = dashboards.find(d => d.slug === "loft")!;
+  for (const text of [
+    renderToStaticMarkup(<GalleryPage lang="en" />),
+    renderToStaticMarkup(<DashboardDetailPage lang="es" slug="loft" />),
+    dashboardPrompt(loft),
+    readFileSync("public/dashboards/examples/loft/dashboard.yaml", "utf8"),
+  ]) {
+    expect(text).toContain(loftSource.author);
+    expect(text).toContain(loftSource.url);
+    expect(text).toContain("Handj");
+  }
+  expect(readFileSync(join("public", loftSource.license), "utf8")).toContain("Copyright (c) 2026 Rudy Mens - LazyAdmin.nl");
+});
+
+it("Loft shares light groups and scenes across rooms and gives each moving layer a still frame", () => {
+  const example = loadExample("loft");
+  const start = example.states;
+  const home = picture(example, start, false);
+  expect(home).toContain("room-christmas");
+  expect(home).toContain("526km");
+  expect(home).toContain("hour-19");
+  const off = toggle(start, "light.all_indoor");
+  expect(off["light.living"].state).toBe("off");
+  expect(off["light.bedside"].state).toBe("off");
+  expect(picture(example, off, false)).toContain("room-silent");
+  const cozy = perform(toggle(off, "input_boolean.winter"), {
+    action: "perform-action", perform_action: "scene.turn_on", target: { entity_id: "scene.cozy_mode" },
+  });
+  expect(cozy["light.all_indoor"].state).toBe("on");
+  expect(picture(example, cozy, false)).toContain("room-cozy");
+  expect(start["light.living"].state).toBe("on");
+  expect(start["input_boolean.scene_cozy"].state).toBe("off");
+
+  const cleaning = perform(start, { action: "perform-action", perform_action: "vacuum.start", target: { entity_id: "vacuum.pip" } });
+  for (const phone of [true, false]) {
+    const view = phone ? "home" : "more";
+    expect(picture(example, cleaning, phone, view)).toMatch(/vacuum-trail-day\.webp/);
+    expect(picture(example, start, phone, view)).not.toContain("vacuum-trail");
+    for (const [where, device] of [[view, "vacuum-trail"], ["bedroom", "fan-blades"]]) {
+      const still = picture(example, cleaning, phone, where, false);
+      expect(still).toContain(device);
+      for (const file of still.match(/\/demo\/www\/loft\/[\w.-]+-still\.webp/g) ?? []) {
+        expect(existsSync(file.replace("/demo/", "public/dashboards/examples/loft/")), file).toBe(true);
+      }
+      expect(still).toContain("-still.webp");
+    }
+  }
+});
+
+it("Loft applies the actual bedroom and garage actions from both layouts", () => {
+  const { states, views } = loadExample("loft");
+  for (const device of ["phone", "tablet"] as const) {
+    const tap = (view: string, title: string) =>
+      perform(states, views[view][device].elements.find(el => el.title === title)!.tap_action!);
+    expect(tap("garage", "Garage target 15 degrees")["climate.garage"].attributes.temperature).toBe(15);
+    expect(tap("bedroom", "Bedside 25%")["light.bedside"].attributes.brightness).toBe(64);
+    expect(tap("bedroom", "Bedside 0%")["light.bedside"].state).toBe("off");
+    expect(tap("game", "Play or pause speaker")["media_player.stereo"].state).toBe("paused");
   }
 });
 

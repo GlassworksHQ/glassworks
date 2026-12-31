@@ -1,21 +1,35 @@
 import { links, SITE } from "./links";
 
 // Source of the snapshots in public/dashboards (see site/README.md).
-const revision = "633a5529358b32368f2d64a4ae611609a123dac9";
+const revision = "7e5433e28b1c1cd0495d0056b2561e71817edd99";
 export const themeRepo = `${links.org}/glassworks-theme/tree/${revision}`;
 const raw = `https://raw.githubusercontent.com/GlassworksHQ/glassworks-theme/${revision}`;
 
 const SKILL_DIR = ".agents/skills/vitro-native-dashboard";
 export const skillUrl = `${links.s1}/blob/main/${SKILL_DIR}/SKILL.md`;
 
-/** Who the gallery says made the dashboards and their artwork. LICENSE.txt beside them is the theme repo's own. */
+/** The theme repository licenses its own examples. Loft also carries the upstream MIT notice. */
 export const CREDIT = "Glassworks";
 export const dollhouseInspiration = {
   author: "u/spsneo",
   url: "https://www.reddit.com/r/homeassistant/comments/1yy52vm/dashboard_on_my_wall_panel_made_in_collaboration/",
 };
 
+export const loftSource = {
+  author: "Rudy Mens",
+  url: "https://github.com/ruudmens/home-assistant-dashboard",
+  design: "https://dribbble.com/shots/20757344-Smart-Home-Concept-Design-originality",
+  license: "/dashboards/examples/loft/www/loft/LICENSE.txt",
+};
+
 export const dashboards = [
+  {
+    slug: "loft",
+    title: "Loft",
+    cover: "demo/christmas-tablet",
+    theme: "loft-theme.yaml",
+    artwork: "loft",
+  },
   {
     slug: "dollhouse",
     title: "Dollhouse",
@@ -42,6 +56,10 @@ export const dashboards = [
 
 export type Dashboard = (typeof dashboards)[number];
 
+const loft = `Keep the original dashboard and artwork credit to ${loftSource.author} (LazyAdmin.nl), ${loftSource.url}, the MIT notice in www/loft/LICENSE.txt, and Handj’s wall concept ${loftSource.design}. Keep the four view_columns and orientation layouts in each retained view, the separate phone composition, and relative navigation. Use Home Assistant 2026.10 or later with core sections and picture-elements only.
+
+Map the four scene actions, the indoor light group, the Christmas switch and the other helpers in the README to confirmed entities. Check which switches actually control the charger and heat pump and which setpoints the thermostat supports. The price and weather profiles are illustrative. Use short labels without duplicate units. If a device or sensor is missing, remove its controls, readings and conditional images across all layouts. Keep the still images for reduced motion.`;
+
 const dollhouse = `Preserve the design credit to ${dollhouseInspiration.author} and the original post ${dollhouseInspiration.url}. Keep the Dollhouse theme, the eight illustrations and the four layouts selected by view_columns and screen orientation (Home Assistant 2026.10 or later). Use only built-in sections and picture-elements. Keep light and dark artwork, image paths, positions and tap targets aligned. A room tap toggles its light and a hold opens details. The fans and blind have separate buttons. A tap on the front door only opens details.
 
 Keep the animated fan and cleaning robot bound to their actual states. For missing devices, remove the associated action, label and state layers in every layout. A room can stay as scenery. Use short friendly names and adapt the date and weather helpers in the README. No HACS cards.`;
@@ -61,7 +79,7 @@ git -C glassworks sparse-checkout set --no-cone ${SKILL_DIR}/ engines/engine-vit
 git clone ${links.org}/glassworks-theme
 git -C glassworks-theme checkout ${revision}`;
 
-const instructions = { rooms, "lake-house": lakeHouse, dollhouse };
+const instructions = { loft, rooms, "lake-house": lakeHouse, dollhouse };
 
 export function dashboardPrompt(d: Dashboard) {
   const source = `${raw}/examples/${d.slug}`;

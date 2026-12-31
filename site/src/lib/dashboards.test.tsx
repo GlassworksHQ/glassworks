@@ -18,7 +18,7 @@ it.each(dashboards)("offers one prompt, the original $title YAML and a manual se
   const path = `/dashboards/examples/${d.slug}/dashboard.yaml`;
   expect(html).toContain(`href="${path}"`);
   const audit = auditDashboard(readFileSync(join(__dirname, "../../public", path), "utf8"));
-  expect(audit.views).toHaveLength(d.slug === "rooms" ? 5 : 1);
+  expect(audit.views).toHaveLength(d.slug === "rooms" || d.slug === "loft" ? 5 : 1);
   expect(audit.isFullyNative).toBe(true);
   const prompt = html.match(/<pre[^>]*><code>([\s\S]*?)<\/code><\/pre>/)?.[1] ?? "";
   for (const file of ["dashboard.yaml", d.theme, "README.md"]) {
@@ -69,7 +69,7 @@ it("links all four Lake House dependencies to their repositories", async () => {
   }
 });
 
-it.each([["dollhouse", "wall panel"], ["rooms", "wall panel"], ["lake-house", "tablet"]])("names the intended screen for %s in search results", async (slug, screen) => {
+it.each([["loft", "wall panel"], ["dollhouse", "wall panel"], ["rooms", "wall panel"], ["lake-house", "tablet"]])("names the intended screen for %s in search results", async (slug, screen) => {
   const meta = await generateMetadata({ params: Promise.resolve({ slug }) });
   expect(String(meta.title).toLowerCase()).toContain(screen + " dashboard");
 });

@@ -7,7 +7,7 @@ vi.mock("./docs", () => ({ lastChanged: () => undefined }));
 
 it("lists the dashboard gallery and each example", () => {
   const paths = sitemapEntries().map(({ url }) => new URL(url).pathname);
-  expect(paths).toEqual(expect.arrayContaining(["/dashboards", "/dashboards/rooms", "/dashboards/lake-house", "/dashboards/dollhouse"]));
+  expect(paths).toEqual(expect.arrayContaining(["/dashboards", "/dashboards/loft", "/dashboards/rooms", "/dashboards/lake-house", "/dashboards/dollhouse"]));
 });
 
 it("publishes the Developers landing page once at its canonical URL", () => {

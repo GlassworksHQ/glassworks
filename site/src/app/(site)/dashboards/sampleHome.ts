@@ -1,4 +1,4 @@
-// Only the three published examples reach this simulator. There is no URL, account or service connection.
+// Only the published examples reach this simulator. There is no URL, account or service connection.
 import type { Dashboard } from "@/lib/dashboards";
 
 type Attributes = Record<string, string | number | boolean | string[] | null>;
@@ -16,7 +16,7 @@ export type Action = {
   navigation_path?: string;
   perform_action?: string;
   target?: { entity_id: string };
-  data?: { brightness_step_pct?: number; option?: string };
+  data?: { brightness_step_pct?: number; brightness_pct?: number; temperature?: number; option?: string };
 };
 
 type Condition = {
@@ -44,6 +44,7 @@ export type Layer = {
   icon?: string;
   style: Record<string, string | number>;
   prefix?: string;
+  suffix?: string;
   tap_action?: Action;
   hold_action?: Action;
   conditions?: Condition[];
@@ -108,6 +109,17 @@ export function update(states: States, id: string, state: string, attributes: At
   const changed = { state, attributes: { ...entity.attributes, ...attributes } };
   const next = { ...states, [id]: changed };
   if (id.startsWith("light.")) {
+    const group = next["light.all_indoor"];
+    const members = group?.attributes.entity_id;
+    if (Array.isArray(members)) {
+      if (id === "light.all_indoor") {
+        for (const member of members) {
+          next[member] = { state, attributes: { ...next[member].attributes, brightness: changed.attributes.brightness } };
+        }
+      } else if (members.includes(id)) {
+        next["light.all_indoor"] = { ...group, state: members.some(member => next[member].state === "on") ? "on" : "off" };
+      }
+    }
     const sensor = "sensor." + id.slice(6) + "_brightness";
     const level = state === "on" ? Number(changed.attributes.brightness || 255) : 0;
     if (next[sensor]) next[sensor] = { ...next[sensor], state: String(Math.round(100 * level / 255)) };
@@ -130,7 +142,49 @@ export function toggle(states: States, id: string) {
     case "media_player": return update(states, id, current === "playing" ? "paused" : "playing");
     case "vacuum": return update(states, id, current === "cleaning" ? "docked" : "cleaning");
     case "lock": return update(states, id, current === "locked" ? "unlocked" : "locked");
+    case "switch":
+    case "input_boolean":
     case "binary_sensor": return update(states, id, current === "on" ? "off" : "on");
+    default: return states;
+  }
+}
+
+// These scene effects belong to Loft's fictional home. A real installation runs the user's scenes.
+function loftScene(states: States, scene: string) {
+  const members = states["light.all_indoor"]?.attributes.entity_id;
+  if (!Array.isArray(members)) return states;
+  let next = states;
+  for (const mode of ["cooking", "cozy", "gameboard"]) {
+    next = update(next, "input_boolean.scene_" + mode, scene === `scene.${mode}_mode` ? "on" : "off");
+  }
+  for (const id of members) {
+    let level = 100;
+    if (scene === "scene.cozy_mode" || (scene === "scene.gameboard_mode" && id !== "light.game")) level = 25;
+    if (scene === "scene.cooking_mode" && id !== "light.living") level = 60;
+    next = setBrightness(next, id, level);
+  }
+  return next;
+}
+
+export function perform(states: States, action: Action): States {
+  const id = action.target?.entity_id;
+  if (!id || !states[id]) return states;
+  const entity = states[id];
+  switch (action.perform_action) {
+    case "light.turn_on": {
+      const percent = entity.state === "on" ? Math.round(Number(entity.attributes.brightness ?? 255) / 2.55) : 0;
+      const step = action.data?.brightness_step_pct;
+      return setBrightness(states, id, step === undefined ? action.data?.brightness_pct ?? 100 : percent + step);
+    }
+    case "light.turn_off": return setBrightness(states, id, 0);
+    case "climate.set_temperature": {
+      const temperature = action.data?.temperature;
+      return temperature === undefined ? states : update(states, id, entity.state, { temperature });
+    }
+    case "scene.turn_on": return loftScene(states, id);
+    case "vacuum.start": return update(states, id, "cleaning");
+    case "vacuum.return_to_base": return update(states, id, "docked");
+    case "media_player.media_play_pause": return toggle(states, id);
     default: return states;
   }
 }
