@@ -10,7 +10,7 @@ import { buttonCardReasons, expandButtonCards, hasButtonCardTemplateUrls } from 
 import { cssCustomPropertyName, cssDeclaredVarNames, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar, indexOfCssVar, isKotlinWhitespace, splitTopLevel, startsWithCssVar, stripCssComments } from "./vitroCss";
 import { shadowKind } from "./vitroCssShadow";
 import { drawsTextShadow, textApart } from "./vitroTextShadow";
-import { clockDateHasNoWidth, clockDatePart, clockDateSettles, clockDateUndrawn, clockMarginUndrawn } from "./vitroClockDate";
+import { clockDateHasNoWidth, clockDatePart, clockDateSettles, clockDateUndrawn, cardMarginUndrawn } from "./vitroClockDate";
 import type { Filled } from "./vitroTemplate";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
@@ -2443,7 +2443,7 @@ function checkDeclarations(
       continue;
     }
     if (!checkable) continue;
-    const problem = asCard && type === "clock" && name.startsWith("margin") && clockMarginUndrawn(value) ? "isn't drawn natively" : asCard || (asStack && name !== "display") ? checkCardValue(name, value, pinned, position, shown, notes) : asCascade || asStack ? checkCascadeValue(sheet, name, value, position, shown, notes) : null;
+    const problem = (asCard || asStack) && name.startsWith("margin") && cardMarginUndrawn(value) ? "isn't drawn natively" : asCard || (asStack && name !== "display") ? checkCardValue(name, value, pinned, position, shown, notes) : asCascade || asStack ? checkCascadeValue(sheet, name, value, position, shown, notes) : null;
     if (problem) reasons.add(`card_mod \`${key}\` ${shown()} ${problem}`);
   }
 }

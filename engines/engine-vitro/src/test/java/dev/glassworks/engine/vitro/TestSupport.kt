@@ -395,8 +395,12 @@ class FakeHaServer {
         return out
     }
 
-    /** HA changed its panels (`frontend/update_panel`, a dashboard added or removed): `panels_updated` on the newest connection. */
+    /**
+     * HA changed its panels (`frontend/update_panel`, a dashboard added or removed): `panels_updated` on the newest connection.
+     * The client subscribes just after its first `get_panels` answer, so this waits for that.
+     */
     fun pushPanelsUpdated() {
+        awaitCondition("panels_updated subscribed") { eventSubscriptionId("panels_updated") != null }
         pushEvent(eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
     }
 

@@ -74,6 +74,12 @@ internal open class ReachingScrollView(context: Context) : InsetScrollView(conte
     /** Where the lowest of the [runners] ends in the content, px; 0 without one. */
     private var reach = 0
 
+    // A margin can move a whole card past the band ViewportCull keeps ready. Record the edge of its
+    // outer grid or masonry item during the existing layout walk, including cards nested in stacks.
+    private var overruns: MutableMap<View, Int>? = null
+
+    fun overrunOf(child: View): Int = overruns?.get(child) ?: 0
+
     fun reachFor(card: View) {
         if ((card as RunsPastSlot).runsPastSlotPx > 0) runners.add(card) else if (!runners.remove(card)) return
         requestLayout()
@@ -88,6 +94,7 @@ internal open class ReachingScrollView(context: Context) : InsetScrollView(conte
         super.onLayout(changed, l, t, r, b)
         val content = getChildAt(0) ?: return
         val was = reach
+        overruns?.clear()
         reach = if (runners.isEmpty()) 0 else runners.maxOf { endIn(content, it) }
         // The content must grow, or was made this tall for a card that no longer needs it.
         if (reach > content.height || reach < was && content.height == was) post(::requestLayout)
@@ -99,6 +106,10 @@ internal open class ReachingScrollView(context: Context) : InsetScrollView(conte
         var v = card
         while (v !== content) {
             if (v.visibility != VISIBLE) return 0
+            if (card is SlotHeightFrame && y > v.height && (v.parent as? CullableContainer)?.cullsChildren == true) {
+                val extra = overruns ?: java.util.IdentityHashMap<View, Int>().also { overruns = it }
+                extra[v] = maxOf(extra[v] ?: 0, y - v.height)
+            }
             y += v.top
             v = v.parent as? View ?: return 0
         }

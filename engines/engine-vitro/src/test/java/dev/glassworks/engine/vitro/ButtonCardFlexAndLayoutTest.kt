@@ -18,6 +18,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ButtonCardPicture
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
 import dev.glassworks.engine.vitro.compat.ButtonCardCompat
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -87,6 +88,37 @@ class ButtonCardFlexAndLayoutTest {
             v = v.parent as? View
         }
         return x to y
+    }
+
+    /** button-card 7.1.1 in two 432px HA sections on frontend 20261125.7. All offsets are from the card's top. */
+    @Test
+    fun sectionModeCentersTheRowsTogetherAndStillLetsFractionalTracksGrow() {
+        store.putLocal(EntityState("light.desk", "off", mapOf("friendly_name" to "Desk")))
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val host = controller.get()
+                val dp = host.resources.displayMetrics.density
+                val width = (432 * dp).roundToInt()
+                fun check(height: Int, expected: Int, extra: String = "", part: String = "Desk") {
+                    val options = """"section_mode":true,"entity":"light.desk","icon":"mdi:lightbulb"$extra"""
+                    val card = buildCard(host, options, width)
+                    val h = (height * dp).roundToInt()
+                    card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                    card.layout(0, 0, width, h)
+                    val y = posIn(text(card, part), card).second
+                    assertEquals("$dpi dpi, height $height, $extra", expected.toDouble(), y / dp.toDouble(), 1.5)
+                }
+                check(312, 235)
+                check(248, 203)
+                check(120, 80)
+                for ((layout, top) in listOf("icon_name" to 190, "icon_state" to 190, "name_state" to 246, "icon_name_state" to 272)) {
+                    check(312, top, ""","layout":"$layout","show_state":true,"show_label":true,"label":"Room"""", "Room")
+                }
+                check(312, 272, ""","styles":{"grid":[{"grid-template-rows":"1fr auto auto auto"}]}""")
+            }
+        }
     }
 
     private fun solidBitmap(w: Int, h: Int, color: Int, natW: Int = w, natH: Int = h): Bitmap =

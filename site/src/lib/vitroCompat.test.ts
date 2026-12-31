@@ -21,7 +21,7 @@ import {
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
 import { shadowKind } from "./vitroCssShadow";
-import { clockDatePart, clockDateUndrawn, clockMarginUndrawn } from "./vitroClockDate";
+import { clockDatePart, clockDateUndrawn, cardMarginUndrawn } from "./vitroClockDate";
 import { renderTemplate } from "./vitroTemplate";
 import { cssPaint } from "./vitroCssPaint";
 import { cssCustomPropertyName, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar } from "./vitroCss";
@@ -900,6 +900,11 @@ describe("auditDashboard and the cards built from a configuration", () => {
   it("notes a layout-card grid whose gap is a variable", () => {
     const warnings = (layout: object) => auditDashboard(JSON.stringify({ views: [{ type: "custom:grid-layout", layout, cards: [] }] })).warnings;
     expect(warnings({ "grid-gap": "calc(var(--g) * 2)" })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    const both = { "grid-row-gap": "4px", "grid-column-gap": "4px" };
+    expect(warnings({ "grid-gap": "var(--g)", ...both }), "others go over it").toEqual([]);
+    expect(warnings({ ...both, "grid-gap": "var(--g)" })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    expect(warnings({ "grid-gap": "var(--g)", "grid-row-gap": "4px" })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    expect(warnings({ ...both, mediaquery: { "(max-width: 800px)": { "grid-row-gap": "var(--g)", "grid-gap": "2px" } } })).toEqual([]);
     expect(warnings({ "grid-gap": "8px", mediaquery: { "(max-width: 800px)": { "grid-gap": "var(--g)" } } })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
     expect(warnings({ "grid-gap": "8px" })).toEqual([]);
   });
@@ -1206,9 +1211,13 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   it("names what the clock doesn't draw on its date", () => {
     const { cases, margins } = JSON.parse(readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/clock-date-style-cases.json"), "utf8")) as {
       cases: { what: string; css: string; undrawn: string[] }[];
-      margins: { css: string; drawn: boolean }[];
+      margins: { card?: object; css: string; drawn: boolean; island?: boolean }[];
     };
-    for (const { css, drawn } of margins) expect(native({ type: "clock", card_mod: { style: css } }).length === 0, css).toBe(drawn);
+    for (const { card = { type: "clock" }, css, drawn, island: inBrowser } of margins) {
+      const config = { ...card, card_mod: { style: css } };
+      if (inBrowser) island(config, "margin");
+      else expect(native(config).length === 0, css).toBe(drawn);
+    }
     for (const { what, css, undrawn } of cases) {
       const notes = native({ type: "clock", date_format: "long", card_mod: { style: { "hui-clock-card-digital$": css } } });
       const named = notes.flatMap((n) => [...n.matchAll(/`(\S+) \{ ([\w-]+): [^`]*` isn't drawn natively/g)].map((m) => `${m[1]} ${m[2]}`));
@@ -1226,7 +1235,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(clockDatePart(`${"(".repeat(n / 2)}${")".repeat(n / 2)}.date`)).toBe(".date");
     expect(clockDatePart("[".repeat(n))).toBeUndefined();
     for (const value of ["1".repeat(n), "a-".repeat(n / 2), "1.1.".repeat(n / 4), "-".repeat(n), "10px ".repeat(n / 5)]) {
-      clockMarginUndrawn(value);
+      cardMarginUndrawn(value);
       clockDateUndrawn(".date-container", "margin-top", value, true);
     }
     expect(performance.now() - started).toBeLessThan(4000);

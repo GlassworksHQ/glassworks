@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import android.app.Application
 import dev.glassworks.engine.vitro.cards.ButtonCardTemplates
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandBudget
@@ -24,6 +25,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * The strict compat rule (#799 item 0g): a native card claims a config only when it draws every option and value in
@@ -31,7 +35,10 @@ import org.junit.Test
  * frontend (a built-in card, or a custom card holding built-in ones, [WebFallback]). The cases in
  * `native-options-cases.json` are the auditors' findings and plain configs that must stay native; the site's checker
  * reads the same file (vitroCompat.test.ts), so the two can't route a config differently.
+ * With Android's JSON, which keeps the keys in order as a panel does: a layout-card's later key goes over an earlier one.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class NativeOptionsTest {
     private val cases = JSONObject(
         javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/compat/native-options-cases.json")!!.use { it.readBytes().toString(Charsets.UTF_8) },
