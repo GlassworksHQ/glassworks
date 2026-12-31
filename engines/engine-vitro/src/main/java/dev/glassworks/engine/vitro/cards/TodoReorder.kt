@@ -231,6 +231,9 @@ internal class TodoReorder(
         /** The handle's icon, CSS px. From 2026.12 a row is as high as it needs. */
         const val ICON = 24f
 
+        /** Its place at the row's end from 2026.12, CSS px: the icon and 4 px on each side. */
+        const val SLOT = 32f
+
         const val UP = "ui.panel.config.automation.editor.move_up"
         const val DOWN = "ui.panel.config.automation.editor.move_down"
         const val FAILED = "ui.panel.config.areas.dialog.reorder_failed"

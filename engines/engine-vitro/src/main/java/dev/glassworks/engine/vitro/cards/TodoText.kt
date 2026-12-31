@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.content.Context
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.text.Layout
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.SpannableStringBuilder
@@ -25,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.rtlByHand
+import kotlin.math.abs
 
 /**
  * A to-do item's summary or a part of its description: lines that break between words only, as `white-space: normal` breaks
@@ -57,6 +59,13 @@ internal class TodoText(context: Context) : CssWrapText(context) {
     /** Whether its last line ends in the "…" of a cut. */
     var isCut = false
         private set
+
+    /**
+     * The width GeckoView gives it, device px, where its layout knows that to a fraction of a px: its lines break there, not at the
+     * view's whole px. A date 47.9 px wide wraps in a box of 47.6, which a view of 48 px doesn't show (#4293).
+     */
+    var exactBox: Float? = null
+        set(v) { if (field != v) { field = v; madeBox = -1; forceLayout() } }
 
     private var whole: CharSequence = ""
     private var setting = false
@@ -111,26 +120,28 @@ internal class TodoText(context: Context) : CssWrapText(context) {
         madeTypeface = p.typeface
         val au = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
         val indent = (whole as? Spanned)?.getSpans(0, 1, LeadingMarginSpan::class.java)?.sumOf { it.getLeadingMargin(true) } ?: 0
-        val room = GeckoTextCut.toAppUnits((box - indent).coerceAtLeast(0).toFloat(), au)
+        val viewRoom = GeckoTextCut.toAppUnits((box - indent).coerceAtLeast(0).toFloat(), au)
+        val room = exactBox?.takeIf { abs(it - box) < MOST_ROUNDED_AWAY }?.let { GeckoTextCut.toAppUnits((it - indent).coerceAtLeast(0f), au) } ?: viewRoom
         val own = !pageRtl(this) && !GeckoWrap.breaksBetweenChars(whole)
-        val words = if (!own) null else when (wrap) {
+        val broken = if (!own) null else when (wrap) {
             Wrap.WORDS -> overflowing(room, au)
             Wrap.ALERT -> null
             Wrap.ALERT_MINIMUM -> alertLines(room, au)
         }
+        val words = broken ?: if (wrap == Wrap.WORDS) otherLines(room, viewRoom, box - indent, au) else null
         // Lines of its own never wrap again, and the view's edge clips what's too wide.
         val lines = words?.let {
             SpannableStringBuilder(whole).apply { for (i in it.lastIndex downTo 1) replace(it[i - 1].end, it[i].start, "\n") }
         }
         if (wrap != Wrap.WORDS) {
             show(lines)
-            setHorizontallyScrolling(lines != null)
+            setHorizontallyScrolling(lines != null && own)
             return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
-        val laid = laidOut(lines ?: whole, if (lines == null) box else WIDE)
+        val laid = laidOut(lines ?: whole, if (lines == null || !own) box else WIDE)
         isCut = laid.lineCount > clampLines || moreFollows
         show(if (isCut) cut(lines ?: whole, laid, room, au) else lines)
-        setHorizontallyScrolling(lines != null)
+        setHorizontallyScrolling(lines != null && own)
         // TalkBack reads what's shown, from its own transformation (and announces checkbox state when present).
         if (!hasInlineImages) {
             val said = MdCheckboxSpan.describe(whole) ?: if (shown != null) whole.toString() else null
@@ -175,6 +186,21 @@ internal class TodoText(context: Context) : CssWrapText(context) {
         return lines.takeIf { it.any { l -> (l.start until l.end).sumOf { i -> adv[i].toLong() } > room } }
     }
 
+    /**
+     * The lines of [whole] in its exact [room], where Android's in the view ([viewRoom], [viewPx]) can be others: a line ends elsewhere for
+     * the fraction of a px between the two, or fits as Gecko adds its letters up and not as Android does. Else null: Android's are
+     * right. Right to left, or in a script Android breaks, only lines it won't break again in the view.
+     */
+    private fun otherLines(room: Long, viewRoom: Long, viewPx: Int, au: Int): List<GeckoWrap.Line>? {
+        if (exactBox == null || whole.any { it == '\n' }) return null
+        val adv = advances(whole, 0, whole.length, au)
+        val lines = GeckoWrap.breakAnywhereAllowed(whole, adv, room)
+        val wide = lines.any { Layout.getDesiredWidth(whole, it.start, it.end, paint) > viewPx }
+        if (wide) return lines.takeUnless { pageRtl(this) || GeckoWrap.breaksBetweenChars(whole) }
+        val inView = if (room == viewRoom) lines else GeckoWrap.breakAnywhereAllowed(whole, adv, viewRoom)
+        return lines.takeIf { lines.map { it.start } != inView.map { it.start } }
+    }
+
     /** The advances of [text] from [from] to [to], each part in its own font. */
     private fun advances(text: CharSequence, from: Int, to: Int, au: Int): IntArray {
         if (text !is Spanned) return GeckoTextCut.advances(text.subSequence(from, to), paint, au)
@@ -198,5 +224,8 @@ internal class TodoText(context: Context) : CssWrapText(context) {
     private companion object {
         /** Wider than any line. */
         const val WIDE = 1 shl 20
+
+        /** What whole-px paddings can leave out of a row's width, px: a box further off isn't this view's. */
+        const val MOST_ROUNDED_AWAY = 4f
     }
 }
