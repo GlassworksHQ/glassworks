@@ -166,7 +166,7 @@ object WebFallback {
             // at-rules, border-image, keyframes, etc.), so the view goes to HA's frontend.
             if (type == "custom:mod-card") CardCompat.cardModReasons(card).firstOrNull()?.let { return Decision(it, type) }
         }
-        if (type == "picture-elements") buttonElementReason(card.raw)?.let { return Decision(it, type) }
+        if (type == "picture-elements") buttonElementReason(card.raw, card.hasButtonCardTemplatesUrl)?.let { return Decision(it, type) }
         if (type == "markdown") CardCompat.markdownReasons(card.raw.optString("content", "")).firstOrNull()?.let { return Decision(it, type) }
         if (type == "clock" && card.raw.text("clock_style") == "analog" &&
             hasUnsupportedAnalogFaceBackground(card, deferUnresolvedVar = true)) {
@@ -182,13 +182,13 @@ object WebFallback {
      * Why a `custom:button-card` in a picture-elements card's elements ([raw]) isn't Vitro's to draw, or null. No island takes it:
      * a page is opaque, so it would cover the picture.
      */
-    private fun buttonElementReason(raw: JSONObject): String? {
+    private fun buttonElementReason(raw: JSONObject, hasTemplateUrls: Boolean): String? {
         val elements = raw.optJSONArray("elements") ?: return null
         for (i in 0 until elements.length()) {
             val el = elements.optJSONObject(i) ?: continue
             val why = when (el.text("type")) {
-                "conditional" -> buttonElementReason(el)
-                "custom:button-card" -> LovelaceParser.parseCard(el).compat.takeIf { it.route == CardRoute.ISLAND }
+                "conditional" -> buttonElementReason(el, hasTemplateUrls)
+                "custom:button-card" -> LovelaceParser.parseCard(el, hasTemplateUrls = hasTemplateUrls).compat.takeIf { it.route == CardRoute.ISLAND }
                     ?.let { "a `custom:button-card` on a picture-elements card that Vitro doesn't draw itself: ${it.reasons.first()}" }
                 else -> null
             }
