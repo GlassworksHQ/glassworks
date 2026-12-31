@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.ui.panelMessage
 import dev.glassworks.dock.DockRow
 import dev.glassworks.frame.friendlyName
@@ -53,6 +54,8 @@ object S1Settings {
         blueprints: (String) -> SettingsItem.Blueprints? = { null },
         /** Opens the Wi-Fi setup screen from the panel's Network page while offline; null on the Manage page. */
         openWifiSetup: (() -> Unit)? = null,
+        /** Makes the app Glassworks Pocket, where it may be; null on the Manage page: Pocket is for whoever holds the device. */
+        toPocket: dev.glassworks.pocket.PocketMode.Offer? = null,
         /** The device: the frame's Device page and the Screen page's hardware ([ScreenHardware.of]) read it. */
         context: Context,
     ): KioskSettingsOverlay.Model {
@@ -84,19 +87,26 @@ object S1Settings {
                     val apply = { runtime.screen.setManualBrightness(level) }
                     if (Looper.myLooper() == Looper.getMainLooper()) apply() else Handler(Looper.getMainLooper()).post(apply)
                 },
+                dimLevel = {
+                    val apply = { runtime.screen.refreshDim() }
+                    if (Looper.myLooper() == Looper.getMainLooper()) apply() else Handler(Looper.getMainLooper()).post(apply)
+                },
                 rotation = {
                     val i = Intent().putExtra("screen_rotation", prefs.screenRotation.id)
                     if (Looper.myLooper() == Looper.getMainLooper()) runtime.commandSink?.invoke(i)
                     else Handler(Looper.getMainLooper()).post { runtime.commandSink?.invoke(i) }
                 },
                 screenAwake = {
-                    val wake = { if (!runtime.screen.screenOn) runtime.screen.wake("settings") }
+                    val wake = { if (!runtime.screen.screenOn || runtime.screen.dimmed) runtime.screen.wake(ScreenReason.SETTINGS) }
                     if (Looper.myLooper() == Looper.getMainLooper()) wake() else Handler(Looper.getMainLooper()).post(wake)
                 },
                 closeSetup = { runtime.lanSetup?.close() },
                 factoryReset = { done -> factoryReset(runtime, prefs, context).run(done) },
+                pocket = toPocket,
             ),
             hardware = hardware,
+            dimFloor = runtime.screen.visibleFloor,
+            backlightGoesOff = dev.glassworks.platform.WindowBrightness.goesOff(context),
             screensavers = runtime.extensions?.let { it::screensavers },
             screenBlueprints = blueprints(CoreSettings.SCREEN),
             account = runtime.dashboardAccount::shown,
@@ -131,7 +141,7 @@ object S1Settings {
         val shardSections = runtime.extensions?.let { SaverRow.with(it.settings(), it.screensavers(), prefs.screensaver) }.orEmpty()
         val ordered = settingsOrder(core.sections() + listOfNotNull(shards?.let { SettingsPlace.SHARDS to it }), sections + shardSections)
         val ha = withHaLink(ordered) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haSeen) }
-        return KioskSettingsOverlay.Model(ha, version, sections.map { it.id }.toSet(), frameName(runtime))
+        return KioskSettingsOverlay.Model(ha, version, sections.map { it.id }.toSet(), frameName(runtime), mapOf(CoreSettings.SCREEN to core.apiRows()))
     }
 
     /** The factory reset's steps on this app: HaAuth's sign-out, the core's settings files, the Manage page's browsers. */

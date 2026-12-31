@@ -5,6 +5,11 @@ import { sitemapEntries } from "./routes";
 vi.mock("./apiDocs", () => ({ apiReferences: () => new Map() }));
 vi.mock("./docs", () => ({ lastChanged: () => undefined }));
 
+it("lists the dashboard gallery and each example", () => {
+  const paths = sitemapEntries().map(({ url }) => new URL(url).pathname);
+  expect(paths).toEqual(expect.arrayContaining(["/dashboards", "/dashboards/rooms", "/dashboards/lake-house"]));
+});
+
 it("publishes the Developers landing page once at its canonical URL", () => {
   const developers = sitemapEntries().filter(({ url }) => new URL(url).pathname === "/developers");
   expect(developers).toEqual([{ url: "https://www.glassworks.dev/developers" }]);

@@ -15,6 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import org.junit.Rule
@@ -73,13 +74,13 @@ class SigninMovedTest {
      * Sign in step wakes the screen and keeps it on (MainActivity's stayOn reads [SetupOverlay.needsHomeAssistant]).
      */
     @Test fun aNoTouchScreenWakesAndStaysOnForTheMovedSignIn() {
-        val wakes = ArrayList<String>()
+        val wakes = ArrayList<ScreenReason>()
         val s = screen(Input.NONE, signinMoved = true) { it.presenceSensor = false; it.wakeScreen = { r -> wakes += r } }
-        assertEquals(listOf("setup"), wakes)
+        assertEquals(listOf(ScreenReason.SETUP), wakes)
         assertTrue("kept on", s.needsHomeAssistant)
 
         val calm = screen(Input.NONE, signinMoved = false) { it.presenceSensor = false; it.wakeScreen = { r -> wakes += r } }
-        assertEquals("a set-up panel's Sign in step otherwise stays dark", listOf("setup"), wakes)
+        assertEquals("a set-up panel's Sign in step otherwise stays dark", listOf(ScreenReason.SETUP), wakes)
         assertFalse(calm.needsHomeAssistant)
     }
 

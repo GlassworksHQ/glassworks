@@ -5,7 +5,7 @@
  "pngSha256": "7b49c815949c49e7515df8c99fec1dd17a0b4b905b84893eb918bc4539a44133",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -1462,6 +1462,7 @@
      "component.hue.entity.sensor.zigbee_connectivity.state.connected": "Connected",
      "component.hue.entity.sensor.zigbee_connectivity.state.connectivity_issue": "Connectivity issue",
      "component.hue.entity.sensor.zigbee_connectivity.state.disconnected": "Disconnected",
+     "component.hue.entity.sensor.zigbee_connectivity.state.pending_discovery": "Pending discovery",
      "component.hue.entity.sensor.zigbee_connectivity.state.unidirectional_incoming": "Unidirectional incoming",
      "component.hue.entity.switch.light_sensor_enabled.name": "Light sensor enabled",
      "component.hue.entity.switch.motion_aware.name": "MotionAware",

@@ -5,7 +5,7 @@
  "pngSha256": "ae1694a06db78ba96f66d64ddfe0448e566502d4a6b55e5e5082a3519e2a894e",
  "captureEnv": 4,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -278,6 +278,69 @@
    "result": {
     "issues": []
    }
+  },
+  {
+   "request": {
+    "type": "config/auth/list"
+   },
+   "events": [],
+   "result": [
+    {
+     "id": "parity-user",
+     "name": "Sam",
+     "is_owner": true,
+     "is_admin": true,
+     "credentials": [
+      {
+       "auth_provider_type": "homeassistant",
+       "auth_provider_id": null
+      }
+     ],
+     "mfa_modules": [],
+     "system_generated": false,
+     "group_ids": [
+      "system-admin"
+     ],
+     "username": "parity",
+     "is_active": true,
+     "local_only": false
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "logbook/event_stream",
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "end_time": "2027-11-12T16:08:00.000Z",
+    "entity_ids": [
+     "button.doorbell_test"
+    ]
+   },
+   "events": [
+    {
+     "events": [
+      {
+       "entity_id": "button.doorbell_test",
+       "state": "2026-11-11T20:08:00+00:00",
+       "when": 1794427680
+      },
+      {
+       "entity_id": "button.doorbell_test",
+       "state": "2026-11-12T12:38:00+00:00",
+       "when": 1794487080
+      }
+     ],
+     "start_time": 1794413280,
+     "end_time": 1794499680,
+     "partial": true
+    },
+    {
+     "events": [],
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
   },
   {
    "request": {
@@ -634,69 +697,6 @@
      }
     ]
    }
-  },
-  {
-   "request": {
-    "type": "config/auth/list"
-   },
-   "events": [],
-   "result": [
-    {
-     "id": "parity-user",
-     "name": "Sam",
-     "is_owner": true,
-     "is_admin": true,
-     "credentials": [
-      {
-       "auth_provider_type": "homeassistant",
-       "auth_provider_id": null
-      }
-     ],
-     "mfa_modules": [],
-     "system_generated": false,
-     "group_ids": [
-      "system-admin"
-     ],
-     "username": "parity",
-     "is_active": true,
-     "local_only": false
-    }
-   ]
-  },
-  {
-   "request": {
-    "type": "logbook/event_stream",
-    "start_time": "2026-11-11T16:08:00.000Z",
-    "end_time": "2027-11-12T16:08:00.000Z",
-    "entity_ids": [
-     "button.doorbell_test"
-    ]
-   },
-   "events": [
-    {
-     "events": [
-      {
-       "entity_id": "button.doorbell_test",
-       "state": "2026-11-11T20:08:00+00:00",
-       "when": 1794427680
-      },
-      {
-       "entity_id": "button.doorbell_test",
-       "state": "2026-11-12T12:38:00+00:00",
-       "when": 1794487080
-      }
-     ],
-     "start_time": 1794413280,
-     "end_time": 1794499680,
-     "partial": true
-    },
-    {
-     "events": [],
-     "start_time": 1794413280,
-     "end_time": 1794499680
-    }
-   ],
-   "result": null
   }
  ]
 }

@@ -4,9 +4,11 @@ import { backupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { reportDemoBoot } from '../src/wizard/demo';
 import { evidence, inspectEvidence, originalRef, sha256, type BootEvidence } from '../src/report/bootEvidence';
 import {
+  HandoffError,
   newTicket,
   previewFacts,
   remember,
+  reportFieldProblems,
   sendOriginal,
   submit,
   tickets,
@@ -16,6 +18,10 @@ import {
 import { installFakeIdb } from '../../../packages/kiln-core/test/fakeIdb';
 import { BackupStore } from '@glassworks/kiln-core';
 import { reopenOriginal } from '../src/report/bootEvidence';
+import type { InstallStop } from '@glassworks/kiln-core';
+import { INSTALLERS } from '@glassworks/frames/catalog';
+import type { CopyKind } from '../../../../gather/worker/public/kiln-report.mjs';
+import type { Diagnosis, StartupScreen } from '../src/wizard/diagnosis';
 import { frame } from './s1-frame';
 
 afterEach(() => {
@@ -162,5 +168,106 @@ describe('private transfer evidence', () => {
     expect(tickets()).toHaveLength(1);
     remember({ ...ticket, expires: 0 });
     expect(tickets()).toHaveLength(0);
+  });
+
+  it('agrees with Gather on ordinary writing characters and propagates refused field errors', async () => {
+    fakeOrigin();
+    // Joined emoji (ZWJ), tab, ZWNJ, and weak direction marks (LRM/RLM/ALM) are accepted; tabs in contact become spaces.
+    const okPreview = previewFacts(
+      frame.id,
+      facts,
+      undefined,
+      source('temporary'),
+      'Tried 🤷‍♂️ and 👩‍💻\tمی‌خواهم\u200e\u200f\u061c',
+      'owner\t👩‍💻\u200c\u200e',
+    );
+    expect(okPreview?.facts.note).toBe('Tried 🤷‍♂️ and 👩‍💻\tمی‌خواهم\u200e\u200f\u061c');
+    expect(okPreview?.facts.contact).toBe('owner 👩‍💻\u200c\u200e');
+    expect(reportFieldProblems('Tried 🤷‍♂️\tline', 'owner\tname')).toEqual({});
+
+    // Bidi overrides/isolates and other control/format chars are refused and attributed to the exact field.
+    expect(reportFieldProblems('bad\u202enote', 'good contact')).toEqual({ note: true });
+    expect(reportFieldProblems('good note', 'bad\u2066contact')).toEqual({ contact: true });
+    expect(previewFacts(frame.id, facts, undefined, source('temporary'), 'bad\u202enote')).toBeUndefined();
+    expect(previewFacts(frame.id, facts, undefined, source('temporary'), '', 'bad\u001bcontact')).toBeUndefined();
+
+    // Allowed marks or tabs that hide something redact() would catch are refused in both preview and field checks.
+    for (const masked of [
+      '192.\u200d0.2.10',
+      '192.\u200c0.2.10',
+      '192.\u200e0.2.10',
+      '192.\u200f0.2.10',
+      '192.\u061c0.2.10',
+      '192.\t0.2.10',
+      'aa\u200d:bb:cc:dd:ee:ff',
+      'eyJ\u200dabcdef1234.abcdef1234.sig',
+      'tok\u200den=fictional',
+    ]) {
+      expect(reportFieldProblems(masked, ''), masked).toEqual({ note: true });
+      expect(reportFieldProblems('', masked), masked).toEqual({ contact: true });
+      expect(previewFacts(frame.id, facts, undefined, source('temporary'), masked), masked).toBeUndefined();
+      expect(previewFacts(frame.id, facts, undefined, source('temporary'), '', masked), masked).toBeUndefined();
+    }
+
+    // Real emoji and Persian text next to a normal address still redact the address and stay accepted.
+    const mixed = 'Stuck 🤷‍♂️ می‌خواهم 192.0.2.10';
+    expect(reportFieldProblems(mixed, '')).toEqual({});
+    expect(previewFacts(frame.id, facts, undefined, source('temporary'), mixed)?.facts.note).toBe(
+      'Stuck 🤷‍♂️ می‌خواهم [address]',
+    );
+
+    // Server 400 with { field } is surfaced on HandoffError.field.
+    const ticket = await newTicket(facts);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ field: 'note' }), { status: 400 })),
+    );
+    await expect(submit(ticket, new AbortController().signal, facts)).rejects.toMatchObject({
+      status: 400,
+      field: 'note',
+    } satisfies Partial<HandoffError>);
+  });
+});
+
+// Gather refuses a report with a value it doesn't know, and Kiln then doesn't offer to send it. So everything Kiln can
+// say has to be on Gather's list: a new value in one of these types doesn't compile until it is here, and fails until
+// it is there.
+describe('Gather takes everything Kiln can put into a report', () => {
+  const keys = <K extends string>(all: Record<K, true>) => Object.keys(all) as K[];
+  const LOADERS = keys<NonNullable<InstallStop['loader']>>({ restored: true, kept: true, unconfirmed: true });
+  const DURING = keys<InstallStop['check']>({
+    layout: true, backupRead: true, bootMismatch: true, bootInspect: true, backupSave: true, backupVerify: true,
+    bootPrepare: true, appDownload: true, writePlan: true, flash: true, verify: true, restart: true,
+  });
+  const CHECKS = keys<Diagnosis['check']>({
+    layout: true, backupRead: true, bootMismatch: true, bootInspect: true, backupSave: true, backupVerify: true,
+    bootPrepare: true, appDownload: true, writePlan: true, flash: true, verify: true, restart: true,
+    bootTail: true, resourceTail: true, missingLogo: true, missingKernelLogo: true,
+    assetDownload: true, assetMismatch: true, noRelease: true, startup: true,
+    connectStopped: true, installStopped: true, undoStopped: true, setupStopped: true,
+  });
+  const COPIES = keys<CopyKind>({ none: true, temporary: true, verified: true });
+  const SCREENS = keys<StartupScreen>({ home: true, starting: true, logo: true, blank: true });
+  const offered = (d: Diagnosis, copy: CopyKind = 'none', screen?: StartupScreen, id = frame.id) =>
+    previewFacts(id, d, screen, copy === 'none' ? undefined : source(copy)) !== undefined;
+
+  it('every check, with every step it can be in, whatever became of the loader and the copy', () => {
+    const refused: string[] = [];
+    for (const check of CHECKS) for (const during of [undefined, ...DURING]) for (const loader of [undefined, ...LOADERS]) for (const copy of COPIES) {
+      if (!offered({ check, during, loader }, copy)) refused.push([check, during, loader, copy].join(' '));
+    }
+    expect(refused).toEqual([]);
+  });
+
+  it('every boot header it reads, every startup answer and every failed download, for every frame', () => {
+    const refused: string[] = [];
+    for (const check of ['bootTail', 'resourceTail'] as const) for (const version of [0, 1, 2]) for (const pageSize of [2048, 4096, 8192, 16384]) for (const region of ['afterBlocks', 'beforeFooter'] as const) {
+      if (!offered({ check, during: 'bootInspect', header: { version, pageSize, region } })) refused.push([check, version, pageSize, region].join(' '));
+    }
+    for (const screen of SCREENS) if (!offered({ check: 'startup' }, 'none', screen)) refused.push(screen);
+    for (const id of Object.keys(INSTALLERS)) for (const status of [undefined, 404, 503]) {
+      if (!offered({ check: 'assetDownload', asset: 'manifest.json', status }, 'none', undefined, id)) refused.push(id);
+    }
+    expect(refused).toEqual([]);
   });
 });

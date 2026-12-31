@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.compat
 
+import dev.glassworks.engine.vitro.model.GridPlaces
 import dev.glassworks.engine.vitro.model.GridTemplateAreas
 import dev.glassworks.engine.vitro.model.LayoutGrids
 import dev.glassworks.engine.vitro.model.text
@@ -53,7 +54,8 @@ private val T = Catalog("vitro")
  * - `{"paint": "color"}`: a color of a card's own CSS ([CssPaint]): a CSS color name, hex, `rgb()`, `hsl()`, `hwb()`, or a
  *   `var()` of one. With `"background"` also `none`, with `"border"` a width in px, `solid` and a color, `none` or 0.
  * - `{"sheet": {".selector": {"keys": {"property": spec}}}}`: a text of flat CSS ([CssSheet]) with these selectors alone, each with
- *   these properties and values. One thing outside the lists and none of it is drawn.
+ *   these properties and values. With `"controlLine": "jinja"` check all branches together, skipping only standalone
+ *   control tags. One thing outside the lists and none of it is drawn.
  * - `{"gap": "why"}`: never drawn exactly, so it always falls back.
  *
  * Any spec object may carry `"why"`, a short reason the checker quotes, and `"note"`, the longer evidence for whoever
@@ -91,7 +93,11 @@ object NativeOptions {
     private fun keySet(a: JSONArray?): Set<String>? = a?.let { (0 until it.length()).map { i -> it.getString(i) }.toSet() }
 
     /** The keys HA reads from a [type] card's config, or null when HA's reads aren't known for it. */
-    private fun cardReads(type: String): Set<String>? = keySet(haReads.optJSONObject("cards")?.optJSONArray(type))
+    private fun cardReads(type: String): Set<String>? {
+        val keys = keySet(haReads.optJSONObject("cards")?.optJSONArray(type)) ?: return null
+        // The generated reads still come from December. January's hui-tile-card reads both lines.
+        return if (type == "tile") keys + listOf("primary", "secondary") else keys
+    }
 
     private val viewReads: Set<String>? by lazy { keySet(haReads.optJSONArray("view")) }
 
@@ -133,6 +139,10 @@ object NativeOptions {
 
     /** The same reason as a missing schema key when a newer release starts reading it. */
     internal fun unsupportedKey(type: String, key: String): String = Walk("`$type`").apply { fail(key) }.reasons.first()
+
+    /** The same reason as a feature type the declaration doesn't list. */
+    internal fun unsupportedFeature(type: String, feature: String): String =
+        Walk("`$type`").apply { fail(join("features", shown(feature)), why = defs.getJSONObject("tileFeature").getString("why")) }.reasons.first()
 
     /** Why [key] of a [type] card isn't drawn, as `defs.`[def] (a `gap`) says it: for a rule the declaration can't express. */
     fun gapReason(type: String, key: String, def: String): String = Walk("`$type`").apply { check("", "@$def", key, null) }.reasons.first()
@@ -182,7 +192,9 @@ object NativeOptions {
 
     private fun autoGridColumnGap(layout: JSONObject?, cards: JSONArray?): Pair<String, String>? {
         if (layout == null || cards == null || cards.length() == 0) return null
-        val cardObjs = (0 until cards.length()).mapNotNull { cards.optJSONObject(it) }
+        // A card that never shows isn't in the grid (layoutCardShows). One that shows at times counts as if it did.
+        val shown = (0 until cards.length()).filter { i -> cards.optJSONObject(i)?.let { it.optJSONObject("view_layout")?.opt("show") != "never" } == true }
+        val cardObjs = shown.map(cards::getJSONObject)
         if (cardObjs.isEmpty()) return null
         val areas = GridTemplateAreas.parse(layout.text("grid-template-areas"))
         val colTokens = expandColumnTokens(layout.text("grid-template-columns").orEmpty())
@@ -193,12 +205,19 @@ object NativeOptions {
             return "layout.grid-template-columns" to "layoutCardAutoCard"
         }
         val names = areas?.flatten()?.filterTo(HashSet()) { it != "." }.orEmpty()
-        for (c in cardObjs) {
-            val ga = c.optJSONObject("view_layout")?.opt("grid-area") as? String ?: continue
-            val t = ga.trim()
-            if (t.isNotEmpty() && t != "auto" && '/' !in t && t !in names && !isAutoGridMeasurable(c)) {
-                return "layout.grid-template-areas" to "layoutCardUnknownAreaCard"
-            }
+        // A column past the template is as wide as its cards, and so is a card that doesn't fill its place across.
+        val places = cardObjs.map { GridPlaces.of(it.optJSONObject("view_layout")) }
+        for ((i, place) in places.withIndex()) {
+            val area = (place.columnStart as? GridPlaces.Line.Area)?.name
+            if (area != null && area !in names && !isAutoGridMeasurable(cardObjs[i])) return "layout.grid-template-areas" to "layoutCardUnknownAreaCard"
+        }
+        val placed = GridPlaces.place(areas, colTokens.size, expandColumnTokens(layout.text("grid-template-rows").orEmpty()).size, places)
+        val own = placed.columnShift until placed.columnShift + totalCols
+        for ((i, c) in cardObjs.withIndex()) {
+            if (isAutoGridMeasurable(c)) continue
+            val at = placed.cells[i]
+            if (placed.columns > 1 && (at.c0 < own.first || at.c1 > own.last + 1)) return "cards[" + shown[i] + "].view_layout" to "layoutCardOutsideCard"
+            if (places[i].justify != GridPlaces.Self.STRETCH) return "cards[" + shown[i] + "].view_layout.place-self" to "layoutCardPlacedCard"
         }
         return null
     }
@@ -284,7 +303,13 @@ object NativeOptions {
                     if (value !is String || !patternRegex(spec.getString("pattern")).containsMatchIn(value)) fail(path, why = why)
                 }
                 spec.has("paint") -> if (value !is String || !painted(value, spec.getString("paint"))) fail(path, why = why)
-                spec.has("sheet") -> sheetProblem(value, spec.getJSONObject("sheet"))?.let { fail(path, it, why) }
+                spec.has("sheet") -> {
+                    // Bubble lets HA choose declarations. Check all branches together before routing the card.
+                    val css = if (value is String && spec.opt("controlLine") == "jinja" && value.length <= CssSheet.MAX_LENGTH) {
+                        value.split('\n').joinToString("\n") { if (JINJA_CONTROL_LINE.matches(it)) "" else it }
+                    } else value
+                    sheetProblem(css, spec.getJSONObject("sheet"))?.let { fail(path, it, why) }
+                }
                 spec.has("range") -> {
                     val r = spec.getJSONArray("range")
                     val n = (value as? Number)?.toDouble() ?: (value as? String)?.takeIf { NUMBER.matches(it) }?.trim()?.toDoubleOrNull()
@@ -437,6 +462,7 @@ object NativeOptions {
     /** A template or a JavaScript one in an entity id: what it gives isn't known here, and Vitro would look for it as written. */
     private val ENTITY_TEMPLATE = Regex("""\{\{|\{%|\[\[\[""")
     private val SAFE = Regex("""^[A-Za-z0-9_:+\-]{1,48}$""")
+    private val JINJA_CONTROL_LINE = Regex("""[\x20\t]*\{%[\x20\t]*(?:(?:if|elif)[\x20\t][^{}%\r\n]+|set[\x20\t]+[A-Za-z_][A-Za-z_0-9]*[\x20\t]*=[^{}%\r\n]+|(?:else|endif)[\x20\t]*)%\}[\x20\t]*\r?""")
     private val CSS_NAME = Regex("""[.:]?[A-Za-z0-9_-]{1,64}""")
     private const val SUB_BUTTON_PATTERN = ".bubble-sub-button-*"
     private val SUB_BUTTON_INDEX = Regex("""\.bubble-sub-button-[1-9][0-9]{0,3}""")

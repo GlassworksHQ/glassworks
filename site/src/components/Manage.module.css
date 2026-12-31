@@ -5,7 +5,6 @@
   border-radius: var(--r-tile);
   margin-bottom: 18px;
   backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
 }
 
 .list {

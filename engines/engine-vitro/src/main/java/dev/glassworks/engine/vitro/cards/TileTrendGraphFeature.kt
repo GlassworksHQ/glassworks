@@ -69,8 +69,8 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val infoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ctx.theme.primaryTextColor
-        textSize = 14f * dp
+        color = ctx.cardInk
+        textSize = ctx.pageCssPx(PageSize.M) * dp
         textAlign = Paint.Align.CENTER
     }
 
@@ -78,13 +78,17 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     var color: Int = ctx.theme.accentColor
         set(v) {
             field = v
-            linePaint.color = CardSurface.withAlpha(v, 0.8f)
-            fillPaint.color = CardSurface.withAlpha(v, 0.1f)
+            linePaint.color = inkOpacity(v, 0.8f)
+            fillPaint.color = inkOpacity(v, 0.1f)
             invalidate()
         }
 
     init {
         color = ctx.theme.accentColor
+        ctx.onColors(this) {
+            infoPaint.color = ctx.cardInk
+            invalidate()
+        }
         // `pointer-events: none`: taps fall through to the tile.
         isClickable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -330,8 +334,8 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
      * this doesn't know, so it's drawn where the view lays it out.
      */
     private fun exactTopIn(card: View): Double {
-        val rows = featureRowsToBottom(card)
-        if (rows == 0) return Double.NaN
+        val below = featureHeightToBottomCss(card)
+        if (below == 0f) return Double.NaN
         val height = if (card is TileCardView) card.tileExactCardHeightPx() else Double.NaN
         if (height.isNaN()) return Double.NaN
         val surface = card as? CardSurface
@@ -344,7 +348,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
             theme.drawnBorderPx(dp) == border -> theme.drawnBorderDp
             else -> border / dp
         }
-        return height - exactPaddingBottomPx(card, ctx) - (borderCss + rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS)) * dp.toDouble()
+        return height - exactPaddingBottomPx(card, ctx) - (borderCss + below) * dp.toDouble()
     }
 
     /** Tests: the whole px the path is drawn off this view's top. */

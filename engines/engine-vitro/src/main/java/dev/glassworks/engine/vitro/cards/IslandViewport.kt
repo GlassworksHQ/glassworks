@@ -8,6 +8,8 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import dev.glassworks.engine.vitro.ui.DashboardCover
+import dev.glassworks.engine.vitro.ui.findVitroView
 
 /**
  * The host decides whether the dashboard, tab and card are showing. Within a shown tab, pause only
@@ -21,6 +23,8 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
     // Wake about a card ahead. Allow another half card on the way out so a small reversal costs nothing.
     private val wake = 128 * dp
     private val sleep = 192 * dp
+    private val media = DashboardCover.Media(::updateShown)
+    private var requested = true
     private var hostShown = true
     private var nearby = true
     private val scroll = ViewTreeObserver.OnScrollChangedListener { checkPosition() }
@@ -54,7 +58,7 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
     }
 
     /** Gecko can activate a surface independently of the host's last request. */
-    val pausedByScroll: Boolean get() = hostShown && !nearby
+    val keepPaused: Boolean get() = media.asleep || hostShown && !nearby
 
     fun attach() {
         card.viewTreeObserver.addOnScrollChangedListener(scroll)
@@ -64,9 +68,12 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
             it.addOnLayoutChangeListener(slide)
         }
         card.addOnLayoutChangeListener(size)
+        media.attach(card.findVitroView())
+        if (media.asleep || requested != hostShown) updateShown()
     }
 
     fun detach() {
+        media.detach()
         cancelPause()
         stopPainting()
         inSwipe = false
@@ -86,6 +93,12 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
     }
 
     fun setShown(shown: Boolean) {
+        requested = shown
+        updateShown()
+    }
+
+    private fun updateShown() {
+        val shown = requested && !media.asleep
         hostShown = shown
         if (shown) {
             nearby = shouldDraw(waitForSlide = true)

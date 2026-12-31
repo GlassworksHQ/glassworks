@@ -16,7 +16,7 @@ import type { Driver } from './harness';
 const APP = join(__dirname, '../../src/app');
 
 /** The picker's rule, word for word (src/frames/catalog.ts offered()). */
-const isPublic = (f: Pick<FrameDesign, 'id' | 'kind' | 'base' | 'status' | 'kiln'>) => ships(f.status) && !!kilnRoute(f);
+const isPublic = (f: Pick<FrameDesign, 'id' | 'kind' | 'base' | 'status' | 'kiln'>) => f.kind !== 'tested' && ships(f.status) && !!kilnRoute(f);
 
 /** Why each public frame can't be public at its status yet; empty when the gate passes. */
 export function gate(frames: Pick<FrameDesign, 'id' | 'kind' | 'base' | 'status' | 'kiln'>[], data: Map<string, InstallerData>,
@@ -63,7 +63,7 @@ describe('the gate', () => {
 
   it('passes: every frame public in Kiln today has its contract, and a stable one passes all of it', () => {
     expect(FRAMES.filter(isPublic).map((f) => `${f.id} ${f.status}`).sort())
-      .toEqual(['apolosign-calendar beta', 'aqara-s1-plus stable', 'dahua-vth5341g beta', 'generic-android stable', 'google-pixel-tablet stable', 'lululemon-mirror stable', 'lululemon-mirror-1.1 alpha', 'meta-portal beta', 'meta-portal-plus beta', 'samsung-galaxy-tab-a-10-1-2016 stable', 'samsung-galaxy-tab-a-10-1-2019 stable', 'shelly-wall-display-x1i stable', 'shelly-wall-display-x2i stable', 'shelly-wall-display-xl stable', 'sonoff-nspanel-pro-120 beta', 'sonoff-nspanel-pro-gen2 beta']);
+      .toEqual(['amazon-fire-tablet beta', 'apolosign-calendar beta', 'aqara-s1-plus stable', 'dahua-vth5341g beta', 'generic-android stable', 'lululemon-mirror stable', 'lululemon-mirror-1.1 beta', 'meta-portal beta', 'meta-portal-plus beta', 'shelly-wall-display-x1i stable', 'shelly-wall-display-x2i stable', 'shelly-wall-display-xl stable', 'sonoff-nspanel-pro-120 beta', 'sonoff-nspanel-pro-gen2 beta']);
     expect(gate(FRAMES, installers(), DRIVERS, MARKS)).toEqual([]);
   });
 
@@ -90,12 +90,10 @@ describe('the gate', () => {
     expect(gate(at('stable'), installers(), DRIVERS, {})).toEqual([]);
   });
 
-  it('checks a tested device as its base: the base\'s route, data and drivers, and nothing without a base Kiln installs', () => {
+  it('keeps tested devices out of the public picker (Generic Android stands for them)', () => {
     const tested = { id: 'some-tablet', kind: 'tested' as const, base: 'lululemon-mirror', status: 'beta' as const };
-    expect(gate([tested], installers(), DRIVERS, {})).toEqual([]);
-    expect(gate([tested], installers(), DRIVERS.filter((d) => d.id !== 'lululemon-mirror/app'), {}))
-      .toEqual(['some-tablet is public in Kiln but its app flow has no contract driver']);
-    expect(gate([{ ...tested, base: 'no-such-frame' }], installers(), DRIVERS, {})).toEqual([]);
+    expect(offered([tested])).toEqual([]);
+    expect(gate([tested], installers(), DRIVERS.filter((d) => d.id !== 'lululemon-mirror/app'), {})).toEqual([]);
   });
 
   it.each(['planned', 'development'] as const)('a %s frame isn\'t public, whatever it has', (status) => {

@@ -27,9 +27,11 @@ import dev.glassworks.engine.vitro.cards.DeviceBars
 import dev.glassworks.engine.vitro.cards.DevicePie
 import dev.glassworks.engine.vitro.cards.DeviceSlice
 import dev.glassworks.engine.vitro.cards.EnergyChart
+import dev.glassworks.engine.vitro.cards.EnergyInk
 import dev.glassworks.engine.vitro.cards.EnergyDevicesGraphCardView
 import dev.glassworks.engine.vitro.cards.EnergyGaugeCardView
 import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
+import dev.glassworks.engine.vitro.cards.LiveColors
 import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.EnergyTip
 import dev.glassworks.engine.vitro.cards.HaAlert
@@ -53,6 +55,8 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildCard
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -131,7 +135,7 @@ class EnergyChartsTest {
         VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            haConfig = { JSONObject().put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", currency) },
+            haConfig = { JSONObject().put("version", "2026.12.4").put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", currency) },
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = { opened += it },
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = ::answer, now = { now },
         )
@@ -823,6 +827,45 @@ class EnergyChartsTest {
         assertTrue("and the sun is hidden", "sun" !in at(c, 1).orEmpty().lowercase() && "solar" !in at(c, 1).orEmpty().lowercase())
     }
 
+    @Test @Config(qualifiers = "w1000dp-h900dp-213dpi")
+    fun energyPinchUsesTheAxisScaleAtFourThirds() = checkPinchScale(60f / 45)
+
+    @Test @Config(qualifiers = "w1000dp-h900dp-420dpi")
+    fun energyPinchUsesTheAxisScaleAtTwoAndFiveEighths() = checkPinchScale(60f / 23)
+
+    private fun checkPinchScale(cssPx: Float) {
+        growth = growth.mapValues { (_, v) -> List(10) { v[it % 2] + it } }
+        val card = show(card("energy-usage-graph"), 800f)
+        val host = all(card).filterIsInstance<ZoomableChart>().single()
+        val gesture = ChartPinches(card, host, "usage", ::idle)
+        val w = host.width.toFloat()
+        gesture.move(0.4f * w to 0.6f * w, 0.2f * w to 0.8f * w)
+        try {
+            val layer = checkNotNull(gesture.layer)
+            assertTrue(layer.shows)
+            val plot = checkNotNull(host.chart.builtScene?.plot)
+            val (sx, sy) = host.chart.stretch()
+            val clip = checkNotNull(layer.clipBounds)
+            assertEquals(kotlin.math.ceil(plot.right * (cssPx * sx)).toInt(), clip.right)
+            assertEquals(kotlin.math.ceil((plot.bottom + 1f) * (cssPx * sy)).toInt(), clip.bottom)
+        } finally {
+            gesture.lift()
+        }
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h900dp-420dpi")
+    fun chartKeepsTheFractionOfAGridCellMeasuredInPagePixels() {
+        val chart = ChartView(activity, 60f / 23)
+        val cell = android.widget.FrameLayout(activity)
+        val params = dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(1).apply { exactWidthCss = 400.25f }
+        android.widget.FrameLayout(activity).addView(cell)
+        cell.layoutParams = params
+        cell.addView(chart)
+        cell.layout(0, 0, 1050, 500)
+        chart.layout(29, 0, 1021, 500)
+        assertEquals((400.25f * ctx.dp - 58) / (60f / 23), chart.boxWidthCss(), 0.001f)
+    }
+
     /** What was being made for a card that left the screen is dropped with it; back on screen it's asked for again. */
     @Test
     fun fingersOnAnEnergyChartLeaveAllAroundItAsItIs() {
@@ -948,8 +991,8 @@ class EnergyChartsTest {
         growth = growth + ("sensor.in" to listOf(20.0, 1.0))
         val c = show(card("energy-usage-graph"))
         assertTrue("${top(c)}", top(c) >= 20)
-        // From a quarter to seven: the hour with 20 kWh is past the start.
-        host(c).show(28.0, 45.0)
+        // A quarter of the day, from a quarter to seven: the hour with 20 kWh is past the start.
+        host(c).show(28.0, 53.0)
         idle()
         assertTrue("3.5 kWh at most: ${top(c)}", top(c) < 5)
         assertEquals("still from zero", 0.0, chart(c).builtScene!!.texts.mapNotNull { it.text.toDoubleOrNull() }.filter { it >= 0 }.min(), 0.0)
@@ -959,7 +1002,7 @@ class EnergyChartsTest {
         growth = growth + ("sensor.in" to listOf(20.0, 9.0))
         ctx.session.energyCollection("energy_lovelace").refresh()
         idle()
-        assertEquals(ChartZoom(28.0, 45.0), host(c).zoom)
+        assertEquals(ChartZoom(28.0, 53.0), host(c).zoom)
         assertTrue("${top(c)}", top(c) > 9)
     }
 
@@ -992,7 +1035,7 @@ class EnergyChartsTest {
     fun barsWithoutCornersAreDrawnAsTheirOwnShape() {
         val hour = 3_600_000L
         val bars = EnergySeries("a", "A", "s", EnergyColor("--energy-solar-color"), false, (0..23).map { EnergyPoint(six + it * hour + hour / 2, 1.0 + it) })
-        val scene = EnergyChart(listOf(bars), EnergyAxis(six, six + 24 * hour, null), "kWh").Layout(480f, 240f).scene(chartTestContext(six + 24 * hour))
+        val scene = EnergyChart(listOf(bars), EnergyAxis(six, six + 24 * hour, null), "kWh").Layout(480f, 240f).scene(EnergyInk(chartTestContext(six + 24 * hour)))
         val path = scene.fills.single().path
         assertFalse(path.isEmpty)
         val simple = android.graphics.Path::class.java.getField("isSimplePath").getBoolean(path)
@@ -1009,7 +1052,43 @@ class EnergyChartsTest {
         val l = EnergyChart(listOf(line), EnergyAxis(six, six + 24 * hour, null), "kW").at(ChartZoom(42.0, 60.0)).Layout(480f, 240f)
         // From ten past ten to twenty past two: the full hours from 11 to 14, and 10 and 15.
         assertEquals((10..15).map { six + it * hour }, l.times)
-        assertEquals("a pointer only in the plot", listOf(false, true, true, true, true, false), l.times.map { l.pointer(it, ctx.theme).strokes.isNotEmpty() })
+        assertEquals("a pointer only in the plot", listOf(false, true, true, true, true, false), l.times.map { l.pointer(it, ctx).strokes.isNotEmpty() })
+    }
+
+    @Test
+    fun powerAxesAndAnOpenTooltipTakeTheLastColorAnswer() {
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
+        growth = growth + mapOf("sensor.grid_power" to listOf(0.4, 0.5))
+        put("sensor.grid_power", "Grid power", "400", "W")
+        val live = LiveColors(null, emptyMap(), ctx.theme)
+        ctx.scope.colors = live
+        val card = show(card("power-sources-graph"))
+        val chart = chart(card)
+        chart.performClick()
+        val words = checkNotNull(tip())
+        fun fill(): Int {
+            val box = all(checkNotNull(ChartTips.placed).first).filterIsInstance<ChartTips.Box>().single()
+            return (box.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
+        }
+        val before = fill()
+        val busy = busy()
+        try {
+            live.answer(card, mapOf("primary-text-color" to "red"))
+            live.answer(card, mapOf("primary-text-color" to "black", "divider-color" to "blue",
+                "info-color" to "cyan", "card-background-color" to "white"))
+            assertEquals(words, tip())
+            assertEquals(Color.WHITE, fill())
+            assertEquals(Color.CYAN, chart.over!!.strokes.first().color)
+        } finally {
+            busy.countDown()
+        }
+        idle()
+        assertEquals(Color.BLACK, chart.builtScene!!.texts.first().color)
+        assertEquals(Color.BLUE, chart.builtScene!!.strokes.first().color)
+        live.answer(card, emptyMap())
+        idle()
+        assertEquals(before, fill())
+        assertEquals(ctx.theme.primaryTextColor, chart.builtScene!!.texts.first().color)
     }
 
     /** Its data is there before its place is: the first frame has the chart, whatever the graph thread is at. */
@@ -1216,6 +1295,80 @@ class EnergyChartsTest {
         releaseForecast!!()
         idle()
         assertTrue("late reply: ${texts(c)}", "4 kWh" in texts(c))
+    }
+
+    private fun styled(type: String, extra: String = "", host: String = ""): View {
+        val css = "$host ha-card { --primary-text-color: red; --secondary-text-color: magenta; }"
+        val config = LovelaceParser.parseCard(JSONObject("{type:'$type',card_mod:{style:'$css'}$extra}"))
+        val view = VitroView(activity, ctx.store, Color.BLACK).apply { useTestSession(ctx.session) }
+        return show(view.buildCard(config, ctx, false))
+    }
+
+    private fun roof() {
+        sources = JSONArray().put(JSONObject().put("type", "solar").put("stat_energy_from", "sensor.sun").put("config_entry_solar_forecast", JSONArray().put("entry")))
+        forecast = JSONObject().put("entry", JSONObject().put("wh_hours", JSONObject().put("2026-11-12T13:00:00+00:00", 2500)))
+    }
+
+    @Test fun theForecastReadsTheHostEvenWithAStaticCardStyle() {
+        roof()
+        ctx.cardVars = mapOf("primary-text-color" to "cyan")
+        val scene = chart(styled("energy-solar-graph")).builtScene!!
+        assertEquals(Color.RED, scene.texts.first().color)
+        assertEquals(Color.CYAN, scene.strokes.single { it.dash != null }.color)
+    }
+
+    @Test fun theForecastKeepsTheCardsOwnHostRuleAboveTheStack() {
+        roof()
+        ctx.cardVars = mapOf("primary-text-color" to "cyan")
+        val card = styled("energy-solar-graph", host = ":host { --primary-text-color: lime; }")
+        assertEquals(Color.GREEN, chart(card).builtScene!!.strokes.single { it.dash != null }.color)
+    }
+
+    @Test fun theForecastAndBothDotsFollowTheStackWithTheTipOpen() {
+        roof()
+        val live = LiveColors(null, emptyMap(), ctx.theme)
+        ctx.scope.colors = live
+        val card = styled("energy-solar-graph")
+        val chart = chart(card)
+        assertTrue("forecast", "Forecast Roof" in at(card, 1).orEmpty())
+        fun colors() = listOf(chart.builtScene!!.strokes.single { it.dash != null }.color,
+            chart.over!!.fills.last().color, ChartTips.showing!!.parts.first().rows.single { it.name == "Forecast Roof" }.color)
+        live.answer(card, mapOf("primary-text-color" to "lime"))
+        assertEquals(List(3) { Color.GREEN }, colors())
+        assertEquals(Color.RED, chart.builtScene!!.texts.first().color)
+        live.answer(card, emptyMap())
+        assertEquals(List(3) { ctx.theme.primaryTextColor }, colors())
+    }
+
+    @Test fun theDonutTotalReadsTheStackWhileNamesReadTheSurface() {
+        withDevices()
+        val live = LiveColors(null, emptyMap(), ctx.theme)
+        ctx.scope.colors = live
+        val card = styled("energy-devices-graph", ",modes:['pie']")
+        fun colors() = chart(card).builtScene!!.texts.let { words ->
+            listOf(words.first { !it.bold }.color, words.first { it.bold }.color)
+        }
+        live.answer(card, mapOf("secondary-text-color" to "cyan"))
+        assertEquals(listOf(Color.RED, Color.CYAN), colors())
+        live.answer(card, emptyMap())
+        assertEquals(listOf(Color.RED, ctx.theme.secondaryTextColor), colors())
+    }
+
+    @Test fun anEnergyTotalRepaintsItsLettersAndOutline() {
+        val live = LiveColors(null, emptyMap(), ctx.theme)
+        ctx.scope.colors = live
+        val card = show(card("energy-usage-graph", ",title:'Energy usage'"))
+        val total = all(card).filterIsInstance<TextView>().first { it.parent is Chips }
+        fun colors(): Pair<Int, Int> {
+            val image = Bitmap.createBitmap(total.width, total.height, Bitmap.Config.ARGB_8888)
+            total.draw(Canvas(image))
+            return total.currentTextColor to image.getPixel(0, image.height / 2)
+        }
+        val base = colors()
+        live.answer(card, mapOf("primary-text-color" to "lime", "divider-color" to "blue"))
+        assertEquals(Color.GREEN to Color.BLUE, colors())
+        live.answer(card, emptyMap())
+        assertEquals(base, colors())
     }
 
     @Test

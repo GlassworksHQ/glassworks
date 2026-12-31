@@ -18,6 +18,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -159,6 +160,7 @@ class IframeCardView(
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         raw.text("title")?.let { title ->
             col.addView(TextView(ctx.headerText().context).apply {
+                followPageParagraph()
                 tag = CARD_TITLE
                 val sp = ctx.scaledSp(ctx.titleSize())
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp)
@@ -179,6 +181,7 @@ class IframeCardView(
         val insecure = insecureReason()
         if (insecure != null) {
             frame.addView(TextView(ctx.context).apply {
+                followPageParagraph()
                 text = insecure
                 setTextColor(ctx.theme.primaryTextColor)
                 val p = ctx.px(16f)
@@ -214,6 +217,7 @@ class IframeCardView(
         val opener = ctx.openIslandPage
         if (server == null || opener == null) {
             frame.addView(TextView(ctx.context).apply {
+                followPageParagraph()
                 text = url
                 setTextColor(ctx.theme.secondaryTextColor)
                 val p = ctx.px(16f)
@@ -227,7 +231,7 @@ class IframeCardView(
             ctx.main.post { if (!pageActive) page?.setActive(false) }
         }
         // The earlier build's page, if its slot is still there: it already shows this very frame.
-        val kept = adopted?.takeIf { server.replaceSlot(it.slotId, handler) }
+        val kept = adopted?.takeIf { it.page.canReuseDocument && server.replaceSlot(it.slotId, handler) }
         if (adopted != null && kept == null) adopted.close()
         val (id, slotUrl) = if (kept != null) kept.slotId to "" else server.registerSlot(handler)
         slotId = id
@@ -269,6 +273,8 @@ class IframeCardView(
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         loading?.visibility()
+        // Shown behind an open dialog, as its condition is met: the page's layer would leave it blank.
+        if (isShown) dev.glassworks.engine.vitro.ui.LayerPool.liftLayersAbove(this)
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
@@ -439,7 +445,11 @@ internal object IframeCardSpec : CardSpec(
     build = {
         IframeCardView(ctx, card, fillViewport, adopted = adoptIsland(IframeCardView.keyFor(ctx, card, fillViewport)))
     },
-    masonry = MasonrySize.Live { 1 + (raw.truthyText("aspect_ratio")?.replace("%", "")?.toDoubleOrNull() ?: 50.0) / 25 },
+    masonry = MasonrySize.Live {
+        val percent = if (revisedEstimates) PictureAspect.percentage(raw.opt("aspect_ratio"))
+            else raw.truthyText("aspect_ratio")?.replace("%", "")?.toDoubleOrNull()
+        1 + (percent ?: 50.0) / 25
+    },
     // hui-iframe-card: the section's full width, 4 rows.
     gridDefaults = { HaGridSize(null, 4) },
     gridMinimums = { HaGridSize(3, 2) },

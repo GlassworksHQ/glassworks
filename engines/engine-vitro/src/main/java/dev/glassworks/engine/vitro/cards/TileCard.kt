@@ -152,7 +152,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     private fun badge(): FrameLayout = unavailableBadge ?: FrameLayout(ctx.context).apply {
         visibility = GONE
         background = tileBadgeFill
-        val icon = MdiIconView(ctx.context).apply { setIcon("mdi:exclamation-thick", Color.WHITE) }
+        val icon = MdiIconView(ctx.context)
         tileBadgeIcon = icon
         val badgeIconPx = ctx.px(mushroomSizes?.badgeIconSizeDp ?: 12f)
         val badgePx = ctx.px(mushroomSizes?.badgeSizeDp ?: 16f)
@@ -178,6 +178,15 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** The zones this tile follows for its badge ([followZones]); declared before the first draw, in the constructor. */
     private val followedZones = HashSet<String>()
 
+    private val januaryContent = isTile && HaRelease.has(HaChange.TILE_CONTENT, ctx.haConfig())
+    private val primary = if (januaryContent) EntityContent.tilePrimary(config.source)?.let { ContentLine(ctx, it) } else null
+    private val secondary = if (januaryContent) {
+        EntityContent.tileSecondary(config.source, config.entity.orEmpty().substringBefore('.'))?.let { ContentLine(ctx, it) }
+    } else null
+    private val mushroomEntitySecondary = if (config.type == "custom:mushroom-entity-card") MushroomAppearance.of(config.raw).secondaryInfo else null
+    private val hideState = if (januaryContent) secondary == null else if (mushroomEntitySecondary != null) mushroomEntitySecondary == "none" else config.raw.optBoolean("hide_state", false)
+    internal var fanSpin: MushroomSpin? = null
+
     /** The tile's `time_format`: how its `state-display` shows a timestamp (hui-tile-card.ts:279), or null. */
     private val timeFormat: String? = dev.glassworks.engine.vitro.data.HaTimestamp.format(config.raw.opt("time_format"))
 
@@ -186,7 +195,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
      * draw again each second while on screen; null when it doesn't (or the state is hidden).
      */
     private val tileStateTicking: (EntityState, Long) -> String? = { s, now ->
-        if (config.raw.optBoolean("hide_state", false)) null
+        if (hideState) null
         else HaStateDisplay.of(s, HaStateDisplay.contentOf(config.raw.opt("state_content")), now, ctx.haConfig(), timeFormat = timeFormat).takeIf { it.tickMs != null }?.text
     }
 
@@ -260,8 +269,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
      */
     override fun layOutFromOriginY() {
         if (isTile && mushroom == null) alignTileOriginY(ctx, iconFrame, iconBadge, verticalInfo, fixedInfoTitle, titleView, stateView)
-        mushroom?.placeLabels?.invoke()
-        mushroom?.placeIcon?.invoke()
+        mushroom?.placeContent?.invoke(grownPx)
         readTrendGraphOrigins()
     }
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -276,7 +284,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             val base = if (dev.glassworks.engine.vitro.ui.pageRtl(this)) far - over else over - near
             (titleView.parent as TileLabelColumn).startOffsetPx = dev.glassworks.engine.vitro.ui.ExactOrigin.of(this) + base - delta
         }
-        mushroom?.centerRow?.invoke(bottom - top - paddingTop - paddingBottom, paddingTop, grownPx)
         layOutFromOriginY()
         spillIcon()
         featureTracks?.let { layoutFeatureTracks(it) }
@@ -486,6 +493,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 val s = config.entity?.let { ctx.store[it] }
                 updateBadge(s, s?.isActive == true)
                 renderTileBadge(s)
+                if (blinkColor != null) paintTileIcon(ctx.liveColor("error-color"))
             }
         }
     }
@@ -499,10 +507,11 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     private var modSizing = TileModSizing()
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
         // ha-tile-info and Mushroom's mushroom-state-info set their own primary/secondary font sizes (#3310).
-        // Only HA's tile card needs a relayout here, for its icon strut (`ExactOrigin.tileSvgInsetAu`) and card_mod
-        // height/position (#3481).
+        // Tiles and Mushroom templates both lay out their icon and labels from the applied card height.
         if (!isTile && mushroom == null) return
-        val resized = if (isTile) mod.tileSizing().let { s -> (s != modSizing).also { modSizing = s } } else false
+        val sizing = mod.tileSizing()
+        val resized = sizing != modSizing
+        modSizing = sizing
         if (mod.fontSizeCss == modFont) return if (resized) requestLayout() else Unit
         modFont = mod.fontSizeCss
         requestLayout()
@@ -607,7 +616,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // With hide_state, hui-tile-card still renders an empty `<span slot="secondary">` (lit's `nothing` is
             // truthy): in a fixed info height it keeps its 2 px gap at 0 px, so the 32 px primary sits 7 px down the
             // 48 px block, not 8.
-            val emptySecondary = fixedInfo && config.raw.optBoolean("hide_state", false)
+            val emptySecondary = fixedInfo && hideState
             addView(stateView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
                 if (emptySecondary) 0 else tileSecondaryBoxPx(underPrimary = !fixedInfo)).apply {
                 if (fixedInfo) topMargin = ctx.px(2f)
@@ -659,6 +668,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                     // hui-tile-card renders hui-warning instead of itself while its entity doesn't exist, and its
                     // features anew once it does ([featureResets]).
                     if (showEntityNotFound(missing)) {
+                        stopContent()
                         featureBinders.forEach { it(null) }
                         featureResets.forEach { it() }
                         return@observe
@@ -768,16 +778,20 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
     private fun renderState(s: EntityState?) {
         // HA's tile names an entity on a device "<device> <entity>" (the device alone for its main entity).
-        titleView.setTextIfChanged((config.name(s) ?: config.entity?.let(HaDisplay::deviceEntityName) ?: s?.friendlyName ?: config.entity.orEmpty()).orNoLine())
+        if (januaryContent && s != null) {
+            if (primary == null) titleView.setTextIfChanged("") else primary.bind(titleView, s, paused || (isAttachedToWindow && !isShown))
+        } else {
+            titleView.setTextIfChanged((config.name(s) ?: config.entity?.let(HaDisplay::deviceEntityName) ?: s?.friendlyName ?: config.entity.orEmpty()).orNoLine())
+        }
         // `name: ""` (or `" "`, or `[]`): ha-tile-info's empty primary (Mushroom's state-info `.primary`) is an element with no
         // text and no height, so the state sits alone in the middle; a fixed info height still reserves the primary's
         // 32 px.
         if (config.type != MUSHROOM_TEMPLATE) titleView.visibility = if (titleView.text.isNotEmpty()) VISIBLE else if (fixedInfoTitle) INVISIBLE else GONE
-        val hideState = config.raw.optBoolean("hide_state", false)
         // A fixed info height keeps the empty secondary in the layout (0 px tall, its 2 px gap): see [buildTile].
         stateView.visibility = if (!hideState) VISIBLE else if (fixedInfoTitle) INVISIBLE else GONE
         fitStateLine()
         when {
+            januaryContent && s != null -> secondary?.bind(stateView, s, paused || (isAttachedToWindow && !isShown))
             // HA's <state-display>: the `state_content` parts (or the domain's own), joined by " · ". A relative time
             // ("In 3 hours") or a running timer is drawn again each second, while on screen.
             isTile && s != null -> ctx.showRelativeOr(
@@ -785,6 +799,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 HaStateDisplay.of(s, HaStateDisplay.contentOf(config.raw.opt("state_content")), ctx.now(), ctx.haConfig(), timeFormat = timeFormat).text,
                 tileStateTicking,
             )
+            mushroomEntitySecondary != null -> bindMushroomEntitySecondary(ctx, stateView, mushroomEntitySecondary, s, titleView.text.toString())
             // Mushroom's cards write HA's formatEntityState ("On") with their own percentages, and a timestamp
             // sensor's, a scene's or a button's state relative.
             config.type.startsWith("custom:mushroom-") ->
@@ -793,6 +808,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         }
         if (isTile) renderPicture(s)
         updateBadge(s, active = s?.isActive == true)
+        syncMushroomFanSpin(this, iconBadge, config, s)
         // The icon's own action, named for TalkBack as hui-tile-card's _computeIconLabel names it: "Toggle Desk lamp",
         // "Press Doorbell" or "Activate Movie night" for a toggle, else the name.
         if (iconInteractive) iconWrap.contentDescription = if (iconToggles) iconToggleLabel(titleView.text) else titleView.text
@@ -818,15 +834,38 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (pulsing && isAttachedToWindow && isShown && !paused) startPulse() else stopPulse()
     }
 
+    private fun stopContent() {
+        primary?.stop(titleView)
+        secondary?.stop(stateView)
+    }
+
+    private fun syncContent() {
+        if (!januaryContent) return
+        if (paused || !isShown) stopContent()
+        else config.entity?.let { ctx.store[it] }?.let {
+            primary?.bind(titleView, it)
+            secondary?.bind(stateView, it)
+        }
+    }
+
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
+        syncContent()
         if (pulsing || pulseAnimator != null) syncPulse()
+        fanSpin?.sync()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        fanSpin?.sync()
     }
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
+        syncContent()
         featurePausers.forEach { it(paused) }
         if (pulsing || pulseAnimator != null) syncPulse()
+        fanSpin?.paused = paused
     }
 
     private fun startPulse() {
@@ -858,7 +897,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (!isAttachedToWindow) return
         blinksStarted++
         timerBlink?.cancel()
-        val error = ctx.theme.color("error-color")
         var showingError = false
         timerBlink = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1000L
@@ -868,7 +906,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                     val on = a.animatedFraction < 1f && timerBlinkShowsError((a.animatedValue as Float) * 1000f)
                     if (on != showingError) {
                         showingError = on
-                        paintTileIcon(if (on) error else null)
+                        paintTileIcon(if (on) ctx.liveColor("error-color") else null)
                     }
                 }
             }
@@ -943,10 +981,11 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     }
 
     private fun renderMushroomNotFound(entityId: String) {
+        fanSpin?.on = false
         titleView.setTextIfChanged(entityId)
         titleView.visibility = VISIBLE
         stateView.visibility = VISIBLE
-        stateView.setTextIfChanged("Entity not found")
+        ctx.showRelativeOr(stateView, null, "Entity not found") { _, _ -> null }
         if (mushroomSizes == null) {
             val inset = ctx.px(6f)
             iconWrap.setPadding(inset, inset, inset, inset)
@@ -977,9 +1016,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         fun show(icon: String?, color: Int?) {
             val badge = badge()
             badge.visibility = VISIBLE
-            tileBadgeFill.setColor(color ?: ctx.theme.primaryColor)
+            tileBadgeFill.setColor(color ?: ctx.liveColor("primary-color"))
             val glyph = tileBadgeIcon!!
-            if (icon != null) { glyph.visibility = VISIBLE; glyph.setIcon(icon, Color.WHITE) }
+            if (icon != null) { glyph.visibility = VISIBLE; glyph.setIcon(icon, if (isTile) ctx.liveColor("white-color") else Color.WHITE) }
             else glyph.visibility = INVISIBLE
         }
         unavailableBadge?.contentDescription = null
@@ -1097,7 +1136,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val first = !attachedBefore
         attachedBefore = true
         // The first time, only a line that counts on its own ("5 minutes ago") is drawn again, at the time it shows.
-        if (first && !TimestampText.isTicking(stateView)) return
+        if (first && !TimestampText.isTicking(stateView) && !TimestampText.isTicking(titleView)) return
         // Back on screen: the state line catches up and ticks again.
         if (mushroom == null) config.entity?.let { id -> ctx.store[id]?.let { guarded("tick") { renderState(it) } } }
     }
@@ -1179,7 +1218,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (from == color && badgeAnimator == null) return
         badgeAnimator?.cancel()
         badgeColor = color
-        if (from == null || !isAttachedToWindow) {
+        if (from == null || !isAttachedToWindow || HaMotion.isUnderLayeredShell(this)) {
             tintIcon(color, shape = true)
             return
         }
@@ -1188,12 +1227,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             tintIcon(HaMotion.lerpColor(start, color, t), shape = true)
         }?.takeIf { it.isStarted }?.apply {
             val pool = if (layerType == LAYER_TYPE_HARDWARE) findVitroView()?.layerPool else null
-            pool?.moves(this@TileCardView, true)
+            pool?.moves(this@TileCardView, iconWrap, true)
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (badgeAnimator === animation) {
                         badgeAnimator = null
-                        pool?.moves(this@TileCardView, false)
+                        pool?.moves(this@TileCardView, iconWrap, false)
                     }
                 }
             })
@@ -1201,6 +1240,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     }
 
     override fun onDetachedFromWindow() {
+        stopContent()
         // Off screen the pulse stops (the icon shown whole) and starts again on attach; a blink just ends.
         pulseAnimator?.cancel()
         pulseAnimator = null
@@ -1299,15 +1339,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     }
 }
 
-internal object MushroomEntityCardSpec : CardSpec(
-    type = "custom:mushroom-entity-card",
-    build = { TileCardView(ctx, card) },
-    masonry = MushroomBaseSizes.MASONRY,
-    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
-    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
-    emptyWithoutEntity = true,
-)
-
 internal object MushroomTemplateCardSpec : CardSpec(
     type = "custom:mushroom-template-card",
     build = { TileCardView(ctx, card) },
@@ -1341,31 +1372,4 @@ internal object MushroomTemplateCardSpec : CardSpec(
         // `rows: 0` with nothing to show: a 0 px slot ([of]).
         else HaGridSize(columns, rows + if (extra) 1 else 0)
     },
-)
-
-internal object TileCardSpec : CardSpec(
-    type = "tile",
-    // hui-tile-card's setConfig throws without an entity, and HA shows its error card in the tile's place.
-    configError = { if (entity == null) "Specify an entity" else null },
-    build = { TileCardView(ctx, card) },
-    // hui-tile-card's getCardSize: 1, one more when vertical, and the feature rows below the info.
-    masonry = MasonrySize.Static {
-        1 + (if (raw.optBoolean("vertical", false)) 1 else 0) +
-            dev.glassworks.engine.vitro.ui.HaGridSize.tileFeatureLayout(raw).second
-    },
-    // hui-tile-card's getGridOptions: `min_columns` 6 (12 with inline features, 3 when vertical) and `min_rows`
-    // its own rows, so a smaller `grid_options` is clamped up to them.
-    gridMinimums = {
-        val (inline, rows) = tileFeatureLayout(card.raw)
-        val vertical = card.raw.optBoolean("vertical", false)
-        HaGridSize(if (vertical) 3 else if (inline) 12 else 6, 1 + rows + if (vertical) 1 else 0)
-    },
-    gridDefaults = {
-        val vertical = raw.optBoolean("vertical", false)
-        // Inline, the first feature sits beside the info; the others go below in up to two columns. HA's
-        // `columns` stays 6, and its `min_columns` of 12 clamps it ([minimums]).
-        val (_, featureRows) = tileFeatureLayout(raw)
-        HaGridSize(6, 1 + featureRows + if (vertical) 1 else 0)
-    },
-    fullHeight = true,
 )

@@ -679,7 +679,7 @@ class VitroEngineTest {
         settings = settings.copy(dashboard = target)
         server.holdTypes += "lovelace/config"
         page.load(target)
-        awaitMain("the new origin's request") { server.commands("lovelace/config").size == 2 }
+        server.awaitReconnect("the new origin's request", tick = { idle() }) { server.commands("lovelace/config").size == 2 }
         assertTrue(view.statusShowing)
         assertNull(view.dashboard)
         assertTrue(view.allViews().filterIsInstance<TextView>().any {
@@ -1510,6 +1510,53 @@ class VitroEngineTest {
         assertEquals(1, host.pageStarts.size)
     }
 
+    /** The connection goes while the first view waits for its states, then [then] runs before the view is drawn without them (#5400). */
+    private fun lostBeforeTheFirstPaint(changes: MutableList<Boolean>, then: () -> Unit): Page {
+        val listening = object : PageHost by host {
+            override fun onDashboardConnection(connected: Boolean) { changes += connected }
+        }
+        server.holdEntitySnapshot = true
+        val page = vitro().open(activity, listening, Color.BLACK).also { opened += it; idle() }
+        activity.setContentView(page.view) // the toast is timed by the view, on screen
+        page.load("$base/wall-test/living")
+        awaitMain("the dashboard is in") { vitroView(page).dashboard != null }
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitMain("the loss is heard") { host.pageStops.contains(false) }
+        assertTrue("nothing is drawn yet", host.messages("ready").isEmpty())
+        then()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_500))
+        awaitMain("the dashboard is drawn") { host.messages("ready").isNotEmpty() }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_100)) // the toast waits a second
+        return page
+    }
+
+    private val lostBanner = "Connection lost. Reconnecting…"
+
+    @Test
+    fun aLossBeforeTheFirstPaintIsSaidWithIt() {
+        val changes = mutableListOf<Boolean>()
+        val page = lostBeforeTheFirstPaint(changes) {}
+        assertEquals(listOf(false), changes)
+        assertTrue(lostBanner in vitroView(page).toastMessages)
+        server.refuseConnections = false
+        server.awaitReconnect("reconnected", timeoutMs = 20_000, tick = ::idle) { changes.lastOrNull() == true }
+        assertEquals(listOf(false, true), changes)
+    }
+
+    @Test
+    fun aLossThatIsOverBeforeTheFirstPaintIsNotSaid() {
+        val changes = mutableListOf<Boolean>()
+        val page = lostBeforeTheFirstPaint(changes) {
+            val before = server.commands("get_config").size
+            server.refuseConnections = false
+            server.awaitReconnect("reconnected", timeoutMs = 20_000, tick = ::idle) { server.commands("get_config").size > before }
+            repeat(5) { Thread.sleep(20); idle() }
+        }
+        assertFalse(false in changes)
+        assertFalse(lostBanner in vitroView(page).toastMessages)
+    }
+
     /** Waits until Home Assistant has refused [n] more tries, and the page has heard of the last. */
     private fun refusedTries(n: Int) {
         fun refused() = server.timeline.count { "connect refused" in it }
@@ -1943,6 +1990,41 @@ class VitroEngineTest {
         assertTrue("another one for whoever asked on the first", session.connection() != before)
     }
 
+    @Test fun aPageKnowsTheWebContextItOpenedWith() {
+        val file = activity.getSharedPreferences("homes", 0)
+        file.edit().putString("web_context:", "1:made-up").commit()
+        val session = vitroView(readyPage()).session!!
+        file.edit().putString("web_context:", "2:next").commit()
+        assertEquals("made-up", session.pageContext)
+    }
+
+    /** The same Home Assistant after a restart: its release is known again as it signs in, and nothing is drawn again for it. */
+    @Test
+    fun aRestartKeepsTheViewAndItsDialogOnEveryRelease() {
+        for (version in listOf("2026.12.4", "2027.1.0")) {
+            server.haVersion = version
+            server.haConfig.put("version", version)
+            val connected = server.commands("auth").size
+            host.portMessages.clear() // [readyPage] waits for this page's own, not the round's before
+            val page = readyPage()
+            val view = vitroView(page)
+            view.openMoreInfo("light.lounge_lamp")
+            idle()
+            val sheet = view.openSheet
+            val rebuilds = view.localeRebuilds
+            server.holdTypes += "get_config"
+            page.restart()
+            awaitMain("second connection") { server.commands("auth").size == connected + 2 }
+            idle()
+            server.release("get_config")
+            awaitMain("the config") { view.session!!.haConfig().has("version") }
+            idle()
+            assertEquals(version, rebuilds, view.localeRebuilds)
+            assertTrue("$version: the same dialog", sheet != null && sheet === view.openSheet)
+            page.close()
+        }
+    }
+
     @Test
     fun aDialogOpenThroughARestartIsFollowedOnTheNewConnection() {
         val page = readyPage()
@@ -2035,6 +2117,13 @@ class VitroEngineTest {
         assertEquals("$base/energy/electricity", buildViewUrl("$base/", "energy", "electricity", "$base/energy"))
         assertEquals("$base/energy/electricity?historyBack=1&backPath=/home",
             buildViewUrl("$base/", "energy", "electricity", "$base/energy?historyBack=1&backPath=/home"))
+        // The rest of an address under the view it opens stays; another view's doesn't.
+        assertEquals("$base/wall-test/living/logs", buildViewUrl(base, "wall-test", "living", "$base/wall-test/living/logs?x=1#a"))
+        assertEquals("$base/wall-test/K%C3%BCche%20plan/a%20b", buildViewUrl(base, "wall-test", "Küche plan", "$base/wall-test/K%C3%BCche%20plan/a%20b"))
+        assertEquals("$base/wall-test/kitchen", buildViewUrl(base, "wall-test", "kitchen", "$base/wall-test/living/logs"))
+        assertEquals("$base/wall-test/living", buildViewUrl(base, "wall-test", "living", "$base/other/living/logs"))
+        assertEquals("$base/wall-test/living", buildViewUrl(base, "wall-test", "living", "http://192.0.2.7:8123/wall-test/living/logs"))
+        assertEquals("$base/light", buildViewUrl(base, "light", "0", "$base/light/0/x"))
         assertNull(buildViewUrl(null, "wall-test", "living"))
         assertNull(buildViewUrl("", "wall-test", "living"))
         // And the parser reads it back.
@@ -3016,6 +3105,19 @@ class VitroEngineTest {
             val missing = islandWith(store, """{"type": "custom:button-card", "entity": "light.gone"}""")
             store.markSnapshot(setOf("light.gone"), owner)
             assertTrue(missing.statesComplete())
+            // One Home Assistant couldn't send ends the wait as well (2027.1), without a word that it's gone.
+            val failed = islandWith(store, """{"type": "custom:button-card", "entity": "sensor.giant"}""")
+            assertFalse(failed.statesComplete())
+            store.recordFailure(setOf("sensor.giant"), owner)!!.invoke()
+            assertTrue(failed.statesComplete())
+            assertFalse(store.isMissing("sensor.giant"))
+            // Nor does a card without entities wait for a page whose only read failed.
+            val clock = islandWith(store, """{"type": "custom:clock-card"}""")
+            val retried = Any()
+            store.resetSnapshot(retried)
+            assertFalse(clock.statesComplete())
+            store.recordFailure(setOf("sensor.giant"), retried)!!.invoke()
+            assertTrue(clock.statesComplete())
         } finally {
             server.stop()
         }

@@ -61,7 +61,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     /** The legend in its scroller ([scrollingLegend]): what the card lays out and a fixed slot caps. */
     private val legendBox = scrollingLegend(legend)
-    private val info = cssText(ctx, 14f, ctx.secondaryInk).apply {
+    private val info = cssText(ctx, ctx.pageSize(PageSize.M), ctx.secondaryInk).apply {
         ctx.onColors(this) { setTextColor(ctx.secondaryInk) }
     }
     private val hideLegend = config.raw.optBoolean("hide_legend", false)
@@ -73,6 +73,9 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     /** A tap on the chart shows its values (#3790). */
     private val taps = ChartTaps(ctx)
+    internal val graphPalette = GraphPalette(ctx)
+    private var seenPaletteVersion = -1L
+    private val entityColors: Map<String, Int> = entityConfigColors(ctx.graphPageTheme(), ids, config)
 
     /**
      * The chart's default height from the cell's exact width, as the history graph's (#3469), and the title's exact line.
@@ -125,6 +128,18 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
         val sensors = ids.filterNot { ':' in it }.toSet()
         if (sensors.isNotEmpty()) observeAny(sensors::contains, ::updateReadings)
+        ctx.onColors(chartBox) {
+            val v = graphPalette.sync()
+            if (v == seenPaletteVersion) return@onColors
+            seenPaletteVersion = v
+            val prev = lastInput ?: return@onColors
+            val next = graphPalette.resolveList(ids.size)
+            if (next != prev.colors) {
+                lastInput = prev.copy(colors = next)
+                preparedWidth = Float.NaN
+                prepare()
+            }
+        }
     }
 
     /** Asks Home Assistant while the card shows, and a little longer: what goes on by itself asks this whether to, not `isShown`. */
@@ -361,12 +376,14 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             current = readings(),
             statUnits = ids.associateWith { id -> displayUnit(id, metadata[id]) },
             unit = unit,
-            colors = ids.indices.map { HaGraphColors.byIndex(ctx.theme, it) },
+            colors = graphPalette.resolveList(ids.size),
+            entityColors = entityColors,
             nowMs = ctx.now(),
             minYAxis = config.raw.optDouble("min_y_axis").takeIf { !it.isNaN() },
             maxYAxis = config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() },
             fitYData = config.raw.optBoolean("fit_y_data", false),
             since202612 = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig()),
+            noiseIsFlat = HaRelease.has(HaChange.CHART_NOISE_FLAT, ctx.haConfig()),
             // `_period`: undefined for the default, so a bar then stands on its hour's start, not in its middle.
             period = (period as? String).takeIf { asked != null || picked != null },
             typeNames = statTypes.associateWith { t -> typeName(t) },
@@ -462,6 +479,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         val height = defaultChartHeight(preparedWidth)
         val bars = out.bars
         taps.begin()
+        host.bars = bars != null
         host.draw(height) { z, w, h, pan -> bars?.scene(w, h, ctx, z, pan) ?: HaLineChart.scene(out.spec(height, z).moved(pan), w, ctx, h) }
         host.says(taps, "statistics") { z -> StatisticsWords(ctx, out, z) }
         chart.requestLayout()

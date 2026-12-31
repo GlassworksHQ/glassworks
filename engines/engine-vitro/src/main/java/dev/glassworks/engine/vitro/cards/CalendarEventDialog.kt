@@ -11,6 +11,7 @@ import android.graphics.drawable.ColorDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -18,14 +19,17 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.OpenWindows
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.i18n.Catalog
+import java.lang.ref.WeakReference
 import java.util.Calendar
 
 private val T = Catalog("vitro")
@@ -35,7 +39,10 @@ private val T = Catalog("vitro")
  * whether it's tentative, where, its description, and its calendar. Changes go through HA's Calendar page.
  * The card that opened it closes it when it goes ([close]).
  */
-internal class CalendarEventDialog(private val ctx: VitroCardContext, private val event: CalendarEvent, private val color: Int) {
+internal class CalendarEventDialog(
+    private val ctx: VitroCardContext, private val event: CalendarEvent, private val color: Int,
+    private val frontend: (() -> Unit)? = null,
+) {
     private var dialog: Dialog? = null
     private var view: Details? = null
 
@@ -43,7 +50,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
         if (!OpenWindows.canOpen(ctx.context)) return
         runCatching {
             val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
-            val v = Details(ctx.forDialog(), event, color, onClose = ::close)
+            val v = Details(ctx.forDialog(), event, color, frontend, onClose = ::close)
             d.setContentView(v)
             d.window?.let { w ->
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -54,9 +61,14 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
             v.playEnter()
             dialog = d
             view = v
+            last = WeakReference(this)
             OpenWindows.add(OpenWindows.Window(ctx.context, dialog = d) { dialog = null })
         }
     }
+
+    /** The dialog's window and content while it's open (parity captures). */
+    internal val window: Window? get() = dialog?.window
+    internal val shown: HaDialogView? get() = view.takeIf { dialog != null }
 
     /** Closes it as HA's dialog closes. */
     fun close() {
@@ -66,6 +78,11 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
     }
 
     companion object {
+        private var last: WeakReference<CalendarEventDialog>? = null
+
+        /** The details that are open now (parity captures). */
+        internal val open: CalendarEventDialog? get() = last?.get()?.takeIf { it.dialog?.isShowing == true }
+
         /**
          * `_formatDateRange`: "November 12, 2026 10:00 AM - 2:30 PM" for an event within one day, the date alone for a whole
          * day, else both ends, an all-day event's last day being the one before its end.
@@ -84,7 +101,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
     }
 
     @SuppressLint("ViewConstructor")
-    private class Details(ctx: VitroCardContext, event: CalendarEvent, color: Int, onClose: () -> Unit) : HaDialogView(ctx, event.summary, 580f, onClose) {
+    private class Details(ctx: VitroCardContext, event: CalendarEvent, color: Int, private val frontend: (() -> Unit)?, onClose: () -> Unit) : HaDialogView(ctx, event.title, 580f, onClose) {
         init {
             val id = event.calendarId
             val user = handoffUser(id)
@@ -116,12 +133,12 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(16f))
             addView(HaButton(ctx, accent = true).apply {
-                setFooterLabel(T("vitro.calendar.edit"))
+                setFooterLabel(if (frontend != null) T("vitro.calendar.open") else T("vitro.calendar.edit"))
                 setGuardedClickListener {
                     if (handoffUser(id) != user) return@setGuardedClickListener
                     close()
                     // HA's Calendar panel has no event, date or calendar selection in its URL.
-                    ctx.navigate("/calendar")
+                    (frontend ?: ctx.session.openCalendarPage).invoke()
                 }
             }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)))
         }
@@ -137,7 +154,8 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
             if (e.tentative) lines.addView(line(HaText.ui("ui.components.calendar.event.tentative")))
             e.location?.let { lines.addView(line(it)) }
             e.description?.let { d ->
-                lines.addView(line(""))
+                // `<br>` alone: a line as tall as the others, which one with no text isn't.
+                lines.addView(line("\u00A0").apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO })
                 lines.addView(line(d, theme.secondaryTextColor).apply { maxWidth = ctx.px(300f) }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                     gravity = if (pageRtl(this@Details)) Gravity.RIGHT else Gravity.LEFT
                 })
@@ -145,7 +163,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
             addView(lines, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         }
 
-        /** `<state-info in-dialog>`: the calendar's icon in the event's color, its name and when it last changed. */
+        /** `<state-info in-dialog>`: the calendar's icon in the event's color, its name and when it last changed. A tap on that says when it was last updated too. */
         private fun calendar(id: String, color: Int): View? {
             val s = ctx.store[id] ?: return null
             return Row().apply {
@@ -155,8 +173,12 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
                 }, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
                 addView(LinearLayout(ctx.context).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(line(HaDisplay.registry[id]?.name ?: s.displayName).apply { maxLines = 1; lineBox(ctx, this, 14f, 1.2f, gecko = true) })
-                    addView(line(HaFormat.capitalize(HaFormat.relativeTime((s.lastChanged * 1000).toLong(), ctx.now())), theme.secondaryTextColor))
+                    addView(line(HaDisplay.registry[id]?.name ?: s.displayName).apply { maxLines = 1; lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.2f, gecko = true) })
+                    addView(line(HaFormat.capitalize(HaFormat.relativeTime((s.lastChanged * 1000).toLong(), ctx.now())), theme.secondaryTextColor).also {
+                        StateTimesTip(ctx, it).bind(s)
+                        // This window isn't the page's, which gives its controls their role and focus by itself.
+                        VitroAccess.role(it, A11yRole.BUTTON)
+                    })
                 }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = ctx.px(8f); rightMargin = ctx.px(8f) })
             }
         }

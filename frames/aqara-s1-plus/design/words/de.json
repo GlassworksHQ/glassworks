@@ -33,7 +33,7 @@
       },
       "connect": {
         "title": "Mit dem Panel verbinden",
-        "body": "Schließe das Panel an diesen Computer an. Glassworks muss dabei laufen."
+        "body": "Schließe das Panel an diesen Computer an und lass es eingeschaltet."
       }
     },
     "time": {
@@ -51,8 +51,8 @@
       "**Lass nach etwa 2 Sekunden los.** Der Bildschirm bleibt schwarz."
     ],
     "drivers": {
-      "win": "Wenn USB Device (1f3a:efe8) nicht auftaucht oder sich nicht öffnen lässt, weise ihm mit Zadig einmalig den WinUSB-Treiber zu, zieh dann dein Panel ab und steck es wieder ein.",
-      "linux": "Wenn USB Device (1f3a:efe8) nicht auftaucht oder sich nicht öffnen lässt, füge einmalig eine udev-Regel für 1f3a:efe8 / 1f3a:1010 hinzu, zieh dann dein Panel ab und steck es wieder ein."
+      "win": "Wenn USB Device (1f3a:efe8) nicht auftaucht oder sich nicht öffnen lässt, weise ihm mit Zadig einmalig den WinUSB-Treiber zu, zieh dann dein Panel ab und starte es wieder im Wiederherstellungsmodus.",
+      "linux": "Wenn USB Device (1f3a:efe8) nicht auftaucht oder sich nicht öffnen lässt, füge einmalig eine udev-Regel für 1f3a:efe8 / 1f3a:1010 hinzu, zieh dann dein Panel ab und starte es wieder im Wiederherstellungsmodus."
     },
     "undo": {
       "factory": {
@@ -63,7 +63,7 @@
       "keep": {
         "title": "Meine Einstellungen behalten",
         "detail": "Die Originalsoftware und die Apps von Aqara werden wiederhergestellt. WLAN und Einstellungen bleiben erhalten.",
-        "restored": "Das Panel startet mit der Originalsoftware und den Apps von Aqara neu. WLAN und Einstellungen bleiben erhalten. Später kannst du es in den erweiterten Einstellungen von Aqara auf die Werkseinstellungen zurücksetzen."
+        "restored": "Das Panel startet mit der Originalsoftware und den Apps von Aqara neu. WLAN und Einstellungen bleiben erhalten. Später kannst du es in den erweiterten Einstellungen von Aqara auf die Werkseinstellungen zurücksetzen. USB-Debugging ist noch an; das Zurücksetzen schaltet es mit aus."
       },
       "giveBack": {
         "lede": "Lass dein Panel eingeschaltet und angeschlossen. Kiln entfernt Glassworks und schaltet die Aqara-Apps wieder ein, bevor dein Backup wiederhergestellt wird.",

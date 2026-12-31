@@ -135,7 +135,7 @@ class EnergyCompareCardView internal constructor(ctx: VitroCardContext, config: 
         private var laidFor = -1
 
         init {
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
             setTextColor(ctx.theme.primaryTextColor)
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
             includeFontPadding = false

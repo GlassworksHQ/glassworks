@@ -118,7 +118,7 @@
   "onboarding.device.screen.on": "Apaga la pantalla cuando nadie la usa.",
   "onboarding.device.screen.off": "Apaga la pantalla cuando nadie la usa.",
   "onboarding.device.screen.no_settings": "Android no abrió esa página. Busca «Administrador de dispositivos» en los ajustes de Android.",
-  "onboarding.device.admin_explanation": "Glassworks apaga la pantalla cuando el panel está inactivo o cuando Home Assistant lo solicita. Si configuras un bloqueo de pantalla, Android también bloqueará el dispositivo. Desactiva esta opción antes de desinstalar Glassworks.",
+  "onboarding.device.admin_explanation": "Glassworks apaga la pantalla cuando el panel está inactivo o cuando Home Assistant lo solicita. Si configuras un bloqueo de pantalla, Android también bloqueará el dispositivo. Antes de desinstalar Glassworks, quítale los permisos de administrador del dispositivo.",
   "onboarding.done.title": "Ya está todo listo",
   "onboarding.done.opening": "Abriendo tu panel de control.",
   "onboarding.loading.connecting": "Conectando con Home Assistant",

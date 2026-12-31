@@ -207,6 +207,41 @@ export async function readFirmwareVersion(
   return undefined;
 }
 
+/**
+ * Reads every readable non-empty firmware property from `[...props, 'ro.build.display.id']`
+ * (accepting only commands with exit code 0, each with its own short timeout).
+ * Retries a property once when `getprop` throws/times out or exits non-zero (empty exit 0 is not a failure).
+ * Used during Undo so a backup captured from a fallback property still matches the same panel
+ * when the preferred property is readable later.
+ */
+export async function readAllFirmwareVersions(
+  panel: Pick<PanelShell, 'run'>,
+  props: readonly string[] = [],
+  o?: AbortSignal | { signal?: AbortSignal; perPropMs?: number },
+): Promise<string[]> {
+  const outer = o instanceof AbortSignal ? o : o?.signal;
+  const perPropMs = o instanceof AbortSignal ? 2_000 : (o?.perPropMs ?? 2_000);
+  const candidates = [...new Set([...props, 'ro.build.display.id'])];
+  const values: string[] = [];
+  for (const prop of candidates) {
+    if (outer?.aborted) break;
+    if (!/^[A-Za-z0-9._-]+$/.test(prop)) continue;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (outer?.aborted) break;
+      try {
+        const r = await panel.run(`getprop ${prop}`, propSignal(perPropMs, outer));
+        if (r.code !== 0) continue;
+        const val = r.out.replace(/\r/g, '').split('\n')[0]?.trim() ?? '';
+        if (val && val.toLowerCase() !== 'unknown' && !values.includes(val)) values.push(val);
+        break;
+      } catch {
+        /* failed or timed out: try once more, then move on */
+      }
+    }
+  }
+  return values;
+}
+
 /** Same format as `shasum -a 256 *.img` (fel-install.sh), so the CLI's --undo accepts the unzipped backup. */
 export function sha256sums(files: { part: string; sha256: string }[]): string {
   return [...files].sort((a, b) => (a.part < b.part ? -1 : 1)).map((f) => `${f.sha256}  ${f.part}.img\n`).join('');
@@ -281,12 +316,13 @@ export async function readNamedBackupZip(zip: Blob): Promise<{ dir?: string; fil
 }
 
 /** Check the inner folder (even older backups without backup.json have it) and each image's SHA256SUMS entry. */
-export async function readBackupZip(zip: Blob, expectedPrefix?: string): Promise<{ id: string; files: Map<string, Uint8Array> }> {
+export async function readBackupZip(zip: Blob, expectedPrefix?: string): Promise<{ id: string; files: Map<string, Uint8Array>; firmware?: string }> {
   const buf = new Uint8Array(await zip.arrayBuffer());
   const v = new DataView(buf.buffer);
   const files = new Map<string, Uint8Array>();
   let id = '';
   let sums = '';
+  let firmware: string | undefined;
   for (let o = 0; o + 30 <= buf.length && v.getUint32(o, true) === 0x04034b50; ) {
     if (v.getUint16(o + 8, true) !== 0) throw new Error('not a backup made by this installer (compressed zip)');
     const size = v.getUint32(o + 18, true), nlen = v.getUint16(o + 26, true), xlen = v.getUint16(o + 28, true);
@@ -302,6 +338,11 @@ export async function readBackupZip(zip: Blob, expectedPrefix?: string): Promise
     if (base === 'SHA256SUMS') {
       if (sums) throw new Error('Duplicate SHA256SUMS in backup.');
       sums = new TextDecoder().decode(data);
+    } else if (base === 'backup.json') {
+      try {
+        const parsed = JSON.parse(new TextDecoder().decode(data)) as { firmware?: unknown } | null;
+        if (typeof parsed?.firmware === 'string' && parsed.firmware.trim()) firmware = parsed.firmware.trim();
+      } catch { /* ignore unreadable backup.json */ }
     } else if (base?.endsWith('.img')) {
       const part = base.slice(0, -4);
       if (files.has(part)) throw new Error('Duplicate partition image in backup.');
@@ -322,7 +363,7 @@ export async function readBackupZip(zip: Blob, expectedPrefix?: string): Promise
     if (got !== sha) throw new Error(`${name} does not match its SHA256SUMS: the backup is damaged`);
   }
   if (files.size !== checked.size) throw new Error('Backup contains an image missing from SHA256SUMS.');
-  return { id, files };
+  return { id, files, ...(firmware ? { firmware } : {}) };
 }
 
 /** What an IndexedDB request answers. */
@@ -332,6 +373,10 @@ function answer<T>(r: IDBRequest<T>): Promise<T> {
     r.onerror = () => { reject(r.error ?? new Error('this browser could not read its saved backups')); };
   });
 }
+
+/** The one part of the record in which Undo keeps what it erases of the app storage (BackupPlan.erasesStorage). */
+export const STORAGE_COPY = 'storage_start';
+const isStorageCopy = (m: BackupMeta): boolean => m.checkpoint === true && m.files.length === 1 && m.files.every((f) => f.part === STORAGE_COPY);
 
 /** IndexedDB: one record per backup (meta + files). */
 export class BackupStore {
@@ -453,6 +498,37 @@ export class BackupStore {
       raw = await answer<BackupFile | undefined>(store.get(`${meta.id}/${want.part}`));
     } finally { db.close(); }
     return verifyStoredFile(want, raw, meta.id);
+  }
+
+  /** What Undo kept of the app storage before it erased it, newest first. */
+  async storageCopies(): Promise<BackupMeta[]> {
+    return (await this.list()).filter(isStorageCopy).reverse();
+  }
+
+  /** Delete only the copies the person saw. Another tab can save a new one or reuse a deleted id in the same second. */
+  async deleteStorageCopies(shown: readonly BackupMeta[]): Promise<void> {
+    const selected = new Map(shown.map(m => [m.id, m]));
+    const db = await this.open();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(['meta', 'files'], 'readwrite', { durability: 'strict' });
+        const metas = tx.objectStore('meta');
+        const files = tx.objectStore('files');
+        const all = metas.getAll();
+        all.onsuccess = () => {
+          for (const m of all.result as BackupMeta[]) {
+            const copy = selected.get(m.id);
+            if (!isStorageCopy(m) || !copy || copy.created !== m.created || copy.files[0]?.sha256 !== m.files[0]?.sha256) continue;
+            metas.delete(m.id);
+            files.delete(`${m.id}/${STORAGE_COPY}`);
+          }
+        };
+        tx.oncomplete = () => { resolve(); };
+        const fail = () => { reject(tx.error ?? new Error('could not delete the copy in this browser')); };
+        tx.onerror = fail;
+        tx.onabort = fail;
+      });
+    } finally { db.close(); }
   }
 
   /** All unpatched, non-checkpoint backups, newest first. */

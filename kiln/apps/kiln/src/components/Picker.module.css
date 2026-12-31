@@ -1,5 +1,7 @@
 /* Kiln Uplight device picker: brand rows on the left, morphing hardware on the lit line on the right. */
 .page {
+  /* Keep the sticky footer below dialogs portaled to the body. */
+  isolation: isolate;
   width: min(100%, 1280px);
   min-height: 100dvh;
   margin: 0 auto;
@@ -153,7 +155,7 @@
 }
 
 .find:focus-within {
-  outline: 2.5px solid var(--sky);
+  outline: 2.5px solid var(--ink-sky);
   outline-offset: 3px;
 }
 

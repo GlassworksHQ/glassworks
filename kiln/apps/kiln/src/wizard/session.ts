@@ -4,17 +4,22 @@
 // the DOM.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
-  BackupIntegrityError, BackupRefused, InstallFlow, LauncherError, backupContentKey, backupZip, checkRestorable,
-  compareBackupsNewestFirst, namedBackupZip, readBackupZip, readFirmwareVersion, restoreFromBackup,
-  type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type InstallStop, type LoaderDevice, type Recipe,
+  APP_STORAGE, STORAGE_COPY, StorageNotErased,
+  BackupIntegrityError, BackupRefused, BootMismatchError, BootUnreadableError, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, LoaderNotStarted, StaleInterruptedRecordError, WipeFailed, WipeRefused, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
+  backupId, compareBackupsNewestFirst, isBackupIdTaken, isInterruptedRestore, namedBackupZip, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, restoreFromBackup,
+  type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InstallStop, type InterruptedRestoreRecord, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
-import { StandardSession } from '../standard/session';
+import { identifyFrame } from '../standard/detectFrame';
+import { UndoMeasurement } from '../report/undo';
+import { OtherFrame, PICK_AUTH_MS, StandardSession, usbSerial } from '../standard/session';
 import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
-import { appFailure, failureFacts, InstallMeasurement } from '../report/installs';
-import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
+import { appFailure, connectStep, failureFacts, InstallMeasurement, type WizardBootStage } from '../report/installs';
+import { tieStop } from '../report/tries';
+import type { FailureStop } from './explain';
+import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, undoRadio, type Flow, type UndoBackupOption, type WizardState } from './state';
 
 export { Store } from '../standard/session';
 
@@ -23,7 +28,7 @@ export interface SessionDeps {
   frame: KilnFrame;
   devices: Devices;
   /** The Connect click's device: FEL, or the frame's own loader (FrameCode `usb`). Must call navigator.usb.requestDevice() before its first await. */
-  requestFel(): Promise<LoaderDevice>;
+  requestFel(beforeOpen?: () => Promise<void>): Promise<LoaderDevice>;
   asset(name: string, onProgress?: (done: number, total: number) => void): Promise<Uint8Array>;
   hasAsset(name: string): Promise<boolean>;
   /** The app from its release, fetched during the backup and checked before the first write (kiln-core FlowDeps). */
@@ -38,6 +43,8 @@ export interface SessionDeps {
     list?: BackupStore['list'];
     originals?: BackupStore['originals'];
     setFirmware?: BackupStore['setFirmware'];
+    storageCopies?: BackupStore['storageCopies'];
+    deleteStorageCopies?: BackupStore['deleteStorageCopies'];
   };
   loadKey(): Promise<AdbKey>;
   sleep?: (ms: number) => Promise<void>;
@@ -47,11 +54,43 @@ export interface SessionDeps {
   download?: (name: string, blob: Blob) => void;
   /** The simulated panel needs no wait for the app's socket. */
   simulated?: boolean;
+  /** Optional storage for pre-write interrupted-restore block hashes (defaults to window.localStorage). */
+  interruptedStorage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   demoEvidence?: BootEvidence;
 }
 
 
 const notPicked = (e: unknown) => e instanceof DOMException && e.name === 'NotFoundError';
+const HEX64 = /^[0-9a-f]{64}$/;
+const HEX32 = /^[0-9a-f]{32}$/;
+
+function parseInterruptedRecord(raw: string | null): InterruptedRestoreRecord | undefined {
+  if (!raw) return undefined;
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { return undefined; }
+  if (!parsed || typeof parsed !== 'object') return undefined;
+  const r = parsed as Record<string, unknown>;
+  if (typeof r.backupBootSha256 !== 'string' || !HEX64.test(r.backupBootSha256)) return undefined;
+  if (typeof r.length !== 'number' || !Number.isInteger(r.length) || r.length <= 0) return undefined;
+  if (!Array.isArray(r.before) || r.before.length !== Math.ceil(r.length / INTERRUPTED_BLOCK_BYTES)) return undefined;
+  const before: string[] = [];
+  for (const h of r.before) {
+    if (typeof h !== 'string' || !HEX32.test(h)) return undefined;
+    before.push(h);
+  }
+  if (r.continuedFromSha256 !== undefined && (typeof r.continuedFromSha256 !== 'string' || !HEX64.test(r.continuedFromSha256))) {
+    return undefined;
+  }
+  return {
+    backupBootSha256: r.backupBootSha256,
+    length: r.length,
+    before,
+    ...(typeof r.continuedFromSha256 === 'string' ? { continuedFromSha256: r.continuedFromSha256 } : {}),
+  };
+}
+
+/** Lets go of a device. One that is gone already can't be closed, which is fine. */
+const letGo = (p?: PanelShell) => Promise.resolve(p?.close?.()).catch(() => {});
 
 /** How long Undo's connect waits for the panel to let this browser's key in, once a device is picked. */
 export const UNDO_AUTH_MS = 20_000;
@@ -62,13 +101,30 @@ export class Session extends StandardSession {
   private result?: { meta: BackupMeta; files: BackupFile[] };
   /** Confirmed backup snapshot taken when leaving Backup; restore() writes only this, never whatever undoFiles is by then. */
   private confirmedUndo?: { id?: string; firmware?: string; files: Map<string, Uint8Array> };
+  /** In-memory copy of the pre-write interrupted-restore record when browser localStorage is unavailable or throws. */
+  private memoryInterrupted?: InterruptedRestoreRecord;
+  private memoryInterruptedOnly = false;
   /** Last verified backup on Undo (metadata-only for browser backups), kept until a newer backup passes verification. */
   private lastGoodUndo?: ReturnType<Session['snapshotActiveBackup']>;
   private undoFiles?: Map<string, Uint8Array>;
   /** The single currently selected browser backup in memory: Undo offers it as a download. */
   private undoBackup?: { meta: BackupMeta; files: BackupFile[] };
   private betaChecked = false;
+  /** Active backup file picked from disk (id, firmware, and verified files travel together). */
+  private undoFile?: { id?: string; firmware?: string; files: Map<string, Uint8Array> };
+  /** Bound recovery-mode override confirmed for one specific panel boot SHA-256 and backup id; cleared on cancel/error/switch. */
+  private bootOverride?: BootOverride;
+  /** Open recovery link kept across a stop when the panel's boot may not start (no reboot, no new Loader entry). */
+  private openLink?: { fb: InstallerLink; hadTemporaryLoader: boolean };
+  /** In-memory SHA-256 identity of the panel that owns the current Undo flags (`appsBack`/`bootWriteStarted`). Never logged, shown, or persisted. */
+  private undoPanelHash?: string;
+  /** In-flight close promise from `dropOpenLink()`, awaited before any new USB link is claimed. */
+  private closingLink?: Promise<void>;
   private readonly measurement = new InstallMeasurement();
+  private readonly undoStats = new UndoMeasurement();
+  private undoConnection?: PanelShell | LoaderDevice | InstallerLink;
+  private restoringBackup = false;
+  private bootStage?: WizardBootStage;
   /**
    * Metadata-only groups of candidate browser backups (newest first), grouped by `plan.restore` content key.
    * Each group stores no image bytes; older identical-restore-parts duplicates stay only as fallback if the newest copy is damaged.
@@ -84,14 +140,110 @@ export class Session extends StandardSession {
       const { screen, flow } = this.s;
       const entering = screen !== previous;
       previous = screen;
-      if (!entering || this.closed || flow !== 'install') return;
-      if (screen === 'firing') this.measurement.begin(this.d.frame.id, this.simulated);
-      if (screen === 'error' && !this.s.failure?.pendingReset) {
-        const { phase, code, last } = failureFacts(this.s);
-        this.measurement.fail(phase, code, last);
+      if (this.closed) return;
+      if (flow === 'undo') {
+        this.observeUndo(entering);
+        return;
       }
-      if (screen === 'done') this.measurement.success();
+      this.undoStats.leave();
+      this.undoConnection = undefined;
+      if (entering) {
+        if (screen === 'firing') {
+          this.bootStage = undefined;
+          this.lastError = undefined;
+          this.measurement.begin(this.d.frame.id, this.simulated, 'boot', 'connected');
+          this.measurement.connection = this.loader;
+        }
+        if (screen === 'error') {
+          if (this.s.failure?.pendingReset) {
+            this.measurement.discard();
+          } else if (!(this.lastError instanceof OtherFrame)) { // a refused device says nothing about this install, which can still go on
+            // stopped in the click that picked it, before an install began to count
+            if (this.s.failure?.at === 1) this.measurement.begin(this.d.frame.id, this.simulated);
+            const { phase, code, last, step } = failureFacts(this.s, this.lastError, this.bootStage);
+            const stopped = this.measurement.fail(phase, code, last, step, this.lastError ?? this.s.failure?.raw, {
+              address: this.haAddress, ssid: this.setUp.wifiSsid, ...this.joiningNetwork,
+              serial: this.held?.serial, bootloader: this.bootloaderVersion(),
+            });
+            if (this.s.failure) tieStop(this.s.failure, stopped);
+          }
+        }
+        if (screen === 'done') this.measurement.success();
+      }
+      if (!this.measurement.active) return;
+      if (screen === 'firing') {
+        const last = this.s.wrote ? 'written' : this.s.backupSavedThisRun ? 'backup' : 'connected';
+        this.measurement.progress(this.s.progress.phase, last, connectStep(this.s, undefined, this.bootStage));
+      } else if (screen === 'setup') {
+        if (this.s.setup.phase === 'waiting') {
+          this.measurement.progress('startup', this.s.wrote ? 'written' : 'connected');
+        } else if (this.s.setup.phase === 'settings') {
+          const steps = this.s.setup.installing ?? [];
+          if (steps.length > 0) {
+            const { phase, last } = appFailure(steps);
+            this.measurement.progress(phase, last === 'connected' ? 'android' : last);
+          } else {
+            this.measurement.progress('app', 'android');
+          }
+        } else {
+          this.measurement.progress('setup', 'installed');
+        }
+      }
     });
+  }
+
+  private observeUndo(entering: boolean) {
+    const { screen, undo, progress, failure, touched, wrote } = this.s;
+    const stats = this.undoStats;
+    if (screen === 'done') {
+      if (entering) {
+        // Done remembers a pending reset even if the restore cleared it.
+        if (this.d.frame.restoresControllerFirmwareOnRemoval)
+          stats.progress('done', undefined, { radio: this.s.done?.radioWarning ?? 'restored' });
+        stats.finish('readBack', 'unchecked');
+      }
+      this.undoConnection = undefined;
+      return; // Done clears the backup choice.
+    }
+    if (screen === 'error') {
+      if (entering) stats.fail(this.lastError ?? failure?.raw, this.undoContext());
+      this.undoConnection = undefined;
+      return;
+    }
+    const step = screen === 'undo' ? 'backup' : screen === 'undo-remove' ? 'remove' : 'recovery';
+    if (entering) {
+      this.restoringBackup = false;
+      stats.begin(this.d.frame.id, step, this.simulated);
+    }
+    const skipped = !undo.appsBack && !!(undo.skipped || undo.resetWaiting || undo.resumingInterrupted);
+    // A pending reset can clear during the restore. Remember that it bypassed Android until removal runs.
+    const removal = skipped || undo.appsBack || undo.giveBackStarted || undo.tried ? {
+      skippedRemove: skipped || undefined,
+      radio: undoRadio(undo, this.d.frame),
+    } : {};
+    const afterWrite = undo.bootWriteStarted || undo.giveBackStarted || undo.appsBack ||
+      (screen === 'firing' && (touched || wrote));
+    const at = screen === 'firing' && progress.phase === 'verify' ? 'verify' :
+      screen === 'firing' && (this.restoringBackup || progress.phase === 'flash') ? 'restore' : step;
+    stats.progress(at, afterWrite ? 'written' : undo.ready ? 'backup' : undefined, {
+      source: undo.source, choice: undoDepth(undo, this.d.frame),
+      ...removal,
+    });
+  }
+
+  /** Only a version string already printed by the loader. Never send a log line. */
+  private bootloaderVersion() {
+    for (const line of this.s.log) {
+      const version = line.match(/\bU-Boot \d{4}\.\d+[\w.+-]*/)?.[0];
+      if (version) return version;
+    }
+    return undefined;
+  }
+
+  private undoContext() {
+    const u = this.s.undo;
+    return { connection: this.undoConnection, serial: this.held?.serial, address: this.haAddress, bootloader: this.bootloaderVersion(),
+      ssid: this.setUp.wifiSsid, backupNames: [u.selectedId, u.selectedDate, this.confirmedUndo?.id, this.undoFile?.id] };
   }
 
   /**
@@ -108,6 +260,10 @@ export class Session extends StandardSession {
   }
 
   private getFlow(key: AdbKey) {
+    const { backups } = this.d;
+    // bound: BackupStore's methods need their own store
+    const list = backups.list?.bind(backups);
+    const file = backups.file?.bind(backups);
     this.flow ??= new InstallFlow<string, unknown, AppResult, LoaderDevice>(this.d.recipe, {
       asset: (n, p) => this.d.asset(n, p),
       hasAsset: (n) => this.d.hasAsset(n),
@@ -116,6 +272,8 @@ export class Session extends StandardSession {
         save: (meta, files) => this.d.backups.save(meta, files),
         files: (meta) => this.d.backups.files(meta),
         original: () => this.d.backups.original(),
+        ...(list ? { list } : {}),
+        ...(file ? { file } : {}),
       },
       onBackupVerified: (meta) => {
         if (this.closed || meta.checkpoint) return;
@@ -130,10 +288,38 @@ export class Session extends StandardSession {
         if (!this.closed) this.rawDump = { id, files };
       },
       key,
-      devices: this.d.devices,
-      sleep: this.d.sleep,
+      devices: {
+        ...this.d.devices,
+        knownFastboot: async () => {
+          await this.closingLink;
+          return this.loaderStarted(this.d.devices.knownFastboot());
+        },
+        requestFastboot: () => this.loaderStarted(this.d.devices.requestFastboot()),
+        knownAdb: (k) => this.knownAfterInstall(k),
+        requestAdb: (k, o) => this.pickedAfterInstall(k, o),
+      },
+      // closing ends the wait for the first start: the flow has no signal of its own
+      sleep: (ms) => this.sleep(ms).then(() => { if (this.waiting && this.closed) throw new Error('This session was closed.'); }),
     }, this.ui);
     return this.flow;
+  }
+
+  /** The panel came back and showed that it runs its own loader: that is why, should the person give up waiting. Until it answers. */
+  private loaderStarted<T>(link: Promise<T>): Promise<T> {
+    return link.then((answers) => {
+      if (answers) this.measurement.stuck();
+      return answers;
+    }, (e: unknown) => {
+      if (e instanceof LoaderNotStarted) this.measurement.stuck('loaderStart', e);
+      throw e;
+    });
+  }
+
+  private joiningNetwork?: { ssid: string; password: string };
+  override async joinWifi(ssid: string, password: string) {
+    const joining = this.joiningNetwork = { ssid, password };
+    try { await super.joinWifi(ssid, password); }
+    finally { if (this.joiningNetwork === joining) this.joiningNetwork = undefined; }
   }
 
   // ---- connect, install, restore --------------------------------------------------------------
@@ -141,11 +327,44 @@ export class Session extends StandardSession {
   /** The Connect button. The browser's picker opens first, inside the click. */
   connectFel(): Promise<void> {
     // Even a cancelled picker belongs to a new attempt.
+    const closing = this.dropOpenLink();
     this.rawDump = undefined;
     this.savedThisRun = undefined;
     if (this.s.flow === 'undo') ++this.choice;
-    const picked = this.d.requestFel();
-    return this.afterFel(picked);
+    const picked = this.d.requestFel(() => closing);
+    return this.afterFel(picked, closing);
+  }
+
+  override retryConnection(): void {
+    const hadOpenLink = Boolean(this.openLink);
+    void this.dropOpenLink();
+    const stayInRecovery = Boolean(
+      !this.undoRemovesFirst || this.s.undo.bootWriteStarted || this.s.undo.resumingInterrupted || undoGivenBack(this.s.undo, this.d.frame),
+    );
+    if (this.s.flow === 'undo' && !hadOpenLink && !stayInRecovery) {
+      this.rawDump = undefined;
+      this.lastError = undefined;
+      this.dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    }
+    super.retryConnection();
+  }
+
+  private dropOpenLink(): Promise<void> {
+    const link = this.openLink;
+    this.openLink = undefined;
+    if (link?.fb.close) {
+      const closeThis = () => {
+        try { return Promise.resolve(link.fb.close?.()).catch(() => {}); }
+        catch { return Promise.resolve(); }
+      };
+      const prev = this.closingLink;
+      const chained = (prev ? prev.then(closeThis) : closeThis()).finally(() => {
+        if (this.closingLink === chained) this.closingLink = undefined;
+      });
+      this.closingLink = chained;
+    }
+    return this.closingLink ?? Promise.resolve();
   }
 
   /**
@@ -160,6 +379,7 @@ export class Session extends StandardSession {
       return Promise.resolve();
     }
     this.dropPanel();
+    this.restarted = undefined;
     const picked = this.d.devices.requestAdb(key, { authMs: UNDO_AUTH_MS });
     this.dispatch({ type: 'loader-restart', state: { phase: 'busy' } });
     return this.runRestartToLoader(picked);
@@ -171,6 +391,7 @@ export class Session extends StandardSession {
     try {
       panel = await picked;
       if (!stillOpen()) return;
+      this.restarted = usbSerial(panel);
       if (!panel.rebootToLoader) {
         throw new Error(t('connect.adbLoader.unsupported'));
       }
@@ -193,76 +414,221 @@ export class Session extends StandardSession {
   }
 
   override close(): void {
+    this.measurement.abandonCurrent('leftFlow');
+    this.undoStats.leave();
     super.close();
     ++this.choice;
     this.waitingPick?.();
     this.waitingPick = undefined;
     this.rawDump = undefined;
+    this.undoPanelHash = undefined;
+    void this.dropOpenLink();
     const loader = this.loader;
     this.loader = undefined;
     void loader?.close?.().catch(() => {});
   }
 
-  private async afterFel(picked: Promise<LoaderDevice>) {
+  /** Re-reads `this.closed` after an `await` without TypeScript carrying over an earlier `false` narrowing. */
+  private sessionClosed(): boolean {
+    return this.closed;
+  }
+
+  private async afterFel(picked: Promise<LoaderDevice>, closing?: Promise<void>) {
     const flowKind: Flow = this.s.flow;
     let fel: LoaderDevice;
     try {
       fel = await picked;
     } catch (e) {
+      // Cancelled USB picker or connect failure must clear any pending boot override so it can never apply to a later panel.
+      this.bootOverride = undefined;
+      if (this.sessionClosed()) return;
       this.fail(flowKind === 'undo' ? 2 : 1, e);
       return;
     }
-    if (this.closed) {
+    await closing;
+    if (this.sessionClosed()) {
+      this.bootOverride = undefined;
       await fel.close?.().catch(() => {});
       return;
     }
     this.loader = fel;
+    if (flowKind === 'undo') this.undoConnection = fel;
     this.began = true;
     if (flowKind === 'install') {
       this.confirmedUndo = undefined;
       this.lastGoodUndo = undefined;
+      this.undoPanelHash = undefined;
     }
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
     let stop: InstallStop | undefined;
+    let fb: InstallerLink | undefined;
     try {
+      this.bootStage = 'key';
       const flow = this.getFlow(await this.keyReady);
-      await flow.bootFromFel(fel, { forUndo: flowKind === 'undo' });
+      if (this.sessionClosed()) {
+        if (this.loader === fel) this.loader = undefined;
+        await fel.close?.().catch(() => {});
+        return;
+      }
+      this.bootStage = 'boot';
+      await flow.bootFromFel(fel, {
+        forUndo: flowKind === 'undo',
+        ...(flowKind === 'undo' && this.confirmedUndo ? { have: this.confirmedUndo.files } : {}),
+      });
+      const hadTemporaryLoader = Boolean(fel.hadTemporaryLoader);
       if (this.loader === fel) this.loader = undefined;
-      const fb = await flow.connectFastboot();
-      if (flowKind === 'undo') return await this.restore(fb);
+      if (this.sessionClosed()) {
+        await fel.close?.().catch(() => {});
+        return;
+      }
+      this.bootStage = 'reconnect';
+      fb = await flow.connectFastboot();
+      if (flowKind === 'install') this.measurement.connection = fb;
+      this.bootStage = undefined;
+      if (this.sessionClosed()) {
+        await fb.close?.().catch(() => {});
+        return;
+      }
+      if (flowKind === 'undo') {
+        await this.runRestoreOnLink(fb, hadTemporaryLoader || Boolean(this.s.undo.bootWriteStarted));
+        return;
+      }
       this.result = await flow.install(fb, {
         checkPendingReset: this.d.frame.wayBack?.wipe?.part,
+        hadTemporaryLoader,
+        shouldAbort: () => this.sessionClosed(),
         onStop: (failed) => { stop = failed; },
       });
+      this.clearInterruptedRecord();
+      if (this.sessionClosed()) {
+        await fb.close?.().catch(() => {});
+        return;
+      }
       if (this.s.undo.resetWaiting) this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
-      void this.waitForPanel();
+      void this.waitForPanel(flow);
     } catch (e) {
+      this.bootOverride = undefined;
       if (this.loader === fel) this.loader = undefined;
+      await fb?.close?.().catch(() => {});
       await fel.close?.().catch(() => {});
+      if (this.sessionClosed()) return;
       this.fail(flowKind === 'undo' ? 3 : 2, e, false, stop);
     }
   }
 
-  private async waitForPanel() {
+  /**
+   * The first start after an install. `others`: how many devices answered over adb while this panel was still restarting.
+   * `ask`: Kiln can't tell by itself, the person picks. `picked`: the one they picked, by its serial, if it has one.
+   * `open`: the last connection, to let go of when the wait ends without it. `search` and `pick`: Kiln's own look at a
+   * device, and the person's pick, while they last. Never both at a device: closing one connection closes the other.
+   */
+  private waiting?: { others: number; ask?: true; picked?: { serial?: string }; open?: PanelShell; search?: Promise<unknown>; pick?: Promise<unknown> };
+  /** The USB serial of the panel Kiln restarted into its loader over adb (`held`'s rules: never shown, saved or sent). */
+  private restarted?: string;
+
+  private async waitForPanel(flow: InstallFlow<string, unknown, AppResult, LoaderDevice>) {
+    if (this.sessionClosed()) return;
+    // before anything shows: Try again after a first start that took too long, or a reload during it, asks. A device that
+    // answers then may be any
+    this.held = { from: 'install' };
+    const { restarted } = this;
+    this.restarted = undefined;
+    this.bootStage = 'waitAdb';
     this.setupPhase(firstStart(this.d.frame));
+    let w: Session['waiting'];
     try {
       // This panel is still restarting, so a device that already answers over adb is another one.
       const others = await this.knownAdbCount(0);
-      this.panel = await this.flow!.connectAdb();
+      if (this.sessionClosed()) return;
+      // the panel Kiln restarted may be that other one, back in Android, with the one just installed put into its loader by hand
+      if (others === 0) this.held = { serial: restarted, from: 'install' };
+      this.waiting = w = { others };
+      const panel = await flow.connectAdb();
+      this.bootStage = undefined;
+      w.open = this.sessionClosed() ? panel : undefined; // closed meanwhile: let go of below
+      if (w.open) return;
+      this.panel = panel;
+      this.measurement.connection = panel;
       if (this.result && !this.result.meta.checkpoint && others === 0) {
-        await this.recordFirmware(this.panel, this.result.meta);
+        await this.recordFirmware(panel, this.result.meta);
+        if (this.sessionClosed()) return;
       }
       this.setupPhase({ phase: 'settings', update: false });
     } catch (e) {
-      this.fail(3, e, true);
+      if (!this.sessionClosed()) this.fail(3, e, true);
+    } finally {
+      this.waiting = undefined;
+      await letGo(w?.open);
     }
   }
 
-  /** How many already-permitted adb devices are plugged in, or `fallback` when the browser can't say. */
+  /**
+   * The browser gives any device it was allowed before, and the app, the settings and the Wi-Fi password go to whichever
+   * this returns. So only one that is surely the panel that was just installed: none was there while the panel
+   * restarted, it is the only one now or has the panel's serial, and it says it is this frame. For any other the flow
+   * asks the person.
+   */
+  private async knownAfterInstall(key: AdbKey): Promise<PanelShell | undefined> {
+    const w = this.waiting;
+    if (!w || this.d.simulated) return this.d.devices.knownAdb(key);
+    // the person picks from here on; their pick is found again by itself only when its serial says so
+    if (w.ask && !w.picked?.serial) return new Promise(() => {});
+    if (w.pick) { await w.pick.catch(() => {}); return undefined; }
+    const search = this.searchAfterInstall(w, key);
+    w.search = search;
+    try { return await search; } finally { w.search = undefined; }
+  }
+
+  private async searchAfterInstall(w: NonNullable<Session['waiting']>, key: AdbKey): Promise<PanelShell | undefined> {
+    const { picked } = w;
+    const p = await this.d.devices.knownAdb(key);
+    if (!p) return undefined;
+    let sure = false;
+    try {
+      const frame = await identifyFrame(p); // a read that fails says nothing yet: the panel may still be starting
+      const serial = usbSerial(p), before = picked ? picked.serial : this.held?.serial;
+      sure = frame?.id === this.d.frame.id && (picked || w.others === 0) && (serial && before ? serial === before
+        : !picked && (await this.knownAdbCount(1)) === 1);
+      if (this.closed || w.pick) sure = false; // the person's pick may be this very device: let go of it first
+      else if (!sure) { w.ask = true; w.picked = undefined; }
+      if (sure) w.open = p;
+    } finally {
+      if (!sure) await letGo(p);
+    }
+    return sure ? p : undefined;
+  }
+
+  /** The panel the person picks from the browser's list after the install. Another frame's is refused there, and they pick again. */
+  private pickedAfterInstall(key: AdbKey, o?: { authMs?: number }): Promise<PanelShell> {
+    const w = this.waiting;
+    if (!w || this.d.simulated) return this.d.devices.requestAdb(key, o);
+    // no `await` before the list opens: the browser wants it in the click
+    const pick = this.pickAfterInstall(w, this.d.devices.requestAdb(key, { authMs: PICK_AUTH_MS, ...o, after: w.search }));
+    w.pick = pick;
+    return pick.finally(() => { w.pick = undefined; });
+  }
+
+  private async pickAfterInstall(w: NonNullable<Session['waiting']>, asked: Promise<PanelShell>): Promise<PanelShell> {
+    const p = await asked;
+    const frame = await identifyFrame(p).catch(() => undefined);
+    if (frame && frame.id !== this.d.frame.id) {
+      await letGo(p);
+      throw new Error(t('wrongFrame.picked', { the: this.standard.the, name: frame.name }));
+    }
+    if (this.closed) { await letGo(p); throw new Error('This session was closed.'); }
+    w.ask = true;
+    w.picked = { serial: usbSerial(p) };
+    // the person's word counts from here on, for Try again too; without a serial, or its name, that asks
+    this.held = { serial: frame && w.picked.serial, from: 'install' };
+    w.open = p;
+    return p;
+  }
+
+  /** How many already-permitted adb devices are plugged in. `fallback`: a browser that has no way to say. One that fails to: any number, so nothing rests on it. */
   private async knownAdbCount(fallback: number): Promise<number> {
     const { devices } = this.d;
     if (!devices.knownAdbCount) return fallback;
-    return devices.knownAdbCount().catch(() => fallback);
+    return devices.knownAdbCount().catch(() => Infinity);
   }
 
   /**
@@ -276,9 +642,12 @@ export class Session extends StandardSession {
     try {
       if (await this.knownAdbCount(1) > 1) return;
       const fw = await readFirmwareVersion(panel, this.d.frame.firmwareProps, { perPropMs: 2_000 });
-      if (!fw || this.closed) return;
-      this.measurement.firmware(fw);
-      void this.saveFirmwareMeta(meta, fw);
+      if (this.closed) return;
+      if (fw) {
+        this.measurement.firmware(fw);
+        void this.saveFirmwareMeta(meta, fw);
+      }
+      if (this.measurement.active) await this.measurement.readBuild(panel);
     } catch {
       /* never fail the install if firmware version cannot be read */
     }
@@ -301,10 +670,215 @@ export class Session extends StandardSession {
     }
   }
 
-  private async restore(fb: InstallerLink) {
+  private interruptedStorageKey(): string {
+    return `kiln.interruptedRestore.${this.d.frame.id}`;
+  }
+
+  private getInterruptedStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | undefined {
+    if (this.d.interruptedStorage) return this.d.interruptedStorage;
+    try {
+      // inside the try: a browser that blocks storage throws from the localStorage getter itself
+      return typeof window !== 'undefined' ? window.localStorage : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private loadInterruptedRecord(): InterruptedRestoreRecord | undefined {
+    if (this.memoryInterruptedOnly) return this.memoryInterrupted;
+    try {
+      const storage = this.getInterruptedStorage();
+      const raw = storage ? storage.getItem(this.interruptedStorageKey()) : null;
+      return parseInterruptedRecord(raw);
+    } catch {
+      return this.memoryInterrupted;
+    }
+  }
+
+  private async saveInterruptedRecord(
+    installedBoot: Uint8Array,
+    backupBoot: Uint8Array,
+    continuedFromSha256?: string,
+  ): Promise<void> {
+    if (this.sessionClosed()) return;
+    const [backupBootSha256, before] = await Promise.all([
+      backupFile('boot', backupBoot).then((f) => f.sha256),
+      blockHashes(installedBoot),
+    ]);
+    if (this.sessionClosed()) return;
+    const record: InterruptedRestoreRecord = {
+      backupBootSha256,
+      length: installedBoot.length,
+      before,
+      ...(continuedFromSha256 ? { continuedFromSha256 } : {}),
+    };
+    this.memoryInterrupted = record;
+    this.memoryInterruptedOnly = false;
+    try {
+      const storage = this.getInterruptedStorage();
+      if (storage) {
+        storage.setItem(this.interruptedStorageKey(), JSON.stringify(record));
+      } else {
+        this.memoryInterruptedOnly = true;
+      }
+    } catch {
+      // Never stop a restore if browser storage fails; the in-memory copy still works for this tab.
+      // Never log the record or its hashes.
+      this.memoryInterruptedOnly = true;
+      this.ui.note('could not save pre-write restore state in browser storage; keeping it for this tab');
+    }
+  }
+
+  private clearInterruptedRecord(): void {
+    this.memoryInterrupted = undefined;
+    this.memoryInterruptedOnly = false;
+    try {
+      this.getInterruptedStorage()?.removeItem(this.interruptedStorageKey());
+    } catch { /* ignore storage errors when clearing */ }
+    if (this.s.undo.interruptedHint && !this.closed) {
+      this.dispatch({ type: 'undo', patch: { interruptedHint: false } });
+    }
+  }
+
+  private async isInterruptedBoot(
+    installedBoot: Uint8Array,
+    backupBoot: Uint8Array,
+    installedSha256?: string,
+  ): Promise<boolean> {
+    const record = this.loadInterruptedRecord();
+    if (!record) return false;
+    const backupBootSha256 = (await backupFile('boot', backupBoot)).sha256;
+    if (backupBootSha256 !== record.backupBootSha256) return false;
+    if (await isInterruptedRestore(installedBoot, backupBoot, record.before, record.length)) return true;
+    return Boolean(installedSha256 && record.continuedFromSha256 && installedSha256 === record.continuedFromSha256);
+  }
+
+  private async recordMatchesBackupBoot(backupBoot?: Uint8Array): Promise<boolean> {
+    if (!backupBoot) return false;
+    const record = this.loadInterruptedRecord();
+    if (!record) return false;
+    const backupBootSha256 = (await backupFile('boot', backupBoot)).sha256;
+    return backupBootSha256 === record.backupBootSha256;
+  }
+
+  /**
+   * Computes an in-memory SHA-256 identity for the connected recovery link (fastboot `serialno` or RockUSB cached GPT)
+   * so Undo flags (`appsBack`/`bootWriteStarted`) never silently apply to a different panel. Never logged, shown, or persisted.
+   */
+  private async readLinkPanelHash(fb: InstallerLink): Promise<string | undefined> {
+    try {
+      const serial = (await fb.getvar('serialno').catch(() => '')).trim();
+      if (serial) {
+        return (await backupFile('id', new TextEncoder().encode(`serial:${serial}`))).sha256;
+      }
+      if (this.d.recipe.backup.parts.includes('gpt')) {
+        const gpt = await fb.readPartition('gpt').catch(() => undefined);
+        if (gpt && gpt.length > 0) {
+          const tagged = new Uint8Array(4 + gpt.length);
+          tagged.set(new TextEncoder().encode('gpt:'), 0);
+          tagged.set(gpt, 4);
+          return (await backupFile('id', tagged)).sha256;
+        }
+      }
+    } catch { /* ignore: caller treats undefined as "cannot tell panels apart" */ }
+    return undefined;
+  }
+
+  private async runRestoreOnLink(fb: InstallerLink, hadTemporaryLoader: boolean): Promise<void> {
+    this.undoConnection = fb;
+    this.restoringBackup = true;
+    this.undoStats.progress('restore', 'connected');
+    const wasResumingInterrupted = Boolean(this.s.undo.resumingInterrupted);
+    const chosenBackupBoot = this.confirmedUndo?.files.get(this.d.recipe.backup.restoreBoot ?? 'boot');
+    let stop: FailureStop | undefined;
+    try {
+      await this.restore(fb, hadTemporaryLoader, () => { stop = { loader: 'unconfirmed' }; });
+    } catch (e) {
+      this.bootOverride = undefined;
+      if (this.sessionClosed()) {
+        await fb.close?.().catch(() => {});
+        return;
+      }
+      if (e instanceof StaleInterruptedRecordError) {
+        if (wasResumingInterrupted) this.clearInterruptedRecord();
+        this.undoPanelHash = undefined;
+        await fb.close?.().catch(() => {});
+        if (this.sessionClosed()) return;
+        this.dispatch({
+          type: 'undo',
+          patch: {
+            appsBack: false,
+            controllerRestored: undefined,
+            inRecovery: false,
+            bootWriteStarted: false,
+            resumingInterrupted: false,
+            interruptedHint: false,
+            note: {
+              kind: 'ok',
+              title: t('undo.staleInterrupted.title'),
+              sub: t('undo.staleInterrupted.body', { app: this.d.frame.app }),
+            },
+          },
+        });
+        this.dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+        return;
+      }
+      if (e instanceof WipeFailed) {
+        // Restore finished and rebooted into stock Android; only the factory-reset wipe failed.
+        this.undoPanelHash = undefined;
+        this.clearInterruptedRecord();
+        await fb.close?.().catch(() => {});
+        if (this.sessionClosed()) return;
+        this.dispatch({ type: 'undo', patch: { inRecovery: false, bootWriteStarted: false, resumingInterrupted: false } });
+        this.fail(3, e, false, stop);
+        return;
+      }
+      const loaderKept = !stop && (this.s.loaderKept || ((e instanceof BootMismatchError || e instanceof BootUnreadableError) && e.loaderKept));
+      const bootUnsafe = (e instanceof BootMismatchError && (e.interrupted || e.corrupt)) || e instanceof BootUnreadableError;
+      const keepOpen = !stop && (bootUnsafe || (loaderKept && (
+        e instanceof BootMismatchError
+        || e instanceof BootUnreadableError
+        || e instanceof BackupRefused
+        || e instanceof WipeRefused
+      )));
+      if (keepOpen) {
+        this.openLink = { fb, hadTemporaryLoader: hadTemporaryLoader || loaderKept };
+      } else {
+        await fb.close?.().catch(() => {});
+        if (this.sessionClosed()) return;
+        if (this.s.putBack) this.undoPanelHash = undefined;
+        // Drop the saved interrupted record only when this "Go to recovery" run proved the panel holds a whole
+        // non-interrupted boot against the same backup the record names (LOADER_PUT_BACK already cleared resumingInterrupted).
+        if (
+          wasResumingInterrupted
+          && this.s.putBack
+          && e instanceof BootMismatchError
+          && !e.interrupted
+          && !e.corrupt
+          && await this.recordMatchesBackupBoot(chosenBackupBoot)
+        ) {
+          this.clearInterruptedRecord();
+        }
+        if (this.sessionClosed()) return;
+      }
+      this.fail(3, e, false, stop);
+    }
+  }
+
+  private async continueOnOpenLink(): Promise<void> {
+    const link = this.openLink;
+    if (!link) return;
+    this.openLink = undefined;
+    this.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
+    await this.runRestoreOnLink(link.fb, link.hadTemporaryLoader);
+  }
+
+  private async restore(fb: InstallerLink, hadTemporaryLoader = false, onLoaderUnconfirmed?: () => void) {
     const confirmed = this.confirmedUndo;
     if (!confirmed) throw new BackupRefused('missing confirmed backup');
     const files = confirmed.files;
+    const bootOverride = this.bootOverride;
+    this.bootOverride = undefined;
     const depth = undoDepth(this.s.undo, this.d.frame);
     const resetWaitingAtStart = Boolean(this.s.undo.resetWaiting);
     // factory: the device's own factory reset at its next start, when the frame says where to ask for it.
@@ -313,32 +887,141 @@ export class Session extends StandardSession {
     const wipe = depth === 'factory' ? wipePart : undefined;
     const pendingResetPart = depth === 'factory' ? undefined : wipePart;
     const parts = this.d.recipe.backup.restore.filter((p) => files.has(p));
+    const bootPart = this.d.recipe.backup.restoreBoot ?? 'boot';
     const total = parts.reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
     const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
-    await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { this.ui.note(l); }, (part, phase, done, size) => {
+    const baseOverall = this.d.recipe.backup.compareBoot ? 0.09 : 0.05;
+    const currentPanelHash = await this.readLinkPanelHash(fb);
+    if (!this.s.undo.bootWriteStarted && this.s.undo.appsBack && !this.undoPanelHash && currentPanelHash) {
+      this.undoPanelHash = currentPanelHash;
+    }
+    const differentPanel = Boolean(this.undoPanelHash && currentPanelHash && currentPanelHash !== this.undoPanelHash);
+    const retryUnverifiedPanel = Boolean(
+      this.s.undo.bootWriteStarted && (!this.undoPanelHash || !currentPanelHash || currentPanelHash !== this.undoPanelHash),
+    );
+    const requireInterrupted = !this.s.undo.skipped && (
+      Boolean(this.s.undo.resumingInterrupted && !this.s.undo.appsBack)
+      || differentPanel
+      || retryUnverifiedPanel
+    );
+    await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { if (!this.sessionClosed()) this.ui.note(l); }, (part, phase, done, size) => {
+      if (this.sessionClosed()) return;
       if (depth !== 'factory' && this.s.undo.resetWaiting) {
         this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
+      }
+      if (part === APP_STORAGE) { // before the first part, so the bars start after it
+        // its copy is only a read: nothing counts as written until the erase begins
+        const keeping = phase === 'read';
+        this.ui.progress({
+          overall: 0.05, phase: keeping ? 'backup' : 'flash', phasePct: 0, title: t('undo.restoring.title'),
+          sub: keeping ? t('undo.restoring.keeping') : t('undo.restoring.erasing'), bars: { flash: 0, verify: 0 },
+        });
+        return;
       }
       const at = before(part);
       const write = (at + (phase === 'write' ? done : size)) / total;
       const verify = (at + (phase === 'verify' ? done : 0)) / total;
       this.ui.progress({
-        overall: 0.05 + 0.93 * (write + verify) / 2, phase: phase === 'write' ? 'flash' : 'verify',
+        overall: baseOverall + (0.98 - baseOverall) * (write + verify) / 2, phase: phase === 'write' ? 'flash' : 'verify',
         phasePct: phase === 'write' ? write : verify, title: t('undo.restoring.title'),
         sub: phase === 'write' ? t('undo.restoring.writing', { part }) : t('undo.restoring.verifying', { part }), bars: { flash: write, verify },
       });
-    }, this.d.recipe.restoreLoader, wipe, pendingResetPart);
-    this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
+    }, this.d.recipe.restoreLoader, wipe, pendingResetPart, {
+      keepStorage: (start) => this.keepStorage(start),
+      backupId: confirmed.id,
+      bootOverride,
+      hadTemporaryLoader,
+      requireInterrupted,
+      shouldAbort: () => this.sessionClosed(),
+      onCheckProgress: (done, totalBoot) => {
+        if (this.sessionClosed()) return;
+        const frac = totalBoot > 0 ? Math.min(1, done / totalBoot) : 0;
+        this.ui.progress({
+          overall: 0.05 + 0.04 * frac,
+          phase: 'boot',
+          phasePct: frac,
+          title: t('undo.checkingBoot.title'),
+          sub: '',
+        });
+      },
+      onBeforeWrite: (installedBoot, backupBoot) => this.saveInterruptedRecord(
+        installedBoot,
+        backupBoot,
+        bootOverride?.interrupted ? bootOverride.installedSha256 : undefined,
+      ),
+      onWriteStart: () => {
+        if (currentPanelHash && !this.undoPanelHash) this.undoPanelHash = currentPanelHash;
+        if (this.sessionClosed()) return;
+        if (!this.s.undo.bootWriteStarted || this.s.undo.resumingInterrupted) {
+          this.dispatch({ type: 'undo', patch: { bootWriteStarted: true, resumingInterrupted: false } });
+        }
+        // Mark the attempt as touched before the very first byte leaves WebUSB so a disconnect before the first
+        // acknowledged chunk reports "may have started writing" rather than "nothing was written".
+        this.ui.progress({
+          overall: baseOverall,
+          phase: 'flash',
+          phasePct: 0,
+          title: t('undo.restoring.title'),
+          sub: t('undo.restoring.writing', { part: parts[0] ?? bootPart }),
+          bars: { flash: 0, verify: 0 },
+        });
+      },
+      isInterrupted: (installedBoot, backupBoot, installedSha256) => this.isInterruptedBoot(
+        installedBoot,
+        backupBoot,
+        installedSha256,
+      ),
+      onLoaderUnconfirmed,
+    }).catch((e: unknown) => {
+      if (e instanceof StorageNotErased && !e.started) this.dispatch({ type: 'nothing-written' });
+      throw e;
+    });
     this.result = undefined;
     this.confirmedUndo = undefined;
     this.undoBackup = undefined;
+    this.undoFile = undefined;
     this.undoFiles = undefined;
     this.lastGoodUndo = undefined;
+    this.undoPanelHash = undefined;
+    this.clearInterruptedRecord();
+    if (this.sessionClosed()) {
+      await fb.close?.().catch(() => {});
+      return;
+    }
+    this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
     const doneUndo = resetWaitingAtStart && !this.s.undo.resetWaiting
       ? { ...this.s.undo, resetWaiting: true as const }
       : this.s.undo;
-    this.dispatch({ type: 'done', done: undoDone(doneUndo, this.d.frame) });
+    this.dispatch({ type: 'done', done: { ...undoDone(doneUndo, this.d.frame), ...(this.d.recipe.backup.erasesStorage ? { showLog: true as const } : {}) } });
   }
+
+  /**
+   * Keep and read back what Undo is about to erase (BackupPlan.erasesStorage). Only the person's Delete removes a
+   * copy. Another tab may still be running Undo on a different device, or its erase may have been interrupted.
+   * Never offered as a backup, sent or put in a report: it can hold personal data.
+   */
+  private async keepStorage(start: Uint8Array): Promise<void> {
+    const file = await backupFile(STORAGE_COPY, start);
+    for (let at = Date.now(), tries = 0; ; at += 1000, tries++) {
+      const when = new Date(at);
+      const meta: BackupMeta = {
+        id: backupId(`${this.d.recipe.backup.idPrefix}-before-undo`, when), created: when.toISOString(), checkpoint: true, bootWasPatched: false,
+        files: [{ part: file.part, size: start.length, sha256: file.sha256 }],
+      };
+      try {
+        await this.d.backups.save(meta, [file]);
+      } catch (e) {
+        if (isBackupIdTaken(e) && tries < 60) continue; // one from this same second
+        throw e;
+      }
+      await this.d.backups.files(meta);
+      return;
+    }
+  }
+
+  /** What Undo kept of the app storage in this browser, newest first. */
+  async storageCopies(): Promise<BackupMeta[]> { return (await this.d.backups.storageCopies?.()) ?? []; }
+  async deleteStorageCopies(shown: readonly BackupMeta[]): Promise<void> { await this.d.backups.deleteStorageCopies?.(shown); }
 
   // ---- the app on the panel: this frame's App step installs it ------------------------------------
 
@@ -346,22 +1029,82 @@ export class Session extends StandardSession {
   override async route(r: string): Promise<void> {
     this.rawDump = undefined;
     switch (r) {
-      case 'install': this.dispatch({ type: 'go', screen: 'connect', flow: 'install' }); return;
+      case 'install': void this.dropOpenLink(); this.dispatch({ type: 'go', screen: 'connect', flow: 'install' }); return;
       case 'undo': return this.openUndo();
       default: return super.route(r);
     }
   }
 
-  /** Undo with the backup, from Done or an error. */
+  /** Whether Undo takes the app off with its own step first, or its erase takes it along (BackupPlan.erasesStorage). */
+  get undoRemovesFirst(): boolean { return !this.d.recipe.backup.erasesStorage; }
+
+  /** Undo with the backup, from Done or an error. Unlocks backup selection after a boot mismatch so another backup can be picked. */
   override get canUndo(): boolean { return true; }
-  override undo(): Promise<void> { return this.click('undo', () => this.openUndo()); }
+  override undo(): Promise<void> {
+    return this.click('undo', () => {
+      this.bootOverride = undefined;
+      if (this.s.failure?.bootCheckStop) {
+        this.dispatch({ type: 'undo', patch: { firmwareMismatch: undefined } });
+      }
+      return this.openUndo();
+    });
+  }
   override undoFactory(): Promise<void> { return this.click('undo', () => this.openUndo('factory')); }
+
+  /**
+   * Second-step escape hatch (or "Continue this restore") after a recovery-mode boot mismatch or unreadable boot:
+   * binds the override to the confirmed backup id and the exact installed boot SHA-256 read on the failed check.
+   * When the recovery link stayed open because boot may not start, continues right on it with no reboot or new Loader entry.
+   */
+  undoRestoreAnyway(): Promise<void> {
+    const stop = this.s.failure?.bootCheckStop;
+    const confirmed = this.confirmedUndo;
+    if (!stop || !confirmed) return Promise.resolve();
+    this.bootOverride = {
+      kind: stop.kind,
+      backupId: confirmed.id,
+      ...(stop.installedSha256 !== undefined ? { installedSha256: stop.installedSha256 } : {}),
+      ...(stop.interrupted ? { interrupted: true } : {}),
+    };
+    this.dispatch({ type: 'undo', patch: { note: undefined } });
+    if (this.openLink) return this.continueOnOpenLink();
+    const next = !this.undoRemovesFirst || this.s.undo.bootWriteStarted || this.s.undo.resumingInterrupted || undoGivenBack(this.s.undo, this.d.frame) ? 'connect' : 'undo-remove';
+    this.dispatch({ type: 'go', screen: next, flow: 'undo' });
+    return Promise.resolve();
+  }
+
+  /** Switches to a saved browser backup that matches the panel's firmware version after an ADB mismatch. */
+  async undoUseMatchingBackup(id: string): Promise<void> {
+    if (this.givingBack || this.s.undo.checkingId) return;
+    const prevMismatch = this.s.undo.firmwareMismatch;
+    this.confirmedUndo = undefined;
+    this.bootOverride = undefined;
+    await this.click('undo-match', async () => {
+      await this.undoSelectBrowser(id, { keepMismatch: true });
+      if (this.s.undo.source === 'browser' && this.s.undo.selectedId === id && this.s.undo.ready && this.undoFiles) {
+        this.confirmedUndo = this.activeUndoConfirmed();
+        this.dispatch({ type: 'undo', patch: { firmwareMismatch: undefined, note: undefined } });
+        return;
+      }
+      // Matching backup couldn't be read/used: re-confirm the earlier backup and keep the mismatch stop (without the broken match).
+      if (this.s.undo.ready) {
+        this.confirmedUndo = this.activeUndoConfirmed();
+      }
+      if (prevMismatch) {
+        this.dispatch({
+          type: 'undo',
+          patch: { firmwareMismatch: { panel: prevMismatch.panel, backup: prevMismatch.backup } },
+        });
+      }
+    });
+  }
 
   /** The App step installs the app here: the install over FEL wrote the system, not the app. */
   protected override applies(): boolean { return false; }
 
   /** The App step's work: the app, installed (or updated) with the person's settings by the recipe's setUp. */
   protected override async appStep(opts: AppSettings, at: (p: AppPhase) => void): Promise<AppResult> {
+    this.measurement.goesOn('app', 'android'); // after a stop, here or before
     const p = this.panel!;
     // Bound every shell command (3 min covers a slow 112 MB `pm install`) so a dead adb handle can never hang forever.
     // Delegate each PanelShell method explicitly because Panel's methods live on its prototype, not own properties.
@@ -379,10 +1122,15 @@ export class Session extends StandardSession {
       this.measurement.success();
       return result;
     } catch (e) {
-      const { code, last } = appFailure(this.s.setup.phase === 'settings' ? this.s.setup.installing ?? [] : []);
-      this.measurement.fail('app', code, last);
+      this.onAppInstallError(e);
       throw e;
     }
+  }
+
+  protected override onAppInstallError(e: unknown): void {
+    const steps = this.s.setup.phase === 'settings' ? this.s.setup.installing ?? [] : [];
+    const { phase, code, last } = appFailure(steps, e);
+    this.measurement.fail(phase, code, last === 'connected' ? 'android' : last, undefined, e);
   }
 
   override get reportEvidence(): BootEvidence | undefined {
@@ -527,8 +1275,9 @@ export class Session extends StandardSession {
   ): Promise<
     | { kind: 'stale' }
     | { kind: 'ok'; meta: BackupMeta; files: BackupFile[]; fileMap: Map<string, Uint8Array> }
-    | { kind: 'err'; problem: 'damaged' | 'unreadable' | 'refused'; reason: string }
+    | { kind: 'err'; problem: 'damaged' | 'unreadable' | 'refused'; reason: string; error: unknown }
   > {
+    let lastError: unknown;
     let lastReason = '';
     for (const member of group.members) {
       if (mine !== this.choice) return { kind: 'stale' };
@@ -537,9 +1286,10 @@ export class Session extends StandardSession {
         files = await this.d.backups.files(member);
       } catch (e) {
         if (mine !== this.choice) return { kind: 'stale' };
+        lastError = e;
         lastReason = e instanceof Error ? e.message : String(e);
         if (e instanceof BackupIntegrityError) continue; // try an older duplicate in the same group
-        return { kind: 'err', problem: 'unreadable', reason: lastReason };
+        return { kind: 'err', problem: 'unreadable', reason: lastReason, error: e };
       }
       if (mine !== this.choice) return { kind: 'stale' };
       const fileMap = new Map(files.map((f) => [f.part, f.data]));
@@ -548,18 +1298,37 @@ export class Session extends StandardSession {
           await checkRestorable(this.d.recipe.backup, fileMap);
         } catch (e) {
           if (mine !== this.choice) return { kind: 'stale' };
-          return { kind: 'err', problem: 'refused', reason: e instanceof Error ? e.message : String(e) };
+          return { kind: 'err', problem: 'refused', error: e, reason: e instanceof Error ? e.message : String(e) };
         }
       }
       if (mine !== this.choice) return { kind: 'stale' };
       return { kind: 'ok', meta: member, files, fileMap };
     }
-    return { kind: 'err', problem: 'damaged', reason: lastReason };
+    return { kind: 'err', problem: 'damaged', reason: lastReason, error: lastError };
+  }
+
+  private failedBrowserBackup(error: unknown, group: { members: BackupMeta[] }) {
+    this.undoStats.progress('backup', undefined, { source: 'browser' });
+    this.undoStats.fail(error, { ...this.undoContext(), backupNames: group.members.flatMap((m) => [m.id, m.created]) }, 'backupVerify');
   }
 
   private panelStepStarted(): boolean {
     const u = this.s.undo;
     return Boolean(u.appsBack || u.giveBackStarted || this.s.changed === 'apps');
+  }
+
+  private activeUndoConfirmed(): { id?: string; firmware?: string; files: Map<string, Uint8Array> } | undefined {
+    const u = this.s.undo;
+    if (u.source === 'file') {
+      const f = this.undoFile;
+      return f ? { id: f.id, firmware: f.firmware, files: f.files } : undefined;
+    }
+    if (!this.undoFiles) return undefined;
+    return {
+      id: u.selectedId ?? this.undoBackup?.meta.id,
+      firmware: u.selectedFirmware ?? this.undoBackup?.meta.firmware,
+      files: this.undoFiles,
+    };
   }
 
   private snapshotActiveBackup(): {
@@ -569,7 +1338,7 @@ export class Session extends StandardSession {
     selectedFirmware?: string;
     inBrowser?: string;
     file?: string;
-    undoFiles?: Map<string, Uint8Array>;
+    undoFile?: { id?: string; firmware?: string; files: Map<string, Uint8Array> };
   } | undefined {
     const u = this.s.undo;
     if (!u.ready || !u.source || !this.undoFiles) return undefined;
@@ -582,11 +1351,12 @@ export class Session extends StandardSession {
         inBrowser: u.inBrowser,
       };
     }
+    const activeFile = this.undoFile ?? { files: this.undoFiles };
     return {
       source: 'file',
       file: u.file,
       inBrowser: u.inBrowser,
-      undoFiles: this.undoFiles,
+      undoFile: activeFile,
     };
   }
 
@@ -595,16 +1365,20 @@ export class Session extends StandardSession {
     mine: number,
     extra: Partial<WizardState['undo']>,
   ): Promise<void> {
-    if (prev.source === 'file' && prev.undoFiles) {
+    if (prev.source === 'file' && prev.undoFile) {
       if (mine !== this.choice) return;
       this.undoBackup = undefined;
-      this.undoFiles = prev.undoFiles;
+      this.undoFile = prev.undoFile;
+      this.undoFiles = prev.undoFile.files;
       this.lastGoodUndo = prev;
       this.dispatch({
         type: 'undo',
         patch: {
           source: 'file',
           file: prev.file,
+          selectedId: undefined,
+          selectedDate: undefined,
+          selectedFirmware: undefined,
           autoPicked: false,
           ready: true,
           checking: false,
@@ -621,6 +1395,7 @@ export class Session extends StandardSession {
         const res = await this.readGroup(group, mine, false);
         if (mine !== this.choice || res.kind === 'stale') return;
         if (res.kind === 'ok') {
+          this.undoFile = undefined;
           this.undoBackup = { meta: res.meta, files: res.files };
           this.undoFiles = res.fileMap;
           this.lastGoodUndo = prev;
@@ -648,6 +1423,7 @@ export class Session extends StandardSession {
     // The previous backup is gone too: nothing stays selected (a selected row can't be picked again), its row says why,
     // and the note must not say it was kept.
     this.undoBackup = undefined;
+    this.undoFile = undefined;
     this.undoFiles = undefined;
     this.lastGoodUndo = undefined;
     const rows = extra.browserBackups ?? this.s.undo.browserBackups;
@@ -672,33 +1448,45 @@ export class Session extends StandardSession {
   }
 
   async openUndo(initialDepth?: UndoDepth): Promise<void> {
+    this.undoStats.begin(this.d.frame.id, 'backup', this.simulated);
+    this.measurement.abandonCurrent('leftFlow');
     const mine = ++this.choice;
     this.confirmedUndo = undefined;
     const u = this.s.undo;
+    const fromBootCheckStop = Boolean(this.s.screen === 'error' && this.s.failure?.bootCheckStop);
+    this.bootOverride = undefined;
     const stepStarted = this.panelStepStarted();
     // Keep only what really changed on the panel: appsBack, inRecovery, and tried when give-back had really started.
-    // A cancelled device list or an earlier "skip" doesn't count and is cleared.
+    // A cancelled device list or an earlier "skip" doesn't count and is cleared, except after a boot-check stop
+    // where the user already chose to skip Remove Glassworks and is only picking another backup.
+    const keepSkipped = Boolean((fromBootCheckStop || this.openLink) && u.skipped);
     const keptPanel = {
       appsBack: u.appsBack,
-      inRecovery: u.appsBack ? u.inRecovery : undefined,
-      tried: Boolean(u.appsBack || u.giveBackStarted),
+      appOutcome: u.appOutcome,
+      controllerRestored: u.controllerRestored,
+      bootWriteStarted: u.bootWriteStarted,
+      interruptedHint: !u.appsBack && !u.resetWaiting && Boolean(this.loadInterruptedRecord()),
+      resumingInterrupted: this.openLink ? u.resumingInterrupted : false,
+      inRecovery: this.openLink ? true : (u.appsBack ? u.inRecovery : undefined),
+      tried: Boolean(u.appsBack || u.giveBackStarted || keepSkipped),
       giveBackStarted: u.giveBackStarted,
-      skipped: false,
+      skipped: keepSkipped,
       ...(u.resetWaiting ? { resetWaiting: true as const } : {}),
       ...(initialDepth ? { depth: initialDepth } : {}),
     };
     const prevSelectedId = u.selectedId;
-    const prevFile = stepStarted && u.source === 'file' && u.ready && this.undoFiles
-      ? { file: u.file, files: this.undoFiles }
+    const prevFile = stepStarted && u.source === 'file' && u.ready && this.undoFile
+      ? { file: u.file, active: this.undoFile }
       : undefined;
 
     this.dispatch({ type: 'go', screen: 'undo', flow: 'undo' });
 
     if (prevFile) {
-      this.undoFiles = prevFile.files;
+      this.undoFile = prevFile.active;
+      this.undoFiles = prevFile.active.files;
       this.undoBackup = undefined;
-      this.lastGoodUndo = { source: 'file', file: prevFile.file, inBrowser: u.inBrowser, undoFiles: prevFile.files };
-      this.dispatch({ type: 'undo', patch: { ...keptPanel, ready: true, checking: false, checkingId: undefined, note: undefined } });
+      this.lastGoodUndo = { source: 'file', file: prevFile.file, inBrowser: u.inBrowser, undoFile: prevFile.active };
+      this.dispatch({ type: 'undo', patch: { ...keptPanel, ready: true, checking: false, checkingId: undefined, firmwareMismatch: undefined, note: undefined } });
       // Still discover browser backups in the background so "Use browser backup" stays available.
       try {
         const candidates = await this.listOriginalCandidates();
@@ -715,6 +1503,7 @@ export class Session extends StandardSession {
     this.undoFiles = undefined;
     this.undoBackup = undefined;
     this.lastGoodUndo = undefined;
+    this.undoFile = undefined;
     this.browserGroups = [];
     this.dispatch({
       type: 'undo',
@@ -722,14 +1511,15 @@ export class Session extends StandardSession {
         ...keptPanel,
         source: undefined, inBrowser: undefined, hasBrowserBackups: undefined, selectedId: undefined,
         selectedDate: undefined, selectedFirmware: undefined, browserBackups: undefined,
-        checkingId: undefined, autoPicked: undefined, fallbackNote: undefined, file: undefined,
+        checkingId: undefined, autoPicked: undefined, fallbackNote: undefined, firmwareMismatch: undefined, file: undefined,
         ready: false, checking: true, note: undefined,
       },
     });
     let candidates: BackupMeta[];
     try {
       candidates = await this.listOriginalCandidates();
-    } catch {
+    } catch (e) {
+      if (mine === this.choice) this.undoStats.fail(e, this.undoContext(), 'backupVerify');
       if (mine === this.choice) this.dispatch({ type: 'undo', patch: { checking: false } });
       return;
     }
@@ -747,6 +1537,28 @@ export class Session extends StandardSession {
       return;
     }
     await this.loadBrowserBackups(groups, mine, stepStarted && !u.autoPicked ? prevSelectedId : undefined);
+  }
+
+  private readGroupPart(
+    groups: { primary: BackupMeta; members: BackupMeta[] }[],
+    mine?: number,
+  ): (meta: BackupMeta, part: string) => Promise<Uint8Array | undefined> {
+    const groupOf = new Map(groups.map((g) => [g.primary, g]));
+    return async (meta, part) => {
+      if (!this.d.backups.file) return undefined;
+      const members = groupOf.get(meta)?.members ?? [meta];
+      for (const member of members) {
+        if (mine !== undefined && mine !== this.choice) return undefined;
+        try {
+          const f = await this.d.backups.file(member, part);
+          return f?.data;
+        } catch (e) {
+          if (e instanceof BackupIntegrityError) continue;
+          return undefined;
+        }
+      }
+      return undefined;
+    };
   }
 
   /**
@@ -777,6 +1589,7 @@ export class Session extends StandardSession {
       if (res.kind === 'stale' || mine !== this.choice) return;
       if (res.kind === 'ok') {
         const label = t('undo.file.inBrowser', { id: group.primary.id, count: group.primary.files.length });
+        this.undoFile = undefined;
         this.undoBackup = { meta: res.meta, files: res.files };
         this.undoFiles = res.fileMap;
         this.lastGoodUndo = {
@@ -806,6 +1619,7 @@ export class Session extends StandardSession {
         });
         return;
       }
+      this.failedBrowserBackup(res.error, group);
       if (prev) {
         const title = res.problem === 'damaged'
           ? t('undo.backup.allDamaged.title')
@@ -855,6 +1669,7 @@ export class Session extends StandardSession {
     const kept = preferredId ? entries.find((e) => e.row.id === preferredId) : undefined;
     const order = kept ? [kept, ...entries.filter((e) => e !== kept)] : entries;
 
+    let firstFailure: (() => void) | undefined;
     let skippedProblem: 'damaged' | 'unreadable' | 'refused' | undefined;
     const skippedNote = (problem: 'damaged' | 'unreadable' | 'refused') => (
       problem === 'damaged'
@@ -869,6 +1684,7 @@ export class Session extends StandardSession {
       fallbackNote: string | undefined,
     ) => {
       const label = t('undo.file.inBrowser', { id: group.primary.id, count: group.primary.files.length });
+      this.undoFile = undefined;
       this.undoBackup = { meta: res.meta, files: res.files };
       this.undoFiles = res.fileMap;
       this.lastGoodUndo = {
@@ -897,22 +1713,7 @@ export class Session extends StandardSession {
         },
       });
     };
-    const groupOf = new Map(groups.map((g) => [g.primary, g]));
-    const readPart = async (meta: BackupMeta, part: string): Promise<Uint8Array | undefined> => {
-      if (!this.d.backups.file) return undefined;
-      const members = groupOf.get(meta)?.members ?? [meta];
-      for (const member of members) {
-        if (mine !== this.choice) return undefined;
-        try {
-          const f = await this.d.backups.file(member, part);
-          return f?.data;
-        } catch (e) {
-          if (e instanceof BackupIntegrityError) continue;
-          return undefined;
-        }
-      }
-      return undefined;
-    };
+    const readPart = this.readGroupPart(groups, mine);
     const plan = this.d.recipe.backup;
 
     // Show the list right away from metadata while checking the first candidate.
@@ -971,10 +1772,12 @@ export class Session extends StandardSession {
         return;
       }
       entry.row = { ...entry.row, problem: res.problem };
+      firstFailure ??= () => { this.failedBrowserBackup(res.error, group); };
       if (!skippedProblem) skippedProblem = res.problem;
     }
 
     if (mine !== this.choice) return;
+    firstFailure?.(); // no usable fallback
     const options = rows();
     const anyUnreadable = options.some((o) => o.problem === 'unreadable');
     const allRefused = options.every((o) => o.problem === 'refused');
@@ -1009,7 +1812,7 @@ export class Session extends StandardSession {
    * Lazily reads and checks the picked browser backup (keeping at most one backup in memory).
    * If it turns out damaged, unreadable, or refused, marks that row and keeps the previously selected backup.
    */
-  async undoSelectBrowser(id: string): Promise<void> {
+  async undoSelectBrowser(id: string, opts?: { keepMismatch?: boolean }): Promise<void> {
     if (this.givingBack) return;
     const group = this.browserGroups.find((g) => g.primary.id === id);
     if (!group) return;
@@ -1020,13 +1823,16 @@ export class Session extends StandardSession {
     // Permanently damaged or refused rows can't be picked; unreadable rows stay clickable to retry.
     if (targetOpt?.problem === 'damaged' || targetOpt?.problem === 'refused') return;
     if (this.s.undo.checkingId === id) return;
+    this.undoStats.begin(this.d.frame.id, 'backup', this.simulated);
     if (this.s.undo.source === 'browser' && this.s.undo.selectedId === id && this.s.undo.ready && this.undoFiles) return;
 
     const prev = this.snapshotActiveBackup() ?? this.lastGoodUndo;
     const mine = ++this.choice;
     this.confirmedUndo = undefined;
     // Drop the previous browser backup's bytes before reading the new one so peak memory stays <= 1 backup.
+    this.bootOverride = undefined;
     this.undoBackup = undefined;
+    this.undoFile = undefined;
     this.undoFiles = undefined;
     this.dispatch({
       type: 'undo',
@@ -1034,7 +1840,7 @@ export class Session extends StandardSession {
         ready: false,
         checkingId: id,
         autoPicked: false,
-        note: undefined,
+        ...(opts?.keepMismatch ? {} : { firmwareMismatch: undefined, note: undefined }),
       },
     });
 
@@ -1044,6 +1850,7 @@ export class Session extends StandardSession {
     if (res.kind === 'ok') {
       const nextOptions = curOptions.map((o) => (o.id === id ? { ...o, problem: undefined } : o));
       const label = t('undo.file.inBrowser', { id: group.primary.id, count: group.primary.files.length });
+      this.undoFile = undefined;
       this.undoBackup = { meta: res.meta, files: res.files };
       this.undoFiles = res.fileMap;
       this.lastGoodUndo = {
@@ -1073,6 +1880,7 @@ export class Session extends StandardSession {
       return;
     }
 
+    this.failedBrowserBackup(res.error, group);
     const nextOptions = curOptions.map((o) => (o.id === id ? { ...o, problem: res.problem } : o));
     const reasonText = res.reason ? `${res.reason.charAt(0).toUpperCase()}${res.reason.slice(1).replace(/\.$/, '')}` : '';
     const sub = res.problem === 'damaged'
@@ -1121,12 +1929,15 @@ export class Session extends StandardSession {
 
   async undoFromFile(f: File): Promise<void> {
     if (this.givingBack) return;
+    this.undoStats.begin(this.d.frame.id, 'backup', this.simulated);
     const stepStarted = this.panelStepStarted();
     const prev = stepStarted ? (this.snapshotActiveBackup() ?? this.lastGoodUndo) : undefined;
     const mine = ++this.choice;
     this.confirmedUndo = undefined;
+    this.bootOverride = undefined;
     this.undoFiles = undefined;
     this.undoBackup = undefined;
+    this.undoFile = undefined;
     this.dispatch({
       type: 'undo',
       patch: {
@@ -1136,6 +1947,7 @@ export class Session extends StandardSession {
         checkingId: undefined,
         autoPicked: false,
         fallbackNote: undefined,
+        firmwareMismatch: undefined,
         note: undefined,
         file: t('undo.file.checking', { name: f.name }),
       },
@@ -1146,13 +1958,18 @@ export class Session extends StandardSession {
       if (plan.readUndoBackup || stepStarted) await checkRestorable(plan, b.files);
       if (mine !== this.choice) return;
       const verified = t('undo.file.verified', { id: b.id, count: b.files.size });
+      const activeFile = { id: b.id, firmware: b.firmware, files: b.files };
       this.undoBackup = undefined;
+      this.undoFile = activeFile;
       this.undoFiles = b.files;
-      this.lastGoodUndo = { source: 'file', file: verified, inBrowser: this.s.undo.inBrowser, undoFiles: b.files };
+      this.lastGoodUndo = { source: 'file', file: verified, inBrowser: this.s.undo.inBrowser, undoFile: activeFile };
       this.dispatch({
         type: 'undo',
         patch: {
           source: 'file',
+          selectedId: undefined,
+          selectedDate: undefined,
+          selectedFirmware: undefined,
           ready: true,
           checking: false,
           checkingId: undefined,
@@ -1163,6 +1980,7 @@ export class Session extends StandardSession {
       });
     } catch (e) {
       if (mine !== this.choice) return;
+      this.undoStats.fail(e, { ...this.undoContext(), backupNames: [f.name, this.s.undo.selectedId] }, 'backupVerify');
       const msg = (e as Error).message;
       if (prev) {
         const reason = msg ? `${msg.charAt(0).toUpperCase()}${msg.slice(1).replace(/\.$/, '')}` : '';
@@ -1182,18 +2000,22 @@ export class Session extends StandardSession {
 
   async undoFromBrowser(): Promise<void> {
     if (this.givingBack) return;
+    this.undoStats.begin(this.d.frame.id, 'backup', this.simulated);
     const prev = this.snapshotActiveBackup() ?? this.lastGoodUndo;
     const mine = ++this.choice;
     this.confirmedUndo = undefined;
+    this.bootOverride = undefined;
     // Immediately mark not-ready until the browser read finishes so Continue can never race a pending read.
     this.undoFiles = undefined;
     this.undoBackup = undefined;
+    this.undoFile = undefined;
     this.dispatch({ type: 'undo', patch: { ready: false, checking: true, checkingId: undefined, note: undefined } });
     let candidates: BackupMeta[];
     try {
       candidates = await this.listOriginalCandidates();
-    } catch {
+    } catch (e) {
       if (mine !== this.choice) return;
+      this.undoStats.fail(e, this.undoContext(), 'backupVerify');
       if (prev) {
         await this.restorePreviousBackup(prev, mine, {
           note: { kind: 'err', title: t('undo.browserBackup.title'), sub: t('undo.browserBackup.keepChosen'), usable: true },
@@ -1226,6 +2048,7 @@ export class Session extends StandardSession {
       await checkRestorable(this.d.recipe.backup, files);
       return true;
     } catch (e) {
+      this.undoStats.fail(e, this.undoContext(), 'backupVerify');
       const msg = String((e as Error)?.message ?? e);
       this.dispatch({ type: 'undo', patch: { note: {
         kind: 'err',
@@ -1247,11 +2070,11 @@ export class Session extends StandardSession {
       if (!u.ready || u.checking || u.checkingId || !this.undoFiles) return Promise.resolve();
       return this.advanceFromBackup();
     }
-    const files = this.confirmedUndo?.files ?? this.undoFiles;
-    if (!files) return Promise.resolve();
+    const confirmed = this.confirmedUndo ?? this.activeUndoConfirmed();
+    if (!confirmed) return Promise.resolve();
     if (undoGivenBack(u, this.d.frame)) {
       ++this.choice;
-      this.confirmedUndo ??= { id: u.selectedId ?? this.undoBackup?.meta.id, firmware: u.selectedFirmware, files };
+      this.confirmedUndo ??= confirmed;
       this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
       return Promise.resolve();
     }
@@ -1260,27 +2083,30 @@ export class Session extends StandardSession {
 
   private async advanceFromBackup(): Promise<void> {
     const u = this.s.undo;
-    const files = this.undoFiles;
-    if (!files || !u.ready || u.checking || u.checkingId) return;
+    const confirmed = this.activeUndoConfirmed();
+    if (!confirmed || !u.ready || u.checking || u.checkingId) return;
     // Invalidate any pending background read when leaving Backup.
     const mine = ++this.choice;
-    const id = u.source === 'browser' ? (u.selectedId ?? this.undoBackup?.meta.id) : undefined;
-    const firmware = u.source === 'browser' ? u.selectedFirmware : undefined;
-    if (!(await this.checkUndoBackup(files)) || mine !== this.choice) return;
-    this.confirmedUndo = { id, firmware, files };
-    this.dispatch({ type: 'undo', patch: { note: undefined } });
-    this.dispatch({ type: 'go', screen: undoGivenBack(this.s.undo, this.d.frame) ? 'connect' : 'undo-remove', flow: 'undo' });
+    if (!(await this.checkUndoBackup(confirmed.files)) || mine !== this.choice) return;
+    this.confirmedUndo = confirmed;
+    const interruptedHint = !this.s.undo.appsBack && !this.s.undo.resetWaiting && Boolean(this.loadInterruptedRecord());
+    this.dispatch({ type: 'undo', patch: { note: undefined, interruptedHint } });
+    if (this.openLink) {
+      await this.continueOnOpenLink();
+      return;
+    }
+    this.dispatch({ type: 'go', screen: undoGivenBack(this.s.undo, this.d.frame) || !this.undoRemovesFirst ? 'connect' : 'undo-remove', flow: 'undo' });
   }
 
   /**
    * Remove Glassworks over adb (the Remove screen's action): the browser's device picker MUST open synchronously inside
    * the click handler, before any await.
    */
-  undoRemove(): Promise<void> {
+  undoRemove(opts?: { ignoreFirmwareMismatch?: boolean }): Promise<void> {
     const u = this.s.undo;
-    if (u.resetWaiting) return Promise.resolve();
-    const files = this.confirmedUndo?.files ?? this.undoFiles;
-    if (!files) return Promise.resolve();
+    if (u.resetWaiting || u.checking || u.checkingId) return Promise.resolve();
+    const confirmed = this.confirmedUndo ?? this.activeUndoConfirmed();
+    if (!confirmed) return Promise.resolve();
     const key = this.key;
     if (!key) {
       this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: t('undo.notReady.title'), sub: t('undo.notReady.body') } } });
@@ -1291,32 +2117,50 @@ export class Session extends StandardSession {
     // handshake. Its release is quick; the person is still choosing in the list meanwhile.
     this.dropPanel();
     // the list waits on the person; after it, a handshake that doesn't end is a connect error, not a spinner forever
+    this.undoStats.begin(this.d.frame.id, 'remove', this.simulated);
+    this.observeUndo(false);
     const picked = this.d.devices.requestAdb(key, { authMs: UNDO_AUTH_MS });
     // Leaving/committing invalidates any pending backup read and locks in the confirmed files.
     ++this.choice;
-    this.confirmedUndo ??= { id: u.source === 'browser' ? (u.selectedId ?? this.undoBackup?.meta.id) : undefined, firmware: u.selectedFirmware, files };
+    this.confirmedUndo ??= confirmed;
+    if (this.s.undo.resumingInterrupted) this.dispatch({ type: 'undo', patch: { resumingInterrupted: false } });
     this.givingBack = true;
-    return this.giveBack(picked, files, undoDepth(u, this.d.frame)).finally(() => { this.givingBack = false; });
+    return this.giveBack(picked, confirmed.files, undoDepth(u, this.d.frame), Boolean(opts?.ignoreFirmwareMismatch))
+      .finally(() => { this.givingBack = false; });
   }
 
   /** Skip removing Glassworks over USB (e.g. panel won't start Android) and go straight to recovery. */
   async undoSkipRemove(): Promise<void> {
-    const files = this.confirmedUndo?.files ?? this.undoFiles;
-    if (!files || !undoCanSkipRemove(this.s.undo, this.d.frame)) return;
+    if (this.s.undo.checking || this.s.undo.checkingId) return;
+    const confirmed = this.confirmedUndo ?? this.activeUndoConfirmed();
+    if (!confirmed || !undoCanSkipRemove(this.s.undo, this.d.frame)) return;
     const mine = ++this.choice;
-    if (!(await this.checkUndoBackup(files)) || mine !== this.choice) return;
-    this.confirmedUndo ??= { id: this.s.undo.selectedId ?? this.undoBackup?.meta.id, firmware: this.s.undo.selectedFirmware, files };
-    this.dispatch({ type: 'undo', patch: { tried: true, skipped: true, note: undefined } });
+    if (!(await this.checkUndoBackup(confirmed.files)) || mine !== this.choice) return;
+    this.confirmedUndo ??= confirmed;
+    this.dispatch({ type: 'undo', patch: { tried: true, skipped: true, resumingInterrupted: false, note: undefined } });
+    this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
+  }
+
+  /** After a reload, lead straight to Recovery when a saved interrupted-restore record exists (Loader's check still decides). */
+  async undoContinueInterrupted(): Promise<void> {
+    if (this.s.undo.checking || this.s.undo.checkingId) return;
+    const confirmed = this.confirmedUndo ?? this.activeUndoConfirmed();
+    if (!confirmed || !this.s.undo.interruptedHint) return;
+    const mine = ++this.choice;
+    if (!(await this.checkUndoBackup(confirmed.files)) || mine !== this.choice) return;
+    this.confirmedUndo ??= confirmed;
+    this.dispatch({ type: 'undo', patch: { resumingInterrupted: true, note: undefined } });
     this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
   }
 
   /** Keep settings, when Glassworks stayed active: switch to factory reset (on frames that wipe) and move straight to recovery mode. */
   async undoSwitchToFactory(): Promise<void> {
-    const files = this.confirmedUndo?.files ?? this.undoFiles;
-    if (!files || !undoCanFactoryReset(this.d.frame)) return;
+    if (this.s.undo.checking || this.s.undo.checkingId) return;
+    const confirmed = this.confirmedUndo ?? this.activeUndoConfirmed();
+    if (!confirmed || !undoCanFactoryReset(this.d.frame)) return;
     const mine = ++this.choice;
-    if (!(await this.checkUndoBackup(files)) || mine !== this.choice) return;
-    this.confirmedUndo ??= { id: this.s.undo.selectedId ?? this.undoBackup?.meta.id, firmware: this.s.undo.selectedFirmware, files };
+    if (!(await this.checkUndoBackup(confirmed.files)) || mine !== this.choice) return;
+    this.confirmedUndo ??= confirmed;
     this.dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, skipped: false, note: undefined } });
     this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
   }
@@ -1332,7 +2176,7 @@ export class Session extends StandardSession {
    * backup undo can restore (kiln-core's checkRestorable, the check the restore itself runs). A backup
    * that can't be restored stops here, with nothing on the panel changed, at either depth.
    */
-  private async giveBack(picked: Promise<PanelShell>, files: ReadonlyMap<string, Uint8Array>, depth: UndoDepth) {
+  private async giveBack(picked: Promise<PanelShell>, files: ReadonlyMap<string, Uint8Array>, depth: UndoDepth, ignoreFirmwareMismatch = false) {
     const { giveBack: words } = this.d.frame.undo;
     const wipes = depth === 'factory' && !!this.d.frame.wayBack?.wipe;
     const busy = (sub: string) => this.dispatch({ type: 'undo', patch: { note: { kind: 'busy', title: words.giving, sub } } });
@@ -1341,13 +2185,66 @@ export class Session extends StandardSession {
     let started = false;
     try {
       panel = await picked;
+      this.undoConnection = panel;
       if (!(await this.checkUndoBackup(files))) return;
+      const backupFw = this.confirmedUndo?.firmware;
+      if (backupFw && !ignoreFirmwareMismatch) {
+        // Read all firmwareProps + fallback; stop only when NONE of the panel's properties match backupFw.
+        const panelVersions = await readAllFirmwareVersions(panel, this.d.frame.firmwareProps, { perPropMs: 2_000 });
+        const panelFw = panelVersions.at(0);
+        if (panelFw && !panelVersions.includes(backupFw)) {
+          this.undoStats.fail(t('undo.fwMismatch.title'), { ...this.undoContext(), firmware: panelFw }, 'backupVerify');
+          const badIds = new Set(
+            (this.s.undo.browserBackups ?? [])
+              .filter((o) => o.problem === 'damaged' || o.problem === 'refused')
+              .map((o) => o.id),
+          );
+          const matchIdx = this.browserGroups.findIndex(
+            (g) => !badIds.has(g.primary.id) && g.primary.firmware && panelVersions.includes(g.primary.firmware),
+          );
+          let matching = matchIdx >= 0 ? this.browserGroups.at(matchIdx)?.primary : undefined;
+          if (matching && this.d.recipe.backup.preferEarlier && this.d.backups.file) {
+            const older = this.browserGroups
+              .slice(matchIdx + 1)
+              .filter((g) => !badIds.has(g.primary.id))
+              .map((g) => g.primary);
+            if (older.length > 0) {
+              const preferred = await this.d.recipe.backup.preferEarlier({
+                candidate: matching,
+                older,
+                readPart: this.readGroupPart(this.browserGroups),
+              });
+              const earlierMatch = preferred.at(0);
+              if (earlierMatch) matching = earlierMatch;
+            }
+          }
+          this.dispatch({
+            type: 'undo',
+            patch: {
+              firmwareMismatch: { panel: panelFw, backup: backupFw, ...(matching ? { matchingId: matching.id } : {}) },
+              note: {
+                kind: 'err',
+                title: t('undo.fwMismatch.title'),
+                sub: matching
+                  ? t('undo.fwMismatch.matchBody', { backup: backupFw, panel: panelFw })
+                  : t('undo.fwMismatch.body', { backup: backupFw, panel: panelFw }),
+              },
+            },
+          });
+          return;
+        }
+      }
+      this.dispatch({ type: 'undo', patch: { firmwareMismatch: undefined } });
       this.dispatch({ type: 'changed', by: 'apps' }); // before it starts: a give-back that stops partway has changed the panel too
       started = true;
-      this.dispatch({ type: 'undo', patch: { giveBackStarted: true } });
-      const r = await this.d.frame.giveBack(panel, (s, d) => busy(s || d || ''));
+      this.dispatch({ type: 'undo', patch: { giveBackStarted: true, controllerRestored: undefined } });
+      const r = await this.d.frame.giveBack(panel, (s, d, completed) => {
+        if (completed === 'controller-restored') this.dispatch({ type: 'undo', patch: { controllerRestored: true } });
+        busy(s || d || '');
+      });
       const note = removalNote(r, this.d.frame);
       if (r.app === 'running') {
+        this.undoStats.fail(r.note, this.undoContext());
         // Still on: the give-back started on this panel, but isn't done. "factory" can go on.
         if (depth === 'factory') {
           const sub = wipes ? t('undo.stillOn.wipes', { note: r.note }) : r.note;
@@ -1359,9 +2256,11 @@ export class Session extends StandardSession {
         this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { ...note, sub } } });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { appsBack: true, inRecovery: !!r.inRecovery, tried: true, giveBackStarted: true, skipped: false, removal: r.launcher ? note : undefined, note } });
+      this.undoPanelHash = undefined;
+      this.dispatch({ type: 'undo', patch: { appsBack: true, appOutcome: r.app, inRecovery: !!r.inRecovery, bootWriteStarted: false, tried: true, giveBackStarted: true, skipped: false, removal: r.launcher ? note : undefined, left: r.left, note } });
       this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
     } catch (e) {
+      this.undoStats.fail(e, this.undoContext());
       if (e instanceof LauncherError && this.d.frame.undoLauncher) {
         const note = removalNote({ app: e.app, launcher: 'unconfirmed', note: e.message }, this.d.frame);
         this.dispatch({ type: 'undo', patch: { note: { ...note, sub: t('undo.result.retry', { status: note.sub }, ['status']) } } });
@@ -1377,7 +2276,10 @@ export class Session extends StandardSession {
         this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { kind: 'ok', title: t('undo.unreachable.title'), sub } } });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: t('undo.connectFailed.title'), sub: started ? t('undo.connectFailed.started', { reason: sent }, ['reason']) : t('undo.connectFailed.body', { reason: sent }, ['reason']) } } });
+      const sub = started || this.s.undo.interruptedHint
+        ? t('undo.connectFailed.started', { reason: sent }, ['reason'])
+        : t('undo.connectFailed.body', { reason: sent }, ['reason']);
+      this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: t('undo.connectFailed.title'), sub } } });
     } finally {
       // each give-back picks the panel again: let go of this one's USB first
       await (panel as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});

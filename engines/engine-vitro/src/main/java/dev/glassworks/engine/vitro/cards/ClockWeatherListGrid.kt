@@ -18,6 +18,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.plainCardColor
@@ -33,10 +34,11 @@ import kotlin.math.roundToInt
  * `max(14px, bar + 8px)` round, the card's background with a 2 px ring in the text color. Null [bars]: the
  * skeleton the card shows until the first forecast.
  */
-internal class ListGrid(private val card: ClockWeatherCardView, private val bars: List<ClockWeatherCardModel.ListBar>?) : ViewGroup(card.context) {
+internal class ListGrid(private val card: ClockWeatherCardView, private val bars: List<ClockWeatherCardModel.ListBar>?) : ViewGroup(card.context), ExactHeight {
+    override val exactHeightPx get() = exacts.of(this)
+
     private val ctx = card.cardCtx
     private val model = card.model
-    private val text = card.text
     private val rem = card.rem
     private val exacts = card.exacts
     private fun em(css: Float) = card.em(css)
@@ -115,14 +117,19 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
     /** How far the grid's exact top (Gecko's, [ExactHeights]) is below its whole-px one: its rows are placed by it. */
     private var shiftY = 0f
 
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = place()
+
+    /** Puts the rows where GeckoView has them, from the grid's own place in the card as it is now. */
+    fun place() {
         var actual = 0f
         var c: View = this
         while (c !== card) { actual += c.top; c = c.parent as? View ?: break }
         // Rounding moves a box by under a px, and a column of them by a px or two at most. A larger difference means a
         // box ExactHeights doesn't model (a title that wrapped, a view another card added): the grid then keeps its
         // whole-px place rather than drawing its rows away from its texts' row boxes.
-        shiftY = (exacts.top(this, card) - actual).coerceIn(-2f, 2f)
+        val shift = (exacts.top(this, card) - actual).coerceIn(-2f, 2f)
+        if (shift != shiftY) invalidate()
+        shiftY = shift
         // The grid's columns run from inline-start: mirrored under RTL.
         val rtl = pageRtl(this)
         // All three text columns share the same font. Snap their baseline once a row, from the
@@ -147,7 +154,9 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
             place(highs[i], (barX + barW + gap).roundToInt())
         }
         // Past the grid, the highs run past the card too, as HA's do (`ha-card` doesn't clip): "15°C" at w150.
-        if (highs.any { it.right > width || it.left < 0 }) spill.spill() else spill.unspill()
+        val past = highs.any { it.right > width || it.left < 0 }
+        if (past) spill.spill() else spill.unspill()
+        (parent as? ListSection)?.runsPast = past
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -163,8 +172,22 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
     }
 
     private fun themeColor(name: String): Int? = ctx.theme.vars[name]?.let { ButtonCardCss.color(it, ctx.theme.vars) }
-    private val track = themeColor("clock-weather-card-bar-track-color") ?: withAlpha(ctx.theme.secondaryTextColor, 0.1f)
-    private val dotColor = themeColor("card-background-color") ?: ctx.theme.plainCardColor
+    private var track = 0
+    private var dotColor = 0
+    private var ring = 0
+
+    /** The bars' colors, the card's own if its card_mod sets them. */
+    private fun paintBars() {
+        track = ctx.localFill("clock-weather-card-bar-track-color", themeColor("clock-weather-card-bar-track-color") ?: withAlpha(ctx.secondaryInk, 0.1f))
+        dotColor = ctx.localFill("card-background-color", themeColor("card-background-color") ?: ctx.theme.plainCardColor)
+        ring = card.text
+        invalidate()
+    }
+
+    init {
+        paintBars()
+        ctx.onColors(this, ::paintBars)
+    }
 
     private fun drawBars(canvas: Canvas) {
         // `--cwc-list-bar-thickness`: 60 % of the 28 px row height (the configured one, not the grown row).
@@ -213,7 +236,7 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
             canvas.drawOval(rect, paint)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2f * ctx.dp
-            paint.color = text
+            paint.color = ring
             rect.inset(ctx.dp, ctx.dp)
             canvas.drawOval(rect, paint)
         }

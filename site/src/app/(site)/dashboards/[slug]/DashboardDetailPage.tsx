@@ -1,0 +1,230 @@
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { JsonLd } from "@/components/JsonLd";
+import { ListCard, PageHead, Tile, Tiles, manage as m } from "@/components/Manage";
+import { CopyPromptButton } from "@/components/Recipes";
+import recipe from "@/components/Recipes.module.css";
+import { linkIn } from "@/i18n/langs";
+import { rich } from "@/i18n/rich";
+import { textFor, type T } from "@/i18n/text";
+import { CREDIT, dashboardPrompt, dashboards, skillUrl, themeRepo } from "@/lib/dashboards";
+import { breadcrumbLd, pageMetadata } from "@/lib/seo";
+import s from "../gallery.module.css";
+
+function findDashboard(slug: string) {
+  return dashboards.find(d => d.slug === slug) ?? notFound();
+}
+
+export function dashboardDetailMetadata(lang: string, slug: string) {
+  const d = findDashboard(slug);
+  const t = textFor(lang);
+  return pageMetadata({
+    title: t(`gallery.item.${d.slug}.searchTitle`),
+    description: t(`gallery.item.${d.slug}.searchDescription`),
+    path: `/dashboards/${d.slug}`,
+    lang,
+  });
+}
+
+function Previews({ rooms, t }: { rooms: boolean; t: T }) {
+  const picture = (file: string, alt: string, width: number, height: number) => {
+    const src = `/dashboards/examples/${rooms ? "rooms" : "lake-house"}/${file}.jpg`;
+    return (
+      <a href={src} aria-label={t("gallery.detail.openFull", { alt })}>
+        <Image src={src} unoptimized alt={alt} width={width} height={height} />
+      </a>
+    );
+  };
+  return (
+    <div className={`${m.cols2} ${s.previews}`}>
+      {rooms ? (["light", "dark"] as const).map(mode => {
+        const cap = mode === "light" ? "Light" : "Dark";
+        return (
+          <figure key={mode}>
+            <div className={s.rooms}>
+              {picture(`phone-home-${mode}`, t(`gallery.detail.rooms.phone${cap}`), 1080, 2340)}
+              <div>
+                {picture(`s1-home-${mode}`, t(`gallery.detail.rooms.s1${cap}`), 1440, 720)}
+                {picture(`xl-home-${mode}`, t(`gallery.detail.rooms.xl${cap}`), 1280, 800)}
+              </div>
+            </div>
+            <figcaption>{t(`gallery.detail.rooms.caption${cap}`)}</figcaption>
+          </figure>
+        );
+      }) : (
+        <>
+          <figure>
+            {picture("dusk", t("gallery.detail.lake.duskAlt"), 1620, 1080)}
+            <figcaption>{t("gallery.detail.lake.duskCaption")}</figcaption>
+          </figure>
+          <figure>
+            {picture("sleep", t("gallery.detail.lake.sleepAlt"), 1620, 1080)}
+            <figcaption>{t("gallery.detail.lake.sleepCaption")}</figcaption>
+          </figure>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string }) {
+  const d = findDashboard(slug);
+  const t = textFor(lang);
+  const at = (href: string) => linkIn(lang, href);
+  const rooms = d.slug === "rooms";
+  const source = `${themeRepo}/examples/${d.slug}`;
+  const file = `/dashboards/examples/${d.slug}/dashboard.yaml`;
+  const prompt = dashboardPrompt(d);
+  const copyLabels = {
+    copy: t("gallery.detail.ai.copy"),
+    copied: t("gallery.detail.ai.copied"),
+    failed: t("gallery.detail.ai.copyFailed"),
+  };
+
+  return (
+    <>
+      <JsonLd
+        nodes={[
+          breadcrumbLd(
+            [
+              { name: t("gallery.title"), path: "/dashboards" },
+              { name: d.title, path: `/dashboards/${d.slug}` },
+            ],
+            lang,
+            t("nav.home.short"),
+          ),
+        ]}
+      />
+      <PageHead
+        crumbs={<Link href={at("/dashboards")}>{t("gallery.title")}</Link>}
+        title={d.title}
+        lede={t(`gallery.item.${d.slug}.description`)}
+      >
+        <a className={m.btn} href="#use">{t("gallery.detail.use")}</a>
+      </PageHead>
+      <Previews rooms={rooms} t={t} />
+      <p className={s.note}>
+        {t("gallery.detail.note", { sizes: rooms ? t("gallery.detail.rooms.sizes") : "1620 × 1080" })}
+      </p>
+      <Tiles cols={3} className={m.trio}>
+        <Tile
+          label={t("gallery.detail.tile.screen")}
+          value={t(`gallery.item.${d.slug}.screen`)}
+          sub={rooms ? t("gallery.detail.rooms.screenSub") : t("gallery.detail.lake.screenSub")}
+        />
+        <Tile
+          label="Home Assistant"
+          value={t(`gallery.item.${d.slug}.cards`)}
+          sub={rooms ? t("gallery.detail.rooms.cardsSub") : rich(t, "gallery.detail.lake.cardsSub", {
+            button: <a href="https://github.com/custom-cards/button-card">button-card</a>,
+            graph: <a href="https://github.com/kalkih/mini-graph-card">mini-graph-card</a>,
+            media: <a href="https://github.com/kalkih/mini-media-player">mini-media-player</a>,
+            layout: <a href="https://github.com/thomasloven/lovelace-layout-card">layout-card</a>,
+          })}
+        />
+        <Tile
+          label={t("gallery.detail.tile.theme")}
+          value={rooms ? t("gallery.detail.rooms.themeValue") : t("gallery.detail.lake.themeValue")}
+          sub={rooms ? t("gallery.detail.rooms.themeSub") : t("gallery.detail.lake.themeSub")}
+        />
+      </Tiles>
+      <ListCard id="use" className={s.setup} title={t("gallery.detail.ai.title")} aside={<CopyPromptButton prompt={prompt} labels={copyLabels} />}>
+        <div className={s.body}>
+          <p>{t("gallery.detail.ai.p1")}</p>
+          <p>
+            {rooms
+              ? rich(t, "gallery.detail.ai.p2Rooms", {
+                skill: <a href={skillUrl}>{t("gallery.detail.ai.skill")}</a>,
+              })
+              : rich(t, "gallery.detail.ai.p2Lake", {
+                skill: <a href={skillUrl}>{t("gallery.detail.ai.skill")}</a>,
+              })}
+          </p>
+          <p className={s.privacy}>{t("gallery.detail.ai.privacy")}</p>
+          <details>
+            <summary>{t("gallery.detail.ai.viewPrompt")}</summary>
+            <pre className={recipe.pre}><code>{prompt}</code></pre>
+          </details>
+          <div className={s.files}>
+            <a className={m.btn} href={file} download={`${d.slug}.yaml`}>{t("gallery.detail.ai.download")}</a>
+            <a href={source}>{t("gallery.detail.ai.source")}</a>
+          </div>
+          <details>
+            <summary>{t("gallery.detail.manual.summary")}</summary>
+            <ol className={s.body}>
+              <li>
+                {rooms
+                  ? rich(t, "gallery.detail.manual.step1Rooms", {
+                    uplight: <a href={`${themeRepo}#install`}>Glassworks Uplight</a>,
+                    artwork: <a href={`${source}/www/${d.artwork}`}>{t("gallery.detail.manual.artwork")}</a>,
+                    www: <code>www/{d.artwork}</code>,
+                    config: <code>configuration.yaml</code>,
+                    wwwDir: <code>www</code>,
+                  })
+                  : rich(t, "gallery.detail.manual.step1Lake", {
+                    artwork: <a href={`${source}/www/${d.artwork}`}>{t("gallery.detail.manual.artwork")}</a>,
+                    www: <code>www/{d.artwork}</code>,
+                    config: <code>configuration.yaml</code>,
+                    wwwDir: <code>www</code>,
+                  })}
+              </li>
+              <li>
+                {rich(t, "gallery.detail.manual.step2", {
+                  theme: <a href={`${source.replace("/tree/", "/blob/")}/${d.theme}`}>{d.theme}</a>,
+                  themesDir: <code>themes</code>,
+                  config: <code>configuration.yaml</code>,
+                  include: <code>themes: !include_dir_merge_named themes</code>,
+                  frontend: <code>frontend:</code>,
+                  reload: <strong>{t("gallery.detail.manual.reload")}</strong>,
+                  time: <strong>{t("gallery.detail.manual.time")}</strong>,
+                })}
+              </li>
+              <li>
+                {rooms
+                  ? rich(t, "gallery.detail.manual.step3Rooms", {
+                    helpers: <a href={`${source}#helpers`}>{t("gallery.detail.manual.helpers")}</a>,
+                    weather: <code>weather.home</code>,
+                  })
+                  : rich(t, "gallery.detail.manual.step3Lake", {
+                    dateLine: <code>sensor.date_line</code>,
+                    houseLine: <code>sensor.house_line</code>,
+                    mood: <code>input_select.mood</code>,
+                  })}
+              </li>
+              <li>
+                {rich(t, "gallery.detail.manual.step4", {
+                  settings: <strong>{t("gallery.detail.manual.settings")}</strong>,
+                  raw: <strong>{t("gallery.detail.manual.raw")}</strong>,
+                })}
+              </li>
+            </ol>
+            <p>{rooms ? t("gallery.detail.manual.tipRooms") : t("gallery.detail.manual.tipLake")}</p>
+          </details>
+        </div>
+      </ListCard>
+      <ListCard id="checks" title={t("gallery.detail.checks.title")}>
+        <div className={s.body}>
+          <p>
+            {rooms
+              ? rich(t, "gallery.detail.checks.p1Rooms", {
+                checker: <Link prefetch={false} href={at("/vitro#vitro-check")}>{t("gallery.detail.checks.checker")}</Link>,
+              })
+              : rich(t, "gallery.detail.checks.p1Lake", {
+                checker: <Link prefetch={false} href={at("/vitro#vitro-check")}>{t("gallery.detail.checks.checker")}</Link>,
+              })}
+          </p>
+          <p>
+            {rich(t, "gallery.detail.checks.hardware", {
+              label: <strong>{t("gallery.detail.checks.hardwareLabel")}</strong>,
+            })}
+          </p>
+          <p>{t("gallery.detail.checks.undo")}</p>
+          <p>
+            {rich(t, "gallery.detail.checks.credit", { license: <a href="/dashboards/LICENSE.txt">{t("gallery.license")}</a> }, { credit: CREDIT })}
+          </p>
+        </div>
+      </ListCard>
+    </>
+  );
+}

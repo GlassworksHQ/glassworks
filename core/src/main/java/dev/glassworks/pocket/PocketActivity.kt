@@ -31,6 +31,7 @@ import android.widget.Toast
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
+import dev.glassworks.OpenDecoders
 import dev.glassworks.RestartActivity
 import dev.glassworks.VitroSentinel
 import dev.glassworks.auth.FrontendUrls
@@ -39,6 +40,7 @@ import dev.glassworks.auth.HaAuth
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.discovery.HaService
+import dev.glassworks.engine.CssPx
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageCapture
 import dev.glassworks.engine.PageHost
@@ -184,15 +186,15 @@ class PocketActivity : Activity() {
         super.onCreate(savedInstanceState)
         Platform.guardAutofill(window)
         if (!PocketMode.on(this)) {
-            // The settings were wiped, or a stale icon: the panel's entry back on, and the panel, or the question which it is.
+            // The settings were wiped, or a stale icon: the panel, or the question which it is.
             val asks = FirstRun.open(this)
             Log.i(TAG, "Pocket: not the app's mode, ${if (asks) "asking" else "opening the panel"}")
             handedOver = true
-            if (!asks) runtime.app.pocket?.let { PocketMode.syncEntries(this, it) }
             startActivity(Intent(this, if (asks) PocketSetupActivity::class.java else runtime.components.mainActivity))
             finish()
             return
         }
+        PocketMode.syncEntries(this, runtime.app.pocket)
         if (PocketSetupActivity.addsHome(this)) { // someone went away from there, and comes back by the app's icon
             handedOver = true
             startActivity(PocketSetupActivity.addHome(this))
@@ -210,7 +212,7 @@ class PocketActivity : Activity() {
         loading = PocketLoading(this, page = { page?.view }, tryNow = ::tryNow, leave = ::leaveHome, atHome = { askedAbout?.let(::imHome) }, slow = ::showWayOut, over = { finderFrame })
         bar = LoadingBar(this)
         root = InsetFrame(this).apply { setBackgroundColor(BACKGROUND) }
-        menu = PocketMenu(this, ::resumeLostCheck)
+        menu = PocketMenu(this, ::cssPx, ::resumeLostCheck)
         newPage()
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
         root.addView(backToQuestion, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (QUESTION_BOTTOM_DP * resources.displayMetrics.density).toInt() })
@@ -285,10 +287,13 @@ class PocketActivity : Activity() {
 
     /** The app starts again in a new process, in its mode: the engine reads the mode and its settings once. */
     private fun restart() = runtime.engine.beforeRestart {
+        if (OpenDecoders.leaving) return@beforeRestart
         VitroSentinel.restarting()
         RestartActivity.start(this, PocketMode.activity(this, runtime))
-        finishAffinity()
-        exit()
+        OpenDecoders.releaseThen {
+            finishAffinity()
+            exit()
+        }
     }
 
     /** An empty page with no history, under everything else, in place of the one there was. */
@@ -1408,25 +1413,28 @@ class PocketActivity : Activity() {
     /** Once ever, on the first dashboard Vitro draws with a menu button: with a wider screen the sidebar already shows. */
     private fun showTip() {
         if (prefs.pocketTipShown || tip != null || runtime.engine.drawing() == null) return
-        if (resources.configuration.screenWidthDp > SIDEBAR_SHOWS_DP) return
+        if ((root.width - root.paddingLeft - root.paddingRight) / cssPx() > SIDEBAR_SHOWS_PX) return
         prefs.pocketTipShown = true
         addTip()
     }
 
+    /** Device px in one of the dashboard's: where its header, its menu button and its sidebar are. */
+    private fun cssPx() = CssPx.scale(resources.displayMetrics.density, prefs.zoom)
+
     private fun addTip() {
-        val dp = resources.displayMetrics.density
+        val px = cssPx()
         val view = PocketTip(this) { tip?.let(root::removeView); tip = null }
         tip = view
         root.addView(view, root.indexOfChild(menu), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
-            topMargin = (HEADER_DP * dp).toInt()
-            marginStart = (TIP_START_DP * dp).toInt()
+            topMargin = (HEADER_PX * px).toInt()
+            marginStart = (TIP_START_PX * px).toInt()
         })
     }
 
     /** The tip did its job once someone reaches for the header it points at, and must not lie over the menu that opens. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         used()
-        if (event.actionMasked == MotionEvent.ACTION_DOWN && event.y < root.paddingTop + HEADER_DP * resources.displayMetrics.density) tip?.goAway()
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && event.y < root.paddingTop + HEADER_PX * cssPx()) tip?.goAway()
         val own = !handedOver && swipe.onTouch(event) {
             tip?.goAway()
             root.hideKeyboard() // it would stay up over the other home, or the list
@@ -1614,6 +1622,10 @@ class PocketActivity : Activity() {
      */
     private class PageOfItsHome(private val host: PageHost) : PageHost by host {
         var closed = false
+        override val openDirections: ((Double, Double) -> Boolean)?
+            get() = if (closed) null else host.openDirections?.let { open ->
+                { lat, lon -> !closed && open(lat, lon) }
+            }
         override fun redirect(url: String) = if (closed) null else host.redirect(url)
         override fun trusts(url: String) = !closed && host.trusts(url)
         override fun onPageStart(url: String) { if (!closed) host.onPageStart(url) }
@@ -1629,8 +1641,18 @@ class PocketActivity : Activity() {
 
     private var thisPage: PageOfItsHome? = null
 
+    private fun canOpenDirections(): Boolean {
+        if (!resumed || handedOver || isFinishing) return false
+        val lock = getSystemService(android.app.KeyguardManager::class.java) ?: return false
+        return !lock.isKeyguardLocked && !lock.isDeviceLocked
+    }
+
     private val pageHost = object : PageHost {
         override fun sidebarRows() = this@PocketActivity.sidebarRows()
+        private val launchDirections = { lat: Double, lon: Double ->
+            canOpenDirections() && openPocketDirections(lat, lon, ::startActivity)
+        }
+        override val openDirections get() = launchDirections.takeIf { canOpenDirections() }
         override fun trusts(url: String) = TrustedPages.trusts(url, HaAuth.signedInBase, prefs.secureHosts())
         override fun redirect(url: String): String? = auth.redirect(url)
         override fun onTyped() = resetSwitchIdle()
@@ -1813,11 +1835,11 @@ class PocketActivity : Activity() {
         private const val ASKS_AFTER_MS = 3_000L
 
         /** Home Assistant's narrow layout, with a menu button and no sidebar beside the page, up to this width. */
-        private const val SIDEBAR_SHOWS_DP = 870
+        private const val SIDEBAR_SHOWS_PX = 870
 
-        /** The tip hangs from Home Assistant's 56 dp header, its point under the menu button's middle. */
-        private const val HEADER_DP = 52
-        private const val TIP_START_DP = 4
+        /** The tip hangs from Home Assistant's 56 px header, its point under the menu button's middle. */
+        private const val HEADER_PX = 52
+        private const val TIP_START_PX = 4
 
         /** [backToQuestion], clear of what Home Assistant has at the bottom of that page. */
         private const val QUESTION_BOTTOM_DP = 112

@@ -1,0 +1,719 @@
+/* Reading guide for browsers without WebUSB (or frames that need a computer).
+   Uses only @glassworks/brand tokens — zero literal colours (test/no-hex.test.ts). */
+.guide {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-bottom: 40px;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.head h1 {
+  font-size: clamp(30px, 3.6vw, 42px);
+  font-weight: 500;
+  letter-spacing: -0.026em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.lede {
+  color: var(--muted);
+  font-size: 16.5px;
+  line-height: 1.48;
+  max-width: 34em;
+  text-wrap: pretty;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--amber);
+}
+
+.dotInfo {
+  background: var(--sky);
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* ---- Honest browser handoff banner (top & inline at USB step) ---- */
+.handoff {
+  border: 1px solid var(--edge);
+  background: var(--glass);
+  border-radius: 20px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.handoffCompact {
+  border-radius: 18px;
+  padding: 15px 17px;
+  gap: 10px;
+}
+
+.handoffGrid {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.handoffBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.handoffBody p {
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--fg);
+  text-wrap: pretty;
+}
+
+.handoffSub {
+  font-size: 13.5px;
+  line-height: 1.42;
+  color: var(--muted);
+}
+
+.handoffActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 2px;
+}
+
+.handoffBtn {
+  min-height: 38px;
+  padding: 7px 14px;
+  font-size: 13.5px;
+}
+
+.urlPill {
+  font: 500 12.5px/1.3 var(--f-mono);
+  color: var(--muted);
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 6px 10px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.qrToggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13.5px;
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.qrToggle:hover {
+  color: var(--fg);
+}
+
+.qrBox {
+  flex: none;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+  background: var(--well);
+  margin-top: 4px;
+  max-width: 100%;
+}
+
+.qrCaption {
+  font-size: 13px;
+  color: var(--muted);
+  text-align: left;
+  line-height: 1.4;
+  flex: 1 1 120px;
+}
+
+.afterHandoff {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.afterHandoffTitle {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* ---- Flat schematic picture of Chrome's USB picker (clearly non-interactive) ---- */
+.promptWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.promptCaption {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.promptFig {
+  pointer-events: none;
+  user-select: none;
+  border: 1px dashed var(--edge);
+  background: var(--well);
+  border-radius: 16px;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.promptTitle {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.promptRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--fg) 18%, transparent);
+  background: var(--glass);
+  font-size: 13px;
+  color: var(--fg);
+}
+
+.promptDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--sky);
+}
+
+.promptPick {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.promptFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.promptFooter span:last-child {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.promptSentence {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* ---- Sections ---- */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 24px;
+  border-top: 1px solid var(--edge);
+  scroll-margin-top: 84px;
+}
+
+.sectionFirst {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.sectionHead {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sectionHead h2 {
+  font-size: clamp(22px, 2.4vw, 27px);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+  text-wrap: balance;
+}
+
+.sectionHead h2:focus {
+  outline: none;
+}
+
+.sectionHead h2:focus-visible {
+  outline: 2px solid var(--ink-sky);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.sectionHead p {
+  font-size: 15px;
+  line-height: 1.48;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+/* ---- Prepare / Needs ---- */
+.needsList {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--fg);
+}
+
+.needsList li::marker {
+  color: var(--muted);
+}
+
+.wayBackBox {
+  border: 1px solid var(--edge);
+  background: var(--glass);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wayBackBox b {
+  font-weight: 500;
+  font-size: 14.5px;
+  color: var(--fg);
+}
+
+.wayBackBox p {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* ---- View switcher (methods / tablet brands) — reading tabs, never saved choices ---- */
+.switcher {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.switcherLabel {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tab {
+  min-height: 36px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: var(--glass);
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 400;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.tab:hover {
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--fg) 30%, transparent);
+}
+
+.tab[aria-selected='true'] {
+  color: var(--fg);
+  font-weight: 500;
+  border-color: color-mix(in srgb, var(--fg) 54%, transparent);
+  background: color-mix(in srgb, var(--fg) 6%, var(--glass));
+}
+
+.methodDetail {
+  font-size: 13.5px;
+  line-height: 1.42;
+  color: var(--muted);
+}
+
+/* ---- Phone-only inline recovery diagram (paired directly with numbered steps) ---- */
+.phoneStage {
+  display: none;
+}
+
+/* ---- Plain read-only cards (Undo options, milestones, setup overview, permissions) ---- */
+.plainCards {
+  display: grid;
+  gap: 10px;
+}
+
+.plainCard {
+  border: 1px solid var(--edge);
+  background: var(--glass);
+  border-radius: 16px;
+  padding: 13px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.plainCard b {
+  font-weight: 500;
+  font-size: 14.5px;
+  color: var(--fg);
+}
+
+.plainCard span {
+  font-size: 13.5px;
+  line-height: 1.44;
+  color: var(--muted);
+}
+
+.milestones {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.milestones li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--fg);
+}
+
+.mNum {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--track);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  margin-top: 1px;
+}
+
+.mNote {
+  display: block;
+  font-size: 13.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.grantList {
+  display: grid;
+  gap: 8px;
+}
+
+.grantRow {
+  border: 1px solid var(--edge);
+  background: var(--glass);
+  border-radius: 14px;
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.grantRow b {
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--fg);
+}
+
+.grantRow span {
+  font-size: 13.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+/* ---- Direct tablet card on /android ---- */
+.tabletCard {
+  border: 1px solid color-mix(in srgb, var(--fg) 22%, transparent);
+  background: var(--glass);
+  border-radius: 20px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tabletCard b {
+  font-weight: 500;
+  font-size: 16px;
+  color: var(--fg);
+}
+
+.tabletCard p {
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.tabletActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 4px;
+}
+
+.allowMock :global(.dlg) {
+  color: color-mix(in srgb, var(--s-fg) 76%, var(--night));
+  background: color-mix(in srgb, var(--s-fg) 13%, var(--night));
+}
+
+.allowMock :global(.dlg b) {
+  color: var(--s-fg);
+}
+
+/* ---- Actions, disclosures, footer links ---- */
+.photoRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.quietLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.quietLink:hover {
+  color: var(--fg);
+}
+
+.disclosure {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.disclosureBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.cliBox {
+  border: 1px solid var(--edge);
+  background: var(--glass);
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.guideFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--edge);
+}
+
+/* ---- Phone responsive (<= 860px) ---- */
+@media (max-width: 860px) {
+  .head h1 {
+    font-size: clamp(26px, 7vw, 32px);
+  }
+
+  .lede {
+    font-size: 15.5px;
+  }
+
+  .handoff {
+    padding: 16px;
+    border-radius: 18px;
+  }
+
+  .handoffGrid {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .phoneStage {
+    display: block;
+    margin: 4px -20px 6px;
+    padding: 0 20px;
+  }
+
+  .tabletActions > a {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 375px) {
+  .phoneStage {
+    margin: 4px -16px 6px;
+    padding: 0 16px;
+  }
+}
+
+@media print {
+  .guide .handoffBtn,
+  .handoffCompact .handoffActions,
+  .guide .qrToggle,
+  .guide .switcher,
+  .guide .promptCaption,
+  .guide .promptFig,
+  .promptWrap + .handoffCompact,
+  .disclosure:has(.cliBox) .quietLink,
+  .guide .photoRow,
+  .guide .guideFoot,
+  .tabletActions a,
+  .guide :global(.guide-controls),
+  .guide :global(.inum),
+  .phoneStage :global(.recview) > div > [aria-hidden] {
+    display: none;
+  }
+
+  .guide, .section, .disclosure, .disclosureBody, .afterHandoff,
+  .plainCards, .grantList, .milestones, .needsList, .guide :global(.isteps) {
+    display: block;
+    padding-bottom: 0;
+  }
+
+  .guide > * + * { margin-top: 10pt; }
+  .section > * + *, .disclosureBody > * + * { margin-top: 7pt; }
+  .disclosureBody > p:first-child { break-before: avoid; break-after: avoid; }
+  .guide .allowMock { width: 92mm; margin-inline: auto; }
+  .guide .allowMock, .phoneStage :global(.pinout-card) { print-color-adjust: exact; }
+  .plainCard + .plainCard, .grantRow + .grantRow, .guide li + li { margin-top: 5pt; }
+  .section { padding-top: 10pt; }
+  .sectionFirst { padding-top: 0; }
+  .head h1 { font-size: 21pt; }
+  .lede { max-width: none; }
+  .sectionHead h2 { font-size: 16pt; }
+  .handoffGrid { flex-direction: row; align-items: center; }
+  .handoffGrid > svg { flex: none; }
+  .handoff, .plainCard, .grantRow, .tabletCard, .wayBackBox { padding: 7pt 10pt; }
+  .guide h3, .disclosure .quietLink {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    font-size: 12pt;
+    font-weight: 500;
+    color: var(--fg);
+    text-decoration: none;
+  }
+
+  .head, .sectionHead, .guide h3, .guide h3 + p, .disclosure .quietLink, .methodDetail,
+  .phoneStage, .guide :global(.note):has(+ .phoneStage),
+  .promptWrap:has(+ .handoffCompact + .afterHandoff), .afterHandoffTitle {
+    break-after: avoid;
+  }
+
+  .head, .sectionHead, .section:has(.cliBox), .guide p, .guide li, .phoneStage, .promptWrap, .handoff, .cliBox,
+  .guide [id^="brand-panel-"], .guide [id^="device-panel-"], .disclosure:has(:global(.note)),
+  .guide :global(.isteps), .milestones, .plainCards, .afterHandoff,
+  .grantRow, .plainCard, .tabletCard, .wayBackBox, .allowMock, .guide :global(.note) {
+    break-inside: avoid;
+  }
+
+  .phoneStage {
+    display: block;
+    margin-inline: auto;
+    max-width: 98mm;
+    padding: 0;
+  }
+
+  .phoneStage :global(.recview) > div {
+    height: auto;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .guide :global(.isteps) { padding-left: 18pt; list-style: decimal; }
+  .guide :global(.isteps li) { display: list-item; padding: 0; background: none; }
+  .guide :global(.isteps li.ticked .itext) { text-decoration: none; color: var(--fg); }
+  .guide code { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cliBox code {
+    display: block;
+    margin-top: 4pt;
+    max-width: 98ch;
+    padding: 0;
+    font-variant-ligatures: none;
+  }
+}

@@ -17,16 +17,16 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 
 internal const val PLAYER_PADDING_CSS = 16f
 
-/** `.media-info` in GeckoView, app units (1/60 CSS px): the marquee's 20.16 px line (1210), 4 px, the 22.4 px line (1344). */
-private fun mediaTitleHeightCss(artist: Boolean): Float {
-    val marquee = Math.round(MediaControlCardView.MARQUEE_CSS * 60f) + 240
-    val description = if (artist) Math.round(MediaControlCardView.DESCRIPTION_LINE_CSS * 60f) else 0
+/** `.media-info` in GeckoView, app units (1/60 CSS px): the marquee's 20.16 px line (1210), 4 px, the 22.4 px line (1344). [scale]: `--ha-font-size-m` over its 14 px. */
+private fun mediaTitleHeightCss(artist: Boolean, scale: Float): Float {
+    val marquee = Math.round(MediaControlCardView.MARQUEE_CSS * scale * 60f) + 240
+    val description = if (artist) Math.round(MediaControlCardView.DESCRIPTION_LINE_CSS * scale * 60f) else 0
     return (marquee + description) / 60f
 }
 
 /** The name's 14 px strut reaches above the icon by 0.25 device px at 1.5x, but fits inside it at 1x.
  * Measure it once for both the row and the exact height passed to the next card. */
-internal class MediaNameRow(name: TextView, dp: Float) : MirrorLinearLayout(name.context), MeasuresFromOriginY {
+internal class MediaNameRow(name: TextView, dp: Float, val textScale: Float = 1f) : MirrorLinearLayout(name.context), MeasuresFromOriginY {
     val exactLinePx = SpecialRows.haIconLinePx(name.paint, dp)
     private val inset = PLAYER_PADDING_CSS.toDouble() * dp
     private val nameEnd = inset + exactLinePx
@@ -81,14 +81,14 @@ internal class MediaInfoColumn(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (name.measuredHeight != name.lineHeightPx || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
-        val height = name.titleOffsetPx(mediaTitleHeightCss(description.visibility == VISIBLE) * dp)
+        val height = name.titleOffsetPx(mediaTitleHeightCss(description.visibility == VISIBLE, name.textScale) * dp)
         setMeasuredDimension(measuredWidth, resolveSize(height, heightMeasureSpec))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         if (description.visibility != VISIBLE || name.measuredHeight != name.lineHeightPx) return
-        val artistTop = name.titleOffsetPx(mediaTitleHeightCss(artist = false) * dp)
+        val artistTop = name.titleOffsetPx(mediaTitleHeightCss(artist = false, name.textScale) * dp)
         description.offsetTopAndBottom(artistTop - description.top)
     }
 }
@@ -100,12 +100,12 @@ internal class MediaInfoColumn(
  * and 36.25 without. HA's paused player is 240.1 px tall, an off one 86.25 (#2203). NaN with a wrapped name.
  */
 internal fun mediaControlExactHeightPx(
-    measured: Int, nameRow: Int, nameRowMin: Int, exactLinePx: Float, titleShown: Boolean, mediaInfo: Int, dp: Float, artist: Boolean = true,
+    measured: Int, nameRow: Int, nameRowMin: Int, exactLinePx: Float, titleShown: Boolean, mediaInfo: Int, dp: Float, artist: Boolean = true, textScale: Float = 1f,
 ): Float {
     if (nameRow != nameRowMin) return Float.NaN
     var h = measured - nameRow + exactLinePx
     if (titleShown) {
-        h += mediaTitleHeightCss(artist) * dp - mediaInfo
+        h += mediaTitleHeightCss(artist, textScale) * dp - mediaInfo
     }
     return h
 }

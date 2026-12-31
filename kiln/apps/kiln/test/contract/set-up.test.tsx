@@ -13,6 +13,7 @@ import { ENGINE, INSTALLERS } from '@glassworks/frames/catalog';
 import { SETUP_SOCKET, type PaneCard } from '@glassworks/setup-channel';
 import { cleanup, render } from '@testing-library/react';
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
+import { kilnFrame as amazonFireTabletFrame } from '@glassworks/amazon-fire-tablet-installer/kiln';
 import { kilnFrame as apolosignCalendarFrame } from '@glassworks/apolosign-calendar-installer/kiln';
 import { kilnFrame as metaPortalFrame } from '@glassworks/meta-portal-installer/kiln';
 import { kilnFrame as metaPortalPlusFrame } from '@glassworks/meta-portal-plus-installer/kiln';
@@ -53,6 +54,7 @@ const PACKAGES: Record<string, string> = {
   [apolosignCalendarFrame.id]: apolosignCalendarFrame.apps[0]!.package,
   [metaPortalFrame.id]: metaPortalFrame.apps[0]!.package,
   [metaPortalPlusFrame.id]: metaPortalPlusFrame.apps[0]!.package,
+  [amazonFireTabletFrame.id]: amazonFireTabletFrame.apps[0]!.package,
   [x1iFrame.id]: X1I_APP.package,
   [x2iFrame.id]: X2I_APP.package,
   [xlFrame.id]: XL_APP.package,

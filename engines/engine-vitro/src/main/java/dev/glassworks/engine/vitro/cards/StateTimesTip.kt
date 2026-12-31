@@ -24,7 +24,7 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 
 /**
- * The tooltip of the [time] in a More Info row (`state-info`'s `ha-tooltip`, frontend 20261125.5, #3700): when the entity
+ * The tooltip of the [time] in a More Info row or an event's details (`state-info`'s `ha-tooltip`, frontend 20261125.5, #3700): when the entity
  * last changed and was last updated. A tap on the time shows it over the time, or under it where there's no room, and a
  * tap anywhere hides it. Main thread.
  */
@@ -45,7 +45,7 @@ internal class StateTimesTip(private val ctx: VitroCardContext, private val time
         })
     }
 
-    private fun words() = cssText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { maxLines = 1 }
+    private fun words() = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, Inter.MEDIUM).apply { maxLines = 1 }
 
     fun bind(s: EntityState?) {
         state = s

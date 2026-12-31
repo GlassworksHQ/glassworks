@@ -3,9 +3,12 @@ auth|client_id|String|null
 auth|ha_base|String|null
 auth|pending_signins|String|null
 auth|refresh_token|String|-
+auth|retired_web_context:|String|-
+auth|web_context:|String|null
 homes|homes|String|null
 homes|sign_ins|-|-
 homes|spaces_gone|String|null
+homes|web_context:|String|null
 kiosk|airplay_hardware_id|String|null
 kiosk|api_encryption|Boolean|false
 kiosk|api_key|String|""
@@ -34,6 +37,7 @@ kiosk|custom_word|String|null
 kiosk|dashboards|String|""
 kiosk|device_mac|String|""
 kiosk|diagnostics_enabled|Boolean|true
+kiosk|dim_brightness|Float|0.05
 kiosk|dock_seen|Boolean|false
 kiosk|ha_seen|Boolean|false
 kiosk|ha_url|String|""
@@ -58,6 +62,8 @@ kiosk|min_brightness|Float|0.1
 kiosk|music_airplay|Boolean|false
 kiosk|music_card|Boolean|false
 kiosk|music_sendspin|Boolean|true
+kiosk|name_in_home|String|null
+kiosk|name_in_home_base|String|null
 kiosk|notifications_dnd|Boolean|false
 kiosk|notifications_enabled|Boolean|true
 kiosk|onvif_stream|Boolean|false
@@ -77,6 +83,8 @@ kiosk|radio_mode|String|null
 kiosk|radio_zigbee_stack|String|null
 kiosk|remote_control|Boolean|false
 kiosk|remote_debug|Boolean|BuildConfig.DEBUG
+kiosk|reply_speaker|String|null
+kiosk|reply_speaker_answers_first|String|null
 kiosk|return_to_dashboard_on_idle|Boolean|true
 kiosk|screen_mode|String|"always"
 kiosk|screen_off_by_request|Boolean|false
@@ -127,6 +135,7 @@ kiosk|wake_sound|Boolean|true
 kiosk|wake_sound_url|String|null
 kiosk|wake_threshold|Float|0.5
 kiosk|wake_word|String|null
+kiosk|wake_word_2|String|null
 kiosk|wall_base_enabled|Boolean|true
 kiosk|wifi_seen|Boolean|false
 kiosk|zoom|Float|0.0

@@ -5,7 +5,7 @@
  "pngSha256": "3536f901d3319dcc1f43267d68f988b2e32277dc74dc7fc5281f94cf3260c273",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -65,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "כבוי",
    "x": 450.42,
    "y": 92,
@@ -78,6 +84,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "לפני 25 דקות",
    "x": 435.25,
    "y": 142.19,

@@ -54,7 +54,8 @@ class DeviceHomeAssistantTest {
     }
 
     @Test fun `what was followed before the server started reaches Home Assistant, and its answers reach the listener`() {
-        val link = DeviceHomeAssistant()
+        val device = DeviceHomeAssistant()
+        val link = device.reader()
         val kitchen = HomeAssistantStateId("media_player.kitchen")
         val heard = LinkedBlockingQueue<String>()
         link.listener = object : HomeAssistantLink.Listener {
@@ -65,7 +66,7 @@ class DeviceHomeAssistantTest {
         assertFalse("no server yet", link.request(listOf(kitchen)))
         assertFalse(link.call(HomeAssistantAction("media_player.media_pause")) {})
         val server = ApiServer(0, { identity }, emptyList(), keys = null, bindAddress = InetAddress.getLoopbackAddress())
-        link.bind(server)
+        device.bind(server)
         server.start()
         try {
             Client(server).use { ha ->
@@ -80,6 +81,48 @@ class DeviceHomeAssistantTest {
                 assertTrue("once", ha.await(Msg.SUBSCRIBE_HA_STATE_RESPONSE).bool(3))
             }
             assertEquals("available=false", heard.poll(5, TimeUnit.SECONDS))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test fun `each reader hears what it follows, also when another one stops following it or fails`() {
+        val device = DeviceHomeAssistant()
+        val heard = LinkedBlockingQueue<String>()
+        fun reader(name: String, onState: () -> Unit = {}) = device.reader().apply {
+            listener = object : HomeAssistantLink.Listener {
+                override fun state(state: HomeAssistantState) { heard += "$name ${state.id}"; onState() }
+                override fun available(available: Boolean) {}
+            }
+        }
+        val kitchen = HomeAssistantStateId("media_player.kitchen")
+        val hall = HomeAssistantStateId("media_player.hall")
+        val shards = reader("shards") { error("a shard's fault") }
+        val assist = reader("assist")
+        shards.follow(setOf(kitchen))
+        assist.follow(setOf(kitchen))
+        val server = ApiServer(0, { identity }, emptyList(), keys = null, bindAddress = InetAddress.getLoopbackAddress())
+        device.bind(server)
+        server.start()
+        try {
+            Client(server).use { ha ->
+                fun tell(id: HomeAssistantStateId) = ha.send(Msg.HOME_ASSISTANT_STATE_RESPONSE, ProtoWriter().string(1, id.entityId).string(2, "playing"))
+                fun next() = heard.poll(5, TimeUnit.SECONDS)
+                ha.send(Msg.HELLO_REQUEST, ProtoWriter().string(1, "Home Assistant test").uint32(2, 1).uint32(3, 10))
+                ha.await(Msg.HELLO_RESPONSE)
+                ha.send(Msg.SUBSCRIBE_HA_STATES_REQUEST)
+                assertEquals(kitchen.entityId, ha.await(Msg.SUBSCRIBE_HA_STATE_RESPONSE).string(1))
+                tell(kitchen)
+                assertEquals("shards media_player.kitchen", next())
+                assertEquals("assist media_player.kitchen", next())
+                shards.follow(setOf(hall))
+                assertEquals("only the new one is asked for", hall.entityId, ha.await(Msg.SUBSCRIBE_HA_STATE_RESPONSE).string(1))
+                tell(kitchen)
+                assertEquals("assist media_player.kitchen", next())
+                tell(hall)
+                assertEquals("shards media_player.hall", next())
+                assertTrue(heard.isEmpty())
+            }
         } finally {
             server.stop()
         }

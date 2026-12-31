@@ -112,7 +112,7 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
             return true
         }
     }.apply {
-        cssStyle(ctx, 14f, ctx.primaryInk, ctx.pageWeight(PageWeight.MEDIUM))
+        cssStyle(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, ctx.pageWeight(PageWeight.MEDIUM))
         gravity = Gravity.CENTER
         fontFeatureSettings = "tnum"
         maxLines = 1

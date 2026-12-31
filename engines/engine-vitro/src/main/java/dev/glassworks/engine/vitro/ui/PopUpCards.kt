@@ -75,7 +75,7 @@ internal class PopUpCards private constructor(private val owner: VitroView, val 
             if (!placed) { releaseBuildListeners(card); releaseIslandsIn(card) }
         }
         // Added to a tree whose cards wait already (the screen off, HA's frontend in front), it waits too ([updateCardsHidden]).
-        if (owner.viewCache.cardsHidden[view] == true) owner.forEachCard(card) { it.setViewHidden(true) }
+        if (owner.viewCache.cardsHidden[view] == true) setWaiting(card, true)
     }
 
     private val chunk: Runnable = owner.guardedRunnable("build") {
@@ -115,7 +115,7 @@ internal class PopUpCards private constructor(private val owner: VitroView, val 
             val cards = popUp.content
             val inherited = look.popUpContentVars(popUp.card, ctx.bubblePageTheme, ctx.theme, ctx.cardVars)
             val contentCtx = VitroCardContext(ctx.session, ctx.scope.forChild(ctx.cardVars + inherited, ctx.cardLayout))
-            val states = CardStates(owner.store)
+            val states = CardStates(owner.store, haConfig = contentCtx.haConfig())
             val firstScreenDp = (owner.viewport.heightPx / contentCtx.dp).toDouble()
             if (popUp.old) {
                 val gapDp = look.popUpGap(old = true) ?: BubblePopUps.OLD_GAP
@@ -160,7 +160,7 @@ internal class PopUpCards private constructor(private val owner: VitroView, val 
             val early = BooleanArray(cards.size)
             val shown = cards.indices.filter { owner.shownNow(cards[it], ctx) }
             // A pinned card leaves an empty row.
-            val sizes = shown.map { if (pinned[it]) HaGridSize(COLUMNS, 1) else HaGridSize.of(cards[it], owner.peekState(cards[it])) }
+            val sizes = shown.map { if (pinned[it]) HaGridSize(COLUMNS, 1) else HaGridSize.of(cards[it], owner.peekState(cards[it]), haConfig = ctx.haConfig()) }
             val cells = HaCssGrid.place(COLUMNS, sizes.map { (it.columns?.coerceAtMost(COLUMNS) ?: COLUMNS) to (it.rows ?: 1) })
             val rowHeights = HashMap<Int, Double>()
             for (n in shown.indices) {

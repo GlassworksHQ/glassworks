@@ -15,12 +15,12 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.TileCardView
-import dev.glassworks.engine.vitro.cards.UnreadCss
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.UnreadCss
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -95,14 +95,19 @@ class ThemeCornersTest {
     @Test
     fun whatABrowserCantReadIsSquareAndWhatOnlyVitroCantIsHomeAssistantsOwn() {
         for (value in listOf("none", "banana", "-4px", "12", "1px 2px 3px 4px 5px", "4px red")) assertEquals(value, 0f, corners(value)!!.even!!, 0f)
-        for (value in listOf("calc(50% - 2px)", "min(4px, 8px)", "1vw", "2ch 4px")) assertNull(value, corners(value))
+        for (value in listOf("calc(50% - 2px)", "min(4px, 1vw)", "min(4px, 50%)", "1vw", "2ch 4px")) assertNull(value, corners(value))
     }
 
     @Test
     fun aCalculationIsReadWholeAsABrowserReadsIt() {
-        for ((value, px) in listOf("calc((2px + 1em) / 2)" to 8f, "calc(3*4px)" to 12f, "CALC( 4PX - -4px )" to 8f, "calc(calc(1px + 1px) * 2)" to 4f, "calc(1rem)" to 14f)) {
+        for ((value, px) in listOf(
+            "calc((2px + 1em) / 2)" to 8f, "calc(3*4px)" to 12f, "CALC( 4PX - -4px )" to 8f,
+            "calc(calc(1px + 1px) * 2)" to 4f, "calc(1rem)" to 14f,
+            "min(4px, 8px)" to 4f, "clamp(2px, 1em, 10px)" to 10f,
+        )) {
             assertEquals(value, px, corners(value)!!.even!!, 0.001f)
         }
+        check("max(1px, 2px) 4px", 50f, 50f, 2f, 2f, 4f, 4f, 2f, 2f, 4f, 4f)
         check("calc(40% / 2)", 40f, 20f, 8f, 4f, 8f, 4f, 8f, 4f, 8f, 4f)
         val square = listOf(
             "calc(12)", "calc(8px+4px)", "calc(8px +4px)", "calc(4px * 2px)", "calc(12px / 2px)", "calc(banana)", "calc()", "calc(4px", "calc(4px))", "calc(1 + 4px)",
@@ -110,7 +115,7 @@ class ThemeCornersTest {
         )
         for (value in square) assertEquals(value, 0f, corners(value)!!.even!!, 0f)
         val unread = listOf(
-            "calc(1vw + 4px)", "calc(sqrt(16) * 1px)", "clamp(1px, 2vw, 3px)", "max(1px, 2px) 4px", "calc(round(up, 4px, 3px) + 1px)", "calc(env(x, 4px))", "var(--missing)",
+            "calc(1vw + 4px)", "calc(sqrt(16) * 1px)", "clamp(1px, 2vw, 3px)", "max(1px, 2vw) 4px", "calc(round(up, 4px, 3px) + 1px)", "calc(env(x, 4px))", "var(--missing)",
             "(".repeat(100_000).let { "calc($it" },
         )
         for (value in unread) assertNull(value.take(40), corners(value))

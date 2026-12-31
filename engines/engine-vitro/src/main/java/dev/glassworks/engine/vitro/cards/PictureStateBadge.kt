@@ -67,6 +67,20 @@ import kotlin.math.roundToInt
 @SuppressLint("ViewConstructor")
 internal class PictureStateBadge(private val ctx: VitroCardContext, private val raw: JSONObject) : View(ctx.context), DrawnTextSource {
     private val dp = ctx.dp
+
+    // CSS px. HA's badge is `1.5em` of the page's text (`--ha-font-size-m`), and all of it is em of that: 1 at 14 px.
+    private val em = ctx.pageCssPx(PageSize.M) / 14f
+    private val innerCss = 52.5f * em
+    private val ringCss = 2.1f * em
+    private val outerCss = innerCss + 2 * ringCss
+    private val valueFont = 18.9f * em
+
+    /** `.big`: `--ha-font-size-xs`. */
+    private val bigValueFont = ctx.pageCssPx(PageSize.XS)
+    private val labelFont = 10.5f * em
+    private val titleFont = 12.6f * em
+    private val titleWidth = 63f * em
+    private val titleGap = 12.6f * em
     private val italic = ElementTextStyle.isItalic(raw.optJSONObject("style"))
     private var state: EntityState? = null
     private var missing = false
@@ -76,24 +90,24 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     private var upper = true
     private var pictureUrl: String? = null
     private var picture: Bitmap? = null
-    private val smallPicture = SmallPicture(ctx, this) { ctx.px(INNER).let { it to it } }
+    private val smallPicture = SmallPicture(ctx, this) { ctx.px(innerCss).let { it to it } }
     private var titleLayout: StaticLayout? = null
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val valuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, VALUE_FONT, italic = italic)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, valueFont, italic = italic)
     }
     /** Asked once: the label picks its font each time it's drawn. */
     private val labelWeight = ctx.pageWeight(PageWeight.MEDIUM)
     private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         color = ctx.componentInk("ha-label-badge-label-color") ?: Color.WHITE
-        cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, LABEL_FONT, italic = italic)
+        cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, labelFont, italic = italic)
     }
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = TITLE_FONT * dp
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, TITLE_FONT, italic = italic)
+        textSize = titleFont * dp
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, titleFont, italic = italic)
         isElegantTextHeight = false
         color = ctx.primaryInk
     }
@@ -109,7 +123,23 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     private val metricsScratch = Paint()
 
     /** A timer's time left, once a second while it runs (`_startInterval`). */
-    private val tick = Runnable { state?.let { bind(it, missing) } }
+    private val tick = Runnable { refreshTimer() }
+
+    /** Its card waits: scrolled away, its page hidden, or under the screensaver. The timer stops, and is right as it goes on. */
+    var waits = false
+        set(value) {
+            if (field == value) return
+            field = value
+            refreshTimer()
+        }
+
+    private val seen get() = !waits && isShown && windowVisibility == VISIBLE
+
+    private fun refreshTimer() {
+        val timer = state ?: return
+        if (timer.domain != "timer" || timer.state != "active" || missing) return
+        if (seen) bind(timer, false) else removeCallbacks(tick)
+    }
 
     /**
      * The direction its texts run in: `ha-label-badge.has-unit_of_measurement { direction: ltr }`, else the page's (a
@@ -136,7 +166,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
 
     /** Bottom of the drawn badge including a label pill hanging below [height] when the badge has no name (#3331). */
     internal val visualBottomPx: Float
-        get() = if (!missing && label != null) maxOf(height.toFloat(), (RING + INNER + LABEL_FONT) * dp) else height.toFloat()
+        get() = if (!missing && label != null) maxOf(height.toFloat(), (ringCss + innerCss + labelFont) * dp) else height.toFloat()
 
     /**
      * What the badge draws as text, where [onDraw] draws it, for the parity dump: the name's lines, cut where CSS cuts
@@ -146,7 +176,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     override fun drawnTexts(): List<DrawnText> {
         val t = title() ?: return emptyList()
         val left = ((width - t.width) / 2f).roundToInt()
-        val top = (OUTER * dp + TITLE_GAP * dp + titleLine()[1] - t.getLineBaseline(0)).roundToInt()
+        val top = (outerCss * dp + titleGap * dp + titleLine()[1] - t.getLineBaseline(0)).roundToInt()
         return listOf(DrawnText(t.text, t, left, top, t.paint, t.width, height - top))
     }
 
@@ -157,7 +187,9 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         missing = gone
         if (s != null && !gone) compute(s)
         titleLayout = null
-        if (s?.domain == "timer" && s.state == "active" && !gone) postDelayed(tick, 1_000L)
+        if (s?.domain == "timer" && s.state == "active" && !gone && seen) {
+            postDelayed(tick, 1_000L)
+        }
         requestLayout()
         invalidate()
     }
@@ -231,7 +263,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         val s = state ?: return null
         if (missing) return null
         titleLayout?.let { return it }
-        val cssWidth = TITLE_WIDTH * dp
+        val cssWidth = titleWidth * dp
         val w = kotlin.math.ceil(cssWidth).toInt()
         val text = cssLines(title(s).takeIf { it.isNotEmpty() } ?: return null, cssWidth)
         // Shaped and ordered as one paragraph in the badge's direction (mixed scripts keep their order, #3414 review),
@@ -284,8 +316,8 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
             return setMeasuredDimension(side, side)
         }
         val t = title()
-        val w = if (t != null) maxOf(OUTER, TITLE_WIDTH) else OUTER
-        val h = OUTER * dp + (if (t != null) TITLE_GAP * dp + t.lineCount * titleLine()[0] else 0f)
+        val w = if (t != null) maxOf(outerCss, titleWidth) else outerCss
+        val h = outerCss * dp + (if (t != null) titleGap * dp + t.lineCount * titleLine()[0] else 0f)
         setMeasuredDimension(kotlin.math.ceil(w * dp).toInt(), kotlin.math.ceil(h).toInt())
     }
 
@@ -296,8 +328,8 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         }
         val s = state ?: return
         val cx = width / 2f
-        val outer = OUTER * dp
-        val inner = INNER * dp
+        val outer = outerCss * dp
+        val inner = innerCss * dp
         val cy = outer / 2f
         val ring = if (s.domain == "binary_sensor") ctx.liveColor("label-badge-blue") else ctx.liveColor("label-badge-red")
         val text = ctx.liveColor("label-badge-text-color")
@@ -318,14 +350,14 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
             canvas.restore()
         }
         // `.value`'s 52.5 px line at 18.9 px: its baseline from the half-leading, where the icon centres on the x-height.
-        valuePaint.textSize = VALUE_FONT * dp
-        valuePaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, VALUE_FONT, italic = italic)
+        valuePaint.textSize = valueFont * dp
+        valuePaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, valueFont, italic = italic)
         val vm = valuePaint.primaryMetrics(metricsBuf, metricsScratch)
-        val baseline = RING * dp + (inner - (-vm.ascent + vm.descent)) / 2f + -vm.ascent
-        icon?.let { drawIcon(canvas, it, cx, baseline - XHEIGHT * VALUE_FONT / 2f * dp, text) }
+        val baseline = ringCss * dp + (inner - (-vm.ascent + vm.descent)) / 2f + -vm.ascent
+        icon?.let { drawIcon(canvas, it, cx, baseline - XHEIGHT * valueFont / 2f * dp, text) }
         value?.let { v ->
-            val size = if (v.length > 4) BIG_VALUE_FONT else VALUE_FONT
-            if (size != VALUE_FONT) {
+            val size = if (v.length > 4) bigValueFont else valueFont
+            if (size != valueFont) {
                 valuePaint.textSize = size * dp
                 valuePaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size, italic = italic)
             }
@@ -339,7 +371,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         title()?.let { t ->
             val above = titleLine()[1]
             canvas.save()
-            canvas.translate((width - t.width) / 2f, outer + TITLE_GAP * dp + above - t.getLineBaseline(0))
+            canvas.translate((width - t.width) / 2f, outer + titleGap * dp + above - t.getLineBaseline(0))
             t.draw(canvas)
             canvas.restore()
         }
@@ -351,25 +383,25 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
      */
     private fun drawLabel(canvas: Canvas, raw: String, cx: Float, color: Int) {
         val big = raw.length > 5
-        val size = if (big) LABEL_FONT * 0.9f else LABEL_FONT
+        val size = if (big) labelFont * 0.9f else labelFont
         // `padding: 9% 16% 8%` (`.big`: `10% 12% 7%`) of the label's 56.7 px width.
-        val top = OUTER * (if (big) 0.10f else 0.09f)
-        val side = OUTER * (if (big) 0.12f else 0.16f)
-        val bottom = OUTER * (if (big) 0.07f else 0.08f)
-        labelPaint.textSize = LABEL_FONT * dp
-        labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, LABEL_FONT, italic = italic)
+        val top = outerCss * (if (big) 0.10f else 0.09f)
+        val side = outerCss * (if (big) 0.12f else 0.16f)
+        val bottom = outerCss * (if (big) 0.07f else 0.08f)
+        labelPaint.textSize = labelFont * dp
+        labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, labelFont, italic = italic)
         val strut = labelPaint.primaryMetrics(metricsBuf, metricsScratch)
-        val line = LABEL_FONT * dp
-        val bottomY = (RING + INNER) * dp + CssLineBoxSpan.geckoAbove(-strut.ascent, strut.descent, line, line, labelPaint.typeface)
+        val line = labelFont * dp
+        val bottomY = (ringCss + innerCss) * dp + CssLineBoxSpan.geckoAbove(-strut.ascent, strut.descent, line, line, labelPaint.typeface)
         if (big) {
             labelPaint.textSize = size * dp
             labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, size, italic = italic)
         }
         val lm = if (big) labelPaint.primaryMetrics(metricsBuf, metricsScratch) else strut
         val words = if (upper) raw.uppercase(Locale.ROOT) else raw
-        val shown = TextUtils.ellipsize(words, labelPaint, (OUTER - 2 * side) * dp, TextUtils.TruncateAt.END).toString()
-        val w = min(labelPaint.measureText(shown) + 2 * side * dp, OUTER * dp)
-        val h = (LABEL_FONT + top + bottom) * dp
+        val shown = TextUtils.ellipsize(words, labelPaint, (outerCss - 2 * side) * dp, TextUtils.TruncateAt.END).toString()
+        val w = min(labelPaint.measureText(shown) + 2 * side * dp, outerCss * dp)
+        val h = (labelFont + top + bottom) * dp
         val box = RectF(cx - w / 2f, bottomY - h, cx + w / 2f, bottomY)
         fill.color = color
         val radius = min(RADIUS * dp, h / 2f)
@@ -387,6 +419,16 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         canvas.drawPath(MdiIcons.placed(glyph, side / 24f, cx - side / 2f, cy - side / 2f), fill)
     }
 
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        refreshTimer()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        refreshTimer()
+    }
+
     override fun onDetachedFromWindow() {
         removeCallbacks(tick)
         super.onDetachedFromWindow()
@@ -401,17 +443,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         /** HA's own state badges show an icon for these domains, never a value. */
         val ICON_DOMAINS = setOf("alarm_control_panel", "binary_sensor", "device_tracker", "person", "scene", "sun", "timer")
 
-        // CSS px at the card's 14 px font.
-        const val INNER = 52.5f
-        const val RING = 2.1f
-        const val OUTER = INNER + 2 * RING
-        const val VALUE_FONT = 18.9f
-        const val BIG_VALUE_FONT = 10f
-        const val LABEL_FONT = 10.5f
         const val RADIUS = 12f
-        const val TITLE_FONT = 12.6f
-        const val TITLE_WIDTH = 63f
-        const val TITLE_GAP = 12.6f
         const val ICON = 24f
         const val WARNING = 24f
 

@@ -10,12 +10,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.A11yRole
 import kotlin.math.ceil
@@ -86,6 +87,48 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     var padWhenEmpty: Boolean = false
         set(v) { if (field != v) { field = v; requestLayout() } }
 
+    /**
+     * 2027.1's legend beside a chart of bars (`.axis-legend`), left of it in every language: a row an entry, together as high as
+     * the bars' grid, which starts [Beside.top] under the legend's top and ends [Beside.bottom] over its end (CSS px). As wide
+     * as its widest entry, 200 px or two fifths of the chart's room at most, and with no chip.
+     */
+    internal class Beside(val top: Float, val bottom: Float)
+    internal var beside: Beside? = null
+        set(v) { field = v; requestLayout() }
+
+    /** The chart's height before it's cut to whole px, which its bars are placed by. */
+    internal var besidePx = 0f
+
+    private fun rowHeight(b: Beside): Float = (besidePx - (b.top + b.bottom) * ctx.dp) / max(1, entries.size)
+
+    private fun measureBeside(b: Beside, room: Int, height: Int) {
+        val cap = min(200f * ctx.dp, room * 0.4f)
+        val row = MeasureSpec.makeMeasureSpec(max(0f, rowHeight(b)).toInt(), MeasureSpec.EXACTLY)
+        var widest = 0f
+        for ((sh, li) in shrinks.zip(entries)) {
+            val most = floor(max(0f, cap - sh.around)).toInt()
+            if (sh.label.maxWidth != most) sh.label.maxWidth = most
+            widest = max(widest, min(cap, sh.around + CssFlex.width(sh.label)))
+            li.measure(MeasureSpec.makeMeasureSpec(ceil(cap).toInt(), MeasureSpec.AT_MOST), row)
+        }
+        fit = entries.size
+        setMeasuredDimension(Math.round(widest), height)
+    }
+
+    private fun layOutBeside(b: Beside, width: Int) {
+        val rowH = rowHeight(b)
+        val rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)
+        entries.forEachIndexed { i, c ->
+            // In the middle of its row: its own height is cut to whole px.
+            val exact = origin() + b.top * ctx.dp + i * rowH + (rowH - c.measuredHeight) / 2f
+            val top = ExactOrigin.roundHalfUp(exact.toDouble())
+            val x = if (rtl) width - exactWidth(c) else 0f
+            c.layout(Math.round(x), top, Math.round(x) + c.measuredWidth, top + c.measuredHeight)
+            centerIn(c as ViewGroup, exact, top)
+            placeTexts(c, x)
+        }
+    }
+
     /** Called when the chip expands or collapses the legend, for a card that keeps the state across redraws. */
     var onExpandedChange: ((Boolean) -> Unit)? = null
 
@@ -108,7 +151,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     private var fit = 0
 
     // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
-    private val chipLabel = cssText(ctx, CHIP_TEXT, ctx.theme.primaryTextColor, 500).apply {
+    private val chipLabel = cssText(ctx, ctx.fixedTextSize(CHIP_TEXT), ctx.primaryInk, 500).apply {
         // The page's paragraph in a right-to-left language, as HA's chip label takes it (#3027).
         (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
         maxLines = 1
@@ -128,9 +171,18 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(Math.round(8f * ctx.dp), 0, Math.round(8f * ctx.dp), 0)
-            background = android.graphics.drawable.GradientDrawable().apply {
+            // The default comes from --rgb-primary-text-color at the root, before a card sets its text.
+            fun fill() = ctx.componentInk("ha-assist-chip-filled-container-color")
+                ?: CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.15f)
+            val pillFill = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = 12f * ctx.dp
-                setColor(CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.15f))
+                setColor(fill())
+            }
+            background = pillFill
+            ctx.onColors(this) {
+                chipLabel.setTextColor(ctx.primaryInk)
+                chipIcon.tintColor = ctx.primaryInk
+                pillFill.setColor(fill())
             }
             isClickable = true
             setGuardedClickListener {
@@ -227,7 +279,30 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         sh.value?.layoutParams = LinearLayout.LayoutParams(ceil(valueText.toDouble()).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = Math.round(4f * ctx.dp) }
     }
 
+    /** The entry TalkBack or a key is on, or its name ([name]). */
+    private class Focused(val id: String, val name: Boolean, val spoken: Boolean)
+
+    private fun focused(): Focused? {
+        for ((i, li) in entries.withIndex()) for (part in listOf(li, shrinks[i].label)) {
+            if (part.isAccessibilityFocused || part.isFocused) return Focused(items[i].id, part !== li, part.isAccessibilityFocused)
+        }
+        return null
+    }
+
+    /** `_restoreLegendFocus`: the entries are new and may have moved, and the focus stays on the same series. */
+    private fun restore(was: Focused) {
+        val i = items.indexOfFirst { it.id == was.id }
+        val li = entries.getOrNull(i) ?: return
+        val part = shrinks[i].label.takeIf { was.name && it.isClickable } ?: li
+        // Once it's laid out: TalkBack asks where it is.
+        part.post {
+            if (li !in entries) return@post
+            if (was.spoken) part.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) else part.requestFocus()
+        }
+    }
+
     fun setItems(items: List<LegendItem>) {
+        val was = focused()
         this.items = items
         drawnHidden = hidden
         removeAllViews()
@@ -246,13 +321,17 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                 li.setOnLongClickListener { _ -> toggle(it.id, true); true }
                 VitroAccess.role(li, A11yRole.TOGGLE_BUTTON, said(it), checked = { !off })
             }
-            li.addView(MdiIconView(ctx.context).apply { if (off) setIcon("mdi:circle-outline", ctx.theme.secondaryTextColor) else setIcon("mdi:check-circle", it.color) },
+            val marker = MdiIconView(ctx.context).apply {
+                if (off) setIcon("mdi:circle-outline", ctx.secondaryInk) else setIcon("mdi:check-circle", it.color)
+            }
+            li.addView(marker,
                 LinearLayout.LayoutParams(Math.round(18f * ctx.dp), Math.round(18f * ctx.dp)).apply {
                     if (touch) marginStart = Math.round(11f * ctx.dp)
                     marginEnd = Math.round(4f * ctx.dp)
                 })
-            val label = cssText(ctx, 12f, if (off) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor).apply {
+            val label = cssText(ctx, ctx.pageSize(PageSize.S), if (off) ctx.secondaryInk else ctx.primaryInk).apply {
                 (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
+                cssNoOptionalLigatures()
                 text = it.name
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -263,9 +342,9 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                     if (toggle != null) setOnLongClickListener { _ -> toggle(it.id, true); true }
                 }
             }
-            lineBox(ctx, label, 12f, 1.2f)
+            lineBox(ctx, label, ctx.pageSize(PageSize.S), 1.2f)
             val value = it.value?.takeIf { v -> v.isNotEmpty() }?.let { v ->
-                cssText(ctx, 12f, ctx.theme.secondaryTextColor).apply {
+                cssText(ctx, ctx.pageSize(PageSize.S), ctx.secondaryInk).apply {
                     (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
                     text = v
                     maxLines = 1
@@ -273,6 +352,11 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
             }
             li.addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             if (value != null) li.addView(value)
+            ctx.onColors(li) {
+                if (off) marker.tintColor = ctx.secondaryInk
+                label.setTextColor(if (off) ctx.secondaryInk else ctx.primaryInk)
+                value?.setTextColor(ctx.secondaryInk)
+            }
             shrinks += Shrink(label, value).also { sh -> room(sh, it) }
             entries += li
             addView(li)
@@ -281,6 +365,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         fit = items.size
         updateChip()
         requestLayout()
+        was?.let(::restore)
     }
 
     /** The chip's label (`expand_legend` / `collapse_legend`, in the user's language, #3027) for the state and [fit]. */
@@ -291,7 +376,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     private fun updateChip() {
         val text = chipText(fit)
         if (chipLabel.text.toString() != text) chipLabel.text = text
-        chipIcon.setIcon(if (expanded) "mdi:chevron-up" else "mdi:chevron-down", ctx.theme.primaryTextColor)
+        chipIcon.setIcon(if (expanded) "mdi:chevron-up" else "mdi:chevron-down", ctx.primaryInk)
     }
 
     /**
@@ -335,6 +420,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
+        beside?.let { return measureBeside(it, w, MeasureSpec.getSize(heightMeasureSpec)) }
         val itemSpec = MeasureSpec.makeMeasureSpec(itemH, MeasureSpec.EXACTLY)
         val entrySpec = MeasureSpec.makeMeasureSpec(entryH, MeasureSpec.EXACTLY)
         for (sh in shrinks) {
@@ -396,6 +482,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                 c.layout(0, 0, 0, 0)
             }
         }
+        beside?.let { return layOutBeside(it, r - l) }
         var y = topPad.toFloat()
         val w = r - l
         // The `ul` wraps from the inline start: from the right in a right-to-left page (#3027). The rows are placed by hand,

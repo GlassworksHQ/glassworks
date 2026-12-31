@@ -14,6 +14,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -23,12 +24,15 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildBadge
 import dev.glassworks.engine.vitro.ui.buildBadgeBar
+import dev.glassworks.engine.vitro.ui.setWaiting
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -47,6 +51,12 @@ class EnergyBadgesTest {
     private val opened = ArrayList<String>()
     private val watched = ArrayList<String>()
     private var refusal: String? = null
+    private var version = "2026.12.2"
+
+    /** Set: Home Assistant answers once these run. */
+    private var late: ArrayList<() -> Unit>? = null
+
+    private var january: JSONObject? = null
 
     private fun source(type: String, rate: String) = JSONObject().put("type", type).put("stat_rate", rate)
     private var sources = JSONArray().put(source("solar", "sensor.sun")).put(source("grid", "sensor.grid")).put(source("gas", "sensor.gas"))
@@ -55,13 +65,16 @@ class EnergyBadgesTest {
         VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = { opened += it },
-            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, haConfig = { JSONObject().put("time_zone", "America/Chicago") },
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, haConfig = { JSONObject().put("time_zone", "America/Chicago").put("version", version) },
             watchEntity = { watched += it },
-            callWs = { msg, done ->
+            // On the hour: the energy is read again at 20 past, which a minute of waiting must not reach.
+            now = { 1_800_000_000_000L },
+            callWs = { msg, answer ->
+                val done: (Boolean, Any?, JSONObject?) -> Unit = { ok, result, error -> late?.add { answer(ok, result, error) } ?: answer(ok, result, error) }
                 asked += msg.getString("type")
                 val code = refusal
                 if (code != null) done(false, null, JSONObject().put("code", code))
-                else if (msg.getString("type") == "energy/get_prefs") done(true, JSONObject().put("energy_sources", sources), null)
+                else if (msg.getString("type") == "energy/get_prefs") done(true, january ?: JSONObject().put("energy_sources", sources), null)
                 else done(true, JSONObject(), null)
             },
         )
@@ -83,6 +96,8 @@ class EnergyBadgesTest {
     }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString().replace('\u00A0', ' ') }
+
+    @After fun words() = HaText.reset()
 
     @Test fun energyBadgesRestoreTheThemedPillAfterLoading() {
         home()
@@ -113,6 +128,46 @@ class EnergyBadgesTest {
         assertEquals(listOf("sensor.sun", "sensor.grid"), watched.distinct())
         assertEquals("a title of its own", listOf("Gas now", "1.2 m³/h"), texts(badge("""{"type": "gas-total", "title": "Gas now"}""")))
         assertEquals("no sensor", listOf("Water flow rate", "0"), texts(badge("""{"type": "water-total"}""")))
+    }
+
+    /** Under the screensaver, or on a hidden page: no message for a changed sensor, and the number is right as it shows again. */
+    @Test fun aBadgeThatWaitsDoesNothingAndIsRightAsItShows() {
+        home()
+        val power = badge("""{"type": "power-total"}""")
+        assertEquals(listOf("Power usage", "1 kW"), texts(power))
+        val asks = asked.size
+        setWaiting(power, true)
+        for (watts in 1..20) {
+            put("sensor.grid", "$watts", "W")
+            assertTrue("a message for $watts W", shadowOf(Looper.getMainLooper()).isIdle)
+        }
+        put("sensor.sun", "0", "kW")
+        idle(60_000)
+        assertEquals(listOf("Power usage", "1 kW"), texts(power))
+        setWaiting(power, false)
+        assertEquals("before anything else runs", listOf("Power usage", "20 W"), texts(power))
+        assertEquals("nothing is asked again", asks, asked.size)
+        put("sensor.grid", "30", "W")
+        idle()
+        assertEquals(listOf("Power usage", "30 W"), texts(power))
+    }
+
+    /** The sources come with an answer, so what follows them can be made while the badge already waits. */
+    @Test fun aBadgeWhoseSourcesArriveUnderTheScreensaverRestsToo() {
+        home()
+        val answers = ArrayList<() -> Unit>()
+        late = answers
+        val power = badge("""{"type": "power-total"}""")
+        setWaiting(power, true)
+        assertTrue(answers.isNotEmpty())
+        answers.forEach { it() }
+        idle(1_000)
+        for (watts in 1..10) {
+            put("sensor.grid", "$watts", "W")
+            assertTrue("a message for $watts W", shadowOf(Looper.getMainLooper()).isIdle)
+        }
+        setWaiting(power, false)
+        assertEquals(listOf("Power usage", "1.26 kW"), texts(power))
     }
 
     @Test fun thePowerBadgeAddsGridSolarAndBatteryInThatOrderBeforeRounding() {
@@ -182,6 +237,45 @@ class EnergyBadgesTest {
         refusal = "not_found"
         // `EMPTY_PREFERENCES`: a home that never set its energy up.
         assertEquals(listOf("Power usage", "0 W"), texts(badge("""{"type": "power-total", "collection_key": "energy_other"}""")))
+    }
+
+    /** 2027.1's `energy-rate-total`: heat's meters add up as power, and an older badge can name another resource. */
+    @Test fun aRateBadgeFollowsTheMetersOfTheResourceItNames() {
+        januaryWords()
+        version = "2027.1.0"
+        january = JSONObject("""{"devices":[],"fixed_costs":[],"sources":[
+            {"resource":"heat","type":"meter","stat_energy_from":"sensor.a","stat_rate":"sensor.boiler"},
+            {"resource":"heat","type":"meter","stat_energy_from":"sensor.b","stat_rate":"sensor.pump"},
+            {"resource":"heat","type":"meter","stat_energy_from":"sensor.c","stat_rate":"sensor.back"},
+            {"resource":"gas","type":"meter","stat_energy_from":"sensor.d","stat_rate":"sensor.gas"}]}""")
+        put("sensor.boiler", "1.5", "kW")
+        put("sensor.pump", "1000", "BTU/h")
+        put("sensor.back", "-400", "W")
+        put("sensor.gas", "1.2", "m³/h")
+        val heat = badge("""{"type": "energy-rate-total", "resource": "heat"}""")
+        assertEquals("less than nothing is nothing", listOf("Heat power", "1.793 kW"), texts(heat))
+        put("sensor.boiler", "unavailable", "kW")
+        idle()
+        assertEquals(listOf("Heat power", "293 W"), texts(heat))
+        assertEquals(listOf("Gas flow rate", "1.2 m³/h"), texts(badge("""{"type": "energy-rate-total", "resource": "gas"}""")))
+        assertEquals(listOf("Gas flow rate", "1.2 m³/h"), texts(badge("""{"type": "water-total", "resource": "gas"}""")))
+        assertEquals("a title of its own", "Boiler", texts(badge("""{"type": "energy-rate-total", "resource": "heat", "title": "Boiler"}""")).first())
+    }
+
+    /** `getPowerFromState` takes a unit it doesn't know as watts, and a sensor that isn't there as nothing. */
+    @Test fun aHeatBadgeWithAnUnknownUnitOrWithoutItsSensorStillHasANumber() {
+        januaryWords()
+        version = "2027.1.0"
+        january = JSONObject("""{"devices":[],"fixed_costs":[],"sources":[{"resource":"heat","type":"meter","stat_energy_from":"sensor.a","stat_rate":"sensor.boiler"}]}""")
+        val heat = badge("""{"type": "energy-rate-total", "resource": "heat"}""")
+        idle(4_000)
+        assertEquals(listOf("Heat power", "0 W"), texts(heat))
+        put("sensor.boiler", "12", "zz")
+        idle()
+        assertEquals(listOf("Heat power", "12 W"), texts(heat))
+        put("sensor.boiler", "unknown", null)
+        idle()
+        assertEquals(listOf("Heat power", "0 W"), texts(heat))
     }
 
     @Test fun aViewWithThemIsNative() {

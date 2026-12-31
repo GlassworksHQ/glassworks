@@ -159,12 +159,39 @@ export class Login extends DurableObject {
     const grant = await this.ctx.storage.get('delegation');
     return grant?.expires > Date.now() ? grant : null;
   }
-  async selectAgent(id) {
-    if (id) await this.ctx.storage.put('agent', id);
-    else await this.ctx.storage.delete('agent');
+  async agents() {
+    const list = await this.ctx.storage.get('agents');
+    if (Array.isArray(list)) return list.filter((x) => typeof x === 'string');
+    const legacy = await this.ctx.storage.get('agent');
+    return typeof legacy === 'string' ? [legacy] : [];
   }
-  async selectedAgent() {
-    return await this.ctx.storage.get('agent') ?? null;
+  async hasAgent(id) {
+    return (await this.agents()).includes(id);
+  }
+  async addAgent(id, max = 10) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const list = (await this.agents()).filter((x) => x !== id);
+      list.push(id);
+      const evicted = list.length > max ? list.splice(0, list.length - max) : [];
+      await this.ctx.storage.put('agents', list);
+      await this.ctx.storage.delete('agent');
+      return { agents: list, evicted };
+    });
+  }
+  async removeAgent(id) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const list = await this.agents();
+      if (!id) {
+        await this.ctx.storage.delete('agents');
+        await this.ctx.storage.delete('agent');
+        return { removed: list, agents: [] };
+      }
+      const next = list.filter((x) => x !== id);
+      if (next.length) await this.ctx.storage.put('agents', next);
+      else await this.ctx.storage.delete('agents');
+      await this.ctx.storage.delete('agent');
+      return { removed: list.includes(id) ? [id] : [], agents: next };
+    });
   }
   alarm() {
     return this.clear();

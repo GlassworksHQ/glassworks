@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "532368a1647a59b89475e8c93ce19d088dd87b00dd1d50f7d26ee7ca3c607c4d",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -57,7 +58,8 @@
    "size": 12,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "cut": 26
   }
  ],
  "states": {

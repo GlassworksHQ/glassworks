@@ -42,6 +42,7 @@ import dev.glassworks.platform.AppWindow
 import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.hideKeyboard
 import dev.glassworks.engine.onKeyboardCovers
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Glass.Companion.AMBER
@@ -194,7 +195,7 @@ class SetupOverlay(
     var presenceSensor: Boolean = runCatching { context.glassworks.presence.ownSensor(context) }.getOrDefault(true)
 
     /** Turns the screen on ([dev.glassworks.screen.ScreenPolicy.wake]). The runtime's, unless a test sets it. */
-    var wakeScreen: (String) -> Unit = { reason -> context.glassworks.screen.wake(reason) }
+    var wakeScreen: (ScreenReason) -> Unit = { reason -> context.glassworks.screen.wake(reason) }
 
     /**
      * Home Assistant hasn't added the panel yet (its step isn't done), so it can't wake the screen, or Home Assistant
@@ -296,6 +297,7 @@ class SetupOverlay(
 
     private val column = SetupColumn(context, listOf(cardLabel, faceRow, cardTitle, cardBody, fine, slot, status, foot), buttons)
     private val words = SetupWords(context, column)
+    init { column.onSpare = { gone -> signs(sign.takeIf { gone }) } }
 
     private val back = ImageView(context).apply {
         setImageDrawable(LineIcon.BACK.drawable(MU))
@@ -483,6 +485,7 @@ class SetupOverlay(
         column.tight = keyboard || notice || (shape.over && !column.fromTop)
         // A shard can be the first step after a restart. Only now do we know how large the letters are.
         val keepTrustInView = shown() == ShardsStep.ID && letters >= StageShape.LARGE_LETTERS
+        column.inSight = inSight
         column.spare = spare ?: cardBody.takeIf { keyboard || keepTrustInView }
         gap(slot, if (keyboard || notice) TYPING_GAP else SLOT_GAP)
         gap(status, if (keyboard) 6f else STATUS_GAP)
@@ -527,6 +530,7 @@ class SetupOverlay(
 
     /** The heading as large as it can be on one line, in a column [wide] dp wide; the line under it goes along. */
     private fun write(ends: Boolean, wide: Float, letters: Float) {
+        writtenIn = wide; writtenAt = letters
         // Headings grow less than the words do, as Android has it from version 14 on.
         val k = 1f + (letters - 1f) * if (shape.over) 0.22f else 0.45f
         val hello = moment == Moment.HELLO
@@ -537,12 +541,25 @@ class SetupOverlay(
         if (ends) {
             size(cardTitle, shape.endLetters * 0.92f, 650)
             size(cardBody, maxOf(SetupPieces.BODY, shape.endLetters * 0.35f) * letters.coerceIn(1f, 1.7f), Inter.REGULAR)
+            beside(null)
             return
         }
         val top = if (hello) 44f else SetupPieces.HEADING
-        fun fits(v: Float): Boolean { size(cardTitle, v * k, 650); return cardTitle.paint.measureText(cardTitle.text.toString()) + (if (trouble) 20 * g.dp else 0f) <= wide * g.dp }
-        if (!fits(top) && (hello || SMALLER.none { it * k > SetupPieces.BODY * letters * 1.1f && fits(it) })) size(cardTitle, top * k, 650)
+        fun fits(v: Float, less: Float): Boolean { size(cardTitle, v * k, 650); return cardTitle.paint.measureText(cardTitle.text.toString()) + (if (trouble) 20 * g.dp else 0f) + less <= wide * g.dp }
+        fun oneLine(less: Float) = fits(top, less) || !hello && SMALLER.any { it * k > SetupPieces.BODY * letters * 1.1f && fits(it, less) }
+        // The sign only where the heading still has its one line.
+        val sign = signs?.takeIf { oneLine(it.intrinsicWidth + SIGN_GAP * g.dp) }
+        if (sign == null && !oneLine(0f)) size(cardTitle, top * k, 650)
+        beside(sign)
         size(cardBody, (if (hello) 19f else SetupPieces.BODY) * letters, Inter.REGULAR)
+    }
+
+    /** [sign] at the end of the heading's line. */
+    private fun beside(sign: android.graphics.drawable.Drawable?) {
+        if (cardTitle.compoundDrawables[2] === sign) return
+        sign?.setBounds(0, 0, sign.intrinsicWidth, sign.intrinsicHeight)
+        cardTitle.compoundDrawablePadding = px(SIGN_GAP)
+        cardTitle.setCompoundDrawables(null, null, sign, null)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -1323,7 +1340,7 @@ class SetupOverlay(
         if (isShowing && visibility == View.VISIBLE) return
         // Nothing else can turn this screen on: no touch, no presence sensor, and Home Assistant hasn't added the panel
         // (#484) or has moved (#467).
-        if (!isShowing && input == Input.NONE && !presenceSensor && needsHomeAssistant) wakeScreen("setup")
+        if (!isShowing && input == Input.NONE && !presenceSensor && needsHomeAssistant) wakeScreen(ScreenReason.SETUP)
         val fresh = visibility != View.VISIBLE
         isShowing = true
         if (fresh) see(0f)
@@ -1434,6 +1451,23 @@ class SetupOverlay(
     /** What of the step's words may go where it's tight ([SetupColumn.spare]). */
     private var spare: View? = null
 
+    /** What has to be seen without scrolling ([SetupColumn.inSight]). */
+    private var inSight: View? = null
+
+    /** What stands beside the heading while [spare] is gone, and whether it does. */
+    private var sign: android.graphics.drawable.Drawable? = null
+    private var signs: android.graphics.drawable.Drawable? = null
+
+    /** How the heading was written last ([write]): its room, in dp, and the size of the letters. */
+    private var writtenIn = 0f
+    private var writtenAt = 1f
+
+    private fun signs(d: android.graphics.drawable.Drawable?) {
+        if (signs === d) return
+        signs = d
+        if (writtenIn > 0f) write(shown() == SetupFlow.DONE, writtenIn, writtenAt)
+    }
+
     private val measures = lazy { SetupMeasure(stage, lamp, words, object : SetupMeasure.Screen {
         override var can by this@SetupOverlay::can
         override fun picture(then: (Bitmap?) -> Unit) = takePicture(then)
@@ -1515,12 +1549,14 @@ class SetupOverlay(
         used += cardBody
         val heldBefore = held
         val spareBefore = spare
-        held = null; seeks = false; trouble = false; low = false; spare = null
+        val inSightBefore = inSight
+        val signBefore = sign
+        held = null; seeks = false; trouble = false; low = false; spare = null; inSight = null; sign = null
         val waited = primary.waits
         drawStep(m, entered = stepChanged || shown() != before)
         if (trouble != dotted(cardTitle)) cardTitle.text = cardTitle.text.toString().let { if (trouble) RoseDot.before(it, g.dp) else it }
         // The words' place depends on it.
-        if ((held == null) != (heldBefore == null) || held?.javaClass != heldBefore?.javaClass || spare !== spareBefore) words.requestLayout()
+        if ((held == null) != (heldBefore == null) || held?.javaClass != heldBefore?.javaClass || spare !== spareBefore || inSight !== inSightBefore || sign !== signBefore) words.requestLayout()
         for (v in shared) {
             val on = v in used
             if (!on && v in buttons) v.setOnClickListener(null)
@@ -2132,6 +2168,12 @@ class SetupOverlay(
             setContent(view)
         }
 
+        override fun inSight(view: View, spare: View, sign: android.graphics.drawable.Drawable?) {
+            this@SetupOverlay.inSight = view
+            this@SetupOverlay.spare = spare
+            this@SetupOverlay.sign = sign
+        }
+
         override fun primary(text: String, enabled: Boolean, onClick: () -> Unit) {
             if (enabled) primary.shows(text, onClick) else waitsFor(text)
         }
@@ -2191,6 +2233,7 @@ class SetupOverlay(
 
         /** A heading that doesn't fit on one line may be this much smaller, in dp. */
         private val SMALLER = floatArrayOf(30f, 28f, 27f)
+        private const val SIGN_GAP = 12f
         private const val SLOT_GAP = 18f
         private const val TYPING_GAP = 10f
         private const val STATUS_GAP = 12f

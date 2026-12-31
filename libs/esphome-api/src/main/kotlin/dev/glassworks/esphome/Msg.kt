@@ -213,6 +213,14 @@ public object VoiceFeature {
     public const val ANNOUNCE: Int = 1 shl 4
     /** An announcement can start a conversation (listen right after it). */
     public const val START_CONVERSATION: Int = 1 shl 5
+    /** Can include the local detection and the audio leading up to it when Home Assistant asks. */
+    public const val WAKE_WORD_AUDIO: Int = 1 shl 7
+}
+
+/** Flags of Home Assistant's `SubscribeVoiceAssistantRequest`. */
+public object VoiceSubscribeFlag {
+    /** Include the wake word at the beginning of microphone audio after a local detection. */
+    public const val WAKE_WORD_AUDIO: Int = 1 shl 3
 }
 
 /** `VoiceAssistantRequestFlag` (api.proto): the `flags` of a `VoiceAssistantRequest`. */
@@ -254,6 +262,8 @@ public object VoiceEventType {
     public const val STT_VAD_START: Int = 11
     /** Speech ended. */
     public const val STT_VAD_END: Int = 12
+    /** Home Assistant rejected the local detection. The run ends without a response. */
+    public const val WAKE_WORD_REJECTED: Int = 13
     /** Streaming text-to-speech started. */
     public const val TTS_STREAM_START: Int = 98
     /** Streaming text-to-speech ended. */

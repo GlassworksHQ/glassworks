@@ -17,11 +17,12 @@ import os
 import re
 import runpy
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from private_file import write_file
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
@@ -219,23 +220,6 @@ def cmd_info(args):
         raise SystemExit(2)
 
 
-def _atomic_write_bytes(dest, data, mode=0o644):
-    parent = os.path.dirname(os.path.abspath(dest))
-    os.makedirs(parent, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=parent, prefix=".tmp-", suffix=".part")
-    try:
-        os.fchmod(fd, mode)
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        os.replace(tmp, dest)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
-
-
 COMPAT_REQUIRED_KEYS = {
     "native-options.json": (
         "autoGridWidthCards", "bubbleMenus", "cards", "common", "defs",
@@ -258,6 +242,8 @@ def _validate_compat_json(local_name, raw):
 
 
 def _local_repo_compat_exists():
+    if all(os.path.isfile(os.path.join(HERE, local_name)) for local_name, _ in COMPAT_FILES):
+        return True  # downloaded beside this script, where the auditor looks too
     repo_root = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
     return all(os.path.isfile(os.path.join(repo_root, repo_path)) for _, repo_path in COMPAT_FILES)
 
@@ -292,7 +278,7 @@ def fetch_compat_for_commit(commit, cache_dir=COMPAT_CACHE, raw_base=RAW_BASE):
 
     os.makedirs(target_dir, exist_ok=True)
     for local_name, raw in fetched.items():
-        _atomic_write_bytes(os.path.join(target_dir, local_name), raw, mode=0o644)
+        write_file(os.path.join(target_dir, local_name), raw, mode=0o644)
     return target_dir
 
 
@@ -362,7 +348,7 @@ def cmd_screen(args):
         except ValueError:
             detail = raw.decode("utf-8", "replace")[:200]
         raise SystemExit(f"POST /manage/api/screen failed ({status}): {detail}")
-    _atomic_write_bytes(args.out, raw, mode=0o600)
+    write_file(args.out, raw, mode=0o600)
     asleep = headers.get("X-Glassworks-Asleep") or headers.get("x-glassworks-asleep") or "0"
     print(f"Saved {len(raw)} bytes to {args.out} (asleep={asleep})")
 
@@ -396,8 +382,8 @@ def cmd_enroll(args):
         payload = json.loads(raw.decode("utf-8")) if raw else {}
         if status == 200 and payload.get("token"):
             out = os.path.abspath(args.token_out)
-            _atomic_write_bytes(out, (payload["token"] + "\n").encode("utf-8"), mode=0o600)
-            print(f"Enrolled! Saved scoped token (mode 0600) to {out}")
+            access = write_file(out, (payload["token"] + "\n").encode("utf-8"), mode=0o600)
+            print(f"Enrolled! Saved scoped token to {out}{access}")
             return
         if status == 202:
             time.sleep(2.0)

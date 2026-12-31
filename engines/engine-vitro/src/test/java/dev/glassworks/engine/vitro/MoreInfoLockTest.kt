@@ -476,7 +476,7 @@ class MoreInfoLockTest {
     @Test
     fun aCoverOffersOnlyWhatItSupports() {
         // HA 2026.11's cover dialog (2026.12's is MoreInfoCoverTest's). Open and close only (no STOP, no SET_POSITION),
-        // though it reports a position: two buttons, no slider.
+        // though it reports a position: ha-state-control-cover-toggle's switch, no slider.
         store.putLocal(EntityState("cover.garage", "open", mapOf("supported_features" to 3, "current_position" to 100)))
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
@@ -486,8 +486,9 @@ class MoreInfoLockTest {
         )
         val sheet = MoreInfoSheet(ctx) {}.also { it.show("cover.garage") }
         val described = all(sheet).mapNotNull { it.contentDescription?.toString() }
-        assertEquals(true, "Open" in described && "Close" in described)
-        assertEquals(false, "Stop" in described)
+        assertEquals(View.VISIBLE, all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.HaControlSwitchView>().single().visibility)
+        assertEquals("an open cover's switch closes it", true, "Close cover" in described)
+        assertEquals(false, "Stop cover" in described)
         assertEquals(false, all(sheet).any { it is dev.glassworks.engine.vitro.cards.VerticalCoverSliderView })
     }
 

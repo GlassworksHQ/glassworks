@@ -52,7 +52,7 @@
     "the": "le Mirror",
     "connect": {
       "title": "Connecte-toi à ton Mirror",
-      "body": "Branche-le sur cet ordinateur via le micro-USB, avec Glassworks en cours d’exécution."
+      "body": "Branche-le sur cet ordinateur en micro-USB et laisse-le allumé."
     },
     "drivers": {
       "win": "Si Android n’apparaît pas ou refuse de s’ouvrir, utilise Zadig pour attribuer le pilote WinUSB à l’ID USB 18d1:d00d une seule fois, puis débranche le Mirror et rebranche-le.",
@@ -75,7 +75,7 @@
       "fastboot.byHandSteps": "**Éteins le Mirror** avec l’interrupteur à bascule du bord inférieur, débranche le cordon d’alimentation et pose le Mirror face contre terre.\n**Retire le pied** : enlève les 4 vis du bord inférieur et soulève le pied.\n**Retire le cache arrière** : enlève les 14 vis au dos, dont 2 de chaque côté du renfoncement près des pieds, puis soulève le cache (ou ouvre la petite trappe de visite si ton Mirror en a une).\n**Rebranche le cordon d’alimentation** dans la prise du renfoncement sans rallumer le Mirror.\n**Relie le port micro-USB** situé près du coin supérieur à cet ordinateur.\n**Maintiens VOL− (SW3) enfoncé** sur la petite carte verte en haut. Des deux boutons, c’est celui qui est le plus près du bord supérieur. Appuie uniquement sur VOL−, car VOL+ ou les deux boutons ensemble activent d’autres modes.\n**Rallume le Mirror sans relâcher le bouton** et maintiens-le encore environ 5 secondes. L’écran reste noir, c’est normal.",
       "fastboot.overUsb": "Glassworks ou Lemon Glass Panes fonctionne déjà sur ton Mirror ? Redémarrer via USB",
       "confirm.title": "Le logiciel de lululemon sera remplacé définitivement",
-      "confirm.lede": "Le chargeur de démarrage du Mirror ne peut pas relire le logiciel d’origine. Kiln ne peut donc pas le sauvegarder avant de le remplacer. Tu peux toujours réinstaller l’image standard de Lemon Glass Panes avec Kiln.",
+      "confirm.lede": "Avec cette image, tu perds le décodage vidéo matériel du Mirror. Les vidéos passent par un décodage logiciel, plus lent. Le chargeur de démarrage du Mirror ne peut pas relire le logiciel d’origine. Kiln ne peut donc pas le sauvegarder avant de le remplacer. Tu peux toujours réinstaller l’image standard de Lemon Glass Panes avec Kiln.",
       "confirm.understand": "Je comprends que le logiciel d’origine lululemon ne peut pas être restauré.",
       "image.wayBack": "Tu peux revenir à l’image communautaire, mais pas au logiciel de lululemon",
       "adb.firstStart": "Le premier démarrage prend quelques minutes. L’écran reste noir jusque-là. Clique maintenant sur Se connecter. Kiln attendra la fin du démarrage et continuera automatiquement.",
@@ -83,7 +83,7 @@
       "done.noHomeFix": "Installe une version de Glassworks adaptée à Android 6 via USB.",
       "error.noFill": "Si l’écriture s’est arrêtée en cours de route, essaie le mode de compatibilité ci-dessous — il transfère environ 200 Mo de plus pour contourner les anciens chargeurs de démarrage.",
       "keep.steps": "Pendant que Glassworks fonctionne, branche le câble micro-USB du Mirror sur cet ordinateur.",
-      "community.ifVendor": "Si ton Mirror utilise encore le logiciel d’origine de lululemon, tu ne pourras pas le restaurer après l’installation.",
+      "community.ifVendor": "Si ton Mirror utilise encore le logiciel d’origine de lululemon, tu ne pourras pas le restaurer après l’installation. Avec cette image, tu perds le décodage vidéo matériel du Mirror. Les vidéos passent par un décodage logiciel, plus lent.",
       "app.pick.release": "Kiln installe la dernière version de Glassworks via USB et la définit comme seul écran d’accueil du Mirror.",
       "app.pick.local": "Choisis la version de Glassworks pour les anciens appareils Android. Kiln la définira comme seul écran d’accueil du Mirror.",
       "app.connectHelp": "Branche le Mirror sur cet ordinateur, clique sur Se connecter et choisis-le dans la liste. Choisis ensuite **Autoriser** sur le Mirror à l’aide d’une souris USB.",

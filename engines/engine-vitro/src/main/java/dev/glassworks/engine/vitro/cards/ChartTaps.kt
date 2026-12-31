@@ -58,6 +58,15 @@ internal class ChartTaps(private val ctx: VitroCardContext) {
     fun add(chart: ChartView, of: String, words: ChartTapWords, touches: Boolean = true) {
         charts += Chart(chart, of, words)
         if (!listening.add(chart)) return
+        // The tooltip lives in a separate window. Repaint it at the same time and position.
+        ctx.onColors(chart) {
+            if (ChartTips.isOver(chart)) {
+                val current = charts.firstOrNull { it.view === chart }
+                val scene = chart.builtScene
+                val point = open
+                if (current != null && scene != null && point != null) show(current, scene, point, true)
+            }
+        }
         if (touches) return chart.onTapAt(finger(chart)) { x, y -> tap(chart, x, y) }
         chart.setOnClickListener { tap(chart, Float.NaN, Float.NaN) }
         VitroAccess.role(chart, A11yRole.IMAGE)

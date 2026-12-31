@@ -7,7 +7,7 @@
   "device.home.no": "Nein: Glassworks ist nicht die Standard-Startbildschirm-App. Um das zu ändern, suche in den Android-Einstellungen nach „Startbildschirm“",
   "device.screen_off": "Bildschirm ausschalten",
   "device.screen_off.yes": "Ja: Glassworks hat die Berechtigung als Geräteadministrator und kann den Bildschirm ausschalten, wenn er nicht benutzt wird. Schalte das vor dem Deinstallieren in den Android-Einstellungen („Geräteadministrator“) aus.",
-  "device.screen_off.yes_owner": "Ja: Glassworks ist als Geräteinhaber eingerichtet und kann den Bildschirm ausschalten, wenn er nicht benutzt wird. Mach den Geräteinhaber vor dem Deinstallieren in Kiln rückgängig.",
+  "device.screen_off.yes_owner": "Ja, Glassworks ist als Geräteinhaber eingerichtet und kann den Bildschirm bei Inaktivität ausschalten. Entziehe der App vor der Deinstallation in Kiln die Rolle „Geräteinhaber“.",
   "device.screen_off.backlight": "Ja: Wenn der Bildschirm nicht benutzt wird, schaltet Glassworks die Hintergrundbeleuchtung aus und lässt ihn schwarz. Alles, was den Bildschirm weckt, schaltet sie wieder ein.",
   "device.screen_off.no": "Nein: Glassworks kann den Bildschirm nicht automatisch ausschalten. Aktiviere es im Einrichtungsschritt „Dieses Gerät“ oder suche in den Android-Einstellungen nach „Geräteadministrator“",
   "device.owner": "Geräteinhaber",

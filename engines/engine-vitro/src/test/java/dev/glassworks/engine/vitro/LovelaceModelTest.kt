@@ -592,8 +592,8 @@ class LovelaceModelTest {
         // A replay's captured 08:30 decides, not the wall clock (the card context's `now`).
         val c = VisibilityCondition.Time(after = 8 * 3600, before = 9 * 3600, weekdays = null)
         val at = { h: Int, m: Int -> java.util.Calendar.getInstance().apply { set(2026, 0, 14, h, m, 0) }.timeInMillis }
-        assertTrue(VisibilityCondition.allHold(listOf(c), at(8, 30), states(), 1024, 600, null))
-        assertFalse(VisibilityCondition.allHold(listOf(c), at(10, 0), states(), 1024, 600, null))
+        assertTrue(VisibilityCondition.allHold(listOf(c), at(8, 30), states(), 1024f, 600f, null))
+        assertFalse(VisibilityCondition.allHold(listOf(c), at(10, 0), states(), 1024f, 600f, null))
     }
 
     @Test
@@ -1138,7 +1138,7 @@ class LovelaceModelTest {
             "calendar.home",
             utc,
         )
-        assertEquals(listOf("Standup", "Holiday", "Untitled"), events.map { it.summary })
+        assertEquals(listOf("Standup", "Holiday", "Untitled event"), events.map { it.title })
         assertTrue(events[1].allDay && !events[0].allDay)
         assertTrue(CalendarCardView.parseEvents(null, "calendar.home").isEmpty())
 
@@ -1503,13 +1503,18 @@ class LovelaceModelTest {
         assertEquals(2.2f, scale("""{"vitro-font-scale": "5"}"""), 0.001f)
         assertEquals(0.7f, scale("""{"vitro-font-scale": "0.2"}"""), 0.001f)
         assertEquals(1.5f, scale("""{"ha-font-size-m": "21px"}"""), 0.001f)
-        assertEquals(1f, scale("""{"ha-font-size-m": "0.875rem"}"""), 0.001f)
+        assertEquals("a rem is 14 px, as for the texts", 1.5f, scale("""{"ha-font-size-m": "1.5rem"}"""), 0.001f)
+        assertEquals(1.25f, scale("""{"ha-font-size-m": "calc(14px * 1.25)"}"""), 0.001f)
         assertEquals(2.2f, scale("""{"ha-font-size-m": "64px"}"""), 0.001f)
         assertEquals(0.7f, scale("""{"ha-font-size-m": "4px"}"""), 0.001f)
         // The Vitro multiplier wins over HA's size; garbage falls through to HA's size, then to 1.
         assertEquals(1.1f, scale("""{"vitro-font-scale": "1.1", "ha-font-size-m": "28px"}"""), 0.001f)
         assertEquals(2f, scale("""{"vitro-font-scale": "big", "ha-font-size-m": "28px"}"""), 0.001f)
         assertEquals(1f, scale("""{"ha-font-size-m": "large"}"""), 0.001f)
+        // The page's 14 px have HA's scale in them. A size of the theme's own hasn't.
+        assertEquals(1.25f, scale("""{"ha-font-size-scale": "1.25"}"""), 0.001f)
+        assertEquals(1.5f, scale("""{"ha-font-size-scale": "1.25", "ha-font-size-m": "21px"}"""), 0.001f)
+        assertEquals(1f, scale("""{"ha-font-size-scale": "big"}"""), 0.001f)
         // var() chains resolve first.
         assertEquals(1.5f, scale("""{"my-size": "21px", "ha-font-size-m": "var(--my-size)"}"""), 0.001f)
     }

@@ -42,7 +42,7 @@
       },
       "connect": {
         "title": "Connect to your panel",
-        "body": "Plug it into this computer with Glassworks running.",
+        "body": "Plug it into this computer and leave it switched on.",
         "pick": "QUAD-CORE R818 EVB2"
       }
     },
@@ -54,6 +54,7 @@
     "recoveryNote": {
       "title": "Kiln may not work with batch 2023-W16",
       "body": "Two Chinese S1 Plus panels (JYMKP01LM) marked 1623 on the board didn’t show up over USB. Every other batch tested so far has worked.",
+      "scope": "recovery",
       "link": { "text": "Follow issue #971", "href": "https://github.com/GlassworksHQ/glassworks/issues/971" }
     },
     "recoverySteps": [
@@ -66,18 +67,22 @@
     ],
     "felPick": "USB Device (1f3a:efe8)",
     "drivers": {
-      "win": "If USB Device (1f3a:efe8) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and plug it back in.",
-      "linux": "If USB Device (1f3a:efe8) doesn't show up or won't open, add a one-time udev rule for 1f3a:efe8 and 1f3a:1010, then unplug your panel and plug it back in."
+      "win": "If USB Device (1f3a:efe8) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and put it back in recovery mode.",
+      "linux": "If USB Device (1f3a:efe8) doesn't show up or won't open, add a one-time udev rule for 1f3a:efe8 and 1f3a:1010, then unplug your panel and put it back in recovery mode."
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md#troubleshooting",
       "pendingReset": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md#a-factory-reset-is-still-waiting",
       "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md#undo",
-      "undoCli": "frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup",
+      "undoCli": "frames/aqara-s1-plus/tools/install.sh --undo && frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup",
       "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md#1--check-this-browser",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md"
     },
     "undo": {
+      "controllerSkipped": {
+        "verified": "Kiln checked the startup software against your backup. You can unplug the cable once your panel finishes starting.",
+        "next": "If you changed the radio firmware in Glassworks, the radio may still be using it. To restore Aqara’s original radio firmware, wait for Android to start, reinstall Glassworks, then run Undo again. This time, complete the Remove Glassworks step."
+      },
       "factory": {
         "title": "Reset to Aqara factory settings",
         "detail": "Restores Aqara's original software and erases the panel so it starts like new. Wi-Fi, settings, and Aqara pairing will be removed.",
@@ -86,7 +91,7 @@
       "keep": {
         "title": "Keep your settings",
         "detail": "Restores Aqara's original software and apps while keeping your Wi-Fi and panel settings.",
-        "restored": "Your panel is restarting with Aqara's original software and apps, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Aqara's Advanced settings."
+        "restored": "Your panel is restarting with Aqara's original software and apps, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Aqara's Advanced settings. USB debugging is still on; that Factory reset turns it off too."
       },
       "giveBack": {
         "lede": "Keep your panel powered on and plugged in. Kiln removes Glassworks and turns Aqara's apps back on before restoring your backup.",

@@ -200,7 +200,7 @@ internal object GroupSpeakersDialog {
          * Vitro can't say yet whether [id] is one of [others]: the registry isn't in, or its state. Home Assistant has both before
          * it shows a page, so its "Select all" is all of its list and nobody else. Here it takes nobody out for being late.
          */
-        private fun unknown(id: String) = HaDisplay.registry.isEmpty() || id in mates && ctx.store[id] == null && !ctx.store.isMissing(id)
+        private fun unknown(id: String) = HaDisplay.registry.isEmpty() || id in mates && !ctx.store.isSettled(id)
 
         /** The other speakers that can be grouped now. */
         private fun others(): List<String> = mates.filter { id -> ctx.store[id]?.let { MediaControlCardView.featuresOf(it) and MediaControlCardView.GROUPING != 0 } == true }
@@ -278,7 +278,7 @@ internal object GroupSpeakersDialog {
             private var placeHeight = 0f
             val icon = MdiIconView(ctx.context)
             val name = line("")
-            val place = cssText(ctx, 14f, theme.secondaryTextColor, Inter.REGULAR).apply {
+            val place = cssText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor, Inter.REGULAR).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 (this as? GeckoCutText)?.pageParagraph = true
@@ -337,11 +337,7 @@ internal object GroupSpeakersDialog {
                 switch.setOn(on)
                 if (state == null) return
                 icon.setIcon(when (state.state) { "playing" -> "mdi:speaker-play"; "paused" -> "mdi:speaker-pause"; else -> "mdi:speaker" }, theme.primaryTextColor)
-                // `computeEntityPickerDisplay`.
-                val names = HaDisplay.nameParts(id, state.friendlyName)
-                val own = names.entity?.ifEmpty { null }
-                val primary = own ?: names.device?.ifEmpty { null } ?: id
-                val secondary = listOfNotNull(names.area, names.parentDevice, names.device.takeIf { own != null }).filter { it.isNotEmpty() }.joinToString(HaDisplay.contextSeparator)
+                val (primary, secondary) = pickerNames(id, state)
                 nameLineHeight = name.words(primary)
                 place.visibility = if (secondary.isEmpty()) GONE else VISIBLE
                 if (place.text.toString() != secondary) {
@@ -352,4 +348,12 @@ internal object GroupSpeakersDialog {
             }
         }
     }
+}
+
+/** `computeEntityPickerDisplay`: the entity's own name, else its device's, over where it is. */
+internal fun pickerNames(id: String, state: EntityState): Pair<String, String> {
+    val names = HaDisplay.nameParts(id, state.friendlyName)
+    val own = names.entity?.ifEmpty { null }
+    val place = listOfNotNull(names.area, names.parentDevice, names.device.takeIf { own != null }).filter { it.isNotEmpty() }
+    return (own ?: names.device?.ifEmpty { null } ?: id) to place.joinToString(HaDisplay.contextSeparator)
 }

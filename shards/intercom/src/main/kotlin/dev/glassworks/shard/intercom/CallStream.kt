@@ -11,11 +11,20 @@ package dev.glassworks.shard.intercom
  * closes and when the shard stops, and again at the next start if the app died mid-call. A raise while a mark is
  * there keeps the mark: the level a crash left is never taken for the person's own.
  */
-class CallStream(private val stream: Stream, private val store: Store, private val log: (String) -> Unit = {}) {
-    /** The call stream's volume, in Android's steps. */
+class CallStream(
+    private val stream: Stream,
+    private val store: Store,
+    /** Which stream, in the log: the ring's goes up and back the same way ([RingSettings]). */
+    private val name: String = "call",
+    private val log: (String) -> Unit = {},
+) {
+    /** The stream's volume, in Android's steps. */
     interface Stream {
         val max: Int
         var index: Int
+
+        /** Whether it may move now. The ring's may not while Android is silenced: that would switch the silence off. */
+        val movable: Boolean get() = true
     }
 
     /** Where the level to come back to is kept, on disk, written before the stream moves. */
@@ -26,17 +35,21 @@ class CallStream(private val stream: Stream, private val store: Store, private v
 
     fun raise() {
         val max = stream.max
-        if (max <= 0) return
+        if (max <= 0 || !stream.movable) return
         if (store.raisedFrom < 0) store.raisedFrom = stream.index
         if (stream.index != max) stream.index = max
-        log("call stream at $max of $max (was ${store.raisedFrom})")
+        log("$name stream at $max of $max (was ${store.raisedFrom})")
     }
+
+    /** The person's own level: the one to come back to while it's raised, or a crash left it so. */
+    val own: Int get() = store.raisedFrom.let { if (it < 0) stream.index else it }
 
     fun restore() {
         val was = store.raisedFrom
-        if (was < 0) return
+        // Silenced since the raise: the mark stays, for the next restore.
+        if (was < 0 || !stream.movable) return
         stream.index = was
         store.raisedFrom = -1
-        log("call stream back at $was")
+        log("$name stream back at $was")
     }
 }

@@ -3,12 +3,14 @@
 // device to the standard flow every frame runs after its install (standard/session.ts: App, Wi-Fi, Home Assistant,
 // Panes, Radio, Done). Locked to the public until the frame's frame.json makes it installable (deviceOpen): until then
 // ?apk=release and ?apk=local are test links.
+import { UndoMeasurement } from '../report/undo';
 import type { PanelShell } from '@glassworks/adb';
 import { apkPackage } from '@glassworks/app-adb';
 import { cap, type DeviceFrame, type DevicePhase, type DeviceReport, type Installed, type Removed } from '@glassworks/kiln-core';
 import { FRAMES } from '../frames/catalog';
 import { kilnText as t } from '../i18n/kiln';
 import { appFailure, InstallMeasurement } from '../report/installs';
+import type { Stop } from '../report/tries';
 import { cap as capText } from '../i18n/made';
 import { askAdb } from './adbAsk';
 import type { DeviceProgress } from './imageSession';
@@ -46,6 +48,8 @@ export interface AppState {
   phases: DevicePhase[];
   result?: Result;
   error?: string;
+  /** what the error was a stop of, for its private report */
+  stopped?: Stop;
   log: string[];
 }
 
@@ -87,6 +91,7 @@ export const deviceMode = (search: string, demosOn: boolean, demos: readonly str
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 export class AppSession {
+  readonly undoStats = new UndoMeasurement();
   state: AppState;
   private listeners = new Set<() => void>();
   private apk?: Uint8Array;
@@ -278,15 +283,30 @@ export class AppSession {
   private async work(flow: 'install' | 'undo', run: (onPhase: (p: DevicePhase) => void) => Promise<Result>): Promise<void> {
     if (!this.panel || this.state.screen === 'working') return;
     const stats = new InstallMeasurement();
-    if (flow === 'install') stats.begin(this.frame.id);
+    if (flow === 'install') stats.begin(this.frame.id, false, 'app', 'connected');
+    else {
+      this.undoStats.begin(this.frame.id, 'remove');
+      this.undoStats.progress('remove', 'connected');
+    }
     this.ops++;
     this.set({ screen: 'working', flow, phases: [], error: undefined, result: undefined });
     this.d.progress?.set({ at: 'written' });
     try {
-      const result = await run((p) => this.set({ phases: [...this.state.phases, p] }));
+      const result = await run((p) => {
+        if (flow === 'undo') this.undoStats.progress('remove', 'written');
+        const next = [...this.state.phases, p];
+        const at = appFailure(next);
+        stats.progress(at.phase, at.last);
+        this.set({ phases: next });
+      });
       this.d.progress?.set(undefined);
       this.set({ changed: undefined });
-      if (result.flow === 'undo') { this.set({ screen: 'done', result }); return; }
+      if (result.flow === 'undo') {
+        if (result.removed.home === 'unconfirmed') this.undoStats.fail(undefined, {}, 'verify');
+        else this.undoStats.finish('removed');
+        this.set({ screen: 'done', result });
+        return;
+      }
       // the install started the app: the standard flow has the device from here. This page, if it is opened again,
       // starts from Connect: it holds no device any more
       const panel = this.panel;
@@ -296,10 +316,12 @@ export class AppSession {
       this.set({ screen: 'pick', report: undefined, phases: [], result });
       this.d.handOver?.(panel, result);
     } catch (e) {
-      const { code, last } = appFailure(this.state.phases);
-      stats.fail('app', code, last);
+      if (stats.active && !stats.hasVersion && this.panel) await stats.readBuild(this.panel);
+      if (flow === 'undo') this.undoStats.fail(e, { connection: this.panel });
+      const { phase, code, last } = appFailure(this.state.phases, e);
+      const stopped = stats.fail(phase, code, last, undefined, e, { connection: this.panel });
       this.log('Stopped', (e as Error).message);
-      this.set({ screen: 'error', error: (e as Error).message });
+      this.set({ screen: 'error', stopped, error: (e as Error).message });
     }
   }
 

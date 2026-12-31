@@ -9,6 +9,9 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.dashboard.DashboardCheck
+import dev.glassworks.dashboard.DashboardHome
+import dev.glassworks.dashboard.DashboardOutline
+import dev.glassworks.dashboard.HomeLook
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -58,12 +61,22 @@ class SetupDashboardTest {
     }
 
     @Test fun modeChangeOnSameDashboardPreservesSubviewAndOnlyRestartsOnce() {
+        Dashboards.setLatest(Dashboards.latest.orEmpty() + Dashboard("lovelace", "Overview"))
+        assertEquals("Overview", picker.choices(false)?.dashboard)
         assertEquals("browser", picker.choices(false)?.engine)
-        assertTrue(picker.save("Default", DisplayEngine.VITRO).restart)
+        assertTrue(picker.save("Overview", DisplayEngine.VITRO).restart)
         assertEquals("$base/lovelace/kitchen", prefs.urlSetting)
         assertEquals("vitro", picker.choices(false)?.engine)
         assertTrue(SetupPrefs(app).dashboardAnswered)
-        assertFalse(picker.save("Default", DisplayEngine.VITRO).restart)
+        assertFalse(picker.save("Overview", DisplayEngine.VITRO).restart)
+    }
+
+    /** Default is Home Assistant's root, not the Overview the panel was on (#5594). */
+    @Test fun defaultLeavesOverviewForTheRoot() {
+        assertEquals("Custom", picker.choices(false)?.dashboard)
+        assertNull(picker.save("Default", DisplayEngine.BROWSER).error)
+        assertEquals("Default", picker.choices(false)?.dashboard)
+        assertTrue(prefs.urlSetting, prefs.urlSetting == "auto" || prefs.urlSetting == "$base/")
     }
 
     @Test fun staleOrSignedOutSelectionDoesNotSwitchTheEngine() {
@@ -86,13 +99,15 @@ class SetupDashboardTest {
 
     @Test fun choicesReturnsCompatibilityWhenCheckingIsEnabled() {
         var calls = 0
+        val outline = DashboardOutline.STAND_IN
+        val home = DashboardHome(HomeLook.of(null, null, true), "Kitchen")
         val checked = SetupDashboard(app, signedIn = { true }) { _, _ ->
             calls++
-            mapOf("Kitchen" to DashboardCheck(0, listOf("g")))
+            mapOf("Default" to DashboardCheck(null, outline, home), "Kitchen" to DashboardCheck(0, outline))
         }
         SetupPrefs(app).dashboardAnswered = true
         assertEquals(mapOf("Kitchen" to 0), checked.choices(check = true)?.compatibility)
-        assertEquals(mapOf("Kitchen" to listOf("g")), checked.choices(true)?.outlines)
+        checked.choices(true)!!.let { assertEquals(setOf("Default", "Kitchen") to home, it.outlines.keys to it.home) }
         assertTrue(checked.choices(false)!!.outlines.isEmpty())
         assertEquals(emptyMap<String, Int>(), checked.choices(check = false)?.compatibility)
         assertEquals(2, calls)

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Checks the Google Play build's app bundle (#1499, docs/releasing.md "Google Play"): dev.glassworks.play, targetSdk
 # 36 with the onBackPressed opt-out, none of the permissions Play's policies refuse, no update receiver, GeckoView
-# for exactly the frame's ABIs, R8's shrinking with Vitro's code in Vitro's classes (r8-mapping.py), no class loader but
-# the official shards compiled in (check_shard_dex.py), and every native library 16 KB-aligned, Intercom's in each ABI
-# and each ABI's download within its budget (check_play_natives.py), and every Java name the Intercom shard's native code
-# reaches by name kept by R8 (check_jni_names.py, #2483). PR CI checks
-# the unsigned bundle; play-bundle.yml the signed one it hands over.
+# for exactly the frame's ABIs, R8's shrinking with Vitro's code in Vitro's classes (r8-mapping.py) and no renamed class
+# called by its old name (check_class_names.py), no class loader but the official shards compiled in
+# (check_shard_dex.py), and every native library 16 KB-aligned, Intercom's in each ABI and each ABI's download within its
+# budget (check_play_natives.py), and every Java name the Intercom shard's native code reaches by name kept by R8
+# (check_jni_names.py, #2483). PR CI checks the unsigned bundle; play-bundle.yml the signed one it hands over.
 #   tools/release/check-play-bundle.sh <aab>
 #   tools/release/check-play-bundle.sh --version 1.1.1 --signed <aab>   also its version and Glassworks' release key
 #   tools/release/check-play-bundle.sh --github-apk release.apk <aab>   also check the GitHub host is present
@@ -68,6 +68,8 @@ map="$(mktemp)"
 unzip -p "$aab" "$mapping" > "$map"
 python3 "$here/r8-mapping.py" --kept dev.glassworks.engine.vitro "$map" || { rm -f "$map"; fail "R8 moved Vitro's code out of its package"; }
 rm -f "$map"
+# No string still holds the old name of a class R8 renamed: Class.forName would find nothing, only in this build.
+python3 "$here/check_class_names.py" --prefix dev.glassworks "$aab"
 
 if [ -n "$version" ]; then
   code="$(python3 "$here/appversion.py" code "$version")"

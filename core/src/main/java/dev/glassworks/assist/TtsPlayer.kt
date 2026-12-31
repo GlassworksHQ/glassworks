@@ -15,6 +15,12 @@ interface AudioOutput {
     /** Starts a new stream (cancels any stream still playing). */
     fun begin(rate: Int, width: Int, channels: Int)
 
+    /**
+     * For the stream just begun, before its [write]: [onHeard] runs once, on any thread, when it has sounded for a moment.
+     * Never for one that can't be heard: volume 0, muted, cut short or failed. An output that can't tell never runs it.
+     */
+    fun heard(onHeard: () -> Unit) {}
+
     /** Queues raw PCM in the format given to [begin]. Must not block for long. */
     fun write(pcm: ByteArray)
 
@@ -25,14 +31,15 @@ interface AudioOutput {
     fun cancel()
 }
 
-/** Plays [sound], or the timer chime ([Chimes.timer]) without one: the timers pane plays it when a timer finishes. */
-fun AudioOutput.chime(sound: ChimeSound? = null) = play(sound?.rate ?: Chimes.RATE, sound?.pcm ?: Chimes.timer)
+/** Plays [sound], or the timer chime ([Chimes.timer]) without one: the timers pane plays it when a timer finishes. [onHeard]: [AudioOutput.heard]. */
+fun AudioOutput.chime(sound: ChimeSound? = null, onHeard: () -> Unit = {}) = play(sound?.rate ?: Chimes.RATE, sound?.pcm ?: Chimes.timer, onHeard)
 
 /** Plays [sound], or the wake chime ([Chimes.wake]) without one, "I'm listening", when the wake word is heard. */
 fun AudioOutput.wakeChime(sound: ChimeSound? = null) = play(sound?.rate ?: Chimes.RATE, sound?.pcm ?: Chimes.wake)
 
-private fun AudioOutput.play(rate: Int, pcm: ByteArray) {
+private fun AudioOutput.play(rate: Int, pcm: ByteArray, onHeard: () -> Unit = {}) {
     begin(rate, 2, 1)
+    heard(onHeard)
     write(pcm)
     end {}
 }
@@ -45,6 +52,8 @@ private fun AudioOutput.play(rate: Int, pcm: ByteArray) {
  * to the first channel.
  */
 class TtsPlayer(
+    /** Whether a sound playing now can be heard ([dev.glassworks.audio.MasterVolume.audible]). */
+    private val audible: () -> Boolean = { true },
     /**
      * The gain each sound opens at, read as it opens: the master volume where the device keeps its volume fixed
      * ([dev.glassworks.audio.MasterVolume.gain]), so a critical alert raised just before it plays at full. 1 by default.
@@ -54,6 +63,7 @@ class TtsPlayer(
 
     private sealed class Cmd {
         class Begin(val gen: Int, val rate: Int, val width: Int, val channels: Int) : Cmd()
+        class Heard(val gen: Int, val onHeard: () -> Unit) : Cmd()
         class Data(val gen: Int, val pcm: ByteArray) : Cmd()
         class End(val gen: Int, val onDone: () -> Unit) : Cmd()
         data object Quit : Cmd()
@@ -74,6 +84,10 @@ class TtsPlayer(
         val g = synchronized(this) { ++gen }
         haltTrack()
         queue.put(Cmd.Begin(g, rate, width, channels))
+    }
+
+    override fun heard(onHeard: () -> Unit) {
+        queue.put(Cmd.Heard(gen, onHeard))
     }
 
     override fun write(pcm: ByteArray) {
@@ -123,6 +137,8 @@ class TtsPlayer(
     private var outWidth = 2
     private var framesWritten = 0L
     private var carry = ByteArray(0)
+    /** Who waits to hear that this stream can be heard. */
+    private var onHeard: (() -> Unit)? = null
 
     private fun loop() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
@@ -131,6 +147,7 @@ class TtsPlayer(
             try {
                 when (cmd) {
                     is Cmd.Begin -> if (cmd.gen == gen) open(cmd.rate, cmd.width, cmd.channels)
+                    is Cmd.Heard -> if (cmd.gen == gen) onHeard = cmd.onHeard
                     is Cmd.Data -> if (cmd.gen == gen) {
                         if (track == null) open(fmtRate, fmtWidth, fmtChannels)
                         play(cmd.pcm)
@@ -202,12 +219,24 @@ class TtsPlayer(
         val out = convert(data)
         var off = 0
         val myGen = gen
+        // A tenth of a second at a time, to see in between how far a long sound has played.
+        val piece = maxOf(1, fmtRate / 10) * outWidth * outChannels
         while (off < out.size && myGen == gen) {
-            val n = t.write(out, off, out.size - off)
+            val n = t.write(out, off, minOf(piece, out.size - off))
             if (n <= 0) break
             off += n
+            if (onHeard != null) tellHeard(t.playbackHeadPosition.toLong() and 0xFFFFFFFFL, myGen)
         }
         framesWritten += off / (outWidth * outChannels)
+    }
+
+    /** Tells [onHeard] once [head] frames are enough to hear, all of them for a shorter sound, and the volume is up. */
+    private fun tellHeard(head: Long, myGen: Int, all: Boolean = false) {
+        val tell = onHeard ?: return
+        if (head <= 0 || !all && head < fmtRate * HEARD_MS / 1000 || myGen != gen) return
+        if (!runCatching(audible).getOrDefault(false)) return
+        onHeard = null
+        runCatching(tell).onFailure { VoiceLog.w("a heard sound's report failed", it) }
     }
 
     /** Converts whole input frames to the AudioTrack format (8/16-bit, 1-2 channels). */
@@ -231,21 +260,29 @@ class TtsPlayer(
         return out
     }
 
-    /** In MODE_STREAM, stop() plays out what's buffered; wait until the head reaches the end. */
+    /**
+     * In MODE_STREAM, stop() plays out what's buffered; wait until the head reaches the end. Android says 0 for the head from
+     * stop() on, and a short sound only starts there, so what is heard goes by the head before it and the time since.
+     */
     private fun drain() {
         val t = track ?: return
         val myGen = gen
+        val before = t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
         try { t.stop() } catch (_: IllegalStateException) { return }
+        val stopped = nowMs()
         val total = framesWritten
         val deadline = nowMs() + total * 1000L / fmtRate + 1_500L
         while (myGen == gen && nowMs() < deadline) {
             val head = t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+            val played = before + maxOf(0L, nowMs() - stopped - START_MS) * fmtRate / 1000
+            if (total > 0) tellHeard(maxOf(head, played), myGen, all = maxOf(head, played) >= total)
             if (head >= total) break
             try { Thread.sleep(20) } catch (_: InterruptedException) { break }
         }
     }
 
     private fun closeTrack() {
+        onHeard = null
         synchronized(trackLock) {
             track?.let {
                 try { it.stop() } catch (_: IllegalStateException) {}
@@ -253,5 +290,12 @@ class TtsPlayer(
             }
             track = null
         }
+    }
+
+    private companion object {
+        /** This much of a sound counts as heard. */
+        const val HEARD_MS = 300L
+        /** From stop() until what was still buffered comes out of the speaker, at most. */
+        const val START_MS = 200L
     }
 }

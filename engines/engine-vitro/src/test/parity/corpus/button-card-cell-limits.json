@@ -1,0 +1,194 @@
+{
+ "title": "button-card's icon, image cell and card: max-width, max-height, padding, visible overflow, and a blank card with an aspect ratio",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:button-card",
+    "entity": "light.living_room_lamp",
+    "show_name": false,
+    "styles": {
+     "icon": [
+      {
+       "width": "60px"
+      },
+      {
+       "max-width": "30px"
+      }
+     ],
+     "card": [
+      {
+       "height": "96px"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "entity": "light.living_room_lamp",
+    "show_name": false,
+    "styles": {
+     "icon": [
+      {
+       "height": "60px"
+      },
+      {
+       "max-height": "30px"
+      }
+     ],
+     "card": [
+      {
+       "height": "96px"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "entity": "light.living_room_lamp",
+    "show_name": false,
+    "styles": {
+     "img_cell": [
+      {
+       "max-height": "40px"
+      },
+      {
+       "background-color": "#58c0de"
+      }
+     ],
+     "card": [
+      {
+       "height": "96px"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "entity": "light.living_room_lamp",
+    "name": "Name",
+    "styles": {
+     "img_cell": [
+      {
+       "height": "60px"
+      },
+      {
+       "max-height": "30px"
+      },
+      {
+       "padding": "5px 0"
+      },
+      {
+       "background-color": "#58c0de"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "entity": "light.living_room_lamp",
+    "show_name": false,
+    "size": "50%",
+    "styles": {
+     "img_cell": [
+      {
+       "width": "60px"
+      },
+      {
+       "padding": "0 16px"
+      },
+      {
+       "background-color": "#58c0de"
+      }
+     ],
+     "card": [
+      {
+       "height": "96px"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "entity": "light.living_room_lamp",
+    "show_name": false,
+    "size": "30%",
+    "styles": {
+     "img_cell": [
+      {
+       "padding": "10px 0 0 20%"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "Name",
+    "custom_fields": {
+     "f": "Over the edge"
+    },
+    "styles": {
+     "card": [
+      {
+       "height": "80px"
+      },
+      {
+       "overflow": "visible"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "position": "absolute"
+       },
+       {
+        "top": "-12px"
+       },
+       {
+        "left": "24px"
+       },
+       {
+        "padding": "4px 8px"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "color_type": "blank-card",
+    "aspect_ratio": "2/1"
+   },
+   {
+    "type": "custom:button-card",
+    "name": "After the blank card"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.living_room_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Living Room Lamp",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

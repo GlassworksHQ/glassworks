@@ -5,13 +5,14 @@ Some panel features—such as dimming screens at night, ringing panels when some
 A blueprint is simply a YAML template imported into Home Assistant's own config folder through Home Assistant's built-in import dialog. Nothing extra is installed in Home Assistant, and the panel never writes to your Home Assistant server. You can edit or delete any imported blueprint anytime under **Settings → Automations & scenes → Blueprints**.
 
 > [!NOTE]
-> **Feature status:** All five blueprints pass Home Assistant's blueprint validation checks, and *Panel night mode* has also been run in Home Assistant. End-to-end testing of the other four is ongoing.
+> **Feature status:** All six blueprints pass Home Assistant's blueprint validation checks, and *Panel night mode* and *Timers in every room* have also been run in Home Assistant. *Timers in every room* is new and hasn't been used on real panels yet. End-to-end testing of the other four is ongoing.
 
 ## The blueprints
 
 | Settings page | Blueprint | What it does |
 |---|---|---|
 | **Screen** | **Panel night mode** | Shortens idle screen timeout, caps auto-brightness and switches the Photos screensaver to its night mode, then restores your daytime settings in the morning ([details below](#panel-night-mode)). |
+| **Assist** | **Timers in every room** | Shows a voice timer on all your panels, rings it where someone is, and stops it everywhere at once ([details](voice-and-timers.md#timers-in-every-room)). |
 | **Notifications** | **Doorbell on Glassworks panels** | Rings selected panels, displays a camera snapshot, and opens your doorbell view when the doorbell is pressed ([details](notifications.md#the-doorbell)). |
 | **Notifications** | **Ask on the panels** | Displays an interactive question with up to three action buttons across selected panels; each button runs a script you choose ([details](notifications.md#ask-on-the-panels)). |
 | **Camera** | **Lights on at the panel** | Turns on chosen lights when the panel's camera detects motion and turns them off again after a configurable delay. |
@@ -33,7 +34,7 @@ Glassworks panels do not run their own internal clock schedules—following our 
 
 Keep a few details in mind:
 
-- Setting an idle timeout above 0 switches **Screen mode** to `presence` so the timeout takes effect. Leave panels you want to stay on continuously (`always`) out of **Idle timeout**.
+- Setting an idle timeout above 0 switches **Screen mode** from `always` to `presence` so the timeout takes effect. A panel set to `dim` keeps dimming. Leave panels you want to stay on continuously (`always`) out of **Idle timeout**.
 - **Screensaver night mode** simply follows the night. If you change that switch by hand, the automation sets it back within a minute.
 - **Max auto brightness** caps automatic room-light brightness only—manual brightness set via the `Screen` light entity and high/critical notification wake-ups are not capped.
 - On panels added to Home Assistant in earlier releases, make sure the **Idle timeout** entity is enabled on the panel's device page first. **Max auto brightness** starts enabled automatically.

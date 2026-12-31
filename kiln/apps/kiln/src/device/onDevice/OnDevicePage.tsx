@@ -9,6 +9,7 @@ import { DeviceModel, KIND_TEXT, STAGE_TEXT, type FrameDesign } from '@glasswork
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import Link from 'next/link';
 import { Fragment, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { withBase } from '../../basePath';
 import { ApkDownload } from '../../components/ApkDownload';
 import { Foot, NavContext } from '../../components/Nav';
 import { Shell } from '../../components/Shell';
@@ -17,6 +18,7 @@ import { onDeviceStageTruth } from '../../wizard/truth';
 import { FRAMES, RENDERS } from '../../frames/catalog';
 import { ReportButton } from '../../report/ReportDialog';
 import { onDevicePrefill } from '../../report/prefill';
+import { countApkDownload } from '../../report/installs';
 import { readFacts } from './facts';
 import { onDeviceDemo } from './demo';
 import {
@@ -82,7 +84,8 @@ function Device({ on, go, release }: P & { release?: Release }) {
   const f = on.identified.model?.frame ? FRAMES.find((x) => x.id === on.identified.model!.frame) : undefined;
   const look = lookOf(on, dev.id);
   const checking = on.app !== 'either' && (!release || release.state === 'loading');
-  const file = release && download(release, abiFor(on, FRAMES).abi);
+  const guess = abiFor(on, FRAMES);
+  const file = release && download(release, guess.abi);
   const facts = f ? (
     <div className="fc tab-fc">
       <div className="spread"><b>{f.name}</b><span className="pill soon">{STAGE_TEXT[f.status]}</span></div>
@@ -112,7 +115,17 @@ function Device({ on, go, release }: P & { release?: Release }) {
       {release?.state === 'out' && release.beta && <p className="small">{t('release.beta')}</p>}
       <Foot back={null}>
         {file ? (
-          <a className="btn ember" href={file.href} download={file.name} onClick={() => { go('get'); }}>{t('apk.download')}</a>
+          <a
+            className="btn ember"
+            href={file.href}
+            download={file.name}
+            onClick={() => {
+              countApkDownload(dev.id, buildFor(on), guess.abi, on.release);
+              go('get');
+            }}
+          >
+            {t('apk.download')}
+          </a>
         ) : (
           <button type="button" className="btn ember" disabled={checking} onClick={() => { go('get'); }}>
             {checking ? t('apk.checking') : t('common.continue')}
@@ -131,11 +144,11 @@ function Elsewhere({ onTablet, load }: { onTablet: () => void; load: (line: Line
   const t = useKilnT();
   const { dev, base, here } = useWhere();
   const [shown, setShown] = useState('');
-  useEffect(() => setShown(`${location.host}${here}`), [here]);
+  useEffect(() => { setShown(`${location.host}${withBase(here)}`); }, [here]);
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('onDevice.downloadApp')}</h2>
-      <ApkDownload lines={dev.onDevice.lines} load={load} />
+      <ApkDownload lines={dev.onDevice.lines} load={load} frame={dev.id} />
       <p className="lede">{t('onDevice.chooseBuild')}</p>
       <div className="well"><span className="grow"><span className="small">{t('onDevice.elsewhere.open', { the: dev.the })}</span><code className="addr">{shown}</code></span></div>
       <Foot back={null}>
@@ -202,7 +215,14 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
             <b className="fg">{legacy ? t('onDevice.get.legacyVersion', { version: dl.version }) : t('onDevice.get.version', { version: dl.version })}</b>
             <span className="small">{legacy ? t('onDevice.get.for67') : t('onDevice.get.for8')}</span>
           </span>
-          <a className="btn ember" href={dl.href} download={dl.name}>{t('done.backup.download')}</a>
+          <a
+            className="btn ember"
+            href={dl.href}
+            download={dl.name}
+            onClick={() => { countApkDownload(dev.id, legacy ? 'legacy' : 'generic', guess.abi, on.release); }}
+          >
+            {t('done.backup.download')}
+          </a>
         </div>
       )}
       {on.app === 'either' && r.state === 'out' && r.beta && <p className="small">{t('release.beta')}</p>}
@@ -212,7 +232,14 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
             <b className="fg">{t('onDevice.get.retryTitle')}</b>
             <span className="small">{t('onDevice.get.retryBody', { form: on.form })}</span>
           </span>
-          <a className="btn ghost" href={retry.href} download={retry.name}>{t('onDevice.get.retryButton')}</a>
+          <a
+            className="btn ghost"
+            href={retry.href}
+            download={retry.name}
+            onClick={() => { countApkDownload(dev.id, legacy ? 'legacy' : 'generic', 'armeabi-v7a', on.release); }}
+          >
+            {t('onDevice.get.retryButton')}
+          </a>
         </div>
       )}
       <ol className="num">
@@ -271,7 +298,7 @@ function Kiln({ on, go }: P) {
   const one = st.debugging.length === 1;
   const first = st.debugging[0];
   const [here, setHere] = useState('');
-  useEffect(() => setHere(`${location.host}${base}`), [base]);
+  useEffect(() => { setHere(`${location.host}${withBase(base)}`); }, [base]);
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('usb.debug.title')}</h2>

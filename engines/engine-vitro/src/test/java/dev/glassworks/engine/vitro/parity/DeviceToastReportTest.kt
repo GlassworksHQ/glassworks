@@ -154,11 +154,14 @@ class DeviceToastReportTest {
         viewport: String = "wide",
         vitroShiftY: Int = 0,
         vitroRecolor: Boolean = false,
+        fill: Int = 0xff202020.toInt(),
+        vitroFill: Int = fill,
         dropVitroToast: Boolean = false,
         dropWebToast: Boolean = false,
         knownJson: String? = null,
         /** Which overlay the screen holds: a `toast`, or a `popup` (a Bubble pop-up, #3362), whose color no region checks. */
         overlay: String = "toast",
+        crashing: Boolean = false,
     ) {
         val dir = tmp.newFolder()
         val outDir = tmp.newFolder()
@@ -172,7 +175,6 @@ class DeviceToastReportTest {
         val w = (cssW * d).toInt()
         val h = (cssH * d).toInt()
         val bg = 0xff111111.toInt()
-        val toastBg = 0xff202020.toInt()
         val wrongBg = 0xff7a1c1c.toInt()
 
         val txCss = 365.0
@@ -185,9 +187,9 @@ class DeviceToastReportTest {
         val th = (thCss * d).toInt()
 
         val webPx = IntArray(w * h) { bg }
-        if (!dropWebToast) paintRect(webPx, w, h, tx, ty, tw, th, toastBg)
+        if (!dropWebToast) paintRect(webPx, w, h, tx, ty, tw, th, fill)
         val vitPx = IntArray(w * h) { bg }
-        if (!dropVitroToast) paintRect(vitPx, w, h, tx, ty + vitroShiftY, tw, th, if (vitroRecolor) wrongBg else toastBg)
+        if (!dropVitroToast) paintRect(vitPx, w, h, tx, ty + vitroShiftY, tw, th, if (vitroRecolor) wrongBg else vitroFill)
 
         savePng(File(bDir, "web.png"), w, h, webPx)
         savePng(File(bDir, "vitro.png"), w, h, vitPx)
@@ -227,7 +229,18 @@ class DeviceToastReportTest {
                 .put("slots", vitSlots).put("texts", JSONArray()).put("regions", vitRegs))
         File(bDir, "web.json").writeText(webJson.toString())
         File(bDir, "vitro.json").writeText(vitJson.toString())
-        File(dir, "run-0.json").writeText(JSONObject().put("screenMs", JSONObject().put("b000", 100)).toString())
+        val drawn = JSONObject().put("b000", 100)
+        if (crashing) {
+            // Before the good screen, with two cards, and a dump that can't be read.
+            val crashDir = File(dir, "a000").apply { mkdirs() }
+            for (side in listOf("web", "vitro")) File(bDir, "$side.png").copyTo(File(crashDir, "$side.png"))
+            val sections = JSONArray().put(JSONObject().put("case", "tile-one").put("width", 324)).put(JSONObject().put("case", "tile-two").put("width", 672))
+            File(crashDir, "batch.json").writeText(JSONObject().put("id", "a000").put("cases", JSONArray().put("tile-one").put("tile-two")).put("sections", sections).toString())
+            File(crashDir, "web.json").writeText(JSONObject(webJson.toString()).put("dump", JSONObject()).toString())
+            File(crashDir, "vitro.json").writeText(vitJson.toString())
+            drawn.put("a000", 100)
+        }
+        File(dir, "run-0.json").writeText(JSONObject().put("screenMs", drawn).toString())
 
         val props = listOf("vitro.device.dir", "vitro.device.report", "vitro.device.known", "vitro.device.updateKnown", "vitro.device.pruneKnown", "vitro.device.affected")
         val saved = props.associateWith { System.getProperty(it) }
@@ -238,6 +251,14 @@ class DeviceToastReportTest {
             System.clearProperty("vitro.device.updateKnown")
             System.clearProperty("vitro.device.pruneKnown")
             System.clearProperty("vitro.device.affected")
+            if (crashing) {
+                val failure = assertThrows(AssertionError::class.java) { DeviceParityReportTest().report() }.message.orEmpty()
+                assertTrue(failure, "2 card(s)" in failure && "w324/tile-one: comparing its screen, a000, crashed" in failure && "w672/tile-two" in failure)
+                val cards = JSONObject(File(outDir, "report.json").readText()).getJSONArray("cards").let { a -> (0 until a.length()).map(a::getJSONObject) }
+                assertEquals("no card is missing", setOf("tile-one", "tile-two", caseId), cards.map { it.getString("case") }.toSet())
+                assertEquals("the other screen is judged all the same", "match", cards.single { it.getString("case") == caseId }.getString("verdict"))
+                return
+            }
             DeviceParityReportTest().report()
             val reportJson = JSONObject(File(outDir, "report.json").readText())
             val card = reportJson.getJSONArray("cards").getJSONObject(0)
@@ -253,6 +274,12 @@ class DeviceToastReportTest {
         runReport()
     }
 
+    /** A screen the comparison throws on fails the run, and hides neither its own cards nor another screen's. */
+    @Test
+    fun aCrashingScreenHidesNothing() {
+        runReport(crashing = true)
+    }
+
     @Test
     fun shiftedToastFailsReport() {
         try {
@@ -262,6 +289,16 @@ class DeviceToastReportTest {
             val msg = e.message.orEmpty()
             assertTrue("expected chrome pos / toast failure, got: $msg", msg.contains("chrome pos") && msg.contains("toast"))
         }
+    }
+
+    @Test
+    fun aLargeFlatFillReportsItsAreaAndBothColors() {
+        val message = failure { runReport(overlay = "popup", fill = 0xff111111.toInt(), vitroFill = 0xff1c1c1c.toInt()) }
+        assertTrue(message, "CSS px²" in message && "#111111" in message && "#1c1c1c" in message)
+        // At the capped weight, five gray levels score 0.0379 and seven score 0.0530.
+        runReport(overlay = "popup", fill = -1, vitroFill = 0xfffafafa.toInt())
+        val light = failure { runReport(overlay = "popup", fill = -1, vitroFill = 0xfff8f8f8.toInt()) }
+        assertTrue(light, "#ffffff" in light && "#f8f8f8" in light)
     }
 
     @Test
@@ -326,11 +363,12 @@ class DeviceToastReportTest {
         }
     }
 
+    private fun failure(run: () -> Unit) = assertThrows(AssertionError::class.java) { run() }.message.orEmpty()
+
     /** A pop-up opened over the view (`popup`, #3362) is the screen's one slot, judged as a toast is. */
     @Test
     fun aPopUpScreenIsJudgedAsItsOneSlot() {
         runReport(overlay = "popup")
-        fun failure(run: () -> Unit) = assertThrows(AssertionError::class.java) { run() }.message.orEmpty()
         val shifted = failure { runReport(overlay = "popup", vitroShiftY = 12) }
         assertTrue(shifted, "chrome pos" in shifted && "popup" in shifted)
         assertTrue("region color" in failure { runReport(overlay = "popup", vitroRecolor = true) })

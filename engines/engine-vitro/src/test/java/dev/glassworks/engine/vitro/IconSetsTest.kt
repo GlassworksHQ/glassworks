@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.icons.IconSetFiles
 import dev.glassworks.engine.vitro.icons.IconSets
+import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.BubblePopUps
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -34,10 +35,13 @@ import dev.glassworks.engine.vitro.ui.IdleBlock
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildView
 import dev.glassworks.engine.vitro.ui.fallbackReason
+import dev.glassworks.engine.vitro.ui.iconSetRoute
 import dev.glassworks.engine.vitro.ui.rebuildForColumns
 import dev.glassworks.engine.vitro.ui.rebuildForFonts
 import dev.glassworks.engine.vitro.ui.rebuildForTheme
+import dev.glassworks.engine.vitro.ui.resolveViewTheme
 import dev.glassworks.web.HaPageData
 import org.json.JSONArray
 import org.json.JSONObject
@@ -962,6 +966,59 @@ class IconSetsTest {
         val rebuilt = checkNotNull(view.popUps.content)
         assertTrue(rebuilt !== popContent)
         assertTrue(all(rebuilt).none { it is dev.glassworks.engine.vitro.cards.WebIslandCardView })
+    }
+
+    @Test fun unreadableIconsChangeIdleEligibilityAndDirectBuildsKeepTheirIsland() {
+        file("/set.js", set)
+        val base = server()
+        val store = EntityStore().apply { putLocal(EntityState("media_player.den", "playing", emptyMap())) }
+        val dashboard = views(
+            """{"type":"button","tap_action":{"action":"navigate","navigation_path":"/lovelace/1"}}""",
+            """{"type":"custom:mini-media-player","entity":"media_player.den","icon":"kuf:music"}""",
+        )
+        val server = VitroIslandServer(haBase = { base }, accessToken = { null })
+        val pages = mutableListOf<RecordingPage>()
+        server.ensureStarted()
+        try {
+            val view = VitroView(activity, store, 0xFF000000.toInt())
+            view.useTestSession(
+                haBase = base,
+                islandServer = server,
+                openIslandPage = { RecordingPage(activity).also { pages += it } },
+            )
+            view.resourcesList = listOf(
+                LovelaceResource("/set.js", "module"),
+                LovelaceResource("/hacsfiles/mini-media-player/mini-media-player-bundle.js", "module"),
+            )
+            view.onWebView = { _, _ -> error("The card has an island script") }
+            val host = Page(base, view.resourcesList.map { it.url })
+            follow(host)
+            view.setDashboard(dashboard, null)
+            fun eligible() = 1 in view.idlePreparer.rankedCandidates(dashboard)
+            assertTrue(eligible())
+            MdiIcons.pathFor("kuf:music")
+            pass(40)
+            assertEquals("kuf", IconSets.unread(setOf("kuf:music"), host.scripts))
+            var walks = 0
+            view.viewCache.onIconWalk = { walks++ }
+            assertFalse(eligible())
+            assertFalse(eligible())
+            assertEquals(1, walks)
+
+            // A caller building off screen directly must pass the same route the next open will see.
+            val target = dashboard.views[1]
+            val route = view.iconSetRoute(target, IslandScripts.of(view.resourcesList))
+            assertEquals(1, route.islands.size)
+            val built = checkNotNull(view.buildView(1, target, view.resolveViewTheme(target), iconWeb = route.islands))
+            assertTrue(1 in view.viewCache.preparedViews)
+            val page = pages.single()
+            view.navigateToView("1")
+            assertTrue(built.root === view.viewCache[1])
+            assertTrue(page === pages.single())
+            assertFalse(page.closed)
+        } finally {
+            server.stop()
+        }
     }
 
     private companion object {

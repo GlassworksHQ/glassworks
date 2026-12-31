@@ -16,12 +16,12 @@ import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.januaryConditions
 import dev.glassworks.engine.vitro.ui.endOnDrop
+import dev.glassworks.engine.vitro.ui.pageStates
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import dev.glassworks.engine.vitro.ui.releaseIslandsIn
 import dev.glassworks.engine.vitro.ui.unwrapMarginFrame
 import org.json.JSONObject
 import java.util.Arrays
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Native HA `entity-filter` card (`hui-entity-filter-card.ts`, #3351): filters its configured `entities` by
@@ -46,7 +46,6 @@ class EntityFilterCardView(
         entries.all { EntityRowConfig.parse(it.stripped)?.isEntity == true }
     private val unsubs = ArrayList<() -> Unit>()
     private var subscribed = false
-    private val pending = AtomicBoolean(false)
     private var lastMask: BooleanArray? = null
     private var lastHidden: Boolean? = null
     private var retainedEntitiesCard: EntitiesCardView? = null
@@ -87,21 +86,13 @@ class EntityFilterCardView(
     private fun subscribe() {
         if (subscribed) return
         subscribed = true
-        for (id in watched) unsubs += ctx.store.subscribe(id) { scheduleRefresh() }
+        unsubs += pageStates(ctx).follow(watched, draw = { if (subscribed) refresh() })
     }
 
     private fun stop() {
         subscribed = false
         for (u in unsubs) u()
         unsubs.clear()
-    }
-
-    private fun scheduleRefresh() {
-        if (!pending.compareAndSet(false, true)) return
-        ctx.main.post {
-            pending.set(false)
-            if (subscribed) refresh()
-        }
     }
 
     /** Re-evaluates the filter against current states and updates or rebuilds the inner card only when matches change. */

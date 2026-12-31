@@ -48,7 +48,7 @@ import kotlin.math.roundToInt
 private val TileCardView.ctx: VitroCardContext get() = cardContext
 
 internal const val FEATURE_HEIGHT_CSS = 42f
-internal const val FEATURE_GAP_CSS = 12f // `hui-card-features`' gap, and its padding under the last
+internal const val FEATURE_BOTTOM_PAD_CSS = 12f
 internal const val FEATURE_SIDE_PAD_CSS = 12f
 private const val COVER_BUTTON_GAP_CSS = 12f
 
@@ -402,7 +402,7 @@ private fun TileCardView.buildFeatureView(
                     }
                     first = false
                     val enabled = when (b.bit) {
-                        COVER_OPEN -> CoverState.canOpen(state, modern)
+                        COVER_OPEN -> CoverState.canOpen(state, modern, HaRelease.has(HaChange.COVER_OPEN_NO_STOP, ctx.haConfig()))
                         COVER_CLOSE -> CoverState.canClose(state)
                         else -> state.state != "unavailable"
                     }

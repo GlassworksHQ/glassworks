@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "48d79825f108636ad1328a01c8b0a4275dd5ff088e9e2b7673e662a21e581b10",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 580,
+    "h": 684
+   },
    "text": "Evening Tide",
    "x": 32,
    "y": 446.22,
@@ -77,6 +84,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 580,
+    "h": 684
+   },
    "text": "Harbor Trio",
    "x": 32,
    "y": 478.48,
@@ -90,6 +103,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 580,
+    "h": 684
+   },
    "text": "02:32",
    "x": 24,
    "y": 546.48,
@@ -103,6 +122,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 580,
+    "h": 684
+   },
    "text": "04:05",
    "x": 529.86,
    "y": 546.48,

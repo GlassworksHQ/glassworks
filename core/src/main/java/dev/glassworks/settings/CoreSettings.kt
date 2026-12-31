@@ -10,6 +10,7 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsItem.TextKind
 import dev.glassworks.pane.SettingsPlace
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.screen.DimLevel
 import dev.glassworks.screen.ScreenHardware
 import dev.glassworks.screen.ScreenRotation
 import dev.glassworks.theme.Themes
@@ -78,6 +79,10 @@ class CoreSettings(
     private val wifi: List<SettingsItem> = emptyList(),
     /** Home Assistant's discovery, for another one it found ([HaDiscovery.other]). */
     private val discovery: () -> HaDiscovery? = { null },
+    /** The least light Dim can leave (0..1) where the screen turns off by its backlight alone; null where Dim itself goes down to black. */
+    private val dimFloor: Float? = null,
+    /** Dim's black is really dark ([dev.glassworks.platform.WindowBrightness.goesOff]). */
+    private val backlightGoesOff: Boolean = false,
 ) {
     class Live(
         /** Full screen: the page hides or shows HA's header and sidebar. */
@@ -90,6 +95,8 @@ class CoreSettings(
         val brightness: () -> Unit = {},
         /** Manual screen brightness set to [level] (0.01..1). */
         val manualBrightness: (level: Float) -> Unit = {},
+        /** How dark Dim gets changed ([KioskPrefs.dimBrightness]): a dimmed screen follows at once. */
+        val dimLevel: () -> Unit = {},
         /** Screen rotation changed ([KioskPrefs.screenRotation]): apply the new orientation live. */
         val rotation: () -> Unit = {},
         /** Wakes a sleeping screen when a setting asks for it to stay on ("always" / Never). */
@@ -100,6 +107,8 @@ class CoreSettings(
         val theme: () -> Unit = {},
         /** A factory reset ([FactoryReset.run]); null leaves the row out. */
         val factoryReset: ((done: (String?) -> Unit) -> Unit)? = null,
+        /** The app becomes Glassworks Pocket; null leaves the row out. */
+        val pocket: dev.glassworks.pocket.PocketMode.Offer? = null,
     )
 
     fun sections(): Map<SettingsPlace, SettingsSection> = mapOf(
@@ -165,21 +174,37 @@ class CoreSettings(
     ) + listOfNotNull(deviceSection()?.let { SettingsPlace.DEVICE to it })
 
     /**
-     * The Device page: the frame's own section ([device]) with [deviceSettings] ("Aqara settings" / "Android settings")
-     * appended on touch devices, since Android's settings app needs a finger on the panel's own screen.
+     * The Device page: the frame's own section ([device]), then [pocket] on an ordinary phone or tablet, and [deviceSettings]
+     * ("Aqara settings" / "Android settings") on touch devices, since Android's settings app needs a finger on the panel's own screen.
      */
     private fun deviceSection(): SettingsSection? {
-        val link = deviceSettings?.takeIf { hardware.touch }
+        val more = listOfNotNull(live.pocket?.let(::pocket), deviceSettings?.takeIf { hardware.touch })
         return when {
-            device != null && link != null -> SettingsSection(
-                device.id, device.title, device.items + link, device.heading, device.master,
+            more.isEmpty() -> device
+            device != null -> SettingsSection(
+                device.id, device.title, device.items + more, device.heading, device.master,
                 device.status, device.unavailable, device.source, device.covers,
             )
-            device != null -> device
-            link != null -> SettingsSection(dev.glassworks.frame.GenericAndroid.DEVICE, deviceTitle ?: settingsText("settings.device.title"), listOf(link))
-            else -> null
+            else -> SettingsSection(dev.glassworks.frame.GenericAndroid.DEVICE, deviceTitle ?: settingsText("settings.device.title"), more)
         }
     }
+
+    /** The way back is in Pocket's own settings: "Use as a wall panel" ([dev.glassworks.pocket.PocketSettings]). */
+    private fun pocket(to: dev.glassworks.pocket.PocketMode.Offer) = SettingsItem.Action(
+        title = pocketText("pocket.use"),
+        detail = { pocketText("pocket.setup.choose.pocket") },
+        label = pocketText("pocket.wall.yes"),
+        confirm = SettingsItem.Confirm(
+            pocketText("pocket.use.ask"),
+            listOfNotNull(
+                if (prefs.haBase != null) pocketText("pocket.use.body") else pocketText("pocket.use.body.setup"),
+                if (to.home) pocketText("pocket.use.home") else null,
+                if (to.admin) pocketText("pocket.use.admin") else null,
+            ).joinToString("\n\n"),
+            pocketText("pocket.wall.yes"),
+        ),
+        run = to.use,
+    )
 
     /** The Appearance page's rows, the themes over their lamps. */
     private fun appearance(): List<SettingsItem> {
@@ -197,11 +222,9 @@ class CoreSettings(
         val level = brightness()
         // While the panel follows the room, the number is what the room made it; set there, it's by hand again.
         val dial = LampDial(level, settingsText("settings.screen.byRoom"), showAlternate = { !byHand() })
-        val rows = listOfNotNull(wakeBlockedNote()) + presence() + listOfNotNull(
-            idle(),
-            switch(RETURN_TO_DASHBOARD, settingsText("settings.screen.returnToDashboardHint"), { prefs.returnToDashboardOnIdle }) {
-                prefs.returnToDashboardOnIdle = it
-            },
+        val sleeps = sleepMode() != NONE
+        val rows = listOfNotNull(wakeBlockedNote(), sleep(), if (sleeps) timeout() else null, if (sleepMode() == DIM) dimTo() else null) + presence(sleeps) + listOfNotNull(
+            if (sleeps) returnToDashboard() else null, // the timeout is what returns
             lock(),
         ) + idleScreens() + listOfNotNull(
             if (hardware.light) autoBrightness() else null,
@@ -215,12 +238,14 @@ class CoreSettings(
     }
 
     /**
-     * The presence rows, as [hardware] has it (#471): the switch says what senses it, the range shows for a sensor
-     * whose range can change, and a pane that could sense it but is off says so and opens its page. None without.
+     * The presence rows, as [hardware] has it (#471): what senses someone near, while that wakes the screen ([sleeps]); the
+     * range, for a sensor whose range can change; and a pane that could sense it but is off says so and opens its page.
+     * None without.
      */
-    private fun presence(): List<SettingsItem> = when (val p = hardware.presence) {
+    private fun presence(sleeps: Boolean): List<SettingsItem> = when (val p = hardware.presence) {
         is ScreenHardware.Presence.Sensor -> listOfNotNull(
-            wake(
+            wakes(
+                sleeps,
                 when {
                     p.ranged -> "" // its range is the next row
                     p.pane?.on == true -> settingsText("settings.screen.paneProximity", "pane" to p.pane.title)
@@ -230,18 +255,67 @@ class CoreSettings(
             if (p.ranged) rangeSlider() else null,
         )
         is ScreenHardware.Presence.Pane ->
-            listOf(if (p.on) wake(settingsText("settings.screen.pane", "title" to p.title)) else SettingsItem.Link(WAKE_TITLE, settingsText("settings.screen.enablePane", "title" to p.title), section = p.id))
+            listOfNotNull(if (p.on) wakes(sleeps, settingsText("settings.screen.pane", "title" to p.title)) else SettingsItem.Link(WAKE_TITLE, settingsText("settings.screen.enablePane", "title" to p.title), section = p.id))
         ScreenHardware.Presence.None -> emptyList()
     }
 
-    // 0.4.3's "Screen follows presence" (#63's design names it this): on, the screen wakes when
-    // someone comes close and goes off when idle; off, it stays on. On means both: the screen mode
-    // (HA's `Screen mode` select) and waking on approach (`wake_on_approach`, no other control). It reads what
-    // ScreenPolicy wakes on (#601), on the panel and on the Manage page.
-    private fun wake(detail: String) = switch(WAKE_TITLE, detail, { prefs.approachWakes }) {
-        prefs.screenMode = if (it) "presence" else "always"
-        if (it) prefs.wakeOnApproach = true else live.screenAwake()
+    /** What wakes the screen as someone comes close (#601). Which screens do is [sleep]'s to pick. */
+    private fun wakes(sleeps: Boolean, detail: String) =
+        if (!sleeps || !prefs.approachWakes || detail.isEmpty()) null else SettingsItem.Info(title = { WAKE_TITLE }, detail = { detail })
+
+    /** Home Assistant's `Screen mode`, as the person sees it. A timeout of 0 there never puts the screen to sleep either. */
+    private fun sleepMode() = when {
+        prefs.screenMode == "always" || prefs.idleOffSec <= 0 -> NONE
+        prefs.screenMode == "dim" -> DIM
+        else -> OFF
     }
+
+    /**
+     * Sleep mode (#5399): what the screen does with nobody there. Off and Dim follow presence, so both wake as someone comes
+     * close. It takes the place of the "Wake when someone's near" switch and of Never among the idle times, which both meant
+     * None; [apiRows] keeps those for whoever still sets them.
+     */
+    private fun sleep(): SettingsItem {
+        val options = listOf(OFF to settingsText("settings.sleep.off"), DIM to settingsText("settings.sleep.dim"), NONE to settingsText("settings.sleep.none"))
+        fun line(id: String) = when (id) {
+            OFF -> if (dimFloor != null) settingsText("settings.sleep.offBacklight") else settingsText("settings.sleep.offLine")
+            DIM -> if (dimsToBlack()) settingsText("settings.sleep.blackLine") else settingsText("settings.sleep.dimLine")
+            else -> settingsText("settings.sleep.noneLine")
+        }
+        return SettingsItem.Choice(settingsText("settings.sleep.title"), value = ::sleepMode, options = { options }, cards = ::line) { id, done ->
+            if (options.none { it.first == id }) return@Choice done(SettingsChange.PICK)
+            if (id == NONE) {
+                prefs.screenMode = "always"
+                live.screenAwake()
+            } else {
+                if (prefs.idleOffSec <= 0) prefs.idleOffSec = IDLE_DEFAULT
+                prefs.screenMode = if (id == DIM) "dim" else "presence"
+                prefs.wakeOnApproach = true
+            }
+            done(null)
+        }.keyed(SLEEP_KEY)
+    }
+
+    private fun dimsToBlack() = dimLevel.percent <= 0f
+
+    private val dimLevel = DimLevel(prefs, dimFloor)
+
+    /** How dark Dim gets: Home Assistant's *Dim to*, on the same scale ([DimLevel]). */
+    private fun dimTo() = SettingsItem.Slider(
+        settingsText("settings.sleep.dimTo"), value = { dimLevel.percent },
+        min = dimLevel.min, max = DimLevel.MAX, step = DimLevel.STEP,
+        shown = { v ->
+            when {
+                v > 0f -> "${v.roundToInt()} %"
+                backlightGoesOff -> settingsText("settings.sleep.backlightOff")
+                else -> settingsText("settings.sleep.black")
+            }
+        },
+    ) { v, done ->
+        dimLevel.percent = v
+        live.dimLevel()
+        done(null)
+    }.keyed("dim_brightness")
 
     private fun idleScreens(): List<SettingsItem> {
         if (screensavers == null) return emptyList()
@@ -295,7 +369,7 @@ class CoreSettings(
      * activity, and Home Assistant's *Idle timeout* stays the time the screen is off by (the Panel night mode blueprint
      * shortens it at night).
      */
-    private fun offBeforeSaver() = prefs.screenMode != "always" && prefs.idleOffSec in 1..prefs.screensaverSec
+    private fun offBeforeSaver() = (prefs.screenMode == "presence" || prefs.screenMode == "dim" && dimsToBlack()) && prefs.idleOffSec in 1..prefs.screensaverSec
 
     private fun rangeSlider() = SettingsItem.Slider(
         settingsText("settings.screen.range"), value = { prefs.presenceRangeM }, min = 0f, max = RANGE_MAX_M, step = 0.1f,
@@ -322,19 +396,42 @@ class CoreSettings(
         return LampRows(dial, listOf(level, switch(MUTE_TITLE, MUTE_DETAIL, { v.muted }) { v.mute(it) }, SettingsItem.Note { SOUND_NOTE }))
     }
 
-    /**
-     * "Turn off when idle", the same on every frame: Home Assistant's `Screen mode` "always" (the default since #522, and
-     * what the wake switch sets when off) reads as Never, and a time here puts the mode back to presence, as Home
-     * Assistant's *Idle timeout* does, so the row says what the screen does.
-     */
-    private fun idle() = SettingsItem.Duration(
-        settingsText("settings.screen.idle"), value = { if (prefs.screenMode == "always") 0 else prefs.idleOffSec }, choices = IDLE_CHOICES, shown = ::afterIdle,
+    /** When the screen turns off or dims: Home Assistant's *Idle timeout*. Never is [sleep]'s None. */
+    private fun timeout() = SettingsItem.Duration(
+        settingsText("settings.screen.timeout"), value = { prefs.idleOffSec }, choices = IDLE_CHOICES.filter { it > 0 }, shown = ::afterIdle,
     ) { v, done ->
+        if (sleepMode() == NONE) return@Duration done(SettingsChange.CANT_NOW)
         prefs.idleOffSec = v
-        // Never leaves the mode as it is, so an "always" screen stays on.
-        if (v > 0) prefs.screenMode = "presence" else live.screenAwake()
         done(null)
-    }
+    }.keyed(IDLE_KEY)
+
+    private fun returnToDashboard() = switch(RETURN_TO_DASHBOARD, settingsText("settings.screen.returnToDashboardHint"), { prefs.returnToDashboardOnIdle }) {
+        prefs.returnToDashboardOnIdle = it
+    }.keyed(RETURN_KEY)
+
+    /**
+     * The two rows [sleep] replaced and the ones the page hides by mode, for the Manage API, backups and panels on an older
+     * version. Always there: a copy or a restore plans its changes once, before it sets the mode. The old ones have the keys and
+     * the values they had: Never and off still mean None, and a time or on takes the screen out of it; a screen that dims goes on
+     * dimming.
+     */
+    fun apiRows(): List<SettingsItem> = listOfNotNull(
+        SettingsItem.Duration(
+            settingsText("settings.screen.timeout"), value = { if (prefs.screenMode == "always") 0 else prefs.idleOffSec }, choices = IDLE_CHOICES, shown = ::afterIdle,
+        ) { v, done ->
+            prefs.idleOffSec = v
+            // Never leaves the mode as it is, so an "always" screen stays on.
+            if (v > 0) follow() else live.screenAwake()
+            done(null)
+        }.keyed(IDLE_KEY),
+        if (!hardware.sensesPresence) null else switch(WAKE_TITLE, "", { prefs.approachWakes }) {
+            if (it) { follow(); prefs.wakeOnApproach = true } else { prefs.screenMode = "always"; live.screenAwake() }
+        }.keyed(WAKE_KEY),
+        returnToDashboard(),
+        dimTo(),
+    )
+
+    private fun follow() { if (prefs.screenMode != "dim") prefs.screenMode = "presence" }
 
     /** The brightness follows the light sensor, on frames that have one. */
     private fun autoBrightness() = switch(AUTO_BRIGHTNESS_TITLE, "", { prefs.autoBrightness }) {
@@ -388,7 +485,7 @@ class CoreSettings(
      */
     private fun lock(): SettingsItem.Info? = if (!screenLock()) null else SettingsItem.Info(
         title = { LOCK_TITLE },
-        detail = { if (prefs.screenMode == "always" || prefs.idleOffSec <= 0) LOCK_ALWAYS_ON else LOCK_TURNS_OFF },
+        detail = { if (sleepMode() != OFF) LOCK_ALWAYS_ON else LOCK_TURNS_OFF },
         fixable = { true },
     )
 
@@ -760,6 +857,18 @@ class CoreSettings(
 
         /** The presence sensor's furthest (Home Assistant's `Presence range` number goes as far). */
         const val RANGE_MAX_M = 2.5f
+        /** The [sleep] choice's ids. */
+        internal const val SLEEP_KEY = "sleep_mode"
+        internal const val OFF = "off"
+        private const val DIM = "dim"
+        internal const val NONE = "none"
+        /** The idle timeout until someone picks one ([KioskPrefs.idleOffSec]). */
+        private const val IDLE_DEFAULT = 120
+        /** API v1's names for these two, from their titles before Sleep mode. */
+        internal const val IDLE_KEY = "Turn off when idle"
+        internal const val WAKE_KEY = "Wake when someone's near"
+        internal const val RETURN_KEY = "Return to dashboard when idle"
+
         val IDLE_CHOICES = listOf(30, 60, 120, 300, 600, 1800, 0)
 
         /** "After 2 minutes", "After 45 s", "Never" (0). */

@@ -242,7 +242,7 @@ class KotlinTest(unittest.TestCase):
             listed = set(re.findall(r"^        (\w+),$", fh.read(), re.M))
         self.assertEqual({name for _, name in specs}, listed)
         self.assertEqual(len(set(specs.values())), len(specs))
-        self.assertEqual(len(specs), 107)
+        self.assertEqual(len(specs), 118)
 
     def climb(self, *changed, m=None):
         m = m or module()
@@ -269,6 +269,38 @@ class KotlinTest(unittest.TestCase):
             self.assertEqual(self.climb((A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt", name), m=m), ({A.TOAST}, None), name)
         toast_cases = {"toast-single-dark": {"toast": {"message": "Saved"}}, "tile-a": {"card": {"type": "tile"}}}
         self.assertEqual(A.cases_for_types(toast_cases, {A.TOAST}), {"toast-single-dark": ["its toast notification"]})
+
+    def test_no_case_shows_the_welcome_bar(self):
+        # Home's welcome bar (HomeWelcome.kt) is in A.NEVER_DRAWN because it's on Home Assistant's Home page alone (`/home`),
+        # and no case opens that. The first one that does (#5447) takes the file off that list and gets its own route.
+        self.assertTrue(A.never_drawn(A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HomeWelcome.kt"))
+        corpus = os.path.join(A.ROOT, A.PARITY, "corpus")
+        opened = set()
+        for name in os.listdir(corpus):
+            if name.endswith(".json"):
+                with open(os.path.join(corpus, name), encoding="utf-8") as fh:
+                    opened.add(re.split("[/?]", (json.load(fh).get("panel") or "/").lstrip("/"))[0])
+        self.assertIn("security", opened)
+        self.assertNotIn("home", opened)
+
+    def test_loading_a_class_ahead_isnt_drawing_it(self):
+        # IdleWarmup names cards, controls and tables to load them before the first page is prepared. Vitro's view starts
+        # it, so a climb through it would call every change to one of them "on every card" (#5499).
+        m = real_module()
+        ui = A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/"
+        warmup = (ui + "IdleWarmup.kt", "IdleWarmup")
+        code = m.code[warmup]
+        for name in ("EntityRowControls", "HaSwitchView", "ClockCardView"):
+            self.assertIn(name, m.uses[warmup], f"{name} is on the list")
+            types, why = self.climb((next(p for p, ds in m.decls.items() if any(d[0] == name for d in ds)), name), m=m)
+            self.assertIsNone(why, name)
+            self.assertTrue(types, name)
+        # The clock is loaded ahead by a call of its own, and still reaches only what draws a clock.
+        self.assertEqual(self.climb((CARDS + "ClockCard.kt", "ClockCardView"), m=m)[0], {"clock"})
+        # What it stands on: it builds nothing that could be on a screen. A new call here has to be a decision.
+        self.assertEqual(set(re.findall(r"\b([A-Z]\w*)\s*\(", code)), {"AtomicBoolean", "AtomicInteger", "Runnable"})
+        # A change to IdleWarmup itself still draws everything: it decides what a page finds loaded.
+        self.assertIsNone(self.climb(warmup, m=m)[0])
 
     def test_a_native_page_reaches_the_panel_cases(self):
         # #2122: native panels (History, Activity, Add target picker) run on the device, so a change under panels/
@@ -851,13 +883,37 @@ class ChooseTest(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "linux", "the selection job uses Linux bash and jq")
 class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
+    # select-ci.sh runs in this checkout, and a real `git fetch --depth=1` there cuts the history of every worktree of it.
+    # So no fetch is a real one: it succeeds and leaves everything as it is.
+    GIT = ('git() {\n'
+           '  case "$1 $2" in\n'
+           '    "fetch "*) return 0 ;;\n'
+           '    "rev-parse FETCH_HEAD") echo ' + "f" * 40 + ' ;;\n'
+           '    *) command git "$@" ;;\n'
+           '  esac\n'
+           '}\n')
+
+    def shallow(self):
+        """The commits this checkout's history is cut off at: none in one that has all of it."""
+        path = subprocess.run(["git", "rev-parse", "--git-path", "shallow"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+        try:
+            with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+                return set(f.read().split())
+        except FileNotFoundError:
+            return set()
+
+    def setUp(self):
+        before = self.shallow()
+        self.addCleanup(lambda: self.assertEqual(self.shallow() - before, set(), "a test cut this checkout's history: stub its git fetch"))
+
     async def test_bad_plans_warn_and_publish_nothing(self):
         # Run the workflow's own jq filters. The planner can exit zero with a truncated or empty result.
         with tempfile.TemporaryDirectory() as tmp:
             # Bash sources the gh and planner stubs from a regular file. The jq pipeline runs unchanged.
             stubs = os.path.join(tmp, "stubs.bash")
             with open(stubs, "w", encoding="utf-8") as f:
-                f.write('gh() { return 1; }\n'
+                f.write(self.GIT +
+                        'gh() { return 1; }\n'
                         'timeout() {\n'
                         '  [[ "$*" == "60s node tools/vitro-parity/plan-screens.mjs --matrix" ]] || return 1\n'
                         '  cat >/dev/null\n'
@@ -898,6 +954,7 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
             stubs, out, calls = (os.path.join(tmp, n) for n in ("stubs.bash", "out", "calls"))
             with open(stubs, "w", encoding="utf-8") as f:
                 f.write(
+                    self.GIT +
                     'gh() { [[ "$2" == */labels ]] && printf "%s" "$NOW" || return 1; }\n'
                     'python3() {\n'
                     '  printf "%s\\n" "$*" >> "$CALLS"\n'
@@ -937,7 +994,8 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             stubs, args = os.path.join(tmp, "stubs.bash"), os.path.join(tmp, "args")
             with open(stubs, "w", encoding="utf-8") as f:
-                f.write('gh() { [[ "$2" == */labels ]] || { echo 0; return; }; printf "%s" "$NOW"; return "$ANSWER"; }\n'
+                f.write(self.GIT +
+                        'gh() { [[ "$2" == */labels ]] || { echo 0; return; }; printf "%s" "$NOW"; return "$ANSWER"; }\n'
                         'python3() { printf "%s\\n" "$*" >> "$ARGS"; }\n'
                         'timeout() { cat >/dev/null; echo \'{"sizes":[],"seconds":[]}\'; }\n')
             env = dict(os.environ, BASH_ENV=stubs, EVENT="pull_request", REPO="o/r", PR="1", WEB_SET="7", ARGS=args,
@@ -962,7 +1020,8 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
             stubs, args, out = (os.path.join(tmp, n) for n in ("stubs.bash", "args", "out"))
             with open(stubs, "w", encoding="utf-8") as f:
                 # A stored set exists (WEB_SET), so only the label keeps the shards uncapped.
-                f.write('gh() { [[ "$2" == */labels ]] && printf "%s" "$NOW" || echo 1; }\n'
+                f.write(self.GIT +
+                        'gh() { [[ "$2" == */labels ]] && printf "%s" "$NOW" || echo 1; }\n'
                         'python3() { :; }\n'
                         'timeout() { cat >/dev/null; printf "%s\\n" "$*" >> "$ARGS"; echo \'{"sizes":[],"seconds":[]}\'; }\n')
             env = dict(os.environ, BASH_ENV=stubs, EVENT="pull_request", REPO="o/r", PR="1", WEB_SET="7", ARGS=args, LABELS="",
@@ -985,7 +1044,8 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
             stubs, args, out, plan = (os.path.join(tmp, n) for n in ("stubs.bash", "args", "out", "plan"))
             with open(stubs, "w", encoding="utf-8") as f:
                 # affected.py picks one case, or none; the sample and the planner's input are the real script's.
-                f.write('gh() { [[ "$2" == */labels ]] && printf "%s" "$NOW" || echo 1; }\n'
+                f.write(self.GIT +
+                        'gh() { [[ "$2" == */labels ]] && printf "%s" "$NOW" || echo 1; }\n'
                         'python3() { printf "mode=%s\\ncases=%s\\naffected=1\\n" "$MODE" "$PICKED" >> "$RUNNER_TEMP/select.out"; printf \'{"mode":"%s","cases":[%s]}\' "$MODE" "${PICKED:+\\"$PICKED\\"}"; }\n'
                         'timeout() { cat > "$PLANNED"; printf "%s\\n" "$*" >> "$ARGS"; echo \'{"sizes":[3],"seconds":[30]}\'; }\n')
             env = dict(os.environ, BASH_ENV=stubs, EVENT="pull_request", REPO="o/r", PR="1", WEB_SET="7", ARGS=args, LABELS="",

@@ -10,7 +10,6 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.TrendGraphFeatureView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -42,6 +41,7 @@ import org.robolectric.shadows.ShadowLooper
 class TrendGraphFeatureTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val nowMs = 1_763_000_000_000L
+    private val left = graphWorkLeft()
     private val streams = ArrayList<JSONObject>()
     private var send: ((JSONObject) -> Unit)? = null
     private var refuse: ((JSONObject?) -> Unit)? = null
@@ -59,12 +59,7 @@ class TrendGraphFeatureTest {
         listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     private fun settle() {
-        val deadline = System.nanoTime() + 10_000_000_000L
-        do {
-            ShadowLooper.idleMainLooper()
-            if (GraphWork.pending.get() == 0) break
-            Thread.sleep(5)
-        } while (System.nanoTime() < deadline)
+        awaitGraphWork(left)
         ShadowLooper.idleMainLooper()
     }
 

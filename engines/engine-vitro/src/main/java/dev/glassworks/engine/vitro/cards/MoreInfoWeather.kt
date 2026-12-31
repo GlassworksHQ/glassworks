@@ -18,6 +18,8 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -72,20 +74,20 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
 
     /** `ha-state-icon` (64 px, in the text color) where HA has no picture for the state (unavailable, unknown). */
     private val stateIcon = MdiIconView(ctx.context)
-    private val stateText = text(28f, theme.primaryTextColor, ellipsize = true)
-    private val timeAgo = text(14f, theme.secondaryTextColor, ellipsize = true)
+    private val stateText = text(ctx.pageSize(PageSize.XXXL), theme.primaryTextColor, ellipsize = true)
+    private val timeAgo = text(ctx.pageSize(PageSize.M), theme.secondaryTextColor, ellipsize = true)
     private val times = StateTimesTip(ctx, timeAgo)
-    private val temp = text(28f, theme.primaryTextColor)
-    private val tempUnit = text(24f, theme.primaryTextColor)
+    private val temp = text(ctx.pageSize(PageSize.XXXL), theme.primaryTextColor)
+    private val tempUnit = text(ctx.pageSize(PageSize.XXL), theme.primaryTextColor)
     private val attrIcon = MdiIconView(ctx.context)
-    private val attrText = text(14f, theme.secondaryTextColor, ellipsize = true)
+    private val attrText = text(ctx.pageSize(PageSize.M), theme.secondaryTextColor, ellipsize = true)
     private val header = WeatherHeader()
     private val rows = LinearLayout(ctx.context).apply { orientation = VERTICAL }
-    private val section = text(16.8f, theme.primaryTextColor).apply { text = "${HaText.ui("ui.card.weather.forecast")}:" }
+    private val section = text(16.8f * (ctx.pageSize(PageSize.M) / 14f), theme.primaryTextColor).apply { text = "${HaText.ui("ui.card.weather.forecast")}:" }
     private val tabs = WeatherTabs()
     private val forecastRow = ForecastRow()
     private val forecastBox = ForecastFadeBox(ctx.context).apply(SliderAccess::lockSheet)
-    private val attribution = text(14f, theme.secondaryTextColor).apply { gravity = Gravity.CENTER }
+    private val attribution = text(ctx.pageSize(PageSize.M), theme.secondaryTextColor).apply { gravity = Gravity.CENTER }
 
     private var state: EntityState? = null
     private var forecastType: String? = null
@@ -158,6 +160,9 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
      * "1,013 הקטופסקל", which Android would otherwise order from the right.
      */
     private fun ltr(tv: TextView, text: String): String = directionMark(tv, rtl = false, text = text)?.let { "$it$text" } ?: text
+
+    /** The state's and the temperature's line, 1.2 times `--ha-font-size-3xl`: 33.6 px by default. */
+    private val bigLine get() = 33.6f * (ctx.pageCssPx(PageSize.XXXL) / 28f)
 
     private fun lineHeight(tv: TextView, css: Float) {
         tv.minHeight = (css * ctx.dp).roundToInt()
@@ -331,9 +336,9 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             val r = FrameLayout(ctx.context)
             val i = MdiIconView(ctx.context).apply { setIcon(iconName, theme.stateIconColor) }
             r.addView(i, inset(ctx.px(8f)).apply { width = ctx.px(24f); height = ctx.px(24f) })
-            val name = text(14f, theme.primaryTextColor, ellipsize = true).apply { text = HaText.ui(labelKey) }
+            val name = text(ctx.pageSize(PageSize.M), theme.primaryTextColor, ellipsize = true).apply { text = HaText.ui(labelKey) }
             r.addView(name, inset(ctx.px(56f)))
-            val v = text(14f, theme.primaryTextColor).apply { text = ltr(this, value); maxLines = 1 }
+            val v = text(ctx.pageSize(PageSize.M), theme.primaryTextColor).apply { text = ltr(this, value); maxLines = 1 }
             r.addView(v, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL or end))
             rows.addView(r, LayoutParams(MATCH_PARENT, ctx.px(32f)))
         }
@@ -360,13 +365,14 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
     // ---- the picture, the state and the temperature: `.content`, 64 px ----
 
     private inner class WeatherHeader : ViewGroup(ctx.context) {
+        private var unitWidth = 0
         init {
             addView(icon)
             addView(stateIcon)
             listOf(stateText, timeAgo, temp, tempUnit, attrIcon, attrText).forEach { addView(it) }
-            lineHeight(stateText, 33.6f)
-            lineHeight(temp, 33.6f)
-            lineHeight(attrText, 14f)
+            lineHeight(stateText, bigLine)
+            lineHeight(temp, bigLine)
+            lineHeight(attrText, ctx.pageCssPx(PageSize.M))
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -375,8 +381,9 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             for (v in listOf(icon, stateIcon)) v.measure(MeasureSpec.makeMeasureSpec(ctx.px(64f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ctx.px(64f), MeasureSpec.EXACTLY))
             attrIcon.measure(MeasureSpec.makeMeasureSpec(ctx.px(24f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ctx.px(24f), MeasureSpec.EXACTLY))
             listOf(temp, tempUnit, attrText).forEach { it.measure(unspecified, unspecified) }
-            // .temp-attribute: as wide as the temperature (and its 24 px margin) or the line under it.
-            val right = max(if (temp.visibility == VISIBLE) temp.measuredWidth + ctx.px(24f) else 0,
+            // January places the unit inline. Earlier versions reserve a fixed margin beside the number.
+            unitWidth = if (HaRelease.has(HaChange.MORE_INFO_WEATHER_UNIT, ctx.haConfig())) tempUnit.measuredWidth else ctx.px(24f)
+            val right = max(if (temp.visibility == VISIBLE) temp.measuredWidth + unitWidth else 0,
                 attrText.measuredWidth + if (attrIcon.visibility == VISIBLE) ctx.px(32f) else 0)
             val info = w - ctx.px(80f)
             // .name-state: the rest, less its 12 px end padding.
@@ -410,10 +417,8 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             info(timeAgo, top + stateText.measuredHeight)
             var y = top
             if (temp.visibility == VISIBLE) {
-                // The number and its no-break space end 24 px in; the unit (24 px, 1 px down) hangs past them. In RTL
-                // `.temp-attribute` is at the left and `text-align: var(--float-end)` is left: the number starts at the
-                // left edge (`.temp` keeps `direction: ltr` and its physical `margin-right`), the unit after it.
-                val end = if (rtl) temp.measuredWidth else w - ctx.px(24f)
+                // The number and unit stay LTR even when the pair is on the left in RTL.
+                val end = if (rtl) temp.measuredWidth else w - unitWidth
                 temp.layout(end - temp.measuredWidth, y, end, y + temp.measuredHeight)
                 val uTop = y + ctx.px(1f)
                 tempUnit.layout(end, uTop, end + tempUnit.measuredWidth, uTop + tempUnit.measuredHeight)
@@ -440,7 +445,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
      * larger font (the theme's font scale) makes a line above it taller than its 33.6 px, and this one follows it.
      */
     private fun attributeTop(h: Int, tallest: Int): Int {
-        fun line(v: View) = max(33.6f * ctx.dp, v.measuredHeight.toFloat())
+        fun line(v: View) = max(bigLine * ctx.dp, v.measuredHeight.toFloat())
         val column = tallest + line(stateText) - stateText.measuredHeight
         val above = if (temp.visibility == VISIBLE) line(temp) else 0f
         return ((h - column) / 2 + above - (attrText.measuredHeight - attrText.textSize) / 2).roundToInt()
@@ -470,7 +475,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                 shown = types
                 removeAllViews()
                 for (t in if (pageRtl(this)) types.asReversed() else types) {
-                    val tab = cssText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM).apply {
+                    val tab = cssText(ctx, ctx.pageSize(PageSize.M), theme.primaryTextColor, Inter.MEDIUM).apply {
                         text = HaText.ui(
                             when (t) {
                                 "hourly" -> "ui.card.weather.hourly"
@@ -524,7 +529,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
 
     private inner class ForecastRow : ViewGroup(ctx.context) {
         private inner class Item(val day: ForecastDay, header: Boolean, val hourly: Boolean, val dayNight: Boolean) {
-            val label = text(14f, if (header) theme.secondaryTextColor else theme.primaryTextColor).apply {
+            val label = text(ctx.pageSize(PageSize.M), if (header) theme.secondaryTextColor else theme.primaryTextColor).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 cssWrap()
             }
@@ -535,8 +540,8 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                     if (cond.isNotEmpty()) contentDescription = conditionLabel(cond)
                 }
             }
-            val temp = text(16f, theme.primaryTextColor).apply { gravity = Gravity.CENTER_HORIZONTAL }
-            val low = day.templow?.let { text(14f, theme.secondaryTextColor).apply { gravity = Gravity.CENTER_HORIZONTAL } }
+            val temp = text(ctx.pageSize(PageSize.L), theme.primaryTextColor).apply { gravity = Gravity.CENTER_HORIZONTAL }
+            val low = day.templow?.let { text(ctx.pageSize(PageSize.M), theme.secondaryTextColor).apply { gravity = Gravity.CENTER_HORIZONTAL } }
 
             init {
                 val ms = EntityStore.parseIsoEpochSeconds(day.datetime)?.let { (it * 1000).toLong() }
@@ -597,7 +602,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             // `.forecast-day-header` asks for `var(--ha-font-weight-semi-bold)`, which HA 20261125.1 never defines, so the browser falls back to regular (400).
             val headerWeight = theme.vars["ha-font-weight-semi-bold"]?.trim()?.toIntOrNull() ?: Inter.REGULAR
             groups = byDay.values.map { days ->
-                val header = if (!showHeader) null else text(14f, theme.primaryTextColor, weight = headerWeight).apply {
+                val header = if (!showHeader) null else text(ctx.pageSize(PageSize.M), theme.primaryTextColor, weight = headerWeight).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                     text = EntityStore.parseIsoEpochSeconds(days[0].datetime)?.let { HaFormat.formatDateWeekdayShort((it * 1000).toLong()) }.orEmpty()
                     normalLineBox(this)

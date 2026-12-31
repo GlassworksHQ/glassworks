@@ -35,6 +35,8 @@ export async function kilnBeta({ pr, frame }, token) {
   }
   const pull = await get('/pulls/' + pr);
   const sha = pull.head?.sha;
+  const author = pull.user?.login;
+  const assoc = pull.author_association;
   if (
     pull.state !== 'open' ||
     pull.base?.ref !== 'main' ||
@@ -42,6 +44,17 @@ export async function kilnBeta({ pr, frame }, token) {
     !/^[a-f0-9]{40}$/.test(sha)
   )
     return { ready: false, reason: 'Requires an open Glassworks PR targeting main.' };
+  if (
+    typeof author !== 'string' ||
+    !/^[a-z0-9-]{1,39}$/i.test(author) ||
+    !['OWNER', 'MEMBER', 'COLLABORATOR'].includes(assoc)
+  )
+    return { ready: false, reason: 'Only pull requests authored by a maintainer can be used as a Kiln beta.' };
+  if (token) {
+    const access = await get('/collaborators/' + encodeURIComponent(author) + '/permission');
+    if (!['maintain', 'admin'].includes(access.role_name))
+      return { ready: false, reason: 'Only pull requests authored by a maintainer can be used as a Kiln beta.' };
+  }
   const environment = 'kiln-beta-' + pr + '-' + frame;
   const pending = {
     ready: false,
@@ -65,6 +78,8 @@ export async function kilnBeta({ pr, frame }, token) {
   const route = deployment.payload?.route ?? '/' + frame;
   if (typeof route !== 'string' || !/^\/[a-z0-9][a-z0-9.-]{0,80}$/.test(route)) return pending;
   const link = new URL(last.environment_url);
-  if (!/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(link.origin) || link.href !== link.origin + route) return pending;
+  const sameOrigin = link.origin === 'https://kiln.glassworks.dev' && link.href === `${link.origin}/beta/${pr}${route}`;
+  const legacyPreview = /^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(link.origin) && link.href === link.origin + route;
+  if (!sameOrigin && !legacyPreview) return pending;
   return { ready: true, pr, frame, sha, url: link.href };
 }

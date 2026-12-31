@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
-import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -70,6 +69,7 @@ class TileCoreFeaturesSlice4Test {
     }
 
     private val calls = ArrayList<Call>()
+    private var release = "2026.12.0"
     private var registryDefaultCode: Map<String, JSONObject> = emptyMap()
     private val notices = mutableListOf<String>()
     private var connected = true
@@ -115,7 +115,7 @@ class TileCoreFeaturesSlice4Test {
             }
             if (holdWsCallbacks) pendingWs += run else run()
         },
-        haConfig = { JSONObject("""{"unit_system": {"temperature": "°C", "length": "km"}}""") },
+        haConfig = { JSONObject("""{"version":"$release","unit_system": {"temperature": "°C", "length": "km"}}""") },
     ).apply { this.cardLayout = cardLayout }
 
     private fun buildTile(
@@ -719,6 +719,72 @@ class TileCoreFeaturesSlice4Test {
         assertEquals(3, call.data.length())
     }
 
+    @Test fun onlyJanuaryAndLaterPushTheOtherSliderAndSendTheDisplayedPair() {
+        for (version in listOf("2026.11.0", "2026.12.0", "2027.1.0b1")) {
+            release = version
+            calls.clear()
+            val (tile, store) = rangeTile("slider")
+            val sliders = tile.all().filterIsInstance<HaHorizontalSliderView>().filter { it.isShown }
+            sliderProgress(sliders[0], 95f) // 79
+            val expected = if (version == "2027.1.0b1") 79.0 else 76.0
+            for (slider in sliders) assertEquals(expected, 60.0 + slider.value * 20.0, 0.001)
+            store.putLocal(hallRange(high = 77.0))
+            assertRangeCall(expected, if (expected == 79.0) expected else 77.0)
+        }
+    }
+
+    /** The tile can be built before Home Assistant says its version: each edit follows the version known then. */
+    @Test fun aTileBuiltBeforeTheVersionStopsAtTheOtherEndOnceItsHaIsOlder() {
+        for ((version, expected) in listOf("2026.12.0" to 76.0, "2027.1.0" to 79.0)) {
+            release = ""
+            calls.clear()
+            val (tile, _) = rangeTile("slider")
+            release = version
+            sliderProgress(tile.all().filterIsInstance<HaHorizontalSliderView>().first { it.isShown }, 95f)
+            assertRangeCall(expected, 76.0.coerceAtLeast(expected))
+        }
+        release = ""
+        calls.clear()
+        val (tile, store) = rangeTile("buttons")
+        release = "2026.12.0"
+        store.putLocal(hallRange(70.0, 70.0))
+        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+        assertFalse(tile.shownWith(dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment"))!!.isEnabled)
+    }
+
+    @Test fun januaryTileButtonsCanPushFromEqualTargetsAtTheMinimum() {
+        release = "2027.1.0"
+        val (tile, store) = rangeTile("buttons")
+        store.putLocal(hallRange(60.0, 60.0))
+        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+        val plus = dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment")
+        val low = tile.shownWith(plus)!!
+        assertTrue(low.isEnabled)
+        low.performClick()
+        assertRangeCall(61.0, 61.0)
+    }
+
+    @Test fun januaryLoweringTheHighSliderPushesTheLowOneButASingleTargetStaysSingle() {
+        release = "2027.1.0"
+        val (tile, _) = rangeTile("slider")
+        val sliders = tile.all().filterIsInstance<HaHorizontalSliderView>().filter { it.isShown }
+        sliderProgress(sliders[1], 0f)
+        assertTrue(sliders.all { it.value == 0f })
+        assertRangeCall(60.0, 60.0)
+        calls.clear()
+        val single = EntityState("climate.hall", "heat", mapOf("supported_features" to 1,
+            "temperature" to 68.0, "min_temp" to 60.0, "max_temp" to 80.0, "target_temp_step" to 1.0))
+        val (view, _) = buildTile(
+            """{"type":"tile","entity":"climate.hall","features":[{"type":"target-temperature","style":"slider"}]}""",
+            single,
+        )
+        sliderProgress(view.all().filterIsInstance<HaHorizontalSliderView>().single { it.isShown }, 100f)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        val data = calls.single().data
+        assertEquals(80.0, data.getDouble("temperature"), 0.0)
+        assertFalse(data.has("target_temp_low") || data.has("target_temp_high"))
+    }
+
     @Test fun raisingOnlyTheLowerTargetKeepsTheOtherPanelsNewUpperTarget() {
         val (tile, store) = rangeTile("buttons")
         val plus = dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment")
@@ -1250,22 +1316,24 @@ class TileCoreFeaturesSlice4Test {
         bar.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         bar.layout(0, 0, w, h)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        // Record drawPath calls to guard the paint contract directly (the 50% black y=0 fringe only manifests on
-        // hardware Skia, where device parity is the pixel guard; software bitmap rendering is a smoke check).
-        data class DrawnPath(val fillType: Path.FillType, val color: Int, val hasBlur: Boolean, val shadowRadius: Float)
-        val drawn = ArrayList<DrawnPath>()
+        // The shadow is blurred once, on a bitmap of the bar's size, and copied: hardware Skia, which gave a blurred path a
+        // 50% black fringe at y=0, never blurs it. What's copied is the guard then.
+        val copied = ArrayList<Bitmap>()
         val canvas = object : Canvas(bmp) {
+            override fun drawBitmap(bitmap: Bitmap, left: Float, top: Float, paint: Paint?) {
+                if (bitmap.width == w && bitmap.height == h) copied += bitmap
+                super.drawBitmap(bitmap, left, top, paint)
+            }
             override fun drawPath(path: Path, paint: Paint) {
-                drawn += DrawnPath(path.fillType, paint.color, paint.maskFilter is BlurMaskFilter, paint.shadowLayerRadius)
+                assertFalse("the inset shadow is blurred in place", path.fillType == Path.FillType.EVEN_ODD)
                 super.drawPath(path, paint)
             }
         }
         bar.draw(canvas)
-        val insetDraw = drawn.singleOrNull { it.fillType == Path.FillType.EVEN_ODD }
-        assertNotNull("expected EVEN_ODD inset-shadow drawPath call", insetDraw)
-        assertEquals("inset shadow paint uses 8% black, never opaque Color.BLACK", 0x14000000, insetDraw!!.color)
-        assertTrue("inset shadow uses BlurMaskFilter", insetDraw.hasBlur)
-        assertEquals("inset shadow avoids Paint.setShadowLayer", 0f, insetDraw.shadowRadius, 0f)
+        val shadow = copied.single()
+        assertEquals(Bitmap.Config.ALPHA_8, shadow.config)
+        val darkest = (0 until w).maxOf { x -> (0 until h).maxOf { y -> Color.alpha(shadow.getPixel(x, y)) } }
+        assertTrue("8% black at most, and some of it at the edge: $darkest of 255", darkest in 5..0x14)
         // Software-canvas smoke check: top row stays close to row 1 (device parity guards hardware Skia).
         val sampleX = (w * 0.72f).toInt()
         val topRed = Color.red(bmp.getPixel(sampleX, 0))

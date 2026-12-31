@@ -5,7 +5,7 @@
  "pngSha256": "46f244d7f3171617affc2ae9ef5fa3710626f2e1a97c8588cc9c12eae3d71e00",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -52,6 +52,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Room Target",
    "x": 808.3,
    "y": 92.41,
@@ -65,6 +71,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "לפני שעתיים",
    "x": 815.23,
    "y": 112.2,
@@ -78,6 +90,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "21.5 °C",
    "x": 24,
    "y": 103.8,
@@ -91,6 +109,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "היסטוריה",
    "x": 858.59,
    "y": 152,
@@ -104,6 +128,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "הצג עוד",
    "x": 24,
    "y": 155.8,

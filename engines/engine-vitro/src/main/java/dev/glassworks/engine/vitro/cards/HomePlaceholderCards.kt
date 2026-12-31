@@ -5,23 +5,30 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.FollowsViewport
 import dev.glassworks.engine.vitro.ui.viewport
+import dev.glassworks.engine.vitro.ui.cssRow
 
 /**
  * HA 2026's `empty-state` card (`hui-empty-state-card.ts`), what HA's Home dashboard shows a home with nothing set up
@@ -34,20 +41,37 @@ import dev.glassworks.engine.vitro.ui.viewport
  */
 class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val raw = config.raw
-    private val column: LinearLayout
+    private val column: CssColumn
 
     /** The title's and the content's lines are 1.6 of their size, unrounded (#3469): 22.4 CSS px for the content. */
     override val exactHeightPx: Float
-        get() = paddingTop + paddingBottom + column.exactColumnPx { (it as? TextView)?.let { tv -> tv.exactTextPx(1.6f * tv.textSize) } }
+        get() = paddingTop + paddingBottom + column.exactColumnPx { (it as? TextView)?.let { tv -> tv.exactTextPx(LINE * tv.textSize) } }
 
     init {
-        if (raw.optBoolean("content_only", false)) {
+        // The pinned December ha-reads.json strips January's new key from raw. Read the original until the pin moves.
+        val placeholder = truthy(config.source.opt("placeholder")) && HaRelease.has(HaChange.EMPTY_STATE_PLACEHOLDER, ctx.haConfig())
+        if (placeholder || raw.optBoolean("content_only", false)) {
             dropSurface()
             elevation = 0f
         }
+        // .placeholder comes after .content-only in hui-empty-state-card.ts, so its dashed border wins.
+        if (placeholder) {
+            val width = borderPx(2f, ctx.dp)
+            setPadding(width, width, width, width)
+            val outline = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = ctx.theme.cardBorderRadiusDp * ctx.dp
+            }
+            fun stroke() {
+                val color = ctx.colorOverride("divider-color") ?: ctx.theme.dividerColor
+                outline.setStroke(width, color, 3f * width, 3f * width)
+            }
+            stroke()
+            ctx.onColors(this) { stroke() }
+            background = outline
+        }
         // `.container { max-width: 640px; margin: 0 auto }`: as wide as the card up to 640 px, centered in it.
         val maxWidth = ctx.px(640f)
-        column = object : LinearLayout(ctx.context) {
+        column = object : CssColumn(ctx.context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val w = MeasureSpec.getSize(widthMeasureSpec)
                 val capped = if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && w > maxWidth) {
@@ -57,37 +81,39 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 }
                 super.onMeasure(capped, heightMeasureSpec)
             }
+
+            override fun exactOf(c: View): Double = if (c is TextView) c.exactTextPx(LINE * c.textSize).toDouble() else super.exactOf(c)
         }.apply {
-            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(ctx.px(16f), ctx.px(32f), ctx.px(16f), ctx.px(32f))
+            val vertical = if (placeholder) 24f else 32f
+            cssPadding(ctx, ctx.px(16f), vertical, ctx.px(16f), vertical)
             clipChildren = false
             clipToPadding = false
         }
-        fun gapBefore(): Int = if (column.childCount > 0) ctx.px(16f) else 0
+        fun gapBefore() = if (column.childCount > 0) 16f else 0f
         raw.truthyText("icon")?.let { icon ->
             val color = HaStateColor.cssColor(ctx, raw.truthyText("icon_color")) ?: ctx.theme.secondaryTextColor
             column.addView(MdiIconView(ctx.context).apply { setIcon(icon, color) },
-                LinearLayout.LayoutParams(ctx.px(64f), ctx.px(64f)).apply { topMargin = gapBefore() })
+                ctx.cssRow(ctx.px(64f), 64f, top = gapBefore()))
         }
         raw.truthyText("title")?.let { title ->
             // `font-size: var(--ha-font-size-xl)`: 20 px in HA's theme.
-            val xl = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(ctx.theme.vars["ha-font-size-xl"], 20f)
+            val xl = ctx.pageSize(PageSize.XL)
             column.addView(cssText(ctx, xl, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
                 text = title
                 gravity = Gravity.CENTER
                 cssWrap()
                 // No `line-height` of its own: the page's `--ha-line-height-normal`, 1.6.
-                lineBox(ctx, this, xl, 1.6f, cumulative = true)
-            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gapBefore() })
+                lineBox(ctx, this, xl, LINE, cumulative = true)
+            }, ctx.cssRow(WRAP_CONTENT, top = gapBefore()))
         }
         raw.truthyText("content")?.let { content ->
-            column.addView(cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+            column.addView(cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.secondaryTextColor).apply {
                 text = content
                 gravity = Gravity.CENTER
                 cssWrap()
-                lineBox(ctx, this, 14f, 1.6f, cumulative = true)
-            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gapBefore() })
+                lineBox(ctx, this, ctx.pageSize(PageSize.M), LINE, cumulative = true)
+            }, ctx.cssRow(WRAP_CONTENT, top = gapBefore()))
         }
         val buttons = raw.optJSONArray("buttons")
         if (buttons != null && buttons.length() > 0) {
@@ -126,9 +152,15 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 button.minimumHeight = ctx.px(40f)
                 row.addView(button)
             }
-            column.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = gapBefore() })
+            // Buttons on one line are 40 px.
+            column.addView(row, ctx.cssRow(MATCH_PARENT, 40f, top = gapBefore(), least = true))
         }
         addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
+    }
+
+    private companion object {
+        /** `--ha-line-height-normal`. */
+        const val LINE = 1.6f
     }
 }
 
@@ -160,7 +192,7 @@ class StartingCardView(ctx: VitroCardContext, @Suppress("unused") private val co
         }
         val spinner = HaSpinner(ctx, 48f).apply { alpha = 0f; animate().alpha(1f).setStartDelay(500L).setDuration(150L).start() }
         column.addView(spinner, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)).apply { bottomMargin = ctx.px(20f) })
-        column.addView(cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+        column.addView(cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
             text = HaText.ui("ui.panel.lovelace.cards.starting.description")
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -170,7 +202,7 @@ class StartingCardView(ctx: VitroCardContext, @Suppress("unused") private val co
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // `height: calc(100vh - var(--header-height))`.
         val header = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(ctx.theme.vars["header-height"], 56f)
-        val h = (ctx.viewport.heightPx - ctx.px(header)).coerceAtLeast(0)
+        val h = (ctx.viewport.heightPx - ctx.span(0f, header)).coerceAtLeast(0)
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
     }
 }

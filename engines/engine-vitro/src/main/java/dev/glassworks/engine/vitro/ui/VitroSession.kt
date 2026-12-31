@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.energy.EnergyCollection
 import dev.glassworks.engine.vitro.energy.EnergyInfo
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
+import dev.glassworks.engine.vitro.energy.EnergyResources
 import dev.glassworks.engine.vitro.energy.EnergyZones
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -228,6 +229,8 @@ class VitroSession(
      * when the panel has no copy for this Home Assistant: a web island starts its card's storage from it (#881).
      */
     val pageStorage: () -> JSONObject? = { null },
+    /** The web context this page opened with ([dev.glassworks.web.WebContexts]): what it still says after a sign-out isn't the next one's. */
+    val pageContext: String? = null,
     /**
      * HA's `showToast`: a toast over the page ([HaToast]), which outlives the card or sheet that showed it (an update
      * that failed after its dialog closed). Main thread. The default (tests, no engine) shows nothing.
@@ -257,10 +260,15 @@ class VitroSession(
      * dialog shows while it's open. The default (tests, no engine) is [watchEntity] for each, which never ends.
      */
     val followWhile: (entityIds: Set<String>) -> () -> Unit = { ids -> ids.forEach(watchEntity); { } },
+    /** Calendar details can hand off editing even when the read-only panel is native. */
+    val openCalendarPage: () -> Unit = { navigate("/calendar") },
     val openAssist: (startListening: Boolean, pipelineId: String) -> Unit = { _, _ -> },
     /** Process-wide sign-in number (`HaAuth.signInGeneration`) this session was created for; null in standalone card tests. */
     val signIn: Long? = null,
 ) {
+    /** The player whose media card opened the media page last: the only one that page is Vitro's to draw for. */
+    internal var browsedPlayer: String? = null
+
     /** The page's window ([VitroView.viewport], which sets it here), which media queries, `vw` and `vh` ask for; null for a card outside a page (tests). */
     internal var viewport: HostViewport? = null
 
@@ -284,10 +292,14 @@ class VitroSession(
     internal var cameraTalk: dev.glassworks.engine.vitro.camera.CameraTalkPage? = null
     /** Unique per-session identifier used to scope unsigned `media-source://` bitmap cache keys without retaining the session. */
     internal val id: Long = nextSessionId.incrementAndGet()
+    /** The text sizes this page's `card_mod` templates answered. */
+    internal val cardModSizes = CardModSizes()
     /** The page the cards are on ([PageControls]), or null without one. */
     internal var page: PageControls? = null
     /** The pictures nothing answered for, asked for again when the connection is back. */
     internal val picturesAgain by lazy(LazyThreadSafetyMode.NONE) { PicturesAgain(this) }
+    /** The script files the web cards' pages couldn't load, asked for again (main thread). */
+    internal val lateScripts by lazy(LazyThreadSafetyMode.NONE) { LateScripts(this) }
     /** Tests set their own limit. */
     internal var big: BigPictures? = null
     /** The pictures shown at the size they're drawn at, and their limit. */
@@ -302,6 +314,7 @@ class VitroSession(
 
     /** When the cards draw the states that come in ([StateDraws]). */
     internal val stateDraws = StateDraws(main)
+    internal var loadingSlots: LoadingSlots? = null
 
     /** When its graphs draw the data that comes in ([GraphTurns]). */
     internal val graphTurns = GraphTurns(main)
@@ -319,6 +332,16 @@ class VitroSession(
     /** HA's energy collections on this page's connection, by key (HA's `connection._energy_<key>`). Main thread. */
     private val energyCollections = HashMap<String, EnergyCollection>()
 
+    /** By the view that asked: one beside the page (over the photos) has its own, and takes only that along. Main thread. */
+    internal val energyChecks = LinkedHashMap<Any, () -> Unit>()
+
+    /**
+     * The Energy settings as last read, kept when the collection that read them goes: Home Assistant still has them. Those of
+     * another release don't count: the next card reads them again.
+     */
+    private var energyPrefs: EnergyPrefs? = null
+    internal val energyResources get() = haConfig().let { config -> energyPrefs?.takeIf { it.fits(config) }?.let { EnergyResources.check(config, it) } }
+
     /**
      * The energy collection [key], made on first use: every card that reads it shares its fetches, as HA's do. Its
      * dates follow the user's `time_zone` setting, Home Assistant's zone (`get_config`) and the panel's. [savedPreset]
@@ -329,6 +352,8 @@ class VitroSession(
     fun energyCollection(key: String, savedPreset: (() -> String?)? = null, savedCombine: () -> Boolean? = { null }): EnergyCollection = energyCollections[key]?.also { made -> if (savedPreset != null) made.follow(savedPreset(), savedCombine()) } ?:
         EnergyCollection(
             key, callWs, watchConnection,
+            haConfig = haConfig,
+            watchConfig = { changed -> watchConfig { changed() } },
             zones = {
                 val local = HaLocale.deviceTimeZone().toZoneId()
                 val server = (haConfig().optString("time_zone").ifEmpty { null } ?: HaLocale.serverTimeZone)
@@ -352,12 +377,19 @@ class VitroSession(
             knowsSaved = savedPreset != null,
             savedCombine = savedCombine(),
             midnightRollover = key == EnergyPanel.NOW && pageUrl()?.let { LovelaceParser.parseRoute(it).first } == EnergyPanel.PANEL,
-        ).also { energyCollections[key] = it }
+        ).also { collection ->
+            energyCollections[key] = collection
+            collection.onPreferences = { read ->
+                energyPrefs = read
+                if (energyResources != null) energyChecks.values.toList().forEach { it() }
+            }
+        }
 
     private fun co2Entities() = HaDisplay.registry.filterValues { it.platform == "co2signal" }.keys.toList()
 
     /** Only the generated Energy panel owns all its runtime lookups. Its cards can stay mounted across a meter change. */
     internal fun updateEnergyPrefs(prefs: EnergyPrefs, retainRuntime: (Set<String>) -> Unit) {
+        energyPrefs = prefs
         val collections = energyCollections.values
         val info = collections.firstNotNullOfOrNull { it.state?.info } ?: EnergyInfo.EMPTY
         retainRuntime(EnergyPanel.runtimeEntities(prefs, co2Entities(), info))
@@ -365,14 +397,14 @@ class VitroSession(
     }
 
     /**
-     * Runs [then] on the main thread once the store has each of [ids]' states or Home Assistant has said it has none:
+     * Runs [then] on the main thread once the store has each of [ids]' states, or Home Assistant has said it has none or failed to send it:
      * they join the entity subscription ([watchEntity]). A state that hasn't come in [STATES_WAIT_MS] is done without, and
      * [late] runs once they're all there after all. The returned handle ends the wait: neither runs after it. Main thread.
      */
     internal fun withStates(ids: Set<String>, then: () -> Unit, late: () -> Unit): () -> Unit {
         // External statistics such as source:meter never have a state or a missing-entity snapshot.
         val entities = ids.filter(CoreRules::isCoreEntityId)
-        fun waiting() = entities.any { store[it] == null && !store.isMissing(it) }
+        fun waiting() = !entities.all(store::isSettled)
         // Even those with a state: a dialog may have brought it, and takes it along when it closes.
         entities.forEach(watchEntity)
         if (!waiting()) {

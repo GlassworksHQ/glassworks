@@ -1,6 +1,6 @@
 {
   "_comment": "HA frontend element declarations (Apache-2.0, Copyright Home Assistant contributors). Run tools/vitro-parity/ha-element-vars.mjs to update.",
-  "frontend": "20261125.5",
+  "frontend": "20261125.7",
   "light": {
     "app-header-background-color": "var(--sidebar-background-color)",
     "app-header-border-bottom": "1px solid var(--divider-color)",

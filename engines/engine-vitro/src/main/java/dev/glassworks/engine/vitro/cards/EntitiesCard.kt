@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.pageStates
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
@@ -65,6 +66,18 @@ class EntitiesCardView(
         if (col.visibility == GONE || headerFooter?.none != true) return 0
         return CssMinContent.naturalWidthPx(col) + paddingLeft + paddingRight
     }
+
+    // The sidebar asks for max-content before dividing its space. Entity rows take all
+    // the width offered, so limit that first pass to their natural single-line width.
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val preferred = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) maxContentWidthPx() else 0
+        val widthSpec = if (preferred > 0) {
+            val width = resolveSize(maxOf(preferred, suggestedMinimumWidth), widthMeasureSpec)
+            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
+        } else widthMeasureSpec
+        super.measureCard(widthSpec, heightMeasureSpec)
+    }
+
     /** The header's height and the title's place in it, by the title's size now. */
     private var fitTitle: () -> Unit = {}
     override fun onTitleFont() = fitTitle()
@@ -395,18 +408,13 @@ class EntitiesCardView(
 
         /** Renewing manager for nested `group.*` memberships (avoids dynamic [observe] CME and non-renewable drop). */
         fun nestedGroupWatcher(onUpdate: () -> Unit): (EntityState?) -> Unit {
-            val active = AtomicBoolean(true); val posted = AtomicBoolean(false)
+            val active = AtomicBoolean(true)
             val watched = LinkedHashSet<String>(); val handles = HashMap<String, () -> Unit>()
             val replay: () -> Unit = { if (active.get()) guarded("update") { onUpdate() } }
             fun sub(gid: String) {
                 if (!active.get() || gid in handles) return
-                handles[gid] = ctx.store.subscribe(gid) { _ ->
-                    if (!active.get() || !posted.compareAndSet(false, true)) return@subscribe
-                    ctx.main.post {
-                        posted.set(false)
-                        if (!active.get()) return@post
-                        if (paused) { if (replay !in nestedStale) nestedStale += replay } else replay()
-                    }
+                handles[gid] = this@EntitiesCardView.pageStates(ctx).follow(gid) {
+                    if (paused) { if (active.get() && replay !in nestedStale) nestedStale += replay } else replay()
                 }
             }
             renewing {
@@ -507,7 +515,8 @@ class EntitiesCardView(
         fun entityRow(rowCfg: EntityRowConfig): View {
             if (rowCfg.rowType == "entity" && rowCfg.entity.startsWith("weather.")) return weatherRow(rowCfg)
             val mode = EntityRowSupport.rowMode(rowCfg)
-            val hasSecondary = EntityRowSupport.hasSecondaryLine(rowCfg)
+            val content = ContentLine.row(ctx, rowCfg)
+            val hasSecondary = content?.visible ?: EntityRowSupport.hasSecondaryLine(rowCfg)
             val hasDomainControl = EntityRowControls.hasControl(rowCfg)
             val isCover = rowCfg.rowType == "entity" && rowCfg.entity.startsWith("cover.")
             val hasAttrAffix = EntityRowSupport.hasAttributeAffix(rowCfg)
@@ -633,6 +642,7 @@ class EntitiesCardView(
                 if (secondaryView != null && control?.secondary != null) {
                     (control.view as? ReadsMore)?.let { more -> ctx.showRelativeOr(secondaryView, s, control.secondary.invoke(s), more.secondLineTicker) } ?: run { secondaryView.text = control.secondary.invoke(s) }
                 }
+                else if (secondaryView != null && content != null) content.bind(secondaryView, s)
                 else if (secondaryView != null) {
                     val disp = EntityRowSupport.secondaryDisplay(s, secSpec, ctx.now(), ctx.haConfig(), nameView.text.toString(), rowCfg.timeFormat)
                     ctx.showRelativeOr(secondaryView, s, disp?.text.orEmpty(), secondaryTicker)

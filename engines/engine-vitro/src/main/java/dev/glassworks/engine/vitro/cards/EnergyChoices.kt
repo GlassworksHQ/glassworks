@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.auth.OAuth
+import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.energy.EnergyRanges
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.web.HaPageData
@@ -17,9 +18,9 @@ import org.json.JSONObject
  * four kinds of value below, each checked as it's written and as it's read. Until something is chosen here it's what Home
  * Assistant's web UI has on this panel ([VitroCardContext.pageStorage]), which choosing here leaves as it is. The last one
  * chosen wins, wherever that was: a choice made here has its time beside it, and the web UI's has the one it was seen to
- * change at ([HaPageStorage.changedAt], #3595, #4057).
+ * change at ([HaPageStorage.changedAt], #3595, #4057). What the device charts remember is apart for each [resource] (2027.1).
  */
-internal class EnergyChoices(private val ctx: VitroCardContext, private val clock: () -> Long = System::currentTimeMillis) {
+internal class EnergyChoices(private val ctx: VitroCardContext, private val resource: String = EnergyPrefs.ELECTRICITY, private val clock: () -> Long = System::currentTimeMillis) {
     private val prefs by lazy { HaPageData.prefs(ctx.context, HaPageData.ENERGY_PREFS) }
 
     /** The preset a collection's period starts from, by HA's key. */
@@ -32,18 +33,22 @@ internal class EnergyChoices(private val ctx: VitroCardContext, private val cloc
 
     /** The devices chart's shape: `bar` or `pie`. */
     var shape: String?
-        get() = read("shape", SHAPE, ::shape)?.let { JSONArray("[$it]").getString(0) }
-        set(v) = write("shape", JSONObject.quote(v.orEmpty()), ::shape)
+        get() = read(named("shape"), web(SHAPE), ::shape)?.let { JSONArray("[$it]").getString(0) }
+        set(v) = write(named("shape"), JSONObject.quote(v.orEmpty()), ::shape)
 
     /** The devices hidden in the donut's legend, by their statistics. */
     var hiddenInPie: Set<String>
-        get() = hidden("hidden-pie", HIDDEN_PIE)
-        set(v) = write("hidden-pie", JSONArray(v.toList()).toString(), ::statistics)
+        get() = hidden(named("hidden-pie"), web(HIDDEN_PIE))
+        set(v) = write(named("hidden-pie"), JSONArray(v.toList()).toString(), ::statistics)
 
     /** The devices hidden in the hour-by-hour chart's legend. */
     var hiddenByHour: Set<String>
-        get() = hidden("hidden-detail", HIDDEN_BY_HOUR)
-        set(v) = write("hidden-detail", JSONArray(v.toList()).toString(), ::statistics)
+        get() = hidden(named("hidden-detail"), web(HIDDEN_BY_HOUR))
+        set(v) = write(named("hidden-detail"), JSONArray(v.toList()).toString(), ::statistics)
+
+    /** `storageKey` (resource-storage.ts): electricity keeps the names it had before there were others. */
+    private fun web(name: String) = (if (resource == EnergyPrefs.ELECTRICITY) "energy" else resource) + "-" + name
+    private fun named(name: String) = if (resource == EnergyPrefs.ELECTRICITY) name else "$name/$resource"
 
     private fun hidden(name: String, web: String): Set<String> =
         read(name, web, ::statistics)?.let(::JSONArray)?.let { a -> (0 until a.length()).mapTo(LinkedHashSet()) { a.getString(it) } } ?: emptySet()
@@ -88,9 +93,9 @@ internal class EnergyChoices(private val ctx: VitroCardContext, private val cloc
 
         /** An earlier Vitro's: what HA's web UI had when the choice was made. */
         const val THEN = "then:"
-        const val SHAPE = "energy-devices-graph-chart-type"
-        const val HIDDEN_PIE = "energy-devices-pie-hidden-stats"
-        const val HIDDEN_BY_HOUR = "energy-devices-hidden-stats"
+        const val SHAPE = "devices-graph-chart-type"
+        const val HIDDEN_PIE = "devices-pie-hidden-stats"
+        const val HIDDEN_BY_HOUR = "devices-hidden-stats"
         fun periodKey(collection: String) = "energy-default-period-_$collection"
         fun combineKey(collection: String) = "energy-combine-sources-_$collection"
 

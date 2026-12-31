@@ -134,12 +134,19 @@ object VitroFonts {
             when (val web = WebFonts.lookup(f.name, weight, italic, generic, sizeSp)) {
                 is WebFonts.Lookup.Ready -> return web.typeface
                 // A family Vitro has draws its own face while the sheets are read, in case one declares it too.
-                WebFonts.Lookup.Loading -> if (f.own != null) return builtIn(context, f.own, weight, sizeSp, italic)
+                WebFonts.Lookup.Loading -> {
+                    loadingAskCount++
+                    if (f.own != null) return builtIn(context, f.own, weight, sizeSp, italic)
+                }
                 WebFonts.Lookup.Absent -> if (f.own != null) return builtIn(context, f.own, weight, sizeSp, italic)
             }
         }
         return builtIn(context, Face.SYSTEM, weight, sizeSp, italic)
     }
+
+    /** Count of `WebFonts.Lookup.Loading` answers on the main thread; lets views tell if only prepared views asked. */
+    internal var loadingAskCount: Long = 0L
+        private set
 
     /**
      * One family of a list, read once: its name, whether it's a bare generic keyword, the face Vitro has by that name,
@@ -445,8 +452,11 @@ var Paint.cssTypeface: Typeface?
  *
  * Any spacing but zero also turns the font's optional ligatures off ([cssFontFeatures]), as Gecko does. Set a text's
  * own `fontFeatureSettings` (a `tnum`) before its spacing: assigning them after drops what the spacing turned off.
+ *
+ * A length over a text of 0 px is no number, and nothing to space.
  */
-fun TextView.setCssLetterSpacing(em: Float) {
+fun TextView.setCssLetterSpacing(spacing: Float) {
+    val em = if (spacing.isFinite()) spacing else 0f
     setCssText()
     letterSpacing = em
     val own = cssOwnFeatures(fontFeatureSettings)
@@ -494,7 +504,7 @@ interface PicksLigatures {
 }
 
 /** A plain text that can wrap as CSS does (`cssWrap`), its ligatures picked by its text. */
-internal open class CssWrapText(context: Context) : TextView(context), PicksLigatures {
+internal open class CssWrapText(context: Context) : CastingText(context), PicksLigatures {
     override var ligatureRule: CssLigatureRule? = null
 
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
@@ -547,7 +557,8 @@ private fun cssOwnFeatures(settings: String?): String? =
     settings?.removePrefix(NO_OPTIONAL_LIGATURES)?.removePrefix(",")?.trim()?.takeIf { it.isNotEmpty() }
 
 /** [TextView.setCssLetterSpacing] for text drawn straight on a canvas. */
-fun Paint.setCssLetterSpacing(em: Float) {
+fun Paint.setCssLetterSpacing(spacing: Float) {
+    val em = if (spacing.isFinite()) spacing else 0f
     setCssFlags()
     letterSpacing = em
     val features = cssFontFeatures(fontFeatureSettings, em)

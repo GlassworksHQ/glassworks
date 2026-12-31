@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.compat.VitroSupport
@@ -91,29 +92,14 @@ class HaConfigErrorsTest {
         fun config(version: String) = JSONObject().put("version", version)
         val tile = """{"type":"tile","entity":"light.a","primary":[{"type":"text","text":"Desk"}]}"""
         val january = config("2027.1.0b0")
-        for ((key, json) in listOf(
-            "primary" to """{"type":"grid","cards":[$tile]}""",
-            "secondary" to """{"type":"tile","entity":"sensor.a","secondary":[]}""",
-            "secondary" to """{"type":"tile","entity":"sensor.a","secondary":false}""",
-            "primary" to """{"type":"tile","entity":"sensor.a","primary":""}""",
-            "placeholder" to """{"type":"empty-state","placeholder":true}""",
-        )) {
-            val parsed = view(json)
-            assertNull("older releases ignore $key", parsed.webFallback)
-            assertNull("before get_config", NewerCards.decision(parsed, null))
-            for (version in listOf("2026.10.4", "2026.11.0", "2026.12.3", "")) {
-                assertNull("$version $key", NewerCards.decision(parsed, config(version)))
-            }
-            for (server in listOf(january, config("2027.2.0"))) {
-                val decision = NewerCards.decision(parsed, server)
-                assertTrue("$key $decision", decision?.reason?.contains(key) == true)
-                assertEquals(WebFallback.Rule.CARD_OPTIONS, decision?.rule)
-            }
-        }
         for (json in listOf(
+            """{"type":"grid","cards":[$tile]}""",
+            """{"type":"tile","entity":"sensor.a","secondary":[]}""",
+            """{"type":"tile","entity":"sensor.a","secondary":false}""",
+            """{"type":"tile","entity":"sensor.a","primary":""}""",
+            """{"type":"entities","entities":[{"entity":"sensor.a","secondary":[{"type":"state"}]}]}""",
             """{"type":"tile","entity":"light.a","name":"Lamp","state_content":"state","primary_typo":true}""",
             """{"type":"tile","entity":"light.a","secondary":null,"placeholder":true}""",
-            """{"type":"empty-state","placeholder":false}""",
             """{"type":"entities","entities":[{"entity":"sensor.a","secondary_info":"last-changed"}]}""",
         )) {
             val parsed = view(json)
@@ -123,34 +109,62 @@ class HaConfigErrorsTest {
         assertNull(NewerCards.decision(view(popUp), january))
         val content = BubblePopUps.ownCards(card(popUp))
         assertNull(NewerCards.popUpReason(content, config("2026.12.3")))
-        assertTrue(NewerCards.popUpReason(content, january)?.contains("primary") == true)
+        assertNull(NewerCards.popUpReason(content, january))
     }
 
-    /** Frontend 20261223.0. Retire each case when its native renderer takes over. */
+    @Test fun januaryPlaceholdersStayNativeEvenBeforeTheOptionListIsRepinned() {
+        val january = JSONObject().put("version", "2027.1.0b0")
+        for (enabled in listOf(true, false)) {
+            val json = """{"type":"empty-state","placeholder":$enabled}"""
+            assertTrue(NativeOptions.cardReasons("empty-state", JSONObject(json)).isEmpty())
+            val parsed = view(json)
+            assertNull(parsed.webFallback)
+            assertNull(NewerCards.decision(parsed, january))
+            assertNull(NewerCards.popUpReason(listOf(card(json)), january))
+        }
+    }
+
+    /** What Vitro draws from January on is native there, and stays on Home Assistant's page where that doesn't know it. */
     @Test
-    fun januaryCardsAndNestedOptionsAlreadyUseHomeAssistantsPage() {
-        // The existing schema checks nested keys even before the server reports its version.
+    fun januaryOptionsVitroDrawsAreNativeFromJanuaryOnly() {
+        fun version(v: String) = JSONObject().put("version", v)
         for ((key, json) in listOf(
-            "entities[0].secondary" to """{"type":"entities","entities":[{"entity":"sensor.a","secondary":[{"type":"state"}]}]}""",
-            "timer-progress" to """{"type":"tile","entity":"timer.a","features":[{"type":"timer-progress"}]}""",
-            "time-set" to """{"type":"tile","entity":"datetime.a","features":[{"type":"time-set"}]}""",
+            "timer-progress" to """{"type":"tile","entity":"timer.a","features":[{"type":"toggle"},{"type":"timer-progress"}]}""",
+            "time-set" to """{"type":"tile","entity":"datetime.a","features":[{"type":"time-set","time_format":"24"}]}""",
+            "time-set" to """{"type":"tile","entity":"time.a","features":[{"type":"time-set"}]}""",
             "hidden_entities" to """{"type":"home-summary","summary":"climate","hidden_entities":["sensor.a"]}""",
             "hide_empty" to """{"type":"home-summary","summary":"alerts","hide_empty":true}""",
-            "resource" to """{"type":"energy-devices-graph","resource":"water"}""",
-            "show_untracked" to """{"type":"energy-sankey","show_untracked":false}""",
         )) {
-            val reason = view(json).webFallback?.reason
-            assertTrue("$key $reason", reason?.contains(key) == true)
+            for (config in listOf(json, """{"type":"vertical-stack","cards":[$json]}""",
+                """{"type":"conditional","conditions":[{"condition":"screen","media_query":"(min-width: 1px)"}],"card":$json}""",
+                """{"type":"custom:auto-entities","card":{"type":"grid"},"card_param":"cards","filter":{"include":[{"domain":"timer","options":$json}]}}""")) {
+                val parsed = view(config)
+                assertNull(config, parsed.webFallback)
+                for (v in listOf(version("2027.1.0b0"), version("2027.1.0.dev202612290223"), JSONObject())) {
+                    assertNull("$v $config", NewerCards.decision(parsed, v))
+                    assertNull(NewerCards.popUpReason(listOf(card(config)), v))
+                }
+                for (v in listOf("2026.10.4", "2026.11.3", "2026.12.4")) {
+                    val reason = NewerCards.decision(parsed, version(v))?.reason
+                    assertTrue("$v $config $reason", reason?.contains(key) == true)
+                    assertTrue(NewerCards.popUpReason(listOf(card(config)), version(v))?.contains(key) == true)
+                }
+            }
         }
-        val january = JSONObject().put("version", "2027.1.0")
-        for (type in listOf(
-            "energy-resource-graph", "energy-heat-graph", "energy-resource-sankey", "heat-sankey", "energy-resource-flow-sankey",
-            "water-devices-graph", "water-devices-detail-graph", "gas-devices-graph", "gas-devices-detail-graph",
-            "heat-devices-graph", "heat-devices-detail-graph",
-        )) {
-            val parsed = view("""{"type":"$type"}""")
-            assertEquals(type, (parsed.webFallback ?: NewerCards.decision(parsed, january))?.cardType)
-        }
+        // What the native views can't read still goes to Home Assistant, whatever the release.
+        for (json in listOf(
+            """{"type":"tile","entity":"datetime.a","features":[{"type":"time-set","time_format":"metric"}]}""",
+            """{"type":"home-summary","summary":"climate","hidden_entities":"sensor.a"}""",
+        )) assertNotNull(json, view(json).webFallback)
+    }
+
+    /** A card type newer than Vitro's lists is only a mistake where the release can't have it. */
+    @Test
+    fun aCardNewerThanVitrosListsOpensInHomeAssistant() {
+        val parsed = view("""{"type":"energy-tomorrow-graph"}""")
+        assertNull(parsed.webFallback)
+        assertEquals("energy-tomorrow-graph", NewerCards.decision(parsed, JSONObject().put("version", "2027.1.0"))?.cardType)
+        assertNull(NewerCards.decision(parsed, JSONObject().put("version", "2026.12.4")))
     }
 
     @Test

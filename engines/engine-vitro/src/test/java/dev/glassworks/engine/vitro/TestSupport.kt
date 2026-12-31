@@ -199,6 +199,20 @@ class NoHaFrontendFetch : org.junit.rules.ExternalResource() {
     }
 }
 
+/**
+ * For a test that signs in through [dev.glassworks.auth.HaAuth] itself: takes the stored sign-in away after it, once its
+ * [org.junit.After] has run. HaAuth lives as long as the JVM, and so would the sign-in: Vitro then rightly keeps the
+ * token from every other Home Assistant ([PanelOrigin.tokenAllowed]) in the test classes that come later.
+ */
+class NoSignInLeft : org.junit.rules.ExternalResource() {
+    override fun after() {
+        val auth = dev.glassworks.auth.HaAuth
+        val prefs = auth.javaClass.getDeclaredField("prefs").apply { isAccessible = true }.get(auth) as? dev.glassworks.KioskPrefs
+        prefs?.auth = null
+        check(auth.signedInBase == null) { "this test's sign-in is still stored" }
+    }
+}
+
 class FakeHaServer {
     companion object {
         const val TOKEN = "test-token"
@@ -233,10 +247,12 @@ class FakeHaServer {
 
     /** Tokens `auth` accepts. Empty means every token is `auth_invalid`. */
     @Volatile var acceptedTokens: Set<String> = setOf(TOKEN)
+    /** The release `auth_ok` names, unless [haConfig] has one: Home Assistant gives the same in both ([release]). */
     @Volatile var haVersion: String = "2026.11.0"
+    private val release get() = haConfig.optString("version").ifEmpty { haVersion }
 
     /** What a new connection hears first. Null sends nothing (the client waits for a greeting). */
-    @Volatile var greeting: () -> JSONObject? = { JSONObject().put("type", "auth_required").put("ha_version", haVersion) }
+    @Volatile var greeting: () -> JSONObject? = { JSONObject().put("type", "auth_required").put("ha_version", release) }
 
     /** Makes [connect] throw, like an unreachable host. */
     @Volatile var refuseConnections: Boolean = false
@@ -294,6 +310,8 @@ class FakeHaServer {
      */
     @Volatile var otherPanels: Map<String, String> = emptyMap()
     @Volatile var yamlPanels: Set<String> = emptySet()
+    /** Overview is a dashboard of its own (`lovelace`), as Home Assistant moved an old one to. */
+    @Volatile var overviewDashboard = false
     @Volatile var yamlResources = false
     @Volatile var panelTitles: Map<String, String> = emptyMap()
 
@@ -307,12 +325,24 @@ class FakeHaServer {
     @Volatile var configError: String? = null
     @Volatile var initialEntities: JSONObject = JSONObject(ENTITIES_JSON)
     @Volatile var history: JSONObject = JSONObject("""{"states": {}}""")
+    /** Commands of integrations Home Assistant hasn't loaded yet: `unknown_command`, as while it starts. */
+    @Volatile var notLoaded: Set<String> = emptySet()
+
+    /** Commands whose integration is loaded and whose entity isn't set up yet, or gone: `invalid_entity_id`. */
+    @Volatile var noEntity: Set<String> = emptySet()
+
+    /** `history/stream`'s first event; null: `unknown_command`. */
+    @Volatile var historyStream: JSONObject? = null
+
     /** `history/history_during_period` answers with an error. */
     @Volatile var failHistory: Boolean = false
     @Volatile var templateResult: Any = "21.5 °C"
     @Volatile var failTemplate = false
 
     val todoItems = org.json.JSONArray()
+
+    /** `media_player/browse_media`'s folders, by content id: "" is the root. */
+    @Volatile var mediaFolders: Map<String, JSONObject> = emptyMap()
 
     /** `weather/subscribe_forecast`'s first event: the forecast list (HA's `forecast` array). */
     @Volatile var forecast: org.json.JSONArray = org.json.JSONArray(
@@ -324,6 +354,9 @@ class FakeHaServer {
      * nothing reaches the panel and nothing says so.
      */
     @Volatile var answerPings: Boolean = true
+
+    /** Every calendar's events (`calendar/event/subscribe`). Null: this server knows no calendars. */
+    @Volatile var calendarEvents: org.json.JSONArray? = null
 
     /**
      * `auth/current_user`'s answer, the signed-in user: an administrator unless a test says otherwise; null refuses it
@@ -369,14 +402,19 @@ class FakeHaServer {
             if (effective && !admin) continue
             out.put(path, JSONObject().put("component_name", "lovelace").put("url_path", path).put("require_admin", effective))
         }
+        if (overviewDashboard) out.optJSONObject("lovelace")?.put("config", JSONObject().put("mode", "storage"))
         for (path in yamlPanels) out.optJSONObject(path)?.put("config", JSONObject().put("mode", "yaml"))
         for ((path, component) in otherPanels) out.put(path, JSONObject().put("component_name", component).put("url_path", path).put("require_admin", false))
         for ((path, title) in panelTitles) out.optJSONObject(path)?.put("title", title)
         return out
     }
 
-    /** HA changed its panels (`frontend/update_panel`, a dashboard added or removed): `panels_updated` on the newest connection. */
+    /**
+     * HA changed its panels (`frontend/update_panel`, a dashboard added or removed): `panels_updated` on the newest connection.
+     * The client subscribes just after its first `get_panels` answer, so this waits for that.
+     */
     fun pushPanelsUpdated() {
+        awaitCondition("panels_updated subscribed") { eventSubscriptionId("panels_updated") != null }
         pushEvent(eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
     }
 
@@ -456,7 +494,21 @@ class FakeHaServer {
      * The frontend's system data (`frontend/get_system_data` and `frontend/subscribe_system_data`, whose first event is
      * the value), by key: none set is `value: null`, as HA answers.
      */
-    val systemData = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
+    val systemData = java.util.concurrent.ConcurrentHashMap<String, JSONObject>().apply {
+        // Set up lately: a home from before 2026.2 has the welcome on Home ([HomeWelcomeTest]).
+        put("core", JSONObject().put("onboarded_version", "2026.10.1"))
+    }
+
+    /** The signed-in user's data (`frontend/subscribe_user_data`), by key: one that isn't here is refused, as before. */
+    val userData = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
+
+    /** The default dashboard of the user or the system ([scope]) becomes [path] (null: none), for every subscription on the newest connection. */
+    fun pushDefaultPanel(scope: String, path: String?) {
+        val value = JSONObject().putOpt("default_panel", path)
+        (if (scope == "user") userData else systemData)["core"] = value
+        sockets.last().received.filter { it.optString("type") == "frontend/subscribe_${scope}_data" && it.optString("key") == "core" }
+            .forEach { pushEvent(it.getInt("id"), JSONObject().put("value", value)) }
+    }
 
     /** `usage_prediction/common_control`'s entities (the Home overview's predicted common controls). */
     @Volatile var commonControls: List<String> = emptyList()
@@ -464,8 +516,13 @@ class FakeHaServer {
     /** `frontend/get_system_data` keys that fail (`home_assistant_error`) while set. */
     @Volatile var failSystemDataKeys: Set<String> = emptySet()
 
+    /** `frontend/subscribe_system_data` keys that are refused (`home_assistant_error`) while set. */
+    @Volatile var refuseSystemDataFeeds: Set<String> = emptySet()
+
     /** `config/area_registry/list` and `get_config` fail (`unknown_error`) while set. */
     @Volatile var failAreaRegistry: Boolean = false
+    /** `config/device_registry/list` answers with success and no list. */
+    @Volatile var nullDeviceRegistry: Boolean = false
     @Volatile var failGetConfig: Boolean = false
 
     /** `get_states` fails (`unknown_error`) while set. */
@@ -538,15 +595,20 @@ class FakeHaServer {
     fun describe(): String =
         "${connectUrls.size} connections, ${sockets.count { it.closed }} closed; timeline: ${timeline.joinToString(", ")}"
 
+    /** What each connection was sent, in order: the types only. */
+    private fun commandsSeen(): String =
+        sockets.joinToString("; ") { s -> "socket ${s.n}: ${s.received.joinToString { it.optString("type") }}" }
+
     /**
-     * [awaitCondition] for a wait across a reconnect (after [dropConnection]): a timeout adds the connections'
-     * [timeline] and where the client's threads are, so it says which step of the reconnect never came.
+     * [awaitCondition] for a wait across a new connection (after [dropConnection], or to another server): a timeout adds
+     * the connections' [timeline], the commands each one got and where the client's threads are, so it says which step of
+     * the reconnect never came.
      */
     fun awaitReconnect(message: String, timeoutMs: Long = 10_000, tick: () -> Unit = {}, cond: () -> Boolean) {
         try {
             awaitCondition(message, timeoutMs, tick, cond)
         } catch (e: AssertionError) {
-            throw AssertionError("${e.message}: ${describe()}, threads:\n${haClientThreads()}", e)
+            throw AssertionError("${e.message}: ${describe()}, commands: ${commandsSeen()}, threads:\n${haClientThreads()}", e)
         }
     }
 
@@ -576,6 +638,13 @@ class FakeHaServer {
 
     /** The id of the newest connection's last command of [type] (a subscription's, for [pushEvent]). */
     fun lastId(type: String): Int? = sockets.lastOrNull()?.received?.lastOrNull { it.optString("type") == type }?.optInt("id")
+
+    /**
+     * The id of the newest connection's `frontend/subscribe_system_data` for [key], or null while it hasn't come. The last
+     * one of any key isn't it: every connection follows `core` too, for the default dashboard.
+     */
+    fun systemDataFeed(key: String): Int? = sockets.lastOrNull()?.received
+        ?.lastOrNull { it.optString("type") == "frontend/subscribe_system_data" && it.optString("key") == key }?.optInt("id")
 
     /** Pushes an `event` message for subscription [subscriptionId] over the newest connection. */
     fun pushEvent(subscriptionId: Int, event: JSONObject) {
@@ -679,11 +748,13 @@ class FakeHaServer {
     private fun answer(sock: Socket, m: JSONObject) {
         answered += m.optString("type")
         val id = m.optInt("id", -1)
+        if (m.optString("type") in notLoaded) return fail(sock, id, "unknown_command")
+        if (m.optString("type") in noEntity) return fail(sock, id, "invalid_entity_id")
         when (m.optString("type")) {
             "auth" ->
                 if (m.optString("access_token") in acceptedTokens) {
                     mark("socket ${sock.n} auth_ok")
-                    sock.push(JSONObject().put("type", "auth_ok").put("ha_version", haVersion))
+                    sock.push(JSONObject().put("type", "auth_ok").put("ha_version", release))
                 } else {
                     sock.push(JSONObject().put("type", "auth_invalid").put("message", "Invalid access token or password"))
                 }
@@ -694,7 +765,10 @@ class FakeHaServer {
             "frontend/subscribe_user_data" -> if (m.optString("key") == "theme") {
                 initialThemeEvent?.let { event(sock, id, JSONObject().put("value", it)) }
                 ok(sock, id, JSONObject.NULL)
-            } else fail(sock, id, "unknown_command")
+            } else userData[m.optString("key")]?.let {
+                ok(sock, id, JSONObject.NULL)
+                event(sock, id, JSONObject().put("value", it))
+            } ?: fail(sock, id, "unknown_command")
             "frontend/get_user_data" -> if (m.optString("key") == "theme") {
                 ok(sock, id, JSONObject().put("value", themeUserData ?: JSONObject.NULL))
             } else fail(sock, id, "unknown_command")
@@ -763,10 +837,19 @@ class FakeHaServer {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("type", m.optString("forecast_type")).put("forecast", forecast))
             }
+            "media_player/browse_media" -> mediaFolders[m.optString("media_content_id")]?.let { ok(sock, id, it) } ?: fail(sock, id, "entity_not_found")
+            "calendar/event/subscribe" -> calendarEvents?.let {
+                ok(sock, id, JSONObject.NULL)
+                sock.push(JSONObject().put("id", id).put("type", "event").put("event", JSONObject().put("events", it)))
+            } ?: fail(sock, id, "unknown_command")
             "todo/item/subscribe" -> {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("items", todoItems))
             }
+            "history/stream" -> historyStream?.let {
+                ok(sock, id, JSONObject.NULL)
+                event(sock, id, JSONObject(it.toString()))
+            } ?: fail(sock, id, "unknown_command")
             "history/history_during_period" ->
                 if (failHistory) fail(sock, id, "unknown_error") else ok(sock, id, history.optJSONObject("states") ?: JSONObject())
             "render_template" -> if (failTemplate) fail(sock, id, "template_error") else {
@@ -784,7 +867,7 @@ class FakeHaServer {
                 if (key in failSystemDataKeys) fail(sock, id, "home_assistant_error")
                 else ok(sock, id, JSONObject().put("value", systemData[key] ?: JSONObject.NULL))
             }
-            "frontend/subscribe_system_data" -> {
+            "frontend/subscribe_system_data" -> if (m.optString("key") in refuseSystemDataFeeds) fail(sock, id, "home_assistant_error") else {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("value", systemData[m.optString("key")] ?: JSONObject.NULL))
             }
@@ -794,7 +877,7 @@ class FakeHaServer {
                 assistDevices?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             }
             "assist_pipeline/pipeline/list" -> assistPipelines?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
-            "config/device_registry/list" -> deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "config/device_registry/list" -> if (nullDeviceRegistry) ok(sock, id, JSONObject.NULL) else deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/floor_registry/list" -> floorRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, floorRegistryError)
             "config/entity_registry/get" -> if (services != null) fail(sock, id, "not_found") else fail(sock, id, "unknown_command")
             "get_services" -> services?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
@@ -835,6 +918,9 @@ class RecordingHost : PageHost {
     }
     override var hasAssistPane = false
     override fun isAssistDevice(device: JSONObject) = device.optString("id") == "panel"
+    /** Each name with the origin it came from. */
+    val ownDeviceNames = CopyOnWriteArrayList<Pair<String?, String>>()
+    override fun onOwnDevice(name: String?, home: String) { ownDeviceNames += name to home }
     var typeInstead: (() -> Unit)? = null
     override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {
         this.typeInstead = typeInstead
@@ -1002,6 +1088,7 @@ class RecordingSurfaceView(activity: Activity, private val sized: Boolean) : and
 
 class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, private val helper: Boolean = false) : Page {
     override val view: View = FrameLayout(activity)
+    override var canReuseDocument = true
     val loads = CopyOnWriteArrayList<String>()
     val posted = CopyOnWriteArrayList<JSONObject>()
     var reloads = 0
@@ -1101,14 +1188,39 @@ private fun getThrough(on: Executor, threads: Int, until: Long) {
 /** Those known to be lost, so that only the first test after one asks the threads. */
 @Volatile internal var graphJobsLost = 0
 
-/** Runs the main looper until the graph jobs started since [before] ([graphWorkLeft]) are all back on it, and fails after 30 s. */
-internal fun awaitGraphWork(before: Int) {
-    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+/** Runs the main looper until the graph jobs started since [before] ([graphWorkLeft]) are all back on it, and fails after [timeoutMs]. */
+internal fun awaitGraphWork(before: Int, timeoutMs: Long = 30_000) {
+    val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
     while (true) {
         ShadowLooper.idleMainLooper()
         if (GraphWork.pending.get() <= before) return
-        if (System.nanoTime() > until) fail("${GraphWork.pending.get()} graph jobs after 30 s, $before before the test")
+        if (System.nanoTime() > until) fail("${GraphWork.pending.get()} graph jobs after ${timeoutMs} ms, $before before the test")
         Thread.sleep(2)
+    }
+}
+
+/**
+ * Records [graphWorkLeft] before each test and drains any [GraphWork] jobs it started before Robolectric resets the
+ * main looper. With [failOnLeak], fails naming the test when jobs were still pending at teardown (after draining them
+ * so later tests in the same process are not poisoned, #4577).
+ */
+internal class GraphWorkDrainRule(private val failOnLeak: Boolean = false) : org.junit.rules.TestWatcher() {
+    var before: Int = 0
+        private set
+
+    override fun starting(description: org.junit.runner.Description) {
+        before = graphWorkLeft()
+    }
+
+    override fun finished(description: org.junit.runner.Description) {
+        ShadowLooper.idleMainLooper()
+        val leftover = GraphWork.pending.get() - before
+        if (leftover > 0) {
+            awaitGraphWork(before)
+            if (failOnLeak) {
+                fail("${description.className}.${description.methodName} left $leftover GraphWork job(s) un-drained")
+            }
+        }
     }
 }
 

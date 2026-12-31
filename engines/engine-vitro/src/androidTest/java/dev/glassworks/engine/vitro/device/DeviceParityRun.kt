@@ -30,9 +30,12 @@ import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.panels.RecorderPanelView
 import dev.glassworks.engine.vitro.panels.RecorderPreferences
+import dev.glassworks.engine.vitro.panels.showMediaPanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import dev.glassworks.engine.vitro.panels.showTodoPanel
+import dev.glassworks.engine.vitro.panels.showCalendarPanel
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.CssPx
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -125,8 +128,8 @@ class DeviceParityRun {
     /** The app's Zoom this start draws at (a case's `zoom`, #4239), 0 for automatic. */
     private var zoom = 0f
 
-    /** Device pixels to a CSS px of the dashboard, on both sides. */
-    private fun cssPx(activity: ParityActivity): Float = if (zoom > 0f) zoom else activity.resources.displayMetrics.density
+    /** Device pixels to a CSS px of the dashboard, on both sides: GeckoView's scale (#4880). */
+    private fun cssPx(activity: ParityActivity): Float = CssPx.scale(activity.resources.displayMetrics.density, zoom)
 
     @Test
     fun drawBatches() {
@@ -445,7 +448,9 @@ class DeviceParityRun {
             val actionDialog = batch.optString("dialog").takeIf { batch.has("dialog") && !batch.isNull("dialog") && it.isNotEmpty() }
             var dialogOpen = false
             var panelOpen = engine == "web" && panel != null
-            val overflow = if (chromeAction == "overflow") HeaderOverflowTap(::sendQuick) else null
+            val overflow = if (chromeAction == "overflow") {
+                HeaderOverflowTap(::sendQuick, onRecover = { reason -> Log.i(TAG, "$id $engine: overflow press stuck ($reason), sending touch cancel") })
+            } else null
             var chromeOpen = engine == "web" && chrome != null
             var chromeActionReady = chromeAction == null || !batch.optBoolean("transition")
             var toastOpen = false
@@ -661,6 +666,13 @@ class DeviceParityRun {
                 val panelNow = if (frozenAt > 0) frozenAt else System.currentTimeMillis()
                 val panelRoot = panel.substringBefore('?').trimStart('/').substringBefore('/')
                 val isStrategyPanel = panelRoot in dev.glassworks.engine.vitro.model.StrategyPanels.ALL
+                // The page opens for a player the dashboard's own card already follows. Here no card does.
+                val media = dev.glassworks.engine.vitro.panels.MediaRoute.parse(panel)
+                val follows = media?.let { route -> onMain { VitroDump.vitroView(page.view)?.session?.followWhile(setOf(route.player)) } }
+                while (media != null && SystemClock.elapsedRealtime() < bootDeadline) {
+                    if (onMain { VitroDump.vitroView(page.view)?.session?.store?.get(media.player) != null }) break
+                    SystemClock.sleep(100)
+                }
                 val opened = onMain {
                     if (!FrontendStringsGate.panelReady(lang)) {
                         Log.w(TAG, "$id: panel strings not ready for the profile language")
@@ -674,7 +686,9 @@ class DeviceParityRun {
                         return@onMain true
                     }
                     val widthCss = activity.root.width / density
+                    if (media != null) return@onMain vv.showMediaPanel(media) {}.also { follows?.invoke() }
                     if (panelRoot == "todo") return@onMain vv.showTodoPanel(panel, {}, {})
+                    if (panelRoot == "calendar") return@onMain vv.showCalendarPanel(panel, {})
                     val baseQ = HistoryQuery.of(panel, panelNow)
                     val q = if (recorder != null) {
                         val items = JSONObject()
@@ -1571,7 +1585,11 @@ class DeviceParityRun {
      * done with the landing: 409 ms on a busy emulator, a long press to Android, and the tapped graph said nothing (#4414's run).
      */
     private fun sendQuick(event: MotionEvent) {
-        val at = if (event.actionMasked == MotionEvent.ACTION_UP) event.downTime + TAP_MS else event.eventTime
+        val at = if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            event.downTime + TAP_MS
+        } else {
+            event.eventTime
+        }
         val timed = MotionEvent.obtain(event.downTime, at, event.action, event.x, event.y, 0).apply { source = event.source }
         try { instrumentation.sendPointerSync(timed) } finally { timed.recycle() }
     }

@@ -350,8 +350,9 @@
   // keeps its text once it's sent), until that view is gone or the page moves on.
   if (port && window === window.top) {
     const IDLE_CHECK_MS = 500;
-    // HA's dashboards, all the ones Vitro draws. Only the first three have a hui-root, the others a view alone.
-    const PANELS = ["lovelace", "home", "energy", "light", "climate", "security", "maintenance"].map((p) => "ha-panel-" + p).join(", ");
+    // HA's dashboards, all the ones Vitro draws. Only the first three have a hui-root, the others a view alone. And Map,
+    // which can be the user's default panel: a map alone, with nothing in it to edit.
+    const PANELS = ["lovelace", "home", "energy", "light", "climate", "security", "maintenance", "map"].map((p) => "ha-panel-" + p).join(", ");
     const dialogs = new Set();
     const seen = new Set();
     const typed = new Set();
@@ -435,7 +436,8 @@
       if (!root && panel.localName === "ha-panel-energy") {
         return !shown.querySelector('ha-alert[alert-type="error"]') || typing() || unsent();
       }
-      if (root ? root.querySelector(".edit-mode") : !shown.querySelector("hui-view, hass-error-screen")) return true;
+      const drawn = panel.localName === "ha-panel-map" ? "ha-map" : "hui-view, hass-error-screen";
+      if (root ? root.querySelector(".edit-mode") : !shown.querySelector(drawn)) return true;
       if (panel.localName === "ha-panel-energy" && energyBusy(panel, root)) return true;
       return typing() || unsent();
     };
@@ -480,11 +482,12 @@
         const panel = sr(main)?.querySelector("ha-panel-lovelace, ha-panel-home, ha-panel-energy");
         return sr(panel)?.querySelector("hui-root");
       };
-      let stays = () => false; // Security's own editor ([watchSecurity])
+      let stays = () => false; // a panel's own editor ([watchEditor])
+      let unsaved = ""; // what Home Assistant would have said about a change it couldn't save, for Vitro to say
       const close = () => {
         if (finished || dialogs.size || stays() || sr(root())?.querySelector(".edit-mode")) return;
         finished = true;
-        port?.postMessage({ type: "headerClosed" });
+        port?.postMessage(unsaved ? { type: "headerClosed", message: unsaved } : { type: "headerClosed" });
       };
       // A nested dialog may replace the one that just closed (e.g. Add -> Create area).
       const afterClose = () => requestAnimationFrame(() => requestAnimationFrame(close));
@@ -496,17 +499,52 @@
         if (dialogs.delete(e.wrappedJSObject?.detail?.dialog)) afterClose();
       }, true);
       if (m.key === "ui.sidebar.sidebar_toggle") window.addEventListener("hass-drawer-closed", afterClose, true);
+      // The welcome's dialog has a link to the dashboard settings. It closes the dialog, and the page changes only after that
+      // (navigate.ts, ensureDialogsClosed): somebody who follows it wants to go there, not back.
+      if (m.key === "ui.panel.home.banner.learn_more") window.addEventListener("click", (e) => {
+        if (dialogs.size && e.composedPath().some((node) => node.localName === "a" && node.getAttribute("href"))) finished = true;
+      }, true);
 
-      // Security from 2027.1: its editor opens dialogs of its own, so the page goes back only once "Done" has ended it and
-      // every change is saved. Before 2027.1 none of this happens, and the editor is a dialog like any other.
-      function watchSecurity(panel) {
+      // From 2027.1 a panel's editor is on its page, and Security's opens dialogs of its own there: the page goes back only
+      // once "Done" has ended it and every change is saved. Before that Security's editor is a dialog like any other.
+      function watchEditor(panel) {
+        const FRESH_MS = 5_000;
+        const SHOWN_MS = 1_000; // Home Assistant has a message on its page long before
         let used = false;
+        let was = false; // editing, when last looked
         let failed = false;
+        let error = null; // the last one: its text, when it came, whether it was dismissed
+        const errors = new Set(); // the texts of all of them
+        const textOf = (toast) => toast?.wrappedJSObject?.labelText;
+        const toasts = () => [...(sr(sr(document.querySelector("home-assistant"))?.querySelector("notification-manager"))?.querySelectorAll("ha-toast") ?? [])];
         // The page ends its editor itself when it can't read the settings again, a moment before the button goes.
         const editing = () => summaryEditing(panel) && panel.wrappedJSObject?._editMode !== false;
         const update = () => {
-          if (editing()) { used = true; failed = false; }
+          if (editing()) {
+            if (!was) error = null; // another try
+            used = was = true; failed = false; unsaved = "";
+          }
+          else if (was) {
+            // "Done": an error from before it that's still on the page stays there, and one from just now counts.
+            was = false;
+            if (error && (toasts().some((toast) => textOf(toast) === error.text) || !error.closed && performance.now() - error.at < FRESH_MS)) keep();
+          }
           return used;
+        };
+        // The page stays for an error somebody can read there. Home Assistant (20260930.5 to 20261223.0) sends the ones about
+        // saving with `duration: 0`, which its notification-manager takes for "close the last message", so it shows nothing:
+        // without a trace of the message on the page there's nothing to stay for, and Vitro says it instead.
+        let kept = 0; // each one has its own second: a second try's isn't cut short by the first one's
+        const keep = () => { failed = true; const mine = ++kept; setTimeout(() => { if (mine === kept) unseen(); }, SHOWN_MS); };
+        const unseen = () => {
+          if (finished || !update() || !failed) return;
+          const texts = toasts().map(textOf);
+          const told = typeof error?.text !== "string" ? texts.length > 0 : texts.includes(error.text);
+          if (!told && typeof error?.text === "string") unsaved = error.text;
+          // An earlier one that's still there is read there too: this one's words go along once that's closed.
+          if (told || texts.some((text) => errors.has(text))) return;
+          failed = false;
+          ended();
         };
         stays = () => update() && (editing() || summarySaving(panel) || failed || panel.isConnected === false);
         const ended = () => {
@@ -516,12 +554,30 @@
         };
         window.addEventListener("hass-notification", (e) => {
           // Only what couldn't be read or saved stays until it's dismissed. After "Done", going back would hide it.
-          if (!update() || editing()) return;
-          if (e.composedPath()[0]?.localName === "ha-panel-security" && e.wrappedJSObject?.detail?.duration === 0) failed = true;
+          const detail = e.wrappedJSObject?.detail;
+          if (!update() || e.composedPath()[0]?.localName !== panel.localName || !(detail?.duration <= 0)) return;
+          errors.add(detail.message);
+          error = { text: detail.message, at: performance.now(), closed: false };
+          if (!editing()) keep();
+        }, true);
+        window.addEventListener("toast-closed", (e) => {
+          // Dismissed, or its time is over. One Home Assistant took away itself, for the next one, wasn't read.
+          const closed = e.composedPath()[0];
+          if (!errors.has(textOf(closed))) return;
+          if (e.wrappedJSObject?.detail?.reason === "programmatic") { if (failed) keep(); return; }
+          if (error?.text === textOf(closed)) error.closed = true;
+          if (!update() || !failed || toasts().some((toast) => toast !== closed && errors.has(textOf(toast)))) return;
+          failed = false;
+          ended();
         }, true);
         new MutationObserver(ended).observe(sr(panel), { childList: true, subtree: true });
         update(); // it may be on already
       }
+
+      // The page it was asked for on. Whoever goes on to another one meanwhile wants nothing pressed there.
+      const pageName = () => location.pathname.split("/")[1];
+      const askedOn = pageName();
+      const left = () => m.key === "ui.common.edit" && pageName() !== askedOn;
 
       function invoke() {
         if (m.key === "ui.notification_drawer.title") {
@@ -542,15 +598,24 @@
           return true;
         }
         if (m.key === "ui.common.edit") {
-          // ha-panel-security.ts: a header of its own, whose one action is an administrator's pencil. It comes once
-          // the panel has read its settings, and never when it couldn't.
-          const panel = sr(mainElement())?.querySelector("ha-panel-security");
+          // ha-panel-security.ts, and from 2027.1 the other three: a header of its own, whose one action is an
+          // administrator's pencil. It comes once the panel has read its settings, and never when it couldn't.
+          if (left() || !["security", "light", "climate", "maintenance"].includes(askedOn)) return false;
+          const panel = sr(mainElement())?.querySelector("ha-panel-" + askedOn);
           const pencil = sr(panel)?.querySelector('ha-icon-button[slot="actionItems"]');
           // Whoever was quicker and pressed the pencil on the page is in the editor already: never press "Done" for them.
           if (!pencil && !summaryEditing(panel)) return false;
-          watchSecurity(panel);
+          watchEditor(panel);
           pencil?.click();
           return true;
+        }
+        if (m.key === "ui.panel.home.banner.learn_more") {
+          // ha-panel-home.ts, _renderBanner: its one button opens the welcome's dialog at once, and closing that saves it as
+          // seen. No banner any more: somebody dismissed it elsewhere, so the page goes back in the end.
+          const learn = sr(sr(mainElement())?.querySelector("ha-panel-home"))?.querySelector(".banner ha-button");
+          if (!learn) return false;
+          learn.click();
+          return dialogs.size > 0;
         }
         const hui = root();
         const bar = sr(hui);
@@ -616,7 +681,7 @@
       // The page's ready message can precede hui-root's first render.
       function run() {
         if (!invoke()) {
-          if (++attempts < 100) setTimeout(run, 50);
+          if (!left() && ++attempts < 100) setTimeout(run, 50);
           else close();
           return;
         }
@@ -1092,6 +1157,82 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watchLaunchScreen);
   else watchLaunchScreen();
+
+  // ---- keep a focused field in view when the keyboard shrinks the page (#5569) -------------------
+  // On a full-screen panel the keyboard opens after a field has taken focus at full height, and
+  // GeckoView then pads its bottom (#4204). Gecko resizes the viewport without scrolling an already-
+  // focused field inside an inner scroll container (such as more-info-conversation's ha-assist-chat,
+  // whose min-height: 400px overflows ha-more-info-dialog's body) into view. When the viewport gets
+  // shorter, bring a focused editable field that fell out of the visible area back into view.
+  const NON_TEXT_INPUTS = new Set([
+    "button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit",
+  ]);
+  function focusedEditable() {
+    let el = document.activeElement;
+    while (el) {
+      const next = sr(el)?.activeElement;
+      if (!next || next === el) break;
+      el = next;
+    }
+    if (!el) return null;
+    if (el.localName === "textarea" || el.isContentEditable) return el;
+    if (el.localName === "input") return NON_TEXT_INPUTS.has((el.type || "text").toLowerCase()) ? null : el;
+    return null;
+  }
+  function composedParent(node) {
+    if (node.assignedSlot) return node.assignedSlot;
+    if (node.parentElement) return node.parentElement;
+    const root = node.getRootNode && node.getRootNode();
+    return root && root.host ? root.host : null;
+  }
+  function viewportHeight() {
+    return typeof window.innerHeight === "number" && window.innerHeight > 0 ? window.innerHeight : 0;
+  }
+  function revealFocusedField() {
+    try {
+      const el = focusedEditable();
+      const h = viewportHeight();
+      if (!el || !(h > 0) || typeof el.getBoundingClientRect !== "function" || typeof el.scrollIntoView !== "function") return;
+      const r = el.getBoundingClientRect();
+      if (!r || !(r.height > 0 || r.width > 0)) return;
+      let top = 0;
+      let bottom = h;
+      if (typeof getComputedStyle === "function") {
+        for (let p = composedParent(el); p; p = composedParent(p)) {
+          if (p.scrollHeight > p.clientHeight + 1) {
+            const oy = getComputedStyle(p)?.overflowY;
+            if (oy === "auto" || oy === "scroll") {
+              const pr = typeof p.getBoundingClientRect === "function" ? p.getBoundingClientRect() : null;
+              if (pr) {
+                top = Math.max(top, pr.top);
+                bottom = Math.min(bottom, pr.bottom);
+              }
+            }
+          }
+        }
+      }
+      const visible = bottom - top;
+      if (!(visible > 0)) return;
+      const tall = r.height > visible * 0.6;
+      const pad = tall ? 0 : Math.min(24, Math.floor(visible / 6));
+      const hidden = tall ? (r.bottom <= top || r.top >= bottom) : (r.top < top || r.bottom > bottom - pad);
+      if (hidden) el.scrollIntoView({ block: tall ? "nearest" : "center", inline: "nearest" });
+    } catch (e) { /* element detached or cross-origin */ }
+  }
+  let lastViewportHeight = viewportHeight();
+  let revealQueued = false;
+  function onViewportResize() {
+    const h = viewportHeight();
+    if (!(h > 0)) return;
+    const shrank = lastViewportHeight > 0 && h < lastViewportHeight;
+    lastViewportHeight = h;
+    if (!shrank || revealQueued) return;
+    revealQueued = true;
+    const run = () => { revealQueued = false; revealFocusedField(); };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
+    else run();
+  }
+  window.addEventListener("resize", onViewportResize);
 
   // HA renders lazily and re-renders on navigation; re-apply cheaply.
   setInterval(apply, 1000);

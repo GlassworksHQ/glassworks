@@ -70,19 +70,20 @@ These same credits are stored in [`design/frame.json`](design/frame.json) and di
 
 **Status: stable.** Glassworks for the Mirror is out as the legacy build of Glassworks for Generic Android, and Kiln installs its latest release on a supported Mirror straight from Chrome or Edge at [kiln.glassworks.dev/lululemon-mirror](https://kiln.glassworks.dev/lululemon-mirror). After that, new releases show up in Home Assistant under **Settings → Updates**, as on any Glassworks panel ([Updates](../../docs/updates.md)).
 
-- **Supported hardware:** Original Qualcomm (MSM8916) Mirror units running stock software 1.x. The [NXP Mirror 1.1](../lululemon-mirror-1.1/README.md) has its own experimental installer (alpha). Do not use this one on it. [Screen size alone cannot identify the board](research/revisions.md).
+- **Supported hardware:** Original Qualcomm (MSM8916) Mirror units running stock software 1.x (FCC ID `2AOSD-RLSYM1R0`). The [NXP Mirror 1.1](../lululemon-mirror-1.1/README.md) (stock software 5.x, FCC ID `VPYLBEE5HY1MW`) has its own beta installer. Do not use this one on it. [Screen size alone cannot identify the board](research/revisions.md).
 - **Android 6 legacy build:** Because the original Mirror runs Android 6.0.1, Kiln installs the dedicated legacy build of [Glassworks for Generic Android](../generic-android/README.md#the-legacy-build-android-6-and-7). It runs a frozen browser engine locked strictly to your Home Assistant address, starts upright in portrait mode, and guides you through Wi-Fi and Home Assistant sign-in from your phone or computer since the Mirror has no touchscreen.
 - **Keeping lululemon's system:** Kiln can also install Glassworks while keeping lululemon's own system in place, with a restore point that puts it back. See [Keeping lululemon's system](#keeping-lululemons-system).
 - **Performance grade:** Clarity v1: web **E**, Vitro **B** (provisional). See [Performance](#performance) below.
 
 ## Performance
 
-**Clarity v1: web E, Vitro B (provisional)** (web measured 2026-11-23, Vitro 2026-12-07). On the web engine, the Mirror works best as a panel for light dashboards. On them, views open in about 2 seconds and live updates stay fluid, though a tap takes about half a second to show. Typical dashboards keep the browser busy for several seconds after they appear, and on the heavy test dashboard the Mirror ran out of memory in every run, so Android closed the dashboard page and Glassworks had to load it again. Clarity counts a lost page as failed. With [Vitro](../../docs/vitro.md) on, it's a good panel for typical dashboards, cameras included: views open in about half a second and taps show in under 0.1 seconds. The heavy dashboard still keeps it busy for about 3 seconds after it's drawn. The Vitro grade is provisional because one of Clarity's clock checks ran slightly over its limit on the Mirror's network connection. See the full reports for [the web engine](clarity/web/report.md) and [Vitro](clarity/vitro/report.md) ([how Clarity grades](../../docs/clarity.md)).
+**Clarity v1: web E, Vitro B (provisional)** (web measured 2026-11-23, Vitro 2026-12-07). On the web engine, the Mirror works best as a panel for light dashboards. On them, views open in about 2 seconds and live updates stay fluid, though a tap takes about half a second to show. Typical dashboards keep the browser busy for several seconds after they appear, and on the heavy test dashboard the Mirror ran out of memory in every run, so Android closed the dashboard page and Glassworks had to load it again. Clarity counts a lost page as failed. With [Vitro](../../docs/vitro.md) on, it's a good panel for typical dashboards, cameras included: views open in about half a second and taps show in under 0.1 seconds. That was measured with hardware video decoding, which the Lemon Glass Panes image doesn't have, so cameras may do worse there. The heavy dashboard still keeps it busy for about 3 seconds after it's drawn. The Vitro grade is provisional because one of Clarity's clock checks ran slightly over its limit on the Mirror's network connection. See the full reports for [the web engine](clarity/web/report.md) and [Vitro](clarity/vitro/report.md) ([how Clarity grades](../../docs/clarity.md)).
 
 ## Known issues
 
 - **Best with light dashboards.** The Mirror has about 1 GB of memory. On a big dashboard Android may close the page to free memory, and the dashboard then reloads. Keep the Mirror's dashboard small, with few cards and cameras.
 - **The camera's live stream costs memory.** Turning on the camera's video stream for Home Assistant (ONVIF/RTSP) uses memory the dashboard needs, and with it on the dashboard reloads more often. With the stream off, a light dashboard ran for an hour without a reload.
+- **No hardware video decoding on the Lemon Glass Panes image.** The Mirror refuses the video firmware in that image, so with either install that replaces lululemon's system, video uses slower software decoding. [Glassworks on the stock software](#keeping-lululemons-system) keeps hardware decoding ([#687](https://github.com/GlassworksHQ/glassworks/issues/687)).
 
 ## Hardware
 
@@ -102,7 +103,7 @@ These same credits are stored in [`design/frame.json`](design/frame.json) and di
 Open **[kiln.glassworks.dev/lululemon-mirror](https://kiln.glassworks.dev/lululemon-mirror)** in Chrome or Edge on a computer connected to the Mirror with a micro-USB data cable.
 
 > [!IMPORTANT]
-> **Installing the Glassworks image permanently replaces lululemon's stock software.** The Mirror's bootloader cannot read existing partitions back, so Kiln cannot back up or restore lululemon's original firmware. Kiln asks you to confirm before writing anything. If you ever want to switch away from Glassworks later, Kiln offers a one-click path to install the plain **Lemon Glass Panes** Android image instead. To keep lululemon's system, choose [Glassworks on the stock software](#keeping-lululemons-system): it changes `services.jar` and, where it can, swaps in the Glassworks boot animation, keeps a restore point of what it changed, and resets only the Mirror's app data.
+> **Installing the Glassworks image permanently replaces lululemon's stock software.** The Mirror's bootloader cannot read existing partitions back, so Kiln cannot back up or restore lululemon's original firmware. Kiln asks you to confirm before writing anything. The Mirror also loses hardware video decoding on this image. If you ever want to switch away from Glassworks later, Kiln offers a one-click path to install the plain **Lemon Glass Panes** Android image instead. To keep lululemon's system, choose [Glassworks on the stock software](#keeping-lululemons-system): it changes `services.jar` and, where it can, swaps in the Glassworks boot animation, keeps a restore point of what it changed, and resets only the Mirror's app data.
 
 ### One-time setup for your computer
 
@@ -139,6 +140,7 @@ Choose **Glassworks on the stock software** on Kiln's first screen to keep lulul
 |---|---|---|
 | lululemon's system | Replaced by the Lemon Glass Panes image | Kept, with `services.jar` changed (and, when Kiln can, the Glassworks boot animation in place of lululemon's) |
 | App data | Starts fresh | Starts fresh |
+| Hardware video decoding | Lost: video uses slower software decoding | Kept |
 | Way back | Install the plain Lemon Glass Panes image | The restore point puts lululemon's system back as it was |
 | Updates | Install by themselves | Install by themselves (Glassworks is the Device Owner) |
 | Status | Stable | Stable |

@@ -20,9 +20,16 @@ class ChartLine(
 
 /** A history line's entity, its [id] in the legend and its name, and all its points, of which the chart has room for some. */
 class HistoryPoints(val entity: LineEntity, val id: String, val name: String, private val xs: DoubleArray, private val ys: DoubleArray) {
+    private val sorted by lazy(LazyThreadSafetyMode.NONE) { isSortedNoNaN(xs) }
+
     /** The last number at or before [time], and its time. */
     fun before(time: Double): Pair<Double, Double>? {
-        for (i in xs.indices.reversed()) if (xs[i] <= time && !ys[i].isNaN()) return xs[i] to ys[i]
+        val start = if (sorted) {
+            var lo = 0; var hi = xs.size
+            while (lo < hi) { val mid = (lo + hi) ushr 1; if (xs[mid] <= time) lo = mid + 1 else hi = mid }
+            lo - 1
+        } else xs.lastIndex
+        for (i in start downTo 0) if (xs[i] <= time && !ys[i].isNaN()) return xs[i] to ys[i]
         return null
     }
 }

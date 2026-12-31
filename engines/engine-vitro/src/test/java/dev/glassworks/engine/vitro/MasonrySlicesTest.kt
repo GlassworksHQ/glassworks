@@ -615,9 +615,9 @@ class MasonrySlicesTest {
         scheduler.frameWorkStartedAt = 40L
         // Simulate a late delivery after cancellation. The new build still gets its first slow frame.
         old.run()
-        assertEquals(8L, scheduler.restBudget(next))
+        assertEquals(8L, next.restBudget())
         scheduler.frameWorkStartedAt = 40L
-        assertEquals(16L, scheduler.restBudget(next))
+        assertEquals(16L, next.restBudget())
     }
 
     @Test
@@ -628,7 +628,7 @@ class MasonrySlicesTest {
         scheduler.sliceClock = { 100L }
         fun budget(frameMs: Long): Long {
             scheduler.frameWorkStartedAt = 100L - frameMs
-            return scheduler.restBudget(build)
+            return build.restBudget()
         }
         assertEquals(listOf(8L, 16L, 24L, 8L), listOf(60L, 60L, 2L, 60L).map(::budget))
     }

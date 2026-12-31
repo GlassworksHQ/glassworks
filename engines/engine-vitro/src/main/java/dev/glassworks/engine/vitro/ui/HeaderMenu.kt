@@ -42,6 +42,7 @@ internal class HeaderMenu(private val owner: VitroView) {
         owner.removeView(layer)
         owner.blockDashboardFocus(owner.moreInfoOpen)
         layer.restoreTrigger()
+        owner.idlePreparer.onScreenStateChanged()
         return true
     }
 
@@ -77,6 +78,7 @@ internal class HaDropdown(
         object Select : Placement
         object Start : Placement // Web Awesome defaults to bottom-start (media source and sound mode).
         object End : Placement // The completed-items action specifies bottom-end.
+        object Above : Placement // The media page's volume: `placement="top"`, `distance="8"`.
         data class MiniSource(val unit: Float) : Placement
 
         /** An `ha-select` a card restyles (Bubble Card's components/dropdown/styles.css), CSS px: centred under a [field] in the middle of the trigger. */
@@ -214,10 +216,10 @@ internal class HaDropdown(
             // above it when there's more room there; then `auto-size="vertical"` fits it to that side, 10 px from the edge.
             measure(room, least, height - 2 * inset)
             val above = (menuTop - field).coerceAtMost(height) - inset
-            up = surface.measuredHeight > below && above > below
+            up = placement == Placement.Above || surface.measuredHeight > below && above > below
             measure(room, least, if (up) above else below)
             val left = when {
-                placement == Placement.Select || styled != null -> anchorLeft + (anchor.width - surface.measuredWidth) / 2
+                placement == Placement.Select || placement == Placement.Above || styled != null -> anchorLeft + (anchor.width - surface.measuredWidth) / 2
                 // START aligns left in LTR, END aligns left in RTL.
                 (placement == Placement.Start) != rtl -> anchorLeft
                 else -> anchorLeft + anchor.width - surface.measuredWidth
@@ -228,7 +230,7 @@ internal class HaDropdown(
             if (rtl) endInset else width - endInset - surface.measuredWidth
         }
         val y = when {
-            up -> menuTop - field - surface.measuredHeight
+            up -> menuTop - field - surface.measuredHeight - if (placement == Placement.Above) px(8f) else 0
             sourceUnit != null -> menuTop + px(2f)
             else -> menuTop
         }.coerceIn(0, height - surface.measuredHeight)
@@ -264,25 +266,36 @@ internal class HaDropdown(
         super.dispatchDraw(canvas)
     }
 
+    fun addCheck(item: View) {
+        rows.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, px(40f)))
+    }
+
     fun addItem(icon: String, label: String, danger: Boolean = false): View {
         val dangerColor = if (danger) theme.color("ha-color-on-danger-quiet") else null
         val item = if (danger) {
             rows.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             row(label, { null }, ActionRow(context, rows.childCount))
-        } else row(label, { null })
+        } else row(label, { null }, MirrorLinearLayout(context))
         // #icon ::slotted(*) has margin-inline-end: .75em. HA 20261125.1 leaves
         // --wa-font-size-smaller unset, so the slotted SVG inherits the item size.
         item.addView(MdiIconView(context).apply { setIcon("mdi:" + icon, dangerColor ?: iconColor) },
             LinearLayout.LayoutParams(px(24f), px(24f)).apply { marginEnd = px(size * .75f) })
         item.addView(label(label, 400, dangerColor ?: theme.primaryTextColor, item).apply {
             labels.add(this)
-            if (danger) {
-                maxLines = 1
-                transformationMethod = PageParagraph
-            } else isSingleLine = true
+            maxLines = 1
+            transformationMethod = PageParagraph
         })
         rows.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, px(40f)))
         return item
+    }
+
+    /** The layout a page shows now (`.selected_menu_item`): an item of [addItem] in the primary color. */
+    fun markItem(item: View) {
+        item.isSelected = true
+        for (i in 0 until (item as ViewGroup).childCount) when (val part = item.getChildAt(i)) {
+            is MdiIconView -> part.tintColor = theme.primaryColor
+            is TextView -> part.setTextColor(theme.primaryColor)
+        }
     }
 
     /** A `wa-divider` between groups: 1 px of the menu's border color, a quarter of its text size over and under it. */

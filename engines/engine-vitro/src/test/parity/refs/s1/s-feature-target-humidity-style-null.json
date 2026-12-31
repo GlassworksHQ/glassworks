@@ -2,10 +2,10 @@
  "case": "s-feature-target-humidity-style-null",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6f89e15c2b83c7b3c5609f4e54f727f90c3d0e239beabe86fae8240043f6168e",
+ "pngSha256": "6ba9df61b2ef3fa6420828a6a15b0ecba81549ffd60cdbf372044df038a68245",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

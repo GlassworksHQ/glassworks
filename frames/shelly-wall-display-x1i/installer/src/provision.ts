@@ -1,6 +1,6 @@
 // Glassworks on the Wall Display X1i over adb, once the patched Android is up.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, type StepFn } from '@glassworks/app-adb';
+import { Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, isInstalled, type StepFn } from '@glassworks/app-adb';
 import type { AppPhase, AppResult } from '@glassworks/kiln-core';
 import { HOME, VENDOR_ADMIN, VENDOR_APPS, X1I_APP } from './app';
 
@@ -27,7 +27,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   const r = new Steps(p, onStep);
   r.step('Install Glassworks');
   o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'copy' });
-  await r.install('glassworks', o.apk, true, () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }));
+  const keptNewer = await r.installOrKeep('glassworks', o.apk, true, X1I_APP, { pushed: () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }) });
   o.onPhase?.({ step: 'home' });
   r.step('Shelly\'s launcher');
   for (const pkg of VENDOR_APPS) await r.disable(pkg);
@@ -65,7 +65,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   o.onPhase?.({ step: 'start' });
   await applySettings(r, { locale: o.locale, timezone: o.timezone, useTimeZoneAgent: true, clock24: o.clock24, now: o.now }, X1I_APP);
   await compileInBackground(r, X1I_APP);
-  return {};
+  return keptNewer ? { keptNewer } : {};
 }
 
 export const LAST_MS = 15_000;
@@ -93,9 +93,8 @@ export async function unprovision(
   if (!(await dropAdmin(p, sleep, X1I_APP))) return { app: 'running', note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
   let removed = /Success/.test(await r.try(`pm uninstall ${X1I_APP.package}`));
   if (!removed) {
-    // A retry after an earlier partial Undo finds the package already uninstalled; treat an empty `pm path` as removed.
-    const pathOut = await r.try(`pm path ${X1I_APP.package}`);
-    if (!pathOut.includes('package:')) {
+    // A retry after an earlier partial Undo finds the package already uninstalled. A lost connection throws instead.
+    if (!(await isInstalled(p, X1I_APP.package))) {
       removed = true;
     } else {
       const disOut = await r.try(`pm disable-user --user 0 ${X1I_APP.package}`);

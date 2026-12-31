@@ -131,6 +131,8 @@ class DeviceFixture(internal val spec: JSONObject) {
 
     internal fun event(msg: JSONObject): JSONObject? = when (msg.optString("type")) {
         "frontend/subscribe_user_data" -> JSONObject().put("value", fixture.optJSONObject("user_data")?.opt(msg.optString("key")))
+        // As fakehome._calendar(), which leaves out the days not asked for. The card does that itself too.
+        "calendar/event/subscribe" -> fixture.optJSONObject("calendar")?.optJSONArray(msg.optString("entity_id"))?.let { JSONObject().put("events", fixtureValue(it, fixtureNowMs)) }
         "persistent_notification/subscribe" -> JSONObject().put("type", "current").put("notifications", fixture.opt("notifications"))
         "logbook/event_stream", "history/stream" -> {
             val start = Instant.parse(msg.getString("start_time")).toEpochMilli() / 1000.0

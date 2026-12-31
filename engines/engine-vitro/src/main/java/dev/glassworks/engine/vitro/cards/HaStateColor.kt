@@ -262,12 +262,16 @@ internal object HaStateColor {
 
     private val separators = Regex("[^a-z0-9]+")
 
+    /** The first two of [of]'s: the color a theme or HA gives [state] itself, before any for all active or inactive ones. */
+    fun own(ctx: VitroCardContext, domain: String, deviceClass: String?, state: String): Int? {
+        val key = if (state.all { it in 'a'..'z' || it in '0'..'9' }) state else separators.replace(state.lowercase(Locale.ROOT), "_")
+        return deviceClass?.let { property(ctx, "state-$domain-$it-$key-color") } ?: property(ctx, "state-$domain-$key-color")
+    }
+
     /** `domainColorProperties(domain, deviceClass, state, active)`: the first of them that's a color. */
     fun of(ctx: VitroCardContext, domain: String, deviceClass: String?, state: String, active: Boolean, inactiveDefault: Boolean = true): Int? {
-        val key = if (state.all { it in 'a'..'z' || it in '0'..'9' }) state else separators.replace(state.lowercase(Locale.ROOT), "_")
         val activeKey = if (active) "active" else "inactive"
-        return deviceClass?.let { property(ctx, "state-$domain-$it-$key-color") }
-            ?: property(ctx, "state-$domain-$key-color")
+        return own(ctx, domain, deviceClass, state)
             ?: property(ctx, "state-$domain-$activeKey-color")
             ?: if (active || inactiveDefault) property(ctx, "state-$activeKey-color") else null
     }

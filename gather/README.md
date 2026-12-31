@@ -111,16 +111,60 @@ bytes. Never use real data on the unauthenticated loopback demo.
 ### Shared installs
 
 This view shows four calendar weeks of anonymous counts. Sharing is on by default in hosted Kiln.
-Uncheck **Share anonymous install stats** to opt out in this browser. Clearing Kiln
+Uncheck **Share anonymous install and Undo stats, including errors** to opt out in this browser. Clearing Kiln
 site data restores the default. Each result includes a published frame and, when recognized, its firmware
 version or OS build. Generic Android uses the Android major version. A missing or unrecognized build
-stays unknown. The service validates these formats again. Select a frame to filter by version.
-Failures include a step, fixed reason and last confirmed milestone. Successes include an elapsed time
-range. No log text, device identifier, build fingerprint, account, receipt, URL, exact timestamp or duration is accepted.
+stays unknown. The service validates these formats again. Select a frame to filter by version. The totals, weekly trend
+and completion times follow the frame and version filters. The breakdown lists the frames with the most
+stopped installs first.
+Failures and abandoned runs (closing the tab, leaving the flow or canceling a picker) include a step, fixed
+reason and last confirmed milestone. When the connect part stops, they can also name where: choosing or opening the
+device, the first read, the loader's copies, sending the loader, restarting or coming back. If there is an error, the count can include up to 600 characters
+of the original message, related errors and USB details. An unknown reason counts as `other` with the message.
+Kiln removes known serials, addresses, network and user names, passwords and tokens before sending.
+Messages from the browser or panel can still contain details Kiln doesn’t recognize.
+The page and inbox treat messages as untrusted text. Gather groups identical results and keeps up to 64 distinct
+messages per frame each week. Further messages count under their reason without the text. Successes include an elapsed time range. APK download clicks include the
+build line (`generic` or `legacy`) and ABI (`arm64-v8a` or `armeabi-v7a`). Kiln sends no log, backup, account, receipt or exact time.
+
+**Undo** has its own section per frame in the stats page and the inbox. Started counts attempts with a
+result, including retries. Finished, stopped and left count their outcomes. Each row says how far the attempt
+got and flags when Kiln may have started writing. When relevant it includes the choice to keep settings or reset, whether the
+backup came from this browser or a file and whether removal was skipped. Kiln reports whether it restored
+the radio, skipped the step or couldn’t confirm the result. Kiln doesn’t send the backup or include its name,
+date, digest or contents as stats fields. An error can still mention a file inside the backup. A recovery restore distinguishes verified read-back from fastboot accepting
+the writes. After an accepted write, a finished Undo says whether someone confirmed seeing the panel start. Undo never enters install trends.
+
+**Installs, not results.** One install that stopped five times isn't five installs that stopped once. Kiln can say with
+a result whether it was the 1st, 2nd, 3rd to 5th or a later try, so first tries count the installs. It can't say that
+two results belong together. After a reload, in another browser or on another computer, an install starts at the 1st
+try again, so the number is about right, not exact. Closing the browser's device list isn't a try.
+
+- **Started** are the first tries. **Finished** are the completed installs, with how many tries they took. **Stopped
+  tries** are all that stopped. A result that doesn't say which try it was is in none of them; the page says how many.
+- Everything below that panel counts **every try**, as before. With a version chosen there's a rate only from five
+  finished installs of it, since installs are counted apart from versions.
+- **Stops more often since** marks the Kiln build since which first tries stop more often. Kiln is deployed many times a
+  day, so this compares all builds from one on with all before it, never a single one. It needs five first tries on each
+  side, at least 30 points more stops, and a chance under 1 in 100 of being luck. First tries that were left count on
+  neither side. It can still be wrong: look at the changes and the reasons.
+- **By computer system** is given out from five started installs of a frame on, here and in `gather_inbox`. There's no
+  rate for fewer than five installs either. The number is `fewest` in
+  [install-tries.mjs](worker/public/install-tries.mjs).
+
+One result is added to separate weekly counts. The firmware, the computer's system and Kiln's build are never kept
+together. The range of tries stays with Kiln's build; with the system, only whether it was the first. The new counts
+keep no order of arrival. When a frame has a single result in a week, someone with the counts could still tell which
+entries belong together.
+
+Older Kilns send none of this and still count. Their reason `loaderStart` also stood for errors without a name, so it's
+shown as "cause unknown". A Kiln version more than a day ahead is refused. One older than 60 days, or beyond 60 per
+frame and week, counts as "other".
+
+**Deploy the Worker before a Kiln that sends something new.** It refuses fields and reasons it doesn't know.
 
 The endpoint rejects credentials and referrers. Network infrastructure necessarily sees connections.
-The application uses a shared rate limit for submissions and stores only counters in a separate database.
-Only groups with at least three matching contributions in a UTC week appear in the chart and table.
+The application uses a shared rate limit for submissions and stores only counters and the error messages described above in a separate database.
 The current week and preceding three are retained. Results can be sparse or biased by missing reports and
 retries. Do not treat them as a population failure rate.
 
@@ -306,20 +350,22 @@ argument, link or repository file. The local demo publishes directly to its loca
 
 Ask `gather_beta` for the PR number and Kiln frame ID. Without a matching build it returns the reviewed inputs
 to use in [Kiln beta](../.github/workflows/kiln-beta.yml). Review the commit, then dispatch from **main** with
-the open same-repository PR number, its full head SHA and the frame ID. The workflow takes the installer route from the pinned design.
-The branch must contain the beta banner and report support. The workflow checks the public page before
-recording a successful GitHub deployment. Use **Copy Kiln beta link** beside the PR in Gather or call
-`gather_beta` again. A new commit needs a new build. Already distributed links still point at the old build.
+the open same-repository PR number, its full head SHA and the frame ID. The workflow builds the preview with
+`NEXT_PUBLIC_KILN_BETA_BASE=/beta/<pr>`, verifies it, and records a GitHub deployment pointing at
+`https://kiln.glassworks.dev/beta/<pr><route>`. Main Kiln's `/beta/<pr>` proxy verifies the open PR, head SHA,
+and bot deployment before serving the preview on the main `kiln.glassworks.dev` origin, so backups, ADB keys,
+WebUSB permissions, Refract, and Gather private reports all stay seamless without a separate domain.
 
 The first dispatch can provision the separate, unlinked `glassworks-kiln-beta` project using the team’s
 Kiln deployment credential. It enables public previews only on a newly created project. Keep the GitHub
 environment `kiln-beta` restricted to main. To supply a dedicated token or precreated project, configure
 `VERCEL_KILN_BETA_TOKEN` or `VERCEL_KILN_BETA_PROJECT_ID`. Keep that project free of secrets and production domains.
-The preview uses the existing Refract allowlist. It does not publish new APKs or change the production installer.
+The preview uses the existing Refract allowlist. It does not publish new APKs, send anonymous install stats,
+or change the production installer.
 
-The tester selects **Record test**, runs the install, then selects **Stop and review** and **Save test report**.
-The in-memory report covers this tab and frame only. Save it before a reload. Keep the backup files separately.
-Browser storage belongs to the preview origin, so keep the exact link for a return visit.
+Opening a beta link shows a full-screen notice where the tester can **Start and record test**, continue without
+recording, or return to main Kiln. The local test report dialog includes redacted error details, step timings,
+and recent log lines (even if recording was not started beforehand), with one-click copy and `.txt` download.
 
 ## Device steps
 
@@ -361,9 +407,9 @@ publisher cannot become a maintainer.
 | Tool | What to use it for |
 | --- | --- |
 | `gather_workspace` | List frames and active rooms, create a room, join by its public id, check integrations and revisions |
-| `gather_inbox` | List private reports, read one, ask for a built-in check, reply, download a confirmed image, read aggregate install counts |
+| `gather_inbox` | List private reports, read one, ask for a built-in check, reply, download a confirmed image, read aggregate install counts: `installs` has each frame's started and finished installs, by build and by system (`few`: not enough to say) |
 | `gather_manage` | Rename a room, manage invitations, observers and guest pairing, cancel pending steps, manage files and GitHub links, or end a session |
-| `gather_say` | Write to Everyone, the private owner channel (`direct`), or maintainer notes (`notes`) |
+| `gather_say` | Write to Everyone, the private owner channel (`direct`), or maintainer notes (`notes`). The page draws Markdown in messages; the evidence file keeps them as typed |
 | `gather_read`, `gather_history`, `gather_ask`, `gather_command`, `gather_share`, `gather_stage`, `gather_download` | Use the current seat’s permissions and the same approval, backup and transfer checks as the browser |
 
 Invitation exports are private files. Never copy their contents into a log or public issue. Treat every

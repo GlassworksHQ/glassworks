@@ -98,6 +98,43 @@ class ButtonCardExactHeightTest {
         assertEquals(35.0, exact(one), 0.01)
     }
 
+    /** Lines of 1.5 x 16.8 px are 37.8 device px, stacked unrounded: three are 113.4. */
+    @Test fun aLineHeightOfItsOwnIsExact() {
+        fun card(name: String, more: String) = button("""{"show_icon":false,"name":"$name","styles":{"card":[{"padding":"0"}],"name":[{"line-height":"1.5"}$more]}}""").inCell(120)
+        val one = card("Lamp", "")
+        assertEquals(40, one.measuredHeight)
+        assertEquals(39.8, exact(one), 0.02)
+        assertEquals("with paddings of 3.1 px", 49.1, exact(card("Lamp", """,{"padding":"3.1px 0"}""")), 0.02)
+        val three = card("Living Room Lamp", """,{"white-space":"normal"}""")
+        assertEquals(3, text(three, "Living Room Lamp").lineCount)
+        assertEquals(115.4, exact(three), 0.02)
+        assertEquals(115, three.measuredHeight)
+    }
+
+    /** 5 lines of 1.8 x 14 px at 440 dpi are 346.5 device px, and in Floats a hair less. */
+    @Test @Config(qualifiers = "440dpi") fun linesThatEndAtHalfAPxAreExact() = halfAPx("A\\nB\\nC\\nD\\nE", 5, 346.5)
+
+    @Test @Config(qualifiers = "200dpi") fun oneLineThatEndsAtHalfAPxIsExact() = halfAPx("Lamp", 1, 31.5)
+
+    private fun halfAPx(name: String, lines: Int, height: Double) {
+        val card = button("""{"show_icon":false,"name":"$name","styles":{"card":[{"padding":"0"},{"border":"none"}],"name":[{"font-size":"14px"},{"line-height":"1.8"},{"white-space":"pre-line"}]}}""").inCell(486)
+        assertEquals(lines, text(card, name.replace("\\n", "\n")).lineCount)
+        assertEquals(height, exact(card), 0.02)
+        assertEquals(kotlin.math.ceil(height).toInt(), card.measuredHeight)
+    }
+
+    /** The paddings over and under a cell are rounded together: 7.5 and 7.5 device px are 15, not 8 and 8. */
+    @Test fun aCellsPaddingsAreRoundedOnce() {
+        for (cell in listOf("""{"height":"30px"}""", """{"height":"60px"},{"max-height":"30px"}""", """{"height":"30px"},{"max-height":"100%"}""")) {
+            val card = button("""{"icon":"mdi:home","name":"Lamp","styles":{"card":[{"padding":"0"}],"img_cell":[$cell,{"padding":"5px 0"}]}}""").inCell(486)
+            // 45 px of cell, 15 of paddings, a 33 px line and 2 of border.
+            assertEquals(cell, 95, card.measuredHeight)
+            assertEquals(cell, 95.0, exact(card), 0.01)
+        }
+        val limited = button("""{"icon":"mdi:home","name":"Lamp","styles":{"card":[{"padding":"0"}],"img_cell":[{"max-height":"30.2px"}]}}""").inCell(486)
+        assertEquals("a square icon cut off at 30.2 px", 80.3, exact(limited), 0.02)
+    }
+
     @Test fun anEmptyCustomFieldIsOnlyItsPadding() {
         // button-card draws `<div id="a" class="ellipsis"></div>`: no line in it. A blank one collapses (`white-space: nowrap`).
         for ((value, style) in listOf("" to "", " " to "", "" to ""","custom_fields":{"a":[{"line-height":"40px"}]}""")) {
@@ -187,7 +224,7 @@ class ButtonCardExactHeightTest {
     @Test fun whatVitroDoesntDrawAsHaIsNotExact() {
         fun card(more: String) = exact(button("""{"show_icon":false,"name":"Lamp",$more}""").inCell(486))
         for (name in listOf("""{"margin-top":"5%"}""", """{"padding":"5% 0"}""")) assertTrue(name, card(""""styles":{"name":[$name]}""").isNaN())
-        assertTrue("7.1.1 returns the blank card before its ratio's box", exact(button("""{"color_type":"blank-card","aspect_ratio":"3/1"}""").inCell(486)).isNaN())
+        assertEquals("7.1.1 returns the blank card before its ratio's box", 0.0, exact(button("""{"color_type":"blank-card","aspect_ratio":"3/1"}""").inCell(486)), 0.01)
         // `pre-line` collapses blanks, not a new line.
         val style = """"styles":{"card":[{"padding":"0"}],"custom_fields":{"a":[{"white-space":"pre-line"}]}}"""
         assertEquals(35.0, card(""""custom_fields":{"a":"  "},$style"""), 0.01)
@@ -197,7 +234,7 @@ class ButtonCardExactHeightTest {
     @Test fun aPictureInACellOfUnknownWidthIsNotExact() {
         val card = button("""{"show_name":false,"show_entity_picture":true,"entity_picture":"/local/none.png","size":"100%","styles":{"card":[{"padding":"0"}],"img_cell":[{"max-width":"50.5px"}]}}""").inCell(486)
         val cell = ParityViews.all(card).first { it is dev.glassworks.engine.vitro.cards.ButtonGridLayout.NaturalHeight } as dev.glassworks.engine.vitro.cards.ButtonGridLayout.NaturalHeight
-        assertTrue("its cell's: ${cell.exactNaturalHeight(Float.NaN)}", cell.exactNaturalHeight(Float.NaN).isNaN())
+        assertTrue("its cell's: ${cell.exactNaturalHeight(Float.NaN, Float.NaN)}", cell.exactNaturalHeight(Float.NaN, Float.NaN).isNaN())
         assertTrue(exact(card).isNaN())
     }
 

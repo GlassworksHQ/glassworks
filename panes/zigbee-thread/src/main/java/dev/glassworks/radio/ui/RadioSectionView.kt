@@ -13,6 +13,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
 import android.text.InputType
@@ -109,7 +110,7 @@ class RadioSectionView(
 
     private val headerText = s.text(13f, SetupStyle.MU, SetupStyle.MEDIUM).apply { letterSpacing = 0.12f; setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
     private val headerPill = s.pill("", SetupStyle.GREEN)
-    private val header = LinearLayout(context).apply {
+    internal val header = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(s.px(20f), s.px(12f), s.px(16f), s.px(12f))
@@ -216,6 +217,19 @@ class RadioSectionView(
     }
     private val info = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var infoFor: List<Any?>? = null
+    private var under = false
+    private var failed = false
+
+    /** The code to scan and what's typed off beside it, while the card has an address. */
+    internal val toCopy: View?
+        get() = infoRow.takeIf { hasAddress && activeBlock.visibility == View.VISIBLE }
+    private var hasAddress = false
+
+    /** [header]'s pill as a picture, for where the header has no room. The same one until it says something else. */
+    internal val sign: Drawable
+        get() = signIs?.takeIf { (says, _) -> says == headerPill.text.toString() }?.second
+            ?: s.picture(s.pill(headerPill.text.toString(), headerPill.currentTextColor)).also { signIs = headerPill.text.toString() to it }
+    private var signIs: Pair<String, Drawable>? = null
     private val stateText = s.text(15.5f, SetupStyle.TX, SetupStyle.REGULAR).apply { setLineSpacing(0f, 1.2f) }
     private val badge = s.pill("", SetupStyle.MU)
     private val stateRow = LinearLayout(context).apply {
@@ -304,12 +318,21 @@ class RadioSectionView(
     private val moreBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var moreFor: List<String>? = null
 
+    private val letters = context.resources.configuration.fontScale
+    // The serial path or border router URL is there to be typed off, so it's whole and in sight, in setup too: beside the
+    // code, and over it on a narrow screen or with very large letters. It fits there at any size of theirs
+    // ([SetupStyle.line]), so the limit grows less than they do.
+    private val infoRow = DetailRow(
+        info, qrBox.apply { layoutParams = LinearLayout.LayoutParams(s.px(QR_DP), s.px(QR_DP)) }, s.px(20f),
+        stackBelow = s.px(BESIDE_DP * (1f + (letters - 1f).coerceAtLeast(0f) * BESIDE_GROWS)), companionFirst = true, align = Gravity.TOP, wordsLead = true,
+    ) {
+        under = it
+        facts?.let { f -> writeInfo(RadioFollowUp.card(f, RadioFollowUp.Place.SETTINGS)) }
+    }
     private val activeBlock = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(s.px(20f), s.px(16f), s.px(20f), s.px(16f))
-        // Keep the whole serial path or border router URL readable next to the code, including in setup.
-        qrBox.layoutParams = LinearLayout.LayoutParams(s.px(QR_DP), s.px(QR_DP))
-        addView(DetailRow(info, qrBox, s.px(20f), stackBelow = s.px(480f), companionFirst = true, align = Gravity.TOP))
+        addView(infoRow, LinearLayout.LayoutParams(-1, -2))
         addView(stateRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(12f) })
         addView(stackRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(12f) })
         addView(actionRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(14f) })
@@ -500,26 +523,51 @@ class RadioSectionView(
         stillDot.visibility = if (f.mode == RadioMode.OFF) GONE else VISIBLE
     }
 
+    /** In setup, which has no dialogs, the card may end soon on a small screen. */
+    private val inSetup get() = onAsk == null
+
+    /** What's typed off comes before the rest: a small screen ends soon after it. */
+    private val leads get() = under || inSetup && (failed || letters > 1f)
+
+    /** What to do, and what to type. */
+    private fun writeInfo(c: RadioFollowUp.Card) {
+        info.removeAllViews()
+        hasAddress = c.kv.any { it.isAddress }
+        fun add(v: View, top: Float) = info.addView(v, lp(if (info.childCount == 0) 0f else top))
+        fun kv(kv: RadioFollowUp.Kv, label: Boolean = true) {
+            if (label) add(s.label(kv.label), 10f)
+            add(s.line(kv.value, if (kv.big) 26f else 18.5f, SetupStyle.TX, if (kv.big) SetupStyle.LIGHT else SetupStyle.MEDIUM), 0f)
+        }
+        val typedFirst = leads && c.kv.isNotEmpty()
+        if (typedFirst) c.kv.sortedByDescending { it.isAddress }.forEach { kv(it) }
+        c.headline?.let {
+            add(s.text(28f, SetupStyle.TX, SetupStyle.REGULAR).apply { text = it }, 0f)
+            c.subline?.let { sub -> add(s.text(16f, SetupStyle.MU, SetupStyle.REGULAR).apply { text = sub; setLineSpacing(0f, 1.2f) }, 2f) }
+        }
+        if (c.title.isNotEmpty()) add(s.text(18.5f, SetupStyle.TX, SetupStyle.MEDIUM).apply { text = c.title }, if (typedFirst) 14f else 0f)
+        if (typedFirst) return // "Then enter this URL:" would point at nothing
+        c.lines.forEach { l -> add(s.text(15f, SetupStyle.MU, SetupStyle.REGULAR).apply { text = l; setLineSpacing(0f, 1.25f) }, 6f) }
+        // That line is the URL's label.
+        c.kv.forEach { kv(it, label = !it.big || c.lines.isEmpty()) }
+    }
+
+    private fun stateLeads(leads: Boolean) {
+        if ((activeBlock.getChildAt(0) === stateRow) == leads) return
+        activeBlock.removeView(stateRow)
+        activeBlock.addView(stateRow, if (leads) 0 else 1)
+        for (i in 0..1) (activeBlock.getChildAt(i).layoutParams as LinearLayout.LayoutParams).topMargin = if (i == 0) 0 else s.px(12f)
+    }
+
+    private val RadioFollowUp.Kv.isAddress get() = "://" in value
+
     private fun bindActive(f: RadioFollowUp.Facts, health: Health) {
         val c = RadioFollowUp.card(f, RadioFollowUp.Place.SETTINGS)
         // what to do (rebuilt only when it changes)
-        val key = listOf(c.title, c.headline, c.subline, c.lines, c.kv)
+        failed = health == Health.ERROR
+        val key = listOf(c.title, c.headline, c.subline, c.lines, c.kv, leads)
         if (key != infoFor) {
             infoFor = key
-            info.removeAllViews()
-            c.headline?.let {
-                info.addView(s.text(28f, SetupStyle.TX, SetupStyle.REGULAR).apply { text = it })
-                c.subline?.let { sub -> info.addView(s.text(16f, SetupStyle.MU, SetupStyle.REGULAR).apply { text = sub; setLineSpacing(0f, 1.2f) }, lp(top = 2f)) }
-            }
-            if (c.title.isNotEmpty()) info.addView(s.text(18.5f, SetupStyle.TX, SetupStyle.MEDIUM).apply { text = c.title })
-            c.lines.forEach { l -> info.addView(s.text(15f, SetupStyle.MU, SetupStyle.REGULAR).apply { text = l; setLineSpacing(0f, 1.25f) }, lp(top = 6f)) }
-            c.kv.forEach { (k, v, big) ->
-                info.addView(s.label(k), lp(top = 10f))
-                info.addView(s.text(if (big) 26f else 18.5f, SetupStyle.TX, if (big) SetupStyle.LIGHT else SetupStyle.MEDIUM).apply {
-                    text = v
-                    if (!big) { setSingleLine(); ellipsize = TextUtils.TruncateAt.MIDDLE }
-                })
-            }
+            writeInfo(c)
         }
         val q = c.qr
         if (q != null) {
@@ -536,6 +584,8 @@ class RadioSectionView(
         badge.visibility = if (c.badge == null) GONE else VISIBLE
         c.badge?.let { setPill(badge, it, SetupStyle.MU) }
         stateRow.visibility = if (state == null && c.badge == null) GONE else VISIBLE
+        // In setup what went wrong comes first: a small screen may end before what's under the code.
+        stateLeads(failed && inSetup)
 
         val running = flow.running
         // Controls that ask first need somewhere to ask (onAsk); setup has none, so they're left out there.
@@ -579,12 +629,14 @@ class RadioSectionView(
         note.text = c.note.orEmpty()
         note.visibility = if (c.note == null) GONE else VISIBLE
 
-        moreToggle.visibility = if (c.more.isEmpty()) GONE else VISIBLE
+        // Support can read the controller's exact report in Settings, behind the disclosure.
+        val more = if (failed && !inSetup) c.more + f.status else c.more
+        moreToggle.visibility = if (more.isEmpty()) GONE else VISIBLE
         moreToggle.text = radioText("radio.more") + if (moreOpen) "  ˅" else "  ›"
-        if (c.more != moreFor) {
-            moreFor = c.more
+        if (more != moreFor) {
+            moreFor = more
             moreBox.removeAllViews()
-            c.more.forEach { l -> moreBox.addView(s.text(14.5f, SetupStyle.MU, SetupStyle.REGULAR).apply { text = l; setLineSpacing(0f, 1.3f) }, lp(top = 6f)) }
+            more.forEach { l -> moreBox.addView(s.text(14.5f, SetupStyle.MU, SetupStyle.REGULAR).apply { text = l; setLineSpacing(0f, 1.3f) }, lp(top = 6f)) }
         }
         moreBox.visibility = if (moreOpen) VISIBLE else GONE
     }
@@ -694,6 +746,9 @@ class RadioSectionView(
 
     private companion object {
         const val QR_DP = 136f
+        /** From this width on the code stands beside the words. An address in the rest of it is still easy to read. */
+        const val BESIDE_DP = 340f
+        const val BESIDE_GROWS = .35f
 
         const val VISIBLE = android.view.View.VISIBLE
         const val GONE = android.view.View.GONE

@@ -2,10 +2,10 @@
  "case": "s-feature-temperature-forecast-forecast_type-null",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9d0c7d97c8ab46b87ab63fbb4fdd34d3f8bb3af08bbacc62412f1656e0f42cd1",
+ "pngSha256": "6d25f8ec1dd9e7342e4911ff025a9337c5ad4fc08faac9861d982b74775f2832",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

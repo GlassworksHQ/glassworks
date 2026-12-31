@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.HomeAccess
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ProfileTheme
@@ -27,7 +28,8 @@ import java.util.concurrent.Executors
  *
  * - the themes (`frontend/get_themes`) with the Home Assistant version they came with, the user's theme and dark mode
  *   (the `theme` user-data key), and the Lovelace resources (`lovelace/resources`, with whether
- *   Bubble Card modules apply), in one small file per [Key];
+ *   Bubble Card modules apply), and for Home's one-time welcome whether somebody dismissed it and the version the home
+ *   was set up with, in one small file per [Key];
  * - each dashboard's config (`lovelace/config`) as Home Assistant sent it, or Home's finished layout under
  *   a key that also binds the current user, roles and release, in a file of its own, for the
  *   [MAX_DASHBOARDS] dashboards opened last and at most [MAX_DASHBOARD_BYTES] of them together.
@@ -85,8 +87,9 @@ internal class WarmDashboardCache(
         val resources: LovelaceResourceList?,
         /** The requested dashboard's config, parsed off the main thread. */
         val config: DashboardConfig?,
+        val homeWelcome: JSONObject? = null,
     ) {
-        val isEmpty: Boolean get() = themes == null && userTheme == null && resources == null && config == null
+        val isEmpty: Boolean get() = themes == null && userTheme == null && resources == null && config == null && homeWelcome == null
     }
 
     /** Each server file's record as last read or written, by file name. [io] thread only. */
@@ -123,7 +126,7 @@ internal class WarmDashboardCache(
         }
         // Home needs the live user's key. Never use a legacy copy written under the sign-in alone.
         val config = if (path == HomeDashboardStrategy.PANEL) null else config(key, path)
-        done(Bundle(themes, userTheme, resources, config))
+        done(Bundle(themes, userTheme, resources, config, server?.optJSONObject("home_welcome")))
     }
 
     fun loadHome(key: Key, done: (DashboardConfig?) -> Unit) = onIo {
@@ -133,7 +136,11 @@ internal class WarmDashboardCache(
     private fun config(key: Key, path: String?): DashboardConfig? =
         readDashboard(key, path)?.let { text ->
             // Whole, but not a config Vitro reads (written by an older Vitro, or HA's text it can't parse): it goes.
-            runCatching { LovelaceParser.parseDashboard(JSONObject(text), text.takeIf { path == HomeDashboardStrategy.PANEL }) }.getOrNull()
+            runCatching {
+                val panel = path?.takeIf { it == HomeDashboardStrategy.PANEL || it in StrategyPanels.ALL }
+                val parsed = LovelaceParser.parseDashboard(JSONObject(text), text.takeIf { path == HomeDashboardStrategy.PANEL })
+                if (panel != null) parsed.copy(strategyPanel = panel) else parsed
+            }.getOrNull()
                 ?: run {
                     remove(dashboardFile(key, path))
                     null
@@ -147,6 +154,9 @@ internal class WarmDashboardCache(
 
     /** Write-through of the user's theme choice. */
     fun putUserTheme(key: Key, theme: ProfileTheme) = updateServer(key, "user_theme") { theme.json() }
+
+    /** Write-through of what Home's welcome goes by ([dev.glassworks.engine.vitro.ui.HomeWelcome.homeSettings]). */
+    fun putHomeWelcome(key: Key, known: JSONObject) = updateServer(key, "home_welcome") { known }
 
     /** Write-through of the Lovelace resources, and whether Bubble Card modules apply. */
     fun putResources(key: Key, resources: List<LovelaceResource>) = updateServer(key, "resources") {
@@ -213,6 +223,21 @@ internal class WarmDashboardCache(
         }
     }
 
+    /**
+     * The panel Home Assistant's root opened last on [home] ([dev.glassworks.engine.vitro.RootPanel.name]), or null. Read
+     * where it's asked, on the main thread: a page's first load can't start without it, and it's a few bytes.
+     */
+    fun root(home: String): String? = runCatching {
+        rootFile(home).takeIf { it.length() in 1..MAX_ROOT_BYTES }?.readText(Charsets.UTF_8)
+    }.getOrNull()?.takeIf { path -> path.isNotBlank() && path.none { it.isISOControl() || it in "\\?#" } }
+
+    /** Write-through of [root]. */
+    fun putRoot(key: Key, home: String, path: String) = writing(key) {
+        val file = rootFile(home)
+        if (root(home) == path) return@writing
+        if (writeAtomically(file, path.toByteArray(Charsets.UTF_8))) evict("r-", ".txt")
+    }
+
     /** Forgets [path]'s config: HA refused it to this user, has none, or draws it from a strategy. */
     fun removeDashboard(key: Key, path: String?) = onIo { remove(dashboardFile(key, path)) }
 
@@ -258,6 +283,8 @@ internal class WarmDashboardCache(
 
     private fun dashboardFile(key: Key, path: String?) =
         File(dir, "d-${key.digest}-${sha256(path.orEmpty()).take(PATH_HEX)}.cfg")
+
+    private fun rootFile(home: String) = File(dir, "r-" + sha256("vitro-root\u0000$home").take(KEY_HEX) + ".txt")
 
     private fun readServer(key: Key): JSONObject? {
         val file = serverFile(key)
@@ -308,7 +335,7 @@ internal class WarmDashboardCache(
         }
         if (writeAtomically(file, bytes)) {
             servers[file.name] = next
-            evictServers()
+            evict("s-", ".json")
         }
     }
 
@@ -386,8 +413,8 @@ internal class WarmDashboardCache(
     }.getOrDefault(0L)
 
     /** Keeps the [MAX_SERVERS] Home Assistants and sign-ins used last. */
-    private fun evictServers() {
-        dir.listFiles()?.filter { it.name.startsWith("s-") && it.name.endsWith(".json") }.orEmpty()
+    private fun evict(prefix: String, suffix: String) {
+        dir.listFiles()?.filter { it.name.startsWith(prefix) && it.name.endsWith(suffix) }.orEmpty()
             .sortedByDescending { it.lastModified() }.drop(MAX_SERVERS).forEach(::remove)
     }
 
@@ -411,6 +438,9 @@ internal class WarmDashboardCache(
 
         /** The most one server's record (themes, theme choice, resources) takes. */
         const val MAX_SERVER_BYTES = 512L * 1024
+
+        /** A panel's path is shorter than this. */
+        private const val MAX_ROOT_BYTES = 512L
 
         /** A dashboard file's header line is shorter than this. */
         private const val HEADER_MAX = 1024

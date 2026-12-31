@@ -23,8 +23,10 @@ import dev.glassworks.secrets.SecretPrefs
 import dev.glassworks.secrets.SecretStore
 import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
+import dev.glassworks.web.WebContexts
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.StoredAuth
+import dev.glassworks.manage.shownName
 
 private val T = Catalog("auth")
 
@@ -49,6 +51,9 @@ class KioskPrefs(
     /** `kiosk.xml` and `auth.xml` with their secrets opened, for the move between a panel's settings and Pocket's homes. */
     internal val settingsFile: SharedPreferences get() = sp
     internal val signInFile: SharedPreferences get() = authSp
+
+    /** Only the web-context keys. Listing them must not decrypt the sign-ins. */
+    internal val webContextFiles get() = listOf(authSp.raw, homesFile.webContextFile)
     /** The homes on disk, whatever the app is now. For what is about them all the time ([Homes.spacesGone]): else [homes]. */
     val homesFile: Homes by lazy { Homes(appContext, secrets) { platform.resolvesLocalNames } }
 
@@ -177,6 +182,30 @@ class KioskPrefs(
      */
     val settingBase: String?
         get() = (if (isAutoUrl) null else OAuth.origin(urlSetting)) ?: haUrl.takeIf { it.isNotEmpty() }
+
+    /**
+     * What Home Assistant calls this panel, as the engine last heard it ([heardNameInHome]): the Manage page says which panel
+     * it is with it. Null for another Home Assistant than the one it came from, and when nobody said: GeckoView's page keeps
+     * the device list to itself.
+     */
+    val nameInHome: String? get() = sp.getString(KEY_NAME_IN_HOME, null)?.takeIf { sp.getString(KEY_NAME_HOME, null) == haBase?.let(OAuth::origin) }
+
+    /**
+     * The Home Assistant at [home] calls this panel [name], or has no such device (null). Saved with [home], and only while
+     * the panel is signed in and talks to that one: an engine may still hear the old one for a moment after a change.
+     */
+    fun heardNameInHome(name: String?, home: String) {
+        val from = OAuth.origin(home)
+        if (from == null || from != haBase?.let(OAuth::origin) || !authSp.raw.contains("refresh_token")) return
+        val shown = name?.let(::shownName).orEmpty()
+        if (shown.isEmpty()) return forgetNameInHome()
+        if (shown != nameInHome) sp.edit().putString(KEY_NAME_IN_HOME, shown).putString(KEY_NAME_HOME, from).apply()
+    }
+
+    /** Whoever signs in next may be at another Home Assistant, also at the same address. */
+    internal fun forgetNameInHome() {
+        if (sp.contains(KEY_NAME_IN_HOME)) sp.edit().remove(KEY_NAME_IN_HOME).remove(KEY_NAME_HOME).apply()
+    }
 
     // ---- first-boot setup screen + dashboard select (docs/onboarding.md, steps 4-5)
 
@@ -505,18 +534,38 @@ class KioskPrefs(
          * now). Throws [SignInNotStored] when it wasn't stored: a sign-in during a key store outage fails
          * where the person sees it (the sign-in page says the panel couldn't store it), not silently.
          */
-        set(v) {
-            homes?.let { h ->
-                // Signed in with no home there: its Home Assistant is the first one.
-                if (v != null && h.current == null && h.add(v.haBase, "") == null) throw SignInNotStored(T("auth.store.cant_store"))
-                h.current?.let { h.keepSignIn(it.id, v) }
-                return
-            }
-            val e = authSp.edit()
-            if (v == null) e.remove("refresh_token").remove("ha_base").remove("client_id")
-            else e.putString("refresh_token", v.refreshToken).putString("ha_base", v.haBase).putString("client_id", v.clientId)
-            if (!e.commit()) throw SignInNotStored(if (v == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
+        set(v) = storeAuth(v, retire = false)
+
+    /** [auth], and with [retire] the home's web pages start over with nothing saved, in the same edit ([WebContexts]). */
+    fun storeAuth(v: StoredAuth?, retire: Boolean) {
+        homes?.let { h ->
+            // Signed in with no home there: its Home Assistant is the first one.
+            if (v != null && h.current == null && h.add(v.haBase, "") == null) throw SignInNotStored(T("auth.store.cant_store"))
+            h.current?.let { h.keepSignIn(it.id, v, retire) }
+            return
         }
+        // Even a failed commit publishes the edit in memory. Preserve the sealed bytes as stored.
+        val before = authSp.raw.all
+        val e = authSp.edit()
+        val reset = if (retire) {
+            // A panel can borrow any Pocket home's space, including one at another home's host.
+            val lent = homesFile.lent
+            WebContexts.Rotation(appContext, authSp.raw, lent?.space.orEmpty(),
+                authSp.getString("ha_base", null) ?: haBase, homesFile.all.none { it.id != lent?.id })
+        } else null
+        reset?.save(e)
+        if (v == null) e.remove("refresh_token").remove("ha_base").remove("client_id")
+        else e.putString("refresh_token", v.refreshToken).putString("ha_base", v.haBase).putString("client_id", v.clientId)
+        if (!e.commit()) {
+            val back = authSp.raw.edit()
+            for (key in listOf("refresh_token", "ha_base", "client_id")) back.putString(key, before[key] as String?)
+            reset?.rollback(back)
+            back.commit()
+            throw SignInNotStored(if (v == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
+        }
+        reset?.saved()
+        forgetNameInHome()
+    }
 
     /** True when a sign-in is stored, readable or temporarily locked behind Keystore ([FirstRun]). */
     val hasAuth: Boolean get() = authState() !is dev.glassworks.auth.AuthRead.Absent
@@ -683,8 +732,9 @@ class KioskPrefs(
     // ---- screen policy (see dev.glassworks.screen.ScreenPolicy)
 
     /**
-     * "presence" = on while someone is near / recently touched, off after idle; "always" = never off. "always" until
-     * someone picks (#522): a frame with nothing that senses presence would otherwise just turn off when idle.
+     * "presence" = on while someone is near / recently touched, off after idle; "dim" = the same, but down to
+     * [dimBrightness] rather than off (#5399); "always" = never off. "always" until someone picks (#522): a frame with
+     * nothing that senses presence would otherwise just turn off when idle.
      */
     override var screenMode: String
         get() = sp.getString("screen_mode", "always") ?: "always"
@@ -730,6 +780,10 @@ class KioskPrefs(
     override var idleOffSec: Int
         get() = sp.getInt("idle_off_sec", 120)
         set(v) = sp.edit().putInt("idle_off_sec", v).apply()
+
+    override var dimBrightness: Float
+        get() = sp.getFloat("dim_brightness", 0.05f)
+        set(v) = sp.edit().putFloat("dim_brightness", v).apply()
 
     // Kept only while it's true: a panel whose screen nobody turned off has no key for it.
     override var screenOffByRequest: Boolean
@@ -951,6 +1005,8 @@ class KioskPrefs(
          * step, on the Radio page); and the once-per-install checks, so setup asks every step again as on a new install.
          */
         const val KEY_FOLLOW_HA_DARK = "overlay_follow_ha_dark"
+        internal const val KEY_NAME_IN_HOME = "name_in_home"
+        private const val KEY_NAME_HOME = "name_in_home_base"
         const val KEY_HA_DARK = "overlay_ha_dark"
         const val KEY_HA_COLORS = "overlay_ha_colors"
 

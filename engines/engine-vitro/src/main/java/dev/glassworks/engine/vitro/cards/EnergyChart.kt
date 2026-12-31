@@ -30,15 +30,41 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
+/** Captured with the layout on the UI thread. The graph thread never reads the live CSS variables. */
+internal class EnergyInk(
+    ctx: VitroCardContext,
+    val palette: EnergyColorSnapshot = EnergyColorSnapshot(ctx.theme, emptyMap(), ctx.primaryInk),
+) {
+    val theme = ctx.theme
+    val dp = ctx.dp
+    val primary = ctx.primaryInk
+    val forecast = palette.primaryText
+    val divider = ctx.liveColor("divider-color")
+}
+
 /** An energy series' color in the theme in force, opaque ([EnergyColor.of]). */
-internal fun EnergyColor.of(theme: ResolvedTheme): Int = graph?.let { HaGraphColors.byIndex(theme, it) } ?: (Color.BLACK or of(theme.dark) { name ->
+internal fun EnergyColor.of(
+    theme: ResolvedTheme,
+    scoped: ((key: String, css: Boolean) -> Int?)? = null,
+    hasLocal: ((key: String) -> Boolean)? = null,
+    primaryText: (() -> Int)? = null,
+    secondaryText: (() -> Int)? = null,
+    graphColor: ((Int) -> Int)? = null,
+): Int = graph?.let { graphColor?.invoke(it) ?: HaGraphColors.byIndex(theme, it) } ?: (Color.BLACK or of(theme.dark) { name ->
     // The color of one of several is only the theme's own; the base has HA's default.
     val key = name.removePrefix("--")
+    val local = hasLocal?.invoke(key) == true
     when {
-        name != prop -> HaStateColor.chart(theme, key)
+        name != prop -> if (local) scoped?.invoke(key, false) else HaStateColor.chart(theme, key)
+        // A local declaration (including `initial`, empty, or unresolvable `var()`) hides the theme's value.
+        local -> scoped?.invoke(key, css)
         // HA's default is the disabled text's color.
         key == "state-unavailable-color" && key !in theme.vars -> theme.disabledTextColor
-        else -> (if (css) null else HaStateColor.chart(theme, key)) ?: theme.color(key)
+        else -> (if (css && key == "primary-text-color") primaryText?.invoke()
+            else if (css && key == "secondary-text-color") secondaryText?.invoke()
+            else if (css) null
+            else HaStateColor.chart(theme, key))
+            ?: theme.color(key)
     }
 })
 
@@ -183,8 +209,7 @@ internal class EnergyChart(
         val timeLabels = timeLabelLayout(ticks, { x(it).toDouble() }, labelMinutes, ::raw, density = density)
 
         /** [pan]: fingers move it, and its series are drawn apart, on past the plot as far as their own window goes. */
-        fun scene(ctx: VitroCardContext, pan: ChartPan? = null): ChartScene {
-            val t = ctx.theme
+        fun scene(ink: EnergyInk, pan: ChartPan? = null): ChartScene {
             val s = ChartScene()
             s.straight = pan != null
             s.plotted(grid, first, span)
@@ -195,15 +220,15 @@ internal class EnergyChart(
             for (tick in ticks) snap(x(tick.value)).let { lines.moveTo(it, grid.top); lines.lineTo(it, grid.bottom) }
             for (l in timeLabels) snap(x(l.tick.value)).let { marks.moveTo(it, grid.bottom); marks.lineTo(it, grid.bottom + TICK) }
             snap(grid.left).let { marks.moveTo(it, grid.top); marks.lineTo(it, grid.bottom) }
-            s.stroke(ChartScene.Stroke(lines, t.dividerColor, 1f, null))
-            s.stroke(ChartScene.Stroke(marks, t.dividerColor, 1f, null))
-            if (pan == null) series(ctx, drawn, grid, s::fill, s::stroke)
+            s.stroke(ChartScene.Stroke(lines, ink.divider, 1f, null))
+            s.stroke(ChartScene.Stroke(marks, ink.divider, 1f, null))
+            if (pan == null) series(ink, drawn, grid, s::fill, s::stroke)
             else pan.drawn?.let { at(it, values) }?.let { wide ->
                 val room = RectF(x(wide.first), grid.top, x(wide.first + wide.span), grid.bottom)
                 // A bar the axis has no room for yet comes with the axis that has, as its place does in the chart itself.
                 val later = HashSet<Long>()
                 for (d in wide.drawn) if (d.series.line == null) for ((i, p) in d.points.withIndex()) if (d.to[i] !in scale.min..scale.max && p.x !in window.first..window.second) later += p.x
-                series(ctx, wide.drawn, room, { s.series += it }, { s.series += it }, later)
+                series(ink, wide.drawn, room, { s.series += it }, { s.series += it }, later)
                 for (d in wide.drawn) for ((i, p) in d.points.withIndex()) if (d.to[i] !in scale.min..scale.max) {
                     val line = d.series.line != null
                     val from = d.points[if (line) max(0, i - 1) else i].x.toDouble()
@@ -211,21 +236,21 @@ internal class EnergyChart(
                     pan.leaves(from, until, window.first.toDouble(), window.second.toDouble()) { (it - axis.min) / (axis.max - axis.min).toDouble() * 100 }
                 }
             }
-            for ((i, v) in (if (labels.isEmpty()) emptyList() else scale.ticks).withIndex()) s.text(ChartScene.Text(labels[i], grid.left - LABEL_GAP, y(v), Paint.Align.RIGHT, t.primaryTextColor, false))
-            if (!unit.isNullOrBlank()) s.text(ChartScene.Text(unit, grid.left, grid.top - 2f - ChartText.NAME_H / 2, Paint.Align.LEFT, t.primaryTextColor, false, rtl = pageRtl()))
-            for (l in timeLabelTexts(timeLabels, grid.bottom + LABEL_GAP + ChartText.X_LABEL_H / 2, t.primaryTextColor)) s.text(l)
+            for ((i, v) in (if (labels.isEmpty()) emptyList() else scale.ticks).withIndex()) s.text(ChartScene.Text(labels[i], grid.left - LABEL_GAP, y(v), Paint.Align.RIGHT, ink.primary, false))
+            if (!unit.isNullOrBlank()) s.text(ChartScene.Text(unit, grid.left, grid.top - 2f - ChartText.NAME_H / 2, Paint.Align.LEFT, ink.primary, false, rtl = pageRtl()))
+            for (l in timeLabelTexts(timeLabels, grid.bottom + LABEL_GAP + ChartText.X_LABEL_H / 2, ink.primary)) s.text(l)
             return s
         }
 
         /** ECharts' order: by `z`, and in one the bars, the areas under lines, then the lines; all cut to [room]; no bars at the times [without]. */
-        private fun series(ctx: VitroCardContext, drawn: List<Stacked>, room: RectF, fill: (ChartScene.Fill) -> Unit, stroke: (ChartScene.Stroke) -> Unit, without: Set<Long> = emptySet()) {
-            val t = ctx.theme
+        private fun series(ink: EnergyInk, drawn: List<Stacked>, room: RectF, fill: (ChartScene.Fill) -> Unit, stroke: (ChartScene.Stroke) -> Unit, without: Set<Long> = emptySet()) {
+            val palette = ink.palette
             for (z in drawn.map { it.series.z }.distinct().sorted()) {
                 val here = drawn.filter { it.series.z == z }
-                here.filter { it.series.line == null }.forEach { bars(t, it, room, fill, stroke, without) }
-                val paths = here.filter { it.series.line != null }.map { it to line(it, ctx.dp) }
-                for ((d, _) in paths) if (d.series.line == EnergySeries.Line.POWER) area(t, d, ctx.dp, room, fill)
-                for ((d, line) in paths) stroke(line(t, d, line, room))
+                here.filter { it.series.line == null }.forEach { bars(palette, it, room, fill, stroke, without) }
+                val paths = here.filter { it.series.line != null }.map { it to line(it, ink.dp) }
+                for ((d, _) in paths) if (d.series.line == EnergySeries.Line.POWER) area(palette, d, ink.dp, room, fill)
+                for ((d, line) in paths) stroke(line(ink, d, line, room))
             }
         }
 
@@ -242,21 +267,25 @@ internal class EnergyChart(
         fun shows(time: Long): Boolean = x(time).let { it >= grid.left - 0.5f && it <= grid.right + 0.5f }
 
         /** ECharts' axis pointer at [time], a dashed line, with a dot on each of the lines there. */
-        fun pointer(time: Long, t: ResolvedTheme): ChartScene {
+        fun pointer(
+            time: Long,
+            ctx: VitroCardContext,
+            palette: EnergyColorSnapshot = EnergyColorSnapshot(ctx.theme, emptyMap(), ctx.primaryInk),
+        ): ChartScene {
             val s = ChartScene()
             if (!shows(time)) return s
             val at = ECharts.subPixel(x(time).toDouble(), 1f)
-            s.stroke(ChartScene.Stroke(Path().apply { moveTo(at, grid.top); lineTo(at, grid.bottom) }, t.color("info-color"), 1f, null, floatArrayOf(4f, 2f)))
+            s.stroke(ChartScene.Stroke(Path().apply { moveTo(at, grid.top); lineTo(at, grid.bottom) }, ctx.liveColor("info-color"), 1f, null, floatArrayOf(4f, 2f)))
             for (d in drawn) {
                 if (d.series.line == null || d.series.line == EnergySeries.Line.ZERO) continue
                 val i = d.points.indexOfFirst { it.x == time }
-                if (i >= 0) s.fill(ChartScene.Fill(Path().apply { addCircle(x(time), y(d.to[i]), POINT, Path.Direction.CW) }, d.series.color?.of(t) ?: t.primaryTextColor, null))
+                if (i >= 0) s.fill(ChartScene.Fill(Path().apply { addCircle(x(time), y(d.to[i]), POINT, Path.Direction.CW) }, d.series.color?.let(palette::colorOf) ?: palette.primaryText, null))
             }
             return s
         }
 
         /** A series' bars, each cut to the [room], half see-through in a 1 px border. */
-        private fun bars(t: ResolvedTheme, d: Stacked, room: RectF, fill: (ChartScene.Fill) -> Unit, stroke: (ChartScene.Stroke) -> Unit, without: Set<Long>) {
+        private fun bars(palette: EnergyColorSnapshot, d: Stacked, room: RectF, fill: (ChartScene.Fill) -> Unit, stroke: (ChartScene.Stroke) -> Unit, without: Set<Long>) {
             val (width, offsets) = bars
             val offset = offsets.getValue(d.series.stack)
             val path = Path()
@@ -274,7 +303,7 @@ internal class EnergyChart(
                 for (c in corners.indices) corners[c] = if (up == c < 4) r else 0f
                 path.addRoundRect(left, top, right, bottom, corners, Path.Direction.CW)
             }
-            val color = d.series.color?.of(t) ?: return
+            val color = d.series.color?.let(palette::colorOf) ?: return
             fill(ChartScene.Fill(path, see(color, if (d.series.compare) 0x32 else 0x7F), null))
             stroke(ChartScene.Stroke(path, see(color, if (d.series.compare) 0x7F else 0xFF), 1f, null, miter = true))
         }
@@ -287,21 +316,21 @@ internal class EnergyChart(
         private fun pen(d: Stacked, dpr: Float) = ChartPen(Path(), dpr).also { ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.to[i]).toDouble() }, smooth(d.series.line), it) }
 
         /** The area between a line and the one it's stacked on, fading toward the axis. */
-        private fun area(t: ResolvedTheme, d: Stacked, dpr: Float, room: RectF, fill: (ChartScene.Fill) -> Unit) {
+        private fun area(palette: EnergyColorSnapshot, d: Stacked, dpr: Float, room: RectF, fill: (ChartScene.Fill) -> Unit) {
             val pen = pen(d, dpr)
             ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.from[i]).toDouble() }, smooth(d.series.line), pen, reverse = true, continuePath = true)
             pen.close()
             val path = pen.path
             val box = RectF().also { @Suppress("DEPRECATION") path.computeBounds(it, true) }
-            val color = d.series.color?.of(t) ?: return
+            val color = d.series.color?.let(palette::colorOf) ?: return
             val (outer, inner) = if (d.series.stack == "positive") box.top to box.bottom else box.bottom to box.top
             // From 0.75 to 0.25, at the 0.7 ECharts draws an area. One of no height has no gradient to speak of.
             val shader = if (box.height() <= 0f) null else LinearGradient(0f, outer, 0f, inner, see(color, 0x86), see(color, 0x2D), Shader.TileMode.CLAMP)
             fill(ChartScene.Fill(path, if (shader == null) see(color, 0x2D) else color, ECharts.lineClip(room, 1f), shader))
         }
 
-        private fun line(t: ResolvedTheme, d: Stacked, line: Path, room: RectF): ChartScene.Stroke {
-            val color = d.series.color?.of(t) ?: t.primaryTextColor
+        private fun line(ink: EnergyInk, d: Stacked, line: Path, room: RectF): ChartScene.Stroke {
+            val color = d.series.color?.let(ink.palette::colorOf) ?: ink.forecast
             val (width, dash) = when (d.series.line) {
                 EnergySeries.Line.FORECAST -> 1.5f to floatArrayOf(7f, 5f)
                 EnergySeries.Line.USAGE -> 1.5f to floatArrayOf(7f, 2f)

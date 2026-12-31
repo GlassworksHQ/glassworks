@@ -109,6 +109,7 @@ case "$1" in
   push) cp "$2" "$S/panel/$(basename "$3")"; exit 0 ;;
   forward) [ "$2" = tcp:0 ] && echo 41234; exit 0 ;;
   install)
+    case "$*" in *keyboard*) [ "$(st keyboard)" = newer ] && { echo "Failure [INSTALL_FAILED_VERSION_DOWNGRADE]"; exit 1; }; echo Success; exit 0 ;; esac
     # Android checks the version before the signing key
     [ "$(st downgrade)" = 1 ] && [ "$(st installed)" != none ] && { echo "adb: failed to install x.apk: Failure [INSTALL_FAILED_VERSION_DOWNGRADE]"; exit 1; }
     case "$(st installed)" in
@@ -121,13 +122,44 @@ case "$1" in
   *) exit 0 ;;
 esac
 cmd="$*"
+cmd=${cmd#timeout 10 }   # on the panel, so a command that hangs there ends
 case "$cmd" in
   "getprop ro.product.model") echo "Aqara S1 Plus" ;;
   "getprop ro.build.version.sdk") echo 29 ;;
+  "settings get global captive_portal_mode")
+    [ "$(st net)" = fail ] && exit 1
+    cat "$S/net-check" 2>/dev/null || echo null ;;
+  # The frame agent on "Block Aqara cloud": every third look at its status is one of its loops. It reads the property,
+  # and only then changes the network check and its status. $S/agent: gone | stuck | nofix (says off, the check stays 0).
+  "getprop persist.glassworks.aqara_block") cat "$S/block-prop" 2>/dev/null || echo ;;
+  "getprop sys.glassworks.aqara.block")
+    [ -f "$S/block" ] || exit 0
+    n=$(($(cat "$S/looks" 2>/dev/null || echo 0) + 1)); echo $n > "$S/looks"
+    if [ $((n % 3)) = 0 ] && [ "$(st agent)" != stuck ]; then
+      if [ "$(cat "$S/block-prop" 2>/dev/null)" = off ]; then
+        grep -q '^on' "$S/block" && [ "$(st agent)" != nofix ] && echo 1 > "$S/net-check"
+        echo off > "$S/block"
+      else echo 0 > "$S/net-check"; echo "on: 9 uids local only, names blocked" > "$S/block"; fi
+    fi
+    cat "$S/block" ;;
+  "setprop persist.glassworks.aqara_block off")
+    [ "$(st setprop)" = fail2 ] && [ -f "$S/block-asked" ] && exit 1
+    echo off > "$S/block-prop"; : > "$S/block-asked" ;;
+  # Only the agent knows the old value: the script never writes it
+  "settings put global captive_portal_mode"*|"settings delete global captive_portal_mode"*) echo "TEST: $cmd" >> "$S/violations" ;;
   "pm list packages sh.edm.s1kiosk")
     [ "$(st list)" = fail ] && { echo "cmd: Failure calling service package"; exit 1; }
     [ "$(st installed)" != none ] && echo "package:sh.edm.s1kiosk" ;;
+  # user=off, missing: turned off, or not there for the main user. stuck=1: stays that way. silent=1: no answer
+  "pm list packages -e --user 0 sh.edm.s1kiosk") [ "$(st silent)" = 1 ] && exit 1
+    echo "package:sh.edm.s1kiosk.other"; [ "$(st installed)" != none ] && [ "$(st disabled)" != 1 ] && [ -z "$(st user)" ] && echo "package:sh.edm.s1kiosk" ;;
+  "pm list packages --user 0 sh.edm.s1kiosk") echo "package:sh.edm.s1kiosk.other"
+    [ "$(st installed)" != none ] && [ "$(st user)" != missing ] && echo "package:sh.edm.s1kiosk" ;;
+  "ime list -a -s") printf 'com.baidu.input_auto/.ImeService\nrkr.simplekeyboard.inputmethod/.latin.LatinIME\n' ;;
+  "pm enable --user 0 sh.edm.s1kiosk") [ "$(st stuck)" = 1 ] || { [ "$(st user)" = missing ] || put user ""; put disabled 0; } ;;
+  "pm install-existing --user 0 sh.edm.s1kiosk") [ "$(st stuck)" = 1 ] || put user "" ;;
   "dumpsys package sh.edm.s1kiosk")
+    [ -n "$(st signature)" ] && printf 'Packages:\n  Package [sh.edm.s1kiosk] (1a2b):\n    signatures=PackageSignatures{8f2a1c0 [%s]}\n' "$(st signature)"
     if [ "$(st installed)" = release ]; then printf '    versionName=0.4.1\n    pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]\n'
     else printf '    versionName=0.1.0\n    pkgFlags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ]\n'; fi ;;
   "timeout 15 su -c 'id -u' 2>/dev/null") [ "$(st root)" = 1 ] && echo 0 || exit 1 ;;
@@ -177,6 +209,11 @@ case "$cmd" in
     PATH="$S/pbin:$PATH" S1_CE="$S/panel/ce" S1_DE="$S/panel/de" S1_WORK="$S/panel/work" \
       S1_WIFI_STORES="$S/WifiConfigStore.xml" sh "$S/panel/glassworks-switch.sh" $a
     exit $? ;;
+  # the app may write the block on again just before Android stops it
+  "am force-stop sh.edm.s1kiosk")
+    [ -z "$(st app-writes)" ] || echo on > "$S/block-prop"
+    # ...and the agent may have acted on it already
+    [ "$(st app-writes)" != seen ] || { echo 0 > "$S/net-check"; echo "on: 9 uids local only, names blocked" > "$S/block"; } ;;
   *) : ;;
 esac
 stop_here "shell $cmd"
@@ -226,7 +263,7 @@ APK="$T/kiosk-release.apk"; echo apk > "$APK"
 
 # A debug build with its data, as HOME + device admin, on Wi-Fi it saved.
 panel() { # [wifi fixture]
-  rm -rf "${T:?}/panel" "${T:?}"/{adb.log,root-cmds,root.log,violations,unkeyed,fw.iptables,fw.ip6tables,fw-fail,stop-after,main.pid,improv.got,installed,disabled,root,admin,home,new-install,uninstall,restore,disable,old-install,list,chooser,handover.log,old-carries,down-after-admin,socket-down,handover.passing,downgrade,overlay,overlay-uid} "$T"/app.* "$T"/copy.*
+  rm -rf "${T:?}/panel" "${T:?}"/{adb.log,root-cmds,root.log,violations,unkeyed,fw.iptables,fw.ip6tables,fw-fail,stop-after,main.pid,improv.got,installed,disabled,root,admin,home,new-install,uninstall,restore,disable,old-install,list,chooser,handover.log,old-carries,down-after-admin,socket-down,handover.passing,downgrade,overlay,overlay-uid,user,stuck,silent,signature,keyboard} "$T"/app.* "$T"/copy.*
   mkdir -p "$T/panel"
   cp "$FIX/WifiConfigStore.xml" "$T/WifiConfigStore.xml"
   fresh_data 10071 debug
@@ -493,13 +530,70 @@ check "hands nothing to the fresh app" test "$(tr '\n' ' ' < "$T/handover.log")"
 check "port 6053 open again for the fresh app" port_open
 check "says the settings were reset" has "$out" "settings were reset"
 
-echo "== install.sh: an older build than the panel's (#608 panel run)"
+echo "== install.sh: an older build than the panel's: the newer one stays (#5442)"
+touches_aqara() { grep -qE "pm disable-user|set-home-activity|dpm set-active-admin|pm grant" "$T/adb.log"; }
 panel; printf 1 > "$T/downgrade"
 out=$(inst --switch); rc=$?
-check "stops" test $rc -ne 0
-check "says it's older, and how to build it" has "$out" "is an older version than the Glassworks on the panel (0.1.0"
+check "goes on" test $rc -eq 0
+check "says which one stays, and how to build a newer one" has "$out" "Glassworks 0.1.0 is already on the panel, newer than kiosk-release.apk: kept"
 check "...with the panel's version" has "$out" "-Ps1Version=0.1.0"
-check "...nothing changed" bash -c '[ "$(cat "$1/installed") $(cat "$1/disabled")" = "debug 0" ] && ! grep -q "pm uninstall" "$1/adb.log"' _ "$T"
+check "...and again at the end" has "$out" "- Glassworks 0.1.0 was already here"
+check "...the same app, nothing removed" bash -c '[ "$(cat "$1/installed") $(cat "$1/disabled")" = "debug 0" ] && ! grep -q "pm uninstall" "$1/adb.log"' _ "$T"
+check "...and it is the home screen" grep -q "cmd package set-home-activity sh.edm.s1kiosk/.MainActivity" "$T/adb.log"
+
+for how in off missing; do
+  panel; printf 1 > "$T/downgrade"; printf %s "$how" > "$T/user"
+  out=$(inst); rc=$?
+  check "$how: on again" bash -c '[ "$1" -eq 0 ] && [ -z "$(cat "$2/user")" ]' _ $rc "$T"
+  check "$how: before the home screen changes" before "$(cat "$T/adb.log")" "$([[ $how == off ]] && echo "pm enable --user 0" || echo "pm install-existing --user 0")" "set-home-activity"
+  panel; printf 1 > "$T/downgrade"; printf %s "$how" > "$T/user"; printf 1 > "$T/stuck"
+  out=$(inst); rc=$?
+  check "$how and it stays that way: stops" bash -c '[ "$1" -ne 0 ] && case "$2" in *"restart the panel, then try again"*) ;; *) exit 1 ;; esac' _ $rc "$out"
+  if touches_aqara; then no "$how and it stays that way: nothing else changed"; else ok "$how and it stays that way: nothing else changed"; fi
+done
+panel; printf release > "$T/installed"; printf off > "$T/user"
+out=$(inst); rc=$?
+check "a normal install over a Glassworks that is off: on again" bash -c '[ "$1" -eq 0 ] && [ -z "$(cat "$2/user")" ]' _ $rc "$T"
+panel; printf 1 > "$T/downgrade"; printf 1 > "$T/silent"
+out=$(inst); rc=$?
+check "no answer is never a yes" bash -c '[ "$1" -ne 0 ] && case "$2" in *"check the cable, then try again"*) ;; *) exit 1 ;; esac' _ $rc "$out"
+if touches_aqara; then no "no answer: nothing else changed"; else ok "no answer: nothing else changed"; fi
+
+SIGNED="$REPO/tools/mirror/stock-probe-app/prebuilt/stock-probe.apk"
+KEYHASH=$(python3 - "$REPO/tools/mirror/stock-probe-app/prebuilt/cert.hex" <<'PY'
+import sys
+h = 1
+for b in bytes.fromhex("".join(open(sys.argv[1]).read().split())):
+    h = (31 * h + (b - 256 if b > 127 else b)) & 0xFFFFFFFF
+print(format(h, "x"))
+PY
+)
+signer() { printf 'Packages:\n  Package [sh.edm.s1kiosk] (1a):\n    signatures=%s\n' "$1" | python3 "$REPO/frames/aqara-s1-plus/tools/install/signing-key.py" sh.edm.s1kiosk "${2:-$SIGNED}"; }
+check "signing-key.py: the same key" test "$(signer "PackageSignatures{8f2a1c0 version:2, signatures:[$KEYHASH], past signatures:[]}")" = same
+check "signing-key.py: another key" test "$(signer 'PackageSignatures{8f2a1c0 [dead]}')" = other
+check "signing-key.py: a hash that was cut off" test "$(signer "PackageSignatures{8f2a1c0 [${KEYHASH%?}")" = unknown
+check "signing-key.py: several keys" test "$(signer "PackageSignatures{8f2a1c0 [$KEYHASH, dead]}")" = unknown
+python3 - "$T/two.apk" <<'PY'
+import struct, sys
+lp = lambda *p: struct.pack("<I", sum(map(len, p))) + b"".join(p)
+value = lp(*(lp(lp(lp(), lp(lp(c)))) for c in (b"\1\2\3", b"\4\5")))
+size = 12 + len(value) + 24
+block = struct.pack("<QQI", size, 4 + len(value), 0x7109871A) + value + struct.pack("<Q", size) + b"APK Sig Block 42"
+open(sys.argv[1], "wb").write(block + b"PK\5\6" + bytes(12) + struct.pack("<IH", len(block), 0))
+PY
+check "signing-key.py: an APK with two signers" test "$(signer 'PackageSignatures{8f2a1c0 [7861]}' "$T/two.apk")" = unknown
+check "signing-key.py: an APK that doesn't say" test "$(signer "PackageSignatures{8f2a1c0 [$KEYHASH]}" "$APK")" = unknown
+
+panel; printf 1 > "$T/downgrade"; printf dead > "$T/signature"
+out=$(APK=$SIGNED inst); rc=$?
+check "a newer build with another key: stops" test $rc -ne 0
+check "...a newer build first, then by hand" before "$out" "use an APK at least as new" "adb uninstall sh.edm.s1kiosk"
+check "...and what goes with it" has "$out" "forgets its Wi-Fi, and your settings go too"
+if touches_aqara; then no "...nothing changed"; else ok "...nothing changed"; fi
+
+panel; printf release > "$T/installed"; printf newer > "$T/keyboard"
+out=$(inst --keyboard "$T/keyboard.apk"); rc=$?
+check "a newer keyboard stays too" bash -c '[ "$1" -eq 0 ] && case "$2" in *"A newer keyboard is already on the panel: kept."*) ;; *) exit 1 ;; esac' _ $rc "$out"
 
 echo "== install.sh: a network Glassworks didn't save"
 panel dumpsys-wifi-other.txt
@@ -685,6 +779,40 @@ panel
 out=$("$REPO/frames/aqara-s1-plus/tools/install.sh" --undo --dry-run </dev/null 2>&1)
 check "dry run: shows the disable" has "$out" "+ adb shell pm disable-user --user 0 sh.edm.s1kiosk"
 check "dry run: changes nothing" test "$(cat "$T/installed") $(cat "$T/disabled")" = "debug 0"
+
+echo "== install.sh --undo puts Android's network check back"
+netpanel() { panel; rm -f "$T/block-asked" "$T/looks" "$T/agent" "$T/net" "$T/app-writes" "$T/setprop"; echo on > "$T/block-prop"; echo 0 > "$T/net-check"; echo "on: 9 uids local only, names blocked" > "$T/block"; }
+# The fake agent counts looks, not seconds, so the waits between them need no time here
+mkdir -p "$T/nosleep"; printf '#!/bin/sh\nexit 0\n' > "$T/nosleep/sleep"; chmod +x "$T/nosleep/sleep"
+netundo() { out=$(PATH="$T/nosleep:$PATH" "$REPO/frames/aqara-s1-plus/tools/install.sh" --undo </dev/null 2>&1); rc=$?; }
+NETFIX="adb shell settings delete global captive_portal_mode"
+netpanel; netundo
+check "the block goes off, the agent puts the check back: exit 0" test "$rc/$(cat "$T/net-check")" = 0/1
+check "...before Glassworks goes" bash -c 'grep -nE "aqara_block off|pm disable-user --user 0 sh.edm.s1kiosk" <<<"$1" | head -1 | grep -q aqara_block' _ "$(cat "$T/adb.log")"
+check "...nothing to warn about" hasnt "$out" "network check"
+netpanel; echo 2 > "$T/net-check"; echo off > "$T/block"; echo off > "$T/block-prop"; netundo
+check "a value of the owner's own is left alone" test "$(cat "$T/net-check")/$(grep -c "aqara_block off" "$T/adb.log")" = 2/0
+netpanel; rm -f "$T/block"; netundo
+check "a 0 after the stock boot is back (no agent, no status): says how to turn the check on" bash -c '[ "$1" -eq 0 ] && grep -qF "$3" <<<"$2" && grep -q "Done. Aqara.s apps are back" <<<"$2"' _ $rc "$out" "$NETFIX"
+check "...and doesn't write it: it could be the owner's own" test "$(cat "$T/net-check")" = 0
+netpanel; echo nofix > "$T/agent"; netundo
+check "an agent that says off with the check still 0: the same" has "$out" "$NETFIX"
+netpanel; echo stuck > "$T/agent"; netundo
+check "an agent that never answers: undo goes on and says so" bash -c '[ "$1" -eq 0 ] && grep -qF "$3" <<<"$2" && grep -q "Done. Aqara.s apps are back" <<<"$2"' _ $rc "$out" "$NETFIX"
+netpanel; echo 1 > "$T/app-writes"; netundo
+check "the app writes the block on again as it is stopped: it goes off once more, after Glassworks is gone" test "$(cat "$T/block-prop")/$(cat "$T/net-check")" = off/1
+check "...nothing to warn about" hasnt "$out" "network check"
+netpanel; echo seen > "$T/app-writes"; netundo
+check "the same when the agent has already acted on it" test "$(cat "$T/block-prop")/$(cat "$T/net-check")" = off/1
+check "...nothing to warn about" hasnt "$out" "network check"
+netpanel; echo off > "$T/block"; echo 1 > "$T/net-check"; netundo
+check "the switch on again before the script looks, the agent still saying off: it goes off" test "$(cat "$T/block-prop")/$(cat "$T/net-check")" = off/1
+netpanel; echo 1 > "$T/app-writes"; echo fail2 > "$T/setprop"; netundo
+check "the switch can't be turned off again: undo goes on and says so, though the check is on now" bash -c '[ "$1" -eq 0 ] && grep -q "could not confirm that Android.s network check stays on" <<<"$2"' _ $rc "$out"
+netpanel; echo fail > "$T/net"; netundo
+check "a check that can't be read: undo goes on and says so" bash -c '[ "$1" -eq 0 ] && grep -q "could not confirm that Android.s network check stays on" <<<"$2"' _ $rc "$out"
+check "the script never writes the check itself" hasnt "$(cat "$T/violations" 2>/dev/null)" captive_portal_mode
+rm -f "$T/block" "$T/block-prop" "$T/block-asked" "$T/setprop" "$T/looks" "$T/net-check" "$T/agent" "$T/net" "$T/app-writes"
 
 echo "== the scripts fel-install.sh runs parse"
 # patch-boot-magisk.sh runs its container part as one single-quoted sh -c argument: an apostrophe in a comment there

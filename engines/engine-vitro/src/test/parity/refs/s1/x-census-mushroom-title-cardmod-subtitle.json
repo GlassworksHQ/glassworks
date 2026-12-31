@@ -4,8 +4,8 @@
  "source": "fakeha",
  "pngSha256": "793ff8de5de89c719cd86c180c32ad16bd20f3d32a859a7a1a94f80b63c2f83a",
  "captureEnv": 4,
- "textRev": 3,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -187,6 +187,44 @@
    "result": {
     "issues": []
    }
+  },
+  {
+   "request": {
+    "type": "render_template",
+    "template": "{{ states('weather.sunny') | title }} · {{ state_attr('weather.sunny', 'temperature') }} °C",
+    "variables": {
+     "config": {
+      "title_tap_action": {
+       "action": "none"
+      },
+      "subtitle_tap_action": {
+       "action": "none"
+      },
+      "type": "custom:mushroom-title-card",
+      "title": "Good evening",
+      "subtitle": "{{ states('weather.sunny') | title }} · {{ state_attr('weather.sunny', 'temperature') }} °C",
+      "card_mod": {
+       "style": "ha-card {\n  background: transparent !important;\n  border: none !important;\n  box-shadow: none !important;\n  padding: 16px 4px 12px !important;\n}\n.header { padding: 0 !important; gap: 4px !important; }\n.title {\n  font-weight: 400 !important;\n  font-size: clamp(30px, 6vw, 44px) !important;\n  line-height: 1.05 !important;\n  margin: 0 !important;\n}\n.subtitle {\n  font-size: 14px !important;\n  color: var(--secondary-text-color) !important;\n  line-height: 1.5 !important;\n  margin: 0 !important;\n}\n"
+      }
+     },
+     "user": "Sam"
+    },
+    "strict": true
+   },
+   "events": [
+    {
+     "result": "Sunny · 14.2 °C",
+     "listeners": {
+      "all": false,
+      "domains": [],
+      "entities": [
+       "weather.sunny"
+      ],
+      "time": false
+     }
+    }
+   ],
+   "result": null
   }
  ]
 }

@@ -62,6 +62,10 @@ internal object IconSets {
     /** The sets that weren't found, or that Vitro can't read. Null until a dashboard names an icon. */
     @Volatile private var noSet: IconSetStore.Unread? = null
 
+    /** Idle plans expire when a search changes the unreadable sets or their results age out. */
+    internal val routingSnapshot: IconSetStore.Unread?
+        get() = noSet?.takeIf { it.sets.isNotEmpty() && VitroClock.now() - it.at <= KNOWN_MS && host()?.app == it.app }
+
     /** Those of [noSet] that sent a view to Home Assistant's page, before it asked for an icon. */
     private val sentAway: MutableSet<String> = ConcurrentHashMap.newKeySet()
 

@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { FakeAndroid, fakeGenericApk, type FakeAndroidOptions } from '@glassworks/generic-android-installer/fakes';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { withNewer } from '@glassworks/app-adb/fakes';
+import { isRead } from '@glassworks/generic-android-installer';
+import { loseEach, FakeAndroid, fakeGenericApk, type Cut, type FakeAndroidOptions } from '@glassworks/generic-android-installer/fakes';
 import {
   PREV_OVERLAY_KEY,
   PREV_SCREENSAVER_KEY,
@@ -9,11 +11,21 @@ import {
   installApolosign,
   parseOverlayMode,
   planApolosign,
-  undoApolosign,
+  undoApolosign as realUndo,
   type OverlayMode,
 } from '../src/index';
 import { kilnFrame } from '../src/kiln';
 import { kilnSim } from '../src/sim';
+
+/** Every Undo here: a setting it left, couldn't tell or couldn't confirm is never named as put back. */
+const undoApolosign: typeof realUndo = async (...args) => {
+  const r = await realUndo(...args);
+  for (const x of r.left ?? []) expect(r.restored ?? []).not.toContain(x.what);
+  return r;
+};
+
+/** What Android's linker writes into any command's output on some builds. */
+const NOISE = 'WARNING: linker: libexample.so has text relocations. This is wasting memory and prevents security hardening. Please fix.\n';
 
 /** FakeAndroid extended with secure settings and com.elclcd.screensaver appops tracking. */
 class FakeApolosign extends FakeAndroid {
@@ -92,6 +104,10 @@ describe('parseOverlayMode (AOSP Android 15/16 AppOpsService output)', () => {
   it.each<[string, OverlayMode | undefined]>([
     ['No operations.\nDefault mode: default\n', 'default'],
     ['No operations.\nDefault mode: ignore\n', 'ignore'],
+    [`${NOISE}No operations.\n${NOISE}Default mode: ignore\n`, 'ignore'],
+    [`SYSTEM_ALERT_WINDOW: deny; rejectTime=+3s ago\n${NOISE}`, 'deny'],
+    [NOISE, undefined],
+    ['WARNING: something else\nSYSTEM_ALERT_WINDOW: deny\n', undefined],
     ['No operations.\nDefault mode: allow\n', 'allow'],
     ['SYSTEM_ALERT_WINDOW: allow\n', 'allow'],
     ['SYSTEM_ALERT_WINDOW: default\n', 'default'],
@@ -779,6 +795,32 @@ describe('apolosign-calendar installer', () => {
     expect(undone3.left).toEqual([{ what: 'screensaver-overlay', why: 'unknown' }]);
   });
 
+  it.each<[string, (out: string) => string]>([
+    ['before', (out) => NOISE + out],
+    ['after', (out) => out + NOISE],
+    ['around, with CRLF', (out) => (NOISE + out + NOISE).replace(/\n/g, '\r\n')],
+  ])('adb\'s linker warnings %s every answer: saves, turns off and restores the same', async (_, around) => {
+    const tablet = new FakeApolosign();
+    const plain = tablet.run.bind(tablet);
+    tablet.run = async (cmd) => { const r = await plain(cmd); return { ...r, out: around(r.out) }; };
+    await installApolosign(tablet, { apk: fakeGenericApk(), handoff: false });
+    expect([tablet.secure.get('screensaver_enabled'), tablet.screensaverOverlay]).toEqual(['0', 'deny']);
+    expect([tablet.secure.get(PREV_SCREENSAVER_KEY), tablet.secure.get(PREV_OVERLAY_KEY)]).toEqual(['1', 'allow']);
+    expect((await undoApolosign(tablet)).left).toBeUndefined();
+    expect([tablet.secure.get('screensaver_enabled'), tablet.screensaverOverlay]).toEqual(['1', 'allow']);
+    expect(tablet.secure.has(PREV_SCREENSAVER_KEY) || tablet.secure.has(PREV_OVERLAY_KEY)).toBe(false);
+  });
+
+  it('a connection lost while Kiln looks for the vendor screensaver keeps the saved overlay setting', async () => {
+    const tablet = new FakeApolosign();
+    await installApolosign(tablet, { apk: fakeGenericApk(), handoff: false });
+    const run = tablet.run.bind(tablet);
+    // adb's stream ends without an exit code (kiln/packages/adb/src/run.ts)
+    tablet.run = async (cmd) => (cmd === `pm path ${VENDOR_SCREENSAVER_PKG}` ? { out: '', code: -1 } : run(cmd));
+    expect((await undoApolosign(tablet)).left).toEqual([{ what: 'screensaver-overlay', why: 'unconfirmed' }]);
+    expect(tablet.secure.get(PREV_OVERLAY_KEY)).toBe('allow');
+  });
+
   it('finishes restoring settings on a second Undo after connection loss right after pm uninstall', async () => {
     const tablet = new FakeApolosign();
     await installApolosign(tablet, { apk: fakeGenericApk(), handoff: false });
@@ -802,8 +844,8 @@ describe('apolosign-calendar installer', () => {
     // Connection returns; Undo runs again with Glassworks already removed and finishes restoring both settings.
     tablet.run = orig;
     const second = await undoApolosign(tablet);
-    expect(second.removed).toEqual([]);
-    expect(second.left).toBeUndefined();
+    expect(second).toEqual({ removed: [], restored: ['screensaver', 'screensaver-overlay'] });
+    expect((await undoApolosign(tablet)).restored).toBeUndefined(); // a third time puts nothing back
     expect(tablet.secure.get('screensaver_enabled')).toBe('1');
     expect(tablet.screensaverOverlay).toBe('allow');
     expect(tablet.secure.has(PREV_SCREENSAVER_KEY)).toBe(false);
@@ -834,8 +876,8 @@ describe('apolosign-calendar installer', () => {
     // Reconnect and run Undo again: Glassworks is already gone, and both settings finish restoring.
     tablet.run = orig;
     const second = await undoApolosign(tablet);
-    expect(second.removed).toEqual([]);
-    expect(second.left).toBeUndefined();
+    expect(second).toEqual({ removed: [], restored: ['screensaver', 'screensaver-overlay'] });
+    expect((await undoApolosign(tablet)).restored).toBeUndefined(); // a third time puts nothing back
     expect(tablet.secure.get('screensaver_enabled')).toBe('1');
     expect(tablet.screensaverOverlay).toBe('allow');
     expect(tablet.secure.has(PREV_SCREENSAVER_KEY)).toBe(false);
@@ -876,4 +918,107 @@ describe('apolosign-calendar installer', () => {
     expect(leftUndo.removed.map((a) => a.package)).toEqual(['dev.glassworks.generic_android']);
     expect(leftUndo.left).toEqual([{ what: 'screensaver-overlay', why: 'unknown' }]);
   });
+});
+
+describe('answers that get lost', () => {
+  /** Nothing rests on these: the background compile is skipped, the Play version isn't known. What follows asks for itself. */
+  const ASIDE = ['getprop ro.build.version.sdk', 'pm list packages dev.glassworks.play'];
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  const writes = (cmds: string[]) => cmds.filter((c) => !isRead(c));
+
+  it('install: a setting Kiln got no answer about stays, and so does the one after it', async () => {
+    const lost = await loseEach(() => new FakeApolosign(), (p) => installApolosign(p, { apk: fakeGenericApk(), handoff: false }), isRead, advance);
+    const settings = lost.filter((x) => x.before.includes('dumpsys lock_settings') && !ASIDE.includes(x.cmd));
+    expect(settings.length).toBeGreaterThan(5);
+    for (const x of settings) { expect(x.error, x.cmd).toBeUndefined(); expect(writes(x.after), x.cmd).toEqual([]); }
+  });
+
+  const HOW = [['no answer', undefined], ['a lost connection', new Error('disconnected')], ['a stream that ended', 'ended'], ['a stream that ended before the command ran', 'ended before']] as const;
+  /** Every command of [act] cut off or lost, one at a time, each with its log. The changes themselves are never lost without an answer: those wait. */
+  const eachCut = async (make: () => FakeAndroid, act: (p: FakeAndroid, onStep: (s: string, d?: string) => void) => Promise<unknown>, cut?: Cut) => {
+    const logs: string[][] = [];
+    const lost = await loseEach(make, (p) => { const log: string[] = []; logs.push(log); return act(p, (s, d) => log.push(d === undefined ? s : `${s}: ${d}`)); }, (c) => (cut ? !c.startsWith('push ') : isRead(c)), advance, cut);
+    return lost.map((x, i) => ({ ...x, log: logs[i + 1]!, text: logs[i + 1]!.join('\n') }));
+  };
+
+  it.each(HOW)('install, %s: nothing is sent after it, and only what is still untouched counts as left as it is', async (_, cut) => {
+    const lost = await eachCut(() => new FakeApolosign(), (p, onStep) => installApolosign(p, { apk: fakeGenericApk(), handoff: false, onStep }), cut);
+    let seen = 0;
+    for (const x of lost) {
+      if (!x.before.includes('dumpsys lock_settings') || ASIDE.includes(x.cmd) || /compile/.test(x.cmd)) continue;
+      expect(x.after, x.cmd).toEqual([]);
+      for (const [change, label] of [['settings put secure screensaver_enabled 0', 'system screensaver'], [`appops set ${VENDOR_SCREENSAVER_PKG} SYSTEM_ALERT_WINDOW deny`, 'Apolosign screensaver overlay']] as const) {
+        if (![...x.before, x.cmd].includes(change) || x.log.some((l) => l.startsWith(`Disabling ${label}`))) continue;
+        seen++;
+        expect(x.text, x.cmd).not.toContain(`Leaving ${label} as it is`);
+        expect(x.text, x.cmd).toContain(change === x.cmd ? `Kiln couldn't tell whether ${label} changed` : `Changed ${label}, but the tablet didn't confirm it`);
+      }
+    }
+    expect(seen).toBeGreaterThanOrEqual(2);
+  });
+
+  it.each(HOW)('Undo, %s: "kept saved value" only when one was read and not touched', async (_, cut) => {
+    // [saved values, the overlay now]: ours, nothing saved, and changed since by its owner
+    for (const [saved, overlay] of [[true, 'deny'], [false, 'deny'], [true, 'ignore']] as const) {
+      const device = () => {
+        const p = new FakeApolosign({ installed: 700 });
+        p.secure.set('screensaver_enabled', overlay === 'deny' ? '0' : '1');
+        p.screensaverOverlay = overlay;
+        if (saved) { p.secure.set(PREV_SCREENSAVER_KEY, '1'); p.secure.set(PREV_OVERLAY_KEY, 'allow'); }
+        return p;
+      };
+      const lost = (await eachCut(device, (p, onStep) => undoApolosign(p, { onStep }), cut)).filter((x) => !x.error && x.before.some((c) => c.startsWith('pm uninstall')) && !x.cmd.includes('play'));
+      expect(lost.length).toBeGreaterThan(4);
+      for (const x of lost) {
+        expect(x.after, x.cmd).toEqual([]);
+        const left = JSON.stringify((x.value as { left?: unknown } | undefined)?.left ?? []);
+        for (const [label, what, key] of [['system screensaver', 'screensaver', PREV_SCREENSAVER_KEY], ['Apolosign screensaver overlay', 'screensaver-overlay', PREV_OVERLAY_KEY]] as const) {
+          const read = x.before.includes(`settings get secure ${key}`), removing = [...x.before, x.cmd].includes(`settings delete secure ${key}`);
+          const lines = x.log.filter((l) => l.includes(label)).join('\n');
+          if (!read || removing || !saved) expect(lines, `${x.cmd}, ${label}`).not.toMatch(/kept saved/);
+          else if (!/^(?:Restoring|Keeping)/.test(lines)) expect(lines, `${x.cmd}, ${label}`).toMatch(/kept saved/);
+          if (removing) expect(left, `${x.cmd}, ${label}`).not.toContain(`"${what}"`);
+          else if (!read) { expect(lines, `${x.cmd}, ${label}`).toMatch(/^Could not check/); expect(left).toContain(`"${what}"`); }
+        }
+      }
+    }
+  });
+
+  it('install: a change whose confirmation got no answer isn\'t "left as it is"', async () => {
+    const logs: string[][] = [];
+    const lost = await loseEach(() => new FakeApolosign(), (p) => { const log: string[] = []; logs.push(log); return installApolosign(p, { apk: fakeGenericApk(), handoff: false, onStep: (s) => log.push(s) }); }, isRead, advance);
+    const after = (change: string) => lost.flatMap((x, i) => (x.before.at(-1) === change ? [logs[i + 1]!] : []));
+    for (const [change, label] of [['settings put secure screensaver_enabled 0', 'system screensaver'], [`appops set ${VENDOR_SCREENSAVER_PKG} SYSTEM_ALERT_WINDOW deny`, 'Apolosign screensaver overlay']] as const) {
+      expect(after(change)).toHaveLength(1);
+      expect(after(change)[0]).toContain(`Changed ${label}, but the tablet didn't confirm it`);
+      expect(after(change)[0]).not.toContain(`Leaving ${label} as it is`);
+    }
+  });
+
+  it('Undo: the app stays until every answer is there, and afterwards nothing more is changed', async () => {
+    const installed = () => {
+      const p = new FakeApolosign({ installed: 700 });
+      p.secure.set('screensaver_enabled', '0');
+      p.secure.set(PREV_SCREENSAVER_KEY, '1');
+      p.secure.set(PREV_OVERLAY_KEY, 'allow');
+      p.screensaverOverlay = 'deny';
+      return p;
+    };
+    const lost = await loseEach(installed, (p) => undoApolosign(p), isRead, advance);
+    for (const x of lost) {
+      if (!ASIDE.includes(x.cmd)) expect(writes(x.after), x.cmd).toEqual([]);
+      if (!x.before.some((c) => c.startsWith('pm uninstall'))) expect(x.error?.message, x.cmd).toMatch(x.before.includes('dumpsys package dev.glassworks.generic_android') ? /^Check the cable, then run Undo again\..*still installed/ : /^Check the cable, then run Undo again\..*Nothing was removed this time/);
+      // the last setting is back, and only removing its saved copy got no answer
+      else if (!x.after.length && x.before.at(-1) === `settings delete secure ${PREV_OVERLAY_KEY}`) expect(x.value, x.cmd).toMatchObject({ restored: ['screensaver', 'screensaver-overlay'] });
+      else expect(x.error?.message ?? JSON.stringify(x.value), x.cmd).toMatch(/run Undo again to finish|unconfirmed|unknown/);
+    }
+  });
+});
+
+it.each([undefined, 'off'] as const)('a newer Glassworks stays on the calendar, with the vendor\'s screensaver off (it was: %s)', async (state) => {
+  const p = withNewer(new FakeApolosign({ installed: 700 }), 'dev.glassworks.generic_android', { version: '1.4.0', state });
+  expect(await installApolosign(p, { apk: fakeGenericApk(), handoff: false })).toMatchObject({ keptNewer: '1.4.0', updated: false, home: { state: 'set' } });
+  expect(p.secure.get('screensaver_enabled')).toBe('0');
 });

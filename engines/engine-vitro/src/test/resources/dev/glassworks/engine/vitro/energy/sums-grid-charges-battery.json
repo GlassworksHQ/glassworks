@@ -128,7 +128,7 @@
    }
   ]
  },
- "frontend": "20261125.5",
+ "frontend": "20261125.7",
  "expected": {
   "referenced": [
    "sensor.grid_in",

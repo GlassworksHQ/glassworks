@@ -33,5 +33,5 @@
     "hold": "Bridge TP1 and TP2 next to the eMMC chip with tweezers",
     "cord": "Plug in PoE Ethernet (or 12 V DC), wait ~2 s, then remove the bridge"
   },
-  "ready": { "seconds": 3, "says": "In Rockchip PX30 MaskROM (2207:330d). Release the TP1–TP2 bridge before clicking Connect." }
+  "ready": { "seconds": 3, "says": "In Rockchip PX30 MaskROM (2207:330d). Release the TP1–TP2 bridge before connecting." }
 }

@@ -123,11 +123,46 @@
   cursor: pointer;
 }
 .consent input {
+  appearance: none;
+  position: relative;
   width: 18px;
   height: 18px;
   margin: 2px 0 0;
   flex: none;
-  accent-color: var(--fg);
+  border: 1.5px solid color-mix(in srgb, var(--fg) 50%, transparent);
+  border-radius: 5px;
+  background: var(--glass);
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+.consent input::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  clip-path: polygon(12% 53%, 23% 42%, 41% 60%, 77% 21%, 88% 32%, 41% 82%);
+  opacity: 0;
+}
+.consent:hover input {
+  border-color: var(--fg);
+}
+.consent input:checked {
+  border-color: var(--fg);
+  background: var(--fg);
+}
+.consent input:checked::after {
+  opacity: 1;
+}
+.consent input:focus-visible {
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .consent input {
+    appearance: auto;
+  }
+  .consent input::after {
+    content: none;
+  }
 }
 .details progress {
   width: 100%;
@@ -170,39 +205,56 @@
 .logBox button {
   justify-self: start;
 }
-.preference {
+/* One more quiet item in the footer row. */
+.preference,
+.choice {
   display: flex;
-  flex: 1 1 100%;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 0 16px;
+  min-width: 0;
+}
+.preference {
   color: var(--muted);
+  font-size: 13.5px;
 }
-.upfront {
-  margin-bottom: 20px;
-  flex: 0 0 auto;
-  font-size: 13px;
-}
-.preference a {
-  font-size: 13px;
-  text-underline-offset: 3px;
+.choice {
+  column-gap: 12px;
 }
 .preference .consent {
   align-items: center;
-  font-size: 13px;
-  gap: 7px;
+  min-height: 32px;
+  gap: 8px;
+  font-size: inherit;
+  transition: color 0.18s ease;
+}
+.preference .consent:hover {
+  color: var(--fg);
 }
 .preference .consent input {
   width: 16px;
   height: 16px;
   margin: 0;
 }
-.preference .explain {
-  font-size: 13px;
+.preference :global(.link) {
+  min-height: 32px;
   color: var(--muted);
-  text-underline-offset: 3px;
+  display: inline-flex;
+  align-items: center;
+  font-size: inherit;
   text-decoration: underline;
   text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+.preference :global(.link):hover {
+  color: var(--fg);
+}
+.preference [role='alert'] {
+  flex: 1 1 100%;
+  color: var(--problem-ink);
+}
+:global(.main) > .preference {
+  margin-top: 12px;
 }
 .stats {
   grid-template-columns: minmax(0, 1fr);
@@ -211,53 +263,112 @@
 .samples {
   border: 1px solid var(--edge);
   border-radius: 14px;
-  background: var(--well);
+  background: var(--glass);
   min-width: 0;
-  padding: 14px;
+  overflow: hidden;
 }
-.sampleHead, .statsFoot {
+.sampleHead,
+.statsFoot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px 16px;
   flex-wrap: wrap;
 }
 .sampleHead {
-  color: var(--muted);
-  font-size: 13px;
+  padding: 10px 10px 10px 16px;
+  border-bottom: 1px solid var(--edge);
 }
-.sampleHead div {
-  display: flex;
-  flex-wrap: wrap;
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, auto));
+  max-width: 100%;
   gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--well);
 }
-.sampleHead button {
+.tabs button {
+  min-height: 32px;
+  overflow-wrap: anywhere;
+  padding: 4px 9px;
   border: 1px solid transparent;
-  background: transparent;
-  border-radius: 9px;
-  padding: 6px 9px;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 13.5px;
   cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
 }
-.sampleHead button[aria-pressed='true'] {
-  border-color: var(--edge);
-  background: var(--glass);
+.tabs button:hover {
   color: var(--fg);
 }
+.tabs button:focus-visible {
+  outline-offset: 0;
+}
+.tabs button[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--fg) 30%, transparent);
+  background: var(--bg-2);
+  color: var(--fg);
+}
+/* Eight lines hold the longest example, so the sheet and its tabs stay put when the example changes. */
 .samples pre {
-  font: 13px/1.6 var(--f-mono);
+  min-height: calc(8lh + 26px);
+  margin: 0;
+  padding: 13px 16px;
+  font: 500 12.5px/1.6 var(--f-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--fg);
-  margin: 14px 0;
+}
+.samples pre span {
+  color: var(--muted);
 }
 .stats .samples p {
+  min-height: calc(2lh + 23px);
+  padding: 11px 16px 12px;
   border-top: 1px solid var(--edge);
-  padding-top: 12px;
   font-size: 13px;
+  line-height: 1.5;
+}
+.facts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li {
+  display: grid;
+  grid-template-columns: 17px minmax(0, 1fr);
+  gap: 11px;
+  color: var(--muted);
+}
+.facts svg {
+  margin-top: 2px;
+}
+.facts p {
+  line-height: 1.5;
+}
+.statsFoot {
+  margin-top: 4px;
+}
+.stats .statsFoot :global(.btn) {
+  margin: 0;
+}
+@media (max-width: 860px) {
+  .preference .consent,
+  .preference :global(.link) {
+    min-height: 44px;
+  }
+  :global(.main) > .preference {
+    justify-content: center;
+    margin-top: 0;
+  }
 }
 @media (max-width: 540px) {
   .stats:global(.sheet.dialog) {
-    gap: 10px;
+    gap: 12px;
     padding: 18px;
   }
   .stats:global(.sheet) p {
@@ -266,16 +377,31 @@
   .stats h3 {
     margin-bottom: 0;
   }
-  .samples {
-    padding: 12px;
+  .sampleHead {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .statsFoot {
+    margin-top: 0;
+  }
+  .tabs {
+    flex: 1 1 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-radius: 16px;
+  }
+  .tabs button {
+    min-height: 36px;
+    padding-inline: 6px;
   }
   .samples pre {
-    font-size: 12px;
+    min-height: calc(8lh + 20px);
+    padding: 10px 12px;
+    font-size: 11.5px;
     line-height: 1.5;
-    margin: 10px 0;
   }
-  .sampleHead button {
-    padding-inline: 8px;
+  .stats .samples p {
+    min-height: calc(3lh + 19px);
+    padding: 9px 12px;
   }
   .request,
   .result {

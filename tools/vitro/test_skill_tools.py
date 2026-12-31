@@ -1,7 +1,11 @@
 """Unit tests for the zero-ADB vitro-native-dashboard skill scripts (panel_manage, ha_snapshot, vitro_sim)."""
+import ctypes
 import io
 import json
 import os
+import re
+import runpy
+import socket
 import stat
 import sys
 import tempfile
@@ -18,9 +22,11 @@ SCRIPTS = ROOT / ".agents/skills/vitro-native-dashboard/scripts"
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(ROOT / "tools/perf"))
 
+import audit_vitro_dashboard  # noqa: E402
 import ha_snapshot  # noqa: E402
 import hafrontend  # noqa: E402
 import panel_manage  # noqa: E402
+import private_file  # noqa: E402
 import vitro_sim  # noqa: E402
 
 
@@ -34,6 +40,25 @@ def _http_open(req):
     ):
         opener.add_handler(h)
     return opener.open(req, timeout=10)
+
+
+def _who_can_read(path):
+    """The file's mode, or on Windows everyone in its access list, as SDDL names them."""
+    if os.name != "nt":
+        return oct(stat.S_IMODE(os.stat(path).st_mode))
+    sd, text, advapi, kernel = ctypes.c_void_p(), ctypes.c_wchar_p(), ctypes.windll.advapi32, ctypes.windll.kernel32
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    if advapi.GetNamedSecurityInfoW(ctypes.c_wchar_p(str(path)), 1, 4, None, None, None, None, ctypes.byref(sd)):
+        raise OSError(path)
+    advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, 1, 4, ctypes.byref(text), None)
+    sddl = text.value
+    kernel.LocalFree(sd)
+    kernel.LocalFree(ctypes.cast(text, ctypes.c_void_p))
+    return {ace.split(";")[5] for ace in re.findall(r"\(([^)]*)\)", sddl)}
+
+
+# On Windows: the system, administrators and the file's owner
+PRIVATE = {"SY", "BA", "OW"} if os.name == "nt" else "0o600"
 
 
 class _MockServer:
@@ -181,7 +206,7 @@ class PanelManageTest(unittest.TestCase):
                 with mock.patch("sys.stdout", io.StringIO()):
                     panel_manage.main(["screen", "--panel", base, "--token-file", str(tok_file), "--out", str(shot)])
                 self.assertEqual(b"\xff\xd8\xff\xe0FAKEJPEG", shot.read_bytes())
-                self.assertEqual(0o600, stat.S_IMODE(shot.stat().st_mode))
+                self.assertEqual(PRIVATE, _who_can_read(shot))
 
                 # Reload action over HTTP.
                 with mock.patch("sys.stdout", io.StringIO()):
@@ -409,7 +434,7 @@ class HaSnapshotTest(unittest.TestCase):
             self.assertNotIn("p@ss", raw_text)
             parsed_out = {e["entity_id"]: e for e in json.loads(raw_text)}
             self.assertEqual("number", parsed_out["alarm_control_panel.home"]["attributes"].get("code_format"))
-            self.assertEqual(0o600, stat.S_IMODE(out_rest.stat().st_mode))
+            self.assertEqual(PRIVATE, _who_can_read(out_rest))
             self.assertIn("light.living", summary.read_text())
 
             # MCP SSE mode sends notifications/initialized and matches RPC id cleanly.
@@ -422,7 +447,129 @@ class HaSnapshotTest(unittest.TestCase):
             self.assertEqual(json.loads(raw_text), json.loads(out_mcp.read_text()))
 
 
+    def test_saves_a_finished_dashboard_whole_and_without_its_secrets(self):
+        cards = [{"type": "markdown", "content": f"Card {i} ü", "shopping_list": i} for i in range(3000)]
+        config = {"views": [{"path": "home", "cards": [
+            {"type": "picture", "image": "http://admin:hunter2@192.0.2.9/snap?token=hunter2"},
+            {"type": "tile", "entity": "lock.gate", "tap_action": {"action": "perform-action", "data": {"code": 4711, "api_key": "hunter2"}}},
+            *cards,
+        ]}]}
+        srv = vitro_sim.serve_standalone(config, "cabin", port=0, no_frontend=True)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        asked = []
+
+        class Mcp(ha_snapshot.McpClient):
+            def initialize(self):
+                pass
+
+            def list_tools(self):
+                return ["ha_config_get_dashboard"]
+
+            def call_tool(self, name, arguments=None):
+                asked.append((name, arguments))
+                return {"success": True, "config": config}
+
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                secret = Path(td) / "secret"
+                secret.write_text("dummy", encoding="utf-8")
+                for source in (["--ha-url", f"http://127.0.0.1:{srv.server_address[1]}", "--token-file"], ["--mcp-url-file"]):
+                    out = Path(td) / "finished.json"
+                    with mock.patch("sys.stdout", io.StringIO()), mock.patch.object(ha_snapshot, "McpClient", Mcp):
+                        ha_snapshot.main([*source, str(secret), "--dashboard", "/cabin/home", "--dashboard-out", str(out)])
+                    saved = json.loads(out.read_text(encoding="utf-8"))
+                    self.assertEqual(PRIVATE, _who_can_read(out))
+                    self.assertEqual(cards, saved["views"][0]["cards"][2:])
+                    self.assertEqual({"code": "REDACTED", "api_key": "REDACTED"}, saved["views"][0]["cards"][1]["tap_action"]["data"])
+                    self.assertNotIn("hunter2", out.read_text(encoding="utf-8"))
+                    out.unlink()
+            self.assertEqual([("ha_config_get_dashboard", {"url_path": "cabin"})], asked)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_redacts_by_any_spelling_of_a_secrets_name_and_all_that_is_in_it(self):
+        secret = {"apiKey": "x1", "accessToken": "x2", "wifi-passphrase": "x3", "credentials": {"user": "x4", "more": ["x5", {"n": 6}]},
+                  "webhook": "x7", "pins": [1234], "APIKey": "x8", "webhookId": "x9"}
+        kept = {"key": "a", "keys": ["b"], "shopping_list": "c", "mapping": {"d": 1}, "spin": 2, "encoder": "e", "show_code": True}
+        clean = ha_snapshot.sanitize_dashboard({**secret, **kept})
+        self.assertEqual(kept, {k: clean[k] for k in kept})
+        self.assertEqual({"user": "REDACTED", "more": ["REDACTED", {"n": "REDACTED"}]}, clean["credentials"])
+        self.assertEqual(["REDACTED"], clean["pins"])
+        self.assertNotRegex(json.dumps(clean), r"x\d|1234")
+        for url in ("http://homeassistant.local:8123/api/webhook/abc-123_x?a=1", "https://hooks.nabu.casa/abc-123_x?a=1"):
+            self.assertEqual(url.replace("abc-123_x", "REDACTED"), ha_snapshot.sanitize_dashboard([url])[0])
+
+    def test_redacting_does_not_change_the_gallery_dashboards_audit(self):
+        for name in ("rooms", "lake-house"):
+            config = vitro_sim.load_structured(str(ROOT / f"site/public/dashboards/examples/{name}/dashboard.yaml"))
+            results = []
+            for data in (config, ha_snapshot.sanitize_dashboard(config)):
+                with mock.patch("sys.stdout", io.StringIO()) as out:
+                    results.append((audit_vitro_dashboard.audit(data), out.getvalue()))
+            self.assertEqual(0, results[0][0])
+            self.assertEqual(results[0], results[1])
+
+    def test_closes_the_connection_when_it_is_not_a_websocket(self):
+        opened, connect = [], socket.create_connection
+
+        def recording(*args, **kwargs):
+            opened.append(connect(*args, **kwargs))
+            return opened[-1]
+
+        class NotFound(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                self.send_error(404)
+
+        with _MockServer(NotFound) as (base, _), mock.patch.object(ha_snapshot.socket, "create_connection", recording), \
+             self.assertRaisesRegex(OSError, "WebSocket"):
+            ha_snapshot.dashboard_via_websocket(base, "dummy", None)
+        self.assertEqual([-1], [s.fileno() for s in opened])
+
+    def test_says_when_windows_can_not_keep_a_file_private(self):
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(private_file, "WINDOWS", True), \
+             mock.patch.object(private_file, "PRIVATE_FOLDERS", False), mock.patch("sys.stderr", io.StringIO()) as err:
+            out = Path(td) / "token"
+            self.assertEqual("", private_file.write_file(out, b"x"))
+            self.assertEqual(b"x", out.read_bytes())
+            self.assertEqual(1, err.getvalue().count("\n"))
+            self.assertIn("folder's permissions", err.getvalue())
+
+    def test_a_dashboard_home_assistant_does_not_have_is_a_plain_message(self):
+        answers = [{"type": "auth_required"}, {"type": "auth_ok"},
+                   {"id": 1, "type": "result", "success": False, "error": {"code": "config_not_found", "message": "Unknown config specified: attic"}}]
+        ws = mock.Mock(receive=mock.Mock(side_effect=answers))
+        with mock.patch.object(ha_snapshot, "_WebSocket", return_value=ws), self.assertRaisesRegex(SystemExit, "no config for the dashboard 'attic'"):
+            ha_snapshot.dashboard_via_websocket("http://192.0.2.1", "dummy", "attic")
+        self.assertEqual({"id": 1, "type": "lovelace/config", "url_path": "attic"}, ws.send.call_args[0][0])
+        ws.close.assert_called_once()
+        self.assertEqual([None, None, "my-dash", "my-dash"], [ha_snapshot.dashboard_path(p) for p in (
+            "lovelace", "http://homeassistant.local:8123/lovelace/0", "my-dash", "http://homeassistant.local:8123/my-dash/home")])
+
+
 class VitroSimStandaloneTest(unittest.TestCase):
+    def test_reports_the_release_its_frontend_belongs_to(self):
+        self.assertIn(f'HA_VERSION = "{vitro_sim.HA_VERSION}"', (ROOT / "tools/perf/fakeha.py").read_text(encoding="utf-8"))
+
+    def test_a_file_it_can_not_read_is_a_plain_message_from_the_command(self):
+        with tempfile.TemporaryDirectory() as td:
+            bad, good = Path(td) / "bad.yaml", Path(td) / "good.yaml"
+            bad.write_text("# lovelace_gen\n{% macro a() %}\n", encoding="utf-8")
+            good.write_text("views: []\n", encoding="utf-8")
+            self.assertIsNotNone(vitro_sim.find_repo_showcase())  # without --standalone, the checkout's server takes over
+            for files in (["--dashboard", str(bad)], ["--dashboard", str(good), "--theme", str(bad)], ["--dashboard", str(bad), "--audit"]):
+                for mode in ([], ["--standalone"]):
+                    err = io.StringIO()
+                    with self.subTest(files=files, mode=mode), mock.patch("sys.stderr", err), self.assertRaises(SystemExit) as ex, \
+                         mock.patch("sys.argv", ["vitro_sim.py", "--no-frontend", "--port", "0", *files, *mode]):
+                        runpy.run_path(str(SCRIPTS / "vitro_sim.py"), run_name="__main__")
+                    self.assertEqual(2, ex.exception.code)
+                    self.assertIn("can't read this as YAML", err.getvalue())
+                    self.assertIn("ha_snapshot.py --dashboard", err.getvalue())
+
     def test_frontend_pin_matches_hafrontend_and_renders_jinja_templates(self):
         self.assertEqual(hafrontend.VERSION, vitro_sim.FRONTEND_VERSION)
         self.assertEqual(hafrontend.SHA256, vitro_sim.FRONTEND_SHA256)

@@ -3,6 +3,7 @@ import { KILN, links } from "@/lib/links";
 import { linkIn } from "@/i18n/langs";
 import { textFor } from "@/i18n/text";
 import chrome from "./chrome.module.css";
+import { ThemeToggle } from "./shell/ThemeToggle";
 import f from "./SiteFooter.module.css";
 
 export function SiteFooter({ layout = "sidebar", lang = "en" }: { layout?: "sidebar" | "quiet"; lang?: string }) {
@@ -28,8 +29,10 @@ export function SiteFooter({ layout = "sidebar", lang = "en" }: { layout?: "side
         </p>
         <nav className={f.links} aria-label={t("foot.label")}>
           <Link href={linkIn(lang, "/frames")}>{t("nav.frames")}</Link>
+          <Link href={linkIn(lang, "/buying-guide")}>{t("nav.guide")}</Link>
           <Link href={linkIn(lang, "/panes")}>{t("nav.panes")}</Link>
           <Link href={linkIn(lang, "/shards")}>{t("nav.shards")}</Link>
+          <Link href={linkIn(lang, "/dashboards")}>{t("gallery.title")}</Link>
           <Link href={linkIn(lang, "/vitro")}>{t("nav.vitro")}</Link>
           <Link href="/blueprints">{t("foot.blueprints")}</Link>
           <Link href="/developers">{t("nav.developers")}</Link>
@@ -43,6 +46,7 @@ export function SiteFooter({ layout = "sidebar", lang = "en" }: { layout?: "side
           <a href={links.discord}>Discord ↗</a>
           <a href="/blog/feed.xml">{t("foot.feed")}</a>
           <a href={links.contact}>{t("foot.contact")}</a>
+          <ThemeToggle />
         </nav>
       </div>
     </footer>

@@ -1,0 +1,13 @@
+# The LLVM packages (Alpine 3.22, main, aarch64) the arm64 radio files are built with. README.md says what to do when one is gone.
+9f679be8d7f07cb95211eeaa6847b6407c8f060cef2bc1c4934c5c22ab2d986a  clang20-20.1.8-r0.apk
+e72234aca3be69f1262f54ed964e449a13a0cf500f892386f691b724b00eb945  clang20-headers-20.1.8-r0.apk
+08111008f4f4493f36a3eef1122bc207a818aaf6491383c7376ff8f6a9a8445b  clang20-libs-20.1.8-r0.apk
+9dd65d86b36b824202b4d5e6eec3da7b922f74adee585a6824c659669c8a6875  compiler-rt-20.1.8-r0.apk
+4afc81da0a024a27bee4a703fd5a8c16bd7f2c5d869b1243a33930715bfe0194  libc++-20.1.8-r0.apk
+cc8122215fd85ddc1a700fd0e93359c37763a5375efbe6f5c31b13bddc8602a4  libc++-dev-20.1.8-r0.apk
+94a120bddd1b8e82aaf075f187de0a335bfcbaf21cb4bc659d9f59a4f7c1fdaf  libc++-static-20.1.8-r0.apk
+9604c7b55ed77b8d243801fb9d39e74617671f5cf1f7e2018fd98482f6929f81  llvm-libunwind-20.1.8-r0.apk
+d5b584b1b281883a418d529818799923249d7f6f4b4855353d63c57e7d57345a  llvm-libunwind-dev-20.1.8-r0.apk
+db006b241d3b889cb5e83cff0e3280696e0a96315573fc591064a8bfb8660f2d  llvm-libunwind-static-20.1.8-r0.apk
+c4fa059fd8ccd4d35459b05124ef168ddb9837ceb4ccc3b5cdcc2e03c46ae706  llvm20-libs-20.1.8-r0.apk
+65749e795f505049c217fb7b05a171e219d90587f88a49b8fba49d541290259c  llvm20-linker-tools-20.1.8-r0.apk

@@ -105,6 +105,30 @@ class DashboardSubscriptionTest {
         awaitMain("other views deferred after first snapshot") { vitroView(page).scheduler.awaitingOtherViewsStates }
     }
 
+    /** The panel's own name for its Manage page (#5463), out of the device list the cards' names come from. */
+    @Test
+    fun theHostHearsWhatHomeAssistantCallsThePanel() {
+        val devices = "config/device_registry/list"
+        fun say(json: String) { server.deviceRegistry = JSONArray(json) }
+        fun changed() = server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated"))
+        say("""[{"id": "lamp", "name": "Lamp"}, {"id": "panel", "name": "Aqara S1 Plus", "name_by_user": null}]""")
+        readyPage()
+        awaitMain("the panel's name") { host.ownDeviceNames.isNotEmpty() }
+        assertEquals(listOf<Pair<String?, String>>("Aqara S1 Plus" to base), host.ownDeviceNames.toList())
+        assertEquals("no request of its own", 1, server.commands(devices).size)
+
+        say("""[{"id": "lamp", "name": "Lamp"}, {"id": "panel", "name": "Aqara S1 Plus", "name_by_user": "Kitchen"}]""")
+        changed()
+        awaitMain("its new name") { host.ownDeviceNames.size == 2 }
+        assertEquals("Kitchen" to base, host.ownDeviceNames.last())
+        assertEquals("one read per change, as before", 2, server.commands(devices).size)
+
+        say("""[{"id": "lamp", "name": "Lamp"}]""") // removed from Home Assistant
+        changed()
+        awaitMain("no name any more") { host.ownDeviceNames.size == 3 }
+        assertEquals(null to base, host.ownDeviceNames.last())
+    }
+
     private val lost = "Connection lost. Reconnecting…"
 
     private fun reconnectWithOldStates(): VitroView {
@@ -563,7 +587,12 @@ class DashboardSubscriptionTest {
         host.portMessages.clear()
         val page2 = engine.open(activity, host, Color.BLACK).also { opened += it; idle() }
         page2.load("$base/wall-test/living")
-        awaitMain("page2 deferred") { subs().size == 3 }
+        // Wait for showConfig (which clears runtimeEntities on a new dashboard) and deferral before watching at runtime.
+        awaitMain("page2 deferred") {
+            subs().size == 3 &&
+                vitroView(page2).dashboard != null &&
+                vitroView(page2).scheduler.awaitingOtherViewsStates
+        }
         val before = subs().size
         val watch = page2.javaClass.getDeclaredMethod("watchRuntimeEntity", String::class.java).apply { isAccessible = true }
         watch.invoke(page2, "sensor.kitchen_temp")
@@ -609,6 +638,22 @@ class DashboardSubscriptionTest {
             "no unsubscribe on dashboard switch with shared entities",
             server.commands("unsubscribe_events").none { u -> subs().any { it.getInt("id") == u.optInt("subscription") } },
         )
+    }
+
+    @Test
+    fun januaryRefusalReleasesTheFirstBuildWithoutClaimingAnEntityIsMissing() {
+        server.haVersion = "2027.1.0"
+        server.refuseEntityIds = setOf("light.lounge_lamp")
+        val page = readyPage()
+        val states = store(page)
+        // Showing the view can reselect its refused subscription. The socket reader owns that
+        // reply, so a built tree alone is not a barrier for the current subscription's answer.
+        awaitMain("the view builds and the refusal lands without advancing the one-second timeout") {
+            0 in vitroView(page).viewCache && states.isFailed("light.lounge_lamp")
+        }
+        assertFalse(states.isMissing("light.lounge_lamp"))
+        assertFalse(states.isAnswered("light.lounge_lamp"))
+        assertFalse(states.answeredAll)
     }
 
     @Test
@@ -860,8 +905,9 @@ class DashboardSubscriptionTest {
 
     @Test
     fun runtimeReadSurvivesDashboardEditAndReconnect() {
-        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
-            .put("zone.work", JSONObject("""{"s":"0","a":{"friendly_name":"Work"},"lc":1700000000.0,"lu":1700000000.0}"""))
+        fun snapshot(state: String) = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("zone.work", JSONObject("""{"s":"$state","a":{"friendly_name":"Work"},"lc":1700000000.0,"lu":1700000000.0}"""))
+        server.initialEntities = snapshot("0")
         val page = readyPage()
         settleOtherViews()
         awaitMain("both parts live") { subs().size == 2 && union.all { store(page)[it] != null } }
@@ -885,13 +931,16 @@ class DashboardSubscriptionTest {
         advance(RUNTIME_RESUBSCRIBE_MS + 50L)
         idle()
 
-        // Drop and reconnect: zone.work must still be subscribed on the new socket and deliver state updates.
+        // The fake records a subscribe before sending its snapshot. Give the new snapshot a distinct
+        // value so the cached 0 cannot satisfy the wait and the snapshot cannot overwrite the delta.
+        server.initialEntities = snapshot("1")
         val socketsBefore = server.sockets.size
         server.dropConnection()
         awaitMain("reconnected subscriptions include zone.work") {
             server.sockets.size > socketsBefore &&
                 server.sockets.last().received.any { it.optString("type") == "subscribe_entities" && "zone.work" in ids(it) }
         }
+        awaitMain("reconnected zone.work snapshot") { store(page)["zone.work"]?.state == "1" }
         val zoneSub = server.sockets.last().received.first { it.optString("type") == "subscribe_entities" && "zone.work" in ids(it) }
         server.pushEvent(zoneSub.getInt("id"), JSONObject().put("c", JSONObject().put("zone.work", JSONObject().put("+", JSONObject().put("s", "2")))))
         awaitMain("zone.work state updates after edit + reconnect") { store(page)["zone.work"]?.state == "2" }
@@ -1055,8 +1104,7 @@ class DashboardSubscriptionTest {
         idle()
         assertEquals("still deferred while view 0 is unbuilt", 1, subs().size)
 
-        // Deliver view 0's snapshot: view 0 builds and releases the deferred rest.
-        server.holdEntitySnapshot = false
+        // Keep automatic snapshots held. Only this snapshot should release the deferred rest.
         val firstSnap = JSONObject().put("a", JSONObject()
             .put("light.lounge_lamp", JSONObject(FakeHaServer.ENTITIES_JSON).getJSONObject("light.lounge_lamp")))
         server.pushEvent(subs()[0].getInt("id"), firstSnap)
@@ -1143,8 +1191,7 @@ class DashboardSubscriptionTest {
         }
         assertFalse("disjoint dashboard's second view is deferred", "sensor.garage_temp" in ids(subs()[2]))
 
-        // Deliver view 0's snapshot -> view 0 builds and releases the second view's entity.
-        server.holdEntitySnapshot = false
+        // Keep automatic snapshots held until this snapshot releases the second view's entity.
         val firstSnap = JSONObject().put("a", JSONObject()
             .put("switch.garage_door", JSONObject("""{"s":"off","a":{},"lc":1700000000.0,"lu":1700000000.0}""")))
         server.pushEvent(subs()[2].getInt("id"), firstSnap)

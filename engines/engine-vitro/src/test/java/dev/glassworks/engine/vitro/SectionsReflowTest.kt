@@ -21,7 +21,9 @@ import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.IdleViewPreparer
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
+import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.rebuildForColumns
 import dev.glassworks.engine.vitro.ui.renderView
@@ -306,7 +308,8 @@ class SectionsReflowTest {
         layout(owner, widthPx, heightPx)
         ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
         layout(owner, widthPx, heightPx)
-        ShadowLooper.idleMainLooper()
+        // Cards off the screen get their layout after the page has been still for a moment.
+        ShadowLooper.idleMainLooper(ViewportCull.WAIT_MS + 100, TimeUnit.MILLISECONDS)
         layout(owner, widthPx, heightPx)
     }
 
@@ -520,6 +523,105 @@ class SectionsReflowTest {
             }
         } finally {
             RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
+        }
+    }
+
+    private fun withWarmingSections(check: (VitroView) -> Unit) {
+        val dash = sectionsDashboard(richSections())
+        val views = dash.getJSONArray("views")
+        views.getJSONObject(0).put("path", "home")
+        views.put(JSONObject(views.getJSONObject(0).toString()).put("path", "rooms").put("title", "Rooms"))
+        views.getJSONObject(0).getJSONArray("sections").getJSONObject(0).getJSONArray("cards").getJSONObject(0)
+            .put("tap_action", JSONObject("""{"action":"navigate","navigation_path":"/lovelace/rooms"}"""))
+        Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+            val owner = buildDockedOwner(ctrl.get(), dash, 1280, 360)
+            owner.resourcesList = emptyList()
+            owner.idlePreparer.memoryInfo = {
+                IdleViewPreparer.MemorySnapshot(1024L shl 20, 128L shl 20, 2048L shl 20, false)
+            }
+            owner.idlePreparer.runWarmup = { it() }
+            owner.idlePreparer.onScreenStateChanged()
+            check(owner)
+        }
+    }
+
+    private fun sectionsFrame(owner: VitroView, index: Int) =
+        all(checkNotNull(owner.viewCache[index])).filterIsInstance<SectionsViewLayout>().single()
+
+    @Test
+    @Config(qualifiers = "w1280dp-h360dp-mdpi")
+    fun dockChangeReplacesOldWidthPreparationAndPromotedSectionsCanReflow() {
+        withWarmingSections { owner ->
+            ShadowLooper.idleMainLooper(4_000, TimeUnit.MILLISECONDS)
+            assertTrue(1 in owner.viewCache.preparedViews && 1 !in owner.viewCache.unfinished)
+            val old = sectionsFrame(owner, 1)
+            assertEquals(2, old.columnCount)
+            owner.sidebar.toggle()
+            settleDock(owner, 1280, 360)
+            assertFalse("The old width must never be available on a tap", 1 in owner.viewCache)
+            ShadowLooper.idleMainLooper(4_000, TimeUnit.MILLISECONDS)
+            val warmed = sectionsFrame(owner, 1)
+            assertNotSame(old, warmed)
+            assertEquals(3, warmed.columnCount)
+            assertTrue(owner.navigateToView("rooms"))
+            settleDock(owner, 1280, 360)
+            assertSame(warmed, sectionsFrame(owner, 1))
+            owner.sidebar.toggle()
+            settleDock(owner, 1280, 360)
+            assertSame("A promoted grid must support in-place reflow too", warmed, sectionsFrame(owner, 1))
+            assertEquals(2, warmed.columnCount)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h360dp-mdpi")
+    fun dockChangeCancelsOnlyTheBackgroundSlices() {
+        withWarmingSections { owner ->
+            val visible = sectionsFrame(owner, 0)
+            val pending = ArrayDeque<Runnable>()
+            owner.scheduler.postSlice = { task, _ ->
+                pending.addLast(task)
+                val cancel = { pending.remove(task); Unit }
+                cancel
+            }
+            ShadowLooper.idleMainLooper(IdleViewPreparer.IDLE_DELAY_MS + 50, TimeUnit.MILLISECONDS)
+            while (pending.isNotEmpty() && owner.scheduler.building == null) pending.removeFirst().run()
+            assertTrue(owner.scheduler.building?.foreground == false)
+            assertTrue(1 in owner.viewCache.unfinished)
+            owner.sidebar.toggle()
+            settleDock(owner, 1280, 360)
+            assertSame(visible, sectionsFrame(owner, 0))
+            assertEquals(3, visible.columnCount)
+            assertTrue(pending.isEmpty())
+            assertTrue(owner.scheduler.building == null)
+            assertFalse(1 in owner.viewCache.unfinished || 1 in owner.viewCache.preparedViews || 1 in owner.viewCache)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h360dp-mdpi")
+    fun dockChangeKeepsFocusAndScrollOnTheVisibleTreeDuringWarming() {
+        withWarmingSections { owner ->
+            ShadowLooper.idleMainLooper(4_000, TimeUnit.MILLISECONDS)
+            assertTrue(1 in owner.viewCache.preparedViews)
+            val oldPrepared = checkNotNull(owner.viewCache[1])
+            val frame = sectionsFrame(owner, 0)
+            val scroll = checkNotNull(owner.viewCache[0]) as ScrollView
+            val tile = all(frame).filterIsInstance<TileCardView>().first()
+            tile.isFocusableInTouchMode = true
+            assertTrue(tile.requestFocus())
+            val range = scroll.getChildAt(0).height - scroll.height
+            assertTrue(range > 0)
+            scroll.scrollTo(0, range / 2)
+            val share = scroll.scrollY.toFloat() / range
+            owner.sidebar.toggle()
+            settleDock(owner, 1280, 360)
+            assertTrue("the hidden tree had the old dock width", owner.viewCache[1] !== oldPrepared)
+            assertSame(frame, sectionsFrame(owner, 0))
+            assertSame(tile, owner.findFocus())
+            val newRange = scroll.getChildAt(0).height - scroll.height
+            assertTrue(newRange > 0)
+            assertEquals((newRange * share).roundToInt(), scroll.scrollY)
         }
     }
 

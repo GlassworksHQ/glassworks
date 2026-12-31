@@ -30,10 +30,20 @@ internal fun CardConfig.fillsPanel(): Boolean = when {
         .let { LovelaceParser.parseCard(JSONObject().put("type", it)) }.fillsPanel()
     // An empty state in it centers its text in the view.
     type == "vertical-stack" -> hasPanelEmptyState()
-    isFlowCard -> true
+    isFlowCard || type == "shopping-list" -> true
+    type == "custom:button-card" -> raw.optBoolean("section_mode", false)
     type == "custom:mushroom-template-card" -> true
     type.startsWith("custom:mushroom-") -> raw.optBoolean("fill_container", false)
     else -> CardSpecs[type]?.fullHeight == true
+}
+
+/** Only transparent wrappers pass a panel's definite height on to its single card. */
+internal fun View.isPanelCard(): Boolean {
+    var owner = parent
+    while (owner is ContainedCard || owner is MarginCardFrame || owner is ConditionalColumn || owner is PanelWarning) {
+        owner = owner.parent
+    }
+    return owner is PanelScrollView
 }
 
 /** HA's flow cards (`energy-sankey`, `power-sankey`, the water and gas ones), `ha-card.is-panel { height: 100% }` and 400 or 500 px tall without that class. */
@@ -79,7 +89,7 @@ internal class PanelScrollView(context: Context) : InsetScrollView(context) {
     private var fills = false
     private var exactly = false
     private var height: CardModStyle? = null
-    private var margins = 0
+    private var card: View? = null
 
     /**
      * What the child was last measured with: its width's spec, the view's height for it, and its own spec. As long as nothing in
@@ -94,14 +104,14 @@ internal class PanelScrollView(context: Context) : InsetScrollView(context) {
 
     /**
      * [fills]: the card is as tall as the view, or taller for its content. [exactly]: never taller, whatever it is by itself (a flow
-     * card draws itself into any height). [height]: the card's card_mod, when its height counts ([panelHeightPx]). [margins]: what a
-     * card_mod `margin` adds above and below the card, px: `height: 100%` doesn't count it, so such a card reaches past the view.
+     * card draws itself into any height). [height]: the card's card_mod, when its height counts ([panelHeightPx]). [card]:
+     * the panel's card before any warning around it. A conditional's child can hide or show its margins on each layout.
      */
-    fun fill(fills: Boolean, exactly: Boolean = false, height: CardModStyle? = null, margins: Int = 0) {
+    fun fill(fills: Boolean, exactly: Boolean = false, height: CardModStyle? = null, card: View? = null) {
         this.fills = fills
         this.exactly = exactly
         this.height = height
-        this.margins = margins
+        this.card = card
         // The view's background is the card's to carry, and to scroll, only where it covers the view (ViewBackdropController).
         isFillViewport = fills && height == null
         lastRoom = -1
@@ -135,6 +145,7 @@ internal class PanelScrollView(context: Context) : InsetScrollView(context) {
      * view, as it was the last time. Then only the card itself measures twice, and its rows once.
      */
     private fun heightFor(child: View, width: Int, room: Int): Int {
+        val margins = card?.outerMarginFrame()?.let { it.paddingTop + it.paddingBottom } ?: 0
         val full = room + margins
         val filled = MeasureSpec.makeMeasureSpec(full, MeasureSpec.EXACTLY)
         val own = MeasureSpec.makeMeasureSpec(full, MeasureSpec.UNSPECIFIED)

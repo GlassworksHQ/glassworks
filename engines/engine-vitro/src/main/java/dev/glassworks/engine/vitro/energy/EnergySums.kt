@@ -316,7 +316,10 @@ object EnergySums {
     }
 
     /** `formatNumberWithUnit(value, "kWh", locale)`: two decimals at most, as the charts' legends and totals have it. */
-    fun kWh(value: Double, locale: FrontendLocale): String = HaFormat.formatNumberWithUnit(value, "kWh", locale, HaFormat.NumberOptions(maximumFractionDigits = 2))
+    fun kWh(value: Double, locale: FrontendLocale): String = used(value, "kWh", locale)
+
+    /** The same in another resource's [unit]. */
+    fun used(value: Double, unit: String, locale: FrontendLocale): String = HaFormat.formatNumberWithUnit(value, unit, locale, HaFormat.NumberOptions(maximumFractionDigits = 2))
 
     /** The unit [formatConsumptionShort] writes [consumption] in. */
     fun shortUnit(consumption: Double?, unit: String): String = inUnit(consumption, unit, null).second

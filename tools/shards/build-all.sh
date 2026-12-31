@@ -43,9 +43,10 @@ for _ in $(seq 1 150); do
   kill -0 "$studio" 2> /dev/null || break
   sleep 1
 done
+# No `grep -q`: it stops at the match, and under pipefail a curl that still writes then fails the check.
 shows_the_card() {
-  curl -sf "$at/" | grep -q '<title>Shard Studio</title>' &&
-    curl -sf -H 'X-Shard-Studio: 1' -d '{"id":"shard_mycard_show"}' "$at/entity" | grep -q '"overlay":true'
+  curl -sf "$at/" | grep '<title>Shard Studio</title>' > /dev/null &&
+    curl -sf -H 'X-Shard-Studio: 1' -d '{"id":"shard_mycard_show"}' "$at/entity" | grep '"overlay":true' > /dev/null
 }
 if ! shows_the_card; then
   cat "$work/studio.log"

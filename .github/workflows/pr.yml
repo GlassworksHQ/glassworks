@@ -981,11 +981,12 @@ jobs:
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
       # The legacy lint graph compiles release Kotlin while lint analyzes debug libraries.
-      # Limit concurrent tasks and give the Kotlin daemon its own heap (#3170).
-      - name: Bound API 23 build concurrency and size the Kotlin compiler heap
+      # Limit concurrent tasks and give both the Gradle daemon (in-process lint) and Kotlin daemon 5 GB each (#3170).
+      - name: Bound API 23 build concurrency and size the Gradle and Kotlin heaps
         run: |
           printf '\n%s\n' 'org.gradle.workers.max=2' >> gradle.properties
-          # Only the heap: the collector's flags stay the root's. Red when they aren't there to change.
+          # Only the heap: the rest of the flags stay the root's. Red when they aren't there to change.
+          sed -i '/^org\.gradle\.jvmargs=/s/-Xmx3g/-Xmx5g/' gradle.properties && grep -E '^org\.gradle\.jvmargs=.*-Xmx5g' gradle.properties
           sed -i '/^kotlin\.daemon\.jvmargs=/s/-Xmx4g/-Xmx5g/' gradle.properties && grep -E '^kotlin\.daemon\.jvmargs=.*-Xmx5g' gradle.properties
       - name: No new call above API 23
         run: |
@@ -1035,10 +1036,11 @@ jobs:
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
       # As api23 (#3170).
-      - name: Bound the build's concurrency and size the Kotlin compiler heap
+      - name: Bound the build's concurrency and size the Gradle and Kotlin heaps
         run: |
           printf '\n%s\n' 'org.gradle.workers.max=2' >> gradle.properties
-          # Only the heap: the collector's flags stay the root's. Red when they aren't there to change.
+          # Only the heap: the rest of the flags stay the root's. Red when they aren't there to change.
+          sed -i '/^org\.gradle\.jvmargs=/s/-Xmx3g/-Xmx5g/' gradle.properties && grep -E '^org\.gradle\.jvmargs=.*-Xmx5g' gradle.properties
           sed -i '/^kotlin\.daemon\.jvmargs=/s/-Xmx4g/-Xmx5g/' gradle.properties && grep -E '^kotlin\.daemon\.jvmargs=.*-Xmx5g' gradle.properties
       - name: The generic app's lint
         # Without the report's init script: every check, at its own minSdk. Its manifest asks for
@@ -1657,11 +1659,15 @@ jobs:
           python3 -m unittest discover -s tools/vitro-refactor/test -v
           python3 -m unittest -v tools/vitro/test_showcase_ha.py
           python3 -m unittest -v tools/vitro/test_tcp_relay.py
-          python3 -m unittest -v tools/vitro/test_skill_tools.py
+      # The dashboard skill's scripts read YAML: PyYAML goes into the parity tools' environment from above.
+      - name: The Vitro dashboard skill's scripts
+        run: |
+          "$RUNNER_TEMP/vitro-parity-venv/bin/pip" install --quiet --require-hashes -r tools/vitro/requirements.txt
+          "$RUNNER_TEMP/vitro-parity-venv/bin/python" -m unittest -v tools/vitro/test_skill_tools.py
       - name: Docs links
         run: python3 tools/check-doc-links.py
       - name: Status labels agree with the data
-        run: python3 tools/check-status.py && python3 -m unittest discover -s tools/test -v
+        run: python3 tools/check-status.py && "$RUNNER_TEMP/vitro-parity-venv/bin/python" -m unittest discover -s tools/test -v
       # Here, in a required check: a map that pr.yml or docs/ci.md no longer follows fails the PR.
       - name: CI job selection (tools/ci/changes.py)
         run: python3 -m unittest discover -s tools/ci/test -v
@@ -1874,7 +1880,7 @@ jobs:
       fail-fast: false
       matrix:
         # Emergency full run only if the planner itself failed. Derive the denominator from the matrix too.
-        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49]') }}
+        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59]') }}
     name: vitro-parity (${{ matrix.shard }} of ${{ strategy.job-total }})
     env: &draw-env
       SHARDS: ${{ strategy.job-total }}

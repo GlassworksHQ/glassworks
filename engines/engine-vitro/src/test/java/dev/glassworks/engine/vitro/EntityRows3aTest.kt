@@ -197,14 +197,18 @@ class EntityRows3aTest {
         ]}""")
         assertTrue("native-options claims attribute, list, name parts, empty list: ${NativeOptions.cardReasons("entities", raw)}",
             NativeOptions.cardReasons("entities", raw).isEmpty())
-        val c = card(raw.toString())
-        layout(c)
-        val t = texts(c)
-        assertTrue("formatted attribute with unit: $t", t.contains("3,000\u00A0K"))
-        assertTrue("list joined with dot separator: $t", t.contains("Office · 65% · 2 minutes ago"))
-        assertTrue("floor and device name parts: $t", t.contains("Upstairs · Desk Lamp Device"))
-        // Empty list `[]` is truthy in JS -> shows secondary line falling back to state.
-        assertEquals("empty list falls back to formatted state as secondary line: $t", 2, t.count { it == "21.4\u00A0°C" })
+        // Since 2027.1 two name parts read as one name, without the dot.
+        for ((version, names) in listOf("2026.12.0" to "Upstairs · Desk Lamp Device", "2027.1.0" to "Upstairs Desk Lamp Device")) {
+            haConfig.put("version", version)
+            val c = card(raw.toString())
+            layout(c)
+            val t = texts(c)
+            assertTrue("formatted attribute with unit: $t", t.contains("3,000\u00A0K"))
+            assertTrue("list joined with dot separator: $t", t.contains("Office · 65% · 2 minutes ago"))
+            assertTrue("$version floor and device name parts: $t", t.contains(names))
+            // Empty list `[]` is truthy in JS -> shows secondary line falling back to state.
+            assertEquals("empty list falls back to formatted state as secondary line: $t", 2, t.count { it == "21.4\u00A0°C" })
+        }
     }
 
     @Test fun secondaryInfoEmptyStringAndNoneStayOnFastPath() {
@@ -616,7 +620,7 @@ class EntityRows3aTest {
         assertTrue("secondary_info row end value wraps on narrow w150 (lines=${updateEnd.layout.lineCount})", updateEnd.layout.lineCount >= 2)
         val tempRow = all(c).filterIsInstance<EntityRowView>().single()
         assertEquals("toggle-entity sensor keeps 12.4 °C glued on 1 line at w150", 1, tempRow.drawnTexts().last().layout.lineCount)
-        val secLabel = all(c).filterIsInstance<TextView>().first { it.text == "Explicit row types" }
+        val secLabel = all(c).filterIsInstance<TextView>().first { it.text.toString() == "Explicit row types" }
         val secRow = secLabel.parent as View
         assertTrue("2-line section label wraps at w150 (lines=${secLabel.lineCount})", secLabel.lineCount == 2)
         assertEquals("2-line section height matches exact CSS 9+16+44.8+8 = 77.8dp", 77.8f * dp, secRow.height.toFloat(), 1.5f)

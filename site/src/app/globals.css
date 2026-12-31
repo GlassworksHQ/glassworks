@@ -166,7 +166,6 @@ svg {
   border: 1px solid var(--edge);
   border-radius: var(--r-tile);
   backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
 }
 
 .label {

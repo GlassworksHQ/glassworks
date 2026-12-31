@@ -278,6 +278,22 @@ class IslandSessionsTest {
         assertOnePagePerIsland(p)
     }
 
+    @Test fun aReloadDiscardsAnIslandWhoseBrowserContextHasJustRetired() {
+        val p = page()
+        p.load("$base/wall-test/wall")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+        val old = islandPages().single()
+        old.canReuseDocument = false // still open until the queued release runs
+
+        p.reload()
+        awaitMain("reloaded") { readyCount() >= 2 }
+        idle()
+
+        assertTrue(old.closed)
+        assertTrue(openIslandPages().single().loads.isNotEmpty())
+        assertOnePagePerIsland(p)
+    }
+
     @Test fun aThemeTheDashboardDoesNotUseBuildsNothing() {
         val p = page()
         p.load("$base/wall-test/wall")
@@ -321,6 +337,50 @@ class IslandSessionsTest {
         assertTrue(first.active)
         assertFalse(islandPages().last().active)
         assertEquals(0, islandPages().last().backs)
+    }
+
+    @Test fun blackoutPausesTheIslandEvenIfItsSurfaceReturnsAndWakeKeepsItsPage() {
+        server.dashboardConfig = JSONObject(twoViews)
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+        val island = islandPages().single()
+        island.actives.clear()
+        p.setCovered(true)
+        assertTrue(island.active)
+        p.setDark(true)
+        assertEquals(listOf(false), island.actives.toList())
+        visibility(islandCards(p).single(), hidden = false)
+        idle()
+        assertEquals("new surface while asleep", listOf(false, false), island.actives.toList())
+        p.setCovered(false)
+        p.setDark(false)
+        assertEquals(listOf(false, false, true), island.actives.toList())
+        assertEquals(1, islandPages().size)
+        assertFalse(island.closed)
+    }
+
+    @Test fun blackoutKeepsAnIslandPausedThroughAThemeChangeAndReconnect() {
+        val p = page()
+        p.load("$base/wall-test/wall")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+        val island = islandPages().single()
+        val before = islandCards(p).single()
+        val server = engines.single().islandServer
+        slots(server).values.single().onConnected {}
+        p.setDark(true)
+        island.actives.clear()
+        vitroView(p).setUserTheme("night", true)
+        idle()
+        assertNotSame(before, islandCards(p).single())
+        slots(server).values.single().onConnected {}
+        idle()
+        assertSame(island, islandPages().single())
+        assertFalse(island.active)
+        assertFalse(true in island.actives)
+        p.setDark(false)
+        assertTrue(island.active)
+        assertEquals(1, island.loads.size)
     }
 
     @Test fun aViewSwitchPausesTheHiddenViewsIslandsAndShowsThemAgain() {
@@ -2237,6 +2297,30 @@ class IslandSessionsTest {
     private val iframeViews = """{"views": [
         {"path": "a", "title": "A", "cards": [{"type": "iframe", "url": "https://example.com/"}, {"type": "tile", "entity": "light.lounge_lamp", "name": "Lounge"}]},
         {"path": "b", "title": "B", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}]}"""
+
+    @Test fun blackoutKeepsTheSamePausedWebpageThroughARebuildAndWakesUnderPhotos() {
+        server.dashboardConfig = JSONObject(iframeViews)
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+        val frame = islandPages().single()
+        val parent = frame.view.parent
+        p.setDark(true)
+        p.setCovered(true)
+        assertFalse(frame.active)
+        frame.actives.clear()
+        server.dashboardConfig = JSONObject(iframeViews.replace("Lounge", "Living room"))
+        lovelaceUpdated()
+        awaitMain("the new card adopted the frame") { frame.view.isAttachedToWindow && frame.view.parent !== parent }
+        assertSame(frame, islandPages().single())
+        assertFalse(frame.closed)
+        assertFalse("no transient resume on adoption", true in frame.actives)
+        p.setDark(false)
+        assertTrue("photos keep playing", frame.active)
+        p.setCovered(false)
+        assertEquals(1, frame.actives.count { it })
+        assertEquals(1, frame.loads.size)
+    }
 
     @Test fun anIframesPageIsKeptAcrossARebuildPausedWhileHiddenAndClosedWithItsCard() {
         server.dashboardConfig = JSONObject(iframeViews)

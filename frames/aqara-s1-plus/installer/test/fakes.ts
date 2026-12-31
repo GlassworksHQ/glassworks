@@ -1,4 +1,5 @@
 // Test images in the S1's own formats, built here so no Aqara bytes are needed.
+import { appIsOn } from '@glassworks/app-adb/fakes';
 import type { PanelShell } from '@glassworks/adb';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -58,6 +59,8 @@ export class FakePanel implements PanelShell {
     if (cmd === 'getprop ro.product.model') return { out: 'Aqara S1 Plus\n', code: 0 };
     if (cmd === 'getprop ro.build.version.sdk') return { out: '29\n', code: 0 };
     if (cmd.startsWith('pm install')) return { out: 'Success\n', code: 0 };
+    const on = appIsOn(cmd, 'sh.edm.s1kiosk');
+    if (on) return on;
     if (cmd.startsWith('pm list packages -d ')) {
       const p = cmd.slice(20);
       return { out: this.disabled.has(p) ? `package:${p}\n` : '', code: 0 };

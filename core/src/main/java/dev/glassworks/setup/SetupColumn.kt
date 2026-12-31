@@ -46,6 +46,13 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
     var spare: View? = null
         set(v) { if (field !== v) { spare(false); field = v; requestLayout() } }
 
+    /** With one, [spare] only goes where this would be under the edge or in what fades there. */
+    var inSight: View? = null
+        set(v) { if (field !== v) { field = v; requestLayout() } }
+
+    /** Hears that [spare] goes, or is back: what it said may stand elsewhere meanwhile. */
+    var onSpare: (gone: Boolean) -> Unit = {}
+
     /** Its own margin, while it's gone. */
     private var spared = IntArray(0)
 
@@ -54,6 +61,7 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
         if (gone == spared.isNotEmpty()) return
         if (gone) { spared = intArrayOf(p.topMargin); p.topMargin = 0; p.height = 0 } else { p.topMargin = spared[0]; p.height = -2; spared = IntArray(0) }
         spare?.layoutParams = p
+        onSpare(gone)
     }
 
     /** On a small screen the buttons come closer before anything scrolls; beside the stack on a large one the gap is always the same. */
@@ -101,7 +109,9 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
     }
 
     // A new heading starts at the top after ScrollView restores focus at its new height.
-    fun toTop() { reveal(rows) }
+    fun toTop() { anew = true; requestLayout() }
+
+    private var anew = false
 
     /** What the next layout brings into view. */
     private var reveals: View? = null
@@ -110,9 +120,10 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
     fun reveal(v: View) { reveals = v; requestLayout() }
 
     private fun reveal() {
+        if (anew) scroll.scrollTo(0, 0)
+        anew = false
         val v = reveals ?: return
         reveals = null
-        if (v === rows) { scroll.scrollTo(0, 0); return }
         if (!v.isShown || !scrolls) return
         val at = android.graphics.Rect(0, 0, v.width, v.height).also { scroll.offsetDescendantRectToMyCoords(v, it) }
         // Above what the edge fades. At the very end nothing does.
@@ -130,17 +141,47 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
         fun fits(gap: Int) = rows.measuredHeight + (if (buttons) gap + foot.measuredHeight else 0) <= h
         // What the rest says too goes before anything has to scroll.
         if (spared.isNotEmpty()) { spare(false); rows.measure(exactly(w), free) }
-        if (!fits(px(least)) && spare != null) { spare(true); rows.measure(exactly(w), free) }
+        fun under(gap: Int) = if (buttons) gap + foot.measuredHeight else 0
+        fun footGoes(gap: Int) = buttons && h - under(gap) < px(LEAST_ROOM)
+        if (!fits(px(least)) && spare != null && !seen(if (footGoes(px(least))) h else (h - under(px(least))).coerceAtLeast(0))) { spare(true); rows.measure(exactly(w), free) }
         gap = if (!buttons) 0 else if (fits(px(FOOT_GAP))) px(FOOT_GAP) else px(least)
-        val under = if (buttons) foot.measuredHeight + gap else 0
-        footScrolls = buttons && (h - under) < px(LEAST_ROOM)
+        footScrolls = footGoes(gap)
         val home: ViewGroup = if (footScrolls) words else this
         if (foot.parent !== home) { (foot.parent as ViewGroup).removeView(foot); home.addView(foot) }
-        val room = if (footScrolls) h else (h - under).coerceAtLeast(0)
+        val room = if (footScrolls) h else (h - under(gap)).coerceAtLeast(0)
         words.footGap = gap
         words.measure(exactly(w), free)
         scroll.measure(exactly(w), exactly(minOf(words.measuredHeight, room)))
         setMeasuredDimension(w, h)
+    }
+
+    /** [inSight] ends over what fades in [room], with the rows as they were just measured. */
+    private fun seen(room: Int): Boolean {
+        val end = end(inSight ?: return false) ?: return true // its step drew it anew, and says so next
+        return end <= room - scroll.verticalFadingEdgeLength
+    }
+
+    /**
+     * Where [v] ends in the rows, from what was measured: laying them out for that would move what has the focus, or
+     * scrolls on its own. In a group that places its views another way, that's the group's end. Null when it isn't in them.
+     */
+    internal fun end(v: View): Int? {
+        var at = v
+        var end = v.measuredHeight
+        while (at !== rows) {
+            val group = at.parent as? ViewGroup ?: return null
+            end = top(at, group)?.plus(end) ?: group.measuredHeight
+            at = group
+        }
+        return end
+    }
+
+    private fun top(v: View, group: ViewGroup): Int? {
+        val lp = v.layoutParams as? LinearLayout.LayoutParams ?: return null
+        val top = group.paddingTop + lp.topMargin
+        if ((group as? LinearLayout ?: return null).orientation == LinearLayout.HORIZONTAL) return top.takeIf { lp.gravity == Gravity.TOP }
+        return top + (0 until group.indexOfChild(v)).map(group::getChildAt).filter { it.visibility != View.GONE }
+            .sumOf { val p = it.layoutParams as MarginLayoutParams; p.topMargin + it.measuredHeight + p.bottomMargin }
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

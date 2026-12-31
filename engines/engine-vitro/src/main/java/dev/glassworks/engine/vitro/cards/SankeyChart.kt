@@ -88,10 +88,11 @@ internal class SankeyChart(
 
     private val boxes = layout.boxes.map { it.node to rect(it) }
     private val bands = layout.bands.map { it to path(it) }
+    internal val nodeColors: List<dev.glassworks.engine.vitro.energy.EnergyColor> get() = boxes.map { it.first.color }
 
-    fun scene(ctx: VitroCardContext): ChartScene {
+    fun scene(ctx: VitroCardContext, colorOf: (dev.glassworks.engine.vitro.energy.EnergyColor) -> Int = { it.of(ctx.theme) }): ChartScene {
         val s = ChartScene()
-        val colors = boxes.associate { (n, _) -> n.id to n.color.of(ctx.theme) }
+        val colors = boxes.associate { (n, _) -> n.id to colorOf(n.color) }
         for ((b, path) in bands) {
             val r = RectF().also { path.computeBounds(it, true) }
             val from = EnergyChart.see(colors.getValue(b.from.id), FAINT)
@@ -102,8 +103,8 @@ internal class SankeyChart(
         }
         for ((n, r) in boxes) s.rect(ChartScene.Rect(r, colors.getValue(n.id)))
         density = ctx.dp
-        ink = ctx.theme.primaryTextColor
-        paper = ctx.theme.cardBackgroundColor
+        ink = ctx.primaryInk
+        paper = ctx.chartTextBorder(ctx.theme.cardBackgroundColor)
         labels = Array(boxes.size) { i ->
             val (node, rect) = boxes[i]
             val text = node.label + if (values) "\n\u200E" + written(node.value).trim() else ""

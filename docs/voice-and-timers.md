@@ -4,14 +4,14 @@ Glassworks turns your panel into a native Home Assistant Assist satellite, using
 
 ## How Assist works on the panel
 
-When Voice is enabled, the panel continuously runs an on-device **microWakeWord** model on LiteRT (TensorFlow Lite). The panel sends microphone audio to Home Assistant only during an Assist run.
+When Voice is enabled, the panel continuously runs an on-device **microWakeWord** model on LiteRT (TensorFlow Lite). The panel sends microphone audio to Home Assistant only after it hears the wake word itself, or when you start Assist or answer a follow-up question.
 
 When you say the wake word:
 
 1. The panel plays a soft wake chime (if **Wake sound** is enabled) and wakes the screen.
 2. Any music playing on the panel pauses automatically, and Music Assistant (Sendspin) mutes locally while staying synchronized with your speaker group.
 3. If **Voice overlay** is enabled, Assist fades in over your dashboard with a light along the bottom edge that moves with your voice (or a thin accent line on light themes), showing what you said and the assistant's reply. Tap anywhere on the screen to cancel or close at any time. Overlays use your Home Assistant dashboard's colors by default; you can pick another theme (light or dark, or a Custom theme in your own colors) on the **Appearance** page, in the panel's settings or on the Manage page. Turn on **Follow Home Assistant's dark mode** there and a picked theme switches between light and dark along with your dashboard.
-4. Your voice streams to your chosen Home Assistant Assist pipeline, and the reply plays through the panel's speaker.
+4. Your voice streams to your chosen Home Assistant Assist pipeline, and the reply plays through the panel's speaker, or [another one](#hearing-replies-on-another-speaker).
 5. If your pipeline asks a follow-up question, the panel keeps listening for your answer without requiring the wake word again.
 6. Once the reply finishes, your music resumes automatically.
 
@@ -38,7 +38,41 @@ Glassworks supports the four official ESPHome microWakeWord v2 models:
 - **Alexa**
 - **Hey Mycroft**
 
-One wake word can be active at a time. Panels upgrading from older openWakeWord installs automatically migrate to the matching microWakeWord model; any legacy openWakeWord models already stored on the panel remain selectable with an `(openWakeWord)` label for compatibility.
+Panels upgrading from older openWakeWord installs automatically migrate to the matching microWakeWord model; any legacy openWakeWord models already stored on the panel remain selectable with an `(openWakeWord)` label for compatibility.
+
+### Two wake words, each with its own assistant
+
+You can use two wake words at once, for example "Okay Nabu" for quick local commands and "Hey Jarvis" for a conversation, or one for each language.
+
+1. Open the panel's device page in Home Assistant.
+2. Pick your second word under **Wake word 2** and its assistant under **Assistant 2**.
+
+The panel answers each word with its own assistant, and a follow-up question stays with the assistant that asked it. The panel's Assist page and the Manage page show both words.
+
+- **You pick the second word in Home Assistant,** and the first one there too while you use two. Home Assistant doesn't take a second word from the panel, so a pick on the panel would get the wrong assistant.
+- **Tapping to talk uses the first assistant.**
+- **Your own wake word can be either of the two.** If you remove it or replace it with another phrase while it is the second one, the panel goes on with the first, and you pick a second again in Home Assistant.
+- **Wake word threshold is for the first word.** The second uses its model's own. If you use only one word and picked it under **Wake word 2**, the panel can't always tell, and then the threshold is for that word. The Assist page says so when the slider has no effect.
+- **Removed the panel from Home Assistant and added it again?** If the wake word selects then say **No wake word** while the panel still listens, pick your words there again, **Wake word** first. If you start with **Wake word 2**, the same word can show up under **Wake word** too, and the first assistant answers it. Change **Wake word**, and it's right again.
+- **The second check of wake words (below), if you use it, needs both words to be ones Home Assistant can check.** With your own word as one of them, it is off for both.
+- **Some panels listen for one word for now:** the Aqara S1 Plus, SONOFF NSPanel Pro 120 and NSPanel Pro (Gen 2), Dahua VTH5341G-W, and Shelly Wall Display X1i and X2i. We want to [measure what a second one costs](research/two-wake-words.md) on them first. Home Assistant shows the second select there too, but it goes back to **No wake word** while **Wake word** is set.
+- **Two panels in earshot of each other:** Home Assistant lets only one of them answer. That doesn't work if one uses a word marked `(openWakeWord)` and the other the same word without it, so pick the same one on both.
+
+### Fewer false wake-ups (Home Assistant 2026.12)
+
+Home Assistant can check a wake word a second time before the panel reacts, so a TV or a similar-sounding word wakes it less often. This is a preview in Home Assistant's Labs, and support for it on the panel is new too.
+
+1. In Home Assistant, open **Settings → System → Labs** and turn on **Next-generation voice**. On Home Assistant OS this installs the **Voice Support** app, which does the checking. If your Home Assistant can't install apps (Container, for example), run its [standalone container](https://github.com/OHF-Voice/app-voice-support) and add the **Voice Support** integration with that container's address.
+2. That's all. The panel follows within a moment, also when you turn it off again. There is nothing to set on the panel.
+
+What changes while it's on:
+
+- **The panel waits for the answer.** The screen stays as it is, and music keeps playing, until Home Assistant says it heard the wake word too, usually well under a second. You can keep talking without a pause: your command is already on its way. If Home Assistant says no, or doesn't answer within 6 seconds, nothing happens at all. If your wake word seems to do nothing while the preview is on, tap **Start listening** once: that shows you if something is wrong with the pipeline. The tap works at once, and an intercom call rings as usual, also while Home Assistant is still checking.
+- **No wake sound.** The chime would end up in what you say, so the panel skips it for these wake-ups.
+- **Home Assistant also hears the wake word.** After the panel hears the wake word, it sends the 1.5 seconds of sound up to that moment, then your command. To have them ready, the panel keeps the last 1.5 seconds in memory. They are never stored or logged, are overwritten all the time, and are erased when you mute the microphone, turn Voice off, or turn the preview off in Home Assistant. Without the preview the panel keeps nothing and sends only your command.
+- **Only official wake words are checked,** and only those the Voice Support app has a model for. In December 2026 those are Okay Nabu, Hey Jarvis and Hey Mycroft. Alexa works as before. [Your own wake word](#adding-your-own-wake-word) and the older `(openWakeWord)` ones skip the check and work as before. With [two wake words](#two-wake-words-each-with-its-own-assistant), Home Assistant checks them only if it can check both.
+
+To find out what woke the panel, open **Settings → Apps → Voice Support → Open Web UI → Debug** and turn on **Keep wake word audio**. Home Assistant then keeps those clips, so you can play them and see their scores.
 
 ### Adding your own wake word
 
@@ -73,6 +107,26 @@ Things to know:
 - **The volume** is the panel's own, as for the built-in chimes, but those are mixed quietly. If your sound is too loud next to the assistant's voice, lower it in the file.
 - **To set every panel from Home Assistant**, enable the **Wake sound URL** and **Timer sound URL** (`text`) entities. They hold up to 255 characters.
 
+### Hearing replies on another speaker
+
+You can ask the panel and hear the answer from any speaker in Home Assistant: a Sonos, a HomePod, a player in Music Assistant, or another Glassworks panel. The difference comes after a question. With another Glassworks panel, this one can listen for your answer by itself. With any other speaker, you tap the panel or say the wake word.
+
+1. **Let the panel use the speaker.** In Home Assistant, open **Settings → Devices & services → ESPHome**, choose the panel's options, and turn on **Allow the device to perform Home Assistant actions**. This covers every action, not only speakers.
+2. **Tap Find** on the panel under **Settings → Panes → Assist**, or on the [Manage page](manage.md) under **Voice**. It's next to **Find speakers**.
+3. **Pick the speaker** under **Play replies on**. **This panel** goes back.
+
+Things to know:
+
+- **Only the assistant's replies move.** The wake sound, timers and announcements stay on the panel you talk to.
+- **A reply starts a little later,** as the panel first gets all of it to know how long it is.
+- **When the assistant asks you something,** the question stays on the screen for 30 seconds. **Tap to answer,** or say the same wake word again, which is how it works on screens without touch, such as the Mirror. The panel must not hear the speaker and take it for you, so it listens by itself only with another Glassworks panel, and only once that one is quiet. If music was playing there, you tap as well.
+- **If music is playing there,** speakers that can play a message over it do, such as Sonos and Music Assistant. With one that can't, such as Google Cast or a HomePod, the panel says the reply itself, as the music wouldn't come back.
+- **If the speaker doesn't play it,** the panel says the reply itself after a few seconds, and after a question it waits for a tap or the wake word. After three in a row, replies stay on the panel until the speaker's state in Home Assistant changes.
+- **If you hear nothing at all,** the speaker said yes and stayed silent, which the panel can't notice. The answer is on the screen. Pick another speaker.
+- **The panel leaves itself out of the list,** and groups it plays in. Home Assistant can't always tell who is in a group, so if replies go missing, pick a single speaker.
+- **Everyone in that room hears the answer.**
+- **To set it from Home Assistant**, enable the **Play replies on** (`text`) entity. It takes the media player's entity ID.
+
 ## Voice timers
 
 Voice timers are managed by Home Assistant and displayed automatically on the panel whenever the Voice pane is active. There is no separate setup required—just ask your assistant to set, pause, cancel, or add time to a timer (for example, *"Set a 10-minute pasta timer"* or *"Pause the pasta timer"*).
@@ -85,6 +139,36 @@ Timers use Home Assistant's colors unless you pick another **Theme** (light or d
 - **Moving and hiding timers:** Drag the timers to any corner or edge center—they snap into place and remember your spot. Tap a timer and choose **Hide timers** to tuck the pills away into a compact edge chip you can tap to expand. Hidden timers reappear automatically for their last 10 seconds or when a new timer starts.
 - **Screensaver:** Running timers stay on screen over it, and you can tap or drag them there without closing it. The same goes for the badges of [live activities](notifications.md#live-activities). Touching anywhere else brings the dashboard back, and so does a timer that finishes.
 - **When a timer finishes:** The screen wakes up and fades in over your dashboard with a soft light along the bottom edge (or a thin accent line on light themes), showing the timer's name, length, any timers still running, and a **Stop** button, while playing a chime three times about 3 seconds apart (further apart for [your own sound](#using-your-own-sounds) if it is longer than 2 seconds), unless **Timer sound** is off. Tap **Stop** (or anywhere on the screen), or say the wake word, to dismiss and silence remaining chimes, or let it close automatically after 60 seconds. That wake word only stops the timer and the panel doesn't listen for a command. Say it again a few seconds later to talk to Assist. On screens without touch, such as the Mirror, it notes that it closes on its own after a minute.
+
+## Timers in every room
+
+Start a pasta timer in the kitchen, walk into the living room, and it's there too. The **Timers in every room** [blueprint](blueprints.md) does this in Home Assistant 2026.12 or newer. Without it, every timer stays on the panel you started it on.
+
+> [!NOTE]
+> **Feature status:** Experimental. It has run in a test Home Assistant with simulated panels, but not on real ones yet.
+
+1. Open **Settings → Panes → Assist** on a panel or the [Manage page](manage.md) and add **Timers in every room** from **Blueprints for Home Assistant**.
+2. Create one automation from it. Pick your panels, and add each panel's full notify action, like `esphome.aqara_s1_plus_a1b2c3_notify`. You'll find it in the panel's settings under **Panes → Notifications → Action**. The order doesn't matter. If one is missing or doesn't fit any of the panels, Home Assistant shows a notification that says which. An action with a typo in the panel's name shows up under **Settings → Repairs** instead.
+3. Add your presence sensors, if you have any. A sensor counts for the panel it belongs to and for every panel in the same area. Occupancy and presence sensors work best: a motion sensor adds a room that rings, but never quiets one, because someone sitting still looks like nobody to it.
+4. Pick the language for the few words the automation shows.
+
+What happens then:
+
+- **While it runs,** the other panels show it as a [live activity](notifications.md#live-activities) with its name, the room and the countdown, such as *Pasta · Kitchen*. Tap it to add 5 minutes or cancel it. Pausing or adding time by voice shows everywhere too. A paused timer says so, as *Paused · Pasta*, and names the room when you tap it. A panel that was off or restarting catches up within a minute, and a timer nobody updates anymore disappears after two and a half.
+- **When it ends,** it rings on every panel where someone is. If nobody is at the panel you started it on, that one goes quiet once another panel can really be heard, but keeps the timer on screen. With nobody around, only the panel you started it on rings.
+- **A timer never ends in silence if any panel can ring.** Panels tell Home Assistant when their chime can be heard. If nobody hears one within 5 seconds, because a panel is offline, muted, at volume 0 or has its **Timer sound** off, all the other panels ring. If that doesn't help either, the quiet ones ring too.
+- **When you stop it** on one panel, by touch or with the wake word, it ends on all of them. Otherwise each panel stops by itself after a minute, as always.
+
+Good to know:
+
+- **Quiet panels:** A panel doesn't ring for other rooms while its **Do not disturb** is on. If someone is there, it gets a silent notification instead. It still rings for its own timers, and for others when no other panel can be heard.
+- **Panels without sound:** A panel that is muted, at volume 0 or has its **Timer sound** off can't ring, not even for its own timers. It shows them, and the other panels ring in its place. They also ring when its volume is below 10%, which is too quiet to count on. Home Assistant only sees **Timer sound** if you've enabled that switch there, but the panel's own report covers it either way.
+- **Panels without a presence sensor** show the timers of other rooms but only ring for their own, or when nobody hears another panel.
+- **More than eleven panels:** Home Assistant tells ten panels at a time. If one of them has just lost its connection, a panel that shares its turn can be up to 30 seconds late.
+- **Older panels:** Panels before Glassworks 1.3.0 ring, but don't show running timers from other rooms and don't stop with the others. They also can't say whether they were heard or that you pressed Stop there, so other panels ring as well and may go on after a Stop on an older one.
+- **Your own automations:** To ring in another room, Home Assistant adds a finished timer to that panel's timer list for a moment. An automation of yours that starts when a timer finishes there will see it. To skip those, add this template condition. The name of such a timer has a no-break space before the dot: `{{ '\u00a0· ' not in (trigger.timer.name or '') }}`.
+- **If you edit the automation while a timer runs,** the timer stays, and the other panels show it again right away. If it's just done and no panel has been heard yet, more panels go on to ring. Turning the automation off and on is different: running timers don't stay on the other panels after that, but they still ring at the end.
+- **If Home Assistant restarts,** it forgets running timers. That's true with or without this blueprint.
 
 ## Announcements across panels
 
@@ -101,12 +185,13 @@ Home Assistant creates the standard Assist entities on your panel's device page 
 | **Mute microphone** (`switch`) | Yes | Stops Assist and blocks Vitro’s Assist dialog and camera talk. Intercom calls and trusted pages in Browser can still use the microphone. |
 | **Voice status** (`sensor`) | Yes | Reports `Ready`, `Getting ready`, or a specific error if the wake word cannot start. |
 | **Voice** (`switch`) | No | Turns the Voice pane (and timers) on or off. |
-| **Wake sound** (`switch`) | No | Plays a soft chime when the wake word triggers (on by default). |
+| **Wake sound** (`switch`) | No | Plays a soft chime when the wake word triggers (on by default), except when Home Assistant [checks the wake word](#fewer-false-wake-ups-home-assistant-202612). |
 | **Timer sound** (`switch`) | No | Plays a chime when a timer finishes (on by default). |
 | **Wake sound URL**, **Timer sound URL** (`text`) | No | The address of [your own sound](#using-your-own-sounds) for each. Setting it downloads the sound; clearing it brings the built-in chime back. |
+| **Play replies on** (`text`) | No | The entity ID of the media player that says the assistant's [replies](#hearing-replies-on-another-speaker), or empty for this panel. |
 | **Voice overlay** (`switch`) | No | Shows the full-screen voice overlay while listening, thinking, and speaking (on by default). |
 | **Mic gain** (`number`, 0.5–4x) | No | Adjusts microphone gain before wake word detection and speech streaming. |
-| **Wake word threshold** (`number`, 0.10–0.99) | No | Sets detection sensitivity for the active wake word. Lower values make the panel more sensitive; switching wake words resets this to the new model's default cutoff. |
+| **Wake word threshold** (`number`, 0.10–0.99) | No | Sets detection sensitivity for the active wake word, or the first of two. [A word picked only under **Wake word 2**](#two-wake-words-each-with-its-own-assistant) may use its model's own threshold instead. Lower values make the panel more sensitive; switching wake words resets this to the new model's default cutoff. |
 | **Custom wake word URL** (`text`) | No | The address of your own [microWakeWord manifest](#adding-your-own-wake-word). Setting it downloads and adds the word; clearing it removes the word. |
 
 To enable any disabled entity, open the panel's device page in Home Assistant, expand the hidden entities list, select the entity, and turn on **Enabled**. All of these settings can also be adjusted directly in **Settings → Panes → Assist** on the panel or on the [Manage page](manage.md).
@@ -129,7 +214,7 @@ If the panel is not responding to your wake word, check the **Voice status** sen
 ### Tuning wake word accuracy
 
 - **Too hard to trigger from across the room:** Increase **Mic gain** slightly or lower **Wake word threshold** in small steps.
-- **False triggers from TV or conversation:** Raise **Wake word threshold** slightly toward `0.97` or reduce **Mic gain**.
+- **False triggers from TV or conversation:** Raise **Wake word threshold** slightly toward `0.97` or reduce **Mic gain**. With Home Assistant 2026.12 or newer, you can also let it [check the wake word a second time](#fewer-false-wake-ups-home-assistant-202612).
 
 ### Known limits
 

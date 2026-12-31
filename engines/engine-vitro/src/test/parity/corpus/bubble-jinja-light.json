@@ -1,0 +1,80 @@
+{
+ "title": "Bubble Card Jinja names, icons and sub-buttons (#3388)",
+ "frames": [],
+ "dark": false,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "name": "{{ 'Lights' }}",
+    "icon": "{{ 'mdi:lamp' }}"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "{{ 'Vent' if is_state(entity, 'on') else 'Air' }}",
+    "icon": "{{ 'mdi:fan' }}",
+    "state_content": [
+     "{{ states(config.entity) }}",
+     "{{ 2 + 3 }}"
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Desk",
+    "sub_button": [
+     {
+      "entity": "switch.pump",
+      "name": "{{ 'Pump' }}",
+      "show_name": true,
+      "state_content": [
+       "{{ states(entity) }}"
+      ],
+      "icon": "{{ 'mdi:pump' }}"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "name": "Colors",
+    "entity": "switch.fan",
+    "styles": "ha-card {\n{% if is_state(entity, 'on') %}\nbackground: #ffcc80 !important;\n{% else %}\nbackground: #64b5f6;\n{% endif %}\n}\n.bubble-name {\n{% if is_state(entity, 'on') %}\ncolor: #c62828 !important;\nfont-weight: 600;\n{% endif %}\n}"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.pump": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   },
+   "select.mode": {
+    "state": "auto",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Mode",
+     "options": [
+      "auto",
+      "off"
+     ]
+    }
+   }
+  }
+ }
+}

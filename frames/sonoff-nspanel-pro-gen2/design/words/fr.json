@@ -12,6 +12,7 @@
         "back": "Glassworks a été désinstallé ou désactivé",
         "stillOn": "Glassworks est toujours actif"
       }
-    }
+    },
+    "usbConnectStep": "**Branche un câble de données USB-C** depuis cet ordinateur sur le port interne inférieur droit (laisse la base de relais arrière débranchée) et **attends que le panneau démarre**."
   }
 }

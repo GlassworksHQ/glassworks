@@ -18,7 +18,7 @@
   "camera.problem.noCamera": "dit apparaat heeft geen camera",
   "camera.problem.none": "geen camera: {reason}",
   "camera.problem.open": "kon de camera niet openen: {reason}",
-  "camera.problem.refused": "de camera weigerde de sessie ({count} uitvoerstreams)",
+  "camera.problem.refused": "de camera weigerde de sessie ({count, plural, one {# uitvoerstream} other {# uitvoerstreams}})",
   "camera.problem.session": "camerasessie mislukt: {reason}",
   "camera.problem.silence": "geen frames gedurende {seconds} s",
   "camera.problem.stopped": "de camera is gestopt: {reason}",

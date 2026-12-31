@@ -134,11 +134,10 @@ const said = { op: 'share', frame: 'aqara-s1-plus', step: 'Install', state: 'In 
 const timeout = { timeout: 15000 };
 const progressEvents = (d) => d.events.filter((e) => e.type === 'progress');
 
-test('the link opens the frame where Kiln installs it, and only where it does', timeout, async () => {
+test('the link opens the frame where Kiln installs it, and tested devices stay out of the Gather catalog', timeout, async () => {
   for (const [frame, path] of [
     ['aqara-s1-plus', '/aqara-s1-plus'],
     ['generic-android', '/android'],
-    ['google-pixel-tablet', '/android'],
   ]) {
     const { m, link } = await room(frame);
     const url = new URL(link);
@@ -150,6 +149,11 @@ test('the link opens the frame where Kiln installs it, and only where it does', 
     );
     m.send({ op: 'end' });
   }
+  const workspace = await (await hosted.dispatchFetch(gather + '/workspace', { headers: { cookie } })).json();
+  assert.equal(
+    workspace.frames.some((f) => f.id === 'google-pixel-tablet'),
+    false,
+  );
   const { m, link } = await room('planned-panel');
   assert.equal(link, undefined);
   m.send({ op: 'end' });

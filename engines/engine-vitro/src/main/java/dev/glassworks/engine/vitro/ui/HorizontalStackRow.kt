@@ -16,14 +16,14 @@ import android.widget.LinearLayout
  * its edges round where they fall there ([79.5, 151) is [80, 151) in 151 px), so the widths come from physical edges.
  *
  * The edges are exact: whole numbers of 1/9600 device px ([UNIT]), in which any whole number of app units (1/60 CSS px,
- * as Gecko lays flex out) is whole at every `densityDpi / 160`. A float edge lands just short of a tie (405 px, an
- * 8 px gap and six cards put the third card's end at 198.5, which a float reads as 198.49998). Ties round up, as
+ * as Gecko lays flex out) is whole at 1x, 1.5x, 2x and 3x, and half a px at any scale. A float edge lands just short of
+ * a tie (405 px, an 8 px gap and six cards put the third card's end at 198.5, which a float reads as 198.49998). Ties round up, as
  * GeckoView snaps them (the census card's 106.5 and 118.5 are drawn at 107 and 119). A row that spans its section card
  * whole shares the card's exact width (a 497.8 CSS px card is 746.7 device px at 1.5x, not its whole 747: GeckoView's
  * second card there starts at 379, not 380).
  */
 internal class HorizontalStackRow(context: android.content.Context, private val gap: Int) : LinearLayout(context), ExactHeight, dev.glassworks.engine.vitro.cards.CssMinContent, HaStack, DrawsInBox {
-    override var heightIsDefinite = false
+    override var heightIsDefinite: Boolean? = null
 
     init { orientation = HORIZONTAL }
 
@@ -155,7 +155,7 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
             row.giveTitles(row, null)
         }
 
-        /** 1/9600 device px: an app unit (1/60 CSS px) is `densityDpi` of them. */
+        /** 1/9600 device px: an app unit (1/60 CSS px) is 240 of them at 1.5x. */
         private const val UNIT = 9600L
 
         /** [num] / [den] rounded to the nearest whole, ties up. */
@@ -190,7 +190,7 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
     private fun cardSpills(group: android.view.ViewGroup): Boolean = (0 until group.childCount).any { i ->
         when (val v = group.getChildAt(i)) {
             is CardSurface -> v.visibility != GONE && v.paintsPastEdges
-            is android.view.ViewGroup -> v.visibility != GONE && cardSpills(v)
+            is android.view.ViewGroup -> v.visibility != GONE && (v is RunsPastSlot && v.spillsPastSlot || cardSpills(v))
             else -> v.visibility != GONE && v.measuredWidth > group.measuredWidth
         }
     }
@@ -240,7 +240,7 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
             val lp = v.layoutParams
             if (lp is HaGridLayout.LayoutParams) {
                 if (lp.exactWidthCss.isNaN()) return whole
-                val exact = Math.round(lp.exactWidthCss * 60.0) * resources.displayMetrics.densityDpi
+                val exact = Math.round(Math.round(lp.exactWidthCss * 60.0) * UNIT.toDouble() / GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density))
                 // The cell is laid out from both its edges where they fall on the page (its fraction, [ExactOrigin]): at
                 // f = -0.5 a 588.9 px cell is 588 px wide, not round_half_up(588.9) (#2921 review).
                 val o = Math.round(lp.originFraction.toDouble() * UNIT)

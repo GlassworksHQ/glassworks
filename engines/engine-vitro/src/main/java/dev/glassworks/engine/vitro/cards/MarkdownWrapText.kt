@@ -7,8 +7,11 @@ package dev.glassworks.engine.vitro.cards
 import android.content.Context
 import android.text.BoringLayout
 import android.text.Layout
+import android.text.TextPaint
+import android.text.style.ForegroundColorSpan
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
+import dev.glassworks.engine.vitro.ui.TextCast
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -56,5 +59,12 @@ internal class MdWrapText(context: Context) : GeckoUnderlineText(context) {
     private companion object {
         /** Under an app unit (1/60 CSS px): what float sums of a line's advances are off by. */
         const val TOLERANCE_PX = 0.02f
+    }
+}
+
+/** A run's color, opaque while its sharp `text-shadow` is drawn ([TextCast.ink]). */
+internal class MdInkSpan(color: Int) : ForegroundColorSpan(color) {
+    override fun updateDrawState(paint: TextPaint) {
+        paint.color = TextCast.ink(foregroundColor)
     }
 }

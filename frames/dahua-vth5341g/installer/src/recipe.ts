@@ -1,7 +1,7 @@
 // The Dahua VTH5341G-W for Kiln's wizard: PX30 MaskROM RAM handoff into stock U-Boot RockUSB Loader (no 32 MiB read wall,
 // no uboot writes) + Android 8.1 header v0 Magisk boot patch.
 import {
-  bootSecond, checkSplashBmp, isMagiskPatched, isRsce, magiskBusybox, patchBoot, readBootRsce, replaceBootRsceEntries,
+  bootSecond, checkSplashBmp, compareBootImages, isMagiskPatched, isRsce, isWholeBootImage, magiskBusybox, patchBoot, readBootRsce, replaceBootRsceEntries,
   type PatchInput, type PatchResult,
 } from '@glassworks/bootpatch';
 import {
@@ -83,6 +83,8 @@ export function vthRecipe(o: VthRecipeOptions = {}): Recipe<AssetName, SetUpOpti
       idPrefix: 'dahua-vth5341g-backup',
       db: 'dahua-vth5341g-backups',
       isPatched,
+      compareBoot: compareBootImages,
+      isWholeBoot: isWholeBootImage,
     },
 
     patching: 'Adding root, the frame agent, Dahua debloat, and Glassworks\' boot screens',

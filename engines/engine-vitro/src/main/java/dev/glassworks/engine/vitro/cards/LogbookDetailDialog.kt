@@ -14,7 +14,9 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.Window
 import android.view.WindowManager
 import dev.glassworks.engine.vitro.VitroFailures
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.lang.ref.WeakReference
@@ -38,7 +40,7 @@ internal class LogbookDetailDialog(
     private var snapshot: (() -> Unit)? = null
     private val load = LogbookDetailLoad(ctx, entry, users) { render() }
     private val names = HaConfirmDialog.ServiceNames.of(ctx.haBase)
-    private val words = LogbookDetailWords(entry, { ctx.store[it] }, ::action)
+    private val words = LogbookDetailWords(entry, { ctx.store[it] }, ::action, HaRelease.has(HaChange.LOGBOOK_LOGGED_NAME, ctx.haConfig()))
 
     /** The dialog's content, for tests. */
     internal var view: LogbookDetailView? = null
@@ -141,7 +143,7 @@ internal class LogbookDetailDialog(
     /** HA's page has every entity's state and name; one that isn't here yet is asked for, and the rows are drawn again with it. */
     private fun follow(ids: List<String>) {
         ids.forEach(ctx::watchEntity)
-        if (snapshot != null || ids.all(ctx.store::isAnswered)) return
+        if (snapshot != null || ids.all(ctx.store::isSettled)) return
         snapshot = ctx.store.subscribeSnapshot {
             ctx.main.post {
                 snapshot?.invoke() ?: return@post

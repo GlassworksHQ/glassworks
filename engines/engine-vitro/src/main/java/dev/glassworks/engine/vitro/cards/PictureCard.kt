@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.stateImages
 import dev.glassworks.engine.vitro.model.text
@@ -38,6 +39,7 @@ import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.LaysOutInDefiniteHeight
 import dev.glassworks.engine.vitro.ui.DashboardCamera
+import dev.glassworks.engine.vitro.ui.DashboardCover
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
@@ -103,6 +105,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
     /** The live players' views, over [img] and under the caption bar. */
     private val streamHost = FrameLayout(ctx.context)
+    /** Width / height from `aspect_ratio` when it is a string HA's `parseAspectRatio` accepts, else null. A picture card has no such option (#4503). */
+    private val configuredAspect: Float? = if (config.type == "picture") null else PictureAspect.parseOrNull(config.raw.opt("aspect_ratio"))
     private val feed: LiveCameraFeed? = cameraImage?.let { id ->
         LiveCameraFeed(
             ctx, id, { latestPicture },
@@ -112,6 +116,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             onVideoSize = { w, h -> takeAspect(w.toFloat() / h) },
             cardType = config.type,
             still = img,
+            initialAspect = configuredAspect,
         ) { bmp -> showBitmap(bmp) }
     }
 
@@ -163,8 +168,6 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (unavailable) feed?.stop() else followShown()
     }
 
-    /** Width / height from `aspect_ratio` when it is a string HA's `parseAspectRatio` accepts, else null. A picture card has no such option (#4503). */
-    private val configuredAspect: Float? = if (config.type == "picture") null else PictureAspect.parseOrNull(config.raw.opt("aspect_ratio"))
     /** Width / height fallback before a natural-aspect image loads (HA's 56.25% / 16:9). */
     private val aspect: Float = configuredAspect ?: PictureAspect.DEFAULT
     /** `state_filter`: a CSS filter per state. */
@@ -254,7 +257,14 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         // From 2026.12 (HaChange.CAMERA_PLACEHOLDER): an older Home Assistant keeps asking for the picture.
         if (placeholder != null) cameraImage?.let { cam -> observe(cam) { s -> setCameraUnavailable(s?.state == "unavailable", s?.entityPicture) } }
         footer = captions.attach(this, ::buildGlanceIcons)
-        val staticImage = MediaSourceResolver.extractImageUrl(config.raw.opt("image"))
+        // generate-lovelace-config.ts reads document.body, even in a view with a theme of its own.
+        val initials = if (config.type == "picture-entity" && config.entity?.startsWith("person.") == true) {
+            // The parser leaves keys Home Assistant never reads out of `raw`.
+            OriginalStatesStrategy.pageInitials(config.source) { name ->
+                (ctx.scope.build.pageTheme?.invoke() ?: ctx.theme).cssVar(name.removePrefix("--")).orEmpty()
+            }
+        } else null
+        val staticImage = initials ?: MediaSourceResolver.extractImageUrl(config.raw.opt("image"))
         if (staticImage != null && imageEntity == null && cameraImage == null && ownImageEntity == null && stateImages == null) {
             val mediaImageEntity = MediaSourceResolver.imageEntityId(staticImage)
             if (mediaImageEntity != null) {
@@ -484,7 +494,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val stateText = if (showsEntityState) {
                 GeckoCutText(ctx.context).apply {
                     pageParagraph = true
-                    val scaled = ctx.scaledSp(12f)
+                    val scaled = ctx.scaledSp(ctx.pageSize(PageSize.S))
                     setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
                     setTextColor(captions.barText)
                     cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
@@ -613,6 +623,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 
+    private val media = feed?.let { DashboardCover.Media(::followShown) }
+    private val windowAwake get() = windowVisible && media?.asleep != true
+
     override fun setCoveredBySheet(covered: Boolean) {
         feed?.setCovered(covered)
     }
@@ -644,7 +657,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         // attached to a hidden window starts nothing, and one attached to a visible window starts now.
         windowVisible = windowVisibility == VISIBLE
         if (feed != null) {
-            feed.setCovered(findVitroView()?.isCoveredByOverlay(this) == true)
+            val owner = findVitroView()
+            media?.attach(owner)
+            feed.setCovered(owner?.isCoveredByOverlay(this) == true)
             viewTreeObserver.addOnScrollChangedListener(onScrolled)
             viewTreeObserver.addOnGlobalLayoutListener(onLaidOut)
         }
@@ -652,6 +667,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
 
     override fun onDetachedFromWindow() {
+        media?.detach()
         if (feed != null) {
             viewTreeObserver.removeOnScrollChangedListener(onScrolled)
             viewTreeObserver.removeOnGlobalLayoutListener(onLaidOut)
@@ -671,7 +687,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val f = feed ?: return
         guarded("camera") {
             CameraRest.followView(
-                this, f, stream, cameraUnavailable, windowVisible, visibleRect, scrolled,
+                this, f, stream, cameraUnavailable, windowAwake, visibleRect, scrolled,
                 earlyStarted, clearEarly = { earlyStarted = false }, markEarly = { earlyStarted = true },
             )
         }
@@ -692,7 +708,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     private fun followShown() {
         val f = feed ?: return
-        guarded("camera") { CameraRest.followShown(this, f, stream, cameraUnavailable, windowVisible) { followOnScreen(scrolled = false) } }
+        guarded("camera") { CameraRest.followShown(this, f, stream, cameraUnavailable, windowAwake) { followOnScreen(scrolled = false) } }
     }
 
     /**

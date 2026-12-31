@@ -13,9 +13,11 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.vitro.cards.pageWeight
+import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.PageWeight
 import dev.glassworks.engine.vitro.cards.iconLinePx
+import dev.glassworks.engine.vitro.cards.pageSize
+import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -79,8 +81,8 @@ internal fun showsErrorTitle(ctx: VitroCardContext): Boolean =
  */
 internal class ErrorCardRow(private val ctx: VitroCardContext) : LinearLayout(ctx.context), ExactHeight {
     override val exactHeightPx: Float = 32f * ctx.dp + TextView(ctx.context).run {
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(FONT))
-        cssTypeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(FONT))
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(ctx.pageSize(PageSize.M)))
+        cssTypeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(ctx.pageSize(PageSize.M)))
         iconLinePx(this, LINE * textSize, 24f * ctx.dp)
     }
 
@@ -129,8 +131,7 @@ internal class ErrorCardRow(private val ctx: VitroCardContext) : LinearLayout(ct
     }
 
     private companion object {
-        /** HA's `--ha-font-size-m` and `--ha-line-height-normal`. */
-        const val FONT = 14f
+        /** HA's `--ha-line-height-normal`. */
         const val LINE = 1.6f
     }
 }
@@ -173,7 +174,7 @@ internal fun errorCardContent(
     // Each block slotted into hui-warning has its own non-wrapping line (mini-graph-card's
     // heading and one block per missing series). Ordinary titles still have just one line.
     fun titleLine() = GeckoCutText(ctx.context).apply {
-        val size = ctx.scaledSp(14f)
+        val size = ctx.scaledSp(ctx.pageSize(PageSize.M))
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
         setTextColor(ctx.theme.primaryTextColor)
         cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.BOLD), size)
@@ -186,7 +187,7 @@ internal fun errorCardContent(
         !showTitle -> null
         title != null && '\n' in title -> {
             val lines = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-            val height = ctx.scaledSp(14f) * ctx.dp * 1.6f
+            val height = ctx.scaledSp(ctx.pageSize(PageSize.M)) * ctx.dp * 1.6f
             title.lines().forEachIndexed { i, line ->
                 val row = titleLine().apply { text = line; gravity = Gravity.CENTER_VERTICAL }
                 lines.addView(row, MATCH_PARENT, ((i + 1) * height).roundToInt() - (i * height).roundToInt())

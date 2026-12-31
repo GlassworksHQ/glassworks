@@ -4,13 +4,15 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
-import dev.glassworks.engine.vitro.model.SecurityPanel
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.PageControls
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -60,14 +62,24 @@ internal data class FrontendVisit(
 ) {
     /** A tap can wait while the page changes under it. One page's action opens nothing on another ([panel], [view]: their paths). */
     fun actsOn(panel: String?, view: String?): Boolean = when (action) {
-        HeaderAction.EDIT_SECURITY -> panel == SecurityPanel.PANEL
+        HeaderAction.EDIT_PANEL -> panel in StrategyPanels.SINGLE
         HeaderAction.EDIT_AREA -> panel == HomeDashboardStrategy.PANEL && view?.startsWith("areas-") == true
         HeaderAction.ASSIGN_AREA -> panel == HomeDashboardStrategy.PANEL && view == HomeDashboardStrategy.OTHER_DEVICES && device != null
+        HeaderAction.WELCOME -> panel == HomeDashboardStrategy.PANEL
         else -> true
     }
 
     fun target(url: String) = linkUrl ?: if (dialog == null) url else "$url${if ('?' in url) '&' else '?'}$dialog"
 }
+
+/** Home Assistant's own words for a change its page couldn't save and didn't say itself (content.js, `unsaved`), on the way back. */
+internal fun VitroView.sayUnsaved(message: JSONObject) {
+    message.optString("message").takeIf { it.isNotBlank() }?.let { showToast(HaToast.serviceFailure(it.take(300))) }
+}
+
+/** The address [url] of dashboard [path] in Home Assistant's frontend: a saved Home opened from [saved] put `/overview` behind it. */
+internal fun homeRoute(path: String?, url: String?, saved: String?): String? =
+    if (path == HomeDashboardStrategy.PANEL && saved != null && url == saved.trimEnd('/') + "/overview") saved else url
 
 /** The sidebar and toolbar read the same live get_panels answer, including after panels_updated. */
 internal fun VitroView.bindSidebar(
@@ -77,13 +89,16 @@ internal fun VitroView.bindSidebar(
     dashboardRoot = { "/" + (root() ?: "lovelace") }
     sidebar.panels = { client()?.panels()?.sidebar.orEmpty() }
     sidebar.frontendAction = frontendAction
+    header.welcome.panels = { client()?.panels()?.sidebar }
     panelTitle = { client()?.panels()?.panelTitle(displayed()) }
     header.yamlDashboard = { client()?.panels()?.yamlDashboard(displayed()) == true }
 }
 
-/** What a card on this view can ask of its page: its own history, and the header's menu button. */
-internal fun VitroView.pageControls() = PageControls(back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle(byCard = true) },
-    assignArea = { header.assignArea(it) })
+/** Navigation available to this view and its More Info sheet. */
+internal fun VitroView.pageControls(host: PageHost) = PageControls(
+    back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle(byCard = true) }, assignArea = { header.assignArea(it) },
+    directions = { host.openDirections },
+)
 
 internal fun VitroView.bindFrontend(
     refresh: () -> Unit,
@@ -128,6 +143,7 @@ internal fun VitroView.bindFrontend(
             val tab = when (view?.path) {
                 "gas" -> "gas"
                 "water" -> "water"
+                "heat" -> "heat"
                 else -> "electricity"
             }
             session?.navigate?.invoke("/config/energy/$tab?historyBack=1")

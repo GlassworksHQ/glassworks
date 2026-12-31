@@ -141,6 +141,15 @@ done_msg() {
   mv -f "$K/op.done.tmp" "$K/op.done"
 }
 sz() { stat -c %s "$1" 2>/dev/null || wc -c < "$1" | tr -d ' '; }
+# Undo's look before it touches userdata: "" when /data is in RAM and nothing has userdata mounted, else why not.
+userdata_busy() {
+  dst=/dev/block/by-name/userdata
+  real=$(readlink -f "$dst" 2>/dev/null)
+  data=$(grep ' /data ' /proc/mounts 2>/dev/null | tail -n 1)
+  if [ ! -b "$dst" ]; then echo "userdata block device missing"
+  elif [ "\${data%% *}" != "/dev/block/ram0" ]; then echo "/data is not in RAM"
+  elif [ -z "$real" ] || grep -q "^$real " /proc/mounts; then echo "userdata is in use"; fi
+}
 
 while true; do
   if [ -f "$K/op.req" ] && [ ! -L "$K/op.req" ]; then
@@ -214,6 +223,61 @@ while true; do
           blockdev --flushbufs "$dst" 2>/dev/null || true
           done_msg "ok"
         fi
+        ;;
+      # The three steps below are Undo's alone. The install's steps above have run on a real Mirror and stay as they are;
+      # once a real Undo has shown these work, the install should empty userdata the same way.
+      #
+      # conv=fsync: Android 10's dd is toybox 0.8.0 (AOSP android-10.0.0_r1, toys/pending/dd.c). It takes notrunc,fsync,
+      # fails when the flush fails, and refuses an option it doesn't know before it opens anything. sync alone doesn't
+      # make the eMMC write out its own cache, and toybox's always answers 0.
+      #
+      # The first 4 MiB of userdata, for Kiln to keep before they are erased. Only a read.
+      read-userdata)
+        dst=/dev/block/by-name/userdata
+        why=$(userdata_busy)
+        rm -f "$K/userdata_start.img"
+        if [ -n "$why" ]; then
+          done_msg "err: not started: $why"
+        elif ! dd if="$dst" of="$K/userdata_start.img.tmp" bs=1048576 count=4 2>/dev/null; then
+          done_msg "err: not started: could not read userdata"
+        else
+          sum=$(sha256sum < "$K/userdata_start.img.tmp")
+          label "$K/userdata_start.img.tmp"
+          mv -f "$K/userdata_start.img.tmp" "$K/userdata_start.img"
+          done_msg "ok \${sum%% *}"
+        fi
+        ;;
+      # Android sets storage up fresh only when its first 4 KiB is all zero. So that goes first and is on the eMMC
+      # before anything else is written: if the power goes any time after it, the next start still finds storage it can
+      # set up. Then all 4 MiB, read back from the eMMC and compared with the SHA-256 of 4 MiB of zeros.
+      erase-userdata)
+        dst=/dev/block/by-name/userdata
+        why=$(userdata_busy)
+        zeros=bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8
+        if [ -n "$why" ]; then
+          done_msg "err: not started: $why"
+        elif ! dd if=/dev/zero of="$K/flush.probe" bs=1 count=1 conv=notrunc,fsync 2>/dev/null; then
+          done_msg "err: not started: dd can't flush here"
+        elif ! dd if=/dev/zero of="$dst" bs=4096 count=1 conv=notrunc,fsync 2>/dev/null; then
+          done_msg "err: userdata erase failed at the start"
+        elif ! dd if=/dev/zero of="$dst" bs=1048576 count=4 conv=notrunc,fsync 2>/dev/null; then
+          done_msg "err: userdata erase failed"
+        else
+          blockdev --flushbufs "$dst" 2>/dev/null || true
+          echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true
+          sum=$(dd if="$dst" bs=1048576 count=4 2>/dev/null | sha256sum)
+          if [ "\${sum%% *}" = "$zeros" ]; then
+            done_msg "ok $(cat /sys/block/mmcblk2/queue/write_cache 2>/dev/null)"
+          else done_msg "err: userdata read-back is not empty"; fi
+        fi
+        rm -f "$K/flush.probe" 2>/dev/null || true
+        ;;
+      # After each of Undo's two restores (write-uboot-env and write-boot-b above, read back there): not one byte
+      # written, only the flush those two steps don't ask for.
+      flush-emmc)
+        if dd if=/dev/null of=/dev/block/mmcblk2 bs=4096 conv=notrunc,fsync 2>/dev/null &&
+           dd if=/dev/null of=/dev/block/by-name/boot_b bs=4096 conv=notrunc,fsync 2>/dev/null; then done_msg "ok"
+        else done_msg "err: the eMMC did not confirm the write"; fi
         ;;
       reboot)
         done_msg "ok"

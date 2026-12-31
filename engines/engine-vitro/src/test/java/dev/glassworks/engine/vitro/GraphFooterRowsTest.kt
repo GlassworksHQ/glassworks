@@ -14,7 +14,6 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.GraphFooterView
-import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -61,6 +60,7 @@ class GraphFooterRowsTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val dp: Float get() = activity.resources.displayMetrics.density
     private val nowMs = 1_800_000_000_000L
+    private val left = graphWorkLeft()
 
     /** The card's CSS width at each of the run's widths, as Gecko lays it out (the 498 px section is 497.8). */
     private val cssWidths = listOf(150.0, 324.0, 497.8, 672.0)
@@ -145,12 +145,7 @@ class GraphFooterRowsTest {
         send!!(JSONObject().put("states", JSONObject().put("sensor.attic_temperature", states)))
         ShadowLooper.idleMainLooper()
         // The stream is merged and the path built on the graph thread, then the card is laid out again for its width.
-        val deadline = System.nanoTime() + 10_000_000_000L
-        do {
-            ShadowLooper.idleMainLooper()
-            if (GraphWork.pending.get() == 0) break
-            Thread.sleep(5)
-        } while (System.nanoTime() < deadline)
+        awaitGraphWork(left)
         ShadowLooper.idleMainLooper()
         card.measure(MeasureSpec.makeMeasureSpec(widthPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((cardCssHeight * dp).roundToInt(), MeasureSpec.EXACTLY))
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)

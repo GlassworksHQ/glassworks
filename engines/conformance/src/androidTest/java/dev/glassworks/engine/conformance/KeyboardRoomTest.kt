@@ -36,7 +36,7 @@ abstract class KeyboardRoomTest : EngineHarness() {
 
     /** What the page last said of itself ([FakeHomeAssistant.KEYBOARD_PAGE]), CSS px: how tall it's laid out, and its field's top and bottom. */
     private class Said(val height: Int, val top: Int, val bottom: Int, val focused: Boolean)
-    private fun said(): Said? = ha.pages.lastOrNull { it.startsWith("/said/") }?.split('/')?.let { Said(it[2].toInt(), it[3].toInt(), it[4].toInt(), it[5] == "INPUT") }
+    private fun said(): Said? = ha.latestReport("/said/")?.split('/')?.let { Said(it[2].toInt(), it[3].toInt(), it[4].toInt(), it[5] == "INPUT") }
 
     /** The app's window: what its theme and manifest say (WindowLikeTheAppsTest holds this test's to them), and the bars as MainActivity hides them. */
     private fun behindTheBars() = onMain {
@@ -115,7 +115,13 @@ abstract class KeyboardRoomTest : EngineHarness() {
     @Test fun aFieldAtThePagesBottomShowsAboveTheKeyboard() {
         assumeFalse("not tried with the legacy GeckoView yet", Subjects.legacyGecko)
         // An emulator has a keyboard of its own, and Android's hint about full screen takes the first tap.
-        withSettings(mapOf("show_ime_with_hard_keyboard" to "1", "immersive_mode_confirmations" to "confirmed")) { typesInThePage() }
+        withSettings(mapOf("show_ime_with_hard_keyboard" to "1", "immersive_mode_confirmations" to "confirmed")) { typesInThePage(FakeHomeAssistant.KEYBOARD_PAGE) }
+    }
+
+    /** A field inside an inner scrollable dialog that overflows once the keyboard shrinks the page (#5569). */
+    @Test fun aFieldInAScrollableDialogShowsAboveTheKeyboard() {
+        assumeFalse("not tried with the legacy GeckoView yet", Subjects.legacyGecko)
+        withSettings(mapOf("show_ime_with_hard_keyboard" to "1", "immersive_mode_confirmations" to "confirmed")) { typesInThePage(FakeHomeAssistant.KEYBOARD_SCROLL_PAGE) }
     }
 
     /** Whether the keyboard is up and the page's field shows whole above it, on a page that got lower than [before]; and where each is. */
@@ -128,12 +134,12 @@ abstract class KeyboardRoomTest : EngineHarness() {
         return shows to "keyboard from $keyboard, field to $field, page ${now.top} to ${now.bottom} of ${now.height}, ${before.height} before"
     }
 
-    private fun typesInThePage() {
+    private fun typesInThePage(path: String) = ha.withReportHistory {
         val page = open()
         activity = page.view.context as Activity
         behindTheBars()
         assumeTrue("this device has no on-screen keyboard", hasAKeyboard())
-        load(page, "${ha.origin}${FakeHomeAssistant.KEYBOARD_PAGE}")
+        load(page, "${ha.origin}$path")
         await("the page says its sizes") { said() != null }
         // Vitro keeps its own view over a page that opens, and a touch is that view's until it goes.
         await("nothing over the page") { !loading(page) }
@@ -145,7 +151,7 @@ abstract class KeyboardRoomTest : EngineHarness() {
         onMain { page.view.getLocationOnScreen(at) }
         repeat(2) { time ->
             tap(page.view, (before.top + before.bottom) / 2 * density)
-            await("time $time: the tap reaches the field, ${ha.pages.takeLast(3)}") { said()!!.focused }
+            await("time $time: the tap reaches the field") { said()!!.focused }
             assertTrue("time $time: the field has the focus, and the page asks for no keyboard", keyboardShows())
             // The keyboard can come up in steps, and get higher once it's there (its suggestions): the page follows to the last one.
             // How long it took is in the log and in a failure, so a slow page doesn't hide behind the wait.
@@ -160,7 +166,7 @@ abstract class KeyboardRoomTest : EngineHarness() {
             }
             assertEquals("the page's view keeps its size", window, page.view.height)
             shell("input keyevent 4")
-            await("time $time: as it was, ${ha.pages.takeLast(3)}") { said()!!.height == before.height }
+            await("time $time: as it was") { said()!!.height == before.height }
             // The page has its room back as the keyboard begins to slide away: a tap now would be the keyboard's.
             SystemClock.sleep(1_500)
         }

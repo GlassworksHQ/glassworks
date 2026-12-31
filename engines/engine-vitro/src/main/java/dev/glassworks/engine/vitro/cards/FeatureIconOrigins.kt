@@ -38,7 +38,7 @@ private fun View.exactRowTop(card: View): Double {
         card is ThermostatCardView -> laid
         card is AreaCardView -> laid + ExactOrigin.fraction(card.containerOverPx.toDouble())
         card !is TileCardView || !card.isTile -> Double.NaN
-        featureRowsToBottom(card) == 0 -> laid
+        featureHeightToBottomCss(card) == 0f -> laid
         else -> laid + ExactOrigin.fraction(-card.containerMarginPx.toDouble())
     }
 }
@@ -70,7 +70,7 @@ internal class FeatureIconInsets(private val ctx: VitroCardContext, private val 
     private val paint by lazy {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), 14f, fontFamily = family)
-            textSize = 14f * ctx.dp
+            textSize = ctx.pageCssPx(PageSize.M) * ctx.dp
         }
     }
 

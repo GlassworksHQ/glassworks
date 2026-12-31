@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "4dc421db4fe7e54d9f3e42e4fbc94d9c1dfcb2a44d5fa4102cbb2dca30a2831b",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Local news",
    "x": 32,
    "y": 246.27,

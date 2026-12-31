@@ -278,6 +278,9 @@ open class GeckoWrapText(context: Context) : TextView(context), PicksLigatures {
      */
     internal var pageParagraph: Boolean = false
 
+    /** A left-to-right paragraph explicitly aligned right, as in an untitled ha-alert on a Hebrew page. */
+    internal var alignLtrRight: Boolean = false
+
     /** A line that fits is centered (`text-align: center`) instead of starting at the box's start. */
     var centerLines: Boolean = false
         set(v) { if (field != v) { field = v; relayout() } }
@@ -368,7 +371,11 @@ open class GeckoWrapText(context: Context) : TextView(context), PicksLigatures {
         } else if ((!gecko || android) && shownLines != null) {
             restoreWhole()
         }
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // An alert's flex item hugs a short message. Once it wraps, its right edge is the
+        // available edge, even when the longest broken line leaves room for part of a word.
+        val fill = alignLtrRight && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST && (shownLines?.size ?: 0) > 1
+        val width = if (fill) MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY) else widthMeasureSpec
+        super.onMeasure(width, heightMeasureSpec)
     }
 
     /** The widest the text may lay out: the parent's width when exact or at most, else [getMaxWidth]; null when unbounded. */
@@ -439,7 +446,7 @@ open class GeckoWrapText(context: Context) : TextView(context), PicksLigatures {
         for ((i, line) in lines.withIndex()) {
             if (i > 0) built.append('\n')
             starts += built.length
-            if (pageParagraph) directionMark(this, pageRtl(this), line.text)?.let { built.append(it) }
+            if (pageParagraph || alignLtrRight) directionMark(this, !alignLtrRight && pageRtl(this), line.text)?.let { built.append(it) }
             built.append(line.text)
         }
         var centered = false
@@ -447,7 +454,11 @@ open class GeckoWrapText(context: Context) : TextView(context), PicksLigatures {
             val end = if (i + 1 < starts.size) starts[i + 1] else built.length
             val center = centerLines && !line.startAligned
             centered = centered || center
-            val alignment = if (center) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL
+            val alignment = when {
+                center -> Layout.Alignment.ALIGN_CENTER
+                alignLtrRight -> Layout.Alignment.ALIGN_OPPOSITE
+                else -> Layout.Alignment.ALIGN_NORMAL
+            }
             built.setSpan(AlignmentSpan.Standard(alignment), starts[i], end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         // The caller's line boxes and fonts, over every line.
@@ -476,7 +487,7 @@ open class GeckoWrapText(context: Context) : TextView(context), PicksLigatures {
      * an unbounded line doesn't have.
      */
     private fun leftToRight(lines: List<GeckoWrap.Shown>): Boolean {
-        if (layoutDirection != LAYOUT_DIRECTION_LTR) return false
+        if (alignLtrRight || layoutDirection != LAYOUT_DIRECTION_LTR) return false
         if (pageParagraph) return !pageRtl(this)
         return lines.none { TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(it.text, 0, it.text.length) }
     }

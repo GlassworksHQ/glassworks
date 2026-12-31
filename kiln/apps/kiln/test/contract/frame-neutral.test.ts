@@ -28,6 +28,7 @@ export const NAMES: [term: string, pattern: RegExp, catches: string[]][] = [
   ['nspanel', /nspanel|sonoff/i, ['SONOFF NSPanel Pro 120', 'sonoff-nspanel-pro-120', 'nspanelPro120']],
   ['apolosign', /apolosign/i, ['Apolosign Digital Calendar', 'apolosign-calendar', 'apolosignCalendar']],
   ['meta-portal', /meta.?portal/i, ['Meta Portal', 'meta-portal', 'metaPortal']],
+  ['amazon-fire', /amazon.?fire|fire.?tablet/i, ['Amazon Fire Tablet', 'amazon-fire-tablet', 'amazonFireTablet']],
   ['dahua', /dahua|vth5341/i, ['Dahua VTH5341G-W', 'dahua-vth5341g', 'dahuaVth']],
 ];
 

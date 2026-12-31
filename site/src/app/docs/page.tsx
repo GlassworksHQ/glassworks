@@ -5,7 +5,7 @@ import { DocsLandingTabs } from "@/components/docs/DocsLandingTabs";
 import { SearchButton } from "@/components/search/SearchButton";
 import { getDocs, type DocItem } from "@/lib/docs";
 import { researchUrl } from "@/lib/docs/research";
-import { frames } from "@/lib/frames";
+import { frames, listedFrames } from "@/lib/frames";
 import { pageMetadata } from "@/lib/seo";
 import d from "@/components/docs/Docs.module.css";
 import "@/components/docs/prose.css";
@@ -48,7 +48,7 @@ export default async function DocsHome() {
   const byUrls = (urls: string[]) => urls.map((u) => docs.find((x) => x.url === u)).filter((x): x is DocItem => Boolean(x));
 
   const dailyFeatures = of("user").filter((x) => !x.frame && x.url !== "/docs/getting-started");
-  const architectureDocs = byUrls(["/docs/principles", "/docs/what-makes-a-pane", "/docs/frames", "/docs/frame-agent", "/docs/core/pane-api"]);
+  const architectureDocs = byUrls(["/docs/principles", "/docs/what-makes-a-pane", "/docs/frames", "/docs/frame-agent", "/docs/core/pane-api", "/docs/manage-api", "/docs/mcp"]);
   const kilnDocs = byUrls(["/docs/kiln", "/docs/kiln/design", "/docs/kiln/images"]);
   const opsDocs = byUrls(["/docs/secrets", "/docs/perf", "/docs/frames/aqara-s1-plus/radio", "/docs/size", "/docs/ci", "/docs/releasing", "/docs/branding", "/docs/legal", "/changelog"]);
   const libraries = docs.filter((x) => x.url.startsWith("/docs/libraries/"));
@@ -76,7 +76,7 @@ export default async function DocsHome() {
             <div className={d.cards}>
               <Card id="start" icon="frame" title="Get started & supported devices" lede="Follow the quickstart or jump straight to your hardware's install guide.">
                 <Row href="/docs/getting-started" title="Getting Started" end={<em>Start here</em>} />
-                {frames.map((f) => {
+                {listedFrames.map((f) => {
                   const guides = of("user").filter((x) => x.frame === f.id).length - 1;
                   return (
                     <Row

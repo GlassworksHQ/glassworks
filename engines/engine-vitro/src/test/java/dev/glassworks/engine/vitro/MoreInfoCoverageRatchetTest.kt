@@ -197,7 +197,7 @@ class MoreInfoCoverageRatchetTest {
         val UNCOVERED = emptySet<String>()
 
         /** The frontend build [FEATURE_BRANCHES] was read at: frontend_pin.py's pin for its DEFAULT release. */
-        const val FEATURES_FRONTEND = "20261125.5"
+        const val FEATURES_FRONTEND = "20261125.7"
 
         /**
          * The `supported_features` bits each drawn domain's More Info dialog branches on in HA's frontend at

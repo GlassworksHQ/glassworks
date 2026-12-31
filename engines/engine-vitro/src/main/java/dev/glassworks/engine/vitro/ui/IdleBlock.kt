@@ -221,7 +221,7 @@ internal class IdleBlock(
         var waited = 0L
         fun check() {
             if (closed || mine != reading) return
-            if (waited < STATES_WAIT_MS && ids.any { page.store[it] == null && !page.store.isMissing(it) }) {
+            if (waited < STATES_WAIT_MS && !ids.all(page.store::isSettled)) {
                 waited += STATES_CHECK_MS
                 page.mainHandler.postDelayed(::check, STATES_CHECK_MS)
                 return
@@ -253,6 +253,8 @@ internal class IdleBlock(
         h.viewport = page.viewport // its cards stand over the page: its conditions are the page's, not this block's size
         page.viewport.roots += h
         h.session = session
+        // The page's own check sends the page's views to Home Assistant. This block leaves by what it is told then.
+        session.energyChecks[h] = { if (!closed && needsFrontend(view)) soon() }
         // Setting it said that sheets open over the block, and that its builds share their frames with the graphs: the page's do.
         session.stateDraws.sheetOpen = { page.sheetOpen }
         session.graphTurns.frames = page.scheduler
@@ -288,24 +290,25 @@ internal class IdleBlock(
             return h // as tall as its cards: whoever placed it scrolls what doesn't fit
         }
         taps?.let { OpenWindows.tapped(h, it) }
-        return IdleBlockFrame(h, h.px(INSET_DP.toFloat()), shaded = block.clearCards, about = view.title.ifEmpty { null }, taps)
+        return IdleBlockFrame(h, (INSET_DP * h.resources.screenDensity).toInt(), shaded = block.clearCards, about = view.title.ifEmpty { null }, taps)
     }
 
-    /** [VitroView.buildViewTree]'s layouts, for a block [ViewBlock.widthDp] wide that doesn't scroll. */
+    /** [VitroView.buildViewTree]'s layouts, for a block [ViewBlock.widthPx] wide that doesn't scroll. */
     private fun VitroView.layOut(config: ViewConfig, ctx: VitroCardContext): View {
         val view = ViewMedia(viewport).of(config)
         fun card(card: CardConfig, on: VitroCardContext = ctx) = wrapVisibility(card, buildCard(card, on, fillViewport = false), ctx)
         val only = view.cards.firstOrNull()
+        val wide = (block.widthPx / dp).toInt()
         return when {
-            view.type == "panel" && only != null -> FrameLayout(context).apply {
-                if (!pinIfFixed(only, ctx)) addView(card(only, ctx.forPanel(only.type)), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            view.type == "panel" -> FrameLayout(context).apply {
+                if (only != null && !pinIfFixed(only, ctx)) addView(card(only, ctx.forPanel(only.type)), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
-            view.isSectionsLayout -> buildSectionsLayout(view, ctx, block.widthDp)
-            view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, block.widthDp)
+            view.isSectionsLayout -> buildSectionsLayout(view, ctx, wide)
+            view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, wide)
             view.layoutCardType != null -> LayoutCardView(ctx, layoutViewCard(view), { child ->
                 if (pinIfFixed(child, ctx)) wrapVisibility(child, LayoutCardView.PinnedSlot(context), ctx) else card(child)
-            }, block.widthDp)
-            else -> buildMasonryLayout(view.cards, ctx, block.widthDp)
+            }, wide)
+            else -> buildMasonryLayout(view.cards, ctx, wide)
         }
     }
 
@@ -371,8 +374,8 @@ internal class IdleBlock(
 }
 
 /** This theme with nothing to see behind a card's content ([ViewBlock.Ink.ground]), and its text in [ink]. Icons keep their colors. */
-internal fun ResolvedTheme.withoutCardSurface(ink: ViewBlock.Ink = ViewBlock.Ink.OVER_A_PHOTO): ResolvedTheme = copy(
-    vars = vars + mapOf(
+internal fun ResolvedTheme.withoutCardSurface(ink: ViewBlock.Ink = ViewBlock.Ink.OVER_A_PHOTO): ResolvedTheme {
+    val overlay = mapOf(
         "ha-card-background" to (ink.ground?.let(::css) ?: "transparent"),
         "ha-card-border-width" to "0",
         "ha-card-border-color" to "transparent",
@@ -380,15 +383,19 @@ internal fun ResolvedTheme.withoutCardSurface(ink: ViewBlock.Ink = ViewBlock.Ink
         "ha-card-backdrop-filter" to "none",
         "primary-text-color" to css(ink.text),
         "secondary-text-color" to css(ink.quiet),
-    ) + ink.ground?.let { mapOf("card-background-color" to css(it)) }.orEmpty(),
-    cardBackgroundColor = ink.ground ?: Color.TRANSPARENT,
-    cardBackgroundLayers = null,
-    cardBorderColor = Color.TRANSPARENT,
-    cardBorderWidthDp = 0f,
-    cardElevationDp = 0f,
-    primaryTextColor = ink.text,
-    secondaryTextColor = ink.quiet,
-    solidCardColor = ink.ground ?: Color.TRANSPARENT,
-)
+    ) + ink.ground?.let { mapOf("card-background-color" to css(it)) }.orEmpty()
+    return copy(
+        vars = vars + overlay,
+        themeDeclared = themeDeclared + overlay,
+        cardBackgroundColor = ink.ground ?: Color.TRANSPARENT,
+        cardBackgroundLayers = null,
+        cardBorderColor = Color.TRANSPARENT,
+        cardBorderWidthDp = 0f,
+        cardElevationDp = 0f,
+        primaryTextColor = ink.text,
+        secondaryTextColor = ink.quiet,
+        solidCardColor = ink.ground ?: Color.TRANSPARENT,
+    )
+}
 
 private fun css(color: Int) = "#%06x".format(java.util.Locale.ROOT, color and 0xFFFFFF)

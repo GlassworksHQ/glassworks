@@ -16,16 +16,16 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.util.zip.ZipFile
 
-/** Opens the built `mcp-1.0.0.gwp` package and verifies its manifest, signature, assets, and dex isolation. */
+/** Opens the built `mcp-1.1.0.gwp` package and verifies its manifest, signature, assets, and dex isolation. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class McpPackageTest {
-    private val file = File(System.getProperty("mcp.package") ?: "build/outputs/shard/mcp-1.0.0.gwp")
+    private val file = File(System.getProperty("mcp.package") ?: "build/outputs/shard/mcp-1.1.0.gwp")
 
     @Test fun `the package opens and checks out`() {
         val shard = ShardPackage.open(file)
         assertEquals("mcp", shard.manifest.id)
-        assertEquals("1.0.0", shard.manifest.version)
+        assertEquals("1.1.0", shard.manifest.version)
         assertEquals("MCP Server", shard.manifest.name)
         assertEquals("Glassworks", shard.manifest.publisher)
         assertEquals("dev.glassworks.shard.mcp.McpShard", shard.manifest.main)

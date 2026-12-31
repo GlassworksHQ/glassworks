@@ -5,7 +5,7 @@
  "pngSha256": "b429119e25ca42e17ec696622aaa10ee09e3f4605f246515ef76430b9d4a3afb",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -203,7 +203,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "blind",
     "original_icon": null
    }
   },
@@ -238,7 +238,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "blind",
     "original_icon": null
    }
   },
@@ -273,7 +273,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "blind",
     "original_icon": null
    }
   },
@@ -308,7 +308,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "blind",
     "original_icon": null
    }
   }

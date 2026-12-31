@@ -139,13 +139,24 @@ function makeHarness(opts: {
     const cur = session.store.state.screen;
     if (screens.at(-1) !== cur) screens.push(cur);
   });
-  return { session, frame, fb, rebootSpy, requestAdb, screens };
-}
-
-async function flushUi() {
-  for (let i = 0; i < 6; i++) {
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-  }
+  // What each click started: it settles once that work has ended, with the last screen shown and the last byte written.
+  const started: Promise<void>[] = [];
+  const click = session.click.bind(session);
+  session.click = (name, run) => {
+    const work = click(name, run);
+    started.push(work);
+    return work;
+  };
+  /** Clicks as a person can, never a disabled button, and waits until what it started has ended. */
+  const press = async (name: RegExp) => {
+    const button = screen.getByRole<HTMLButtonElement>('button', { name });
+    expect(button.disabled, `${name} can be clicked`).toBe(false);
+    const before = started.length;
+    fireEvent.click(button);
+    expect(started.length, `${name} started something`).toBe(before + 1);
+    await act(async () => { await started.at(-1); });
+  };
+  return { session, frame, fb, rebootSpy, requestAdb, screens, press };
 }
 
 function openMoreHelpAndReadAllText(): string {
@@ -160,7 +171,7 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     const store = new BackupStore('pending-undo-keep');
     await saveStockBackup(store);
     const u = makeSmallUboot(wipeMessage());
-    const { session, frame, rebootSpy } = makeHarness({ u, store, flow: 'undo' });
+    const { session, frame, rebootSpy, press } = makeHarness({ u, store, flow: 'undo' });
 
     render(<Wizard session={session} frame={frame} base="/aqara-s1-plus" />);
     await act(async () => { await session.openUndo(); });
@@ -181,14 +192,16 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     expect(helpLink.getAttribute('href')).toBe(frame.help.pendingReset);
 
     const fullText = openMoreHelpAndReadAllText();
-    expect(fullText).toMatch(/hasn't changed anything/i);
+    // Undo took the apps off first
+    expect(fullText).toMatch(/This try wrote nothing, though your panel's apps were changed earlier/);
+    expect(fullText).not.toMatch(/hasn't changed anything/i);
     expect(fullText).toMatch(/starts normally/i);
     expect(fullText).toMatch(/unplug/i);
     expect(fullText).not.toMatch(FORBIDDEN_ADVICE);
     expect(screen.queryByRole('button', { name: /Undo with your backup/i })).toBeNull();
 
     // Clicking the main action opens Undo with Factory preselected (needs backup as always).
-    await act(async () => { fireEvent.click(finishBtn); });
+    await press(/^Finish the factory reset$/i);
     expect(session.store.state.screen).toBe('undo');
     expect(session.store.state.flow).toBe('undo');
     expect(session.store.state.undo.depth).toBe('factory');
@@ -200,7 +213,7 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     const store = new BackupStore('pending-install-own');
     await saveStockBackup(store);
     const u = makeSmallUboot(wipeMessage());
-    const { session, frame, rebootSpy } = makeHarness({ u, store, flow: 'install' });
+    const { session, frame, rebootSpy, press } = makeHarness({ u, store, flow: 'install' });
 
     render(<Wizard session={session} frame={frame} base="/aqara-s1-plus" />);
     await act(async () => { await session.connectFel(); });
@@ -218,7 +231,7 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     const fullText = openMoreHelpAndReadAllText();
     expect(fullText).not.toMatch(FORBIDDEN_ADVICE);
 
-    await act(async () => { fireEvent.click(finishBtn); });
+    await press(/^Finish the factory reset$/i);
     expect(session.store.state.screen).toBe('undo');
     expect(session.store.state.flow).toBe('undo');
     expect(session.store.state.undo.depth).toBe('factory');
@@ -276,7 +289,8 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
       expect(helpLink.getAttribute('href')).toBe(frame.help.pendingReset);
 
       const fullText = openMoreHelpAndReadAllText();
-      expect(fullText).toMatch(/hasn't changed anything/i);
+      if (flow === 'undo') expect(fullText).toMatch(/your panel's apps were changed earlier/);
+      else expect(fullText).toMatch(/hasn't changed anything/i);
       expect(fullText).toMatch(/request waiting/i);
       expect(fullText).toMatch(/bootonce-bootloader/);
       expect(fullText).not.toMatch(/waiting recovery command/i);
@@ -310,42 +324,34 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     const store = new BackupStore('pending-p1a');
     await saveStockBackup(store);
     const u = makeSmallUboot(wipeMessage());
-    const { session, frame, requestAdb, screens } = makeHarness({ u, store, flow: 'install' });
+    const { session, frame, requestAdb, screens, press } = makeHarness({ u, store, flow: 'install' });
 
     render(<Wizard session={session} frame={frame} base="/aqara-s1-plus" />);
     await act(async () => { await session.connectFel(); });
     expect(session.store.state.screen).toBe('error');
 
     // Click real buttons from refused page to Done
-    fireEvent.click(screen.getByRole('button', { name: /^Finish the factory reset$/i }));
-    await flushUi();
+    await press(/^Finish the factory reset$/i);
     expect(session.store.state.screen).toBe('undo');
     expect(session.store.state.undo.depth).toBe('factory');
 
-    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
-    await flushUi();
+    await press(/^Continue$/i);
     expect(session.store.state.screen).toBe('connect');
     expect(screens).not.toContain('undo-remove');
     expect(requestAdb).not.toHaveBeenCalled();
     // Connect must not show a false removed/skipped note
     expect(document.body.textContent ?? '').not.toMatch(/Glassworks is removed|skipped removing/i);
 
-    fireEvent.click(screen.getByRole('button', { name: /^Connect$/i }));
-    await flushUi();
+    await press(/^Connect$/i);
     expect(session.store.state.screen).toBe('done');
     expect(screens).not.toContain('undo-remove');
     expect(requestAdb).not.toHaveBeenCalled();
     expect(u.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
     expect(u.rebooted).toBe(true);
-    // Done uses factory-reset body on S1 Plus (no restoresControllerFirmwareOnRemoval),
-    // and reports radioSkipped with the real depth's body on frames that restore radio firmware on removal.
-    expect(session.store.state.done?.body).toBe(frame.undo.factory.restored);
-    const radioFrame = { ...frame, restoresControllerFirmwareOnRemoval: true };
-    const factoryRadioDone = undoDone({ ready: true, appsBack: false, resetWaiting: true, depth: 'factory' }, radioFrame);
-    expect(factoryRadioDone.radioSkipped).toBe(true);
-    expect(factoryRadioDone.body).toBe(frame.undo.factory.restored);
-    const keepRadioDone = undoDone({ ready: true, appsBack: false, resetWaiting: true, depth: 'keep' }, radioFrame);
-    expect(keepRadioDone.radioSkipped).toBe(true);
+    expect(session.store.state.done).toMatchObject({ radioWarning: 'skipped', body: frame.undo.factory.restored });
+    expect(document.body.textContent).toContain('Aqara’s original radio firmware');
+    const keepRadioDone = undoDone({ ready: true, appsBack: false, resetWaiting: true, depth: 'keep' }, frame);
+    expect(keepRadioDone.radioWarning).toBe('skipped');
     expect(keepRadioDone.body).toBe(frame.undo.keep.restored);
     session.close();
   });
@@ -355,7 +361,7 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     const store = new BackupStore('pending-p1b');
     await saveStockBackup(store);
     const u = makeSmallUboot(wipeMessage());
-    const { session, frame, requestAdb, screens } = makeHarness({ u, store, flow: 'undo' });
+    const { session, frame, requestAdb, screens, press } = makeHarness({ u, store, flow: 'undo' });
 
     render(<Wizard session={session} frame={frame} base="/aqara-s1-plus" />);
     await act(async () => { await session.openUndo(); });
@@ -371,24 +377,21 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
       if (screensAfterRefusal.at(-1) !== cur) screensAfterRefusal.push(cur);
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /^Finish the factory reset$/i }));
-    await flushUi();
+    await press(/^Finish the factory reset$/i);
     expect(session.store.state.screen).toBe('undo');
 
-    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
-    await flushUi();
+    await press(/^Continue$/i);
     expect(session.store.state.screen).toBe('connect');
     expect(screensAfterRefusal).not.toContain('undo-remove');
 
-    fireEvent.click(screen.getByRole('button', { name: /^Connect$/i }));
-    await flushUi();
+    await press(/^Connect$/i);
     expect(session.store.state.screen).toBe('done');
     expect(screensAfterRefusal).not.toContain('undo-remove');
     expect(requestAdb).toHaveBeenCalledTimes(1);
     expect(u.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
     expect(u.rebooted).toBe(true);
     expect(session.store.state.done?.body).toBe(frame.undo.factory.restored);
-    expect(session.store.state.done?.radioSkipped).toBeUndefined();
+    expect(session.store.state.done?.radioWarning).toBeUndefined();
     expect(screens).toContain('done');
     session.close();
   });
@@ -398,14 +401,12 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     const store = new BackupStore('pending-p1c');
     await saveStockBackup(store);
     const u = makeSmallUboot(wipeMessage());
-    const { session, frame, requestAdb, screens } = makeHarness({ u, store, flow: 'install' });
+    const { session, frame, requestAdb, screens, press } = makeHarness({ u, store, flow: 'install' });
 
     render(<Wizard session={session} frame={frame} base="/aqara-s1-plus" />);
     await act(async () => { await session.connectFel(); });
-    fireEvent.click(screen.getByRole('button', { name: /^Finish the factory reset$/i }));
-    await flushUi();
-    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
-    await flushUi();
+    await press(/^Finish the factory reset$/i);
+    await press(/^Continue$/i);
     expect(session.store.state.screen).toBe('connect');
 
     // Remove Glassworks must not be clickable in the rail, and undoBackToRemove / undoRemove must do nothing
@@ -414,13 +415,10 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     expect(session.store.state.screen).toBe('connect');
 
     // Click Backup in the rail, then Continue again -> still Recovery
-    const backupRailBtn = screen.getByRole('button', { name: /Backup/i });
-    fireEvent.click(backupRailBtn);
-    await flushUi();
+    await press(/Backup/i);
     expect(session.store.state.screen).toBe('undo');
 
-    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
-    await flushUi();
+    await press(/^Continue$/i);
     expect(session.store.state.screen).toBe('connect');
     expect(screens).not.toContain('undo-remove');
     expect(requestAdb).not.toHaveBeenCalled();
@@ -432,27 +430,23 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     const store = new BackupStore('pending-p1d');
     await saveStockBackup(store);
     const u = makeSmallUboot(wipeMessage());
-    const { session, frame, requestAdb, screens } = makeHarness({ u, store, flow: 'install' });
+    const { session, frame, requestAdb, screens, press } = makeHarness({ u, store, flow: 'install' });
 
     render(<Wizard session={session} frame={frame} base="/aqara-s1-plus" />);
     await act(async () => { await session.connectFel(); });
-    fireEvent.click(screen.getByRole('button', { name: /^Finish the factory reset$/i }));
-    await flushUi();
+    await press(/^Finish the factory reset$/i);
     expect(session.store.state.screen).toBe('undo');
 
     // Switch depth back to Keep your settings
     fireEvent.click(screen.getByRole('radio', { name: /Keep your settings/i }));
-    await flushUi();
     expect(session.store.state.undo.depth).toBe('keep');
 
-    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
-    await flushUi();
+    await press(/^Continue$/i);
     expect(session.store.state.screen).toBe('connect');
     expect(screens).not.toContain('undo-remove');
     expect(requestAdb).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: /^Connect$/i }));
-    await flushUi();
+    await press(/^Connect$/i);
     expect(session.store.state.screen).toBe('error');
     expect(session.store.state.failure?.pendingReset?.kind).toBe('own-wipe');
     expect(u.flashed).toEqual([]);

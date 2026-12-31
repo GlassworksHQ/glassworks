@@ -1,20 +1,28 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Environment } from "minijinja-js";
 import { describe, expect, it } from "vitest";
 import {
   AUTO_GENERATED_DASHBOARD_ERROR,
+  EXPORT_COMMAND,
   MATCHED_ROWS_NOTE,
   NAMED_ICON_NOTE,
   ORIGINAL_STATES_NOTE,
   SAMPLE_DASHBOARD,
   VITRO_COMPAT,
+  type VitroAuditResult,
   auditDashboard,
+  auditTemplate,
+  isTemplate,
   parseYaml,
   stripCssComments,
+  templateError,
   topLevelAtRules,
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
 import { shadowKind } from "./vitroCssShadow";
+import { clockDatePart, clockDateUndrawn, cardMarginUndrawn } from "./vitroClockDate";
+import { renderTemplate } from "./vitroTemplate";
 import { cssPaint } from "./vitroCssPaint";
 import { cssCustomPropertyName, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar } from "./vitroCss";
 import { GRID_GAP_NOTE, GRID_QUERY_NOTE, confirmationNotes, gridNotes } from "./vitroNativeOptions";
@@ -84,10 +92,21 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeCoreTypes).toEqual(kotlinSet("CORE_CARD_TYPES"));
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
     expect(published.energyFollowers).toEqual(kotlinStringMap("ENERGY_FOLLOWERS"));
-    expect(published.nativeCoreTypes).toHaveLength(69);
+    expect(published.nativeCoreTypes).toHaveLength(80);
     expect(published.haOnlyCoreTypes).toEqual(kotlinSet("HA_ONLY_CARD_TYPES"));
     expect(published.haOnlyCoreTypes).toEqual([...pythonSet("HA_ONLY_CARD_TYPES")].sort());
     expect(published.nativeHacsTypes).toHaveLength(34);
+  });
+
+  it("says which native cards need a newer Home Assistant, as the engine and the skill's map do", () => {
+    const newer = readFileSync(join(repo, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/NewerCards.kt"), "utf8");
+    const types = [...newer.match(/val newTypes = listOf\(([^)]*)\)/)![1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    expect(types).toContain("gas-devices-graph");
+    expect(published.coreTypesSince).toEqual({ "2027.1": types });
+    for (const type of types) expect(published.nativeCoreTypes).toContain(type);
+    const map = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/references/card-migration-map.md"), "utf8");
+    const line = map.split("\n").find((l) => l.startsWith("- These energy cards need Home Assistant 2027.1"))!;
+    expect([...line.matchAll(/`([^`]+)`/g)].map((m) => m[1])).toEqual(types);
   });
 
   // Every list CardCompat routes with, so a card the engine learns to draw (or a new option, sheet or property)
@@ -106,6 +125,7 @@ describe("the published compatibility manifest", () => {
     expect(published.cardModNotApplied).toEqual(kotlinStringMap("CARD_MOD_NOT_APPLIED"));
     expect(published.fontSizeTypes).toEqual(kotlinSet("FONT_SIZE_TYPES"));
     expect(published.cardProperties).toEqual(kotlinSet("CARD_PROPERTIES"));
+    expect(published.textShadowTypes).toEqual(kotlinSet("TEXT_SHADOW_TYPES"));
     expect(published.cardFontProperties).toEqual(kotlinSet("CARD_FONT_PROPERTIES"));
     expect(published.cardSideBorderProperties).toEqual(kotlinSet("CARD_SIDE_BORDER_PROPERTIES"));
     expect(published.noSideBorderTypes).toEqual(kotlinSet("NO_SIDE_BORDER_TYPES"));
@@ -113,6 +133,7 @@ describe("the published compatibility manifest", () => {
     expect(published.cardVariables).toEqual(kotlinSet("CARD_VARIABLES"));
     expect(published.cardVariableReaders).toEqual(kotlinSetMap("CARD_VARIABLE_READERS"));
     expect(published.cascadeProperties).toEqual(kotlinSet("CASCADE_PROPERTIES"));
+    expect(published.clockDateUndrawn).toEqual(kotlinSetMap("CLOCK_DATE_UNDRAWN"));
     expect(published.markdownDisplay).toEqual(kotlinSet("MARKDOWN_DISPLAY"));
     expect(published.pseudoClasses).toEqual(kotlinSet("PSEUDO_CLASSES"));
     expect(published.benignPseudoClasses).toEqual(kotlinStringMap("BENIGN_PSEUDO_CLASSES"));
@@ -225,7 +246,24 @@ describe("auditDashboard and custom:button-card", () => {
     const templates = { button_card_templates: { base: { styles: { card: [{ filter: "blur(2px)" }] } }, ok: { color_type: "card" } } };
     expect(audit([{ type: "custom:button-card", template: "ok" }], templates).totals.tier3).toBe(0);
     expect(audit([{ type: "custom:button-card", template: "base" }], templates).triggers[0].reasons.join()).toMatch(/filter/);
-    expect(audit([{ type: "custom:button-card", template: "missing" }], templates).triggers[0].reasons.join()).toMatch(/button_card_templates/);
+    const missing = audit([{ type: "custom:button-card", template: "missing" }], templates).triggers[0].reasons.join();
+    expect(missing).toMatch(/button_card_templates/);
+    expect(missing).not.toMatch(/button_card_templates_url/);
+    for (const url of ["/local/templates.yaml", ["/local/a.yaml", "/local/b.yaml"]]) {
+      const ext = { ...templates, button_card_templates_url: url };
+      expect(audit([{ type: "custom:button-card", template: "ok" }], ext).totals.tier3).toBe(0);
+      expect(audit([{ type: "custom:button-card", entity: "light.a" }], ext).totals.tier3).toBe(0);
+      expect(audit([{ type: "custom:button-card", template: "from_url" }], ext).triggers[0].reasons.join()).toMatch(/button_card_templates_url/);
+      const element = { type: "custom:button-card", template: "from_url", style: { left: "50%", top: "50%", width: "20%" } };
+      for (const el of [element, { type: "conditional", conditions: [], elements: [element] }]) {
+        expect(audit([{ type: "picture-elements", image: "/local/plan.png", elements: [el] }], ext).triggers[0].reasons.join())
+          .toMatch(/: a `custom:button-card` on a picture-elements card \(change this and Vitro draws it: .*button_card_templates_url/);
+      }
+    }
+    for (const emptyUrl of ["", [], [""]]) {
+      const r = audit([{ type: "custom:button-card", template: "missing" }], { button_card_templates_url: emptyUrl }).triggers[0].reasons.join();
+      expect(r).not.toMatch(/button_card_templates_url/);
+    }
   });
 
   it("sends cards in custom_fields, HTML and styles it doesn't draw to an island", () => {
@@ -237,6 +275,15 @@ describe("auditDashboard and custom:button-card", () => {
     expect(audit([{ type: "custom:button-card", styles: { card: [{ padding: "0;" }] } }]).totals.tier3).toBe(0);
     // A quoted slash-star is text: it doesn't hide the dashed border after it.
     expect(audit([{ type: "custom:button-card", styles: { card: [{ border: "'/*' 1px dashed red '*/'" }] } }]).totals.tier3).toBe(1);
+    // #5605 / #5592: unsupported flex properties, negative dimensions, max-*: auto, and unsupported fit-content route to island; valid height: fit-content and negative insets stay native.
+    expect(audit([{ type: "custom:button-card", styles: { icon: [{ "flex-shrink": "0" }] } }]).totals.tier3).toBe(1);
+    expect(audit([{ type: "custom:button-card", styles: { name: [{ height: "fit-content" }, { top: "-8px" }] } }]).totals.tier3).toBe(0);
+    for (const style of [
+      { width: "-20px" }, { height: "-10px" }, { "min-height": "-5px" }, { "max-height": "-5px" },
+      { "max-width": "auto" }, { "max-height": "auto" }, { "min-height": "fit-content" }, { top: "fit-content" },
+    ]) {
+      expect(audit([{ type: "custom:button-card", styles: { name: [style] } }]).totals.tier3, JSON.stringify(style)).toBe(1);
+    }
   });
 
   it("sends a shortcut whose default only HA's frontend knows, and an iframe of HA's own pages, to HA's frontend", () => {
@@ -260,7 +307,7 @@ describe("auditDashboard and custom:button-card", () => {
     expect(audit([{ type: "shortcut" }]).totals.tier3).toBe(0);
     // WebFallback.sameOriginIframe: HA's own page refuses a frame on the island's origin.
     expect(frontend({ type: "iframe", url: "/history" })).toBe(true);
-    expect(audit([{ type: "iframe", url: "https://example.com/" }]).triggers[0].reasons.join()).toMatch(/GeckoView island/);
+    expect(audit([{ type: "iframe", url: "https://example.com/" }]).triggers[0].reasons.join()).toMatch(/browser view of its own/);
   });
 
   it("routes the other fast paths", () => {
@@ -311,7 +358,7 @@ describe("auditDashboard with JSON", () => {
         const r = auditDashboard(JSON.stringify({ views: [{ cards: [card] }] }));
         expect(r.totals.tier3, JSON.stringify(card)).toBe(url == null ? 0 : 1);
         if (url === "") expect(r.triggers[0].reasons[0]).toMatch(/^Home Assistant's frontend/);
-        if (url) expect(r.triggers[0].reasons[0]).toMatch(/GeckoView island/);
+        if (url) expect(r.triggers[0].reasons[0]).toMatch(/browser view of its own/);
       }
     }
   });
@@ -320,7 +367,7 @@ describe("auditDashboard with JSON", () => {
     const r = auditDashboard(JSON.stringify({ views: [{ path: "a", cards: [{ type: "iframe", url: "https://example.com/" }] }] }));
     expect(r.isFullyNative).toBe(false);
     expect(r.totals.tier3).toBe(1);
-    expect(r.triggers[0].reasons).toEqual(["its page runs in a GeckoView island (the view stays native)"]);
+    expect(r.triggers[0].reasons).toEqual(["its page runs in a browser view of its own (the view stays native)"]);
   });
 
   it("flags unknown cards with their path and reason, and reads a card with no type as entities, as the engine does", () => {
@@ -660,6 +707,83 @@ describe("parseYaml", () => {
   });
 });
 
+describe("a dashboard with template code in it", () => {
+  // the audit script reads the same cases (test_audit_vitro_dashboard.py)
+  interface Case { what: string; yaml: string; unchecked?: string[] }
+  const { cases, fill, fail }: {
+    cases: (Case & { template?: number; error?: boolean })[];
+    fill: (Case & { filled: string; native?: boolean })[];
+    fail: (Case & { line?: number; missing?: string[]; slow?: boolean })[];
+  } = JSON.parse(readFileSync(join(import.meta.dirname, "vitroTemplateCases.json"), "utf8"));
+  const whats = (r: VitroAuditResult) => r.unchecked.map((u) => u.what);
+
+  it.each(cases)("$what", ({ yaml, template, error, unchecked = [] }) => {
+    const r = auditDashboard(yaml);
+    // only a template is ever filled in: everything else is read as it's written
+    expect(isTemplate(yaml)).toBe(!!template);
+    expect(r.templateLine).toBe(template);
+    if (template) expect(r.error).toBe(templateError(template));
+    else if (error) expect(r.error).toMatch(/^YAML line/);
+    else {
+      expect(r.ok, r.error).toBe(true);
+      expect(whats(r)).toEqual(unchecked);
+      expect(r.isFullyNative).toBe(unchecked.length === 0);
+      expect(r.views.some((v) => v.native)).toBe(unchecked.length === 0);
+      expect(r.warnings).toEqual([]);
+    }
+  });
+
+  it("leaves a text alone that only looks like a tag, also beside a real one", () => {
+    const quoted = (content: string) => auditDashboard(`views:\n  - cards:\n      - {type: markdown, content: ${content}}\n`);
+    expect(whats(quoted('"!important: close the porch"'))).toEqual([]);
+    expect(whats(quoted("!secret porch"))).toEqual(["!secret porch"]);
+    const r = auditDashboard('views:\n  - title: A\n    cards:\n      - type: markdown\n        content: "!important: close the porch"\n      - "!important"\n  - title: B\n    cards:\n      - !include porch.yaml\n');
+    expect(r.views.map((v) => [v.name, v.native, v.unchecked])).toEqual([["A", true, false], ["B", false, true]]);
+    expect(r.warnings).toEqual(["A/card[1]: not a card (expected a map with a type), skipped"]);
+  });
+
+  it("gives a tag in a list over several lines its own line", () => {
+    const r = auditDashboard('views:\n  - cards: [\n      {type: markdown, content: "one\n        two"},  # a note\n\n      !include porch.yaml,\n      {type:\n        tile, entity: light.porch}]\n');
+    expect(r.unchecked).toEqual([{ what: "!include porch.yaml", line: 6 }]);
+    expect(r.totals.tier1).toBe(2);
+    expect(parseYaml("a: [one\n  two, 'three\n  four', {b:\n  5}]\n")).toEqual({ a: ["one two", "three four", { b: 5 }] });
+  });
+
+  // `filled` is jinja2's own text. MiniJinja differs from it in two ways that can't change a verdict: `loop.last`,
+  // `loop.length` and `loop.revindex` over the letters of a string (it doesn't count them first), and `tojson` keeps a
+  // map's order where jinja2 sorts its keys.
+  it.each(fill)("filled in like jinja2: $what", ({ yaml, filled, native, unchecked = [] }) => {
+    expect(isTemplate(yaml)).toBe(true);
+    const text = renderTemplate(yaml, new Environment());
+    expect(text).toMatchObject({ ok: true, text: filled });
+    const r = auditTemplate(yaml, text);
+    expect(r.ok, r.error).toBe(true);
+    expect(r.filled).toBe(true);
+    expect(whats(r).sort()).toEqual([...unchecked].sort());
+    expect(r.isFullyNative).toBe(!!native && unchecked.length === 0);
+    if (native === false) expect(r.totals.tier3).toBe(1);
+  });
+
+  it.each(fail)("can't be filled in: $what", ({ yaml, line, missing = [], slow }) => {
+    const filled = renderTemplate(yaml, new Environment());
+    expect(filled).toMatchObject(slow ? { ok: false, reason: "slow" } : { ok: false, reason: "error", line, missing });
+    const r = auditTemplate(yaml, filled);
+    expect(r.ok).toBe(false);
+    expect(r.templateLine).toBe(line ?? 1);
+  });
+
+  it("says which line it can't fill in where jinja2 could", () => {
+    for (const code of ["{% macro m() %}{{ varargs | length }}{% endmacro %}{{ m(1) }}", "{{ '%02d' % 3 }}", "{% set l = [] %}{{ l.append(1) }}"]) {
+      expect(renderTemplate(`# lovelace_gen\n${code}\n`, new Environment()), code).toMatchObject({ ok: false, reason: "error", line: 2, missing: [], detail: expect.stringMatching(/^[a-z %]+/) });
+    }
+  });
+
+  it("gives the audit script's export line", () => {
+    const literal = python.match(/^EXPORT_COMMAND = \(\n((?: {4}'.*'\n)+)\)/m)![1];
+    expect([...literal.matchAll(/'(.*)'/g)].map((m) => m[1]).join("")).toBe(EXPORT_COMMAND);
+  });
+});
+
 describe("auditDashboard and the cards built from a configuration", () => {
   it("draws Bubble Card's separator, plain buttons and media player, sends the rest to its island, and an unknown layout to the island or HA's frontend by what it holds", () => {
     const r = auditDashboard(
@@ -776,6 +900,11 @@ describe("auditDashboard and the cards built from a configuration", () => {
   it("notes a layout-card grid whose gap is a variable", () => {
     const warnings = (layout: object) => auditDashboard(JSON.stringify({ views: [{ type: "custom:grid-layout", layout, cards: [] }] })).warnings;
     expect(warnings({ "grid-gap": "calc(var(--g) * 2)" })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    const both = { "grid-row-gap": "4px", "grid-column-gap": "4px" };
+    expect(warnings({ "grid-gap": "var(--g)", ...both }), "others go over it").toEqual([]);
+    expect(warnings({ ...both, "grid-gap": "var(--g)" })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    expect(warnings({ "grid-gap": "var(--g)", "grid-row-gap": "4px" })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    expect(warnings({ ...both, mediaquery: { "(max-width: 800px)": { "grid-row-gap": "var(--g)", "grid-gap": "2px" } } })).toEqual([]);
     expect(warnings({ "grid-gap": "8px", mediaquery: { "(max-width: 800px)": { "grid-gap": "var(--g)" } } })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
     expect(warnings({ "grid-gap": "8px" })).toEqual([]);
   });
@@ -1025,6 +1154,20 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       [{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}, "--ha-switch-thumb-border-color: red", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 0; --ha-card-border-color: red; --ha-card-box-shadow: none", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 18pt", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px 4px", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px calc(2px + 2px)", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px calc(2px + 4px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px 8px", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px\t8px", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 1e1vw", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: min(4px, sqrt(4) * 1px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: min(4px, sqrt(4) * 1px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 2vw", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: env(x, 4px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: max(2px, 0.5em)", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: max(2px, 1vw)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px red", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 50%", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 20px / 10px", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(20px / 2)", false],
@@ -1066,6 +1209,58 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(notes).toMatch(/white-space: nowrap[^|]*known gap/);
     // The engine's island reason; the clock is built in, so here it is a note.
     noted(digital("div.time-parts { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1 }"), "`-webkit-line-clamp: 1` isn't drawn natively");
+  });
+
+  // CompatCheckerTest.whatTheClocksDateDoesntDrawIsNamed: the same cases.
+  it("names what the clock doesn't draw on its date", () => {
+    const { cases, margins } = JSON.parse(readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/clock-date-style-cases.json"), "utf8")) as {
+      cases: { what: string; css: string; undrawn: string[] }[];
+      margins: { card?: object; css: string; drawn: boolean; island?: boolean }[];
+    };
+    for (const { card = { type: "clock" }, css, drawn, island: inBrowser } of margins) {
+      const config = { ...card, card_mod: { style: css } };
+      if (inBrowser) island(config, "margin");
+      else expect(native(config).length === 0, css).toBe(drawn);
+    }
+    for (const { what, css, undrawn } of cases) {
+      const notes = native({ type: "clock", date_format: "long", card_mod: { style: { "hui-clock-card-digital$": css } } });
+      const named = notes.flatMap((n) => [...n.matchAll(/`(\S+) \{ ([\w-]+): [^`]*` isn't drawn natively/g)].map((m) => `${m[1]} ${m[2]}`));
+      expect([...new Set(named)], what).toEqual(undrawn);
+      if (undrawn.length === 0) expect(notes, what).toEqual([]);
+    }
+  });
+
+  // CompatCheckerTest.aLongClockSelectorTakesNoMoreThanItsLength.
+  it("reads a long selector and value of the clock's date once", () => {
+    const n = 400_000;
+    const started = performance.now();
+    expect(clockDatePart(".date".repeat(n / 5))).toBe(".date");
+    expect(clockDatePart(`${".date-line".repeat(n / 10)} x`)).toBeUndefined();
+    expect(clockDatePart(`${"(".repeat(n / 2)}${")".repeat(n / 2)}.date`)).toBe(".date");
+    expect(clockDatePart("[".repeat(n))).toBeUndefined();
+    for (const value of ["1".repeat(n), "a-".repeat(n / 2), "1.1.".repeat(n / 4), "-".repeat(n), "10px ".repeat(n / 5)]) {
+      cardMarginUndrawn(value);
+      clockDateUndrawn(".date-container", "margin-top", value, true);
+    }
+    expect(performance.now() - started).toBeLessThan(4000);
+  });
+
+  // TextShadowTest: the same cases.
+  it("takes the text shadows Vitro draws, and names the rest", () => {
+    const { cases, styles } = JSON.parse(readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/text-shadow-cases.json"), "utf8")) as {
+      cases: { css: string; drawn: boolean }[];
+      styles: { style: string | Record<string, string>; drawn: boolean }[];
+    };
+    for (const { style, drawn } of styles) {
+      expect(native({ type: "markdown", content: "x", card_mod: { style } }).length === 0, JSON.stringify(style)).toBe(drawn);
+    }
+    for (const { css, drawn } of cases) {
+      const card_mod = { style: `ha-card { text-shadow: ${css}; }` };
+      expect(native({ type: "markdown", content: "x", card_mod }).length === 0, css).toBe(drawn);
+      expect(one({ type: "custom:clock-weather-card", entity: "weather.home", card_mod }).triggers.length === 0, css).toBe(drawn);
+    }
+    noted({ type: "clock", card_mod: { style: "ha-card { text-shadow: 0 0 4px #000; }" } }, "text-shadow");
+    noted({ type: "tile", entity: "light.a", card_mod: { style: "ha-card { text-shadow: 0 0 4px #000; }" } }, "text-shadow");
   });
 
   // CompatCheckerTest.aQuotedCommentOpenerDoesNotHideTheRulesAfterIt and ThemeResolverTest.aQuotedCommentOpenerIsTextNotAComment.
@@ -1128,8 +1323,11 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island(mushroom("ha-card { width: 50% }"), "only applies to pinned");
     native(mushroom("ha-card { box-shadow: 0 2px 4px #000, inset 0 0 4px #000 }"));
     native(mushroom("ha-card { box-shadow: inset 0 0 calc(2 * 1em) color-mix(in srgb, rgb(255, 0, 0) 50%, #000), 0 .2em 1rem }"));
-    for (const css of ["0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1em) red", "0 0 4px oklch(0.5 0.1 200)"])
+    native(mushroom("ha-card { box-shadow: inset 0 0 min(4px, 1em) red }"));
+    for (const css of ["0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1vw) red", "0 0 min(4px, infinity * 1px) red", "0 0 4px oklch(0.5 0.1 200)"])
       island(mushroom(`ha-card { box-shadow: ${css} }`), "only a browser reads");
+    expect(native(mushroom("ha-card { --ha-card-border-radius: min(calc(4px + 2px), 50%) }")).join(" | ")).toContain("--ha-card-border-radius");
+    expect(native(mushroom("ha-card { --ha-card-border-radius: min(4px, 8px) 50% }"))).toEqual([]);
     // One no browser takes is dropped: it costs nobody a native card.
     for (const css of ["0 2 4px red", "0 0 4px nocolor", "0 0 -4px red"]) native(mushroom(`ha-card { box-shadow: ${css} }`));
     island(mushroom("ha-card { color: red }"), "`color: red` isn't supported here");
@@ -1174,8 +1372,8 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
 
   it("accepts Bubble state items and leaves unsupported formats with the web card", () => {
     const card = { type: "custom:bubble-card", card_type: "button", entity: "light.desk" };
-    native({ ...card, state_content: ["entity-id", "area_name", "last-updated", "missing", "fan_modes"] });
-    for (const item of ["{{ value }}", "{% if on %}", "room.name", "items[0]", "forecast"]) {
+    native({ ...card, state_content: ["entity-id", "area_name", "last-updated", "missing", "fan_modes", "{{ value }}", "{% if on %}On{% endif %}"] });
+    for (const item of ["${state}", "[[[ return foo ]]]", "room.name", "items[0]", "forecast"]) {
       island({ ...card, state_content: ["state", item] }, "state_content");
     }
   });
@@ -1288,19 +1486,19 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     // Unknown custom wrappers around built-in HA types (direct or recursive) send the view straight to HA's frontend.
     frontend(
       { type: "custom:acme-mod-card", card: { type: "vertical-stack", cards: [{ type: "tile", entity: "light.a" }] } },
-      "wrapping the built-in `vertical-stack` card",
+      "a custom card Vitro doesn't have: a browser view can't draw the built-in `vertical-stack` card in it",
     );
     frontend(
       { type: "custom:acme-wrapper", cards: [{ type: "custom:mushroom-entity-card", entity: "light.a" }, { type: "grid", cards: [] }] },
-      "wrapping the built-in `grid` card",
+      "a custom card Vitro doesn't have: a browser view can't draw the built-in `grid` card in it",
     );
     frontend(
       { type: "custom:acme-outer", card: { type: "custom:acme-inner", card: { type: "markdown", content: "hi" } } },
-      "wrapping the built-in `markdown` card",
+      "a custom card Vitro doesn't have: a browser view can't draw the built-in `markdown` card in it",
     );
     frontend(
       { type: "custom:acme-wrapper", card: { type: "entities", entities: ["light.a"] } },
-      "wrapping the built-in `entities` card",
+      "a custom card Vitro doesn't have: a browser view can't draw the built-in `entities` card in it",
     );
     // Even inside a native wrapper with unsupported card_mod, the nested unknown wrapper still routes to HA's frontend.
     frontend(
@@ -1309,7 +1507,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
         card_mod: { style: "ha-card { filter: blur(4px) }" },
         cards: [{ type: "custom:acme-wrapper", card: { type: "tile", entity: "light.a" } }],
       },
-      "wrapping the built-in `tile` card",
+      "a custom card Vitro doesn't have: a browser view can't draw the built-in `tile` card in it",
     );
     // For custom:mod-card wrapping a built-in card, unsupported wrapper card_mod itself routes straight to HA's frontend.
     frontend(
@@ -1368,29 +1566,31 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(run({ color_thresholds: [{ value: "1_0", color: "#00ff00" }, { value: 30, color: "#ff0000" }] })).toContain(missingEndpoints);
     // Android's platform org.json returns "null" from optString("color") on JSON null (whereas JVM org.json returns "").
     expect(run({ entities: [{ entity: "sensor.a", color: null }] })).toContain(
-      "mini-graph-card color that isn't a CSS color or a theme's variable",
+      "Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.",
     );
-    // Trailing-decimal channels ("1.") are accepted by Kotlin's toDoubleOrNull() in ThemeResolver.parseColor; "." and "1.2.3" are not.
+    // An invalid literal gets SVG's default paint. It cannot be interpolated as a threshold color.
+    for (const color of ["rgb(1., 2, 3)", "hsl(180., 50.%, 50.%)"]) {
+      expect(run({ color_thresholds: [{ value: 0, color }] })).toContain("mini-graph-card `color_thresholds` color that isn't a plain CSS color");
+    }
     const trailing = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", entities: ["sensor.a"], line_color: ["rgb(1., 2, 3)", "hsl(180., 50.%, 50.%)"] }] }] }));
     expect(trailing.ok).toBe(true);
     expect(trailing.triggers).toHaveLength(0);
-    expect(run({ line_color: "rgb(., 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
     // Hue unit conversion overflow (`1e308turn` -> Infinity) is rejected by CssColor4.parseHue on the panel.
-    expect(run({ line_color: "hsl(1e308turn 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
-    expect(run({ line_color: "hsl(1e308rad 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
-    expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
+    expect(run({ line_color: "hsl(1e308turn 100% 50%)" })).toContain("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.");
+    expect(run({ line_color: "hsl(1e308rad 100% 50%)" })).toContain("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.");
+    expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.");
     // Object colors with non-callable toString must not throw.
     expect(run({ entities: [{ entity: "sensor.a", color: { toString: null } }] })).toContain(
-      "mini-graph-card color that isn't a CSS color or a theme's variable",
+      "Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.",
     );
     expect(run({ line_color: [{ toString: null }] })).toContain(
-      "mini-graph-card color that isn't a CSS color or a theme's variable",
+      "Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.",
     );
     // Long invalid inputs must not backtrack quadratically.
     const longDigits = "1".repeat(32000);
     const t0 = performance.now();
-    expect(run({ line_color: `rgb(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
-    expect(run({ line_color: `hsl(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
+    expect(run({ line_color: `rgb(${longDigits}x)` })).toContain("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.");
+    expect(run({ line_color: `hsl(${longDigits}x)` })).toContain("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.");
     expect(run({ hours_to_show: `${longDigits}.5x` })).not.toContain(wholeHours);
     expect(performance.now() - t0).toBeLessThan(500);
   });
@@ -1401,12 +1601,12 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       expect(r.ok).toBe(true);
       return r.triggers.flatMap((t) => t.reasons);
     };
-    const color = "mini-graph-card color that isn't a CSS color or a theme's variable";
-    for (const c of ["var(--p1-color)", "var(--x, red)", "var( --x , var(--y, #fff) )", "rgb(var(--rgb-x))", "rgba(var(--rgb-x), 0.5)", "currentColor", " #f00"]) {
+    const color = "Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.";
+    for (const c of ["rgb(., 2, 3)", "notacolor", "rgb(1, 2)", "var(--p1-color)", "var(--x, red)", "var( --x , var(--y, #fff) )", "rgb(var(--rgb-x))", "rgba(var(--rgb-x), 0.5)", "currentColor", " #f00"]) {
       expect(reasons({ entities: [{ entity: "sensor.a", color: c }] }), c).toEqual([]);
       expect(reasons({ entities: ["sensor.a"], line_color: [c] }), c).toEqual([]);
     }
-    for (const c of ["notacolor", "inherit", "var(--x, notacolor)", "rgb(1, 2)", "color-mix(in srgb, var(--x), red)", `rgb(${"var(--x) ".repeat(9999)})`]) {
+    for (const c of ["CanvasText", "inherit", "var(--x, notacolor)", "none", "color-mix(in srgb, var(--x), red)", `rgb(${"var(--x) ".repeat(9999)})`]) {
       expect(reasons({ entities: ["sensor.a"], line_color: c }), c.slice(0, 40)).toEqual([color]);
     }
     expect(reasons({ entities: ["sensor.a"], line_color: "var(--mine)", card_mod: { style: "ha-card { --mine: red }" } })).toContain(
@@ -1558,7 +1758,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       expect(miniReasons({ entities: [{ entity: "sensor.a", color: c }] }), c).toEqual([]);
     }
     expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--x, notacolor)" })).toEqual([
-      "mini-graph-card color that isn't a CSS color or a theme's variable",
+      "Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.",
     ]);
     expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--mine)", card_mod: { style: "ha-card { --mine: red }" } })).toContain(
       "mini-graph-card color from a variable its own card_mod sets",

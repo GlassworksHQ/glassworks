@@ -4,7 +4,7 @@
 // `resolve-activity`. Options make it a vendor build that refuses a grant or set-home-activity.
 // Its setup channel answers like the app's (core SetupChannel): line-delimited JSON on @s1kiosk_setup.
 import type { PanelShell } from '@glassworks/adb';
-import { fakeApk, filter, type FakeEl } from '@glassworks/app-adb/fakes';
+import { fakeApk, filter, type FakeEl, appIsOn } from '@glassworks/app-adb/fakes';
 import { GENERIC, LEGACY, type GenericApp } from '../src/app';
 
 type ByteStream = Awaited<ReturnType<NonNullable<PanelShell['openStream']>>>;
@@ -106,8 +106,12 @@ export class FakeAndroid implements PanelShell {
   installOp: 'allow' | 'default' = 'default';
   private installOpReads = 0;
   admins = new Set<string>();
+  /** The activity on the screen. */
+  front?: string;
   /** the home app Android opens; RESOLVER while it would ask */
   home = LAUNCHER;
+  /** the other enabled apps that answer HOME, besides Settings' FallbackHome */
+  otherHomes = [LAUNCHER];
   private reads = 0;
   private chooser = false;
   readonly app: GenericApp;
@@ -137,7 +141,12 @@ export class FakeAndroid implements PanelShell {
     let m: RegExpExecArray | null;
     if (cmd === 'getprop ro.hardware' && o.hardwareFails) return { out: '', code: 1 };
     if ((m = /^getprop (\S+)$/.exec(cmd))) return ok(`${props[m[1]!] ?? ''}\n`);
+    if (cmd === 'settings get secure glassworks_prev_firelauncher_state') return ok('null\n');
     if (cmd.startsWith('cmd ') && sdk < 24) return { out: '/system/bin/sh: cmd: not found\n', code: 127 };
+    const on = appIsOn(cmd, PKG);
+    if (on) return on;
+    if (cmd === 'dumpsys activity activities') return ok(`  mResumedActivity: ${this.front ? `ActivityRecord{4c1d2e u0 ${this.front} t12}` : 'null'}\n`);
+    if (cmd === `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -p ${PKG}`) return ok(`priority=0\n${this.app.home}\n`);
     if (cmd === 'pm list packages dev.glassworks.play') return ok(o.play ? 'package:dev.glassworks.play\n' : '');
     if (cmd === `dumpsys package ${PKG}`) {
       if (!this.installed) return ok('');
@@ -180,6 +189,7 @@ export class FakeAndroid implements PanelShell {
     if (cmd === 'am get-current-user') return o.noCurrentUser ? { out: 'Unknown command: get-current-user\n', code: 1 } : ok(o.secondUser ? '10\n' : '0\n');
     if (cmd === 'dumpsys device_policy') return ok(`Current Device Policy Manager state:\n  Enabled Device Admins (User 0, provisioningState: 0):\n${[...this.admins].map((a) => `    ${a}:\n      uid=10123\n`).join('')}`);
     if ((m = /^am start -n (\S+)/.exec(cmd)) && m[1] === this.app.activity) {
+      this.front = this.app.activity;
       if (cmd.endsWith('--ez remove_admin true') && this.app.admin) this.admins.delete(this.app.admin);
       return ok(`Starting: Intent { cmp=${this.app.activity} (has extras) }\n`);
     }
@@ -191,6 +201,10 @@ export class FakeAndroid implements PanelShell {
     if (cmd === 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME') {
       this.maybePick();
       return ok(`priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n${this.chooser ? RESOLVER : this.home}\n`);
+    }
+    if (cmd === 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME') {
+      const homes = [...(this.installed ? [this.app.home] : []), 'com.android.settings/.FallbackHome', ...this.otherHomes];
+      return ok(`${homes.length} activities found:\n${homes.map((h, i) => `  Activity #${i}:\n    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n    ${h}\n`).join('')}`);
     }
     if (cmd === 'dumpsys package preferred-activities') { this.maybePick(); return ok(this.preferredDump()); }
     if (cmd.startsWith('dumpsys package ')) return ok(''); // another package: not installed
@@ -240,4 +254,46 @@ export class FakeAndroid implements PanelShell {
       close: async () => { this.cmds.push(`close ${service}`); },
     };
   }
+}
+
+/** What one lost answer led to. `after`: the commands sent once it was lost. */
+export interface Lost { cmd: string; before: string[]; after: string[]; error?: Error; value?: unknown }
+
+/**
+ * Runs [act] once for each command of a clean run, on a new device each time, and loses that command's answer: the device
+ * does it, nothing comes back. `lose` picks which. Under fake timers, `advance` moves them: an [act] that hasn't settled
+ * after an hour comes back with neither `error` nor `value`. `cut`: instead, the connection is gone from there on. An Error:
+ * that command throws it. `ended`: its stream closes without an exit code (adb's `run` says -1), and the device did it;
+ * `ended before`: the same, and the device didn't. Every command after it throws.
+ */
+export type Cut = Error | 'ended' | 'ended before';
+export async function loseEach(make: () => FakeAndroid, act: (p: FakeAndroid) => Promise<unknown>, lose: (cmd: string) => boolean, advance: (ms: number) => Promise<unknown>, cut?: Cut): Promise<Lost[]> {
+  const settle = async (work: Promise<unknown>) => {
+    const out: { error?: Error; value?: unknown; done?: true } = {};
+    work.then((value) => { Object.assign(out, { value, done: true }); }, (error: Error) => { Object.assign(out, { error, done: true }); });
+    for (let i = 0; i < 360 && !out.done; i++) await advance(10_000);
+    return out;
+  };
+  const clean = make();
+  const { error } = await settle(act(clean));
+  if (error) throw error;
+  const lost: Lost[] = [];
+  for (const [n, cmd] of clean.cmds.entries()) {
+    if (!lose(cmd)) continue;
+    const p = make();
+    const run = p.run.bind(p);
+    p.run = async (c: string) => {
+      const at = p.cmds.length;
+      if (cut && at > n) { p.cmds.push(c); throw cut instanceof Error ? cut : new Error('disconnected'); }
+      if (cut === 'ended before' && at === n) { p.cmds.push(c); return { out: '', code: -1 }; }
+      const r = await run(c);
+      if (at !== n) return r;
+      if (cut === 'ended') return { out: '', code: -1 };
+      if (cut) throw cut;
+      return new Promise<never>(() => {});
+    };
+    const { done: _, ...end } = await settle(act(p));
+    lost.push({ cmd, before: p.cmds.slice(0, n), after: p.cmds.slice(n + 1), ...end });
+  }
+  return lost;
 }

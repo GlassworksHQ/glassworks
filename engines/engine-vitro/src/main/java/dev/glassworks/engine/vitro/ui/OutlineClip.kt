@@ -60,6 +60,8 @@ internal object OutlineClip {
 
     /** Arc samples per corner when a rounded shape is tested (the arc bulges at most ~0.1 px between two at 18 px). */
     private const val ARC_STEPS = 8
+    private val ARC_COS = FloatArray(ARC_STEPS + 1) { s -> cos((Math.PI / 2) * s / ARC_STEPS).toFloat() }
+    private val ARC_SIN = FloatArray(ARC_STEPS + 1) { s -> sin((Math.PI / 2) * s / ARC_STEPS).toFloat() }
 
     private val drawsOwnCache = HashMap<Class<*>, Boolean>()
 
@@ -86,12 +88,15 @@ internal object OutlineClip {
     /**
      * Why [card]'s own surface needs its outline clip, whatever its content draws, or null when its background paints
      * only inside its own shape: a GradientDrawable, which rounds its fill and border itself on every Android version, with
-     * or without gradients under it. Anything else (another outline) can paint past the rounding and keeps the clip.
+     * or without gradients or a picture under it, or a picture alone, which rounds itself too. Anything else (another
+     * outline) can paint past the rounding and keeps the clip.
      */
     fun surfaceNeedsClip(card: CardSurface): String? {
         if (card.outlineProvider !== ViewOutlineProvider.BACKGROUND) return "outline provider"
         val bg = card.background ?: return "no background"
-        return if (roundShape(bg) != null) null else "background " + bg.javaClass.simpleName
+        val roundPicture = bg is CardPictureDrawable ||
+            bg is LayerDrawable && (0 until bg.numberOfLayers).all { bg.getDrawable(it).let { d -> d is CardPictureDrawable || d is GradientDrawable } }
+        return if (roundPicture || roundShape(bg) != null) null else "background " + bg.javaClass.simpleName
     }
 
     /** What rounds [bg] and all it paints: itself, or the card's border over gradients that are as round ([CssBackgroundDrawable]). */
@@ -175,16 +180,16 @@ internal object OutlineClip {
             if (clearOfCorners(l, t, rr, b)) return true
             val k = min(rc, min(rr - l, b - t) / 2f).coerceAtLeast(0f)
             if (k <= 0f) return contains(l, t) && contains(rr, t) && contains(l, b) && contains(rr, b)
-            // Each corner's arc, from its center toward the corner it rounds.
-            val corners = arrayOf(
-                floatArrayOf(l + k, t + k, -1f, -1f), floatArrayOf(rr - k, t + k, 1f, -1f),
-                floatArrayOf(l + k, b - k, -1f, 1f), floatArrayOf(rr - k, b - k, 1f, 1f),
-            )
-            for (c in corners) {
-                for (s in 0..ARC_STEPS) {
-                    val a = (Math.PI / 2) * s / ARC_STEPS
-                    if (!contains(c[0] + c[2] * k * cos(a).toFloat(), c[1] + c[3] * k * sin(a).toFloat(), soft = true)) return false
-                }
+            // Each corner's arc, from its center toward the corner it rounds (zero allocations).
+            return cornerArcInside(l + k, t + k, -k, -k) &&
+                cornerArcInside(rr - k, t + k, k, -k) &&
+                cornerArcInside(l + k, b - k, -k, k) &&
+                cornerArcInside(rr - k, b - k, k, k)
+        }
+
+        private fun cornerArcInside(cx: Float, cy: Float, sx: Float, sy: Float): Boolean {
+            for (s in 0..ARC_STEPS) {
+                if (!contains(cx + sx * ARC_COS[s], cy + sy * ARC_SIN[s], soft = true)) return false
             }
             return true
         }

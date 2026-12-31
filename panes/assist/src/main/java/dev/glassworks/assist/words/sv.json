@@ -1,4 +1,10 @@
 {
   "name": "Assist",
-  "does": "Väckningsord och ett fönster som visar vad du säger och svaret du får."
+  "does": "Väckningsord och ett fönster som visar vad du säger och svaret du får.",
+  "blueprints": [
+    {
+      "file": "blueprints/timers-in-every-room.yaml",
+      "summary": "En timer syns på alla paneler, ringer där någon är och stoppas överallt samtidigt."
+    }
+  ]
 }

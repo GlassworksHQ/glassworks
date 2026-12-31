@@ -5,7 +5,10 @@
 package dev.glassworks.engine.vitro.energy
 
 import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaRelease
+import org.json.JSONObject
 
 /**
  * What Home Assistant's energy badges say of now (frontend 20261125.5, `src/panels/lovelace/badges/energy/`): the home's power,
@@ -19,6 +22,20 @@ object EnergyTotals {
     val POWER = setOf("solar", "home", "grid", "battery")
     val GAS = setOf("gas")
     val WATER = setOf("water")
+    val HEAT = setOf("heat")
+
+    /** The meters a badge can name since 2027.1 (`resource`), whatever its type. */
+    val METERS = setOf("gas", "water", "heat")
+
+    /**
+     * The meter a badge of [type] shows, or null when it's none of these. [resource] counts from 2027.1, and one HA has no rate
+     * for is its error (NewerCards).
+     */
+    internal fun meterOf(type: String, resource: Any?, haConfig: JSONObject): String? {
+        val own = when (type) { "gas-total" -> "gas"; "water-total" -> "water"; "energy-rate-total" -> null; else -> return null }
+        if (!HaRelease.has(HaChange.ENERGY_RESOURCES, haConfig)) return own
+        return if (resource == null || resource == JSONObject.NULL) own else (resource as? String)?.takeIf { it in METERS }
+    }
 
     /** The sensors [types]' sources are read from now. */
     fun sensors(prefs: EnergyPrefs, types: Set<String>): Set<String> = prefs.sources.filter { it.type in types }.mapNotNullTo(LinkedHashSet()) { rate(it) }
@@ -29,8 +46,8 @@ object EnergyTotals {
      * `_computeTotalPower`, in watts: what the home's own sensor says, if the settings have one that says a number. Else what comes
      * in from the sun, the grid and the battery, less what goes out. Never less than nothing.
      */
-    fun power(prefs: EnergyPrefs, read: (String) -> Reading?): Double {
-        fun watts(source: EnergyPrefs.Source): Double? = rate(source)?.let(read)?.let { EnergyPowerGraph.watts(it.state, it.unit) }
+    fun power(prefs: EnergyPrefs, read: (String) -> Reading?, january: Boolean): Double {
+        fun watts(source: EnergyPrefs.Source): Double? = rate(source)?.let(read)?.let { EnergyPowerGraph.watts(it.state, it.unit, january) }
         prefs.sources.firstOrNull { it.type == "home" && rate(it) != null }?.let(::watts)?.let { return maxOf(0.0, it) }
         // HA adds the subtotals in this order. A running sum can round differently at half a display unit.
         var solar = 0.0
@@ -49,6 +66,11 @@ object EnergyTotals {
         }
         return maxOf(0.0, fromGrid + solar + fromBattery - toGrid - toBattery)
     }
+
+    /** 2027.1's `computeTotalPower`: [types]' meters added up in watts, each never less than nothing. */
+    fun metered(prefs: EnergyPrefs, types: Set<String>, read: (String) -> Reading?): Double =
+        prefs.sources.filter { it.type in types }.mapNotNull(::rate).mapNotNull(read)
+            .fold(0.0) { sum, r -> sum + maxOf(0.0, EnergyPowerGraph.watts(r.state, r.unit, january = true) ?: 0.0) }
 
     /**
      * `computeTotalFlowRate`: [types]' sensors added up in the unit of the first that says a number and has one, "" without any.
