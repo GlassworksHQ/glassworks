@@ -1,0 +1,209 @@
+// @vitest-environment jsdom
+// Emails about a private report: what is promised before sending, what the receipt says and changes, when a reply counts
+// as seen, and what a mail's button opens in a browser that didn't send the report.
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Reports from '../src/app/reports/page';
+import { ReceiptPanel } from '../src/report/Receipt';
+import { ContactField } from '../src/report/ReportDialog';
+import { remember, submit, type Receipt, type ReportFacts, type Ticket } from '../src/report/handoff';
+
+const created = Date.parse('2026-12-29T12:00:00Z'), day = 24 * 3600_000;
+const ticket: Ticket = { id: 'a'.repeat(32), key: 'b'.repeat(64), frame: 'aqara-s1-plus', expires: created + 7 * day, last: created + 14 * day };
+const base = { id: ticket.id, frame: ticket.frame, title: 'Kiln · aqara-s1-plus', body: 'Kiln stopped.\nTry · 2 tries', created, expires: ticket.expires, items: [] } as unknown as Receipt;
+const token = ticket.id + 'c'.repeat(48);
+const reply = { text: 'Try the cable of your phone.', at: created + 1 };
+
+type Call = { path: string; method: string; body: Record<string, unknown> | undefined; key: string | null };
+let calls: Call[] = [];
+let answer: (call: Call) => Response;
+const posted = () => calls.filter((c) => c.method === 'POST').map((c) => c.body);
+const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
+const press = async (name: string | RegExp) => { fireEvent.click(screen.getByRole('button', { name })); await settle(); };
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: created + 1000 });
+  calls = [];
+  vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '', pathname: '/reports', hash: '' });
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    const call = { path: url.replace('https://gather.glassworks.dev/kiln-reports/', ''), method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) as Call['body'] : undefined, key: new Headers(init.headers).get('authorization') };
+    calls.push(call);
+    return answer(call);
+  }));
+  vi.spyOn(history, 'replaceState').mockImplementation((_state, _title, url) => { const to = String(url); location.hash = to.includes('#') ? to.slice(to.indexOf('#')) : ''; });
+});
+afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+describe('before sending', () => {
+  it('says who sees an address, and that we mail to it, only for a whole address', () => {
+    const { rerender } = render(<ContactField audience="private" value="" onChange={() => {}} />);
+    const says = () => document.querySelector('.small')!.textContent;
+    expect(says()).toMatch(/Maintainers and their coding agents can see what you enter/);
+    for (const name of ['robin', '@robin', 'robin@exam']) {
+      rerender(<ContactField audience="private" value={name} onChange={() => {}} />);
+      expect(says()).not.toMatch(/We’ll email you/);
+    }
+    rerender(<ContactField audience="private" value="robin@example.com" onChange={() => {}} />);
+    expect(says()).toMatch(/We’ll email you here.*coding agents can see your address.*30 days/);
+    rerender(<ContactField value="robin@example.com" onChange={() => {}} />); // the public form promises nothing
+    expect(says()).not.toMatch(/We’ll email/);
+  });
+
+  it.each([['robin@example.com', 'de'], ['robin on Discord', undefined], [undefined, undefined]])('asks for a mail to %s: %s', async (contact, mail) => {
+    answer = () => Response.json(base);
+    const facts = { frame: ticket.frame, check: 'installStopped', copy: 'none', ...(contact ? { contact } : {}) } as ReportFacts;
+    await submit(ticket, new AbortController().signal, facts, 'de');
+    expect(posted()).toEqual([{ op: 'create', facts, keep: 'week', ...(mail ? { mail } : {}) }]);
+  });
+});
+
+describe('the receipt', () => {
+  const show = async (more: Partial<Receipt>) => {
+    let now = { ...base, ...more };
+    answer = ({ body }) => {
+      if (body?.op === 'contact') now = { ...now, contact: body.contact as string | undefined, mail: body.mail ? 'on' : undefined };
+      return Response.json(now);
+    };
+    remember(ticket);
+    render(<ReceiptPanel ticket={ticket} initial={now} />);
+    await settle();
+  };
+
+  it.each([
+    ['on', /We’ll email robin@example.com/], ['sent', /We emailed robin@example.com/], ['failed', /didn’t go out/],
+    ['bounced', /doesn’t seem to take email/], ['stopped', /No more emails/], ['off', /can’t send emails right now/],
+  ] as const)('says what became of the emails: %s', async (mail, words) => {
+    await show({ contact: 'robin@example.com', mail });
+    expect(screen.getByText(words)).toBeTruthy();
+    expect(!!screen.queryByRole('button', { name: 'Stop emails' })).toBe(mail === 'on' || mail === 'sent');
+  });
+
+  it('stops the emails and keeps the contact, and takes a new address', async () => {
+    await show({ contact: 'robin@example.com', mail: 'on' });
+    await press('Stop emails');
+    expect(screen.getByText('How to reach you · robin@example.com')).toBeTruthy();
+    await press('Change');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: ' kim@example.com ' } });
+    await press('Save');
+    expect(screen.getByText(/We’ll email kim@example.com/)).toBeTruthy();
+    expect(posted()).toEqual([{ op: 'contact', contact: 'robin@example.com' }, { op: 'contact', contact: 'kim@example.com', mail: 'en' }]);
+  });
+
+  it('adds a name later without a promise, and keeps what was typed when it is refused', async () => {
+    await show({});
+    const fill = (value: string) => { fireEvent.change(screen.getByRole('textbox'), { target: { value } }); };
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+    const good = answer;
+    answer = () => Response.json({ field: 'contact' }, { status: 400 });
+    fill('robin on Discord');
+    await press('Save');
+    expect(screen.getByRole('alert').textContent).toMatch(/special characters/);
+    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('robin on Discord');
+    answer = good;
+    await press('Save');
+    expect(posted().at(-1)).toEqual({ op: 'contact', contact: 'robin on Discord' });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a reply that arrives in an open tab counts as seen once someone is there', async () => {
+    await show({ contact: 'robin@example.com', mail: 'on' });
+    answer = () => Response.json({ ...base, contact: 'robin@example.com', mail: 'on', reply });
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    expect(posted()).toEqual([]);
+    fireEvent.pointerMove(window);
+    fireEvent.pointerMove(window);
+    await settle();
+    expect(posted()).toEqual([{ op: 'seen' }]);
+  });
+
+  it('a reply someone asked for counts at once, and without emails nothing is sent', async () => {
+    await show({ contact: 'robin@example.com', mail: 'sent' });
+    answer = () => Response.json({ ...base, contact: 'robin@example.com', mail: 'sent', reply });
+    await press('Check for replies');
+    expect(posted()).toEqual([{ op: 'seen' }]);
+    cleanup();
+    calls = [];
+    await show({ reply });
+    fireEvent.pointerMove(window);
+    await settle();
+    expect(posted()).toEqual([]);
+  });
+
+  it('says a boot image is gone after its day', async () => {
+    await show({ items: [{ id: 'x', kind: 'boot', at: created, size: 4096, gone: true }] });
+    expect(screen.getByText('Deleted 24 hours after you sent it')).toBeTruthy();
+  });
+});
+
+describe('the button in a mail', () => {
+  const shared = { id: ticket.id, frame: ticket.frame, title: base.title, stopped: 'Kiln stopped.', created, expires: ticket.expires, reply };
+  const visit = async () => { location.hash = '#open=' + token; render(<Reports />); await settle(); };
+
+  it('uses nothing up until it is pressed, then reads with a key of this browser', async () => {
+    answer = () => Response.json(shared);
+    await visit();
+    expect(calls).toEqual([]);
+    expect(location.hash).toBe('');
+    await press('Open the reply');
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    expect(screen.getByText(/on another device/)).toBeTruthy();
+    expect(calls).toMatchObject([{ path: 'link', method: 'POST', body: { token } }]);
+    expect(calls[0]!.key).toMatch(/^bearer [a-f0-9]{64}$/);
+    // The same mail again, in the same browser: its own key, and the link stays out of it.
+    cleanup();
+    const { key } = calls[0]!;
+    calls = [];
+    await visit();
+    expect(calls).toMatchObject([{ path: 'link', method: 'GET', key }]);
+    expect(screen.getByText(reply.text)).toBeTruthy();
+  });
+
+  it('tries a lost answer again with the same key', async () => {
+    answer = () => { throw new TypeError('offline'); };
+    await visit();
+    await press('Open the reply');
+    expect(screen.getByRole('alert').textContent).toMatch(/Check your connection/);
+    answer = () => Response.json(shared);
+    await press('Open the reply');
+    expect(calls[1]!.key).toBe(calls[0]!.key);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('offers a new link when this one is used up, and never asks for an address', async () => {
+    answer = ({ path }) => path === 'link/again' ? new Response(null, { status: 202 }) : new Response('{}', { status: 410 });
+    await visit();
+    await press('Open the reply');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await press('Email me a new link');
+    expect(calls.at(-1)).toMatchObject({ path: 'link/again', body: { id: ticket.id }, key: null });
+    expect(screen.getByText(/a new link is on its way/)).toBeTruthy();
+  });
+
+  it('shows a question, to be answered where the report came from', async () => {
+    answer = () => Response.json({ ...shared, reply: undefined, asked: { kind: 'logo', at: created } });
+    await visit();
+    await press('Open the reply');
+    expect(screen.getByText('Is there a second startup logo?')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('opens the full receipt in the browser that sent the report, and leaves the link unused', async () => {
+    remember(ticket);
+    answer = () => Response.json({ ...base, reply });
+    await visit();
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Delete report' })).toBeTruthy();
+    expect(calls.every((c) => c.path === 'mine')).toBe(true);
+  });
+
+  it('takes nothing else for a link', async () => {
+    for (const hash of ['#open=' + token.slice(1), '#open=' + token + '0', '#open=', '#' + ticket.id]) {
+      location.hash = hash;
+      render(<Reports />);
+      await settle();
+      expect(screen.queryByRole('button', { name: 'Open the reply' })).toBeNull();
+      cleanup();
+    }
+  });
+});
