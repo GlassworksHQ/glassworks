@@ -132,7 +132,7 @@ private fun fixtureTime(value: String, nowMs: Long): String {
     return utc.format(if (utc.nano == 0) isoSeconds else isoMicros)
 }
 
-private fun fixtureValue(value: Any, nowMs: Long): Any = when (value) {
+internal fun fixtureValue(value: Any, nowMs: Long): Any = when (value) {
     is JSONObject -> JSONObject().also { out ->
         for (key in value.keys()) out.put(key, fixtureValue(value.get(key), nowMs))
     }

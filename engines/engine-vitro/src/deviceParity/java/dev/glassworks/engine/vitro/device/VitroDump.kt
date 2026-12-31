@@ -17,6 +17,8 @@ import android.widget.EditText
 import android.widget.Space
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
+import dev.glassworks.engine.vitro.cards.CalendarEventDialog
+import dev.glassworks.engine.vitro.cards.CalendarListView
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.DrawnText
@@ -68,6 +70,7 @@ object VitroDump {
         "code-number", "code-text" -> dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown
         "speakers" -> GroupSpeakersDialog.lastShown
         "logbook-detail" -> return LogbookDetailDialog.open?.window?.decorView
+        "calendar-event" -> return CalendarEventDialog.open?.window?.decorView
         else -> null
     }?.takeIf { it.isShowing }?.window?.decorView
 
@@ -626,7 +629,7 @@ object VitroDump {
     /**
      * The whole dump: {slots: [{x, y, w, h, type, section, island, column?}], texts: [...], regions: [...], px: true},
      * screen px. With [dialog] (a More Info screen once its sheet was asked for, or an action dialog screen with
-     * [dialogKind] `"confirm"`, `"code-number"`, `"code-text"`, #2212, `"logbook-detail"`, #3989, or `"speakers"`, #4416), the one slot is the open dialog surface;
+     * [dialogKind] `"confirm"`, `"code-number"`, `"code-text"`, #2212, `"logbook-detail"`, #3989, `"calendar-event"` or `"speakers"`, #4416), the one slot is the open dialog surface;
      * with [panel] (a native panel screen, #2122), the one slot is the native panel (or the whole VitroView while the
      * Add target picker is open over it). [handedOff]: HA's frontend has the screen ([HandoffScreen]), so none of it is
      * Vitro's, whether or not the native view still covers HA's page: `native` is false, and there are no slots.
@@ -749,6 +752,17 @@ object VitroDump {
             addViewRegion(regions, "header", view.headerChromeView, false)
             emitSurfaceContent(view.panel, density, texts, charts, described)
             if (detail.isReading) dialogPending = 1
+        }
+        CalendarEventDialog.open?.shown?.takeIf { dialog && dialogKind == "calendar-event" && it.panel.isShown && it.panel.width > 0 }?.let { view ->
+            val at = screen(view.panel)
+            slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", view.panel.width).put("h", view.panel.height)
+                .put("type", "CalendarEventDialog").put("mode", "dialog").put("section", -1)
+                .put("island", false).put("islandIds", JSONArray()))
+            addViewRegion(regions, "header", view.headerChromeView, false)
+            // HA's footer is there with no button in it too. Vitro keeps its room under the body.
+            view.footerChromeView?.let { addViewRegion(regions, "footer", it, false) }
+                ?: addRegion(regions, "footer", Rect(at[0], at[1] + view.panel.getChildAt(view.panel.childCount - 1).bottom, at[0] + view.panel.width, at[1] + view.panel.height))
+            emitSurfaceContent(view.panel, density, texts, charts, described)
         }
         if (panel && !chrome && vv != null && vv.drawnDashboard() in StrategyPanels.ALL) {
             val subviewBar = all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>()
@@ -1051,7 +1065,7 @@ object VitroDump {
 
     /**
      * Locates the clickable view inside [card] that triggers an action dialog (`confirm`, `code-number`,
-     * `code-text`, #2212, `logbook-detail` or `speakers`). For feature-backed code dialogs, returns `null` until the requested feature view is
+     * `code-text`, #2212, `logbook-detail`, `calendar-event` or `speakers`). For feature-backed code dialogs, returns `null` until the requested feature view is
      * attached and shown rather than falling back to an unrelated clickable control on the card.
      */
     fun findActionDialogTarget(card: View, kind: String): View? = when (kind) {
@@ -1071,6 +1085,8 @@ object VitroDump {
         "speakers" -> dev.glassworks.engine.vitro.data.HaText.ui("ui.card.media_player.join").let { join -> all(card).firstOrNull { it.isShown && it.hasOnClickListeners() && it.contentDescription?.toString() == join } }
         // The newest entry's row, once the logbook has answered (#3989).
         "logbook-detail" -> all(card).firstOrNull { it is LogbookRow && it.isShown && it.hasOnClickListeners() }
+        // The first event of the calendar's list, once every calendar has answered.
+        "calendar-event" -> all(card).firstOrNull { it is CalendarListView }?.let { list -> all(list).firstOrNull { it.isShown && it.hasOnClickListeners() } }
         else -> null
     }
 

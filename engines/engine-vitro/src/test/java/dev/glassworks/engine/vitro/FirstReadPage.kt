@@ -46,7 +46,7 @@ class FirstReadPage(
     val places = ArrayList<Int>()
 
     init {
-        RuntimeEnvironment.setQualifiers("w${widthDp}dp-h1600dp-port-${Math.round(density * 160)}dpi" + if (language == "he") "-ldrtl" else "")
+        RuntimeEnvironment.setQualifiers((if (language == "he") "ldrtl-" else "") + "w${widthDp}dp-h1600dp-port-${Math.round(density * 160)}dpi")
         activity = Robolectric.buildActivity(Activity::class.java).setup().visible().get()
         for (s in states + EntityState("light.below", "on", mapOf("friendly_name" to "Below"))) store.putLocal(s)
         page = VitroView(activity, store, if (dark) 0xff111111.toInt() else 0xfffafafa.toInt())

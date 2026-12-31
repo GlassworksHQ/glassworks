@@ -1,0 +1,48 @@
+{
+ "title": "A tapped calendar event: its date, place, description and calendar, on a calendar that only reads",
+ "frames": [],
+ "dark": true,
+ "dialog": "calendar-event",
+ "card": {
+  "type": "calendar",
+  "entities": [
+   "calendar.work"
+  ],
+  "initial_view": "listWeek"
+ },
+ "fixture": {
+  "states": {
+   "calendar.work": {
+    "state": "on",
+    "last_changed": "-190m",
+    "attributes": {
+     "message": "Planning",
+     "all_day": false,
+     "start_time": "2026-11-12 08:30:00",
+     "end_time": "2026-11-12 09:15:00",
+     "location": "",
+     "description": "",
+     "friendly_name": "Work"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "calendar.work",
+    "pl": "local_calendar",
+    "en": "Work"
+   }
+  ],
+  "calendar": {
+   "calendar.work": [
+    {
+     "summary": "Museum trip",
+     "start": "@D+0 14:30",
+     "end": "@D+0 16:00",
+     "location": "North entrance",
+     "description": "Bring the signed form\nand a packed lunch"
+    }
+   ]
+  }
+ }
+}
