@@ -193,7 +193,7 @@ internal fun VitroView.resolveViewTheme(viewCfg: ViewConfig): ResolvedTheme = vi
  * When [index] is not [currentViewIndex], the built tree and its overlay start `GONE` with cards marked hidden and
  * islands paused so they do not cover the active view or run until [showView] reveals them; visited views are never
  * evicted for it. With [sliceAll], every card (including the first screen) is deferred to [ViewCache.unfinished] so
- * off-screen builds run in small slices. Returns null when the page has no [session] yet.
+ * off-screen builds run in small slices. With [nativeOnly], the [web] cards wait for the page to open. Returns null when the page has no [session] yet.
  */
 internal fun VitroView.buildView(
     index: Int,
@@ -202,6 +202,7 @@ internal fun VitroView.buildView(
     iconWeb: List<IconWebCard> = emptyList(),
     sliceAll: Boolean = false,
     nativeOnly: Boolean = false,
+    web: Set<CardConfig> = emptySet(),
 ): BuiltView? {
     val clockAtStart = scheduler.sliceClock()
     val foreground = index == currentViewIndex
@@ -229,7 +230,7 @@ internal fun VitroView.buildView(
     baseCtx.session.cardModSizes.buildStarted(index)
     viewCache.staleViews -= index
     if (viewGate != null) viewCache.viewGates[index] = viewGate
-    if (nativeOnly && !foreground) viewCache.preparedNative[index] = PreparedViewInputs(isAdminForBuild(), cardCtx.scope.build)
+    if (nativeOnly && !foreground) viewCache.preparedNative[index] = PreparedViewInputs(isAdminForBuild(), cardCtx.scope.build, web)
     scheduler.buildingIndex = index
     val layers = CardLayerBudget(layerPool.budgetBytes())
     layerPool.buildingLayers = layers
