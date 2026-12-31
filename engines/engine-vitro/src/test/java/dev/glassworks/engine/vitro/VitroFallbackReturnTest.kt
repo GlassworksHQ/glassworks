@@ -887,6 +887,96 @@ class VitroFallbackReturnTest {
         assertNull(owner.overlayPanel)
     }
 
+    /** #5512: a browsed player stays native while Back can still reach a folder (even after opening a dashboard from the sidebar), and is forgotten once none remain. */
+    @Test fun aBrowsedMediaPlayerStaysForSidebarBackAndIsForgottenOnceNoFolderRemainsInHistory() {
+        val player = "media_player.lounge"
+        fun folder(id: String, title: String, child: String) = JSONObject("""{"title":"$title","media_class":"directory","media_content_type":"dir",
+            "media_content_id":"$id","can_play":false,"can_expand":true,"children_media_class":"album","children":[
+            {"title":"$child","media_class":"album","media_content_type":"dir","media_content_id":"$child","can_play":false,"can_expand":true}]}""")
+        server.otherPanels = mapOf("media-browser" to "media-browser")
+        server.dashboards = org.json.JSONArray(server.dashboards.toString()).put(JSONObject().put("url_path", "other-dash").put("title", "Other"))
+        server.panelTitles = mapOf("wall-test" to "Wall", "other-dash" to "Other")
+        server.dashboardConfigs = server.dashboardConfigs + ("other-dash" to JSONObject(FakeHaServer.DASHBOARD_JSON))
+        server.initialEntities.put(player, JSONObject("""{"s":"idle","a":{"friendly_name":"Lounge","supported_features":147456}}"""))
+        server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replaceFirst("""{"type": "tile", "entity": "light.lounge_lamp"}""", """{"type": "media-control", "entity": "$player"}"""))
+        server.mediaFolders = mapOf("" to folder("", "Lounge", "inside"), "inside" to folder("inside", "Inside", "deeper"))
+        val fb = RecordingEngine()
+        val page = warmPage(fb)
+        page.post(JSONObject("""{"type":"config","config":{"hideHeader":false,"hideSidebar":false}}"""))
+        val owner = vitroView(page)
+        val root = "$base/media-browser/$player"
+        val sub = "$root/dir%2Cinside"
+
+        // Browse from the media card into a subfolder.
+        ParityViews.all(owner).first { it.contentDescription == "Browse media" }.performClick()
+        awaitMain("the first folder") { owner.overlayPanel?.isLoading == false }
+        ParityViews.all(owner.overlayPanel!!).first { it.isShown && it.contentDescription == "inside" }.performClick()
+        awaitMain("the subfolder") { owner.overlayPanel?.isLoading == false && server.commands("media_player/browse_media").size == 2 }
+        assertEquals(sub, host.locations.last())
+
+        // Open another dashboard from the sidebar: media panel closes, but folders remain in Back history.
+        owner.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        owner.layout(0, 0, 1280, 800)
+        awaitMain("sidebar dashboard row") { all(owner.sidebar).any { it.tag == "other-dash" } }
+        all(owner.sidebar).first { it.tag == "other-dash" }.performClick()
+        awaitMain("other dashboard shown") { owner.overlayPanel == null && host.locations.lastOrNull()?.startsWith("$base/other-dash") == true }
+        assertTrue("sidebar dashboard stayed native", fb.pages.isEmpty())
+
+        // Back from that dashboard returns to the subfolder natively in Vitro (not Home Assistant's page).
+        page.goBack()
+        awaitMain("back to subfolder natively") { owner.overlayPanel?.isLoading == false }
+        assertEquals("media-browser", owner.overlayPanel?.sidebarPath)
+        assertEquals(sub, host.locations.last())
+        assertTrue("Back to folder stayed native", fb.pages.isEmpty())
+
+        // Back through the root folder and off to the starting dashboard: no folders remain in history.
+        page.goBack()
+        idle()
+        assertEquals(root, host.locations.last())
+        assertEquals("media-browser", owner.overlayPanel?.sidebarPath)
+        page.goBack()
+        idle()
+        assertNull(owner.overlayPanel)
+        assertEquals(living, host.locations.last())
+
+        // A later plain link to the same player now opens in Home Assistant's page, not Vitro.
+        page.load(root)
+        idle()
+        assertNull("plain link after leaving all folders must not reopen Vitro's media page", owner.overlayPanel)
+        assertFallback(page, fb.fallbackPage())
+        assertEquals(root, fb.fallbackPage().loads.last())
+    }
+
+    /** NativePanels.closeUnlessItMoves compares origin too: `/media-browser/<same player>` on another host closes the native panel. */
+    @Test fun openingTheSameMediaPlayerOnAnotherOriginClosesTheNativeMediaPanel() {
+        val player = "media_player.lounge"
+        server.otherPanels = mapOf("media-browser" to "media-browser")
+        server.initialEntities.put(player, JSONObject("""{"s":"idle","a":{"friendly_name":"Lounge","supported_features":147456}}"""))
+        server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replaceFirst("""{"type": "tile", "entity": "light.lounge_lamp"}""", """{"type": "media-control", "entity": "$player"}"""))
+        server.mediaFolders = mapOf("" to JSONObject("""{"title":"Lounge","media_class":"directory","media_content_type":"dir","media_content_id":"",
+            "can_play":false,"can_expand":true,"children_media_class":"album","children":[]}"""))
+        val fb = RecordingEngine()
+        val page = warmPage(fb)
+        val owner = vitroView(page)
+        val root = "$base/media-browser/$player"
+        val foreign = "http://192.0.2.99:8123/media-browser/$player"
+
+        ParityViews.all(owner).first { it.contentDescription == "Browse media" }.performClick()
+        awaitMain("native media panel open") { owner.overlayPanel?.isLoading == false }
+        assertEquals("media-browser", owner.overlayPanel?.sidebarPath)
+
+        page.load(foreign)
+        idle()
+        assertNull("native media panel must close when navigating to another origin", owner.overlayPanel)
+        assertFallback(page, fb.fallbackPage())
+        assertEquals(foreign, fb.fallbackPage().loads.last())
+
+        // Back from the foreign page still returns to our panel's own media folder natively.
+        page.goBack()
+        awaitMain("back returns to our origin's native media panel") { owner.overlayPanel?.isLoading == false }
+        assertEquals(root, host.locations.last())
+    }
+
     /** One `play_media` for a tap, on the connection of that moment: a refusal isn't tried again, and a tap without one isn't kept. */
     @Test fun aSongIsSentOnceAndNeverKeptForTheNextConnection() {
         val player = "media_player.lounge"
