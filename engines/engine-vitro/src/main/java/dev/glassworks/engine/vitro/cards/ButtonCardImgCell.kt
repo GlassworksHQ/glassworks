@@ -171,10 +171,13 @@ internal class ButtonCardImgCell(
         val w = right - left
         val h = bottom - top
         val pl = padPx(3); val pr = padPx(1); val pt = padPx(0); val pb = padPx(2)
+        // `ha-state-icon { margin: auto }` takes the free room before either alignment does, unless a card of fixed height has the icon
+        // out of the flow. A picture has no such margin.
+        val centered = !showingPicture && !fixedCard
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
-            val x = when (justify) {
+            val x = when (if (centered) "center" else justify) {
                 "flex-start", "start", "left" -> pl
                 "flex-end", "end", "right" -> w - pr - c.measuredWidth
                 // GeckoView halves the free room in app units and snaps the icon to the nearest device px, a half
@@ -184,7 +187,7 @@ internal class ButtonCardImgCell(
                 // px down (the card's `4%` padding), so the same rounding down the card isn't known to hold.
                 else -> pl + GeckoSnap.snap(GeckoSnap.au((w - pl - pr - c.measuredWidth).toFloat(), ctx.dp) / 2, ctx.dp)
             }
-            val y = when (alignItems) {
+            val y = when (if (centered) "center" else alignItems) {
                 "flex-start", "start" -> pt
                 "flex-end", "end" -> h - pb - c.measuredHeight
                 else -> pt + (h - pt - pb - c.measuredHeight) / 2

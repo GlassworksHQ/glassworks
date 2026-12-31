@@ -449,7 +449,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val card = GridCardLayout.exactWidth(this)?.takeIf { kotlin.math.abs(it - w) < 1f } ?: w.toFloat()
         // Inside the card's padding (a card-mod `padding` on ha-card: the container sits in it, `padding: 8px 14px`
         // on `mushroom-template-picture`).
-        val delta = card - paddingLeft - paddingRight - 2 * containerMarginPx - borderAcrossPastTopPx() - container.measuredWidth
+        val delta = card - paddingLeft - paddingRight - 2 * containerMarginPx - borderAcrossPastTopPx() - container.measuredWidth + (m?.let { 0f } ?: rowCutPx())
         var changed = false
         for (t in texts) {
             if (t !is GeckoCutText) continue
@@ -460,6 +460,20 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             }
         }
         return changed
+    }
+
+    /**
+     * What the row of a Mushroom card takes from its info by having its paddings, icon and gap in whole px, each cut: under 0 when that
+     * leaves the info more than GeckoView does. At 2.625x they're 172.2 px and were counted as 171, so "Pause all pumps" was
+     * whole where Home Assistant cuts it (#4293). At 1.5x they are whole px.
+     */
+    private fun rowCutPx(): Float {
+        val sizes = mushroomSizes ?: return 0f
+        val frame = iconFrame ?: return 0f
+        val row = frame.parent as? View ?: return 0f
+        if (frame.visibility == GONE) return row.paddingLeft + row.paddingRight - 2 * sizes.spacingDp * ctx.dp
+        val gap = (frame.layoutParams as MarginLayoutParams).let { it.leftMargin + it.rightMargin }
+        return row.paddingLeft + row.paddingRight + frame.layoutParams.width + gap - (3 * sizes.spacingDp + sizes.iconSizeDp) * ctx.dp
     }
 
     // Declared before `init`: the first render runs while the card is built and sets them.

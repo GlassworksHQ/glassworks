@@ -25,7 +25,6 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CardModUnset
-import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.theme.cardEm
@@ -55,6 +54,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.FollowsViewport
 import dev.glassworks.engine.vitro.ui.viewport
+import dev.glassworks.engine.vitro.ui.showThrough
 
 // custom:button-card (custom-cards/button-card v7.1.1, MIT) drawn natively: its `_cardHtml`, `_gridHtml` and
 // `_getIconHtml`, its stylesheet (src/styles.ts: the grid of each `layout`) and its color rules, ported. Configs with
@@ -189,13 +189,20 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val configState = ButtonCardStates.match(states, s)
         val vars = vars(s)
         val cardDecls = ButtonCardCss.part(raw, configState, "card")
-        // Custom properties set on the card reach everything in it, the card's own background included.
+        // `_cardHtml` works these out on the card's host, around `ha-card` and its list, and sets the two there.
+        val color = mainColor(s, configState, vars)
+        val fontColor = if (!blank && (colorType == "card" || colorType == "label-card")) contrastFont(resolveColor(color, vars) ?: ctx.primaryInk) else null
         val cardVars = vars.toMutableMap()
-        for (d in cardDecls.values) if (d.name.startsWith("--")) cardVars[d.name.removePrefix("--")] = ThemeResolver.resolveValue(d.value, vars, 0)
-
-        val color = mainColor(s, configState, cardVars)
+        cardVars["button-card-color"] = if (fontColor != null) cssColor(fontColor) else color
+        if (fontColor == null) cardVars.getOrPut(PRESS_COLOR) { color } // `inherit`, so none, in a card filled with it
+        val hostVars = lazy(LazyThreadSafetyMode.NONE) {
+            val page = buttonCardPageVars(ctx, vars)
+            CssVariables(page, CssVariables.cascade(page, SET_ON_HOST.filter { it in cardVars }.associateWith { cardVars.getValue(it) }))
+        }
+        // Custom properties set on the card reach everything in it, the card's own background included.
+        val cardOwn = ButtonCardVars.own(cardDecls).let { if (it.isEmpty()) it else CssVariables.cascade(hostVars.value, it) }
+        for ((name, value) in cardOwn) if (value.equals("initial", true)) cardVars.remove(name) else cardVars[name] = value
         val colorInt = resolveColor(color, cardVars) ?: ctx.primaryInk
-        var fontColor: Int? = null
         val cardCss = StringBuilder()
         // The theme's ha-card variables a card overrides (`--ha-card-background: transparent`).
         for ((v, prop) in CARD_VAR_PROPS) {
@@ -204,18 +211,16 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
         if (blank) {
             cardCss.append("background: none; box-shadow: none; border-style: none; border-width: 0;")
-        } else if (colorType == "card" || colorType == "label-card") {
-            fontColor = contrastFont(colorInt)
+        } else if (fontColor != null) {
             cardCss.append("background-color: ${cssColor(colorInt)};")
         }
-        cardVars["button-card-color"] = if (fontColor != null) cssColor(fontColor) else color
-        if (fontColor == null) cardVars.getOrPut(PRESS_COLOR) { color } // `inherit`, so none, in a card filled with it
         drawnVars = cardVars
         val surfaceProps = setOf("background", "background-color", "background-image", "border", "border-width", "border-style",
             "border-color", "border-radius", "box-shadow", "opacity", "font-size")
         // button-card sets these on `ha-card` itself (`styleMap`): one whose variable the page doesn't have is `unset` there too (#4293).
-        val asWritten = cardDecls.values.joinToString(";") { it.value }
-        val page = if (!CssVarCalls.contains(asWritten)) cardVars else buttonCardPageVars(ctx, cardVars)
+        val around = if (cardOwn.isEmpty()) hostVars else lazy(LazyThreadSafetyMode.NONE) { CssVariables(hostVars.value, cardOwn) }
+        val page = if (ButtonCardVars.named(cardDecls)) around.value else cardVars
+        val filled = ButtonCardVars.filled(cardDecls, around)
         val needsSurfaceEm = raw.optJSONObject("card_mod") != null || ctx.scope.colors != null ||
             surface.cardTheme.let { t ->
                 t.cardMod.emRadiusCss != null || t.cardMod.emBorderWidthCss != null ||
@@ -229,10 +234,10 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             val n = d.name.lowercase(Locale.ROOT)
             if (n !in surfaceProps) continue
             if (n == "font-size" && !needsSurfaceEm) continue
-            val v = CardModUnset.computed(n, d.value, page, knowsAll = true)?.trim() ?: continue
+            val v = CardModUnset.computed(n, d.value, page, knowsAll = true, ButtonCardVars.mayBeSet)?.trim() ?: continue
             if (n in ButtonCardPicture.UNDER && ButtonCardPicture.url(v) != null) { cardCss.append(ButtonCardPicture.UNDER[n]); continue }
             // `border-style: none` takes the theme's border off; `solid` keeps it.
-            if (n == "border-style") { if (v == "none" || v == "hidden" || v == "unset") cardCss.append("border-width: 0;"); continue }
+            if (n == "border-style") { if (v == "none" || v == "hidden" || v == "unset") cardCss.append("border-width: 0${if (d.important) " !important" else ""};"); continue }
             val emitted = if (n == "font-size" && parseCardFontSizeDp(v, ctx.theme.inheritedFontPx) == null) {
                 fontSize(v, ctx.theme.inheritedFontPx, page)?.let { it.toString() + "px" } ?: v
             } else v
@@ -244,36 +249,41 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // Card box: height, padding, transform, animation, display.
         cardHeight = cardDecls["height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0), auto = true) }?.takeIf { !it.isAuto && it.value >= 0f }
         cardMinHeight = cardDecls["min-height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0)) }?.takeIf { it.value >= 0f }
-        cardPadding = cardDecls["padding"]?.let { CardModUnset.computed("padding", it.value, page, knowsAll = true)?.let { v -> css.box(v) } } ?: if (blank) ZERO_BOX else DEFAULT_PADDING
+        cardPadding = cardDecls["padding"]?.let { CardModUnset.computed("padding", it.value, page, knowsAll = true, ButtonCardVars.mayBeSet)?.let { v -> css.box(v) } } ?: if (blank) ZERO_BOX else DEFAULT_PADDING
         cardPadding = sides(cardPadding, cardDecls, "padding", page, complete = true)
-        surface.spills = cardDecls["overflow"]?.value?.trim()?.lowercase(Locale.ROOT) == "visible"
+        surface.spills = filled["overflow"]?.value?.trim()?.lowercase(Locale.ROOT).let { it == "visible" || it == "unset" || it == "initial" }
         translate = cardDecls["transform"]?.let { css.translate(ThemeResolver.resolveValue(it.value, cardVars, 0)) }
-        surface.visibility = if (cardDecls["display"]?.value?.trim() == "none") GONE else VISIBLE
-        cardAnimator = animate(surface, cardDecls["animation"]?.value, cardAnimator)
+        surface.visibility = if (filled["display"]?.value?.trim() == "none") GONE else VISIBLE
+        cardAnimator = animate(surface, filled["animation"]?.value, cardAnimator)
         if (blank) {
             requestLayout()
             return
         }
 
-        val gridDecls = ButtonCardCss.part(raw, configState, "grid")
+        // Each part with the variables of what it's in ([ButtonCardVars]).
+        fun written(name: String, field: String? = null) = ButtonCardCss.part(raw, configState, name, field)
+        val gridLines = written("grid")
+        val gridVars = ButtonCardVars.inside(gridLines, around)
+        val gridDecls = ButtonCardVars.filled(gridLines, gridVars, alignItems = "normal")
+        fun inGrid(name: String, field: String? = null) = written(name, field).let { ButtonCardVars.filled(it, ButtonCardVars.inside(it, gridVars)) }
         // Typography the card's texts inherit. Not the card's `text-align`: `#container` sets its own.
         hasInlineFontSize = "font-size" in cardDecls
-        val resolvedSizePx = cardDecls["font-size"]?.let { d ->
+        val resolvedSizePx = filled["font-size"]?.let { d ->
             surface.activeCardMod.fontSizeSp?.takeIf { surface.activeCardMod.fontSizeImportant }
                 ?: fontSize(d.value, ctx.theme.inheritedFontPx, cardVars)
         } ?: BASE_FONT_PX
         renderedFontPx = resolvedSizePx
         val cardStyle = TextStyle(
-            color = cardDecls["color"]?.let { resolveColor(it.value, cardVars) } ?: fontColor ?: ctx.cardInk,
+            color = filled["color"]?.let { resolveColor(it.value, cardVars, ctx.cardInk) } ?: fontColor ?: ctx.cardInk,
             sizePx = resolvedSizePx,
-            weight = cardDecls["font-weight"]?.let { weight(it.value, 400) } ?: 400,
-            italic = cardDecls["font-style"]?.value?.trim() == "italic" || cardDecls["font-style"]?.value?.trim() == "oblique",
-            family = cardDecls["font-family"]?.value,
-            transform = cardDecls["text-transform"]?.value?.trim(),
-            letterSpacing = cardDecls["letter-spacing"]?.value,
+            weight = filled["font-weight"]?.let { weight(it.value, 400) } ?: 400,
+            italic = filled["font-style"]?.value?.trim() == "italic" || filled["font-style"]?.value?.trim() == "oblique",
+            family = filled["font-family"]?.value,
+            transform = filled["text-transform"]?.value?.trim(),
+            letterSpacing = filled["letter-spacing"]?.value,
             lineHeight = null,
             align = gridDecls["text-align"]?.value,
-        ).let { it.copy(lineHeight = lineHeight(cardDecls["line-height"], it.sizePx)) }
+        ).let { it.copy(lineHeight = lineHeight(filled["line-height"], it.sizePx)) }
 
         // What the card shows.
         val name = buildName(s, configState)
@@ -304,12 +314,14 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val areas = gridDecls["grid-template-areas"]?.let { CssGridSpec.areas(it.value) } ?: sheet.areas
         val cols = gridDecls["grid-template-columns"]?.let { css.tracks(it.value) } ?: sheet.columns
         val rows = gridDecls["grid-template-rows"]?.let { css.tracks(it.value) } ?: sheet.rows
-        val gap = gridDecls["gap"] ?: gridDecls["grid-gap"]
-        val gapParts = gap?.let { css.box(it.value) }
+        // `gap` sets both, and a longhand its own: the one that counts of them.
+        fun gap(longhand: String, side: Int) = ButtonCardVars.winner(gridDecls, longhand, "grid-" + longhand, "gap", "grid-gap")?.let {
+            if (it.name.endsWith(longhand)) css.length(it.value) else css.box(it.value)?.get(side)
+        }
         grid.spec(
             areas, cols, rows,
-            rowGap = (gridDecls["row-gap"] ?: gridDecls["grid-row-gap"])?.let { css.length(it.value) } ?: gapParts?.get(0),
-            colGap = (gridDecls["column-gap"] ?: gridDecls["grid-column-gap"])?.let { css.length(it.value) } ?: gapParts?.get(1),
+            rowGap = gap("row-gap", 0),
+            colGap = gap("column-gap", 1),
             alignItems = gridDecls["align-items"]?.value?.trim() ?: "center",
             justifyItems = gridDecls["justify-items"]?.value?.trim(),
             alignContent = ButtonCardCss.rowAlignment(gridDecls["align-content"]?.value)
@@ -317,8 +329,14 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         )
 
         // The icon cell.
-        val cellDecls = ButtonCardCss.part(raw, configState, "img_cell")
-        val iconDecls = ButtonCardCss.part(raw, configState, "icon")
+        val cellLines = written("img_cell")
+        val cellVars = ButtonCardVars.inside(cellLines, gridVars)
+        val cellDecls = ButtonCardVars.filled(cellLines, cellVars)
+        // `img#icon` has the icon's list and the picture's over it, as one: either has the other's variables.
+        val pictureLines = if (picUrl == null) emptyMap() else written("entity_picture")
+        val iconLines = written("icon")
+        val iconVars = ButtonCardVars.inside(if (pictureLines.isEmpty()) iconLines else iconLines + pictureLines, cellVars)
+        val iconDecls = ButtonCardVars.filled(iconLines, iconVars)
         imgCell.visibility = if (hasImg && cellDecls["display"]?.value?.trim() != "none") VISIBLE else GONE
         styleItem(imgCell, sheet.items["img-cell"].orEmpty(), cellDecls, cardStyle, cardVars, isText = false)
         val inheritedIcon = cellDecls["color"]?.let { resolveColor(it.value, cardVars) } ?: cardStyle.color
@@ -340,7 +358,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             picture.visibility = VISIBLE
             imgCell.showingPicture = true
             // `img#icon`: the icon's styles, then `styles.entity_picture` over them.
-            val picDecls = ButtonCardCss.part(raw, configState, "entity_picture")
+            val picDecls = ButtonCardVars.filled(pictureLines, iconVars)
             picDecls["width"]?.let { css.length(it.value, auto = true) }?.takeIf { it.isAuto || it.value >= 0f }?.let { imgCell.iconWidth = it }
             blinks.beside(picture) { picture.alpha = picDecls["opacity"]?.let { opacity(it.value) } ?: iconOpacity }
             imgCell.picturePadding = sides(picDecls["padding"]?.let { css.box(it.value) } ?: ZERO_BOX, picDecls, "padding", cardVars)
@@ -374,16 +392,16 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         iconAnimator = animate(moving, animSpec, iconAnimator)
 
         // The texts.
-        setText(nameView, nameShown, sheet.items["name"].orEmpty(), ButtonCardCss.part(raw, configState, "name"), cardStyle, cardVars)
-        setText(stateView, stateShown, sheet.items["state"].orEmpty(), ButtonCardCss.part(raw, configState, "state"), cardStyle, cardVars)
-        setText(labelView, label, sheet.items["label"].orEmpty(), ButtonCardCss.part(raw, configState, "label"), cardStyle, cardVars)
+        setText(nameView, nameShown, sheet.items["name"].orEmpty(), inGrid("name"), cardStyle, cardVars)
+        setText(stateView, stateShown, sheet.items["state"].orEmpty(), inGrid("state"), cardStyle, cardVars)
+        setText(labelView, label, sheet.items["label"].orEmpty(), inGrid("label"), cardStyle, cardVars)
         val values = LinkedHashMap<String, Any?>()
         raw.optJSONObject("custom_fields")?.let { f -> for (k in f.keys()) values[k] = f.opt(k) }
         configState?.optJSONObject("custom_fields")?.let { f -> for (k in f.keys()) values[k] = f.opt(k) }
         for ((key, tv) in fields) {
             val v = values[key]
             val shown = if (v == null || v == JSONObject.NULL) null else ButtonCardCompat.decodeText(ButtonCardJs.literal(jsString(v)))
-            val decls = ButtonCardCss.part(raw, configState, "custom_fields", key)
+            val decls = inGrid("custom_fields", key)
             // A custom field is always shown when set, even empty; it has no justify-self of its own (it stretches).
             setText(tv, shown, emptyMap(), decls, cardStyle, cardVars, showEmpty = true)
             // Its name is its area, over a `grid-area` of its own (`{ ...styles, 'grid-area': key }`).
@@ -399,11 +417,14 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
                 .firstOrNull { it.isNotBlank() }
                 ?: ButtonCardText.name(null, s, ctx.haConfig()) ?: VitroAccess.iconWords(iconName).ifEmpty { null }
         lockOverlay?.let { lock ->
-            val decls = ButtonCardCss.part(raw, configState, "lock")
-            lock.style(decls, decls["color"]?.let { resolveColor(it.value, cardVars) } ?: fontColor ?: ctx.primaryInk,
+            // `#overlay` is beside `ha-card`, so it has nothing of the card's list.
+            // Without an `align-items` its icon stretches down the card, and is drawn in the middle.
+            val decls = written("lock").let { ButtonCardVars.filled(it, ButtonCardVars.inside(it, hostVars), alignItems = "center") }
+            lock.style(decls, decls["color"]?.let { resolveColor(it.value, vars, ctx.primaryInk) } ?: fontColor ?: ctx.primaryInk,
                 decls["opacity"]?.let { opacity(it.value) } ?: 0.5f,
                 sides(decls["padding"]?.let { css.box(it.value) } ?: ButtonCardLock.PADDING, decls, "padding", cardVars).map { px(it.px(0f)) })
         }
+        grid.refreshDrawingOrder()
         requestLayout()
         invalidate()
     }
@@ -434,7 +455,13 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         } ?: 0f)
         val linePx = st.lineHeight?.let { lh -> (lh.toFloatOrNull()?.times(ctx.scaledSp(sp)) ?: css.length(lh)?.px(0f))?.times(ctx.dp) }
         val whiteSpace = decls["white-space"]?.value?.trim() ?: "nowrap"
-        val wraps = whiteSpace !in setOf("nowrap", "pre")
+        // Blanks alone collapse, unless `white-space` keeps them.
+        val blanks = when (whiteSpace) { "pre", "pre-wrap", "break-spaces" -> ""; "pre-line" -> " \t\r\u000C"; else -> " \t\n\r\u000C" }
+        val empty = value.all { it in blanks }
+        val shown = if (empty) "" else transform(value, st.transform)
+        // A single unbreakable word can never wrap in CSS: keep it one-line so it gets 1-line height and `.ellipsis`.
+        val rawWraps = whiteSpace !in setOf("nowrap", "pre")
+        val wraps = rawWraps && !isUnbreakableWord(shown)
         tv.maxLines = if (wraps) Int.MAX_VALUE else 1
         // Neither is inherited: `unset` and the like are `clip` and `visible`, over `.ellipsis`.
         val clip = decls["text-overflow"]?.value?.trim()?.lowercase(Locale.ROOT) in setOf("clip", "unset", "initial", "inherit", "revert") ||
@@ -442,24 +469,23 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         tv.clip = !wraps && clip
         tv.setHorizontallyScrolling(!wraps)
         if (wraps) tv.clearCut()
+        // A line may end after a hyphen too ("white-" over "space"), which Android leaves to a hyphenation that is off.
+        tv.showThrough(if (wraps) RowTextWidth.Breakable else null)
         tv.ellipsize = if (wraps || clip) null else TextUtils.TruncateAt.END
         // Its own, else the grid's, else `#container`'s. A flex box puts the text at its start, whatever the alignment.
         val align = (decls["text-align"]?.value?.trim()?.takeIf { it !in INHERITED } ?: card.align?.trim()?.takeIf { it !in INHERITED } ?: "center").lowercase(Locale.ROOT)
-        val flex = !wraps && decls["display"]?.value?.trim() in setOf("flex", "inline-flex")
+        val flex = !rawWraps && decls["display"]?.value?.trim() in setOf("flex", "inline-flex")
         val lp = tv.layoutParams as ButtonGridLayout.Params
         val topText = lp.cssHeight != null || lp.minHeight != null || lp.maxHeight != null ||
-            lp.alignSelf == "stretch" ||
+            lp.alignSelf == "stretch" || lp.alignSelf == "normal" ||
             (lp.positionAbsolute && lp.insets[0]?.takeIf { !it.isAuto } != null && lp.insets[2]?.takeIf { !it.isAuto } != null) ||
-            ((lp.alignSelf == null || lp.alignSelf == "auto" || lp.alignSelf == "normal") && grid.rowAlignItems == "stretch")
+            ((lp.alignSelf == null || lp.alignSelf == "auto") && (grid.rowAlignItems == "stretch" || grid.rowAlignItems == "normal"))
         tv.gravity = when (if (flex) "start" else align) {
             "left", "start", "justify", "initial" -> Gravity.START
             "right", "end" -> Gravity.END
             else -> Gravity.CENTER_HORIZONTAL
         } or if (topText) Gravity.TOP else Gravity.CENTER_VERTICAL
-        // Blanks alone collapse, unless `white-space` keeps them.
-        val blanks = when (whiteSpace) { "pre", "pre-wrap", "break-spaces" -> ""; "pre-line" -> " \t\r\u000C"; else -> " \t\n\r\u000C" }
-        val empty = value.all { it in blanks }
-        tv.text = if (empty) "" else transform(value, st.transform).let { if (linePx == null) it else lines(it, tv, linePx) }
+        tv.text = if (empty) "" else if (linePx == null) shown else lines(shown, tv, linePx)
         tv.alpha = decls["opacity"]?.let { opacity(it.value) } ?: 1f
         decls["background-color"]?.let { resolveColor(it.value, vars) }?.let { bg ->
             val corners = parseCorners(decls["border-radius"], vars, sp) ?: CssCorners.SQUARE
@@ -472,6 +498,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // Its lines are whole device px, its paddings may not be; a % padding isn't worked out ([ButtonGridLayout] adds it).
         val exactPad = (pad[0].px(Float.NaN, sp) + pad[2].px(Float.NaN, sp)) * ctx.dp - px(pad[0].px(0f, sp)) - px(pad[2].px(0f, sp))
         (tv.layoutParams as? ButtonGridLayout.Params)?.let {
+            it.relaxed = null
             it.percentPadding = pad.takeIf { p -> p.any { l -> l.unit == "%" } }
             it.linePadding = extraTop to extraBottom
             it.textRemainder = exactPad
@@ -532,7 +559,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         lp.margins = sides(margins, decls, "margin", vars, auto = true).let { m ->
             if (decls["margin"] == null && decls["margin-top"] == null && lp.marginTop != null) listOf(lp.marginTop!!, m[1], m[2], m[3]) else m
         }
-        val position = resolved("position")?.lowercase(Locale.ROOT)
+        val position = (resolved("position") ?: sheetDecls["position"])?.lowercase(Locale.ROOT)
         lp.positionAbsolute = position == "absolute"
         lp.positionRelative = position == "relative"
         lp.insets = listOf("top", "right", "bottom", "left").map { side -> resolved(side)?.let { css.length(it, auto = true) } }
@@ -540,12 +567,12 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     }
 
     private fun sides(base: List<ButtonCardCss.Length>, decls: Map<String, ButtonCardCss.Decl>, prop: String, vars: Map<String, String>, auto: Boolean = false, complete: Boolean = false): List<ButtonCardCss.Length> {
-        fun value(d: ButtonCardCss.Decl) = if (complete) CardModUnset.computed(d.name, d.value, vars, knowsAll = true).orEmpty() else ThemeResolver.resolveValue(d.value, vars, 0)
+        fun value(d: ButtonCardCss.Decl) = if (complete) CardModUnset.computed(d.name, d.value, vars, knowsAll = true, ButtonCardVars.mayBeSet).orEmpty() else ThemeResolver.resolveValue(d.value, vars, 0)
         // In declaration order, as the browser applies them: a later shorthand resets every side, a later longhand
-        // only its own.
+        // only its own. What's important goes over the rest, wherever it is.
         var out = base.toMutableList()
         val sideNames = listOf("top", "right", "bottom", "left").map { "$prop-$it" }
-        for (d in decls.values) {
+        for (d in if (decls.values.any { it.important }) decls.values.sortedBy { it.important } else decls.values) {
             if (d.name == prop) {
                 css.box(value(d), auto)?.let { out = it.toMutableList() }
                 continue
@@ -1110,6 +1137,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         )
         private val ZERO_BOX = List(4) { ButtonCardCss.Length(0f, "px") }
         private val AUTO = setOf("auto", "auto-no-temperature")
+        /** What a render sets on the card's host. */
+        private val SET_ON_HOST = listOf("button-card-color", PRESS_COLOR)
         private const val DEFAULT_COLOR = "var(--primary-text-color)"
         private val TOGGLE_DOMAINS = setOf("fan", "input_boolean", "light", "switch", "group", "automation", "humidifier")
         private val FONT_KEYWORDS = mapOf(

@@ -284,6 +284,25 @@ describe("auditDashboard and custom:button-card", () => {
     ]) {
       expect(audit([{ type: "custom:button-card", styles: { name: [style] } }]).totals.tier3, JSON.stringify(style)).toBe(1);
     }
+    // #5592: button-card spreads styles.tooltip and styles.spinner even without tooltip:/spinner:, throwing on non-lists.
+    for (const card of [
+      { type: "custom:button-card", styles: { tooltip: { color: "red" } } },
+      { type: "custom:button-card", styles: { spinner: { color: "red" } } },
+      { type: "custom:button-card", styles: { tooltip: 3 } },
+      { type: "custom:button-card", state: [{ value: "on", styles: { spinner: { color: "red" } } }] },
+    ]) {
+      const r = audit([card]);
+      expect(r.totals.tier3, JSON.stringify(card)).toBe(1);
+      expect(r.triggers[0].reasons.join(" "), JSON.stringify(card)).toContain("button-card itself shows an error for this");
+    }
+    for (const card of [
+      { type: "custom:button-card", styles: { tooltip: [{ color: "red" }] } },
+      { type: "custom:button-card", styles: { spinner: [{ color: "red" }] } },
+      { type: "custom:button-card", styles: { tooltip: "color: red" } },
+      { type: "custom:button-card", styles: { spinner: false } },
+    ]) {
+      expect(audit([card]).totals.tier3, JSON.stringify(card)).toBe(0);
+    }
   });
 
   it("sends a shortcut whose default only HA's frontend knows, and an iframe of HA's own pages, to HA's frontend", () => {
