@@ -124,7 +124,7 @@ internal class WaitingRoom(private val card: CardSurface, private val standIn: (
 }
 
 /** A shape for each text, icon and chart laid out in [room], from its top left corner. */
-private fun shapesOf(room: View, dp: Float): List<Piece> {
+internal fun shapesOf(room: View, dp: Float): List<Piece> {
     val parts = ArrayList<Piece>()
     fun round(x: Float, y: Float, size: Float) { parts += Piece(x, y, size, size, size / 2) }
     fun visit(v: View, x: Float, y: Float) {

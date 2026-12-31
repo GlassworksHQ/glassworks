@@ -123,6 +123,7 @@ const nameHasHtml = (name: unknown) => (Array.isArray(name) ? name : [name]).som
 
 const LENGTH = /^[+-]?(\d+\.?\d*|\.\d+)(px|%|em|rem|vw|vh|pt)?$/i;
 const isLength = (s: string, auto = false) => (auto && s === "auto") || (LENGTH.test(s) && (/[a-z%]$/i.test(s) || parseFloat(s) === 0));
+const isNonNegLength = (s: string, auto = false) => (auto && s === "auto") || (isLength(s) && parseFloat(s) >= 0);
 const EXTRA_RADIUS = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:pc|in|cm|mm|q)$/i;
 const isBox = (s: string, auto = false, cardRadius = false) => {
   const p = s.trim().split(/\s+/);
@@ -239,11 +240,18 @@ function problem(part: string, name: string, value: string): string | null {
         return !isBox(v, true);
       case "width":
       case "height":
+        return !(isNonNegLength(v, true) || v === "fit-content");
       case "min-height":
       case "min-width":
+        return !isNonNegLength(v, true);
       case "max-width":
       case "max-height":
-        return !(isLength(v, true) || v === "fit-content" || (n.startsWith("max-") && v === "none"));
+        return !(isNonNegLength(v) || v === "none");
+      case "top":
+      case "right":
+      case "bottom":
+      case "left":
+        return !isLength(v, true);
       default:
         return false;
     }
@@ -395,14 +403,26 @@ const aspectRatio = (v: unknown) => {
   return p.length === 2 && Number(p[0]) > 0 && Number(p[1]) > 0;
 };
 
+/** Whether the dashboard sets `button_card_templates_url` (`button-card.ts:1755`). */
+export function hasButtonCardTemplateUrls(value: unknown): boolean {
+  if (typeof value === "string") return value.trim().length > 0;
+  return Array.isArray(value) && value.some((u) => typeof u === "string" && u.trim().length > 0);
+}
+
 /**
  * Why Vitro sends this button-card to an island, empty when it draws it natively. [templates] is the dashboard's
- * `button_card_templates`.
+ * `button_card_templates`, and [hasTemplatesUrl] is whether the dashboard sets `button_card_templates_url`.
  */
-export function buttonCardReasons(card: Obj, templates: Obj): string[] {
+export function buttonCardReasons(card: Obj, templates: Obj, hasTemplatesUrl = false): string[] {
   const out: string[] = [];
   const raw = card.template ? expandTemplates(card, templates) : card;
-  if (!raw) return [`template \`${String(card.template)}\` isn't in the dashboard's \`button_card_templates\``];
+  if (!raw) {
+    return [
+      hasTemplatesUrl
+        ? `template \`${String(card.template)}\` isn't in \`button_card_templates\` (Vitro doesn't read \`button_card_templates_url\`, so copy it there)`
+        : `template \`${String(card.template)}\` isn't in the dashboard's \`button_card_templates\``,
+    ];
+  }
   const js: string[] = [];
   jsPaths(raw, "", js);
   if (js.length) out.push(`JavaScript templates (\`[[[ ]]]\`) in ${js.slice(0, 3).map((p) => `\`${p}\``).join(", ")}`);

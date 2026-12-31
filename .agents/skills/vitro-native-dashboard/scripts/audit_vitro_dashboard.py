@@ -1465,9 +1465,18 @@ def _button_card_style_lists(styles):
             yield value
 
 
-def button_card_reason(card: dict, templates: dict) -> str | None:
+def _has_template_urls(value) -> bool:
+    """Whether the dashboard sets `button_card_templates_url` (button-card.ts:1755)."""
+    if isinstance(value, str):
+        return bool(value.strip())
+    return isinstance(value, list) and any(isinstance(u, str) and bool(u.strip()) for u in value)
+
+
+def button_card_reason(card: dict, templates: dict, has_templates_url: bool = False) -> str | None:
     cfg = expand_button_card(card, templates)
     if cfg is None:
+        if has_templates_url:
+            return "a template that isn't in button_card_templates (Vitro doesn't read button_card_templates_url, so copy it there)"
         return "a template that isn't in button_card_templates"
 
     def js(v, top=True):
@@ -1563,6 +1572,7 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
 
 
 TEMPLATES: dict = {}
+TEMPLATES_URL: bool = False
 
 # VitroSupport.BUTTON_CARD_UNSUPPORTED_OPTIONS, BUTTON_CARD_ACTIONS and BUTTON_CARD_LAYOUTS (buttonCard in
 # site/public/vitro-compat.json).
@@ -2936,7 +2946,7 @@ def option_reasons(card: dict, ctype: str) -> list[str]:
         return []
     out = list(native_option_reasons(card, ctype))
     if ctype == "custom:button-card":
-        reason = button_card_reason(card, TEMPLATES)
+        reason = button_card_reason(card, TEMPLATES, TEMPLATES_URL)
         if reason:
             out.append(f"button-card with {reason}")
     if ctype == "custom:bubble-card":
@@ -3489,7 +3499,7 @@ def button_element_reasons(card: dict) -> list[str]:
             why = option_reasons(el, kind)
             mod = card_mod_reason(el, kind)
             if why or mod:
-                out.append(f"a `{kind}` on a picture-elements card that Vitro doesn't draw itself: {why[0] if why else mod}")
+                out.append(f"a `{kind}` on a picture-elements card (change this and Vitro draws it: {why[0] if why else mod})")
     return out
 
 
@@ -3855,8 +3865,9 @@ def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
 
 def audit(data: dict, unchecked: list[str] | None = None) -> int:
     """`unchecked`: what Home Assistant puts in that the dashboard's files don't have. With any of it, it can't pass."""
-    global TEMPLATES
+    global TEMPLATES, TEMPLATES_URL
     TEMPLATES = data.get("button_card_templates") if isinstance(data, dict) and isinstance(data.get("button_card_templates"), dict) else {}
+    TEMPLATES_URL = _has_template_urls(data.get("button_card_templates_url")) if isinstance(data, dict) else False
     # A dashboard-level strategy comes first, views or not: HA's frontend generates the dashboard from it and never
     # reads its `views`, and so does Vitro (WebFallback.dashboardReason, GeneratedDashboards). The message is the site
     # checker's. Vitro generates HA's original-states Overview itself, so only the panel's report says if it's native.

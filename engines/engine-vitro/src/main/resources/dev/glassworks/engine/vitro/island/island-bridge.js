@@ -751,6 +751,7 @@ let vitroCardDefinedSaid = false;
 let vitroBrokenSaid = null;
 let vitroNeedsFrontendSaid = null;
 let vitroCardSizeSaid = null;
+let vitroMissingSaid = null;
 let resizeAgain = null;
 function vitroSay(obj) {
   switch (obj.type) {
@@ -760,13 +761,14 @@ function vitroSay(obj) {
     case 'cardBroken': vitroBrokenSaid = obj; break;
     case 'needsFrontend': vitroNeedsFrontendSaid = obj; break;
     case 'cardSize': vitroCardSizeSaid = obj; break;
+    case 'scriptsMissing': vitroMissingSaid = obj; break;
     default: break;
   }
   sendIfOpen(obj);
 }
 function vitroReannounce() {
   sendIfOpen({ type: 'caps', icons: true });
-  for (const said of [vitroCardErrorSaid, vitroCardDefinedSaid ? { type: 'cardDefined' } : null, vitroBrokenSaid, vitroNeedsFrontendSaid, vitroCardSizeSaid]) {
+  for (const said of [vitroCardErrorSaid, vitroCardDefinedSaid ? { type: 'cardDefined' } : null, vitroBrokenSaid, vitroNeedsFrontendSaid, vitroCardSizeSaid, vitroMissingSaid]) {
     if (said) sendIfOpen(said);
   }
   // What the card asked for once: the panel keeps it up for the card that holds the page now (a card that took it over
@@ -778,6 +780,35 @@ function vitroReannounce() {
   if (cardSettled && cardEl) vitroReportGrid(cardEl);
   if (resizeAgain) resizeAgain();
 }
+// The dashboard's script files this page couldn't load (island-shims.js notes them): the panel asks for them again, once
+// for all its cards, and says which one is there now (`addScript`). The page adds that one again, as it was; the browser
+// asks for a file that failed afresh (GeckoView 144 doesn't for a module: the panel opens a new page there). The ones that
+// were added again and failed once more are named in `again` too: the panel starts no new tries for them.
+// Files are told apart by their whole address (`script.src`). A file never runs twice in the page: one that has loaded, or that
+// another script on the page is loading right now, isn't added.
+const vitroScripts = window.vitroMissingScripts || { files: new Map(), loaded: new Set(), ended: new WeakSet() };
+const vitroAddedAgain = new Set();
+function vitroMissing() {
+  const files = [...vitroScripts.files];
+  return files.length
+    ? { type: 'scriptsMissing', files: files.map(([, f]) => vitroHaPath(f.src)), again: files.filter(([url]) => vitroAddedAgain.has(url)).map(([, f]) => vitroHaPath(f.src)) }
+    : null;
+}
+function vitroAddScript(file) {
+  const [url, missing] = [...vitroScripts.files].find(([, f]) => vitroHaPath(f.src) === file) || [];
+  if (!url) return;
+  vitroScripts.files.delete(url);
+  vitroAddedAgain.add(url);
+  vitroMissingSaid = vitroMissing();
+  if (vitroScripts.loaded.has(url) || [...(document.scripts || [])].some((s) => s.src === url && !vitroScripts.ended.has(s))) return;
+  const script = document.createElement('script');
+  if (missing.type) script.type = missing.type;
+  script.setAttribute('src', missing.src);
+  document.head.appendChild(script);
+}
+// None missing any more is said too, and kept: the panel may have lost its bridge just then, and would go on asking.
+vitroScripts.changed = () => vitroSay(vitroMissing() || { type: 'scriptsMissing', files: [], again: [] });
+vitroMissingSaid = vitroMissing();
 function subscribeLine(sid, entry) { return { type: 'subscribe', sid, msg: entry.msg, resubscribe: entry.resubscribe }; }
 async function vitroSubscribeMessage(callback, message, options) {
   if (options && typeof options.preCheck === 'function' && !(await options.preCheck())) throw new Error('Pre-check failed');
@@ -1300,6 +1331,8 @@ function connectBridge() {
         for (const key of Object.keys(registries)) registries[key] = m.registries[key] || {};
         registriesIn = true;
         if (cardEl) feedCard();
+      } else if (m.type === 'addScript') {
+        vitroAddScript(m.file);
       } else if (m.type === 'codeResult') {
         if (pendingCode && pendingCode.id === m.id) settleCode(m.result);
       } else if (m.type === 'discardActions') {

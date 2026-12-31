@@ -325,6 +325,9 @@ class MarkdownLineCutTest {
         val m = probe.paint.measureText("M")
         val tv = ellipsisLine("Milk", kotlin.math.ceil(marker + m / 2).toInt())
         assertEquals("Milk", tv.shown)
+        // A zero-width direction mark fits, but it isn't a letter before the ellipsis.
+        val address = "\u200EMail@example.com"
+        assertEquals(address, ellipsisLine(address, kotlin.math.ceil(marker + m / 2).toInt()).shown)
         // With room for a letter and the marker, the marker is there.
         val one = ellipsisLine("Milk", kotlin.math.ceil(marker + m + 1).toInt())
         assertTrue(one.shown, one.shown.endsWith("…") && one.shown.length >= 2)

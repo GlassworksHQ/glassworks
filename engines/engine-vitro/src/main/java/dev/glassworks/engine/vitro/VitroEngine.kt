@@ -41,6 +41,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.CardModPanel
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.data.HomeWelcomeRead
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -448,7 +449,7 @@ class VitroEngine(
                     trip.says(port, message.optString("type"), message.optLong("settleMs"))
                     toolbarVisit?.let { visit ->
                         visit.message(port, message.optString("type")) {
-                            main.post { if (!disposed && toolbarVisit === visit && fallbackInFront()) load(visit.url) }
+                            main.post { if (!disposed && toolbarVisit === visit && fallbackInFront()) { load(visit.url); vitroView.sayUnsaved(message) } }
                         }
                     }
                     if (message.optString("type") == "headerClosed") return
@@ -987,7 +988,8 @@ class VitroEngine(
             if (visit != PageVisit.REPLACE) prevUrl?.let { if (it != pageUrl) history.rememberPage(it) }
             currentUrl = pageUrl
 
-            NativePanels.close(vitroView)
+            NativePanels.forgetBrowsedIfGone(vitroView, currentUrl, history)
+            NativePanels.closeUnlessItMoves(vitroView, url)
             // Only the panel's own Home Assistant has dashboards; `?edit=1` opens HA's editor directly.
             if (!dash || linkState.editView != null) {
                 leaveNativeDashboard()
@@ -1227,11 +1229,12 @@ class VitroEngine(
         private fun backToNative(): Boolean {
             while (history.isNotEmpty()) {
                 val prev = history.removeLast()
-                if (!drawsNatively(prev)) continue
+                if (!drawsNatively(prev) && !(onPanelsHa(prev) && NativePanels.browsed(vitroView, prev))) continue
                 currentUrl = null // don't push onto history again
                 load(prev)
                 return true
             }
+            NativePanels.forgetBrowsedIfGone(vitroView, currentUrl, history)
             return false
         }
 
@@ -1350,6 +1353,7 @@ class VitroEngine(
         private fun clearForSignOut(base: String?) {
             pageSignIn = null
             handBack.clear(); linkState.clear(); history.clear(); toolbarVisit = null; lastNativeUrl = null; currentUrl = null
+            NativePanels.forgetBrowsedIfGone(vitroView, null, emptyList())
             assist.close(); readyOnBuild = null; clarity.stop(); curtain.finish(runSettle = false)
             fallbackPage?.let { fp -> LoadWhenSized.cancel(fp.view); fp.close(); container.removeView(fp.view) }
             fallbackPage = null; fallbackFront = false; fallbackLocation = null; fallbackFresh = true
@@ -1713,11 +1717,7 @@ class VitroEngine(
             private var savedHomeUrl: String? = null
 
             // A saved overview adds /overview to a bare Home URL. Keep the original route if the live read fails.
-            private fun fallbackUrl(path: String?): String? {
-                val url = currentUrl
-                val saved = savedHomeUrl
-                return if (path == HomeDashboardStrategy.PANEL && saved != null && url == saved.trimEnd('/') + "/overview") saved else url
-            }
+            private fun fallbackUrl(path: String?): String? = homeRoute(path, currentUrl, savedHomeUrl)
 
             // [config] of [urlPath] on screen: HA's answer, or with [kept] the last start's ([WarmStart]) while nothing is. The
             // config on screen again (a reconnect, an edit undone, a kept one HA confirms) builds nothing.
@@ -1769,7 +1769,7 @@ class VitroEngine(
                     labs.forgetNative()
                     vitroView.viewCache.forgetViewState()
                 }
-                if (sameHome) vitroView.keptViews.rememberAll()
+                if (!anotherDashboard) vitroView.keptViews.rememberAll()
                 vitroView.setDashboard(config, pendingViewPath)
                 labs.publish()
                 // A kept config isn't HA's answer (a refetch skipped meanwhile is still owed), but it's delivered as one for
@@ -1781,6 +1781,8 @@ class VitroEngine(
             }
 
             override fun onDashboardEdited(urlPath: String?) = answer { edited.updated(urlPath) }
+            override fun onHomeSettings(settings: JSONObject, version: HomeWelcomeRead.Answer?) = answer { warm.homeWelcome(vitroView.header.welcome.homeSettings(settings, version)) }
+            override fun homeVersionWanted() = !warm.homeVersionKept && vitroView.header.welcome.versionWanted
             override fun onEnergyPrefs(prefs: EnergyPrefs) = answer { if (currentDashboardPath == EnergyPanel.PANEL) vitroView.session?.updateEnergyPrefs(prefs, entities::retainRuntime) }
 
             override fun onDashboardRefused(urlPath: String?) {

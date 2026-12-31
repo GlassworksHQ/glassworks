@@ -29,6 +29,7 @@ internal class HaPanels private constructor(
     fun yamlDashboard(path: String?) = key(path) in yaml
     fun panelTitle(path: String?) = titles[key(path)]
 
+    /** Whether this user may open Home Assistant's own panel at [path], and it is that one. */
     fun allowsPanel(path: String, admin: Boolean) = components[path] == path &&
         (admin || panel(path)?.optBoolean("require_admin") != true)
 
@@ -66,6 +67,6 @@ internal class HaPanels private constructor(
 /** A panel must belong to this user on the current connection. */
 internal fun HaDashboardClient?.panelListed(path: String): Boolean {
     if (this == null || !accessKnown()) return false
-    if (path == "todo" || path == "calendar") return panels()?.allowsPanel(path, currentUser.optBoolean("is_admin")) == true
+    if (path == "todo" || path == "calendar" || path == "media-browser") return panels()?.allowsPanel(path, currentUser.optBoolean("is_admin")) == true
     return !StrategyPanels.unlisted(path, panels()?.components)
 }

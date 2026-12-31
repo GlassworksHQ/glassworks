@@ -11,7 +11,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AutoNameDetail
-import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
@@ -48,6 +47,7 @@ class LogbookTargetCardTest {
 
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val now = 1_794_499_680_000L
+    private val left = graphWorkLeft()
     private val subs = ArrayList<Sub>()
     private val calls = ArrayList<String>()
     private var splits: JSONObject? = null
@@ -91,11 +91,7 @@ class LogbookTargetCardTest {
     }
 
     private fun settle() {
-        for (i in 0 until 400) {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (GraphWork.pending.get() == 0) break
-            Thread.sleep(5)
-        }
+        awaitGraphWork(left)
         repeat(4) { shadowOf(Looper.getMainLooper()).idle() }
     }
 

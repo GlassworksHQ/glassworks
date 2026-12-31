@@ -419,22 +419,37 @@ internal class ReplySpeaker(
             if (r == null || !away || entity != to) return onPanel()
             quietBefore = !busy()
             val name = url.substringBefore('?').trimEnd('/').substringAfterLast('/')
-            val c = SpeakerReply(r.millis, work.now, quietBefore, prefs.answersFirst == to) { it.contains(name) }
+            val calledAt = work.now
+            val c = SpeakerReply(r.millis, calledAt, quietBefore, prefs.answersFirst == to) { it.contains(name) }
             course = c
             val sent = link.call(HomeAssistantAction("media_player.play_media", mapOf(
                 "entity_id" to to, "media_content_id" to url, "media_content_type" to "music", "announce" to "true",
             ))) { answer ->
                 work.post {
-                    if (over || course !== c) return@post
+                    val open = !over && course === c
+                    if (answer.success) learn(work.now - calledAt, r.millis, open)
+                    if (!open) return@post
                     if (!answer.success) VoiceLog.w("Home Assistant couldn't play the reply on the speaker") // its message can have the address
                     c.answered(answer.success, work.now)
-                    if (c.answeredFirst) prefs.answersFirst = to
                     look()
                 }
             }
             if (!sent) { course = null; return onPanel() }
             open = true
             look()
+        }
+
+        /**
+         * Whether the speaker always answers first, from an answer that took [ms] to a reply of [length]. One in the middle of the reply
+         * may only mean that somebody stopped it, so just an answer at once says so. A later one takes it back, even if the panel said
+         * the reply itself by then. [open]: the reply was still on, so the panel didn't stop it itself.
+         */
+        private fun learn(ms: Long, length: Long, open: Boolean) {
+            if (ms > AT_ONCE_MS) {
+                if (prefs.answersFirst == to) prefs.answersFirst = ""
+            } else if (open && ms < length) {
+                prefs.answersFirst = to
+            }
         }
 
         fun state(value: String) { course?.let { it.state(value, work.now); look() } }
@@ -517,6 +532,9 @@ internal class ReplySpeaker(
 
         /** How long a reply may still turn up on the speaker after it should have ended. A guess: Home Assistant doesn't tell. */
         const val LATE_MS = 60_000L
+
+        /** An answer this soon is one that the speaker always gives first: nobody hears a reply and stops it that fast. A guess. */
+        const val AT_ONCE_MS = 1_000L
 
         /** How long a reply may take to load. After that the panel plays it from its address, as without a speaker. */
         const val LOAD_MS = 15_000L

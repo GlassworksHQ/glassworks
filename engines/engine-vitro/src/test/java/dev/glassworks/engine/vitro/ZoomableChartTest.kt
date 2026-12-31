@@ -65,10 +65,15 @@ class ZoomableChartTest {
             subscribeWsFresh = { _, onEvent, _ -> stream = onEvent; { } }, callWs = { _, done -> done(false, null, null) }), viewIndex = -1)
     }
     private lateinit var scroll: ScrollView
+    private val left = graphWorkLeft()
 
     @After fun home() {
-        ChartTips.close()
-        HaLocale.set(FrontendLocale(), notify = false)
+        try {
+            awaitGraphWork(left)
+        } finally {
+            ChartTips.close()
+            HaLocale.set(FrontendLocale(), notify = false)
+        }
     }
 
     private fun idle() = repeat(6) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }

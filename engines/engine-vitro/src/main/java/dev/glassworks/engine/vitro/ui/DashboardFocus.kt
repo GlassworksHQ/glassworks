@@ -67,11 +67,14 @@ internal fun VitroView.recheckPopUpCameras() {
     popUps.content?.let(::apply)
 }
 
-/** Whether a sheet or modal dialog currently covers [v] on this dashboard (a pop-up doesn't cover its own cards). */
+/** An open pop-up is over the page's cards, or a native panel that nothing of them shows through. */
+private val VitroView.pageCovered: Boolean get() = popUps.sheet != null || nativePanel?.hidesPage == true
+
+/** Whether a sheet, modal dialog or native panel currently covers [v] on this dashboard (a pop-up doesn't cover its own cards). */
 internal fun VitroView.isCoveredByOverlay(v: android.view.View): Boolean {
     val overlay = openSheet != null || cover.assistCovering || OpenWindows.hasModalDialog(this)
     if (overlay) return true
-    if (popUps.sheet == null) return false
+    if (!pageCovered) return false
     val popup = popUps.content ?: return true
     var p: android.view.View? = v
     while (p != null) {
@@ -81,10 +84,10 @@ internal fun VitroView.isCoveredByOverlay(v: android.view.View): Boolean {
     return true
 }
 
-/** Pauses or resumes drawing on `!foreground` dashboard cameras behind any open sheet, pop-up or modal dialog. */
+/** Pauses or resumes drawing on `!foreground` dashboard cameras behind any open sheet, pop-up, modal dialog or native panel. */
 internal fun VitroView.updateCamerasCovered() {
     val overlay = openSheet != null || cover.assistCovering || OpenWindows.hasModalDialog(this)
-    val dashboard = overlay || popUps.sheet != null
+    val dashboard = overlay || pageCovered
     fun apply(root: android.view.View, covered: Boolean) {
         if (root is DashboardCamera) root.setCoveredBySheet(covered)
         if (root is ViewGroup) for (i in 0 until root.childCount) apply(root.getChildAt(i), covered)
@@ -92,6 +95,17 @@ internal fun VitroView.updateCamerasCovered() {
     viewCache.values.forEach { apply(it, dashboard) }
     viewCache.overlayFrames.values.forEach { apply(it, dashboard) }
     popUps.content?.let { apply(it, overlay) }
+}
+
+/** Ends the ripple of the tap that opened what covers the page: each of its frames would draw the page's whole layer again. */
+private fun settleRipples(v: android.view.View) {
+    if (v.visibility != android.view.View.VISIBLE) return
+    val fg = v.foreground
+    if (fg is dev.glassworks.engine.vitro.cards.HaRipple && fg.drawable != null) {
+        if (v.isPressed) v.isPressed = false
+        fg.cancelAnimation()
+    }
+    if (v is ViewGroup) for (i in 0 until v.childCount) settleRipples(v.getChildAt(i))
 }
 
 /**
@@ -117,6 +131,8 @@ internal fun VitroView.blockDashboardFocus(block: Boolean) {
     idlePreparer.onScreenStateChanged()
     updateCamerasCovered()
     updateShellLayer()
+    // Off its layer, the page is drawn again in each frame anyway: there a ripple runs out, as in Home Assistant.
+    if (shell.layerType == View.LAYER_TYPE_HARDWARE) settleRipples(shell)
 }
 
 private const val MAX_SHELL_LAYER_PIXELS = 2_073_600L

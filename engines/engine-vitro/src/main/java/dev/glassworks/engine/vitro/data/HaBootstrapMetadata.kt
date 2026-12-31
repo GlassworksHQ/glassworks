@@ -318,10 +318,8 @@ internal class HaBootstrapMetadata(
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
     private val generated = GeneratedDashboards(
         transport, ::watchRegistries, PanelRequests(transport, ::panelLists), core,
-        { account }, { panels?.components }, { panelsAnswered }, { ready ->
-            ensureStrings()
-            HaFrontend.afterRead(ready)
-        },
+        { account }, { panels?.components }, { panelsAnswered }, EnergyWords(transport) { ensureStrings(revalidate = true, it) },
+        { home, version -> listener.onHomeSettings(home, version) }, { listener.homeVersionWanted() },
     ) { listener.onEnergyPrefs(it) }
 
     /** A socket can already accept commands before its `auth_ok` reaches this client. A null list targets the area. */
@@ -343,7 +341,7 @@ internal class HaBootstrapMetadata(
     private fun noConfig(urlPath: String?, fetch: Int) {
         val path = urlPath?.ifEmpty { null } ?: DEFAULT_DASHBOARD_PANEL
         if (path != DEFAULT_DASHBOARD_PANEL) {
-            return if (isPanel(path)) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig())
+            return if (isPanel(path)) defaultConfig.deliver(pathLock, urlPath, fetch, { stillShown(urlPath) && dashboardFetch == fetch }, listener)
             else listener.onDashboardConfigFailed(urlPath, CONFIG_NOT_FOUND)
         }
         transport.request(JSONObject().put("type", "lovelace/dashboards/list")) { res ->
@@ -353,7 +351,7 @@ internal class HaBootstrapMetadata(
             val list = res.takeIf { it.optBoolean("success", false) }?.optJSONArray("result") ?: return@request listener
                 .onDashboardConfigFailed(urlPath, res.optJSONObject("error")?.optString("code", "").orEmpty().ifEmpty { "unknown_error" })
             val has = (0 until list.length()).any { list.optJSONObject(it)?.optString("url_path") == DEFAULT_DASHBOARD_PANEL }
-            if (has) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig()) else listener.onSentToHomePanel(urlPath)
+            if (has) defaultConfig.deliver(pathLock, urlPath, fetch, { stillShown(urlPath) && dashboardFetch == fetch }, listener) else listener.onSentToHomePanel(urlPath)
         }
     }
 
@@ -364,6 +362,7 @@ internal class HaBootstrapMetadata(
 
     /** Bumped by every [fetchDashboard]: the retries of an older one stop. Under [pathLock]. */
     private var dashboardFetch = 0
+    private val defaultConfig = DefaultConfigMark()
 
     /** Loads a different Lovelace dashboard config over the live socket; its answer alone may start or stop a generation. */
     fun fetchDashboard(urlPath: String?) = pathLock.locked {
@@ -717,7 +716,11 @@ internal class HaBootstrapMetadata(
     }
 
     /** The user's language or HA's strings changed: the view draws again, and the generated panels are made again. */
-    private fun localeChanged() = listener.onLocaleChanged().also { generated.configChanged() }
+    private fun localeChanged() {
+        listener.onLocaleChanged()
+        generated.configChanged()
+        defaultConfig.refetchIfChanged(pathLock, { dashboardFetch to requestedDashboardPath }, ::refetchDashboard)
+    }
 
     /** The words of a language the user just picked: HA's backend translations again, and its frontend strings. */
     private fun languageChanged() {
@@ -749,11 +752,11 @@ internal class HaBootstrapMetadata(
     }
 
     /** HA's strings for the user's language ([HaFrontend]), then the view draws again; a language HA matched anew too. */
-    private fun ensureStrings(revalidate: Boolean = false) {
-        val o = origin ?: return
+    private fun ensureStrings(revalidate: Boolean = false, settled: ((Boolean) -> Unit)? = null) {
+        val o = origin ?: return settled?.invoke(false) ?: Unit
         val language = HaLocale.current.language
         val readEpoch = resources.currentStartPageEpoch()
-        HaFrontend.ensure(requester, o, language, revalidate, readEpoch) {
+        HaFrontend.ensure(requester, o, language, revalidate, readEpoch, settled) {
             if (closed.get()) return@ensure
             if (HaLocale.current.language != language) languageChanged()
             localeChanged()

@@ -1,0 +1,390 @@
+{
+ "title": "button-card's auto columns without room for their texts: shared, a short one full, beside a fixed one, a width, a gap",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:button-card",
+    "name": "A name that is far too long for half of the card it stands in",
+    "custom_fields": {
+     "f": "A field that is quite long too"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "padding": "0"
+      },
+      {
+       "height": "36px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f n\""
+      },
+      {
+       "grid-template-columns": "auto auto"
+      },
+      {
+       "grid-template-rows": "auto"
+      }
+     ],
+     "name": [
+      {
+       "justify-self": "stretch"
+      },
+      {
+       "background-color": "#f2b84b"
+      },
+      {
+       "color": "#10243a"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "A name that is far too long for half of the card it stands in",
+    "custom_fields": {
+     "f": "On"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "padding": "0"
+      },
+      {
+       "height": "36px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f n\""
+      },
+      {
+       "grid-template-columns": "auto auto"
+      },
+      {
+       "grid-template-rows": "auto"
+      }
+     ],
+     "name": [
+      {
+       "justify-self": "stretch"
+      },
+      {
+       "background-color": "#f2b84b"
+      },
+      {
+       "color": "#10243a"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "A name that is far too long for half of the card it stands in",
+    "custom_fields": {
+     "f": "A field that is quite long too"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "padding": "0"
+      },
+      {
+       "height": "36px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f n\""
+      },
+      {
+       "grid-template-columns": "40% auto"
+      },
+      {
+       "grid-template-rows": "auto"
+      }
+     ],
+     "name": [
+      {
+       "justify-self": "stretch"
+      },
+      {
+       "background-color": "#f2b84b"
+      },
+      {
+       "color": "#10243a"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "A name that is far too long for half of the card it stands in",
+    "custom_fields": {
+     "f": "A field that is quite long too"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "padding": "0"
+      },
+      {
+       "height": "36px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f n\""
+      },
+      {
+       "grid-template-columns": "auto auto"
+      },
+      {
+       "grid-template-rows": "auto"
+      }
+     ],
+     "name": [
+      {
+       "justify-self": "stretch"
+      },
+      {
+       "background-color": "#f2b84b"
+      },
+      {
+       "color": "#10243a"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "width": "90px"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "A name that is far too long for half of the card it stands in",
+    "custom_fields": {
+     "f": "A field that is quite long too"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "padding": "0"
+      },
+      {
+       "height": "36px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f n\""
+      },
+      {
+       "grid-template-columns": "auto auto"
+      },
+      {
+       "grid-template-rows": "auto"
+      }
+     ],
+     "name": [
+      {
+       "justify-self": "stretch"
+      },
+      {
+       "background-color": "#f2b84b"
+      },
+      {
+       "color": "#10243a"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "max-width": "50px"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "A name that is far too long for half of the card it stands in",
+    "custom_fields": {
+     "f": "A field that is quite long too"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "padding": "0"
+      },
+      {
+       "height": "36px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f n\""
+      },
+      {
+       "grid-template-columns": "auto auto"
+      },
+      {
+       "grid-template-rows": "auto"
+      },
+      {
+       "column-gap": "10px"
+      }
+     ],
+     "name": [
+      {
+       "justify-self": "stretch"
+      },
+      {
+       "background-color": "#f2b84b"
+      },
+      {
+       "color": "#10243a"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "A name that is far too long for half of the card it stands in",
+    "custom_fields": {
+     "f": "Two words"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "padding": "0"
+      },
+      {
+       "height": "36px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f n\""
+      },
+      {
+       "grid-template-columns": "auto auto"
+      },
+      {
+       "grid-template-rows": "auto"
+      }
+     ],
+     "name": [
+      {
+       "justify-self": "stretch"
+      },
+      {
+       "background-color": "#f2b84b"
+      },
+      {
+       "color": "#10243a"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "overflow": "visible"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.living_room_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Living Room Lamp",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

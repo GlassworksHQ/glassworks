@@ -13,6 +13,7 @@ import dev.glassworks.Glassworks
 import dev.glassworks.InstallerGlue
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.dashboard.HomeScreen
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.provisioning.ImprovDone
@@ -128,7 +129,7 @@ object SetupChannelServer {
                     dashboard = choices?.dashboard,
                     engine = choices?.engine,
                     compatibility = choices?.compatibility.orEmpty(),
-                    outlines = choices?.outlines.orEmpty(),
+                    previews = choices?.takeIf { it.outlines.isNotEmpty() }?.let { DashboardPreviews(it.outlines, it.home?.look, HomeScreen.of(ctx, prefs.zoom), it.sidebar) },
                 ),
                 shards = extensions?.offers(ctx).orEmpty(),
             )

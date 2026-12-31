@@ -246,7 +246,24 @@ describe("auditDashboard and custom:button-card", () => {
     const templates = { button_card_templates: { base: { styles: { card: [{ filter: "blur(2px)" }] } }, ok: { color_type: "card" } } };
     expect(audit([{ type: "custom:button-card", template: "ok" }], templates).totals.tier3).toBe(0);
     expect(audit([{ type: "custom:button-card", template: "base" }], templates).triggers[0].reasons.join()).toMatch(/filter/);
-    expect(audit([{ type: "custom:button-card", template: "missing" }], templates).triggers[0].reasons.join()).toMatch(/button_card_templates/);
+    const missing = audit([{ type: "custom:button-card", template: "missing" }], templates).triggers[0].reasons.join();
+    expect(missing).toMatch(/button_card_templates/);
+    expect(missing).not.toMatch(/button_card_templates_url/);
+    for (const url of ["/local/templates.yaml", ["/local/a.yaml", "/local/b.yaml"]]) {
+      const ext = { ...templates, button_card_templates_url: url };
+      expect(audit([{ type: "custom:button-card", template: "ok" }], ext).totals.tier3).toBe(0);
+      expect(audit([{ type: "custom:button-card", entity: "light.a" }], ext).totals.tier3).toBe(0);
+      expect(audit([{ type: "custom:button-card", template: "from_url" }], ext).triggers[0].reasons.join()).toMatch(/button_card_templates_url/);
+      const element = { type: "custom:button-card", template: "from_url", style: { left: "50%", top: "50%", width: "20%" } };
+      for (const el of [element, { type: "conditional", conditions: [], elements: [element] }]) {
+        expect(audit([{ type: "picture-elements", image: "/local/plan.png", elements: [el] }], ext).triggers[0].reasons.join())
+          .toMatch(/: a `custom:button-card` on a picture-elements card \(change this and Vitro draws it: .*button_card_templates_url/);
+      }
+    }
+    for (const emptyUrl of ["", [], [""]]) {
+      const r = audit([{ type: "custom:button-card", template: "missing" }], { button_card_templates_url: emptyUrl }).triggers[0].reasons.join();
+      expect(r).not.toMatch(/button_card_templates_url/);
+    }
   });
 
   it("sends cards in custom_fields, HTML and styles it doesn't draw to an island", () => {
@@ -258,6 +275,15 @@ describe("auditDashboard and custom:button-card", () => {
     expect(audit([{ type: "custom:button-card", styles: { card: [{ padding: "0;" }] } }]).totals.tier3).toBe(0);
     // A quoted slash-star is text: it doesn't hide the dashed border after it.
     expect(audit([{ type: "custom:button-card", styles: { card: [{ border: "'/*' 1px dashed red '*/'" }] } }]).totals.tier3).toBe(1);
+    // #5605 / #5592: unsupported flex properties, negative dimensions, max-*: auto, and unsupported fit-content route to island; valid height: fit-content and negative insets stay native.
+    expect(audit([{ type: "custom:button-card", styles: { icon: [{ "flex-shrink": "0" }] } }]).totals.tier3).toBe(1);
+    expect(audit([{ type: "custom:button-card", styles: { name: [{ height: "fit-content" }, { top: "-8px" }] } }]).totals.tier3).toBe(0);
+    for (const style of [
+      { width: "-20px" }, { height: "-10px" }, { "min-height": "-5px" }, { "max-height": "-5px" },
+      { "max-width": "auto" }, { "max-height": "auto" }, { "min-height": "fit-content" }, { top: "fit-content" },
+    ]) {
+      expect(audit([{ type: "custom:button-card", styles: { name: [style] } }]).totals.tier3, JSON.stringify(style)).toBe(1);
+    }
   });
 
   it("sends a shortcut whose default only HA's frontend knows, and an iframe of HA's own pages, to HA's frontend", () => {

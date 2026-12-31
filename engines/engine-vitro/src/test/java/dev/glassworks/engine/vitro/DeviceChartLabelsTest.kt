@@ -44,6 +44,25 @@ class DeviceChartLabelsTest {
     @Test fun oppositeRoundingAtOneAndAHalf() = bar(240, coffee, false, coffee, 211.95f)
 
     @Test
+    fun aSpaceWrappingInTheNeighborMovesTheWholePieCallout() {
+        // HA's 116 × 200 pie. At 1× the space in "circuit " starts a new line in a 36 px box.
+        // Even though ECharts later hides that label, its height moves the next label up 6 px.
+        val slices = listOf("TV (סלון)" to 3.1, "Kitchen circuit (ללא מעקב)" to 2.83, "משאבת חום (מרתף)" to 2.35, "Fridge" to 0.49)
+            .map { (name, value) -> DeviceSlice(name, 0, value, null, null) }
+        val pie = DevicePie(slices, false, listOf("סה\"כ", "8.77\u00A0kWh"), mobile = false)
+        for ((dpi, center) in listOf(160 to 142f, 213 to 142f, 240 to 148f, 320 to 148f, 420 to 141.39131f)) {
+            RuntimeEnvironment.setQualifiers("w1000dp-h900dp-${dpi}dpi")
+            val ctx = testContext(RuntimeEnvironment.getApplication())
+            val labels = pie.scene(116f, 200f, ctx).scene.texts
+            val lines = labels.filter { it.text in listOf("Fri", "dg", "e") }
+            assertEquals("$dpi dpi: ${labels.map { it.text }}", listOf("Fri", "dg", "e"), lines.map { it.text })
+            val step = if (dpi == 420) 278f / 23 else 12f
+            lines.forEachIndexed { i, line -> assertEquals("$dpi dpi", center + (i - 1) * step, line.cy, 0.001f) }
+            if (dpi == 160) assertEquals(16.64574f, lines.first().x, 0.001f)
+        }
+    }
+
+    @Test
     fun aTotalNearBothNamesFitsOnlyAtOneTimesDensity() {
         // Two larger slices with names just outside the total. In HA's 450 × 85 chart,
         // 114.91 px fit between them. The bold total takes 114.90 px at 1× and 115.55 at 1.5×.

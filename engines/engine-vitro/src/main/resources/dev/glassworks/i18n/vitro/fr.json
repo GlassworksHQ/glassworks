@@ -24,6 +24,8 @@
   "vitro.fallback.attributeValue": "un attribut qui contient un objet",
   "vitro.fallback.autoEntitiesDynamicOptions": "des options d’auto-entities qui utilisent this.entity_id ou eval_js",
   "vitro.fallback.autoEntitiesNestedRegex": "une expression régulière d’auto-entities avec des quantificateurs imbriqués",
+  "vitro.fallback.buttonCardElement": "une `custom:button-card` sur une carte picture-elements (change ceci pour que Vitro l’affiche : {why})",
+  "vitro.fallback.buttonCardTemplatesUrl": "un modèle button-card absent de `button_card_templates` (Vitro ne lit pas `button_card_templates_url`, copie-le donc là)",
   "vitro.fallback.iconColor": "une couleur de thème non prise en charge pour une icône",
   "vitro.fallback.iconSet": "des icônes du jeu `{set}`, introuvable ou illisible",
   "vitro.fallback.nestedRegex": "une expression régulière d’entity-filter avec des quantificateurs imbriqués",

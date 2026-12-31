@@ -10,6 +10,8 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -77,9 +79,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     private val surface = Surface().also { it.cardType = config.type }
     private val grid = ButtonGridLayout(this)
-    private val imgCell = ImgCell(ctx.context)
     private val icon = MdiIconView(ctx.context)
     private val picture = ButtonCardPicture.Entity(ctx)
+    private val imgCell = ButtonCardImgCell(ctx, icon, picture)
     private val nameView = text()
     private val stateView = text()
     private val labelView = text()
@@ -222,8 +224,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         surface.setOwnCss(if (cardCss.isEmpty()) "" else "ha-card { $cardCss }")
 
         // Card box: height, padding, transform, animation, display.
-        cardHeight = cardDecls["height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0), auto = true) }?.takeIf { !it.isAuto }
-        cardMinHeight = cardDecls["min-height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0)) }
+        cardHeight = cardDecls["height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0), auto = true) }?.takeIf { !it.isAuto && it.value >= 0f }
+        cardMinHeight = cardDecls["min-height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0)) }?.takeIf { it.value >= 0f }
         cardPadding = cardDecls["padding"]?.let { CardModUnset.computed("padding", it.value, page, knowsAll = true)?.let { v -> css.box(v) } } ?: if (blank) ZERO_BOX else DEFAULT_PADDING
         cardPadding = sides(cardPadding, cardDecls, "padding", page, complete = true)
         surface.spills = cardDecls["overflow"]?.value?.trim()?.lowercase(Locale.ROOT) == "visible"
@@ -245,9 +247,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             family = cardDecls["font-family"]?.value,
             transform = cardDecls["text-transform"]?.value?.trim(),
             letterSpacing = cardDecls["letter-spacing"]?.value,
-            lineHeight = cardDecls["line-height"]?.value,
+            lineHeight = null,
             align = gridDecls["text-align"]?.value,
-        )
+        ).let { it.copy(lineHeight = lineHeight(cardDecls["line-height"], it.sizePx)) }
 
         // What the card shows.
         val name = buildName(s, configState)
@@ -298,10 +300,12 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val iconColor = iconDecls["color"]?.let { resolveColor(it.value, cardVars, inheritedIcon) }
             ?: if (fontColor != null) inheritedIcon else colorInt
         val size = raw.optString("size", "40%").ifEmpty { "40%" }
-        imgCell.iconWidth = iconDecls["width"]?.let { css.length(it.value, auto = true) } ?: css.length(size, auto = true)
-        imgCell.iconHeight = iconDecls["height"]?.let { css.length(it.value, auto = true) }?.takeIf { !it.isAuto }
-        imgCell.iconMaxWidth = iconDecls["max-width"]?.let { css.length(it.value) }
-        imgCell.iconMaxHeight = iconDecls["max-height"]?.let { css.length(it.value) }
+        imgCell.iconWidth = iconDecls["width"]?.let { css.length(it.value, auto = true) }?.takeIf { it.isAuto || it.value >= 0f } ?: css.length(size, auto = true)
+        imgCell.iconHeight = iconDecls["height"]?.let { css.length(it.value, auto = true) }?.takeIf { !it.isAuto && it.value >= 0f }
+        imgCell.iconMaxWidth = iconDecls["max-width"]?.let { css.length(it.value) }?.takeIf { it.value >= 0f }
+        val maxHVal = iconDecls["max-height"]?.value?.trim()?.lowercase(Locale.ROOT)
+        imgCell.iconMaxHeightNone = maxHVal == "none"
+        imgCell.iconMaxHeight = maxHVal?.takeIf { it != "none" }?.let { css.length(it) }?.takeIf { it.value >= 0f }
         imgCell.fixedCard = cardHeight != null || aspectRatio != null
         val iconOpacity = iconDecls["opacity"]?.let { opacity(it.value) } ?: 1f
         blinks.beside(icon) { icon.alpha = iconOpacity }
@@ -312,7 +316,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             imgCell.showingPicture = true
             // `img#icon`: the icon's styles, then `styles.entity_picture` over them.
             val picDecls = ButtonCardCss.part(raw, configState, "entity_picture")
-            picDecls["width"]?.let { css.length(it.value, auto = true) }?.let { imgCell.iconWidth = it }
+            picDecls["width"]?.let { css.length(it.value, auto = true) }?.takeIf { it.isAuto || it.value >= 0f }?.let { imgCell.iconWidth = it }
             blinks.beside(picture) { picture.alpha = picDecls["opacity"]?.let { opacity(it.value) } ?: iconOpacity }
             imgCell.picturePadding = sides(picDecls["padding"]?.let { css.box(it.value) } ?: ZERO_BOX, picDecls, "padding", cardVars)
             picture.setCorners(parseCorners(picDecls["border-radius"], cardVars, cardStyle.sizePx))
@@ -330,7 +334,16 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val rotate = truthy(ButtonCardJs.value(configState?.opt("rotate") ?: raw.opt("rotate")))
         val animSpec = animation ?: if (rotate) "rotating 2s linear infinite" else null
         val childRotates = animSpec?.let { ButtonCardCss.animation(it.trim().lowercase(Locale.ROOT))?.name == "rotating" } == true
-        imgCell.applyBox(cellDecls, cardVars, cardStyle.sizePx, childRotates)
+        imgCell.applyBox(
+            justify = cellDecls["justify-content"]?.value?.trim() ?: "center",
+            alignItems = cellDecls["align-items"]?.value?.trim() ?: "center",
+            bg = cellDecls["background-color"]?.let { resolveColor(it.value, cardVars) },
+            corners = parseCorners(cellDecls["border-radius"], cardVars, cardStyle.sizePx)?.takeUnless { it.even == 0f },
+            overflowVisible = cellDecls["overflow"]?.let { ThemeResolver.resolveValue(it.value, cardVars, 0).trim().lowercase(Locale.ROOT) } in SPILLS,
+            boxAlpha = cellDecls["opacity"]?.let { opacity(it.value) } ?: 1f,
+            pad = sides(cellDecls["padding"]?.let { css.box(it.value) } ?: ZERO_BOX, cellDecls, "padding", cardVars),
+            rotates = childRotates,
+        )
         val moving: View = if (picUrl != null) picture else icon
         if (iconAnimator?.let { (it as? ObjectAnimator)?.target !== moving } == true) iconAnimator = animate(if (moving === icon) picture else icon, null, iconAnimator)
         iconAnimator = animate(moving, animSpec, iconAnimator)
@@ -394,11 +407,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         tv.setCssLetterSpacing(st.letterSpacing?.let { ls ->
             if (ls.trim() == "normal") 0f else css.length(ls)?.let { it.px(sp, sp) / sp } ?: 0f
         } ?: 0f)
-        st.lineHeight?.trim()?.takeIf { it != "normal" }?.let { lh ->
-            val px = lh.toFloatOrNull()?.let { it * sp } ?: css.length(lh)?.px(sp, sp) ?: return@let
-            tv.setLineSpacing(0f, 1f)
-            tv.setLineHeightCompat(px(px).coerceAtLeast(1))
-        }
+        val linePx = st.lineHeight?.let { lh -> (lh.toFloatOrNull()?.times(ctx.scaledSp(sp)) ?: css.length(lh)?.px(0f))?.times(ctx.dp) }
         val whiteSpace = decls["white-space"]?.value?.trim() ?: "nowrap"
         val wraps = whiteSpace !in setOf("nowrap", "pre")
         tv.maxLines = if (wraps) Int.MAX_VALUE else 1
@@ -410,31 +419,46 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // Its own, else the grid's, else `#container`'s. A flex box puts the text at its start, whatever the alignment.
         val align = (decls["text-align"]?.value?.trim()?.takeIf { it !in INHERITED } ?: card.align?.trim()?.takeIf { it !in INHERITED } ?: "center").lowercase(Locale.ROOT)
         val flex = !wraps && decls["display"]?.value?.trim() in setOf("flex", "inline-flex")
+        val lp = tv.layoutParams as ButtonGridLayout.Params
+        val topText = lp.cssHeight != null || lp.minHeight != null || lp.maxHeight != null ||
+            lp.alignSelf == "stretch" ||
+            (lp.positionAbsolute && lp.insets[0]?.takeIf { !it.isAuto } != null && lp.insets[2]?.takeIf { !it.isAuto } != null) ||
+            ((lp.alignSelf == null || lp.alignSelf == "auto" || lp.alignSelf == "normal") && grid.rowAlignItems == "stretch")
         tv.gravity = when (if (flex) "start" else align) {
             "left", "start", "justify", "initial" -> Gravity.START
             "right", "end" -> Gravity.END
             else -> Gravity.CENTER_HORIZONTAL
-        } or Gravity.CENTER_VERTICAL
+        } or if (topText) Gravity.TOP else Gravity.CENTER_VERTICAL
         // Blanks alone collapse, unless `white-space` keeps them.
         val blanks = when (whiteSpace) { "pre", "pre-wrap", "break-spaces" -> ""; "pre-line" -> " \t\r\u000C"; else -> " \t\n\r\u000C" }
         val empty = value.all { it in blanks }
-        tv.text = if (empty) "" else transform(value, st.transform)
+        tv.text = if (empty) "" else transform(value, st.transform).let { if (linePx == null) it else lines(it, tv, linePx) }
         tv.alpha = decls["opacity"]?.let { opacity(it.value) } ?: 1f
         decls["background-color"]?.let { resolveColor(it.value, vars) }?.let { bg ->
             val corners = parseCorners(decls["border-radius"], vars, sp) ?: CssCorners.SQUARE
             tv.background = CornerShape(ctx.dp) { corners }.apply { setColor(bg) }
         } ?: run { tv.background = null }
         val pad = sides(decls["padding"]?.let { css.box(it.value) } ?: ZERO_BOX, decls, "padding", vars)
-        val normal = st.lineHeight == null || st.lineHeight.trim() == "normal"
-        val (extraTop, extraBottom) = if (normal && !empty) normalLines(tv) else 0 to 0
+        if (linePx != null) tv.setLineSpacing(0f, 1f)
+        val (extraTop, extraBottom) = if (linePx == null && !empty) normalLines(tv) else 0 to 0
         tv.setPadding(px(pad[3].px(0f, sp)), px(pad[0].px(0f, sp)) + extraTop, px(pad[1].px(0f, sp)), px(pad[2].px(0f, sp)) + extraBottom)
-        // Its lines are whole device px, its paddings may not be; a line height of its own isn't worked out, nor a % padding ([ButtonGridLayout] adds it).
+        // Its lines are whole device px, its paddings may not be; a % padding isn't worked out ([ButtonGridLayout] adds it).
         val exactPad = (pad[0].px(Float.NaN, sp) + pad[2].px(Float.NaN, sp)) * ctx.dp - px(pad[0].px(0f, sp)) - px(pad[2].px(0f, sp))
         (tv.layoutParams as? ButtonGridLayout.Params)?.let {
             it.percentPadding = pad.takeIf { p -> p.any { l -> l.unit == "%" } }
             it.linePadding = extraTop to extraBottom
+            it.textRemainder = exactPad
+            it.textGravity = tv.gravity
+            it.linePx = linePx?.takeIf { !empty } ?: 0f
         }
-        (tv.layoutParams as? ButtonGridLayout.Params)?.textRemainder = if (normal || empty) exactPad else Float.NaN
+    }
+
+    /** [text] on lines [linePx] device px tall, each with its text in the middle as GeckoView has it. */
+    private fun lines(text: String, tv: TextView, linePx: Float): CharSequence {
+        val fm = tv.paint.fontMetrics
+        val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, linePx, tv.typeface)
+        val box = CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, linePx - above), cumulative = true, baselineAbove = above)
+        return SpannableString(text).apply { setSpan(box, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
     }
 
     /** `border-radius` via [CssCorners], resolving any `vw`/`vh` parts against the card's viewport first. */
@@ -455,14 +479,24 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val lp = v.layoutParams as ButtonGridLayout.Params
         lp.alignSelf = decls["align-self"]?.value?.trim() ?: sheetDecls["align-self"]
         lp.justifySelf = decls["justify-self"]?.value?.trim() ?: sheetDecls["justify-self"]
-        lp.maxWidth = decls["max-width"]?.let { css.length(it.value) } ?: sheetDecls["max-width"]?.let { css.length(it) }
-        lp.maxHeight = decls["max-height"]?.let { css.length(it.value) }
+        fun resolved(name: String) = decls[name]?.let { ThemeResolver.resolveValue(it.value, vars, 0).trim() }
+        fun nonNeg(raw: String?, auto: Boolean = false) = raw?.let { css.length(it, auto = auto) }?.takeIf { it.isAuto || it.value >= 0f }
+        val maxWVal = resolved("max-width")
+        lp.maxWidth = when {
+            maxWVal == null -> sheetDecls["max-width"]?.let { css.length(it) }
+            maxWVal.equals("none", ignoreCase = true) -> null
+            // Invalid after var() (IACVT) unsets max-width to its initial `none`, not the stylesheet's 100%.
+            else -> nonNeg(maxWVal)
+        }
+        lp.maxHeight = resolved("max-height")?.takeUnless { it.equals("none", ignoreCase = true) }?.let { nonNeg(it) }
+        lp.minHeight = nonNeg(resolved("min-height"))
         lp.spills = isText && decls["overflow"]?.value?.trim()?.lowercase(Locale.ROOT) in SPILLS + "clip"
-        lp.fitContent = decls["width"]?.value?.trim()?.lowercase(Locale.ROOT) == "fit-content"
-        lp.minWidth = decls["min-width"]?.let { css.length(it.value) }
-        lp.cssWidth = decls["width"]?.let { css.length(it.value, auto = true) }?.takeIf { !it.isAuto }
+        lp.fitContent = resolved("width")?.equals("fit-content", ignoreCase = true) == true
+        lp.fitContentHeight = resolved("height")?.equals("fit-content", ignoreCase = true) == true
+        lp.minWidth = nonNeg(resolved("min-width"))
+        lp.cssWidth = nonNeg(resolved("width"), auto = true)?.takeIf { !it.isAuto }
             ?: sheetDecls["width"]?.let { css.length(it) }
-        lp.cssHeight = decls["height"]?.let { css.length(it.value, auto = true) }?.takeIf { !it.isAuto }
+        lp.cssHeight = nonNeg(resolved("height"), auto = true)?.takeIf { !it.isAuto }
             ?: sheetDecls["height"]?.let { css.length(it) }
         val fontPx = card.with(decls, vars).sizePx
         lp.fontPx = fontPx
@@ -471,10 +505,10 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         lp.margins = sides(margins, decls, "margin", vars, auto = true).let { m ->
             if (decls["margin"] == null && decls["margin-top"] == null && lp.marginTop != null) listOf(lp.marginTop!!, m[1], m[2], m[3]) else m
         }
-        val position = decls["position"]?.value?.trim()?.lowercase(Locale.ROOT)
+        val position = resolved("position")?.lowercase(Locale.ROOT)
         lp.positionAbsolute = position == "absolute"
         lp.positionRelative = position == "relative"
-        lp.insets = listOf("top", "right", "bottom", "left").map { side -> decls[side]?.let { css.length(it.value) } }
+        lp.insets = listOf("top", "right", "bottom", "left").map { side -> resolved(side)?.let { css.length(it, auto = true) } }
         lp.isText = isText
     }
 
@@ -962,170 +996,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     // The icon cell (`#img-cell`)
     // -------------------------------------------------------------------------------------------------------------
 
-    /**
-     * `#img-cell`: a flex box that centers the icon (or the entity picture). The icon is [iconWidth] wide (button-card's
-     * `size`, a share of the cell) and as tall as the cell; its glyph is the smaller side. While the row sizes to its
-     * content, the cell's content is a square icon (or the picture at its aspect).
-     */
-    private inner class ImgCell(context: Context) : FrameLayout(context), ButtonGridLayout.NaturalHeight {
-        var iconWidth: ButtonCardCss.Length? = null
-        var iconHeight: ButtonCardCss.Length? = null
-        var iconMaxWidth: ButtonCardCss.Length? = null
-        var iconMaxHeight: ButtonCardCss.Length? = null
-        var fixedCard = false
-        var showingPicture = false
-        /** `img#icon` uses content-box. Its padding surrounds the picture, a % of it is of [percentWidth]. */
-        var picturePadding: List<ButtonCardCss.Length> = ZERO_BOX
-        private var justify = "center"
-        private var alignItems = "center"
-        private var padCss = ZERO_BOX
-        private var cellCorners: CssCorners? = null
-        private var overflowVisible = false
-        private var childRotates = false
-        private val clip = ButtonCardPicture.CellClip(ctx.dp)
-
-        fun applyBox(decls: Map<String, ButtonCardCss.Decl>, vars: Map<String, String>, emPx: Float, rotates: Boolean) {
-            justify = decls["justify-content"]?.value?.trim() ?: "center"
-            alignItems = decls["align-items"]?.value?.trim() ?: "center"
-            val bg = decls["background-color"]?.let { resolveColor(it.value, vars) }
-            cellCorners = parseCorners(decls["border-radius"], vars, emPx)?.takeUnless { it.even == 0f }
-            overflowVisible = decls["overflow"]?.let { ThemeResolver.resolveValue(it.value, vars, 0).trim().lowercase(Locale.ROOT) } in SPILLS
-            clipChildren = !overflowVisible
-            clipToPadding = !overflowVisible
-            childRotates = rotates
-            background = if (bg != null) CornerShape(ctx.dp) { cellCorners ?: CssCorners.SQUARE }.apply { setColor(bg) } else null
-            alpha = decls["opacity"]?.let { opacity(it.value) } ?: 1f
-            padCss = sides(decls["padding"]?.let { css.box(it.value) } ?: ZERO_BOX, decls, "padding", vars)
-            if (width > 0 && height > 0) clip.sync(this, icon, picture, cellCorners, overflowVisible, childRotates, width, height)
-        }
-
-        override fun dispatchDraw(canvas: android.graphics.Canvas) {
-            if (overflowVisible) return super.dispatchDraw(canvas)
-            // `#container` (`grid`) has clipChildren = false, so `#img-cell` clips its own overflow (`overflow: hidden` by default).
-            val save = canvas.save()
-            canvas.clipRect(0, 0, width, height)
-            super.dispatchDraw(canvas)
-            canvas.restoreToCount(save)
-        }
-
-        override var areaWidth = 0
-        override val sidePaddings get() = padPx(1) + padPx(3)
-        override val endPaddings get() = padPx(0) + padPx(2)
-
-        private fun innerWidth(cellW: Int) = (cellW - sidePaddings).coerceAtLeast(0)
-
-        /**
-         * What the icon's (or the picture's) sizes in % are of: the cell's content, or, in a card of a fixed height, the
-         * cell with its paddings, since the icon is `position: absolute` there.
-         */
-        private fun percentWidth(cellW: Int) = if (fixedCard) cellW else innerWidth(cellW)
-
-        private fun iconBoxWidth(cellW: Int): Int {
-            val of = percentWidth(cellW) / ctx.dp
-            val most = iconMaxWidth?.let { px(it.px(of, BASE_FONT_PX)) } ?: Int.MAX_VALUE
-            return min(iconWidth?.takeIf { !it.isAuto }?.let { px(it.px(of, BASE_FONT_PX)) } ?: innerWidth(cellW), most)
-        }
-
-        /** The icon's or the picture's `max-height`, a % of it only where the cell's height [inner] is known. */
-        private fun mostHeight(inner: Int?): Int =
-            iconMaxHeight?.let { if (it.unit == "%" && inner == null) null else px(it.px((inner ?: 0) / ctx.dp, BASE_FONT_PX)) } ?: Int.MAX_VALUE
-
-        /** A side's padding, rounded together with the one across from it. */
-        private fun padPx(i: Int): Int {
-            fun side(n: Int) = geckoPaddingPx(padCss[n], areaWidth / ctx.dp, ctx.dp)
-            return if (i == 0 || i == 2) snapSides(side(0), side(2)).let { if (i == 0) it.first else it.second }
-            else snapSides(side(3), side(1)).let { if (i == 3) it.first else it.second }
-        }
-
-        private fun picturePad(i: Int, inner: Float) = geckoPaddingPx(picturePadding[i], inner / ctx.dp, ctx.dp)
-
-        /** The cell's content height at [cellW]: the square icon, a fixed icon height, or the picture at its aspect. */
-        override fun naturalHeight(width: Int): Int {
-            val of = percentWidth(width).toFloat()
-            val iw = iconBoxWidth(width)
-            val h = when {
-                showingPicture -> (iw * picture.aspect + picturePad(0, of) + picturePad(2, of)).roundToInt()
-                iconHeight != null -> px(iconHeight!!.px(0f, BASE_FONT_PX))
-                // A card of fixed height puts the icon out of the flow (`position: absolute`): it sizes nothing.
-                fixedCard -> 0
-                else -> iw
-            }.coerceAtMost(mostHeight(null))
-            return h + endPaddings
-        }
-
-        override fun exactEndPaddings(areaCss: Float): Float = geckoPaddingPx(padCss[0], areaCss, ctx.dp) + geckoPaddingPx(padCss[2], areaCss, ctx.dp)
-
-        override fun exactNaturalHeight(contentCss: Float, areaCss: Float): Float {
-            val inner = contentCss * ctx.dp
-            if (fixedCard && showingPicture && sidePaddings != 0) return Float.NaN
-            if (iconMaxWidth != null || iconMaxHeight != null || iconWidth?.unit == "em" || iconHeight?.unit == "em") return Float.NaN
-            val iw = iconWidth?.takeIf { !it.isAuto }?.let { geckoPaddingPx(it, inner / ctx.dp, ctx.dp) } ?: inner
-            val h = when {
-                showingPicture -> if (iw.isNaN()) iw else {
-                    val image = geckoPaddingPx(ButtonCardCss.Length(iw / ctx.dp * picture.aspect, "px"), 0f, ctx.dp)
-                    image + picturePad(0, inner) + picturePad(2, inner)
-                }
-                iconHeight != null -> geckoPaddingPx(iconHeight!!, 0f, ctx.dp).takeIf { iconHeight!!.unit != "%" } ?: Float.NaN
-                fixedCard -> 0f
-                else -> iw
-            }
-            return h + exactEndPaddings(areaCss)
-        }
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val w = MeasureSpec.getSize(widthMeasureSpec)
-            val h = MeasureSpec.getSize(heightMeasureSpec)
-            val innerH = if (fixedCard) h else (h - endPaddings).coerceAtLeast(0)
-            val iw = iconBoxWidth(w)
-            if (showingPicture) {
-                val of = percentWidth(w).toFloat()
-                val (left, right) = snapSides(picturePad(3, of), picturePad(1, of))
-                val (top, bottom) = snapSides(picturePad(0, of), picturePad(2, of))
-                picture.setPadding(left, top, right, bottom)
-            }
-            val outerWidth = if (showingPicture) iw + picture.paddingLeft + picture.paddingRight else iw
-            val ih = when {
-                showingPicture -> {
-                    val height = (iw * picture.aspect).roundToInt() + picture.paddingTop + picture.paddingBottom
-                    if (fixedCard) height else min(height, innerH)
-                }
-                iconHeight != null -> px(iconHeight!!.px(innerH / ctx.dp, BASE_FONT_PX))
-                else -> innerH
-            }.coerceAtMost(mostHeight(innerH))
-            for (i in 0 until childCount) {
-                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(outerWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ih.coerceAtLeast(0), MeasureSpec.EXACTLY))
-            }
-            setMeasuredDimension(w, h)
-        }
-
-        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-            val w = right - left
-            val h = bottom - top
-            val pl = padPx(3); val pr = padPx(1); val pt = padPx(0); val pb = padPx(2)
-            for (i in 0 until childCount) {
-                val c = getChildAt(i)
-                if (c.visibility == GONE) continue
-                val x = when (justify) {
-                    "flex-start", "start", "left" -> pl
-                    "flex-end", "end", "right" -> w - pr - c.measuredWidth
-                    // GeckoView halves the free room in app units and snaps the icon to the nearest device px, a half
-                    // going right: a 50 px icon (75 device px) in a 324 px card at 1.5x, 484 px inside its borders
-                    // (1 px each, floored), is 204.5 px in and drawn at 205, where halving whole px put it at 204, a px
-                    // left of HA's at 324 and 672 (#1436). Across only: GeckoView puts the cell's top a fraction of a
-                    // px down (the card's `4%` padding), so the same rounding down the card isn't known to hold.
-                    else -> pl + GeckoSnap.snap(GeckoSnap.au((w - pl - pr - c.measuredWidth).toFloat(), ctx.dp) / 2, ctx.dp)
-                }
-                val y = when (alignItems) {
-                    "flex-start", "start" -> pt
-                    "flex-end", "end" -> h - pb - c.measuredHeight
-                    else -> pt + (h - pt - pb - c.measuredHeight) / 2
-                }
-                c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
-            }
-            clip.sync(this, icon, picture, cellCorners, overflowVisible, childRotates, w, h)
-        }
-    }
-
     /** The typography a text part has: the card's, then its own declarations. */
     private data class TextStyle(
         val color: Int,
@@ -1148,8 +1018,18 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         family = decls["font-family"]?.value ?: family,
         transform = decls["text-transform"]?.value?.trim() ?: transform,
         letterSpacing = decls["letter-spacing"]?.value ?: letterSpacing,
-        lineHeight = decls["line-height"]?.value ?: lineHeight,
-    )
+    ).let { it.copy(lineHeight = lineHeight(decls["line-height"], it.sizePx) ?: lineHeight) }
+
+    /**
+     * A `line-height` as the texts inside inherit it: `normal` and a plain number as they are, any other as the px it is for
+     * a text of [sizePx], which the font scale makes larger. Null for none, and for a negative one, which CSS leaves out.
+     */
+    private fun lineHeight(decl: ButtonCardCss.Decl?, sizePx: Float): String? {
+        val v = decl?.value?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
+        if (v == "normal" || v == "initial") return "normal"
+        v.toFloatOrNull()?.let { return v.takeIf { _ -> it >= 0f } }
+        return css.length(v)?.px(ctx.scaledSp(sizePx), ctx.scaledSp(sizePx))?.takeIf { it >= 0f }?.let { "${it}px" }
+    }
 
     private fun fontSize(v: String, parentPx: Float, vars: Map<String, String>): Float? {
         val s = ThemeResolver.resolveValue(v, vars, 0).trim().lowercase(Locale.ROOT)
@@ -1177,12 +1057,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         "lowercase" -> text.lowercase(Locale.getDefault())
         "capitalize" -> text.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.titlecase(Locale.getDefault()) } }
         else -> text
-    }
-
-    private fun TextView.setLineHeightCompat(px: Int) {
-        val fm = paint.fontMetricsInt
-        val natural = fm.descent - fm.ascent
-        if (px != natural) setLineSpacing((px - natural).toFloat(), 1f)
     }
 
     companion object {
@@ -1383,5 +1257,5 @@ internal object CustomButtonCardSpec : CardSpec(
     masonry = MasonrySize.Static { (raw.opt("card_size") as? Number)?.toInt()?.takeIf { it > 0 } ?: 3 },
     // button-card answers only with `section_mode`: 6 columns, 2 rows; otherwise the full width.
     gridDefaults = { if (raw.optBoolean("section_mode", false)) HaGridSize(6, 2) else HaGridSize(12, null) },
-    optionCheck = { ButtonCardCompat.check(raw, reasons, notes) },
+    optionCheck = { ButtonCardCompat.check(raw, reasons, notes, hasButtonCardTemplatesUrl) },
 )

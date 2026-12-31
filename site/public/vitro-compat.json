@@ -1050,7 +1050,15 @@
         "border-radius",
         "width",
         "max-width",
-        "min-width"
+        "min-width",
+        "height",
+        "max-height",
+        "min-height",
+        "position",
+        "top",
+        "right",
+        "bottom",
+        "left"
       ],
       "state": [
         "color",
@@ -1083,7 +1091,15 @@
         "border-radius",
         "width",
         "max-width",
-        "min-width"
+        "min-width",
+        "height",
+        "max-height",
+        "min-height",
+        "position",
+        "top",
+        "right",
+        "bottom",
+        "left"
       ],
       "label": [
         "color",
@@ -1116,7 +1132,15 @@
         "border-radius",
         "width",
         "max-width",
-        "min-width"
+        "min-width",
+        "height",
+        "max-height",
+        "min-height",
+        "position",
+        "top",
+        "right",
+        "bottom",
+        "left"
       ],
       "custom_field": [
         "color",
@@ -1150,6 +1174,9 @@
         "width",
         "max-width",
         "min-width",
+        "height",
+        "max-height",
+        "min-height",
         "position",
         "top",
         "right",
@@ -5362,6 +5389,34 @@
           "visibility": "@visibility"
         }
       },
+      "meterBadge": {
+        "keys": {
+          "type": "any",
+          "resource": "any",
+          "title": "text",
+          "collection_key": "@energyKey",
+          "visibility": "@visibility"
+        },
+        "note": "resource: read from HA 2027.1 on, where one without a rate is HA's error (NewerCards). Before, HA ignores it"
+      },
+      "rateBadge": {
+        "keys": {
+          "type": "any",
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey",
+          "visibility": "@visibility"
+        },
+        "required": [
+          "resource"
+        ]
+      },
       "badge": {
         "anyOf": [
           {
@@ -5377,8 +5432,9 @@
               "entity": "@entityBadge",
               "entity-filter": "@filterBadge",
               "power-total": "@energyBadge",
-              "gas-total": "@energyBadge",
-              "water-total": "@energyBadge"
+              "gas-total": "@meterBadge",
+              "water-total": "@meterBadge",
+              "energy-rate-total": "@rateBadge"
             }
           }
         ]

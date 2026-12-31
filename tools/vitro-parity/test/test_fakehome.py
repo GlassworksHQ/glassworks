@@ -132,6 +132,21 @@ class Home(unittest.TestCase):
         self.assertEqual("todo", H.panels()["todo"]["component_name"])
         self.assertFalse(H.panels()["todo"]["require_admin"])
 
+    def test_a_player_is_browsed_folder_by_folder(self):
+        self.assertNotIn("media-browser", H.panels())
+        self.case({"panels": ["media-browser"], "media": {"media_player.a": {"": {"title": "Root"}, "x/y": {"title": "In"}, "z": "Not now"}}})
+        self.assertEqual("media-browser", H.panels()["media-browser"]["component_name"])
+        said = []
+
+        class Client:
+            def result(self, _id, result, success=True, error=None):
+                said.append(result if success else error)
+        for ask in ({"entity_id": "media_player.a"}, {"entity_id": "media_player.a", "media_content_id": "x/y"},
+                    {"entity_id": "media_player.a", "media_content_id": "z"}, {"entity_id": "media_player.b"}):
+            H.HANDLERS["media_player/browse_media"](Client(), {"id": 1, **ask})
+        self.assertEqual([{"title": "Root"}, {"title": "In"}, {"code": "unknown_error", "message": "Not now"},
+                          {"code": "entity_not_found", "message": "Entity not found"}], said)
+
     def test_logbook_panel_streams_the_whole_home_or_only_the_picked_entities(self):
         self.assertEqual(H.panels()["logbook"]["component_name"], "logbook")
         self.case({"logbook": [{"entity_id": "light.a", "when": "-30m"}, {"entity_id": "light.b", "when": "-1h"}]})

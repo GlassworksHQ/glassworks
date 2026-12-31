@@ -6,7 +6,6 @@ package dev.glassworks.assist
 
 import dev.glassworks.assist.SpeakerReply.End
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,14 +41,12 @@ class SpeakerReplyTest {
         val r = reply()
         r.answered(true, 200)
         assertEquals(9_200L to End.OVER, r.outlook())
-        assertTrue(r.answeredFirst)
     }
 
     @Test fun `an answer after the sound starts the clock again, as the player may only start now`() {
         val r = reply()
         r.answered(true, 9_000)
         assertEquals(18_000L to End.OVER, r.outlook())
-        assertFalse(r.answeredFirst)
     }
 
     @Test fun `playing later than the answer moves the clock`() {

@@ -379,7 +379,13 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
     }
 
     private val shown = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val shaders = java.util.WeakHashMap<Bitmap, BitmapShader>()
+    /** A shader holds its bitmap, so these are the pictures that stay in memory: see [only]. */
+    private val shaders = HashMap<Bitmap, BitmapShader>()
+
+    /** Only these pictures are still shown. The others can go. */
+    fun only(a: Bitmap?, b: Bitmap?, c: Bitmap?) {
+        if (shaders.keys.retainAll { it === a || it === b || it === c }) shown.shader = null
+    }
 
     /**
      * The lamp's light on its way up to what's held over it: widest and faintest where it lands, with no edges. One small

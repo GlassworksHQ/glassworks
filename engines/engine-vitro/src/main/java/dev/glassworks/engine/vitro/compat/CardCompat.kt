@@ -242,11 +242,16 @@ object CardCompat {
         // instead ([WebFallback]), so its reasons aren't the island's.
         if (!card.nativeOnly) reasons += card.unsupportedOptions
         // The type's own checks (CardSpec.optionCheck): swipe-card's Swiper parameters, button-card's own checker.
-        CardSpecs[card.type]?.optionCheck?.invoke(OptionProbe(raw, reasons, notes))
+        CardSpecs[card.type]?.optionCheck?.invoke(OptionProbe(raw, reasons, notes, card.hasButtonCardTemplatesUrl))
     }
 
     /** What a card spec's `optionCheck` reads: [checkOptions]' locals, and the reasons and notes it adds to. */
-    internal class OptionProbe(val raw: JSONObject, val reasons: MutableSet<String>, val notes: MutableSet<String>) {
+    internal class OptionProbe(
+        val raw: JSONObject,
+        val reasons: MutableSet<String>,
+        val notes: MutableSet<String>,
+        val hasButtonCardTemplatesUrl: Boolean = false,
+    ) {
         val KNOWN_SWIPER_NAMES: Set<String> get() = CardCompat.KNOWN_SWIPER_NAMES
     }
 

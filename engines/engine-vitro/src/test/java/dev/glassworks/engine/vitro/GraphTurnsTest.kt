@@ -113,7 +113,7 @@ class GraphTurnsTest {
         ShadowChoreographer.setPaused(true)
     }
 
-    @After fun framesAsBefore() = ShadowChoreographer.setPaused(false)
+    @After fun framesAsBefore() = try { awaitGraphWork(left) } finally { ShadowChoreographer.setPaused(false) }
 
     @Test fun noGraphIsBuiltWhileThePageScrollsAndEachOnceAfterIt() {
         page(8)
