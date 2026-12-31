@@ -138,7 +138,7 @@ function dockShape(dk: DockPart, body: FrameModel['body'], lean: number, bodyFlo
   const rim = Math.min(4, tall / 8);
   const plate = stadium(dk.width - 2 * rim, tall - 2 * rim).map(([x, v]) => onPlate(x, v, 0.4));
   const pins = [-1.5, -0.5, 0.5, 1.5].map((i) => onPlate(i * 5, -tall / 2 + rim + 7, 0.6));
-  return { polygons: [...sides, pill, toe], plate, pins, floor, front, back, points: [...pill, ...toe] };
+  return { polygons: [...sides, pill, toe], plate, pins, floor, front, back, crown: onPlate(0, tall / 2), points: [...pill, ...toe] };
 }
 
 /** A closed prism: `a` and `b` are its two ends, sampled alike. */
@@ -292,6 +292,8 @@ export type Geometry = {
   dock?: Dock;
   /** a fixed vertical pedestal drawn behind the body */
   pedestal?: Pedestal;
+  /** The back of the body and the plane carrying rear hardware (on a speaker, if present). */
+  rear: { visible: boolean; paint: Record<string, string>; surface: Record<string, string> };
   /** CSS custom properties for the front glass, and for a docked body its lift (--ux, --uy, --us) */
   vars: Record<string, string>;
   /** 2D shift that centres what's drawn */
@@ -474,6 +476,21 @@ export function geometry(m: FrameModel, stageAspect: number, view: View = m.view
   }
 
   const front = rotate([0, 0, 1], LEVEL, lean);
+  const back = rotate([0, 0, -d / 2], LEVEL, lean);
+  // The rear slot follows the actual surface, including the slope of a fabric dock.
+  // Translate its centre in the level frame, then apply the same view as the solids.
+  const surface = (width: number, height: number, y: number, z: number, tilt: number) => ({
+    '--rear-w': String(f3(width * k)), '--rear-h': String(f3(height * k)),
+    '--rear-y': String(f3(y * k)), '--rear-z': String(f3(z * k)), '--rear-tilt': `${tilt}deg`,
+  });
+  let rearSurface = surface(w, h, back[1], back[2], lean);
+  if (ped && pedestalPart) {
+    rearSurface = surface(pedestalPart.width, pedestalPart.height, (ped.top + ped.floor) / 2, ped.zc - pedestalPart.depth / 2, 0);
+  } else if (dock && dockPart) {
+    const [, top, z] = dock.crown;
+    const dy = dock.floor - top, dz = dock.back - z;
+    rearSurface = surface(dockPart.width, Math.hypot(dy, dz), (top + dock.floor) / 2, (z + dock.back) / 2, Math.atan2(dz, dy) * 180 / Math.PI);
+  }
   const pods: Face[] = podShapes.flatMap(({ pod, block, discs }) => [
     ...solidFaces(block, centroid(block.flat()), pod.sides, view, k, Q, 0, pod.dark?.sides),
     ...discs.filter((c) => facing(c.points[0]!, front)).map(({ cap, points }) => ({
@@ -516,6 +533,14 @@ export function geometry(m: FrameModel, stageAspect: number, view: View = m.view
     floorShadow,
     dock: docked,
     pedestal,
+    rear: {
+      visible: facing(back, [0, -front[1], -front[2]]),
+      surface: rearSurface,
+      paint: {
+        '--dev-back-dark': either(m.sides.dark, m.dark?.sides?.dark),
+        '--dev-back-light': either(m.sides.light, m.dark?.sides?.light),
+      },
+    },
     vars: {
       '--wp': pct(sw),
       '--ar': `${f3(ar)} / 1`,

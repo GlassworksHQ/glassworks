@@ -57,6 +57,35 @@ const onStage = (m: FrameModel, aspect: number) => {
   }
 };
 
+describe('rear hardware', () => {
+  it.each(['meta-portal', 'meta-portal-go', 'meta-portal-plus'])('turns through a side view and exposes the back of %s', id => {
+    const m = model(id);
+    const views = [-15, -60, -90, -120, -145, -180, 145];
+    const turned = views.map(ry => {
+      const g = geometry(m, 1.6, { rx: -5, ry });
+      expect(g.faces.length).toBeGreaterThan(0);
+      expect(JSON.stringify(g)).not.toMatch(/NaN|Infinity/);
+      return g.rear.visible;
+    });
+    expect(turned).toEqual([false, false, false, true, true, true, true]);
+  });
+
+  it('anchors to the tilted case, upright pedestal or sloping fabric, in the same units as the body', () => {
+    const view = { rx: 0, ry: 180 };
+    const body = geometry(portal, 1.6, view);
+    expect(body.rear.surface['--rear-tilt']).toBe('13deg');
+    expect(Number(body.rear.surface['--rear-w'])).toBe(parseFloat(body.vars['--wp']!));
+    const stand = geometry(plus, 1.6, view);
+    const k = parseFloat(stand.vars['--wp']!) / plus.body.width;
+    expect(stand.rear.surface['--rear-tilt']).toBe('0deg');
+    expect(Number(stand.rear.surface['--rear-w'])).toBeCloseTo(pedestal.width * k, 2);
+    expect(Number(stand.rear.surface['--rear-h'])).toBeCloseTo(pedestal.height * k, 2);
+    const speaker = geometry(model('meta-portal-go'), 1.6, view);
+    expect(parseFloat(speaker.rear.surface['--rear-tilt']!)).toBeLessThan(0);
+    expect(Number(speaker.rear.surface['--rear-z'])).toBeLessThan(-Number(speaker.vars['--du']) / 2);
+  });
+});
+
 describe('a pedestal', () => {
   it.each([0, 12, 28, 48])('draws the column, its foot and a finite scene at a lean of %s, from any side', (lean) => {
     for (const view of [undefined, { rx: -10, ry: -24 }, { rx: 10, ry: 24 }]) {

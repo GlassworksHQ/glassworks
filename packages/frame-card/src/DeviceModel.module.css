@@ -24,7 +24,8 @@
 
 /* the body: its sides and front glass, which lift off a dock together. It fills the stage, so its
    perspective is the model's, centred where geometry.ts projects from. */
-.slab {
+.slab,
+.rear {
   grid-area: 1 / 1;
   display: grid;
   place-items: center;
@@ -59,6 +60,7 @@
    the same numbers that draw the sides. */
 
 .shadow,
+.back,
 .device {
   grid-area: 1 / 1;
   width: var(--wp);
@@ -77,8 +79,41 @@
    geometry.ts projects the sides with exactly this transform. */
 .device {
   position: relative;
+  backface-visibility: hidden;
   transform: rotateX(var(--rx)) rotateY(var(--ry)) rotateX(var(--lean, 0deg))
     translateZ(calc(var(--u) * var(--du) * 0.5));
+}
+
+.back {
+  border-radius: var(--rad);
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--dev-back-light) 58%, var(--dev-back-dark)), var(--dev-back-dark));
+  box-shadow: inset 0 1px 1px color-mix(in srgb, white 20%, transparent);
+  transform: rotateX(var(--rx)) rotateY(var(--ry)) rotateX(var(--lean))
+    translateZ(calc(var(--u) * var(--du) * -0.5)) rotateY(180deg);
+}
+
+/* The rear hardware is above both the shell and its support. Its local coordinates
+   follow the surface, with x increasing to the right when seen from behind. */
+.rear {
+  z-index: 2;
+  pointer-events: none;
+}
+
+.model:not([data-rear]) .rear {
+  display: none;
+}
+
+.surface {
+  grid-area: 1 / 1;
+  position: relative;
+  transform-style: preserve-3d;
+  width: calc(var(--u) * var(--rear-w));
+  height: calc(var(--u) * var(--rear-h));
+  backface-visibility: hidden;
+  transform: rotateX(var(--rx)) rotateY(var(--ry))
+    translate3d(0, calc(var(--u) * var(--rear-y)), calc(var(--u) * var(--rear-z)))
+    rotateX(var(--rear-tilt)) rotateY(180deg);
 }
 
 /* the slab's sides, computed and shaded; stage units, 100 wide (50 high on a 2:1 stage) */

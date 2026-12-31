@@ -176,6 +176,38 @@ describe('/meta-portal prepared USB flow with Allow prompt', () => {
     expect(screen.getByRole('img', { name: 'Plug in a USB-C data cable' })).toBeTruthy();
   });
 
+  it.each([
+    [metaPortal, metaPortalSim, '[data-body] line'],
+    [metaPortalPlus, metaPortalPlusSim, '[data-pedestal]'],
+    [metaPortalGo, metaPortalGoSim, '[data-dock]'],
+  ] as const)('turns the same $id model around for the hardware steps and back on replay', async (frame, sim, support) => {
+    const session = await usbDemo(frame, sim, 'find', true);
+    const { container } = render(<Screens session={session} />);
+    const player = within(screen.getByRole('group', { name: 'Animation controls' }));
+    const stage = container.querySelector('.recview')!;
+    const body = stage.querySelector('[data-body]');
+    const hardware = stage.querySelector('svg[data-case]');
+    expect(body).toBeTruthy();
+    expect(hardware).toBeTruthy();
+    expect(stage.querySelector('[data-rear]')).toBeNull();
+    fireEvent.click(player.getByRole('button', { name: /Pause animation/ }));
+    if (frame === metaPortalGo) {
+      fireEvent.click(player.getByRole('button', { name: /Lift the rubber cover/ }));
+      expect(stage.querySelector('[data-rear] [data-body]')).toBe(body);
+      expect(hardware!.querySelector('[id$="-driver"]')?.getAttribute('opacity')).toBe('1');
+    }
+    fireEvent.click(player.getByRole('button', { name: /Plug in a USB-C/ }));
+    expect(stage.querySelector('[data-rear] [data-body]')).toBe(body);
+    expect(stage.querySelector(support)).toBeTruthy();
+    expect(stage.querySelector('svg[data-case]')).toBe(hardware);
+    const axis = hardware!.querySelector('[id$="-axis"]')!;
+    expect(stage.querySelector('svg[data-lead] use')?.getAttribute('href')).toBe('#' + axis.id);
+    expect(Number(axis.querySelector('[id$="-plug"]')?.getAttribute('opacity'))).toBeGreaterThan(0);
+    fireEvent.click(player.getByRole('button', { name: /Replay animation/ }));
+    expect(stage.querySelector('[data-rear]')).toBeNull();
+    expect(stage.querySelector('[data-body]')).toBe(body);
+  });
+
   it('shows the browser picker before the trust prompt and never advances the installer from a preview', async () => {
     const session = await usbDemo(metaPortalGo, metaPortalGoSim, 'debug', true);
     render(<Screens session={session} />);

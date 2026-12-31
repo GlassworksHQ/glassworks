@@ -96,6 +96,31 @@ describe('one instruction player for the enclosure, touchscreen and computer', (
     }
   });
 
+  it.each([true, false])('turns once for the rear steps, stays there until the plug seats and turns back (cover %s)', covered => {
+    const f = { ...guide, steps: guide.steps.filter(step => covered || step !== 'cover') };
+    const tl = timeline(f);
+    const node = document.createElement('div');
+    node.innerHTML = '<svg data-case></svg>';
+    const turn = vi.fn();
+    const p = mount(node, f, undefined, undefined, { onTurn: turn });
+    expect(turn).toHaveBeenLastCalledWith(0);
+    const [start] = tl.beats[f.steps.indexOf(covered ? 'cover' : 'plug')]!;
+    p.draw(start + 0.5);
+    const midway = turn.mock.lastCall![0];
+    expect(midway).toBeGreaterThan(0);
+    expect(midway).toBeLessThan(1);
+    p.draw(tl.toPort!.start);
+    expect(turn).toHaveBeenLastCalledWith(1);
+    p.draw(tl.plug!.end);
+    expect(turn).toHaveBeenLastCalledWith(1);
+    p.seek(f.steps.indexOf('pick'));
+    expect(turn).toHaveBeenLastCalledWith(0);
+    p.seek(f.steps.indexOf('plug'));
+    expect(turn).toHaveBeenLastCalledWith(1);
+    p.seek(f.steps.indexOf('menu'));
+    expect(turn).toHaveBeenLastCalledWith(0);
+  });
+
   it('keeps the handle insert flat until the blade is under it, then flexes the lip before the ends release', () => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     const p = mount(svg, guide);

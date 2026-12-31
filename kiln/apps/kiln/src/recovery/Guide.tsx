@@ -14,6 +14,7 @@ export function useGuide(data?: RecoveryData, { uplight = false, pose = 'play' }
   const id = useId();
   const element = useRef<SVGSVGElement | HTMLDivElement | null>(null);
   const player = useRef<Player | null>(null);
+  const turn = useRef<((amount: number) => void) | null>(null);
   const pending = useRef<number | null>(null);
   const [beat, setBeat] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -23,7 +24,7 @@ export function useGuide(data?: RecoveryData, { uplight = false, pose = 'play' }
     const p = mount(node, data, i => { if (i >= 0) setBeat(i); }, {
       wiring: t('recovery.uart.wiring'), vcc: t('recovery.uart.vcc'),
       uartTitle: (label, voltage) => t('recovery.uart.title', { label, voltage }),
-    }, { uplight, pose });
+    }, { uplight, pose, onTurn: amount => turn.current?.(amount) });
     player.current = p;
     const reducedStep = pose === 'play' ? (data.screen ? 0 : data.steps.length - 1) : undefined;
     const motion = reducedStep === undefined ? undefined : window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -82,14 +83,15 @@ export function useGuide(data?: RecoveryData, { uplight = false, pose = 'play' }
     <GuideControls labels={labels} beat={index} playing={playing} onSeek={onSeek} onToggle={onToggle} onReplay={onReplay} />
   );
   const detail = isDetail(step);
+  const rear = data.port?.edge === 'back' && data.steps.some(move => move === 'cover' || move === 'plug');
   const drawing = data.steps.some(isDetail) ? (
     <div ref={ref} id={id} className={s.stage} role="img" aria-label={labels[index]}>
-      {data.steps.some(move => !isDetail(move)) && (
+      {!rear && data.steps.some(move => !isDetail(move)) && (
         <svg data-case="" data-scene={detail ? undefined : step} style={{ display: detail ? 'none' : 'block' }} aria-hidden="true" />
       )}
-      {detail && (
+      {(detail || rear) && (
         <div className={s.scene} data-scene={step} aria-hidden="true">
-          <DeviceDetail data={data} step={step} id={id} />
+          <DeviceDetail data={data} step={step} id={id} turn={rear ? turn : undefined} />
         </div>
       )}
     </div>

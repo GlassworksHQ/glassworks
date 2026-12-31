@@ -65,6 +65,7 @@ const onStand = (f: RecoveryData, [x, y, z]: Screw) => !!f.stand && z !== undefi
 interface Span { start: number; end: number }
 interface Timeline {
   beats: [start: number, end: number][];
+  turn?: Span; returnTurn?: Span;
   screws?: { starts: number[]; dur: number };
   stand?: Span;
   cover?: Span; reveal?: Span; focus?: Span; hold?: Span; toPort?: Span; plug?: Span; click?: Span;
@@ -95,6 +96,9 @@ export function timeline(f: RecoveryData): Timeline {
   let t = firstStep && (rear || isDetail(firstStep)) ? 0 : 0.3;
   for (const step of f.steps) {
     const start = t;
+    if (rear && !tl.turn && (step === 'cover' || step === 'plug')) {
+      tl.turn = { start: t, end: t + 1 };
+    }
     if (step === 'screws') {
       const screws = f.cover?.screws ?? [];
       const last = screws.map((s) => onStand(f, s)).lastIndexOf(true);
@@ -130,10 +134,11 @@ export function timeline(f: RecoveryData): Timeline {
       t += d + 1.2;
     } else if (step === 'plug') {
       const d = rear ? 2.2 : pan();
-      tl.toPort = { start: t, end: t + d };
+      tl.toPort = { start: tl.turn ? Math.max(t, tl.turn.end) : t, end: t + d };
       tl.plug = { start: t + d, end: t + d + (rear ? 0.9 : 0.7) };
       tl.click = { start: t + d + (rear ? 0.85 : 0.65), end: t + d + (rear ? 1.4 : 1.2) };
       t += d + (rear ? 2.2 : 0.7);
+      if (rear) tl.returnTurn = { start: t - 0.9, end: t };
     } else if (step === 'corner' || step === 'menu') {
       t += 6;
     } else if (step === 'pick') {
@@ -176,6 +181,8 @@ export interface MountOptions {
   uplight?: boolean;
   /** Static pose matching Connect's non-playing states (Waiting, Found, Nothing found). */
   pose?: RecoveryPose;
+  /** Follow the model from its screen (0) to the rear hardware (1). */
+  onTurn?: (amount: number) => void;
 }
 
 /** Where the camera looks: `f` (pre-zoom) shows at `a` on screen, zoomed `z`; a spotlight of radius `r`, dimming `dim`. */
@@ -198,6 +205,90 @@ function socketGlow(t: number, approach: Span, insertion: Span) {
     : 0;
 }
 
+const connector = plugDrawing();
+// A plug on its cable, pointing in along +x of its own frame; `id` names its parts (the USB's has none).
+const plugArt = (id: string, [x, y]: Mm, angle: number, scale: number, flip = false) => `<g transform="translate(${x} ${y}) rotate(${angle})${scale !== 1 || flip ? ` scale(${scale}${flip ? ` ${-scale}` : ''})` : ''}"><clipPath id="kr-out${id}"><rect x="0" y="-60" width="400" height="120"/></clipPath>
+       <path id="kr-guide${id}" d="M8 0H8" style="stroke:var(--ember-a)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="4 4" fill="none"/>
+       <g clip-path="url(#kr-out${id})"><g id="kr-plug${id}">
+         ${connector.body}
+       </g></g></g>`;
+
+const portRings = ([x, y]: Mm, g: number) => `<ellipse id="kr-portGlow" cx="${x}" cy="${y}" rx="${16 * g}" ry="${9 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${1.6 * g}"/>
+  <ellipse id="kr-click" cx="${x}" cy="${y}" rx="${9 * g}" ry="${5 * g}" fill="none" style="stroke:var(--ember-a)" stroke-width="${1.5 * g}"/>`;
+
+/** Bind the shared connector motion to the drawing that owns the socket. */
+function bindDrawing(svg: SVGSVGElement, drawing: string, tl: Timeline, prefix = 'kr-') {
+  svg.innerHTML = drawing.replaceAll('id="kr-', 'id="' + prefix).replaceAll('url(#kr-', 'url(#' + prefix);
+  const $ = (id: string) => svg.querySelector('#' + prefix + id);
+  const set = (id: string, a: string, v: string | number) => { $(id)?.setAttribute(a, String(v)); };
+  // A plug: its guide line while the camera gets there, the glow on its socket, sliding in, the click.
+  const plugIn = (t: number, id: string, glow: string, click: string, [cx, cy]: Mm, tp: Span, pl: Span, cl: Span) => {
+    const gd = ease(seg(t, tp.start + 0.1, tp.end));
+    set('guide' + id, 'd', `M8 0H${(8 + 122 * gd).toFixed(1)}`);
+    set('guide' + id, 'opacity', t > tp.start && t < pl.start + 0.5 ? 1 - seg(t, pl.start + 0.2, pl.start + 0.5) : 0);
+    const strength = socketGlow(t, tp, pl);
+    set(glow, 'opacity', strength ? strength.toFixed(3) : 0);
+    const pp = seg(t, pl.start, pl.end);
+    const d = t < pl.start - 0.3 ? 170 : t < pl.start ? lerp(170, 120, ease(seg(t, pl.start - 0.3, pl.start))) : 120 * (1 - outBack(pp));
+    set('plug' + id, 'transform', `translate(${d.toFixed(2)} 0)`);
+    const out = ease(seg(t, tl.out - 0.8, tl.out));
+    set('plug' + id, 'opacity', (t > pl.start - 0.3 && t < tl.T ? ease(seg(t, pl.start - 0.3, pl.start + 0.3)) * (1 - out) : 0).toFixed(3));
+    const kc = seg(t, cl.start, cl.end);
+    const scl = 1 + 2.4 * kc;
+    set(click, 'transform', `translate(${cx} ${cy}) scale(${scl}) translate(${-cx} ${-cy})`);
+    set(click, 'opacity', t > cl.start && t < cl.end ? (1 - kc).toFixed(3) : 0);
+  };
+  return { $, set, plugIn };
+}
+
+/** Hardware on the model's rear surface. The model itself stays in the scene throughout. */
+function rearDrawing(svg: SVGSVGElement, at: Parameters<typeof rearFace>[0], tl: Timeline) {
+  const { w, h, x, y, art } = rearFace(at, !!tl.cover);
+  const port: Mm = [x, y];
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  const drawing = `<defs>${connector.gradient}
+    <g id="kr-axis">${plugArt('', [0, 0], 0, 1, at === 'pedestal')}</g>
+  </defs>${art}${portRings(port, 1)}`;
+  // Reading guides can mount several chapters at once. Keep paint and clips local.
+  const owner = svg.parentElement?.closest('[id]')?.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const { $, set, plugIn } = bindDrawing(svg, drawing, tl, owner ? 'kr-' + owner + '-' : undefined);
+  const lead = svg.parentElement?.querySelector<SVGSVGElement>('svg[data-lead]');
+  if (lead) {
+    lead.style.left = `${x / w * 100}%`;
+    lead.style.top = `${y / h * 100}%`;
+    lead.querySelector('use')!.setAttribute('href', '#' + $('axis')!.id);
+  }
+  return (t: number) => {
+    if (tl.cover && tl.reveal) {
+      const { cover, reveal } = tl;
+      const contact = cover.start - 0.32;
+      const approach = ease(seg(t, cover.start - 0.87, contact));
+      const slide = ease(seg(t, contact, cover.start));
+      const lever = ease(seg(t, cover.start, reveal.start - 0.25));
+      const release = ease(seg(t, reveal.start, reveal.end));
+      const withdraw = ease(seg(t, reveal.start + 0.1, cover.end - 0.18));
+      const pull = ease(seg(t, (reveal.start + reveal.end) / 2, cover.end));
+
+      // The tip slides behind the straight lower lip, then rises with it.
+      // The ends stay seated until they spring free and catch up with the center.
+      const lift = 24;
+      const reach = 1 - approach + withdraw;
+      const x = 5 * (1 - slide) - 0.7 * lift * lever + 30 * reach;
+      const y = 38 - 9 * slide - lift * lever + 155 * reach;
+      set('driver', 'transform', `translate(${x} ${y}) rotate(${78 + 13 * (lever - withdraw)}) scale(1.2)`);
+      set('driver', 'opacity', Math.min(1, approach * 3) * (1 - withdraw));
+      set('edge', 'opacity', 1 - slide);
+      const flex = lever - release;
+      set('lip', 'd', rubberLip(lift * flex));
+      set('lipSide', 'd', rubberLip((lift - 5) * flex));
+      set('insert', 'transform', `translate(${-0.7 * lift * release - 120 * pull} ${-lift * release - 168 * pull})`);
+      set('insert', 'opacity', 1 - pull);
+    }
+    if (tl.toPort && tl.plug && tl.click) plugIn(t, '', 'portGlow', 'click', port, tl.toPort, tl.plug, tl.click);
+  };
+}
+
 /** The isometric case and exposed board. Static poses share the same parts and dimensions. */
 function caseDrawing(
   svg: SVGSVGElement,
@@ -206,6 +297,7 @@ function caseDrawing(
   words: PlayerWords,
   options?: MountOptions,
 ) {
+  if (f.port?.edge === 'back') return rearDrawing(svg, f.port.at, tl);
   const uplight = Boolean(options?.uplight);
   const pose: RecoveryPose = options?.pose ?? 'play';
   const W = f.body.w, H = f.body.h;
@@ -223,8 +315,7 @@ function caseDrawing(
     // Leave generous vertical clearance above for cover lift / callouts and margin for bottom plugs.
     const bottomReserve = f.port?.edge === 'bottom' ? 36 : 0;
     k = Math.min(520 / rawW, (282 - bottomReserve) / rawH);
-    // Keep an exposed rear USB socket and its plug legible in the full-case view.
-    g = f.port?.edge === 'back' ? 1 : Math.min(1, (k * s) / FULL);
+    g = Math.min(1, (k * s) / FULL);
   }
   const u = (mm: number) => mm * k;
   const Wu = u(W), Hu = u(H);
@@ -261,11 +352,7 @@ function caseDrawing(
   });
 
   let PORT: { top: Mm; at: Mm; angle: number; visible: boolean } | null = null;
-  const rear = f.port?.edge === 'back' ? rearFace(f.port.at, Wu, Hu, R, g, !!tl.cover) : undefined;
-  if (rear) {
-    const at = P(rear.x, rear.y);
-    PORT = { top: at, at, angle: -90, visible: true };
-  } else if (f.port && f.port.edge !== 'back') {
+  if (f.port) {
     const a = u(f.port.at);
     const inset = u(f.port.inset ?? 0);
     const edge = { top: [a, inset, -30, false], bottom: [a, Hu - inset, 150, true], left: [inset, a, -150, false], right: [Wu - inset, a, 30, true] }[f.port.edge] as [number, number, number, boolean];
@@ -361,13 +448,6 @@ function caseDrawing(
     <text x="320" y="369" font-size="15" style="fill:var(--s-fg)">${words.vcc}</text>
   </g>` : '';
 
-  const connector = plugDrawing();
-  // A plug on its cable, pointing in along +x of its own frame; `id` names its parts (the USB's has none).
-  const plugArt = (id: string, [x, y]: Mm, angle: number, scale: number, flip = false) => `<g transform="translate(${x} ${y}) rotate(${angle})${scale !== 1 || flip ? ` scale(${scale}${flip ? ` ${-scale}` : ''})` : ''}"><clipPath id="kr-out${id}"><rect x="0" y="-60" width="400" height="120"/></clipPath>
-       <path id="kr-guide${id}" d="M8 0H8" style="stroke:var(--ember-a)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="4 4" fill="none"/>
-       <g clip-path="url(#kr-out${id})"><g id="kr-plug${id}">
-         ${connector.body}
-       </g></g></g>`;
   const plug = PORT ? plugArt('', PORT.at, PORT.angle, g < 1 ? g : 1) : '';
   // The power cord: its socket on the body under the back, the cord lying toward its face. A mains plug
   // is about twice a USB plug. Its cable bends the other way to the USB's, clear of a switch beside it.
@@ -466,16 +546,15 @@ ${uplight ? '' : `<rect width="${VB.w}" height="${VB.h}" style="fill:var(--night
   <g transform="translate(0 ${depth})"><g transform="${MX}"><rect width="${Wu}" height="${Hu}" rx="${R}" fill="${M.caseSide}" style="stroke:var(--s-fg)" stroke-opacity=".16"/></g></g>
   <g transform="${MX}">
     <rect width="${Wu}" height="${Hu}" rx="${R}" fill="url(#kr-case)" style="stroke:var(--s-fg)" stroke-opacity=".22"/>
-    ${rear ? rear.art : `<rect x="${u(3)}" y="${u(3)}" width="${Wu - u(6)}" height="${Hu - u(6)}" rx="${R * 0.6}" fill="${M.boardBed}" style="stroke:var(--s-fg)" stroke-opacity=".08"/>
+    <rect x="${u(3)}" y="${u(3)}" width="${Wu - u(6)}" height="${Hu - u(6)}" rx="${R * 0.6}" fill="${M.boardBed}" style="stroke:var(--s-fg)" stroke-opacity=".08"/>
     <g clip-path="url(#kr-board)">${board}<rect id="kr-sweep" x="-200" y="-60" width="160" height="${Hu + 120}" fill="url(#kr-sweepG)" transform="rotate(20 ${Wu / 2} ${Hu / 2})"/></g>
     ${pads ? contacts : BTN ? `${[0, 1, 2].map((i) => `<circle id="kr-r${i}" cx="${BTN[0]}" cy="${BTN[1]}" r="${10 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${2 * g}"/>`).join('')}
-    ${cap(BTN, 'id="kr-btn"')}` : ''}${recessArt}`}
+    ${cap(BTN, 'id="kr-btn"')}` : ''}${recessArt}
   </g>
   ${uartArt}
   ${cordArt}
   ${switchArt}
-  ${PORT ? `<ellipse id="kr-portGlow" cx="${PORT.top[0]}" cy="${PORT.top[1]}" rx="${16 * g}" ry="${9 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${1.6 * g}"/>
-  <ellipse id="kr-click" cx="${PORT.top[0]}" cy="${PORT.top[1]}" rx="${9 * g}" ry="${5 * g}" fill="none" style="stroke:var(--ember-a)" stroke-width="${1.5 * g}"/>` : ''}
+  ${PORT ? portRings(PORT.top, g) : ''}
   ${SW ? `<ellipse id="kr-swGlow" cx="${SW[0]}" cy="${SW[1]}" rx="${16 * g}" ry="${9 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${1.6 * g}" opacity="0"/>
   <ellipse id="kr-swClick" cx="${SW[0]}" cy="${SW[1]}" rx="${9 * g}" ry="${5 * g}" fill="none" style="stroke:var(--ember-a)" stroke-width="${1.5 * g}" opacity="0"/>` : ''}
   ${PORT && PORT.visible ? plug : ''}
@@ -494,14 +573,9 @@ ${uartNote}
 <g id="kr-ready" opacity="0"><rect x="0" y="-16" width="${36 + 6.6 * says.length}" height="32" rx="16" style="fill:var(--night);stroke:var(--green)" fill-opacity=".92" stroke-opacity=".5"/><circle cx="16" cy="0" r="4" style="fill:var(--green)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">${says}</text></g>
 </g>`;
 
-  // Reading guides can mount several chapters at once. Bind paint and clips to their own SVG.
-  const owner = svg.parentElement?.id.replace(/[^a-zA-Z0-9_-]/g, '');
-  const prefix = rear && owner ? 'kr-' + owner + '-' : 'kr-';
-  svg.innerHTML = drawing.replaceAll('id="kr-', 'id="' + prefix).replaceAll('url(#kr-', 'url(#' + prefix);
-  const $ = (id: string) => svg.querySelector('#' + prefix + id);
+  const { $, set, plugIn } = bindDrawing(svg, drawing, tl);
   bridge?.labels.forEach((label, i) => { $('pad' + i)!.querySelector('text')!.textContent = label; });
   if (resistorText) { const rt = $('resistor')?.querySelector('text'); if (rt) rt.textContent = resistorText; }
-  const set = (id: string, a: string, v: string | number) => { $(id)?.setAttribute(a, String(v)); };
   const title = $('uartTitle');
   if (title && uart) title.textContent = words.uartTitle(uart.label, uart.voltage);
   const adjacent = $('adjacent');
@@ -576,29 +650,7 @@ ${uartNote}
     }
     const coverStart = tl.cover ? tl.cover.start : 0;
     svg.querySelectorAll('.kr-halo').forEach((h) => h.setAttribute('opacity', sc && t < coverStart ? '0.8' : '0'));
-    if (rear && tl.cover && tl.reveal) {
-      const { cover, reveal } = tl;
-      const contact = cover.start - 0.32;
-      const approach = ease(seg(t, cover.start - 1.25, contact));
-      const slide = ease(seg(t, contact, cover.start));
-      const lever = ease(seg(t, cover.start, reveal.start - 0.25));
-      const release = ease(seg(t, reveal.start, reveal.end));
-      const withdraw = ease(seg(t, reveal.start + 0.1, cover.end - 0.18));
-      const pull = ease(seg(t, (reveal.start + reveal.end) / 2, cover.end));
-
-      // The tip slides behind the straight lower lip, then rises with it.
-      // The ends stay seated until they spring free and catch up with the center.
-      const lift = 24;
-      const reach = 1 - approach + withdraw;
-      const x = 5 * (1 - slide) - 0.7 * lift * lever + 30 * reach;
-      const y = 38 - 9 * slide - lift * lever + 155 * reach;
-      set('driver', 'transform', `translate(${x} ${y}) rotate(${78 + 13 * (lever - withdraw)}) scale(1.2)`);
-      set('driver', 'opacity', Math.min(1, approach * 3) * (1 - withdraw));
-      set('edge', 'opacity', 1 - slide);
-      set('lip', 'd', rubberLip(lift * (lever - release)));
-      set('insert', 'transform', `translate(${-0.7 * lift * release - 120 * pull} ${-lift * release - 168 * pull})`);
-      set('insert', 'opacity', 1 - pull);
-    } else if (tl.cover) {
+    if (tl.cover) {
       const c = ease(seg(t, tl.cover.start, tl.cover.end));
       set('cover', 'transform', `translate(${(uplight ? 24 : 40) * c} ${(uplight ? -68 : -110) * c})`);
       set('cover', 'opacity', (1 - c).toFixed(3));
@@ -652,25 +704,8 @@ ${uartNote}
       });
       ($('btn') as SVGElement | null)?.style.setProperty('fill', holding ? 'var(--ember-b)' : M.button);
     }
-    // A plug: its guide line while the camera gets there, the glow on its socket, sliding in, the click.
-    const plugIn = (id: string, glow: string, click: string, [cx, cy]: Mm, tp: Span, pl: Span, cl: Span) => {
-      const gd = ease(seg(t, tp.start + 0.1, tp.end));
-      set('guide' + id, 'd', `M8 0H${(8 + 122 * gd).toFixed(1)}`);
-      set('guide' + id, 'opacity', t > tp.start && t < pl.start + 0.5 ? 1 - seg(t, pl.start + 0.2, pl.start + 0.5) : 0);
-      const strength = socketGlow(t, tp, pl);
-      set(glow, 'opacity', strength ? strength.toFixed(3) : 0);
-      const pp = seg(t, pl.start, pl.end);
-      const d = t < pl.start - 0.3 ? 170 : t < pl.start ? lerp(170, 120, ease(seg(t, pl.start - 0.3, pl.start))) : 120 * (1 - outBack(pp));
-      set('plug' + id, 'transform', `translate(${d.toFixed(2)} 0)`);
-      const out = ease(seg(t, tl.out - 0.8, tl.out));
-      set('plug' + id, 'opacity', (t > pl.start - 0.3 && t < tl.T ? ease(seg(t, pl.start - 0.3, pl.start + 0.3)) * (1 - out) : 0).toFixed(3));
-      const kc = seg(t, cl.start, cl.end);
-      const scl = 1 + 2.4 * kc;
-      set(click, 'transform', `translate(${cx} ${cy}) scale(${scl}) translate(${-cx} ${-cy})`);
-      set(click, 'opacity', t > cl.start && t < cl.end ? (1 - kc).toFixed(3) : 0);
-    };
-    if (PORT && tl.plug && tl.click) plugIn('', 'portGlow', 'click', PORT.top, tl.toPort ?? never, tl.plug, tl.click);
-    if (CORD && tl.toCord && tl.cordIn && tl.cordClick) plugIn('C', 'cordGlow', 'cordClick', CORD, tl.toCord, tl.cordIn, tl.cordClick);
+    if (PORT && tl.plug && tl.click) plugIn(t, '', 'portGlow', 'click', PORT.top, tl.toPort ?? never, tl.plug, tl.click);
+    if (CORD && tl.toCord && tl.cordIn && tl.cordClick) plugIn(t, 'C', 'cordGlow', 'cordClick', CORD, tl.toCord, tl.cordIn, tl.cordClick);
     if (SW && tl.toSwitch && tl.flip) {
       const ts = tl.toSwitch, fl = tl.flip;
       set('swGlow', 'opacity', t > ts.start + 0.1 && t < fl.start + 0.1 ? (0.35 + 0.6 * (Math.sin((t - ts.start) * 7) + 1) / 2).toFixed(3) : 0);
@@ -783,8 +818,9 @@ function drawDetail(node: HTMLDivElement, f: RecoveryData, tl: Timeline, index: 
   };
   const shift = (x: number, y: number, unit = 'px') => `translate(${x.toFixed(2)}${unit}, ${y.toFixed(2)}${unit})`;
   const enter = phase(0, 0.09);
-  set('view-opacity', 0.68 + 0.32 * enter - 0.22 * phase(0.95, 1));
-  set('view-shift', shift(0, 4 * (1 - enter)));
+  const turning = step === 'menu' && tl.turn;
+  set('view-opacity', turning ? 1 : 0.68 + 0.32 * enter - 0.22 * phase(0.95, 1));
+  set('view-shift', shift(0, turning ? 0 : 4 * (1 - enter)));
 
   // A contact approaches the target, compresses on touch and fades as it lifts.
   function tap(part: string, x: number, y: number, at: number, width: number) {
@@ -838,6 +874,7 @@ export function mount(
   const enabled = !options?.pose || options.pose === 'play';
   let position = tl.beats[0]?.[0] === 0 ? 0 : 0.5;
   let lastBeat = -2;
+  let lastTurn = -1;
   let playing = false;
   let visible = true;
   let raf: number | undefined;
@@ -846,6 +883,18 @@ export function mount(
   function draw(t: number, still = false) {
     const index = beat(t);
     const step = f.steps[index];
+    if (tl.turn) {
+      const back = tl.returnTurn;
+      const turn = ease(seg(t, tl.turn.start, tl.turn.end)) - (back ? ease(seg(t, back.start, back.end)) : 0);
+      if (turn !== lastTurn) {
+        lastTurn = turn;
+        options?.onTurn?.(turn);
+      }
+      // A seek can skip the menu entirely. Keep its final screen on the front during the turn.
+      if (node instanceof HTMLDivElement && index !== lastBeat && (step === 'cover' || step === 'plug')) {
+        drawDetail(node, f, tl, f.steps.indexOf('menu'), tl.turn.start, still);
+      }
+    }
     if (node instanceof HTMLDivElement && step && isDetail(step)) {
       drawDetail(node, f, tl, index, t, still);
     } else drawCase?.(t);

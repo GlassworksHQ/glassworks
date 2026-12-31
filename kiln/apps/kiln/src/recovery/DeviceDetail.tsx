@@ -1,4 +1,5 @@
 import { DeviceModel } from '@glassworks/frame-card';
+import { useImperativeHandle, useState, type Ref } from 'react';
 import type { GuideStep, RecoveryData } from '@glassworks/kiln-core';
 import { FRAMES, RENDERS } from '../frames/catalog';
 import { useKilnT } from '../i18n/kiln';
@@ -82,16 +83,29 @@ function TrustPrompt({ allow }: { allow: boolean }) {
   );
 }
 
-/** Static artwork for the active action. player.ts positions every moving part. */
-export function DeviceDetail({ data, step, id }: { data: RecoveryData; step: GuideStep; id: string }) {
+/** Keep the moving view local to the model. The guide's one clock drives the turn and the tools. */
+export function DeviceDetail({ data, step, id, turn }: {
+  data: RecoveryData; step: GuideStep; id: string; turn?: Ref<(amount: number) => void>;
+}) {
+  const [amount, setAmount] = useState(0);
+  useImperativeHandle(turn, () => setAmount, []);
   const screen = data.screen;
   const design = FRAMES.find(f => f.id === data.frame);
   if (step === 'pick') return <UsbPicker name={screen?.short ?? data.name} />;
   if (!design || !screen) return null;
+  const at = data.port?.edge === 'back' ? data.port.at : undefined;
+  // Look past the kickstand on the left, or around the speaker on the right.
+  const yaw = at === 'speaker' ? 141 : -142;
+  const pitch = at === 'pedestal' ? -5 : -13;
+  const view = { rx: -5 + (pitch + 5) * amount, ry: -15 + (yaw + 15) * amount };
   return (
-    <DeviceModel id={id} model={design.model} label={data.name} view={{ rx: -5, ry: -15 }} aspect={640 / 400}>
+    <DeviceModel id={id} model={design.model} label={data.name} view={view} aspect={640 / 400}
+      rear={turn && <>
+        <svg className={s.hardware} data-case="" />
+        <svg className={s.lead} data-lead="" viewBox="0 -60 320 120"><use /></svg>
+      </>}>
       {step === 'corner' && <Corner data={data} settings={screen.undoSettings} />}
-      {step === 'menu' && <Menu settings={screen.settings} page={screen.page} tap={screen.tap} />}
+      {(step === 'menu' || step === 'cover' || step === 'plug') && <Menu settings={screen.settings} page={screen.page} tap={screen.tap} />}
       {(step === 'trust' || step === 'allow') && <TrustPrompt allow={step === 'allow'} />}
     </DeviceModel>
   );
