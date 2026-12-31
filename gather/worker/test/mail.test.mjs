@@ -69,7 +69,7 @@ async function setup({ patch = [], bindings = {}, answer, dns, own = false } = {
         const url = new URL(req.url);
         if (url.hostname === 'cloudflare-dns.com') {
           asked.push(url.searchParams.get('name'));
-          return Response.json(dns?.(url.searchParams.get('name')) ?? { Status: 0, Answer: [{ type: 15, data: '10 mx.example.' }] });
+          return Response.json((await dns?.(url.searchParams.get('name'))) ?? { Status: 0, Answer: [{ type: 15, data: '10 mx.example.' }] });
         }
         assert.equal(req.method + ' ' + req.url, 'POST https://api.resend.com/emails');
         assert.equal(req.headers.get('Authorization'), 'Bearer test-only');
@@ -120,8 +120,8 @@ async function setup({ patch = [], bindings = {}, answer, dns, own = false } = {
   const quit = () => testing({ call: 'quit' }).then((r) => assert.equal(r.status, 500));
   const peek = async (query) => (await testing({ call: 'peek', args: [query] })).json();
   /** A signed event of Resend's webhook. */
-  const event = async (type, { id }, { key = secret, at = Math.floor((Date.now() + ahead) / 1000), change = '', name = randomUUID() } = {}) => {
-    const body = JSON.stringify({ type, data: { email_id: id } });
+  const event = async (type, { id, to, tags = [] }, { key = secret, at = Math.floor((Date.now() + ahead) / 1000), change = '', name = randomUUID() } = {}) => {
+    const body = JSON.stringify({ type, data: { email_id: id, to, tags: Object.fromEntries(tags.map((t) => [t.name, t.value])) } });
     const sign = createHmac('sha256', Buffer.from(key, 'base64')).update(`${name}.${at}.${body}`).digest('base64');
     const headers = { 'svix-id': name, 'svix-timestamp': String(at), 'svix-signature': 'v1,AAAA v1,' + sign };
     return (await fetch(s.origin + '/mail/events', { method: 'POST', headers, body: body + change })).status;
@@ -240,7 +240,7 @@ test('the link opens the reply once, in one browser, and shows no more than that
   assert.equal((await phone.shared()).status, 410);
 });
 
-test('a new link goes to the saved address only, ends the old one, and there are five mails at most', async () => {
+test('a new link goes to the saved address only, ends the old one once it is opened, and there are five mails at most', async () => {
   const { browser, reply, again, mails, later } = await setup({ own: true, patch: [['address: 5, day: 50', 'address: 50, day: 50']] });
   const me = browser(),
     phone = browser();
@@ -262,9 +262,14 @@ test('a new link goes to the saved address only, ends the old one, and there are
   assert.equal(mails.length, 2);
   assert.deepEqual(mails[1].to, ['ash@example.com']);
   assert.notEqual(tokenOf(mails[1]), first);
+  // Anyone with the report's id can ask for a link, so asking alone takes nothing from whoever reads the reply now.
+  await ok(phone.shared());
+  await ok(phone.open(first));
+  const laptop = browser();
+  await ok(laptop.open(tokenOf(mails[1])));
   assert.equal((await phone.shared()).status, 410);
   assert.equal((await phone.open(first)).status, 410);
-  await ok(phone.open(tokenOf(mails[1])));
+  await ok(laptop.shared());
   for (let n = 3; n <= 7; n++) {
     await again(id);
     await later(hour);
@@ -682,9 +687,113 @@ test('an event that is faster than the answer to us is kept', async () => {
   assert.equal(await s.event('email.bounced', s.mails[0], { at: Math.floor(Date.now() / 1000) + 300 }), 200);
   await s.later(7 * minute);
   assert.equal(await other.state(), 'refused');
-  // One about somebody else's mail isn't stored.
-  assert.equal(await s.event('email.bounced', { id: randomUUID() }), 200);
-  assert.deepEqual((await s.peek('SELECT * FROM early')).rows, []);
+  // One about a mail that isn't ours changes nothing.
+  for (const tags of [[], [{ name: 'mail', value: randomUUID() }]])
+    assert.equal(await s.event('email.bounced', { id: randomUUID(), to: ['slow@example.com'], tags }), 200);
+});
+
+test('a bounce counts although a restart lost Resend’s answer and the retry was cancelled', async () => {
+  for (const type of ['email.bounced', 'email.complained', 'email.suppressed']) {
+    let s;
+    const crash = { left: 1 };
+    s = await setup({ own: true, answer: async () => void (crash.left-- > 0 && (await s.quit())) });
+    const r = await s.asking('gone@example.com');
+    const asked = await r.ask('logo');
+    await fetch(s.origin + '/test', { method: 'POST', body: JSON.stringify({ ahead: 5 * minute, call: 'ring' }) });
+    await r.decline(asked);
+    assert.equal(await s.event(type, s.mails[0], { at: Math.floor(Date.now() / 1000) + 300 }), 200);
+    assert.equal(await r.state(), 'refused', type);
+    await r.ask('blocks');
+    await s.later(12 * minute);
+    assert.equal(s.mails.length, 1, type);
+  }
+});
+
+test('of two changes of the contact the newer one stays, however long the older one takes', async () => {
+  const hold = {};
+  const { asking, mails, later, stop } = await setup({ own: true, dns: (name) => (name === 'slow.example' ? new Promise((done) => (hold.free = () => done())) : undefined) });
+  const slow = async (r, contact) => {
+    delete hold.free;
+    const answer = r.owner({ op: 'contact', contact, mail: 'en' });
+    while (!hold.free) await delay(5);
+    return async () => (hold.free(), (await answer).status);
+  };
+  const r = await asking('first@example.com');
+  for (const [newer, contact, mail] of [
+    [() => r.contactNow(), undefined, undefined],
+    [() => r.contactNow('robin on Discord', null), 'robin on Discord', undefined],
+    [() => r.contactNow('new@example.com'), 'new@example.com', 'on'],
+  ]) {
+    const finish = await slow(r, 'old@slow.example');
+    await newer();
+    assert.equal(await finish(), 409);
+    const now = await ok(r.owner());
+    assert.deepEqual([now.contact, now.mail], [contact, mail]);
+  }
+  // Nothing else happened: it is saved.
+  assert.equal(await (await slow(r, 'old@slow.example'))(), 200);
+  assert.equal(await r.state(), 'on');
+  // The stop link in a mail is a decision too.
+  await r.ask('logo');
+  await later(5 * minute);
+  const finish = await slow(r, 'old@slow.example');
+  assert.equal((await stop(mails[0])).status, 200);
+  assert.equal(await finish(), 409);
+  assert.equal(await r.state(), 'stopped');
+});
+
+test('a report is there before anyone looks up its domain, and stays when that is interrupted', async () => {
+  const hold = {};
+  const s = await setup({ own: true, dns: () => new Promise((done) => (hold.free = done)) });
+  const me = s.browser();
+  const sent = me.create({ contact: 'robin@nowhere.example' }).catch((error) => error);
+  while (!hold.free) await delay(5);
+  const now = await ok(me.owner());
+  assert.deepEqual([now.contact, now.mail], ['robin@nowhere.example', 'on']);
+  await s.quit();
+  await sent;
+  assert.equal((await ok(me.owner())).contact, 'robin@nowhere.example');
+  // The same again, after a lost answer, is still the same report.
+  assert.equal((await me.create({ contact: 'robin@nowhere.example' })).created, now.created);
+  const other = s.browser();
+  delete hold.free;
+  const late = other.create({ contact: 'kim@nowhere.example' });
+  while (!hold.free) await delay(5);
+  hold.free({ Status: 3 });
+  assert.equal((await late).mail, 'refused');
+});
+
+test('a link that needed retries works for three days from the first attempt', async () => {
+  const { asking, browser, mails, later } = await setup({ own: true, answer: (_, n) => (n < 6 ? new Response(null, { status: 500 }) : undefined) });
+  const r = await asking('retry@example.com');
+  await r.ask('logo');
+  await later(5 * minute);
+  for (const m of [1, 5, 30, 120, 360]) await later(m * minute);
+  assert.equal(mails.length, 6);
+  const link = tokenOf(mails[0]);
+  await later(3 * day - 517 * minute);
+  await ok(browser().open(link));
+});
+
+test('a link that needed retries ends three days after the first one', async () => {
+  const { asking, browser, mails, later } = await setup({ own: true, answer: (_, n) => (n < 6 ? new Response(null, { status: 500 }) : undefined) });
+  const r = await asking('retry@example.com');
+  await r.ask('logo');
+  await later(5 * minute);
+  for (const m of [1, 5, 30, 120, 360]) await later(m * minute);
+  await later(3 * day - 515 * minute);
+  assert.equal((await browser().open(tokenOf(mails[0]))).status, 410);
+});
+
+test('deleting a report takes the mails of earlier days with it at once', async () => {
+  const { asking, later, peek } = await setup({ own: true });
+  const r = await asking('done@example.com');
+  await r.ask('logo');
+  await later(5 * minute);
+  await later(day);
+  assert.equal((await peek('SELECT * FROM mails')).rows.length, 1);
+  assert.equal((await r.owner({ op: 'delete' })).status, 204);
+  assert.deepEqual((await peek('SELECT * FROM mails')).rows, []);
 });
 
 test('"never again" ends after its year, and then nothing is left of it', async () => {
@@ -714,7 +823,7 @@ test('nothing about an address stays once its report and that day are over', asy
   // Until midnight the hash counts for the limits of the day.
   assert.equal((await peek('SELECT * FROM mails')).rows.length, 1);
   await later(day);
-  for (const table of ['mails', 'early', 'never']) assert.deepEqual((await peek('SELECT * FROM ' + table)).rows, [], table);
+  for (const table of ['mails', 'never']) assert.deepEqual((await peek('SELECT * FROM ' + table)).rows, [], table);
   assert.doesNotMatch(JSON.stringify(await peek('SELECT * FROM reports')), /done@/);
 });
 
