@@ -11,6 +11,12 @@ import { PendingReset, StorageNotErased, WipeFailed, assertNoPendingReset, check
 
 /** How long one adb check may take before the connection counts as gone (adbd restarted under it). */
 const ADB_CHECK_MS = 10_000;
+/** Longer than this without a look at a panel's first start, it isn't just restarting: picked late, moved, or the computer slept. */
+const AWAY_MS = 60_000;
+/** What the panel gets at least, to finish starting, from the moment Kiln looks again. */
+const BACK_MS = 3 * 60_000;
+/** How often it gets that: a panel that keeps restarting, and is slow to come back, must not wait forever. */
+const AWAY_TIMES = 3;
 
 /** A timeout proves only that Kiln never saw Android report a completed startup. */
 export class StartupUnconfirmed extends Error {
@@ -549,25 +555,38 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
     }
   }
 
-  /** Step 9: the patched Android authorizes this browser's key on first boot. */
+  /**
+   * Step 9: the patched Android authorizes this browser's key on first boot. `timeoutMs` is the panel's time to start. A
+   * panel that is soon back is still starting, or keeps restarting, so that time counts. Over a minute without a look at it is
+   * no starting time, however long: it was picked late or moved to another socket, or the computer slept or set its clock. Then
+   * the panel gets three minutes at least from there, three times at most.
+   */
   async connectAdb(timeoutMs = 6 * 60_000): Promise<PanelShell> {
-    const until = Date.now() + timeoutMs;
+    let last = Date.now(), until = last + timeoutMs, times = 0;
+    const timeLeft = () => {
+      const now = Date.now(), away = now - last;
+      last = now;
+      if (away < 0) until += away; // the clock was set back
+      else if (away > AWAY_MS && times++ < AWAY_TIMES) until = Math.max(until + away, now + BACK_MS);
+      return now < until;
+    };
     await this.sleep(15_000);
-    while (Date.now() < until) {
+    while (timeLeft()) {
       // Allowed before (a re-run, or the same browser): found without a click.
       const p = await this.findOrAsk('adb', () => this.d.devices.knownAdb(this.d.key), () => this.d.devices.requestAdb(this.d.key), 10_000);
       this.log('adb connected; waiting for Android to finish starting');
-      while (Date.now() < until) {
+      let answers = true;
+      do { // a connected panel is asked once at least, however late it is
         // adbd can restart while Android starts (a frame's rc closing network adb restarts it): the
         // connection then answers nothing, so each check has its own deadline and a dead one means connecting again.
         const r = await p.run('getprop sys.boot_completed', AbortSignal.timeout(ADB_CHECK_MS)).catch(() => undefined);
-        if (!r) break;
+        if (!r) { answers = false; break; }
         if (r.out.trim() === '1') return p;
         await this.sleep(2000);
-      }
-      this.log('adb stopped answering (adbd restarted?); connecting again');
+      } while (timeLeft());
+      this.log(answers ? 'Android isn\'t ready yet' : 'adb stopped answering (adbd restarted?); connecting again');
       await Promise.race([p.close?.().catch(() => {}), this.sleep(1000)]);
-      await this.sleep(2000);
+      if (!answers) await this.sleep(2000);
     }
     throw new StartupUnconfirmed();
   }

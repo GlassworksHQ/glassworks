@@ -16,8 +16,9 @@ import dev.glassworks.pocket.setup.TypedAddress
 import java.io.IOException
 import java.net.InetAddress
 import java.net.URI
-import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /**
@@ -81,8 +82,11 @@ class HaDiscovery(
      * took 211-228 ms of the S1's cold start (2026-11-28) while NsdService started the mdnssd daemon.
      */
     private val nsd: NsdManager? by lazy { ctx.getSystemService(Context.NSD_SERVICE) as? NsdManager }
-    private val exec = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "ha-discovery").apply { isDaemon = true } }
+    private val exec = ScheduledThreadPoolExecutor(1) { r -> Thread(r, "ha-discovery").apply { isDaemon = true } }.apply { removeOnCancelPolicy = true }
     private var browse: NsdManager.DiscoveryListener? = null
+
+    /** The end of [browse]'s minute. Called off with it: it would keep the thread, and end the next browse too soon. */
+    private var ends: ScheduledFuture<*>? = null
     @Volatile private var esphomeTried = false
 
     /** Browses for [BROWSE_MS]. KioskService calls it once the first dashboard frame is up ([dev.glassworks.AfterFirstFrame]). */
@@ -286,7 +290,7 @@ class HaDiscovery(
             override fun onDiscoveryStopped(serviceType: String) { Log.i(TAG, "browse stopped") }
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 Log.w(TAG, "browse failed ($errorCode)")
-                later { browse = null }
+                later { over() }
             }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
             override fun onServiceLost(info: NsdServiceInfo) = Unit
@@ -303,15 +307,21 @@ class HaDiscovery(
         try {
             nsd.discoverServices(HaUrls.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, l)
             browse = l
-            exec.schedule({ stopBrowse() }, BROWSE_MS, TimeUnit.MILLISECONDS)
+            ends = exec.schedule({ stopBrowse() }, BROWSE_MS, TimeUnit.MILLISECONDS)
         } catch (e: Exception) {
             Log.w(TAG, "discoverServices threw", e)
         }
     }
 
+    private fun over() {
+        browse = null
+        ends?.cancel(false)
+        ends = null
+    }
+
     private fun stopBrowse() {
         val l = browse ?: return
-        browse = null
+        over()
         try { nsd?.stopServiceDiscovery(l) } catch (_: Exception) {}
     }
 

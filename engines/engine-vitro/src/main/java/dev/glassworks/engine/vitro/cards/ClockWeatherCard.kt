@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
@@ -32,9 +33,9 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
-import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.INK_FREE
+import dev.glassworks.engine.vitro.ui.CardCast
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.showInkPast
@@ -59,7 +60,7 @@ import kotlin.math.roundToInt
  */
 class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     internal val model = ClockWeatherCardModel(config.raw, HaLocale.current, ctx.haConfig())
-    internal val text = ctx.theme.primaryTextColor
+    internal val text: Int get() = ctx.primaryInk
     internal val rem = 14f
     /** The card's context, for its list grid ([ListGrid]). */
     internal val cardCtx: VitroCardContext get() = ctx
@@ -86,6 +87,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     private var running = false
     /** The clock's font size, CSS px: `min(1em, 24cqi)` of the header, as last measured. */
     private var clockSize = 56f
+    /** `text-shadow` on the card (#5427). Its icons are pictures, which cast none. */
+    private val shadows = CardCast({ column }, ctx.dp)
     /** Set while the card is being built: its observers' first draws wait for the one at the end. */
     private var building = true
     /** The forecast subscriptions held while attached, by section type, each ended on detach. */
@@ -229,14 +232,14 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         exacts.set(tv, lineHeight * size * ctx.theme.fontScale * ctx.dp)
     }
 
-    private fun iconLine(name: String, weight: Int) = iconLine(ctx, segment(rem, weight), name, text, exacts)
+    private fun iconLine(name: String, weight: Int) = iconLine(ctx, segment(rem, weight), name, exacts)
 
-    internal fun segment(size: Float, weight: Int = 400): TextView = cssText(ctx, size, text, weight).apply {
+    internal fun segment(size: Float, weight: Int = 400, own: Int? = null): TextView = ctx.inked(cssText(ctx, size, own ?: text, weight), own).apply {
         maxLines = 1
         includeFontPadding = false
     }
 
-    internal fun whole(size: Float, weight: Int = 400): TextView = wholeText(ctx, size, text, weight)
+    internal fun whole(size: Float, weight: Int = 400): TextView = ctx.inked(wholeText(ctx, size, text, weight))
 
     /** `_sourceForecastType`: the type itself when the entity supports it, else for daily a twice-daily or hourly one. */
     private fun sourceType(type: String): String? {
@@ -425,12 +428,15 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         val source = weather?.attributes?.get("temperature_unit") as? String
         if (!model.stripHide) renderStrip(now, sun, source)
         if (!model.listHide) renderList(now, sun, weather, source)
+        shadows.renew(stripDrawn, listDrawn)
     }
+
+    override fun onCardModApplied(mod: CardModStyle) = shadows.take(mod)
 
     /** `.card-content > :first-child > clock-weather-card-divider:first-child { display: none }`. */
     private fun divider(section: View): View = View(ctx.context).apply {
         exacts.set(this, ctx.dp)
-        setBackgroundColor(ctx.theme.dividerColor)
+        ctx.lineInk(this)
         visibility = if (content.indexOfChild(section) == 0) GONE else VISIBLE
     }
 
@@ -512,7 +518,6 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         }
         if (item.hasAttribute) {
             val size = rem * 0.72f
-            val color = model.stripAttributeColor ?: text
             val row = MirrorLinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -521,8 +526,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 exacts.setMin(this, size * ctx.theme.fontScale * ctx.dp)
             }
             item.attribute?.let { v ->
-                row.addView(MdiIconView(ctx.context).apply { setIcon("mdi:water", color); exacts.set(this, size * ctx.theme.fontScale * ctx.dp) }, LinearLayout.LayoutParams(em(size), em(size)).apply { marginEnd = ctx.px(2f) })
-                row.addView(segment(size).apply { text = v; setTextColor(color); lined(this, size, 1f, 0f) })
+                row.addView(ctx.inkedIcon("mdi:water", model.stripAttributeColor).apply { exacts.set(this, size * ctx.theme.fontScale * ctx.dp) }, LinearLayout.LayoutParams(em(size), em(size)).apply { marginEnd = ctx.px(2f) })
+                row.addView(segment(size, own = model.stripAttributeColor).apply { text = v; lined(this, size, 1f, 0f) })
             }
             addView(row, ctx.cssRow(WRAP_CONTENT, top = 2f))
         }

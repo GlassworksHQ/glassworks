@@ -19,7 +19,10 @@ object RadioViewWords {
     /** The view's own words for [f]. */
     fun own(f: RadioFollowUp.Facts, text: String) = text in PICKER || disclosure(text) || text in status(f)
 
-    /** The twin's own words for [f]: its Role row's title and the role's short name. */
+    /**
+     * The twin's own words for [f]: its Role row's title, the role's short name, and its border router row's title. The
+     * view has "Then enter this URL:" over the address.
+     */
     fun twinOwn(f: RadioFollowUp.Facts, word: String) =
-        word == RadioTwin.ROLE || (f.mode != RadioMode.OFF && word == RadioStep.shortName(f.mode))
+        word == RadioTwin.ROLE || (f.mode != RadioMode.OFF && word == RadioStep.shortName(f.mode)) || (f.mode == RadioMode.THREAD && word == "URL")
 }

@@ -139,7 +139,7 @@ export function validReport(data, files) {
   if (loader !== undefined && !['restored', 'kept', 'unconfirmed'].includes(loader)) return false;
   if (data.stop !== undefined && !validStop(data.stop)) return false;
   if (copy !== evidenceFor(check, during, loader, copy)) return false;
-  if (screen !== undefined && (check !== 'startup' || !['home', 'logo', 'blank'].includes(screen))) return false;
+  if (screen !== undefined && (check !== 'startup' || !['home', 'starting', 'logo', 'blank'].includes(screen))) return false;
   if (
     header !== undefined &&
     (!['bootTail', 'resourceTail'].includes(check) ||

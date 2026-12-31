@@ -9,6 +9,7 @@ import { CopyReport, ReportPreview } from './CopyReport';
 import { LogReview } from './LogReview';
 import { ContactField } from './ReportDialog';
 import { ReceiptPanel } from './Receipt';
+import { Note } from '../components/Kit';
 import { gatherService } from './gatherService';
 import {
   HandoffError,
@@ -21,6 +22,9 @@ import {
   type Receipt,
   type Ticket,
 } from './handoff';
+import { kilnVersion } from './installs';
+import { clientSystem } from './system';
+import { stopFor, stopsInRow, type Stop } from './tries';
 import sheet from '../components/DialogSheet.module.css';
 import x from './handoff.module.css';
 import './report.css';
@@ -48,9 +52,14 @@ interface ReviewProps {
   log?: readonly string[];
   session?: StandardSession;
   screen?: StartupScreen;
+  /** the measured stop this failure is, if it is one */
+  stopped?: Stop;
 }
 
-function Review({ frame, session, failure, screen, diagnosis, enabled, includeEvidence = true, log }: ReviewProps) {
+/** Two stops in a row, so the report is offered in a card of its own: a third try alone may not help. */
+const stoppedAgain = (frame: string, flow?: 'install' | 'undo') => flow !== 'undo' && stopsInRow(frame) >= 2;
+
+function Review({ frame, session, failure, screen, diagnosis, enabled, includeEvidence = true, log, stopped }: ReviewProps) {
   const t = useKilnT();
   const [delivery, setDelivery] = useState<{ ticket: Ticket; confirmed?: boolean; receipt?: Receipt } | undefined>(() =>
     deliveries.get(failure),
@@ -64,6 +73,8 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
   const op = useRef<AbortController | null>(null);
   const [source] = useState(() => (enabled && includeEvidence ? session?.reportEvidence : undefined));
   const [excerpt, setExcerpt] = useState('');
+  // where this stop was, as the counts would say it; the person sees every line of it below
+  const [stop] = useState(() => stopped && { ...stopped, system: clientSystem(), ...kilnVersion() });
   const fieldProblems = enabled ? reportFieldProblems(note, contact) : {};
   const hasFieldProblem = !!(fieldProblems.note || fieldProblems.contact);
   const preview = enabled
@@ -75,6 +86,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
         fieldProblems.note ? '' : note,
         fieldProblems.contact ? '' : contact,
         excerpt,
+        stop,
       )
     : undefined;
   const contactError = fieldProblems.contact || (status === 400 && badFields.contact) ? t('handoff.badContact') : undefined;
@@ -139,6 +151,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
         <ReceiptPanel ticket={delivery.ticket} initial={delivery.receipt} local={source} />
       ) : (
         <>
+          {preview && stop && <p className="small">{t('handoff.english')}</p>}
           <ReportPreview title={report.title} body={report.body} />
           {preview && (
             <>
@@ -228,7 +241,8 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
   );
 }
 
-export function CheckDetails(props: Props) {
+/** `again`: the card after a second stop; without it, nothing where the card already is. */
+export function CheckDetails({ again = false, ...props }: Props & { again?: boolean }) {
   const { failure, session, localOnly, flow } = props;
   const service = gatherService();
   const enabled = !!service && !localOnly && (!session.simulated || service.startsWith('http://127.0.0.1:'));
@@ -242,23 +256,35 @@ export function CheckDetails(props: Props) {
           : 'setupStopped';
   const diagnosis: Diagnosis = failure.diagnosis ?? { check };
   if (!enabled && !failure.diagnosis) return null;
-  return <ReportButton {...props} frame={session.standard.id} diagnosis={diagnosis} enabled={enabled} />;
+  if (!props.primary && again !== (enabled && stoppedAgain(session.standard.id, flow))) return null;
+  return <ReportButton {...props} frame={session.standard.id} diagnosis={diagnosis} enabled={enabled} card={again} stopped={flow === 'undo' ? undefined : stopFor(failure)} />;
 }
 
 /** Flows without a wizard backup can submit the same private report, without any file capability. */
-export function StoppedInstall({ frame, log }: { frame: string; log: readonly string[] }) {
+export function StoppedInstall({ frame, log, stopped, again = false }: { frame: string; log: readonly string[]; stopped?: Stop; again?: boolean }) {
   const service = gatherService();
   if (!service || (service.startsWith('https:') && new URLSearchParams(location.search).has('demo'))) return null;
-  return <ReportButton frame={frame} failure={log} log={log} diagnosis={{ check: 'installStopped' }} enabled />;
+  if (again !== stoppedAgain(frame)) return null;
+  return <ReportButton frame={frame} failure={log} log={log} diagnosis={{ check: 'installStopped' }} enabled card={again} stopped={stopped} />;
 }
 
-function ReportButton({ primary, ...props }: ReviewProps & { primary?: boolean }) {
+function ReportButton({ primary, card, ...props }: ReviewProps & { primary?: boolean; card?: boolean }) {
   const t = useKilnT();
   return (
     <Dialog.Root>
-      <Dialog.Trigger className={primary ? 'btn ember' : 'link'}>
-        {props.enabled ? t('handoff.trigger') : t('diagnosis.review')}
-      </Dialog.Trigger>
+      {card ? (
+        <Note
+          tone="info"
+          title={t('handoff.again.title')}
+          action={<Dialog.Trigger className="btn ghost">{t('handoff.again.open')}</Dialog.Trigger>}
+        >
+          {t('handoff.again.body')}
+        </Note>
+      ) : (
+        <Dialog.Trigger className={primary ? 'btn ember' : 'link'}>
+          {props.enabled ? t('handoff.trigger') : t('diagnosis.review')}
+        </Dialog.Trigger>
+      )}
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         <Dialog.Content className={'sheet report ' + sheet.sheet}>

@@ -115,6 +115,8 @@ object StatisticsChartData {
         val unit: String?,
         /** The graph colors by index. */
         val colors: List<Int>,
+        /** Per-statistic `entities[].color` resolved via HA's `theme2hex` (#5596). */
+        val entityColors: Map<String, Int> = emptyMap(),
         val nowMs: Long,
         val minYAxis: Double?,
         val maxYAxis: Double?,
@@ -228,7 +230,7 @@ object StatisticsChartData {
             val rows = result.optJSONArray(id) ?: continue
             if (rows.length() == 0) continue
             val stats = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
-            val color = input.colors.getOrElse(colorIndex++) { input.colors.lastOrNull() ?: 0 }
+            val color = input.entityColors[id] ?: input.colors.getOrElse(colorIndex++) { input.colors.lastOrNull() ?: 0 }
             val name = input.names[id] ?: id
             // recorder.isExternalStatistic: a source and key separated by a colon.
             val entity = ':' !in id

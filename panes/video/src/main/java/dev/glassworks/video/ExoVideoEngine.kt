@@ -18,6 +18,9 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import dev.glassworks.OpenDecoders
+import dev.glassworks.freeDecoders
+import dev.glassworks.releaseThen
 
 /**
  * [VideoEngine] on Media3 ExoPlayer, the player the core's audio already uses: it fetches over HTTP in the app
@@ -29,6 +32,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEngine {
     private val app = context.applicationContext
     private var player: ExoPlayer? = null
+    /** While a video is loaded ([OpenDecoders]). */
+    private var open: AutoCloseable? = null
     private var http: DefaultHttpDataSource.Factory? = null
     private var surface: SurfaceView? = null
     private var master = 1f
@@ -102,11 +107,26 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
             listener?.failed(VideoProblem.UNSUPPORTED, e.javaClass.simpleName)
             return
         }
+        opens(p)
         p.playWhenReady = true
         p.prepare()
     }
 
-    override fun play() { player?.let { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() } }
+    /** A new entry each time: the last one is over once the app has asked for it. */
+    private fun opens(p: ExoPlayer) {
+        val was = open
+        open = OpenDecoders.opened("video") { done -> p.freeDecoders(done) }
+        was?.close()
+    }
+
+    override fun play() {
+        val p = player ?: return
+        if (p.playbackState == Player.STATE_IDLE) {
+            if (p.mediaItemCount > 0) opens(p)
+            p.prepare()
+        }
+        p.play()
+    }
     override fun pause() { player?.pause() }
     override fun seekTo(ms: Long) { player?.seekTo(ms) }
     override fun setSpeed(speed: Float) { player?.setPlaybackSpeed(speed) }
@@ -118,13 +138,23 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
     private fun volume() = master * stream * if (ducked) DUCKED else 1f
 
     override fun stop() {
-        player?.run { stop(); clearMediaItems() }
+        val was = open
+        open = null
+        player?.run { freeDecoders { was?.close() }; clearMediaItems() } // stops it
     }
 
     /** Lets go of the player itself (the pane stopped). */
     fun release() {
-        player?.run { removeListener(events); release() }
+        val p = player
+        val was = open
         player = null
+        open = null
+        if (p == null) {
+            was?.close()
+            return
+        }
+        p.removeListener(events)
+        p.releaseThen { was?.close() }
     }
 
     override fun positionMs(): Long = player?.currentPosition ?: 0

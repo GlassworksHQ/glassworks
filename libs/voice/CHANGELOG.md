@@ -27,8 +27,15 @@ publish the matching section below as the release notes.
   `startListening()` and `VoiceEngine.yieldMicrophone()` end a check that is still running: nothing shows it, and nobody
   may have said the word. The new run emits `Listening` at once, and nothing Home Assistant still sends about the
   stopped one reaches it.
+- **An app can play the assistant's replies somewhere else,** such as on a speaker in the room. `UrlPlayer.playReply` gets them
+  apart from announcements and says how each ended: `ReplyEnd.UNSURE` when the sound may still go on. The microphone then
+  stays closed, and after a question the new `VoiceEvent.Question` comes in place of `Idle`:
+  `VoiceAssistantController.answerQuestion` listens for the answer, for 30 seconds. `UrlPlayer.streamsReplies` set to false
+  waits for the whole reply. Without them everything works as before.
 
 ### Changed
+- **`VoiceEvent` has one more kind, `Question`.** A `when` over all of them needs a branch for it, also in an app that never gets
+  one.
 - **`VoiceConfig` has one more constructor parameter, `maxActiveWords`, at the end.** Kotlin code compiles as before, and has
   to be compiled again. Java code, and code that names every parameter, passes 1 for one word.
 - **`WakeWordCatalog.setActive` can get two ids on a device that takes one.** Home Assistant has two selects on every device.

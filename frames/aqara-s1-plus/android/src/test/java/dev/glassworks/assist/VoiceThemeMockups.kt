@@ -112,6 +112,12 @@ class VoiceThemeMockups {
                     true,
                 )
             }
+            // The reply played on a speaker in the room (#5423): the question waits for a tap.
+            "question" -> {
+                val asked = VoiceUi("speaking", heard = heard, reply = reply, seq = 1)
+                voice.update(asked, true)
+                voice.update(asked.on(VoiceEvent.Question), true)
+            }
             "error" -> {
                 voice.update(VoiceUi("error: Home Assistant is not connected", seq = 1), true)
             }
@@ -233,6 +239,9 @@ class VoiceThemeMockups {
         for (st in listOf("listen", "heard", "think", "answer", "long", "error")) {
             shootState("assist-s1-ha-dark-$st", haDark, st)
         }
+        for ((look, pick) in listOf("dark" to haDark, "light" to haLight)) {
+            shootState("assist-s1-ha-$look-question", pick, "question", heard = "Set a timer", reply = "For how long?")
+        }
         for (st in listOf("listen", "answer", "error")) {
             shootState("assist-s1-ha-light-$st", haLight, st)
         }
@@ -250,6 +259,7 @@ class VoiceThemeMockups {
         shootState("assist-480-ha-dark-listen", haDark, "listen")
         shootState("assist-480-ha-dark-long", haDark, "long")
         shootState("assist-480-ha-light-answer", haLight, "answer")
+        shootState("assist-480-ha-dark-question", haDark, "question", heard = "Set a timer", reply = "For how long?")
 
         Language.setProfile("de")
         shootState(
@@ -268,6 +278,7 @@ class VoiceThemeMockups {
         val haDark = haPick(dark = true)
         val haLight = haPick(dark = false)
         shootState("assist-mirror-ha-dark-listen", haDark, "listen", touch = false)
+        shootState("assist-mirror-ha-dark-question", haDark, "question", touch = false, heard = "Set a timer", reply = "For how long?")
         shootState("assist-mirror-ha-dark-answer", haDark, "answer", touch = false)
         shootState("assist-mirror-ha-light-answer", haLight, "answer", touch = false)
     }
