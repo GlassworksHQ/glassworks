@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.data.ViewSnapshotListener
 import dev.glassworks.engine.vitro.data.COMPONENT_LOADED_DEBOUNCE_MS
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFrontend
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.HistoryPoint
@@ -3993,7 +3994,7 @@ class HaDashboardClientTest {
                 val now = release
                 when {
                     url.endsWith("/") -> "/frontend_latest/app.${now}.js".takeIf { now != NONE }.also { asked.incrementAndGet() }
-                    url.endsWith(".js") -> """const r=JSON.parse('{"fragments":["energy"],"translations":{"en":{"hash":"${now.take(3)}1"}}}');"""
+                    url.endsWith(".js") -> """const r=JSON.parse('{"fragments":["energy"],"translations":{"en":{"hash":"${now.take(3)}1"},"de":{"hash":"${now.take(3)}2"}}}');"""
                     "/energy/en-" in url -> {
                         hold?.let { held.countDown(); it.await(15, TimeUnit.SECONDS) }
                         when (release) {
@@ -4002,6 +4003,7 @@ class HaDashboardClientTest {
                             else -> "{}"
                         }
                     }
+                    "/energy/de-" in url && now == JANUARY -> """{"ui":{"panel":{"energy":{"title":{"heat":"Wärme"},"cards":{"energy_heat_graph_title":"Wärmeverbrauch"}}}}}"""
                     else -> "{}"
                 }?.toByteArray()
             }
@@ -4089,6 +4091,26 @@ class HaDashboardClientTest {
         awaitCondition("the next connection's panel") { decided() }
         assertTrue(listener.failedConfigs.isEmpty())
         assertEquals("only what this one said", listOf(listOf("heat")), energyViews().distinct())
+    }
+
+    /** The words on their way are of the language from before: the panel waits for the new one's, and isn't given up for lacking them. */
+    @Test fun aLanguagePickedWhileTheWordsLoadIsWaitedFor() = Words(JANUARY).use { words ->
+        val hold = java.util.concurrent.CountDownLatch(1)
+        words.hold = hold
+        januaryServer(januaryWithHeat())
+        val c = connected(connect = userDataConnect(JSONObject(), null))
+        c.fetchDashboard("energy")
+        assertTrue(words.held.await(10, TimeUnit.SECONDS))
+        awaitCondition("the settings are in") { "frontend/get_system_data" in server.answered }
+        val language = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+        server.pushEvent(language.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+        awaitCondition("German") { HaLocale.current.language == "de" }
+        c.roundTrip()
+        assertFalse("it waits for the words", decided())
+        hold.countDown()
+        awaitCondition("a decision") { decided() }
+        assertTrue("given up: ${listener.failedConfigs}", listener.failedConfigs.isEmpty())
+        assertEquals("Wärme", listener.configs.first { it.first == "energy" }.second.views.single { it.path == "heat" }.title)
     }
 
     /** None of its titles are new, but its device charts say things December had no words for. */
