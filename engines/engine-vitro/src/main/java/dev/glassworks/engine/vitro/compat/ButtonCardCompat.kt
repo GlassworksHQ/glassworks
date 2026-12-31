@@ -260,7 +260,11 @@ internal object ButtonCardCompat {
         if (styles !is JSONObject) return
         for (part in styles.keys()) {
             if (part !in VitroSupport.BUTTON_CARD_STYLE_PARTS) continue // button-card never reads it
-            if (part == "tooltip" || part == "spinner") continue // only with a tooltip or a spinner, which are handled above
+            if (part == "tooltip" || part == "spinner") {
+                // _cardHtml always spreads both even without tooltip:/spinner:, throwing on a non-list value.
+                checkList(styles.opt(part), part, "$where.$part", reasons, notes, checkDecls = false)
+                continue
+            }
             if (part == "custom_fields") {
                 val fields = styles.optJSONObject(part) ?: continue
                 // A field's name is the dashboard's own text: never in a reason.
@@ -337,7 +341,7 @@ internal object ButtonCardCompat {
     private val CELL_SPILLS = setOf("visible", "initial", "unset", "inherit", "revert")
     private val CELL_BOX_KEYS = setOf("padding", "padding-top", "padding-right", "padding-bottom", "padding-left", "max-width", "max-height")
 
-    private fun checkList(list: Any?, part: String, where: String, reasons: MutableSet<String>, notes: MutableSet<String>) {
+    private fun checkList(list: Any?, part: String, where: String, reasons: MutableSet<String>, notes: MutableSet<String>, checkDecls: Boolean = true) {
         // _buildStyleGeneric spreads a string into character indices, none of which is a CSS property.
         if (!truthy(list) || list is String) return
         val decls = ButtonCardCss.declarations(list)
@@ -345,6 +349,7 @@ internal object ButtonCardCompat {
             reasons += "`$where` isn't a list of styles. button-card itself shows an error for this"
             return
         }
+        if (!checkDecls) return
         if (ButtonCardCss.spills(list)) reasons += "button-card `$where` has a value that sets more after its `;`"
         for (d in decls) {
             if (ButtonCardJs.isJs(d.value)) continue
