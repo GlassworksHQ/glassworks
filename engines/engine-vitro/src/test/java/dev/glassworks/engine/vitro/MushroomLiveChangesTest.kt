@@ -78,7 +78,7 @@ class MushroomLiveChangesTest {
         HaDisplay.reset()
     }
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(50, java.util.concurrent.TimeUnit.MILLISECONDS)
 
     private fun put(id: String, state: String, vararg a: Pair<String, Any?>) = put(id, state, a.toMap())
 
@@ -195,6 +195,33 @@ class MushroomLiveChangesTest {
         assertEquals("unavailable again", 6 to 1, slot(card))
     }
 
+    /** `if (!this._stateObj) return []`: the light, cover, climate and vacuum cards have no control for an entity that's gone. */
+    @Test fun aRemovedEntitysSlotKeepsTheRowOnlyOfACardThatAlwaysHasControls() {
+        for ((config, row) in listOf(
+            """"type":"custom:mushroom-light-card","entity":"light.lamp","show_brightness_control":true""" to 1,
+            """"type":"custom:mushroom-cover-card","entity":"cover.blind","show_position_control":true""" to 1,
+            """"type":"custom:mushroom-climate-card","entity":"climate.den","show_temperature_control":true""" to 1,
+            """"type":"custom:mushroom-vacuum-card","entity":"vacuum.dusty","commands":["start_pause"]""" to 1,
+            """"type":"custom:mushroom-fan-card","entity":"fan.attic","show_percentage_control":true""" to 2,
+            """"type":"custom:mushroom-alarm-control-panel-card","entity":"alarm_control_panel.shed","states":["armed_home"]""" to 2,
+            """"type":"custom:mushroom-number-card","entity":"number.boost"""" to 2,
+        )) {
+            val id = JSONObject("{$config}").getString("entity")
+            fun there() = put(id, if (id.startsWith("climate")) "heat" else "on", "temperature" to 21, "brightness" to 99, "supported_color_modes" to listOf("brightness"), "supported_features" to 8213)
+            there()
+            val vv = section("{$config}")
+            assertEquals(id, 6 to 2, slot(one<MushroomShellCardView>(vv)))
+            gone()
+            lay(vv)
+            assertEquals("$id removed", 6 to row, slot(one<MushroomShellCardView>(vv)))
+            there()
+            lay(vv)
+            assertEquals("$id there again", 6 to 2, slot(one<MushroomShellCardView>(vv)))
+            gone()
+            assertEquals("$id gone before the page is built", 6 to row, slot(one<MushroomShellCardView>(section("{$config}"))))
+        }
+    }
+
     @Test fun withoutAControlTheTileStillDrawsThem() {
         put("fan.attic", "on")
         put("light.lamp", "on")
@@ -274,8 +301,10 @@ class MushroomLiveChangesTest {
 
     @Test fun aRemovedAlarmStandsStill() {
         android.provider.Settings.Global.putFloat(activity.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        put("alarm_control_panel.shed", "triggered")
+        put("alarm_control_panel.shed", "disarmed")
         val v = show(MushroomAlarmControlPanelCardView(ctx(), card("""{"type":"custom:mushroom-alarm-control-panel-card","entity":"alarm_control_panel.shed"}""")))
+        framesWithTime()
+        put("alarm_control_panel.shed", "triggered")
         assertNotNull(v.pulse?.animator)
         gone()
         assertNull(v.pulse?.animator)
