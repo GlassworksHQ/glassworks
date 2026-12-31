@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ReceiptPanel } from '../src/report/Receipt';
-import type { Receipt, Ticket } from '../src/report/handoff';
+import { follow, remember, tickets, type Receipt, type Ticket } from '../src/report/handoff';
 
 const created = Date.parse('2026-12-29T12:00:00Z');
 const ticket: Ticket = { id: 'a'.repeat(32), key: 'b'.repeat(64), frame: 'aqara-s1-plus', expires: created + 24 * 3600_000 };
@@ -17,7 +17,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: created });
   vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '', hash: '' });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 it('sends the answer clicked while a background refresh is still waiting', async () => {
   const posts: unknown[] = [];
@@ -65,4 +65,42 @@ it.each(['fails', 'answers late'])('a replaced refresh that %s leaves the click 
   await act(async () => { endPost(); await vi.advanceTimersByTimeAsync(0); });
   expect(refresh().disabled).toBe(false);
   expect(screen.getAllByText('Answered').length).toBeGreaterThan(0);
+});
+
+const day = 24 * 3600_000;
+const answers = (end: number) => vi.fn(async () => Response.json({ ...receipt, expires: end, request: undefined }));
+
+it('a report that lives a week stays in this browser as long as a reply can keep it', async () => {
+  const week = created + 7 * day, longer = created + 9 * day;
+  const saved = follow(ticket, { created, expires: week });
+  remember(saved);
+  vi.stubGlobal('fetch', answers(longer));
+  render(<ReceiptPanel ticket={saved} initial={{ ...receipt, expires: week }} />);
+  expect(screen.getByText(/^Expires /)).toBeTruthy(); // not "follow-ups don't extend the deadline"
+  await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+  expect(tickets()[0]?.expires).toBe(longer);
+  cleanup();
+  // The computer was off when the reply moved the end past the one it knew.
+  remember(saved);
+  vi.setSystemTime(week + day);
+  expect(tickets()).toHaveLength(1);
+  vi.setSystemTime(created + 14 * day);
+  expect(tickets()).toHaveLength(0);
+});
+
+it('a report that lives a day ends with it, as before', () => {
+  remember(follow(ticket, receipt));
+  expect(tickets()[0]).toEqual(ticket);
+  render(<ReceiptPanel ticket={ticket} initial={receipt} />);
+  expect(screen.getByText(/don.t extend the deadline/)).toBeTruthy();
+  vi.setSystemTime(ticket.expires);
+  expect(tickets()).toHaveLength(0);
+});
+
+it.each([[1, true], [7, true], [14, true], [0.9, false], [14.1, false]])('takes a receipt that lives %s days: %s', async (days, ok) => {
+  vi.stubGlobal('fetch', answers(created + days * day));
+  render(<ReceiptPanel ticket={ticket} />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(screen.queryAllByText('Report').length > 0).toBe(ok);
+  expect(!!screen.queryByRole('alert')).toBe(!ok);
 });
