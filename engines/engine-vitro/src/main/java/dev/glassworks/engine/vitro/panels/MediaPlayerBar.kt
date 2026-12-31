@@ -61,8 +61,14 @@ internal class MediaPlayerBar(
     private var narrow = false
     private var art: Bitmap? = null
     private var artUrl: String? = null
+
+    /** The address [art] came from: a request that was given up isn't one. */
+    private var artOf: String? = null
     private val artSlot = PictureSlot()
     private val popup = HaDropdownPopup()
+
+    /** The volume slider while it's open. */
+    private var level: MediaSlider? = null
 
     /** Something was sent to play. The bar is empty until the player's state changes, then until [EXPECTED_MS] at most. */
     var expects = false
@@ -211,6 +217,7 @@ internal class MediaPlayerBar(
         if (waits) clock.stop() else clock.bind(s, duration())
         volume.visibility = if (!narrow && Player.featuresOf(s) and VOLUME_SET != 0) VISIBLE else GONE
         if (volume.visibility == GONE) popup.dismiss()
+        bindLevel()
         chosen.bind(player, s)
         requestLayout()
     }
@@ -233,9 +240,14 @@ internal class MediaPlayerBar(
         artUrl = url
         if (url == null) {
             artSlot.clear()
+            artOf = null
             return showArt(null)
         }
-        ctx.loadImage(url, this, fullColor = true, slot = artSlot) { got -> if (artUrl == url) showArt(got) }
+        ctx.loadImage(url, this, fullColor = true, slot = artSlot) { got ->
+            if (artUrl != url) return@loadImage
+            artOf = if (got == null) null else url
+            showArt(got)
+        }
     }
 
     private fun showArt(got: Bitmap?) {
@@ -265,14 +277,21 @@ internal class MediaPlayerBar(
     }
 
     private fun showVolume() {
-        val level = MediaSlider(ctx, volume = true) { call("volume_set", "volume_level", it / 100.0) }
-        level.bind(100, ((state?.mediaNumber("volume_level") ?: 0.0).coerceIn(0.0, 1.0) * 100).roundToInt())
-        popup.options(volume, theme, emptyList<Pair<Int, String>>(), null, HaDropdown.Placement.Above) {}
+        if (popup.isOpen) return
+        popup.options(volume, theme, emptyList<Pair<Int, String>>(), null, HaDropdown.Placement.Above, closed = { level = null }) {}
+        if (!popup.isOpen) return
+        val slider = MediaSlider(ctx, volume = true) { call("volume_set", "volume_level", it / 100.0) }
+        level = slider
+        bindLevel()
         // 220 px wide, its border and 15 px of padding round a track whose ends the thumb reaches past.
         popup.replaceOptions(LinearLayout(context).apply {
             setPadding(ctx.px(16f - THUMB), 0, ctx.px(16f - THUMB), 0)
-            addView(level, LinearLayout.LayoutParams(ctx.px(VOLUME + 2 * THUMB), ctx.px(36f)))
+            addView(slider, LinearLayout.LayoutParams(ctx.px(VOLUME + 2 * THUMB), ctx.px(36f)))
         })
+    }
+
+    private fun bindLevel() {
+        level?.bind(100, ((state?.mediaNumber("volume_level") ?: 0.0).coerceIn(0.0, 1.0) * 100).roundToInt())
     }
 
     fun stop() {
@@ -281,6 +300,7 @@ internal class MediaPlayerBar(
         slider.cancelEdit()
         popup.dismiss()
         artSlot.clear()
+        artUrl = artOf
     }
 
     override fun arrange(width: Float): Float {
