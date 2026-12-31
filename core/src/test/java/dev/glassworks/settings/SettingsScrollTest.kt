@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -101,6 +102,7 @@ class SettingsScrollTest {
     @Test
     fun shardSectionLoadsLateArrivingArtworkOnRefreshAndDetachesOnTabLeave() {
         var artReady = false
+        lateinit var finish: (String?) -> Unit
         val artBytes = ByteArrayOutputStream().also { out ->
             Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply {
                 eraseColor(Color.BLUE)
@@ -118,7 +120,7 @@ class SettingsScrollTest {
                         name = "Late Art",
                         description = SettingsItem.Note { "Card description" },
                         uses = SettingsItem.Info({ "Uses" }, { "Network" }),
-                        state = SettingsItem.Info({ "Installed" }, { "1.0" }),
+                        state = SettingsItem.Action("Update shard", { "" }, "Update") { finish = it },
                         artworkProvider = { if (artReady) ByteArrayInputStream(artBytes) else null },
                     ),
                 ),
@@ -160,6 +162,19 @@ class SettingsScrollTest {
             "shard artwork ImageView released after leaving Shards tab",
             views(overlay).filterIsInstance<ImageView>().none { it.drawable != null },
         )
+
+        views(sidebar).first { it.contentDescription == dev.glassworks.manage.SettingsNav.allShardsTitle }.performClick()
+        views(overlay).first { it.contentDescription == "Update shard" }.performClick()
+        overlay.hide()
+        ShadowLooper.idleMainLooper(1L, java.util.concurrent.TimeUnit.SECONDS)
+        fun hasArtwork() = views(overlay).filterIsInstance<ImageView>().any { it.drawable != null }
+        assertFalse("closing releases the artwork", hasArtwork())
+        finish(null)
+        ShadowLooper.idleMainLooper()
+        assertFalse("a late update must not rebuild the hidden grid", hasArtwork())
+        overlay.show(model())
+        ShadowLooper.idleMainLooper()
+        assertTrue("reopening builds a fresh grid", hasArtwork())
     }
 
     @Test

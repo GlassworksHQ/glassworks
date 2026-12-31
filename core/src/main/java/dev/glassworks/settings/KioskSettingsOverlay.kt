@@ -1482,6 +1482,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             button.isEnabled = false
             save({ done -> a.run(done) }) { why ->
                 button.isEnabled = true
+                if (!isShowing || locked) return@save
                 if (why != null) showProblem(why)
                 else {
                     problem.visibility = View.GONE
