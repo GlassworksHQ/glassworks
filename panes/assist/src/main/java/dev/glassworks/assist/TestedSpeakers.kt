@@ -20,10 +20,11 @@ internal enum class SpeakerCan {
 
 /**
  * A media player as Home Assistant describes it. [plays]: it takes media at all. [own]: it is this panel's, so a reply sent there would
- * come back in the middle of its own run. [members] are the players it stands for: a group's, or the one a universal player uses now.
+ * come back in the middle of its own run. [from] is the integration it comes from, if that makes a difference here. [members] are the players it stands for: a group's, or the one a universal player uses now.
  */
 internal class Speaker(
     val entityId: String, val name: String, val area: String, val can: SpeakerCan, val plays: Boolean, val own: Boolean, val members: List<String>,
+    val from: String = "",
 )
 
 /**
@@ -35,6 +36,12 @@ internal class Speaker(
 internal object TestedSpeakers {
     /** What a `model` ends with for a Glassworks panel ([dev.glassworks.platform.AppBuild.product], as `PanelDevice` sends it). */
     private val PANEL = Regex("""\(Glassworks[^()]*\)$""")
+
+    /** It never shows when an announcement is over: its answer comes first, and its state doesn't change (Home Assistant 2026.12.4). */
+    const val SONOS = "sonos"
+
+    /** It plays a chime of 2 s before an announcement, unless it's told not to (Music Assistant 2.11.3). */
+    const val MUSIC_ASSISTANT = "music_assistant"
 
     /** `MediaPlayerEntityFeature.PLAY_MEDIA`. */
     const val PLAYS = 1L shl 9
@@ -68,6 +75,7 @@ internal object TestedSpeakers {
                 plays = p.getLong(6) and PLAYS != 0L,
                 own = strings(p.getJSONArray(5)).any { id -> bare(id).let { b -> mine.any { it in b } } },
                 members = strings(p.getJSONArray(7)),
+                from = p.optString(8),
             )
         }
     } catch (_: JSONException) {

@@ -113,6 +113,7 @@ class PrefsPinTest {
         kiosk.setHaUrl("http://192.0.2.10:8123", "manual")
         kiosk.updateChannel = dev.glassworks.update.UpdateChannel.BETA // #605
         panes.voice.setWakeWords("okay_nabu", "hey_jarvis") // both words in one edit (#5422)
+        panes.voice.replyAfter = dev.glassworks.assist.AfterQuestion.LENGTH // #5544
         kiosk.screenRotation = dev.glassworks.screen.ScreenRotation.PORTRAIT // #1420
         kiosk.saverViewAt = dev.glassworks.screen.SaverView.At.TOP
         kiosk.saverViewWidth = dev.glassworks.screen.SaverView.Width.LARGE
@@ -312,7 +313,7 @@ class PrefsPinTest {
             ".save", "PrefsSsStore.putRecord", "PrefsSsStore.touchRecord", "PrefsSsStore.removeRecord",
             "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart", "SetupPrefs.markOpening",
             "KioskPrefs.checkCornerHint", "KioskPrefs.setClockSeenAt",
-            "VoicePrefs.setWakeWords",
+            "VoicePrefs.setWakeWords", "VoicePrefs.setReplyAfter",
             "KioskPrefs.setCustomTheme",
             "KioskPrefs.setHaDark",
             "KioskPrefs.setHaColors",

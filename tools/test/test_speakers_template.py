@@ -25,13 +25,13 @@ class States(dict):
         return iter(self.values())
 
 
-def listed(players, esphome):
+def listed(players, esphome, **others):
     """What the panel gets for [players], a dict of entity ID to attributes, in that order."""
     states = States({e: SimpleNamespace(entity_id=e, name=e.partition(".")[2], attributes=a) for e, a in players.items()})
     env = SandboxedEnvironment()
     text = env.from_string(TEMPLATE.read_text(encoding="utf-8")).render(
         states=states,
-        integration_entities=lambda domain: esphome if domain == "esphome" else [],
+        integration_entities=lambda domain: {"esphome": esphome, **others}.get(domain, []),
         state_attr=lambda e, name: states[e].attributes.get(name) if e in states else None,
         device_attr=lambda e, name: {("connections", OWN): {("mac", OWN_MAC)}, ("model", OWN): "Wall panel (Glassworks)"}.get((name, e)),
         area_name=lambda e: None,
@@ -49,9 +49,14 @@ class SpeakersTemplateTest(unittest.TestCase):
         got = listed(players, ["light.this_panel", "media_player.disabled", OWN])
         self.assertEqual(250, len(got))
         self.assertIn(OWN, got, "this panel's own player")
-        self.assertEqual([OWN, "this_panel", "", True, "Wall panel (Glassworks)", [OWN_MAC], MEDIA, []], got[OWN])
+        self.assertEqual([OWN, "this_panel", "", True, "Wall panel (Glassworks)", [OWN_MAC], MEDIA, [], ""], got[OWN])
         self.assertIn(OWN, got[GROUP][7], "its members lead to the panel, so TestedSpeakers.comesBack leaves the group out")
         self.assertFalse(got[GROUP][3])
+
+    def test_a_sonos_and_music_assistants_players_are_told_apart(self):
+        players = {f"media_player.{n}": {"supported_features": MEDIA} for n in ("one", "two", "three")}
+        got = listed(players, [], sonos=["media_player.one", "switch.one"], music_assistant=["media_player.two"])
+        self.assertEqual({"one": "sonos", "two": "music_assistant", "three": ""}, {p[1]: p[8] for p in got.values()})
 
 
 if __name__ == "__main__":

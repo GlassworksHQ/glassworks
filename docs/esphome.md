@@ -139,6 +139,8 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Custom wake word URL | `custom_wake_word_url` | Assist | Config | No | Add or remove your own microWakeWord model by its manifest address |
 | Timer sound, Wake sound URL, Timer sound URL | `timer_sound`, `wake_sound_url`, `timer_sound_url` | Assist | Config | No | One-time sound choices |
 | Play replies on | `reply_speaker` | Assist | Config | No | Which media player says the assistant's replies |
+| After a question | `reply_after_question` | Assist | Config | No | What the panel does after a question on that speaker |
+| Extra wait after a reply | `reply_extra_wait` | Assist | Config | No | How long it waits before it listens by itself |
 | Music (pane switch) | `music` | Music | Config | No | Pane on/off |
 | Sendspin, AirPlay | `sendspin`, `airplay` | Music | Config | No | Each source on/off (Sendspin on, AirPlay off by default) |
 | Show what's playing | `music_card` | Music | Config | No | Show the current track on the dashboard (off by default) |
@@ -218,6 +220,8 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `switch` **Timer sound** | `timer_sound` | Plays a chime when a timer finishes (default on). |
 | `text` **Wake sound URL**, **Timer sound URL** | `wake_sound_url`, `timer_sound_url` | Address of a sound file (WAV, MP3 or FLAC, up to 10 seconds and 4 MB) to play in place of the built-in chime. Setting it downloads and keeps the sound; clearing it brings the chime back. Shows the address of the sound in use, so one that fails goes back to the last that worked; the reason is on the Manage page ([Voice and timers](voice-and-timers.md#using-your-own-sounds)). 255 characters at most; longer addresses are added on the Manage page. |
 | `text` **Play replies on** | `reply_speaker` | Entity ID of the media player that says the assistant's replies, such as `media_player.kitchen_speaker`; empty for this panel. Any player that takes media will do. If it can't be used, replies stay on this panel, and the Assist page says why ([Voice and timers](voice-and-timers.md#hearing-replies-on-another-speaker)). |
+| `select` **After a question** | `reply_after_question` | For a speaker that isn't a Glassworks panel: `Tap to answer` (default), `Listen when the speaker is done` or `Listen after the reply's length`. Another speaker starts with the default again. A Sonos never shows when it's done, so it doesn't take the second. Off by default in Home Assistant |
+| `number` **Extra wait after a reply** | `reply_extra_wait` | 0 to 5 s in steps of 0.1, before the panel listens by itself. Off by default in Home Assistant |
 | `text_sensor` **Voice status** | `voice_status` | Wake word readiness (`Ready`, `Getting ready`, or specific failure reason; see [When voice can't get ready](#when-voice-cant-get-ready)). |
 | `select` **Radio mode** | `radio_mode` | `Off` (default), `Zigbee coordinator (TCP)`, `Zigbee router (repeater)`, `Thread border router`, `Thread router (repeater)` ([Radio guide](../frames/aqara-s1-plus/docs/radio-guide.md)). Requires the root helper and an encrypted connection. On SONOFF NSPanel Pro 120 and Gen 2, version 2 of the frame agent’s interface offers Off and Zigbee coordinator. Version 3 adds Zigbee router and both Thread roles. |
 | `text_sensor` **Radio status** | `radio_status` | Active radio mode, port/URL details, and allowed clients. |

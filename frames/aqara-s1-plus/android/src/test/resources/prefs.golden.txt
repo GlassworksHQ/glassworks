@@ -83,6 +83,8 @@ kiosk|radio_mode|String|null
 kiosk|radio_zigbee_stack|String|null
 kiosk|remote_control|Boolean|false
 kiosk|remote_debug|Boolean|BuildConfig.DEBUG
+kiosk|reply_after_question|String|null
+kiosk|reply_extra_wait|Float|1.0
 kiosk|reply_speaker|String|null
 kiosk|reply_speaker_answers_first|String|null
 kiosk|return_to_dashboard_on_idle|Boolean|true
