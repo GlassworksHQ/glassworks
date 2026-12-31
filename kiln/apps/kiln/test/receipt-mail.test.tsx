@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Emails about a private report: what is promised before sending, what the receipt says and changes, when a reply counts
 // as seen, and what a mail's button opens in a browser that didn't send the report.
+import { createHash } from 'node:crypto';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Reports from '../src/app/reports/page';
@@ -22,6 +23,8 @@ let answer: (call: Call) => Response;
 /** What Gather says it does. Undefined: one from before that question. */
 let offers: object | undefined;
 const all = { week: true, mail: true }, none = { week: false, mail: false };
+/** A report's id, from the key that opens it. */
+const id = (key: string | null) => createHash('sha256').update(key!.replace('bearer ', '')).digest('hex').slice(0, 32);
 const posted = () => calls.filter((c) => c.method === 'POST').map((c) => c.body);
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
 const press = async (name: string | RegExp) => { fireEvent.click(screen.getByRole('button', { name })); await settle(); };
@@ -100,6 +103,20 @@ describe('before sending', () => {
     expect(sent).toEqual({ op: 'create', facts: expect.objectContaining({ contact: 'robin@example.com' }) as unknown, ...(week ? { keep: 'week' } : {}) });
   });
 
+  it.each([
+    ['a day and no email, from an earlier try', { expires: created + day }, [/deletes this report.*don’t extend/, /No emails to robin@example.com/]],
+    ['a week, but no more emails', { mail: 'off' }, [/up to two weeks in total/, /can’t send emails right now/]],
+    ['a week and an email', { mail: 'on' }, [/up to two weeks in total/, /We’ll email robin@example.com/]],
+  ] as [string, Partial<Receipt>, RegExp[]][])('the receipt says what Gather kept, whatever was offered before: %s', async (_name, kept, says) => {
+    await dialog();
+    answer = ({ method, key }) => method === 'POST' ? new Response('{}', { status: 409 }) : Response.json({ ...base, id: id(key), frame: 'generic-android', contact: 'robin@example.com', ...kept });
+    fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' }));
+    await act(async () => { for (let i = 0; i < 20; i++) { await new Promise((r) => { realTick(r); }); await vi.advanceTimersByTimeAsync(0); } });
+    const text = screen.getByRole('dialog').textContent;
+    expect(text).toContain('Private Gather receipt');
+    for (const words of says) expect(text).toMatch(words);
+  });
+
   it('no answer at all promises nothing', async () => {
     const fetched = fetch;
     vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => url.endsWith('/offers') ? Promise.reject(new TypeError('offline')) : fetched(url, init)));
@@ -132,7 +149,7 @@ describe('the receipt', () => {
   it('stops the emails and keeps the contact, and takes a new address', async () => {
     await show({ contact: 'robin@example.com', mail: 'on' });
     await press('Stop emails');
-    expect(screen.getByText('How to reach you · robin@example.com')).toBeTruthy();
+    expect(screen.getByText('No emails to robin@example.com. Check back here for replies.')).toBeTruthy();
     await press('Change');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: ' kim@example.com ' } });
     await press('Save');
@@ -172,20 +189,45 @@ describe('the receipt', () => {
     await press('Save');
     expect(at()).toMatch(/We’ll email kim/);
     await press('Stop emails');
-    expect(at()).toBe('How to reach you · kim@example.com');
+    expect(at()).toBe('No emails to kim@example.com. Check back here for replies.');
     await press('Change');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
     await press('Save');
     expect(document.activeElement).toBe(screen.getByRole('textbox'));
   });
 
-  it('adds an address later without a promise when no emails go out', async () => {
+  it.each([
+    ['nothing left', {}, undefined], ['a name', { contact: 'robin on Discord' }, 'How to reach you · robin on Discord'],
+    ['a failed email', { contact: 'robin@example.com', mail: 'failed' }, /didn’t go out/], ['a refused address', { contact: 'robin@example.com', mail: 'refused' }, /We can’t email/],
+    ['stopped emails', { contact: 'robin@example.com', mail: 'stopped' }, /No more emails/], ['emails off', { contact: 'robin@example.com', mail: 'off' }, /can’t send emails right now/],
+  ] as [string, Partial<Receipt>, string | RegExp | undefined][])('offers no change of the contact while no emails go out: %s', async (_name, more, says) => {
+    offers = { week: true, mail: false };
+    await show(more);
+    if (says) expect(screen.getByText(says)).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    for (const name of ['Change', 'Save', 'Stop emails']) expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
+  it('can stop emails that go out, whatever became of the question about offers', async () => {
     offers = undefined;
-    await show({});
+    await show({ contact: 'robin@example.com', mail: 'sent' });
+    await press('Stop emails');
+    expect(posted()).toEqual([{ op: 'contact', contact: 'robin@example.com' }]);
+  });
+
+  it('shows what is saved now when the contact was changed somewhere else meanwhile', async () => {
+    await show({ contact: 'robin@example.com', mail: 'on' });
+    const good = answer;
+    answer = (call) => call.method === 'POST' ? new Response('{}', { status: 409 }) : Response.json({ ...base, contact: 'new@example.com', mail: 'on' });
+    await press('Change');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'kim@example.com' } });
-    expect(document.querySelector('.small')!.textContent).not.toMatch(/email you/);
     await press('Save');
-    expect(posted()).toEqual([{ op: 'contact', contact: 'kim@example.com' }]);
+    expect(screen.getByRole('alert').textContent).toBe('This was changed somewhere else meanwhile. Here’s what’s saved now.');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByText(/We’ll email new@example.com/)).toBeTruthy();
+    answer = good;
+    await press('Stop emails');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('adds a name later without a promise, and keeps what was typed when it is refused', async () => {
