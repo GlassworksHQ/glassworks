@@ -1,0 +1,70 @@
+# radio.fix key followed by the start of the mode diagnostic. First match wins.
+# S1 Plus (both agents)
+role unknown mode
+firewall firewall rules for tcp:
+answer /dev/ttyZigbeeNCP missing
+answer cpcd socket missing
+runtime the Silicon Labs Zigbee stack needs a radio bundle
+stack Silicon Labs zigbeed keeps exiting
+threadTools otbr-agent not installed
+dataset joining failed
+dataset ot-ctl join steps failed
+storage cannot create zigbee-nvm/
+storage no complete backup of the zigbeed NVM
+stock radio firmware missing after an interrupted flash
+services services not in wanted state:
+services giving up after repeated failures
+# NSPanel Pro, including the shared mode switcher
+services SONOFF's Zigbee stack did not come back
+services SONOFF's Zigbee stack keeps restarting
+busy waiting for SONOFF cube to stop
+busy SONOFF cube service did not stop
+busy SONOFF did not stop
+busy zgateway did not stop
+busy ttyS5 is held by another process
+busy cannot reserve UART
+busy UART busy
+config radio.conf:
+bundle no glassworks_serial_bridge
+reinstall reinstall the radio frame bundle
+bundle missing or incorrect
+bundle missing TUN or OpenThread tools
+bridge bridge:
+storage cannot create zigbee-backup/
+storage no complete copy of
+storage cannot create Thread storage
+storage radio storage unavailable
+storage could not record recovery state
+role unsupported radio mode
+role not offered on this panel
+role router and Thread require stock without zgateway
+rollback Zigbee rollback firmware missing
+rollback SONOFF radio firmware missing
+rollback original SONOFF rollback copy missing
+rollback multiple SONOFF radio images
+rollback invalid Zigbee rollback image
+rollback invalid SONOFF rollback image
+rollback incorrect SONOFF rollback snapshot
+recovery interrupted switch, recovery failed
+recovery recovery failed
+restored interrupted switch, SONOFF restored
+restored switch failed, SONOFF firmware restored
+restored switch failed, previous radio firmware running
+unchanged unrecognized radio, no write
+unchanged could not confirm Gecko
+unchanged mode changed before writing
+waiting OpenThread shutdown not confirmed
+waiting IPv6 rule cleanup failed
+waiting ot-ctl not ready
+waiting router state unavailable
+threadStopped otbr-agent exited
+ipv6 REST :8081
+join join failed
+leave leave failed
+# ZigbeeRouterHost under an ok helper state
+join router host error: startScan:
+join router host error: scan did not complete
+join router host error: joinNetwork:
+join router host error: setInitialSecurityState:
+leave router host error: couldn't leave
+waiting router host error:

@@ -363,6 +363,9 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     /** A flash through the plate the dashboard just became. */
     fun pop() = plates.flash()
 
+    /** The dashboard moves by the plates' own clock ([PanelStage.along]). */
+    fun along(ms: Float, each: (Float) -> Unit, end: () -> Unit) = plates.along(ms, each, end)
+
     /** The plates give way to the dashboard that opens over them. */
     fun clear() = plates.leave()
 
