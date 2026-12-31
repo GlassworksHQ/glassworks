@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import type { GuideStep } from '@glassworks/kiln-core';
-import { LABELS, mount, timeline, type RecoveryData, type Screw } from '../src/recovery/player';
+import { drawingNodes, LABELS, mount, timeline, type RecoveryData, type Screw } from '../src/recovery/player';
 
 const repo = (p: string) => join(dirname(fileURLToPath(import.meta.url)), '../../../..', p);
 const read = (p: string) => JSON.parse(readFileSync(repo(p), 'utf8')) as Record<string, unknown>;
@@ -67,6 +67,17 @@ describe('one instruction player for the enclosure, touchscreen and computer', (
     expect(Number(node.style.getPropertyValue('--tap-opacity'))).toBeGreaterThan(0.9);
     p.seek(0);
     expect(beat).toHaveBeenLastCalledWith(0);
+  });
+
+  it('rejects malformed or interactive content before the drawing reaches the page', () => {
+    const drawings = [
+      '<svg xmlns="http://www.w3.org/2000/svg"><g></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><g xmlns="urn:other"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><path onload=""/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><g href="#other"/></svg>',
+    ];
+    for (const drawing of drawings) expect(() => drawingNodes(drawing)).toThrow(/guide drawing/);
   });
 
   it('renders translated instructions and device messages as literal text', () => {

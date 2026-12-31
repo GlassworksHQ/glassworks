@@ -216,14 +216,30 @@ const plugArt = (id: string, [x, y]: Mm, angle: number, scale: number, flip = fa
 const portRings = ([x, y]: Mm, g: number) => `<ellipse id="kr-portGlow" cx="${x}" cy="${y}" rx="${16 * g}" ry="${9 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${1.6 * g}"/>
   <ellipse id="kr-click" cx="${x}" cy="${y}" rx="${9 * g}" ry="${5 * g}" fill="none" style="stroke:var(--ember-a)" stroke-width="${1.5 * g}"/>`;
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const drawingParts = new Set([
+  'g', 'defs', 'path', 'rect', 'circle', 'ellipse', 'polygon', 'text',
+  'clipPath', 'mask', 'pattern', 'linearGradient', 'radialGradient', 'stop',
+]);
+
+/** Read the player's two SVG templates as passive drawing primitives. Labels are assigned as text
+ * after mounting. The cable's one local <use> reference belongs to the React stage, outside this art. */
+export function drawingNodes(source: string) {
+  const root = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
+  if (root.namespaceURI !== SVG_NS || root.localName !== 'svg') throw new Error('Invalid guide drawing');
+  for (const part of root.querySelectorAll('*')) {
+    if (part.namespaceURI !== SVG_NS || !drawingParts.has(part.localName)
+      || part.getAttributeNames().some(name => /^on|:|^href$/i.test(name))) {
+      throw new Error('Unsupported guide drawing element');
+    }
+  }
+  return Array.from(root.childNodes);
+}
+
 /** Bind the shared connector motion to the drawing that owns the socket. */
 function bindDrawing(svg: SVGSVGElement, drawing: string, tl: Timeline, prefix = 'kr-') {
-  // Parse the player's own geometry in the existing SVG namespace. Device and translated labels
-  // are assigned below as text, never included in this fragment.
   const markup = drawing.replaceAll('id="kr-', 'id="' + prefix).replaceAll('url(#kr-', 'url(#' + prefix);
-  const range = svg.ownerDocument.createRange();
-  range.selectNodeContents(svg);
-  svg.replaceChildren(range.createContextualFragment(markup));
+  svg.replaceChildren(...drawingNodes(markup));
   const $ = (id: string) => svg.querySelector('#' + prefix + id);
   const set = (id: string, a: string, v: string | number) => { $(id)?.setAttribute(a, String(v)); };
   // A plug: its guide line while the camera gets there, the glow on its socket, sliding in, the click.
@@ -252,9 +268,9 @@ function rearDrawing(svg: SVGSVGElement, at: Parameters<typeof rearFace>[0], tl:
   const port: Mm = [x, y];
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
   svg.setAttribute('preserveAspectRatio', 'none');
-  const drawing = `<defs>${connector.gradient}
+  const drawing = `<svg xmlns="${SVG_NS}"><defs>${connector.gradient}
     <g id="kr-axis">${plugArt('', [0, 0], 0, 1, at === 'pedestal')}</g>
-  </defs>${art}${portRings(port, 1)}`;
+  </defs>${art}${portRings(port, 1)}</svg>`;
   // Reading guides can mount several chapters at once. Keep paint and clips local.
   const owner = svg.parentElement?.closest('[id]')?.id.replace(/[^a-zA-Z0-9_-]/g, '');
   const { $, set, plugIn } = bindDrawing(svg, drawing, tl, owner ? 'kr-' + owner + '-' : undefined);
@@ -534,7 +550,7 @@ function caseDrawing(
     : '';
   const says = f.ready?.says ?? 'Ready.';
   svg.setAttribute('viewBox', `0 0 ${VB.w} ${VB.h}`);
-  const drawing = `
+  const drawing = `<svg xmlns="${SVG_NS}">
 <defs>
   <linearGradient id="kr-case" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${M.caseA}"/><stop offset="1" stop-color="${M.caseB}"/></linearGradient>
   <pattern id="kr-rib" width="5" height="10" patternUnits="userSpaceOnUse"><rect width="5" height="10" fill="${M.rib}"/><rect width="1.6" height="10" fill="${M.ribLine}"/></pattern>${f.cover?.features.some((c) => c.kind === 'grille') ? `
@@ -577,7 +593,7 @@ ${resistorTag}
 ${uartNote}
 <g id="kr-hold" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--ember-a)" fill-opacity=".92" stroke-opacity=".45"/><circle cx="16" cy="0" r="4" style="fill:var(--ember-a)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)"/></g>
 <g id="kr-ready" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--green)" fill-opacity=".92" stroke-opacity=".5"/><circle cx="16" cy="0" r="4" style="fill:var(--green)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)"/></g>
-</g>`;
+</g></svg>`;
 
   const { $, set, plugIn } = bindDrawing(svg, drawing, tl);
   bridge?.labels.forEach((label, i) => { $('pad' + i)!.querySelector('text')!.textContent = label; });
