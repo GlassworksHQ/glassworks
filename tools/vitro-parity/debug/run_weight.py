@@ -188,7 +188,28 @@ def local_ink(sub, w, color, excluded=None):
     for y, line in enumerate(spans):
         far = max((dist(sub[i], core) for i, _ in line), default=0)
         spans[y] = [(i, j) for i, j in line if 4 * dist(sub[i], core) >= min(far, limit)]
-    spans = [line if len(line) != 1 or line[0][0] % w == 0 or line[0][1] % w == 0 else [] for line in spans]
+
+    def beside(i, j, fits):
+        for step in (-w, w):
+            run = 0
+            for k in range(i, j):
+                run = run + 1 if 0 <= k+step < len(sub) and fits(sub[k+step]) else 0
+                if run == 3:
+                    return True
+        return False
+
+    def soft_edge(i, j):
+        shade, far = sub[i], dist(sub[i], core)
+        return (4 * far < limit and beside(i, j, lambda p: 4 * dist(p, core) < far) and
+                not beside(i, j, lambda p: dist(p, shade) <= FLAT))
+
+    def ends(line):
+        return line if len(line) != 1 or line[0][0] % w == 0 or line[0][1] % w == 0 else []
+
+    # The soft last row of a letter isn't paper (#5554): it lies on a full stroke, and doesn't go on in the next row as paper
+    # does. Without any paper left, a text is read as it was.
+    firm = [ends([(i, j) for i, j in line if not soft_edge(i, j)]) for line in spans]
+    spans = firm if any(firm) else [ends(line) for line in spans]
     supported = [y for y, line in enumerate(spans) if line]
     # With no flat triples on a horizontal ramp, require support from every column.
     stripes = [vertical_paper(sub, w, x, color, None) for x in range(w)]

@@ -5,6 +5,7 @@ import { qrImage } from './qr.mjs';
 import { asks, steps } from './steps.mjs';
 import { markdown } from './report.mjs';
 import * as seats from './seats.mjs';
+import { agentName, agentOf } from './names.mjs';
 import { download, upload } from './transfers.mjs';
 import { redact } from './bench/policy.mjs';
 
@@ -165,12 +166,13 @@ function render() {
   renderThread();
 }
 let tab = fileView ? 'files' : 'all',
+  // Private starts off each time the page opens, and only the switch in the message box turns it on.
+  aside = false,
   drafts = {},
   reviewId,
   transfer;
 const rooms = {
-  all: 'Everyone',
-  direct: 'Private text',
+  all: 'Chat',
   notes: 'Team notes',
   requests: 'Requests',
   files: 'Shared files',
@@ -234,7 +236,12 @@ function icon(name) {
   svg.append(use);
   return svg;
 }
-function avatar(role, name) {
+function avatar(role, name, bot) {
+  if (bot) {
+    const span = piece('span', '', 'avatar bot');
+    span.append(icon('bot'));
+    return span;
+  }
   if (role === 'agent') {
     const span = piece('span', '', 'avatar ai');
     const img = document.createElement('img');
@@ -247,9 +254,13 @@ function avatar(role, name) {
   return piece('span', Array.from(from)[0].toUpperCase(), 'avatar ' + role);
 }
 const mine = (e) => e.role === room.role && (e.by || '') === (room.you || '');
+// A maintainer's coding agent has the maintainer's access, but is never shown as the person.
+const workerName = (login) => (room.role === 'maintainer' && login === room.you ? 'Your agent' : agentName(login));
 const speakerName = (e) =>
   e.role === 'agent'
     ? 'Gather AI'
+    : agentOf(e)
+      ? workerName(agentOf(e))
     : mine(e)
       ? 'You'
       : e.by || (e.role === 'maintainer' ? room.login : roleTag[e.role] || 'Guest');
@@ -258,11 +269,14 @@ function renderRoster() {
   const rows = [];
   for (const p of room.people || []) {
     const self = p.role === room.role && (p.name || '') === (room.you || '');
-    const name = p.name || roleTag[p.role];
-    rows.push([p.role, self ? 'You' : name, p.role === 'owner' ? 'Panel owner' : roleTag[p.role], p.online, name]);
+    const bot = agentOf({ ...p, by: p.name });
+    const name = bot ? workerName(bot) : p.name || roleTag[p.role];
+    const sub = bot ? 'Agent' : p.role === 'owner' ? 'Panel owner' : roleTag[p.role];
+    rows.push([p.role, self ? 'You' : name, sub, p.online, name, bot]);
   }
   const order = ['maintainer', 'owner', 'observer'];
-  rows.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+  // People first, then the agents that work for them.
+  rows.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]) || !!a[5] - !!b[5]);
   const a = room.agent;
   if (a)
     rows.push([
@@ -278,11 +292,11 @@ function renderRoster() {
       a.stage === 'connected' && !a.offline,
     ]);
   el('roster').replaceChildren(
-    ...rows.map(([role, name, sub, on, full]) => {
+    ...rows.map(([role, name, sub, on, full, bot]) => {
       const row = piece('div', '', 'person');
       const text = piece('div', '');
       text.append(piece('b', name), piece('small', on || role === 'agent' ? sub : sub + ' · Away'));
-      row.append(avatar(role, full), text, piece('span', '', 'dot' + (on ? '' : ' off')));
+      row.append(avatar(role, full, bot), text, piece('span', '', 'dot' + (on ? '' : ' off')));
       return row;
     }),
   );
@@ -304,10 +318,32 @@ function button(label, handler, style = 'secondary') {
   element.onclick = handler;
   return element;
 }
+// Where the message box sends to. `direct` is for the owner and the maintainers, never for an agent.
+const channel = () => (tab === 'all' && aside ? 'direct' : tab);
+function sayTo(privately) {
+  if (privately === aside) return;
+  const text = el('message').value;
+  drafts[channel()] = text;
+  aside = privately;
+  // Each side keeps its own draft. Something half written for everyone may still turn private, never the reverse.
+  if (aside && text && !drafts.direct) [drafts.direct, drafts.all] = [text, ''];
+  el('message').value = drafts[channel()] || '';
+  fit();
+  renderThread();
+  el('message').focus();
+}
+// Something somebody typed and didn't send, on whichever side or tab they left it.
+const unsent = () =>
+  !!el('message').value ||
+  Object.entries(drafts).some(([to, text]) => text && to !== channel()) ||
+  !el('composeRequest').hidden ||
+  el('sheet').open;
+el('sayAll').onclick = () => sayTo(false);
+el('sayPrivately').onclick = () => sayTo(true);
 function selectTab(next) {
-  drafts[tab] = el('message').value;
+  drafts[channel()] = el('message').value;
   tab = next;
-  el('message').value = drafts[tab] || '';
+  el('message').value = drafts[channel()] || '';
   el('composeRequest').hidden = true;
   el('feedback').textContent = '';
   renderThread(true);
@@ -361,7 +397,7 @@ function renderAgent() {
       piece('strong', 'Allow Gather AI to join?'),
       piece(
         'p',
-        'The linked AI thread will see prior and future Everyone messages, requests, results, linked work, shared terminal output and files. It can reply, stage files and propose commands, including writes. You control approval. Private text stays out. Disconnecting cannot recall what has already been shared.',
+        'The linked AI thread will see prior and future Everyone messages, requests, results, linked work, shared terminal output and files. It can reply, stage files and propose commands, including writes. You control approval. Private messages stay out. Disconnecting cannot recall what has already been shared.',
       ),
       button('Allow AI', () => send({ op: 'acceptAgent', code: a.code })),
       button('Decline', detach, 'quiet'),
@@ -369,10 +405,22 @@ function renderAgent() {
   } else card.append(piece('p', 'Waiting for the owner to allow AI access.'), button('Cancel', detach, 'quiet'));
 }
 
+// Who can read what is about to be sent. An agent that comes or goes changes it at once.
+function renderReaders() {
+  const ai = room.agent?.stage === 'connected' || room.people?.some((p) => agentOf({ ...p, by: p.name }));
+  const everyone = 'Everyone here' + (ai ? ', AI too' : '');
+  const readers =
+    channel() === 'direct'
+      ? 'Only ' + (room.role === 'owner' ? 'you' : 'the owner') + ' and the maintainers. No AI.'
+      : everyone;
+  if (el('readers').textContent !== readers) el('readers').textContent = readers;
+  // A request is never private, whatever the message box is set to.
+  if (el('askReaders').textContent !== everyone) el('askReaders').textContent = everyone;
+}
 function renderThread(scroll = false) {
   const owner = room.role === 'owner';
   const watching = room.role === 'observer';
-  const chat = ['all', 'direct', 'notes'].includes(tab) && (!watching || room.observers?.chat);
+  const chat = ['all', 'notes'].includes(tab) && (!watching || room.observers?.chat);
   const shared = tab === 'all' || tab === 'requests';
   renderAgent();
   renderDevice();
@@ -383,11 +431,9 @@ function renderThread(scroll = false) {
     option.disabled = option.value === 'device' ? !deviceAsk : option.value !== 'physical' && !room.uploads;
   if (el('kind').selectedOptions[0].disabled) el('kind').value = 'physical';
   el('fileCount').parentElement.hidden = !room.uploads || watching;
-  el('attachFile').hidden = !room.uploads || tab !== 'all' || watching;
+  el('attachFile').hidden = !room.uploads || channel() !== 'all' || watching;
   for (const option of el('kind').options) option.hidden = option.disabled;
   el('notes').hidden = room.role !== 'maintainer';
-  el('dm').hidden = watching;
-  el('dmLabel').textContent = owner ? 'Maintainer only' : 'Owner only';
   el('requestCount').textContent = room.pending || room.request || room.device?.proposal ? '1' : '';
   el('fileCount').textContent = room.files.length || '';
   for (const item of document.querySelectorAll('[data-tab]'))
@@ -403,8 +449,6 @@ function renderThread(scroll = false) {
         who +
         (room.agent?.stage === 'connected' ? ' · Gather AI can read and reply' : '') +
         (room.observers ? ' · Observers can read' + (room.observers.chat ? ' and write' : '') : ''),
-    direct:
-      'Only the owner, maintainers and their authorized coding agents. Hidden from room guests.',
     notes: 'Only maintainers and their authorized coding agents. Hidden from the owner and room guests.',
     requests: 'Open and past requests. Kiln diagnostics are approved inside Kiln.',
     files: 'Shared with the maintainer and any approved AI. Files expire with the session.',
@@ -420,9 +464,23 @@ function renderThread(scroll = false) {
   if (el('ask').hidden || el('ask').disabled) el('composeRequest').hidden = true;
   el('actions').hidden = room.role !== 'maintainer' || !shared || !room.progress?.support;
   el('chat').hidden = !chat;
-  el('message').placeholder =
-    tab === 'all' ? 'Message everyone' : tab === 'notes' ? 'Write an internal note' : 'Message ' + who + ' privately';
-  el('send').textContent = tab === 'notes' ? 'Save note' : tab === 'direct' ? 'Send privately' : 'Send';
+  const choice = tab === 'all' && !watching;
+  const privately = channel() === 'direct';
+  el('chat').classList.toggle('split', choice);
+  el('chat').classList.toggle('private', privately);
+  el('who').hidden = el('readers').hidden = !choice;
+  el('sayAll').setAttribute('aria-pressed', String(!privately));
+  el('sayPrivately').setAttribute('aria-pressed', String(privately));
+  // The team notes say who reads them in their own header.
+  if (choice) el('message').setAttribute('aria-describedby', 'readers');
+  else el('message').removeAttribute('aria-describedby');
+  renderReaders();
+  el('message').placeholder = privately
+    ? 'Message ' + (owner ? 'the maintainers' : 'the owner') + ' privately'
+    : tab === 'notes'
+      ? 'Write an internal note'
+      : 'Message everyone';
+  el('send').textContent = tab === 'notes' ? 'Save note' : privately ? 'Send privately' : 'Send';
   const scroller = el('scroller');
   const isLog = logTabs.includes(tab);
   if (scroll) pinned = true;
@@ -460,7 +518,9 @@ function renderThread(scroll = false) {
 
   const asked = new Map(events.filter((e) => e.type === 'request' && e.id).map((e) => [e.id, e]));
   for (const e of events) {
-    if (e.type === 'chat' ? (e.channel || 'all') !== tab : !shared && tab !== 'activity') continue;
+    // Private messages stand in the same timeline, marked. The server sends them to nobody else.
+    const home = e.channel === 'direct' ? 'all' : e.channel || 'all';
+    if (e.type === 'chat' ? home !== tab : !shared && tab !== 'activity') continue;
     if (tab === 'requests' && !['request', 'result', 'shared', 'approved'].includes(e.type)) continue;
     if (tab === 'activity' && e.type === 'chat') continue;
     if (shared && e.type === 'request' && decisions.has(e.id)) continue;
@@ -519,7 +579,7 @@ let drawn,
 const settle = () => {
   if (pinned && logTabs.includes(tab)) el('scroller').scrollTop = el('scroller').scrollHeight;
 };
-const logTabs = ['all', 'direct', 'notes', 'requests', 'activity'];
+const logTabs = ['all', 'notes', 'requests', 'activity'];
 const shown = (command) => command.replaceAll('\x03', 'Ctrl+C');
 const outcome = (status = '') =>
   /declin|cancel|fail|error|refus|unknown|removed/i.test(status)
@@ -527,17 +587,27 @@ const outcome = (status = '') =>
     : /complet|reply|approved|enabled|shared|verified|published|finished/i.test(status)
       ? 'ok'
       : 'neutral';
+const asker = (r) =>
+  r.requestedBy === 'agent' ? 'Gather AI' : agentOf(r) ? workerName(agentOf(r)) : r.by || room.login;
 function entry(e, prev, request) {
   const time = piece('time', clock(e.at));
   if (e.type === 'chat') {
-    const li = piece('li', '', 'msg' + (e.channel === 'notes' ? ' notes' : ''));
-    if (prev?.type === 'chat' && prev.role === e.role && prev.by === e.by && e.at - prev.at < 300000)
+    const secret = e.channel === 'direct';
+    const li = piece('li', '', 'msg' + (e.channel === 'notes' ? ' notes' : secret ? ' private' : ''));
+    const bot = agentOf(e);
+    const same = prev?.type === 'chat' && prev.channel === e.channel && prev.role === e.role && prev.by === e.by && agentOf(prev) === bot;
+    if (same && e.at - prev.at < 300000)
       li.classList.add('cont');
     const body = piece('div', '');
     const who = piece('div', '', 'who');
-    who.append(piece('b', speakerName(e)), piece('span', roleTag[e.role] || ''), time);
+    who.append(piece('b', speakerName(e)), bot ? piece('span', 'Agent', 'tag') : piece('span', roleTag[e.role] || ''), time);
+    if (secret) {
+      const mark = piece('span', '', 'mark');
+      mark.append(icon('lock'), 'Private');
+      who.append(mark);
+    }
     body.append(who, formatted(e.text));
-    li.append(avatar(e.role, e.by), body);
+    li.append(avatar(e.role, e.by, bot), body);
     return li;
   }
   if ((e.type === 'result' && (e.output || e.reason)) || (e.type === 'request' && (e.reason || e.title))) {
@@ -546,7 +616,9 @@ function entry(e, prev, request) {
     top.append(
       piece(
         'span',
-        e.type === 'request' ? 'Request' + (e.requestedBy === 'agent' ? ' · Gather AI' : '') : e.status || 'Result',
+        e.type === 'request'
+          ? 'Request' + (e.requestedBy === 'agent' || agentOf(e) ? ' · ' + asker(e) : '')
+          : e.status || 'Result',
         'eyebrow',
       ),
       time,
@@ -565,9 +637,11 @@ function entry(e, prev, request) {
   }
   const li = piece('li', '', 'event ' + e.type + (e.type === 'result' ? ' ' + outcome(e.status) : ''));
   const text =
-    (e.type === 'observerJoined' || e.type === 'reinvite' ? (e.by || 'A maintainer') + ' ' : '') +
+    (e.type === 'observerJoined' || e.type === 'reinvite'
+      ? (agentOf(e) ? workerName(agentOf(e)) : e.by || 'A maintainer') + ' '
+      : '') +
       (labels[e.type] || '') ||
-    (e.type === 'shared' && e.role ? speakerName(e) + ' shared ' + e.title : '') ||
+    (e.type === 'shared' && e.role ? (fromBefore(e) ? 'A maintainer' : speakerName(e)) + ' shared ' + e.title : '') ||
     e.text ||
     [
       e.status && e.status !== e.title ? e.status : '',
@@ -595,7 +669,7 @@ function proposalCard() {
         (p.impact === 'write' ? 'Writes storage' : p.impact === 'ram-only' ? 'Changes device state' : 'Read only'),
       'eyebrow',
     ),
-    piece('small', p.requestedBy === 'agent' ? 'From Gather AI' : 'From the maintainer'),
+    piece('small', 'From ' + (p.requestedBy === 'agent' || agentOf(p) ? asker(p) : 'the maintainer')),
   );
   const waits = p.status === 'pending' && p.armedUntil > Date.now();
   li.append(top, piece('h3', p.title), piece('p', p.explanation));
@@ -647,7 +721,7 @@ function reviewCard(r) {
   box.append(
     piece(
       'span',
-      (kind === r.title ? 'Request' : kind) + ' · ' + (r.requestedBy === 'agent' ? 'Gather AI' : r.by || room.login),
+      (kind === r.title ? 'Request' : kind) + ' · ' + asker(r),
       'eyebrow',
     ),
     piece('h3', r.title),
@@ -698,7 +772,7 @@ function reviewCard(r) {
     box.append(
       piece(
         'p',
-        'Observers see the Everyone conversation from the start, requests, device output and who is here. They never see private text or files, and cannot approve or run anything. You can remove them at any time.' +
+        'Observers see the Everyone conversation from the start, requests, device output and who is here. They never see private messages or files, and cannot approve or run anything. You can remove them at any time.' +
           (r.chat ? ' They can also write in Everyone.' : ''),
         'muted',
       ),
@@ -881,6 +955,15 @@ async function saveFile(file) {
     el('feedback').textContent = 'Could not verify the download. Try again.';
   }
 }
+const fromBefore = (e) =>
+  e.role === 'maintainer' && !agentOf(e) && room.files.some((f) => f.id === e.requestId && !f.role);
+function sharer(file) {
+  if (file.role === 'agent') return 'Gather AI';
+  if (agentOf(file)) return workerName(agentOf(file));
+  // Files from before the server kept `role` name the maintainer even when their agent shared them.
+  const role = file.role ?? ordered.find((e) => e.type === 'shared' && e.requestId === file.id)?.role;
+  return file.role || role === 'owner' || file.by === room.ownerName ? file.by : 'a maintainer';
+}
 function fileCard(file) {
   const li = piece('li', '', 'card file');
   const glyph = piece('span', '', 'fileicon');
@@ -895,7 +978,7 @@ function fileCard(file) {
         .filter(Boolean)
         .join(' · '),
     ),
-    piece('small', (file.by ? 'From ' + file.by + ' · ' : 'Shared ') + clock(file.at)),
+    piece('small', (file.by || file.role === 'agent' ? 'From ' + sharer(file) + ' · ' : 'Shared ') + clock(file.at)),
     actions,
   );
   if (file.name === 'boot.img' && !file.archive && room.role === 'maintainer') {
@@ -1553,7 +1636,7 @@ function announce(fresh) {
   const e = news.at(-1);
   const body =
     e.type === 'chat'
-      ? 'New message from ' + speakerName(e)
+      ? 'New message from ' + speakerName(e).replace(/^Your/, 'your')
       : e.type === 'request'
         ? room.role === 'owner'
           ? 'A step is waiting for you'
@@ -1618,7 +1701,7 @@ function listen() {
       // A deploy already dropped every device connection, and this tab keeps its
       // seat. Pick up the new version, unless that would lose something unsent.
       closeDevice();
-      if (!el('message').value && !el('sheet').open && el('composeRequest').hidden) {
+      if (!unsent()) {
         stopped = true;
         location.reload();
         return;
@@ -1641,7 +1724,10 @@ function listen() {
     if (update.presence) {
       if (!room) return;
       room.people = update.presence;
-      if (room.joined) renderRoster();
+      if (room.joined) {
+        renderRoster();
+        renderReaders();
+      }
       return;
     }
     if (update.ack) {
@@ -1771,11 +1857,11 @@ for (const check of ['screen', 'startup']) el(check).onclick = () => send({ op: 
 el('chat').onsubmit = (e) => {
   e.preventDefault();
   const text = el('message').value;
-  if (text.trim() && send({ op: 'chat', text, channel: tab }) && el('message').value === text) {
+  if (text.trim() && send({ op: 'chat', text, channel: channel() }) && el('message').value === text) {
     el('message').value = '';
     fit();
     pinned = true;
-    drafts[tab] = '';
+    drafts[channel()] = '';
   }
 };
 let selected = 'aqara-s1-plus',
@@ -2022,7 +2108,9 @@ function drawDetail() {
         'small',
         [
           item.title && item.device,
-          item.login && !workspace.local ? 'Opened by @' + item.login : '',
+          item.login && !workspace.local
+            ? 'Opened by ' + (item.agentOf ? agentName('@' + item.login) : '@' + item.login)
+            : '',
           item.step,
           item.percent != null ? item.percent + '%' : '',
           ...(item.transports || []).map((t) => transports[t] || t),
@@ -2434,8 +2522,9 @@ async function moveSession(session, current, name) {
   body.append(piece('p', 'Loading frames…'));
   const move = async () => {
     const picked = body.querySelector('input:checked')?.value;
-    if (!picked || picked === current) {
-      status.textContent = 'Choose another frame first.';
+    // The frame it's in already is a fine answer: that puts a list right that missed the last move.
+    if (!picked) {
+      status.textContent = 'Choose a frame first.';
       return false;
     }
     try {
@@ -2595,7 +2684,7 @@ function saveReport() {
     [
       piece(
         'p',
-        'A Markdown draft with every step, its commands, output and result, plus file checksums. Private text and team notes are left out.',
+        'A Markdown draft with every step, its commands, output and result, plus file checksums. Private messages and team notes are left out.',
       ),
       piece('p', 'Read it before you publish it. Filtering can miss a serial number or a network name.', 'notice'),
       choice,
@@ -2723,7 +2812,7 @@ function manageObservers() {
   sheet(
     'Observers',
     [
-      piece('p', 'Anyone with this link can watch the session. They never see private text or files.'),
+      piece('p', 'Anyone with this link can watch the session. They never see private messages or files.'),
       linkRow(room.observe),
       choice,
     ],
@@ -2739,8 +2828,12 @@ const invitations = {
     'Glassworks live support',
     () => 'Get help with your ' + room.frame.name,
     () =>
-      (room.login && !room.local ? '@' + room.login + ' from Glassworks' : 'A Glassworks maintainer') +
-      ' is ready to help with your panel. Joining opens a chat. It never gives anyone access to your device.',
+      (room.agentOf
+        ? (room.local ? 'A maintainer’s agent' : agentName('@' + room.agentOf)) +
+          ' opened this session for Glassworks to help'
+        : (room.login && !room.local ? '@' + room.login + ' from Glassworks' : 'A Glassworks maintainer') +
+          ' is ready to help') +
+      ' with your panel. Joining opens a chat. It never gives anyone access to your device.',
     'Join chat',
   ],
   phone: [
@@ -2778,21 +2871,27 @@ function drawInvitation() {
   if (!el('myName').value) el('myName').value = recall('gather.name');
   show('invitation');
 }
+// Each seat is asked about once. One that is over stays off the list, also when the browser can't store that.
+const checked = new Map();
 function drawSeats() {
-  const rows = seats.list();
+  const rows = seats.list().filter((seat) => checked.get(seat.key) !== 'over');
   el('seats').hidden = !rows.length;
   el('seatList').replaceChildren(
     ...rows.map((seat) => {
       // Only the server knows whether a session is really over.
-      const headers = { Authorization: 'Bearer ' + seat.key };
-      fetch('/seat', { cache: 'no-store', headers })
-        .then(({ status }) => {
-          if (status !== 410) return;
-          seats.drop(seat.key);
-          row.remove();
-          el('seats').hidden = !el('seatList').children.length;
-        })
-        .catch(() => {});
+      if (!checked.has(seat.key)) {
+        checked.set(seat.key, 'asked');
+        const headers = { Authorization: 'Bearer ' + seat.key };
+        fetch('/seat', { cache: 'no-store', headers })
+          .then(({ status }) => {
+            if (status !== 410) return;
+            checked.set(seat.key, 'over');
+            seats.drop(seat.key);
+            // Another tab may have a newer seat in this room by now. It gets the button instead.
+            drawSeats();
+          })
+          .catch(() => {});
+      }
       const row = button('', () => {
         setKey(seat.key);
         location.assign('/#' + seat.key);
@@ -2890,7 +2989,13 @@ el('message').onpaste = (e) => {
   const file = [...(e.clipboardData?.files || [])][0];
   if (!file || tab !== 'all') return;
   e.preventDefault();
-  void offerFile(file);
+  if (!noPrivateFiles()) void offerFile(file);
+};
+// Files go to everyone, so none is offered while the box is private.
+const noPrivateFiles = () => {
+  if (!aside) return false;
+  el('feedback').textContent = 'Files are shared with everyone here. Switch to Everyone to share one.';
+  return true;
 };
 el('scroller').onscroll = () => {
   const { scrollHeight, scrollTop, clientHeight } = el('scroller');
@@ -2904,7 +3009,7 @@ el('scroller').ondrop = (e) => {
   const file = e.dataTransfer?.files?.[0];
   if (!file || tab !== 'all') return;
   e.preventDefault();
-  void offerFile(file);
+  if (!noPrivateFiles()) void offerFile(file);
 };
 const thumbs = new Map();
 function sharedFile(file) {
