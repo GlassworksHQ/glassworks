@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.device.CardTapStep
 import dev.glassworks.engine.vitro.device.CardZoomStep
 import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.panels.showMediaPanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import dev.glassworks.engine.vitro.panels.RecorderPanelView
 import dev.glassworks.engine.vitro.panels.showTodoPanel
@@ -1367,6 +1368,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 // In HA's wide layout beside its sources pane on a frame wider than HA's narrow breakpoint.
                 val now = ref?.now ?: System.currentTimeMillis()
                 val ok = if (url.substringBefore('?') == "/todo") view.showTodoPanel(url, {}, {})
+                else if (url.startsWith("/media-browser/")) view.showMediaPanel(dev.glassworks.engine.vitro.panels.MediaRoute.parse(url)!!) {}
                 else if (url == "/calendar") view.showCalendarPanel(url, {})
                 else view.showRecorderPanel(url, now, {}, {}, {},
                     query = case.recorderQuery(now),

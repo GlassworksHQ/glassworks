@@ -316,6 +316,9 @@ class FakeHaServer {
 
     val todoItems = org.json.JSONArray()
 
+    /** `media_player/browse_media`'s folders, by content id: "" is the root. */
+    @Volatile var mediaFolders: Map<String, JSONObject> = emptyMap()
+
     /** `weather/subscribe_forecast`'s first event: the forecast list (HA's `forecast` array). */
     @Volatile var forecast: org.json.JSONArray = org.json.JSONArray(
         """[{"datetime": "2026-11-25T12:00:00+00:00", "condition": "sunny", "temperature": 14.0, "templow": 6.0}]""",
@@ -776,6 +779,7 @@ class FakeHaServer {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("type", m.optString("forecast_type")).put("forecast", forecast))
             }
+            "media_player/browse_media" -> mediaFolders[m.optString("media_content_id")]?.let { ok(sock, id, it) } ?: fail(sock, id, "entity_not_found")
             "calendar/event/subscribe" -> calendarEvents?.let {
                 ok(sock, id, JSONObject.NULL)
                 sock.push(JSONObject().put("id", id).put("type", "event").put("event", JSONObject().put("events", it)))
