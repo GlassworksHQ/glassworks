@@ -1,7 +1,10 @@
 package dev.glassworks.speaker
 
 import android.app.Application
+import dev.glassworks.pane.ChipTone
 import dev.glassworks.pane.PaneContext
+import dev.glassworks.pane.chipTone
+import dev.glassworks.pane.chipWord
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
 import org.junit.Assert.assertEquals
@@ -62,6 +65,23 @@ class MusicPageTest {
         assertEquals(true, all.await(5, java.util.concurrent.TimeUnit.SECONDS))
         assertEquals((0 until 50).toList(), answered.toList())
         assertEquals(49, pane.player.volume)
+    }
+
+    /** As the Overview, the sidebar and Manage read it: on, without a server, it isn't fine yet. */
+    @Test fun thePaneHasNoGreenDotWithoutMusicAssistant() {
+        val app = RuntimeEnvironment.getApplication()
+        val ctx = PaneContext(
+            app, PanePrefs(app)::paneFile,
+            DeviceIdentity("test", "Test", "02:00:00:00:00:01", "x", "x", "x", "x", 0),
+            publishStates = {}, emit = {}, entitiesChanged = {}, sendEvent = { _, _ -> },
+            build = AppBuild("1.0.0", 10000, debug = false),
+        )
+        val pane = SendspinPane(ctx, haBase = { null })
+        fun state() = SendspinDefinition(PanePrefs(app).paneFile("sendspin")) { it.run() }.settings(pane).single().status!!()!!
+        assertEquals("Not connected to Music Assistant", state().detail)
+        assertEquals(ChipTone.QUIET to null, state().chipTone to state().chipWord)
+        pane.setSendspin(false)
+        assertEquals("nothing to wait for", ChipTone.OK, state().chipTone)
     }
 
     @Test fun theStatusLine() {
