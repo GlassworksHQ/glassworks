@@ -71,10 +71,10 @@ describe("a frame's words", () => {
     expect(hidden).toEqual([]);
   });
 
-  it('lets a line through only under silent', () => {
-    const english = { silent: { on: { word: 'On', line: 'Updates install on their own.' } }, screenLock: { line: 'a lock' }, apk: { line: 'generic-android' }, line: 'release line' };
-    expect(overlay(english, { silent: { on: { word: 'An', line: 'Updates kommen von selbst.' } }, screenLock: { line: 'x' }, apk: { line: 'x' }, line: 'x' }))
-      .toEqual({ ...english, silent: { on: { word: 'An', line: 'Updates kommen von selbst.' } } });
+  it('lets a line through only where it is a sentence: under silent and in screenLock', () => {
+    const english = { silent: { on: { word: 'On', line: 'Updates install on their own.' } }, screenLock: { line: 'It has a PIN.', help: 'https://example.org/lock' }, apk: { line: 'generic-android' }, line: 'release line' };
+    expect(overlay(english, { silent: { on: { word: 'An', line: 'Updates kommen von selbst.' } }, screenLock: { line: 'Es hat eine PIN.', help: 'x' }, apk: { line: 'x' }, line: 'x' }))
+      .toEqual({ ...english, silent: { on: { word: 'An', line: 'Updates kommen von selbst.' } }, screenLock: { ...english.screenLock, line: 'Es hat eine PIN.' } });
   });
 
   // The site translates frame.json by its English (site/src/i18n/data). Kiln's picker shows the same lines.

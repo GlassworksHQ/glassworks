@@ -40,7 +40,10 @@
         "without": "Glassworks ne peut pas éteindre l’écran automatiquement"
       }
     },
-    "noHome": "Fire OS a gardé le lanceur d’Amazon comme écran d’accueil (protégé à partir de Fire OS 7.3.2.2 et dans 8.3.x). Glassworks est installé et fonctionne. Si tu appuies sur Accueil, ouvre-le depuis la grille des applications."
+    "noHome": "Fire OS a gardé le lanceur d’Amazon comme écran d’accueil (protégé à partir de Fire OS 7.3.2.2 et dans 8.3.x). Glassworks est installé et fonctionne. Si tu appuies sur Accueil, ouvre-le depuis la grille des applications.",
+    "screenLock": {
+      "line": "Cette tablette Fire a un code PIN ou un mot de passe de verrouillage : il faudrait la déverrouiller chaque fois que l’écran s’éteint. Avant d’activer un délai d’inactivité, ouvre Settings → Security & Privacy → Lock Screen Passcode et désactive-le."
+    }
   },
   "picker": {
     "needs": [

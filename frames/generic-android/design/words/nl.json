@@ -56,6 +56,9 @@
         "name": "Scherm uitzetten",
         "without": "Glassworks kan het scherm niet automatisch uitzetten"
       }
+    },
+    "screenLock": {
+      "line": "Deze tablet heeft een pincode, patroon of wachtwoord, dus iemand moet hem telkens ontgrendelen als het scherm uitgaat. Glassworks houdt het scherm aan tot je bij Scherm een inactiviteitstime-out kiest. Zet voor die tijd Instellingen → Beveiliging → Schermvergrendeling op ‘Geen’ of ‘Swipen’."
     }
   },
   "picker": {
