@@ -38,7 +38,8 @@ export class Login extends DurableObject {
       get(target, name) {
         if (!changing.includes(name)) return typeof target[name] === 'function' ? target[name].bind(target) : target[name];
         return async (...args) => {
-          if (globalThis.stop && ++globalThis.writes >= globalThis.stop) throw Error('Reset');
+          const { stop, once } = globalThis;
+          if (stop && (++globalThis.writes === stop || (!once && globalThis.writes > stop))) throw Error('Reset');
           const done = await target[name](...args);
           // Storage takes its time.
           if (globalThis.slow) globalThis.ahead = (globalThis.ahead ?? 0) + globalThis.slow;
@@ -87,6 +88,22 @@ export class Login extends DurableObject {
     Login.prototype.consume = function (state) { return consume.call(this, state); };
     Login.prototype.addAgent = function (id, max = 10) { return addAgent.call(this, id, max, true); };
   }
+  // The object with the turn is reset while a login is being written down, or with 'early' right before that begins.
+  async resets(early) {
+    const { take } = Login.prototype;
+    Login.prototype.take = async function (id, cookie, keep) {
+      Login.prototype.take = take;
+      const going = keep.dup();
+      const write = () => going().catch(() => {});
+      if (early) setTimeout(() => write().then(() => (globalThis.reached = true)), 300);
+      else {
+        await this.ctx.storage.put('turn', { id: 'mine', cookie, expires: Date.now() + turnMs });
+        write();
+        while (!globalThis.reached) await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw Error('Reset');
+    };
+  }
   async reached() { return globalThis.reached; }
   async go() { globalThis.gone = true; }
   // Before it did anything, or with 'done' after it did everything. With 'sign out' somebody signs out right then, too.
@@ -111,10 +128,10 @@ export class Login extends DurableObject {
       '    const url = new URL(req.url);',
       `    const url = new URL(req.url);
     if (url.pathname === '/test') {
-      const { ahead, stop, name, call, args = [] } = await req.json();
+      const { ahead, stop, once, name, call, args = [] } = await req.json();
       if (ahead !== undefined) globalThis.ahead = ahead;
       const { writes } = globalThis;
-      if (stop !== undefined) Object.assign(globalThis, { stop, writes: 0 });
+      if (stop !== undefined) Object.assign(globalThis, { stop, once, writes: 0 });
       if (stop === 0) return Response.json(writes);
       if (!name) return Response.json(null);
       const id = /^[0-9a-f]{64}$/.test(name) ? env.LOGINS.idFromString(name) : env.LOGINS.idFromName(name);
@@ -212,6 +229,8 @@ async function world(t, { expiring = true, refreshes = true } = {}) {
     },
     /** Fail every write of a login from the n-th on. 0 ends that, and tells how many were tried. */
     stop: (n) => test({ stop: n }),
+    /** Fail only the n-th. */
+    skip: (n) => test({ stop: n, once: true }),
     /** Call the Login object with this name: a cookie's value, or an agent's grant. Or the one with this id. */
     login: (name, call, ...args) => test({ name: name.replace('__Host-gather=', ''), call, args }),
     signIn: async (cookie) => {
@@ -1523,6 +1542,119 @@ test('a sign-in that couldn’t be written down gives the turn back', async (t) 
   assert.deepEqual([await b.status(), await b.listed(), await agent.status()], [200, [agent.id], 200]);
 });
 
+// What happens when the object with the turn is reset while the login is being written down.
+const afterReset = {
+  'nothing else': async (w, b, agents, finishing) => {
+    const before = b.jar.get('__Host-gather');
+    await w.login('any', 'go');
+    assert.equal(await finishing, '/');
+    assert.notEqual(b.jar.get('__Host-gather'), before);
+    return agents;
+  },
+  'a sign-out': async (w, b, agents, finishing) => {
+    await b.logout();
+    await w.login('any', 'go');
+    assert.equal(await finishing, '/');
+    assert.deepEqual([b.jar.has('__Host-gather'), await b.status()], [false, 401]);
+    assert.deepEqual(await Promise.all(agents.map((agent) => agent.asks())), agents.map(() => 'signed-out'));
+    await eventually(() => w.hub.access.size === 0);
+    assert.equal(await b.signIn(), '/');
+    return [];
+  },
+  'no answer from the earlier login': async (w, b, agents, finishing) => {
+    const before = b.jar.get('__Host-gather');
+    await w.login('any', 'go');
+    assert.equal(await finishing, '/?access=denied');
+    assert.equal(b.jar.get('__Host-gather'), before);
+    return agents;
+  },
+};
+test('a sign-in goes on when the object with its turn is reset meanwhile', async (t) => {
+  for (const [name, prepare] of Object.entries(beforehand))
+    for (const when of ['before', 'after'])
+      for (const [what, act] of Object.entries(afterReset)) {
+        const fails = what.startsWith('no answer');
+        // Nobody has a login to go on with, and one that fails doesn't get to 'after'.
+        if (name === 'nobody signed in' || (fails && when === 'after')) continue;
+        const step = [name, when, what].join(', ');
+        const w = await world(t);
+        const b = browser(w);
+        const agents = await prepare(b);
+        const state = await b.start();
+        if (fails) await w.login('any', 'fail', 'continueAs', 2);
+        await w.login('any', when, 'continueAs', true);
+        await w.login('any', 'resets');
+        const finishing = b.finish(state);
+        await eventually(() => w.login('any', 'reached'));
+        await delay(50);
+        const left = await act(w, b, agents, finishing);
+        // Also once GitHub is asked again.
+        for (const pause of [0, 2 * minute]) {
+          await w.age(pause);
+          assert.deepEqual([await b.status(), await b.listed()], [200, left.map((agent) => agent.id)], step);
+          assert.deepEqual(await works(left), left.map(() => 200), step);
+        }
+        await eventually(() => w.hub.access.size === 1);
+      }
+});
+
+test('a sign-in that is late after all leaves the earlier login its new tokens', async (t) => {
+  for (const [name, prepare] of Object.entries(beforehand)) {
+    const w = await world(t);
+    const b = browser(w);
+    const agents = await prepare(b);
+    const state = await b.start();
+    await w.login('any', 'after', 'take', true);
+    const finishing = b.finish(state);
+    await eventually(() => w.login('any', 'reached'));
+    // Another tab has the turn now, but didn't get any further.
+    const shared = 'browser:' + b.jar.get('__Host-gather-browser');
+    const { turn } = await w.login(shared, 'peek');
+    await w.login(shared, 'seed', { turn: { ...turn, id: 'next', cookie: '0'.repeat(64) } });
+    const before = b.jar.get('__Host-gather');
+    await w.login('any', 'go');
+    assert.equal(await finishing, '/', name);
+    assert.equal(b.jar.get('__Host-gather'), before, name);
+    assert.deepEqual(await w.login(turn.cookie, 'peek'), {}, name);
+    // Only a login that goes on has a token.
+    await eventually(() => w.hub.access.size === agents.length);
+    await w.age(minute + 1000);
+    assert.equal(await b.signIn(), '/', name);
+    assert.deepEqual([await b.status(), await b.listed()], [200, agents.map((agent) => agent.id)], name);
+    assert.deepEqual(await works(agents), agents.map(() => 200), name);
+    await eventually(() => w.hub.access.size === 1);
+  }
+});
+
+test('whichever write fails during a sign-in, the browser has a login that works', async (t) => {
+  for (let n = 1, writes = n; n <= writes + 1; n++) {
+    const w = await world(t);
+    const b = browser(w);
+    await b.signIn();
+    const agent = await b.agent();
+    const state = await b.start();
+    await w.skip(n);
+    await b.finish(state);
+    writes = await w.stop(0);
+    assert.deepEqual([await b.status(), await b.listed(), await agent.status()], [200, [agent.id], 200], String(n));
+    await eventually(() => w.hub.access.size === 1);
+  }
+});
+
+test('a sign-in that was denied writes nothing down afterwards', async (t) => {
+  const w = await world(t);
+  const b = browser(w);
+  await b.signIn();
+  const agent = await b.agent();
+  const state = await b.start();
+  await w.login('any', 'resets', 'early');
+  assert.equal(await b.finish(state), '/?access=denied');
+  await eventually(() => w.login('any', 'reached'));
+  await w.age(2 * minute);
+  assert.deepEqual([await b.status(), await b.listed(), await agent.status()], [200, [agent.id], 200]);
+  await eventually(() => w.hub.access.size === 1);
+});
+
 test('an approval that crosses a sign-out or a revocation isn’t reported as given', async (t) => {
   for (const when of ['before', 'after'])
     for (const act of ['sign out', 'revoke']) {
@@ -1609,7 +1741,8 @@ test('a sign-in that can’t find out about the other tabs is denied', async (t)
 test('wherever a sign-in or a sign-out stops, no agent works that the browser can’t see', async (t) => {
   for (const act of ['signIn', 'logout'])
     for (const [name, prepare] of Object.entries(beforehand))
-      for (let n = 1, writes = n; writes >= n; n++) {
+      // Until one round in which nothing stopped.
+      for (let n = 1, writes = n; n <= writes + 1; n++) {
         const w = await world(t);
         const b = browser(w);
         const agents = await prepare(b);

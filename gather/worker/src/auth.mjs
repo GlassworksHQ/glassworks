@@ -253,14 +253,17 @@ export class Login extends DurableObject {
     try {
       const user = await permission(next.token);
       if (!user) return false;
-      // GitHub isn't asked anything after this.
-      const keep = async () => (used = await this.#keep(next, user, prior));
-      const taken = turn && (await turns(this.env, turn.key, (b) => b.take(turn.id, this.#id, keep)));
+      // GitHub isn't asked anything after this. Once it began, it goes on even if the object with the turn is reset.
+      let writing;
+      const keep = () => (writing ??= this.#keep(next, user, prior).then((done) => (used = done)));
+      const taken = turn && (await turns(this.env, turn.key, (b) => b.take(turn.id, this.#id, keep)).catch(() => true));
       if (taken === false) return null;
-      if (!taken) await keep();
-      // Another tab may have signed in or out since. Then its answer counts, and this one must not replace it.
-      else if (used && (await turns(this.env, turn.key, (b) => b.turn()))?.cookie !== this.#id) {
-        used = false;
+      if (!taken) return await keep();
+      // Without a turn nothing was written down, and nothing may be later.
+      await (writing ??= Promise.resolve(false));
+      // Another tab may have signed in or out since. Then its answer counts, and this one must not replace it. The token
+      // ends with this login, or it stays with the earlier one that goes on.
+      if (used && (await turns(this.env, turn.key, (b) => b.turn()))?.cookie !== this.#id) {
         await this.clear('replaced');
         return null;
       }
