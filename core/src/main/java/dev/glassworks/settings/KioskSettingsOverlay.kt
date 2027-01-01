@@ -126,6 +126,16 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** "Restart now": a change waits for the app to start again. */
     var onRestart: (() -> Unit)? = null
 
+    /** How to add the panel to Home Assistant: setup's own step, once the menu has closed. */
+    var onAdd: (() -> Unit)? = null
+        set(v) { field = v; overviewPage.onAdd = v?.let { how -> { hide(); how() } } }
+
+    /**
+     * Whether what the app reads only as it starts is something else by now ([AtStart]), whoever changed it. Null where nothing was
+     * kept: then only this menu's own changes count.
+     */
+    var changedSinceStart: (() -> Boolean)? = null
+
     /**
      * The model as it is now. After a pane is turned on or off its page changes (#212: an off pane's page
      * says what that means), so the menu asks again.
@@ -150,14 +160,17 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     private var model: Model? = null
     private var current: String? = null
-    /** What each setting that waits for a restart was when the app started, and is now: put back, it waits for nothing. */
+    /** What each other setting that waits for a restart was when this menu first changed it, and is now: put back, it waits for nothing. */
     private val waiting = HashMap<String, Pair<String, String>>()
     private var previewsRestart = false
     /** A change that needs a restart was made since the app started. */
-    private val restartPending get() = previewsRestart || waiting.values.any { (first, now) -> first != now }
+    private val restartPending get() = previewsRestart || changedSinceStart?.invoke() == true || waiting.values.any { (first, now) -> first != now }
 
     /** The setting [key] went from [was] to [now], and the app reads it only as it starts. */
-    private fun waits(key: String, was: String, now: String) { waiting[key] = (waiting[key]?.first ?: was) to now }
+    private fun waits(key: String, was: String, now: String) {
+        if (changedSinceStart != null && AtStart.knows(key.substringAfter('/'))) return
+        waiting[key] = (waiting[key]?.first ?: was) to now
+    }
 
     private fun keyOf(i: SettingsItem) = "$current/${i.copyKey ?: titleOf(i)}"
 
@@ -187,7 +200,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** The pane's on/off, at top right ([SettingsSection.master]). */
     private val masterSlot = FrameLayout(context)
     private val unavailable = g.text(15f, MU).apply { setLineSpacing(0f, 1.2f) }
-    private val problem = g.text(15f, ROSE).apply { setLineSpacing(0f, 1.2f) }
+    private val problem = g.text(15f, ROSE).apply { setLineSpacing(0f, 1.2f); accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
     private val banner = Banner()
     /** The section's items: cards of rows ([card]), and what sits between them (a status line, tiles, a pane's own view). */
     private val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -564,7 +577,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         for (l in live.toList()) { l(); if (pages != page) break }
         if (current == SettingsNav.OVERVIEW || narrow == true && listUp) bindOverview()
         bindRail()
-        if (current != SettingsNav.OVERVIEW) bindLamp()
+        if (current != SettingsNav.OVERVIEW) { bindLamp(); banner.bind(here = false) }
         bindMaster()
     }
 
@@ -1616,8 +1629,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     private fun showProblem(why: String) {
-        problem.text = why
+        // Up first, and emptied: a screen reader reads a change of what shows, also when it's refused for the same reason again.
         problem.visibility = View.VISIBLE
+        problem.text = ""
+        problem.text = why
         bringUp(problem)
     }
 
@@ -1647,7 +1662,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     /** #33's "restart needed": an amber line with the one white button, while a change waits for it. */
     private inner class Banner {
-        private val hint = g.text(15.5f, TX).apply { setLineSpacing(0f, 1.2f) }
+        private val hint = g.text(15.5f, TX).apply { setLineSpacing(0f, 1.2f); accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
         private val restart = g.primary("").apply {
             setPadding(px(22f), px(11f), px(22f), px(11f))
             setOnClickListener { onRestart?.invoke() }
@@ -1679,12 +1694,15 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 else LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(12f) }
         }
 
-        fun bind() {
-            val comes = restartPending && view.visibility != View.VISIBLE
-            view.visibility = if (restartPending) View.VISIBLE else View.GONE
-            if (comes) bringUp(view)
-            if (restartPending) {
-                hint.text = RESTART_TEXT
+        /** [here]: the change was made in this menu, so the page scrolls to it; not for one made elsewhere while someone reads. */
+        fun bind(here: Boolean = true) {
+            val pending = restartPending
+            val comes = pending && view.visibility != View.VISIBLE
+            view.visibility = if (pending) View.VISIBLE else View.GONE
+            if (comes && here) bringUp(view)
+            if (pending) {
+                if (comes) hint.text = "" // a change of what shows is what a screen reader reads
+                if (hint.text.toString() != RESTART_TEXT) hint.text = RESTART_TEXT
                 restart.text = settingsText("settings.menu.restart")
             }
         }

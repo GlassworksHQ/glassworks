@@ -842,6 +842,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             refreshSetup()
             return
         }
+        dev.glassworks.settings.AtStart.loads(prefs)
         val route = prefs.dashboardRoute
         if (!prefs.isAutoUrl && route != loggedRoute) {
             loggedRoute = route
@@ -2441,6 +2442,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** Built on first opening, in the slot directly below [threadJoinOverlay]. */
     private fun settings(): KioskSettingsOverlay = settingsOverlay ?: KioskSettingsOverlay(this).apply {
         onRestart = ::restartProcess
+        changedSinceStart = { dev.glassworks.settings.AtStart.changed(prefs) }
+        onAdd = { addRequested = true; refreshSetup() }
         lock = glassworks.pinLock(this@MainActivity)
         theme = { prefs.ownTheme }
         onShowingChanged = { showing ->

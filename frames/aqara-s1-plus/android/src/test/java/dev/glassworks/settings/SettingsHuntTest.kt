@@ -95,6 +95,26 @@ class SettingsHuntTest {
         assertEquals("192.0.2.20, 192.0.2.21", prefs.extraSecureHosts)
     }
 
+    /** What an older version saved counts for no more than it did, and saving it as it stands makes it count. */
+    @Test fun anOldTrustedAddressCountsOnceItsSavedAgain() {
+        prefs.extraSecureHosts = "http://user:pw@192.0.2.20:8080"
+        assertFalse("192.0.2.20" in prefs.secureHosts())
+        val o = menu()
+        o.previewSection("dashboard"); Mockup.idle()
+        o.previewEdit("Trusted HTTP addresses")
+        assertEquals("http://user:pw@192.0.2.20:8080", field(o).text.toString())
+        press(o, "Save")
+        assertEquals("192.0.2.20", prefs.extraSecureHosts)
+        assertTrue("192.0.2.20" in prefs.secureHosts())
+    }
+
+    @Test fun aPreviewSaysWhatIsKept() {
+        val row = MenuFixture.model(Mockup.activity(), radioDefinition(Mockup.activity(), FixedReadout(null, running = true))).sections.single { it.id == "dashboard" }
+            .items.filterIsInstance<SettingsItem.Text>().single { it.title == "Trusted HTTP addresses" }
+        val said = dev.glassworks.pane.SettingsChange.validate(row, "http://user:pw@NAS.local:8080 192.0.2.21") as dev.glassworks.pane.SettingsChange.Validation.Ok
+        assertEquals("nas.local, 192.0.2.21" to "nas.local, 192.0.2.21", said.normalized to said.shown)
+    }
+
     @Test fun onlyAChangeAsksForARestart() {
         prefs.zoom = 0f; prefs.vitroEnabled = false
         val o = menu()
@@ -110,6 +130,63 @@ class SettingsHuntTest {
         assertTrue(restart in says(o))
         vitro().performClick(); settle()
         assertFalse("off again", restart in says(o))
+    }
+
+    /** What the app started with is what counts: Home Assistant or Manage may have changed it before the menu opened, or while it is. */
+    @Test fun theRestartBannerComparesWithTheStart() {
+        prefs.zoom = 1f; prefs.vitroEnabled = false; prefs.extraSecureHosts = "nas"
+        AtStart.take(prefs)
+        prefs.zoom = 2f // Home Assistant's number
+        val o = open { a -> MenuFixture.model(a, radioDefinition(a, FixedReadout(null, running = true))) }
+        o.changedSinceStart = { AtStart.changed(prefs) }
+        o.previewSection("dashboard"); Mockup.idle()
+        assertTrue("changed before the menu opened", restart in says(o))
+        type(o, "Zoom", "1"); press(o, "Save")
+        assertFalse("back to what it started with", restart in says(o))
+        prefs.extraSecureHosts = "nas, 192.0.2.20" // on Manage, with the menu open
+        o.refresh(); Mockup.idle()
+        assertTrue(restart in says(o))
+        prefs.extraSecureHosts = "nas"
+        o.refresh(); Mockup.idle()
+        assertFalse(restart in says(o))
+        prefs.urlSetting = "http://192.0.2.10:8123"
+        AtStart.loads(prefs)
+        prefs.urlSetting = "http://192.0.2.10:8123/lovelace/wall"
+        assertFalse("another dashboard of the same home", AtStart.changed(prefs))
+        prefs.urlSetting = "http://192.0.2.11:8123"
+        assertTrue(AtStart.changed(prefs))
+        AtStart.loads(prefs)
+        assertFalse("taken on without a restart", AtStart.changed(prefs))
+    }
+
+    /** A screen reader says a refusal and the restart banner by itself, without stopping what it reads. */
+    @Test fun aRefusalAndTheBannerAreReadOut() {
+        val o = long(refuse = "Try again in a minute.")
+        o.previewSection("test"); Mockup.idle()
+        views(o).filterIsInstance<Glass.Toggle>().single { it.contentDescription == "Refused" }.performClick(); settle()
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, Mockup.label(o, "Try again in a minute.").accessibilityLiveRegion)
+        val m = menu()
+        m.previewSection("dashboard"); m.previewRestart(); Mockup.idle()
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, Mockup.label(m, restart).accessibilityLiveRegion)
+    }
+
+    private fun home(seen: Boolean, skipped: Boolean) = KioskSettingsOverlay.Overview({
+        PanelStatus("Glassworks Panel", "S1 Plus", "1.3", 0L, null, listOf(dev.glassworks.manage.AppManage.haTile("http://homeassistant.local:8123", connected = seen, seen = seen, signInMissing = false, skipped = skipped)),
+            emptyList(), emptyList(), emptyList())
+    }, Actions())
+
+    @Test fun aPanelThatIsntInHomeAssistantShowsHow() {
+        val empty = { KioskSettingsOverlay.Model(listOf(SettingsSection("test", "Test", emptyList())), "1.3") }
+        for ((seen, skipped) in listOf(true to false, false to true)) assertFalse("Show me how" in says(open(home(seen, skipped)) { empty() }.apply { onAdd = {}; refresh(); Mockup.idle() }))
+        var asked = 0
+        val o = open(home(seen = false, skipped = false)) { empty() }
+        assertTrue("Add it to Home Assistant" in says(o))
+        assertFalse("nothing to show it with", "Show me how" in says(o))
+        o.onAdd = { asked++ }
+        o.hide(); settle(); o.show(empty()); Mockup.idle()
+        Mockup.label(o, "Show me how").performClick(); settle()
+        assertEquals(1, asked)
+        assertFalse("the menu makes way for setup", o.isShowing)
     }
 
     private var picked = "a"

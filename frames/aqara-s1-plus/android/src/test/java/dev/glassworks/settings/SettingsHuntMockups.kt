@@ -52,12 +52,13 @@ class SettingsHuntMockups(private val size: String, private val qualifiers: Stri
         Mockup.interFromSources()
     }
 
-    private fun open(model: (android.content.Context) -> KioskSettingsOverlay.Model): KioskSettingsOverlay {
+    private fun open(connected: Boolean = false, seen: Boolean = false, skipped: Boolean = false, model: (android.content.Context) -> KioskSettingsOverlay.Model): KioskSettingsOverlay {
         val a = Mockup.activity()
         val o = KioskSettingsOverlay(a)
+        o.onAdd = {}
         o.overview = KioskSettingsOverlay.Overview({
             PanelStatus("Glassworks Panel", "S1 Plus", "1.3", 11_000_000L, null, listOf(
-                AppManage.haTile("http://homeassistant.local:8123", connected = false, seen = false, signInMissing = false),
+                AppManage.haTile("http://homeassistant.local:8123", connected, seen, signInMissing = false, skipped = skipped),
                 Tile("Wi-Fi", "Example Wi-Fi", "−52 dBm · 192.0.2.40", Tile.Tone.OK), AppManage.engineTile("Vitro 0.0.1 (experimental)"),
                 Tile("Memory", "1.1 of 2 GB", "Free 0.9 GB", null),
             ), emptyList(), emptyList(), emptyList())
@@ -81,6 +82,16 @@ class SettingsHuntMockups(private val size: String, private val qualifiers: Stri
         o.previewSection("overview"); shot("overview", o)
         o.previewSection("security"); shot("security", o)
         o.previewSection("screen"); shot("screen", o)
+    }
+
+    /** The Overview as Home Assistant has the panel: not added, skipped in setup, and added. */
+    @Test fun inHomeAssistant() {
+        for ((name, home) in listOf("not-added" to Triple(false, false, false), "skipped" to Triple(false, false, true), "added" to Triple(true, true, false))) {
+            val (connected, seen, skipped) = home
+            val o = open(connected, seen, skipped) { a -> MenuFixture.model(a, radioDefinition(a, FixedReadout(null, running = true)), panelIp = { "192.0.2.10" }) }
+            shot("overview-$name-list", o)
+            o.previewSection("overview"); shot("overview-$name", o)
+        }
     }
 
     @Test fun offline() {
