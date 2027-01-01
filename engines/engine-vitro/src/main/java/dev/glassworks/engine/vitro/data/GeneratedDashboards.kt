@@ -315,6 +315,11 @@ internal class GeneratedDashboards(
         // land between them and be cancelled by this one.
         val mine = lock.locked {
             if (fetch != owner) return
+            // Nor for a dashboard the page has left without a fetch, for one it still had: back on it, it's asked for again ([reclaim]).
+            if (!stillShown()) {
+                generatedPaths += urlPath
+                return
+            }
             epoch++
             energy?.cancel()
             energy = null
