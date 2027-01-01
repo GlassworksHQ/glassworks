@@ -73,7 +73,7 @@ export function TopNav({ hasFreshPost = false }: { hasFreshPost?: boolean }) {
   const current = (href: string) => (isActive(href) ? "page" as const : undefined);
 
   return (
-    <header className={`${s.bar} ${path === "/" ? s.home : isActive("/frames") || ["/vitro", "/developers", "/panes"].includes(path) ? s.ink : ""}`}>
+    <header className={`${s.bar} ${path === "/" ? s.home : isActive("/frames") || ["/vitro", "/developers", "/panes", "/shards"].includes(path) ? s.ink : ""}`}>
       <div className={s.inner}>
         <Link href={at("/")} className={s.brand} aria-label={t("nav.home")}>
           <Mark cut="small" className={s.mark} />
