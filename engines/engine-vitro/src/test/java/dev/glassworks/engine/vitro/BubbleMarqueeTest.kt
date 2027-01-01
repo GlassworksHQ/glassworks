@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.BubbleCardView
+import dev.glassworks.engine.vitro.cards.BubbleLook
 import dev.glassworks.engine.vitro.cards.BubbleSubLayout
 import dev.glassworks.engine.vitro.cards.BubbleTextLine
 import dev.glassworks.engine.vitro.data.EntityState
@@ -273,6 +274,26 @@ class BubbleMarqueeTest {
             }
             assertEquals("width $css at $density, x=$x", alpha * 255f, (image.getPixel(x, height / 2) ushr 24).toFloat(), 2f)
         }
+    }
+
+    @Test fun theSecondLetterDoesNotJumpWhenSpacedTextStartsScrolling() {
+        val look = BubbleLook.TextLook(20f, 400, 1f, -1, 0.6f, null)
+        val line = BubbleTextLine(context(EntityStore()), look, scrolling = true, lineHeight = 28f, spills = false)
+        line.setLine("HHHHHH")
+        line.holdStill()
+        fun secondLetter(width: Int): Int {
+            val height = (28 * dp).toInt()
+            line.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            line.layout(0, 0, width, height)
+            val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            line.draw(Canvas(image))
+            return ((21 * dp).toInt() until width).first { x ->
+                (0 until height).any { y -> image.getPixel(x, y) ushr 24 > 96 }
+            }
+        }
+        val standing = secondLetter(350)
+        val scrolling = secondLetter(150)
+        assertEquals(standing.toDouble(), scrolling.toDouble(), 1.0)
     }
 
     @Test

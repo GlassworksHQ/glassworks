@@ -54,6 +54,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.drawCssLayout
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.guardedRunnable
@@ -1471,7 +1472,7 @@ class CssLineText(context: Context) : GeckoCutText(context) {
         val big = height.toFloat() + 10_000f
         if (clipsInline) canvas.clipRect((compoundPaddingLeft + scrollX).toFloat(), -big, (width - compoundPaddingRight + scrollX).toFloat(), big)
         canvas.translate(compoundPaddingLeft.toFloat() + textOriginPx, extendedPaddingTop.toFloat())
-        l.draw(canvas)
+        drawCssLayout(canvas, l)
         canvas.restore()
         GeckoUnderline.draw(this, canvas)
     }

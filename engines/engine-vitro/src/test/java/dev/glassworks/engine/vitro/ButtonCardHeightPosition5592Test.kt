@@ -137,6 +137,26 @@ class ButtonCardHeightPosition5592Test {
         assertTrue("$msg: want $want ±1 dev px (<2), got $got (diff=${abs(want - got)})", abs(want - got) <= 1)
     }
 
+    @Test @Config(sdk = [35])
+    fun spacedNamesStartAtTheBoxWhenOnlyTheFullAdvanceOverflows() = atPanelDensities { host, dpi, dp ->
+        fun firstInk(align: String, word: String): Int {
+            val card = buildCard(host, """"show_icon": false, "name": "$word", "styles": {
+                "card": [{"padding":"0px"},{"border":"none"}],
+                "name": [{"font-size":"20px"},{"letter-spacing":"12px"},{"text-align":"$align"},{"justify-self":"stretch"}]
+            }""", (96 * dp).roundToInt())
+            val label = text(card, word)
+            if (word.length > 1) {
+                assertTrue("Android fits at $dpi", android.text.Layout.getDesiredWidth(word, label.paint) <= label.width)
+                assertTrue("Gecko cuts at $dpi: ${label.layout.text}", label.layout.text.endsWith("…"))
+            }
+            val pixels = Bitmap.createBitmap(label.width, label.height, Bitmap.Config.ARGB_8888)
+            label.draw(Canvas(pixels))
+            return (0 until label.width).first { x -> (0 until label.height).any { y -> Color.alpha(pixels.getPixel(x, y)) > 96 } }
+        }
+        val edge = firstInk("left", "H")
+        for (align in listOf("center", "right")) nearDev("first letter at $dpi/$align", edge, firstInk(align, "HHHH"))
+    }
+
     @Test
     fun heightAndPositionAcrossAllFiveDensitiesAndThreeBordersMatchFirefox162() = atPanelDensities { host, dpi, dp ->
         fun px(css: Float): Int = (css * dp).roundToInt()
