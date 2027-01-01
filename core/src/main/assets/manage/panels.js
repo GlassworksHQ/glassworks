@@ -347,8 +347,13 @@ async function askToken() {
   return t;
 }
 
+/** The page says it's out of date ([panelProblem]): only loading it again helps. */
+let outdated = false;
+
 /** A token for a check nobody clicked for, or null. A sign-in that's over says so at once; an outage stays quiet. */
 async function quietToken(stale) {
+  // It says to reload already: said again, it would take the keyboard's focus off the button.
+  if (outdated) return null;
   const had = !!stored();
   let t = null;
   let problem = null;
@@ -359,6 +364,8 @@ async function quietToken(stale) {
   }
   if (stale()) return null;
   if (t) return t;
+  // Refused, it goes: asked again with it, Home Assistant counts one more failed sign-in from this address.
+  if (problem?.ended) keep(KEY, null);
   if (problem?.panel && signedOutBy(problem)) panelProblem(problem);
   // Home Assistant ended the tab's own, or the panel keeps none for this browser any more and the tab has dropped its copy ([fromPanel]).
   else if (signedOutBy(problem) || had && !problem && !stored()) start();
@@ -456,7 +463,11 @@ async function checkAll() {
 // ------------------------------------------------------------------ copying settings
 
 function options(selected, skip) {
-  return panels.filter((p) => usable(p) && p.origin !== skip?.origin).map((p) => h('option', { value: p.origin, selected: p.origin === selected.origin }, p.name + (p.area ? ' · ' + p.area : '')));
+  const up = panels.filter(usable);
+  const called = (p) => p.name + (p.area ? ' · ' + p.area : '');
+  // Two that are called the same are told apart by their addresses.
+  const twice = (p) => up.filter((x) => called(x) === called(p)).length > 1;
+  return up.filter((p) => p.origin !== skip?.origin).map((p) => h('option', { value: p.origin, selected: p.origin === selected.origin }, called(p) + (twice(p) ? ' · ' + p.host : '')));
 }
 
 const copyAgain = () => {
@@ -471,6 +482,7 @@ function copyHead(...right) {
   copyCard.classList.toggle('shut', !copyOpen);
   return head(words.copy, ...right, h('button', { class: 'pill sm', type: 'button', 'aria-expanded': String(copyOpen), 'data-f': 'copy', onclick: (e) => {
     copyOpen = !copyOpen;
+    if (copyOpen) looked.add(copying.join('\n'));
     copyCard.classList.toggle('shut', !copyOpen);
     e.target.setAttribute('aria-expanded', String(copyOpen));
     e.target.textContent = copyOpen ? words.fold : words.unfold;
@@ -481,6 +493,8 @@ function copyHead(...right) {
 let copying = [];
 /** What's checked in the copy card ([picks]), by the two panels' addresses: a redraw leaves it as the person did. */
 const picked = new Map();
+/** The pairs someone has seen in it: until then there's nothing to remember, and every difference is checked when it opens. */
+const looked = new Set();
 
 function drawCopy(fromP, toP, result) {
   // A panel that isn't usable now (a picker tampered with, or one that stopped answering as a panel): say why, send nothing.
@@ -506,7 +520,8 @@ function drawCopy(fromP, toP, result) {
   const { rows, same, kept } = plan(fromP.settings, toP.settings);
   // A copy's result only lists what was there to send: what didn't come up after all is said as it is.
   const send = rows.filter((r) => r.state === 'send' || r.state === 'with' && !result);
-  const checks = result ? null : picks(picked.get(both), send);
+  if (copyOpen) looked.add(both);
+  const checks = result ? null : picks(looked.has(both) ? picked.get(both) : undefined, send);
   if (checks) picked.set(both, checks);
   const grey = { missing: fill(words.unsupported, { name: toP.name }), with: fill(words.unsupported, { name: toP.name }), cant: fill(words.cant, { name: toP.name }), skip: words.skip, own: words.own };
   const lines = rows.map((r) => {
@@ -604,6 +619,7 @@ async function apply(fromP, toP, rows, asked, kept) {
 function panelProblem(e) {
   // It takes the screen over: a slow panel's late answer from the last discovery can't draw the list back (CodeRabbit on #534).
   generation++;
+  outdated = !!e.stale;
   copyCard.hidden = true;
   copyHeld.drop();
   return say(listCard, words.heading, e.message, e.manageEnded
@@ -615,9 +631,11 @@ function panelProblem(e) {
 
 async function start() {
   const mine = ++generation;
+  outdated = false;
   copyCard.hidden = true;
   copyHeld.drop();
   picked.clear();
+  looked.clear();
   if (!ha) return;
   dropOthers();
   // This panel no longer keeps the sign-in (the app restarted, say): a token the tab has from it goes too, fresh or not.

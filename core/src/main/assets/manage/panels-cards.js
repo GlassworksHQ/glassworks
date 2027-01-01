@@ -21,7 +21,7 @@ export function cards(ctx) {
   const more = new Map();
   /** The panels left out of the toolbar's actions; the rest are in. */
   const out = new Set();
-  /** The action waiting for its second click: whose button and which (`f`), and the addresses it was asked for (`on`). */
+  /** The action waiting for its second click: whose button and which (`f`), the addresses it was asked for (`on`), and since when (`at`). */
   let asking = null;
   let user = '';
   /** The open menu, by whose it is: a redraw leaves it open. */
@@ -36,6 +36,7 @@ export function cards(ctx) {
   const ACTIONS = [['reload', 'reloadIt'], ['update', 'findUpdate'], ['install', 'install'], ['install-frame', 'installFrame'], ['restart', 'restartApp'], ['reboot', 'rebootPanel']];
   const DID = { reload: 'didReload', update: 'didUpdate', install: 'didInstall', 'install-frame': 'didInstallFrame', restart: 'didRestart', reboot: 'didReboot' };
   const TWICE_MS = 1_000;
+  const READ_MS = 400;
   /** When to ask a panel again after an action, in ms: once it has had the time to do it. */
   const AGAIN = { update: [6_000], install: [20_000, 60_000], 'install-frame': [45_000, 90_000], restart: [15_000, 40_000], reboot: [45_000, 90_000] };
 
@@ -158,11 +159,13 @@ export function cards(ctx) {
     return h('button', { class: cls + (sure ? ' danger' : ''), type: 'button', 'data-f': f, disabled: !list.length, 'aria-disabled': isSent(action, list) && 'true', onclick: () => {
       if (isSent(action, list)) return;
       if (ASKS.has(action) && !sure) {
-        const mine = asking = { f, on };
+        const mine = asking = { f, on, at: performance.now() };
         draw();
         // Not left armed: a click much later means something else.
         return setTimeout(() => { if (asking === mine) { asking = null; draw(); } }, 6_000);
       }
+      // The second half of a double click isn't an answer: nobody has read the question yet.
+      if (sure && performance.now() - asking.at < READ_MS) return;
       asking = null;
       act(list, action);
     } }, sure ? words.sure : label);

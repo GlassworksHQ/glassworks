@@ -28,6 +28,8 @@ const live = feed();
 /** This control's number in [live]. */
 let session = 0;
 let stall = 0;
+/** The last picture was old by the time it got here: a slow network, and no touch until they come faster. */
+let slow = false;
 
 const say = h('p', { role: 'status' });
 const img = h('img', { alt: words.screen, draggable: 'false', hidden: true });
@@ -106,7 +108,7 @@ function watch() {
   draw();
   const ms = live.left();
   if (ms) stall = setTimeout(watch, ms);
-  else tell(missed ? words.gone : words.looking, 'work');
+  else tell(missed ? words.gone : slow ? words.slow : words.looking, 'work');
 }
 
 /** Asks for the screen once; a second call while one is on its way waits for that one. */
@@ -132,6 +134,7 @@ function picture() {
       // Only what's on the page now can be touched: a picture that didn't load isn't.
       if (came && on) live.shown(asked, mine);
       else live.lost();
+      slow = came && on && !live.left();
       watch();
       draw();
       if (on && !live.left()) return;
@@ -172,6 +175,7 @@ async function take() {
   touchedAt = Date.now();
   // The picture that's there is from before control: it says it's live once one of now is.
   session = live.restart();
+  slow = false;
   draw();
   tell(words.looking, 'work');
   follow();
@@ -198,8 +202,9 @@ const press = (k) => act({ to: 'key', k });
 /** One gesture at a time, in the order they were made: a quick double click is two taps, one after the other. */
 let queue = Promise.resolve();
 function play(g) {
-  const mine = session;
-  if (g) queue = queue.then(() => (on && mine === session && live.left() ? act({ to: 'touch', g }) : null));
+  // For as long as the picture it was made on may be touched, not whichever one is live once its turn comes.
+  const [mine, by] = [session, Date.now() + live.left()];
+  if (g) queue = queue.then(() => (on && mine === session && live.left() && Date.now() < by ? act({ to: 'touch', g }) : null));
 }
 
 let path = null;

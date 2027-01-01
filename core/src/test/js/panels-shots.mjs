@@ -451,6 +451,7 @@ async function fleet() {
   await js("document.querySelector('[data-f$=\"kitchen-panel.local:8099:menu:restart\"]').click()");
   assert.equal(await js("document.querySelector('[data-f$=\"kitchen-panel.local:8099:menu:restart\"]').textContent"), 'Tap again to do it');
   assert.deepEqual(did, [], 'one click restarts nothing');
+  await sleep(450);
   await js("document.querySelector('[data-f$=\"kitchen-panel.local:8099:menu:restart\"]').click()");
   await until(of('Kitchen') + ".querySelector('.fsaid')?.textContent.startsWith('Restarting')", 'the restart');
   assert.deepEqual(did.splice(0), ['kitchen action restart']);
@@ -851,6 +852,38 @@ async function exact(part) {
     assert.equal(item(B, 'assist', 'Wake word').value, 'hey_jarvis');
   });
 
+  // Nobody has seen the card while it's folded: opened the first time, every difference is checked. From then on it remembers.
+  await check('exact', 'the first look at the copy card has everything checked', async () => {
+    await fresh('settings');
+    Object.assign(item(K, 'screen', 'Presence range'), { value: '1.9', shown: 'Up to 1.9 m' });
+    await js('window.gwMinute()');
+    const fold = "document.querySelector('[data-f=copy]')";
+    await js(fold + '.click()');
+    assert.equal(await js(copyBox('Presence range') + '.checked'), true, 'changed before anyone looked');
+    await js(copyBox('Full screen') + '.click()');
+    await js(fold + '.click()');
+    Object.assign(item(K, 'screen', 'Presence range'), { value: '2', shown: 'Up to 2 m' });
+    await js('window.gwMinute()');
+    await js(fold + '.click()');
+    assert.equal(await js(copyBox('Full screen') + '.checked'), false, 'folded and back: still left out');
+    assert.equal(await js(copyBox('Presence range') + '.checked'), false, 'changed since');
+  });
+
+  // Two panels called the same: their addresses say which is which.
+  await check('exact', 'panels of one name are told apart', async () => {
+    const [one, two] = ['b', 'h'].map((x) => devices.find((d) => d.id === x));
+    const was = { name_by_user: two.name_by_user, area_id: two.area_id };
+    Object.assign(two, { name_by_user: one.name_by_user, area_id: one.area_id });
+    try {
+      await fresh('settings', true);
+      assert.deepEqual(await js("[...document.querySelector('#gw-copy select[name=to]').options].map((o) => o.textContent)"),
+        ['Bedroom panel · Bedroom · ' + B, 'Bedroom panel · Bedroom · ' + H]);
+      assert.equal(await js("document.querySelector('#gw-copy select[name=from]').selectedOptions[0].textContent"), 'Kitchen panel · Kitchen');
+    } finally {
+      Object.assign(two, was);
+    }
+  });
+
   // A question is for the panels it was asked about: with another one picked, it's asked again.
   await check('exact', 'a confirmation is for the panels it was asked about', async () => {
     await fresh('panels');
@@ -864,6 +897,7 @@ async function exact(part) {
     await js(restart + '.click()');
     await sleep(200);
     assert.deepEqual(did, [], 'one click on two panels restarts nothing');
+    await sleep(450);
     await js(restart + '.click()');
     await until("document.querySelectorAll('.fsaid').length === 2", 'both, asked about together');
     assert.deepEqual(did.splice(0).sort(), ['bedroom action restart', 'kitchen action restart']);
@@ -874,6 +908,7 @@ async function exact(part) {
     await fresh('panels');
     const more = `document.querySelector('[data-f="http://${K}:menu:restart"]')`;
     await js(more + '.click()');
+    await sleep(450);
     await js(more + '.click()');
     await until(of('Kitchen') + ".querySelector('.fsaid')?.textContent.startsWith('Restarting')", 'the restart');
     await js('window.gwMinute()');
@@ -884,6 +919,16 @@ async function exact(part) {
     assert.equal(await js(of('Kitchen') + ".querySelector('.fsaid')"), null, 'back');
     const where = await js(of('Kitchen') + ".querySelector('.fwhere').textContent");
     assert.ok(where.includes('0.9.3') && where.includes('up 0 min') && !where.includes('0.9.2'), where);
+  });
+
+  // A double click asks and isn't the answer too.
+  await check('exact', 'a double click does not confirm', async () => {
+    await fresh('panels');
+    const restart = "document.querySelector('[data-f=\"all:restart\"]')";
+    await js(restart + '.click(); ' + restart + '.click()');
+    await sleep(200);
+    assert.deepEqual(did, []);
+    assert.equal(await js(restart + '.textContent'), 'Tap again to do it');
   });
 
   // A double click sends one request to each, also when the panels have answered before its second press.
@@ -1005,6 +1050,19 @@ async function exact(part) {
       await until("[...document.querySelectorAll('#gw-list button')].some((b) => b.textContent === 'Sign in')", 'the way to sign in');
       assert.ok(!(await js("document.getElementById('gw-head').textContent")).includes('Signed in'));
       assert.equal(await js("document.querySelectorAll('.fcard').length"), 0);
+      // Signed in again in another tab: Reload, once. Every later check leaves the button, and the keyboard on it, alone.
+      accessStatus = 200;
+      await fresh('panels');
+      await expire();
+      staleCsrf = true;
+      await js('window.gwMinute()');
+      const reload = "[...document.querySelectorAll('#gw-list button')].find((b) => b.textContent === 'Reload')";
+      await until(reload, 'Reload');
+      await js('window.gwReload = ' + reload + '; window.gwReload.focus()');
+      await js('window.gwMinute()');
+      await js('window.gwMinute()');
+      assert.ok(await js('document.activeElement === window.gwReload'), 'the focus stays on Reload');
+      staleCsrf = false;
       // The panel keeps none for this browser any more: Continue, without a click first.
       accessStatus = 200;
       await fresh('panels');
@@ -1022,10 +1080,17 @@ async function exact(part) {
       await js('window.gwMinute()');
       assert.equal(await js("document.querySelectorAll('.fcard').length"), 6, 'quiet');
       renewStatus = 400;
+      requests.length = 0;
       await js('window.gwMinute()');
       await until("[...document.querySelectorAll('#gw-list button')].some((b) => b.textContent.startsWith('Continue with Home Assistant'))", 'Continue after a refusal');
+      await js('window.gwMinute()');
+      await js('window.gwMinute()');
+      await sleep(200);
+      assert.deepEqual(requests.filter((x) => /auth.token|ha.keep/.test(x)), ['POST ' + HA + '/auth/token'], 'asked once: each refusal counts as a failed sign-in');
+      assert.equal(await js("sessionStorage.getItem('gw-ha')"), null);
     } finally {
       renewStatus = 200;
+      staleCsrf = false;
       [panelSignIn, accessStatus, panelKeeps] = keptOn;
       await js('sessionStorage.clear()');
     }

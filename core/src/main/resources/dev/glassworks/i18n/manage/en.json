@@ -781,6 +781,7 @@
   "manage.remote.loading": "Loading. If nothing shows up in a few seconds, reload the page.",
   "manage.remote.seen": "As it was at {time}",
   "manage.remote.signedOut": "Your sign-in to this Manage page has ended. Sign in again.",
+  "manage.remote.slow": "The connection is too slow to touch the screen from here. {back}, {home} and {wake} still work.",
   "manage.remote.start": "Take control",
   "manage.remote.starting": "Asking the panel…",
   "manage.remote.stop": "Stop",

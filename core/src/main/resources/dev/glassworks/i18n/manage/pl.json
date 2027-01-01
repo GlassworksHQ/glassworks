@@ -781,6 +781,7 @@
   "manage.remote.loading": "Wczytywanie. Jeśli po kilku sekundach nic się nie pojawi, odśwież stronę.",
   "manage.remote.seen": "Obraz z godz. {time}",
   "manage.remote.signedOut": "Sesja na tej stronie zarządzania zakończyła się. Zaloguj się ponownie.",
+  "manage.remote.slow": "Połączenie jest zbyt wolne, aby dotykać stąd ekranu. {back}, {home} i {wake} nadal działają.",
   "manage.remote.start": "Przejmij sterowanie",
   "manage.remote.starting": "Oczekiwanie na panel…",
   "manage.remote.stop": "Zatrzymaj",

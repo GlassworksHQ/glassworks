@@ -781,6 +781,7 @@
   "manage.remote.loading": "Wird geladen. Wenn in ein paar Sekunden nichts erscheint, lade die Seite neu.",
   "manage.remote.seen": "Aufnahme von {time} Uhr",
   "manage.remote.signedOut": "Deine Anmeldung auf dieser Verwaltungsseite ist abgelaufen. Melde dich erneut an.",
+  "manage.remote.slow": "Die Verbindung ist zu langsam, um den Bildschirm von hier aus zu berühren. {back}, {home} und {wake} gehen weiterhin.",
   "manage.remote.start": "Steuerung übernehmen",
   "manage.remote.starting": "Panel wird gefragt…",
   "manage.remote.stop": "Stopp",

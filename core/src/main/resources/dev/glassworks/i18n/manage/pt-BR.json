@@ -781,6 +781,7 @@
   "manage.remote.loading": "Carregando. Se nada aparecer em alguns segundos, recarregue a página.",
   "manage.remote.seen": "Captura de tela · {time}",
   "manage.remote.signedOut": "Sua sessão na página Gerenciar terminou. Faça login de novo.",
+  "manage.remote.slow": "A conexão está lenta demais para tocar na tela por aqui. {back}, {home} e {wake} continuam funcionando.",
   "manage.remote.start": "Assumir o controle",
   "manage.remote.starting": "Consultando o painel…",
   "manage.remote.stop": "Parar",

@@ -108,6 +108,21 @@ class ManageStageTest {
         assertEquals(0, now())
     }
 
+    /** A value that can't be read for a moment is an answer on the page, not the end of the app: it's read on its main thread. */
+    @Test fun aStepFromAValueThatCantBeReadIsRefused() {
+        var broken = false
+        val level = SettingsItem.Slider("Level", { if (broken) error("no reading") else 50f }, 0f, 100f, 1f, { "$it" }) { _, d -> d(null) }
+        f.statusFn = { f.status.copy(sections = f.status.sections + SettingsSection("level", "Level", listOf(level))) }
+        val b = f.Browser().also { it.signInWithHa() }
+        val form = mapOf("csrf" to b.csrf(), "section" to "level", "key" to "Level", "step" to "lower")
+        broken = true
+        val r = b.post("/settings", form)
+        assertEquals(422, r.status)
+        assertTrue(r.text().contains("class=\"err\" role=\"alert\""))
+        broken = false
+        assertEquals(303, b.post("/settings", form).status)
+    }
+
     @Test fun aBrightnessStepStartsFromWhatThePanelHasNow() {
         val prefs = KioskPrefs(app)
         prefs.autoBrightness = false

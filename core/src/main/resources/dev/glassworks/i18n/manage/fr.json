@@ -781,6 +781,7 @@
   "manage.remote.loading": "Chargement. Si rien n’apparaît dans quelques secondes, recharge la page.",
   "manage.remote.seen": "Capture de {time}",
   "manage.remote.signedOut": "Ta session sur cette page Gestion a pris fin. Reconnecte-toi.",
+  "manage.remote.slow": "La connexion est trop lente pour toucher l’écran d’ici. {back}, {home} et {wake} fonctionnent toujours.",
   "manage.remote.start": "Prendre le contrôle",
   "manage.remote.starting": "En attente du panneau…",
   "manage.remote.stop": "Arrêter",

@@ -36,6 +36,8 @@ let control = false;
 let touchProblem = null;
 /** While a list, each picture waits in it until the test lets it go. */
 let held = null;
+/** The same for touches. */
+let touchHeld = null;
 const server = http.createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
   const send = (status, body, type = 'application/json', more = {}) => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...more }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
@@ -54,6 +56,7 @@ const server = http.createServer(async (req, res) => {
   if (what === 'picture' && held) await new Promise((ok) => held.push(ok));
   if (what === 'picture' && (!f.get('live') || control)) return send(200, picture, 'image/jpeg', { 'X-Glassworks-Asleep': asleep ? '1' : '0' });
   if (!control) return send(410, { problem: 'Remote control has ended. Take control again to go on.', ended: true });
+  if (what === 'touch' && touchHeld) await new Promise((ok) => touchHeld.push(ok));
   if (what === 'touch' && touchProblem) return send(409, { problem: touchProblem });
   return send(200, { ok: true });
 });
@@ -105,6 +108,8 @@ try {
   await call('Page.enable');
   await call('Log.enable');
   await call('Runtime.enable');
+  // The page's clock, which a test can put ahead: a picture grows old at once. Before the page's scripts, which keep the clock.
+  await call('Page.addScriptToEvaluateOnNewDocument', { source: '{ const now = Date.now; window.ahead = 0; Date.now = () => now() + window.ahead; }' });
   await look(1440, 'dark');
   // A made-up dashboard for the panel's screen, drawn by the browser.
   picture = Buffer.from((await js(`(() => { const c = document.createElement('canvas'); c.width = 1280; c.height = 640; const x = c.getContext('2d'); x.fillStyle = '#111318'; x.fillRect(0, 0, 1280, 640);
@@ -214,13 +219,41 @@ try {
   await mouse('mousePressed', 0.25, 0.25);
   await mouse('mouseReleased', 0.25, 0.25);
   await until(() => touches().length === had + 1, 'a tap on the live picture');
+  // A tap waits for the one before it. By then the picture it was made on is long gone, though a newer one is live: it's dropped.
+  const later = (ms) => js('window.ahead += ' + ms);
+  const press = async () => { await mouse('mousePressed', 0.25, 0.25); await mouse('mouseReleased', 0.25, 0.25); };
+  touchHeld = [];
+  await press();
+  await until(() => touchHeld.length === 1, 'a tap the panel is slow to answer');
+  await press();
+  await later(9000);
+  await sleep(300);
+  await until('!' + old, 'a newer picture, live');
+  const sentBefore = touches().length;
+  const waiting = touchHeld;
+  touchHeld = null;
+  for (const go of waiting) go();
+  await sleep(400);
+  assert.equal(touches().length, sentBefore, 'the tap on the older picture was sent');
+  // Each picture is old by the time it's here: the page says why nothing can be touched, and what still works.
+  held = [];
+  await until(() => held.length === 1, 'a picture on a slow network');
+  await later(9000);
+  const slowOne = held;
+  held = [];
+  for (const go of slowOne) go();
+  await until("document.querySelector('.rmb p').textContent.startsWith('The connection is too slow')", 'why there is no touch');
+  assert.ok(await js(old));
+  await shot('06-too-slow');
+  free();
+  await until('!' + old, 'fast enough again');
   // Pictures stop coming: what stands there grows old, and takes no more touches.
   held = [];
   await until(() => held.length === 1, 'a picture that does not come');
   for (let i = 0; i < 100 && !(await js(old)); i++) await sleep(100);
   assert.ok(await js(old), 'old after a while');
   await tapAt();
-  assert.equal(touches().length, had + 1, 'a tap while nothing comes was sent');
+  assert.equal(touches().length, sentBefore, 'a tap while nothing comes was sent');
   free();
   await until('!' + old, 'live again once they come');
   await click('Stop');

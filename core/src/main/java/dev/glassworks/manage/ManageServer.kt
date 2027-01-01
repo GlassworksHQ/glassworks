@@ -1164,7 +1164,11 @@ class ManageServer(
         if (atPanel) codeGate(req, s, viewer, id, key, page, item as SettingsItem.Action, confirmed)?.let { return it }
         // − and + say which way, never a value: where that leads is read on the panel, where it's then set.
         val step = req.form[ManageStage.STEP]?.takeIf { item is SettingsItem.Slider && "value" !in req.form }
-        val problem = if (step == null) apply(item, raw) else onMain { done -> SettingsChange.change(item, ManageStage.stepped(item as SettingsItem.Slider, step).orEmpty(), done) }
+        val problem = if (step == null) apply(item, raw) else onMain { done ->
+            // On the panel's main thread: a value that can't be read is an answer, as a save that throws is.
+            val to = runCatching { ManageStage.stepped(item as SettingsItem.Slider, step) }.getOrNull()
+            if (to == null) done(SettingsChange.CANT_NOW) else SettingsChange.change(item, to, done)
+        }
         val did = if (item is SettingsItem.Action) "ran" else "changed"
         if (problem == PENDING) {
             event("${who(s)} $did $what (still applying)")

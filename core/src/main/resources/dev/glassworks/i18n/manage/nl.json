@@ -781,6 +781,7 @@
   "manage.remote.loading": "Bezig met laden. Zie je na een paar seconden niets, laad de pagina dan opnieuw.",
   "manage.remote.seen": "Beeld van {time}",
   "manage.remote.signedOut": "Je sessie op deze beheerpagina is beëindigd. Meld je opnieuw aan.",
+  "manage.remote.slow": "De verbinding is te traag om het scherm hiervandaan aan te raken. {back}, {home} en {wake} werken nog wel.",
   "manage.remote.start": "Bediening overnemen",
   "manage.remote.starting": "Toegang vragen…",
   "manage.remote.stop": "Stoppen",

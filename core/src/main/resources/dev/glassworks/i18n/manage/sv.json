@@ -781,6 +781,7 @@
   "manage.remote.loading": "Laddar. Om inget visas inom några sekunder laddar du om sidan.",
   "manage.remote.seen": "Skärmbild från kl. {time}",
   "manage.remote.signedOut": "Din session på hanteringssidan har avslutats. Logga in igen.",
+  "manage.remote.slow": "Anslutningen är för långsam för att röra skärmen härifrån. {back}, {home} och {wake} fungerar fortfarande.",
   "manage.remote.start": "Ta över",
   "manage.remote.starting": "Frågar panelen…",
   "manage.remote.stop": "Stoppa",

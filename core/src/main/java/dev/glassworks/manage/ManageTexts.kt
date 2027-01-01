@@ -201,6 +201,7 @@ internal fun remoteWords(): JSONObject = JSONObject().apply {
     put("stop", manageText("manage.remote.stop"))
     put("look", manageText("manage.remote.look"))
     put("looking", manageText("manage.remote.looking"))
+    put("slow", manageText("manage.remote.slow", "back" to manageText("manage.remote.back"), "home" to manageText("manage.remote.home"), "wake" to manageText("manage.remote.wake")))
     put("back", manageText("manage.remote.back"))
     put("home", manageText("manage.remote.home"))
     put("wake", manageText("manage.remote.wake"))

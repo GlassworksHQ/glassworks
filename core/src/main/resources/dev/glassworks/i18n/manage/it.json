@@ -781,6 +781,7 @@
   "manage.remote.loading": "Caricamento. Se entro pochi secondi non compare nulla, ricarica la pagina.",
   "manage.remote.seen": "Immagine dello schermo · {time}",
   "manage.remote.signedOut": "La sessione su questa pagina Gestisci è terminata. Accedi di nuovo.",
+  "manage.remote.slow": "La connessione è troppo lenta per toccare lo schermo da qui. {back}, {home} e {wake} funzionano ancora.",
   "manage.remote.start": "Prendi il controllo",
   "manage.remote.starting": "Richiesta al pannello…",
   "manage.remote.stop": "Ferma",
