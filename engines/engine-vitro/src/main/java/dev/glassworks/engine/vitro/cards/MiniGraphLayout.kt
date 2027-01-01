@@ -31,7 +31,10 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
     class Header(val name: TextView?, val icon: MdiIconView?)
     /** Its [under] is the touched interval's times, or null in a secondary state (`renderStateTime`, `main.js:315-327`). */
     class StateRow(val indicator: Dot?, val value: TextView, val uom: TextView, val under: TextView? = null, /** All of its box, for a tap. */ val hit: View? = null)
-    class LegendItem(val dot: Dot, val text: TextView) { var index = 0 }
+    class LegendItem(val dot: Dot, val text: TextView) {
+        var index = 0
+        val hit = View(text.context)
+    }
     class InfoItem(val type: TextView, val value: TextView, val time: TextView)
 
     var header: Header? = null
@@ -40,7 +43,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
     /** The other entities' states (`.states--secondary`): one as large as the first, several small and under each other. */
     var secondary: List<StateRow> = emptyList()
     var legend: List<LegendItem> = emptyList()
-        set(v) { field = v; v.forEach { addView(it.dot); addView(it.text) }; requestLayout() }
+        set(v) { field = v; v.forEach { addView(it.hit); addView(it.dot); addView(it.text) }; requestLayout() }
     var info: List<InfoItem> = emptyList()
         set(v) {
             field.forEach { removeView(it.type); removeView(it.value); removeView(it.time) }
@@ -63,7 +66,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
             val shown = if (v == null) VISIBLE else GONE
             chart.visibility = shown
             for (l in listOfNotNull(labels, labelsSecondary)) l.visibility = shown
-            legend.forEach { it.dot.visibility = shown; it.text.visibility = shown }
+            legend.forEach { it.hit.visibility = shown; it.dot.visibility = shown; it.text.visibility = shown }
             requestLayout()
         }
     var labels: Labels? = null
@@ -188,10 +191,10 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         for (l in listOfNotNull(labels, labelsSecondary)) if (l.parent === this) l.layout(l.left, l.top, l.right, l.bottom + extra)
     }
 
-    /** Whether ([x], [y]), px in the card, is on the graph or a legend's name. */
+    /** Whether ([x], [y]), px in the card, is on the graph or a legend item. */
     fun showsByTouch(x: Float, y: Float): Boolean {
         fun on(v: View) = v.visibility == VISIBLE && x >= left + v.left && x < left + v.right && y >= top + v.top && y < top + v.bottom
-        return on(chart) || legend.any { on(it.text) }
+        return on(chart) || legend.any { on(it.hit) }
     }
 
     /** Everything over the graph, CSS px, as the last measure placed it. */
@@ -457,6 +460,9 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
             var x = inset + gap
             for (i in k until end) {
                 val it = legend[i]
+                val itemW = outer[i] - 2 * m
+                measureBox(it.hit, itemW, itemH)
+                place(it.hit, x + m, rowY + m, itemW, itemH)
                 place(it.dot, x + m, rowY + m + (itemH - 10f) / 2, 10f, 10f)
                 // Its gap to the dot is on its left, so past it in a right-to-left page.
                 place(it.text, x + m + 10f + (if (rtl) 0f else m), rowY + m + (itemH - lh) / 2)
