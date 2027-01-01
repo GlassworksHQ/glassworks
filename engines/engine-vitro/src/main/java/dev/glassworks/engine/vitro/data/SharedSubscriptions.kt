@@ -17,6 +17,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * for `persistent_notification/subscribe`, incremental `added`/`updated`/`removed` events are folded into a live
  * snapshot so late subscribers receive a synthetic `"current"` event. Unsubscribing one subscriber never ends the wire
  * subscription while another subscriber remains active.
+ *
+ * Each subscriber hears everything in the order it happened. What it missed is handed to it on the thread that subscribes, with
+ * no lock held. What Home Assistant sends meanwhile waits behind that, for the same thread ([Subscriber.behind]): dropping either
+ * isn't enough, as a notification's event only says what changed.
  */
 internal class SharedSubscriptions(
     private val transport: HaWsTransport,
@@ -34,6 +38,9 @@ internal class SharedSubscriptions(
     ) {
         var active = true
         var delivered = false
+
+        /** What came while the subscriber is handed what it missed, in order; null when it isn't. Under the lock. */
+        var behind: ArrayDeque<Pair<JSONObject, Boolean>>? = null
     }
 
     private class Channel(
@@ -72,7 +79,7 @@ internal class SharedSubscriptions(
                 }
             } else null
         }
-        replay?.let { ev -> if (sub.active) sub.onEvent(ev, true) }
+        replay?.let { catchUp(sub, it) }
         return { unsubscribe(key, sub) }
     }
 
@@ -107,8 +114,20 @@ internal class SharedSubscriptions(
             }
         }
         if (!ok) return null
-        replay?.let { ev -> if (sub.active) sub.onEvent(ev, true) }
+        replay?.let { catchUp(sub, it) }
         return { unsubscribe(key, sub) }
+    }
+
+    /** Hands [sub] what it missed, [first], then what came meanwhile. */
+    private fun catchUp(sub: Subscriber, first: JSONObject) {
+        var next = first to true
+        while (true) {
+            val (event, isFirst) = next
+            HaWsTransport.contained("sharedReplay") { if (sub.active) sub.onEvent(event, isFirst) }
+            next = lock.locked {
+                sub.behind?.removeFirstOrNull().also { if (it == null) sub.behind = null }
+            } ?: return
+        }
     }
 
     /** Sends every channel with live subscribers that is not yet active on the current authenticated connection. */
@@ -212,10 +231,12 @@ internal class SharedSubscriptions(
             } else {
                 ch.latestEvent = JSONObject(ev.toString())
             }
-            ch.subscribers.filter { it.active }.map { s ->
+            ch.subscribers.filter { it.active }.mapNotNull { s ->
                 val first = !s.delivered
                 s.delivered = true
-                s to first
+                val behind = s.behind ?: return@mapNotNull s to first
+                behind.addLast(JSONObject(ev.toString()) to first)
+                null
             }
         }
         for ((s, first) in targets) {
@@ -268,6 +289,7 @@ internal class SharedSubscriptions(
             ch.latestEvent?.let { JSONObject(it.toString()) } ?: return null
         }
         sub.delivered = true
+        sub.behind = ArrayDeque()
         return snap
     }
 

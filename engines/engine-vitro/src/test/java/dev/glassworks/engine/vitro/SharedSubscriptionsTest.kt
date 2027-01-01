@@ -241,4 +241,33 @@ class SharedSubscriptionsTest {
             server.sockets.last().received.any { it.optString("type") == "unsubscribe_events" && it.optInt("subscription") == subId2 }
         }
     }
+
+    /** What changes while a late subscriber is handed the list comes after it, whichever thread is faster. */
+    @Test
+    fun whatComesDuringTheReplayComesAfterIt() {
+        val c = connected()
+        val message = { JSONObject().put("type", "persistent_notification/subscribe") }
+        fun notice(type: String, id: String) =
+            JSONObject().put("type", type).put("notifications", JSONObject().put(id, JSONObject().put("title", id)))
+        val early = CopyOnWriteArrayList<String>()
+        c.subscribeWsFresh(message, { e, _ -> early += e.getString("type") }, {})
+        awaitCondition("subscribed") { server.commands("persistent_notification/subscribe").isNotEmpty() }
+        val id = server.commands("persistent_notification/subscribe").single().getInt("id")
+        server.pushEvent(id, notice("current", "door"))
+        awaitCondition("the list") { early.toList() == listOf("current") }
+
+        val late = CopyOnWriteArrayList<String>()
+        c.subscribeWsFresh(message, { e, first ->
+            if (first) {
+                server.pushEvent(id, notice("added", "battery"))
+                awaitCondition("the other one has it") { "added" in early }
+            }
+            late += "${e.getString("type")} ${e.getJSONObject("notifications").keys().asSequence().joinToString()} first=$first"
+        }, {})
+        assertEquals(listOf("current door first=true", "added battery first=false"), late.toList())
+
+        server.pushEvent(id, notice("removed", "door"))
+        awaitCondition("and on as usual") { late.size == 3 }
+        assertEquals("removed door first=false", late.last())
+    }
 }
