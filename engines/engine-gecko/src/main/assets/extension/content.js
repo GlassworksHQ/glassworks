@@ -264,7 +264,8 @@
     port = browser.runtime.connectNative(APP);
     port.onMessage.addListener((m) => {
       if (m?.type === "stopCapture") {
-        browser.runtime.sendMessage("stopCapture").catch(() => console.warn("Could not end page capture"));
+        const reply = ok => port?.postMessage({ type: "captureStopped", request: m.request, ok });
+        browser.runtime.sendMessage("stopCapture").then(stopped => reply(stopped === true), () => reply(false));
         return;
       }
       if (m && m.type === "reply" && pending.has(m.id)) {

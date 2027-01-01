@@ -8,10 +8,15 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.os.Bundle
+import android.os.Handler
 import android.os.PowerManager
 
 /** One Gecko page, on the main thread. Waking and a touch on the page are separate events. */
-internal class WebCapture(private val stop: () -> Unit) {
+internal class WebCapture(
+    private val main: Handler,
+    private val send: (Long) -> Unit,
+    private val failed: () -> Unit,
+) {
     enum class Cover { SAVER, BLACKOUT, SCREEN, ACTIVITY, INACTIVE, PANEL }
 
     private val covers = mutableSetOf<Cover>()
@@ -22,7 +27,40 @@ internal class WebCapture(private val stop: () -> Unit) {
     var generation = 0L
         private set
 
-    val allowed get() = !needsTouch
+    val allowed get() = !needsTouch && pending == null
+
+    private var sequence = 0L
+    private var pending: Long? = null
+    private var retry = false
+
+    /** A reply or timeout from the previous document must never reload the new one. */
+    fun newDocument() {
+        pending = null
+        granted = false
+        generation++
+    }
+
+    fun stop() {
+        if (pending == null) sendStop(retrying = false)
+    }
+
+    private fun sendStop(retrying: Boolean) {
+        val id = ++sequence
+        pending = id
+        retry = retrying
+        send(id)
+        // A disconnected port or a stalled frame may never reply. Give a cold event page time to start.
+        main.postDelayed({ answered(id, false) }, 750)
+    }
+
+    fun answered(id: Long, stopped: Boolean) {
+        if (id != pending) return
+        pending = null
+        if (stopped) return
+        if (!retry) return sendStop(retrying = true)
+        needsTouch = true
+        failed()
+    }
 
     fun cover(reason: Cover, hidden: Boolean) {
         if (!hidden) {

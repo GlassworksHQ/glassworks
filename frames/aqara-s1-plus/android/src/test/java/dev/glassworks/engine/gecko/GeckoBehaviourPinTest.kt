@@ -1117,6 +1117,7 @@ class GeckoBehaviourPinTest {
         fun ask() = h.permission.onMediaPermissionRequest(h.session, dash, null, arrayOf(mic), media)
         ask()
         page.setCovered(true)
+        h.answerStop(port, ok = true)
         page.setDark(true)
         page.setCovered(false)
         page.touchDown()
@@ -1127,6 +1128,48 @@ class GeckoBehaviourPinTest {
         ask()
         assertEquals(listOf("grant video=null audio=Mic", "reject", "reject", "grant video=null audio=Mic"), media.calls)
         assertEquals(1, port.posted.count { it.optString("type") == "stopCapture" })
+    }
+
+    private fun GeckoPinHarness.answerStop(port: GeckoShadows.FakePort, ok: Boolean) {
+        val request = port.posted.last { it.optString("type") == "stopCapture" }.getLong("request")
+        send(port, org.json.JSONObject().put("type", "captureStopped").put("request", request).put("ok", ok), replies = 0)
+    }
+
+    private fun GeckoPinHarness.coverRecording(): GeckoShadows.FakePort {
+        at(dash)
+        val port = connect(dash)
+        val mic = mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
+        permission.onMediaPermissionRequest(session, dash, null, arrayOf(mic), Media())
+        page().setCovered(true)
+        return port
+    }
+
+    @Test fun aFrameFailureRetriesAndSuccessCancelsTheTimeout() = harness().use { h ->
+        val port = h.coverRecording()
+        h.answerStop(port, ok = false)
+        assertEquals(2, port.posted.count { it.optString("type") == "stopCapture" })
+        h.answerStop(port, ok = true)
+        h.advance(2_000)
+        assertFalse("s1.reload" in h.events)
+    }
+
+    @Test fun aMissingReplyRetriesOnceThenReloadsOnlyThisSession() = harness().use { h ->
+        val port = h.coverRecording()
+        h.advance(800)
+        assertEquals(2, port.posted.count { it.optString("type") == "stopCapture" })
+        assertFalse("s1.reload" in h.events)
+        h.advance(800)
+        assertEquals(1, h.events.count { it == "s1.reload" })
+        assertTrue(h.errors("Glassworks").any { "capture stopped" in it })
+    }
+
+    @Test fun aLateStopFailureCannotReloadANewDocument() = harness().use { h ->
+        val old = h.coverRecording()
+        h.connect("$base/map")
+        h.answerStop(old, ok = false)
+        h.advance(2_000)
+        assertEquals(1, old.posted.count { it.optString("type") == "stopCapture" })
+        assertFalse("s1.reload" in h.events)
     }
 
     @Test fun coverInvalidatesEvenAnAndroidGrantDeliveredAfterTheNextTap() = harness().use { h ->

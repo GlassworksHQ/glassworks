@@ -267,11 +267,14 @@ class GeckoEngine(
         private val background: Int,
     ) : Page {
         private var surfaceColor: Int? = null
-        private val capture = WebCapture(::stopCapture)
+        private val main = Handler(Looper.getMainLooper())
+        private val capture = WebCapture(main, ::stopCapture) {
+            Log.e(logTag, "Couldn't confirm capture stopped after two attempts. Reloading the affected page.")
+            reload()
+        }
         override val view: GeckoView = TypingGeckoView(activity) { host.onTyped() }
             .also { it.capture = capture }
             .apply { if (host.clearsKeyboard) onKeyboardCovers { setPadding(0, 0, 0, it) } }
-        private val main = Handler(Looper.getMainLooper())
         private var session: GeckoSession? = null
         var browserId = ""
             private set
@@ -306,7 +309,7 @@ class GeckoEngine(
             s.mediaDelegate = object : GeckoSession.MediaDelegate {
                 // A device can finish starting just after the cover's first revoke.
                 override fun onRecordingStatusChanged(session: GeckoSession, devices: Array<out GeckoSession.MediaDelegate.RecordingDevice>) {
-                    if (here(session) && !capture.allowed && devices.isNotEmpty()) stopCapture()
+                    if (here(session) && !capture.allowed && devices.isNotEmpty()) capture.stop()
                 }
             }
             s.contentDelegate = contentDelegate
@@ -359,6 +362,7 @@ class GeckoEngine(
 
         /** Keep the handle for the panel's next load. Close even pooled islands of the retired home. */
         fun release() {
+            capture.newDocument()
             if (sessions.remove(this) && sessions.isEmpty()) activity.application.unregisterActivityLifecycleCallbacks(visibility)
             ports.clear()
             onceLoaded = null
@@ -463,11 +467,10 @@ class GeckoEngine(
             if (owner === activity) capture.cover(WebCapture.Cover.ACTIVITY, hidden)
         }
 
-        private fun stopCapture() {
-            ports.toList().filter { it.topLevel }.forEach { port ->
-                runCatching { port.post(JSONObject().put("type", "stopCapture")) }
-                    .onFailure { Log.w(logTag, "Could not reach the page to end capture") }
-            }
+        private fun stopCapture(request: Long) {
+            val port = ports.lastOrNull { it.topLevel } ?: return // the timeout will retry
+            runCatching { port.post(JSONObject().put("type", "stopCapture").put("request", request)) }
+                .onFailure { Log.w(logTag, "Could not reach the page to end capture") }
         }
 
         /** True once [close] ran: the page has no session, and nothing makes one again. */
@@ -651,12 +654,16 @@ class GeckoEngine(
             override fun onConnect(port: WebExtension.Port) {
                 if (closed || session !== source) return
                 val p = Port(port)
+                if (p.topLevel) capture.newDocument()
                 ports += p
                 port.setDelegate(object : WebExtension.PortDelegate {
                     override fun onDisconnect(port: WebExtension.Port) { ports -= p }
                     override fun onPortMessage(message: Any, port: WebExtension.Port) {
                         if (session !== source || p !in ports) return
-                        (message as? JSONObject)?.let { host.onPortMessage(p, it) }
+                        if (message !is JSONObject) return
+                        if (p.topLevel && message.optString("type") == "captureStopped") {
+                            capture.answered(message.optLong("request"), message.optBoolean("ok"))
+                        } else host.onPortMessage(p, message)
                     }
                 })
                 host.onConnect(p)

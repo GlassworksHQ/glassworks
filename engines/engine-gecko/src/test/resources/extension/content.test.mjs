@@ -99,7 +99,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
       removeItem: (k) => { delete items[k]; },
     },
     CustomEvent: class { constructor(t, o) { this.type = t; Object.assign(this, o); } },
-    browser: { runtime: { sendMessage: async (message) => toBackground.push(message), connectNative: () => ({
+    browser: { runtime: { sendMessage: async (message) => { toBackground.push(message); return true; }, connectNative: () => ({
       postMessage: (m) => posted.push(JSON.parse(JSON.stringify(m))),
       onMessage: { addListener: (fn) => fromApp.push(fn) },
       onDisconnect: { addListener() {} },
@@ -2219,12 +2219,14 @@ test("viewport shrink leaves already-visible inputs and non-text inputs alone (#
   assert.deepEqual(scrolls, [{ block: "nearest", inline: "nearest" }]);
 });
 
-test("only the native port asks the helper to stop capture, without a page-supplied target", () => {
+test("only the native port asks the helper to stop capture, without a page-supplied target", async () => {
   const p = page();
   p.emit("stopCapture", {});
   assert.deepEqual(p.toBackground, []);
-  p.send({ type: "stopCapture", tabId: 42 });
+  p.send({ type: "stopCapture", request: 3, tabId: 42 });
   assert.deepEqual(p.toBackground, ["stopCapture"]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(p.posted.find(m => m.type === "captureStopped"), { type: "captureStopped", request: 3, ok: true });
 });
 
 test("the helper only revokes in the sending tab, including nested frames", async () => {
@@ -2250,6 +2252,15 @@ test("the helper only revokes in the sending tab, including nested frames", asyn
   await receive("stopCapture", { ...sender, frameId: 1 });
   await receive("stopCapture", {});
   assert.deepEqual(calls, []);
-  await receive("stopCapture", sender);
+  assert.equal(await receive("stopCapture", sender), true);
   assert.deepEqual(calls.sort(), [1, 2, 3, 4].map(id => [id, "Stop"]));
+  calls.length = 0;
+  const child = tree.children[0];
+  child.currentWindowGlobal.getActor = () => { throw new Error("actor unavailable"); };
+  await assert.rejects(receive("stopCapture", sender), /actor unavailable/);
+  assert.deepEqual(calls.sort(), [1, 3, 4].map(id => [id, "Stop"]));
+  child.currentWindowGlobal.getActor = () => ({
+    sendQuery() { child.currentWindowGlobal = null; throw new Error("gone"); },
+  });
+  assert.equal(await receive("stopCapture", sender), true);
 });

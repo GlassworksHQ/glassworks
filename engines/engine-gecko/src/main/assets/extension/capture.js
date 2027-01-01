@@ -7,6 +7,7 @@ this.glassworksCapture = class extends ExtensionAPI {
       ChromeUtils.registerWindowActor("GlassworksCapture", {
         allFrames: true,
         safeForUntrustedWebProcess: true,
+        // Gecko matches prefixes, including webIsolated and webCOOP+COEP.
         remoteTypes: ["web"],
         child: { esModuleURI: "resource://android/assets/extension/CaptureChild.sys.mjs" },
       });
@@ -15,9 +16,17 @@ this.glassworksCapture = class extends ExtensionAPI {
     async function stopFrame(frame) {
       // Send all requests before waiting. A frame that just navigated or went
       // away mustn't prevent a sibling in another process from stopping.
-      const children = frame.children.map(stopFrame);
-      const actor = frame.currentWindowGlobal?.getActor("GlassworksCapture");
-      await Promise.all([actor?.sendQuery("Stop"), ...children]);
+      const stopHere = async () => {
+        const current = frame.currentWindowGlobal;
+        if (!current) return; // no document
+        try {
+          await current.getActor("GlassworksCapture").sendQuery("Stop");
+        } catch (error) {
+          // A destroyed window no longer owns a capture. A live one must answer.
+          if (frame.currentWindowGlobal === current) throw error;
+        }
+      };
+      await Promise.all([stopHere(), ...frame.children.map(stopFrame)]);
     }
     return {
       glassworksCapture: {
