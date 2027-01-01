@@ -7,6 +7,7 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneSwitch
+import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.keyed
@@ -53,13 +54,27 @@ class RelayDefinition(
     override fun settings(running: Pane?): List<SettingsSection> {
         val p = running as? RelayPane ?: return emptyList()
         // A real toggle each: the panel's settings and the Manage page switch the relays without Home Assistant.
-        val items = p.localRelays.mapTo(mutableListOf<SettingsItem>()) { r ->
+        val relays = p.localRelays
+        val items = mutableListOf<SettingsItem>()
+        if (relay2 != null) {
+            items += SettingsItem.Choice(
+                title = T("relay.base"),
+                value = { p.wallBase.id },
+                options = { listOf(WallBase.ONE.id to T("relay.base.one"), WallBase.TWO.id to T("relay.base.two")) },
+                perPanel = true,
+                save = { id, done ->
+                    val base = WallBase.fromId(id)
+                    if (base == null) done(SettingsChange.PICK) else p.selectBase(base, done)
+                },
+            ).keyed("wall-base")
+        }
+        relays.mapTo(items) { r ->
             r.setting(
                 title = if (relay2 == null) T("relay.relay") else T("relay.relay_n", "n" to r.number.toString()),
                 detail = if (r.on() == null) T("relay.relay.unknown") else "",
             )
         }
-        items += p.names.setting(p.localRelays)
+        items += p.names.setting(relays)
         items += SettingsItem.Info({ T("relay.wall_switch") }, { onOff(p.switchClosed, T("relay.closed"), T("relay.open"), T("relay.wall_switch.unknown")) })
         if (hasButtons) {
             items += SettingsItem.Info({ T("relay.buttons") }, { p.lastPress ?: T("relay.buttons.none") })
@@ -92,14 +107,7 @@ class RelayDefinition(
             }
             items += SettingsItem.Group(T("relay.bezel"), buttonChoices).keyed("Bezel buttons")
         }
-        val covers = buildSet {
-            add(RelayPane.RELAY_1)
-            if (relay2 != null) add(RelayPane.RELAY_2)
-            p.nameEntities.forEach { add(it.objectId) }
-            add(RelayPane.SWITCH_INPUT_1)
-            add(RelayPane.WALL_SWITCH_LINK)
-            if (hasButtons) addAll(RelayPane.OBJECT_IDS)
-        }
+        val covers = p.entities().mapTo(mutableSetOf()) { it.objectId }
         return listOf(SettingsSection(id, TITLE, items, covers = covers))
     }
 

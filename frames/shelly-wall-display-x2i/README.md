@@ -51,6 +51,12 @@ Loader entry, full Kiln WebUSB install with 4-orientation `RSCE` splashes, app p
 persistence, overlays, dual active-high relays, sensors, and full end-to-end Undo (back to stock Shelly
 Stargate with `shellyCloudDeviceKey` intact) are all verified on a real X2i (`vJenna.7e9d5e6`).
 
+On the panel or in Manage, open **Relay → Wall base** and choose **1 output** for the included base.
+The default is **2 outputs** so existing installations keep both controls. Choosing one hides relay 2
+and its name on the panel, in Manage and in Home Assistant. If relay 2 is on or unreadable, the app
+keeps both controls. Changing the setting never switches a load. Choose **2 outputs** to bring back
+the second control and its saved name.
+
 ### Entering RockUSB Loader (no disassembly)
 
 Unlike the Shelly Wall Display X1i (which has a rear pinhole wired to `VOL+`), the X2i's bottom pinhole (`G`)
