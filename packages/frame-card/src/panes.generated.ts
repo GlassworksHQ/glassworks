@@ -450,7 +450,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
       },
       "sv": {
         "name": "Notifications",
-        "does": "Visar aviseringar från Home Assistant med bild, knappar och ljud ovanpå instrumentpanelen.",
+        "does": "Visar aviseringar från Home Assistant med bild, knappar och ljud ovanpå kontrollpanelen.",
         "blueprints": [
           {
             "file": "blueprints/doorbell-panels.yaml",
