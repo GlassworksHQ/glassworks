@@ -1175,6 +1175,7 @@ def cmd_coldstart(dev, a):
     logcat follows the whole device, so its queue is rarely empty: no decision here waits for an
     empty queue. Before deciding, the loop reads everything queued so far (drain)."""
     ref = a.cmd == "refstart"
+    restart = secrets.token_hex(8) if ref and dev.engine == "web" else ""
     base = [t for t in a.tiers.split(",") if t] if ref else []
     if ref and a.warmup_tier and a.warmup_tier in base:
         # The frontend keeps a view it has shown (hui-root's _viewCache): the graded open of that view
@@ -1424,6 +1425,10 @@ def cmd_coldstart(dev, a):
     def waiting_for_stop():
         return res["stop_mono"] is None and not st.get("missing_stop")
 
+    def restart_line(pl):
+        # The previous document can report ready and done even after the stop marker.
+        return pl and pl.get("nonce") == "" and (not restart or pl.get("restart") == restart)
+
     def handle(rec):
         """One logcat line. Returns True when the run is over (done or failed)."""
         msg = rec["msg"]
@@ -1450,7 +1455,7 @@ def cmd_coldstart(dev, a):
                 # identify itself and hand off to the measured views with its own done line.
                 if ref and not st.get("stop_ignored"):
                     pl = page_lines.feed(msg)
-                    if pl and pl.get("nonce") == "" and pl.get("t") == "refdash" and pl.get("tier") == "start":
+                    if restart_line(pl) and pl.get("t") == "refdash" and pl.get("tier") == "start":
                         st["missing_stop"] = True
                         res["start_excluded"] = "no force-stop marker in logcat" + (f" ({start_excluded})" if start_excluded else "")
                         res["launch"] = res["launch"] or "relaunched-by-system"
@@ -1521,12 +1526,12 @@ def cmd_coldstart(dev, a):
                 return False
             if cur and pl.get("nonce") == cur[1]:
                 S.attach_wait(pl, entry_of(cur[0]))
-            elif cur is None and not st["opened"] and pl.get("nonce") == "":
+            elif cur is None and not st["opened"] and restart_line(pl):
                 S.attach_wait(pl, res)
             return False
         pl = page_lines.feed(msg)
         res["bad_page_lines"] = page_lines.bad
-        if ref and pl and pl.get("nonce") == "" and (cur is None or pl.get("t") == "settle"):
+        if ref and restart_line(pl) and (cur is None or pl.get("t") == "settle"):
             # A warm-up's settle (#410) can come after the first view was opened: still the restart's.
             return handle_restart(pl, rec)
         if cur and pl and pl.get("nonce") == cur[1]:
@@ -1796,8 +1801,9 @@ def cmd_coldstart(dev, a):
 
     if ref:
         # No command left from a view that was cut short: the frontend after the restart must not run it.
+        cancel = f"{a.url.rstrip('/')}/clarity/cancel"
         try:
-            with urllib.request.urlopen(f"{a.url.rstrip('/')}/clarity/cancel", timeout=10) as r:
+            with urllib.request.urlopen(cancel + (f"?restart={restart}" if restart else ""), timeout=10) as r:
                 r.read()
         except OSError:
             pass                          # the open below says so if the fake is gone
@@ -1941,7 +1947,8 @@ def cmd_coldstart(dev, a):
             # wait for the kiosk's own page is for a kiosk that came back somewhere else.
             on_reference = "/clarity-ref/" in (res.get("own_page_uri") or "")
             finished = not on_reference and own_page_finished(res["own_page_stop_mono"], st["own_stop_at"], C.now())
-            if finished or C.now() - st["engine_at"] > a.own_page_wait:
+            waiting_for_doc = restart and (on_reference or not res.get("own_page_uri"))
+            if finished or (not waiting_for_doc and C.now() - st["engine_at"] > a.own_page_wait):
                 before = (res["own_page_stop_mono"], res["own_page_loads"])
                 calm = quiet_for(2.0, 10.0) if finished else False
                 if drain():

@@ -1107,11 +1107,18 @@ def dashboard():
             line("GeckoSession", "handleMessage GeckoView:PageStop uri=null")
             C.sleep(float(os.environ["FAKE_RESTART_SLOW"]))
         C.sleep(0.5)
-        page_log(restart_refdash(origin), record=False)
+        doc = {}
+        if not vitro() and os.environ.get("FAKE_HA_URL"):
+            import urllib.request
+            with urllib.request.urlopen(os.environ["FAKE_HA_URL"] + "/clarity-ref/start", timeout=5) as r:
+                match = re.search(rb'data-restart="([0-9a-f]+)"', r.read())
+                if match:
+                    doc["restart"] = match[1].decode()
+        page_log(dict(restart_refdash(origin), **doc), record=False)
         line("GeckoSession", "handleMessage GeckoView:PageStop uri=null")
         C.sleep(0.2)
         if not os.environ.get("FAKE_NO_RESTART_DONE"):     # F8: the done line lost (logcat dropped it)
-            page_log({"t": "done", "stage": "restart", "run": 1, "nonce": ""}, record=False)
+            page_log({"t": "done", "stage": "restart", "run": 1, "nonce": "", **doc}, record=False)
         if os.environ.get("FAKE_SETTLE_VIA") == "warmup":
             # #410: the warm-up's dialogs (no nonce, after the restart's done), the last one held by HA
             # past the page's wait on the start view and after the move too. The runner may have
@@ -1122,8 +1129,8 @@ def dashboard():
                 page_log({"t": "dialog", "stage": "warmup", "n": i, "of": len(DIALOGS), "entity": d["entity"],
                           "opened": i < len(DIALOGS) - 1, "run": 1, "nonce": ""}, record=False)
             first = {"ms": 30000, "clean": False, "closed": 0, "pending": [DIALOGS[-1]["entity"]], "open": False, "history": True}
-            page_log(dict({"t": "settle", "stage": "warmup", "run": 1, "nonce": ""}, **first), record=False)
-            page_log(dict({"t": "settle", "stage": "warmup", "run": 1, "nonce": ""}, ms=60000, clean=False, closed=0,
+            page_log(dict({"t": "settle", "stage": "warmup", "run": 1, "nonce": "", **doc}, **first), record=False)
+            page_log(dict({"t": "settle", "stage": "warmup", "run": 1, "nonce": "", **doc}, ms=60000, clean=False, closed=0,
                           pending=[DIALOGS[-1]["entity"]], open=False, history=True, via="start", first=first, at="start"),
                      record=False)
         return
@@ -1222,8 +1229,22 @@ def logcat(fmt):
             refdash(nonce, url)
         if state("stopped.json"):
             save("stopped.json", None)
+            lead = float(os.environ.get("FAKE_STALE_READY", 0))
+            stopped = now() - lead
+            if lead:
+                old = stopped + 0.008
+                stale = dict(restart_refdash(page_clock()[0]() - 46000), restart="deadbeefdeadbeef")
+                done = {"t": "done", "stage": "restart", "nonce": "", "restart": stale["restart"]}
+                if lead != 10.006:  # R1 and R3: readiness arrived without a stop marker.
+                    page_log(stale, record=False, at=old)
+                    page_log(done, record=False, at=old)
             if not os.environ.get("FAKE_LOST_STOP"):
-                line("ActivityManager", f"Force stopping {PKG} appid=10083 user=0: from pid 777", pid=1918)
+                line("ActivityManager", f"Force stopping {PKG} appid=10083 user=0: from pid 777", pid=1918, at=stopped)
+            if lead == 10.006:
+                page_log(stale, record=False, at=old)
+                page_log(done, record=False, at=old)
+            if lead:
+                C.sleep(0.4)
             relaunch = os.environ.get("FAKE_HOME_RELAUNCH")
             if relaunch == "finished":
                 line("ActivityManager", f"Start proc 5555:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)

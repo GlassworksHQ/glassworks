@@ -221,6 +221,7 @@ class Hub:
     """The fixed home: states, dashboards, the update stream, and every open connection."""
 
     def __init__(self, log=None):
+        self.restart = ""
         self.states = D.states()
         self.lock = threading.Lock()
         self.conns = set()
@@ -1081,6 +1082,8 @@ class Handler(BaseHTTPRequestHandler):
             # The runner, before each restart: a view that was cut short leaves no command, no stream
             # and no changed state behind, as /clarity/still would have.
             with Handler.hub.view_lock:
+                restart = urllib.parse.parse_qs(url.query).get("restart", [""])[0]
+                Handler.hub.restart = restart if re.fullmatch("[0-9a-f]{16}", restart) else ""
                 prev = Handler.hub.cmd
                 Handler.hub.done_view()
                 Handler.hub.stream(False)
@@ -1127,7 +1130,12 @@ class Handler(BaseHTTPRequestHandler):
             # made Vitro take Bubble Card's absent modules file as present (tablet Vitro run 3, 2026-11-26).
             return self.send_bytes(404, b"", "text/plain")
         # Every other path is a frontend route (a dashboard, a view): the app shell, as HA serves it.
-        return self.send_bytes(200, Handler.index, "text/html; charset=utf-8")
+        index = Handler.index
+        restart = Handler.hub.restart
+        if restart and path.startswith("/clarity-ref/"):
+            # Bind the challenge to this document. A previous page could still fetch a new script.
+            index = index.replace(b"<head><script ", f'<head><script data-restart="{restart}" '.encode(), 1)
+        return self.send_bytes(200, index, "text/html; charset=utf-8")
 
     def hls(self, path):
         """The stream integration's HLS, live: a master playlist, then a sliding window of the last

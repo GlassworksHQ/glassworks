@@ -1858,6 +1858,17 @@ class Restart(unittest.TestCase):
             json.dump({"frame": "f", "mem_total_kb": 1, "display": {"density": "240"}, "app": {"package": "sh.edm.s1kiosk"}}, f)
         return report.build(tmp)
 
+    def test_previous_document_cannot_start_the_views(self):
+        # NSPanel Pro 120: old readiness and done preceded the new blank page in all
+        # three orders. In round two they even preceded the app process.
+        for run, lead in enumerate((13.237, 10.006, 11.229), 1):
+            with self.subTest(run=run), tempfile.TemporaryDirectory() as tmp:
+                p, c = refstart(tmp, run=run, FAKE_STALE_READY=str(lead))
+                self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+                self.assertGreater(c["restart_page"]["mono"], c["engine_mono"])
+                self.assertNotIn("restart_done_missing", c)
+                self.assertEqual(c["own_page_state"], "reference")
+
     def test_the_views_wait_for_the_restart_page_not_its_load_event(self):
         """HA's load event comes seconds before the start view is usable (on the S1, 10 s restarts).
         A page that has finished loading mustn't open the views: the restart's usable line would then

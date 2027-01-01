@@ -38,10 +38,12 @@
   const landing = ((location.pathname.split("/")[2]) || "start");
   let V = { nonce: "", run: 0, taps: 0, swipes: 0, vsync: 1000 / 60, tier: landing };
 
+  const restart = document.currentScript?.dataset?.restart;
   let logSeq = 0;
   function log(obj) {
+    if (!V.nonce && restart) obj.restart = restart;
     logSeq++;
-    for (const l of S.consoleLines("GWPERF", `${V.nonce || "restart"}:${logSeq}`,
+    for (const l of S.consoleLines("GWPERF", `${V.nonce || restart || "restart"}:${logSeq}`,
       JSON.stringify(Object.assign({ run: V.run, nonce: V.nonce }, obj)))) {
       console.log(l);
     }
