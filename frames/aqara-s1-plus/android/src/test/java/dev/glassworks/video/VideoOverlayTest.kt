@@ -3,11 +3,15 @@ package dev.glassworks.video
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
+import dev.glassworks.frame.Input
 import dev.glassworks.ui.Mockup
 import dev.glassworks.ui.halo.AudioHalo
 import org.junit.Assert.assertEquals
@@ -17,6 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** The real overlay through a whole item: it draws each state, takes taps, and never re-enters itself (a stack overflow on a panel once). */
 @RunWith(RobolectricTestRunner::class)
@@ -44,6 +49,124 @@ class VideoOverlayTest {
         val t = SystemClock.uptimeMillis()
         v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
         v.dispatchTouchEvent(MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_UP, x, y, 0))
+    }
+
+    private val quiet = playing.copy(item = VideoRequest.parse(item.url, item.title, """{"controls":false}""", null))
+
+    private fun picture(v: View): Bitmap {
+        val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(b))
+        return b
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theDashboardGetsTheWholeTapUntilTheFirstPictureEvenIfThePlayerIsReady() {
+        val a = Mockup.activity()
+        val root = Mockup.show(FrameLayout(a))
+        val events = mutableListOf<Int>()
+        root.addView(View(a).apply {
+            setBackgroundColor(Color.CYAN)
+            setOnTouchListener { _, e -> events.add(e.actionMasked); true }
+        })
+        val o = VideoOverlay(a, VideoHub())
+        root.addView(o)
+        Mockup.layout(root)
+        val dashboard = picture(root)
+        for (phase in listOf(Phase.LOADING, Phase.PLAYING)) {
+            o.update(quiet.copy(phase = phase))
+            Mockup.layout(root)
+            assertTrue(phase.name, dashboard.sameAs(picture(root)))
+            assertFalse(o.back())
+            events.clear()
+            tap(root, 100f, 100f)
+            assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), events)
+        }
+        (o.getChildAt(0) as VideoTexture).rendered()
+        events.clear()
+        tap(root, 100f, 100f)
+        assertTrue(events.isEmpty())
+        o.update(VideoState())
+        assertTrue(dashboard.sameAs(picture(root)))
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun quietVideoDrawsOnlyThePictureUntilAnErrorOnEitherKindOfFrame() {
+        val o = Mockup.show(VideoOverlay(Mockup.activity(), VideoHub()))
+        var now = 0L
+        o.now = { now }
+        val blank = Bitmap.createBitmap(Mockup.W, Mockup.H, Bitmap.Config.ARGB_8888)
+        for (input in listOf(Input.TOUCH, Input.NONE)) {
+            o.input = input
+            o.update(quiet.copy(phase = Phase.LOADING))
+            Mockup.layout(o)
+            now += 1_000
+            assertTrue("no start message", blank.sameAs(picture(o)))
+            now += VideoOverlay.STILL_LOADING_MS
+            assertTrue(blank.sameAs(picture(o)))
+            val texture = o.getChildAt(0) as VideoTexture
+            o.update(quiet)
+            texture.rendered()
+            val controls = o.getChildAt(1)
+            for (state in listOf(quiet, quiet.copy(stalled = true), quiet.copy(phase = Phase.PAUSED), quiet)) {
+                o.update(state)
+                now += 1_000
+                assertTrue("$input $state", blank.sameAs(picture(controls)))
+            }
+            now += VideoOverlay.INFO_MS
+            assertTrue(blank.sameAs(picture(controls)))
+            o.update(quiet.copy(generation = 2, live = true, seekable = false, durationMs = -1))
+            (o.getChildAt(0) as VideoTexture).rendered()
+            now += 1_000
+            assertTrue(blank.sameAs(picture(controls)))
+            val error = quiet.copy(generation = 2, phase = Phase.ERROR, problem = VideoProblem.UNREACHABLE)
+            o.update(error)
+            val message = picture(o)
+            assertFalse(blank.sameAs(message))
+            o.update(error.copy(item = item))
+            assertTrue("the same error screen", message.sameAs(picture(o)))
+            o.update(VideoState())
+            assertEquals(View.GONE, o.visibility)
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun tapRevealsCloseAndTheNextPlayHasItsOwnControls() {
+        val a = Mockup.activity()
+        Settings.Global.putFloat(a.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        val c = Controls()
+        val hub = VideoHub().apply { attach(c) }
+        val o = Mockup.show(VideoOverlay(a, hub).apply {
+            attachSurface = hub::surface
+            detachSurface = hub::detachSurface
+        })
+        var now = 0L
+        o.now = { now }
+        o.update(quiet)
+        Mockup.layout(o)
+        assertFalse(o.back())
+        (hub.surface as VideoTexture).rendered()
+        val controls = o.getChildAt(1)
+        val hidden = picture(controls)
+        tap(o, 500f, 300f)
+        assertFalse(hidden.sameAs(picture(controls)))
+        now += 500
+        val d = o.resources.displayMetrics.density
+        tap(o, o.width - 52 * d, 48 * d)
+        assertEquals(1, c.closed)
+        tap(o, 500f, 300f)
+        assertTrue(hidden.sameAs(picture(controls)))
+        o.update(quiet.copy(generation = 2, phase = Phase.LOADING))
+        Mockup.layout(o)
+        assertFalse(o.back())
+        assertTrue(hidden.sameAs(picture(controls)))
+        val late = hub.surface as VideoTexture
+        o.update(playing.copy(generation = 3))
+        Mockup.layout(o)
+        late.rendered()
+        assertTrue(hub.surface is SurfaceView)
+        assertFalse(hidden.sameAs(picture(controls)))
+        tap(o, o.width - 52 * d, 48 * d)
+        assertEquals(2, c.closed)
     }
 
     @Test fun goesThroughAnItemAndBack() {

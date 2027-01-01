@@ -13,7 +13,7 @@
   "video.fit": "Hela bilden",
   "video.format": "Länken är inte en video- eller ljudfil som panelen kan spela upp.",
   "video.ha": "I Home Assistant",
-  "video.how": "Skicka en länk till en video- eller ljudfil, eller en HLS-ström, från valfritt skript eller automation: url, title och data med subtitle, artwork och start. Stäng på panelen stoppar uppspelningen, och Video-sensorn blir inaktiv.",
+  "video.how": "Skicka en länk till en video- eller ljudfil, eller en HLS-ström, från valfritt skript eller automation: url, title och data med subtitle, artwork, start och controls. Stäng på panelen stoppar uppspelningen, och Video-sensorn blir inaktiv.",
   "video.https": "Panelen spelar bara upp det här via https.",
   "video.idle": "Redo · inget spelas",
   "video.live": "Live",

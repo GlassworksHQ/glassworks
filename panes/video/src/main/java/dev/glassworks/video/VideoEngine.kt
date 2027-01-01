@@ -4,7 +4,7 @@
 
 package dev.glassworks.video
 
-import android.view.SurfaceView
+import android.view.View
 
 /**
  * The player under the pane: Media3 on the panel ([ExoVideoEngine]), a fake in tests. Every call, and every
@@ -56,6 +56,6 @@ interface VideoEngine {
     fun stop()
     fun positionMs(): Long
     fun bufferedMs(): Long
-    /** Where the picture goes, or null when no player shows (the activity went away). */
-    fun attach(view: SurfaceView?)
+    /** The overlay's SurfaceView or [VideoTexture], or null when the activity went away. */
+    fun attach(view: View?)
 }

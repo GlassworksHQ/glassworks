@@ -54,14 +54,19 @@ class VideoControllerTest {
     }
 
     @Test fun anErrorClosesByItselfUnlessSomethingNewPlays() {
-        c.play(clip)
+        val quiet = VideoRequest.parse(clip.url, clip.title, """{"controls":false}""", null)
+        c.play(quiet)
         engine.listener!!.failed("The panel couldn't reach the link.", "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED")
         assertEquals(Phase.ERROR, hub.state.phase)
+        assertEquals("The panel couldn't reach the link.", hub.state.displayError)
+        assertFalse(hub.state.item!!.controls)
+        assertEquals("stop", engine.calls.last())
         assertEquals(VideoController.ERROR_CLOSE_MS, timers.single().first)
         timers.single().second()
         assertEquals(Phase.IDLE, hub.state.phase)
         // A retry or a new item cancels the close.
         c.play(clip)
+        assertTrue(hub.state.item!!.controls)
         engine.listener!!.failed("x", "y")
         c.retry()
         assertTrue(timers.isEmpty())

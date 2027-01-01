@@ -4,7 +4,7 @@
 
 package dev.glassworks.video
 
-import android.view.SurfaceView
+import android.view.View
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -22,14 +22,14 @@ class VideoHub {
     private val listeners = CopyOnWriteArrayList<(VideoState) -> Unit>()
 
     /** Where the picture goes: the overlay's surface while the activity shows it. Main thread. */
-    var surface: SurfaceView? = null
+    var surface: View? = null
         private set
 
     /** The running pane's engine takes the surface (main thread). */
-    @Volatile var onSurface: ((SurfaceView?) -> Unit)? = null
+    @Volatile var onSurface: ((View?) -> Unit)? = null
 
     /** The overlay's surface, or null when it goes. Main thread. */
-    fun surface(v: SurfaceView?) {
+    fun surface(v: View?) {
         surface = v
         onSurface?.invoke(v)
     }
@@ -38,7 +38,7 @@ class VideoHub {
      * The overlay that showed [v] went away. Only if it is still the one in use: a recreated activity's new overlay
      * can attach its surface before the old one's goes, and the picture must stay on the new one.
      */
-    fun detachSurface(v: SurfaceView) { if (surface === v) surface(null) }
+    fun detachSurface(v: View) { if (surface === v) surface(null) }
 
     fun addListener(l: (VideoState) -> Unit) { listeners += l }
     fun removeListener(l: (VideoState) -> Unit) { listeners -= l }

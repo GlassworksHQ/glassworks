@@ -7,6 +7,7 @@ package dev.glassworks.video
 import android.content.Context
 import android.os.Looper
 import android.view.SurfaceView
+import android.view.View
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -35,7 +36,7 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
     /** While a video is loaded ([OpenDecoders]). */
     private var open: AutoCloseable? = null
     private var http: DefaultHttpDataSource.Factory? = null
-    private var surface: SurfaceView? = null
+    private var surface: View? = null
     private var master = 1f
     private var stream = 1f
     private var ducked = false
@@ -47,6 +48,10 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
     override var listener: VideoEngine.Listener? = null
 
     private val events = object : Player.Listener {
+        override fun onRenderedFirstFrame() {
+            (surface as? VideoTexture)?.rendered()
+        }
+
         override fun onEvents(player: Player, events: Player.Events) = report(player)
 
         override fun onPlayerError(error: PlaybackException) {
@@ -83,7 +88,7 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
             .also { p ->
                 p.addListener(events)
                 p.volume = volume()
-                surface?.let(p::setVideoSurfaceView)
+                p.output(surface)
                 player = p
             }
     }
@@ -160,11 +165,18 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
     override fun positionMs(): Long = player?.currentPosition ?: 0
     override fun bufferedMs(): Long = player?.bufferedPosition ?: 0
 
-    override fun attach(view: SurfaceView?) {
-        val old = surface
-        if (old === view) return
+    override fun attach(view: View?) {
+        if (surface === view) return
         surface = view
-        player?.let { p -> if (old != null && old !== view) p.clearVideoSurfaceView(old); view?.let(p::setVideoSurfaceView) }
+        player?.output(view)
+    }
+
+    private fun ExoPlayer.output(view: View?) {
+        when (view) {
+            is SurfaceView -> setVideoSurfaceView(view)
+            is VideoTexture -> setVideoTextureView(view)
+            null -> clearVideoSurface()
+        }
     }
 
     private fun report(p: Player) {

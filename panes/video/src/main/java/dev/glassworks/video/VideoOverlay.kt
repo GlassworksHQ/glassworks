@@ -24,6 +24,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.SurfaceView
+import android.view.TextureView
 import android.view.View
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
@@ -44,6 +45,18 @@ interface VideoVolume {
     val muted: Boolean
     fun set(level: Float)
     fun mute(on: Boolean)
+}
+
+/** Media3 calls [rendered] for the output it actually drew into. */
+class VideoTexture(context: Context, private val firstFrame: (VideoTexture) -> Unit) : TextureView(context) {
+    init { alpha = 0f }
+
+    fun rendered() {
+        if (alpha == 0f) {
+            alpha = 1f
+            firstFrame(this)
+        }
+    }
 }
 
 /**
@@ -82,9 +95,9 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
     /** Fetches the item's artwork; the callback may come on any thread. */
     var artwork: (url: String, done: (Bitmap?) -> Unit) -> Unit = { _, done -> done(null) }
     /** Where the engine draws the picture: this layer's surface, or null when the layer goes. */
-    var attachSurface: (SurfaceView?) -> Unit = {}
+    var attachSurface: (View?) -> Unit = {}
     /** This layer goes: let go of its surface, unless a newer layer's surface took over. */
-    var detachSurface: (SurfaceView) -> Unit = {}
+    var detachSurface: (View) -> Unit = {}
     var now: () -> Long = SystemClock::uptimeMillis
         set(v) { field = v; halo.now = v }
 
@@ -94,6 +107,9 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
      * (#2800: a quarter of the main thread while a big dashboard opens on an NSPanel Pro 120).
      */
     private var surface: SurfaceView? = null
+    private var texture: VideoTexture? = null
+    private val quiet get() = texture != null
+    private val waiting get() = texture?.alpha == 0f
     private val controls = Controls(context)
 
     /** The audio halo, for a link with no picture. */
@@ -184,17 +200,38 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         animate = readAnimate()
         val mode = mode(s)
         visibility = if (mode == Mode.FULL || halo.visibility == VISIBLE) VISIBLE else GONE
-        setBackgroundColor(if (mode == Mode.FULL) Color.BLACK else Color.TRANSPARENT)
-        val shown = if (mode == Mode.FULL && s.phase != Phase.ERROR) VISIBLE else GONE
-        // Made only when a picture shows: an audio-only link (its halo) or a failed one never needs a surface.
-        val sv = surface ?: if (shown == VISIBLE) makeSurface() else null
-        sv?.visibility = shown
-        if (mode != Mode.NONE && sv != null) attachSurface(sv)
+        val newItem = s.generation != before.generation || s.item !== before.item
+        val video = mode == Mode.FULL && s.phase != Phase.ERROR
+        val hideControls = video && s.item?.controls == false
+        if (newItem || !hideControls) removeTexture()
+        surface?.visibility = if (video && !hideControls) VISIBLE else GONE
+        if (video) {
+            val output = if (hideControls) texture ?: makeTexture() else surface ?: makeSurface()
+            attachSurface(output)
+        }
+        setBackgroundColor(if (mode == Mode.FULL && !waiting) Color.BLACK else Color.TRANSPARENT)
         relayout(force)
-        controls.changed(before, s)
+        controls.changed(before, s, newItem)
         controls.invalidate()
         syncHalo()
         if (force && mode == Mode.CARD) halo.refresh()
+    }
+
+    // A SurfaceView cuts a hole through the dashboard, even with a transparent background. A TextureView
+    // can decode while transparent, then appear with its black bars in one draw. Give each play a fresh
+    // output so Media3's first-frame event for the previous clip can't reveal this one.
+    private fun makeTexture() = VideoTexture(context) {
+        if (texture === it) setBackgroundColor(Color.BLACK)
+    }.also {
+        texture = it
+        addView(it, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    private fun removeTexture() {
+        val old = texture ?: return
+        texture = null
+        detachSurface(old)
+        removeView(old)
     }
 
     /** The picture's surface, under the controls and the halo. */
@@ -252,6 +289,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
     fun back(): Boolean = halo.back() || controls.back()
 
     fun release() {
+        removeTexture()
         surface?.let(detachSurface)
         controls.stopTicking()
         halo.release()
@@ -269,7 +307,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        val sv = surface ?: return
+        val sv = texture ?: surface ?: return
         val r = videoRect(right - left, bottom - top)
         sv.layout(r.left.roundToInt(), r.top.roundToInt(), r.right.roundToInt(), r.bottom.roundToInt())
     }
@@ -332,21 +370,25 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
 
         private val animate: Boolean get() = this@VideoOverlay.animate
 
-        fun changed(before: VideoState, s: VideoState) {
+        fun changed(before: VideoState, s: VideoState, newItem: Boolean) {
             val t = now()
             // A new item: a new generation, or another item (a restarted pane can start its count where the last one was).
-            if (s.phase.shown && (s.generation != before.generation || s.item !== before.item)) {
+            if (s.phase.shown && newItem) {
                 startedAt = t
                 popover = Popover.NONE
                 // A drag on the last item's timeline or volume ends here: its fraction means nothing on this one.
                 scrubbing = false; volumeDrag = false
-                show(true, instant = true)
+                hits.clear()
+                feedback = null
+                tapToggled = false
+                lastTapSide = 0
+                show(s.item?.controls != false, instant = true)
                 lastTouch = t
             }
             if (s.phase == Phase.LOADING && before.phase != Phase.LOADING) loadingSince = t
             if (s.stalled && !before.stalled) loadingSince = t
             // Paused keeps the controls (and the Mirror's info) up; playing again starts the 4 s.
-            if (s.phase == Phase.PAUSED && before.phase != Phase.PAUSED) show(true)
+            if (s.item?.controls != false && s.phase == Phase.PAUSED && before.phase != Phase.PAUSED) show(true)
             if (s.phase == Phase.PLAYING && before.phase != Phase.PLAYING) lastTouch = t
             if (!s.phase.shown || mode(s) != Mode.FULL || s.phase == Phase.ERROR) { popover = Popover.NONE; scrubbing = false; volumeDrag = false }
             tick()
@@ -361,6 +403,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         }
 
         fun back(): Boolean {
+            if (waiting) return false
             if (popover != Popover.NONE) { popover = Popover.NONE; invalidate(); return true }
             if (mode(state) == Mode.FULL) { hub.controls?.close(); return true }
             return false
@@ -386,7 +429,8 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             invalidate()
             when {
                 mode(state) == Mode.CARD -> ticking = false // the halo keeps its own time
-                spinning() || (animate && t - startedAt < TOAST_MS) -> postDelayed(ticker, FRAME_MS) // spinner, toast
+                quiet && !shownTarget -> ticking = false
+                !quiet && (spinning() || (animate && t - startedAt < TOAST_MS)) -> postDelayed(ticker, FRAME_MS) // spinner, toast
                 needsTime(t) -> postDelayed(ticker, TICK_MS) // the times and the progress move
                 else -> ticking = false // nothing moves: paused, or a live stream with the controls hidden
             }
@@ -429,10 +473,11 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
                 Mode.FULL -> if (s.phase == Phase.ERROR) drawError(c, s) else drawFull(c, s)
                 Mode.NONE -> {}
             }
-            drawToast(c, s)
+            if (!quiet) drawToast(c, s)
         }
 
         private fun drawFull(c: Canvas, s: VideoState) {
+            if (quiet && (!touch || shown == 0f)) return
             val w = width.toFloat()
             val h = height.toFloat()
             // The Mirror: the info shows for a while after a start, and while paused.
@@ -440,12 +485,12 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             if (infoUp > 0f) drawScrims(c, w, h, infoUp, top = touch)
             if (touch) {
                 if (shown > 0f) { drawTopBar(c, s, w, shown); drawDock(c, s, w, h, shown) }
-                if (shown < 1f) drawHidden(c, s, w, h, 1f - shown)
+                if (!quiet && shown < 1f) drawHidden(c, s, w, h, 1f - shown)
             } else {
                 drawInfo(c, s, w, h, infoUp)
                 if (infoUp < 1f) drawHidden(c, s, w, h, 1f - infoUp)
             }
-            drawMiddle(c, s, w, h)
+            if (!quiet || s.phase == Phase.PAUSED) drawMiddle(c, s, w, h)
             drawFeedback(c, w, h)
             if (touch && shown > 0f) drawPopover(c, s, w, h)
         }
@@ -889,7 +934,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(e: MotionEvent): Boolean {
             val s = state
-            if (!s.phase.shown) return false
+            if (!s.phase.shown || waiting) return false
             val m = mode(s)
             // Audio: the halo takes its own touches, and the dashboard every other one.
             if (m == Mode.CARD) return false

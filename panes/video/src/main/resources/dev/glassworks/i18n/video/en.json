@@ -13,7 +13,7 @@
   "video.fit": "Whole picture",
   "video.format": "That link isn't a video or audio file the panel can play.",
   "video.ha": "In Home Assistant",
-  "video.how": "Send a link to a video or audio file, or an HLS stream, from any script or automation: url, title, and data with subtitle, artwork and start. Close on the panel stops it, and the Video sensor goes idle.",
+  "video.how": "Send a link to a video or audio file, or an HLS stream, from any script or automation: url, title, and data with subtitle, artwork, start and controls. Close on the panel stops it, and the Video sensor goes idle.",
   "video.https": "The panel only plays this over https.",
   "video.idle": "Ready · nothing playing",
   "video.live": "Live",
