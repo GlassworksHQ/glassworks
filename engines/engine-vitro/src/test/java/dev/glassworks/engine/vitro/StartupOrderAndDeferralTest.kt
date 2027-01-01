@@ -29,7 +29,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.Base64
-import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Verifies Point 4:

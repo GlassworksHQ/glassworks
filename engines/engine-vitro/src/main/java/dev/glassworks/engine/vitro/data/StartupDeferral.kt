@@ -23,10 +23,6 @@ internal class StartupDeferral(private val enabled: Boolean) {
     private var pendingDevices: Pair<Int, () -> Unit>? = null
     private var recheckGen = -1
     private var pendingStrings: (() -> Unit)? = null
-    private val afterPaint = ArrayList<() -> Unit>()
-
-    /** True while non-essential post-paint work should still wait for the first paint. */
-    val awaitingFirstPaint: Boolean get() = synchronized(lock) { !painted }
 
     /** Coalesces deferred string fetches before first paint so only one runs once the first screen draws. */
     fun deferStrings(action: () -> Unit): Boolean = synchronized(lock) {
@@ -43,9 +39,6 @@ internal class StartupDeferral(private val enabled: Boolean) {
             true
         }
     }
-
-    /** True when `config/device_registry/list` may be deferred until after the first paint. */
-    fun deferDevices(): Boolean = synchronized(lock) { !painted && !devicesNeeded }
 
     /** True when `frontend/get_icons` for [entityIds] may be deferred until after the first paint. */
     fun deferIcons(entityIds: Collection<String>): Boolean = synchronized(lock) {
@@ -79,17 +72,6 @@ internal class StartupDeferral(private val enabled: Boolean) {
     fun connectionEnded() = synchronized(lock) {
         pendingDevices = null
         recheckGen = -1
-    }
-
-    /** Registers a callback to run once the first paint has occurred (or immediately if it already has). */
-    fun afterFirstPaint(action: () -> Unit) {
-        val runNow = synchronized(lock) {
-            if (painted) true else {
-                afterPaint += action
-                false
-            }
-        }
-        if (runNow) action()
     }
 
     /** Inspects the visible [view] and flushes devices/icons immediately if any visible card depends on them. */
@@ -129,7 +111,6 @@ internal class StartupDeferral(private val enabled: Boolean) {
     fun onFirstPaint(flushIcons: () -> Unit) {
         val devSend: (() -> Unit)?
         val strSend: (() -> Unit)?
-        val callbacks: List<() -> Unit>
         val flush: Boolean
         synchronized(lock) {
             if (painted) return
@@ -141,13 +122,10 @@ internal class StartupDeferral(private val enabled: Boolean) {
             pendingDevices = null
             strSend = pendingStrings
             pendingStrings = null
-            callbacks = ArrayList(afterPaint)
-            afterPaint.clear()
         }
         devSend?.invoke()
         if (flush) flushIcons()
         strSend?.invoke()
-        callbacks.forEach { it() }
     }
 }
 

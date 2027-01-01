@@ -248,8 +248,8 @@ internal class SharedSubscriptions(
 
     private fun onChannelError(ch: Channel, gen: Int, err: JSONObject?) {
         val code = err?.optString("code")
-        val transportErr = code in TRANSPORT_ERRORS
-        val waitStart = !transportErr && code in NOT_THERE_YET && coreStarting()
+        val transportErr = code in HeldSubscriptions.LOST
+        val waitStart = !transportErr && code in HeldSubscriptions.NOT_THERE_YET && coreStarting()
         val notify = lock.locked {
             if (channels[ch.key] !== ch || ch.wireGen != gen) return
             ch.wireId = -1
@@ -312,8 +312,6 @@ internal class SharedSubscriptions(
 
     companion object {
         private const val NOTIFICATIONS_KEY = "persistent_notification"
-        private val TRANSPORT_ERRORS = setOf(HaDashboardClient.DISCONNECTED, HaDashboardClient.SEND_FAILED)
-        private val NOT_THERE_YET = setOf("unknown_command", "invalid_entity_id")
 
         /** Canonical sharing key for [msg], or null when [msg] should use a dedicated subscription. */
         fun keyOf(msg: JSONObject): String? {

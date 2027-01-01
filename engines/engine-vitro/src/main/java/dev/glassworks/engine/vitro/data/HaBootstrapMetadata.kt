@@ -17,26 +17,45 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * What Home Assistant tells [HaDashboardClient] once per connection and on change: version, config, user and panels,
- * dashboard list and active config, resources, themes, language/strings, and registries.
+ * What Home Assistant tells [HaDashboardClient] once per connection and again when it changes: its version and config,
+ * the signed-in user and their panels (who may open which dashboard, [mayOpen]), the dashboard list and the requested
+ * dashboard's config, the Lovelace resources, themes, the user's language and formats with HA's strings, and the
+ * registries native cards draw with ([HaDisplay]) and web islands read ([watchRegistries]). It asks for them over the
+ * client's [HaWsTransport] when a connection authenticates, in the order HA's frontend does; the client is the facade,
+ * which owns this, the transport, the entity states ([HaEntitySync]) and the close.
  *
- * Locks (never nested across client locks; see [LockOrder]):
- * - [pathLock] → `queueLock`; [registryLock] → `queueLock`; [storeWriteLock] → `queueLock`, `EntityStore`, `HaDisplay`, `HaLocale`
- * - [accessLock], [DisplayRequests]' `lock`: leaves (nothing sent inside them).
- * - End of connection (reader thread): `queueLock` released → [registryLock] (drop entity subs) → fail requests → [registryLock] (reset display).
+ * ## Locks
+ *
+ * - [pathLock] guards the requested dashboard's path state. Held while the requested path is read and its
+ *   `lovelace/config` sent: taken before the transport's queue lock, never inside it or another lock of the client's.
+ * - [accessLock] guards who the user is and which panels they have, and the answers waiting for them: a leaf. Nothing
+ *   is taken inside it, and the held answers run after it is released.
+ * - [registryLock] guards the registry feed. Held while a registry read's generation is checked, counted in
+ *   [displayCount] and sent (with `expectedGen`): taken before the transport's queue lock, never inside it. The end
+ *   of a connection takes it on its own on the reader thread, after the generation is bumped and the queue lock
+ *   released: the client's `generationEnded` (the entity subscriptions dropped, [HaEntitySync.connectionLost], which
+ *   takes nothing) and [connectionEnded] (the display counters reset).
+ * - [storeWriteLock] is the client's close fence: held while [HaDisplay] and [HaLocale] are written, so no write lands
+ *   after close() returns. Nothing is sent under it here. (Under it, an entity snapshot of [HaEntitySync] calls
+ *   [loadDisplayFor], which sends through [DisplayRequests]: atomics, and its own `lock`, a leaf.)
+ * - [DisplayRequests]' `lock` (a plain monitor) guards the connect request's state and the domains left waiting for
+ *   it: a leaf. Only lock-free reads of [HaDisplay] happen inside it, and nothing is sent under it.
+ *
+ * None of these four is ever taken inside another, so with the client's and the transport's the order is:
  *
  * ```
  * pathLock       → queueLock
  * registryLock   → queueLock
  * entitySubLock  → queueLock, EntityStore              (HaEntitySync)
  * storeWriteLock → queueLock, EntityStore, HaDisplay, HaLocale
- * a held subscription's monitor → queueLock            (HaDashboardClient)
+ * a held subscription's monitor → queueLock            (HeldSubscriptions)
+ * sharedSubscriptions → queueLock                     (SharedSubscriptions)
  * accessLock, sendLock, backoffLock, timerLock, burstLock ([RegistryBursts]), DisplayRequests' lock: leaves
  * end of a connection (reader thread): queueLock, released → registryLock (entity subscriptions dropped)
  *                                      → [requests fail, no lock] → registryLock (display counters reset)
  * ```
  *
- * The ranks of their [OrderedLock]s say the same: the client's six [OrderedLock.CLIENT] (none inside another, `accessLock`
+ * The ranks of their [OrderedLock]s say the same: the client's seven [OrderedLock.CLIENT] (none inside another, `accessLock`
  * a leaf), `queueLock` [OrderedLock.QUEUE] (a leaf), and the rest [OrderedLock.LEAF] leaves, [EntityStore]'s, [HaDisplay]'s
  * and [HaLocale]'s included, and [DisplayCount]'s `displayLock`. The client's tests check it as they run ([LockOrder]).
  *
@@ -523,44 +542,12 @@ internal class HaBootstrapMetadata(
         registryParts.clear(); registriesNow = null
         // The registries native cards draw with have their events on every connection, and
         // a refetch of one feeds the islands too. Only the floors' are the islands' alone.
-        registrySubs = HassRegistries.Kind.values().filter { it !in DISPLAY_REGISTRIES }.map { kind ->
+        registrySubs = HassRegistries.Kind.values().filter { it !in DisplayRegistryFollows.KINDS }.map { kind ->
             transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", kind.event), expectedGen = gen) {
                 bursts.refetch(kind, gen)
             }
         }.filter { it > 0 }
         for (kind in HassRegistries.Kind.values()) registryReads.fetch(kind, gen, epoch, display = false, initial = true)
-    }
-
-    /**
-     * Follow device and area changes for native names and areas on every connection. [RegistryReads] already
-     * follows entity changes before either consumer reads the entity registry.
-     */
-    private fun watchDisplayRegistries() {
-        val gen = transport.generation
-        for (kind in DISPLAY_REGISTRIES) {
-            if (kind == HassRegistries.Kind.ENTITIES) continue // RegistryReads follows these before the snapshot.
-            transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", kind.event)) { bursts.refetch(kind, gen) }
-        }
-    }
-
-    /** The connection whose floors native names follow ([followFloorsIfNeeded]); -1 for none. */
-    @Volatile private var floorsFollowedGen = -1
-
-    /**
-     * Floor names, for a card `name` that names its entity's floor (HA's name picker): read and followed on connection
-     * [gen] once an area is on a floor (at startup, or when an area update puts one there), never otherwise. A floor's
-     * change reads them again ([RegistryBursts.refetch]).
-     */
-    private fun followFloorsIfNeeded(gen: Int) {
-        if (HaDisplay.areas.values.none { it.floorId != null }) return
-        registryLock.locked {
-            if (gen != transport.generation || floorsFollowedGen == gen) return
-            floorsFollowedGen = gen
-            transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", HassRegistries.Kind.FLOORS.event), expectedGen = gen) {
-                bursts.refetch(HassRegistries.Kind.FLOORS, gen)
-            }
-            registryReads.fetch(HassRegistries.Kind.FLOORS, gen, -1, display = true)
-        }
     }
 
     /** Stops the feed and forgets the registries: nobody watches. Under [registryLock]. */
@@ -580,6 +567,9 @@ internal class HaBootstrapMetadata(
         transport, registryLock, bursts, displayCount, ::settleDisplay, ::applyRegistryDisplay, ::deliverRegistry,
     )
 
+    /** Follows what native cards' names are made of: devices, areas and floors. */
+    private val follows = DisplayRegistryFollows(transport, registryLock, bursts, registryReads)
+
     private fun applyRegistryDisplay(kind: HassRegistries.Kind, gen: Int, res: JSONObject) {
         if (res.optBoolean("success", false) && !res.isNull("result")) applyDisplay {
             when (kind) {
@@ -589,7 +579,9 @@ internal class HaBootstrapMetadata(
                 HassRegistries.Kind.FLOORS -> res.optJSONArray("result")?.let(HaDisplay::applyFloors)
             }
         }
-        if (kind == HassRegistries.Kind.AREAS) followFloorsIfNeeded(gen)
+        // An area put on a floor: its name needs the floors, read now if they aren't followed yet.
+        if (kind == HassRegistries.Kind.AREAS) follows.floorsIfNeeded(gen)
+        // A new entity may be of an integration whose icons and state words aren't in yet, or named after its device.
         if (kind == HassRegistries.Kind.ENTITIES) {
             val ids = displayIds()
             deferral.noteEntityRegistry(ids) { displayBatch { requests.flushDeferredIcons() } }
@@ -623,7 +615,7 @@ internal class HaBootstrapMetadata(
         registryLock.locked {
             if (gen != transport.generation) return
             val epoch = if (registryGen == gen) registryEpoch else -1
-            val display = kind in DISPLAY_REGISTRIES || (kind == HassRegistries.Kind.FLOORS && floorsFollowedGen == gen)
+            val display = kind in DisplayRegistryFollows.KINDS || (kind == HassRegistries.Kind.FLOORS && follows.floorsOn(gen))
             if (epoch >= 0 || display) registryReads.fetch(kind, gen, epoch, display)
         }
     }
@@ -688,8 +680,10 @@ internal class HaBootstrapMetadata(
         deferral.loadIcons(entityIds, { wait -> requests.load(gen, entityIds, deferIcons = wait) }, requests::flushDeferredIcons)
     }
 
+    /** [view] is the one on screen: what it can't be drawn right without is asked for now ([StartupDeferral]). */
     fun noteVisibleView(view: ViewConfig) = deferral.noteVisibleView(view) { displayBatch { requests.flushDeferredIcons() } }
 
+    /** The page is there: what waited for that goes out. */
     fun onFirstPaint() = deferral.onFirstPaint { displayBatch { requests.flushDeferredIcons() } }
 
     /** Connection generation and `components` array from its initial `get_config`. */
@@ -762,12 +756,12 @@ internal class HaBootstrapMetadata(
     private val origin: String? = runCatching { java.net.URL(haBase).let { "${it.protocol}://${it.authority}" } }.getOrNull()
 
     /** Lovelace resources merged with HA start-page extra modules and Bubble Card module probes. */
-    private val resources = HaResources(haBase, origin, transport, listener, closed, fileProbe) {
+    private val resources: HaResources = HaResources(haBase, origin, transport, listener, closed, fileProbe) {
         words.ensure(revalidate = true)
     }
 
     /** HA's strings in the user's language ([FrontendWords]), then the view draws again; a language HA matched anew too. */
-    private val words = FrontendWords(
+    private val words: FrontendWords = FrontendWords(
         transport, requester, origin, closed, deferral, { haVersion }, resources::currentStartPageEpoch, ::languageChanged, ::localeChanged,
     )
 
@@ -833,9 +827,12 @@ internal class HaBootstrapMetadata(
                 pathLock.locked { if (dashboardActive && retryOnStart == dashboardFetch) fetchDashboard(requestedDashboardPath) }
             }
         }
+        // 1. Themes, and their live updates
         themes.followCatalog()
-        // Access gate (`auth/current_user`, default panel, `get_panels`) goes ahead of `subscribe_entities` so a slow
-        // link never queues those small replies behind the entity snapshot; cached dashboards still wait for access.
+        // 2. Who may see what: the user, then their panels, which decide what HA's frontend opens for them ([mayOpen]), again
+        // whenever HA changes its panels (a dashboard added, removed, or made admin only), as HA's frontend's panel collection
+        // does. Ahead of the entities, as no dashboard shows before these small answers, and on a slow link they'd wait behind
+        // the states of every entity.
         fetchCurrentUser()
         defaultPanel.follow()
         fetchPanels()
@@ -843,8 +840,10 @@ internal class HaBootstrapMetadata(
             fetchPanels()
             fetchDashboardList()
         }
+        // 3. Dashboard list (for ESPHome Dashboard select), and Lovelace custom card resources (for Tier 3 Micro-Web Islands)
         fetchDashboardList()
         fetchResources()
+        // 4. Active dashboard config (and live lovelace_updated notifications)
         refetchDashboard()
         transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "lovelace_updated")) { ev ->
             refetchDashboard()
@@ -853,6 +852,7 @@ internal class HaBootstrapMetadata(
         }
     }
 
+    /** HA's ws-user.ts uses getUser on subscribe and on ready. It has no event subscription. */
     private fun fetchCurrentUser() {
         val connection = transport.generation
         transport.request(JSONObject().put("type", "auth/current_user"), connection) { res ->
@@ -860,6 +860,7 @@ internal class HaBootstrapMetadata(
             val user = res.optJSONObject("result")?.takeIf { res.optBoolean("success") }
             val confirmed = HomeAccess(user ?: JSONObject(), connection)
             val roleChanged = accessLock.locked {
+                // Transport retires the old connection's request IDs. A concurrent close also takes this lock.
                 if (closed.get() || connection != transport.generation) return@request
                 val prev = lastAccount
                 account = confirmed
@@ -873,6 +874,7 @@ internal class HaBootstrapMetadata(
         }
     }
 
+    /** Reads registry [kind] for native cards' names, counted as one display request of connection [gen]. */
     private fun fetchRegistry(kind: HassRegistries.Kind, gen: Int) = displayBatch(gen) { g ->
         if (g != transport.generation) return@displayBatch
         displayCount.count(g)
@@ -883,15 +885,29 @@ internal class HaBootstrapMetadata(
         }
     }
 
+    /**
+     * The rest of a connection's startup, after the entity subscription (steps 6 to 8): the user's theme, the display
+     * registries, and the islands' registries when one watches.
+     */
     fun onAuthenticatedAfterEntities() {
+        // 6. The theme the signed-in user picked in their HA profile
         themes.followUser()
+        // 7. Display data, after everything the first paint needs: every loaded component's state words in one request
+        // (HA's hassConnected), so More Info of any entity has its words, then the entity registry, and the view's icons.
+        // In the user's language: sent once it's known, not first in the device's and again in theirs (#1793).
         requests.loadComponentWordsOnceLanguageKnown()
+        // The registry counts as one display request: when it is the only one that succeeds, cards still re-render.
+        // Sent as one batch: the first answer can't re-render before the other requests are counted.
         displayBatch { gen ->
             registryLock.locked { registryReads.fetch(HassRegistries.Kind.ENTITIES, gen, -1, display = true, initial = true) }
+            // Areas, for the area card (its name, icon, picture and sensors), then device names, for HA's default tile names
+            // ("<device> <entity>"). That list is long: it waits for the first paint unless something on screen needs it.
             fetchRegistry(HassRegistries.Kind.AREAS, gen)
             deferral.holdDevices(gen) { fetchRegistry(HassRegistries.Kind.DEVICES, gen) }
         }
-        watchDisplayRegistries()
+        // Follow devices and areas too. The entity subscription already precedes its first read.
+        follows.watch()
+        // 8. The registries web islands read, when one does (they ask on first read): again on every connection.
         registryLock.locked { startRegistries() }
     }
 
@@ -913,11 +929,6 @@ internal class HaBootstrapMetadata(
             heldForAccess.clear()
         }
         resources.close()
-    }
-
-    private companion object {
-        /** The registries native cards draw with ([HaDisplay]), followed on every connection. */
-        val DISPLAY_REGISTRIES = setOf(HassRegistries.Kind.ENTITIES, HassRegistries.Kind.DEVICES, HassRegistries.Kind.AREAS)
     }
 }
 

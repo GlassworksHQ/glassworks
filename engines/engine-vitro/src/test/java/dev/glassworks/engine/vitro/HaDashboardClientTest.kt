@@ -6025,6 +6025,21 @@ class HaDashboardClientTest {
         assertEquals(2, c.heldCount())
     }
 
+    /** A history graph made during "Reconnecting…": its window starts when it's asked for, not when the card was made. */
+    @Test
+    fun aHistoryWindowAskedForWhileTheConnectionIsDownIsOfTheTimeItGoesOut() {
+        val c = connected()
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitCondition("disconnected") { listener.disconnected.isNotEmpty() }
+        var clock = "08:00"
+        c.subscribeWsFresh({ JSONObject().put("type", "history/stream").put("start_time", clock) }, { _, _ -> }, {})
+        clock = "08:10"
+        server.refuseConnections = false
+        awaitCondition("asked for") { server.commands("history/stream").isNotEmpty() }
+        assertEquals("08:10", server.commands("history/stream").first().getString("start_time"))
+    }
+
     @Test
     fun aSubscriptionAskedForWhileTheConnectionIsDownGoesOutOnceItIsBack() {
         val c = connected()

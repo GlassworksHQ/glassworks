@@ -15,8 +15,6 @@ import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Collections
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -50,12 +48,28 @@ class HaDashboardClient(
     authTimeoutMs: Long = AUTH_TIMEOUT_MS,
     /** How long a handshake waits for its token ([TOKEN_WAIT_MS]); a token that doesn't come is tried again later. */
     tokenWaitMs: Long = TOKEN_WAIT_MS,
+    /**
+     * How often a live connection is checked (the transport's keep-alive): a `ping` that must be answered within [pongTimeoutMs], and
+     * the token asked for again so its consumers get a fresh one before it expires.
+     */
     keepAliveMs: Long = KEEP_ALIVE_MS,
     pongTimeoutMs: Long = PONG_TIMEOUT_MS,
+    /**
+     * How long each retry of a `lovelace/config` that failed with an error that may pass waits ([fetchDashboard]);
+     * once they are spent, the error goes to the listener.
+     */
     private val configRetryMs: LongArray = CONFIG_RETRY_MS,
+    /** A GET's answer (null when unreadable), off the socket's threads: [BubbleModules]' legacy file. */
     private val fileProbe: (url: String) -> BubbleModules.FileProbe? = BubbleModules::probe,
+    /**
+     * Where the client's timed work runs ([HaWsTransport.schedule]: keep-alive pings and their checks, registry refetches, config
+     * retries): runs the block after the delay and says whether it took it. Null, as on a panel: the client's own timer
+     * thread. A test passes a clock it moves itself.
+     */
     scheduler: ((delayMs: Long, block: () -> Unit) -> Boolean)? = null,
+    /** Process-wide sign-in number (`HaAuth.signInGeneration`) this client was created for; null when untracked. */
     val signIn: Long? = null,
+    /** What the first screen doesn't need is asked for after it ([StartupDeferral]), once [onFirstPaint] says it's there. */
     deferUntilFirstPaint: Boolean = false,
 ) {
     interface Listener {
@@ -185,11 +199,16 @@ class HaDashboardClient(
      */
     private val displayPending = AtomicInteger(0)
 
-    private val core = HaCoreConfig(onRunning = ::resendHeld, onLoaded = { component -> resendWaiting { it.needs == component } })
+    private val core: HaCoreConfig = HaCoreConfig(onRunning = { held.resend() }, onLoaded = { component -> held.resendFor(component) })
 
     private val deferral = StartupDeferral(deferUntilFirstPaint)
     private val shared = SharedSubscriptions(transport, closed) { core.starting }
 
+    /**
+     * What HA tells once per connection and on change ([HaBootstrapMetadata]): its version and config, the user and
+     * their panels, the dashboards and the requested one's config, resources, themes, language and strings, and the
+     * registries. Its KDoc has the client's lock order.
+     */
     private val metadata: HaBootstrapMetadata = HaBootstrapMetadata(
         haBase = haBase,
         store = store,
@@ -224,7 +243,7 @@ class HaDashboardClient(
         onEveryEntityTooLarge = { listener.onEveryEntityTooLarge() },
         onSnapshotsSettled = { onEntitySnapshotsSettled?.invoke() },
         onStates = {
-            resendWaiting { h -> store.deliveredVersion(h.needs) > h.seen && store.delivered(h.needs)?.let { it.state != "unavailable" } == true }
+            held.resendWaiting { needs, seen -> store.deliveredVersion(needs) > seen && store.delivered(needs)?.let { it.state != "unavailable" } == true }
         },
         viewSnapshots = listener as? ViewSnapshotListener,
     )
@@ -527,122 +546,13 @@ class HaDashboardClient(
         onError: (JSONObject?) -> Unit,
     ): () -> Unit = hold(message, onEvent, onError)
 
-    // ---- Held subscriptions (cards') ----
+    private val held: HeldSubscriptions = HeldSubscriptions(store, transport, closed, shared) { core.starting }
 
-    /**
-     * A subscription a card holds for as long as it shows, whatever happens to the connection: HA's frontend
-     * (home-assistant-js-websocket, `resubscribe`) sends every live subscription again on a new connection, and so does
-     * this client ([onAuthenticated]). [wireId] and [gen] are its id on the connection ([HaWsTransport.generation]) it was last
-     * sent on; -1 while it waits for one, or for Home Assistant to load what it [needs] ([heldFailed]). Guarded by the object's own lock.
-     */
-    private class Held(
-        val message: () -> JSONObject,
-        val onEvent: (JSONObject, Boolean) -> Unit,
-        val onError: (JSONObject?) -> Unit,
-        var firstMessage: JSONObject? = null,
-    ) {
-        /** Its monitor: one of the client's locks ([OrderedLock.CLIENT]), taken before the transport's queue lock. */
-        val monitor = OrderedLock(OrderedLock.CLIENT, "held subscription")
-        var wireId = -1
-        var gen = -1
-        var ended = false
-
-        /** The entity it's about, whose state comes once its integration is set up, or its command's integration. */
-        var needs = ""
-
-        /** That entity's newest state when it was sent ([EntityStore.deliveredVersion]): an older connection's may still be there. */
-        var seen = 0L
-    }
-
-    /** Every held subscription not ended yet, sent or waiting for a connection. */
-    private val held: MutableSet<Held> = Collections.newSetFromMap(ConcurrentHashMap<Held, Boolean>())
-
-    private fun hold(
-        message: () -> JSONObject,
-        onEvent: (JSONObject, Boolean) -> Unit,
-        onError: (JSONObject?) -> Unit,
-    ): () -> Unit {
-        val sample = runCatching(message).getOrNull()
-        if (sample != null && SharedSubscriptions.keyOf(sample) != null) {
-            return shared.subscribeHeld(sample, onEvent, onError)
-        }
-        val h = Held(message, onEvent, onError, sample)
-        if (closed.get()) return {}
-        held += h
-        sendHeld(h)
-        return { endHeld(h) }
-    }
-
-    /** Sends [h] on the connection there is now, unless it is already on it; without one it waits for the next. */
-    private fun sendHeld(h: Held) {
-        h.monitor.locked {
-            if (h.ended || closed.get() || !transport.isAuthenticated) return
-            val gen = transport.generation
-            if (h.wireId > 0 && h.gen == gen) return
-            val msg = h.firstMessage?.also { h.firstMessage = null } ?: runCatching { h.message() }.getOrElse { return }
-            val need = msg.optString("entity_id").ifEmpty { msg.optString("type").substringBefore('/') }
-            val seen = store.deliveredVersion(need)
-            val first = AtomicBoolean(true)
-            // Sent only on connection [gen], checked under the lock a dropped connection takes to end (expectedGen):
-            // [h] is on the connection it names, or on none.
-            val id = transport.subscribeWithId(msg, onError = { err -> heldFailed(h, err) }, expectedGen = gen) { _, ev ->
-                h.onEvent(ev, first.getAndSet(false))
-            }
-            if (id > 0) {
-                // Refused again on this connection, it waits until Home Assistant runs.
-                h.needs = if (h.gen == gen) "" else need
-                h.seen = seen
-                h.wireId = id
-                h.gen = gen
-            }
-        }
-    }
-
-    /**
-     * Home Assistant turned [h] down: it ends, and its owner hears it once. A lost connection only sends it again. So does
-     * one refused as [NOT_THERE_YET] while Home Assistant starts: its integration may not be loaded yet, or its entity not set
-     * up. It goes out again once what it [Held.needs] is there ([resendWaiting]), and at the latest when Home Assistant runs.
-     */
-    private fun heldFailed(h: Held, error: JSONObject?) {
-        val code = error?.optString("code")
-        if (code in setOf(DISCONNECTED, SEND_FAILED)) return
-        h.monitor.locked {
-            if (h.ended) return
-            if (code in NOT_THERE_YET && core.starting) {
-                h.wireId = -1
-                return
-            }
-            h.ended = true
-        }
-        held -= h
-        h.onError(error)
-    }
-
-    private fun endHeld(h: Held) {
-        val wire = h.monitor.locked {
-            h.ended = true
-            h.wireId.takeIf { it > 0 && h.gen == transport.generation }
-        }
-        held -= h
-        wire?.let(transport::unsubscribe)
-    }
-
-    /** While Home Assistant starts: the held subscriptions it didn't know whose need is [there] since they were sent go out again. */
-    private fun resendWaiting(there: (Held) -> Boolean) {
-        if (!core.starting) return
-        for (h in ArrayList(held)) if (h.monitor.locked { h.wireId < 0 && h.needs.isNotEmpty() && there(h) }) sendHeld(h)
-    }
-
-    /** A new connection, or Home Assistant runs: every held subscription that isn't on the connection goes out on it. */
-    private fun resendHeld() {
-        // Copied through toArray, not toList(): a card may stop its subscription on another thread meanwhile, and toList()
-        // of a one-element set throws when that element goes between its size and next() (#1132).
-        for (h in ArrayList(held)) sendHeld(h)
-        shared.resend()
-    }
+    private fun hold(message: () -> JSONObject, onEvent: (JSONObject, Boolean) -> Unit, onError: (JSONObject?) -> Unit): () -> Unit =
+        held.hold(message, onEvent, onError)
 
     /** How many held subscriptions are live (tests). */
-    internal fun heldCount(): Int = held.size + shared.heldCount()
+    internal fun heldCount(): Int = held.count
 
     /** How many requests wait for their result (tests). */
     internal fun pendingCount(): Int = transport.pendingCount()
@@ -717,24 +627,21 @@ class HaDashboardClient(
      * wire order exactly). What HA tells once per connection is [metadata]'s, the entity subscription [entities]'.
      */
     private fun onAuthenticated() {
-        // 0. to 4. The user's language and HA's strings, HA's config, themes, the dashboard list, the Lovelace
-        // resources, and the requested dashboard's config (and live lovelace_updated notifications).
+        // 0. to 4. The user's language and HA's strings, HA's config, themes, the user and their panels, the dashboard list, the
+        // Lovelace resources, and the requested dashboard's config (and live lovelace_updated notifications).
         metadata.onAuthenticatedBeforeEntities()
         // 5. The entity subscription, once a view has picked its entities (on a reconnect, the last view's).
         entities.connectionAuthenticated()
-        // 6. to 8. The signed-in user, their theme and panels; the display registries; the islands' registries.
+        // 6. to 8. The signed-in user's theme; the display registries; the islands' registries.
         metadata.onAuthenticatedAfterEntities()
         // 9. The cards' own subscriptions (templates, forecasts, to-do lists, history streams): the ones the last
         // connection carried, and the ones asked for while it was down.
-        resendHeld()
+        held.resend()
     }
 
     companion object {
         /** Error codes this client makes up when the connection fails (HA never sent them). */
         const val DISCONNECTED = "disconnected"
-
-        /** What a command is refused with before its integration is loaded, and then before its entity is set up (forecasts, to-do lists). */
-        private val NOT_THERE_YET = setOf("unknown_command", "invalid_entity_id")
 
         /** `lovelace/config`'s answer for a dashboard with no saved config: HA's frontend generates one. */
         const val CONFIG_NOT_FOUND = "config_not_found"

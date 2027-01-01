@@ -33,6 +33,7 @@ internal class SecurityWatch(private val transport: HaWsTransport, private val s
         if (late) stop?.invoke()
     }
 
+    /** A subscription of an earlier connection went with it ([SharedSubscriptions.connectionEnded]). */
     fun stop() {
         synchronized(this) { sub.also { sub = null } }?.stop?.invoke()
     }
