@@ -1021,7 +1021,6 @@ class PocketActivity : Activity() {
         if (!handedOver && (failed || pageGone)) open() else if (!handedOver && pageShown) {
             HaAuth.lookAround()
             if (returning && !disconnected) checkLater(0)
-            updates?.shown(updateFront)
         }
     }
 
@@ -1035,7 +1034,7 @@ class PocketActivity : Activity() {
 
     override fun onPause() {
         resumed = false
-        if (!handedOver) updates?.paused()
+        if (!handedOver) updates?.paused(updateFront)
         dropHold()
         super.onPause()
     }
@@ -1056,7 +1055,7 @@ class PocketActivity : Activity() {
     }
 
     override fun onDestroy() {
-        if (!handedOver) end()
+        if (!handedOver) { updates?.paused(updateFront); end() }
         super.onDestroy()
     }
 
@@ -1812,7 +1811,7 @@ class PocketActivity : Activity() {
                 VitroSentinel.pageDrawn()
                 if (!signInPage) loading.afterwards { if (!isDestroyed) showTip() } // a tap meant for this screen would dismiss it
                 if (!signInPage) arrived?.let { arrived = null; loading.afterwards { if (!isDestroyed) say(it) } }
-                if (!signInPage) { HaAuth.ensureHomeName(); HaAuth.lookAround(); if (resumed) updates?.shown(updateFront) } // where else it answers, for the day someone is out, and whether this is home
+                if (!signInPage) { HaAuth.ensureHomeName(); HaAuth.lookAround(); updates?.shown() } // where else it answers, for the day someone is out, and whether this is home
             }
             drawn = show
             handler.postDelayed(show, settleMs.coerceIn(0L, SETTLE_MAX_MS))

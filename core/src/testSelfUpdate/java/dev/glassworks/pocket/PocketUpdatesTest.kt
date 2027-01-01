@@ -59,8 +59,13 @@ class PocketUpdatesTest {
         override fun download(offer: UpdateOffer, progress: ApkDownload.Progress): ApkDownload.Result { downloads++; return got(progress) }
         override fun recheck(apk: File, sha256: ByteArray, offer: UpdateOffer) = refusal
         override fun install(apk: File, session: (Int) -> Unit) { sessions += sessions.size + 1; session(sessions.last()) }
-        override fun tidy(keep: Boolean) = Unit
+        var tidied = 0
+        override fun tidy(keep: Boolean) { tidied++ }
         override fun here(offer: UpdateOffer) = onDisk
+        var room = true
+        var installs = false
+        override fun fits(apk: File) = room
+        override fun installing(session: Int) = installs
         override fun mayInstall() = allowed
         override fun metered() = costs
         override fun allowScreens() = screens
@@ -87,14 +92,23 @@ class PocketUpdatesTest {
 
     /** A process of the app at [version]: another one has only what was saved. */
     private fun start(version: String = "1.3.0", line: ReleaseLine = ReleaseLine.GENERIC_ANDROID) = PocketUpdates(
-        version, line, PocketUpdateStore(app), work, background = { it() }, later = { ms, task -> if (ms == 0L) task() else waiting += ms to task },
+        version, line, PocketUpdateStore(app), work, background = { if (held == null) it() else held?.add(it) }, later = { ms, task -> if (ms == 0L) task() else waiting += ms to task },
     )
+
+    /** What the update thread hasn't got to yet, while this isn't null. */
+    private var held: MutableList<() -> Unit>? = null
+
+    private fun hold() { held = mutableListOf() }
+
+    private fun letGo() { val tasks = held.orEmpty(); held = null; tasks.forEach { it() } }
 
     private fun pass() { val due = waiting.toList(); waiting.clear(); due.forEach { it.second() } }
 
-    private fun PocketUpdates.seen() = apply { shown(front); pass() }
+    private fun PocketUpdates.seen() = apply { resumed(front); shown(); pass() }
 
-    private fun listed(vararg releases: GithubRelease, etag: String? = null) { work.list = {
+    private fun listed(vararg releases: GithubRelease, etag: String? = null) = listed(releases.toList(), etag)
+
+    private fun listed(releases: List<GithubRelease>, etag: String? = null) { work.list = {
         UpdateHttp.Answer.Listed(JSONArray().apply { releases.forEach { put(PocketUpdateStore(app).json(it)) } }.toString(), etag)
     } }
 
@@ -110,7 +124,7 @@ class PocketUpdatesTest {
         val updates = start()
         updates.resumed(front)
         assertEquals("the app is open, its dashboard isn't there yet", 0, work.asked)
-        updates.shown(front)
+        updates.shown()
         assertEquals("the dashboard goes first", 0, work.asked)
         pass()
         assertEquals(1, work.asked)
@@ -126,10 +140,71 @@ class PocketUpdatesTest {
 
     @Test fun nothingIsAskedBehindAnotherApp() {
         val updates = start()
-        updates.shown(front)
-        updates.paused()
+        updates.resumed(front)
+        updates.shown()
+        updates.paused(front)
         pass()
         assertEquals(0, work.asked)
+    }
+
+    /** A phone on a stand, or a tablet: the dashboard stays in front for days. */
+    @Test fun aScreenThatStaysOnLooksAgainEachDay() {
+        listed(release("1.3.0"))
+        val updates = start().seen()
+        assertEquals(1, work.asked)
+        assertEquals("a day from then", listOf(PocketUpdates.DAY_MS), waiting.map { it.first })
+        for (day in 2..4) {
+            work.time += PocketUpdates.DAY_MS
+            pass()
+            assertEquals(day, work.asked)
+        }
+        work.list = { throw UnknownHostException() }
+        work.time += PocketUpdates.DAY_MS
+        pass()
+        assertEquals("sooner after one that didn't work", listOf(PocketUpdates.RETRY_MS), waiting.map { it.first })
+        updates.paused(front)
+        work.time += PocketUpdates.DAY_MS
+        pass()
+        assertEquals("nothing behind another app", 5, work.asked)
+        assertTrue("and nothing planned", waiting.isEmpty())
+        updates.resumed(front)
+        pass()
+        assertEquals(6, work.asked)
+    }
+
+    @Test fun twoLooksNeverGoOutAtOnce() {
+        val updates = start()
+        updates.resumed(front); updates.shown(); pass()
+        work.time += PocketUpdates.DAY_MS
+        val before = work.asked
+        work.list = { updates.resumed(front); pass(); UpdateHttp.Answer.None }
+        updates.resumed(front); pass()
+        assertEquals(before + 1, work.asked)
+    }
+
+    /** A new screen of the app comes before the old one goes. */
+    @Test fun aScreenThatGoesTakesOnlyItselfAway() {
+        val updates = available()
+        val next = Front()
+        updates.resumed(next)
+        updates.paused(front)
+        updates.go()
+        updates.onAsks(1, Intent("confirm"))
+        assertEquals("confirm", next.started.single().action)
+    }
+
+    @Test fun aRowThatCameBehindAnotherAppIsThereAsSomeoneIsBack() {
+        listed(release("1.3.1"))
+        val updates = start()
+        hold()
+        updates.checkNow()
+        updates.resumed(front); updates.paused(front)
+        letGo()
+        assertEquals(0, front.rows)
+        updates.resumed(front)
+        assertEquals(1, front.rows)
+        updates.paused(front); updates.resumed(front)
+        assertEquals(1, front.rows)
     }
 
     @Test fun whenItIsDue() {
@@ -174,6 +249,61 @@ class PocketUpdatesTest {
         updates.go()
         assertTrue(updates.expect<PocketUpdates.State.None>().asked)
         assertNull("the sidebar has nothing to say", updates.news)
+    }
+
+    /** The daily check is on its way as someone taps Update: its answer must not take away what they're asked. */
+    @Test fun aCheckStillOnItsWayLeavesSomeoneWhoTappedAlone() {
+        for (found in listOf(listOf(release("1.3.0")), listOf(release("1.3.1")), listOf(release("1.3.2")))) for (permission in listOf(false, true)) {
+            work.allowed = true; work.costs = false
+            work.time += PocketUpdates.DAY_MS
+            work.sessions.clear()
+            waiting.clear()
+            val updates = available()
+            work.time += PocketUpdates.DAY_MS
+            listed(found)
+            // The check is due and asks GitHub, whose answer takes a while.
+            val answer = work.list
+            work.list = {
+                work.allowed = !permission; work.costs = true
+                updates.go()
+                answer()
+            }
+            updates.seen()
+            work.list = answer
+            if (permission) updates.expect<PocketUpdates.State.AsksPermission>() else updates.expect<PocketUpdates.State.AsksSize>()
+            updates.go() // on to Android's settings, or the download
+            if (permission) { work.allowed = true; updates.paused(front); updates.resumed(front); updates.expect<PocketUpdates.State.AsksSize>() }
+            else updates.expect<PocketUpdates.State.Installing>()
+            updates.cancel()
+        }
+    }
+
+    @Test fun aCheckThatIsCanceledDoesNotGoOnForever() {
+        val updates = start()
+        hold()
+        updates.checkNow()
+        updates.expect<PocketUpdates.State.Checking>()
+        updates.cancel()
+        updates.expect<PocketUpdates.State.None>()
+        listed(release("1.3.1"))
+        letGo()
+        updates.expect<PocketUpdates.State.None>()
+    }
+
+    /** Someone is quicker than the look at what an earlier start left: that mustn't clear away what they're getting. */
+    @Test fun whatWasLeftIsNotClearedAwayUnderSomeoneWhoStarted() {
+        listed(release("1.3.1"))
+        val updates = start()
+        updates.resumed(front)
+        updates.shown()
+        updates.checkNow()
+        updates.go()
+        updates.expect<PocketUpdates.State.Installing>()
+        val before = work.tidied
+        pass()
+        assertEquals("the session Android is asking about", before, work.tidied)
+        updates.onNotInstalled(1, declined = true, storage = false, reason = "")
+        updates.expect<PocketUpdates.State.Ready>()
     }
 
     // ---- what it offers
@@ -276,10 +406,10 @@ class PocketUpdatesTest {
         assertEquals("nobody went to allow it yet", 0, work.downloads)
         updates.go()
         assertEquals("allow", front.started.single().action)
-        updates.paused(); updates.resumed(front)
+        updates.paused(front); updates.resumed(front)
         updates.expect<PocketUpdates.State.AsksPermission>()
         work.allowed = true
-        updates.paused(); updates.resumed(front)
+        updates.paused(front); updates.resumed(front)
         updates.expect<PocketUpdates.State.Installing>()
     }
 
@@ -306,6 +436,19 @@ class PocketUpdatesTest {
         assertEquals(0, work.downloads)
     }
 
+    /** The app stayed where it was while someone was away for days: no download without a tap. */
+    @Test fun norDaysLaterInTheSameProcess() {
+        work.allowed = false
+        val updates = available()
+        updates.go(); updates.go()
+        updates.paused(front)
+        work.allowed = true
+        work.time += PocketUpdates.WANTED_MS + 1
+        updates.resumed(front)
+        updates.expect<PocketUpdates.State.Available>()
+        assertEquals(0, work.downloads)
+    }
+
     @Test fun aPhoneWithoutThatScreenSaysWhereToLook() {
         work.allowed = false
         front.starts = false
@@ -326,6 +469,7 @@ class PocketUpdatesTest {
             { _: ApkDownload.Progress -> ApkDownload.Result.Refused(ApkDownload.Why.RELEASE, "") } to PocketUpdates.Why.RELEASE,
         )) {
             work.got = got
+            work.sessions.clear()
             val updates = available()
             updates.go()
             assertEquals(why, updates.expect<PocketUpdates.State.Failed>().why)
@@ -348,6 +492,53 @@ class PocketUpdatesTest {
         updates.go()
         updates.expect<PocketUpdates.State.Available>()
         assertTrue(work.sessions.isEmpty())
+    }
+
+    /** Downloads wait for each other: the first canceled one must still stop after the second was canceled too. */
+    @Test fun eachCanceledDownloadStops() {
+        val updates = available()
+        val stopped = mutableListOf<Boolean>()
+        work.got = { stopped += it.over(); ApkDownload.Result.Stopped }
+        hold()
+        updates.go(); updates.cancel()
+        updates.go(); updates.cancel()
+        letGo()
+        assertEquals(listOf(true, true), stopped)
+        // Also one that was canceled, asked for again and then canceled at the question about its size.
+        stopped.clear()
+        hold()
+        updates.go(); updates.cancel()
+        work.costs = true
+        updates.go()
+        updates.expect<PocketUpdates.State.AsksSize>()
+        updates.cancel()
+        letGo()
+        assertEquals(listOf(true), stopped)
+    }
+
+    /** What an earlier try left is no good, which shows only as it's read. */
+    @Test fun aKeptFileThatIsNoGoodIsNotReplacedAtSomeonesCostUnasked() {
+        work.costs = true
+        work.onDisk = true
+        val updates = available()
+        work.got = { work.onDisk = false; ApkDownload.Result.Unusable }
+        updates.go()
+        updates.expect<PocketUpdates.State.AsksSize>()
+        assertEquals(1, work.downloads)
+        work.got = Work().got
+        updates.go()
+        updates.expect<PocketUpdates.State.Installing>()
+    }
+
+    @Test fun aCopySomeoneElseSignedIsNotToldToTryAgain() {
+        val updates = available()
+        work.got = { ApkDownload.Result.Refused(ApkDownload.Why.KEY, "") }
+        updates.go()
+        assertEquals(PocketUpdates.Why.KEY, updates.expect<PocketUpdates.State.Failed>().why)
+        updates.go()
+        assertEquals(1, work.downloads)
+        updates.cancel()
+        updates.expect<PocketUpdates.State.Available>()
     }
 
     @Test fun aProcessThatEndsInTheMiddleLeavesTheUpdateToBeHad() {
@@ -410,12 +601,12 @@ class PocketUpdatesTest {
 
     @Test fun behindAnotherAppItWaitsForSomeone() {
         val updates = available()
-        work.got = { updates.paused(); ApkDownload.Result.Ready(File("a"), ByteArray(32)) }
+        work.got = { updates.paused(front); ApkDownload.Result.Ready(File("a"), ByteArray(32)) }
         updates.go()
         updates.expect<PocketUpdates.State.Ready>()
         updates.resumed(front)
         updates.go()
-        updates.paused()
+        updates.paused(front)
         updates.onAsks(1, Intent("confirm"))
         updates.expect<PocketUpdates.State.Ready>()
         assertTrue(front.started.isEmpty())
@@ -423,6 +614,37 @@ class PocketUpdatesTest {
 
     @Test fun androidThatNeverAnswersGivesTheButtonBack() {
         val updates = installing()
+        pass()
+        updates.expect<PocketUpdates.State.Ready>()
+    }
+
+    @Test fun whileAndroidIsStillAtItTheButtonStaysAway() {
+        work.installs = true
+        val updates = installing()
+        repeat(3) { pass(); updates.expect<PocketUpdates.State.Installing>() }
+        work.installs = false
+        pass()
+        updates.expect<PocketUpdates.State.Ready>()
+    }
+
+    @Test fun aFullPhoneIsSaidBeforeAndroidIsAsked() {
+        work.room = false
+        val updates = available()
+        updates.go()
+        assertEquals(PocketUpdates.Why.STORAGE, updates.expect<PocketUpdates.State.Failed>().why)
+        assertTrue(work.sessions.isEmpty())
+        work.room = true
+        updates.go()
+        updates.expect<PocketUpdates.State.Installing>()
+    }
+
+    /** Back from Android's question after most of a minute: installing has its own minute from then on. */
+    @Test fun theMinuteStartsAgainAsSomeoneComesBack() {
+        val updates = installing()
+        val first = waiting.toList(); waiting.clear()
+        updates.paused(front); updates.resumed(front)
+        first.forEach { it.second() }
+        updates.expect<PocketUpdates.State.Installing>()
         pass()
         updates.expect<PocketUpdates.State.Ready>()
     }

@@ -32,11 +32,12 @@ internal interface PocketUpdating {
         fun rows()
     }
 
-    /** The dashboard is on screen, in front of someone: time to look for a newer version, if that's due. */
-    fun shown(front: Front)
+    /** The dashboard is drawn: from now on it's looked for a newer version, when that's due and someone has it in front of them. */
+    fun shown()
 
+    /** [front] is in front of someone, until [paused]. */
     fun resumed(front: Front)
-    fun paused()
+    fun paused(front: Front)
 
     /** What the sidebar says while there's a newer version, or null. */
     val news: SidebarLive?

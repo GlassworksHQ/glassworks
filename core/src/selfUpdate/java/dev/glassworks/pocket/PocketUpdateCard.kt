@@ -50,7 +50,8 @@ internal class PocketUpdateCard(context: Context, private val look: OverlayLook,
         setPadding(px(16), px(14), px(16), px(16))
         addView(LinearLayout(context).apply {
             orientation = VERTICAL
-            accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+            // Only the title is read out as it changes: the words under it count megabytes.
+            title.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
             addView(title)
             addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = px(4) })
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -77,24 +78,28 @@ internal class PocketUpdateCard(context: Context, private val look: OverlayLook,
         State.Checking -> Says(T("pocket.update.checking"), "")
         is State.CheckFailed ->
             Says(T("pocket.update.updates"), if (s.network) T("pocket.update.check.offline") else T("pocket.update.check.later"), check = T("pocket.update.checkAgain"))
-        is State.Available -> Says(T("pocket.update.title"), PocketUpdates.about(s.offer), T("pocket.update.go"))
-        is State.AsksSize -> Says(T("pocket.update.title"), T("pocket.update.metered", "size" to size(s)), T("pocket.update.download"), T("pocket.notNow"))
+        is State.Available -> Says(T("pocket.update.title"), closes(PocketUpdates.about(s.offer)), T("pocket.update.go"))
+        is State.AsksSize -> Says(T("pocket.update.title"), closes(T("pocket.update.metered", "size" to size(s))), T("pocket.update.download"), T("pocket.notNow"))
         is State.AsksPermission ->
             if (s.lost) Says(T("pocket.update.allow"), T("pocket.update.allow.lost"), T("pocket.update.again"), T("pocket.notNow"))
             else Says(T("pocket.update.allow"), T("pocket.update.allow.body"), T("pocket.update.allow.go"), T("pocket.notNow"))
         is State.Downloading -> {
             val bytes = s.offer.apk?.size ?: 0
-            Says(T("pocket.update.downloading"), T("pocket.update.progress", "done" to PocketUpdates.megabytes((bytes * s.fraction).toLong()), "size" to size(s)), no = T("pocket.update.cancel"), fraction = s.fraction)
+            Says(T("pocket.update.downloading"), closes(T("pocket.update.progress", "done" to PocketUpdates.megabytes((bytes * s.fraction).toLong()), "size" to size(s))), no = T("pocket.update.cancel"), fraction = s.fraction)
         }
         is State.Ready -> Says(T("pocket.update.ready"), T("pocket.update.ready.body"), T("pocket.update.install"), T("pocket.notNow"))
         is State.Installing -> Says(T("pocket.update.installing"), T("pocket.update.ready.body"))
-        is State.Failed -> Says(T("pocket.update.again"), when (s.why) {
+        // No button to try again: that never helps here.
+        is State.Failed -> if (s.why == Why.KEY) Says(T("pocket.update.title"), T("pocket.update.failed.key"), no = T("pocket.notNow")) else Says(T("pocket.update.again"), when (s.why) {
             Why.NETWORK -> T("pocket.update.failed.network")
             Why.STORAGE -> T("pocket.update.failed.storage", "size" to PocketUpdates.megabytes(s.offer.apk?.let(ApkDownload::room) ?: 0))
             Why.RELEASE -> T("pocket.update.failed.release")
-            Why.INSTALL -> T("pocket.update.failed.install")
+            else -> T("pocket.update.failed.install")
         }, T("pocket.setup.tryAgain"), T("pocket.notNow"))
     }
+
+    /** [words], and that the app closes: from Android 12 on it may do that right after the download, with no question first. */
+    private fun closes(words: String) = words + "\n" + T("pocket.update.ready.body")
 
     private fun size(s: State) = PocketUpdates.megabytes(s.offer?.apk?.size ?: 0)
 
@@ -124,7 +129,7 @@ internal class PocketUpdateCard(context: Context, private val look: OverlayLook,
     /** At [sp], or as much smaller as its longest word needs: with large text that can be wider than the card, and would break anywhere. */
     private fun TextView.fit(sp: Float, room: Int) {
         textSize = sp
-        val words = text.split(' ', '-')
+        val words = text.split(' ', '-', '\n')
         // Glyphs don't shrink exactly as the size does: a little more until the longest one is in.
         while (textSize > 12f && words.maxOf { paint.measureText(it) } > room - 2) setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize - 1)
     }

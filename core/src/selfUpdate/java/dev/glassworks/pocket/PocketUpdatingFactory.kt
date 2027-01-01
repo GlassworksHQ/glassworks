@@ -8,6 +8,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import dev.glassworks.GlassworksRuntime
+import dev.glassworks.update.UpdateHttp
 import dev.glassworks.update.UpdateInstallReceiver
 import java.util.concurrent.Executors
 
@@ -23,7 +24,8 @@ internal object PocketUpdatingFactory {
             val main = Handler(Looper.getMainLooper())
             val thread = Executors.newSingleThreadExecutor { r -> Thread(r, "glassworks-update").apply { isDaemon = true } }
             PocketUpdates(
-                runtime.build.versionName, runtime.releases, PocketUpdateStore(app), AndroidUpdateWork(app, runtime),
+                runtime.build.versionName, runtime.releases, PocketUpdateStore(app),
+                AndroidUpdateWork(app, UpdateHttp.of(runtime.releases, runtime.build.versionName), runtime.components.updateReceiver),
                 background = { thread.execute(it) }, later = { ms, task -> main.postDelayed(task, ms) },
             ).also {
                 updates = it

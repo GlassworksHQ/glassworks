@@ -59,6 +59,8 @@ internal object UpdateStates {
         override fun install(apk: File, session: (Int) -> Unit) = Unit
         override fun tidy(keep: Boolean) = Unit
         override fun here(offer: UpdateOffer) = false
+        override fun fits(apk: File) = true
+        override fun installing(session: Int) = false
         override fun mayInstall() = true
         override fun metered() = false
         override fun allowScreens() = emptyList<Intent>()
@@ -111,7 +113,7 @@ class PocketUpdateCardTest {
                             expect("$where: too wide", lines.getLineMax(i) <= t.width - t.paddingLeft - t.paddingRight + 1)
                             expect("$where: cut", lines.getEllipsisCount(i) == 0)
                             val end = lines.getLineEnd(i)
-                            if (i < lines.lineCount - 1) expect("$where: broken at ${t.text.substring(0, end).takeLast(12)}", t.text[end - 1].let { it == ' ' || it == '-' || it == '\u00a0' })
+                            if (i < lines.lineCount - 1) expect("$where: broken at ${t.text.substring(0, end).takeLast(12)}", t.text[end - 1].let { it == ' ' || it == '\n' || it == '-' || it == '\u00a0' })
                         }
                     }
                 }
@@ -119,6 +121,14 @@ class PocketUpdateCardTest {
         }
         if (wrong.isNotEmpty()) System.err.println(wrong.joinToString("\n"))
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    /** TalkBack reads what's going on, and not each megabyte. */
+    @Test fun onlyTheTitleIsReadOutAsItChanges() {
+        val live = UpdateStates.texts(draw(UpdateStates.all.getValue("downloading"))).filter { it.accessibilityLiveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE }
+        assertEquals(listOf("Downloading the update"), live.map { it.text.toString() })
+        fun around(v: View): Sequence<View> = sequence { yield(v); if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(around(v.getChildAt(i))) }
+        assertEquals(1, around(draw(UpdateStates.all.getValue("downloading"))).count { it.accessibilityLiveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE })
     }
 
     /** What to do comes first, and every state someone could be stuck in has a button. */
@@ -137,7 +147,7 @@ class PocketUpdateCardTest {
         activity.setContentView(card)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         updates.state = PocketUpdates.State.Downloading(UpdateStates.offer, 0.5)
-        assertTrue(UpdateStates.texts(card).any { it.text.toString() == "43\u00a0MB of 85\u00a0MB" })
+        assertTrue(UpdateStates.texts(card).any { it.text.toString().substringBefore("\n") == "43\u00a0MB of 85\u00a0MB" })
         UpdateStates.texts(card).single { it.isClickable }.performClick()
         assertTrue(updates.state is PocketUpdates.State.Available)
         assertEquals("Update", UpdateStates.texts(card).single { it.isClickable }.text.toString())
@@ -148,7 +158,7 @@ class PocketUpdateCardTest {
         assertNull(said("none"))
         assertNull(said("offline"))
         assertEquals(Triple("Update Glassworks", "Version 1.3.1, 85\u00a0MB", null), said("available"))
-        assertEquals(Triple("Downloading the update", "Version 1.3.1", 45), said("downloading"))
+        assertEquals(Triple("Downloading the update", "Then Glassworks closes", 45), said("downloading"))
         assertEquals(Triple("Allow updates", "Version 1.3.1", null), said("permission"))
         assertEquals(Triple("Install the update", "Version 1.3.1", null), said("ready"))
         assertNotNull(said("failed-network"))

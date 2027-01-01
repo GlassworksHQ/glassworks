@@ -5,12 +5,13 @@
 package dev.glassworks.pocket
 
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.provider.Settings
-import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.platform.Platform
 import dev.glassworks.update.ApkDownload
@@ -32,6 +33,10 @@ internal interface UpdateWork {
     fun install(apk: File, session: (Int) -> Unit)
     /** What an earlier try left: its sessions, and its files unless [keep]. */
     fun tidy(keep: Boolean)
+    /** Android has room for [apk] as an app, beside the file itself. */
+    fun fits(apk: File): Boolean
+    /** Android is still at it in [session], and doesn't just wait for someone's word. */
+    fun installing(session: Int): Boolean
     /** The APK for [offer] is here already, as far as its size says. */
     fun here(offer: UpdateOffer): Boolean
 
@@ -46,8 +51,8 @@ internal interface UpdateWork {
     fun now(): Long
 }
 
-internal class AndroidUpdateWork(private val app: Context, private val runtime: GlassworksRuntime) : UpdateWork {
-    private val http = UpdateHttp.of(runtime.releases, runtime.build.versionName)
+/** [receiver]: who Android tells how an install goes, a receiver of this app's manifest. */
+internal class AndroidUpdateWork(private val app: Context, private val http: UpdateHttp, private val receiver: Class<out BroadcastReceiver>) : UpdateWork {
     private val dir = File(app.filesDir, UpdateHelper.PENDING_DIR)
     private val downloads = ApkDownload(app, http, dir)
     private val pending = File(dir, UpdateHelper.PENDING_NAME)
@@ -59,15 +64,21 @@ internal class AndroidUpdateWork(private val app: Context, private val runtime: 
 
     override fun install(apk: File, session: (Int) -> Unit) = ApkDownload.commit(app, apk) { id ->
         session(id)
-        val answer = Intent(app, runtime.components.updateReceiver).putExtra(UpdateInstallReceiver.FOR_POCKET, true)
+        val answer = Intent(app, receiver).putExtra(UpdateInstallReceiver.FOR_POCKET, true)
         PendingIntent.getBroadcast(app, id, answer, PendingIntent.FLAG_UPDATE_CURRENT or Platform.mutablePendingIntentFlag).intentSender
     }
 
     override fun tidy(keep: Boolean) {
         val installer = app.packageManager.packageInstaller
-        for (s in installer.mySessions) runCatching { installer.abandonSession(s.sessionId) }
+        for (s in installer.mySessions) if (!busy(s)) runCatching { installer.abandonSession(s.sessionId) }
         if (!keep) downloads.cleanup()
     }
+
+    override fun fits(apk: File) = downloads.fits(apk)
+    override fun installing(session: Int) = app.packageManager.packageInstaller.getSessionInfo(session)?.let(::busy) == true
+
+    /** Before Android installs, a session it was given stands still: idle, and with no progress of Android's own. */
+    private fun busy(s: PackageInstaller.SessionInfo) = s.isActive || s.progress > 0f
 
     override fun here(offer: UpdateOffer) = offer.apk != null && pending.length() == offer.apk?.size
 

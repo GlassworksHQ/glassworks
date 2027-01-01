@@ -67,64 +67,96 @@ internal class PocketUpdates(
         class Failed(override val offer: UpdateOffer, val why: Why) : State()
     }
 
-    enum class Why { NETWORK, STORAGE, RELEASE, INSTALL }
+    /** [KEY]: this copy of the app was built and signed by someone else, so Android never takes a release over it. */
+    enum class Why { NETWORK, STORAGE, RELEASE, INSTALL, KEY }
 
     private val current = AppVersion.parse(version)
 
     var state: State = State.None()
         internal set(v) {
-            val rows = (field.offer == null) != (v.offer == null)
             field = v
             listeners.toList().forEach { it() }
-            if (rows) front?.rows()
+            tellRows()
         }
+
+    /** [PocketUpdating.Front.rows] last heard that there's a row. Nobody hears it behind another app: then as someone is back. */
+    private var rowTold = false
+
+    private fun tellRows() {
+        val row = state.offer != null
+        val f = front ?: return
+        if (row == rowTold) return
+        rowTold = row
+        f.rows()
+    }
 
     private val listeners = LinkedHashSet<() -> Unit>()
     override fun listen(changed: () -> Unit) { listeners += changed }
     override fun unlisten(changed: () -> Unit) { listeners -= changed }
 
     private var front: PocketUpdating.Front? = null
+    private var drawn = false
     private var restored = false
 
-    /** The state was read or is being worked on: what an older task still brings counts for nothing. */
-    private var turn = Any()
-    @Volatile private var over: Any? = null
+    /** What's being worked on, or what someone did last: what an older task still brings counts for nothing. The update thread asks too. */
+    @Volatile private var turn = Any()
 
     /** Android's session for the APK in [State.Installing]. Answers about any other one are about an earlier try. */
     @Volatile private var session = NO_SESSION
     private var ready: State.Ready? = null
+    private var wait: Any? = null
 
     // ---- in front of someone
 
-    override fun shown(front: PocketUpdating.Front) {
-        this.front = front
-        if (!restored) {
-            restored = true
-            later(SETTLE_MS, ::restore)
-        } else later(SETTLE_MS) { if (this.front != null) lookIfDue() }
+    override fun shown() {
+        drawn = true
+        if (front != null) settle()
     }
 
     override fun resumed(front: PocketUpdating.Front) {
         this.front = front
-        (state as? State.AsksPermission)?.let { if (!it.lost && store.wanted != null && work.mayInstall()) begin(it.offer) }
+        tellRows()
+        // Back from Android's settings. Long after they went there, someone may want something else: then it's offered again.
+        (state as? State.AsksPermission)?.let { if (work.mayInstall()) { if (stillWanted(it.offer, store.wanted)) begin(it.offer) else cancel() } }
         if (state is State.Installing) awaitAnswer()
+        if (drawn) settle()
     }
 
-    override fun paused() { front = null }
+    override fun paused(front: PocketUpdating.Front) {
+        if (this.front !== front) return // another one is in front by now
+        this.front = null
+        alarm = null
+    }
+
+    /** The dashboard is there, in front of someone. What it still loads goes first. */
+    private fun settle() {
+        if (!restored) {
+            restored = true
+            later(SETTLE_MS, ::restore)
+        } else later(SETTLE_MS, ::lookIfDue)
+    }
+
+    private fun stillWanted(offer: UpdateOffer, wanted: Pair<String, Long>?) =
+        wanted != null && wanted.first == offer.version.toString() && work.now() - wanted.second in 0..WANTED_MS
 
     /** What's known from the last time: a version found then, and whether someone was on their way to install it. */
-    private fun restore() = background {
+    private fun restore() {
+        // Someone was quicker: what an earlier start left may be what they're getting now.
+        if (state is State.None) background(::readWhatWasLeft) else lookIfDue()
+    }
+
+    private fun readWhatWasLeft() {
         val offer = newest(store.found)
         runCatching { work.tidy(keep = offer != null) }.onFailure { Log.w(TAG, "Pocket: an earlier update's files stay", it) }
         val wanted = store.wanted
         if (wanted != null) store.wanted = null
-        val goesOn = offer != null && wanted != null && wanted.first == offer.version.toString() && work.now() - wanted.second in 0..WANTED_MS
+        val goesOn = offer != null && stillWanted(offer, wanted)
         later(0) {
             if (offer != null && state is State.None) {
                 state = State.Available(offer)
                 if (goesOn && work.mayInstall()) { front?.settings(); begin(offer) }
             }
-            if (front != null) lookIfDue()
+            lookIfDue()
         }
     }
 
@@ -141,11 +173,24 @@ internal class PocketUpdates(
 
     private val resting get() = state is State.None || state is State.CheckFailed || state is State.Available
 
+    /** The next look by itself, while the screen stays on the dashboard: null behind another app. */
+    private var alarm: Any? = null
+
+    /** A look by itself is on its way, in [turn]: no second one meanwhile. */
+    private var looking: Any? = null
+
+    /** Looks now if it's due, and else as soon as it is, if someone still has the dashboard in front of them then. */
     private fun lookIfDue() {
-        if (!resting) return
+        if (front == null || looking != null && looking === turn) return
+        val mine = Any().also { alarm = it }
         background {
-            val now = work.now()
-            if (due(now, store.checkedAt, store.waitsUntil)) later(0) { if (resting && front != null) look(asked = false) }
+            val wait = dueIn(work.now(), store.checkedAt, store.waitsUntil)
+            later(0) {
+                if (alarm !== mine) return@later
+                // Someone is getting an update: after that.
+                if (wait == 0L && resting) look(asked = false)
+                else later(if (wait == 0L) RETRY_MS else wait) { if (alarm === mine) lookIfDue() }
+            }
         }
     }
 
@@ -156,6 +201,7 @@ internal class PocketUpdates(
         val before = state
         if (asked) state = State.Checking
         val mine = Any().also { turn = it }
+        looking = if (asked) null else mine
         background {
             val next = try { ask(asked) } catch (e: Exception) {
                 store.failed(work.now() + RETRY_MS)
@@ -163,9 +209,13 @@ internal class PocketUpdates(
                 State.CheckFailed(network = e is IOException && (GithubHttp.isNetworkError(e) || e is javax.net.ssl.SSLException))
             }
             later(0) {
-                if (turn !== mine) return@later
-                // Nobody asked: a check that didn't work isn't worth a word.
-                if (next !is State.CheckFailed || asked) state = next else if (state === State.Checking) state = before
+                // Someone went on meanwhile: what they're asked or are getting stays as it is.
+                if (turn === mine && (resting || state === State.Checking)) {
+                    // Nobody asked: a check that didn't work isn't worth a word.
+                    if (next !is State.CheckFailed || asked) state = next else if (state === State.Checking) state = before
+                }
+                if (looking === mine) looking = null
+                lookIfDue() // the next one, in a day
             }
         }
     }
@@ -210,7 +260,8 @@ internal class PocketUpdates(
     fun go() {
         when (val s = state) {
             is State.None, is State.CheckFailed -> checkNow()
-            is State.Available, is State.Failed -> s.offer?.let { begin(it) }
+            is State.Available -> begin(s.offer)
+            is State.Failed -> if (s.why != Why.KEY) begin(s.offer)
             is State.AsksSize -> download(s.offer)
             is State.AsksPermission -> allow(s.offer)
             is State.Ready -> install(s)
@@ -220,13 +271,13 @@ internal class PocketUpdates(
 
     /** Not now, or not any more. */
     fun cancel() {
-        over = turn
-        turn = Any()
+        turn = Any() // a download stops at the next bytes
         store.wanted = null
-        state.offer?.let { state = State.Available(it) }
+        state = state.offer?.let { State.Available(it) } ?: State.None()
     }
 
     private fun begin(offer: UpdateOffer) {
+        turn = Any() // a check still on its way is about what was there before
         when {
             !work.mayInstall() -> state = State.AsksPermission(offer)
             work.metered() && !work.here(offer) -> { store.wanted = null; state = State.AsksSize(offer) }
@@ -249,7 +300,7 @@ internal class PocketUpdates(
             var last = 0
             val got = try {
                 work.download(offer, object : ApkDownload.Progress {
-                    override fun over() = this@PocketUpdates.over === mine
+                    override fun over() = turn !== mine
                     override fun downloaded(fraction: Double) {
                         val percent = (fraction * 100).toInt()
                         if (percent == last) return
@@ -264,10 +315,13 @@ internal class PocketUpdates(
             }
             when (got) {
                 ApkDownload.Result.Stopped -> Unit // [cancel] has said so
+                // What was here is no good after all. To download it again may cost money: that's asked as the first time.
+                ApkDownload.Result.Unusable -> later(0) { if (turn === mine) begin(offer) }
                 is ApkDownload.Result.Refused -> failed(mine, offer, when (got.why) {
                     ApkDownload.Why.STORAGE -> Why.STORAGE
                     ApkDownload.Why.RELEASE -> Why.RELEASE
                     ApkDownload.Why.SHORT -> Why.NETWORK
+                    ApkDownload.Why.KEY -> Why.KEY
                 }, got.reason)
                 is ApkDownload.Result.Ready -> later(0) {
                     if (turn !== mine) return@later
@@ -291,12 +345,14 @@ internal class PocketUpdates(
         val offer = from.offer
         if (!work.mayInstall()) { state = State.AsksPermission(offer); return }
         ready = from
+        wait = null
         session = NO_SESSION
         state = State.Installing(offer)
         val page = front?.page()
         background {
             try {
                 work.recheck(from.apk, from.sha256, offer)?.let { return@background failed(mine, offer, Why.RELEASE, it) }
+                if (!work.fits(from.apk)) return@background failed(mine, offer, Why.STORAGE, "storage-full")
                 work.tidy(keep = true)
                 store.keepPlace(page?.let { (home, url) -> PocketUpdateStore.Place(home, url, offer.version.toString(), work.now()) })
                 work.install(from.apk) { session = it }
@@ -307,10 +363,16 @@ internal class PocketUpdates(
         }
     }
 
-    /** Android may never answer, with its question left behind another app: the button comes back then. */
+    /** Android may never answer, with its question left behind another app: the button comes back then. Each call starts the wait over. */
     private fun awaitAnswer() {
-        val mine = turn
-        later(ANSWER_MS) { if (turn === mine && state is State.Installing && front != null) backToReady() }
+        val mine = Any().also { wait = it }
+        fun waits() = wait === mine && state is State.Installing && front != null
+        later(ANSWER_MS) {
+            if (waits()) background {
+                val busy = work.installing(session) // a slow phone, or a large update
+                later(0) { if (waits()) { if (busy) awaitAnswer() else backToReady() } }
+            }
+        }
     }
 
     private fun backToReady() {
@@ -354,11 +416,12 @@ internal class PocketUpdates(
         is State.AsksPermission -> T("pocket.update.allow.short")
         is State.Ready -> T("pocket.update.install.short")
         is State.Installing -> T("pocket.update.installing")
-        is State.Failed -> T("pocket.update.again")
+        is State.Failed -> if (s.why == Why.KEY) T("pocket.update.title") else T("pocket.update.again")
         else -> if (s.offer == null) "" else T("pocket.update.title")
     }
     override val under: String get() {
         val offer = state.offer ?: return ""
+        if (state is State.Downloading) return T("pocket.update.closes") // with or without a question from Android first
         return if (state is State.Available || state is State.AsksSize) about(offer) else T("pocket.version", "version" to offer.version.toString())
     }
     override val percent: Int? get() = (state as? State.Downloading)?.let { (it.fraction * 100).toInt() }
@@ -379,7 +442,13 @@ internal class PocketUpdates(
 
         /** Once a day, and after one that didn't work not before [until]. A clock that was set back doesn't stop it. */
         fun due(now: Long, checked: Long, until: Long): Boolean =
-            (now - checked !in 0 until DAY_MS) && (until <= now || until - now > DAY_MS)
+            dueIn(now, checked, until) == 0L
+
+        /** In how many ms it's [due]. */
+        fun dueIn(now: Long, checked: Long, until: Long): Long = maxOf(
+            if (now - checked in 0 until DAY_MS) checked + DAY_MS - now else 0L,
+            if (until - now in 1..DAY_MS) until - now else 0L,
+        )
 
         /** The phone ran out of room. */
         private fun full(e: Exception) = generateSequence<Throwable>(e) { it.cause }.take(5)
