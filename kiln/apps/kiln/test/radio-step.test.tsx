@@ -72,7 +72,7 @@ describe('Radio step: three cards with Zigbee | Thread inside', () => {
   ] as const)('maps %s + %s -> %s with no silent guess and nothing sent before Continue', (cardName, protoName, expectedMode, detailMatch) => {
     const { applied } = mountRadio();
 
-    fireEvent.click(screen.getByRole('radio', { name: new RegExp(cardName) }));
+    fireEvent.click(screen.getByRole('radio', { name: cardName }));
     // Neither half is preselected; nothing sent; Continue waits with explanation tied via aria-describedby.
     const inner = screen.getByRole('radiogroup', { name: 'Zigbee or Thread' });
     const zigbee = within(inner).getByRole('radio', { name: 'Zigbee' });
@@ -84,7 +84,7 @@ describe('Radio step: three cards with Zigbee | Thread inside', () => {
     expect(go.disabled).toBe(true);
     const describedBy = go.getAttribute('aria-describedby');
     expect(describedBy).toBeTruthy();
-    expect(document.getElementById(describedBy!)?.textContent).toBe('Choose Zigbee or Thread to continue.');
+    expect(document.getElementById(describedBy ?? '')?.textContent).toBe('Choose Zigbee or Thread to continue.');
     expect(applied).toEqual([]);
 
     // Picking a half reveals its plain-language meaning and enables Continue, still sending nothing yet.
@@ -120,7 +120,7 @@ describe('Radio step: three cards with Zigbee | Thread inside', () => {
   ] as const)('opens with an already active %s selected on %s + %s', (activeMode, cardName, protoName) => {
     const { applied } = mountRadio({ mode: activeMode });
     const outer = screen.getByRole('radiogroup', { name: 'Radio role' });
-    expect(within(outer).getByRole('radio', { name: new RegExp(cardName) }).getAttribute('aria-checked')).toBe('true');
+    expect(within(outer).getByRole('radio', { name: cardName }).getAttribute('aria-checked')).toBe('true');
     const inner = screen.getByRole('radiogroup', { name: 'Zigbee or Thread' });
     expect(within(inner).getByRole('radio', { name: protoName }).getAttribute('aria-checked')).toBe('true');
     const go = screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement;
@@ -160,27 +160,27 @@ describe('Radio step: three cards with Zigbee | Thread inside', () => {
 
   const radio = (name: RegExp | string) => screen.getByRole('radio', { name }) as HTMLButtonElement;
   const checked = (name: RegExp | string) => radio(name).getAttribute('aria-checked') === 'true';
-  const button = (name: string) => screen.queryByRole('button', { name }) as HTMLButtonElement | null;
+  const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
   const described = (el: Element) => (el.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent).join(' ');
   /** An arrow key as a browser sends it: Radix moves the focus a moment later, while the key is still down. */
   const arrow = async (key: string) => {
     await act(async () => {
-      fireEvent.keyDown(document.activeElement!, { key });
+      fireEvent.keyDown(document.activeElement ?? document.body, { key });
       await new Promise((done) => setTimeout(done, 5));
-      fireEvent.keyUp(document.activeElement!, { key });
+      fireEvent.keyUp(document.activeElement ?? document.body, { key });
     });
   };
 
   it('arrow keys in Zigbee | Thread stay there, and on the cards they move the cards', async () => {
     const { applied } = mountRadio({ mode: 'thread_router' });
-    act(() => radio('Thread').focus());
+    act(() => { radio('Thread').focus(); });
     for (const [key, now] of [['ArrowRight', 'Zigbee'], ['ArrowDown', 'Thread'], ['ArrowLeft', 'Zigbee'], ['ArrowUp', 'Thread']] as const) {
       await arrow(key);
       expect(document.activeElement, key).toBe(radio(now));
       expect(checked(now), key).toBe(true);
       expect(checked('Join the network you have'), key).toBe(true);
     }
-    act(() => radio('Join the network you have').focus());
+    act(() => { radio('Join the network you have').focus(); });
     await arrow('ArrowDown');
     expect(document.activeElement).toBe(radio('Connect new devices here'));
     expect(checked('Connect new devices here')).toBe(true);
@@ -208,7 +208,7 @@ describe('Radio step: three cards with Zigbee | Thread inside', () => {
     fireEvent.click(radio('Not now'));
     fireEvent.click(radio('Join the network you have'));
     expect(checked('Zigbee')).toBe(true);
-    fireEvent.click(button('Continue')!);
+    fireEvent.click(button('Continue'));
     expect(applied).toEqual(['zigbee_router']);
   });
 
@@ -219,12 +219,12 @@ describe('Radio step: three cards with Zigbee | Thread inside', () => {
     const { applied, finished } = mountRadio(state);
     expect(screen.getAllByRole('radio').filter((x) => x.getAttribute('aria-checked') === 'true')).toEqual([]);
     expect(screen.getAllByRole('radio')).toHaveLength(3);
-    expect(button('Continue')!.disabled).toBe(true);
-    fireEvent.click(button('Skip for now')!);
+    expect(button('Continue').disabled).toBe(true);
+    fireEvent.click(button('Skip for now'));
     expect(finished).toHaveBeenCalledOnce();
     expect(applied).toEqual([]);
     fireEvent.click(radio('Not now'));
-    fireEvent.click(button('Finish')!);
+    fireEvent.click(button('Finish'));
     expect(applied).toEqual(['off']);
   });
 
@@ -232,7 +232,7 @@ describe('Radio step: three cards with Zigbee | Thread inside', () => {
     for (const options of [ALL_OPTIONS.slice(0, 1), []]) {
       const { applied } = mountRadio({ options });
       expect(screen.getAllByRole('radio')).toEqual([radio('Not now')]);
-      fireEvent.click(button('Finish')!);
+      fireEvent.click(button('Finish'));
       expect(applied).toEqual(['off']);
       cleanup();
     }
@@ -241,7 +241,7 @@ describe('Radio step: three cards with Zigbee | Thread inside', () => {
   it('without the helper a panel with a role set can go on without switching it off', () => {
     const { applied, finished } = mountRadio({ mode: 'thread', helper: false });
     expect(checked('Connect new devices here')).toBe(true);
-    fireEvent.click(button('Skip for now')!);
+    fireEvent.click(button('Skip for now'));
     expect(finished).toHaveBeenCalledOnce();
     expect(applied).toEqual([]);
   });
@@ -250,8 +250,7 @@ describe('Radio step: three cards with Zigbee | Thread inside', () => {
     expect(radioPlan('off', '192.0.2.50', 'http://homeassistant.local:8123', undefined)).toBeUndefined();
     for (const mode of ['zigbee_router', 'thread_router', 'zigbee_tcp', 'thread']) {
       const plan = radioPlan(mode, '192.0.2.50', 'http://homeassistant.local:8123', '', { code: 500 });
-      expect(plan, mode).toBeDefined();
-      expect(plan!.steps.length, mode).toBeGreaterThan(0);
+      expect(plan?.steps.length, mode).toBeGreaterThan(0);
     }
   });
 });

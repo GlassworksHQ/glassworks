@@ -447,7 +447,7 @@ export function Radio({ busy, steps, setup }: StepProps<'radio'>) {
                       <RadioGroup.Root
                         className={r.halves}
                         value={pick.protocol ?? ''}
-                        onValueChange={(v) => setPick({ card: c.id, protocol: v as RadioProtocol })}
+                        onValueChange={(v) => { setPick({ card: c.id, protocol: v as RadioProtocol }); }}
                         aria-label={t('radio.protocol.label')}
                         aria-describedby={needsProtocol ? pickHintId : undefined}
                         disabled={setup.busy || disabled}

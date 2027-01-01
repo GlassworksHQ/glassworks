@@ -77,10 +77,10 @@ describe('the set-up forms', () => {
     expect(finish().disabled).toBe(false);
     expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull();
     const setup = s.store.state.setup;
-    act(() => s.store.dispatch({ type: 'setup', setup: { ...setup, error: 'Radio failed.' } as typeof setup }));
+    act(() => { s.store.dispatch({ type: 'setup', setup: { ...setup, error: 'Radio failed.' } as typeof setup }); });
     const skip = () => screen.getByRole('button', { name: 'Skip for now' }) as HTMLButtonElement;
     expect(skip().disabled).toBe(false);
-    act(() => s.store.dispatch({ type: 'setup', setup: { ...setup, error: 'Radio failed.', busy: true } as typeof setup })); // what applyRadio shows while the panel switches
+    act(() => { s.store.dispatch({ type: 'setup', setup: { ...setup, error: 'Radio failed.', busy: true } as typeof setup }); }); // what applyRadio shows while the panel switches
     expect(s.store.state.busy).toBeUndefined(); // the step's own busy, not a click in flight
     expect(skip().disabled).toBe(true);
     expect(finish().disabled).toBe(true);
