@@ -3677,6 +3677,21 @@ class PocketModeTest {
         assertTrue("Switch" in texts(a)) // tapping it ends the process
     }
 
+    @Test fun aWallPanelSetUpAwayFromHomeIsToldWhereToDoIt() {
+        val a = atHome(sure = true)
+        drawn()
+        on("cafe")
+        leaveAndComeBack {}
+        drawn()
+        settings("$remote/lovelace/0")
+        tap(a, "Use as a wall panel")
+        tap(a, "Switch")
+        assertTrue("still Pocket", KioskPrefs(app).pocket)
+        assertEquals("Connect to your home network, then try again. Your sign-in can only move to the wall panel from there.", toast())
+    }
+
+    private fun toast() = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+
     @Test fun whatCouldntBeDoneIsSaid() {
         dev.glassworks.testing.FakeAndroidKeyStore.install()
         try {

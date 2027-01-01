@@ -87,6 +87,7 @@
   "pocket.wall": "Użyj jako panelu ściennego",
   "pocket.wall.body": "Glassworks uruchomi się ponownie jako zawsze włączony panel ścienny, z głosem i czujnikami. Twój dashboard i logowanie zostaną.",
   "pocket.wall.yes": "Przełącz",
+  "pocket.wall.notHome": "Połącz się z siecią domową i spróbuj ponownie. Tylko tam Twoje logowanie można przenieść na panel ścienny.",
   "pocket.use": "Użyj jako Glassworks Pocket",
   "pocket.use.ask": "Użyć jako Glassworks Pocket?",
   "pocket.use.body": "Glassworks uruchomi się ponownie jako zwykła aplikacja, bez zawsze włączonego ekranu, głosu i czujników. Twój dashboard i logowanie zostaną. Możesz wrócić w ustawieniach aplikacji.",

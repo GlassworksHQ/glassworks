@@ -87,6 +87,7 @@
   "pocket.wall": "Utiliser comme panneau mural",
   "pocket.wall.body": "Glassworks redémarre en panneau mural toujours allumé, avec la voix et les capteurs. Ton tableau de bord et ta connexion restent.",
   "pocket.wall.yes": "Changer",
+  "pocket.wall.notHome": "Connecte-toi à ton réseau domestique, puis réessaie. Ta connexion à Home Assistant ne peut passer au panneau mural que depuis là.",
   "pocket.use": "Utiliser comme Glassworks Pocket",
   "pocket.use.ask": "Utiliser comme Glassworks Pocket ?",
   "pocket.use.body": "Glassworks redémarre en application ordinaire, sans écran toujours allumé, voix ni capteurs. Ton tableau de bord et ta connexion restent. Tu peux revenir en arrière dans ses paramètres.",

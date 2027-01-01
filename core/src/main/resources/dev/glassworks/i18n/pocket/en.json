@@ -87,6 +87,7 @@
   "pocket.wall": "Use as a wall panel",
   "pocket.wall.body": "Glassworks starts again as an always-on panel for a wall, with voice and sensors. Your dashboard and your sign-in stay.",
   "pocket.wall.yes": "Switch",
+  "pocket.wall.notHome": "Connect to your home network, then try again. Your sign-in can only move to the wall panel from there.",
   "pocket.use": "Use as Glassworks Pocket",
   "pocket.use.ask": "Use as Glassworks Pocket?",
   "pocket.use.body": "Glassworks starts again as an ordinary app, without the always-on screen, voice and sensors. Your dashboard and your sign-in stay. You can switch back in its settings.",

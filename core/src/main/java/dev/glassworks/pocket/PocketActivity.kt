@@ -1176,7 +1176,10 @@ class PocketActivity : Activity() {
         }
 
         override fun openHomeAssistantApp() = this@PocketActivity.openHomeAssistantApp()
-        override fun useAsWallPanel() { if (PocketMode.choose(this@PocketActivity, runtime, pocket = false)) restart() else toast(T("pocket.notDone")) }
+        override fun useAsWallPanel() {
+            if (PocketMode.choose(this@PocketActivity, runtime, pocket = false)) return restart()
+            toast(if (PanelAddress.needsHome(this@PocketActivity)) T("pocket.wall.notHome") else T("pocket.notDone"))
+        }
         override fun signOut() = HaAuth.signOut("pocket-settings")
         override fun openHome(id: String) = changeHome { choose(id) }
         override fun addHome() = this@PocketActivity.addHome()

@@ -87,6 +87,7 @@
   "pocket.wall": "Als wandpaneel gebruiken",
   "pocket.wall.body": "Glassworks start opnieuw als altijd ingeschakeld wandpaneel, met spraak en sensoren. Je dashboard en je aanmelding blijven.",
   "pocket.wall.yes": "Wisselen",
+  "pocket.wall.notHome": "Maak verbinding met je thuisnetwerk en probeer het opnieuw. Je aanmelding kan alleen daar naar het wandpaneel verhuizen.",
   "pocket.use": "Als Glassworks Pocket gebruiken",
   "pocket.use.ask": "Als Glassworks Pocket gebruiken?",
   "pocket.use.body": "Glassworks start opnieuw als gewone app, zonder altijd ingeschakeld scherm, spraak en sensoren. Je dashboard en je aanmelding blijven. In de instellingen van de app kun je terugwisselen.",

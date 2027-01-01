@@ -87,6 +87,7 @@
   "pocket.wall": "Als Wandpanel verwenden",
   "pocket.wall.body": "Glassworks startet neu als immer eingeschaltetes Panel für die Wand, mit Sprachsteuerung und Sensoren. Dein Dashboard und deine Anmeldung bleiben.",
   "pocket.wall.yes": "Wechseln",
+  "pocket.wall.notHome": "Verbinde dich mit deinem Heimnetz und versuche es noch einmal. Deine Anmeldung kann nur von dort zum Wandpanel umziehen.",
   "pocket.use": "Als Glassworks Pocket verwenden",
   "pocket.use.ask": "Als Glassworks Pocket verwenden?",
   "pocket.use.body": "Glassworks startet neu als normale App, ohne immer eingeschalteten Bildschirm, Sprachsteuerung und Sensoren. Dein Dashboard und deine Anmeldung bleiben. In den Einstellungen der App kannst du zurückwechseln.",

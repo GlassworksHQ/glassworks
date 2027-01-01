@@ -87,6 +87,7 @@
   "pocket.wall": "Usa come pannello a parete",
   "pocket.wall.body": "Glassworks si riavvia come pannello a parete sempre acceso, con voce e sensori. La tua plancia e il tuo accesso restano.",
   "pocket.wall.yes": "Cambia",
+  "pocket.wall.notHome": "Connettiti alla tua rete domestica, poi riprova. Il tuo accesso può passare al pannello a parete solo da lì.",
   "pocket.use": "Usa come Glassworks Pocket",
   "pocket.use.ask": "Usare come Glassworks Pocket?",
   "pocket.use.body": "Glassworks si riavvia come una normale app, senza schermo sempre acceso, voce e sensori. La tua plancia e il tuo accesso restano. Puoi tornare indietro dalle sue impostazioni.",

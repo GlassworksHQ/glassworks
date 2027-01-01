@@ -87,6 +87,7 @@
   "pocket.wall": "Usar como panel de pared",
   "pocket.wall.body": "Glassworks se reinicia como un panel de pared siempre encendido, con voz y sensores. Tu panel de control y tu sesión se conservan.",
   "pocket.wall.yes": "Cambiar",
+  "pocket.wall.notHome": "Conéctate a tu red doméstica e inténtalo de nuevo. Tu sesión solo puede pasar al panel de pared desde ahí.",
   "pocket.use": "Usar como Glassworks Pocket",
   "pocket.use.ask": "¿Usar como Glassworks Pocket?",
   "pocket.use.body": "Glassworks se reinicia como una app normal, sin pantalla siempre encendida, voz ni sensores. Tu panel de control y tu sesión se conservan. Puedes volver atrás en sus ajustes.",
