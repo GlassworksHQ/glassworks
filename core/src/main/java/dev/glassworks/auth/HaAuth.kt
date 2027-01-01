@@ -155,8 +155,10 @@ object HaAuth {
     private fun stillHome(asked: String?) = asked == null || asked == home()
 
     private fun onAuthThread(block: () -> Unit) = synchronized(homeLock) { exec.execute(block) }
+    /** Read timeout on `/auth/token`: past a 10 s mobile-data blackout so a valid answer arriving right after isn't dropped. */
+    internal const val TOKEN_READ_TIMEOUT_MS = 16_000
     /** What the token requests go through; replaceable in tests. */
-    @Volatile internal var http: HttpPoster = UrlConnectionPoster()
+    @Volatile internal var http: HttpPoster = UrlConnectionPoster(timeoutMs = 10_000, readTimeoutMs = TOKEN_READ_TIMEOUT_MS)
     private val tokens = HaTokenClient(object : HttpPoster {
         override fun postForm(url: String, body: String) = http.postForm(url, body)
         override fun get(url: String, maxBytes: Int) = http.get(url, maxBytes)
@@ -1084,6 +1086,9 @@ object HaAuth {
     private var wakeRetryAllowed = false
     private var manualRetryAllowed = false
     private var refreshInFlight = false
+    /** Coalesces concurrent callers for the same home and sign-in epoch onto one live `/auth/token` POST. */
+    private class PendingRefresh(val home: String?, val epoch: Long, val waiters: MutableList<(Access) -> Unit>)
+    private var inFlight: PendingRefresh? = null
 
     /** One continuous denial. A successful refresh ends it even if the same sign-in is denied again. */
     private class PanelDenial(val epoch: Long, val base: String) {
@@ -1254,6 +1259,7 @@ object HaAuth {
         dashboardsRetryAfter = 0L
         Dashboards.clear()
         // The last home may be out of reach, and its request then has the thread until it times out: this one doesn't wait.
+        inFlight = null
         exec.shutdown()
         exec = authThread()
         return HomeChange(wasRefused, wasDenied)
@@ -1405,12 +1411,24 @@ object HaAuth {
 
     private fun accessToken(force: Boolean, asked: String?, denial: PanelDenial?, fromManifest: Boolean, done: (Access) -> Unit) {
         val requested = signInGeneration
+        val joined = synchronized(homeLock) {
+            val active = inFlight
+            val target = asked ?: home()
+            if (denial == null && active != null && stillHome(asked) && active.home == target &&
+                active.epoch == cache.generation() && (asked != null || active.epoch == requested)
+            ) {
+                active.waiters += done
+                true
+            } else false
+        }
+        if (joined) return
         onAuthThread {
             var epoch = 0L
             var auth: StoredAuth? = null
             var owner: String? = null
             var net: HomeNetwork? = null
             var automatic = false
+            var flight: PendingRefresh? = null
             val at = synchronized(homeLock) {
                 if (!stillHome(asked)) return@synchronized ANOTHER_HOME
                 // Read before the sign-in and the cache: a token is never labelled with a later sign-in than its own, and a
@@ -1454,6 +1472,7 @@ object HaAuth {
                         else {
                             automatic = trigger
                             refreshInFlight = true
+                            flight = PendingRefresh(owner, epoch, mutableListOf(done)).also { inFlight = it }
                             null
                         }
                     }
@@ -1461,8 +1480,10 @@ object HaAuth {
             }
             val signIn = auth
             val home = owner
-            if (at != null || signIn == null) { done(at ?: ANOTHER_HOME); return@onAuthThread }
+            val activeFlight = flight
+            if (at != null || signIn == null || activeFlight == null) { done(at ?: ANOTHER_HOME); return@onAuthThread }
             dev.glassworks.OpeningTime.mark("refresh")
+            var waiters: List<(Access) -> Unit> = listOf(done)
             val refresh = try {
                 if (home == null) HomeTokens.Refresh(signIn, tokens.refresh(signIn)) else {
                     val homes = prefs.homes
@@ -1474,8 +1495,13 @@ object HaAuth {
                     }.refresh(signIn)
                 }
             } finally {
-                synchronized(homeLock) { refreshInFlight = false }
+                waiters = synchronized(homeLock) {
+                    refreshInFlight = false
+                    if (inFlight === activeFlight) inFlight = null
+                    ArrayList(activeFlight.waiters)
+                }
             }
+            fun replyAll(answer: Access) { for (cb in waiters) cb(answer) }
             dev.glassworks.OpeningTime.mark("refreshed")
             if (refresh == null) {
                 val failure = synchronized(homeLock) {
@@ -1485,7 +1511,7 @@ object HaAuth {
                         else -> Access.Failed("not_at_home", signedOut = false, signIn = epoch)
                     }
                 }
-                done(failure)
+                replyAll(failure)
                 return@onAuthThread
             }
             val issuer = refresh.at
@@ -1512,7 +1538,7 @@ object HaAuth {
                         refusedNow(home, false, epoch, issuer.haBase)
                         if (atDashboard) learnt(home, issuer.haBase, net)
                     }
-                    done(when {
+                    replyAll(when {
                         !here -> ANOTHER_HOME
                         !kept -> Access.Failed("sign_in_changed", signedOut = false, signIn = epoch)
                         // The phone went somewhere else while Home Assistant answered.
@@ -1524,7 +1550,7 @@ object HaAuth {
                     AuthLog.w("token refresh failed: ${r.code} (${r.httpStatus})")
                     val (here, sameEpoch) = synchronized(homeLock) { stillHome(home) to (cache.generation() == epoch) }
                     if (here && !sameEpoch) {
-                        done(Access.Failed("sign_in_changed", signedOut = false, signIn = epoch))
+                        replyAll(Access.Failed("sign_in_changed", signedOut = false, signIn = epoch))
                         return@onAuthThread
                     }
                     // HA Core TokenView._async_handle_refresh_token (2026.10.4, 2026.11.3, 2026.12.2):
@@ -1539,27 +1565,27 @@ object HaAuth {
                         // Pocket switched to another home while this home's refresh was in flight: if its own HTTPS
                         // server revoked it (400 invalid_grant), clear only that background home's sign-in and never report signedOut for the open one.
                         if (revoked) clearHomeRefused(home, issuer, epoch, r.code, backgroundOnly = true)
-                        done(ANOTHER_HOME)
+                        replyAll(ANOTHER_HOME)
                     } else if (authError && home != null &&
                         (takenOut(home, issuer.haBase) || atDashboard && notThere(home, issuer, r.code))
                     ) {
-                        done(Access.Failed(r.code, signedOut = false, signIn = epoch))
+                        replyAll(Access.Failed(r.code, signedOut = false, signIn = epoch))
                     } else if (revoked && home != null && !proves(home, issuer.haBase)) {
                         // Over http nothing proves who answered: a phone is also in other houses, where another Home
                         // Assistant has this address and never knew this sign-in. It stays for its own, and whoever is
                         // there says where they are ([homeRefused]).
                         refusedNow(home, true, epoch, issuer.haBase)
-                        done(Access.Failed(r.code, signedOut = false, signIn = epoch))
+                        replyAll(Access.Failed(r.code, signedOut = false, signIn = epoch))
                     } else if (revoked) {
                         // 400 invalid_grant: decided atomically with the generation under homeLock so a late
                         // refusal never deletes a newer sign-in or stamps signedOut onto it.
                         if (home == null) {
                             val change = synchronized(homeLock) { changeAuthLocked(next = null, expectedEpoch = epoch) }
                             afterAuthChange(change)
-                            if (!change.changed) done(Access.Failed("sign_in_changed", signedOut = false, signIn = epoch))
-                            else done(Access.Failed(r.code, signedOut = true, signIn = change.epoch))
+                            if (!change.changed) replyAll(Access.Failed("sign_in_changed", signedOut = false, signIn = epoch))
+                            else replyAll(Access.Failed(r.code, signedOut = true, signIn = change.epoch))
                         } else {
-                            done(clearHomeRefused(home, issuer, epoch, r.code, backgroundOnly = false))
+                            replyAll(clearHomeRefused(home, issuer, epoch, r.code, backgroundOnly = false))
                         }
                     } else if (authError) {
                         var deniedChanged = false
@@ -1580,7 +1606,7 @@ object HaAuth {
                             }
                         }
                         if (deniedChanged) sayDenied()
-                        done(Access.Failed(r.code, signedOut = false, signIn = epoch, deniedReason = deniedDesc))
+                        replyAll(Access.Failed(r.code, signedOut = false, signIn = epoch, deniedReason = deniedDesc))
                     } else if (r.httpStatus > 0) {
                         // 5xx, proxy 4xx (404, 408, 421, 429), or unexpected 200 while HA restarts: short backoff
                         // capped at 30 s (429 waits 30 s at once).
@@ -1589,11 +1615,11 @@ object HaAuth {
                                 recordServerBackoffLocked(r.code, immediateCap = r.httpStatus == 429)
                             }
                         }
-                        done(Access.Failed(r.code, signedOut = false, signIn = epoch))
+                        replyAll(Access.Failed(r.code, signedOut = false, signIn = epoch))
                     } else {
                         // No answer at all (network_error): no wait of ours, so the panel reconnects at the
                         // transport's own pace after a power cut.
-                        done(Access.Failed(r.code, signedOut = false, signIn = epoch))
+                        replyAll(Access.Failed(r.code, signedOut = false, signIn = epoch))
                     }
                 }
             }

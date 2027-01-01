@@ -35,11 +35,15 @@ interface HttpPoster {
  * name that also resolves to an IPv6 address the panel can't reach still connects over IPv4 at once.
  * [timeoutMs] bounds the connect and each read.
  */
-class UrlConnectionPoster(private val timeoutMs: Int = 10_000, connector: SocketConnector = HappyEyeballs()) : HttpPoster {
+class UrlConnectionPoster(
+    private val timeoutMs: Int = 10_000,
+    connector: SocketConnector = HappyEyeballs(),
+    private val readTimeoutMs: Int = timeoutMs,
+) : HttpPoster {
     private val connection = connector as? HomeConnection
-    private val http = HttpClient(connector, timeoutMs, timeoutMs)
+    private val http = HttpClient(connector, timeoutMs, readTimeoutMs)
 
-    override fun on(connection: HomeConnection) = UrlConnectionPoster(timeoutMs, connection)
+    override fun on(connection: HomeConnection) = UrlConnectionPoster(timeoutMs, connection, readTimeoutMs)
 
     override fun postForm(url: String, body: String): Pair<Int, String> = call {
         http.request("POST", url, mapOf("Content-Type" to "application/x-www-form-urlencoded", "Accept" to "application/json"),
