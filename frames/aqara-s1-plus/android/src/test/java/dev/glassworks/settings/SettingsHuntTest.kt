@@ -21,6 +21,7 @@ import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.radioDefinition
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Mockup
+import dev.glassworks.ui.Uplight
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,7 +38,9 @@ import org.robolectric.annotation.Config
 class SettingsHuntTest {
     private val prefs get() = KioskPrefs(RuntimeEnvironment.getApplication())
 
-    @After fun english() = Language.reset()
+    private val bakeOn = Uplight.bakeOn
+
+    @After fun asItWas() { Language.reset(); Uplight.bakeOn = bakeOn }
 
     private fun open(overview: KioskSettingsOverlay.Overview? = null, model: (android.content.Context) -> KioskSettingsOverlay.Model): KioskSettingsOverlay {
         val a = Mockup.activity()
@@ -255,11 +258,12 @@ class SettingsHuntTest {
 
     /** The Log page is for people: how long a lamp's picture took is for a developer's logcat. */
     @Test fun aLampsPictureIsntNewsForTheLogPage() {
+        // Made in place, so it's there once the menu is drawn. The menu has no picture kept from before, and may make one as it opens.
+        Uplight.bakeOn = { it.run() }
+        org.robolectric.shadows.ShadowLog.clear()
         val o = menu()
         o.previewSection("screen"); Mockup.idle(); Mockup.layout(o)
-        org.robolectric.shadows.ShadowLog.clear()
         o.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(Mockup.W, Mockup.H, android.graphics.Bitmap.Config.ARGB_8888)))
-        settle()
         val baked = org.robolectric.shadows.ShadowLog.getLogs().filter { "baked a light" in it.msg }
         assertTrue("one was made", baked.isNotEmpty())
         assertEquals(listOf(android.util.Log.DEBUG), baked.map { it.type }.distinct())
