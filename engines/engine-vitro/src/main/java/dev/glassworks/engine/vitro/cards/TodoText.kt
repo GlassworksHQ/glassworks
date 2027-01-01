@@ -107,7 +107,7 @@ internal class TodoText(context: Context) : CssWrapText(context) {
     override fun onDraw(canvas: Canvas) {
         if (cast?.shapes == true) GeckoUnderline.draw(this, canvas, shadows = true)
         super.onDraw(canvas)
-        if (!TextCast.sharpPass) GeckoUnderline.draw(this, canvas)
+        if (!TextCast.casting) GeckoUnderline.draw(this, canvas)
     }
 
     /** Changes the spans of the text, shown and whole, without breaking its lines again. */
