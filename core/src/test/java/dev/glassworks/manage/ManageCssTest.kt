@@ -90,6 +90,22 @@ class ManageCssTest {
         }
     }
 
+    /** A finger needs 44 px: the menu button has them around its two lines, without moving anything, and so has each row. */
+    @Test
+    fun thePhonesMenuIsLargeEnoughForAFinger() {
+        val rules = rules(PAGE)
+        val button = listOf(El("header", "top"), El("details", "menu"), El("summary"))
+        fun px(prop: String) = computed(rules, button, prop)!!.split(" ").map { it.removeSuffix("px").toInt() }
+        val (tall, wide) = px("padding")
+        assertEquals("content-box", computed(rules, button, "box-sizing"))
+        assertEquals(44, px("height").single() + 2 * tall)
+        assertEquals(44, px("width").single() + 2 * wide)
+        assertEquals("the header keeps its height", listOf(-tall, -wide), px("margin"))
+        val drop = listOf(El("header", "top"), El("details", "menu"), El("div", "drop"))
+        val rows = listOf(listOf(El("nav"), El("a", "ni")), listOf(El("nav"), El("details", "off"), El("summary")), listOf(El("form", "who"), El("button")))
+        for (row in rows) assertEquals(row.last().tag, "44px", computed(rules, drop + row, "min-height"))
+    }
+
     /** #29: the Legacy chip's limits stay hidden until hover, focus or a tap; then they sit under the chip, above the page. */
     @Test
     fun legacyTipIsHiddenAtRest() {

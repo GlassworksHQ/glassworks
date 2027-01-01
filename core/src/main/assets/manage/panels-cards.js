@@ -192,18 +192,23 @@ export function cards(ctx) {
     if (save.length && whose !== 'all') kids.push(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':backup', onclick: () => backUp(save) }, words.backUp));
     if (whose !== 'all' && list.some((p) => can(p, 'screen'))) kids.push(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':control', onclick: () => ctx.open(list[0], '/remote') }, words.control));
     if (!kids.length) return null;
-    return h('details', { class: 'fmenu', open: opened === whose || undefined, ontoggle: (e) => { if (e.target.open) opened = whose; else if (opened === whose) opened = null; } }, h('summary', { class: 'pill sm', 'data-f': whose + ':more', 'aria-label': words.more }, whose === 'all' ? words.more : '···'), h('div', {}, ...kids));
+    return h('details', { class: 'fmenu', open: opened === whose || undefined, ontoggle: (e) => {
+      if (!e.target.open) { if (opened === whose) opened = null; return; }
+      // One at a time: two would lie over each other, and neither says whose it is.
+      opened = whose;
+      for (const d of ctx.card.querySelectorAll('details[open]')) if (d !== e.target) d.open = false;
+    } }, h('summary', { class: 'pill sm', 'data-f': whose + ':more', 'aria-label': words.more }, whose === 'all' ? words.more : '···'), h('div', {}, ...kids));
   }
 
-  /** One panel's row. [main]: it has the page's one white button. */
-  function card(p, main) {
+  /** One panel's row. [main]: it has the page's one white button. [several]: there's a toolbar to pick it for. */
+  function card(p, main, several) {
     const v = verdict(p);
     const m = of(p);
     const up = p.reach.state === 'up';
     const [tone, word] = up ? [v.tone, needs(p) ? words.look2 : words.online] : ctx.tone[p.reach.state];
     const where = [p.area || words.noArea, up ? p.settings.frame : p.host, versionOf(p), p.health && fill(words.upFor, { time: p.health.up })].filter(Boolean).join(' · ');
     return h('article', { class: 'fcard', 'data-panel': p.origin, 'aria-label': p.name },
-      usable(p) ? h('input', { type: 'checkbox', checked: !out.has(p.origin), 'data-f': p.origin + ':pick', 'aria-label': fill(words.pick, { name: p.name }), onchange: (e) => {
+      several && usable(p) ? h('input', { type: 'checkbox', checked: !out.has(p.origin), 'data-f': p.origin + ':pick', 'aria-label': fill(words.pick, { name: p.name }), onchange: (e) => {
         if (e.target.checked) out.delete(p.origin); else out.add(p.origin);
         draw();
       } }) : h('i', { class: 'fno' }),
@@ -258,9 +263,10 @@ export function cards(ctx) {
     const main = t.look.find((p) => p.reach.state === 'up');
     // Out only when every one of them needs a look.
     const none = list.length > 0 && t.look.length === list.length;
+    const tools = toolbar(list, !main);
     redraw(ctx.card,
       list.length ? h('div', { class: 'home' + (list.length > 6 ? ' many' : '') }, h('div', { class: 'lamp' + (none ? ' off' : ''), style: `--h:${level(list).toFixed(2)}` }), ...ctx.panels().map(hung)) : null,
-      ...(list.length ? list.map((p) => card(p, p === main)) : [note(words.empty, h('button', { class: 'pill', type: 'button', 'data-f': 'find', onclick: ctx.find }, words.checkAgain))]), toolbar(list, !main));
+      ...(list.length ? list.map((p) => card(p, p === main, !!tools)) : [note(words.empty, h('button', { class: 'pill', type: 'button', 'data-f': 'find', onclick: ctx.find }, words.checkAgain))]), tools);
   }
 
   /** The list is gone (signed out): the pictures go with it. */

@@ -528,7 +528,8 @@ ${foot(viewer)}"""
                         """<input class="fld" name="user" value="${esc(safe { item.user() })}" placeholder="${esc(manageText("manage.edit.user"))}" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus aria-label="${esc(manageText("manage.edit.user"))}">"""
                     sheet(item.title, "",
                         """<div class="flds">$user""" +
-                            """<input class="fld" type="password" name="password" value="" placeholder="${if (set) esc(manageText("manage.edit.newPassword")) else esc(manageText("manage.edit.password"))}" autocomplete="new-password"${if (item.askUser) "" else " autofocus"} aria-label="${esc(manageText("manage.edit.password"))}"></div>""",
+                            """<input class="fld" type="password" name="password" value="" placeholder="${if (set) esc(manageText("manage.edit.newPassword")) else esc(manageText("manage.edit.password"))}" autocomplete="new-password"${if (item.askUser) "" else " autofocus"} aria-label="${esc(manageText("manage.edit.password"))}"${if (set) " aria-describedby=\"dlg-k\"" else ""}></div>""" +
+                            if (set) SHEET.fill("keep", "text" to manageText("manage.edit.keepPassword")) else "",
                         manageText("manage.edit.save"), d.problem, more = if (set) """<button class="pill" type="submit" name="clear" value="1">${esc(manageText("manage.edit.clear"))}</button>""" else "")
                 }
                 is SettingsItem.Choice -> item.group?.let { group -> sheet(item.title, "", select(item, group), manageText("manage.edit.save"), d.problem) }
@@ -1161,7 +1162,7 @@ input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font
 .ask .two{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ask .two form{margin:0}.ask .two .no-ha{flex:1 1 100%;margin:0 0 4px}.ask .two .left{color:var(--muted);font-size:14px;margin-left:auto}.ask .pill{min-width:112px;text-align:center}
 @media (max-width:900px){.side{display:none}.main{margin:0;padding:18px 16px 40px}
 .top{display:flex;align-items:center;gap:12px;padding:16px 16px 10px;font-size:17px;font-weight:500;position:relative;z-index:5}.top .m{width:26px;height:26px}.top>span{flex:1}
-.menu>summary{list-style:none;cursor:pointer;width:28px;height:22px;display:flex;flex-direction:column;justify-content:center;gap:6px}.menu>summary::-webkit-details-marker{display:none}
+.drop .ni,.drop details.off summary,.drop .who button{min-height:44px}.menu>summary{list-style:none;cursor:pointer;box-sizing:content-box;width:28px;height:22px;padding:11px 8px;margin:-11px -8px;display:flex;flex-direction:column;justify-content:center;gap:6px}.menu>summary::-webkit-details-marker{display:none}
 .drop .brand{display:none}.menu>summary>span{display:block;height:2px;border-radius:2px;background:var(--fg)}
 .menu .drop{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--bg);border-bottom:1px solid var(--edge);padding:16px;max-height:80vh;overflow:auto;font-weight:400}
 .lg{display:flex;width:max-content;margin:6px 0 0}
@@ -1188,12 +1189,12 @@ input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font
 .tms{display:flex;flex-direction:column;gap:10px;margin-top:16px}.tm{display:flex;align-items:center;gap:16px;color:var(--muted);font-size:16.5px}.tm span{flex:1}
 .tm input{padding:9px 14px;border-radius:12px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:20px}
 .dlg h2{font-size:27px;font-weight:300;letter-spacing:-.02em;line-height:1.15;margin:0 0 10px}.dlg>p{color:var(--muted);margin:0 0 20px;font-size:16px}
-.code{position:relative;display:flex;gap:14px;width:max-content;max-width:100%}.code span{width:62px;height:72px;border-radius:14px;background:var(--glass);border:1px solid var(--edge)}
-.code input{position:absolute;inset:0;width:100%;border:0;background:transparent;color:var(--fg);font:30px/72px ui-monospace,"SF Mono",Menlo,monospace;
-padding:0 0 0 calc(31px - .5ch);letter-spacing:calc(76px - 1ch);caret-color:var(--sky);outline:none}
+.code{--w:442px;--gap:14px;--step:calc((var(--w) + var(--gap))/6);position:relative;display:flex;gap:var(--gap);width:var(--w);max-width:100%;overflow:hidden;overflow:clip}.code span{flex:1;height:72px;border-radius:14px;background:var(--glass);border:1px solid var(--edge)}
+.code input{position:absolute;inset:0 auto 0 0;width:calc(100% + var(--step));border:0;background:transparent;color:var(--fg);font:30px/72px ui-monospace,"SF Mono",Menlo,monospace;
+padding:0 0 0 calc((var(--step) - var(--gap))/2 - .5ch);letter-spacing:calc(var(--step) - 1ch);caret-color:var(--sky);outline:none}
 .code:focus-within span{border-color:var(--ink-sky)}
 .main p.err,.dlg p.err{position:relative;padding-left:19px;color:var(--fg);font-size:15px;margin:14px 0 0}.main p.err{margin:10px 0}.err::before{content:"";position:absolute;left:0;top:.45em;width:8px;height:8px;border-radius:50%;background:var(--rose)}
 .dbtns{display:flex;flex:none;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:22px}
-@media (max-width:600px){.code{gap:8px}.code span{width:42px;height:56px}.code input{font-size:22px;line-height:56px;padding-left:calc(21px - .5ch);letter-spacing:calc(50px - 1ch)}.dlg{padding:24px 20px 20px}.dlg h2{font-size:25px}.dbtns .pill{flex:1 1 auto;padding:14px 18px;text-align:center}.scrim.low{place-items:end stretch;padding:28px 0 0}.low .dlg{max-width:none;max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);border-width:1px 0 0;border-radius:${Tokens.R_DIALOG}px ${Tokens.R_DIALOG}px 0 0;padding-bottom:max(24px,env(safe-area-inset-bottom))}}"""
+@media (max-width:600px){.code{--gap:8px;--w:min(292px,100vw - 74px)}.code span{height:56px}.code input{font-size:22px;line-height:56px}.dlg{padding:24px 20px 20px}.dlg h2{font-size:25px}.dbtns .pill{flex:1 1 auto;padding:14px 18px;text-align:center}.scrim.low{place-items:end stretch;padding:28px 0 0}.low .dlg{max-width:none;max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);border-width:1px 0 0;border-radius:${Tokens.R_DIALOG}px ${Tokens.R_DIALOG}px 0 0;padding-bottom:max(24px,env(safe-area-inset-bottom))}}"""
     }
 }

@@ -902,7 +902,20 @@ async function exact(part) {
     assert.equal(did.splice(0).length, 2, 'and then it asks again');
   });
 
-  // A menu left open holds nothing up on another part of the page.
+  // Menus: one at a time, and one left open holds nothing up on another part of the page.
+  await check('exact', 'one menu at a time', async () => {
+    await fresh('panels');
+    const menu = (name) => of(name) + ".querySelector('details')";
+    await js(menu('Kitchen') + ".querySelector('summary').click()");
+    await until(menu('Kitchen') + '.open', "Kitchen's menu");
+    await js(menu('Bedroom') + ".querySelector('summary').click()");
+    await sleep(200);
+    await look(360, 'light');
+    await shot('33-menu-phone');
+    await look(1440, 'dark');
+    assert.ok(!(await js(menu('Kitchen') + '.open')), "Kitchen's closed again");
+    assert.ok(await js(menu('Bedroom') + '.open'));
+  });
   await check('follow', 'a menu left open does not stop the settings from following', async () => {
     await fresh('panels');
     await js(of('Kitchen') + ".querySelector('summary').click()");
@@ -927,6 +940,33 @@ async function exact(part) {
     assert.ok((await js(of('Kitchen') + '.textContent')).includes('9 days, 9 h'));
     await js("document.querySelector('[data-f=\"tab:settings\"]').click()");
     assert.ok(await js(radio + ".querySelector('.cpa')"), 'and it still waits for its answer');
+  });
+
+  // One panel that can be reached: nothing to pick it for, so no box. Two, and there is.
+  await check('exact', 'no box without a toolbar', async () => {
+    await fresh('panels');
+    assert.equal(await js("document.querySelectorAll('#gw-list .fcard input').length"), 2);
+    const rest = devices.splice(1);
+    try {
+      await call('Page.navigate', { url: PAGE });
+      await until("document.querySelectorAll('#gw-list .fcard').length === 1 && document.querySelector('#gw-list .chip').textContent === 'Up'", 'the only panel');
+      await look(360, 'light');
+      await shot('34-one-panel-phone');
+      await look(1440, 'dark');
+      await shot('34-one-panel');
+    } finally {
+      devices.push(...rest);
+    }
+    await fresh('panels');
+    try {
+      delete panels[B];
+      delete hellos[B];
+      await js('window.gwMinute()');
+      assert.equal(await js("document.querySelectorAll('.fbar').length"), 0);
+      assert.equal(await js("document.querySelectorAll('#gw-list .fcard input').length"), 0);
+    } finally {
+      hellos[B] = S1;
+    }
   });
 
   // Nothing in Home Assistant yet: a button looks again, once there is one.

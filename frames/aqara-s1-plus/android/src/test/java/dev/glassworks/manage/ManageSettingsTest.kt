@@ -174,7 +174,9 @@ class ManageSettingsTest {
         fun post(path: String, vararg p: Pair<String, String>) = b.post(path, form(b, "camera", key, *p))
         pages += b.get("/camera").text()
         val dialog = b.get("/camera?edit=ONVIF+stream%2FSign-in").text().also { pages += it }
-        assertTrue("an empty field for a new one", dialog.contains("type=\"password\" name=\"password\" value=\"\" placeholder=\"${esc(SettingsChange.NEW_PASSWORD)}\""))
+        assertTrue("an empty field for a new one", dialog.contains("type=\"password\" name=\"password\" value=\"\" placeholder=\"New password\""))
+        // Under the field, where it wraps: in it, a phone cut it off.
+        assertTrue("how to keep the one that's set", dialog.contains("aria-describedby=\"dlg-k\"></div><p class=\"wpl\" id=\"dlg-k\">Leave the password empty to keep the current one.</p>"))
         assertFalse("no Show", dialog.contains(">Show</button>") || dialog.contains("/settings/reveal"))
         for (r in listOf(post("/settings/reveal"), b.get("/settings/reveal"), b.get("/settings/reveal?section=camera&key=ONVIF+stream%2FSign-in"))) {
             assertEquals("the reveal route is gone", 404, r.status)
@@ -190,6 +192,7 @@ class ManageSettingsTest {
         pages += b.get("/camera?edit=ONVIF+stream%2FSign-in").text()
         assertEquals(303, post("/settings", "clear" to "1").status)
         assertNull("Clear removes it", stored)
+        assertFalse("none to keep", b.get("/camera?edit=ONVIF+stream%2FSign-in").text().contains("dlg-k\">"))
         for (p in pages) assertFalse("never on a page", p.contains(secret) || p.contains("made-up-new-8"))
         assertFalse("never in the Log", f.events.any { it.contains(secret) || it.contains("made-up-new-8") })
         assertTrue(f.events.contains("Alex set Camera › ONVIF stream › Sign-in") && f.events.contains("Alex cleared Camera › ONVIF stream › Sign-in"))
