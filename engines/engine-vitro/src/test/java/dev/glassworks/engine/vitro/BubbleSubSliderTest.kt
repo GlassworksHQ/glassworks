@@ -338,4 +338,128 @@ class BubbleSubSliderTest {
         assertTrue(trigger.hasFocus())
         assertEquals(2, calls.size)
     }
+
+    /** Tap-to-open sub-button sliders work with inherited entities, on slider/separator/media-player/sub-buttons/pop-up cards, and in bottom groups (scoped to the owning group). */
+    @Test
+    fun tapToOpenSlidersWorkAcrossAllCardsInheritedEntitiesAndBottomGroupsAtEveryPanelDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "brightness" to 128, "entity_picture" to "/local/desk.jpg")))
+                store.putLocal(EntityState("input_number.desk", "40", mapOf("friendly_name" to "Desk", "min" to 0, "max" to 100, "step" to 1)))
+                store.putLocal(EntityState("media_player.tv", "playing", mapOf("friendly_name" to "TV", "volume_level" to 0.5, "supported_features" to 4)))
+                store.putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
+                fun makeCtx() = VitroCardContext(
+                    context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+                    accessToken = { FakeHaServer.TOKEN },
+                    callService = { d, s, data, _ -> calls += "$d.$s ${data?.optString("entity_id")}" },
+                    callServiceThen = { d, s, data, _, done -> calls += "$d.$s ${data?.optString("entity_id")}"; done(true) },
+                    navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                )
+
+                // 1. Inherited entity on button, slider button, separator, media-player, pop-up, and bottom sub-buttons are all native.
+                val nativeConfigs = listOf(
+                    """{"type":"custom:bubble-card","card_type":"button","entity":"light.desk","sub_button":[{"sub_button_type":"slider"}]}""",
+                    """{"type":"custom:bubble-card","card_type":"button","button_type":"slider","entity":"light.desk","sub_button":[{"sub_button_type":"slider","entity":"input_number.desk"}]}""",
+                    """{"type":"custom:bubble-card","card_type":"separator","entity":"light.desk","name":"Lights","sub_button":[{"sub_button_type":"slider"}]}""",
+                    """{"type":"custom:bubble-card","card_type":"media-player","entity":"media_player.tv","sub_button":[{"sub_button_type":"slider","entity":"input_number.desk"}]}""",
+                    """{"type":"custom:bubble-card","card_type":"sub-buttons","sub_button":{"bottom":[{"group":[{"sub_button_type":"slider","entity":"input_number.desk","tap_to_slide":true},{"entity":"switch.fan","icon":"mdi:fan"}],"justify_content":"start"},{"group":[{"entity":"switch.fan","icon":"mdi:lamp"}],"justify_content":"end"}]}}""",
+                    """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#s","entity":"light.desk","sub_button":[{"sub_button_type":"slider"}],"cards":[]}""",
+                    """{"type":"custom:bubble-card","card_type":"button","button_type":"name","name":"None","sub_button":[{"sub_button_type":"slider"}]}""",
+                )
+                for (raw in nativeConfigs) {
+                    val parsed = LovelaceParser.parseCard(JSONObject(raw))
+                    assertTrue("dp=$dp expected native for $raw, got ${parsed.unsupportedOptions}", parsed.unsupportedOptions.isEmpty())
+                }
+
+                // 2. Bottom group overlay on standalone sub-buttons card: scoped to its group bounds (LTR & RTL) and hides only its own group!
+                for (rtl in listOf(false, true)) {
+                    if (rtl) HaLocale.set(FrontendLocale(language = "fa"))
+                    try {
+                        val card = BubbleCardView(makeCtx(), LovelaceParser.parseCard(JSONObject(nativeConfigs[4])))
+                        activity.setContentView(card)
+                        layout(card, Math.round(324 * dp), Math.round(56 * dp))
+                        val layer = requireNotNull(card.subLayer)
+                        val allViews = layer.views.values.toList()
+                        val group0Btn0 = allViews[0]
+                        val group0Btn1 = allViews[1]
+                        val group1Btn0 = allViews[2]
+                        assertTrue(group0Btn0.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+                        ShadowLooper.idleMainLooper()
+                        val window = requireNotNull(shadowOf(activity.application).latestPopupWindow)
+                        assertTrue("dp=$dp rtl=$rtl bottom slider opened", window.isShowing)
+                        layout(card, Math.round(324 * dp), Math.round(56 * dp))
+                        layout(window.contentView, Math.round(600 * dp), Math.round(700 * dp))
+                        val slider = window.slider()
+                        val close = ParityViews.all(window.contentView).single { it.isClickable && it.contentDescription != null && it !== slider.track }
+                        // Group 0 views hidden, group 1 view stays visible!
+                        assertEquals("dp=$dp rtl=$rtl group0 btn0 hidden", 0f, group0Btn0.alpha, 0.001f)
+                        assertEquals("dp=$dp rtl=$rtl group0 btn1 hidden", 0f, group0Btn1.alpha, 0.001f)
+                        assertEquals("dp=$dp rtl=$rtl group1 btn0 visible", 1f, group1Btn0.alpha, 0.001f)
+                        // Overlay spans group 0's bounding box (width = left..right of group 0, centered vertically in group 0).
+                        val gLeft = minOf(group0Btn0.left, group0Btn1.left)
+                        val gRight = maxOf(group0Btn0.right, group0Btn1.right)
+                        val gTop = minOf(group0Btn0.top, group0Btn1.top)
+                        val screen = IntArray(2).also(layer::getLocationOnScreen)
+                        val here = IntArray(2).also(window.contentView::getLocationOnScreen)
+                        val ox = screen[0] - here[0]
+                        val oy = screen[1] - here[1]
+                        val minEdge = minOf(slider.left, close.left) - ox
+                        val maxEdge = maxOf(slider.right, close.right) - ox
+                        assertEquals("dp=$dp rtl=$rtl overlay starts at group0", gLeft.toFloat(), minEdge.toFloat(), 1.5f)
+                        assertEquals("dp=$dp rtl=$rtl overlay ends at group0", gRight.toFloat(), maxEdge.toFloat(), 1.5f)
+                        assertEquals("dp=$dp rtl=$rtl overlay top matches group0", gTop.toFloat(), (slider.top - oy).toFloat(), 1.5f)
+                        assertEquals("dp=$dp rtl=$rtl close height 36dp", 36f * dp, close.height.toFloat(), 1f)
+                        window.dismiss()
+                        ShadowLooper.idleMainLooper()
+                        assertEquals("dp=$dp rtl=$rtl group0 btn0 restored", 1f, group0Btn0.alpha, 0.001f)
+                        assertEquals("dp=$dp rtl=$rtl group0 btn1 restored", 1f, group0Btn1.alpha, 0.001f)
+                    } finally {
+                        HaLocale.reset()
+                    }
+                }
+
+                // 3. Media-player main tap-to-open slider hides transport buttons while open and restores on dismiss.
+                val mediaCard = BubbleCardView(makeCtx(), LovelaceParser.parseCard(JSONObject(nativeConfigs[3])))
+                activity.setContentView(mediaCard)
+                layout(mediaCard, Math.round(324 * dp), Math.round(50 * dp))
+                val mediaTrigger = mediaCard.subLayer!!.atEnd.first()
+                assertTrue(mediaTrigger.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+                ShadowLooper.idleMainLooper()
+                val mediaWin = requireNotNull(shadowOf(activity.application).latestPopupWindow)
+                assertTrue("dp=$dp media slider hides play button", mediaCard.media!!.buttons["play"]!!.alpha == 0f)
+                mediaWin.dismiss()
+                ShadowLooper.idleMainLooper()
+                assertEquals("dp=$dp media slider restores play button", 1f, mediaCard.media!!.buttons["play"]!!.alpha, 0.001f)
+
+                // 4. Separator main tap-to-open slider keeps separator title/line row visible (cards/separator/create.js has no iconContainer/nameContainer).
+                val sepCard = BubbleCardView(makeCtx(), LovelaceParser.parseCard(JSONObject(nativeConfigs[2])))
+                activity.setContentView(sepCard)
+                layout(sepCard, Math.round(324 * dp), Math.round(40 * dp))
+                assertTrue(sepCard.subLayer!!.atEnd.first().performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+                ShadowLooper.idleMainLooper()
+                val sepWin = requireNotNull(shadowOf(activity.application).latestPopupWindow)
+                assertEquals("dp=$dp separator row stays visible", 1f, (sepCard.getChildAt(0) as android.view.ViewGroup).getChildAt(0).alpha, 0.001f)
+                assertEquals("dp=$dp separator sub-button hidden", 0f, sepCard.subLayer!!.atEnd.first().alpha, 0.001f)
+                sepWin.dismiss()
+                ShadowLooper.idleMainLooper()
+
+                // 5. Slider sub-button with no entity on sub-button or card still opens read-only overlay.
+                val noEntCard = BubbleCardView(makeCtx(), LovelaceParser.parseCard(JSONObject(nativeConfigs[6])))
+                activity.setContentView(noEntCard)
+                layout(noEntCard, Math.round(324 * dp), Math.round(50 * dp))
+                assertTrue(noEntCard.subLayer!!.atEnd.first().performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+                ShadowLooper.idleMainLooper()
+                val noEntWin = requireNotNull(shadowOf(activity.application).latestPopupWindow)
+                assertTrue("dp=$dp entityless tap-to-open slider opens", noEntWin.isShowing)
+                assertFalse("dp=$dp entityless slider is disabled", noEntWin.slider().track.isEnabled)
+                noEntWin.dismiss()
+                ShadowLooper.idleMainLooper()
+            }
+        } finally {
+            metrics.density = saved
+        }
+    }
 }

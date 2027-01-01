@@ -5747,6 +5747,7 @@
           "media_player",
           "number",
           "person",
+          "plant",
           "remote",
           "scene",
           "schedule",
@@ -5822,6 +5823,7 @@
               "media_player",
               "number",
               "person",
+              "plant",
               "remote",
               "scene",
               "schedule",
@@ -5983,149 +5985,14 @@
           }
         }
       },
-      "bubbleInlineSlider": {
-        "note": "Bubble Card 3.4.3 components/sub-button/types/slider/index.js replaces the host, including its actions, with the slider. It passes only the slider options listed here.",
-        "required": [
-          "always_visible"
-        ],
-        "why": "Tap-to-open sliders need a supported entity of their own in a button’s main row. Other sub-button sliders must be always visible.",
-        "keys": {
-          "sub_button_type": "any",
-          "always_visible": {
-            "values": [
-              true
-            ],
-            "why": "Tap-to-open sliders need a supported entity of their own in a button’s main row. Other sub-button sliders must be always visible."
-          },
-          "show_button_info": "@bool",
-          "entity": "@bubbleEntity",
-          "name": "@bubbleName",
-          "icon": "@bubbleIcon",
-          "show_name": "@bool",
-          "show_icon": "@bool",
-          "show_state": "@bool",
-          "show_attribute": "@bool",
-          "attribute": "@bubbleSubAttribute",
-          "show_last_changed": "@bool",
-          "show_last_updated": "@bool",
-          "state_content": {
-            "list": "@bubbleStateContent"
-          },
-          "scrolling_effect": "@bool",
-          "fill_width": "@bool",
-          "width": {
-            "range": [
-              0,
-              null
-            ],
-            "exclusive": [
-              "min"
-            ],
-            "why": "Vitro reads a sub-button's width as a number"
-          },
-          "custom_height": {
-            "range": [
-              0,
-              null
-            ],
-            "exclusive": [
-              "min"
-            ]
-          },
-          "hide_when_parent_unavailable": "@bool",
-          "visibility": {
-            "list": "@bubbleSubCondition"
-          },
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action",
-          "light_slider_type": {
-            "values": [
-              "brightness",
-              "hue",
-              "saturation",
-              "white_temp"
-            ]
-          },
-          "cover_slider_type": {
-            "values": [
-              "position",
-              "tilt_position"
-            ]
-          },
-          "min_value": {
-            "range": [
-              null,
-              null
-            ],
-            "why": "Vitro reads a slider's numbers as numbers"
-          },
-          "max_value": {
-            "range": [
-              null,
-              null
-            ],
-            "why": "Vitro reads a slider's numbers as numbers"
-          },
-          "hue_force_saturation_value": {
-            "range": [
-              null,
-              null
-            ],
-            "why": "Vitro reads a slider's numbers as numbers"
-          },
-          "step": {
-            "range": [
-              0,
-              null
-            ],
-            "exclusive": [
-              "min"
-            ]
-          },
-          "light_transition_time": {
-            "range": [
-              0,
-              null
-            ]
-          },
-          "tap_to_slide": "@bool",
-          "relative_slide": "@bool",
-          "read_only_slider": "@bool",
-          "slider_live_update": "@bool",
-          "allow_light_slider_to_0": "@bool",
-          "light_transition": "@bool",
-          "invert_slider_value": "@bool",
-          "hue_force_saturation": "@bool",
-          "slider_fill_orientation": {
-            "values": [
-              "left",
-              "right",
-              "top",
-              "bottom"
-            ]
-          },
-          "slider_value_position": {
-            "values": [
-              "right",
-              "left",
-              "center",
-              "hidden",
-              "inline-end",
-              "inline-start"
-            ]
-          },
-          "use_accent_color": "@bool"
-        }
-      },
       "bubbleSubButton": {
         "by": "sub_button_type",
         "default": "default",
-        "why": "Vitro draws plain sub-buttons, supported menus and always-visible sliders",
+        "why": "Vitro draws plain sub-buttons, supported menus and sliders",
         "cases": {
           "default": "@bubblePlainSubButton",
           "select": "@bubblePlainSubButton",
-          "slider": "@bubbleInlineSlider"
+          "slider": "@bubbleSliderSubButton"
         }
       },
       "bubbleSubItem": {
@@ -6188,8 +6055,9 @@
         ]
       },
       "bubbleButton": {
+        "note": "Non-slider buttons (switch, state, name) pass withSlider: false (src/cards/button/create.js:58,71), so slider_live_update, slider_fill_orientation, slider_value_position and read_only_slider are unread here; tap_to_slide is still read at create.js:72,76-78 and stays excluded",
         "keys": {
-          "sub_button": "@bubbleButtonSubs",
+          "sub_button": "@bubbleSubButtons",
           "card_type": "any",
           "button_type": "any",
           "entity": "@bubbleEntity",
@@ -6201,12 +6069,16 @@
           "show_state": "@bool",
           "show_attribute": "@bool",
           "attribute": "@bubbleAttribute",
+          "state_content": {
+            "list": "@bubbleStateContent"
+          },
           "show_last_changed": "@bool",
           "show_last_updated": "@bool",
           "use_accent_color": "@bool",
           "state_color": "@bool",
           "scrolling_effect": "@bool",
           "card_layout": "@bubbleLayouts",
+          "columns": "@bubbleColumns",
           "rows": "@bubbleRows",
           "grid_options": "@bubbleGridOptions",
           "tap_action": "@action",
@@ -6214,25 +6086,20 @@
           "double_tap_action": "@action",
           "button_action": {
             "keys": {
+              "entity": "@bubbleEntity",
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@action",
-              "entity": "@bubbleEntity"
+              "double_tap_action": "@action"
             }
           },
           "styles": "@bubbleButtonStyles",
           "modules": "any",
-          "state_content": {
-            "list": "@bubbleStateContent"
-          },
-          "columns": "@bubbleColumns",
+          "auto_close": "any",
           "slider_live_update": "any",
           "slider_fill_orientation": "any",
           "slider_value_position": "any",
-          "read_only_slider": "any",
-          "auto_close": "any"
-        },
-        "note": "Non-slider buttons (switch, state, name) pass withSlider: false (src/cards/button/create.js:58,71), so slider_live_update, slider_fill_orientation, slider_value_position and read_only_slider are unread here; tap_to_slide is still read at create.js:72,76-78 and stays excluded"
+          "read_only_slider": "any"
+        }
       },
       "bubblePaint": {
         "paint": "color",
@@ -8937,207 +8804,6 @@
         "why": "Bubble formats nested attributes and forecasts in the web card",
         "pattern": "^(?:(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*|\\s*(?![\\s\\S]*forecast)(?:[A-Za-z0-9_]*|entity-id|last-(?:changed|updated|triggered))\\s*)$"
       },
-      "bubbleOpenSlider": {
-        "note": "BubbleSubSlider covers the top row of a button. The main sub-button names the slider's entity. Bottom groups still need Bubble Card.",
-        "required": [
-          "sub_button_type",
-          "entity"
-        ],
-        "keys": {
-          "sub_button_type": {
-            "values": [
-              "slider"
-            ]
-          },
-          "always_visible": {
-            "values": [
-              false
-            ]
-          },
-          "show_background": "@bool",
-          "entity": {
-            "entity": [
-              "light",
-              "fan",
-              "cover",
-              "media_player",
-              "input_number",
-              "number",
-              "climate",
-              "sensor"
-            ]
-          },
-          "name": "@bubbleName",
-          "icon": "@bubbleIcon",
-          "show_name": "@bool",
-          "show_icon": "@bool",
-          "show_state": "@bool",
-          "show_attribute": "@bool",
-          "attribute": "@bubbleSubAttribute",
-          "show_last_changed": "@bool",
-          "show_last_updated": "@bool",
-          "state_content": {
-            "list": "@bubbleStateContent"
-          },
-          "scrolling_effect": "@bool",
-          "fill_width": "@bool",
-          "width": {
-            "range": [
-              0,
-              null
-            ],
-            "exclusive": [
-              "min"
-            ],
-            "why": "Vitro reads a sub-button's width as a number"
-          },
-          "custom_height": {
-            "range": [
-              0,
-              null
-            ],
-            "exclusive": [
-              "min"
-            ]
-          },
-          "hide_when_parent_unavailable": "@bool",
-          "visibility": {
-            "list": "@bubbleSubCondition"
-          },
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action",
-          "light_slider_type": {
-            "values": [
-              "brightness",
-              "hue",
-              "saturation",
-              "white_temp"
-            ]
-          },
-          "cover_slider_type": {
-            "values": [
-              "position",
-              "tilt_position"
-            ]
-          },
-          "min_value": {
-            "range": [
-              null,
-              null
-            ],
-            "why": "Vitro reads a slider's numbers as numbers"
-          },
-          "max_value": {
-            "range": [
-              null,
-              null
-            ],
-            "why": "Vitro reads a slider's numbers as numbers"
-          },
-          "hue_force_saturation_value": {
-            "range": [
-              null,
-              null
-            ],
-            "why": "Vitro reads a slider's numbers as numbers"
-          },
-          "step": {
-            "range": [
-              0,
-              null
-            ],
-            "exclusive": [
-              "min"
-            ]
-          },
-          "light_transition_time": {
-            "range": [
-              0,
-              null
-            ]
-          },
-          "tap_to_slide": "@bool",
-          "relative_slide": "@bool",
-          "read_only_slider": "@bool",
-          "slider_live_update": "@bool",
-          "allow_light_slider_to_0": "@bool",
-          "light_transition": "@bool",
-          "invert_slider_value": "@bool",
-          "hue_force_saturation": "@bool",
-          "slider_fill_orientation": {
-            "values": [
-              "left",
-              "right",
-              "top",
-              "bottom"
-            ]
-          },
-          "slider_value_position": {
-            "values": [
-              "right",
-              "left",
-              "center",
-              "hidden",
-              "inline-end",
-              "inline-start"
-            ]
-          },
-          "use_accent_color": "@bool"
-        }
-      },
-      "bubbleMainButton": {
-        "anyOf": [
-          "@bubbleSubButton",
-          "@bubbleOpenSlider"
-        ]
-      },
-      "bubbleMainItem": {
-        "anyOf": [
-          "@bubbleMainButton",
-          {
-            "keys": {
-              "group": {
-                "list": "@bubbleMainButton",
-                "array": true
-              },
-              "name": "any",
-              "buttons_layout": {
-                "values": [
-                  "inline",
-                  "column"
-                ]
-              },
-              "justify_content": "text"
-            },
-            "required": [
-              "group"
-            ]
-          }
-        ]
-      },
-      "bubbleButtonSubs": {
-        "anyOf": [
-          {
-            "list": "@bubbleMainButton",
-            "array": true
-          },
-          {
-            "keys": {
-              "main": {
-                "list": "@bubbleMainItem",
-                "array": true
-              },
-              "bottom": {
-                "list": "@bubbleSubItem",
-                "array": true
-              },
-              "main_layout": "@bubbleSubLayout",
-              "bottom_layout": "@bubbleSubLayout"
-            }
-          }
-        ]
-      },
       "bubbleJinja": {
         "pattern": "^(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*$"
       },
@@ -9445,6 +9111,536 @@
             "array": true
           }
         ]
+      },
+      "bubbleSliderSubButton": {
+        "note": "Bubble Card 3.4.3 components/sub-button/types/slider/index.js: always_visible renders inline (replacing the host); omitted/false opens a card-level overlay in main or a group-scoped overlay in bottom. Entity defaults to the card entity.",
+        "keys": {
+          "sub_button_type": "any",
+          "always_visible": "@bool",
+          "show_button_info": "@bool",
+          "show_background": "@bool",
+          "state_background": "@bool",
+          "light_background": "@bool",
+          "content_layout": {
+            "values": [
+              "icon-left",
+              "icon-right",
+              "icon-top",
+              "icon-bottom"
+            ]
+          },
+          "css_class": "any",
+          "entity": "@bubbleEntity",
+          "name": "@bubbleName",
+          "icon": "@bubbleIcon",
+          "show_name": "@bool",
+          "show_icon": "@bool",
+          "show_state": "@bool",
+          "show_attribute": "@bool",
+          "attribute": "@bubbleSubAttribute",
+          "show_last_changed": "@bool",
+          "show_last_updated": "@bool",
+          "state_content": {
+            "list": "@bubbleStateContent"
+          },
+          "scrolling_effect": "@bool",
+          "fill_width": "@bool",
+          "width": {
+            "range": [
+              0,
+              null
+            ],
+            "exclusive": [
+              "min"
+            ],
+            "why": "Vitro reads a sub-button's width as a number"
+          },
+          "custom_height": {
+            "range": [
+              0,
+              null
+            ],
+            "exclusive": [
+              "min"
+            ]
+          },
+          "hide_when_parent_unavailable": "@bool",
+          "visibility": {
+            "list": "@bubbleSubCondition"
+          },
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action",
+          "light_slider_type": {
+            "values": [
+              "brightness",
+              "hue",
+              "saturation",
+              "white_temp"
+            ]
+          },
+          "cover_slider_type": {
+            "values": [
+              "position",
+              "tilt_position"
+            ]
+          },
+          "min_value": {
+            "range": [
+              null,
+              null
+            ],
+            "why": "Vitro reads a slider's numbers as numbers"
+          },
+          "max_value": {
+            "range": [
+              null,
+              null
+            ],
+            "why": "Vitro reads a slider's numbers as numbers"
+          },
+          "hue_force_saturation_value": {
+            "range": [
+              null,
+              null
+            ],
+            "why": "Vitro reads a slider's numbers as numbers"
+          },
+          "step": {
+            "range": [
+              0,
+              null
+            ],
+            "exclusive": [
+              "min"
+            ]
+          },
+          "light_transition_time": {
+            "range": [
+              0,
+              null
+            ]
+          },
+          "tap_to_slide": "@bool",
+          "relative_slide": "@bool",
+          "read_only_slider": "@bool",
+          "slider_live_update": "@bool",
+          "allow_light_slider_to_0": "@bool",
+          "light_transition": "@bool",
+          "invert_slider_value": "@bool",
+          "hue_force_saturation": "@bool",
+          "slider_fill_orientation": {
+            "values": [
+              "left",
+              "right",
+              "top",
+              "bottom"
+            ]
+          },
+          "slider_value_position": {
+            "values": [
+              "right",
+              "left",
+              "center",
+              "hidden",
+              "inline-end",
+              "inline-start"
+            ]
+          },
+          "use_accent_color": "@bool"
+        }
+      },
+      "bubblePopUp": {
+        "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. The default bubble sheet with auto_close, open_action and close_action; without close_on_click, triggers or the previous button. BubbleCard.setConfig (src/index.js:68-82, 505) validates sub_button.bottom entries for unquoted-template objects on name/icon before renderHeaderButton (src/cards/pop-up/create.js:198) replaces sub_button with { main, bottom: [] }, dropping bottom, main_layout and bottom_layout (while _hasHeaderContent :23 and setLayout tools/utils.js:1084-1088 still inspect bottom). applyRowSize (tools/utils.js:1141) skips pop-up headers (context.popUp !== context.content), so outside a sections grid rows stays at 1, while inside a sections grid the header inherits --row-size from hui-grid-section's card wrapper (BubbleCard.getGridOptions returns rows, hui-grid-section.ts:122) and .bubble-pop-up-container resets --row-size: 1 for content cards (pop-up/styles.css:15). Non-slider button_type leaves slider_live_update, slider_fill_orientation, slider_value_position and read_only_slider unread (tap_to_slide is still read at button/create.js:72,76-78 and stays excluded). Its `cards` are checked as it opens (PopUpHost)",
+        "keys": {
+          "card_type": "any",
+          "button_type": "any",
+          "sub_button": {
+            "anyOf": [
+              {
+                "list": "@bubbleSubButton",
+                "array": true
+              },
+              {
+                "keys": {
+                  "main": {
+                    "list": "@bubbleSubItem",
+                    "array": true
+                  },
+                  "bottom": {
+                    "list": "@bubblePopUpBottomItem",
+                    "array": true
+                  },
+                  "main_layout": "any",
+                  "bottom_layout": "any"
+                }
+              }
+            ]
+          },
+          "entity": "@bubbleEntity",
+          "name": "@bubbleName",
+          "icon": "@bubbleIcon",
+          "force_icon": "@bool",
+          "show_name": "@bool",
+          "show_icon": "@bool",
+          "show_state": "@bool",
+          "show_attribute": "@bool",
+          "attribute": "@bubbleAttribute",
+          "state_content": {
+            "list": "@bubbleStateContent"
+          },
+          "show_last_changed": "@bool",
+          "show_last_updated": "@bool",
+          "use_accent_color": "@bool",
+          "state_color": "@bool",
+          "scrolling_effect": "@bool",
+          "card_layout": "@bubbleLayouts",
+          "columns": "@bubbleColumns",
+          "rows": "@bubbleRows",
+          "grid_options": "@bubbleGridOptions",
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action",
+          "button_action": {
+            "keys": {
+              "entity": "@bubbleEntity",
+              "tap_action": "@action",
+              "hold_action": "@action",
+              "double_tap_action": "@action"
+            }
+          },
+          "styles": "@bubblePopUpStyles",
+          "modules": "any",
+          "slider_live_update": "any",
+          "slider_fill_orientation": "any",
+          "slider_value_position": "any",
+          "read_only_slider": "any",
+          "hash": "any",
+          "cards": "any",
+          "popup_mode": {
+            "values": [
+              "default"
+            ]
+          },
+          "popup_style": {
+            "values": [
+              "bubble"
+            ]
+          },
+          "shadow_opacity": {
+            "values": [
+              0,
+              "0"
+            ]
+          },
+          "close_on_click": {
+            "values": [
+              false
+            ]
+          },
+          "background_update": {
+            "values": [
+              false
+            ]
+          },
+          "auto_close": {
+            "anyOf": [
+              {
+                "values": [
+                  false,
+                  ""
+                ]
+              },
+              {
+                "range": [
+                  0,
+                  null
+                ]
+              }
+            ]
+          },
+          "open_action": "@action",
+          "close_action": "@action",
+          "show_previous_button": {
+            "values": [
+              false
+            ]
+          },
+          "with_bottom_offset": {
+            "values": [
+              false
+            ]
+          },
+          "width_desktop": "@bubblePopUpLength",
+          "margin": "@bubblePopUpLength",
+          "margin_top_mobile": "@bubblePopUpLength",
+          "margin_top_desktop": "@bubblePopUpLength",
+          "bg_color": "text",
+          "bg_opacity": {
+            "range": [
+              0,
+              100
+            ]
+          },
+          "bg_blur": "any",
+          "backdrop_blur": "any",
+          "show_header": "@bool",
+          "show_close_button": "@bool",
+          "buttons_position": {
+            "values": [
+              "left",
+              "right"
+            ]
+          },
+          "hide_backdrop": "@bool",
+          "close_by_clicking_outside": "@bool",
+          "slide_to_close": {
+            "values": [
+              true,
+              false,
+              "header"
+            ]
+          }
+        }
+      },
+      "bubblePopUpSlider": {
+        "note": "Pop-up header with button_type: slider: renderHeaderButton (cards/pop-up/create.js:186-210) delegates to handleButton with all slider options.",
+        "keys": {
+          "card_type": "any",
+          "button_type": "any",
+          "sub_button": {
+            "anyOf": [
+              {
+                "list": "@bubbleSubButton",
+                "array": true
+              },
+              {
+                "keys": {
+                  "main": {
+                    "list": "@bubbleSubItem",
+                    "array": true
+                  },
+                  "bottom": {
+                    "list": "@bubblePopUpBottomItem",
+                    "array": true
+                  },
+                  "main_layout": "any",
+                  "bottom_layout": "any"
+                }
+              }
+            ]
+          },
+          "entity": "@bubbleEntity",
+          "name": "@bubbleName",
+          "icon": "@bubbleIcon",
+          "force_icon": "@bool",
+          "show_name": "@bool",
+          "show_icon": "@bool",
+          "show_state": "@bool",
+          "show_attribute": "@bool",
+          "attribute": "@bubbleAttribute",
+          "state_content": {
+            "list": "@bubbleStateContent"
+          },
+          "show_last_changed": "@bool",
+          "show_last_updated": "@bool",
+          "use_accent_color": "@bool",
+          "state_color": "@bool",
+          "scrolling_effect": "@bool",
+          "card_layout": "@bubbleLayouts",
+          "columns": "@bubbleColumns",
+          "rows": "@bubbleRows",
+          "grid_options": "@bubbleGridOptions",
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action",
+          "button_action": {
+            "keys": {
+              "entity": "@bubbleEntity",
+              "tap_action": "@action",
+              "hold_action": "@action",
+              "double_tap_action": "@action"
+            }
+          },
+          "styles": "@bubblePopUpStyles",
+          "modules": "any",
+          "light_slider_type": {
+            "values": [
+              "brightness",
+              "hue",
+              "saturation",
+              "white_temp"
+            ]
+          },
+          "cover_slider_type": {
+            "values": [
+              "position",
+              "tilt_position"
+            ]
+          },
+          "min_value": {
+            "range": [
+              null,
+              null
+            ],
+            "why": "Vitro reads a slider's numbers as numbers"
+          },
+          "max_value": {
+            "range": [
+              null,
+              null
+            ],
+            "why": "Vitro reads a slider's numbers as numbers"
+          },
+          "min_volume": {
+            "range": [
+              null,
+              null
+            ],
+            "why": "Vitro reads a slider's numbers as numbers"
+          },
+          "max_volume": {
+            "range": [
+              null,
+              null
+            ],
+            "why": "Vitro reads a slider's numbers as numbers"
+          },
+          "hue_force_saturation_value": {
+            "range": [
+              null,
+              null
+            ],
+            "why": "Vitro reads a slider's numbers as numbers"
+          },
+          "step": {
+            "range": [
+              0,
+              null
+            ],
+            "exclusive": [
+              "min"
+            ]
+          },
+          "light_transition_time": {
+            "range": [
+              0,
+              null
+            ]
+          },
+          "tap_to_slide": "@bool",
+          "relative_slide": "@bool",
+          "read_only_slider": "@bool",
+          "slider_live_update": "@bool",
+          "allow_light_slider_to_0": "@bool",
+          "light_transition": "@bool",
+          "invert_slider_value": "@bool",
+          "hue_force_saturation": "@bool",
+          "slider_fill_orientation": {
+            "values": [
+              "left",
+              "right",
+              "top",
+              "bottom"
+            ]
+          },
+          "slider_value_position": {
+            "values": [
+              "right",
+              "left",
+              "center",
+              "hidden",
+              "inline-end",
+              "inline-start"
+            ]
+          },
+          "hash": "any",
+          "cards": "any",
+          "popup_mode": {
+            "values": [
+              "default"
+            ]
+          },
+          "popup_style": {
+            "values": [
+              "bubble"
+            ]
+          },
+          "shadow_opacity": {
+            "values": [
+              0,
+              "0"
+            ]
+          },
+          "close_on_click": {
+            "values": [
+              false
+            ]
+          },
+          "background_update": {
+            "values": [
+              false
+            ]
+          },
+          "auto_close": {
+            "anyOf": [
+              {
+                "values": [
+                  false,
+                  ""
+                ]
+              },
+              {
+                "range": [
+                  0,
+                  null
+                ]
+              }
+            ]
+          },
+          "open_action": "@action",
+          "close_action": "@action",
+          "show_previous_button": {
+            "values": [
+              false
+            ]
+          },
+          "with_bottom_offset": {
+            "values": [
+              false
+            ]
+          },
+          "width_desktop": "@bubblePopUpLength",
+          "margin": "@bubblePopUpLength",
+          "margin_top_mobile": "@bubblePopUpLength",
+          "margin_top_desktop": "@bubblePopUpLength",
+          "bg_color": "text",
+          "bg_opacity": {
+            "range": [
+              0,
+              100
+            ]
+          },
+          "bg_blur": "any",
+          "backdrop_blur": "any",
+          "show_header": "@bool",
+          "show_close_button": "@bool",
+          "buttons_position": {
+            "values": [
+              "left",
+              "right"
+            ]
+          },
+          "hide_backdrop": "@bool",
+          "close_by_clicking_outside": "@bool",
+          "slide_to_close": {
+            "values": [
+              true,
+              false,
+              "header"
+            ]
+          }
+        }
       }
     },
     "common": {
@@ -13396,7 +13592,7 @@
         "by": "card_type",
         "default": "button",
         "why": "a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does",
-        "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator, standalone sub-buttons and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons include supported menus. Vitro draws always-visible sliders and can open a slider with its own entity from the main row of a switch, state or name button. Buttons, sliders, media players and pop-up headers share state_content with sub-buttons. Unsupported lists and styles outside bubbleStyles go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
+        "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator, standalone sub-buttons and the switch, slider, state and name buttons (including pop-up headers) from Bubble 3.4.3’s own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons include supported menus and always-visible or tap-to-open sliders in main and bottom rows. Buttons, sliders, media players and pop-up headers share state_content with sub-buttons. Unsupported lists and styles outside bubbleStyles go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
         "cases": {
           "button": {
             "by": "button_type",
@@ -13410,7 +13606,7 @@
             }
           },
           "sub-buttons": {
-            "note": "Bubble 3.4.3 clears main, including a legacy list (src/cards/sub-buttons/index.js:12-17). Only bottom is visible. The five menu layout flags and large-sub-buttons-grid affect only the empty main section (src/components/sub-button/styles.css:398-408); large-2-rows also shrinks bottom sub-buttons (.rows-2 .bubble-sub-button, styles.css:422-425) and stays in the web view. WebFallback opens a fixed footer in HA with its whole view.",
+            "note": "Bubble 3.4.3 clears main, including a legacy list (src/cards/sub-buttons/index.js:12-17). Only bottom is visible. The five menu layout flags and large-sub-buttons-grid affect only the empty main section (src/components/sub-button/styles.css:398-408); large-2-rows shrinks bottom sub-buttons via .rows-2 .bubble-sub-button (styles.css:422-425). WebFallback opens a fixed footer in HA with its whole view.",
             "keys": {
               "card_type": "any",
               "entity": "@bubbleEntity",
@@ -13435,13 +13631,9 @@
                   }
                 ]
               },
-              "card_layout": {
-                "values": [
-                  "normal",
-                  "large",
-                  "large-sub-buttons-grid"
-                ]
-              },
+              "card_layout": "@bubbleLayouts",
+              "scrolling_effect": "@bool",
+              "columns": "@bubbleColumns",
               "rows": "@bubbleRows",
               "grid_options": "@bubbleGridOptions",
               "hide_main_background": "@bool",
@@ -13460,21 +13652,12 @@
                 "why": "a fixed Bubble Card footer needs the whole dashboard"
               },
               "styles": "@bubbleStyles",
-              "modules": "any",
-              "columns": "@bubbleColumns"
+              "modules": "any"
             }
           },
           "separator": {
             "keys": {
               "card_type": "any",
-              "sub_button": "@bubbleSubButtons",
-              "name": "@bubbleText",
-              "icon": "@bubbleIcon",
-              "card_layout": "@bubbleLayouts",
-              "rows": "@bubbleSeparatorRows",
-              "grid_options": "@bubbleSeparatorGridOptions",
-              "styles": "@bubbleStyles",
-              "modules": "any",
               "entity": "@bubbleEntity",
               "button_type": {
                 "values": [
@@ -13483,11 +13666,19 @@
                   "name"
                 ]
               },
-              "columns": "@bubbleColumns"
+              "sub_button": "@bubbleSubButtons",
+              "name": "@bubbleText",
+              "icon": "@bubbleIcon",
+              "card_layout": "@bubbleLayouts",
+              "columns": "@bubbleColumns",
+              "rows": "@bubbleSeparatorRows",
+              "grid_options": "@bubbleSeparatorGridOptions",
+              "styles": "@bubbleStyles",
+              "modules": "any"
             }
           },
           "media-player": {
-            "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_*, button_type and tap-to-open sliders.",
+            "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_* and button_type.",
             "keys": {
               "card_type": "any",
               "entity": {
@@ -13503,12 +13694,16 @@
               "show_state": "@bool",
               "show_attribute": "@bool",
               "attribute": "@bubbleAttribute",
+              "state_content": {
+                "list": "@bubbleStateContent"
+              },
               "show_last_changed": "@bool",
               "show_last_updated": "@bool",
               "scrolling_effect": "@bool",
               "use_accent_color": "@bool",
               "state_color": "@bool",
               "card_layout": "@bubbleLayouts",
+              "columns": "@bubbleColumns",
               "rows": "@bubbleRows",
               "grid_options": "@bubbleGridOptions",
               "hide": {
@@ -13541,178 +13736,26 @@
               "double_tap_action": "@action",
               "button_action": {
                 "keys": {
+                  "entity": "@bubbleEntity",
                   "tap_action": "@action",
                   "hold_action": "@action",
-                  "double_tap_action": "@action",
-                  "entity": "@bubbleEntity"
+                  "double_tap_action": "@action"
                 }
               },
               "sub_button": "@bubbleSubButtons",
               "styles": "@bubbleStyles",
-              "modules": "any",
-              "state_content": {
-                "list": "@bubbleStateContent"
-              },
-              "columns": "@bubbleColumns"
+              "modules": "any"
             }
           },
           "pop-up": {
-            "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. The default bubble sheet with auto_close, open_action and close_action; without close_on_click, triggers or the previous button. BubbleCard.setConfig (src/index.js:68-82, 505) validates sub_button.bottom entries for unquoted-template objects on name/icon before renderHeaderButton (src/cards/pop-up/create.js:198) replaces sub_button with { main, bottom: [] }, dropping bottom, main_layout and bottom_layout (while _hasHeaderContent :23 and setLayout tools/utils.js:1084-1088 still inspect bottom). applyRowSize (tools/utils.js:1141) skips pop-up headers (context.popUp !== context.content), so outside a sections grid rows stays at 1, while inside a sections grid the header inherits --row-size from hui-grid-section's card wrapper (BubbleCard.getGridOptions returns rows, hui-grid-section.ts:122) and .bubble-pop-up-container resets --row-size: 1 for content cards (pop-up/styles.css:15). Non-slider button_type leaves slider_live_update, slider_fill_orientation, slider_value_position and read_only_slider unread (tap_to_slide is still read at button/create.js:72,76-78 and stays excluded). Its `cards` are checked as it opens (PopUpHost)",
-            "keys": {
-              "card_type": "any",
-              "button_type": {
-                "values": [
-                  "switch",
-                  "state",
-                  "name"
-                ]
-              },
-              "sub_button": {
-                "anyOf": [
-                  {
-                    "list": "@bubbleSubButton",
-                    "array": true
-                  },
-                  {
-                    "keys": {
-                      "main": {
-                        "list": "@bubbleSubItem",
-                        "array": true
-                      },
-                      "bottom": {
-                        "list": "@bubblePopUpBottomItem",
-                        "array": true
-                      },
-                      "main_layout": "any",
-                      "bottom_layout": "any"
-                    }
-                  }
-                ]
-              },
-              "entity": "@bubbleEntity",
-              "name": "@bubbleName",
-              "icon": "@bubbleIcon",
-              "force_icon": "@bool",
-              "show_name": "@bool",
-              "show_icon": "@bool",
-              "show_state": "@bool",
-              "show_attribute": "@bool",
-              "attribute": "@bubbleAttribute",
-              "show_last_changed": "@bool",
-              "show_last_updated": "@bool",
-              "use_accent_color": "@bool",
-              "state_color": "@bool",
-              "scrolling_effect": "@bool",
-              "card_layout": "@bubbleLayouts",
-              "rows": "@bubbleRows",
-              "grid_options": "@bubbleGridOptions",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action",
-              "button_action": {
-                "keys": {
-                  "tap_action": "@action",
-                  "hold_action": "@action",
-                  "double_tap_action": "@action",
-                  "entity": "@bubbleEntity"
-                }
-              },
-              "styles": "@bubblePopUpStyles",
-              "modules": "any",
-              "hash": "any",
-              "cards": "any",
-              "width_desktop": "@bubblePopUpLength",
-              "margin": "@bubblePopUpLength",
-              "margin_top_mobile": "@bubblePopUpLength",
-              "margin_top_desktop": "@bubblePopUpLength",
-              "bg_color": "text",
-              "bg_opacity": {
-                "range": [
-                  0,
-                  100
-                ]
-              },
-              "bg_blur": "any",
-              "backdrop_blur": "any",
-              "show_header": "@bool",
-              "show_close_button": "@bool",
-              "buttons_position": {
-                "values": [
-                  "left",
-                  "right"
-                ]
-              },
-              "hide_backdrop": "@bool",
-              "close_by_clicking_outside": "@bool",
-              "slide_to_close": {
-                "values": [
-                  true,
-                  false,
-                  "header"
-                ]
-              },
-              "state_content": {
-                "list": "@bubbleStateContent"
-              },
-              "columns": "@bubbleColumns",
-              "popup_mode": {
-                "values": [
-                  "default"
-                ]
-              },
-              "popup_style": {
-                "values": [
-                  "bubble"
-                ]
-              },
-              "shadow_opacity": {
-                "values": [
-                  0,
-                  "0"
-                ]
-              },
-              "close_on_click": {
-                "values": [
-                  false
-                ]
-              },
-              "background_update": {
-                "values": [
-                  false
-                ]
-              },
-              "auto_close": {
-                "anyOf": [
-                  {
-                    "values": [
-                      false,
-                      ""
-                    ]
-                  },
-                  {
-                    "range": [
-                      0,
-                      null
-                    ]
-                  }
-                ]
-              },
-              "show_previous_button": {
-                "values": [
-                  false
-                ]
-              },
-              "with_bottom_offset": {
-                "values": [
-                  false
-                ]
-              },
-              "open_action": "@action",
-              "close_action": "@action",
-              "slider_live_update": "any",
-              "slider_fill_orientation": "any",
-              "slider_value_position": "any",
-              "read_only_slider": "any"
+            "by": "button_type",
+            "default": "switch",
+            "why": "Vitro draws Bubble's switch, slider, state and name pop-up headers",
+            "cases": {
+              "switch": "@bubblePopUp",
+              "slider": "@bubblePopUpSlider",
+              "state": "@bubblePopUp",
+              "name": "@bubblePopUp"
             }
           }
         }

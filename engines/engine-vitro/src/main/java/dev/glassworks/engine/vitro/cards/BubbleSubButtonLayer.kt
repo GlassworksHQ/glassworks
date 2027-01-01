@@ -61,6 +61,10 @@ internal class BubbleSubButtonLayer(
     class Grid(val kind: BubbleSubButtons.Grid?, val rowSize: Float, val rowHeight: Float, val rowGap: Float)
 
     var row: View? = null
+    /** Additional card views hidden while a main-row tap-to-open slider is open (e.g. media-player transport buttons). */
+    var extraHidden: () -> List<View> = { emptyList() }
+    /** Called before a tap-to-open sub-button slider opens (e.g. to close a media-player volume slider). */
+    var onOpenSlider: (() -> Unit)? = null
     val sliderTop get() = top
     val rowHeight = grid.rowHeight
     val large = grid.kind != null || bubbleIsLarge(ctx, card, top != null)
@@ -72,6 +76,13 @@ internal class BubbleSubButtonLayer(
 
     /** The ones at the card's end, without those along its bottom. */
     val atEnd: List<View> get() = subs.main.flatMap { it.buttons }.map(views::getValue)
+
+    fun bottomGroupOf(button: BubbleSubButtons.Button): BubbleSubButtons.Group? =
+        subs.bottom.firstOrNull { button in it.buttons }
+
+    fun groupBox(group: BubbleSubButtons.Group): BubbleSubLayout.Box? = layout.groupBoxes[group]
+
+    fun groupViews(group: BubbleSubButtons.Group): List<View> = group.buttons.map(views::getValue)
 
     /** Every entity a sub-button shows or its conditions read. */
     val entities: Set<String> = views.values.flatMapTo(LinkedHashSet()) { it.entities }
@@ -286,17 +297,21 @@ internal class BubbleSubButtonView(
     }
 
     private fun openSubSlider() {
-        val id = entity ?: return
+        val id = entity.orEmpty()
         val layer = parent as? BubbleSubButtonLayer ?: return
         layer.openSlider?.let { it.dismiss(); return }
         if (!isAttachedToWindow || !OpenWindows.canOpen(context, this)) return
+        layer.onOpenSlider?.invoke()
+        val group = if (inBottom) layer.bottomGroupOf(button) else null
         val radius = colors.overlayRadius(layer.large, layer.rowHeight) * ctx.dp
         val slider = BubbleSliderFrame(ctx, raw,
             BubbleSlider(raw, id, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C"),
-            colors, radius, id, { resolvedName ?: ctx.store[id]?.friendlyName ?: id },
+            colors, radius, id, { resolvedName ?: id.takeIf { it.isNotEmpty() }?.let { ctx.store[it]?.friendlyName ?: it } },
             role = BubbleSliderFrame.Role.OVERLAY, look = look, host = blockingHost)
-        slider.render(ctx.store[id], layer.cardColor, colors.lightSliderHost(card, cardEntity?.let { ctx.store[it] }))
-        BubbleSubSlider(ctx, this, layer, colors, slider, radius).show()
+        val host = cardEntity?.let { ctx.store[it] }
+        val behind = if (card.opt("button_type") == "slider") colors.behindInlineSlider(host, card) else layer.cardColor
+        slider.render(id.takeIf { it.isNotEmpty() }?.let { ctx.store[it] }, behind, colors.lightSliderHost(card, host))
+        BubbleSubSlider(ctx, this, layer, colors, slider, radius, group).show()
     }
 
     private fun bindActions() {
@@ -337,7 +352,11 @@ internal class BubbleSubButtonView(
             check()
             return
         }
-        if (opensSlider) openSlider?.slider?.render(s, cardColor, colors.lightSliderHost(card, cardEntity?.let { ctx.store[it] }))
+        if (opensSlider) {
+            val host = cardEntity?.let { ctx.store[it] }
+            val behind = if (card.opt("button_type") == "slider") colors.behindInlineSlider(host, card) else cardColor
+            openSlider?.slider?.render(s, behind, colors.lightSliderHost(card, host))
+        }
         val subLook = colors.subButton(s, raw, card, entity == cardEntity, cardColor, menu != null)
         // `.bubble-sub-button.is-select.background-on` has 3 classes (`components/sub-button/styles.css:371`), so an
         // active menu's background needs `!important`; all other sub-button background and text rules are 1 class.
@@ -348,7 +367,8 @@ internal class BubbleSubButtonView(
         val wanted = framedBg ?: if (bgColor == null) null else fill
         if (background !== wanted) background = wanted
         line.setTextColor(textColor)
-        picture(s?.takeIf { showsIcon }?.let(::pictureOf))
+        // components/sub-button/types/slider/index.js:526-555 never renders entity_picture on slider sub-buttons.
+        if (!opensSlider) picture(s?.takeIf { showsIcon }?.let(::pictureOf))
         val sliderIcon = if (opensSlider) when (raw.text("light_slider_type")) {
             "hue" -> "mdi:palette"
             "saturation" -> "mdi:contrast-circle"

@@ -1,0 +1,81 @@
+{
+ "title": "Bubble standalone sub-buttons large-2-rows + scrolling_effect and plant entity (#3363, #3544)",
+ "frames": [],
+ "dark": true,
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "card_layout": "large-2-rows",
+    "scrolling_effect": false,
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "light.desk",
+       "show_name": true,
+       "custom_height": 44
+      },
+      {
+       "entity": "switch.fan",
+       "show_name": true
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "plant.fern",
+    "show_state": true,
+    "sub_button": [
+     {
+      "entity": "plant.monstera",
+      "show_state": true
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "plant.monstera",
+    "show_state": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "brightness": 180
+    }
+   },
+   "switch.fan": {
+    "state": "off",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "plant.fern": {
+    "state": "problem",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Boston Fern"
+    }
+   },
+   "plant.monstera": {
+    "state": "ok",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Monstera"
+    }
+   }
+  }
+ }
+}

@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Color
 import android.os.Looper
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
@@ -15,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
+import dev.glassworks.engine.vitro.cards.BubbleSliderFrame
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -38,6 +40,7 @@ import dev.glassworks.engine.vitro.ui.tileVerticalGeometry
 import java.time.Duration
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -409,7 +412,8 @@ class PopUpHostTest {
             new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"icon": {"mdi:fan": null}}]},""") to false,
             new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"group": [{"name": {"bad": 1}}]}]},""") to false,
             new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"group": [{"icon": {"bad": 1}}]}]},""") to false,
-            new(tile("Inside"), options = """"button_type": "slider", "entity": "light.desk",""") to false,
+            new(tile("Inside"), options = """"button_type": "slider", "entity": "light.desk",""") to true,
+            new(tile("Inside"), options = """"button_type": "slider", "entity": "light.desk", "slider_fill_orientation": "diagonal",""") to false,
             new("""{"type": "map", "entities": []}""") to false,
             new(List(20) { island }.joinToString()) to false,
         )
@@ -1905,6 +1909,90 @@ class PopUpHostTest {
                 assertEquals("dp=$dp masonry standalone pop-up default-layout button upgrades to large and uses grid_rows: 2 (120 dp)", Math.round(120f * dp), popBubbles[1].getChildAt(0).measuredHeight)
                 host.popUps.close()
                 settleHost()
+            }
+        } finally {
+            metrics.density = saved
+            activity.setContentView(vv)
+        }
+    }
+
+    /** Pop-up header with `button_type: slider` delegates to `handleButton` (cards/pop-up/create.js:186-210), steps sub-button contrast from the slider fill (sub-button/utils.js:244), and separates horizontal drags from slide-to-close. */
+    @Test
+    fun popUpHeaderSliderDrawsDragsAndStepsSubButtonsAtEveryPanelDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        val sent = ArrayList<String>()
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                sent.clear()
+                val localStore = EntityStore().apply {
+                    putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen", "brightness" to 128, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness")))
+                    putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
+                }
+                val popJson = """{
+                    "type":"custom:bubble-card","card_type":"pop-up","hash":"#kitchen","name":"Kitchen",
+                    "entity":"light.kitchen","button_type":"slider","use_accent_color":true,
+                    "tap_to_slide":true,"slider_value_position":"right","allow_light_slider_to_0":true,
+                    "sub_button":[{"entity":"switch.fan","icon":"mdi:fan","show_background":true}],
+                    "cards":[{"type":"tile","entity":"light.kitchen"}]
+                }"""
+                val parsed = LovelaceParser.parseCard(JSONObject(popJson))
+                assertTrue("dp=$dp pop-up slider header should be native: ${parsed.unsupportedOptions}", parsed.unsupportedOptions.isEmpty())
+                val bad = LovelaceParser.parseCard(JSONObject(popJson).put("slider_fill_orientation", "diagonal"))
+                assertTrue("dp=$dp invalid slider option on slider pop-up must fall back", bad.unsupportedOptions.isNotEmpty())
+                val host = VitroView(activity, localStore, Color.BLACK).also { v ->
+                    v.holdFirstBuildForStatesMs = 0
+                    v.useTestSession(
+                        haBase = FakeHaServer.BASE,
+                        accessToken = { FakeHaServer.TOKEN },
+                        callService = { d, s, data, _ -> sent += "$d.$s:${data?.optString("entity_id")}:${data?.opt("brightness")}" },
+                        haConfig = { JSONObject().put("version", version) },
+                    )
+                    v.resourcesList = LovelaceResourceList(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), bubbleModules = false)
+                    v.onViewLink = { view -> v.popUps.ask(view, url); false }
+                    v.popUps.onAddress = { url = it }
+                    activity.setContentView(v)
+                }
+                val wPx = Math.round(450 * dp); val hPx = Math.round(700 * dp)
+                fun settle() {
+                    repeat(4) {
+                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150))
+                        host.measure(MeasureSpec.makeMeasureSpec(wPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(hPx, MeasureSpec.EXACTLY))
+                        host.layout(0, 0, wPx, hPx)
+                    }
+                }
+                url = url.substringBefore('#')
+                host.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"path":"a","type":"masonry","cards":[$popJson]}]}""")), "a")
+                settle()
+                url = url.substringBefore('#') + "#kitchen"
+                host.popUps.follow(host.dashboard!!.views[host.currentViewIndex], url)
+                settle()
+                val sheet = requireNotNull(host.popUps.sheet) { "dp=$dp pop-up sheet opened" }
+                val header = requireNotNull(sheet.header) { "dp=$dp pop-up header built" }
+                val slider = ParityViews.all(header).filterIsInstance<BubbleSliderFrame>().single()
+                assertEquals("dp=$dp header height 50 dp", Math.round(50 * dp), header.measuredHeight)
+                assertEquals("dp=$dp slider at 50%", 50.2, slider.percentage, 0.5)
+                // Sub-button on pop-up slider header gets behindOnSlider contrast color (sub-button/utils.js:244).
+                assertNotNull("dp=$dp subLayer cardColor from pop-up slider fill", header.subLayer!!.cardColor)
+                // Horizontal drag slides header slider without closing pop-up.
+                val t0 = SystemClock.uptimeMillis()
+                val down = MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, slider.width * 0.2f, slider.height / 2f, 0)
+                val move = MotionEvent.obtain(t0, t0 + 30, MotionEvent.ACTION_MOVE, slider.width * 0.75f, slider.height / 2f, 0)
+                val up = MotionEvent.obtain(t0, t0 + 60, MotionEvent.ACTION_UP, slider.width * 0.75f, slider.height / 2f, 0)
+                try {
+                    slider.dispatchTouchEvent(down)
+                    slider.dispatchTouchEvent(move)
+                    slider.dispatchTouchEvent(up)
+                } finally {
+                    down.recycle(); move.recycle(); up.recycle()
+                }
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+                assertNotNull("dp=$dp pop-up stays open after slider drag", host.popUps.sheet)
+                assertEquals("dp=$dp slider sent brightness", 1, sent.size)
+                assertTrue("dp=$dp sent light.turn_on", sent[0].startsWith("light.turn_on:light.kitchen:"))
+                host.popUps.close()
+                settle()
             }
         } finally {
             metrics.density = saved
