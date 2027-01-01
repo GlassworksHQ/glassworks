@@ -22,9 +22,10 @@ import { explain, type Written } from './explain';
 import { RADIO_HOLD_MS, firstStart, removalNote, undoCanFactoryReset, undoDone, type Changed, type DoneHa, type FastStartState } from './state';
 import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
 import fixture from './dashboard-demo.json';
+import { FRAME_ID_PROP } from '../standard/ownInstall';
 import { Session, type SessionDeps } from './session';
 
-export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
+export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'needs-install', 'needs-install-app', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
   'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'done-not-added', 'done-sign-in', 'done-no-wifi', 'done-older-app', 'done-all', 'done-fast-checking', 'done-fast-yes', 'done-fast-no', 'done-fast-memory', 'done-fast-again', 'done-fast-unknown', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-wrong-backup', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-kernel-other', 'undo-kernel-match', 'undo-kernel-unknown', 'undo-radio-restart', 'undo-radio-booting', 'undo-radio-wait', 'undo-radio-reinstall', 'undo-radio-flash', 'undo-radio-no-image', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-maskrom', 'error-maskrom-again', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-writes-refused', 'error-writes-stopped', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-not-started-again', 'error-adb-held',
   'ask-adb-empty', 'later', 'not-now', 'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
@@ -193,6 +194,7 @@ export function simulatedPanel({ frame, sim }: DemoFrame, wifiFails = false, onl
   const prop = (cmd: string) => (current ? sim.props[cmd.replace(/^getprop /, '')] : undefined);
   const out = (cmd: string) => cmd === 'getprop sys.boot_completed' || cmd.startsWith('grep -c') ? '1\n'
     : cmd.startsWith('getprop ') && prop(cmd) ? `${prop(cmd)}\n`
+    : cmd === `getprop ${FRAME_ID_PROP}` && current && !frame.olderInstallProps?.some((p) => sim.props[p]) ? `${frame.id}\n` // one with the older image's has none
     : cmd === `pm path ${pkg}` && app ? `package:/data/app/${pkg}-1/base.apk\n`
     : cmd === `dumpsys package ${pkg}` && app ? `    versionCode=${app.code} minSdk=26 targetSdk=34\n    versionName=${app.name}\n`
     : cmd === 'dumpsys wifi' && net.online ? dumpsysWifi(pkg)
@@ -429,6 +431,11 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'connect-found':
       dispatch({ type: 'start', flow: 'install', now: Date.now() });
       progress(0.01, 'boot', t('wizard.firing.start'), '');
+      return;
+    case 'needs-install': // set-up on a panel the install never ran on
+    case 'needs-install-app': // only our app is on it
+      dispatch({ type: 'go', screen: 'setup', flow: 'install' });
+      dispatch({ type: 'needs-install', app: which === 'needs-install-app' });
       return;
     case 'same-panel': // Try again found another panel of this model
     case 'same-panel-unsure': // one that Kiln can't tell from the first
