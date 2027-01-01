@@ -79,6 +79,7 @@ data:
 The clip stays silent until the first picture appears. If there's still no picture after 15 seconds, the panel stops the video and shows an error. Pausing before the first picture restarts the 15-second wait when you resume. Audio-only links play with their usual pill.
 
 Tap the picture to bring up the controls, or use `stop_media` from Home Assistant on a frame without touch.
+With controls off, pausing from another device or turning off the screen on a Mirror leaves the paused frame in place until you resume playback or send `stop_media`.
 
 For a podcast with cover art:
 
