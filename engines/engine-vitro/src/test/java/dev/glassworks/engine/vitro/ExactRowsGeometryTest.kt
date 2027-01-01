@@ -174,6 +174,51 @@ class ExactRowsGeometryTest {
         }
     }
 
+    @Test fun solarChartSnapsItsBottomFromTheStackAndTitleAtFractionalWidths() {
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val c = ctx(controller.get())
+                val config = LovelaceParser.parseCard(JSONObject("{type:'energy-solar-graph',title:'Solar production'}"))
+                val card = EnergyGraphCardView(c, config, EnergyGraphCardView.Kind.SOLAR)
+                val cell = HaGridLayout.LayoutParams(12).apply { exactWidthCss = 497.8f }
+                card.layoutParams = cell
+                val chart = all(card).filterIsInstance<ChartView>().single()
+                val legend = all(card).filterIsInstance<ChartLegendView>().single()
+                legend.setItems(listOf(LegendItem("solar", "Roof solar", 0xFF4CAF50.toInt(), null)))
+                val border = CardSurface.borderPx(1f, c.dp)
+                val scale = 60.0 / GeckoSnap.perPx(c.dp)
+                val width = 497.8 * c.dp
+                val plot = (width - 2 * border - 32 * scale) / 2
+                // theme-color-names at 1.5x: 2413.05 + 1 + 73.2 + 348.35 ends at 2835.6, snapped to 2836.
+                for (fraction in listOf(0f, 0.05f, -0.4f, 0.4f)) {
+                    cell.originFractionY = fraction
+                    ExactOrigin.relayoutY(card)
+                    place(card, Math.round(width).toInt())
+                    val top = fraction + border + 48.8 * c.dp
+                    val where = "$dpi dpi, fraction $fraction"
+                    assertEquals("top $where", ExactOrigin.roundHalfUp(top), GeckoSnap.topIn(chart, card))
+                    assertEquals("bottom $where", ExactOrigin.roundHalfUp(top + plot), GeckoSnap.topIn(chart, card) + chart.height)
+                    // A stretch or a shorter fixed slot changes the space below the legend, not the plot edges.
+                    val natural = card.height
+                    for (height in listOf(natural + 5, natural - 5)) {
+                        card.measure(
+                            View.MeasureSpec.makeMeasureSpec(card.width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
+                        )
+                        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+                        val row = (0 until legend.childCount).map { legend.getChildAt(it) }.first { it.visibility == View.VISIBLE }
+                        // The first touch row is centered 12 + 40/2 CSS px below the plot.
+                        val rowTop = top + plot + 32 * c.dp - row.height / 2.0
+                        assertEquals("slot $where", height, card.height)
+                        assertEquals("first legend row $where h=$height", ExactOrigin.roundHalfUp(rowTop), GeckoSnap.topIn(row, card))
+                        assertEquals("plot bottom $where h=$height", ExactOrigin.roundHalfUp(top + plot), GeckoSnap.topIn(chart, card) + chart.height)
+                    }
+                }
+            }
+        }
+    }
+
     @Test fun wideEnergyChartKeepsItsTitleInsetAndCappedHeightAboveTotals() {
         for (dpi in listOf(160, 213, 240, 320, 420)) {
             RuntimeEnvironment.setQualifiers("+${dpi}dpi")

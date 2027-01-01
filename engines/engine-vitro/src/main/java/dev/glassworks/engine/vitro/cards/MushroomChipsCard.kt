@@ -323,6 +323,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 val start = if (rtl) paddingLeft + inner - x - w else paddingLeft + x
                 // align-items: flex-start: chips sit at the top of the line.
                 v.layout(Math.round(start), top, Math.round(start + w), if (v in spacers) top + 1 else ExactOrigin.snap(fy, (y + heightOf(v)).toDouble()))
+                if (rtl && v is ChipView) v.placeRtlIcon(start + w)
                 x += w + spacingF + between
             }
             y += lineH + spacingF
@@ -406,11 +407,11 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             val hasLabel = label.visibility != GONE
             val gap = if (hasIcon && hasLabel) st.height * 0.15f * dp else 0f
             // `avatarOnly`: a picture and no text has no content box, nor its padding.
-            if (picture != null && !hasLabel && !hasIcon) return maxOf(2 * border + avatarWidth, minimumWidth.toFloat())
+            if (picture != null && !hasLabel && !hasIcon) return maxOf(2 * border + avatarWidth, exactHeight)
             val text = if (hasLabel) android.text.Layout.getDesiredWidth(label.text, label.paint) else 0f
             return maxOf(
                 2 * border + avatarWidth + 2 * st.paddingX * dp + (if (hasIcon) st.iconSize * dp else 0f) + gap + text,
-                minimumWidth.toFloat(),
+                exactHeight,
             )
         }
 
@@ -455,6 +456,14 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             setPadding(chipPx(st.paddingX) + border, border, chipPx(st.paddingX) + border, border)
             // The label's advance can pass the rounded padding by a pixel: the chip's own width is the exact one.
             clipToPadding = false
+        }
+
+        // Mirroring whole-pixel padding loses the half pixel in 9 CSS px at 1.5x.
+        // Snap the icon's left edge once, including the centered row's fraction.
+        fun placeRtlIcon(end: Float) {
+            if (icon.visibility == GONE) return
+            val x = end - border - avatarWidth - (st.paddingX + st.iconSize) * ctx.dp
+            icon.offsetLeftAndRight(ExactOrigin.roundHalfUp(x.toDouble()) - left - icon.left)
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
