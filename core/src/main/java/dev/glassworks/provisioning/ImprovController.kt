@@ -31,6 +31,7 @@ import dev.glassworks.glassworks
 import dev.glassworks.screen.ScreenReason
 import dev.glassworks.setup.ImprovFacts
 import dev.glassworks.setup.InstallerWifi
+import dev.glassworks.setup.SetupState
 import dev.glassworks.setup.WifiStep
 import dev.glassworks.setup.WifiWords
 import java.lang.ref.WeakReference
@@ -807,6 +808,8 @@ object ImprovController {
                 busy = true,
             )
             ImprovState.PROVISIONED -> {
+                // Phones nearby still hear it for [STOP_DELAY_MS].
+                if (!joinPath.showsCard(setUp = SetupState.setUpBefore(prefs.haBase != null, prefs.haSeen, prefs.apiEncryption, prefs.haSetupSkipped))) return overlay.hide()
                 val c = joinPath.card(provisionedUrl)
                 ImprovOverlay.Model(
                     label = c.label, title = c.title, body = c.body,

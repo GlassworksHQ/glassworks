@@ -71,7 +71,8 @@ manifest (permissions + `ImprovActivity`), and one ESPHome button in `PanelDevic
   one added before #260, `aqara_s1_plus_…` on a new S1, [Names](esphome.md#names); config category);
 - for **10 minutes** (extended while connecting / after a failure), then advertising and the GATT
   server stop. After PROVISIONED it keeps advertising that state for 10 s, then stops (like ESPHome).
-- In auto mode, if a network appears by other means it reports PROVISIONED and stops.
+- In auto mode, if a network appears by other means it reports PROVISIONED and stops. On a panel that is already
+  set up nothing on screen says so: the dashboard is back at once (`ImprovDone.JoinPath.showsCard`).
 
 **Authorization** (physical action): the overlay's **Allow** button. Allowed for **2 minutes**
 (spec suggests ~1 min; 2 gives time to type a password on a phone), restarted after a failed connect.
