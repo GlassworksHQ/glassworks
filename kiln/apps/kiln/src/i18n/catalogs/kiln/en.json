@@ -2132,5 +2132,10 @@
   "undo.reason.missing": "This backup is missing {parts}",
   "undo.reason.and": "{first} and {last}",
   "undo.reason.later": "This backup was taken after an earlier install, so please choose the backup made before Glassworks was installed on your panel's current firmware",
-  "undo.reason.changed": "This backup's {part} is already modified, so please choose the backup made before Glassworks was installed on your panel's current firmware"
+  "undo.reason.changed": "This backup's {part} is already modified, so please choose the backup made before Glassworks was installed on your panel's current firmware",
+  "undo.reason.wrongModel": "Choose the ZIP whose name starts with **{prefix}**. This one is for {device}",
+  "undo.reason.notKiln": "This ZIP isn't a Kiln backup. Choose the ZIP whose name starts with **{prefix}**",
+  "undo.reason.wrongPrefix": "Choose the ZIP whose name starts with **{prefix}**",
+  "undo.reason.sentence": "{reason}.",
+  "undo.backup.fileHint": "Look for the ZIP starting with **{prefix}**."
 }

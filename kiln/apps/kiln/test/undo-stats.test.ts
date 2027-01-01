@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { backupFile, backupZip } from '@glassworks/kiln-core';
 import { FakeAndroid } from '@glassworks/generic-android-installer/fakes';
 import { kilnFrame as android } from '@glassworks/generic-android-installer/kiln';
 import { kilnFrame as fire } from '@glassworks/amazon-fire-tablet-installer/kiln';
@@ -8,6 +9,8 @@ import { kilnFrame as rock } from '@glassworks/sonoff-nspanel-pro-120-installer/
 import { mirrorFrame } from './mirror-frame';
 import { frame as s1 } from './s1-frame';
 import { AppSession } from '../src/device/appSession';
+import { ImageSession } from '../src/device/imageSession';
+import { memoryInPlaceStore } from '../src/device/inPlace';
 import { UsbSession } from '../src/device/usbSession';
 import { Session } from '../src/wizard/session';
 import { initial, undoDone } from '../src/wizard/state';
@@ -201,4 +204,66 @@ it('respects opting out before, during and just after a stop, demo mode and brok
   u.begin(rock.id, 'remove');
   u.leave();
   expect(sent).toEqual([]);
+});
+
+it('wrong-model and non-Kiln backup ZIPs report the exact English error without leaking folder or file names', async () => {
+  const part = await backupFile('boot', new Uint8Array([1, 2, 3, 4]));
+  const zipFile = async (dir: string, filename: string) => {
+    const blob = backupZip({ id: dir, created: '', bootWasPatched: false, files: [{ part: part.part, size: part.data.length, sha256: part.sha256 }] }, [part]);
+    const buf = await new Promise<ArrayBuffer>((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result as ArrayBuffer);
+      fr.onerror = () => reject(fr.error);
+      fr.readAsArrayBuffer(blob);
+    });
+    return Object.assign(new File([buf], filename), { arrayBuffer: async () => buf });
+  };
+
+  // Wizard (readBackupZip): wrong known model
+  const s1Session = session(s1);
+  await s1Session.openUndo();
+  await s1Session.undoFromFile(await zipFile('shelly-xl-backup-20261112-090000', 'living-room-shelly-xl-backup-20261112-090000.zip'));
+  // Wizard (readBackupZip): not a Kiln backup at all
+  await s1Session.undoFromFile(await zipFile('my-private-photos-2026', 'secret-family-photos.zip'));
+  s1Session.close();
+
+  // Frame with its own readUndoBackup (SONOFF NSPanel Pro 120): wrong known model
+  const rockSession = session(rock);
+  await rockSession.openUndo();
+  await rockSession.undoFromFile(await zipFile('s1-backup-20261112-090000', 'hallway-s1-backup-20261112-090000.zip'));
+  rockSession.close();
+
+  // Whole-image route (imageSession.ts pickRestoreZip): wrong known model
+  const img = new ImageSession({
+    frame: mirrorFrame, images: vi.fn() as never,
+    requestFastboot: vi.fn(), requestAdb: vi.fn(),
+    adbKey: () => 'QAAAA test@example',
+    apk: () => new Uint8Array(),
+    inPlaceStore: memoryInPlaceStore(),
+  });
+  await img.startUndo();
+  await img.pickRestoreZip(await zipFile('s1-backup-20261112-090000', 'bedroom-s1-backup-20261112-090000.zip'));
+  img.undoStats.leave();
+
+  await Promise.resolve();
+  expect(sent).toEqual([
+    expect.objectContaining({
+      frame: s1.id, flow: 'undo', result: 'failure', step: 'backup', reason: 'backupVerify',
+      detail: 'Error: Choose the ZIP whose name starts with s1-backup. This one is for Shelly Wall Display XL.',
+    }),
+    expect.objectContaining({
+      frame: s1.id, flow: 'undo', result: 'failure', step: 'backup', reason: 'backupVerify',
+      detail: "Error: This ZIP isn't a Kiln backup. Choose the ZIP whose name starts with s1-backup.",
+    }),
+    expect.objectContaining({
+      frame: rock.id, flow: 'undo', result: 'failure', step: 'backup', reason: 'backupVerify',
+      detail: 'Error: Choose the ZIP whose name starts with nspanel-pro-120-backup. This one is for Aqara S1 Plus.',
+    }),
+    expect.objectContaining({
+      frame: mirrorFrame.id, flow: 'undo', result: 'failure', step: 'backup', reason: 'backupVerify',
+      detail: 'Error: Choose the ZIP whose name starts with glassworks-in-place. This one is for Aqara S1 Plus.',
+    }),
+  ]);
+  const payload = JSON.stringify(sent);
+  expect(payload).not.toMatch(/20261112|living-room|my-private-photos|secret-family|hallway|bedroom|\*\*/);
 });

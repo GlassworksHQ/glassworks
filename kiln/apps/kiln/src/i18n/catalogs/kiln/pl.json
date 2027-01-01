@@ -2093,5 +2093,10 @@
   "undo.reason.missing": "W tej kopii zapasowej brakuje: {parts}",
   "undo.reason.and": "{first} i {last}",
   "undo.reason.later": "Ta kopia zapasowa powstała po wcześniejszej instalacji. Wybierz kopię utworzoną przed instalacją Glassworks na obecnym oprogramowaniu panelu",
-  "undo.reason.changed": "W tej kopii zapasowej element „{part}” jest już zmieniony. Wybierz kopię utworzoną przed instalacją Glassworks na obecnym oprogramowaniu panelu"
+  "undo.reason.changed": "W tej kopii zapasowej element „{part}” jest już zmieniony. Wybierz kopię utworzoną przed instalacją Glassworks na obecnym oprogramowaniu panelu",
+  "undo.reason.wrongModel": "Wybierz plik .zip, którego nazwa zaczyna się od **{prefix}**. Ten jest dla {device}",
+  "undo.reason.notKiln": "Ten plik .zip nie jest kopią zapasową Kiln. Wybierz plik .zip, którego nazwa zaczyna się od **{prefix}**",
+  "undo.reason.wrongPrefix": "Wybierz plik .zip, którego nazwa zaczyna się od **{prefix}**",
+  "undo.reason.sentence": "{reason}.",
+  "undo.backup.fileHint": "Szukaj pliku .zip zaczynającego się od **{prefix}**."
 }

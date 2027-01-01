@@ -2093,5 +2093,10 @@
   "undo.reason.missing": "Deze back-up bevat geen {parts}",
   "undo.reason.and": "{first} en {last}",
   "undo.reason.later": "Deze back-up is gemaakt na een eerdere installatie. Kies de back-up van vóór de installatie van Glassworks op de huidige firmware van je paneel",
-  "undo.reason.changed": "In deze back-up is “{part}” al gewijzigd. Kies de back-up van vóór de installatie van Glassworks op de huidige firmware van je paneel"
+  "undo.reason.changed": "In deze back-up is “{part}” al gewijzigd. Kies de back-up van vóór de installatie van Glassworks op de huidige firmware van je paneel",
+  "undo.reason.wrongModel": "Kies de .zip waarvan de naam begint met **{prefix}**. Deze is voor {device}",
+  "undo.reason.notKiln": "Deze .zip is geen Kiln-back-up. Kies de .zip waarvan de naam begint met **{prefix}**",
+  "undo.reason.wrongPrefix": "Kies de .zip waarvan de naam begint met **{prefix}**",
+  "undo.reason.sentence": "{reason}.",
+  "undo.backup.fileHint": "Zoek de .zip die begint met **{prefix}**."
 }

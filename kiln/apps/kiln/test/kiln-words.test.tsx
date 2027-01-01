@@ -22,7 +22,7 @@ import { KilnI18n } from '../src/i18n/KilnI18n';
 import { brandWhy, knows, usbSteps } from '../src/device/usbMenu';
 import { mount } from '../src/recovery/player';
 import { PLAYER_WORDS } from '../src/recovery/labels';
-import { backupReason } from '../src/wizard/backupReason';
+import { backupError, backupReason } from '../src/wizard/backupReason';
 import { useTabTitle } from '../src/wizard/stepTitles';
 
 const LANGS = ['de', 'es', 'fr', 'it', 'nl', 'pl', 'pt-BR', 'sv'];
@@ -148,6 +148,38 @@ describe("why a backup can't undo the install", () => {
   it('keeps a reason it does not know', () => {
     expect(backupReason('something else.')).toBe('Something else');
     expect(backupReason('')).toBe('');
+    expect(backupError('something else.')).toBe('something else.');
+  });
+
+  it.each([
+    [
+      'Choose the ZIP whose name starts with s1-backup. This one is for Shelly Wall Display XL.',
+      'Wähle die .zip-Datei, die mit **s1-backup** beginnt. Diese gehört zu Shelly Wall Display XL.',
+      'Wähle die .zip-Datei, die mit **s1-backup** beginnt. Diese gehört zu Shelly Wall Display XL. Kiln hat dein vorheriges Backup beibehalten.',
+    ],
+    [
+      "This ZIP isn't a Kiln backup. Choose the ZIP whose name starts with s1-backup.",
+      'Diese .zip-Datei ist kein Kiln-Backup. Wähle die .zip-Datei, die mit **s1-backup** beginnt.',
+      'Diese .zip-Datei ist kein Kiln-Backup. Wähle die .zip-Datei, die mit **s1-backup** beginnt. Kiln hat dein vorheriges Backup beibehalten.',
+    ],
+    [
+      'Choose the ZIP whose name starts with s1-backup.',
+      'Wähle die .zip-Datei, die mit **s1-backup** beginnt.',
+      'Wähle die .zip-Datei, die mit **s1-backup** beginnt. Kiln hat dein vorheriges Backup beibehalten.',
+    ],
+  ])('translates wrong-backup reason alone and inside pickRefusedKept: %s', (raw, aloneDe, keptDe) => {
+    const Show = () => {
+      const tx = useText();
+      return (
+        <>
+          <p data-testid="alone">{tx(backupError(raw))}</p>
+          <p data-testid="kept">{tx(kilnText('undo.backup.pickRefusedKept', { reason: backupReason(raw) }, ['reason']))}</p>
+        </>
+      );
+    };
+    render(<I18nProvider loaders={{}} initial={{ lang: 'de', catalogs: { kiln: catalog('de') } }}><Show /></I18nProvider>);
+    expect(screen.getByTestId('alone').textContent).toBe(aloneDe);
+    expect(screen.getByTestId('kept').textContent).toBe(keptDe);
   });
 });
 

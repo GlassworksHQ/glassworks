@@ -69,7 +69,7 @@ it.each([nspanel.backup, dahua.recipe.backup])('Dahua Undo checks $idPrefix befo
     expect(Buffer.from(panel.part('boot')).equals(same ? boot : panel.boot)).toBe(true);
     expect(session.store.state.screen).toBe(same ? 'done' : 'undo');
     if (same) expect(pick).toHaveBeenCalledWith({ filters: [{ vendorId: 0x2207 }] });
-    else expect(session.store.state.undo).toMatchObject({ ready: false, file: expect.stringMatching(/another model/) });
+    else expect(session.store.state.undo).toMatchObject({ ready: false, file: 'Choose the ZIP whose name starts with **dahua-vth5341g-backup**. This one is for SONOFF NSPanel Pro 120.' });
   } finally {
     open.mockRestore();
     vi.unstubAllGlobals();

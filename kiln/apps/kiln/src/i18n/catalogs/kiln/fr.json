@@ -2093,5 +2093,10 @@
   "undo.reason.missing": "Il manque {parts} dans cette sauvegarde",
   "undo.reason.and": "{first} et {last}",
   "undo.reason.later": "Cette sauvegarde a été faite après une installation précédente. Choisis celle qui date d’avant l’installation de Glassworks sur le micrologiciel actuel de ton panneau",
-  "undo.reason.changed": "Dans cette sauvegarde, « {part} » est déjà modifié. Choisis celle qui date d’avant l’installation de Glassworks sur le micrologiciel actuel de ton panneau"
+  "undo.reason.changed": "Dans cette sauvegarde, « {part} » est déjà modifié. Choisis celle qui date d’avant l’installation de Glassworks sur le micrologiciel actuel de ton panneau",
+  "undo.reason.wrongModel": "Choisis le fichier .zip dont le nom commence par **{prefix}**. Celui-ci est pour {device}",
+  "undo.reason.notKiln": "Ce fichier .zip n’est pas une sauvegarde Kiln. Choisis le fichier .zip dont le nom commence par **{prefix}**",
+  "undo.reason.wrongPrefix": "Choisis le fichier .zip dont le nom commence par **{prefix}**",
+  "undo.reason.sentence": "{reason}.",
+  "undo.backup.fileHint": "Cherche le fichier .zip qui commence par **{prefix}**."
 }

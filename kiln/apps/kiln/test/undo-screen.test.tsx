@@ -414,4 +414,19 @@ describe('the Undo screens on a non-wiping single-depth frame (Shelly Wall Displ
     expect(link(/^Try again$/).disabled).toBe(false);
     s.close();
   });
+
+  it('Step 1 (Backup): hints the expected ZIP prefix before picking and bolds it when a wrong model ZIP is chosen', async () => {
+    const none = await undo('undo-none');
+    expect(document.body.textContent).toContain('Look for the ZIP starting with s1-backup.');
+    expect(document.querySelector('b')?.textContent).toBeTruthy();
+    expect([...document.querySelectorAll('b')].some((el) => el.textContent === 's1-backup')).toBe(true);
+    none.close();
+    cleanup();
+
+    const wrong = await undo('undo-wrong-backup');
+    expect(document.body.textContent).toContain('Choose the ZIP whose name starts with s1-backup. This one is for ');
+    expect(document.body.textContent).not.toContain('**');
+    expect([...document.querySelectorAll('b')].some((el) => el.textContent === 's1-backup')).toBe(true);
+    wrong.close();
+  });
 });

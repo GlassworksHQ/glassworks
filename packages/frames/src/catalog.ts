@@ -268,6 +268,19 @@ export const INSTALLERS: Record<string, Installer> = {
 /** The frames Kiln's shared wizard runs, by id: kiln.ts has a loader for each, and its routes are theirs. */
 export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, genericAndroid.id, shellyXl.id, shellyX1i.id, shellyX2i.id, nspanelPro120.id, nspanelProGen2.id, apolosignCalendar.id, amazonFireTablet.id, dahuaVth5341g.id];
 
+/** Each frame's backup (or in-place restore point) folder prefix → its catalog name (registry.test.ts checks every recipe matches). */
+export const BACKUP_PREFIXES: Readonly<Record<string, string>> = {
+  's1-backup': s1Plus.name,
+  'dahua-vth5341g-backup': dahuaVth5341g.name,
+  'glassworks-in-place': mirror.name,
+  'mirror11-backup': mirrorV11.name,
+  'shelly-x1i-backup': shellyX1i.name,
+  'shelly-x2i-backup': shellyX2i.name,
+  'shelly-xl-backup': shellyXl.name,
+  'nspanel-pro-120-backup': nspanelPro120.name,
+  'sonoff-gen2-backup': nspanelProGen2.name,
+};
+
 /** The frame.json `abis` of each frame, for `{abi}` in its release assets. */
 export const ABIS: Record<string, readonly string[]> = Object.fromEntries(FRAMES.map((f) => [f.id, (f as FrameDesign & { abis?: string[] }).abis ?? []]));
 

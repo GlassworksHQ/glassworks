@@ -133,7 +133,7 @@ export interface BackupPlan {
   /** Partition name undo writes back for the boot image when install patches an alternate slot (defaults to `'boot'`). */
   restoreBoot?: string;
   /** Optional reader for earlier backup formats. Validate the archive before deriving any missing restore parts. */
-  readUndoBackup?(zip: Blob): Promise<{ id: string; files: Map<string, Uint8Array>; firmware?: string }>;
+  readUndoBackup?(zip: Blob, knownPrefixes?: Readonly<Record<string, string>>): Promise<{ id: string; files: Map<string, Uint8Array>; firmware?: string }>;
   /** Backup ids, and the zip's name, are `<idPrefix>-YYYYMMDD-HHMMSS`. */
   idPrefix: string;
   /** The IndexedDB database that keeps backups. It holds people's only copy of their original software: never rename it. */

@@ -310,10 +310,27 @@ export async function namedBackupZip(parts: readonly NamedPart[], o: { dir?: str
 }
 
 /**
+ * Builds the refusal sentence when a backup ZIP's inner folder doesn't start with `expectedPrefix`.
+ * Only names another device when the folder's exact prefix (`<prefix>-YYYYMMDD-HHMMSS`) is an own key of
+ * `knownPrefixes`, using that map's catalog name; never includes the folder's own text.
+ */
+function wrongBackupMessage(dir: string, expectedPrefix: string, knownPrefixes?: Readonly<Record<string, string>>): string {
+  const choose = `Choose the ZIP whose name starts with ${expectedPrefix}.`;
+  if (!knownPrefixes) return choose;
+  const folderPrefix = /^(.+)-\d{8}-\d{6}$/.exec(dir)?.[1];
+  const device = folderPrefix && Object.hasOwn(knownPrefixes, folderPrefix) ? knownPrefixes[folderPrefix] : undefined;
+  return device ? `${choose} This one is for ${device}.` : `This ZIP isn't a Kiln backup. ${choose}`;
+}
+
+/**
  * Reads a zip made by namedBackupZip (STORED only) back into its files by name, checking each against its SHA256SUMS.
  * Throws on a compressed zip, a file SHA256SUMS doesn't list, or one that doesn't match.
  */
-export async function readNamedBackupZip(zip: Blob): Promise<{ dir?: string; files: NamedPart[] }> {
+export async function readNamedBackupZip(
+  zip: Blob,
+  expectedPrefix?: string,
+  knownPrefixes?: Readonly<Record<string, string>>,
+): Promise<{ dir?: string; files: NamedPart[] }> {
   const buf = new Uint8Array(await zip.arrayBuffer());
   const v = new DataView(buf.buffer);
   const found = new Map<string, Uint8Array>();
@@ -324,7 +341,16 @@ export async function readNamedBackupZip(zip: Blob): Promise<{ dir?: string; fil
     const name = new TextDecoder().decode(buf.subarray(o + 30, o + 30 + nlen));
     const parts = name.split('/');
     if (parts.length > 2) throw new Error(`This isn't a restore point Kiln made (${name}).`);
-    if (parts.length === 2) dir = parts[0];
+    if (parts.length === 2) {
+      const entryDir = parts[0]!;
+      if (expectedPrefix) {
+        if (/-diagnostic-\d{8}-\d{6}$/.test(entryDir)) throw new Error('This diagnostic ZIP cannot be used for Undo.');
+        if (!entryDir.startsWith(`${expectedPrefix}-`)) {
+          throw new Error(wrongBackupMessage(entryDir, expectedPrefix, knownPrefixes));
+        }
+      }
+      dir = entryDir;
+    }
     const base = parts.at(-1)!;
     if (base) found.set(base, buf.slice(o + 30 + nlen + xlen, o + 30 + nlen + xlen + size));
     o += 30 + nlen + xlen + size;
@@ -343,7 +369,11 @@ export async function readNamedBackupZip(zip: Blob): Promise<{ dir?: string; fil
 }
 
 /** Check the inner folder (even older backups without backup.json have it) and each image's SHA256SUMS entry. */
-export async function readBackupZip(zip: Blob, expectedPrefix?: string): Promise<{ id: string; files: Map<string, Uint8Array>; firmware?: string }> {
+export async function readBackupZip(
+  zip: Blob,
+  expectedPrefix?: string,
+  knownPrefixes?: Readonly<Record<string, string>>,
+): Promise<{ id: string; files: Map<string, Uint8Array>; firmware?: string }> {
   const buf = new Uint8Array(await zip.arrayBuffer());
   const v = new DataView(buf.buffer);
   const files = new Map<string, Uint8Array>();
@@ -359,7 +389,7 @@ export async function readBackupZip(zip: Blob, expectedPrefix?: string): Promise
     if (!dir || extra !== undefined || (id && dir !== id)) throw new Error('Expected a single backup folder.');
     if (/-diagnostic-\d{8}-\d{6}$/.test(dir)) throw new Error('This diagnostic ZIP cannot be used for Undo.');
     if (expectedPrefix && !dir.startsWith(`${expectedPrefix}-`)) {
-      throw new Error('This backup belongs to another model. Choose the backup from this device.');
+      throw new Error(wrongBackupMessage(dir, expectedPrefix, knownPrefixes));
     }
     id = dir;
     if (base === 'SHA256SUMS') {
