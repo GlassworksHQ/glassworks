@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
  *   the store holds each state as it arrives, and conditions, `visibility`, templates, history and More Info hear every one.
  * - Anything while a finger is down or [ANSWER_MS] after it lifts, after a key or a service call: it may be the answer.
  * - Anything while More Info or another sheet is open ([sheetOpen]), and a card's first draw, which reads the store itself.
+ *   But numbers wait while More Info comes in ([hold]), at most [HOLD_MAX_MS]: what switches doesn't, then either.
  * - The first number after a quiet [WINDOW_MS], and those within [TOGETHER_MS] of it: one report of many shows as it did.
  *
  * **The wait ends** [WINDOW_MS] after the first number that waits, however many follow, or with a frame that comes anyway
@@ -56,16 +57,24 @@ internal class StateDraws(private val main: Handler, private val clock: () -> Lo
     /** Whether More Info or another sheet covers the page. Asked on any thread. */
     @Volatile var sheetOpen: () -> Boolean = { false }
 
-    /** Holds background dashboard draws briefly (e.g. while a modal's entrance animates over layered [VitroView.shell]). */
+    /** Whether numbers wait for now, as More Info comes in over the page's layer: each draw would paint all of it again. Asked on any thread. */
     @Volatile var hold: () -> Boolean = { false }
 
+    /** The last frame of a [hold] isn't drawn yet ([releaseHoldBehind]). */
+    @Volatile private var lastFrame = false
+
+    private fun held() = lastFrame || hold()
+
     private val flush = Runnable { drawWaiting() }
+
+    /** The end of a [WINDOW_MS] wait. One that began before a [hold] goes on with it, to [HOLD_MAX_MS] in all. */
+    private val windowEnds = Runnable { if (held()) main.postDelayed(flush, HOLD_MAX_MS - WINDOW_MS) else drawWaiting() }
 
     /** Runs [render] on the main thread: with the next ones when it [mayWait], else now, with all that waits. */
     fun draw(render: Runnable, mayWait: Boolean) {
         val now = clock()
         synchronized(lock) {
-            if (hold()) {
+            if (mayWait && held()) {
                 waiting += render
                 if (!posted) {
                     posted = true
@@ -78,7 +87,7 @@ internal class StateDraws(private val main: Handler, private val clock: () -> Lo
                 waiting += render
                 if (!posted) {
                     posted = true
-                    main.postDelayed(flush, WINDOW_MS - (now - lastDraw))
+                    main.postDelayed(windowEnds, WINDOW_MS - (now - lastDraw))
                 }
                 return
             }
@@ -115,17 +124,26 @@ internal class StateDraws(private val main: Handler, private val clock: () -> Lo
     /** Someone did something here: its answer, and all else for a while, draws at once. */
     fun acted() {
         answersUntil = clock() + ANSWER_MS
-        if (!hold() && synchronized(lock) { waiting.isNotEmpty() }) main.post(flush)
+        if (!held() && synchronized(lock) { waiting.isNotEmpty() }) main.post(flush)
     }
 
     /** Main thread: releases a [hold] (e.g. when a modal's enter animation ends) and flushes any held renders. */
     fun releaseHold() {
-        if (!hold() && synchronized(lock) { waiting.isNotEmpty() }) drawWaiting()
+        if (!held() && synchronized(lock) { waiting.isNotEmpty() }) drawWaiting()
+    }
+
+    /** Main thread: [releaseHold] once [post] runs it, behind the frame that ends the [hold]. Until then numbers still wait. */
+    fun releaseHoldBehind(post: (Runnable) -> Unit) {
+        lastFrame = true
+        post(Runnable {
+            lastFrame = false
+            releaseHold()
+        })
     }
 
     /** Main thread, before a frame is drawn: what waits goes with it. True when something did. */
     fun frame(): Boolean {
-        if (hold()) return false
+        if (held()) return false
         return synchronized(lock) { waiting.isNotEmpty() }.also { if (it) drawWaiting() }
     }
 
@@ -142,6 +160,7 @@ internal class StateDraws(private val main: Handler, private val clock: () -> Lo
 
     private fun drawWaiting() {
         main.removeCallbacks(flush)
+        main.removeCallbacks(windowEnds)
         val (due, then) = synchronized(lock) {
             posted = false
             if (waiting.isEmpty()) return
@@ -165,7 +184,7 @@ internal class StateDraws(private val main: Handler, private val clock: () -> Lo
         /** How long after a touch, a key or a service call everything draws at once. */
         const val ANSWER_MS = 5_000L
 
-        /** Safety cap on [hold] so held renders flush even if the caller never invokes [releaseHold]. */
+        /** The longest a number waits for a [hold], should [releaseHold] never come. */
         const val HOLD_MAX_MS = 500L
 
         private const val NEVER = Long.MIN_VALUE / 2

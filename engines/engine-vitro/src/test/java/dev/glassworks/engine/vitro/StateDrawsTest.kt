@@ -251,25 +251,46 @@ class StateDrawsTest {
     }
 
     @Test
-    fun holdDefersAllRendersUntilReleaseOrSafetyCap() {
+    fun aHoldKeepsNumbersUntilItsReleaseOrTheCap() {
         var held = true
         draws.hold = { held }
-        change("sensor", waits = true)
-        change("switch", waits = false)
-        assertTrue("nothing renders while held", drawn.isEmpty())
-        assertFalse("frame() stays quiet while held", draws.frame())
+        change("sensor")
+        assertTrue("a number waits", drawn.isEmpty())
+        assertFalse("no frame takes it along", draws.frame())
         draws.acted()
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue("acted() does not flush while held", drawn.isEmpty())
+        assertTrue("nor does a touch", drawn.isEmpty())
         held = false
         draws.releaseHold()
-        assertEquals(listOf("sensor", "switch"), drawn.map { it.first })
+        assertEquals(listOf("sensor"), drawn.map { it.first })
 
         drawn.clear()
         held = true
-        change("fallback", waits = false)
+        change("never released")
         assertTrue(drawn.isEmpty())
         pass(StateDraws.HOLD_MAX_MS)
-        assertEquals(listOf("fallback"), drawn.map { it.first })
+        assertEquals(listOf("never released"), drawn.map { it.first })
+    }
+
+    @Test
+    fun whatSwitchesIsDrawnAtOnceDuringAHold() {
+        draws.hold = { true }
+        change("sensor")
+        pass(20)
+        change("lock", waits = false)
+        assertEquals("with the number that waited", setOf("sensor" to 20L, "lock" to 20L), drawn.toSet())
+    }
+
+    @Test
+    fun aWaitThatBeganBeforeTheHoldGoesOnWithIt() {
+        change("a")
+        pass(100)
+        change("b")
+        draws.hold = { true }
+        pass(StateDraws.WINDOW_MS)
+        assertEquals("its window ended during the hold", listOf("a"), drawn.map { it.first })
+        pass(StateDraws.HOLD_MAX_MS)
+        assertEquals("b", drawn.last().first)
+        assertTrue("b waited ${drawn.last().second - 100} ms", drawn.last().second - 100 <= StateDraws.HOLD_MAX_MS)
     }
 }

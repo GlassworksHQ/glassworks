@@ -134,8 +134,7 @@ internal fun VitroView.blockDashboardFocus(block: Boolean) {
     session?.stateDraws?.let { draws ->
         draws.hold = { moreInfo?.isEntering == true }
         moreInfo?.onEnterEnd = {
-            if (isAttachedToWindow) postOnAnimation { session?.stateDraws?.releaseHold() }
-            else session?.stateDraws?.releaseHold()
+            if (isAttachedToWindow) draws.releaseHoldBehind { postOnAnimation(it) } else draws.releaseHold()
         }
         if (!block) draws.releaseHold()
     }
