@@ -215,11 +215,15 @@ export class Login extends DurableObject {
     const last = await this.turn();
     return !last || last.id === seen || last.cookie === cookie ? { id: last?.id } : null;
   }
-  async take(id, cookie) {
+  // `keep` writes the login down. Until it is done every other tab waits here, so none gets in between. If it couldn't,
+  // the turn goes back. False if it was another tab's.
+  async take(id, cookie, keep) {
     return this.ctx.blockConcurrencyWhile(async () => {
       const last = await this.turn();
       if (last && last.id !== id) return false;
-      await this.#next(cookie);
+      // Nothing may be thrown in here. It would reset this object for the other tabs too.
+      const kept = await this.#next(cookie).then(keep).catch(() => false);
+      if (!kept) await (last ? this.ctx.storage.put('turn', last) : this.ctx.storage.delete('turn')).catch(() => {});
       return true;
     });
   }
@@ -250,24 +254,30 @@ export class Login extends DurableObject {
       const user = await permission(next.token);
       if (!user) return false;
       // GitHub isn't asked anything after this.
-      if (turn && (await turns(this.env, turn.key, (b) => b.take(turn.id, this.#id))) === false) return null;
-      const joined = prior && (await this.#join(next, user, prior));
-      if (!joined) {
-        const login = begun(next, user);
-        await this.ctx.storage.setAlarm(login.expires);
-        await this.ctx.storage.put('session', login);
-      }
-      // Somebody signed out since this one took its turn, maybe before there was anything here to end.
-      if (this.#signedOut) {
-        await this.clear('signed-out');
-        if (prior) await loginById(this.env, prior.login).signOut();
+      const keep = async () => (used = await this.#keep(next, user, prior));
+      const taken = turn && (await turns(this.env, turn.key, (b) => b.take(turn.id, this.#id, keep)));
+      if (taken === false) return null;
+      if (!taken) await keep();
+      // Another tab may have signed in or out since. Then its answer counts, and this one must not replace it.
+      else if (used && (await turns(this.env, turn.key, (b) => b.turn()))?.cookie !== this.#id) {
+        used = false;
+        await this.clear('replaced');
         return null;
       }
-      return (used = joined !== 'busy');
+      return used;
     } finally {
       // Nobody will use a token that didn't become a login.
       if (!used) this.ctx.waitUntil(revoke(this.env, next.token));
     }
+  }
+  async #keep(next, user, prior) {
+    const joined = prior && (await this.#join(next, user, prior));
+    if (!joined) {
+      const login = begun(next, user);
+      await this.ctx.storage.setAlarm(login.expires);
+      await this.ctx.storage.put('session', login);
+    }
+    return joined !== 'busy';
   }
   // The same person signed in again. Their agents belong to the login they had, so that one goes on with the new tokens,
   // and this object only leads there. Nothing is ever moved, so nothing can be left halfway.
@@ -318,8 +328,6 @@ export class Login extends DurableObject {
   }
   // The cookie of the last sign-in this login went on with.
   #taken;
-  // A sign-in that is still being written down looks at this when it is done.
-  #signedOut = false;
   #verifying;
   #retryAt = 0;
   #askAt = 0;
@@ -459,7 +467,6 @@ export class Login extends DurableObject {
   // With any cookie this login ever had: the request may have left before the browser got its new one, and the answer
   // takes that one away too.
   async signOut() {
-    this.#signedOut = true;
     const to = await this.ctx.storage.get('account');
     if (to) await loginById(this.env, to.login).signOut();
     await this.clear('signed-out');

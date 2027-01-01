@@ -115,9 +115,10 @@ in again there takes the login over in the same way, but not within ten minutes 
 any cookie of a login ends it.
 
 Tabs of one browser take turns. When a sign-in is already back from GitHub and another tab signs in or out first, it
-changes nothing and the browser keeps what it has. Trying again works right away. Signing out also ends the login
-another tab just got or is about to get. For this the browser has a second cookie for 20 minutes after a sign-in starts.
-It only says which sign-ins belong together and opens nothing.
+changes nothing and the browser keeps what it has. Trying again works right away. Signing out ends the login the
+browser has at that moment and stops a sign-in that is already back from GitHub, but if the answer to the sign-out
+arrives only after a newer sign-in finished, the browser loses that one's cookie too. For all this the browser has a
+second cookie for 20 minutes after a sign-in starts. It only says which sign-ins belong together and opens nothing.
 
 ## Kiln inbox
 

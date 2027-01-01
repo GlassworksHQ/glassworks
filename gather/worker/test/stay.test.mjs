@@ -60,9 +60,9 @@ export class Login extends DurableObject {
   async slow(ms) { globalThis.slow = ms; }
   async 'alarm in'() { return (await this.ctx.storage.getAlarm()) - Date.now(); }
   // Wait at the start of a method, or with its answer, until 'go'.
-  async before(method) { this.hold(method, true); }
-  async after(method) { this.hold(method, false); }
-  hold(method, first) {
+  async before(method, once) { this.hold(method, true, once); }
+  async after(method, once) { this.hold(method, false, once); }
+  hold(method, first, once) {
     const real = Login.prototype[method];
     globalThis.reached = globalThis.gone = false;
     const wait = async () => {
@@ -70,6 +70,7 @@ export class Login extends DurableObject {
       while (!globalThis.gone) await new Promise((resolve) => setTimeout(resolve, 20));
     };
     Login.prototype[method] = async function (...args) {
+      if (once) Login.prototype[method] = real;
       if (first) await wait();
       const answer = await real.apply(this, args);
       if (!first) await wait();
@@ -1429,13 +1430,15 @@ test('a sign-out while a sign-in is being written down ends that one too', async
       await w.login('any', when, method);
       const finishing = b.finish(state);
       await eventually(() => w.login('any', 'reached'));
-      const { cookie: started } = (await w.login('browser:' + b.jar.get('__Host-gather-browser'), 'peek')).turn;
       // Even if the browser doesn't show which login it had.
       if (cookieless) b.jar.delete('__Host-gather');
-      await b.logout();
+      // While the login is being written down, the sign-out waits for it.
+      const out = b.logout();
+      if (method === 'take') await out;
+      else await delay(100);
       await w.login('any', 'go');
       assert.equal(await finishing, '/', step);
-      assert.deepEqual(await w.login(started, 'peek'), {}, step);
+      await out;
       assert.deepEqual([b.jar.has('__Host-gather'), await b.status()], [false, 401], step);
       assert.deepEqual(await Promise.all(agents.map((agent) => agent.asks())), agents.map(() => 'signed-out'), step);
       // No login is left, with or without a cookie that leads to it.
@@ -1443,6 +1446,81 @@ test('a sign-out while a sign-in is being written down ends that one too', async
       assert.equal(await b.signIn(), '/');
       assert.deepEqual([await b.status(), await b.listed()], [200, []]);
     }
+});
+
+test('a sign-in that stops for a while after its turn leaves the browser with the one from another tab', async (t) => {
+  for (const [name, prepare] of Object.entries(beforehand))
+    for (const [when, method, pause] of [
+      ['after', 'take', 0],
+      ['after', 'take', 2 * minute],
+      ['before', 'take', 0],
+    ]) {
+      const step = [name, when, method, pause].join(', ');
+      const w = await world(t);
+      const b = browser(w);
+      const agents = await prepare(b);
+      const state = await b.start();
+      await w.login('any', when, method, true);
+      const late = b.finish(state);
+      await eventually(() => w.login('any', 'reached'));
+      const before = b.jar.get('__Host-gather');
+      const { turn } = await w.login('browser:' + b.jar.get('__Host-gather-browser'), 'peek');
+      await w.age(pause);
+      let other = await b.signIn();
+      // Right after the first tab took over this login, the second one is asked to try again, and the first one goes on.
+      if (other !== '/') {
+        assert.deepEqual([name, pause, other], ['a login with an agent', 0, '/?access=denied']);
+        await w.login('any', 'go');
+        assert.equal(await late, '/', step);
+      } else {
+        agents.push(await b.agent());
+        const mine = b.jar.get('__Host-gather');
+        assert.notEqual(mine, before);
+        await w.login('any', 'go');
+        assert.equal(await late, '/', step);
+        assert.equal(b.jar.get('__Host-gather'), mine, step);
+        if (when === 'after') assert.deepEqual(await w.login(turn.cookie, 'peek'), {}, step);
+      }
+      assert.deepEqual([await b.status(), await b.listed()], [200, agents.map((agent) => agent.id)], step);
+      assert.deepEqual(await works(agents), agents.map(() => 200), step);
+      // Nothing is left of the other one, here or at GitHub.
+      await eventually(() => w.hub.access.size === 1);
+    }
+});
+
+test('a tab that signs in while the login of another one is being written down waits for it', async (t) => {
+  for (const when of ['before', 'after']) {
+    const w = await world(t);
+    const b = browser(w);
+    await b.signIn();
+    const agent = await b.agent();
+    const state = await b.start();
+    await w.login('any', when, 'continueAs', true);
+    const first = b.finish(state);
+    await eventually(() => w.login('any', 'reached'));
+    const second = b.signIn();
+    await delay(300);
+    await w.login('any', 'go');
+    assert.equal(await first, '/', when);
+    await second;
+    assert.deepEqual([await b.status(), await b.listed(), await agent.status()], [200, [agent.id], 200], when);
+    await eventually(() => w.hub.access.size === 1);
+  }
+});
+
+test('a sign-in that couldn’t be written down gives the turn back', async (t) => {
+  const w = await world(t);
+  const b = browser(w);
+  await b.signIn();
+  const agent = await b.agent();
+  const other = await b.hang();
+  await w.login('any', 'fail', 'continueAs', 2);
+  assert.equal(await b.signIn(), '/?access=denied');
+  // So the other tab isn't late.
+  const before = b.jar.get('__Host-gather');
+  assert.equal(await other(), '/');
+  assert.notEqual(b.jar.get('__Host-gather'), before);
+  assert.deepEqual([await b.status(), await b.listed(), await agent.status()], [200, [agent.id], 200]);
 });
 
 test('an approval that crosses a sign-out or a revocation isn’t reported as given', async (t) => {
