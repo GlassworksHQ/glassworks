@@ -45,7 +45,7 @@
       "why": "The name Chrome's USB list shows the Mirror by, over adb and in fastboot alike: nobody finds \"the Mirror\" there (maintainer, 2026-11-21). Kiln's screens say it wherever they ask for a pick, and set-up's sheet names it"
     },
     "drivers": {
-      "winUsb": { "id": "18D1 D00D", "after": "replug", "why": "Google's USB Driver does not list fastboot's 18d1:d00d (confirmed on Windows, 2026-11-27). The Mirror has its own power, so its USB cable alone brings fastboot back" },
+      "winUsb": { "id": "18D1 D00D", "after": "replug", "why": "Google's USB Driver does not list fastboot's 18d1:d00d (confirmed on Windows, 2026-11-27). after: the Mirror has its own power, so it should stay in fastboot while only its USB cable is out (untested)" },
       "win": "If Android doesn’t appear or won’t open, use Zadig to give USB ID 18d1:d00d the WinUSB driver once, then unplug the Mirror and plug it back in.",
       "linux": "If Android doesn’t appear or won’t open, add a one-time udev rule for USB ID 18d1:d00d, then unplug the Mirror and plug it back in.",
       "guide": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror/README.md#one-time-setup-for-your-computer",

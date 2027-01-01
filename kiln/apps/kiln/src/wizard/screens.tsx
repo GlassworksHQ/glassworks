@@ -114,8 +114,10 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
   const [os, setOs] = useState<ClientOs>('other');
   useEffect(() => { setOs(detectClientOs()); }, []);
   // Windows leaves a device without a driver out of the browser's list, so on a frame that always needs one the setup is
-  // the last step before Connect. Not where a serial port is picked first: WinUSB would take it away.
-  const winUsb = os === 'win' && !uart ? frame.drivers.winUsb : undefined;
+  // the last step before Connect. Not where a serial port is picked first: WinUSB would take it away. Nor while the list
+  // asks for the device still in Android, or it restarts from there: Zadig has nothing to show yet.
+  const restartBusy = s.loaderRestart?.phase === 'busy';
+  const winUsb = os === 'win' && !uart && !restartBusy ? frame.drivers.winUsb : undefined;
   const listedSteps = [
     ...(steps ?? []).map((step) => frameRich(step)),
     ...(winUsb ? [<WindowsUsb key="win-usb" setup={winUsb} the={the} guide={frame.help.drivers} />] : []),
@@ -129,7 +131,6 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
   }, [autoRecovery]);
   const effectiveShowRecovery = autoRecovery && !manualOpen ? false : showRecovery;
   const needsAdbRestart = adbLoader && !(undo && s.undo.inRecovery) && !restarted;
-  const restartBusy = s.loaderRestart?.phase === 'busy';
   const waitingForBrowser = s.busy === 'connect' || restartBusy;
 
   useEffect(() => {
@@ -317,9 +318,9 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
       </div>
 
       {/* Chrome on Windows leaves a device without a driver out of its list, so this can't wait until Connect found nothing.
-          Below the button, which has no room to spare on a laptop, unless it's a step above. Not where a serial port is
-          picked first: WinUSB would take it away. */}
-      {os === 'win' && !uart && (!winUsb || autoRecovery) && <DriverNote os={os} line={frame.drivers.winHelp ?? frame.drivers.win} guide={frame.help.drivers} folded />}
+          Below the button, which has no room to spare on a laptop, unless it's a step on the screen: above, or in the
+          steps by hand below once they are open. Not where a serial port is picked first: WinUSB would take it away. */}
+      {os === 'win' && !uart && (!winUsb || (autoRecovery && !manualOpen)) && <DriverNote os={os} line={frame.drivers.winHelp ?? frame.drivers.win} guide={frame.help.drivers} folded />}
 
       {autoRecovery && (
         <Collapsible.Root open={manualOpen} onOpenChange={setManualOpen} className={x.manualFallback}>

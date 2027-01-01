@@ -46,7 +46,7 @@
       "**Laat na 2 seconden los.** Een donker scherm is normaal."
     ],
     "drivers": {
-      "win": "Windows heeft dit één keer nodig, voordat je op Verbinden klikt: open Zadig (zadig.akeo.ie) terwijl je paneel in herstelmodus staat, zet Options → List All Devices aan, kies alleen USB ID 1F3A EFE8, kies WinUSB en klik op Install Driver (of Replace Driver). Haal daarna je paneel los en zet het weer in herstelmodus.",
+      "win": "Windows heeft dit één keer nodig, voordat je op Verbinden klikt: open Zadig (zadig.akeo.ie) terwijl je paneel in herstelmodus staat, zet Options → List All Devices aan, kies alleen het apparaat waarbij in de vakken USB ID 1F3A EFE8 staat, kies WinUSB en klik op Install Driver (of Replace Driver). Haal daarna je paneel los en zet het weer in herstelmodus.",
       "linux": "Als USB Device (1f3a:efe8) niet verschijnt of niet opent, voeg dan eenmalig een udev-regel toe voor 1f3a:efe8 / 1f3a:1010, haal je paneel los en zet het weer in herstelmodus."
     },
     "undo": {

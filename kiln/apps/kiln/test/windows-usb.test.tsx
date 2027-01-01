@@ -13,6 +13,8 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 
 import { kilnFrame as dahuaFrame } from '@glassworks/dahua-vth5341g-installer/kiln';
 import { kilnSim as dahuaSim } from '@glassworks/dahua-vth5341g-installer/sim';
+import { kilnFrame as mirror11Frame } from '@glassworks/lululemon-mirror-1.1-installer/kiln';
+import { kilnSim as mirror11Sim } from '@glassworks/lululemon-mirror-1.1-installer/sim';
 import { kilnFrame as x2iFrame } from '@glassworks/shelly-wall-display-x2i-installer/kiln';
 import { kilnSim as x2iSim } from '@glassworks/shelly-wall-display-x2i-installer/sim';
 import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
@@ -20,6 +22,8 @@ import { kilnSim as xlSim } from '@glassworks/shelly-wall-display-xl-installer/s
 import { AppSession } from '../src/device/appSession';
 import { ImageFlow } from '../src/device/DevicePage';
 import { imageDemo } from '../src/device/imageDemo';
+import { displayFrame, loadFrameNames } from '../src/i18n/frameNames';
+import { I18nProvider } from '../src/i18n/I18n';
 import { demoSession, enterDemo } from '../src/wizard/demo';
 import { Wizard } from '../src/wizard/Wizard';
 import { REPO } from './contract/harness';
@@ -63,9 +67,13 @@ function expectClicks(step: HTMLElement, id: string, last: RegExp, guide: string
   expect(clicks).toHaveLength(5);
   expect(clicks[0]).toContain('Download Zadig');
   expect(clicks[1]).toBe('In Zadig, click Options, then List All Devices.');
-  expect(clicks[2]).toContain(`USB ID ${id}.`);
+  // Zadig has the ID in its own boxes under the dropdown, never in the list (zadig.rc: IDC_DEVICELIST, IDC_VID, IDC_PID)
+  expect(clicks[2]).toMatch(/^Pick the (panel|Mirror) in the dropdown\./);
+  expect(clicks[2]).toContain(`the USB ID boxes below it read ${id}.`);
   expect(clicks[2]).toContain('Change only this device.');
   expect(clicks[3]).toMatch(/WinUSB.*Install Driver or Replace Driver/);
+  // a Rockchip panel's owner may use the maker's own program, which loses it
+  expect(/RKDevTool, it stops seeing the panel until you put its driver back/.test(clicks[3]!)).toBe(id.startsWith('2207'));
   expect(clicks[4]).toMatch(last);
   const links = within(step).getAllByRole('link').map((x) => x.getAttribute('href'));
   expect(links).toEqual([ZADIG, guide]);
@@ -130,6 +138,78 @@ describe('the one-time USB setup on Windows', () => {
     }
   });
 
+  it('Undo\'s restart into recovery by itself: one folded line, then the step once the steps by hand are open', async () => {
+    as(WINDOWS);
+    const s = await show(s1Demo, 'undo-in-recovery');
+    const fold = () => screen.queryByRole('button', { name: 'One-time USB setup on Windows' });
+    expect(fold()).toBeTruthy();
+    expect(document.body.textContent).not.toContain(TITLE);
+    const manual = screen.getByRole('button', { name: 'Panel didn’t show up?' });
+    fireEvent.click(manual);
+    expectClicks(items(screen.getByRole('list', { name: 'Recovery mode steps' })).at(-1)!, '1F3A EFE8', RECOVERY, s1Frame.help.drivers);
+    expect(fold()).toBeNull();
+    fireEvent.click(manual);
+    expect(fold()).toBeTruthy();
+    expect(document.body.textContent).not.toContain(TITLE);
+    s.close();
+  });
+
+  it('the X2i: not while its restart asks for the device still in Android, and back once it restarted', async () => {
+    as(WINDOWS);
+    const demo = { frame: x2iFrame, sim: x2iSim };
+    const s = await show(demo, 'connect');
+    const own = x2iFrame.recoveryMethods![0]!.steps!;
+    const steps = () => items(screen.getByRole('list', { name: 'Recovery mode steps' }));
+    // the setup comes before Connect, so the step above it doesn't send anybody there
+    expect(own.at(-1)).not.toMatch(/Connect/);
+    act(() => s.store.dispatch({ type: 'loader-restart', state: { phase: 'busy' } }));
+    expect(screen.getByText('Waiting for browser…')).toBeTruthy();
+    expect(steps()).toHaveLength(own.length);
+    expect(document.body.textContent).not.toMatch(/Zadig/);
+    act(() => s.store.dispatch({ type: 'loader-restart', state: { phase: 'ok' } }));
+    expect(steps()).toHaveLength(own.length + 1);
+    expectClicks(steps().at(-1)!, '2207 330D', RECOVERY, x2iFrame.help.drivers);
+    s.close();
+  });
+
+  it('the X2i with its resistor: the same step after that way\'s own', async () => {
+    as(WINDOWS);
+    const s = await show({ frame: x2iFrame, sim: x2iSim }, 'connect');
+    act(() => s.store.dispatch({ type: 'recovery-method', id: 'bridge' }));
+    const steps = items(screen.getByRole('list', { name: 'Recovery mode steps' }));
+    expect(steps).toHaveLength(x2iFrame.recoveryMethods![1]!.steps!.length + 1);
+    expectClicks(steps.at(-1)!, '2207 330D', RECOVERY, x2iFrame.help.drivers);
+    expect(before(steps.at(-1)!, screen.getByRole('button', { name: 'Connect' }))).toBe(true);
+    s.close();
+  });
+
+  it('a device that connects over a serial port first has none, even if its data declares it: WinUSB would take that port', async () => {
+    as(WINDOWS);
+    const frame = { ...mirror11Frame, drivers: { ...mirror11Frame.drivers, winUsb: { id: '0525 A4A5' } } };
+    for (const state of ['connect', 'connect-waiting', 'error-no-recovery'] as const) {
+      const s = await show({ frame, sim: mirror11Sim }, state);
+      expect(document.body.textContent, state).not.toMatch(/set up USB once|0525 A4A5/i);
+      s.close();
+      cleanup();
+    }
+  });
+
+  it('in German, through the words Kiln lays over the frame: the text translated, Zadig\'s labels and the USB ID not', async () => {
+    as(WINDOWS);
+    const read = (ns: string) => JSON.parse(readFileSync(join(REPO, 'kiln/apps/kiln/src/i18n/catalogs', ns, 'de.json'), 'utf8'));
+    const names = await loadFrameNames('de');
+    const frame = displayFrame(xlFrame, names.frames!.get(xlFrame.id));
+    expect(frame.recoverySteps).not.toEqual(xlFrame.recoverySteps);
+    const s = demoSession({ frame: xlFrame, sim: xlSim }, 'connect');
+    render(<I18nProvider loaders={{}} initial={{ lang: 'de', catalogs: { setup: read('setup'), kiln: read('kiln') } }}><Wizard session={s} frame={frame} base="/shelly-wall-display-xl" /></I18nProvider>);
+    await act(() => enterDemo(s, { frame: xlFrame, sim: xlSim }, 'connect'));
+    const step = document.querySelector('.isteps')!.lastElementChild as HTMLElement;
+    expect(step.querySelector('b')?.textContent).toBe('Richte vor dem Verbinden einmalig USB unter Windows ein.');
+    for (const label of ['Options', 'List All Devices', 'Unknown Device', 'USB ID', 'WinUSB', 'Install Driver', 'Replace Driver', 'RKDevTool', '2207 350A']) expect(step.textContent).toContain(label);
+    expect(step.textContent).not.toMatch(/Keep the|Close Zadig|Change only|stops seeing|\{/);
+    s.close();
+  });
+
   it('a frame that doesn\'t declare it has no such step', async () => {
     as(WINDOWS);
     for (const state of ['connect', 'error-no-recovery'] as const) {
@@ -157,6 +237,35 @@ describe('the one-time USB setup on Windows', () => {
   });
 });
 
+describe('the Mirror after Kiln restarted it into fastboot over USB', () => {
+  const app = () => new AppSession({ frame: mirrorFrame, connect: async () => { throw new Error('off'); } }, true);
+  // the install's screen, and the way back's in place
+  const screens = [
+    ['the install', 'flash-fastboot', { restarted: true }],
+    ['the way back in place', 'place-undo-fastboot', { undo: { restarted: true } }],
+  ] as const;
+
+  it.each(screens)('has the clicks on Windows, and no steps to repeat: %s', async (_name, name, state) => {
+    for (const [ua, windows] of [[WINDOWS, true], [OTHERS[0][1], false], [OTHERS[1][1], false]] as const) {
+      as(ua);
+      const { image } = await imageDemo(mirrorEntry, name, true);
+      const { undo, ...rest } = state as { undo?: object };
+      Object.assign(image.state, rest, undo ? { undo: { ...image.state.undo!, ...undo } } : {});
+      render(<ImageFlow image={image} app={app()} />);
+      expect(document.body.textContent).toContain('restarting into fastboot mode');
+      expect(screen.queryByRole('list', { name: 'Fastboot steps' })).toBeNull();
+      if (windows) {
+        const note = screen.getByText(TITLE_EMPTY).closest<HTMLElement>('.note')!;
+        expectClicks(note, '18D1 D00D', /unplug the USB cable and plug it back in\.$/, mirrorFrame.drivers!.guide!, TITLE_EMPTY);
+        expect(note.textContent).toContain('Wait until it has restarted, or try another USB data cable.');
+        expect(note.textContent).not.toContain('repeat the steps');
+        expect(document.body.textContent).not.toContain(mirrorFrame.drivers!.win);
+      } else expect(document.body.textContent).not.toMatch(/Zadig|WinUSB/);
+      cleanup();
+    }
+  });
+});
+
 describe('the setup\'s data and words', () => {
   const json = (...path: string[]) => JSON.parse(readFileSync(join(REPO, ...path), 'utf8'));
 
@@ -170,6 +279,9 @@ describe('the setup\'s data and words', () => {
       ids[frame] = usb.id;
       const id = usb.id.toLowerCase().replace(' ', ':');
       if (x.words) expect(x.words.felPick, frame).toContain(`(${id})`);
+      // the maker's program is named where the frame's own README warns about it
+      const readme = readFileSync(join(REPO, 'frames', frame, 'README.md'), 'utf8');
+      expect(usb.stops, frame).toBe(readme.includes('RKDevTool') ? 'RKDevTool' : undefined);
       // the page its Setup guide opens has the same ID beside Zadig
       const guide = new URL(x.words?.help.drivers ?? x.device.drivers.guide).pathname.split('/blob/main/')[1]!;
       const page = readFileSync(join(REPO, guide), 'utf8');
@@ -189,7 +301,10 @@ describe('the setup\'s data and words', () => {
     for (const f of files) {
       const t = json(...dir, f);
       expect(t['winUsb.list'], f).toMatch(/\*\*Options\*\*.*\*\*List All Devices\*\*/);
-      expect(t['winUsb.pick'], f).toMatch(/\{id\}.*\*\*Unknown Device\*\*/);
+      expect(t['winUsb.pick'], f).toMatch(/\*\*Unknown Device\*\*/);
+      // the check that keeps somebody's keyboard: the ID in the boxes under the list
+      expect(t['winUsb.pick'], f).toMatch(/\{id\}.*\*\*USB ID\*\*|\*\*USB ID\*\*.*\{id\}/);
+      expect(t['winUsb.stops'], f).toContain('{tool}');
       expect(t['winUsb.install'], f).toMatch(/\*\*WinUSB\*\*.*\*\*Install Driver\*\*.*\*\*Replace Driver\*\*/);
     }
   });

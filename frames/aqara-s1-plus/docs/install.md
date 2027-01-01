@@ -31,7 +31,7 @@ You can install Glassworks on the Aqara Panel Hub S1 Plus in two ways: using **K
 | Operating system | One-time preparation |
 |---|---|
 | **macOS** | None. If you have `adb` installed, run `adb kill-server` first so nothing else holds the USB connection. |
-| **Windows** | Always needed the first time: until it's done, Chrome and Edge don't list the panel at all. Follow the [Zadig steps below](#windows-usb-setup-with-zadig) once the panel is in recovery mode. |
+| **Windows** | Needed the first time. Going by Chromium's source code, Chrome and Edge don't list the panel until it's done. Follow the [Zadig steps below](#windows-usb-setup-with-zadig) once the panel is in recovery mode. |
 | **Linux** | Save the udev rules below to `/etc/udev/rules.d/50-s1.rules`, run `sudo udevadm control --reload`, and stop `adb` if running (`adb kill-server`). |
 
 ```
@@ -48,7 +48,7 @@ You do this once per computer, before you click **Connect** in Kiln.
 1. Put the panel in recovery mode as described [below](#finding-the-fel-button), and keep it plugged in.
 2. Download **[Zadig](https://zadig.akeo.ie/)** from its own site, open it, and click **Yes** when Windows asks.
 3. Click **Options**, then **List All Devices**.
-4. Open the dropdown and pick the device whose **USB ID** boxes read **`1F3A`** and **`EFE8`**. Its name can vary, for example `Unknown Device`.
+4. Pick the panel in the dropdown. Its name can vary, for example `Unknown Device`. Then check that the **USB ID** boxes below it read **`1F3A`** and **`EFE8`**.
 5. Check that **WinUSB** is selected to the right of the green arrow. Click **Install Driver** (or **Replace Driver**) and wait until it's done.
 6. Close Zadig, unplug the panel, and put it back in recovery mode. Just plugging it back in starts Android instead.
 
@@ -57,7 +57,7 @@ You do this once per computer, before you click **Connect** in Kiln.
 
 If `1F3A` `EFE8` isn't in Zadig's list, Windows can't see the panel yet. Try another USB data cable, plug it straight into the computer, and put the panel in recovery mode again.
 
-Kiln's temporary installer, the next USB step, tells Windows to use WinUSB by itself. We haven't yet confirmed on a Windows computer that the last one, after the panel restarts, needs no setup either. If the panel isn't listed there, please [open an issue](https://github.com/GlassworksHQ/glassworks/issues).
+Kiln connects twice more after this: to its temporary installer, and once the panel has restarted. We don't expect either to need Zadig, but we haven't tried them on a Windows computer yet. If the panel isn't listed there, please [open an issue](https://github.com/GlassworksHQ/glassworks/issues).
 
 ### Finding the FEL button
 

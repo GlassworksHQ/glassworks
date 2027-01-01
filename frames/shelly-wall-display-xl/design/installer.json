@@ -67,7 +67,7 @@
     ],
     "felPick": "Rockchip Loader (2207:350a)",
     "drivers": {
-      "winUsb": { "id": "2207 350A", "why": "RockUSB Loader opens on Windows only through WinUSB, put on with Zadig once (README.md, One-time setup for your computer)" },
+      "winUsb": { "id": "2207 350A", "stops": "RKDevTool", "why": "RockUSB Loader opens on Windows only through WinUSB, put on with Zadig once (README.md, One-time setup for your computer)" },
       "win": "If Rockchip Loader (2207:350a) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and plug it back in.",
       "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 350A, choose WinUSB, and click Install Driver (or Replace Driver). Then unplug USB-C and hold the top end of the upper bezel button while plugging it back in.",
       "linux": "If Rockchip Loader (2207:350a) doesn't show up or won't open, add a one-time udev rule for 2207:350a, then unplug your panel and plug it back in."

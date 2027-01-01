@@ -14,9 +14,10 @@ export const ZADIG = 'https://zadig.akeo.ie/';
 
 /**
  * Zadig has no translations, so its own words (Options, Install Driver…) stay English in every catalog. `afterEmpty`: the
- * person has just tried to connect and the list was empty, so its title doesn't say "before you connect".
+ * person has just tried to connect and the list was empty, so its title doesn't say "before you connect". `restarted`:
+ * Kiln restarted the device itself, so no steps by hand are on the screen to repeat.
  */
-export function WindowsUsb({ setup, the, guide, afterEmpty }: { setup: WinUsb; the: string; guide?: string; afterEmpty?: boolean }) {
+export function WindowsUsb({ setup, the, guide, afterEmpty, restarted }: { setup: WinUsb; the: string; guide?: string; afterEmpty?: boolean; restarted?: boolean }) {
   const t = useKilnT();
   const st = useSetupT();
   return (
@@ -26,14 +27,14 @@ export function WindowsUsb({ setup, the, guide, afterEmpty }: { setup: WinUsb; t
         <li>{rich(t, 'winUsb.open', { zadig: <a className="link" href={ZADIG} target="_blank" rel="noopener">{t('winUsb.zadig')}</a> }, { the })}</li>
         <li>{bold(t('winUsb.list'))}</li>
         <li>
-          {bold(t('winUsb.pick', { id: `\`${setup.id}\`` }))}
+          {bold(t('winUsb.pick', { the, id: `\`${setup.id}\`` }))}
           <strong className={x.only}>{t('winUsb.only')}</strong>
         </li>
-        <li>{bold(t('winUsb.install'))}</li>
+        <li>{bold(t('winUsb.install'))}{setup.stops && ` ${t('winUsb.stops', { tool: setup.stops, the })}`}</li>
         <li>{setup.after === 'replug' ? t('winUsb.replug') : t('winUsb.recover', { the })}</li>
       </ol>
       <span className={x.missing}>
-        {t('winUsb.missing', { the })}
+        {restarted ? t('winUsb.missingRestarted', { the }) : t('winUsb.missing', { the })}
         {guide && <>{' '}<a className="link" href={guide} target="_blank" rel="noopener">{st('kit.driver.guide')}</a></>}
       </span>
     </>

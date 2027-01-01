@@ -41,6 +41,7 @@ describe('installer.json words', () => {
     expect(() => frameWords({ ...w, drivers: { ...w.drivers, winUsb: {} } }, states)).toThrow('words.drivers.winUsb.id');
     expect(() => frameWords({ ...w, drivers: { ...w.drivers, winUsb: { id: '1f3a:efe8' } } }, states)).toThrow('words.drivers.winUsb.id');
     expect(() => frameWords({ ...w, drivers: { ...w.drivers, winUsb: { id: '1F3A EFE8', after: 'restart' } } }, states)).toThrow('words.drivers.winUsb.after');
+    expect(() => frameWords({ ...w, drivers: { ...w.drivers, winUsb: { id: '1F3A EFE8', stops: '' } } }, states)).toThrow('words.drivers.winUsb.stops');
     expect(() => frameWords({ ...w, recoveryHelp: { title: '', body: 'x' } }, states)).toThrow('words.recoveryHelp.title: missing');
     expect(() => frameWords({ ...w, recoveryHelp: { title: 'x', body: '' } }, states)).toThrow('words.recoveryHelp.body: missing');
     expect(() => frameWords({ ...w, recoveryMethods: [] }, states)).toThrow('words.recoveryMethods: at least one method');

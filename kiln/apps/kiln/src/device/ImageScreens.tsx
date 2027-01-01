@@ -337,10 +337,10 @@ export function ImageFastboot({ f, s, d = f.frame }: P) {
         <Instructions steps={lines(d.imageFlow.inPlace?.words['inPlace.fastboot.again'] ?? '').map((x) => frameRich(x))} label={t('image.fastboot.againSteps')} />
       </> : s.restarted ? <>
         <p className="lede">{frameRich(d.words['fastboot.restarted'])}</p>
-        <UsbSetup d={d} />
+        <UsbSetup d={d} how="restarted" />
       </> : <>
         {intro && <p className="lede">{intro}</p>}
-        <UsbSetup d={d} byHand />
+        <UsbSetup d={d} how="byHand" />
         <ByHandFastboot d={d} cover={f.inPlace ? d.imageFlow.inPlace?.words['inPlace.coverNote'] : undefined} />
       </>}
       {r && !r.ok && (
@@ -364,11 +364,15 @@ export function ImageFastboot({ f, s, d = f.frame }: P) {
 /**
  * The frame's one-time USB setup for this computer's system, near the top of a fastboot screen (installer.json
  * `device.drivers`, as the wizard's Connect shows a wizard frame's `drivers`): nothing on macOS, or for a frame that gives none.
- * `byHand`: the steps into fastboot are on the screen, and on Windows the setup is the last of them (`winUsb`).
+ * On Windows, a frame that always needs it (`winUsb`) has the exact clicks instead: as the last of the steps into fastboot
+ * `byHand`, or here when Kiln `restarted` the device into it. Neither: the second fastboot of one install, which the
+ * first already set up.
  */
-function UsbSetup({ d, byHand }: { d: DeviceFrame; byHand?: boolean }) {
+function UsbSetup({ d, how }: { d: DeviceFrame; how?: 'byHand' | 'restarted' }) {
   const os = useMemo(() => hostOs(), []);
-  if (byHand && os === 'win' && d.drivers?.winUsb) return null;
+  const winUsb = useWinUsb(d);
+  if (winUsb && how === 'byHand') return null;
+  if (winUsb && how === 'restarted') return <Note tone="info"><WindowsUsb afterEmpty restarted setup={winUsb} the={d.the} guide={d.drivers?.guide} /></Note>;
   return <DriverNote os={os} line={os === 'other' ? undefined : d.drivers?.[os]} guide={d.drivers?.guide} />;
 }
 
@@ -777,9 +781,9 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
         {changed && <label className="check"><input type="checkbox" checked={!!u.understood} disabled={s.connecting} onChange={(e) => { f.understandRestore(e.target.checked); }} />{' '}{t('image.undo.changed.understand')}</label>}
         {u.restarted ? <>
           <p className="lede">{frameRich(d.words['fastboot.restarted'])}</p>
-          <UsbSetup d={d} />
+          <UsbSetup d={d} how="restarted" />
         </> : <>
-          <UsbSetup d={d} byHand />
+          <UsbSetup d={d} how="byHand" />
           <ByHandFastboot d={d} />
         </>}
         {u.error && <Note tone="bad">{tx(u.error)}</Note>}

@@ -33,16 +33,18 @@ export interface RecoveryMethod {
  * Windows has no driver of its own for the device's recovery mode, and its own docs say so: a browser there doesn't
  * even list the device before WinUSB is put on it once with Zadig. Kiln then makes that a numbered step before Connect,
  * and the first thing to try after an empty list. `id`: the USB ID as Zadig shows it. `after`: what brings the device
- * back once Zadig is done, its steps into recovery mode again (none given) or only the USB cable (`replug`).
+ * back once Zadig is done, its steps into recovery mode again (none given) or only the USB cable (`replug`). `stops`: the
+ * maker's program that needs the driver Zadig replaces, and no longer sees the device without it.
  */
-export interface WinUsb { id: string; after?: 'replug' }
+export interface WinUsb { id: string; after?: 'replug'; stops?: string }
 
 /** installer.json's `winUsb`, checked where it comes in. */
 export function winUsb(w: unknown, path: string): WinUsb {
-  const { id, after } = (w ?? {}) as Record<string, unknown>;
+  const { id, after, stops } = (w ?? {}) as Record<string, unknown>;
   if (typeof id !== 'string' || !/^[0-9A-F]{4} [0-9A-F]{4}$/.test(id)) throw new Error(`installer.json ${path}.id: the USB ID as Zadig shows it, like 1234 ABCD`);
   if (after !== undefined && after !== 'replug') throw new Error(`installer.json ${path}.after: replug, or none`);
-  return { id, ...(after ? { after } : {}) };
+  if (stops !== undefined && (typeof stops !== 'string' || !stops)) throw new Error(`installer.json ${path}.stops: the program's name, or none`);
+  return { id, ...(after ? { after } : {}), ...(stops ? { stops } : {}) };
 }
 
 /** What Kiln's screens say for a frame: its installer.json `words`. */
