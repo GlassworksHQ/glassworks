@@ -1,5 +1,5 @@
 # Forma · Vitro dashboard built with core Home Assistant cards.
-# Original illustrations inspired by u/Anxious-Inevitable97.
+# Original illustrations inspired by u/Anxious-Inevitable97 and Glass Cards by Martin Argalaš · https://github.com/martinargalas/glass-cards
 # https://www.reddit.com/r/homeassistant/comments/1yvyh4i/my_attempt_at_building_my_own_set_of_cards_and/
 # Replace the sample entities in all four layouts of every view. See README.md for setup.
 views:
