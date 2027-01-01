@@ -149,7 +149,7 @@ Some things are left out: the view's badges, sidebar, header and footer, and car
 | `cards`, `views` | The cards in a dashboard view, chosen under **Dashboard over the screensaver** |
 | Styles that place the box or clear the cards | **Position**, **Width** and **Transparent cards** |
 
-Videos, pictures from the web and websites as the background have no counterpart yet.
+The videos of an Immich album play too, with **Play videos** under **Shards → Photos**. Other videos, pictures from the web and websites as the background have no counterpart yet.
 
 ## See how Vitro draws your dashboard
 
