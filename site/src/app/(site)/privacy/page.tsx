@@ -257,8 +257,9 @@ export default function PrivacyPage() {
             list, where Kiln stopped, Kiln&rsquo;s version and the report&rsquo;s reference, and nothing you wrote or typed. Only
             maintainers and coding agents they authorize can open the report behind a reference. The issue stays when the report is
             deleted, and we take the reference out of its text. GitHub&rsquo;s own history of edits and any comments can still
-            show it, but it opens nothing then. Kiln can also open GitHub&rsquo;s own form with your report filled in, without your
-            contact. What you submit there is public. A Kiln page that was opened before this change can still send its
+            show it, but it opens nothing then. If GitHub doesn&rsquo;t let us change the issue, the reference stays in its text.
+            Kiln can also open GitHub&rsquo;s own form with your report filled in, without your contact. What you submit there is
+            public. A Kiln page that was opened before this change can still send its
             public form through Kiln. To limit spam, that service holds a hash of your IP address in memory for up to an hour.
           </li>
         </ul>
