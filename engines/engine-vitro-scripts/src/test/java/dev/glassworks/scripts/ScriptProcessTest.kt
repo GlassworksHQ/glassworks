@@ -272,6 +272,46 @@ class ScriptProcessTest {
         assertEquals(mapOf("bad" to "MEMORY"), next())
     }
 
+    @Test fun `one that needs a new engine for itself again and again is over, and nobody else`() {
+        repeat(12) { home.states["sensor.s$it"] = "x".repeat(90_000) }
+        val link = Link()
+        start(link, ScriptLimits(runMs = 2_000, hangMs = 20_000, memory = 2_000_000))
+        add("good", "return states['light.a'].state")
+        add("reader", "let n = 0; for (let i = 0; i < 12; i++) n += states['sensor.s' + i].state.length; return n")
+        add("hungry", "return states['light.b'].state + ('y'.repeat(900000) + 1).length")
+        val last = HashMap<String, String>(next(3))
+        for (i in 1..12) {
+            for (id in listOf("light.a", "light.b")) { home.states[id] = "$i" }
+            home.states["sensor.s0"] = "$i".padEnd(90_000, 'x')
+            scripts.changed(listOf("light.a", "light.b", "sensor.s0"))
+            while (true) { val (who, got) = answers.poll(400, TimeUnit.MILLISECONDS) ?: break; last[who] = got.text ?: got.ending.name }
+        }
+        assertEquals(mapOf("good" to "12", "reader" to "1080000", "hungry" to "MEMORY"), last)
+        assertTrue("${link.opened}", link.opened.get() <= 6)
+    }
+
+    @Test fun `one whose arguments can't be made, or whose owner throws, is over, and nobody else`() {
+        start(Link())
+        add("a", "return states['light.a'].state")
+        add("bad") { throw IllegalStateException("no") }
+        scripts.unit("test", { args("return states['light.a'].state") }) { throw IllegalStateException("no") }
+        assertEquals(mapOf("a" to "on", "bad" to "arguments"), next(2))
+        for (i in 1..5) { change("light.a", "$i"); assertEquals(mapOf("a" to "$i"), next()) }
+    }
+
+    @Test fun `ids a script makes up aren't kept here either, and one it reads runs it when it comes`() {
+        start(Link())
+        add("u", "for (let i = 0; i < 200; i++) ('a.' + Math.random()) in states; return states['light.a'].state + typeof states['light.late']")
+        assertEquals(mapOf("u" to "onundefined"), next())
+        for (i in 1..5) { change("light.a", "$i"); next() }
+        for (field in listOf("given", "asked", "none", "watched")) {
+            val set = ScriptProcess::class.java.getDeclaredField(field).apply { isAccessible = true }.get(scripts) as Set<*>
+            assertTrue("$field: ${set.size}", set.size <= 2)
+        }
+        change("light.late", "here")
+        assertEquals(mapOf("u" to "5object"), next())
+    }
+
     @Test fun `long arguments go over in several messages, and those of one unit that fill more than one need a browser`() {
         val link = Link()
         start(link, ScriptLimits(runMs = 2_000, hangMs = 20_000))

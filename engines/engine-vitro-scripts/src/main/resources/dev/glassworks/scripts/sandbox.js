@@ -87,6 +87,13 @@
   }
   // For a space: whether an error says that a script tried to change something it shares.
   host.shared = (error) => error instanceof TypeError && /read-only|not extensible|not configurable|could not delete/.test(error.message);
+  // For a space: a script as a function, `args` as `Function` takes them. It can name itself (`anonymous`) and outlives its run, so it's
+  // frozen with its `prototype`.
+  host.script = (...args) => {
+    const made = new Function(...args);
+    Object.freeze(made.prototype);
+    return Object.freeze(made);
+  };
   Object.preventExtensions(host.states);
   Object.freeze(host);
 })
