@@ -31,8 +31,8 @@ internal interface UpdateWork {
     fun recheck(apk: File, sha256: ByteArray, offer: UpdateOffer): String?
     /** Hands [apk] to Android's installer. [session] hears the session's number before Android answers about it. */
     fun install(apk: File, session: (Int) -> Unit)
-    /** What an earlier try left: its sessions, and its files unless [keep]. */
-    fun tidy(keep: Boolean)
+    /** What an earlier try left goes: its sessions, and its files unless [keep]. Only [committed] may stay, while Android is at it. */
+    fun tidy(keep: Boolean, committed: Int)
     /** Android has room for [apk] as an app, beside the file itself. */
     fun fits(apk: File): Boolean
     /** Android is still at it in [session], and doesn't just wait for someone's word. */
@@ -68,9 +68,10 @@ internal class AndroidUpdateWork(private val app: Context, private val http: Upd
         PendingIntent.getBroadcast(app, id, answer, PendingIntent.FLAG_UPDATE_CURRENT or Platform.mutablePendingIntentFlag).intentSender
     }
 
-    override fun tidy(keep: Boolean) {
+    override fun tidy(keep: Boolean, committed: Int) {
         val installer = app.packageManager.packageInstaller
-        for (s in installer.mySessions) if (!busy(s)) runCatching { installer.abandonSession(s.sessionId) }
+        // One that was still being written as the app ended counts as active for good.
+        for (s in installer.mySessions) if (s.sessionId != committed || !busy(s)) runCatching { installer.abandonSession(s.sessionId) }
         if (!keep) downloads.cleanup()
     }
 

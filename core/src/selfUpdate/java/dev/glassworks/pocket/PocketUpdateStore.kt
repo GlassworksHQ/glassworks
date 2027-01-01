@@ -47,6 +47,11 @@ internal class PocketUpdateStore(context: Context) {
         get() = prefs.getString(WANTED, null)?.let { it to prefs.getLong(WANTED_AT, 0) }
         set(v) { prefs.edit().putString(WANTED, v?.first).putLong(WANTED_AT, v?.second ?: 0).commit() }
 
+    /** The last session that was handed to Android, or -1. Written at once: Android may end the app right after. */
+    var committed: Int
+        get() = prefs.getInt(COMMITTED, -1)
+        set(v) { prefs.edit().putInt(COMMITTED, v).commit() }
+
     class Place(val home: String, val url: String, val version: String, val at: Long)
 
     /** Where someone is as [Place.version] gets installed, which ends the app. */
@@ -79,5 +84,6 @@ internal class PocketUpdateStore(context: Context) {
         const val RELEASE = "release"
         const val WANTED = "wanted"
         const val WANTED_AT = "wanted_at"
+        const val COMMITTED = "committed"
     }
 }

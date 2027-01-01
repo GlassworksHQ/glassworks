@@ -60,11 +60,14 @@ class PocketUpdatesTest {
         override fun recheck(apk: File, sha256: ByteArray, offer: UpdateOffer) = refusal
         override fun install(apk: File, session: (Int) -> Unit) { sessions += sessions.size + 1; session(sessions.last()) }
         var tidied = 0
-        override fun tidy(keep: Boolean) { tidied++ }
+        /** An earlier try's session still has its copy of the APK. */
+        var holdsCopy = false
+        val spared = mutableListOf<Int>()
+        override fun tidy(keep: Boolean, committed: Int) { tidied++; spared += committed; holdsCopy = false }
         override fun here(offer: UpdateOffer) = onDisk
         var room = true
         var installs = false
-        override fun fits(apk: File) = room
+        override fun fits(apk: File) = room && !holdsCopy
         override fun installing(session: Int) = installs
         override fun mayInstall() = allowed
         override fun metered() = costs
@@ -636,6 +639,37 @@ class PocketUpdatesTest {
         work.room = true
         updates.go()
         updates.expect<PocketUpdates.State.Installing>()
+    }
+
+    /** Some makers' installers say they're busy for ever. */
+    @Test fun afterTenMinutesTheButtonIsBackWhateverAndroidSays() {
+        work.installs = true
+        val updates = installing()
+        repeat(9) { work.time += PocketUpdates.ANSWER_MS; pass(); updates.expect<PocketUpdates.State.Installing>() }
+        work.time += PocketUpdates.ANSWER_MS
+        pass()
+        updates.expect<PocketUpdates.State.Ready>()
+        updates.go()
+        updates.expect<PocketUpdates.State.Installing>()
+        work.time += PocketUpdates.ANSWER_MS
+        pass()
+        updates.expect<PocketUpdates.State.Installing>() // with ten minutes of its own
+    }
+
+    @Test fun anEarlierTrysCopyMakesRoomFirst() {
+        val updates = installing()
+        updates.onNotInstalled(1, declined = true, storage = false, reason = "")
+        work.holdsCopy = true
+        updates.go()
+        updates.expect<PocketUpdates.State.Installing>()
+    }
+
+    @Test fun onlyTheSessionAndroidWasGivenMayStay() {
+        installing()
+        assertTrue("none was given before", work.spared.all { it == -1 })
+        work.spared.clear()
+        start().seen()
+        assertEquals("also in the next process", listOf(1), work.spared)
     }
 
     /** Back from Android's question after most of a minute: installing has its own minute from then on. */

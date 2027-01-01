@@ -50,7 +50,7 @@ internal class PocketUpdateCard(context: Context, private val look: OverlayLook,
         setPadding(px(16), px(14), px(16), px(16))
         addView(LinearLayout(context).apply {
             orientation = VERTICAL
-            // Only the title is read out as it changes: the words under it count megabytes.
+            // Read out as it changes, and so are the words under it ([show]).
             title.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
             addView(title)
             addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = px(4) })
@@ -105,6 +105,8 @@ internal class PocketUpdateCard(context: Context, private val look: OverlayLook,
 
     private fun show() {
         val says = says(updates.state)
+        // Not while they count megabytes.
+        body.accessibilityLiveRegion = if (says.fraction == null) ACCESSIBILITY_LIVE_REGION_POLITE else ACCESSIBILITY_LIVE_REGION_NONE
         title.say(says.title)
         body.say(says.body)
         go.say(says.go.orEmpty())

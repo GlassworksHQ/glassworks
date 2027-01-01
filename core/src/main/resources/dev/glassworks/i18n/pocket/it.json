@@ -128,7 +128,7 @@
   "pocket.update.install.short": "Installa l’aggiornamento",
   "pocket.update.installing": "Installazione dell’aggiornamento",
   "pocket.update.again": "Riprova l’aggiornamento",
-  "pocket.update.failed.key": "Aggiorna questa app nel modo in cui l’hai installata. È firmata con una chiave propria, quindi Android non installa sopra la versione ufficiale.",
+  "pocket.update.failed.key": "Aggiorna questa app nel modo in cui l’hai installata. È firmata con una chiave propria, quindi Android non ci installa sopra la versione ufficiale.",
   "pocket.update.failed.network": "Controlla la connessione a internet, poi riprova. Il download si è interrotto.",
   "pocket.update.failed.storage": "Libera {size} su questo dispositivo, poi riprova.",
   "pocket.update.failed.release": "Riprova più tardi. Il download non ha superato il controllo di sicurezza, quindi non è stato installato nulla.",

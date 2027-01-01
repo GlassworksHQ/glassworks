@@ -57,7 +57,7 @@ internal object UpdateStates {
         override fun download(offer: UpdateOffer, progress: ApkDownload.Progress) = ApkDownload.Result.Stopped
         override fun recheck(apk: File, sha256: ByteArray, offer: UpdateOffer): String? = null
         override fun install(apk: File, session: (Int) -> Unit) = Unit
-        override fun tidy(keep: Boolean) = Unit
+        override fun tidy(keep: Boolean, committed: Int) = Unit
         override fun here(offer: UpdateOffer) = false
         override fun fits(apk: File) = true
         override fun installing(session: Int) = false
@@ -123,12 +123,21 @@ class PocketUpdateCardTest {
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
 
-    /** TalkBack reads what's going on, and not each megabyte. */
-    @Test fun onlyTheTitleIsReadOutAsItChanges() {
-        val live = UpdateStates.texts(draw(UpdateStates.all.getValue("downloading"))).filter { it.accessibilityLiveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE }
-        assertEquals(listOf("Downloading the update"), live.map { it.text.toString() })
+    /** TalkBack reads what's going on and what to do about it, and not each megabyte. */
+    @Test fun everyChangeIsReadOutButTheMegabytes() {
         fun around(v: View): Sequence<View> = sequence { yield(v); if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(around(v.getChildAt(i))) }
-        assertEquals(1, around(draw(UpdateStates.all.getValue("downloading"))).count { it.accessibilityLiveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE })
+        fun read(card: View) = around(card).filter { it.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE && it.visibility == View.VISIBLE }.map { (it as TextView).text.toString() }.toList()
+        assertEquals(listOf("Downloading the update"), read(draw(UpdateStates.all.getValue("downloading"))))
+        for ((name, state) in UpdateStates.all - "downloading") {
+            val card = draw(state)
+            assertEquals(name, UpdateStates.texts(card).filter { !it.isClickable }.map { it.text.toString() }, read(card))
+        }
+        val updates = UpdateStates.updates(UpdateStates.all.getValue("downloading"))
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val card = PocketUpdateCard(activity, look, updates).also(activity::setContentView)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        updates.state = PocketUpdates.State.Failed(UpdateStates.offer, PocketUpdates.Why.NETWORK)
+        assertTrue(read(card).any { it.startsWith("Check your internet connection") })
     }
 
     /** What to do comes first, and every state someone could be stuck in has a button. */

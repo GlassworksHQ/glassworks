@@ -70,11 +70,28 @@ class UpdateWorkTest {
         work.install(kept) { ids += it }
         val installer = app.packageManager.packageInstaller
         assertNotNull(installer.getSessionInfo(ids.single()))
-        work.tidy(keep = true)
+        work.tidy(keep = true, committed = -1)
         assertTrue(kept.isFile)
-        work.tidy(keep = false)
+        work.tidy(keep = false, committed = -1)
         assertFalse(kept.exists())
         assertFalse("no such session", work.installing(12345))
+    }
+
+    /** One that was half written as the app was ended stays active for Android, with nobody left to finish it. */
+    @Test fun onlyTheCommittedSessionStaysWhileAndroidIsAtIt() {
+        val installer = app.packageManager.packageInstaller
+        // The stand-in only tells listeners: what Android keeps of a session is set here.
+        fun active(session: Int, on: Boolean) = PackageInstaller.SessionInfo::class.java.getField("active").setBoolean(installer.getSessionInfo(session), on)
+        fun session() = installer.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)).also { active(it, true) }
+        val halfWritten = session()
+        val committed = session()
+        work.tidy(keep = true, committed)
+        assertEquals(listOf(committed), installer.mySessions.map { it.sessionId })
+        assertTrue(work.installing(committed))
+        assertFalse(work.installing(halfWritten))
+        active(committed, false)
+        work.tidy(keep = true, committed)
+        assertTrue("it only waited for someone", installer.mySessions.isEmpty())
     }
 
     @Test fun theScreensThatAllowInstallsAreAboutThisApp() {

@@ -106,6 +106,9 @@ internal class PocketUpdates(
     private var ready: State.Ready? = null
     private var wait: Any? = null
 
+    /** When [State.Installing] began. */
+    private var since = 0L
+
     // ---- in front of someone
 
     override fun shown() {
@@ -147,7 +150,7 @@ internal class PocketUpdates(
 
     private fun readWhatWasLeft() {
         val offer = newest(store.found)
-        runCatching { work.tidy(keep = offer != null) }.onFailure { Log.w(TAG, "Pocket: an earlier update's files stay", it) }
+        runCatching { work.tidy(keep = offer != null, store.committed) }.onFailure { Log.w(TAG, "Pocket: an earlier update's files stay", it) }
         val wanted = store.wanted
         if (wanted != null) store.wanted = null
         val goesOn = offer != null && stillWanted(offer, wanted)
@@ -346,16 +349,17 @@ internal class PocketUpdates(
         if (!work.mayInstall()) { state = State.AsksPermission(offer); return }
         ready = from
         wait = null
+        since = work.now()
         session = NO_SESSION
         state = State.Installing(offer)
         val page = front?.page()
         background {
             try {
                 work.recheck(from.apk, from.sha256, offer)?.let { return@background failed(mine, offer, Why.RELEASE, it) }
+                work.tidy(keep = true, store.committed) // first: an earlier try's session holds a copy as large as this one
                 if (!work.fits(from.apk)) return@background failed(mine, offer, Why.STORAGE, "storage-full")
-                work.tidy(keep = true)
                 store.keepPlace(page?.let { (home, url) -> PocketUpdateStore.Place(home, url, offer.version.toString(), work.now()) })
-                work.install(from.apk) { session = it }
+                work.install(from.apk) { store.committed = it; session = it }
                 later(0) { if (turn === mine) awaitAnswer() }
             } catch (e: Exception) {
                 failed(mine, offer, if (full(e)) Why.STORAGE else Why.INSTALL, "${e.javaClass.simpleName}: ${e.message?.take(120)}")
@@ -369,7 +373,8 @@ internal class PocketUpdates(
         fun waits() = wait === mine && state is State.Installing && front != null
         later(ANSWER_MS) {
             if (waits()) background {
-                val busy = work.installing(session) // a slow phone, or a large update
+                // A slow phone, or a large update. But some makers' installers may never say that they're done.
+                val busy = work.now() - since in 0 until GIVES_UP_MS && work.installing(session)
                 later(0) { if (waits()) { if (busy) awaitAnswer() else backToReady() } }
             }
         }
@@ -435,6 +440,9 @@ internal class PocketUpdates(
         /** After the dashboard is there: what it still loads goes first. */
         const val SETTLE_MS = 3_000L
         const val ANSWER_MS = 60_000L
+
+        /** No install takes this long: the button comes back, whatever Android says of it. */
+        const val GIVES_UP_MS = 10 * 60_000L
 
         /** As long, a trip to Android's settings still counts as on the way to the update. */
         const val WANTED_MS = 10 * 60_000L
