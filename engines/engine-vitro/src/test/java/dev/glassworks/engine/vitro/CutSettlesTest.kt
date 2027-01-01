@@ -59,6 +59,17 @@ class CutSettlesTest {
     private class Root(activity: Activity) : FrameLayout(activity) {
         var layouts = 0
 
+        /**
+         * Layouts the page asked for. Not [dev.glassworks.engine.vitro.ui.SurfaceRecovery]'s: no frame is ever drawn here, so it asks three
+         * times, and again a second later. How many of its rounds fall into an [idle][ShadowLooper] depends on how fast the machine is.
+         */
+        var asked = 0
+
+        override fun requestLayout() {
+            super.requestLayout()
+            if (Throwable().stackTrace.none { it.className.endsWith("SurfaceRecovery") }) asked++
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             check(++layouts <= 60) { "the page never stops laying out" }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -155,14 +166,16 @@ class CutSettlesTest {
         val seen = HashMap<String, Pair<List<Any?>, Bitmap>>()
         for (way in listOf("closed", "opened", "closed", "opened")) {
             root.layouts = 0
+            root.asked = 0
             owner.sidebar.toggle()
             idle()
-            assertTrue("$way, rtl $rtl: ${root.layouts} layouts", root.layouts in 1..MOST_LAYOUTS)
             assertTrue("$way: names are cut", names.any { "…" in it.layout.text })
             val (said, shot) = looks()
-            root.layouts = 0
             repeat(2) { idle() }
-            assertTrue("$way, rtl $rtl: ${root.layouts} more layouts with nothing to lay out", root.layouts <= MOST_LAYOUTS)
+            assertTrue("$way, rtl $rtl: asked for ${root.asked} layouts", root.asked in 1..MOST_ASKED)
+            root.asked = 0
+            idle()
+            assertEquals("$way, rtl $rtl: layouts with nothing to lay out", 0, root.asked)
             for ((then, picture) in listOfNotNull(looks(), seen.put(way, said to shot))) {
                 assertEquals("$way, rtl $rtl", said, then)
                 assertTrue("$way, rtl $rtl: the same picture", shot.sameAs(picture))
@@ -448,6 +461,7 @@ class CutSettlesTest {
     }
 
     private companion object {
-        const val MOST_LAYOUTS = 8
+        /** The toggle, the end of its slide, and one once the cards nobody saw have their layout (ViewportCull). */
+        const val MOST_ASKED = 3
     }
 }
