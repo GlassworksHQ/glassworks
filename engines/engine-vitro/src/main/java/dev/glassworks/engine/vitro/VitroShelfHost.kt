@@ -49,7 +49,10 @@ internal class VitroShelfHost(
      */
     fun followAllForIsland(viewIndex: Int, generation: Int = getWalkGen()) {
         // -1: an island outside any view (More Info's), which no view's subscription follows for.
-        if (disposed() || viewIndex < 0 || generation != getWalkGen() || !walkedViews.add(viewIndex)) return
+        if (disposed() || viewIndex < 0) return
+        // A card on the shelf asks for all of them only now: what's kept there doesn't follow them, so it's made anew.
+        if (generation != getWalkGen()) return shelf.evictIf { it.walkGen == generation && it.viewIndex == viewIndex && !it.followsAll }
+        if (!walkedViews.add(viewIndex)) return
         if (client()?.everyEntityTooLarge == true) return vitroView.leaveForFrontend()
         if (viewIndex == vitroView.currentViewIndex) entities.followAllOnActiveView()
     }

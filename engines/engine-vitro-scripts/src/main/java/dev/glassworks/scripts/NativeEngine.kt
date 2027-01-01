@@ -27,9 +27,9 @@ enum class Ending {
 
 /**
  * What a run gave. [text]: for [Ending.OK] the answer; for [Ending.LEFT] what it asked for, one of our own words. [reads]: the
- * ids this unit read for the first time.
+ * ids this unit read for the first time. [missing]: those of all it has read that the home had none for.
  */
-class Answer(val ending: Ending, val text: String?, val reads: List<String> = emptyList())
+class Answer(val ending: Ending, val text: String?, val reads: List<String> = emptyList(), val missing: Set<String> = emptySet())
 
 /** Where the engine asks for the states a script reads ([NativeEngine]). Called on the thread of the call under way. */
 internal interface EngineHome {

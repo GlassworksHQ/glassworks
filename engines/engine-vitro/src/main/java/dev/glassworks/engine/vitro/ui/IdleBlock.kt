@@ -255,6 +255,7 @@ internal class IdleBlock(
         h.session = session
         // The page's own check sends the page's views to Home Assistant. This block leaves by what it is told then.
         session.energyChecks[h] = { if (!closed && needsFrontend(view)) soon() }
+        session.viewReads[h] = { if (!closed) soon() }
         // Setting it said that sheets open over the block, and that its builds share their frames with the graphs: the page's do.
         session.stateDraws.sheetOpen = { page.sheetOpen }
         session.graphTurns.frames = page.scheduler
@@ -338,6 +339,7 @@ internal class IdleBlock(
         page.viewport.roots -= it.host
         it.host.cancelPendingBuilds()
         WebFonts.removeListener(it.host.fontListener)
+        it.host.session?.viewReads?.remove(it.host)
         it.host.session = null
     }
 

@@ -85,6 +85,21 @@ class ButtonCardAnswersTest {
         assertEquals(writes + mapOf(regexp to setOf("LEFT regexp"), "return notDefinedAnywhere === undefined ? 1 : 2 // never" to setOf("LEFT page")), left)
     }
 
+    /** A card's function, its variables and the states outlive a run: what a script leaves there would take everyone's memory, or change its next run. */
+    @Test fun `nothing a card's script does is there in its next run`() {
+        val engine = engine(JSONObject("""{"light.sample":{"entity_id":"light.sample","state":"on","attributes":{"list":[1]},"withheld":{"state":["context"],"attributes":["access_token"]}}}"""))
+        fun ask(script: String) = engine.ask(JSONObject().put("script", script).put("variables", JSONObject("""{"x":1,"list":[1]}""")), 1).let { it.left ?: JSONObject(it.answer).getString("v") }
+        assertEquals("1", ask("return variables.x"))
+        for (script in listOf("anonymous.k = 1; return 1", "Object.defineProperty(variables, 'x', { value: 2 }); return 1", "delete variables.x; return 1", "variables.y = 1; return 1",
+            "Object.getOwnPropertyDescriptor(variables, 'x').get.k = 1; return 1", "Object.getOwnPropertyDescriptor(variables, 'x').set.k = 1; return 1",
+            "Object.getOwnPropertyDescriptor(entity.attributes, 'access_token').get.k = 1; return 1", "html.k = 1; return 1", "user.k = 1; return 1", "this.k = 1; return 1", "helpers.k = 1; return 1")) {
+            assertEquals(script, "LEFT shared", ask(script))
+        }
+        assertEquals("1,2", ask("variables.list.push(2); return variables.list.join()"))
+        assertEquals("1 1", ask("return variables.list.join() + ' ' + variables.x"))
+        engine.close()
+    }
+
     /** One that isn't would be `undefined`, and its script's answer wrong without an error. */
     @Test fun `every built-in function of a browser's is there`() {
         val file = JSONObject(javaClass.getResourceAsStream("/dev/glassworks/scripts/button-card-answers.json")!!.readBytes().decodeToString())

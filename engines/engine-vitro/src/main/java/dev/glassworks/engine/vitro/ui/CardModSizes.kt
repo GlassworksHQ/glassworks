@@ -47,6 +47,9 @@ internal class CardModSizes {
 
     /** Views where a card turned out to be a web card ([buildAgainAround]): built again as soon as nobody is at them. */
     private val leaving = LinkedHashSet<Int>()
+
+    /** Those of them where it's in the open pop-up, which the view's build makes again with it: that waits for no dialog, but for a finger and for typing. */
+    private val inPopUp = HashSet<Int>()
     private var dashboard: DashboardConfig? = null
     private val look = Runnable { look() }
 
@@ -99,8 +102,9 @@ internal class CardModSizes {
     }
 
     /** A card of view [index] is a web card from now on. */
-    fun leaves(index: Int) {
+    fun leaves(index: Int, popUp: Boolean) {
         if (dashboard !== page?.dashboard) forget()
+        if (popUp) inPopUp += index
         if (leaving.add(index)) lookIn(LEAVE_TOGETHER_MS)
     }
 
@@ -108,6 +112,7 @@ internal class CardModSizes {
     fun buildStarted(index: Int) {
         changed.remove(index)
         leaving.remove(index)
+        inPopUp.remove(index)
     }
 
     /** Another dashboard has other views. */
@@ -115,6 +120,7 @@ internal class CardModSizes {
         dashboard = page?.dashboard
         changed.clear()
         leaving.clear()
+        inPopUp.clear()
         builtAt.clear()
     }
 
@@ -138,17 +144,19 @@ internal class CardModSizes {
         changed.keys.retainAll { it in views }
         leaving.retainAll { it in views }
         if (changed.isEmpty() && leaving.isEmpty()) return
-        if (inUse(page) || page.scheduler.building != null || page.scheduler.hasDeferredRebuild) return lookIn(BUSY_MS)
+        val popUp = leaving.firstOrNull { it in inPopUp && page.popUps.over == it && page.popUps.showing }
+        if ((if (popUp != null) atIt(page) else inUse(page)) || page.scheduler.building != null || page.scheduler.hasDeferredRebuild) return lookIn(BUSY_MS)
         val now = SystemClock.uptimeMillis()
         fun build(index: Int) {
             // Off the screen it's only dropped.
             changed.remove(index)
             leaving.remove(index)
+            inPopUp.remove(index)
             builtAt[index] = now
             page.keptViews.remember(index)
             page.buildAgain(index)
         }
-        leaving.firstOrNull()?.let { index ->
+        (popUp ?: leaving.firstOrNull())?.let { index ->
             page.islands.forgetVerdicts()
             build(index)
             return if (changed.isEmpty() && leaving.isEmpty()) Unit else lookIn(BUSY_MS)
@@ -160,8 +168,8 @@ internal class CardModSizes {
     }
 
     /** Somebody would lose what they're at: a finger on a card, a menu or a dialog over it, a half-typed word. */
-    private fun inUse(page: VitroView) = page.session?.stateDraws?.fingerOn == true || page.sheetOpen ||
-        OpenDialogs.any(page) || OpenWindows.holdsCards(page) || page.typedWithin(TYPED_MS)
+    private fun inUse(page: VitroView) = atIt(page) || page.sheetOpen || OpenDialogs.any(page) || OpenWindows.holdsCards(page)
+    private fun atIt(page: VitroView) = page.session?.stateDraws?.fingerOn == true || page.typedWithin(TYPED_MS)
 
     companion object {
         /** [view]'s session is [now] instead of [before]. A view beside the page ([IdleBlock]) shares the page's, and isn't it. */
@@ -182,14 +190,19 @@ internal class CardModSizes {
     }
 }
 
-/** [card], in view [index], is a web card from now on (its scripts need a browser): the view is built again with it, once for all that say so together. */
-internal fun buildAgainAround(card: android.view.View, index: Int) {
-    val page = generateSequence(card.parent) { it.parent }.firstOrNull { it is VitroView } as VitroView? ?: return
-    val sizes = page.session?.cardModSizes ?: return
-    val view = if (index < 0) page.currentViewIndex else index
-    if (sizes.page === page) return sizes.leaves(view)
-    // A view beside the page ([IdleBlock]): nobody is at it, and it's built each time it opens.
-    page.mainHandler.post { page.islands.forgetVerdicts(); page.buildAgain(view) }
+/** [card], of build [of], is a web card from now on (its scripts need a browser): its view is built again with it, once for all that say so together. */
+internal fun buildAgainAround(card: android.view.View, of: ViewBuildTag) {
+    val around = generateSequence(card.parent) { it.parent }.toList()
+    val page = around.firstOrNull { it is VitroView } as VitroView? ?: return
+    val session = page.session ?: return
+    // A view beside the page ([IdleBlock]) has no web cards: it's read again, and its owner hears why it goes.
+    session.viewReads[page]?.let { return it() }
+    if (session.cardModSizes.page !== page) return
+    // On the shelf: the dashboard is made anew when somebody opens it again.
+    if (of.viewIndex >= 0 && of.walkGen != page.walkGen()) return page.keptViews.shelf.evictIf { it.walkGen == of.walkGen }
+    page.islands.forgetVerdicts()
+    val popUp = page.popUps.content
+    session.cardModSizes.leaves(if (of.viewIndex < 0) page.currentViewIndex else of.viewIndex, popUp != null && around.any { it === popUp })
 }
 
 /** Builds view [index] again: now if it's on screen, else its cached tree is dropped for the next visit. */

@@ -147,6 +147,35 @@ class ScriptCardsViewTest {
         assertTrue(all(view).filterIsInstance<android.widget.TextView>().none { "[[[" in it.text })
     }
 
+    private fun texts(v: View): List<String> = all(v).filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }
+
+    @Test fun `while something holds the view up, a card that gave up shows what it can`() {
+        val runner = Later()
+        val view = scripted("""{"type":"custom:button-card","entity":"light.a","show_label":true,"name":"[[[ x ]]]","label":"fixed"}""", runner)
+        assertTrue("an empty box until it answers", "fixed" !in texts(view))
+        view.session!!.stateDraws.touched(true)
+        runner.say()
+        repeat(3) { settle() }
+        assertEquals(listOf("native"), shown(view))
+        assertTrue("${texts(view)}", "fixed" in texts(view) && texts(view).none { "[[[" in it })
+        view.session!!.stateDraws.touched(false)
+        repeat(3) { settle() }
+        assertEquals(listOf("web [[[ x ]]]"), shown(view))
+    }
+
+    @Test fun `in an open pop-up it changes places with its web card at once`() {
+        val runner = Later()
+        val view = scripted("""{"type":"custom:bubble-card","card_type":"pop-up","hash":"#pop","name":"Pop","cards":[{"type":"custom:button-card","entity":"light.a","name":"[[[ x ]]]"}]},{"type":"markdown","content":"Under it"}""", runner)
+        view.popUps.follow(view.dashboard!!.views[0], "http://192.0.2.10:8123/lovelace/home#pop")
+        repeat(4) { settle() }
+        assertTrue("it's open", view.popUps.showing)
+        assertEquals(listOf("native"), all(view.popUps.content!!).mapNotNull { (it as? CustomButtonCardView)?.let { "native" } })
+        runner.say()
+        repeat(4) { settle() }
+        assertTrue("it stays open", view.popUps.showing)
+        assertEquals(listOf("web [[[ x ]]]"), all(view.popUps.content!!).mapNotNull { v -> (v as? WebIslandCardView)?.let { "web ${it.islandConfig.raw.opt("name")}" } })
+    }
+
     /** Each card of a page is asked, and its config may be long. */
     @Test fun `a card of another kind isn't turned into text to see whether it was given up`() {
         ScriptCards.giveUp(LovelaceParser.parseCard(JSONObject("""{"type":"custom:button-card","name":"[[[ x ]]]"}""")))

@@ -1,0 +1,146 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.EngineSettings
+import dev.glassworks.engine.vitro.cards.CustomButtonCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.scripts.CardScriptAnswer
+import dev.glassworks.engine.vitro.scripts.CardScriptRunner
+import dev.glassworks.engine.vitro.scripts.CardScriptUnit
+import dev.glassworks.engine.vitro.scripts.ScriptCards
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/**
+ * A button-card that's drawn natively though a script in it isn't run (no resource provides button-card, so there's no web card): where
+ * the script decides over an action, no gesture does anything. A locked gate stays locked.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
+class ButtonCardShutTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore().apply { putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Gate"))) }
+    private val did = ArrayList<String>()
+    private val ctx by lazy {
+        VitroCardContext(
+            context = activity, haBase = "http://192.0.2.10:8123", store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { null }, haUser = { JSONObject("""{"id":"u1","name":"Anna"}""") }, callService = { d, s, _, _ -> did += "$d.$s" }, navigate = { did += it },
+            openMoreInfo = { did += "more $it" }, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+    }
+    private val js = "\"[[[ return true ]]]\""
+    private val go = """"action":"navigate","navigation_path":"/gate""""
+
+    private fun setting(on: Boolean) {
+        ScriptCards.provider = { _, _ -> object : CardScriptRunner {
+            override fun space(name: String, source: ByteArray) = Unit
+            override fun changed(ids: Collection<String>) = Unit
+            override fun unit(space: String, args: () -> ByteArray, answered: (CardScriptAnswer) -> Unit) =
+                object : CardScriptUnit { override fun pause(paused: Boolean) = Unit; override fun end() = Unit }
+        } }
+        ScriptCards.start(EngineSettings(emptyList(), 1f, false, cardScripts = on))
+    }
+
+    @After fun off() = ScriptCards.reset()
+
+    private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+    private fun later(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    private fun card(options: String) = CustomButtonCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"custom:button-card","entity":"light.a",$options}"""))).also {
+        activity.setContentView(it, ViewGroup.LayoutParams(200, 200))
+        it.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY)); it.layout(0, 0, 200, 200)
+        later(50)
+    }
+
+    private fun touch(v: View, action: Int, down: Long) = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, 100f, 40f, 0).let { v.dispatchTouchEvent(it); it.recycle() }
+    private fun press(v: View, ms: Long) { val at = SystemClock.uptimeMillis(); touch(v, MotionEvent.ACTION_DOWN, at); later(ms); touch(v, MotionEvent.ACTION_UP, at) }
+
+    /** What [gesture] does on a card with [options], each on a card of its own. */
+    private fun does(options: String, gesture: (CustomButtonCardView) -> Unit): List<String> {
+        did.clear()
+        val card = card(options)
+        gesture(card)
+        later(600)
+        return did.toList()
+    }
+
+    private val tap = { c: CustomButtonCardView -> press(c, 20) }
+    private val hold = { c: CustomButtonCardView -> press(c, 800) }
+    private val double = { c: CustomButtonCardView -> press(c, 20); later(60); press(c, 20) }
+    private val click = { c: CustomButtonCardView -> all(c).filterIsInstance<CardSurface>().first().performClick(); Unit }
+    private val gestures = mapOf("tap" to tap, "hold" to hold, "double tap" to double, "accessibility click" to click)
+    private val everyAction = """"tap_action":{$go},"hold_action":{$go},"double_tap_action":{$go}"""
+
+    @Test fun `the gestures do something on a card without scripts, and on one whose script is only drawn`() {
+        setting(true)
+        for (options in listOf(everyAction, """$everyAction,"name":$js,"label":$js,"icon":$js,"custom_fields":{"a":$js},"styles":{"icon":[{"width":$js}]},"state":[{"value":"on","name":$js}]""")) {
+            for ((name, gesture) in gestures) assertEquals("$name, $options", "/gate", does(options, gesture).firstOrNull())
+        }
+    }
+
+    @Test fun `no gesture does anything where a script nobody runs decides over it`() {
+        val decides = listOf(
+            // The five the review found open.
+            """$everyAction,"lock":{"enabled":$js}""", """"tap_action":{$go,"confirmation":$js},"hold_action":{$go,"confirmation":$js},"double_tap_action":{$go,"confirmation":$js}""",
+            """"tap_action":{$go,"protect":$js},"hold_action":{$go,"protect":$js},"double_tap_action":{$go,"protect":$js}""", """"tap_action":$js""", """$everyAction,"hidden":$js""",
+            // And each other way.
+            """$everyAction,"confirmation":$js""", """$everyAction,"confirmation":{"text":$js}""", """$everyAction,"confirmation":{"text":"Sure?","exemptions":[{"user":$js}]}""", """$everyAction,"confirmation":{"exemptions":$js}""",
+            """$everyAction,"protect":$js""", """$everyAction,"protect":{"pin":$js}""", """$everyAction,"lock":{"enabled":true,"exemptions":[{"user":$js}]}""", """$everyAction,"lock":{"enabled":true,"unlock":$js}""",
+            """$everyAction,"lock":{"enabled":true,"duration":$js}""", """"tap_action":{"action":$js,"navigation_path":"/gate"},"hold_action":{$go}""", """"tap_action":{"action":"navigate","navigation_path":$js}""",
+            """"tap_action":{"action":"call-service","service":"lock.open","data":{"code":$js}}""", """"tap_action":{"action":"toggle","entity":$js}""", """"tap_action":{$go,"confirmation":{"text":"Sure?","exemptions":[{"user":$js}]}}""",
+            """$everyAction,"hold_action":$js""", """$everyAction,"double_tap_action":$js""", """$everyAction,"icon_tap_action":$js""", """$everyAction,"icon_hold_action":{$go,"confirmation":$js}""", """$everyAction,"icon_double_tap_action":$js""",
+            """$everyAction,"press_action":$js""", """$everyAction,"entity":$js""", """$everyAction,"an_option_of_tomorrow":$js""",
+        )
+        for (named in listOf("", ""","label":$js""")) for (options in decides) {
+            setting(true)
+            for ((name, gesture) in gestures) {
+                assertEquals("$name, $options$named", emptyList<String>(), does(options + named, gesture))
+                // A lock opens with a tap: what's under it stays shut.
+                if ("lock" in options) assertEquals("the second $name, $options$named", emptyList<String>(), does(options + named) { tap(it); later(400); gesture(it) })
+            }
+        }
+    }
+
+    /** As without the setting, for the five of the review: one gesture does nothing. */
+    @Test fun `with the setting off those do nothing either`() {
+        setting(false)
+        for (options in listOf(""""tap_action":{$go},"lock":{"enabled":$js}""", """"tap_action":{$go,"confirmation":$js}""", """"tap_action":{$go,"protect":$js}""", """"tap_action":$js"""))
+            assertEquals(options, emptyList<String>(), does(options, tap))
+        assertEquals("nothing to touch", View.GONE, card(""""tap_action":{$go},"hidden":$js""").visibility)
+    }
+
+    @Test fun `what decides stays as it is, and only what's drawn goes`() {
+        setting(true)
+        assertEquals(View.GONE, card(""""name":"N","hidden":$js""").visibility)
+        val card = card(""""show_label":true,"name":$js,"label":"fixed","lock":{"enabled":$js},"units":$js,"show_state":true""")
+        val texts = all(card).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE }.map { it.text.toString() }
+        assertTrue("$texts", "fixed" in texts && texts.none { "[[[" in it || "return" in it })
+        assertTrue("its lock is there", card.childCount > 1)
+    }
+}

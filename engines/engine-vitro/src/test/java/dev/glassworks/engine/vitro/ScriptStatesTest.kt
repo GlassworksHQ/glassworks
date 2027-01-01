@@ -32,7 +32,7 @@ class ScriptStatesTest {
 
     @Test fun `keys of other kinds, webhooks and Wi-Fi codes are named too, in the state itself as well`() {
         val secrets = mapOf<String, Any?>(
-            "local_key" to "s3cret", "encryption_key" to "s3cret", "bind_key" to "s3cret", "access_key" to "s3cret", "psk" to "s3cret", "wpa_psk" to "s3cret", "user_code" to "s3cret",
+            "local_key" to "s3cret", "encryption_key" to "s3cret", "bind_key" to "s3cret", "access_key" to "s3cret", "psk" to "s3cret", "wpa_psk" to "s3cret", "user_code" to "s3cret", "code" to "s3cret", "codes" to listOf("s3cret"), "alarm_code" to "s3cret", "passcode" to "s3cret", "pincode" to "s3cret",
             "picture" to "https://192.0.2.1/a.png?X-Amz-Signature=s3cret&x=1", "hook" to "https://192.0.2.1/api/webhook/s3cret", "qr" to "WIFI:T:WPA;S:Guests;P:s3cret;;",
         )
         val json = seen(secrets)
@@ -44,7 +44,7 @@ class ScriptStatesTest {
             assertEquals(setOf("context", "state"), own.withheld("state"))
         }
         // Weather and errors have codes that open nothing.
-        val plain = mapOf<String, Any?>("code" to 80, "error_code" to "E4", "weather_code" to 3, "keyboard" to "de", "note" to "Wifi: fine", "epsk" to 1)
+        val plain = mapOf<String, Any?>("code_format" to "number", "code_arm_required" to true, "country_code" to "PT", "postal_code" to "1000", "barcode" to 1, "error_code" to "E4", "weather_code" to 3, "keyboard" to "de", "note" to "Wifi: fine", "epsk" to 1)
         assertEquals(emptySet<String>(), seen(plain).withheld("attributes"))
     }
 

@@ -37,7 +37,9 @@ struct Engine {
     jmp_buf *out;         // where the call under way ends when there is no memory
     int dead;             // it happened: nothing of QuickJS may be touched any more
     JSClassID states_class, guard_class;
-    JSValue held;         // id -> state; null: there is none
+    JSValue held;         // id -> state, of those there are
+    JSValue missing;      // ids the home has none for, asked in this run: a script can make up any number of them
+    JSValue withheld;     // the one getter of every part that's withheld
     JSValue spaces;       // name -> what the space returned
     JSValue readers;      // reader -> the ids it has read
     JSValue reading;      // the set of the reader that runs now, or undefined
@@ -229,7 +231,7 @@ static void note_read(Engine *e, JSAtom p, const char *id) {
 // a script that gets `undefined` for it would answer wrongly.
 static JSValue withheld_get(JSContext *c, JSValueConst this_val) { return leave(c, "withheld"); }
 static int withhold(JSContext *c, JSValueConst object, JSValueConst lists, const char *list) {
-    JSValue names = JS_GetPropertyStr(c, lists, list);
+    JSValue names = JS_IsObject(lists) ? JS_GetPropertyStr(c, lists, list) : JS_UNDEFINED;
     int bad = JS_IsException(names);
     uint32_t n = 0;
     if (JS_IsArray(names)) {
@@ -241,58 +243,73 @@ static int withhold(JSContext *c, JSValueConst object, JSValueConst lists, const
         JSValue name = JS_GetPropertyUint32(c, names, i);
         JSAtom p = JS_ValueToAtom(c, name);
         JS_FreeValue(c, name);
-        JSValue get = JS_NewCFunction2(c, (JSCFunction *)(void *)withheld_get, "", 0, JS_CFUNC_getter, 0);
-        bad = p == JS_ATOM_NULL || JS_IsException(get) || JS_DefinePropertyGetSet(c, object, p, get, JS_UNDEFINED, JS_PROP_ENUMERABLE) < 0;
+        bad = p == JS_ATOM_NULL || JS_DefinePropertyGetSet(c, object, p, JS_DupValue(c, of(c)->withheld), JS_UNDEFINED, JS_PROP_ENUMERABLE) < 0;
         if (p != JS_ATOM_NULL) JS_FreeAtom(c, p);
     }
     JS_FreeValue(c, names);
     return bad ? -1 : 0;
 }
 
-// Every script gets the same objects, so none may change them. One that tries gets a TypeError, which its space turns into leaving.
-static int freeze(JSContext *c, JSValueConst o, int depth) {
-    if (!JS_IsObject(o)) return 0;
-    if (depth > DEPTH) { leave(c, "state"); return -1; }
+// A short text, as the one there is of it: most states say the same few words.
+static JSValue one_of(JSContext *c, JSValue v) {
+    size_t len;
+    const char *s = JS_ToCStringLen(c, &len, v);
+    if (!s) { JS_FreeValue(c, v); return JS_EXCEPTION; }
+    JSAtom a = len <= 64 ? JS_NewAtomLen(c, s, len) : JS_ATOM_NULL;
+    JS_FreeCString(c, s);
+    if (a == JS_ATOM_NULL) return v;
+    JS_FreeValue(c, v);
+    v = JS_AtomToString(c, a);
+    JS_FreeAtom(c, a);
+    return v;
+}
+
+// `v` (taken) as it's held: every script gets the same objects, so none may change them. One that tries gets a TypeError, which its
+// space turns into leaving. Made again with each property as it stays, and not frozen: objects with the same names then share their
+// shape, which a frozen one has to itself.
+static JSValue lasting(JSContext *c, JSValue v, int depth, JSValueConst lists) {
+    if (JS_IsString(v)) return one_of(c, v);
+    if (!JS_IsObject(v)) return v;
     JSPropertyEnum *names = NULL;
     uint32_t n = 0;
-    if (JS_GetOwnPropertyNames(c, &names, &n, o, JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY) < 0) return -1;
-    int bad = 0;
+    int list = JS_IsArray(v), bad = depth > DEPTH;
+    if (bad) leave(c, "state");
+    JSValue o = bad ? JS_EXCEPTION : list ? JS_NewArray(c) : JS_NewObject(c);
+    bad = JS_IsException(o) || JS_GetOwnPropertyNames(c, &names, &n, v, JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY) < 0;
     for (uint32_t i = 0; i < n && !bad; i++) {
-        JSPropertyDescriptor d;
-        int has = JS_GetOwnProperty(c, &d, o, names[i].atom);
-        if (has < 0) bad = 1;
-        else if (has) {
-            if (!(d.flags & JS_PROP_GETSET)) bad = freeze(c, d.value, depth + 1); // a getter: one of [withhold]'s
-            JS_FreeValue(c, d.value); JS_FreeValue(c, d.getter); JS_FreeValue(c, d.setter);
-        }
+        const char *name = depth ? NULL : JS_AtomToCString(c, names[i].atom);
+        int kept = depth || (name && strcmp(name, "withheld")), attributes = name && !strcmp(name, "attributes");
+        if (name) JS_FreeCString(c, name);
+        if (!kept) continue;
+        JSValue part = lasting(c, JS_GetProperty(c, v, names[i].atom), depth + 1, attributes ? lists : JS_UNDEFINED);
+        bad = JS_IsException(part) || (list ? JS_SetPropertyUint32(c, o, i, part) : JS_DefinePropertyValue(c, o, names[i].atom, part, JS_PROP_ENUMERABLE)) < 0;
     }
     JS_FreePropertyEnum(c, names, n);
-    return bad || JS_FreezeObject(c, o) < 0 ? -1 : 0;
+    JS_FreeValue(c, v);
+    if (!bad && !list && depth <= 1) bad = withhold(c, o, lists, depth ? "attributes" : "state");
+    if (!bad) bad = (list ? JS_FreezeObject(c, o) : JS_PreventExtensions(c, o)) < 0;
+    if (!bad) return o;
+    JS_FreeValue(c, o);
+    return JS_EXCEPTION;
 }
 
 static JSValue parse_state(Engine *e, const char *json, size_t len) {
     JSContext *c = e->c;
     JSValue s = JS_ParseJSON(c, json, len, "state");
     if (!JS_IsObject(s)) return s;
-    JSAtom key = JS_NewAtom(c, "withheld");
-    JSValue lists = key == JS_ATOM_NULL ? JS_EXCEPTION : JS_GetProperty(c, s, key);
-    int bad = JS_IsException(lists);
-    if (JS_IsObject(lists)) {
-        JSValue attributes = JS_GetPropertyStr(c, s, "attributes");
-        bad = JS_DeleteProperty(c, s, key, 0) < 0 || withhold(c, s, lists, "state") || (JS_IsObject(attributes) && withhold(c, attributes, lists, "attributes"));
-        JS_FreeValue(c, attributes);
-    }
+    JSValue lists = JS_GetPropertyStr(c, s, "withheld");
+    JSValue made = JS_IsException(lists) ? (JS_FreeValue(c, s), JS_EXCEPTION) : lasting(c, s, 0, lists);
     JS_FreeValue(c, lists);
-    if (key != JS_ATOM_NULL) JS_FreeAtom(c, key);
-    if (!bad && !freeze(c, s, 0)) return s;
-    JS_FreeValue(c, s);
-    return JS_EXCEPTION;
+    return made;
 }
 
-// 0, or -1 with an exception: the stack may be short in the middle of a run, which says nothing about the state.
+// 1: it's held, 0: there is none, -1 with an exception: the stack may be short in the middle of a run, which says nothing about the state.
 static int hold(Engine *e, JSAtom p, const char *json, size_t len) {
     JSValue s = json ? parse_state(e, json, len) : JS_NULL;
-    return JS_IsException(s) ? -1 : JS_SetProperty(e->c, e->held, p, s) < 0 ? -1 : 0;
+    if (JS_IsException(s)) return -1;
+    if (JS_IsObject(s)) return JS_SetProperty(e->c, e->held, p, s) < 0 ? -1 : 1;
+    JS_FreeValue(e->c, s);
+    return JS_DeleteProperty(e->c, e->held, p, 0) < 0 ? -1 : 0;
 }
 
 int engine_put(Engine *e, const char *id, const char *json, size_t len) {
@@ -301,7 +318,7 @@ int engine_put(Engine *e, const char *id, const char *json, size_t len) {
     if (!e->running) JS_UpdateStackTop(e->rt);
     JSAtom p = JS_NewAtom(e->c, id);
     // Not JSON: nothing the home sends. As if there were none.
-    if (hold(e, p, json, len)) {
+    if (hold(e, p, json, len) < 0) {
         JS_FreeValue(e->c, JS_GetException(e->c));
         if (e->running) e->unread = 1; else hold(e, p, NULL, 0);
     }
@@ -318,7 +335,7 @@ static void resume_clock(Engine *e, double spent) {
     if (e->ms) atomic_store(&e->since, (long long)e->began + 1);
 }
 
-// The state `p` names (owned), JS_NULL for none, asked of the home the first time.
+// The state `p` names (owned), JS_NULL for none. The home is asked for one it hasn't given yet, once in a run.
 static JSValue state_of(JSContext *c, JSAtom p, int note) {
     Engine *e = of(c);
     size_t n;
@@ -330,14 +347,17 @@ static JSValue state_of(JSContext *c, JSAtom p, int note) {
         s = JS_GetProperty(c, e->held, p);
         if (JS_IsUndefined(s)) {
             s = JS_NULL;
-            if (!e->all_held) {
+            int asked = e->all_held || JS_HasProperty(c, e->missing, p);
+            if (asked < 0) s = JS_EXCEPTION;
+            if (!asked) {
                 double spent = pause_clock(e);
                 size_t len = 0;
                 char *json = e->home.state(e->home.opaque, id, &len);
-                int bad = hold(e, p, json, len);
+                int is = hold(e, p, json, len);
                 free(json);
+                if (!is && JS_SetProperty(c, e->missing, p, JS_TRUE) < 0) is = -1;
                 resume_clock(e, spent);
-                s = bad ? JS_EXCEPTION : JS_GetProperty(c, e->held, p);
+                s = is < 0 ? JS_EXCEPTION : is ? JS_GetProperty(c, e->held, p) : JS_NULL;
             }
         }
     }
@@ -387,13 +407,6 @@ static int states_names(JSContext *c, JSPropertyEnum **names, uint32_t *n, JSVal
     note_read(e, every, "*");
     JS_FreeAtom(c, every);
     if (JS_GetOwnPropertyNames(c, names, n, e->held, JS_GPN_STRING_MASK) < 0) return -1;
-    uint32_t kept = 0;
-    for (uint32_t i = 0; i < *n; i++) {
-        JSValue s = JS_GetProperty(c, e->held, (*names)[i].atom);
-        if (JS_IsObject(s)) (*names)[kept++] = (*names)[i]; else JS_FreeAtom(c, (*names)[i].atom);
-        JS_FreeValue(c, s);
-    }
-    *n = kept;
     return 0;
 }
 // A script's own writes to `states` go nowhere: they're Home Assistant's, and every script's.
@@ -449,7 +462,7 @@ Engine *engine_open(size_t memory, const EngineHome *home, const char *sandbox, 
     Engine *e = calloc(1, sizeof *e);
     if (!e) return NULL;
     e->home = *home; e->limit = memory;
-    e->held = e->spaces = e->readers = e->reading = e->host = JS_UNDEFINED;
+    e->held = e->missing = e->withheld = e->spaces = e->readers = e->reading = e->host = JS_UNDEFINED;
     OR_WHEN_IT_DIES(e, engine_close(e); return NULL)
     e->rt = JS_NewRuntime2(&MEMORY, e);
     if (!e->rt) no_memory(e);
@@ -471,7 +484,8 @@ Engine *engine_open(size_t memory, const EngineHome *home, const char *sandbox, 
         e->held = JS_NewObjectProto(c, JS_NULL);
         e->spaces = JS_NewObjectProto(c, JS_NULL);
         e->readers = JS_NewObjectProto(c, JS_NULL);
-        ok = !JS_IsException(e->held) && !JS_IsException(e->spaces) && !JS_IsException(e->readers) && !add_host(e);
+        e->withheld = JS_NewCFunction2(c, (JSCFunction *)(void *)withheld_get, "", 0, JS_CFUNC_getter, 0);
+        ok = JS_FreezeObject(c, e->withheld) >= 0 && !JS_IsException(e->held) && !JS_IsException(e->spaces) && !JS_IsException(e->readers) && !add_host(e);
     }
     if (ok) {
         begin(e, 1000);
@@ -492,7 +506,7 @@ static void close_runtime(Engine *e) {
     if (e->c) {
         JS_UpdateStackTop(e->rt);
         JS_FreeValue(e->c, JS_GetException(e->c));
-        JSValue all[] = { e->held, e->spaces, e->readers, e->reading, e->host };
+        JSValue all[] = { e->held, e->missing, e->withheld, e->spaces, e->readers, e->reading, e->host };
         for (size_t i = 0; i < sizeof all / sizeof *all; i++) JS_FreeValue(e->c, all[i]);
         JS_FreeContext(e->c);
     }
@@ -553,6 +567,8 @@ done:
 static void call_in(Engine *e, const char *space, const char *method, int reader, const char *args, size_t len, int ms, EngineAnswer *out) {
     JSContext *c = e->c;
     begin(e, ms);
+    JS_FreeValue(c, e->missing);
+    e->missing = JS_NewObjectProto(c, JS_NULL);
     JSValue r = call(e, space, method, reader, args, len);
     if (JS_IsString(r)) {
         const char *s = JS_ToCStringLen(c, &out->text_len, r);
@@ -565,6 +581,8 @@ static void call_in(Engine *e, const char *space, const char *method, int reader
     // One no script can catch, and not ours: the engine's own, for a size past what it can count.
     if (JS_IsUncatchableError(x) && !e->left && !e->timed_out) out->status = ENGINE_MEMORY;
     JS_FreeValue(c, x);
+    JS_FreeValue(c, e->missing);
+    e->missing = JS_UNDEFINED;
     end(e);
     out->spent = JS_IsJobPending(e->rt);
 }

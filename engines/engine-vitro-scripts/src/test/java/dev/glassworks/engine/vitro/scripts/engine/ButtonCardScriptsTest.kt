@@ -361,6 +361,53 @@ class ButtonCardScriptsTest {
         card.shows("3 on")
     }
 
+    /** The states come, then the answer they make: what was worked out without them never shows in between. */
+    @Test fun `no error card and no partial count shows before the right answer`() {
+        val gate = java.util.concurrent.atomic.AtomicReference<CountDownLatch?>()
+        reset(); on(LocalLink { gate.get()?.await(10, TimeUnit.SECONDS) })
+        put("light.a", "on")
+        val late = card("""{"entity":"light.a","name":"[[[ return states['sensor.late'].state ]]]"}""")
+        val count = card("""{"entity":"light.a","name":"[[[ return Object.values(states).filter((s) => s.state === 'on').length + ' on' ]]]"}""")
+        until("they asked") { "sensor.late" in watched && watchedAll > 0 }
+        repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(2) }
+        gate.set(CountDownLatch(1)) // the next runs take a while
+        put("sensor.late", "here"); put("light.b", "on"); put("light.c", "on")
+        store.markSnapshot(emptySet())
+        repeat(20) {
+            shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.MILLISECONDS); Thread.sleep(2)
+            assertFalse("an error card", late.errorShows())
+            assertEquals(emptyList<String>(), late.texts() + count.texts())
+        }
+        gate.getAndSet(null)!!.countDown()
+        late.shows("here"); count.shows("3 on")
+    }
+
+    @Test fun `a script that goes from one state to all of them waits for all`() {
+        put("light.a", "on")
+        val card = card("""{"entity":"light.a","name":"[[[ return states['sensor.first'] ? Object.values(states).length + ' in all' : 'none' ]]]"}""")
+        until("it asked") { "sensor.first" in watched }
+        shadowOf(Looper.getMainLooper()).idleFor(1_500, TimeUnit.MILLISECONDS)
+        put("sensor.first", "x")
+        until("it went through all") { watchedAll > 0 }
+        repeat(40) { shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS); Thread.sleep(1) }
+        assertEquals("2 s after the first wait began", emptyList<String>(), card.texts())
+        put("light.b", "on")
+        store.markSnapshot(emptySet())
+        card.shows("3 in all")
+    }
+
+    @Test fun `new words for a state draw the card again, though the state is the same`() {
+        put("light.a", "on", emptyMap())
+        val card = card("""{"entity":"light.a","show_label":true,"label":"[[[ return 'x' ]]]"}""")
+        until("it's drawn") { "x" in card.texts() }
+        // Home Assistant sends the state again after a reconnect, and then the names.
+        put("light.a", "on", emptyMap())
+        repeat(10) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(2) }
+        dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject("""{"entities": [{"ei": "light.a", "en": "Ceiling"}]}"""))
+        store.renotifyAll()
+        try { until("${card.texts()}") { "Ceiling" in card.texts() } } finally { dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject("""{"entities": []}""")) }
+    }
+
     @Test fun `a script that names very many states has the card follow all of them`() {
         put("light.a", "on")
         store.markSnapshot(emptySet())

@@ -44,8 +44,11 @@ interface CardScriptUnit {
     fun end()
 }
 
-/** [text]: what the space answered, or null when the card has to go to a browser. [reads]: the ids it read for the first time, [EVERY] for all. */
-class CardScriptAnswer(val text: String?, val reads: List<String>) {
+/**
+ * [text]: what the space answered, or null when the card has to go to a browser. [reads]: the ids it read for the first time, [EVERY]
+ * for all. [missing]: the ids it read there was no state for.
+ */
+class CardScriptAnswer(val text: String?, val reads: List<String>, val missing: Set<String> = emptySet()) {
     companion object { const val EVERY = "*" }
 }
 

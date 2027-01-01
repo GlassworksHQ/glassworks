@@ -78,6 +78,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     /** The card's JavaScript, where Vitro runs it. What it gives is in [raw]. */
     private val scripts: ButtonCardScripts? = ButtonCardScripts.of(ctx, config, Scripted())
     private var raw: JSONObject = scripts?.first ?: if (ScriptCards.on) ButtonCardPlaces.withoutScripts(config.raw) else config.raw
+    /** A script that isn't run here decides over the card's actions: none runs. With the setting off such a card is a web card, or as it ever was. */
+    private val shut = ScriptCards.on && scripts == null && ButtonCardPlaces.decidesActions(config.raw)
     private var errorCard: ErrorCardView? = null
     private val entityId: String? = (raw.opt("entity") as? String)?.ifEmpty { null }?.let(ButtonCardJs::literal)
     private val layout: String = raw.optString("layout", "vertical").ifEmpty { "vertical" }
@@ -114,6 +116,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private val animKeys = HashMap<ValueAnimator, String?>()
     private val blinks = ButtonCardBlinks()
     private var rendered = false
+
+    /** Its scripts need a browser, and it's still here. */
+    private var gaveUp = false
 
     /**
      * `ha-relative-time`'s minute refresh: a render guarded as a state update's ([CardSurface.guardedCallback]), ending at an error
@@ -160,7 +165,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
         val eid = entityId
         // With scripts, a new state shows with what they make of it. The same one again is new words for it.
-        if (eid != null) surface.follow(eid) { s -> if (scripts?.running != true || s === lastRender) render(s) } else render(null)
+        if (eid != null) surface.follow(eid) { s -> if (scripts?.running != true || s == lastRender) render(s) } else render(null)
         // card_mod on ha-card, under the card's own inline styles.
         surface.applyCardMod(config)
         ctx.onColors(surface) { render(lastRender) }
@@ -196,7 +201,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         rendered = true
         visibility = if (hidden()) GONE else VISIBLE
         // Until its scripts first answer, the card is an empty box of about its size.
-        grid.visibility = if (scripts?.drawn == false) INVISIBLE else VISIBLE
+        grid.visibility = if (scripts?.drawn == false && !gaveUp) INVISIBLE else VISIBLE
         val configState = ButtonCardStates.match(states, s)
         val vars = vars(s)
         val cardDecls = ButtonCardCss.part(raw, configState, "card")
@@ -781,6 +786,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     /** One of the card's actions as Vitro runs it, with the entity it acts on, or null when it does nothing. */
     private fun actionFor(key: String, default: JSONObject?): Pair<ActionConfig, String?>? {
         // `_finishSetup` spreads the card over its default: a key that's there, blank or not an action, runs nothing.
+        if (shut) return null
         val a = (if (raw.has(key)) raw.optJSONObject(key) else default) ?: return null
         val type = a.opt("action") as? String ?: ""
         if (type.isEmpty() || type == "none") return null
@@ -820,7 +826,15 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
 
         override fun failed() = showError(true)
-        override fun leave() = buildAgainAround(this@CustomButtonCardView, ctx.scope.build.viewIndex)
+        override fun leave() {
+            buildAgainAround(this@CustomButtonCardView, ctx.scope.build)
+            // Whatever holds that up, a card that never had a look shows what it can without its scripts, and no empty box.
+            if (scripts?.drawn == false) ctx.main.postDelayed({
+                if (!isAttachedToWindow || gaveUp) return@postDelayed
+                gaveUp = true
+                draw(ButtonCardPlaces.withoutScripts(config.raw), entityId?.let { ctx.store[it] })
+            }, NO_BOX_MS)
+        }
 
         private fun showError(on: Boolean) {
             if (on == (errorCard?.visibility == VISIBLE)) return
@@ -1182,6 +1196,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         const val BASE_FONT_PX = 1.2f * ButtonCardCss.ROOT_FONT_PX
         /** Keywords that leave an inherited property at its parent's value. */
         private val INHERITED = setOf("inherit", "unset", "revert")
+        /** Longer than a view takes to be built again for its web card. */
+        private const val NO_BOX_MS = 600L
         /** A `white-space` that leaves every blank where it is. */
         private val KEEPS_BLANKS = setOf("pre", "pre-wrap", "break-spaces")
         /** An `overflow` that shows what's outside the box. */

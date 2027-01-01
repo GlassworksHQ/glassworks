@@ -343,6 +343,9 @@ class VitroSession(
     /** By the view that asked: one beside the page (over the photos) has its own, and takes only that along. Main thread. */
     internal val energyChecks = LinkedHashMap<Any, () -> Unit>()
 
+    /** Per view beside the page: has it read again, when a card in it turned out to need a browser. */
+    internal val viewReads = HashMap<VitroView, () -> Unit>()
+
     /**
      * The Energy settings as last read, kept when the collection that read them goes: Home Assistant still has them. Those of
      * another release don't count: the next card reads them again.

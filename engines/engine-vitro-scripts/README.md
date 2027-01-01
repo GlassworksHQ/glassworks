@@ -39,12 +39,23 @@ and returns an object whose methods run other people's scripts. Each card is a *
 | `OK` | It has an answer | It runs again when a state it read changes |
 | `LEFT` | It asked for the page, `Intl`, a withheld attribute, or anything else a browser has and this hasn't | The unit is over: show the card in a browser |
 | `TIME` | Over 50 ms of processor time | Over |
-| `MEMORY` | The engine reached 16 MB with it, and again alone in a new process | Over. The others run in a new process |
+| `MEMORY` | The engine reached 16 MB with it, and again alone in a new process, or for the third time in 10 minutes | Over. The others run in a new process |
 | `CRASHED` | It hung: 0.5 s of processor time past its own, or 4 s by the clock alone. Or the process stopped with it twice, the second time alone, or doesn't start | Over |
 
 **One script can't get at another.** All of them run in one context, where everything they share is frozen: the built-in objects, the states,
 what the space hands them. One that tries to change any of it leaves (`host.shared`), so nothing of a script stays after its run. What `eval`
-declares would stay, so `eval` leaves too. A context for each card would do the same, for 50 to 70 KB and half a millisecond a card.
+declares would stay, so `eval` leaves too. A script becomes a function through `host.script`, which freezes it as well: it can name itself. A context for each card would do the same, for 50 to 70 KB and half a millisecond a card.
+
+**A large home fits.** What the engine holds of an ordinary home's states once a script has gone through all of them, of the 16 MB it may have:
+
+| States | 64-bit | 32-bit |
+|---|---|---|
+| 2,000 | 1.7 MB | 1.2 MB |
+| 5,000 | 3.7 MB | 2.6 MB |
+| 8,000 | 5.7 MB | 3.9 MB |
+| 20,000 | 14.0 MB | 9.6 MB |
+
+States with the same attributes share one shape, and equal short texts are one text (`lasting` in `engine.c`).
 
 **An allocation that fails ends the engine on the spot.** It jumps out of QuickJS, which isn't touched again, and the process is replaced. QuickJS's own
 ways out of a full memory have had bug after bug, and a script can choose which allocation fails.
@@ -54,6 +65,13 @@ the process which unit it's at and how much processor time that has had, and end
 
 With no unit there is no process, and it ends 30 seconds after the last one. An app registers it with `VitroScripts.register()`,
 which loads nothing by itself: the setting has to be on, and a card has to have a script. Nothing of a script or a state goes into a log.
+
+## Before other people's cards run here
+
+Good enough for button-card behind its Labs switch. Cards that anybody may publish need two more things:
+
+- **Cards that have already answered run first after a restart.** Today they wait in the order they came, behind a card that may hang.
+- **A hanging card costs the others less.** Each one costs everyone a new process, once: measured up to 6.6 s on a slow emulator with two in a row.
 
 ## Building and testing
 

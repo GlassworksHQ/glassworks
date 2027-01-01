@@ -10,7 +10,11 @@ import org.json.JSONObject
 
 /** One page's [CardScriptRunner], made with its first card that has a script, and told of changes while there is one. Main thread. */
 internal class CardScriptHost(context: Context, private val store: EntityStore, provider: (Context, CardStates) -> CardScriptRunner) {
-    private val runner = provider(context.applicationContext, ScriptStates(store))
+    private val states = ScriptStates(store)
+    private val runner = provider(context.applicationContext, states)
+
+    /** How many states a script that went through all of them saw at least. */
+    val listed: Int get() = states.listed
     private val spaces = HashSet<String>()
     private var units = 0
     private var unsubscribe: (() -> Unit)? = null

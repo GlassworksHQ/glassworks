@@ -74,6 +74,23 @@ class NativeEngineTest {
         assertEquals("after all of them no id says more", listOf("*"), run("let n = 0; for (const id of Object.keys(states)) n += states[id].state.length; return n", reader = 7).reads)
     }
 
+    @Test fun `nothing of a script stays on anything it can reach, and ids it makes up aren't kept`() {
+        run("return states['light.a'].state")
+        val held = engine.bytes
+        for (script in listOf(
+            "anonymous.k = ['x']; return 1", "anonymous.prototype.k = 1; return 1", "const g = Object.getOwnPropertyDescriptor(states['light.a'], 'context').get; g.k = 1; return 1",
+            "const c = Object.getOwnPropertyDescriptor((function () { return arguments })(), 'callee').get; c.k = 1; return 1",
+        )) assertEquals(script, Ending.LEFT to "shared", run(script).let { it.ending to it.text })
+        repeat(20) { assertAnswer("0", "let n = 0; for (let i = 0; i < 500; i++) if (('a.' + Math.random() + 'z'.repeat(200)) in states) n++; return n") }
+        assertTrue("$held, then ${engine.bytes}", engine.bytes < held + 20_000)
+    }
+
+    @Test fun `a home of thousands fits with room to spare`() {
+        repeat(8_000) { home.states["sensor.room_${it / 50}_device_$it"] = "${it % 40}.${it % 10}" }
+        assertEquals("8002", run("return Object.values(states).filter((s) => s.attributes.name).length", ms = 2_000).text)
+        assertTrue("${engine.bytes}", engine.bytes < 6_000_000)
+    }
+
     @Test fun `nothing of a script stays after its run`() {
         run("return 1")
         val held = engine.bytes

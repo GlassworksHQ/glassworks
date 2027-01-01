@@ -16,7 +16,11 @@ import org.json.JSONObject
  */
 internal class ScriptStates(private val store: EntityStore) : CardStates {
     override fun state(id: String): ByteArray? = store[id]?.let { json(it).toString().toByteArray() }
-    override fun ids(): List<String> = store.orderedIds()
+    override fun ids(): List<String> = store.orderedIds().also { listed = it.size }
+
+    /** How many there were when a script last asked for all. Any thread. */
+    @Volatile var listed = 0
+        private set
 
     companion object {
         fun json(s: EntityState): JSONObject {
@@ -37,7 +41,7 @@ internal class ScriptStates(private val store: EntityStore) : CardStates {
             else -> false
         }
 
-        private val SECRET_NAME = Regex("""token|passw|secret|credential|(api|private|local|encryption|bind|access)_?key|auth(?!or)|webhook|user_?code|(^|_)(pin|psk)(_|$)""", RegexOption.IGNORE_CASE)
+        private val SECRET_NAME = Regex("""token|passw|secret|credential|(api|private|local|encryption|bind|access)_?key|auth(?!or)|webhook|^codes?$|(pass|pin|user|alarm|door|lock|unlock|gate|access|entry|master|guest|disarm|security|pairing|setup)_?codes?$|(^|_)(pin|psk)(_|$)""", RegexOption.IGNORE_CASE)
 
         /** An address with a key or a signature in it, or with a user and a password; a webhook's; the text of a Wi-Fi network's QR code. */
         private val SECRET_VALUE = Regex("""[?&;]([\w-]*(token|signature)|authsig|sig|auth|key|api_?key|password|pwd)=|://[^/\s:@]+:[^/\s@]+@|/api/webhook/|\bWIFI:[STPH]:""", RegexOption.IGNORE_CASE)

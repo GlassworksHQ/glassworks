@@ -45,6 +45,6 @@ object VitroScripts {
             }
         }
 
-        private fun Answer.told() = CardScriptAnswer(text.takeIf { ending == Ending.OK }, reads)
+        private fun Answer.told() = CardScriptAnswer(text.takeIf { ending == Ending.OK }, reads, missing)
     }
 }

@@ -64,6 +64,13 @@ internal class ButtonCardScripts private constructor(
     private var held: (() -> Unit)? = null
     private var heldSince = 0L
 
+    /** The states it was worked out without, and how many there were in all. */
+    private var heldMissing: Set<String> = emptySet()
+    private var heldSeen = 0
+
+    /** How long it had waited when some of those had come; -1: none has. */
+    private var lateSince = -1L
+
     /** How long the card may still wait for states, all waits together. */
     private var mayWait = MISSING_WAIT_MS
 
@@ -83,6 +90,7 @@ internal class ButtonCardScripts private constructor(
 
     /** What a run was asked, kept for its answer. Only on the engine's thread. */
     private var askedFor: EntityState? = null
+    private var askedOf = 0
     private var asked: List<ButtonCardPlaces.Place> = emptyList()
 
     /** The card came on the page. */
@@ -116,6 +124,7 @@ internal class ButtonCardScripts private constructor(
     private fun args(): ByteArray {
         val s = entityId?.let { ctx.store[it] }
         askedFor = s
+        askedOf = ctx.store.count
         asked = places.used(ButtonCardStates.match(states, s))
         return JSONObject()
             .put("entity", entityId).put("language", HaLocale.current.language).put("variables", variables)
@@ -147,7 +156,8 @@ internal class ButtonCardScripts private constructor(
             }
             pause(paused)
         }
-        ctx.main.post { if (unit != null) take(answer.reads, outcome) }
+        val seen = maxOf(askedOf, host.listed)
+        ctx.main.post { if (unit != null) take(answer, seen, outcome) }
     }
 
     /** Each script's value, [FAILED] when one threw, or null for one Vitro can't show. */
@@ -178,33 +188,54 @@ internal class ButtonCardScripts private constructor(
         else -> !ButtonCardCompat.isHtml(value)
     }
 
-    private fun take(reads: List<String>, outcome: () -> Unit) {
+    private fun take(answer: CardScriptAnswer, seen: Int, outcome: () -> Unit) {
         // Vitro follows what the dashboard names. What only a script does joins it, as with a web card.
         if (!all) {
-            val new = reads.filter(followed::add)
+            val new = answer.reads.filter(followed::add)
             all = CardScriptAnswer.EVERY in new || followed.size > MOST_FOLLOWED
             if (all) { mayWait += ALL_WAIT_MS; ctx.watchAllEntities() } else if (new.isNotEmpty()) ctx.watchEntities(new)
         }
-        // One wait, however many answers come meanwhile: the newest shows.
-        val waits = held != null
+        // A view beside the page has the states it names and no more, so a count of all would be wrong for good.
+        if (all && ctx.scope.beside != null && !allThere()) return leave()
+        if (held == null) heldSince = SystemClock.uptimeMillis()
         held = outcome
-        if (mayWait <= 0 || settled()) return release.run()
-        if (waits) return
-        heldSince = SystemClock.uptimeMillis()
-        endHold = ctx.store.subscribeSnapshot { ctx.main.post { if (held != null && settled()) release.run() } }
-        ctx.main.postDelayed(release, mayWait)
+        heldMissing = answer.missing
+        heldSeen = seen
+        decide()
     }
 
-    private fun settled() = if (all) ctx.store.answeredAll || ctx.store.settledAll else followed.all { it in absent || ctx.store.isSettled(it) }
+    /** Shows the newest answer, or has it wait: for states to come, and then for the answer they make. */
+    private fun decide() {
+        if (held == null) return
+        ctx.main.removeCallbacks(release)
+        val waited = SystemClock.uptimeMillis() - heldSince
+        val late = heldMissing.any { ctx.store[it] != null } || all && ctx.store.count > heldSeen
+        val left = when {
+            // What it was worked out without is here now, and the scripts run again for it.
+            late -> { if (lateSince < 0) lateSince = waited; lateSince + AGAIN_MS - waited }
+            settled() -> 0L
+            else -> mayWait - waited
+        }
+        if (!late) lateSince = -1
+        if (left <= 0) return release.run()
+        if (endHold == null) endHold = ctx.store.subscribeSnapshot { ctx.main.post(settling) }
+        ctx.main.postDelayed(release, left)
+    }
+
+    private val settling = Runnable { decide() }
+
+    private fun allThere() = ctx.store.answeredAll || ctx.store.settledAll
+    private fun settled() = if (all) allThere() else followed.all { it in absent || ctx.store.isSettled(it) }
 
     private val release = Runnable {
-        if (endHold != null) mayWait -= SystemClock.uptimeMillis() - heldSince
+        mayWait -= SystemClock.uptimeMillis() - heldSince
         if (!all) absent += followed.filterNot(ctx.store::isSettled)
         held?.let { letGoOfHeld(); it() }
     }
 
     private fun letGoOfHeld() {
         held = null
+        lateSince = -1
         ctx.main.removeCallbacks(release)
         endHold?.invoke()
         endHold = null
@@ -231,6 +262,9 @@ internal class ButtonCardScripts private constructor(
 
         /** And for all of them, which come in parts: a count of some is wrong. */
         private const val ALL_WAIT_MS = 8_000L
+
+        /** And for the answer that a state which came makes. It takes a few milliseconds, or a new process. */
+        private const val AGAIN_MS = 1_000L
 
         /** More single states than this, and the card follows all. */
         private const val MOST_FOLLOWED = 200

@@ -101,8 +101,39 @@ internal class ButtonCardPlaces private constructor(private val raw: JSONObject,
             return if (all.isEmpty() || all.size != ButtonCardJs.paths(raw).size) null else ButtonCardPlaces(raw, all)
         }
 
-        /** [raw] as it's drawn when nothing runs its scripts: an option with one is as if it weren't there. What a script says is never shown. */
-        fun withoutScripts(raw: JSONObject): JSONObject = if (ButtonCardJs.paths(raw).isEmpty()) raw else strip(raw) as JSONObject
+        /** What of a card is only drawn. */
+        private val DRAWN = setOf("name", "label", "state_display", "icon", "entity_picture", "units", "custom_fields", "styles")
+
+        /** And what else can't change what a tap does, or whether it does anything. */
+        private val HARMLESS = DRAWN + setOf("color", "size", "aspect_ratio", "layout", "state", "rotate", "spinner", "tooltip", "extra_styles",
+            "numeric_precision", "card_size", "color_type", "show_name", "show_state", "show_icon", "show_label", "show_units", "show_entity_picture",
+            "show_last_changed", "show_live_stream", "show_ripple", "update_timer", "group_expand")
+
+        /**
+         * [raw] as it's drawn when nothing runs its scripts: a part that's only drawn is as if it weren't there, for what a script says is
+         * never shown. All else stays, a lock and a question before an action above all.
+         */
+        fun withoutScripts(raw: JSONObject): JSONObject {
+            if (ButtonCardJs.paths(raw).isEmpty()) return raw
+            val out = JSONObject()
+            for (k in raw.keys()) {
+                val v = raw.opt(k)
+                val kept = if (k in DRAWN) strip(v) else if (k == "state" && v is JSONArray) JSONArray().also { a -> for (i in 0 until v.length()) a.put(entry(v.opt(i))) } else v
+                kept?.let { out.put(k, it) }
+            }
+            return out
+        }
+
+        /** An entry of `state:`, without what it draws from a script. */
+        private fun entry(v: Any?): Any? = if (v !is JSONObject) v else JSONObject().also { o ->
+            for (k in v.keys()) (if (k in DRAWN) strip(v.opt(k)) else v.opt(k))?.let { o.put(k, it) }
+        }
+
+        /**
+         * Whether a script nobody runs here decides what a tap on the card does, or whether it does anything: its lock, `hidden`, an action
+         * or its `confirmation`, and any option not known to be harmless. Then nothing may run.
+         */
+        fun decidesActions(raw: JSONObject): Boolean = raw.keys().asSequence().any { k -> k !in HARMLESS && ButtonCardJs.paths(JSONObject().put(k, raw.opt(k))).isNotEmpty() }
 
         private fun strip(v: Any?): Any? = when (v) {
             is String -> v.takeUnless(ButtonCardJs::isJs)

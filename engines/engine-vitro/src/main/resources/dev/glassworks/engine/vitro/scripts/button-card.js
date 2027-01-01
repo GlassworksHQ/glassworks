@@ -9,7 +9,7 @@
 // gives each script's value as Vitro needs it, or {"e":1} when one threw, which button-card shows as an error card.
 (function (host) {
   'use strict';
-  const { states, entity, guard, leave, shared } = host;
+  const { states, entity, guard, leave, shared, script } = host;
   const TEMPLATE = /^(\[{3,})([\s\S]*?)(\]{3,})$/;
   const compiled = new Map();
   const cards = new Map();
@@ -30,7 +30,7 @@
     let made = compiled.get(func);
     if (!made) {
       try {
-        made = new Function('states', 'entity', 'user', 'hass', 'variables', 'html', 'helpers', `'use strict'; ${func}`);
+        made = script('states', 'entity', 'user', 'hass', 'variables', 'html', 'helpers', `'use strict'; ${func}`);
       } catch (e) {
         // A browser may know syntax this engine doesn't, and shows the error if it doesn't either.
         leave('syntax');
@@ -64,29 +64,26 @@
 
   const copy = (value) => (value && typeof value === 'object' ? JSON.parse(JSON.stringify(value)) : value);
 
+  const written = Object.freeze(() => leave('variables'));
+
   // _createVariablesProxy: a variable is worked out when a script first reads it, once per render.
   const variablesOf = (card, config) => {
     const shown = {};
     Object.keys(config).forEach((name) => {
-      Object.defineProperty(shown, name, {
-        enumerable: true,
-        configurable: true,
-        get() {
-          const known = card.evaluated;
-          if (name in known && 'value' in known[name]) return known[name].value;
-          if (known[name] && known[name].loop) throw new Error('button-card: Detected a loop while evaluating a variable');
-          known[name] = { loop: true };
-          const origin = config[name];
-          const from = typeof origin === 'object' && origin !== null && 'value' in origin ? origin.value : origin;
-          known[name].value = templateOrValue(card, card.state, copy(from));
-          delete known[name].loop;
-          return known[name].value;
-        },
-        // button-card works its options out in an order of its own, and a later one reads what an earlier one wrote.
-        set() {
-          leave('variables');
-        },
+      // Both stay for the card's next run, so a script may leave nothing on them either.
+      const get = Object.freeze(() => {
+        const known = card.evaluated;
+        if (name in known && 'value' in known[name]) return known[name].value;
+        if (known[name] && known[name].loop) throw new Error('button-card: Detected a loop while evaluating a variable');
+        known[name] = { loop: true };
+        const origin = config[name];
+        const from = typeof origin === 'object' && origin !== null && 'value' in origin ? origin.value : origin;
+        known[name].value = templateOrValue(card, card.state, copy(from));
+        delete known[name].loop;
+        return known[name].value;
       });
+      // button-card works its options out in an order of its own, and a later one reads what an earlier one wrote or deleted.
+      Object.defineProperty(shown, name, { get, set: written, enumerable: true });
     });
     return Object.preventExtensions(shown);
   };

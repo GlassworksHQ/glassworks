@@ -15,7 +15,7 @@
 #include "engine.h"
 
 static const char *SPACE = "(function (host) { 'use strict'; const f = new Map(); return {"
-    "run(reader, src) { let g = f.get(src); if (!g) { g = new Function('states', 'entity', 'hass', '\\'use strict\\';' + src); f.set(src, g); }"
+    "run(reader, src) { let g = f.get(src); if (!g) { g = host.script('states', 'entity', 'hass', '\\'use strict\\';' + src); f.set(src, g); }"
     "  let v; try { v = g(host.states, host.entity('light.a'), host.guard('hass')); } catch (x) { if (host.shared(x)) host.leave('shared'); throw x; }"
     "  return 'v:' + (typeof v === 'object' ? JSON.stringify(v) : String(v)); } } })";
 static const char *STATE = "{\"entity_id\":\"light.a\",\"state\":\"on\",\"attributes\":{\"brightness\":128,\"friendly_name\":\"L\\u00e4mp \\ud83d\\udca1\",\"list\":[1,2,3]},"
