@@ -26,7 +26,7 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
  */
 internal class SegmentedBar(context: Context, private val barPx: Float, private val onTap: (String) -> Unit) : ViewGroup(context) {
     /** [value] is more than 0. [said] is what TalkBack reads of it, before its share (HA's tooltip, which takes a pointer, has both). */
-    class Segment(val entityId: String, val value: Double, val color: Int, val said: String)
+    data class Segment(val entityId: String, val value: Double, val color: Int, val said: String)
 
     private var segments: List<Segment> = emptyList()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -43,7 +43,13 @@ internal class SegmentedBar(context: Context, private val barPx: Float, private 
 
     init { setWillNotDraw(false) }
 
+    /** How many times the parts were laid out anew (tests). */
+    internal var changes = 0
+        private set
+
     fun show(segments: List<Segment>) {
+        if (segments == this.segments) return
+        changes++
         this.segments = segments
         while (childCount > segments.size) removeViewAt(childCount - 1)
         while (childCount < segments.size) addView(segmentView(childCount))

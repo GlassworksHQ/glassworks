@@ -238,6 +238,57 @@ class DistributionCardTest {
         assertTrue(card.isLayoutRequested)
     }
 
+    private fun settle() = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+
+    @Test fun entitiesThatReportTogetherDrawTheCardOnce() {
+        val card = card("""{"entities": ${many(12)}}""").apply { size(500) }
+        val before = card.draws
+        for (i in 1..12) put("sensor.s$i", "${i + 1}", "Appliance number $i")
+        settle()
+        assertEquals(1, card.draws - before)
+        store.renotifyAll()
+        settle()
+        assertEquals("new names and words, once", 2, card.draws - before)
+        card.legend.entryViews[0].performClick()
+        assertEquals("a tap always draws", 3, card.draws - before)
+    }
+
+    @Test fun theBarStaysAsItIsWhenItsPartsDo() {
+        home()
+        val card = card("""{"entities": $all}""").apply { size(600) }
+        val before = card.bar.changes
+        put("sensor.dryer", "-1", "Dryer")
+        settle()
+        assertEquals("one that isn't in the bar", before, card.bar.changes)
+        put("sensor.pump", "500", "Heat pump")
+        settle()
+        assertEquals(before + 1, card.bar.changes)
+    }
+
+    @Test fun aValueInTheFoldedPartOfTheLegendWaitsUntilItIsSeen() {
+        val card = card("""{"entities": ${many(12)}}""").apply { size(500) }
+        fun last() = card.legend.entryViews[11].contentDescription.toString()
+        val before = last()
+        put("sensor.s12", "99", "Appliance number 12")
+        settle()
+        assertFalse("nothing is laid out for it", card.isLayoutRequested)
+        assertEquals(before, last())
+        put("sensor.s1", "9", "Appliance number 1")
+        settle()
+        assertTrue("one that's seen is", card.isLayoutRequested)
+        card.size(500)
+        assertEquals(before, last())
+        card.legend.chipView.performClick()
+        assertTrue(last(), last().contains("99"))
+        card.size(500)
+        card.legend.chipView.performClick()
+        card.size(500)
+        put("sensor.s12", "77", "Appliance number 12")
+        settle()
+        card.size(520)
+        assertTrue("at another width too: ${last()}", last().contains("77"))
+    }
+
     /** `ha-card` clips nothing: a name that can't get narrower runs past its card, in a stack on a page too. */
     @Test fun aNameTooLongForItsCardRunsPastTheEdge() {
         put("sensor.oven", "1.5", "The oven downstairs", unit = "kW")
