@@ -85,6 +85,20 @@ class NativeEngineTest {
         assertTrue("$held, then ${engine.bytes}", engine.bytes < held + 20_000)
     }
 
+    @Test fun `a state too deep to hold sends its readers to a browser, before and after a change`() {
+        fun deep(n: Int) = """{"entity_id":"light.a","state":"on","attributes":{"x":${"[".repeat(n)}1${"]".repeat(n)}}}""".toByteArray()
+        assertAnswer("1", "return Object.values(states).filter((s) => s.state === 'on').length")
+        engine.put("light.a".toByteArray(), deep(50))
+        assertAnswer("on", "return states['light.a'].state")
+        engine.put("light.a".toByteArray(), deep(100))
+        for (script in listOf("return states['light.a'].state", "return states['light.a']?.attributes.x", "return Object.values(states).filter((s) => s.state === 'on').length")) {
+            assertEquals(script, Ending.LEFT to "withheld", run(script).let { it.ending to it.text })
+        }
+        assertAnswer("off", "return states['light.b'].state")
+        engine.put("light.a".toByteArray(), deep(1))
+        assertAnswer("on", "return states['light.a'].state")
+    }
+
     @Test fun `a home of thousands fits with room to spare`() {
         repeat(8_000) { home.states["sensor.room_${it / 50}_device_$it"] = "${it % 40}.${it % 10}" }
         assertEquals("8002", run("return Object.values(states).filter((s) => s.attributes.name).length", ms = 2_000).text)

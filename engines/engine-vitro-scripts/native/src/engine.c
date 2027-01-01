@@ -337,15 +337,18 @@ static int hold(Engine *e, JSAtom p, const char *json, size_t len) {
     return JS_DeleteProperty(e->c, e->held, p, 0) < 0 ? -1 : 0;
 }
 
+// One that can't be held, as too deep a one: every part of it is withheld, so a script that reads it leaves.
+#define UNREADABLE "{\"attributes\":{},\"withheld\":{\"state\":[\"entity_id\",\"state\",\"attributes\",\"last_changed\",\"last_updated\",\"context\"]}}"
+
 int engine_put(Engine *e, const char *id, const char *json, size_t len) {
     OR_WHEN_IT_DIES(e, return ENGINE_MEMORY)
     // In the middle of a run the stack's start stays where it was: moved here, each new state would give a script more stack than there is.
     if (!e->running) JS_UpdateStackTop(e->rt);
     JSAtom p = JS_NewAtom(e->c, id);
-    // Not JSON: nothing the home sends. As if there were none.
     if (hold(e, p, json, len) < 0) {
         JS_FreeValue(e->c, JS_GetException(e->c));
-        if (e->running) e->unread = 1; else hold(e, p, NULL, 0);
+        if (e->running) e->unread = 1;
+        else if (hold(e, p, UNREADABLE, strlen(UNREADABLE)) < 0) JS_FreeValue(e->c, JS_GetException(e->c));
     }
     JS_FreeAtom(e->c, p);
     DONE(e);
