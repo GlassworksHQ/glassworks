@@ -45,6 +45,9 @@ class VideoController(
     private var claimed = false
     private var holding = false
     private var waitingForPicture = false
+    /** Only until the first picture or audio-only confirmation, even if the texture is later lost. */
+    private var starting = false
+    private var deadlineId = 0
     private var cancelStart: (() -> Unit)? = null
     private var cancelErrorClose: (() -> Unit)? = null
     private var cancelReport: (() -> Unit)? = null
@@ -166,13 +169,8 @@ class VideoController(
         val v = if (volume.isFinite()) volume.coerceIn(0f, 1f) else 1f
         val generation = state.generation + 1
         waitingForPicture = !item.controls
-        if (waitingForPicture) {
-            cancelStart = schedule(FIRST_PICTURE_MS) {
-                if (state.generation == generation && cancelStart != null) {
-                    onFailed(VideoProblem.STOPPED.english, "FIRST_FRAME_TIMEOUT", VideoProblem.STOPPED)
-                }
-            }
-        }
+        starting = waitingForPicture
+        if (starting) armDeadline()
         set(VideoState(
             item = item, phase = Phase.LOADING, generation = generation, hasVideo = !item.looksLikeAudio, volume = v,
         ))
@@ -208,7 +206,11 @@ class VideoController(
         val hasVideo = s.hasVideo ?: state.hasVideo
         val audioOnly = !hasVideo && (s.hasVideo == false && s.ready || !waitingForPicture)
         val wait = !item.controls && !audioOnly && s.pictureGeneration != state.generation
-        if (waitingForPicture && !wait) cancelDeadline()
+        if (starting) {
+            starting = wait
+            if (!starting || !s.playWhenReady) cancelDeadline()
+            else if (cancelStart == null) armDeadline()
+        }
         val gainChanged = wait != waitingForPicture
         waitingForPicture = wait
         val phase = when {
@@ -249,6 +251,16 @@ class VideoController(
         set(VideoState(generation = state.generation))
         stopReports()
         gone?.onClosed()
+    }
+
+    private fun armDeadline() {
+        // A resume gets a fresh deadline within the same play. Ignore any older callback already queued.
+        val id = ++deadlineId
+        cancelStart = schedule(FIRST_PICTURE_MS) {
+            if (id == deadlineId && cancelStart != null) {
+                onFailed(VideoProblem.STOPPED.english, "FIRST_FRAME_TIMEOUT", VideoProblem.STOPPED)
+            }
+        }
     }
 
     private fun cancelDeadline() {

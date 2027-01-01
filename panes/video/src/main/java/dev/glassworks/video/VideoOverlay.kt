@@ -102,7 +102,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
     var attachSurface: (View?) -> Unit = {}
     /** This layer goes: let go of its surface, unless a newer layer's surface took over. */
     var detachSurface: (View) -> Unit = {}
-    var onCoverageChanged: (Boolean) -> Unit = {}
+    var onCoverageChanged: (shown: Boolean, immediate: Boolean) -> Unit = { _, _ -> }
     var now: () -> Long = SystemClock::uptimeMillis
         set(v) { field = v; halo.now = v }
 
@@ -238,7 +238,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
     private fun updateCoverage() {
         val mode = mode(state)
         setBackgroundColor(if (mode == Mode.FULL && !waiting) Color.BLACK else Color.TRANSPARENT)
-        onCoverageChanged(mode != Mode.NONE && !waiting)
+        onCoverageChanged(mode != Mode.NONE && !waiting, texture?.hasPicture == true)
     }
 
     private fun removeTexture() {

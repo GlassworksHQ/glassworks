@@ -48,6 +48,39 @@ class VideoControllerTest {
         assertEquals("stop", engine.calls.last())
     }
 
+    @Test fun pausingBeforeTheFirstPictureRetiresTheOldDeadlineEvenAfterResume() {
+        c.play(quiet)
+        val old = timers.single().second
+        c.pausePicture()
+        engine.report(ready)
+        assertEquals("pause", engine.calls.last())
+        engine.report(ready.copy(playWhenReady = false))
+        old()
+        assertEquals(Phase.PAUSED, hub.state.phase)
+        assertTrue(timers.isEmpty())
+        c.toggle()
+        engine.report(ready)
+        assertEquals(15_000L, timers.single().first)
+        old()
+        assertEquals(Phase.LOADING, hub.state.phase)
+        engine.report(ready.copy(pictureGeneration = hub.state.generation))
+        assertEquals(Phase.PLAYING, hub.state.phase)
+        assertTrue(timers.isEmpty())
+    }
+
+    @Test fun resumingWithoutAPictureGetsOneFullDeadline() {
+        c.play(quiet)
+        engine.report(ready.copy(playWhenReady = false))
+        assertTrue(timers.isEmpty())
+        engine.report(ready)
+        val resumed = timers.single()
+        assertEquals(15_000L, resumed.first)
+        engine.report(ready.copy(buffering = true, ready = false))
+        assertEquals(resumed, timers.single())
+        resumed.second()
+        assertEquals(Phase.ERROR, hub.state.phase)
+    }
+
     @Test fun thePictureCanWinAtTheDeadlineAndLosingItDoesNotRestartTheClock() {
         c.play(quiet)
         val expire = timers.single().second
@@ -62,6 +95,7 @@ class VideoControllerTest {
         for (lost in listOf(ready.copy(playWhenReady = false), ready.copy(ready = false, buffering = true))) {
             engine.report(lost)
             assertEquals(0f, engine.stream, 0f)
+            engine.report(ready) // Resume before the replacement texture has a picture.
             assertTrue(timers.isEmpty())
             expire()
             engine.report(lost.copy(pictureGeneration = visible.pictureGeneration))

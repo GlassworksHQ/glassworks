@@ -295,24 +295,24 @@ class LazyMediaOverlaysTest {
             p.music.attach(src)
             h.idle()
             val music = musicOrNull(h)!!
+            music.halo.motion = { true }
             p.video.publish(quiet)
-            h.idle()
-            assertEquals(View.VISIBLE, music.visibility)
+            assertPill(h, music, music.halo, "Track")
             val texture = p.video.surface as VideoTexture
             texture.rendered()
-            h.idle()
-            assertEquals(View.GONE, music.visibility)
+            assertEquals("no fade over the first picture", View.GONE, music.visibility)
             texture.lost()
-            h.idle()
-            assertEquals(View.VISIBLE, music.visibility)
-            p.video.publish(quiet.copy(phase = Phase.ERROR, error = "No picture"))
-            h.idle()
+            assertPill(h, music, music.halo, "Track")
+            // Check the same frame, before the activity processes any more UI work.
+            videoOrNull(h)!!.update(quiet.copy(phase = Phase.ERROR, error = "No picture"))
+            assertEquals("errors keep the usual fade", View.VISIBLE, music.visibility)
+            h.advance(AudioHalo.CLOSE_MS)
             assertEquals(View.GONE, music.visibility)
             p.video.publish(quiet.copy(generation = 2))
             h.idle()
             assertEquals(View.VISIBLE, music.visibility)
             p.video.publish(quiet.copy(generation = 2, phase = Phase.PLAYING, hasVideo = false))
-            h.idle()
+            h.advance(AudioHalo.CLOSE_MS)
             assertEquals(View.GONE, music.visibility)
         } finally {
             p.video.publish(VideoState())

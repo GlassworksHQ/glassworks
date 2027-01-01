@@ -55,15 +55,15 @@ object VideoWiring {
 
     /**
      * The player over the dashboard. Put it under the notifications and the voice orb: a doorbell still shows.
-     * [onShown] hears whether it shows anything (main thread): the music pane's halo stays hidden meanwhile. [lights] is
-     * where the controls hear about timers and Assist.
+     * [onShown] tells the music halo whether to hide and whether to skip the fade for a quiet picture.
+     * [lights] is where the controls hear about timers and Assist.
      *
      * Built on demand on the first non-idle [VideoState], so a cold start with nothing playing pays none of
      * [VideoOverlay], [AudioHalo], or [Glassworks.volume].
      */
     fun overlay(
         glassworks: Glassworks, host: OverlayHost, hub: VideoHub, file: SharedPreferences,
-        lights: EdgeLights? = null, onShown: (Boolean) -> Unit = {},
+        lights: EdgeLights? = null, onShown: (shown: Boolean, immediate: Boolean) -> Unit = { _, _ -> },
     ): PaneOverlay {
         val activity: Activity = host.activity
         val prefs = VideoPrefs(file)
@@ -103,7 +103,7 @@ object VideoWiring {
                 return
             }
             if (!s.phase.shown) {
-                onShown(false)
+                onShown(false, false)
                 return
             }
             val created = buildView().also { real = it }
@@ -113,8 +113,7 @@ object VideoWiring {
 
         val listener: (VideoState) -> Unit = { s -> host.post { applyState(s) } }
         hub.addListener(listener)
-        val initial = hub.state
-        if (initial.phase.shown) applyState(initial) else onShown(false)
+        applyState(hub.state)
 
         return object : PaneOverlay {
             override val view: View? get() = real
