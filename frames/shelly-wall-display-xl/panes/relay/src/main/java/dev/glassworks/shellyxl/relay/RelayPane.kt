@@ -88,10 +88,17 @@ class RelayPane(
     /** The bezel LED [n] (`1..buttonCount`) as last read: true lit, false off, null unknown. */
     fun ledOn(n: Int): Boolean? = synchronized(lock) { ledStates.getOrNull(n - 1) }
 
-    override val localRelays = listOfNotNull(
+    // Keep existing installations dual until the person chooses a base. Never rename relay 1 in HA.
+    internal val wallBase: WallBase get() = config.wallBase ?: WallBase.TWO
+    private val hasSecond: Boolean get() = relay2 != null && wallBase == WallBase.TWO
+
+    private val allRelays = listOfNotNull(
         LocalRelay(1, on = { relayOn }, set = ::setRelay, name = { names[1] }),
         relay2?.let { LocalRelay(2, on = { relay2On }, set = ::setRelay2, name = { names[2] }) },
     )
+
+    private val firstOnly = allRelays.take(1)
+    override val localRelays: List<LocalRelay> get() = if (hasSecond) allRelays else firstOnly
 
     val relayEntity = if (relay2 != null) {
         SwitchEntity(
@@ -140,10 +147,42 @@ class RelayPane(
         ).apply { authOnly = true }
     }
 
-    val nameEntities = listOfNotNull(names.entity(1, relayEntity), relay2Entity?.let { names.entity(2, it) })
+    private val firstName = names.entity(1, relayEntity)
+    private val secondName = relay2Entity?.let { names.entity(2, it) }
 
-    override fun entities(): List<ApiEntity> =
-        listOfNotNull(relayEntity, relay2Entity, switchEntity) + buttonEntities + ledEntities + listOf(switchLinkEntity) + buttonModeEntities + nameEntities
+    override fun entities(): List<ApiEntity> {
+        val dual = hasSecond
+        return listOfNotNull(relayEntity, relay2Entity?.takeIf { dual }, switchEntity) +
+            buttonEntities + ledEntities + listOf(switchLinkEntity) + buttonModeEntities +
+            listOfNotNull(firstName, secondName?.takeIf { dual })
+    }
+
+    /** Check the latch on the device thread, under the same lock as commands already on their way. */
+    internal fun selectBase(base: WallBase, done: (String?) -> Unit) {
+        val task = Runnable { done(changeBase(base)) }
+        if (poll == null) task.run() else poll.execute(task)
+    }
+
+    private fun changeBase(base: WallBase): String? {
+        val driver = relay2 ?: return null
+        val problem = synchronized(lock) {
+            if (wallBase == base) {
+                if (config.wallBase == null) config.wallBase = base
+                return null
+            }
+            val state = driver.read()
+            if (base == WallBase.ONE && state != false) {
+                relay2On = state
+                if (state == true) T("relay.base.live") else T("relay.base.unknown")
+            } else {
+                relay2On = state.takeIf { base == WallBase.TWO }
+                config.wallBase = base
+                null
+            }
+        }
+        if (problem == null) ctx.entitiesChanged() else ctx.publishStates()
+        return problem
+    }
 
     /** Reads the relay and LEDs (never writes them), then listens to the wall switch and the buttons. */
     override fun start() {
@@ -194,6 +233,7 @@ class RelayPane(
     fun setRelay2(on: Boolean) {
         val drv = relay2 ?: return
         synchronized(lock) {
+            if (!hasSecond) return // An old settings row, offline card or ESPHome command.
             if (!drv.write(on)) Log.w(TAG, "relay 2: the write (${if (on) "on" else "off"}) failed")
             relay2On = drv.read() ?: relay2On
         }
@@ -249,7 +289,7 @@ class RelayPane(
     fun refresh(syncRelayLeds: Boolean = false) {
         val changed = synchronized(lock) {
             val nowRelay = relay.read()
-            val nowRelay2 = relay2?.read()
+            val nowRelay2 = if (hasSecond) relay2?.read() else null
             val nowLeds = leds.map { it.read() }
             var any = false
             for (i in nowLeds.indices) {

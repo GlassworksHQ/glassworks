@@ -69,10 +69,15 @@ object HaCssGrid {
      * the growth limits, equally among the rows that have none yet. A row nothing sized is its base size; every row ends
      * at its growth limit, since the grid's height is its content.
      */
-    fun rows(count: Int, items: List<Item>, gap: Int): IntArray = rowsExact(count, items, gap, exact = false).let { r -> IntArray(count) { r[it].roundToInt() } }
+    fun rows(count: Int, items: List<Item>, gap: Int): IntArray = rows(count, items, gap.toDouble())
+
+    fun rows(count: Int, items: List<Item>, gap: Double): IntArray = rowsExact(count, items, gap, exact = false).let { r -> IntArray(count) { r[it].roundToInt() } }
 
     /** [rows] before rounding, from the items' [Item.exact] heights ([exact]) or their whole ones. */
-    fun rowsExact(count: Int, items: List<Item>, gap: Int, exact: Boolean = true): DoubleArray {
+    fun rowsExact(count: Int, items: List<Item>, gap: Int, exact: Boolean = true): DoubleArray = rowsExact(count, items, gap.toDouble(), exact)
+
+    /** [rows] before rounding, with fractional [gap] px kept unrounded until edges are placed (#4767). */
+    fun rowsExact(count: Int, items: List<Item>, gap: Double, exact: Boolean = true): DoubleArray {
         val inf = Double.POSITIVE_INFINITY
         val base = DoubleArray(count)
         val limit = DoubleArray(count) { inf }
@@ -88,7 +93,7 @@ object HaCssGrid {
             val planned = DoubleArray(count)
             for (item in group) {
                 val tracks = item.row until item.row + item.span
-                var space = (if (exact) item.exact else item.height.toDouble()) - tracks.sumOf { t -> base[t] } - gap.toDouble() * (item.span - 1)
+                var space = (if (exact) item.exact else item.height.toDouble()) - tracks.sumOf { t -> base[t] } - gap * (item.span - 1)
                 if (space <= 0) continue
                 val inc = DoubleArray(count)
                 while (space > 1e-9) {
@@ -113,7 +118,7 @@ object HaCssGrid {
             for (item in group) {
                 val tracks = item.row until item.row + item.span
                 fun affected(t: Int) = if (limit[t] == inf) base[t] else limit[t]
-                val space = (if (exact) item.exact else item.height.toDouble()) - tracks.sumOf { t -> affected(t) } - gap.toDouble() * (item.span - 1)
+                val space = (if (exact) item.exact else item.height.toDouble()) - tracks.sumOf { t -> affected(t) } - gap * (item.span - 1)
                 if (space <= 0) continue
                 val open = tracks.filter { t -> limit[t] == inf }.ifEmpty { tracks.toList() }
                 for (t in open) plannedLimit[t] = max(plannedLimit[t], space / open.size)
@@ -140,13 +145,13 @@ object HaCssGrid {
  */
 data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = rows?.toDouble()) {
     /** What a card spec's grid size reads: [minimums]' and [defaults]' parameters, and this class's helpers. */
-    internal class GridProbe(val card: CardConfig, val state: dev.glassworks.engine.vitro.data.EntityState?, val haConfig: org.json.JSONObject? = null) {
+    internal class GridProbe(val card: CardConfig, val state: dev.glassworks.engine.vitro.data.EntityState?, val haConfig: org.json.JSONObject? = null, val missing: Boolean = false) {
         val raw: org.json.JSONObject = card.raw
         fun tileFeatureLayout(raw: org.json.JSONObject): Pair<Boolean, Int> = HaGridSize.tileFeatureLayout(raw)
         fun featureRows(raw: org.json.JSONObject): Int = HaGridSize.featureRows(raw)
         fun buttonHasIconAndText(raw: org.json.JSONObject): Boolean = HaGridSize.buttonHasIconAndText(raw)
         fun mushroomGrid(type: String, raw: org.json.JSONObject, s: dev.glassworks.engine.vitro.data.EntityState?): Triple<Int, Int, Int> =
-            HaGridSize.mushroomGrid(type, raw, s)
+            HaGridSize.mushroomGrid(type, raw, s, missing)
     }
 
     companion object {
@@ -166,12 +171,14 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
          * [dev.glassworks.engine.vitro.compat.IslandCardSizes.gridOptions]): it replaces the type's defaults Vitro
          * ports, as HA asks the card. Null (a card Vitro draws, or an island that hasn't said yet): the ports.
          * [haConfig]: whose release the defaults are of, unknown the newest. What lays a card out has to give it.
+         * [missing]: Home Assistant has no such entity, unlike one whose [state] just isn't here yet.
          */
         fun of(
             card: CardConfig,
             state: dev.glassworks.engine.vitro.data.EntityState? = null,
             element: org.json.JSONObject? = dev.glassworks.engine.vitro.compat.IslandCardSizes.gridOptions(card.raw),
             haConfig: org.json.JSONObject? = null,
+            missing: Boolean = false,
         ): HaGridSize {
             val raw = card.raw
             // hui-card.getGridOptions: the card type's options ({columns, rows, min_columns, min_rows}), overridden key by
@@ -183,8 +190,8 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
                 if (merged["columns"] == null) merged["columns"] = 12
                 if (merged["rows"] == null) merged["rows"] = "auto"
             } else {
-                val default = defaults(card, state, haConfig)
-                val typeMin = minimums(card, state)
+                val default = defaults(card, state, haConfig, missing)
+                val typeMin = minimums(card, state, missing)
                 merged["columns"] = default.columns ?: "full"
                 merged["rows"] = default.rowSize ?: "auto"
                 typeMin.columns?.let { merged["min_columns"] = it }
@@ -320,7 +327,7 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
          * info and the controls); horizontal is one 12-column row; a card with neither controls nor info is 3 x 1.
          * Collapsible controls count only while the entity is active ([mushroomIsActive]).
          */
-        internal fun mushroomGrid(type: String, raw: org.json.JSONObject, s: dev.glassworks.engine.vitro.data.EntityState?): Triple<Int, Int, Int> {
+        internal fun mushroomGrid(type: String, raw: org.json.JSONObject, s: dev.glassworks.engine.vitro.data.EntityState?, missing: Boolean = false): Triple<Int, Int, Int> {
             fun opt(k: String) = if (raw.has(k) && !raw.isNull(k)) raw.optString(k) else null
             // computeAppearance: `layout ?? (vertical ? "vertical" : "default")`; the infos and icon `||` their defaults.
             val layout = opt("layout") ?: if (raw.optBoolean("vertical", false)) "vertical" else "default"
@@ -331,7 +338,7 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
             val hasInfo = primary != "none" || secondary != "none"
             val hasIcon = icon != "none"
             val active = s != null && mushroomIsActive(s)
-            val controls = mushroomCardHasControls(type, raw, s) && (!collapsible || active)
+            val controls = mushroomCardHasControls(type, raw, s, stateless = missing) && (!collapsible || active)
             var rows = 0
             var columns = 6
             var minColumns = 4
@@ -348,10 +355,10 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
         }
 
         /** The minimum size a card type reports from `getGridOptions()`: entity and sensor 6 x 2, the graphs 6 wide. */
-        fun minimums(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null): HaGridSize =
+        fun minimums(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null, missing: Boolean = false): HaGridSize =
             // A config the card's setConfig refuses is hui-error-card ([HaConfigErrors]): its minimums.
             if (HaConfigErrors.of(card) != null) HaGridSize(6, 1)
-            else CardSpecs[card.type]?.gridMinimums?.invoke(GridProbe(card, state)) ?: HaGridSize(null, null)
+            else CardSpecs[card.type]?.gridMinimums?.invoke(GridProbe(card, state, missing = missing)) ?: HaGridSize(null, null)
 
         /** The most columns and rows a section gives a card, from its `getGridOptions()`. */
         fun maximums(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null): HaGridSize =
@@ -363,15 +370,24 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
             raw.defaultOn("show_icon") && (raw.defaultOn("show_name") || raw.optBoolean("show_state", false))
 
         /**
+         * Whether [card]'s `getGridOptions` can change with its entity: it asks for a control, which it has only while
+         * the entity supports it (light, cover, climate, vacuum) or is active (`collapsible_controls`).
+         */
+        internal fun mushroomFollowsState(card: CardConfig): Boolean = card.type in MUSHROOM_BASE_CARDS && mushroomHasControls(card.type, card.raw) &&
+            (card.raw.optBoolean("collapsible_controls") || card.type in setOf("custom:mushroom-light-card", "custom:mushroom-cover-card", "custom:mushroom-climate-card", "custom:mushroom-vacuum-card"))
+
+        /**
          * Whether a Mushroom card draws its row of controls (Mushroom's `hasControls`): an option that is on and that
          * [state]'s entity supports (a brightness control for a light that dims; with no state yet, any option on).
          */
         internal fun mushroomHasControls(type: String, raw: org.json.JSONObject, state: dev.glassworks.engine.vitro.data.EntityState? = null): Boolean = when (type) {
             "custom:mushroom-light-card" -> {
                 val modes = (state?.attributes?.get("supported_color_modes") as? List<*>)?.map { it.toString() }
-                (raw.optBoolean("show_brightness_control") && (modes == null || modes.any { it in setOf("hs", "xy", "rgb", "rgbw", "rgbww", "color_temp", "brightness", "white") })) ||
-                    (raw.optBoolean("show_color_temp_control") && (modes == null || "color_temp" in modes)) ||
-                    (raw.optBoolean("show_color_control") && (modes == null || modes.any { it in setOf("hs", "rgb", "rgbw", "rgbww", "xy") }))
+                // `supported_color_modes?.some(…) || false`: an unavailable light has no such attribute, and no control.
+                fun any(vararg of: String) = state == null || modes.orEmpty().any { it in of }
+                (raw.optBoolean("show_brightness_control") && any("hs", "xy", "rgb", "rgbw", "rgbww", "color_temp", "brightness", "white")) ||
+                    (raw.optBoolean("show_color_temp_control") && any("color_temp")) ||
+                    (raw.optBoolean("show_color_control") && any("hs", "rgb", "rgbw", "rgbww", "xy"))
             }
             "custom:mushroom-fan-card" -> {
                 // FanEntityFeature: SET_SPEED 1, OSCILLATE 2, DIRECTION 4.
@@ -394,7 +410,7 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
                     (state.attributes["target_temp_low"] != null && state.attributes["target_temp_high"] != null)
                 val listed = (0 until (raw.optJSONArray("hvac_modes")?.length() ?: 0)).map { raw.optJSONArray("hvac_modes")!!.textAt(it) }
                 val modes = (state?.attributes?.get("hvac_modes") as? List<*>)?.map { it.toString() }
-                (raw.optBoolean("show_temperature_control") && target) || listed.any { modes == null || it in modes }
+                (raw.optBoolean("show_temperature_control") && target) || listed.any { state == null || it in modes.orEmpty() }
             }
             "custom:mushroom-humidifier-card" -> raw.optBoolean("show_target_humidity_control")
             "custom:mushroom-vacuum-card" -> (raw.optJSONArray("commands")?.length() ?: 0) > 0
@@ -406,10 +422,10 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
         }
 
         /** What each card type reports from `getGridOptions()` (HA 2026.11, Mushroom 5). */
-        fun defaults(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null, haConfig: org.json.JSONObject? = null): HaGridSize {
+        fun defaults(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null, haConfig: org.json.JSONObject? = null, missing: Boolean = false): HaGridSize {
             // A config the card's setConfig refuses is hui-error-card ([HaConfigErrors]): 6 columns, 1 row.
             if (HaConfigErrors.of(card) != null) return HaGridSize(6, 1)
-            return CardSpecs[card.type]?.gridDefaults?.invoke(GridProbe(card, state, haConfig)) ?: HaGridSize(12, null)
+            return CardSpecs[card.type]?.gridDefaults?.invoke(GridProbe(card, state, haConfig, missing)) ?: HaGridSize(12, null)
         }
     }
 }

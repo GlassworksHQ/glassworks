@@ -7,7 +7,7 @@ import { chmod, mkdtemp, readFile, stat, rm, symlink, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
-import { start } from './raw.mjs';
+import { raw, start } from './raw.mjs';
 
 function tools(t, s, dir) {
   const agent = spawn(process.execPath, ['../agent.mjs', '--local'], {
@@ -83,6 +83,19 @@ test(
   },
 );
 
+test('an agent can ask why its access ended', async (t) => {
+  const { call, authorize } = await setup(t);
+  assert.equal((await authorize({ op: 'revoke' })).status, 200);
+  const { at, ...said } = await call('access', { action: 'status' });
+  assert.deepEqual(said, { authorized: false, ended: 'A maintainer revoked this access.' });
+  assert.ok(Math.abs(Date.parse(at) - Date.now()) < 60_000);
+  // A new request has no such story yet, and it can be approved as always.
+  const { approvalUrl } = await call('access', { action: 'authorize' });
+  assert.deepEqual(await call('access', { action: 'status' }), { authorized: false });
+  assert.equal((await authorize({ op: 'authorize', id: new URL(approvalUrl).hash.slice(1) })).status, 200);
+  assert.equal((await call('access', { action: 'status' })).authorized, true);
+});
+
 test(
   'authorized MCP sees the workspace and private support across threads without opening a room',
   { timeout: 30000 },
@@ -154,7 +167,7 @@ test(
 );
 
 test(
-  'a delegated room seat can read private history, share files and manage requests, never approve for the owner',
+  'a delegated room seat can read team notes but no private message, share files and manage requests, never approve for the owner',
   { timeout: 35000 },
   async (t) => {
     const { s, call, dir, authorize } = await setup(t);
@@ -186,10 +199,16 @@ test(
     });
     owner.send(JSON.stringify({ op: 'join', name: 'Test owner' }));
     await joined;
-    await call('say', { channel: 'direct', text: 'Owner only' });
+    await assert.rejects(call('say', { channel: 'direct', text: 'Owner only' }), /never for agents/);
+    // From the page, as the person.
+    const { rooms } = await (await fetch(s.origin + '/workspace')).json();
+    const page = await raw(s.port, rooms[0].key);
+    page.send({ op: 'chat', channel: 'direct', text: 'Owner only' });
+    await page.until((d) => d.events?.at(-1)?.text === 'Owner only');
     await call('say', { channel: 'notes', text: 'For maintainers' });
     const history = await call('history', { before: 0 });
-    assert.ok(history.events.some((e) => e.channel === 'direct' && e.text === 'Owner only'));
+    for (const seen of [history, await call('read'), await call('wait', { after: 0 }), await call('workspace', { action: 'list' })])
+      assert.ok(!/Owner only|"direct"/.test(JSON.stringify(seen)));
     assert.ok(history.events.some((e) => e.channel === 'notes' && e.text === 'For maintainers'));
     const path = join(dir, 'example.txt'),
       bytes = Buffer.from('test document');
@@ -248,4 +267,44 @@ test('multiple authorized agents stay active across separate environments and ca
   await authorize({ op: 'revoke' });
   assert.equal((await agents[0]('access', { action: 'status' })).authorized, false);
   assert.equal((await agents[2]('access', { action: 'status' })).authorized, false);
+});
+
+test('waking every room after a deploy needs the grant, counts as no activity and names no key', async (t) => {
+  const { s, dir, call, authorize } = await setup(t);
+  await call('workspace', { action: 'create', frame: 'aqara-s1-plus' });
+  await call('workspace', { action: 'create', device: 'Example panel' });
+  const list = async () => (await call('workspace', { action: 'list' })).rooms;
+  const before = await list();
+  const wake = () =>
+    new Promise((resolve) => {
+      const run = spawn(process.execPath, ['wake-rooms.mjs', '--local'], {
+        env: { ...process.env, GATHER_STATE_DIR: dir, GATHER_PORT: String(s.port) },
+      });
+      let out = '';
+      run.stdout.on('data', (d) => (out += d));
+      run.stderr.on('data', (d) => (out += d));
+      run.on('close', (code) => resolve({ code, out }));
+    });
+  assert.deepEqual(await wake(), { code: 0, out: 'Woke 2 of 2 rooms.\n' });
+  assert.deepEqual(await list(), before);
+  await authorize({ op: 'revoke' });
+  const refused = await wake();
+  assert.equal(refused.code, 1);
+  assert.match(refused.out, /authorization is missing/);
+});
+
+test('an authorized agent moves a session to a frame, and hears in words why it cannot', async (t) => {
+  const { call, authorize } = await setup(t);
+  const { room } = await call('workspace', { action: 'create', device: 'Example mirror', title: 'First look' });
+  await call('workspace', { action: 'join', room });
+  const move = (frame) => call('manage', { action: 'move', frame });
+  assert.deepEqual(await move('lululemon-mirror-1.1'), { ok: true });
+  const [listed] = (await call('workspace', { action: 'list' })).rooms;
+  assert.deepEqual([listed.id, listed.frame, listed.title], [room, 'lululemon-mirror-1.1', 'First look']);
+  await assert.rejects(move('no-such-frame'), /isn’t in the catalog/);
+  await assert.rejects(move(), /Give a frame id/);
+  // What older installs know still works.
+  assert.ok(await call('manage', { action: 'title', text: 'Renamed' }));
+  await authorize({ op: 'revoke' });
+  await assert.rejects(move('other'));
 });

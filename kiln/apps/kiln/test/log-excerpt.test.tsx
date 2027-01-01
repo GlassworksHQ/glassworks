@@ -43,7 +43,7 @@ it('has no automatic excerpt and refuses a private-looking input even with a cal
 
 it('review is local, opt-in clears on removal or close and the public copy excludes the excerpt', async () => {
   vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '' });
-  const send = vi.fn();
+  const send = vi.fn().mockRejectedValue(new TypeError('offline'));
   const copy = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal('fetch', send);
   vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: copy } });
@@ -53,10 +53,10 @@ it('review is local, opt-in clears on removal or close and the public copy exclu
   click('Review for Gather');
   const contact = screen.getByRole<HTMLInputElement>('textbox', { name: 'How can we reach you? (optional)' });
   expect(contact.closest('details')).toBeNull();
-  expect(contact.placeholder).toMatch(/GitHub.*email.*Discord/);
+  expect(contact.placeholder).toMatch(/email.*GitHub.*Discord/);
   expect(contact.value).toBe('');
   expect(contact.maxLength).toBe(120);
-  expect(screen.getByText(/Only people with access to this private report/)).toBeTruthy();
+  expect(screen.getByText(/Maintainers and their coding agents can see what you enter here/)).toBeTruthy();
   expect(screen.queryByText(/It appears with the report, in public/)).toBeNull();
   fireEvent.change(contact, { target: { value: 'owner@example.invalid' } });
   expect(screen.queryByText('Read interrupted')).toBeNull();
@@ -81,12 +81,14 @@ it('review is local, opt-in clears on removal or close and the public copy exclu
   expect(checked()).toBe(false);
   click('Discard excerpt');
   expect(screen.queryByText('Read interrupted')).toBeNull();
-  expect(send).not.toHaveBeenCalled();
+  // Only the question what Gather offers, which says nothing about the person or the report.
+  for (const [url, init] of send.mock.calls as [string, RequestInit][])
+    expect([url, init.method, init.body]).toEqual(['https://gather.glassworks.dev/kiln-reports/offers', 'GET', undefined]);
 });
 
 it('accepts ordinary writing characters and names the offending field when a character is still refused', async () => {
   vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '' });
-  const send = vi.fn().mockResolvedValue(new Response(JSON.stringify({ field: 'contact' }), { status: 400 }));
+  const send = vi.fn(async () => new Response(JSON.stringify({ field: 'contact' }), { status: 400 }));
   vi.stubGlobal('fetch', send);
   render(<StoppedInstall frame="generic-android" log={log} />);
   fireEvent.click(screen.getByRole('button', { name: 'Review for Gather' }));

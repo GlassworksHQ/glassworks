@@ -357,7 +357,7 @@ class HomeWelcomeTest {
         }
     }
 
-    private fun checkRow() {
+    private fun checkRow(wrappedHeights: Map<String, Int> = emptyMap()) {
         val before = HaLocale.current
         try {
             for (language in listOf("en", "he")) {
@@ -375,6 +375,19 @@ class HomeWelcomeTest {
                     for (v in listOf(icon, text, button)) assertTrue("$language: centered", abs((v.top + v.bottom) - bar.height) <= 2)
                     assertEquals(view.headerTheme().primaryColor, (bar.background as ColorDrawable).color)
                     assertEquals(Color.WHITE, (text as TextView).currentTextColor)
+                    // GeckoView's home-welcome-* at 1.5x. Both messages have two lines, with a taller fallback font in Hebrew.
+                    wrappedHeights[language]?.let { height ->
+                        settle(px(360f))
+                        assertEquals(language, 2, text.lineCount)
+                        assertEquals(language, height, bar.height)
+                        // offsetHeight is 53 CSS px for English and 56 for Hebrew. The bar itself keeps the full last pixel.
+                        assertEquals(language, if (language == "en") 163 else 168, view.contentHost.top)
+                        settle(px(320f))
+                        assertEquals(language, 2, text.lineCount)
+                        assertEquals(language, height + px(40f), bar.height)
+                        assertEquals(language, height, button.top)
+                        assertEquals(language, if (language == "en") 223 else 228, view.contentHost.top)
+                    }
                     // 200 for the text, 8, and the button need more than there is: a row of its own, at the end.
                     settle(px(300f))
                     assertTrue("$language: below, text to ${text.bottom}, button ${button.top}..${button.bottom} of ${bar.height}",
@@ -389,7 +402,7 @@ class HomeWelcomeTest {
 
     @Test fun itsRowAtOne() = checkRow()
     @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi") fun itsRowAtOneAndAThird() = checkRow()
-    @Test @Config(qualifiers = "w960dp-h600dp-land-hdpi") fun itsRowAtOneAndAHalf() = checkRow()
+    @Test @Config(qualifiers = "w960dp-h600dp-land-hdpi") fun itsRowAtOneAndAHalf() = checkRow(mapOf("en" to 80, "he" to 84))
     @Test @Config(qualifiers = "w960dp-h600dp-land-xhdpi") fun itsRowAtTwo() = checkRow()
     @Test @Config(qualifiers = "w960dp-h600dp-land-420dpi") fun itsRowAtTwoAndFiveEighths() = checkRow()
 }

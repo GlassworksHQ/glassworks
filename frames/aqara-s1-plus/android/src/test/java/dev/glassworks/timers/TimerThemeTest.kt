@@ -99,7 +99,7 @@ class TimerThemeTest {
         t.refresh()
         assertEquals(Themes.HA_NEUTRAL_DARK, pills(t).single().look.palette)
         val lake = Themes.Palette(0xfff5ae5c.toInt(), 0xfff5ae5c.toInt(), 0xff08161e.toInt())
-        KioskPrefs(app).haColors = lake
+        KioskPrefs(app).setHaColors(lake, accentChosen = true)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(lake, pills(t).single().look.palette)
         assertFalse("matching HA by default never writes overlay_theme", app.getSharedPreferences("kiosk", 0).contains("overlay_theme"))

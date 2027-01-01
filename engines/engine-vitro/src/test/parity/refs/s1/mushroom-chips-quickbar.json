@@ -1,0 +1,82 @@
+{
+ "case": "mushroom-chips-quickbar",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "943164fc51d5820586f260c34acb6f872a33445a2f0e256cb6e11aeb1c910ec5",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.4",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 62
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 46,
+   "type": "mushroom-chips-card"
+  }
+ ],
+ "texts": [],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

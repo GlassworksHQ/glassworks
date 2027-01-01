@@ -18,9 +18,11 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MediaCover
 import dev.glassworks.engine.vitro.cards.GroupSpeakersDialog
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
-import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -507,21 +509,145 @@ class MoreInfoMediaTest {
         assertEquals(50, button("Previous track").left)
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-160dpi")
+    fun wrapControlsAt160dpi() = wrapControls()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-213dpi")
+    fun wrapControlsAt213dpi() = wrapControls()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-240dpi")
+    fun wrapControlsAt240dpi() = wrapControls()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-320dpi")
+    fun wrapControlsAt320dpi() = wrapControls()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-420dpi")
+    fun wrapControlsAt420dpi() = wrapControls()
+
+    private fun px(css: Int) = (activity.resources.displayMetrics.density * css).toInt()
+
+    // The sheet can extend the dialog into its padding so overflowing controls receive taps.
+    private fun layoutControls(button: View, cssWidth: Int) {
+        val dialog = button.parent.parent.parent as View
+        val lp = dialog.layoutParams as ViewGroup.MarginLayoutParams
+        val width = px(cssWidth) - lp.leftMargin - lp.rightMargin
+        dialog.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        dialog.layout(0, 0, width, dialog.measuredHeight)
+    }
+
+    private fun fiveTransportSlotsNeedTwoHundredAndFiftyCssPixels() {
+        show("playing", 1 or 16 or 32 or 32768 or 262144)
+        layoutControls(button("Repeat mode"), 249)
+        assertTrue(button("Shuffle").top >= button("Repeat mode").bottom)
+        layoutControls(button("Repeat mode"), 250)
+        assertEquals(button("Repeat mode").top, button("Shuffle").top)
+    }
+
+    private fun secondaryControlsFollowThePageAndTransportAndVolumeStayLtr() {
+        show("unknown", 316849, "assumed_state" to true, "repeat" to "all", "shuffle" to true)
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(FrontendLocale(language = "he"), notify = false)
+            val bottom = button("Turn on").parent.parent as View
+            layoutControls(button("Turn on"), 220)
+            previewShot(bottom, "media-rtl")
+            assertTrue(button("Turn on").left > button("Turn off").left)
+            assertTrue(button("Repeat mode").left < button("Previous track").left)
+            assertTrue(button("Volume down").left < button("Volume up").left)
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    private fun muteAndSliderWrapAt140And60() {
+        show("playing", 4 or 8, "volume_level" to .6)
+        val slider = button("Volume")
+        val mute = button("Volume mute").parent as View
+        val row = slider.parent as View
+        val tracks = listOf(140, 60, 160).map { w ->
+            layoutControls(slider, w)
+            if (w < 160) previewShot(row, "media-volume-$w", side = px(24) - (row.width - px(w)) / 2, below = px(16))
+            if (w == 60) tapTrackEnds(slider)
+            val track = slider.width - slider.paddingLeft - slider.paddingRight
+            track to (slider.top >= mute.bottom)
+        }
+        assertEquals(listOf(
+            px(140) - 2 * px(8) to true,
+            px(100) to true,
+            px(160) - 2 * px(8) - px(32) - px(12) to false,
+        ), tracks)
+    }
+
+    private fun tapTrackEnds(slider: View) {
+        val dialog = slider.parent.parent.parent as ViewGroup
+        val bounds = android.graphics.Rect()
+        slider.getDrawingRect(bounds)
+        dialog.offsetDescendantRectToMyCoords(slider, bounds)
+        val y = bounds.exactCenterY()
+        for (x in listOf(bounds.left + slider.paddingLeft, bounds.right - slider.paddingRight - 1)) {
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(0, 10, action, x.toFloat(), y, 0)
+                dialog.dispatchTouchEvent(event)
+                event.recycle()
+            }
+        }
+        val levels = calls.filter { it.first == "media_player.volume_set" }.map { it.second.getDouble("volume_level") }
+        assertEquals(listOf(.58, .60), levels)
+    }
+
+    private fun wrapControls() {
+        previewIcons(activity)
+        version = "2027.1.0b1"
+        show("unknown", 316849, "assumed_state" to true, "repeat" to "all", "shuffle" to true)
+        val transport = button("Repeat mode").parent as ViewGroup
+        fun layout(width: Int) = layoutControls(button("Previous track"), width)
+        layout(220)
+        previewShot(transport.parent as View, "media")
+        assertEquals(px(220), transport.width)
+        assertEquals(px(56) * 2, transport.height)
+        assertEquals(px(48), button("Repeat mode").width)
+        assertTrue(button("Shuffle").top >= button("Repeat mode").bottom)
+        assertTrue(button("Shuffle").right <= transport.width)
+        assertEquals((transport.width - 2 * px(48) - 2 * px(58)) / 2, button("Repeat mode").left)
+        assertFalse(click("Shuffle", "shuffle_set").getBoolean("shuffle"))
+        layout(480)
+        assertEquals(px(320), transport.width)
+        assertEquals(0, button("Repeat mode").left)
+        assertEquals(px(56) + px(48), transport.height)
+        show("playing", 1 or 16 or 32)
+        layout(250)
+        assertEquals((px(250) - 2 * px(48) - px(58)) / 2, button("Previous track").left)
+        layout(251)
+        assertTrue(button("Previous track").left >= px(48))
+        show("unknown", 316849 or 8, "assumed_state" to true)
+        layout(100)
+        assertTrue(button("Volume up").top >= button("Volume down").bottom)
+        layout(90)
+        assertTrue(button("Turn off").top >= button("Turn on").bottom + px(8))
+        secondaryControlsFollowThePageAndTransportAndVolumeStayLtr()
+        muteAndSliderWrapAt140And60()
+        fiveTransportSlotsNeedTwoHundredAndFiftyCssPixels()
+    }
+
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "hdpi")
     fun fullTransportStartsAtTheSamePixelAsTheVolumeRowWithOddOverflow() {
-        show("unknown", 316849, "assumed_state" to true)
+        previewIcons(activity)
+        show("unknown", 316849, "assumed_state" to true, "repeat" to "all", "shuffle" to true)
         val transport = button("Repeat mode").parent as View
         val volume = button("Volume up").parent.parent as View
         val dialog = transport.parent.parent as View
         // At 1.5x the extra 46 CSS px take 69 device px. Center the original 480 px once.
-        for (width in listOf(894, 895, 576, 577)) {
+        for (width in listOf(894, 895, 576, 577, 330)) {
             dialog.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             dialog.layout(0, 0, width, dialog.measuredHeight)
             assertEquals((width - 480) / 2, volume.left)
             assertEquals("sheet width $width", volume.left, transport.left)
         }
+        previewShot(transport.parent as View, "media-before")
     }
 
     @Test

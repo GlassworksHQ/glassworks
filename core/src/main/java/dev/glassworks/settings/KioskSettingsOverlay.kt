@@ -4,7 +4,9 @@
 
 package dev.glassworks.settings
 
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
@@ -105,6 +107,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val status: () -> PanelStatus, val actions: PanelActions, val log: ManageLog? = null,
         val only: () -> List<OnlyOnManage> = { emptyList() },
         val address: () -> String? = { null },
+        /** Builds [PanelStatus] from an already-resolved [Model], avoiding a duplicate [S1Settings.model] call. */
+        val statusFor: ((Model) -> PanelStatus)? = null,
     )
 
     /** Where the Log page reads the log; tests read it at once. */
@@ -177,6 +181,29 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** The section's items: cards of rows ([card]), and what sits between them (a status line, tiles, a pane's own view). */
     private val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
+    private val appContext = context.applicationContext
+    private var memoryRegistered = false
+    private val memoryCallbacks = object : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) {
+            if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) clearScrollPageLayer()
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration) {}
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() = clearScrollPageLayer()
+    }
+
+    private fun setMemoryRegistered(active: Boolean) {
+        if (memoryRegistered == active) return
+        memoryRegistered = active
+        if (active) {
+            appContext.registerComponentCallbacks(memoryCallbacks)
+        } else {
+            appContext.unregisterComponentCallbacks(memoryCallbacks)
+        }
+    }
+
     /** The widest a row's value gets on the right, so its name keeps room. */
     private val valueMax get() = px(resources.configuration.screenWidthDp * 0.3f)
     /** The page's name and the pane's switch, over its lamp when it has one. */
@@ -196,13 +223,39 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
     private val sectionLit: LitPage by lazy(LazyThreadSafetyMode.NONE) { LitPage(context, sectionPage, lights) }
     private val page = FrameLayout(context)
+    private var layeredPage: View? = null
+
+    /**
+     * Lazily caches a settled, scrollable page within [MAX_SCROLL_LAYER_PX] in a hardware layer on first scroll touch
+     * so scroll frames composite one texture instead of replaying every card/toggle/text draw op, without paying FBO
+     * allocation on open or tab switches. Released on tab switch, PIN lock, open sheet, or after the close fade ends.
+     */
+    private fun syncSettledPageLayer() {
+        val active = showingPage
+        if (!isShowing || visibility != View.VISIBLE || alpha < 1f || locked || sheet.isOpen || active == null || !active.isLaidOut ||
+            active.width !in 1..MAX_SCROLL_LAYER_PX || active.height !in 1..MAX_SCROLL_LAYER_PX ||
+            active.height <= scroll.height
+        ) {
+            clearScrollPageLayer()
+            return
+        }
+        if (layeredPage !== active) clearScrollPageLayer()
+        if (active.layerType != View.LAYER_TYPE_HARDWARE) active.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        layeredPage = active
+    }
+
+    private fun clearScrollPageLayer() {
+        layeredPage?.let { p -> if (p.layerType != View.LAYER_TYPE_NONE) p.setLayerType(View.LAYER_TYPE_NONE, null) }
+        layeredPage = null
+    }
+
     /** A page taller than the card fades at the edge it continues past, and shows its scroll bar (#63 D5). */
-    private val scroll = ScrollView(context).apply {
+    private val scroll = FadeScrollView(context).apply {
         isVerticalScrollBarEnabled = true
+        onTouchStart = ::syncSettledPageLayer
+        onScrollIdle = ::clearScrollPageLayer
         isScrollbarFadingEnabled = false
-        isVerticalFadingEdgeEnabled = true
         setFadingEdgeLength(px(36f))
-        overScrollMode = View.OVER_SCROLL_NEVER
         addView(page, LayoutParams(-1, -2))
     }
     private val sheet = Sheet()
@@ -281,7 +334,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     fun show(m: Model) {
         val opens = !isShowing
         unlocks = null
-        if (opens) { locked = lock?.isSet == true; touchedAt = SystemClock.elapsedRealtime(); lights.open = true }
+        if (opens) {
+            locked = lock?.isSet == true
+            touchedAt = SystemClock.elapsedRealtime()
+            lights.open = true
+            setMemoryRegistered(true)
+        }
         if (locked) askPin { closePad(); draw(reload?.invoke() ?: m, opens = true) } else draw(m, opens)
         appear()
     }
@@ -290,16 +348,21 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     val isOpaqueCover: Boolean
         get() = isShowing && visibility == View.VISIBLE && alpha >= 1f
 
+    private var showingPage: View? = null
+
     private fun appear() {
         if (!isShowing) {
             isShowing = true
             onShowingChanged?.invoke(true)
             animate().cancel()
+            if (layerType != View.LAYER_TYPE_NONE) setLayerType(View.LAYER_TYPE_NONE, null)
             if (visibility != View.VISIBLE) alpha = 0f
             visibility = View.VISIBLE
             bringToFront()
             animate().alpha(1f).setDuration(220).withEndAction {
-                if (isShowing) (parent as? View)?.invalidate()
+                if (isShowing) {
+                    (parent as? View)?.invalidate()
+                }
             }.start()
         }
         requestFocus()
@@ -323,6 +386,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     private fun askPin(then: () -> Unit) {
         val l = lock ?: return
+        clearScrollPageLayer()
         menu.visibility = View.GONE
         pad.colors = themeLight()
         pad.ask(l, overview?.address?.invoke(), l.trustsHome(), opened = {
@@ -346,15 +410,23 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     private fun draw(m: Model, opens: Boolean) {
-        listDone.text = settingsText("settings.nav.done")
-        pageDone.text = listDone.text
-        backButton.text = settingsText("settings.nav.back")
+        val done = settingsText("settings.nav.done")
+        if (listDone.text != done) listDone.text = done
+        if (pageDone.text != done) pageDone.text = done
+        val back = settingsText("settings.nav.back")
+        if (backButton.text != back) backButton.text = back
         backButton.contentDescription = settingsText("settings.nav.backLabel")
         model = m
-        if (opens) { menu.visibility = View.VISIBLE; overviewPage.reset(); listUp = true; place(); if (overview != null) current = SettingsNav.OVERVIEW }
+        if (opens) {
+            menu.visibility = View.VISIBLE
+            overviewPage.reset()
+            listUp = true
+            if (overview != null) current = SettingsNav.OVERVIEW
+        }
         // The Manage page stopped since the last opening: no Overview to draw.
         if (current == SettingsNav.OVERVIEW && overview == null) current = firstPage(m)
         if (current != SettingsNav.OVERVIEW && section(m, current) == null) current = firstPage(m)
+        syncScreenShape(bindRail = false, forcePlace = opens)
         sheet.close()
         build()
     }
@@ -393,6 +465,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     fun hide() {
         if (!isShowing) return
         isShowing = false
+        scroll.resetScrollState()
+        clearScrollPageLayer()
         onShowingChanged?.invoke(false)
         (parent as? View)?.invalidate()
         unlocks = null
@@ -401,7 +475,15 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         pad.close()
         hideKeyboard()
         findFocus()?.clearFocus()
-        animate().alpha(0f).setDuration(200).withEndAction { if (!isShowing) { visibility = View.GONE; darken() } }.start()
+        if (isLaidOut && width > 0 && height > 0 && layerType != View.LAYER_TYPE_HARDWARE) {
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        }
+        animate().alpha(0f).setDuration(200).withEndAction {
+            if (!isShowing) {
+                visibility = View.GONE
+                darken()
+            }
+        }.start()
     }
 
     /** The screen went off: with a PIN the menu closes at once, without a fade that would show it as the panel wakes. */
@@ -415,17 +497,38 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     /** The lamps' pictures go with the menu: a closed one takes no memory for them. */
-    private fun darken() { overviewPage.release(); listPage.release(); sectionLit.release(); lights.open = false }
+    private fun darken() {
+        clearScrollPageLayer()
+        rows.removeAllViews()
+        live.clear()
+        if (layerType != View.LAYER_TYPE_NONE) setLayerType(View.LAYER_TYPE_NONE, null)
+        setMemoryRegistered(false)
+        overviewPage.release()
+        listPage.release()
+        sectionLit.release()
+        lights.open = false
+    }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); lights.open = isShowing }
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        lights.open = isShowing
+        setMemoryRegistered(isShowing)
+    }
 
-    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); lights.open = false }
+    override fun onDetachedFromWindow() {
+        clearScrollPageLayer()
+        setMemoryRegistered(false)
+        super.onDetachedFromWindow()
+        lights.open = false
+    }
 
     /** While the menu is open (MainActivity, every couple of seconds): native views, live rows and the rail read their state again. */
     fun refresh() {
         if (!isShowing) return
         if (lock?.isSet == true && SystemClock.elapsedRealtime() - touchedAt >= (if (locked) LOCKED_IDLE_MS else IDLE_MS)) return hide()
         if (locked) return
+        // Avoid mid-fling rebuilds or relayouts while the user is scrolling Settings; the next tick catches up.
+        if (scroll.isScrolling || sidebar.isScrolling || listPage.isScrolling) return
         if (!sheet.isOpen && !masterBusy) reload?.invoke()?.let { next ->
             model = next
             val s = section(next, current)
@@ -546,6 +649,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         listUp = false
         if (opens) place()
         if (current == id) { if (opens) scroll.scrollTo(0, 0); return }
+        scroll.resetScrollState()
+        clearScrollPageLayer()
         sheet.close(); hideKeyboard(); current = id
         // What the page before changed can show on this one (a screensaver's page says whether it's in use).
         if (!masterBusy) reload?.invoke()?.let { if (id == SettingsNav.OVERVIEW || section(it, id) != null) model = it }
@@ -563,6 +668,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     val pageShown: Boolean get() = narrow != true || !listUp
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        syncScreenShape(bindRail = true, forcePlace = false)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /** Resolves wide/narrow chrome and page geometry before [build] (and again if configuration changes in [onMeasure]). */
+    private fun syncScreenShape(bindRail: Boolean, forcePlace: Boolean) {
         // The screen's own size, not the room left beside the keyboard: typing a value doesn't change the layout.
         val c = resources.configuration
         val n = c.screenWidthDp < NARROW_DP
@@ -574,7 +685,9 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             (listDone.parent as? ViewGroup)?.removeView(listDone)
             (if (n) listPage.done else sidebar.foot).addView(listDone, FrameLayout.LayoutParams(if (n) -2 else -1, -2))
             quietDone()
-            place()
+            place(bindRail)
+        } else if (forcePlace) {
+            place(bindRail)
         }
         if (c.screenWidthDp != laidOutFor) {
             laidOutFor = c.screenWidthDp
@@ -590,24 +703,29 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             sectionLit.size = lampLight()
             overviewPage.shape = OverviewPage.Shape.of(if (n) c.screenWidthDp.toFloat() else c.screenWidthDp - side - 1, c.screenHeightDp.toFloat(), narrow = n)
         }
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     /** Sidebar and page side by side, or on a narrow screen the list or the page across the whole width. */
-    private fun place() {
+    private fun place(bind: Boolean = true) {
         val n = narrow ?: return
-        val side = sidebar.layoutParams as LinearLayout.LayoutParams
-        if (!n) laidOutFor = -1
-        sidebar.layoutParams = side
-        sidebar.visibility = if (n) View.GONE else View.VISIBLE
-        listPage.visibility = if (n && listUp) View.VISIBLE else View.GONE
+        var changed = false
+        fun vis(v: View, show: Boolean) {
+            val want = if (show) View.VISIBLE else View.GONE
+            if (v.visibility != want) {
+                v.visibility = want
+                changed = true
+            }
+        }
+        vis(sidebar, !n)
+        vis(listPage, n && listUp)
+        vis(divider, !n)
+        vis(pageSide, !n || !listUp)
+        vis(pageBar, n)
+        if (!n && changed) laidOutFor = -1
         // The one that isn't shown keeps no names.
-        if (n) sidebar.clear() else listPage.clear()
-        bindRail()
-        divider.visibility = if (n) View.GONE else View.VISIBLE
-        pageSide.visibility = if (n && listUp) View.GONE else View.VISIBLE
-        pageBar.visibility = if (n) View.VISIBLE else View.GONE
-        requestLayout()
+        if (n) sidebar.clear() else if (changed) listPage.clear()
+        if (bind) bindRail()
+        if (changed) requestLayout()
     }
 
     private fun build() {
@@ -616,7 +734,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             showPage(overviewPage)
             builtShape = emptyList()
             masterSlot.removeAllViews(); masterToggle = null
-            rows.removeAllViews(); live.clear()
+            rows.removeAllViews()
+            live.clear()
             natives.values.forEach { n -> (n.view.parent as? ViewGroup)?.removeView(n.view); n.reset() }
             bindOverview()
             bindRail()
@@ -637,12 +756,13 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         if (lampIs != s.id) sectionLit.atOnce { bindLamp() } else bindLamp()
         lampIs = s.id
         banner.bind()
-        rows.removeAllViews()
-        live.clear(); pages++
         natives.values.forEach { n -> (n.view.parent as? android.view.ViewGroup)?.removeView(n.view); n.reset() }
         // A key no section has now (a pane from before a device restart, another base) is let go of.
         val keys = m.sections.flatMap { nativeKeys(it.items) }.toSet()
         natives.keys.retainAll(keys)
+        rows.removeAllViews()
+        live.clear()
+        pages++
         layOut(s.items)
         fromManage(s.id)
         scroll.scrollTo(0, 0)
@@ -682,9 +802,15 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     private fun showPage(v: View) {
-        if (page.getChildAt(0) === v) return
-        page.removeAllViews()
-        page.addView(v, LayoutParams(-1, -2))
+        if (showingPage === v && v.parent === page && v.visibility == View.VISIBLE) return
+        clearScrollPageLayer()
+        if (v.parent !== page) page.addView(v, LayoutParams(-1, -2))
+        for (i in 0 until page.childCount) {
+            val child = page.getChildAt(i)
+            val want = if (child === v) View.VISIBLE else View.GONE
+            if (child.visibility != want) child.visibility = want
+        }
+        showingPage = v
         quietDone()
     }
 
@@ -696,8 +822,13 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** The picked theme's lights. */
     private fun themeLight(): LampLight = (theme?.let { runCatching(it).getOrNull() } ?: lastStatus?.theme)?.let(LampLight::of) ?: LampLight.GLASSWORKS
 
+    private var litCache: Pair<LampLight, Glass>? = null
+
     /** What a switch or a slider is drawn with: lit in the theme's colors. */
-    private fun lit() = Glass(context, SETTINGS_COLORS.lit(themeLight()))
+    private fun lit(): Glass {
+        val light = themeLight()
+        return litCache?.takeIf { it.first == light }?.second ?: Glass(context, SETTINGS_COLORS.lit(light)).also { litCache = light to it }
+    }
 
     /** The lamp's light in proportion to the stage; under a number it keeps low, so what's written stays clear. */
     private fun lampLight(): LitPage.Light {
@@ -772,12 +903,13 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     /** One white button a page (#4449): Done, unless a sheet is open or something needs a look and the page has the way to it. */
     private fun quietDone() {
-        val quiet = sheet.isOpen || page.getChildAt(0) === overviewPage && overviewPage.hasPrimary
+        val onOverview = showingPage === overviewPage
+        val quiet = sheet.isOpen || onOverview && overviewPage.hasPrimary
         g.quiet(pageDone, quiet, BAR_INSET_DP)
         // The sidebar stands beside the page, the narrow list by itself.
         g.quiet(listDone, if (narrow == true) sheet.isOpen || listPage.hasPrimary else quiet, if (narrow == true) BAR_INSET_DP else 0f)
         // The Overview's first cards stay readable to the screen's edge.
-        scroll.setFadingEdgeLength(px(if (page.getChildAt(0) === overviewPage) 14f else 36f))
+        scroll.setFadingEdgeLength(px(if (onOverview) 14f else 36f))
     }
 
     /** The sidebar, from the same [settingsNav] as the Manage page's: each pane's state from its section ([paneRow]). */
@@ -791,7 +923,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private fun bindOverview() {
         val o = overview ?: return
         bindOnly(overviewOnly, SettingsNav.OVERVIEW)
-        runCatching { o.status() }.onSuccess { lastStatus = it; overviewPage.bind(it, o.actions); quietDone() }
+        val result = model?.let { m -> o.statusFor?.let { f -> runCatching { f(m) } } } ?: runCatching { o.status() }
+        result.onSuccess {
+            lastStatus = it
+            overviewPage.bind(it, o.actions)
+            quietDone()
+        }
     }
 
     /** A pane's switch on the Overview: asks first when the pane says so, as its own page does. */
@@ -1053,6 +1190,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
             minimumHeight = px(ROW_DP)
             setPadding(0, px(10f), 0, px(10f))
             addView(LinearLayout(context).apply {
@@ -1278,6 +1416,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private fun row(name: String, value: String, chevron: Boolean, dim: Boolean, onClick: (() -> Unit)?) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        isBaselineAligned = false
         minimumHeight = px(ROW_DP)
         setPadding(0, px(10f), 0, px(10f))
         addView(texts(name, value, if (dim) MU else TX), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
@@ -1310,6 +1449,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
             minimumHeight = px(ROW_DP)
             setPadding(0, px(10f), 0, px(10f))
             addView(texts(i.title, i.detail, TX), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
@@ -1342,6 +1482,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             button.isEnabled = false
             save({ done -> a.run(done) }) { why ->
                 button.isEnabled = true
+                if (!isShowing || locked) return@save
                 if (why != null) showProblem(why)
                 else {
                     problem.visibility = View.GONE
@@ -1360,6 +1501,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return follow(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
             minimumHeight = px(ROW_DP)
             setPadding(0, px(10f), 0, px(10f))
             addView(texts(i.title, i.detail(), TX), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
@@ -1388,6 +1530,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
             minimumHeight = px(ROW_DP)
             setPadding(0, px(10f), 0, px(10f))
             addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
@@ -1418,12 +1561,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, px(14f), 0, px(8f))
+            val steps = if (i.step > 0f) ((i.max - i.min) / i.step).roundToInt().coerceIn(1, 100) else 1
+            val samples = (0..steps).map { k -> i.shown(i.min + (i.max - i.min) * k / steps) }
             addView(NameValueRow(context, g.text(16.5f, TX).apply { text = i.title }, shown, px(16f), px(2f)).apply {
                 // Every value the slider can take (a middle one, "2,5 m", can be wider than either end), at most ~100 of them.
-                widest = {
-                    val steps = if (i.step > 0f) ((i.max - i.min) / i.step).roundToInt().coerceIn(1, 100) else 1
-                    (0..steps).map { k -> i.shown(i.min + (i.max - i.min) * k / steps) } + i.shown(i.value())
-                }
+                widest = { samples }
             }, LinearLayout.LayoutParams(-1, -2))
             if (i.detail.isNotEmpty()) addView(g.text(15f, MU).apply { text = i.detail; setLineSpacing(0f, 1.15f) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
             addView(slider, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
@@ -1669,6 +1811,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             arrange()
             view.visibility = View.VISIBLE
             view.bringToFront()
+            clearScrollPageLayer()
             quietDone()
         }
 
@@ -1933,6 +2076,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         private const val LOOKS = 4
         /** The tag of a row's value (what [follow] updates). */
         private const val VALUE = "value"
+        /** Max page dimension (px) eligible for a temporary scroll hardware layer. */
+        private const val MAX_SCROLL_LAYER_PX = 2048
         /** The two variants of a theme, for the pill that picks one. */
         private const val LIGHT = "light"
         private const val DARK = "dark"

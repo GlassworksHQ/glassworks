@@ -13,7 +13,7 @@
   "video.fit": "Heel beeld",
   "video.format": "Die link is geen video- of audiobestand dat het paneel kan afspelen.",
   "video.ha": "In Home Assistant",
-  "video.how": "Stuur een link naar een video- of audiobestand, of een HLS-stream, vanuit elk script of elke automatisering: url, title en data met subtitle, artwork en start. Sluiten op het paneel stopt het, en de Video-sensor wordt inactief.",
+  "video.how": "Stuur een link naar een video- of audiobestand, of een HLS-stream, vanuit elk script of elke automatisering: url, title en data met subtitle, artwork, start en controls. Sluiten op het paneel stopt het, en de Video-sensor wordt inactief.",
   "video.https": "Het paneel speelt dit alleen via https af.",
   "video.idle": "Klaar · er speelt niets",
   "video.live": "Live",

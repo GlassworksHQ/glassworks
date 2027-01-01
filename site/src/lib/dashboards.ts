@@ -1,49 +1,106 @@
 import { links, SITE } from "./links";
 
 // Source of the snapshots in public/dashboards (see site/README.md).
-const revision = "50b575a4f9e0fa1038ab69a42f19e7e17ba3bdca";
+const revision = "03664d46878735d6d4052c3850d52c30b7faed5d";
 export const themeRepo = `${links.org}/glassworks-theme/tree/${revision}`;
 const raw = `https://raw.githubusercontent.com/GlassworksHQ/glassworks-theme/${revision}`;
 
 const SKILL_DIR = ".agents/skills/vitro-native-dashboard";
 export const skillUrl = `${links.s1}/blob/main/${SKILL_DIR}/SKILL.md`;
 
-/** Who the gallery says made the dashboards and their artwork. LICENSE.txt beside them is the theme repo's own. */
+/** The theme repository licenses its own examples. Loft also carries the upstream MIT notice. */
 export const CREDIT = "Glassworks";
+export const dollhouseInspiration = {
+  author: "u/spsneo",
+  url: "https://www.reddit.com/r/homeassistant/comments/1yy52vm/dashboard_on_my_wall_panel_made_in_collaboration/",
+};
+
+export const loftSource = {
+  author: "Rudy Mens",
+  url: "https://github.com/ruudmens/home-assistant-dashboard",
+  design: "https://dribbble.com/shots/20757344-Smart-Home-Concept-Design-originality",
+  license: "/dashboards/examples/loft/www/loft/LICENSE.txt",
+};
+
+export const designCredits = {
+  sidea: [],
+  opal: [],
+  postmark: [{ author: "u/rubenhak", url: "https://www.reddit.com/r/homeassistant/comments/1ypqe6w/idiots_dream_came_true/" }],
+  harbor: [
+    { author: "u/rodyon009", url: "https://www.reddit.com/r/homeassistant/comments/1yq7o31/i_finally_got_my_home_assistant_dashboard_the_way/" },
+    { author: "Origami by hazymorning", url: "https://github.com/hazymorning/origami" },
+  ],
+  forma: [{ author: "u/Anxious-Inevitable97", url: "https://www.reddit.com/r/homeassistant/comments/1yvyh4i/my_attempt_at_building_my_own_set_of_cards_and/" }],
+  nightshift: [],
+} as const;
+
+export const postmarkStyles = [
+  { slug: "postmark", style: "Postage", title: "Postmark" },
+  { slug: "postmark-pop", style: "Pop", title: "Postmark Pop" },
+  { slug: "postmark-linen", style: "Linen", title: "Postmark Linen" },
+  { slug: "postmark-estate", style: "Estate", title: "Postmark Estate" },
+] as const;
+
+// The four Postmark looks share one gallery entry. Each has its own files and permanent URL.
+const illustratedDashboards = [
+  { slug: "sidea", family: "sidea", title: "Side A", cover: "demo/playing-tablet" },
+  { slug: "opal", family: "opal", title: "Opal", cover: "demo/morning-tablet" },
+  ...postmarkStyles.map(d => ({ ...d, family: "postmark", cover: "demo/afternoon-tablet" } as const)),
+  { slug: "harbor", family: "harbor", title: "Harbor", cover: "demo/afternoon-tablet" },
+  { slug: "forma", family: "forma", title: "Forma", cover: "demo/studio-tablet" },
+  { slug: "nightshift", family: "nightshift", title: "Night Shift", cover: "demo/night-tablet" },
+] as const;
 
 export const dashboards = [
   {
+    slug: "loft",
+    title: "Loft",
+    cover: "demo/christmas-tablet",
+    theme: "loft-theme.yaml",
+    artwork: "loft",
+  },
+  {
+    slug: "dollhouse",
+    title: "Dollhouse",
+    cover: "demo/morning-tablet",
+    theme: "dollhouse-theme.yaml",
+    artwork: "dollhouse",
+    inspiration: dollhouseInspiration,
+  },
+  ...illustratedDashboards.map(d => ({ ...d, artwork: d.slug, theme: `${d.slug}-theme.yaml` })),
+  {
     slug: "rooms",
     title: "Rooms",
-    searchTitle: "Rooms, a Home Assistant wall panel dashboard",
-    searchDescription: "Dim lights and adjust the heat room by room. Preview this responsive Home Assistant dashboard on a phone or wall panel and download the YAML.",
-    description: "Tap a bulb to switch a light, or open a room to dim it and adjust the heat, blinds and music.",
-    screen: "Phones, tablets and wide panels",
-    cards: "Built-in cards · Home Assistant 2026.10 or later",
-    cover: "xl-home-dark",
+    cover: "demo/night-tablet",
     theme: "rooms-canvas-theme.yaml",
     artwork: "rooms",
   },
   {
     slug: "lake-house",
     title: "Lake House",
-    searchTitle: "Lake House, a Home Assistant tablet dashboard",
-    searchDescription: "Try an alternative to a floor plan. Tap windows to switch lights in a lakeside scene. Preview Lake House and download the Home Assistant YAML.",
-    description: "Tap a window to light up the house and its reflection. Watch the chimney smoke when the stove heats up.",
-    screen: "Landscape tablets and panels around 3:2",
-    cards: "Four HACS cards",
-    cover: "dusk",
+    cover: "demo/dusk-tablet",
     theme: "lake-house-theme.yaml",
     artwork: "lakehouse",
   },
 ] as const;
+
+export type Dashboard = (typeof dashboards)[number];
+export const galleryEntries = dashboards.filter(d => !("style" in d) || d.slug === "postmark");
+
+const loft = `Keep the original dashboard and artwork credit to ${loftSource.author} (LazyAdmin.nl), ${loftSource.url}, the MIT notice in www/loft/LICENSE.txt, and Handj’s wall concept ${loftSource.design}. Keep the four view_columns and orientation layouts in each retained view, the separate phone composition, and relative navigation. Use Home Assistant 2026.10 or later with core sections and picture-elements only.
+
+Map the four scene actions, the indoor light group, the Christmas switch and the other helpers in the README to confirmed entities. Check which switches actually control the charger and heat pump and which setpoints the thermostat supports. The price and weather profiles are illustrative. Use short labels without duplicate units. If a device or sensor is missing, remove its controls, readings and conditional images across all layouts. Keep the still images for reduced motion.`;
+
+const dollhouse = `Preserve the design credit to ${dollhouseInspiration.author} and the original post ${dollhouseInspiration.url}. Keep the Dollhouse theme, the eight illustrations and the four layouts selected by view_columns and screen orientation (Home Assistant 2026.10 or later). Use only built-in sections and picture-elements. Keep light and dark artwork, image paths, positions and tap targets aligned. A room tap toggles its light and a hold opens details. The fans and blind have separate buttons. A tap on the front door only opens details.
+
+Keep the animated fan and cleaning robot bound to their actual states. For missing devices, remove the associated action, label and state layers in every layout. A room can stay as scenery. Use short friendly names and adapt the date and weather helpers in the README. No HACS cards.`;
 
 const rooms = `Keep Rooms’ lamps, light and dark artwork, and relative navigation between the overview and room views. Use only core sections, picture-elements and tile cards. Home Assistant 2026.10 or later is required for view_columns. Keep all three layouts in each retained view (portrait phone, 16:10 and 2:1 panels). Keep each room’s images, labels, conditions, dimmer actions and transparent tap targets aligned. Tapping a room opens it and tapping a bulb toggles it. Remove unused rooms, including their chevrons, targets and views. Check every layout for removed tiles and broken links.
 
 Use Glassworks Uplight and Rooms canvas. See the Helpers section for Time & Date and the weather and brightness templates. Use my own lights and weather entity in any templates. No HACS cards.
 Uplight theme: ${raw}/themes/glassworks-uplight.yaml`;
 
-const lakeHouse = `Keep Lake House’s fixed landscape scene (about 3:2), custom:grid-layout areas, picture-elements layers, stacks and button_card_templates. Each window and its reflection must use the same light as its transparent toggle target. Keep image paths, percentages and layer order. Remove missing pairs together. Keep the stove smoke and study blind conditions only if supported.
+const lakeHouse = `Keep Lake House’s responsive custom:grid-layout, media queries, picture-elements layers, stacks and button_card_templates. Keep the phone, tablet and wide layouts. Preserve the transparent stage and the aligned sunset and night images. Each window, its reflection, its transparent target and its compact button must use the same light. Keep image paths, percentages and layer order. Remap or remove each group together, including duplicate temperature labels and glance readings. Keep both versions of the animated smoke if you have a stove. Keep the study blind condition only if supported.
 
 Use the Lake House theme. The original needs four HACS cards: layout-card, button-card, mini-graph-card and mini-media-player. No minimum Home Assistant version is documented. Check compatibility with my version. The README describes Time & Date, two text template sensors and a mood dropdown. The mood buttons only select Dusk, Dinner, Film or Sleep. They need a separate automation to change lights.`;
 
@@ -53,11 +110,28 @@ git -C glassworks sparse-checkout set --no-cone ${SKILL_DIR}/ engines/engine-vit
 git clone ${links.org}/glassworks-theme
 git -C glassworks-theme checkout ${revision}`;
 
-export function dashboardPrompt(d: (typeof dashboards)[number]) {
+const instructions = { loft, rooms, "lake-house": lakeHouse, dollhouse };
+
+function illustratedInstructions(d: (typeof illustratedDashboards)[number]) {
+  const notes = {
+    sidea: "Map the record, tonearm, level meters, labels, playback, track and volume actions to the same player. The two lamps are independent. The meters illustrate playback. They do not measure audio.",
+    opal: "Check the thermostat units, target range and 19, 21 and 23 °C presets. Keep the glass dial, fan, lamp, filter and blind aligned with their switches. Use short date and outdoor text sensors.",
+    postmark: "Keep this Postmark style throughout. Keep its art view and the action that returns home. A room illustration opens its room. Its bulb only switches the light.",
+    harbor: "Preserve the all-lights page and the energy view. Confirm the charger switch and kW units. Keep the entry lock tap as more-info.",
+    forma: "Keep the room dock and thermostat presets. Confirm the shared player's volume, playback and track controls. Keep the entry lock tap as more-info.",
+    nightshift: "Keep the pixel house, room cycle, animated fans and vacuum. Each heart counts one active room light. Check the charger switch and battery percentage.",
+  };
+  const credits = designCredits[d.family].map(c => `${c.author} (${c.url})`).join(", ");
+  return `Keep ${d.title}’s artwork and MIT credit.${credits ? ` Preserve the inspiration credit to ${credits}.` : ""} ${notes[d.family]}
+
+Use only core sections and picture-elements. Keep all four view_columns and orientation layouts in each retained view (Home Assistant 2026.10 or later). Keep the picture layers, conditions and transparent tap targets aligned. Use the sibling dashboard-still.yaml if I prefer no motion. Check service targets, any presets and relative links after changing rooms. Confirm every device in a group action.`;
+}
+
+export function dashboardPrompt(d: Dashboard) {
   const source = `${raw}/examples/${d.slug}`;
   const files = `../glassworks-theme/examples/${d.slug}`;
   // The preview has no HACS cards, and Lake House is made of them.
-  const preview = d.slug === "rooms"
+  const preview = d.slug !== "lake-house"
     ? `Preview it with vitro_sim.py, my states, --theme ${files}/${d.theme} and --local-dir ${files}/www. Open each view at my screen size and test the taps. They only change the preview.`
     : "Skip vitro_sim.py: it has no HACS cards, so it can’t show this dashboard. Tell me what to check in Home Assistant instead.";
   return `Adapt the ${d.title} Home Assistant dashboard to my home. Work read-only: change nothing in my home unless I say yes to that exact step. Never ask me to paste a password or token here.
@@ -81,7 +155,7 @@ Theme: ${source}/${d.theme}
 Setup and helpers: ${source}/README.md
 Artwork: ${themeRepo}/examples/${d.slug}/www/${d.artwork}
 
-${d.slug === "rooms" ? rooms : lakeHouse}
+${"family" in d ? illustratedInstructions(d) : instructions[d.slug]}
 
 4. Edit the original YAML with file tools if available. Map rooms, lights, climate, media and sensors consistently across cards, conditions, entity lists and action targets. Remove unsupported controls and empty containers instead of inventing devices. Preserve YAML types, aliases and the original card types. Parse the result and check every reference against the confirmed IDs.
 If you have the skill from step 1:

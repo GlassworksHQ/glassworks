@@ -121,17 +121,55 @@ class OverlayHomeColorsTest {
     }
 
     @Test fun upgradeWithNothingSavedAdoptsSavedHomeColorsForOverlaysAndKeepsOwnScreensGlassworks() {
-        // Existing panel upgraded with saved HA colors and no explicit overlay_theme.
-        prefs.haColors = lake
+        // Existing panel upgraded with saved HA colors and no haAccentChosen flag:
+        // 1. Saved untouched stock HA (#009ac7 + #ff9800) derives +35° blue immediately, and stays identical once HA connects with accentChosen = false (zero double flip).
+        val stockDark = Themes.Palette(0xff009ac7.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
+        prefs.haColors = stockDark
+        assertNull("pre-upgrade panel has no accentChosen flag yet", prefs.haAccentChosen)
         assertFalse(sp.contains("overlay_theme"))
         assertEquals(Themes.HA_PICK, prefs.overlayPick.id)
-        assertEquals(lake, prefs.overlayPick.palette)
-        assertTrue(prefs.overlayPick.dark)
+        val beforeConnect = prefs.overlayPick.palette
+        assertEquals(Themes.haPalette(stockDark, accentChosen = false), beforeConnect)
         assertEquals("own screens stay Glassworks with nothing saved", Themes.GLASSWORKS, prefs.ownTheme)
+        prefs.setHaColors(stockDark, accentChosen = false)
+        assertEquals("no double flip when HA connects with accentChosen = false", beforeConnect, prefs.overlayPick.palette)
+
+        // 2. Saved picked colors (green + violet) without flag keep both before connect AND after connect with accentChosen = true (zero double flip).
+        sp.edit().clear().commit()
+        val picked = Themes.Palette(0xff2e9e5b.toInt(), 0xff7c3aed.toInt(), 0xff111111.toInt())
+        prefs.haColors = picked
+        assertNull(prefs.haAccentChosen)
+        assertEquals(picked, prefs.overlayPick.palette)
+        prefs.setHaColors(picked, accentChosen = true)
+        assertEquals("no double flip when HA connects with accentChosen = true", picked, prefs.overlayPick.palette)
+    }
+
+    @Test fun setHaColorsWritesAtomicallySoListenersNeverObserveStaleFlag() {
+        val stock = Themes.Palette(0xff009ac7.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
+        val pickedStockOrange = Themes.Palette(0xff009ac7.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
+        val pickedGreen = Themes.Palette(0xff2e9e5b.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
+        prefs.setHaColors(stock, accentChosen = false)
+
+        val seen = mutableListOf<Themes.Palette>()
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key in KioskPrefs.THEME_KEYS) seen += prefs.overlayPick.palette
+        }
+        prefs.registerListener(listener)
+        try {
+            // Switching from stock untouched to green with explicitly picked stock orange in one atomic write:
+            prefs.setHaColors(pickedGreen, accentChosen = true)
+            assertTrue("every listener observation already has the final palette", seen.isNotEmpty() && seen.all { it == pickedGreen })
+            seen.clear()
+            // Switching from green + explicit orange to stock blue + explicit orange:
+            prefs.setHaColors(pickedStockOrange, accentChosen = true)
+            assertTrue(seen.all { it == pickedStockOrange })
+        } finally {
+            prefs.unregisterListener(listener)
+        }
     }
 
     @Test fun everyExplicitPickStaysAsItIsForBothOverlaysAndOwnScreens() {
-        prefs.haColors = lake
+        prefs.setHaColors(lake, accentChosen = true)
         val custom = Themes.custom(
             Themes.Palette(0xffff5722.toInt(), 0xff00bcd4.toInt(), 0xff101418.toInt()),
             Themes.Palette(0xffbf360c.toInt(), 0xff006064.toInt(), 0xfff5f5f5.toInt()),
@@ -156,14 +194,13 @@ class OverlayHomeColorsTest {
         assertEquals(Themes.GLASSWORKS, prefs.ownTheme)
 
         // The same before its colors arrive: overlays stay neutral gray.
-        prefs.haColors = null
+        prefs.setHaColors(null, null)
         assertEquals(Themes.HA_NEUTRAL_DARK, prefs.overlayPick.palette)
         assertEquals(Themes.GLASSWORKS, prefs.ownTheme)
     }
 
     @Test fun grayHomeUsesSoftNeutralWhiteLampForOverlaysWhileSetupStaysUnchanged() {
-        prefs.haColors = grayHome
-        assertEquals(grayHome, prefs.overlayPick.palette)
+        prefs.setHaColors(grayHome, accentChosen = false)
         assertNull("SetupLight.of stays null for gray homes", SetupLight.of("#e4e4e7", "#a1a1aa"))
         val lamp = LampLight.forOverlay(prefs.overlayPick.palette)
         assertEquals(0xffd8dce4.toInt(), lamp.a)
@@ -249,20 +286,19 @@ class OverlayHomeColorsTest {
         assertEquals(Themes.HA_NEUTRAL_DARK, fieldPalette(video, VideoOverlay::class.java))
         assertEquals(Themes.HA_NEUTRAL_DARK, fieldPalette(halo, AudioHalo::class.java))
 
-        // Live arrival of a light HA dashboard theme: every showing overlay flips to light (harmonized).
-        val harmonizedWarm = LampLight.harmonizeOverlay(warm)
-        prefs.haColors = warm
+        // Live arrival of a light HA dashboard theme with chosen accent: every showing overlay flips to light verbatim.
+        prefs.setHaColors(warm, accentChosen = true)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(harmonizedWarm, notificationPalette(notifications))
-        assertEquals(harmonizedWarm, voicePalette(voice))
-        assertEquals(harmonizedWarm, firstPillPalette(timers))
-        assertEquals(OverlayLook(harmonizedWarm).glass, firstCardColor(note))
-        assertEquals(OverlayLook(harmonizedWarm).glass, firstCardColor(hint))
-        assertEquals(harmonizedWarm, fieldPalette(video, VideoOverlay::class.java))
-        assertEquals(harmonizedWarm, fieldPalette(halo, AudioHalo::class.java))
+        assertEquals(warm, notificationPalette(notifications))
+        assertEquals(warm, voicePalette(voice))
+        assertEquals(warm, firstPillPalette(timers))
+        assertEquals(OverlayLook(warm).glass, firstCardColor(note))
+        assertEquals(OverlayLook(warm).glass, firstCardColor(hint))
+        assertEquals(warm, fieldPalette(video, VideoOverlay::class.java))
+        assertEquals(warm, fieldPalette(halo, AudioHalo::class.java))
 
-        // Live switch to a dark colorful HA dashboard theme: every showing overlay flips to dark amber.
-        prefs.haColors = lake
+        // Live switch to a dark colorful HA dashboard theme with chosen equal accent: every showing overlay flips to dark amber.
+        prefs.setHaColors(lake, accentChosen = true)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(lake, notificationPalette(notifications))
         assertEquals(lake, voicePalette(voice))
@@ -271,6 +307,9 @@ class OverlayHomeColorsTest {
         assertEquals(OverlayLook(lake).glass, firstCardColor(hint))
         assertEquals(lake, fieldPalette(video, VideoOverlay::class.java))
         assertEquals(lake, fieldPalette(halo, AudioHalo::class.java))
+
+        // Critical notification still keeps its status rose in every theme.
+        assertEquals(0xfffb7185.toInt(), dev.glassworks.ui.OverlayStage.StageLook(prefs.overlayPick.palette).rose)
     }
 
     @Test fun ownScreensOfflineSettingsAndManageArePixelAndHtmlIdenticalWithNothingSaved() {
@@ -329,66 +368,65 @@ class OverlayHomeColorsTest {
         }
     }
 
-    @Test fun plainHaHarmonizesWithoutMudWhileKeepingStorageOwnThemeCloseHuesAndCustomUnchanged() {
-        fun sat(c: Int): Float = FloatArray(3).also { android.graphics.Color.colorToHSV(c, it) }[1]
-
-        // Plain HA dark & light (#03a9f4 + #ff9800): overlays get non-muddy second light, 50% mix stays saturated,
-        // light ground passes 3:1 contrast, stored haColors & ownTheme stay untouched, and Appearance lamp matches.
+    @Test fun untouchedHaDerivesNeighborWhilePickedHaNamedAndCustomKeepBothLightsVerbatim() {
+        // 1. Untouched HA dark & light (stock blue + stock orange, accentChosen = false): second light becomes +35° OKLCH neighbor;
+        // stored haColors stays raw, ownTheme stays Glassworks, and Appearance swatch & lamp match the overlay.
+        val expectedDerivedB = 0xff8194ff.toInt()
         for (raw in listOf(haDark, haLight)) {
             sp.edit().clear().commit()
-            prefs.haColors = raw
+            prefs.setHaColors(raw, accentChosen = false)
             assertEquals("haColors stored verbatim", raw, prefs.haColors)
             assertEquals("ownTheme stays Glassworks when nothing saved", Themes.GLASSWORKS, prefs.ownTheme)
 
             val p = prefs.overlayPick.palette
             assertEquals(raw.a, p.a)
-            assertNotEquals("orange replaced for hue gap > 70", raw.b, p.b)
-            val mid = Themes.mix(p.a, p.b, 0.5f)
-            assertTrue("50% mix has no gray mud (sat=${sat(mid)})", sat(mid) >= 0.7f)
+            assertEquals(expectedDerivedB, p.b)
+            assertNotEquals("untouched stock orange replaced", raw.b, p.b)
 
             val look = OverlayLook(p)
-            val glowMid = Themes.mix(look.glowA, look.glowB, 0.5f)
-            assertTrue("glow 50% mix stays saturated (sat=${sat(glowMid)})", sat(glowMid) >= 0.7f)
             if (!p.darkGround) {
-                assertTrue("second light passes 3:1 on light ground", Themes.contrast(p.b, p.ground) >= 3.0)
+                assertTrue("glowA passes 3:1 on light ground", Themes.contrast(look.glowA, p.ground) >= 3.0)
                 assertTrue("glowB passes 3:1 on light ground", Themes.contrast(look.glowB, p.ground) >= 3.0)
             }
 
-            // Appearance lamp shows the exact same two colors the overlays use (both swatch for Manage and LampLight.forOverlay for panel).
             val section = CoreSettings(
                 prefs, "1.0.0", status = { "" }, deviceSettings = null,
                 licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {}, hardware = MenuFixture.S1_HARDWARE,
             ).sections().getValue(SettingsPlace.APPEARANCE)
             val picker = SettingsChange.find(section, "${CoreSettings.THEME_TITLE}/${CoreSettings.THEME_TITLE}") as SettingsItem.Choice
             val sw = picker.swatch!!(Themes.HA_PICK)
-            assertEquals("Appearance swatch a matches overlay a", p.a, sw.a)
-            assertEquals("Appearance swatch b matches overlay b", p.b, sw.b)
+            assertEquals("Appearance swatch a matches overlay a", 0xff03a9f4.toInt(), sw.a)
+            assertEquals("Appearance swatch b matches overlay b", expectedDerivedB, sw.b)
             val lamp = LampLight.forOverlay(Themes.Palette(sw.a, sw.b, Themes.GLASSWORKS.dark.ground))
-            assertEquals("Appearance lamp a matches overlay a", p.a, lamp.a)
-            assertEquals("Appearance lamp b matches overlay b", p.b, lamp.b)
+            assertEquals("Appearance lamp a is stock primary blue", 0xff03a9f4.toInt(), lamp.a)
+            assertEquals("Appearance lamp b is +35° OKLCH periwinkle lifted to glow", 0xff7b8fff.toInt(), lamp.b)
 
             prefs.overlayTheme = Themes.HA_PICK
             assertEquals("ownTheme stays Glassworks on an explicit HA pick", Themes.GLASSWORKS, prefs.ownTheme)
         }
 
-        // Equal hues (Lake) and close hues (teal/green) stay completely unchanged.
+        // 2. Picked accent (green + violet), picked accent == primary, and picked stock orange all stay verbatim.
         sp.edit().clear().commit()
-        prefs.haColors = lake
-        assertEquals(lake, prefs.overlayPick.palette)
+        val pickedGreenViolet = Themes.Palette(0xff2e9e5b.toInt(), 0xff7c3aed.toInt(), 0xff111111.toInt())
+        prefs.setHaColors(pickedGreenViolet, accentChosen = true)
+        assertEquals(pickedGreenViolet, prefs.overlayPick.palette)
+        assertEquals(pickedGreenViolet.b, LampLight.forOverlay(prefs.overlayPick.palette).b)
 
-        val tealGreen = Themes.Palette(0xff14b8a6.toInt(), 0xff22c55e.toInt(), 0xff081412.toInt())
-        prefs.haColors = tealGreen
-        assertEquals(tealGreen, prefs.overlayPick.palette)
+        prefs.setHaColors(lake, accentChosen = true)
+        assertEquals("picked accent == primary stays verbatim", lake, prefs.overlayPick.palette)
 
-        // Gray home unchanged in palette.
-        prefs.haColors = grayHome
-        assertEquals(grayHome, prefs.overlayPick.palette)
+        prefs.setHaColors(haDark, accentChosen = true)
+        assertEquals("picked stock orange stays verbatim", haDark, prefs.overlayPick.palette)
+        assertEquals(haDark.b, LampLight.forOverlay(prefs.overlayPick.palette).b)
 
-        // Non-HA custom theme with opposite hues is NOT harmonized.
+        // 3. Non-HA custom theme with opposite hues keeps both lights in BOTH palette and forOverlay.
         val customOpposite = Themes.custom(haDark, haLight)
         prefs.customTheme = customOpposite
         prefs.overlayTheme = "custom/dark"
         assertEquals(haDark, prefs.overlayPick.palette)
+        val customLamp = LampLight.forOverlay(prefs.overlayPick.palette)
+        assertEquals(haDark.a, customLamp.a)
+        assertEquals(haDark.b, customLamp.b)
     }
 
     @Test fun appearanceHidesVariantAndFollowRowsWhileHomeAssistantIsPickedWithoutLosingSavedStateOrBackupAndAllPanels() {

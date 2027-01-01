@@ -255,11 +255,12 @@ class BubbleCardTest {
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "double_tap_action": {"action": "toggle"},
                 "button_action": {"double_tap_action": {"action": "more-info"}}}""",
             """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "sub_button": [{"entity": "alarm_control_panel.home", "select_attribute": "alarm_modes"}]}""",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "slider_live_update": true}""",
         )) assertEquals(json, CardRoute.NATIVE, route(json).route)
 
         for ((json, why) in listOf(
             """{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "light.desk", "max_value": "{{ 80 }}"}""" to "max_value",
-            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "slider_live_update": true}""" to "slider_live_update",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "tap_to_slide": true}""" to "tap_to_slide",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{"entity": "switch.fan", "sub_button_type": "slider"}]}""" to "always_visible",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { margin: 0; }"}""" to "styles",
             """{"type": "custom:bubble-card", "card_type": "separator", "entity": "light.desk", "styles": ".bubble-name { display: none }"}""" to "styles",
@@ -1065,5 +1066,41 @@ class BubbleCardTest {
         assertFalse("but not inside another", shows("""{"condition": "and", "conditions": [{"condition": "state", "entity": "switch.fan"}]}"""))
         assertTrue(shows(state("switch.fan", "on")))
         assertFalse(shows(state("switch.fan", "off")))
+    }
+
+    /** `cards/sub-buttons/index.js` clears `main`, and `.sub-buttons-grid` targets only `.bubble-sub-button-container`, so `large-sub-buttons-grid` matches `large` at every panel density. */
+    @Test
+    fun standaloneSubButtonsLargeGridMatchesLargeAtEveryPanelDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                fun build(layout: String): BubbleCardView {
+                    val b = bubble(
+                        store(entity("light.desk", "on"), entity("switch.fan", "off")),
+                        """{"type":"custom:bubble-card","card_type":"sub-buttons","card_layout":"$layout","rows":2,"sub_button":{"bottom":[{"entity":"light.desk","show_name":true},{"entity":"switch.fan","show_name":true}]}}""",
+                    )
+                    b.measure(View.MeasureSpec.makeMeasureSpec(Math.round(324 * dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                    b.layout(0, 0, b.measuredWidth, b.measuredHeight)
+                    return b
+                }
+                val large = build("large")
+                val grid = build("large-sub-buttons-grid")
+                assertEquals("dp=$dp exact height", large.exactHeightPx, grid.exactHeightPx, 0.01f)
+                assertEquals("dp=$dp measured height", large.measuredHeight, grid.measuredHeight)
+                val lViews = large.subLayer!!.views.values.toList()
+                val gViews = grid.subLayer!!.views.values.toList()
+                assertEquals(lViews.size, gViews.size)
+                for (i in lViews.indices) {
+                    assertEquals("dp=$dp btn $i left", lViews[i].left, gViews[i].left)
+                    assertEquals("dp=$dp btn $i top", lViews[i].top, gViews[i].top)
+                    assertEquals("dp=$dp btn $i width", lViews[i].width, gViews[i].width)
+                    assertEquals("dp=$dp btn $i height", lViews[i].height, gViews[i].height)
+                }
+            }
+        } finally {
+            metrics.density = saved
+        }
     }
 }

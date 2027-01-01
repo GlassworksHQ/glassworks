@@ -1,0 +1,51 @@
+{
+ "title": "Office with the one-time welcome, dark (#5447)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide",
+  "narrow",
+  "handset",
+  "small"
+ ],
+ "route": "native",
+ "panel": "/home/areas-office",
+ "chrome": {
+  "sidebar": "always_hidden",
+  "welcome": true
+ },
+ "fixture": {
+  "legacy_overview": false,
+  "system_data": {
+   "home": {
+    "hide_welcome_message": true,
+    "hide_suggested_entities": true
+   },
+   "core": {}
+  },
+  "admin": true,
+  "states": {
+   "switch.desk": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Desk"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.desk",
+    "ai": "office"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "office",
+    "name": "Office"
+   }
+  ],
+  "devices": [],
+  "floors": []
+ }
+}

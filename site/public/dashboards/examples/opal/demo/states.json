@@ -1,0 +1,54 @@
+{
+  "sensor.time": {
+    "state": "08:16",
+    "attributes": {
+      "friendly_name": "Time"
+    }
+  },
+  "sensor.day_line": {
+    "state": "Friday, June 18",
+    "attributes": {
+      "friendly_name": "Day line"
+    }
+  },
+  "sensor.outside_line": {
+    "state": "Partly cloudy · 18°",
+    "attributes": {
+      "friendly_name": "Outside line"
+    }
+  },
+  "climate.living": {
+    "state": "heat",
+    "attributes": {
+      "temperature": 21,
+      "friendly_name": "Thermostat",
+      "min_temp": 15,
+      "max_temp": 26,
+      "target_temp_step": 1
+    }
+  },
+  "light.living": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Lamp"
+    }
+  },
+  "fan.living": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Fan"
+    }
+  },
+  "cover.living": {
+    "state": "open",
+    "attributes": {
+      "friendly_name": "Blinds"
+    }
+  },
+  "switch.purifier": {
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Air filter"
+    }
+  }
+}

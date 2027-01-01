@@ -130,6 +130,44 @@ class FrameInstallerTest {
         assertFalse("a signature never outlives its bundle", kept.exists())
     }
 
+    @Test fun betaTwoCanFinishItsLowMemoryWaitAndCompileBeforeTheLoaderTakesTheBundle() {
+        // Beta.2 takes 10 minutes to reach its last memory check and 70 s to compile.
+        // The frame reached Checking 45 s into that wait.
+        var remaining = 625_000L
+        val i = FrameInstaller("aqara-s1-plus", loader, files, model, net, onChange = {}, now = { clock },
+            updaterRunning = { remaining > 0 }, sleep = {
+                if (remaining > 0) {
+                    val card = model.view()
+                    assertTrue(card.inProgress)
+                    assertFalse(card.hasProgress)
+                    assertTrue(card.releaseSummary.contains("Waiting for the app update or optimization to finish"))
+                    assertEquals("Waiting for the app update or optimization to finish", model.installLine())
+                    assertTrue(File(files, loader.stageDir + "/manifest").isFile)
+                    assertTrue(loader.calls.isEmpty())
+                    remaining -= it
+                }
+                clock += it
+            })
+        model.onChecked(FrameOffer.newest(listOf(release()), "aqara-s1-plus"))
+        i.run((model.begin(clock, null) as FrameUpdateModel.Begin.Started).attempt)
+        assertEquals(0L, remaining)
+        assertEquals(listOf("request", "restart"), loader.calls)
+    }
+
+    @Test fun aStuckUpdaterCannotStageOrRebootAfterTheFrameAttemptExpires() {
+        var waited = 0L
+        val i = FrameInstaller("aqara-s1-plus", loader, files, model, net, onChange = {}, now = { clock },
+            updaterRunning = { true }, sleep = { clock += it; waited += it })
+        model.onChecked(FrameOffer.newest(listOf(release()), "aqara-s1-plus"))
+        i.run((model.begin(clock, null) as FrameUpdateModel.Begin.Started).attempt)
+        assertTrue(loader.calls.isEmpty())
+        assertFalse(model.busy)
+        assertEquals(15 * 60_000L, waited)
+        assertTrue(model.installLine().contains("Wait for the app update or optimization to finish, then try again"))
+        assertTrue(model.view().releaseSummary.contains("Wait for the app update or optimization to finish, then try again"))
+        assertFalse(File(files, loader.stageDir).exists())
+    }
+
     @Test fun theRestartComesOnlyAfterTheLoadersRecordSaysStaged() {
         loader.state = "none - 1000000 -"
         var stateAtRestart: String? = null

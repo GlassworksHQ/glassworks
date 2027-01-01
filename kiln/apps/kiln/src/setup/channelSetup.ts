@@ -89,6 +89,9 @@ export interface WifiSteps {
  */
 export const joinNote = (ssid: string) => t('wifi.lan.joinNote', { ssid });
 
+/** Done's look at the panel: how often it reads, and how many tries (a second each) an app that restarts gets. */
+const FOLLOW_MS = 5000, FOLLOW_TRIES = 60;
+
 /** How long after a join the page asks whether the panel is still on its setup Wi-Fi (the join didn't happen). */
 export const JOIN_CHECK_MS = 45_000;
 
@@ -125,6 +128,9 @@ export class ChannelSetup {
   dashboardDraft?: { dashboard?: string; engine?: DashboardEngine };
   /** The panel's address on Wi-Fi, from the last state it sent. */
   ip?: string;
+  /** The panel's state as it said it last, after the channel is closed too. */
+  get last(): SetupState | undefined { return this.channel?.state ?? this.said; }
+  private said?: SetupState;
   private channel?: SetupChannel;
   private haTimer?: ReturnType<typeof setInterval>;
   private joinTimer?: ReturnType<typeof setTimeout>;
@@ -242,8 +248,31 @@ export class ChannelSetup {
     clearInterval(this.haTimer);
     clearTimeout(this.joinTimer);
     clearInterval(this.windowTimer);
+    clearTimeout(this.followTimer);
+    this.said = this.last;
     void this.channel?.close().catch(() => {});
     this.channel = undefined;
+  }
+
+  private followTimer?: ReturnType<typeof setTimeout>;
+  /**
+   * After set-up: gives `on` the panel's state now, and each change, until it answers false, close() is called, or the panel
+   * stops answering. Reads only. The app pushes its changes; the read in between notices a restart, and connects again.
+   */
+  async follow(on: (st: SetupState) => boolean): Promise<void> {
+    const c = await this.connect(FOLLOW_TRIES);
+    if (!c) return;
+    const g = this.gen;
+    const see = (st: SetupState) => { if (g === this.gen && !on(st)) this.close(); };
+    c.onState = see;
+    if (c.state) see(c.state);
+    // a set-up step that opens meanwhile takes the channel over, and this ends
+    const mine = () => g === this.gen && this.channel?.onState === see;
+    const next = () => {
+      if (!mine()) return;
+      this.followTimer = setTimeout(() => { if (mine()) void this.request((x) => x.getState()).then(next, () => { if (mine()) this.close(); }); }, FOLLOW_MS);
+    };
+    next();
   }
 
   private haState(s: SetupState, extra: { note?: string; error?: string; busy?: boolean; signingIn?: boolean } = {}) {

@@ -74,15 +74,19 @@ internal class DefaultPanel(
         /** The dashboard path of a page that opens the root before Home Assistant has said what it opens. No real path equals it. */
         const val WAITING = "\u0000root"
 
+        /** The root cannot itself be the panel it opens. Use the same rule for live and saved answers. */
+        fun validPath(path: String): Boolean =
+            path.any { it != '/' && !it.isWhitespace() } && path.none { it.isISOControl() || it in "\\?#" }
+
         /** `getDefaultPanelUrlPath`, before the panels are looked at. [stored]: the browser's `defaultPanel`, a string in JSON. */
         fun chosen(user: String?, system: String?, stored: () -> String?): String =
-            user?.ifBlank { null } ?: system?.ifBlank { null } ?: stored()?.trim('"')?.ifBlank { null } ?: HomeDashboardStrategy.PANEL
+            user?.takeIf(::validPath) ?: system?.takeIf(::validPath) ?: stored()?.trim('"')?.takeIf(::validPath) ?: HomeDashboardStrategy.PANEL
 
         /** Overview (`lovelace`) when there's nothing else to tell: the panels were refused, or have no `home`. */
         fun resolve(chosen: String, panels: HaPanels?, running: Boolean): Answer {
             val overview = HaDashboardClient.DEFAULT_DASHBOARD_PANEL
             panels ?: return Answer(overview, settled = false, gone = true)
-            val there = chosen in panels.components && (chosen != overview || panels.panel(overview)?.optJSONObject("config") != null)
+            val there = validPath(chosen) && chosen in panels.components && (chosen != overview || panels.panel(overview)?.optJSONObject("config") != null)
             return when {
                 there -> Answer(chosen, settled = true)
                 HomeDashboardStrategy.PANEL in panels.components -> Answer(HomeDashboardStrategy.PANEL, running, gone = true)

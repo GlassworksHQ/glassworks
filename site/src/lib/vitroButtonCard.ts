@@ -321,7 +321,13 @@ function declarations(lists: unknown[]): Map<string, string> {
 function checkStyles(styles: unknown, where: string, fields: Obj[], out: string[]) {
   if (!isObj(styles)) return;
   for (const [part, list] of Object.entries(styles)) {
-    if (!BC.styleParts.includes(part) || part === "tooltip" || part === "spinner") continue;
+    if (!BC.styleParts.includes(part)) continue;
+    if (part === "tooltip" || part === "spinner") {
+      if (truthy(list) && typeof list !== "string" && !Array.isArray(list)) {
+        out.push(`\`${where}.${part}\` isn't a list of styles. button-card itself shows an error for this`);
+      }
+      continue;
+    }
     if (part === "custom_fields") {
       if (isObj(list)) for (const [f, l] of Object.entries(list)) {
         if (fields.some((o) => o[f] != null)) checkList(l, "custom_field", `${where}.custom_fields.${f}`, out);

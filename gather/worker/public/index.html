@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/frames/models.css" />
   <link rel="stylesheet" href="/uplight.css" />
   <link rel="stylesheet" href="/workspace.css" />
+  <link rel="stylesheet" href="/inbox.css" />
   <svg class="sprite" aria-hidden="true">
     <symbol id="i-chat" viewBox="0 0 24 24">
       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
@@ -47,6 +48,10 @@
     <symbol id="i-clock" viewBox="0 0 24 24">
       <circle cx="12" cy="12" r="9" />
       <path d="M12 7v5l3 2" />
+    </symbol>
+    <symbol id="i-bot" viewBox="0 0 24 24">
+      <rect x="4" y="8" width="16" height="12" rx="3" />
+      <path d="M12 8V3.5M9 13.5V15M15 13.5V15" />
     </symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m7 7-7-7 7-7" /></symbol>
@@ -98,10 +103,13 @@
   <header class="top">
     <h1><img src="/mark.svg" alt="" /><span>Glassworks</span> Gather</h1>
     <span class="tag">Beta</span>
+    <nav id="places" aria-label="Gather" hidden>
+      <a href="/">Sessions<span class="count" id="missedCount"></span></a>
+      <a href="/inbox">Inbox<span class="count" id="newReports"></span></a>
+      <a href="/access">Agent access</a>
+    </nav>
     <span id="crumb" class="crumb"></span>
     <div class="identity">
-      <a id="kilnInbox" href="/inbox" hidden><svg class="i"><use href="#i-inbox" /></svg>Kiln inbox</a>
-      <a id="agentAccess" href="/access" hidden>Agent access</a>
       <span id="account"></span><button class="theme" id="theme">Light</button>
       <form id="logout" hidden method="post" action="/auth/logout"><button class="quiet">Sign out</button></form>
     </div>
@@ -142,7 +150,7 @@
         </ul>
         <div class="row">
           <a href="/check" class="button">Check a new device</a>
-          <a href="/auth/login">Maintainer sign-in</a>
+          <a id="signInLink" href="/auth/login">Maintainer sign-in</a>
         </div>
       </div>
       <div id="signinStage"></div>
@@ -265,10 +273,10 @@
         </li>
         <li>
           <svg class="i"><use href="#i-lock" /></svg>Maintainers can work with authorized coding agents. A guest AI
-          joins only with your approval.
+          joins only with your approval. No AI can read your private messages.
         </li>
         <li>
-          <svg class="i"><use href="#i-clock" /></svg>The session ends after 24 hours of inactivity. Ending it deletes
+          <svg class="i"><use href="#i-clock" /></svg>The session ends after a week without activity. Ending it deletes
           the shared history and files.
         </li>
       </ul>
@@ -285,7 +293,8 @@
           ><svg class="i"><use href="#i-back" /></svg
         ></a>
         <div class="roomtitle">
-          <h2><span id="roomName"></span><button id="rename" class="quiet" hidden>Rename</button></h2>
+          <h2><span id="roomName"></span><button id="rename" class="quiet" hidden>Rename</button
+            ><button id="move" class="quiet" aria-label="Move to a frame" hidden>Move</button></h2>
           <p id="status" role="status"></p>
         </div>
         <div class="connection">
@@ -320,7 +329,7 @@
               <svg class="i"><use href="#i-lock" /></svg>Authorized agents act as maintainers. Guest AI needs both approvals.
             </li>
             <li>
-              <svg class="i"><use href="#i-clock" /></svg>The session and its files expire after 24 hours of inactivity.
+              <svg class="i"><use href="#i-clock" /></svg>The session and its files expire after a week without activity.
             </li>
           </ul>
         </div>
@@ -331,10 +340,7 @@
             <nav id="channels" aria-label="Conversations">
               <h4>Conversations</h4>
               <button data-tab="all">
-                <svg class="i"><use href="#i-chat" /></svg><span>Everyone</span>
-              </button>
-              <button data-tab="direct" id="dm">
-                <svg class="i"><use href="#i-lock" /></svg><span id="dmLabel">Private text</span>
+                <svg class="i"><use href="#i-chat" /></svg><span>Chat</span>
               </button>
               <button data-tab="notes" id="notes">
                 <svg class="i"><use href="#i-note" /></svg><span>Team notes</span>
@@ -531,26 +537,36 @@
                 <label
                   >Explain what you need and why<textarea id="reason" rows="2" required maxlength="1000"></textarea>
                 </label>
-                <div class="row"><button>Send request</button></div>
+                <div class="row">
+                  <button aria-describedby="askReaders">Send request</button><small id="askReaders" aria-live="polite"></small>
+                </div>
               </form>
               <div id="actions" hidden>
                 <button class="chip" id="screen">Ask about screen</button>
                 <button class="chip" id="startup">Check Android startup</button>
               </div>
               <form id="chat">
-                <button type="button" id="attachFile" class="iconbtn" aria-label="Share a file" title="Share a file">
-                  <svg class="i"><use href="#i-clip" /></svg>
-                </button>
-                <input type="file" id="pickFile" hidden />
                 <textarea
                   id="message"
                   aria-label="Message"
+                  aria-describedby="readers"
                   placeholder="Message everyone"
                   rows="1"
                   required
                   maxlength="4000"
                   autocomplete="off"
                 ></textarea>
+                <div id="who" role="group" aria-label="Who can read your message">
+                  <button type="button" id="sayAll" aria-pressed="true">Everyone</button>
+                  <button type="button" id="sayPrivately" aria-pressed="false">
+                    <svg class="i"><use href="#i-lock" /></svg>Private
+                  </button>
+                </div>
+                <small id="readers" aria-live="polite"></small>
+                <input type="file" id="pickFile" hidden />
+                <button type="button" id="attachFile" class="iconbtn" aria-label="Share a file" title="Share a file">
+                  <svg class="i"><use href="#i-clip" /></svg>
+                </button>
                 <button id="send">Send</button>
               </form>
               <div id="feedback" role="status"></div>
@@ -561,8 +577,57 @@
         </div>
       </div>
     </section>
-    <a id="home" href="/" class="quiet homelink" hidden>← Back to frames</a>
-    <p id="error" role="alert"></p>
+    <section id="inbox" hidden>
+      <div class="picks">
+        <nav class="seg" aria-label="Kiln">
+          <a href="/inbox">Reports</a>
+          <a href="/inbox#installs">Shared installs</a>
+        </nav>
+        <button type="button" id="kilnRefresh" class="iconbtn" aria-label="Refresh" title="Refresh">
+          <svg class="i"><use href="#i-refresh" /></svg>
+        </button>
+      </div>
+      <div id="kilnList" class="list" role="list" aria-label="Private reports"></div>
+      <div class="pane">
+        <div id="kilnState" role="status"></div>
+        <div id="kilnView"></div>
+      </div>
+    </section>
+    <section id="access" hidden>
+      <h1>Agent access</h1>
+      <div class="columns">
+        <div class="stack">
+          <div id="accessState" role="status">Checking your maintainer sign-in…</div>
+          <div id="approval" class="block" hidden></div>
+          <div id="agents" class="block" hidden></div>
+        </div>
+        <aside class="block">
+          <h2>What you’re granting</h2>
+          <p>
+            Your coding agent can act as you in Gather across threads on this computer. That includes all rooms, team
+            notes, files, reports, install counts and linked GitHub actions. Private messages between owners and maintainers
+            stay closed to it.
+          </p>
+          <p>
+            It can propose device steps. The owner still approves each one. Authorizing an agent never gives it your
+            GitHub token or your browser cookie.
+          </p>
+          <p>
+            <strong>Access stays until you revoke it or sign out of Gather.</strong> Closing the browser doesn’t end it.
+            It also ends if you lose your maintainer role on GitHub, after six months without use, or 400 days after you
+            signed in.
+          </p>
+          <p>
+            Up to 10 agents can stay authorized at once across different machines or environments. A room can take up to a
+            minute to stop delivering updates.
+          </p>
+        </aside>
+      </div>
+    </section>
+    <div id="notices">
+      <a id="home" href="/" class="quiet homelink" hidden>← Back to frames</a>
+      <p id="error" role="alert"></p>
+    </div>
   </main>
   <dialog id="sheet" aria-labelledby="sheetTitle">
     <form method="dialog">

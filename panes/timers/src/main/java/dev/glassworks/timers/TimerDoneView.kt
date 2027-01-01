@@ -250,11 +250,14 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         }
     }
 
+    private var displayed: List<TimerBoard.Done> = emptyList()
+
     /** Shows, updates or hides from [TimerBoard.done]; call when timers change and once a second. */
     fun refresh(now: Long = SystemClock.elapsedRealtime()) {
         TimerBoard.expire(now)
         val done = TimerBoard.done
         if (done.isEmpty()) { hide(); return }
+        displayed = done
         val texts = TimerTexts.done(done, TimerBoard.timers, now)
         if (texts != lastTexts) apply(texts)
         show()
@@ -266,6 +269,10 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
      * out. Only once faded in: Android sends nothing for a hidden view, and calls a see-through one not visible.
      */
     private fun announce(t: TimerTexts.DoneTexts) {
+        if (isShown && displayed === TimerBoard.done) {
+            val quiet = if (TimerBoard.audible) displayed.filter { it.silenced } else displayed
+            if (quiet.isNotEmpty()) TimerBoard.onShown?.invoke(quiet.map { it.id })
+        }
         val words = listOf(t.label, t.main, t.sub).filter { it.isNotEmpty() }.joinToString(". ")
         if (words == lastAnnounced) return
         lastAnnounced = words
@@ -354,6 +361,7 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         stage.releaseLamp()
         visibility = View.GONE
         lastTexts = null
+        displayed = emptyList()
         forgetAnnounced()
     }
 

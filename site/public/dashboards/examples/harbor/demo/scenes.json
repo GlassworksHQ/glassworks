@@ -1,0 +1,71 @@
+[
+  {
+    "id": "afternoon",
+    "view": "home",
+    "dark": false,
+    "changes": {}
+  },
+  {
+    "id": "lights",
+    "view": "lights",
+    "dark": false,
+    "changes": {
+      "light.bedroom": {
+        "state": "on",
+        "attributes": {
+          "brightness": 153
+        }
+      },
+      "sensor.lights_on": "4",
+      "sensor.demand_kw": "1.5"
+    }
+  },
+  {
+    "id": "power",
+    "view": "power",
+    "dark": false,
+    "changes": {
+      "switch.charger": "on",
+      "sensor.solar_kw": "6.2",
+      "sensor.demand_kw": "5.0"
+    }
+  },
+  {
+    "id": "night",
+    "view": "home",
+    "dark": true,
+    "changes": {
+      "sensor.time": "21:17",
+      "sensor.outdoor_temperature": "16",
+      "sensor.solar_kw": "0.0",
+      "sensor.sky_short": "Clear night",
+      "light.kitchen": {
+        "state": "off",
+        "attributes": {
+          "brightness": 0
+        }
+      },
+      "light.bedroom": {
+        "state": "on",
+        "attributes": {
+          "brightness": 64
+        }
+      },
+      "light.studio": {
+        "state": "off",
+        "attributes": {
+          "brightness": 0
+        }
+      },
+      "cover.bedroom": {
+        "state": "open",
+        "attributes": {
+          "current_position": 100
+        }
+      },
+      "vacuum.pip": "paused",
+      "sensor.lights_on": "2",
+      "sensor.demand_kw": "1.3"
+    }
+  }
+]

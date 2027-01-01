@@ -136,9 +136,12 @@ and bounded facts from this attempt. Never build it from logs, exception message
 Two matching reads can precede a parser failure, so they do not prove that Kiln saved a backup for Undo.
 
 On the hosted installer, **Review for Gather** offers a private handoff in addition to the local copy.
-The owner reviews the fields before sending anything. The report and follow-ups expire 24 hours after
-the first receipt. Reopen it from **Your private Gather reports** in the same browser. Only the public
-receipt id appears in a bookmark. Clearing site storage removes local access. A temporary copy can be
+The owner reviews the fields before sending anything. The report and follow-ups expire a week after
+the first receipt. A late message from a maintainer can keep them longer, up to two weeks in total.
+Before promising a week or an email, Kiln asks Gather for `/kiln-reports/offers`. Without an answer, the report lives 24
+hours and Kiln says nothing about email. Gather sets every end itself. Reopen a report from **Your private Gather reports** in the
+same browser. Only the public receipt id appears in a bookmark. A contact that is an email address gets an email about
+a reply. Its button opens `/reports#open=…`, which shows the reply on any device after a press, once. Clearing site storage removes local access. A temporary copy can be
 checked in the original tab only. A verified original can be reopened from its exact browser backup
 after size, hash and eligibility checks. See [Gather’s inbox](../../../gather/README.md#kiln-inbox).
 
@@ -180,7 +183,9 @@ InstallFlow. Other `?demo=` names jump to one screen (`src/wizard/demo.ts`), for
 `app-keyboard` (the install's steps), `wifi` (the panel on Wi-Fi already) and `wifi-new` (it isn't),
 `radio-thread` and `radio-thread-old` (a Thread router on a Glassworks that gets the network from
 Home Assistant, and on 0.4.3, which can't), `done-launchers` (Done when another kiosk app was left on the panel), `done-kept-newer` (Done when the panel already had a newer Glassworks), and `done-old-boot` (Done on a boot image without the root update service,
-so its Silent updates block says each update asks for a tap). The error screen has one name per failure Kiln tells apart
+so its Updates line says each update asks for a tap). What is left in Home Assistant, as the app says it: `done-not-added`, `done-sign-in`,
+`done-no-wifi` and `done-older-app` (it doesn't say). Whether Android optimized the app: `done-fast-checking`, `-yes`, `-no`, `-memory`,
+`-again` and `-unknown` (a real install has no such line on an Android version or processor type nobody measured). `done-all` has every warning at once. The error screen has one name per failure Kiln tells apart
 (`src/wizard/explain.ts`): `error` (it disconnected), `error-written` (after a verified write), `error-no-recovery`,
 `error-secure-boot`, `error-not-this-panel`, `error-usb-unreliable`, `error-download`, `error-release`, `error-no-release`, `error-not-started`, `error-adb-held`,
 `error-loader-put-back` (unexpected boot data), `error-splash-logo`, `error-backup-verify`, `error-loader-unconfirmed`,

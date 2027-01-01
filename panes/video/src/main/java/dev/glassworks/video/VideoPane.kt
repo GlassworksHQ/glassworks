@@ -4,7 +4,7 @@
 
 package dev.glassworks.video
 
-import android.view.SurfaceView
+import android.view.View
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.EntityCategory
 import dev.glassworks.esphome.SwitchEntity
@@ -75,7 +75,7 @@ class VideoPane(
 
     @Volatile private var controller: VideoController? = null
     /** The running controller's engine hook on the hub, so a stop clears only its own. */
-    private var attach: ((SurfaceView?) -> Unit)? = null
+    private var attach: ((View?) -> Unit)? = null
     /** Who else holds the speaker now (voice, announcements, sounds); the picture's sound ducks while any does. */
     private val others = HashSet<String>()
 
@@ -127,7 +127,7 @@ class VideoPane(
         hub.attach(c)
         // Someone may hold the speaker already (it changed while the pane was off): start at the level that matches.
         c.othersClaim(::othersHold)
-        val a: (SurfaceView?) -> Unit = engine::attach
+        val a: (View?) -> Unit = engine::attach
         attach = a
         // On the main thread, in order with stop()'s: `main` always posts, so a stop can't run before this.
         main {

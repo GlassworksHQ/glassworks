@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -120,6 +121,249 @@ class ButtonCardViewTest {
         val bare = card(""""padding": "var(--not-there)"""")
         assertEquals("no padding", padded.height - 40, bare.height)
         assertEquals("a side of its own", padded.height - 20, card(""""padding": "20px 0"""", """"padding-top": "var(--not-there)"""").height)
+    }
+
+    /** The same in the lists of what's in the card, which button-card puts on each element (`styleMap`). */
+    @Test fun aPartsStyleWhoseVariableIsMissingIsUnset() {
+        put("light.a", "on", "friendly_name" to "Lamp", "rgb_color" to listOf(255, 0, 0))
+        fun card(styles: String) = button("""{"type": "custom:button-card", "entity": "light.a", "color": "rgb(255, 0, 0)", "styles": {$styles}}""")
+        val ink = text(card(""), "Lamp").currentTextColor
+        val plain = card("")
+        assertEquals("the icon's own", 0xFFFF0000.toInt(), icon(plain).tintColor)
+        assertEquals("the text's around it", ink, icon(card(""""icon": [{"color": "var(--not-there)"}]""")).tintColor)
+        assertEquals("the cell's", 0xFF00FF00.toInt(), icon(card(""""img_cell": [{"color": "#00ff00"}], "icon": [{"color": "var(--not-there)"}]""")).tintColor)
+        assertEquals("a fallback", 0xFF0000FF.toInt(), icon(card(""""icon": [{"color": "var(--not-there, #0000ff)"}]""")).tintColor)
+        assertEquals("the card's", 0xFF00FF00.toInt(), text(card(""""card": [{"color": "#00ff00"}], "name": [{"color": "var(--not-there)"}]"""), "Lamp").currentTextColor)
+        assertEquals("the page's size, not 1.2rem", 14f, text(card(""""card": [{"font-size": "var(--not-there)"}]"""), "Lamp").textSize, 0.01f)
+        assertEquals("the card's size", 20f, text(card(""""card": [{"font-size": "20px"}], "name": [{"font-size": "var(--not-there)"}]"""), "Lamp").textSize, 0.01f)
+        assertEquals("the card's capitals", "LAMP", text(card(""""card": [{"text-transform": "uppercase"}], "name": [{"text-transform": "var(--not-there)"}]"""), "LAMP").text.toString())
+        assertEquals("opaque", 1f, text(card(""""name": [{"opacity": "var(--not-there)"}]"""), "Lamp").alpha)
+        val wrapped = button("""{"type": "custom:button-card", "entity": "light.a", "name": "Desk lamp", "styles": {"name": [{"white-space": "var(--not-there)"}]}}""")
+        assertEquals("no .ellipsis", Int.MAX_VALUE, text(wrapped, "Desk lamp").maxLines)
+    }
+
+    /** One the card, the theme or Home Assistant's page does have is that value, in every property of a part. */
+    @Test fun aPartsVariablesAreFilledIn() {
+        put("light.a", "on", "friendly_name" to "Lamp")
+        fun card(styles: String) = button("""{"type": "custom:button-card", "entity": "light.a", "styles": {$styles}}""")
+        fun same(what: String, vars: String, plain: String) {
+            val a = card(vars)
+            val b = card(plain)
+            assertEquals("$what: the height", b.height, a.height)
+            assertEquals("$what: the icon", box(b, icon(b)), box(a, icon(a)))
+            assertEquals("$what: the name", box(b, text(b, "Lamp")), box(a, text(a, "Lamp")))
+        }
+        same("the icon's width", """"card": [{"--size": "24px"}], "icon": [{"width": "var(--size)"}]""", """"icon": [{"width": "24px"}]""")
+        same("a part's own", """"icon": [{"--size": "24px"}, {"width": "var(--size)"}]""", """"icon": [{"width": "24px"}]""")
+        same("the name's padding, Home Assistant's", """"name": [{"padding": "var(--ha-space-4) 0"}]""", """"name": [{"padding": "16px 0"}]""")
+        same("the grid's gap", """"card": [{"--gap": "20px"}], "grid": [{"row-gap": "var(--gap)"}]""", """"grid": [{"row-gap": "20px"}]""")
+        val name = text(card(""""card": [{"--o": "0.4"}], "name": [{"opacity": "var(--o)"}]"""), "Lamp")
+        assertEquals(0.4f, name.alpha, 0.001f)
+    }
+
+    private fun styled(styles: String, more: String = "", width: Int = 200): CustomButtonCardView {
+        put("light.a", "on", "friendly_name" to "Lamp")
+        return button("""{"type": "custom:button-card", "entity": "light.a", "color": "rgb(255, 0, 0)", $more "styles": {$styles}}""", width)
+    }
+
+    /** `ha-card` > `#container` (`grid`) > `#img-cell` > the icon, and `#container` > the texts: each has the variables of what it's in. */
+    @Test fun aPartHasTheVariablesOfWhatItsIn() {
+        fun iconWidth(styles: String) = icon(styled(styles)).width
+        val wanted = iconWidth(""""icon": [{"width": "24px"}]""")
+        for (around in listOf("card", "grid", "img_cell")) assertEquals(around, wanted, iconWidth(""""$around": [{"--lamp-size": "24px"}], "icon": [{"width": "var(--lamp-size)"}]"""))
+        assertEquals("the nearest", wanted, iconWidth(""""card": [{"--s": "80px"}], "img_cell": [{"--s": "24px"}], "icon": [{"width": "var(--s)"}]"""))
+        assertEquals("one made of the card's", wanted, iconWidth(""""card": [{"--a": "24px"}], "grid": [{"--b": "var(--a)"}], "icon": [{"width": "var(--b)"}]"""))
+        assertEquals("not a neighbor's", iconWidth(""""icon": [{"width": "auto"}]"""), iconWidth(""""name": [{"--s": "24px"}], "icon": [{"width": "var(--s)"}]"""))
+        val blue = 0xFF0000FF.toInt()
+        for (part in listOf("name", "state", "label")) {
+            val card = styled(""""grid": [{"--ink": "#0000ff"}], "$part": [{"color": "var(--ink)"}]""", """"show_state": true, "state_display": "Here", "label": "Below", "show_label": true,""")
+            assertEquals(part, blue, text(card, mapOf("name" to "Lamp", "state" to "Here", "label" to "Below").getValue(part)).currentTextColor)
+        }
+        val field = styled(""""grid": [{"--ink": "#0000ff"}], "custom_fields": {"f": [{"color": "var(--ink)"}]}""", """"custom_fields": {"f": "Field"},""")
+        assertEquals("a field", blue, text(field, "Field").currentTextColor)
+    }
+
+    /** A variable that names one that isn't there isn't there itself, and the order of a list doesn't matter. */
+    @Test fun aPartsOwnVariablesAreWorkedOutTogether() {
+        fun ink(vararg lines: String) = text(styled(""""card": [{"color": "#00ff00"}], "name": [${lines.joinToString { "{$it}" }}]"""), "Lamp").currentTextColor
+        val (red, green) = 0xFFFF0000.toInt() to 0xFF00FF00.toInt()
+        assertEquals("the fallback", red, ink(""""--ink": "var(--optional-brand)"""", """"color": "var(--ink, #ff0000)""""))
+        assertEquals("none: the card's", green, ink(""""--ink": "var(--optional-brand)"""", """"color": "var(--ink)""""))
+        assertEquals("a later one", red, ink(""""color": "var(--a)"""", """"--a": "var(--b)"""", """"--b": "#ff0000""""))
+        assertEquals("a circle", red, ink(""""--a": "var(--b)"""", """"--b": "var(--a)"""", """"color": "var(--a, #ff0000)""""))
+        fun fill(vararg lines: String) = all(styled(""""card": [${lines.joinToString { "{$it}" }}]""")).filterIsInstance<CardSurface>().first().activeCardMod.backgroundColor
+        assertEquals("the card's own too", red, fill(""""--bg": "var(--optional-brand)"""", """"background": "var(--bg, #ff0000)""""))
+        assertEquals("in any order", red, fill(""""--a": "var(--b)"""", """"--b": "#ff0000"""", """"background": "var(--a)""""))
+    }
+
+    /** `!important`, then the later line: for a shorthand and its longhands too. */
+    @Test fun anImportantShorthandGoesOverItsLonghands() {
+        fun gap(vararg lines: String): Int {
+            val card = styled(""""grid": [${lines.joinToString { "{$it}" }}]""", """"show_state": true, "state_display": "Here",""")
+            return box(card, text(card, "Here")).top - box(card, text(card, "Lamp")).bottom
+        }
+        val none = gap()
+        assertEquals("the important one", none + 16, gap(""""gap": "16px !important"""", """"row-gap": "var(--missing)""""))
+        assertEquals("the later one", none + 16, gap(""""row-gap": "4px"""", """"gap": "16px""""))
+        assertEquals("the longhand after it", none + 4, gap(""""gap": "16px"""", """"row-gap": "4px""""))
+        assertEquals("an important longhand", none + 4, gap(""""row-gap": "4px !important"""", """"gap": "16px""""))
+        assertEquals("the other axis", none + 16, gap(""""gap": "16px"""", """"column-gap": "4px""""))
+        fun height(part: String, vararg lines: String) = styled(""""$part": [${lines.joinToString { "{$it}" }}]""").height
+        for (part in listOf("card", "name")) {
+            assertEquals("$part: padding", height(part, """"padding": "20px 0""""), height(part, """"padding": "20px 0 !important"""", """"padding-top": "2px""""))
+            assertEquals("$part: an important side", height(part, """"padding": "2px 0 20px"""") , height(part, """"padding-top": "2px !important"""", """"padding": "20px 0""""))
+        }
+        assertEquals("margin", height("name", """"margin": "20px 0""""), height("name", """"margin": "20px 0 !important"""", """"margin-top": "2px""""))
+        fun border(vararg lines: String) = all(styled(""""card": [${lines.joinToString { "{$it}" }}]""")).filterIsInstance<CardSurface>().first().activeCardMod.borderWidthDp
+        assertEquals("border", 6f, border(""""border": "6px solid red !important"""", """"border-width": "1px""""))
+        assertEquals("no style", 0f, border(""""border-style": "none !important"""", """"border": "6px solid red""""))
+    }
+
+    /** `--icon-…` is what other cards set on themselves. On a button-card one that isn't there is missing. */
+    @Test fun aNameAnotherCardSetsIsMissingOnAButtonCard() {
+        val ink = text(styled(""), "Lamp").currentTextColor
+        for (name in listOf("icon-missing-brand", "state-missing-brand", "tile-color", "title-color"))
+            assertEquals(name, ink, icon(styled(""""icon": [{"color": "var(--$name)"}]""")).tintColor)
+        assertEquals("a fallback", 0xFF0000FF.toInt(), icon(styled(""""icon": [{"color": "var(--icon-missing-brand, #0000ff)"}]""")).tintColor)
+        val fill = all(styled(""""card": [{"background": "var(--icon-missing-brand)"}]""")).filterIsInstance<CardSurface>().first().activeCardMod.backgroundColor
+        assertEquals("the card's fill", 0, fill)
+    }
+
+    /** `#overlay` is beside `ha-card`: what the card's list sets isn't there, the host's own is. */
+    @Test fun theLockHasTheHostsVariables() {
+        fun lock(card: String, lock: String) = all(styled(""""card": [$card], "lock": [{"color": "$lock"}]""", """"lock": {"enabled": true},"""))
+            .filterIsInstance<MdiIconView>().single { it.icon == "mdi:lock-outline" }.tintColor
+        assertEquals("not the card's", 0xFFFF00FF.toInt(), lock("""{"--ink": "#00ff00"}""", "var(--ink, #ff00ff)"))
+        assertEquals("the host's", 0xFFFF0000.toInt(), lock("""{"--button-card-color": "#00ff00"}""", "var(--button-card-color)"))
+        assertEquals("missing: the text's around the card", lock("", "inherit"), lock("""{"color": "#00ff00"}""", "var(--not-there)"))
+    }
+
+    /** `--button-card-color` is on the host, so a name of the card's list can be made of it, and it follows the state. */
+    @Test fun aNameMadeOfTheButtonsColorFollowsIt() {
+        put("light.a", "on", "friendly_name" to "Lamp")
+        val card = button("""{"type": "custom:button-card", "entity": "light.a", "state": [{"value": "on", "color": "#ff0000"}, {"value": "off", "color": "#00ff00"}],
+            "styles": {"card": [{"--my-ink": "var(--button-card-color)"}], "name": [{"color": "var(--my-ink, #0000ff)"}]}}""")
+        assertEquals(0xFFFF0000.toInt(), text(card, "Lamp").currentTextColor)
+        put("light.a", "off", "friendly_name" to "Lamp")
+        layout(card, 200)
+        assertEquals(0xFF00FF00.toInt(), text(card, "Lamp").currentTextColor)
+        assertEquals("the card's own goes over the host's", 0xFF0000FF.toInt(),
+            text(styled(""""card": [{"--button-card-color": "#0000ff"}], "name": [{"color": "var(--button-card-color)"}]"""), "Lamp").currentTextColor)
+    }
+
+    @Test fun theCardsDisplayOverflowAndAnimationTakeVariables() {
+        fun surface(lines: List<String>) = all(styled(""""card": [${lines.joinToString { "{$it}" }}]""")).filterIsInstance<CardSurface>().first()
+        assertEquals("display", View.GONE, surface(listOf(""""--d": "none"""", """"display": "var(--d)"""")).visibility)
+        assertEquals("missing", View.VISIBLE, surface(listOf(""""display": "var(--d)"""")).visibility)
+        // What runs out of the card shows, or is cut at its edge.
+        fun shows(vararg lines: String) = surface(lines.toList()).contentSpills
+        assertTrue("overflow", shows(""""--o": "visible"""", """"overflow": "var(--o)""""))
+        assertTrue("missing: visible, its first value", shows(""""overflow": "var(--o)""""))
+        assertFalse(shows(""""--o": "hidden"""", """"overflow": "var(--o)""""))
+        val turning = styled(""""card": [{"--a": "rotating 2s linear infinite"}, {"animation": "var(--a)"}]""")
+        shadowOf(Looper.getMainLooper()).idleFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue("animation", all(turning).filterIsInstance<CardSurface>().first().rotation != 0f)
+    }
+
+    /** The icon's list and the picture's are one style: a later `inherit` takes the icon's value back. */
+    @Test fun thePicturesListGoesOverTheIconsBeforeItsNamesCount() {
+        fun width(picture: String): Int {
+            val card = styled(""""card": [{"--x": "30px"}], "icon": [{"--x": "80px"}], "entity_picture": [$picture{"width": "var(--x)"}]""", """"show_entity_picture": true, "entity_picture": "/local/a.png",""")
+            return all(card).filterIsInstance<android.widget.ImageView>().first { it.visibility == View.VISIBLE }.width
+        }
+        assertEquals("the icon's", 80, width(""))
+        assertEquals("inherit: the card's", 30, width("""{"--x": "inherit"}, """))
+        assertEquals("its own", 50, width("""{"--x": "50px"}, """))
+    }
+
+    /** `var(--missing, unset)` is the keyword, not a value that says "unset". */
+    @Test fun aKeywordAsAFallbackIsThatKeyword() {
+        fun name(vararg lines: String) = text(styled(""""card": [{"color": "#00ff00"}, {"font-size": "24px"}], "name": [${lines.joinToString { "{$it}" }}]"""), "Lamp")
+        for (word in listOf("unset", "inherit", "revert")) {
+            assertEquals(word, 0xFF00FF00.toInt(), name(""""color": "var(--no, $word)"""").currentTextColor)
+            assertEquals(word, 24f, name(""""font-size": "var(--no, $word)"""").textSize, 0.01f)
+        }
+        assertEquals("medium", 16f, name(""""font-size": "var(--no, initial)"""").textSize, 0.01f)
+        assertEquals("no padding", name().height, name(""""padding": "var(--no, initial)"""").height)
+        val ink = text(styled(""), "Lamp").currentTextColor
+        assertEquals("an icon's too", ink, icon(styled(""""icon": [{"color": "var(--no, unset)"}]""")).tintColor)
+        assertEquals("a width", icon(styled(""""icon": [{"width": "auto"}]""")).width, icon(styled(""""icon": [{"width": "var(--no, unset)"}]""")).width)
+    }
+
+    /** `margin: auto` keeps the icon in the middle of its cell, whatever the cell says. A picture goes where it says, to the start if that's missing. */
+    @Test fun aMissingAlignmentIsTheStartForAPictureAndNothingForAnIcon() {
+        fun place(cell: String, more: String = "", part: String = """"icon": [{"width": "24px"}, {"height": "24px"}]"""): Rect {
+            val card = styled(""""img_cell": [{"height": "90px"}, $cell], $part""", more)
+            return box(card, if (more.isEmpty()) icon(card) else all(card).filterIsInstance<android.widget.ImageView>().first { it.visibility == View.VISIBLE })
+        }
+        val middle = place("""{"opacity": "1"}""")
+        for (value in listOf("flex-start", "flex-end", "var(--not-there)")) for (name in listOf("justify-content", "align-items")) assertEquals("$name: $value", middle, place("""{"$name": "$value"}"""))
+        val picture = """"show_entity_picture": true, "entity_picture": "/local/a.png","""
+        fun left(value: String) = place("""{"justify-content": "$value"}""", picture, """"entity_picture": [{"width": "40px"}]""").left
+        assertEquals(left("flex-start"), left("var(--not-there)"))
+        assertTrue(left("center") > left("flex-start"))
+        fun lock(name: String, value: String): Rect {
+            val card = styled(""""lock": [{"$name": "$value"}]""", """"lock": {"enabled": true},""")
+            return box(card, all(card).filterIsInstance<MdiIconView>().single { it.icon == "mdi:lock-outline" })
+        }
+        assertEquals("a lock's start", lock("justify-content", "flex-start"), lock("justify-content", "var(--not-there)"))
+        assertEquals("it stretches, so the middle", lock("align-items", "center"), lock("align-items", "var(--not-there)"))
+    }
+
+    /** Most cards name no variable. Their lists are handed on as they are, and nothing is worked out for them. */
+    @Test fun aListWithoutAVariableCostsNothing() {
+        val around = lazy<Map<String, String>> { throw AssertionError("worked out for nothing") }
+        val list = dev.glassworks.engine.vitro.cards.ButtonCardCss.part(JSONObject("""{"styles": {"name": [{"color": "red"}, {"padding": "4px"}]}}"""), null, "name")
+        val kit = dev.glassworks.engine.vitro.cards.ButtonCardVars
+        org.junit.Assert.assertSame(list, kit.filled(list, around))
+        org.junit.Assert.assertSame(around, kit.inside(list, around))
+    }
+
+    /** The lines of a wrapping name in just the room [fits] takes, without what no reader sees. */
+    private fun lines(name: String, fits: String, style: String = """{"white-space": "normal"}"""): List<String> {
+        put("light.a", "on")
+        val card = button(JSONObject("""{"type": "custom:button-card", "entity": "light.a", "styles": {"name": [$style]}}""").put("name", name).toString(), 400)
+        val tv = text(card, name)
+        val w = kotlin.math.ceil(android.text.Layout.getDesiredWidth(fits, tv.paint)).toInt() + 1 + tv.paddingLeft + tv.paddingRight
+        tv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        val l = tv.layout
+        return (0 until l.lineCount).map { l.text.substring(l.getLineStart(it), l.getLineEnd(it)).filterNot { c -> c in "\u200b\u200e\u200f" }.trim() }
+    }
+
+    private fun aWrappedNameBreaksAfterAHyphen() {
+        assertEquals(listOf("Long name that", "wraps when white-", "space is missing"), lines("Long name that wraps when white-space is missing", "wraps when white-"))
+        assertEquals("semi-", lines("semi-automatic", "automatic").first())
+        assertEquals("no room for the hyphen", listOf("a", "white-", "space"), lines("a white-space", "white-"))
+        // Not where Unicode's rules keep them together.
+        assertEquals(listOf("Room", "10-12"), lines("Room 10-12", "Room 10-"))
+        assertEquals(listOf("Set", "-5"), lines("Set -5", "Set -"))
+        assertEquals("a no-break hyphen", listOf("a", "white\u2011space"), lines("a white\u2011space", "white\u2011space"))
+        assertEquals("after a Hebrew letter", listOf("\u05d0", "\u05d1\u05d9\u05ea-\u05e1\u05e4\u05e8"), lines("\u05d0 \u05d1\u05d9\u05ea-\u05e1\u05e4\u05e8", "\u05d1\u05d9\u05ea-\u05e1\u05e4\u05e8"))
+        assertEquals("between characters", listOf("\u5ba2\u5385", "\u706f\u5149"), lines("\u5ba2\u5385\u706f\u5149", "\u5ba2\u5385"))
+        assertEquals("on one line, a hyphen is no break", 1, lines("white-space", "white-space", "").size)
+    }
+
+    @Test fun aWrappedNameBreaksAfterAHyphenAt1() = aWrappedNameBreaksAfterAHyphen()
+    @Test @Config(qualifiers = "tvdpi") fun aWrappedNameBreaksAfterAHyphenAt133() = aWrappedNameBreaksAfterAHyphen()
+    @Test @Config(qualifiers = "hdpi") fun aWrappedNameBreaksAfterAHyphenAt15() = aWrappedNameBreaksAfterAHyphen()
+    @Test @Config(qualifiers = "xhdpi") fun aWrappedNameBreaksAfterAHyphenAt2() = aWrappedNameBreaksAfterAHyphen()
+    @Test @Config(qualifiers = "420dpi") fun aWrappedNameBreaksAfterAHyphenAt2625() = aWrappedNameBreaksAfterAHyphen()
+
+    /** The break is in what's drawn: the text stays, for TalkBack, and a state that keeps it on one line cuts it as before. */
+    @Test fun aHyphensBreakGoesWithTheWrapping() {
+        put("light.a", "on")
+        val card = button("""{"type": "custom:button-card", "entity": "light.a", "name": "An extra-long name for this-and-that room",
+            "styles": {"name": [{"white-space": "normal"}]}, "state": [{"value": "off", "styles": {"name": [{"white-space": "nowrap"}]}}]}""", 120)
+        val name = text(card, "An extra-long name for this-and-that room")
+        assertTrue(name.lineCount > 1)
+        put("light.a", "off")
+        layout(card, 120)
+        assertEquals(1, name.lineCount)
+        assertTrue("cut: ${name.layout.text}", '\u200b' !in name.layout.text && (name.layout.getEllipsisCount(0) > 0 || '\u2026' in name.layout.text))
+        assertEquals("An extra-long name for this-and-that room", name.text.toString())
+        put("light.a", "on")
+        layout(card, 120)
+        assertTrue(name.lineCount > 1 && '\u200b' in name.layout.text)
     }
 
     private fun layout(v: View, width: Int) {

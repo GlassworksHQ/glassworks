@@ -39,6 +39,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -131,6 +132,104 @@ class ButtonCardFlexAndLayoutTest {
     }
 
     @Test
+    fun fractionalRowsKeepBothEndsOfTheGridAligned() = atPanelDensities { host, dp ->
+        for (align in listOf("start", "center", "end")) {
+            val options = """"name":"Desk","section_mode":true,"show_icon":false,"custom_fields":{"f":"Field"},
+                "styles":{"card":[{"height":"244px","border":"none","padding":"0"}],
+                "grid":[{"grid-template-areas":"'n' '.' '.' '.' '.' '.' '.' 'f'","grid-template-columns":"1fr",
+                    "grid-template-rows":"repeat(8, 1fr)","align-content":"$align"}],
+                "name":[{"align-self":"start"}],"custom_fields":{"f":[{"align-self":"end"}]}}"""
+            val card = buildCard(host, options, (320 * dp).roundToInt())
+            val field = text(card, "Field")
+            assertEquals("$align first row at $dp", 0, posIn(text(card, "Desk"), card).second)
+            assertEquals("$align last row at $dp", card.height, posIn(field, card).second + field.height)
+        }
+    }
+
+    @Test
+    fun fixedRowsKeepTheirFractionsUntilTheGridEdgesAreSnapped() = atPanelDensities { host, dp ->
+        for (row in listOf("30.5px", "12.5%")) {
+            val height = if (row.endsWith("%")) """{"height":"244px"},""" else ""
+            val options = """"name":"Desk","show_icon":false,"custom_fields":{"f":"Field"},
+                "styles":{"card":[$height{"border":"none"},{"padding":"0"}],
+                "grid":[{"grid-template-areas":"'n' '.' '.' '.' '.' '.' '.' 'f'","grid-template-columns":"1fr",
+                    "grid-template-rows":"repeat(8, $row)","align-content":"start"}],
+                "name":[{"align-self":"start"},{"letter-spacing":"1px"}],"custom_fields":{"f":[{"align-self":"end"}]}}"""
+            val card = buildCard(host, options, (320 * dp).roundToInt())
+            val field = text(card, "Field")
+            assertEquals("$row exact height at $dp", 244 * dp, card.exactHeightPx, 0.01f)
+            assertEquals("$row measured height at $dp", (244 * dp).roundToInt(), card.height)
+            assertEquals("$row last row at $dp", card.height, posIn(field, card).second + field.height)
+        }
+    }
+
+    @Test
+    fun fractionalGapsStayBetweenTheRowsAtEveryDensity() = atPanelDensities { host, dp ->
+        fun check(track: String, gap: String, fixedHeight: Int? = null) {
+            val fields = ('a'..'h').joinToString { """"$it":"$it"""" }
+            val sizes = if (track == "auto") ('a'..'h').joinToString { """"$it":[{"height":"26px"}]""" } else ""
+            val height = fixedHeight?.let { """{"height":"${it}px"},""" }.orEmpty()
+            val options = """"show_icon":false,"show_name":false,"custom_fields":{$fields},
+                "styles":{"card":[$height{"border":"none"},{"padding":"0"}],
+                "grid":[{"grid-template-areas":"'a' 'b' 'c' 'd' 'e' 'f' 'g' 'h'"},{"grid-template-columns":"1fr"},
+                    {"grid-template-rows":"repeat(8, $track)"},{"row-gap":"$gap"},{"align-items":"stretch"}],
+                "custom_fields":{$sizes}}"""
+            val card = buildCard(host, options, (320 * dp).roundToInt())
+            val total = fixedHeight ?: 243
+            assertEquals("$track exact at $dp", total * dp, card.exactHeightPx, 0.01f)
+            assertEquals("$track measured at $dp", (total * dp).roundToInt(), card.height)
+            val last = text(card, "h")
+            assertEquals("$track bottom at $dp", card.height, posIn(last, card).second + last.height)
+            val fourth = text(card, "d")
+            assertEquals("$track fourth at $dp", 3.0 * (total + 5) * dp / 8, posIn(fourth, card).second.toDouble(), 1.0)
+        }
+        check("26px", "5px")
+        check("26px", "5px", 243)
+        check("auto", "5px")
+        check("1fr", "2%", 250)
+    }
+
+    @Test
+    fun percentageGapsUseTheIntrinsicGridHeightWithoutIncreasingIt() = atPanelDensities { host, dp ->
+        // Chromium lays the last row past the 208 px grid. Percentage gaps don't count toward its intrinsic height.
+        val options = """"name":"Desk","show_icon":false,"custom_fields":{"f":"Field"},
+            "styles":{"card":[{"border":"none"},{"padding":"0"}],
+            "grid":[{"grid-template-areas":"'n' '.' '.' '.' '.' '.' '.' 'f'"},{"grid-template-columns":"1fr"},
+                {"grid-template-rows":"repeat(8, 26px)"},{"row-gap":"2%"},{"align-items":"stretch"}]}}"""
+        val card = buildCard(host, options, (320 * dp).roundToInt())
+        val last = text(card, "Field")
+        assertEquals("exact at $dp", 208 * dp, card.exactHeightPx, 0.01f)
+        assertEquals("measured at $dp", (208 * dp).roundToInt(), card.height)
+        assertEquals("last edge at $dp", 237.09375 * dp, posIn(last, card).second + last.height.toDouble(), 1.0)
+    }
+
+    @Test
+    fun rtlColumnsSnapTheirGapsFromTheRight() = atPanelDensities { host, dp ->
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(FrontendLocale(language = "he"), notify = false)
+            for (gap in listOf("5px", "2%")) {
+                val track = if (gap == "5px") "26px" else "1fr"
+                val width = ((if (gap == "5px") 243 else 250) * dp).roundToInt()
+                val options = """"show_icon":false,"show_name":false,"custom_fields":{"a":"A","b":"B","c":"C"},
+                    "styles":{"card":[{"border":"none"},{"padding":"0"}],
+                    "grid":[{"grid-template-areas":"'a b b b b b b c'"},{"grid-template-columns":"repeat(8, $track)"},
+                        {"grid-template-rows":"30px"},{"column-gap":"$gap"},{"justify-items":"stretch"}]}}"""
+                val card = buildCard(host, options, width)
+                val first = text(card, "A")
+                assertEquals("$gap right at $dp", width, posIn(first, card).first + first.width)
+                assertEquals("$gap left at $dp", 0, posIn(text(card, "C"), card).first)
+                val middle = text(card, "B")
+                val inset = if (gap == "5px") 31.0 * dp else width * 1.02 / 8
+                assertEquals("$gap span start at $dp", inset, posIn(middle, card).first.toDouble(), 1.0)
+                assertEquals("$gap span end at $dp", width - inset, posIn(middle, card).first + middle.width.toDouble(), 1.0)
+            }
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
     fun gridAlignmentAppliesAfterAutomaticAndFractionalRowsAreSized() = atPanelDensities { host, dp ->
         fun check(section: Boolean, align: String, tall: Int, short: Int, rows: String? = null) {
             val grid = JSONObject().put("align-content", align).put("grid-template-rows", rows)
@@ -206,7 +305,13 @@ class ButtonCardFlexAndLayoutTest {
             card.layout(0, 0, width, card.measuredHeight)
             assertEquals((35 * dp).roundToInt(), name.height)
             assertTrue(name.background != null)
-            if (state == "on") assertTrue(field.height < name.height) else assertEquals((50 * dp).roundToInt(), field.height)
+            if (state == "on") {
+                assertTrue(field.height < name.height)
+            } else {
+                // Chromium places the field from 35 to 85 CSS px. At 213 dpi those edges are 66 device px apart.
+                assertEquals(name.bottom, field.top)
+                assertEquals((85 * dp).roundToInt(), field.bottom - name.top)
+            }
         }
     }
 
@@ -394,6 +499,78 @@ class ButtonCardFlexAndLayoutTest {
         )
         assertEquals(140 to 92, icon(p6).let { it.width to it.height })
         assertEquals(0, icon(p6).top)
+    }
+
+    /**
+     * A picture's own height stretches it (#5592). The sizes are Home Assistant's page's with button-card 7.1.1 in GeckoView, 12-31: a
+     * picture of 480 x 270, CSS px, its paddings in it, and the cell's height, in a cell of 200 px.
+     */
+    @Test
+    fun aPicturesHeightIsWhatGeckoViewMakesOfIt() = atPanelDensities { host, dp ->
+        val shape = 270f / 480f
+        fun check(what: String, wide: Float, high: Float, cell: Float, picture: String, more: String = "", card: String = "", within: Float = 200f, file: Bitmap = solidBitmap(480, 270, Color.RED)) {
+            val v = buildCard(host, """"entity": "light.desk", "show_name": false, "show_entity_picture": true, "entity_picture": "/local/a.png",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}$card], $more "entity_picture": [$picture]}""", (within * dp).roundToInt(), bitmap = file)
+            val pic = picture(v)
+            val box = pic.parent as View
+            fun near(name: String, css: Float, px: Int) = assertTrue("$what at $dp: $name ${css * dp}, Vitro $px", abs(css * dp - px) <= 1.5f)
+            near("wide", wide, pic.width)
+            near("high", high, pic.height)
+            near("the cell", cell, box.height)
+            // In the middle of the cell, over its edges too.
+            near("top", (cell - high) / 2, pic.top)
+        }
+        fun lines(part: String, vararg l: String) = """"$part": [${l.joinToString { "{$it}" }}],"""
+        check("px", 60f, 60f, 60f, """{"width": "60px"}, {"height": "60px"}""")
+        check("lower than its shape", 80f, 20f, 20f, """{"width": "80px"}, {"height": "20px"}""")
+        check("em", 50f, 33.6f, 33.6f, """{"width": "50px"}, {"height": "2em"}""")
+        check("the icon's", 60f, 70f, 70f, """{"width": "60px"}""", lines("icon", """"height": "70px""""))
+        check("auto over the icon's", 60f, 60 * shape, 60 * shape, """{"width": "60px"}, {"height": "auto"}""", lines("icon", """"height": "20px""""))
+        check("a missing variable over the icon's", 50f, 50 * shape, 50 * shape, """{"width": "50px"}, {"height": "var(--no)"}""", lines("icon", """"height": "66px""""))
+        val own = 80 * shape + 8
+        check("% of a cell the picture makes", 88f, own / 2 + 8, own, """{"width": "80px"}, {"height": "50%"}, {"padding": "4px"}""")
+        check("% of a cell with a height", 88f, 53f, 90f, """{"width": "80px"}, {"height": "50%"}, {"padding": "4px"}""", lines("img_cell", """"height": "90px""""))
+        check("all of it", 60f, 90f, 90f, """{"width": "60px"}, {"height": "100%"}""", lines("img_cell", """"height": "90px""""))
+        check("higher than the cell", 60f, 120f, 60f, """{"width": "60px"}, {"height": "120px"}""", lines("img_cell", """"height": "60px""""))
+        check("its shape's width", 40 / shape, 40f, 40f, """{"width": "auto"}, {"height": "40px"}""")
+        check("no width, so the card's 40%", 80f, 40f, 40f, """{"height": "40px"}""")
+        check("its shape's width under a max-height", 25 / shape, 25f, 25f, """{"width": "auto"}""", lines("icon", """"max-height": "25px""""))
+        check("auto width follows the capped height", 25 / shape, 25f, 25f, """{"width": "auto"}, {"height": "80px"}""", lines("icon", """"max-height": "25px""""))
+        check("the file's own size", 64f, 64f, 64f, """{"width": "auto"}""", file = solidBitmap(64, 64, Color.RED))
+        check("auto, % of a cell with a height", 45 / shape, 45f, 90f, """{"width": "auto"}, {"height": "50%"}""", lines("img_cell", """"height": "90px""""))
+        check("the icon's max-height", 80f, 25f, 25f, """{"width": "80px"}""", lines("icon", """"max-height": "25px""""))
+        check("a cell too narrow", 200f, 50f, 50f, """{"width": "300px"}, {"height": "50px"}""")
+        // It shrinks to the cell, though not below the width its height gives it.
+        check("% of its own cell, too narrow", 75f, own / 2 + 8, own, """{"width": "80px"}, {"height": "50%"}, {"padding": "4px"}""", within = 75f)
+        check("its max-height, in a narrow cell", 60f, 25f, 25f, """{"width": "80px"}""", lines("icon", """"max-height": "25px""""), within = 60f)
+        check("as narrow as its height lets it", 40 / shape, 40f, 40f, """{"width": "300px"}, {"height": "40px"}""", within = 50f)
+        check("a card of fixed height", 60f, 40f, 120f, """{"width": "60px"}, {"height": "40px"}""", card = """, {"height": "120px"}""")
+        check("% in one", 60f, 60f, 120f, """{"width": "60px"}, {"height": "50%"}""", card = """, {"height": "120px"}""")
+    }
+
+    /** Lengths Vitro sizes are drawn natively. A calculation goes to the web view, as it does for a width. */
+    @Test
+    fun aPicturesHeightInACalculationStaysInTheWebView() {
+        fun of(line: String) = reasons("""{"type": "custom:button-card", "show_entity_picture": true, "styles": {"entity_picture": [$line]}}""")
+        for (height in listOf("50px", "2em", "50%", "auto")) assertEquals(height, emptySet<String>(), of("""{"height": "$height"}"""))
+        assertTrue(of("""{"width": "calc(100% - 4px)"}""").isNotEmpty())
+        assertTrue(of("""{"height": "calc(100% - 4px)"}""").isNotEmpty())
+    }
+
+    /** It fills its box, round corners or not: both ways of drawing it stretch it. */
+    @Test
+    fun aPictureWithAHeightIsStretched() {
+        val halves = Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED); for (x in 0 until 40) for (y in 10 until 20) setPixel(x, y, Color.BLUE) }
+        for (corners in listOf("0", "50%")) {
+            val v = buildCard(activity, """"show_name": false, "show_entity_picture": true, "entity_picture": "/local/a.png",
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}], "entity_picture": [{"width": "60px"}, {"height": "80px"}, {"border-radius": "$corners"}]}""", bitmap = halves)
+            val pic = picture(v)
+            val bmp = Bitmap.createBitmap(pic.width, pic.height, Bitmap.Config.ARGB_8888).also { pic.draw(Canvas(it)) }
+            assertEquals("$corners: near its top", Color.RED, bmp.getPixel(bmp.width / 2, 3))
+            assertEquals("$corners: over the middle", Color.RED, bmp.getPixel(bmp.width / 2, bmp.height / 2 - 4))
+            assertEquals("$corners: under it", Color.BLUE, bmp.getPixel(bmp.width / 2, bmp.height / 2 + 4))
+            assertEquals("$corners: near its foot", Color.BLUE, bmp.getPixel(bmp.width / 2, bmp.height - 4))
+        }
     }
 
     @Test
@@ -955,7 +1132,10 @@ class ButtonCardFlexAndLayoutTest {
                 val strFlow = text(c56, "StrHFlow")
                 assertTrue("${dpi}dpi flow height: fit-content < 60", fitFlow.height < px(40f))
                 assertEquals("${dpi}dpi flow height: fit-content y=0", 0, posIn(fitFlow, c56).second)
-                assertEquals("${dpi}dpi flow stretch height=60", px(60f), strFlow.height)
+                // At 420 dpi the two 60 px rows share 315 device px. The second runs from 158 to 315.
+                val stretchTop = posIn(strFlow, c56).second
+                assertEquals("${dpi}dpi flow stretch top", px(60f), stretchTop)
+                assertEquals("${dpi}dpi flow stretch bottom", px(120f), stretchTop + strFlow.height)
                 val fitW = text(c56, "FitW")
                 assertTrue("${dpi}dpi abs width: fit-content < 120", fitW.width < px(120f))
                 assertEquals("${dpi}dpi abs width: fit-content x=10", px(10f), posIn(fitW, c56).first)

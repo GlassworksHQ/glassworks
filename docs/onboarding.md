@@ -257,7 +257,7 @@ line, both ways:
 - `{"id":1,"op":"state"}` → `{"id":1,"ok":true,"state":…}`. The state is channel.ts's `SetupState`:
   `ip` (wlan0 IPv4), `ha.discovered` (the HA address the app found itself: `ha_url_source` `mdns` or
   `esphome`, not `manual`), `ha.url` (the address in use, `KioskPrefs.haBase`, "" until known),
-  `ha.signedIn`, `ha.signinUrl` (`http://<ip>:8099/signin` once there is an ip and an HA address),
+  `ha.signedIn`, `ha.added` (Home Assistant has added the panel, `KioskPrefs.haSeen`; false when that was left for later), `ha.signinUrl` (`http://<ip>:8099/signin` once there is an ip and an HA address),
   `ha.dashboards` (selectable dashboard labels once signed in),
   `ha.dashboard` (the current label), `ha.engine` (`browser` or `vitro`), and optional `ha.compatibility` (label to browser card count, -1 for the full frontend, absent for unchecked),
   `shards` (USB only, available official packages with their names, descriptions and required resources),
@@ -669,8 +669,15 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    one stays, where the last one to answer used to win. One that was picked stays until somebody picks again, which the code's
    back arrow leads to. A typed address that doesn't work stays in its field, with why under it (`discovery/NoHome.kt`, the
    same words here and in Pocket's setup): the name wasn't found, nothing answered, the connection was refused, something else
-   answered, or the certificate isn't trusted, is for another address, has expired or isn't valid yet. Where an address was
-   tried in several ways, the reason that says most is the one shown.
+   answered, or the certificate isn't trusted, is for another address, has expired or isn't valid yet. For HTTP 502, 503 or
+   504, setup suggests waiting a minute before trying again. Home Assistant may still be starting, or a proxy may be
+   unavailable. For other unexpected answers, setup suggests checking the port and whether to use HTTP or HTTPS.
+   On Android 9 and earlier, a TLS version mismatch points to **Intermediate v6** in Home Assistant's
+   [Settings → System → Network → HTTP server → SSL profile](https://www.home-assistant.io/integrations/http/).
+   This lets the device use TLS 1.2. If a reverse proxy handles HTTPS, it needs to accept TLS 1.2 there instead.
+   Certificate errors take priority. A connection closing during the handshake alone doesn't identify the cause.
+   Where an address was tried in several ways, the reason that says most is the one shown. Discovery logs the source,
+   protocol, result and elapsed time of each probe without the home's name or address.
    Glassworks Pocket's setup runs the same search, with the same words and times (`pocket/setup/SearchScenes.kt`). Only what
    there is to check is its own: a phone may be out. Without Wi-Fi it says so at once, and "Look again" then looks for 1.8
    seconds (`FIND_NO_USE_MS`), as there's nothing to find.

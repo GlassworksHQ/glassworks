@@ -178,11 +178,6 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         // disc at 20 %. A color `rgb(...)` can't read drops both: the icon inherits the text color, and the disc is
         // clear. `.shape.disabled` reads `--icon-color-disabled` and `--shape-color-disabled`, which it doesn't set.
         if (iconColorSet && active) setShapeColor(iconColor)
-        // `icon_type: entity-picture`: the entity's picture (`entity_picture_local`, else `entity_picture`) in a
-        // mushroom-shape-avatar instead of the icon, when it has one.
-        if (appearance.iconType == "entity-picture") {
-            setShapePicture(s?.let { (it.attributes["entity_picture_local"] as? String)?.ifEmpty { null } ?: (it.attributes["entity_picture"] as? String)?.ifEmpty { null } })
-        }
         // renderStateInfo: HA's formatEntityState ("Unavailable", an option's label).
         setSecondary(s?.formattedState() ?: "…")
         // mushroom-select-option-control is always drawn (hasControls is true); an option that isn't in the list

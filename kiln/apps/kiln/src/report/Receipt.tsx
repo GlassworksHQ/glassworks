@@ -5,9 +5,14 @@ import { useKilnT } from '../i18n/kiln';
 import { inspectEvidence, reopenOriginal, type BootEvidence } from './bootEvidence';
 import {
   deleteReceipt,
+  extendable,
+  follow,
   forget,
   HandoffError,
+  lastDay,
+  normalizeContact,
   readReceipt,
+  remember,
   sendOriginal,
   tickets,
   type FollowUp,
@@ -15,8 +20,11 @@ import {
   type Ticket,
 } from './handoff';
 import { CopyReport, ReportPreview } from './CopyReport';
+import { ReceiptContact } from './ReceiptContact';
 import x from './handoff.module.css';
 
+/** How soon "seen" may be said again after it didn't reach Gather. A mail waits longer than that. */
+const sayAgain = 20_000;
 type Result = NonNullable<Awaited<ReturnType<typeof inspectEvidence>>>;
 const clock = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -136,11 +144,15 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fraction, progress] = useState<number>();
-  const [status, error] = useState<number>();
+  const [status, error] = useState<number | 'contact' | 'meanwhile'>();
+  const [badContact, setBadContact] = useState(false);
   const running = useRef<AbortController | null>(null);
   /** What runs is the background refresh: a click takes its place. */
   const polling = useRef(false);
   const [saved] = useState(() => tickets().some((item) => item.id === ticket.id));
+  const end = useRef(ticket.expires);
+  /** Someone asked for this receipt just now, so they see what it says. */
+  const here = useRef(false);
   const [source] = useState(
     () => local ?? (ticket.original?.frame === ticket.frame ? reopenOriginal(ticket.original) : undefined),
   );
@@ -154,10 +166,11 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   }, [ticket.id]);
 
   const perform = useCallback(
-    async (task: (signal: AbortSignal) => Promise<Receipt | null>, quiet = false) => {
+    // `contact`: for a change of the contact, what is wrong with it once it failed and this is what Gather has.
+    async (task: (signal: AbortSignal) => Promise<Receipt | null>, quiet = false, contact?: (latest: Receipt, code: number) => 'contact' | 'meanwhile' | undefined) => {
       if (running.current && (quiet || !polling.current)) return;
       running.current?.abort();
-      if (ticket.expires <= Date.now()) {
+      if (lastDay(ticket) <= Date.now()) {
         remove();
         return;
       }
@@ -171,8 +184,15 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
       try {
         const updated = await task(op.signal);
         if (op.signal.aborted) return;
-        if (updated) setReceipt(updated);
-        else remove();
+        if (updated) {
+          here.current = !quiet;
+          setReceipt(updated);
+          // A reply can move the end. Keep the key to the report as long as that.
+          if (saved && updated.expires !== end.current) {
+            end.current = updated.expires;
+            remember(follow(ticket, updated));
+          }
+        } else remove();
         error(undefined);
       } catch (e) {
         if (op.signal.aborted) return;
@@ -184,7 +204,8 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
             const latest = await readReceipt(ticket, op.signal).catch(() => undefined);
             if (running.current !== op) return;
             if (latest) setReceipt(latest);
-            if (!latest || latest.request) error(code);
+            if (contact) error(latest ? contact(latest, code) : 'contact');
+            else if (!latest || latest.request) error(code);
           }
         }
       } finally {
@@ -195,7 +216,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
         }
       }
     },
-    [ticket, remove],
+    [ticket, remove, saved],
   );
   const refresh = useCallback(
     (quiet = false) => perform((signal) => readReceipt(ticket, signal), quiet),
@@ -205,7 +226,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   useEffect(() => {
     if (gone) return;
     if (!initial) void refresh();
-    const expires = setTimeout(remove, Math.max(0, ticket.expires - Date.now()));
+    const expires = setTimeout(remove, Math.max(0, lastDay(ticket) - Date.now()));
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible' && !running.current) void refresh(true);
     }, 20_000);
@@ -218,6 +239,59 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   }, [ticket, initial, gone, refresh, remove]);
 
   const ask = receipt?.request;
+  // Gather mails about a reply nobody has seen. An open tab alone doesn't count: only someone who is using it.
+  const news = receipt && (receipt.reply?.at ?? ask?.at);
+  const mails = receipt?.mail === 'on' || receipt?.mail === 'sent';
+  useEffect(() => {
+    if (!news || !mails) return;
+    const op = new AbortController();
+    const events = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'];
+    let pause: ReturnType<typeof setTimeout> | undefined;
+    // Which message: a newer one that isn't on this page yet still gets its mail.
+    const seen = () => {
+      stop();
+      readReceipt(ticket, op.signal, { op: 'seen', at: news }).catch(() => {
+        if (!op.signal.aborted) pause = setTimeout(listen, sayAgain);
+      });
+    };
+    const listen = () => {
+      for (const e of events) window.addEventListener(e, seen, { passive: true });
+    };
+    const stop = () => {
+      for (const e of events) window.removeEventListener(e, seen);
+    };
+    if (here.current) seen();
+    else listen();
+    return () => {
+      stop();
+      clearTimeout(pause);
+      op.abort();
+    };
+  }, [news, mails, ticket]);
+
+  async function saveContact(contact: string | undefined, mail?: string) {
+    let done = false;
+    const wrong = (latest: Receipt, code: number) => {
+      const mails = !!latest.mail && latest.mail !== 'stopped';
+      const saved = latest.contact === (contact && normalizeContact(contact)) && mails === !!mail;
+      // 409: a newer change from another tab, or from an email. That is what counts now, so it is what they see.
+      done = saved || code === 409;
+      return saved ? undefined : code === 409 ? 'meanwhile' : 'contact';
+    };
+    setBadContact(false);
+    await perform(async (signal) => {
+      try {
+        const updated = await readReceipt(ticket, signal, { op: 'contact', ...(contact ? { contact } : {}), ...(mail ? { mail } : {}) });
+        done = true;
+        return updated;
+      } catch (e) {
+        if (!(e instanceof HandoffError && e.status === 400)) throw e;
+        setBadContact(true);
+        return receipt ?? null;
+      }
+    }, false, wrong);
+    return done;
+  }
   function answer(result?: Result) {
     if (!ask) return;
     if (!result) {
@@ -278,6 +352,8 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
               <span>
                 {item.declined
                   ? t('handoff.declined')
+                  : item.gone
+                    ? t('handoff.fileGone')
                   : item.kind === 'boot' && item.size
                     ? t('handoff.bytes', { bytes: item.size })
                     : item.kind === 'checksum'
@@ -286,6 +362,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
               </span>
             </div>
           ))}
+          <ReceiptContact receipt={receipt} busy={busy} problem={badContact} edited={() => { setBadContact(false); }} save={saveContact} />
           <details>
             <summary>{t('handoff.show')}</summary>
             <ReportPreview title={receipt.title} body={receipt.body} />
@@ -296,10 +373,9 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
               </>
             )}
             {receipt.note && <p className={x.note}>{receipt.note}</p>}
-            {receipt.contact && <p className={x.note}>{t('handoff.contact')} · {receipt.contact}</p>}
             <CopyReport title={receipt.title} body={receipt.body} />
           </details>
-          <p className="small">{t('handoff.expires', { when: clock(receipt.expires) })}</p>
+          <p className="small">{extendable(receipt) ? t('handoff.expiresWeek', { when: clock(receipt.expires) }) : t('handoff.expires', { when: clock(receipt.expires) })}</p>
           {saved ? (
             <div className={x.links}>
               <a className="link" href={link} rel="noreferrer" target="_blank">
@@ -322,7 +398,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
       )}
       {status !== undefined && (
         <p role="alert" className="status err">
-          {status === 422 ? t('handoff.changed') : t('handoff.error')}
+          {status === 'contact' ? t('handoff.contactFailed') : status === 'meanwhile' ? t('handoff.contactMeanwhile') : status === 422 ? t('handoff.changed') : t('handoff.error')}
         </p>
       )}
       <div className={x.actions}>

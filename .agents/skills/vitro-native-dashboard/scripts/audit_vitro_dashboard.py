@@ -857,7 +857,8 @@ def _ignored_keys(ctype: str, card: dict):
             return True
         if not parent:
             return (key in listed["anyCard"] and ctype not in listed["anyCardExcept"]) or markdown(key)
-        return not ctype.startswith("custom:") and parent.endswith("_action") and key in listed["haActions"]
+        ha_action_card = not ctype.startswith("custom:") or ctype in listed.get("haActionsCustom", {})
+        return ha_action_card and parent.endswith("_action") and key in listed["haActions"]
 
     return ignores
 
@@ -1589,7 +1590,13 @@ def button_card_reason(card: dict, templates: dict, has_templates_url: bool = Fa
         return "a template operator without JavaScript"
     rendered = {k for t in texts if isinstance(t.get("custom_fields"), dict) for k, v in t["custom_fields"].items() if v is not None}
     for t in texts:
-        for part, styles in _button_card_style_lists(t.get("styles"), rendered):
+        styles_map = t.get("styles")
+        if isinstance(styles_map, dict):
+            for part in ("tooltip", "spinner"):
+                v = styles_map.get(part)
+                if js_truthy(v) and not isinstance(v, (str, list)):
+                    return f"`styles.{part}` isn't a list of styles. button-card itself shows an error for this"
+        for part, styles in _button_card_style_lists(styles_map, rendered):
             if isinstance(styles, str) or not js_truthy(styles):
                 continue
             if not isinstance(styles, list):
@@ -1655,6 +1662,8 @@ def bubble_sub_reasons(card: dict) -> list[str]:
     sections = [given.get("main"), given.get("bottom")] if isinstance(given, dict) else [given]
     if card.get("card_type") == "sub-buttons":
         sections = sections[1:]
+    elif card.get("card_type") == "pop-up" and isinstance(given, dict):
+        sections = sections[:1]
     items = [b for section in sections if isinstance(section, list) for b in section]
     buttons = [b for i in items for b in (i["group"] if isinstance(i, dict) and isinstance(i.get("group"), list) else [i])]
     buttons = [b for b in buttons if isinstance(b, dict)]

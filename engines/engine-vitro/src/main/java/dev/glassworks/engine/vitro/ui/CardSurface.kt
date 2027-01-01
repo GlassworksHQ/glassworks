@@ -584,7 +584,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         // hui-warning has no action: no tap, hold or ripple while it's in the card's place.
         if (notFoundWarning != null) return false
         return try {
-            super.dispatchTouchEvent(ev)
+            room?.consumes(ev) == true || super.dispatchTouchEvent(ev)
         } catch (e: Throwable) {
             VitroFailures.containOrThrow(e)
             fail("touch", e)

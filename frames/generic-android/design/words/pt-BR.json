@@ -62,6 +62,9 @@
       "em": "no tablet",
       "a": "ao tablet",
       "por": "pelo tablet"
+    },
+    "screenLock": {
+      "line": "Este tablet tem PIN, padrão ou senha, então alguém teria que desbloqueá-lo toda vez que a tela apagasse. O Glassworks mantém a tela ligada até você escolher um tempo limite de inatividade nas configurações de Tela. Antes de ativá-lo, defina Configurações → Segurança → Bloqueio de tela como “Nenhum” ou “Deslizar”."
     }
   },
   "picker": {

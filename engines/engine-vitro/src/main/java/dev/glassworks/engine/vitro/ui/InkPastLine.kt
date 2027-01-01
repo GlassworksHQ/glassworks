@@ -48,7 +48,7 @@ internal fun TextView.drawText(canvas: Canvas, past: Int, shift: Int = 0, clipRi
         else -> spare shr 1
     }
     canvas.translate(compoundPaddingLeft.toFloat(), (extendedPaddingTop + down + shift).toFloat())
-    l.draw(canvas)
+    drawCssLayout(canvas, l)
     canvas.restoreToCount(save)
     return true
 }

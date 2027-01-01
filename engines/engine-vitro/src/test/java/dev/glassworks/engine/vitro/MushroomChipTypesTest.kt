@@ -57,7 +57,7 @@ class MushroomChipTypesTest {
 
     private fun put(entity: String, state: String, vararg attributes: Pair<String, Any?>) {
         store.putLocal(EntityState(entity, state, mapOf("friendly_name" to "Name") + attributes))
-        idleMainLooper()
+        idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
     private fun chip(fields: String): ViewGroup {
@@ -67,11 +67,36 @@ class MushroomChipTypesTest {
         idleMainLooper()
         showWindow(card)
         idleMainLooper()
+        framesWithTime()
         return card.getChildAt(0) as ViewGroup
     }
 
     private val ViewGroup.icon get() = getChildAt(0) as MdiIconView
     private val ViewGroup.text get() = (getChildAt(1) as TextView).takeIf { it.visibility == View.VISIBLE }?.text?.toString()
+
+    @Test fun quickBarHasOnlyAnIconInTheChipsTextColor() {
+        val key = "ui.panel.lovelace.menu.search_home_assistant"
+        try {
+            HaText.install("de", mapOf(
+                key to "Home Assistant durchsuchen",
+                "ui.components.target-picker.type.entities" to "Entitäten",
+                "ui.components.target-picker.type.devices" to "Geräte",
+                "ui.dialogs.quick-bar.commands_title" to "Befehle",
+            ))
+            for (icon in listOf(null, "", "mdi:devices")) {
+                val chip = chip(""""type":"quickbar","icon":${icon?.let { JSONObject.quote(it) }},"icon_color":"red","content":"ignored"""")
+                assertEquals(icon?.ifEmpty { null } ?: "mdi:magnify", chip.icon.icon)
+                assertEquals(theme.primaryTextColor, chip.icon.tintColor)
+                assertEquals("Home Assistant durchsuchen, Entitäten", chip.contentDescription)
+                assertNull(chip.text)
+            }
+            for ((mode, label) in listOf("entity" to "Entitäten", "device" to "Geräte", "command" to "Befehle")) {
+                assertEquals("Home Assistant durchsuchen, $label", chip(""""type":"quickbar","mode":"$mode"""").contentDescription)
+            }
+        } finally {
+            HaText.reset()
+        }
+    }
 
     @Test fun aLightChipTogglesOnATapAndHoldsToMoreInfo() {
         put("light.a", "on")
@@ -160,7 +185,7 @@ class MushroomChipTypesTest {
         assertFalse("no hold of its own", chip.isLongClickable)
     }
 
-    /** The pulse under way, or null while the icon stands still. Robolectric plays it to its end as the looper idles. */
+    /** The pulse under way, or null while the icon stands still. */
     private fun ViewGroup.pulse() = (parent as MushroomChipsCardView).pulseForTests(this)?.animator
 
     @Test fun aPulseFadesOutAndBackEachSecondWithCssEase() {
@@ -191,9 +216,9 @@ class MushroomChipTypesTest {
         put("alarm_control_panel.a", "arming")
         val card = chip.parent as MushroomChipsCardView
         val root = card.parent as ViewGroup
-        fun moves(why: String) { idleMainLooper(); assertNotNull(why, chip.pulse()); chip.pulse()?.currentPlayTime = 400 }
+        fun moves(why: String) { idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS); assertNotNull(why, chip.pulse()); chip.pulse()?.currentPlayTime = 400 }
         fun still(why: String) {
-            idleMainLooper()
+            idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
             assertNull(why, chip.pulse())
             assertEquals(why, 1f, chip.icon.alpha)
         }

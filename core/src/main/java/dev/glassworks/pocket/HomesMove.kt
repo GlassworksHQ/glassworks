@@ -80,6 +80,7 @@ internal object HomesMove {
             put(DASHBOARDS, home?.dashboards)
             put(KioskPrefs.KEY_NAME_IN_HOME, null)
             put(KioskPrefs.KEY_HA_COLORS, home?.colors)
+            put(KioskPrefs.KEY_HA_ACCENT_CHOSEN, home?.accentChosen?.let(KioskPrefs::flagText))
             put(KioskPrefs.KEY_HA_DARK, home?.dark?.let(KioskPrefs::darkText))
             if (!e.commit()) return false
             val saved = if (auth == null) forgetSignIn(prefs)
@@ -102,7 +103,7 @@ internal object HomesMove {
                 val kept = previous.address?.takeIf { it.url == a.url }
                 if (kept == null) a else a.copy(checked = kept.checked, plain = kept.plain)
             }
-            previous.copy(dashboard = now.dashboard, address = address, colors = now.colors, dark = now.dark, dashboards = now.dashboards)
+            previous.copy(dashboard = now.dashboard, address = address, colors = now.colors, accentChosen = now.accentChosen, dark = now.dark, dashboards = now.dashboards)
         }
         // Signed in anew as a panel: the sign-in the home had is over at Home Assistant. With none, the home keeps its own: a
         // sign-out has ended it already ([signedOutAsPanel]), and a refusal may have been another house's Home Assistant's.
@@ -138,7 +139,7 @@ internal object HomesMove {
                     address != null && sp.getBoolean(HA_URL_CHOSEN, false))
             },
             vitro = sp.getBoolean(KioskPrefs.KEY_POCKET_VITRO_ENABLED, true).takeIf { sp.contains(KioskPrefs.KEY_POCKET_VITRO_ENABLED) },
-            colors = text(KioskPrefs.KEY_HA_COLORS), dark = KioskPrefs.darkOf(text(KioskPrefs.KEY_HA_DARK)), dashboards = text(DASHBOARDS, "").orEmpty(),
+            colors = text(KioskPrefs.KEY_HA_COLORS), accentChosen = KioskPrefs.flagOf(text(KioskPrefs.KEY_HA_ACCENT_CHOSEN)), dark = KioskPrefs.darkOf(text(KioskPrefs.KEY_HA_DARK)), dashboards = text(DASHBOARDS, "").orEmpty(),
             space = "", used = auth != null,
         )
         return home to auth

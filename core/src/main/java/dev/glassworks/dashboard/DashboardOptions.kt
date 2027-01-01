@@ -56,9 +56,11 @@ object DashboardOptions {
         JSONArray().apply { list.forEach { put(JSONObject().put("url_path", it.urlPath).put("title", it.title)) } }.toString()
 
     /** Option label → dashboard, in list order, unique and never [DEFAULT] / [CUSTOM]. */
-    fun labels(list: List<Dashboard>): LinkedHashMap<String, Dashboard> {
+    fun labels(list: List<Dashboard>): LinkedHashMap<String, Dashboard> = labels(list, DEFAULT, CUSTOM)
+
+    private fun labels(list: List<Dashboard>, defaultName: String, customName: String): LinkedHashMap<String, Dashboard> {
         val out = LinkedHashMap<String, Dashboard>()
-        val taken = hashSetOf(DEFAULT.lowercase(), CUSTOM.lowercase())
+        val taken = hashSetOf(DEFAULT.lowercase(), CUSTOM.lowercase(), defaultName.lowercase(), customName.lowercase())
         for (d in list) {
             val base = d.title.ifEmpty { d.urlPath }.take(MAX_LEN)
             var label = base
@@ -103,11 +105,20 @@ object DashboardOptions {
      * Options for interactive dashboard pickers (settings, Manage, setup): [DEFAULT], each dashboard,
      * and [CUSTOM] only while [current] is [CUSTOM] so users aren't offered a no-op Custom choice.
      */
-    fun pickerOptions(list: List<Dashboard>, current: String): List<String> = buildList {
-        add(DEFAULT)
-        addAll(labels(list).keys)
-        if (current == CUSTOM) add(CUSTOM)
+    fun pickerOptions(
+        list: List<Dashboard>,
+        current: String,
+        defaultName: String = DEFAULT,
+        customName: String = CUSTOM,
+    ): List<String> = buildList {
+        add(defaultName)
+        addAll(labels(list, defaultName, customName).keys)
+        if (current == CUSTOM) add(customName)
     }
+
+    /** Pair each stable option with the title shown in the current language, in dashboard order. */
+    internal fun pickerChoices(list: List<Dashboard>, current: String, defaultName: String, customName: String): List<Pair<String, String>> =
+        pickerOptions(list, current).zip(pickerOptions(list, current, defaultName, customName))
 
     /**
      * The new dashboard setting for a chosen [option], or null when nothing changes ([CUSTOM], the

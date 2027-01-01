@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.subscriptionDisconnected
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.CssColumn
@@ -91,6 +92,8 @@ internal class MoreInfoHistoryView(
 
     /** This shows the state history (not statistics), whether or not its subscription is up now: [reconnected]. */
     private var historyMode = false
+    private val waitForStatistics = HaRelease.has(HaChange.HISTORY_STATISTICS_ERROR, ctx.haConfig())
+    private var retryStatistics = false
 
     /**
      * Counts the statistics fetches ([fetchStatistics]): every minute's refresh is one, all in the same [generation].
@@ -108,15 +111,18 @@ internal class MoreInfoHistoryView(
     /**
      * The connection came back while this shows. A live state history's subscription is held by the client, which sends
      * it again itself; one Home Assistant refused has no subscription left, so it is asked for again here. Statistics
-     * are plain requests: the next tick fetches them.
+     * refresh on the next tick, except when the initial request lost its connection.
      */
     fun reconnected() {
-        // By the mode, not the stream: a subscription HA refused has no stream left to renew.
-        if (!started || !historyMode || unsubscribe != null) return
-        unsubscribe?.invoke()
-        unsubscribe = null
-        stream = null
-        subscribeHistory(generation)
+        if (!started) return
+        if (retryStatistics) {
+            retryStatistics = false
+            empty()
+            info.visibility = VISIBLE
+            fetchStatistics(generation, first = true)
+        } else if (historyMode && unsubscribe == null) {
+            subscribeHistory(generation)
+        }
     }
 
     /**
@@ -211,6 +217,7 @@ internal class MoreInfoHistoryView(
         taps.close()
         settledEmpty = false
         historyMode = false
+        retryStatistics = false
         generation++
         prepareGeneration++
         work.drop()
@@ -235,6 +242,7 @@ internal class MoreInfoHistoryView(
             stateClass.toString().isNotEmpty()
         ) {
             fetchStatistics(gen, first = true)
+            if (waitForStatistics) return
         } else {
             subscribeHistory(gen)
         }
@@ -251,19 +259,34 @@ internal class MoreInfoHistoryView(
         var stats: JSONObject? = null
         var answers = 0
         var settled = false
-        // The first attempt always ends: without both answers in time, the state history is drawn instead (a later
-        // answer to this attempt is ignored). A refresh keeps the chart it has.
+        // A timeout still falls back to state history. From January an explicit refusal ends
+        // the initial attempt immediately. A failed refresh keeps the chart it has.
+        fun fallback() {
+            subscribeHistory(gen)
+            if (waitForStatistics) tick.schedule(MINUTE_MS)
+        }
         val deadline = Runnable {
             if (settled || gen != generation) return@Runnable
             settled = true
-            if (first) subscribeHistory(gen)
+            if (first) fallback()
         }
         if (first) {
             pendingDeadline = deadline
             ctx.main.postDelayed(deadline, FIRST_ANSWER_MS)
         }
-        val done = {
-            if (++answers == 2 && gen == generation && attempt > statsApplied && !settled) {
+        fun done(ok: Boolean, error: JSONObject?) {
+            if (gen != generation || attempt <= statsApplied || settled) return
+            if (!ok && first && waitForStatistics) {
+                settled = true
+                ctx.main.removeCallbacks(deadline)
+                retryStatistics = error == null || subscriptionDisconnected(error)
+                info.visibility = GONE
+                empty()
+                charts.addView(HaAlert(ctx).apply { bind(errorText(error, retryStatistics)) },
+                    LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                return
+            }
+            if (++answers == 2) {
                 settled = true
                 ctx.main.removeCallbacks(deadline)
                 val m = (meta as? JSONArray)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
@@ -274,13 +297,14 @@ internal class MoreInfoHistoryView(
                     metadata = m.firstOrNull { it.optString("statistic_id") == entityId } ?: m.first()
                     statistics = s
                     renderStatistics()
+                    if (first && waitForStatistics) tick.schedule(MINUTE_MS)
                 } else if (first) {
-                    subscribeHistory(gen)
+                    fallback()
                 }
             }
         }
-        ctx.callWs(JSONObject().put("type", "recorder/get_statistics_metadata").put("statistic_ids", JSONArray(listOf(entityId)))) { _, result, _ ->
-            ctx.main.post { meta = result; done() }
+        ctx.callWs(JSONObject().put("type", "recorder/get_statistics_metadata").put("statistic_ids", JSONArray(listOf(entityId)))) { ok, result, error ->
+            ctx.main.post { meta = if (ok) result else null; done(ok, error) }
         }
         // fetchStatistics(callWS, subHours(new Date(), 24), undefined, [id], "5minute", undefined, statTypes).
         val msg = JSONObject()
@@ -289,9 +313,16 @@ internal class MoreInfoHistoryView(
             .put("statistic_ids", JSONArray(listOf(entityId)))
             .put("period", "5minute")
             .put("types", JSONArray(STAT_TYPES))
-        ctx.callWs(msg) { ok, result, _ ->
-            ctx.main.post { stats = if (ok) result as? JSONObject else null; done() }
+        ctx.callWs(msg) { ok, result, error ->
+            ctx.main.post { stats = if (ok) result as? JSONObject else null; done(ok, error) }
         }
+    }
+
+    private fun errorText(error: JSONObject?, disconnected: Boolean = false): String {
+        val why = error?.optString("message")?.takeIf { it.isNotEmpty() }
+            ?: if (disconnected) HaText.ui("ui.notification_toast.connection_lost") else error?.optString("code").orEmpty()
+        val label = HaText.ui("ui.components.history_charts.error")
+        return if (why.isEmpty()) label else "$label: $why"
     }
 
     /** `subscribeHistoryStatesTimeWindow(hass, …, 24, [id])`, computed as `computeHistory` does. */
@@ -337,10 +368,9 @@ internal class MoreInfoHistoryView(
                 settledEmpty = false
                 work.drop()
                 // HA's alert: "Unable to load history: <message>".
-                val why = error?.optString("message")?.takeIf { it.isNotEmpty() } ?: error?.optString("code").orEmpty()
                 taps.close()
                 empty()
-                line(info, HaText.ui("ui.components.history_charts.error").let { if (why.isEmpty()) it else "$it: $why" }, bodySize, 1.6f)
+                line(info, errorText(error), bodySize, 1.6f)
                 info.visibility = VISIBLE
             }
         })

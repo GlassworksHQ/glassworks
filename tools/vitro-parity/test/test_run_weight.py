@@ -55,6 +55,22 @@ class RunWeightTest(unittest.TestCase):
         off[2][2] = tuple(v + 3 for v in off[2][2])
         self.assertGreater(abs(self.ratio(side(web, 0), side(off, 1)) - 1), .06)
 
+    def test_the_soft_foot_of_a_letter_is_no_paper(self):
+        # "Lamp" over a soft shadow (#5554), as in InkWeightTest: three nearly equal pixels under the "L" read 111 %.
+        web, vitro, ink = self.rows("lamp-web.png"), self.rows("lamp-vitro.png"), (255,) * 3
+
+        def side(rows):
+            return SimpleNamespace(width=53, height=26, getpixel=lambda xy: rows[xy[1]][xy[0]]), (0, 0, 53, 26), ink
+
+        self.assertAlmostEqual(self.ratio(side(web), side(vitro)), 1., delta=.01)
+        wider = [[max(row[x], row[max(0, x-1)]) for x in range(53)] for row in vitro]
+        self.assertGreater(self.ratio(side(web), side(wider)), 1.06)
+        for y in (17, 18, 19):
+            for x in range(20):
+                moved = [list(row) for row in vitro]
+                moved[y][x] = tuple(v - 1 if v > 127 else v + 1 for v in moved[y][x])
+                self.assertAlmostEqual(self.ratio(side(web), side(moved)), 1., delta=.01, msg=(x, y))
+
     def test_side_panels_and_adjacent_red_patch(self):
         ink = (33,) * 3
         for band in (10, 15, 20, 26, 30, 35):

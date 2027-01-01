@@ -170,12 +170,17 @@ class SettingsLanguageTest {
         listOf(settings(prefs, presence()) { listOf("photos" to "Photos") }.sections().getValue(SettingsPlace.SCREEN))
     }
 
-    private fun settings(prefs: KioskPrefs, presence: ScreenHardware.Presence = ScreenHardware.Presence.Sensor(ranged = true), providers: () -> List<Pair<String, String>> = { emptyList() }) = CoreSettings(
+    private fun settings(
+        prefs: KioskPrefs,
+        presence: ScreenHardware.Presence = ScreenHardware.Presence.Sensor(ranged = true),
+        dashboards: List<Dashboard> = listOf(Dashboard("house-panel", "House")),
+        providers: () -> List<Pair<String, String>> = { emptyList() },
+    ) = CoreSettings(
         prefs, "1.2", status = { "" }, deviceSettings = null,
         screensavers = providers,
         licences = SettingsItem.Link("", "") {},
         hardware = ScreenHardware(presence, light = true, touch = true),
-        dashboards = { listOf(Dashboard("house-panel", "House")) },
+        dashboards = { dashboards },
     )
 
     private fun SettingsRequests.items(section: String): Map<String, JSONObject> {
@@ -258,6 +263,21 @@ class SettingsLanguageTest {
         assertTrue(prefs.vitroEnabled)
         assertEquals("on", requests.items("labs").getValue("Vitro renderer").getString("value"))
         assertEquals(404, requests.post("labs", "Full screen", "off").status)
+    }
+
+    @Test fun translatedDashboardChoicesStayDistinctWithoutChangingTheirIds() {
+        val prefs = KioskPrefs(RuntimeEnvironment.getApplication()).apply {
+            urlSetting = "http://homeassistant.local:8123/custom-view"
+        }
+        val core = settings(prefs, dashboards = listOf(
+            Dashboard("dashboard-wall", "Standard"), Dashboard("office", "Benutzerdefiniert"),
+        ))
+        val requests = SettingsRequests { core.sections().values.toList() }
+        Language.setProfile("de")
+        val options = requests.items("dashboard").getValue("Dashboard").getJSONArray("options")
+        fun column(i: Int) = (0 until options.length()).map { options.getJSONArray(it).getString(i) }
+        assertEquals(listOf("Default", "Standard", "Benutzerdefiniert", "Custom"), column(0))
+        assertEquals(listOf("Standard", "Standard (dashboard-wall)", "Benutzerdefiniert (office)", "Benutzerdefiniert"), column(1))
     }
 
     @Test fun dashboardOptionsAndMachineValuesStayStableWhileLabelsChange() {

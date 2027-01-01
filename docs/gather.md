@@ -33,26 +33,35 @@ account or anything installed. On Windows, some panels need a driver first. Gath
 
 ### Who sees what
 
-- **Everyone** includes you, maintainers and, once you've agreed, a guest AI and any observers.
-- **Maintainer only** reaches you and the maintainer team, including coding agents they authorize under
-  their own accounts. A guest AI and observers cannot read this channel.
+- **Everyone** includes you, maintainers, coding agents they authorize under their own accounts and, once you've agreed,
+  a guest AI and any observers.
+- **Private** is a switch in the message box. While it's on, the box is amber, and what you send reaches only you and the
+  maintainers. No AI or coding agent can read it, and neither can observers. It's off again each time you open the session.
 - **Files** go to the maintainer team and any approved guest AI. Observers cannot download them. Location data is removed from photos, and text files are
   checked for addresses, keys and serial numbers. That check isn't perfect, so look before you share.
 - Device output is filtered in your browser before it's sent. Backups and screenshots are not filtered.
 
-You can remove a guest AI or observers at any time. A maintainer's own coding agent is identified as an
-agent in the room. It can propose a step and the owner decides whether it runs.
+You can remove a guest AI or observers at any time. A maintainer's own coding agent has a square robot picture, an
+**Agent** badge and a name like “robin's agent”, so you can always tell it from the person. It can propose a step and
+the owner decides whether it runs.
 Ending the session deletes the conversation and files for everyone. So
-do 24 hours without activity. Anything someone already downloaded stays with them.
+does a week without activity. Anything someone already downloaded stays with them.
 
 ## If you're installing with Kiln
 
 When an install stops, use **Review for Gather** to see a short report first. You can copy it or send it
-privately to maintainers and their authorized coding agents without a live session. You can leave a GitHub
-username, email address or Discord name, or keep the contact field blank and check replies from your receipt.
+privately to maintainers and their authorized coding agents without a live session. You can leave an email
+address, or a GitHub or Discord name. They can see what you leave. With an email address, Gather emails you
+when there's a reply. Keep the field blank to check for replies from your receipt.
 You can decline a follow-up, check a saved copy locally, or review the precise file requested. A file never goes with the
-first report. The receipt link works in the same browser and site data must be kept. The report expires
-24 hours after delivery. Use **Delete report** to remove it earlier.
+first report. The receipt link works in the same browser and site data must be kept. The report expires a
+week after delivery. A late message from us can keep it longer, up to two weeks in total. A boot image is deleted 24 hours after you
+send it. Use **Delete report** to remove everything earlier.
+
+The email only says that there's a reply. Its button works once, for three days at most, and opens the reply on any device.
+On another device it shows only the reply. Your note, contact, log lines and files show in the browser you sent the report
+from. If the button no longer works, the page may be able to email you a new one, at most one an hour. Please don't reply to the email, nobody reads
+replies to it. **Stop these emails** at the bottom ends them, and so does **Stop emails** on the receipt.
 
 **Review log excerpt** shows up to 12 filtered technical log lines on this computer. Nothing from the
 log is selected by default. Remove anything personal, then check **Include these lines with this private
@@ -118,7 +127,8 @@ evidence JSON with **Add a report**. Reports and one-off edits stay in this tab.
 
 For ongoing work with your own coding agent, ask it to start `gather_access` with action `authorize`.
 Sign in to Gather, compare the code and select **Authorize as maintainer**. This gives that local Gather
-installation your workspace permissions across threads. Sign out or open **Agent access** to revoke it.
+installation your workspace permissions across threads. Access stays until you revoke it in **Agent access** or
+sign out. It also ends after six months without use, or 400 days after you signed in.
 Use **Connect AI** instead to invite a guest to one room.
 
 For an initial check, ask your coding agent to “make a Gather day 0 script for the LinknLink iSG Display and ask
@@ -134,6 +144,7 @@ Sign in with GitHub. You need the maintain or admin role on this repository. You
 any of them.
 
 - For a panel we don't support yet, choose **A new device**.
+- If a session was opened under the wrong frame or none, choose **Move** in the list or next to its name.
 - Start from a **ready-made step** when you can. They're written for owners, and they're known to work.
 - If the panel only appears for a few seconds after it starts, ask the owner to choose **Run when it connects**.
 - **Connect AI** adds a coding thread. It can propose steps, never approve them.

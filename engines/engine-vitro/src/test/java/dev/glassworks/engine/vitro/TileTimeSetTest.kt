@@ -252,6 +252,19 @@ class TileTimeSetTest {
         assertEquals(4, calls.size)
     }
 
+    @Test fun narrowTimeMenusStayOnOneLineAndKeepTheFullSpokenPeriod() {
+        mount(format = "12")
+        row.measure(View.MeasureSpec.makeMeasureSpec(126, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(42, View.MeasureSpec.EXACTLY))
+        row.layout(0, 0, 126, 42)
+        for (menu in listOf(hour, minute, period)) {
+            val value = menu.getChildAt(0) as TextView
+            assertEquals(1, value.maxLines)
+            assertEquals(1, value.layout.lineCount)
+        }
+        assertEquals("AM or PM, AM", period.contentDescription)
+    }
+
     @Test fun inlineAndStackedKeepEqualWidthsAndHourFirstInBothDirections() {
         val metrics = activity.resources.displayMetrics
         val original = metrics.density

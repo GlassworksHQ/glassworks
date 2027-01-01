@@ -12,10 +12,14 @@ import org.json.JSONObject
 /**
  * One touch per overflow screen. Both Gecko and Android use the input source to decide whether to draw a focus ring.
  *
- * Holds the finger down briefly ([holdMs]) so GeckoView's ActiveElementManager marks `:active` before `ACTION_UP`
- * arrives, instead of delivering `ACTION_UP` immediately with a future timestamp (#5270). If Gecko still leaves the
- * button `:active` or its pressed fill stuck after the menu opens, sends at most one `ACTION_DOWN` + `ACTION_CANCEL`
- * on the trigger so ActiveElementManager clears `:active` without firing `click`, closing the menu, or focusing items.
+ * Holds the finger down briefly ([holdMs]), instead of delivering `ACTION_UP` immediately with a future timestamp (#5270).
+ *
+ * Gecko can press the button again by itself once the menu is open (#5681). A tap reaches the page at input priority. The
+ * notice that the touch ended, which also sets `:active`, comes at normal priority (Gecko 159's PBrowser and PAPZ, and
+ * ElementStateManager), so on a busy page it can come after the click has cleared `:active`, and nothing clears it then but
+ * the next touch. On the emulator that was 0.3 s after the release: while the screen is still waited for ([web]), or already
+ * captured ([pressedAgain]). Either way it gets one `ACTION_DOWN` + `ACTION_CANCEL` on the trigger, once a screen, which
+ * clears `:active` without a `click`, closing the menu, or focusing items.
  */
 internal class HeaderOverflowTap(
     private val send: (MotionEvent) -> Unit,
@@ -53,6 +57,20 @@ internal class HeaderOverflowTap(
             return
         }
         if (t - stuckSince < recoverAfterMs) return
+        recover(reason)
+    }
+
+    /**
+     * Whether a capture between these [dumps] shows the button pressed, so it's none of the open menu. The first time, the
+     * press is ended for the next capture. One that comes back after that stays, and is never captured.
+     */
+    fun pressedAgain(vararg dumps: JSONObject?): Boolean {
+        val reason = dumps.firstNotNullOfOrNull { d -> d?.optString("overflowReason")?.takeIf(::isStuckPress) } ?: return false
+        if (sent && !recovered && reason == ACTIVE) recover(reason)
+        return true
+    }
+
+    private fun recover(reason: String) {
         recovered = true
         stuckSince = 0L
         onRecover(reason)
@@ -92,7 +110,9 @@ internal class HeaderOverflowTap(
         const val HOLD_MS = 60L
         const val RECOVER_AFTER_MS = 1_500L
 
+        private const val ACTIVE = "still :active"
+
         internal fun isStuckPress(reason: String): Boolean =
-            reason == "still :active" || reason.startsWith("fill not clear")
+            reason == ACTIVE || reason.startsWith("fill not clear")
     }
 }

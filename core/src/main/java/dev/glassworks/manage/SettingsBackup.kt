@@ -170,10 +170,11 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                 val e = list.optJSONObject(i) ?: return@mapNotNull null
                 fun text(k: String) = (e.opt(k) as? String)?.takeIf { it.length <= MAX_TEXT }
                 val kind = text(KIND) ?: return@mapNotNull null
-                val key = text("key") ?: return@mapNotNull null
+                val section = text("section") ?: return@mapNotNull null
+                val key = ManageApi.copyKey(section, text("key") ?: return@mapNotNull null)
                 val left = e.opt(LEFT) == true
                 val value = if (kind == SIGN_IN || left) "" else text(VALUE) ?: return@mapNotNull null
-                Entry(text("section") ?: return@mapNotNull null, key, kind, value, text("label")?.ifBlank { null } ?: key, left)
+                Entry(section, key, kind, value, text("label")?.ifBlank { null } ?: key, left)
             }.distinctBy { it.section to it.key }
             val panel = o.optJSONObject("panel")
             return Read.Ok(SettingsBackup(

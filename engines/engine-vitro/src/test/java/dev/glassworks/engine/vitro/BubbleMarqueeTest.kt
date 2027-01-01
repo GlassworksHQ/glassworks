@@ -9,9 +9,11 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.BubbleCardView
+import dev.glassworks.engine.vitro.cards.BubbleLook
 import dev.glassworks.engine.vitro.cards.BubbleSubLayout
 import dev.glassworks.engine.vitro.cards.BubbleTextLine
 import dev.glassworks.engine.vitro.data.EntityState
@@ -275,6 +277,26 @@ class BubbleMarqueeTest {
         }
     }
 
+    @Test fun theSecondLetterDoesNotJumpWhenSpacedTextStartsScrolling() {
+        val look = BubbleLook.TextLook(20f, 400, 1f, -1, 0.6f, null)
+        val line = BubbleTextLine(context(EntityStore()), look, scrolling = true, lineHeight = 28f, spills = false)
+        line.setLine("HHHHHH")
+        line.holdStill()
+        fun secondLetter(width: Int): Int {
+            val height = (28 * dp).toInt()
+            line.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            line.layout(0, 0, width, height)
+            val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            line.draw(Canvas(image))
+            return ((21 * dp).toInt() until width).first { x ->
+                (0 until height).any { y -> image.getPixel(x, y) ushr 24 > 96 }
+            }
+        }
+        val standing = secondLetter(350)
+        val scrolling = secondLetter(150)
+        assertEquals(standing.toDouble(), scrolling.toDouble(), 1.0)
+    }
+
     @Test
     fun theMarqueeHeldStillDrawsTheSameFrameAsTimePasses() {
         val (_, line) = nameAt(150)
@@ -473,13 +495,18 @@ class BubbleMarqueeTest {
             line.drawn()
             assertTrue("resumes when card is unpaused", line.running)
 
-            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 0f }
-            line.resume()
+            // "Remove animations" can change while the dashboard stays on screen.
+            fun scale(value: Float) {
+                dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { value }
+                activity.contentResolver.notifyChange(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), null)
+                ShadowLooper.idleMainLooper()
+            }
+            scale(0f)
             line.drawn()
             assertFalse("stops when animations are disabled", line.running)
+            assertFalse(line.watchingScroll)
 
-            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 1f }
-            line.resume()
+            scale(1f)
             line.drawn()
             assertTrue("runs again when animations are enabled", line.running)
 

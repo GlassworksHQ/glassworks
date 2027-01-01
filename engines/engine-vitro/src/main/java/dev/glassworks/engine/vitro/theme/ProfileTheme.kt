@@ -54,4 +54,5 @@ internal fun ThemeCatalog.hostThemeMessage(theme: ResolvedTheme): JSONObject {
         .put("primary", theme.hex(theme.primaryColor))
         .put("accent", theme.hex(theme.accentColor))
         .put("background", theme.hex(theme.backgroundColor))
+        .put("accentChosen", "accent-color" in theme.themeDeclared)
 }

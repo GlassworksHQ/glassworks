@@ -32,6 +32,7 @@ import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.OpenDecoders
+import dev.glassworks.PanelLaunch
 import dev.glassworks.RestartActivity
 import dev.glassworks.VitroSentinel
 import dev.glassworks.auth.FrontendUrls
@@ -51,6 +52,7 @@ import dev.glassworks.engine.hideKeyboard
 import dev.glassworks.engine.TrustedPages
 import dev.glassworks.glassworksRuntime
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.platform.BuildCommit
 import dev.glassworks.platform.Platform
 import dev.glassworks.i18n.Language
 import dev.glassworks.page.PageAuth
@@ -190,7 +192,7 @@ class PocketActivity : Activity() {
             val asks = FirstRun.open(this)
             Log.i(TAG, "Pocket: not the app's mode, ${if (asks) "asking" else "opening the panel"}")
             handedOver = true
-            startActivity(Intent(this, if (asks) PocketSetupActivity::class.java else runtime.components.mainActivity))
+            startActivity(PanelLaunch.intent(this, if (asks) PocketSetupActivity::class.java else runtime.components.mainActivity))
             finish()
             return
         }
@@ -1130,11 +1132,11 @@ class PocketActivity : Activity() {
             homes = { prefs.homes?.all.orEmpty() },
             dashboard = { DashboardOptions.currentOption(prefs.urlSetting, prefs.settingBase, it) },
             vitro = prefs.vitroEnabled,
-            version = runtime.build.shown,
+            version = BuildCommit.aboutVersion(runtime.build, BuildCommit.read(this)),
             homeAssistantApp = from == null && homeAssistantApp,
             anotherOpens = prefs.homes?.run { current?.let { signedInBeside(it.id) } } != null,
         )
-        menu.open(PocketSettings(this, now, OverlayLook(prefs.haColors ?: NIGHT), settingsActions), from)
+        menu.open(PocketSettings(this, now, OverlayLook(prefs.haColors?.let { Themes.haPalette(it, prefs.haAccentChosen) } ?: NIGHT), settingsActions), from)
     }
 
     private val settingsActions = object : PocketSettings.Actions {

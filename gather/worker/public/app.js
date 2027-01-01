@@ -5,52 +5,123 @@ import { qrImage } from './qr.mjs';
 import { asks, steps } from './steps.mjs';
 import { markdown } from './report.mjs';
 import * as seats from './seats.mjs';
+import { agentName, agentOf } from './names.mjs';
 import { download, upload } from './transfers.mjs';
+import { request } from './request.mjs';
 import { redact } from './bench/policy.mjs';
 
 const denied = location.search === '?access=denied';
 const el = (id) => document.getElementById(id);
-themeControl(el('theme'));
+const chosenTheme = themeControl(el('theme'));
+const isKey = (text) => /^[a-f0-9]{64}$/.test(text ?? '');
+// Sessions, Inbox and Agent access are tabs of this one page, so a room stays connected behind the other two.
+const placeOf = (path) => ({ '/inbox': 'inbox', '/access': 'access' })[path] ?? 'sessions';
+let page = placeOf(location.pathname),
+  installs = page === 'inbox' && location.hash === '#installs',
+  // The code in a link from a coding agent. It is only ever shown for the maintainer to compare and approve.
+  asking = '',
+  deadline = 0,
+  // Whose request it is. Empty until somebody is signed in, so it lasts through the sign-in on the way to it and no other.
+  askedBy = '';
+// A reload shows the same request again, in this tab only and for the five minutes it can last. Never in the address.
+function askedFor() {
+  try {
+    const [id, until, by] = JSON.parse(sessionStorage.getItem('gather.approval'));
+    if (isKey(id) && until > Date.now()) return [id, until, by];
+    sessionStorage.removeItem('gather.approval');
+  } catch {
+    /* Nothing is waiting. */
+  }
+  return ['', 0, ''];
+}
+function keepRequest(...request) {
+  [asking, deadline, askedBy] = request;
+  try {
+    sessionStorage.setItem('gather.approval', JSON.stringify(request));
+  } catch {
+    /* Then it lasts until the page is reloaded. */
+  }
+}
+// A sign-in is there while the request waits, so it belongs to that sign-in, also before the server has said whose it is.
+function holdRequest() {
+  if (asking && !askedBy) keepRequest(asking, deadline, '?');
+}
+function ask(id) {
+  const kept = askedFor();
+  keepRequest(...(id === kept[0] ? kept : [id, Date.now() + 5 * 60_000, '']));
+}
 // Only the current tab may resume a participant. Never include credentials in the request URL.
 const fileView = location.search === '?files';
 let pendingFrame = location.search === '?frame' ? location.hash.slice(1) : '';
-let key = pendingFrame ? '' : location.hash.slice(1);
+let key = pendingFrame || page !== 'sessions' ? '' : location.hash.slice(1);
 const invited = !!key && !location.search;
 try {
-  const approval = sessionStorage.getItem('gather.approval');
-  if (!location.hash && !location.search && /^[a-f0-9]{64}$/.test(approval ?? '')) {
-    sessionStorage.removeItem('gather.approval');
-    location.replace('/access#' + approval);
+  const front = location.pathname === '/' && !location.hash && !location.search;
+  if (front) {
+    // Signing in always comes back to the front page. Go on in the tab it was asked for.
+    const [path, view] = (sessionStorage.getItem('gather.tab') || '').split('#');
+    sessionStorage.removeItem('gather.tab');
+    page = placeOf(path);
+    installs = page === 'inbox' && view === 'installs';
   }
-  if (!key && !location.search) pendingFrame ||= sessionStorage.getItem('gather.frame') || '';
-  sessionStorage.removeItem('gather.frame');
+  if (!key && !location.search && page === 'sessions') {
+    pendingFrame ||= sessionStorage.getItem('gather.frame') || '';
+    sessionStorage.removeItem('gather.frame');
+  }
   // Signing in again returns a maintainer to the room they were in.
   const back = location.pathname === '/' && !location.search && sessionStorage.getItem('gather.return');
   sessionStorage.removeItem('gather.return');
   if (!pendingFrame && !key && (back || location.search === '?session') && !window.opener)
     key = sessionStorage.getItem('gather.room') || '';
-  if (/^[a-f0-9]{64}$/.test(key)) sessionStorage.setItem('gather.room', key);
+  if (isKey(key)) sessionStorage.setItem('gather.room', key);
 } catch {
   /* A reload with storage disabled needs a new link. */
 }
-history.replaceState(null, '', key ? '/?session' : '/');
+if (page === 'access') {
+  const link = location.hash.slice(1);
+  if (isKey(link)) ask(link);
+  else [asking, deadline, askedBy] = askedFor();
+}
+let over = false;
+// A reload opens the same tab and the same room. No secret and no code ever stays in the address.
+const address = () =>
+  (page === 'sessions' ? '/' : '/' + page) + (key && !over ? '?session' : '') + (installs ? '#installs' : '');
+history.replaceState(null, '', address());
 const endpoint = new URL('/events', location.origin);
 endpoint.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
 let socket,
   room,
   stopped = false;
+// What the Sessions tab shows, whether the server told us that this is a maintainer, and whether that has ended since.
+let base = null,
+  staff = false,
+  out = false;
 const show = (id) => {
-  el('kilnInbox').hidden = id !== 'start';
-  el('agentAccess').hidden = id !== 'start';
-  el('theme').hidden = id === 'room';
-  if (id === 'room') document.documentElement.dataset.theme = 'dark';
-  for (const section of document.querySelectorAll('section')) section.hidden = section.id !== id;
+  base = id;
+  paint();
 };
+const shownTab = () => (staff || out ? page : 'sessions');
+function paint() {
+  const at = shownTab();
+  const open = at === 'sessions' ? base : staff ? at : 'signin';
+  el('places').hidden = !staff;
+  for (const a of el('places').children) {
+    if (placeOf(a.pathname) === at) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  el('crumb').hidden = at !== 'sessions';
+  el('notices').hidden = staff && at !== 'sessions';
+  el('theme').hidden = open === 'room';
+  if (open === 'room') document.documentElement.dataset.theme = 'dark';
+  else chosenTheme();
+  for (const section of document.querySelectorAll('main > section')) section.hidden = section.id !== open;
+}
 let renew;
 function end(message, keepSeat = false) {
   if (key && !keepSeat) seats.drop(key);
-  if (el('sheet').open) el('sheet').close();
+  closeSheet();
   closeDevice();
+  freeThumbs([]);
   log.clear();
   unread(0);
   el('consoleText').textContent = '';
@@ -65,14 +136,17 @@ function end(message, keepSeat = false) {
   try {
     sessionStorage.removeItem('gather.room');
   } catch {}
-  stopped = true;
+  stopped = over = true;
   socket?.close();
+  history.replaceState(null, '', address());
   show(null);
   el('home').hidden = false;
   el('error').textContent = message;
   el('feed').replaceChildren();
   el('openOwner').removeAttribute('href');
   el('kiln').removeAttribute('href');
+  // Without a room it's the sign-in that decides about the tab they came for.
+  if (!staff && !out && page !== 'sessions') void load();
 }
 function send(event) {
   if (socket?.readyState !== WebSocket.OPEN) {
@@ -85,7 +159,7 @@ function send(event) {
 async function create(body = { frame: selected }) {
   el('error').textContent = '';
   try {
-    const res = await fetch('/rooms', {
+    const res = await asMaintainer('/rooms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -96,8 +170,16 @@ async function create(body = { frame: selected }) {
     el('error').textContent = 'Could not confirm this action. Check the session before trying again.';
   }
 }
+// A title comes first, then the name somebody typed for the device. Both stay when the session moves to a frame.
+const called = (r) => r.title || r.typed || r.frame.name;
 function render() {
   const owner = room.role === 'owner';
+  if (room.role === 'maintainer') member();
+  else if (staff || page !== 'sessions') {
+    closeTabs();
+    [page, installs] = ['sessions', false];
+    history.replaceState(null, '', address());
+  }
   const watching = room.role === 'observer';
   el('account').textContent = owner
     ? room.you || 'Panel owner'
@@ -106,9 +188,10 @@ function render() {
       : room.local
         ? 'Local demo'
         : '@' + (room.you || room.login);
-  el('roomName').textContent = room.title || room.frame.name;
-  el('rename').hidden = room.role !== 'maintainer';
-  el('crumb').textContent = owner ? 'Live support' : room.title ? room.frame.name : 'Session';
+  el('roomName').textContent = called(room);
+  el('rename').hidden = el('move').hidden = room.role !== 'maintainer';
+  const crumb = called(room) !== room.frame.name ? room.frame.name : staff ? '' : 'Session';
+  el('crumb').textContent = owner ? 'Live support' : crumb;
   el('home').hidden = true;
   el('back').hidden = room.role !== 'maintainer';
   if (!room.joined && room.role !== 'maintainer') {
@@ -118,7 +201,7 @@ function render() {
   show('room');
   el('status').replaceChildren(
     piece('span', '', 'dot' + (room.joined ? '' : ' pending')),
-    (room.joined ? 'Live' : 'Waiting for the owner') + ' · Ends after 24 h idle',
+    (room.joined ? 'Live' : 'Waiting for the owner') + ' · Ends after a week idle',
   );
   el('end').hidden = el('report').hidden = watching;
   el('bell').hidden = !('Notification' in window);
@@ -127,6 +210,7 @@ function render() {
   if (!owner && room.invite) el('openOwner').href = '/#' + room.invite;
   else el('openOwner').removeAttribute('href');
   el('connected').hidden = !room.joined;
+  freeThumbs(room.files ?? []);
   if (!room.joined) return;
   el('kiln').hidden = !owner || !room.kiln;
   el('kiln').textContent = room.local ? 'Open Kiln demo ↗' : 'Open Kiln ↗';
@@ -163,12 +247,13 @@ function render() {
   renderThread();
 }
 let tab = fileView ? 'files' : 'all',
+  // Private starts off each time the page opens, and only the switch in the message box turns it on.
+  aside = false,
   drafts = {},
   reviewId,
   transfer;
 const rooms = {
-  all: 'Everyone',
-  direct: 'Private text',
+  all: 'Chat',
   notes: 'Team notes',
   requests: 'Requests',
   files: 'Shared files',
@@ -232,7 +317,12 @@ function icon(name) {
   svg.append(use);
   return svg;
 }
-function avatar(role, name) {
+function avatar(role, name, bot) {
+  if (bot) {
+    const span = piece('span', '', 'avatar bot');
+    span.append(icon('bot'));
+    return span;
+  }
   if (role === 'agent') {
     const span = piece('span', '', 'avatar ai');
     const img = document.createElement('img');
@@ -245,9 +335,13 @@ function avatar(role, name) {
   return piece('span', Array.from(from)[0].toUpperCase(), 'avatar ' + role);
 }
 const mine = (e) => e.role === room.role && (e.by || '') === (room.you || '');
+// A maintainer's coding agent has the maintainer's access, but is never shown as the person.
+const workerName = (login) => (room.role === 'maintainer' && login === room.you ? 'Your agent' : agentName(login));
 const speakerName = (e) =>
   e.role === 'agent'
     ? 'Gather AI'
+    : agentOf(e)
+      ? workerName(agentOf(e))
     : mine(e)
       ? 'You'
       : e.by || (e.role === 'maintainer' ? room.login : roleTag[e.role] || 'Guest');
@@ -256,11 +350,14 @@ function renderRoster() {
   const rows = [];
   for (const p of room.people || []) {
     const self = p.role === room.role && (p.name || '') === (room.you || '');
-    const name = p.name || roleTag[p.role];
-    rows.push([p.role, self ? 'You' : name, p.role === 'owner' ? 'Panel owner' : roleTag[p.role], p.online, name]);
+    const bot = agentOf({ ...p, by: p.name });
+    const name = bot ? workerName(bot) : p.name || roleTag[p.role];
+    const sub = bot ? 'Agent' : p.role === 'owner' ? 'Panel owner' : roleTag[p.role];
+    rows.push([p.role, self ? 'You' : name, sub, p.online, name, bot]);
   }
   const order = ['maintainer', 'owner', 'observer'];
-  rows.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+  // People first, then the agents that work for them.
+  rows.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]) || !!a[5] - !!b[5]);
   const a = room.agent;
   if (a)
     rows.push([
@@ -276,11 +373,11 @@ function renderRoster() {
       a.stage === 'connected' && !a.offline,
     ]);
   el('roster').replaceChildren(
-    ...rows.map(([role, name, sub, on, full]) => {
+    ...rows.map(([role, name, sub, on, full, bot]) => {
       const row = piece('div', '', 'person');
       const text = piece('div', '');
       text.append(piece('b', name), piece('small', on || role === 'agent' ? sub : sub + ' · Away'));
-      row.append(avatar(role, full), text, piece('span', '', 'dot' + (on ? '' : ' off')));
+      row.append(avatar(role, full, bot), text, piece('span', '', 'dot' + (on ? '' : ' off')));
       return row;
     }),
   );
@@ -302,10 +399,33 @@ function button(label, handler, style = 'secondary') {
   element.onclick = handler;
   return element;
 }
+// Where the message box sends to. `direct` is for the owner and the maintainers, never for an agent.
+const channel = () => (tab === 'all' && aside ? 'direct' : tab);
+function sayTo(privately) {
+  if (privately === aside) return;
+  const text = el('message').value;
+  drafts[channel()] = text;
+  aside = privately;
+  // Each side keeps its own draft. Something half written for everyone may still turn private, never the reverse.
+  if (aside && text && !drafts.direct) [drafts.direct, drafts.all] = [text, ''];
+  el('message').value = drafts[channel()] || '';
+  fit();
+  renderThread();
+  el('message').focus();
+}
+// Something somebody typed and didn't send, on whichever side or tab they left it.
+const unsent = () =>
+  !!el('message').value ||
+  Object.entries(drafts).some(([to, text]) => text && to !== channel()) ||
+  !el('composeRequest').hidden ||
+  el('sheet').open ||
+  !!loaded.inbox?.unsent();
+el('sayAll').onclick = () => sayTo(false);
+el('sayPrivately').onclick = () => sayTo(true);
 function selectTab(next) {
-  drafts[tab] = el('message').value;
+  drafts[channel()] = el('message').value;
   tab = next;
-  el('message').value = drafts[tab] || '';
+  el('message').value = drafts[channel()] || '';
   el('composeRequest').hidden = true;
   el('feedback').textContent = '';
   renderThread(true);
@@ -359,7 +479,7 @@ function renderAgent() {
       piece('strong', 'Allow Gather AI to join?'),
       piece(
         'p',
-        'The linked AI thread will see prior and future Everyone messages, requests, results, linked work, shared terminal output and files. It can reply, stage files and propose commands, including writes. You control approval. Private text stays out. Disconnecting cannot recall what has already been shared.',
+        'The linked AI thread will see prior and future Everyone messages, requests, results, linked work, shared terminal output and files. It can reply, stage files and propose commands, including writes. You control approval. Private messages stay out. Disconnecting cannot recall what has already been shared.',
       ),
       button('Allow AI', () => send({ op: 'acceptAgent', code: a.code })),
       button('Decline', detach, 'quiet'),
@@ -367,10 +487,22 @@ function renderAgent() {
   } else card.append(piece('p', 'Waiting for the owner to allow AI access.'), button('Cancel', detach, 'quiet'));
 }
 
+// Who can read what is about to be sent. An agent that comes or goes changes it at once.
+function renderReaders() {
+  const ai = room.agent?.stage === 'connected' || room.people?.some((p) => agentOf({ ...p, by: p.name }));
+  const everyone = 'Everyone here' + (ai ? ', AI too' : '');
+  const readers =
+    channel() === 'direct'
+      ? 'Only ' + (room.role === 'owner' ? 'you' : 'the owner') + ' and the maintainers. No AI.'
+      : everyone;
+  if (el('readers').textContent !== readers) el('readers').textContent = readers;
+  // A request is never private, whatever the message box is set to.
+  if (el('askReaders').textContent !== everyone) el('askReaders').textContent = everyone;
+}
 function renderThread(scroll = false) {
   const owner = room.role === 'owner';
   const watching = room.role === 'observer';
-  const chat = ['all', 'direct', 'notes'].includes(tab) && (!watching || room.observers?.chat);
+  const chat = ['all', 'notes'].includes(tab) && (!watching || room.observers?.chat);
   const shared = tab === 'all' || tab === 'requests';
   renderAgent();
   renderDevice();
@@ -381,11 +513,9 @@ function renderThread(scroll = false) {
     option.disabled = option.value === 'device' ? !deviceAsk : option.value !== 'physical' && !room.uploads;
   if (el('kind').selectedOptions[0].disabled) el('kind').value = 'physical';
   el('fileCount').parentElement.hidden = !room.uploads || watching;
-  el('attachFile').hidden = !room.uploads || tab !== 'all' || watching;
+  el('attachFile').hidden = !room.uploads || channel() !== 'all' || watching;
   for (const option of el('kind').options) option.hidden = option.disabled;
   el('notes').hidden = room.role !== 'maintainer';
-  el('dm').hidden = watching;
-  el('dmLabel').textContent = owner ? 'Maintainer only' : 'Owner only';
   el('requestCount').textContent = room.pending || room.request || room.device?.proposal ? '1' : '';
   el('fileCount').textContent = room.files.length || '';
   for (const item of document.querySelectorAll('[data-tab]'))
@@ -401,8 +531,6 @@ function renderThread(scroll = false) {
         who +
         (room.agent?.stage === 'connected' ? ' · Gather AI can read and reply' : '') +
         (room.observers ? ' · Observers can read' + (room.observers.chat ? ' and write' : '') : ''),
-    direct:
-      'Only the owner, maintainers and their authorized coding agents. Hidden from room guests.',
     notes: 'Only maintainers and their authorized coding agents. Hidden from the owner and room guests.',
     requests: 'Open and past requests. Kiln diagnostics are approved inside Kiln.',
     files: 'Shared with the maintainer and any approved AI. Files expire with the session.',
@@ -418,9 +546,23 @@ function renderThread(scroll = false) {
   if (el('ask').hidden || el('ask').disabled) el('composeRequest').hidden = true;
   el('actions').hidden = room.role !== 'maintainer' || !shared || !room.progress?.support;
   el('chat').hidden = !chat;
-  el('message').placeholder =
-    tab === 'all' ? 'Message everyone' : tab === 'notes' ? 'Write an internal note' : 'Message ' + who + ' privately';
-  el('send').textContent = tab === 'notes' ? 'Save note' : tab === 'direct' ? 'Send privately' : 'Send';
+  const choice = tab === 'all' && !watching;
+  const privately = channel() === 'direct';
+  el('chat').classList.toggle('split', choice);
+  el('chat').classList.toggle('private', privately);
+  el('who').hidden = el('readers').hidden = !choice;
+  el('sayAll').setAttribute('aria-pressed', String(!privately));
+  el('sayPrivately').setAttribute('aria-pressed', String(privately));
+  // The team notes say who reads them in their own header.
+  if (choice) el('message').setAttribute('aria-describedby', 'readers');
+  else el('message').removeAttribute('aria-describedby');
+  renderReaders();
+  el('message').placeholder = privately
+    ? 'Message ' + (owner ? 'the maintainers' : 'the owner') + ' privately'
+    : tab === 'notes'
+      ? 'Write an internal note'
+      : 'Message everyone';
+  el('send').textContent = tab === 'notes' ? 'Save note' : privately ? 'Send privately' : 'Send';
   const scroller = el('scroller');
   const isLog = logTabs.includes(tab);
   if (scroll) pinned = true;
@@ -458,7 +600,9 @@ function renderThread(scroll = false) {
 
   const asked = new Map(events.filter((e) => e.type === 'request' && e.id).map((e) => [e.id, e]));
   for (const e of events) {
-    if (e.type === 'chat' ? (e.channel || 'all') !== tab : !shared && tab !== 'activity') continue;
+    // Private messages stand in the same timeline, marked. The server sends them to nobody else.
+    const home = e.channel === 'direct' ? 'all' : e.channel || 'all';
+    if (e.type === 'chat' ? home !== tab : !shared && tab !== 'activity') continue;
     if (tab === 'requests' && !['request', 'result', 'shared', 'approved'].includes(e.type)) continue;
     if (tab === 'activity' && e.type === 'chat') continue;
     if (shared && e.type === 'request' && decisions.has(e.id)) continue;
@@ -498,6 +642,7 @@ function renderThread(scroll = false) {
       ),
     );
   if (!same) el('feed').replaceChildren(...rows);
+  loadThumbs();
   const request = room.request || room.diagnostic;
   el('review').hidden = !shared || !request;
   if (!request || reviewId !== request.id) {
@@ -517,7 +662,7 @@ let drawn,
 const settle = () => {
   if (pinned && logTabs.includes(tab)) el('scroller').scrollTop = el('scroller').scrollHeight;
 };
-const logTabs = ['all', 'direct', 'notes', 'requests', 'activity'];
+const logTabs = ['all', 'notes', 'requests', 'activity'];
 const shown = (command) => command.replaceAll('\x03', 'Ctrl+C');
 const outcome = (status = '') =>
   /declin|cancel|fail|error|refus|unknown|removed/i.test(status)
@@ -525,17 +670,27 @@ const outcome = (status = '') =>
     : /complet|reply|approved|enabled|shared|verified|published|finished/i.test(status)
       ? 'ok'
       : 'neutral';
+const asker = (r) =>
+  r.requestedBy === 'agent' ? 'Gather AI' : agentOf(r) ? workerName(agentOf(r)) : r.by || room.login;
 function entry(e, prev, request) {
   const time = piece('time', clock(e.at));
   if (e.type === 'chat') {
-    const li = piece('li', '', 'msg' + (e.channel === 'notes' ? ' notes' : ''));
-    if (prev?.type === 'chat' && prev.role === e.role && prev.by === e.by && e.at - prev.at < 300000)
+    const secret = e.channel === 'direct';
+    const li = piece('li', '', 'msg' + (e.channel === 'notes' ? ' notes' : secret ? ' private' : ''));
+    const bot = agentOf(e);
+    const same = prev?.type === 'chat' && prev.channel === e.channel && prev.role === e.role && prev.by === e.by && agentOf(prev) === bot;
+    if (same && e.at - prev.at < 300000)
       li.classList.add('cont');
     const body = piece('div', '');
     const who = piece('div', '', 'who');
-    who.append(piece('b', speakerName(e)), piece('span', roleTag[e.role] || ''), time);
+    who.append(piece('b', speakerName(e)), bot ? piece('span', 'Agent', 'tag') : piece('span', roleTag[e.role] || ''), time);
+    if (secret) {
+      const mark = piece('span', '', 'mark');
+      mark.append(icon('lock'), 'Private');
+      who.append(mark);
+    }
     body.append(who, formatted(e.text));
-    li.append(avatar(e.role, e.by), body);
+    li.append(avatar(e.role, e.by, bot), body);
     return li;
   }
   if ((e.type === 'result' && (e.output || e.reason)) || (e.type === 'request' && (e.reason || e.title))) {
@@ -544,7 +699,9 @@ function entry(e, prev, request) {
     top.append(
       piece(
         'span',
-        e.type === 'request' ? 'Request' + (e.requestedBy === 'agent' ? ' · Gather AI' : '') : e.status || 'Result',
+        e.type === 'request'
+          ? 'Request' + (e.requestedBy === 'agent' || agentOf(e) ? ' · ' + asker(e) : '')
+          : e.status || 'Result',
         'eyebrow',
       ),
       time,
@@ -563,9 +720,11 @@ function entry(e, prev, request) {
   }
   const li = piece('li', '', 'event ' + e.type + (e.type === 'result' ? ' ' + outcome(e.status) : ''));
   const text =
-    (e.type === 'observerJoined' || e.type === 'reinvite' ? (e.by || 'A maintainer') + ' ' : '') +
+    (e.type === 'observerJoined' || e.type === 'reinvite'
+      ? (agentOf(e) ? workerName(agentOf(e)) : e.by || 'A maintainer') + ' '
+      : '') +
       (labels[e.type] || '') ||
-    (e.type === 'shared' && e.role ? speakerName(e) + ' shared ' + e.title : '') ||
+    (e.type === 'shared' && e.role ? (fromBefore(e) ? 'A maintainer' : speakerName(e)) + ' shared ' + e.title : '') ||
     e.text ||
     [
       e.status && e.status !== e.title ? e.status : '',
@@ -593,7 +752,7 @@ function proposalCard() {
         (p.impact === 'write' ? 'Writes storage' : p.impact === 'ram-only' ? 'Changes device state' : 'Read only'),
       'eyebrow',
     ),
-    piece('small', p.requestedBy === 'agent' ? 'From Gather AI' : 'From the maintainer'),
+    piece('small', 'From ' + (p.requestedBy === 'agent' || agentOf(p) ? asker(p) : 'the maintainer')),
   );
   const waits = p.status === 'pending' && p.armedUntil > Date.now();
   li.append(top, piece('h3', p.title), piece('p', p.explanation));
@@ -645,7 +804,7 @@ function reviewCard(r) {
   box.append(
     piece(
       'span',
-      (kind === r.title ? 'Request' : kind) + ' · ' + (r.requestedBy === 'agent' ? 'Gather AI' : r.by || room.login),
+      (kind === r.title ? 'Request' : kind) + ' · ' + asker(r),
       'eyebrow',
     ),
     piece('h3', r.title),
@@ -696,7 +855,7 @@ function reviewCard(r) {
     box.append(
       piece(
         'p',
-        'Observers see the Everyone conversation from the start, requests, device output and who is here. They never see private text or files, and cannot approve or run anything. You can remove them at any time.' +
+        'Observers see the Everyone conversation from the start, requests, device output and who is here. They never see private messages or files, and cannot approve or run anything. You can remove them at any time.' +
           (r.chat ? ' They can also write in Everyone.' : ''),
         'muted',
       ),
@@ -879,6 +1038,15 @@ async function saveFile(file) {
     el('feedback').textContent = 'Could not verify the download. Try again.';
   }
 }
+const fromBefore = (e) =>
+  e.role === 'maintainer' && !agentOf(e) && room.files.some((f) => f.id === e.requestId && !f.role);
+function sharer(file) {
+  if (file.role === 'agent') return 'Gather AI';
+  if (agentOf(file)) return workerName(agentOf(file));
+  // Files from before the server kept `role` name the maintainer even when their agent shared them.
+  const role = file.role ?? ordered.find((e) => e.type === 'shared' && e.requestId === file.id)?.role;
+  return file.role || role === 'owner' || file.by === room.ownerName ? file.by : 'a maintainer';
+}
 function fileCard(file) {
   const li = piece('li', '', 'card file');
   const glyph = piece('span', '', 'fileicon');
@@ -893,7 +1061,7 @@ function fileCard(file) {
         .filter(Boolean)
         .join(' · '),
     ),
-    piece('small', (file.by ? 'From ' + file.by + ' · ' : 'Shared ') + clock(file.at)),
+    piece('small', (file.by || file.role === 'agent' ? 'From ' + sharer(file) + ' · ' : 'Shared ') + clock(file.at)),
     actions,
   );
   if (file.name === 'boot.img' && !file.archive && room.role === 'maintainer') {
@@ -1359,7 +1527,7 @@ el('propose').onsubmit = async (e) => {
 async function githubAction(body) {
   el('feedback').textContent = '';
   try {
-    const res = await fetch('/github', {
+    const res = await asMaintainer('/github', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -1443,7 +1611,10 @@ function archiveCard(li, file) {
       (release ? 'Publish this verified release privately.' : 'Create a private GitHub draft with SHA256SUMS.'),
   );
   const submit = piece('button', release ? 'Publish privately' : 'Create private draft');
-  form.append(piece('small', 'GlassworksHQ / glassworks-private-bins · ' + room.frame.name), version, label, submit);
+  // What the maintainer confirms: a draft keeps its own name, a new one gets this frame's.
+  const frame = room.frame.id;
+  const target = release ? release.tag : room.frame.name;
+  form.append(piece('small', 'GlassworksHQ / glassworks-private-bins · ' + target), version, label, submit);
   form.onsubmit = async (e) => {
     e.preventDefault();
     submit.disabled = true;
@@ -1452,6 +1623,7 @@ function archiveCard(li, file) {
       id: file.id,
       version: version.value,
       confirm: confirm.checked,
+      frame,
     });
     submit.disabled = false;
   };
@@ -1532,22 +1704,44 @@ const recall = (name) => {
 let missed = 0;
 function unread(count) {
   missed = count;
-  document.title =
-    (count ? '(' + count + ') ' : '') + (room && count ? room.title || room.frame.name : 'Gather · Glassworks');
+  titled();
 }
+// The number beside a tab's name, and the same in words for a screen reader.
+function badge(id, count) {
+  const link = el(id).parentElement;
+  el(id).textContent = count || '';
+  if (count) link.setAttribute('aria-label', link.firstChild.textContent + ', ' + count + ' new');
+  else link.removeAttribute('aria-label');
+}
+function titled() {
+  const at = shownTab();
+  badge('missedCount', at === 'sessions' ? 0 : missed);
+  document.title =
+    (missed ? '(' + missed + ') ' : '') +
+    (at === 'inbox'
+      ? 'Kiln inbox · Gather'
+      : at === 'access'
+        ? 'Agent access · Gather'
+        : room && missed
+          ? called(room)
+          : 'Gather · Glassworks');
+}
+// Nobody sees a new message while the window or the room is behind something else.
+const behind = () => shownTab() !== 'sessions';
+const away = () => document.hidden || behind();
 const alerting = () => recall('gather.notify') === 'on' && window.Notification?.permission === 'granted';
 // Say that something arrived, never what it says. Lock screens are public.
 function announce(fresh) {
   const news = fresh.filter(
     (e) => ['chat', 'request', 'result', 'shared', 'joined', 'agentJoined'].includes(e.type) && !(e.role && mine(e)),
   );
-  if (!news.length || !document.hidden) return;
+  if (!news.length || !away()) return;
   unread(missed + news.length);
   if (!alerting()) return;
   const e = news.at(-1);
   const body =
     e.type === 'chat'
-      ? 'New message from ' + speakerName(e)
+      ? 'New message from ' + speakerName(e).replace(/^Your/, 'your')
       : e.type === 'request'
         ? room.role === 'owner'
           ? 'A step is waiting for you'
@@ -1559,14 +1753,15 @@ function announce(fresh) {
             : e.type === 'result'
               ? 'A step finished'
               : 'Gather AI joined';
-  const note = new Notification(room.title || room.frame.name, { body, icon: '/mark.svg', tag: 'gather' });
+  const note = new Notification(called(room), { body, icon: '/mark.svg', tag: 'gather' });
   note.onclick = () => {
     window.focus();
+    if (page !== 'sessions') go('sessions');
     note.close();
   };
 }
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) unread(0);
+  if (!away()) unread(0);
 });
 const drawBell = () => el('bell').setAttribute('aria-pressed', String(alerting()));
 el('bell').onclick = async () => {
@@ -1603,6 +1798,7 @@ function listen() {
   socket = ws;
   let opened = false,
     synced = false;
+  const opening = signIns;
   ws.onopen = () => (opened = true);
   ws.onmessage = (e) => {
     if (ws !== socket || stopped) return;
@@ -1612,7 +1808,7 @@ function listen() {
       // A deploy already dropped every device connection, and this tab keeps its
       // seat. Pick up the new version, unless that would lose something unsent.
       closeDevice();
-      if (!el('message').value && !el('sheet').open && el('composeRequest').hidden) {
+      if (!unsent()) {
         stopped = true;
         location.reload();
         return;
@@ -1635,7 +1831,10 @@ function listen() {
     if (update.presence) {
       if (!room) return;
       room.people = update.presence;
-      if (room.joined) renderRoster();
+      if (room.joined) {
+        renderRoster();
+        renderReaders();
+      }
       return;
     }
     if (update.ack) {
@@ -1653,7 +1852,7 @@ function listen() {
     if (update.resume) {
       setKey(update.resume);
       fallback = undefined;
-      seats.keep(key, { name: update.title || update.frame.name });
+      seats.keep(key, { name: called(update) });
     }
     if (update.reauthorize && !update.local) {
       clearTimeout(renew);
@@ -1664,7 +1863,7 @@ function listen() {
     }
     if (update.role === 'observer') {
       const seat = seats.list().find((s) => s.key === key);
-      if (update.joined) seats.keep(key, { name: update.title || update.frame.name, you: update.you });
+      if (update.joined) seats.keep(key, { name: called(update), you: update.you });
       else if (seat?.you) {
         room ??= update;
         ws.send(JSON.stringify({ op: 'join', name: seat.you }));
@@ -1673,7 +1872,9 @@ function listen() {
     }
     failures = 0;
     room = update;
-    if (!initialBuild || !update.build || update.build === initialBuild) el('error').textContent = '';
+    // The server only lets a maintainer in who is signed in, so a connection opened after a sign-out ends it.
+    if (opening === signIns && room.role === 'maintainer') out = false;
+    if (!out && (!initialBuild || !update.build || update.build === initialBuild)) el('error').textContent = '';
     if (room.joined && room.events) {
       if (!synced) {
         synced = true;
@@ -1715,20 +1916,13 @@ async function turnedAway(ws) {
   let status = 0;
   try {
     const headers = { Authorization: 'Bearer ' + key };
-    status = (await fetch('/seat', { cache: 'no-store', headers })).status;
+    // A maintainer who isn't signed in any more is told so there, and this stops.
+    status = (await asMaintainer('/seat', { cache: 'no-store', headers })).status;
   } catch {
     if (!room) el('error').textContent = 'Can’t reach Gather. Check your connection. Trying again…';
     return false;
   }
   if (ws !== socket || stopped) return true;
-  if (status === 401) {
-    stopped = true;
-    el('error').replaceChildren(
-      room ? 'Your GitHub sign-in expired. The session is still open. ' : 'Sign in with GitHub to open this session. ',
-      button(room ? 'Sign in again' : 'Sign in', signBackIn),
-    );
-    return true;
-  }
   if (status !== 410) return false;
   if (fallback) {
     setKey(fallback);
@@ -1740,18 +1934,227 @@ async function turnedAway(ws) {
   return true;
 }
 function signBackIn() {
+  comeBack();
+  location.assign('/auth/login');
+}
+// Signing in leaves the page. It comes back to this tab, this room and the agent's request.
+function comeBack() {
   try {
-    sessionStorage.setItem('gather.return', '1');
+    if (key && !over) sessionStorage.setItem('gather.return', '1');
+    if (page !== 'sessions') sessionStorage.setItem('gather.tab', address().replace('?session', ''));
   } catch {
     /* The dashboard lists the session anyway. */
   }
-  location.assign('/auth/login');
 }
-// Pasting an invitation into a tab that already shows Gather only changes the
-// fragment. Start over with the new link.
-window.addEventListener('hashchange', () => {
-  if (/^#[a-f0-9]{64}$/.test(location.hash)) location.reload();
+el('signInLink').onclick = comeBack;
+// Somebody may have signed in in another tab meanwhile. Look again before this one sends them to GitHub for nothing.
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || el('signin').hidden) return;
+  const res = await request('/workspace', { cache: 'no-store' }).catch(() => null);
+  if (res?.ok && !el('signin').hidden) location.reload();
 });
+
+// The other two tabs load their code when a maintainer first opens them.
+const codeOf = (tab) => (tab === 'inbox' ? import('./inbox.mjs') : import('./access.mjs'));
+const loaded = {};
+// Whether the number beside Inbox is known, and which answer is the latest. An older one never replaces it.
+let counted = false,
+  counting = 0;
+const host = {
+  fetch: asMaintainer,
+  // The reports that wait for a maintainer: nobody opened them yet, or the owner answered.
+  unread(rows) {
+    counted = true;
+    counting++;
+    badge('newReports', rows.filter((r) => ['new', 'updated'].includes(r.status)).length);
+  },
+  // When the request on screen can't be approved any more.
+  until: () => deadline,
+  // Whether this login may see the request on screen. The first one that sees it keeps it.
+  claim(login) {
+    if (askedBy && askedBy !== '?' && askedBy !== login) host.answered();
+    else if (asking) keepRequest(asking, deadline, login);
+    return !!asking;
+  },
+  answered() {
+    asking = askedBy = '';
+    try {
+      sessionStorage.removeItem('gather.approval');
+    } catch {
+      /* It was never kept. */
+    }
+  },
+};
+// Only the server's answer opens the tabs, never the address: the room's when there is one, and the sign-in's without.
+// Until then nothing of them is loaded or asked for. An owner's room has none, also in a maintainer's own browser.
+function member() {
+  if (staff || out || (room ? room.role !== 'maintainer' : key && !over)) return;
+  staff = true;
+  holdRequest();
+  paint();
+  titled();
+  // Once, for the count. After that it follows the list whenever somebody opens or refreshes it.
+  if (page !== 'inbox' || installs) void countReports();
+  void enter();
+}
+// Every request that needs a maintainer's sign-in goes through here, and so does what follows from it. A refusal ends the
+// sign-in for the whole page. When it ended while a request was under way, the answer never arrives: whoever waits for
+// it simply doesn't go on, so nothing old is drawn, said or asked for again.
+let signIns = 0;
+const never = new Promise(() => {});
+// Here a 403 is about the session or the archive. The sign-in itself is fine.
+const notTheSignIn = ['/github', '/rooms/frame'];
+async function asMaintainer(route, options) {
+  const started = signIns;
+  const current = async (work) => {
+    try {
+      const result = await work();
+      if (started === signIns) return result;
+    } catch (e) {
+      if (started === signIns) throw e;
+    }
+    return never;
+  };
+  const res = await current(() => request(route, options));
+  if (res.status === 401 || (res.status === 403 && !notTheSignIn.includes(route))) {
+    signedOut();
+    return never;
+  }
+  const { ok, status, headers } = res;
+  return { ok, status, headers, json: () => current(() => res.json()), arrayBuffer: () => current(() => res.arrayBuffer()) };
+}
+// The tabs forget everything they had, on screen and in memory, and nothing that is still on its way brings it back.
+function closeTabs() {
+  signIns++;
+  staff = counted = false;
+  counting++;
+  badge('newReports', 0);
+  for (const tab of Object.values(loaded)) tab.clear();
+}
+// The one place for a sign-in that ended: signed out in another window, or no longer a maintainer. Whoever hears it first
+// calls this, and it asks nobody. An open room keeps its messages and its draft until the server closes it.
+function signedOut() {
+  const before = staff;
+  closeTabs();
+  out = true;
+  // Somebody else may sign in next. A request nobody has seen yet still waits for the sign-in on the way to it.
+  if (askedBy) host.answered();
+  if (base !== 'room' && (!key || over)) base = 'signin';
+  closeSheet();
+  // Both link to rooms by their key.
+  for (const id of ['directory', 'frameFiles']) el(id).replaceChildren();
+  el('logout').hidden = true;
+  if (base !== 'room') el('account').textContent = '';
+  // They waited for an answer that isn't coming.
+  el('refresh').disabled = el('verifyGitHub').disabled = false;
+  el('gitStatus').textContent = '';
+  if (!el('signinStage').firstChild)
+    stage(el('signinStage'), { name: 'Glassworks Gather' })([
+      [false, 'Hardware', 'Unknown'],
+      [false, 'USB', 'Unknown'],
+      [false, 'Android', 'Unknown'],
+    ]);
+  drawSeats();
+  paint();
+  titled();
+  if (pendingFrame)
+    try {
+      sessionStorage.setItem('gather.frame', pendingFrame);
+    } catch {
+      /* The link still has it. */
+    }
+  if (denied && !before)
+    el('error').textContent = 'Could not verify maintainer access. Check your GitHub role and try again.';
+  else if (page !== 'sessions')
+    el('error').textContent = asking
+      ? 'Sign in to check the request from your coding agent.'
+      : page === 'inbox'
+        ? 'Sign in to open the Kiln inbox.'
+        : 'Sign in to see your authorized agents.';
+  else if (pendingFrame) el('error').textContent = 'Sign in to review the proposed frame.';
+  else if (key && !over)
+    el('error').replaceChildren(
+      room ? 'Your GitHub sign-in expired. The session is still open. ' : 'Sign in with GitHub to open this session. ',
+      button(room ? 'Sign in again' : 'Sign in', signBackIn),
+    );
+  else if (before) el('error').textContent = 'Your GitHub sign-in expired.';
+}
+async function countReports() {
+  // The inbox has its own list by now. Then both follow the same answer.
+  if (loaded.inbox) return loaded.inbox.update(host);
+  const turn = ++counting;
+  try {
+    const res = await asMaintainer('/kiln-reports', { cache: 'no-store', headers: { 'X-Gather': 'inbox' } });
+    const rows = res.ok && (await res.json());
+    if (rows && turn === counting) host.unread(rows);
+  } catch {
+    /* The tab itself says what is wrong. */
+  }
+}
+async function enter() {
+  const at = page;
+  if (!staff || at === 'sessions') return;
+  try {
+    loaded[at] ??= await codeOf(at);
+  } catch {
+    if (!staff) return;
+    el(at === 'inbox' ? 'kilnState' : 'accessState').replaceChildren(
+      'Could not load this tab. ',
+      button('Try again', enter),
+    );
+    return;
+  }
+  if (staff && page === at) await loaded[at].open(host, at === 'inbox' ? installs : asking);
+}
+// Changes the tab and nothing else: the room keeps its connection, its place in the chat and what somebody was typing.
+let reading, handled;
+function go(next, trends = false, visited = false) {
+  if (!el('room').hidden) reading = el('scroller').scrollTop;
+  const moved = next !== page || trends !== installs;
+  // A dialog belongs to the tab it was opened in.
+  if (next !== page) closeSheet();
+  page = next;
+  installs = trends;
+  history[moved && !visited ? 'pushState' : 'replaceState'](null, '', address());
+  handled = location.href;
+  paint();
+  // The first try may have failed.
+  if (staff && !counted && (page !== 'inbox' || installs)) void countReports();
+  if (page !== 'sessions') void enter();
+  else if (!el('room').hidden) {
+    renderThread();
+    fit();
+    if (!pinned) el('scroller').scrollTop = reading;
+  }
+  if (away()) titled();
+  else unread(0);
+}
+function follow(e) {
+  if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const link = e.currentTarget;
+  go(placeOf(link.pathname), link.hash === '#installs');
+}
+for (const link of document.querySelectorAll('#places a, #inbox .seg a')) link.onclick = follow;
+// Back, forward, and a link pasted into a tab that already shows Gather. The browser only changes the address, so a
+// room's invitation starts the page over, and an agent's link opens its request.
+function arrive() {
+  // A changed fragment is reported twice.
+  if (location.href === handled) return;
+  const link = location.hash.slice(1),
+    next = placeOf(location.pathname);
+  if (next === 'sessions' && isKey(link)) {
+    location.reload();
+    return;
+  }
+  if (next === 'access' && isKey(link)) {
+    ask(link);
+    if (staff) holdRequest();
+  }
+  go(next, next === 'inbox' && link === 'installs', true);
+}
+window.addEventListener('popstate', arrive);
+window.addEventListener('hashchange', arrive);
 window.addEventListener('online', () => {
   if (!stopped && room && socket?.readyState > 1) listen();
 });
@@ -1765,11 +2168,11 @@ for (const check of ['screen', 'startup']) el(check).onclick = () => send({ op: 
 el('chat').onsubmit = (e) => {
   e.preventDefault();
   const text = el('message').value;
-  if (text.trim() && send({ op: 'chat', text, channel: tab }) && el('message').value === text) {
+  if (text.trim() && send({ op: 'chat', text, channel: channel() }) && el('message').value === text) {
     el('message').value = '';
     fit();
     pinned = true;
-    drafts[tab] = '';
+    drafts[channel()] = '';
   }
 };
 let selected = 'aqara-s1-plus',
@@ -1905,11 +2308,8 @@ function betaButton(frame, pr) {
     async () => {
       lookup.disabled = true;
       try {
-        const url = new URL('/kiln-beta', location.origin);
-        url.searchParams.set('frame', frame);
-        url.searchParams.set('pr', String(pr));
-        // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- Same-origin GET with URLSearchParams, same-origin mode and no redirects.
-        const result = await fetch(url, { mode: 'same-origin', redirect: 'error' });
+        const query = { frame, pr };
+        const result = await asMaintainer('/kiln-beta', { query, mode: 'same-origin', redirect: 'error' });
         if (!result.ok) throw Error();
         const beta = await result.json();
         if (!beta.ready) {
@@ -2002,33 +2402,30 @@ function drawDetail() {
   const directory = el('directory');
   directory.replaceChildren();
   for (const item of sessions.filter((s) => view !== 'pending' || s.pending)) {
-    const row = piece('a', '', 'session');
-    row.href = '/?session#' + item.key;
-    row.target = '_blank';
-    row.rel = 'noreferrer';
+    const row = piece('div', '', 'session');
     const started = item.created ? ' · ' + clock(item.created) : '';
     const header = piece('div', '', 'line');
     const state = item.pending ? 'Review pending' : item.joined ? 'Live' : 'Invited';
     const badge = piece('span', '', 'badge ' + (item.pending ? 'pending' : item.joined ? 'live' : ''));
     badge.append(piece('span', '', 'dot' + (item.pending ? ' pending' : item.joined ? '' : ' off')), state);
-    header.append(
-      piece('strong', item.title || item.device || item.links?.[0]?.title || item.step || 'Support session' + started),
-      badge,
-    );
+    const name = item.title || item.device || item.links?.[0]?.title || item.step || 'Support session' + started;
+    header.append(piece('strong', name), badge);
     row.append(
       header,
       piece(
         'small',
         [
           item.title && item.device,
-          item.login && !workspace.local ? 'Opened by @' + item.login : '',
+          item.login && !workspace.local
+            ? 'Opened by ' + (item.agentOf ? agentName('@' + item.login) : '@' + item.login)
+            : '',
           item.step,
           item.percent != null ? item.percent + '%' : '',
           ...(item.transports || []).map((t) => transports[t] || t),
           item.files ? item.files + (item.files === 1 ? ' file' : ' files') : '',
         ]
           .filter(Boolean)
-          .concat('Ends after 24 h idle')
+          .concat('Ends after a week idle')
           .join(' · '),
       ),
     );
@@ -2042,9 +2439,16 @@ function drawDetail() {
     const tags = piece('div', '', 'row');
     if (item.agent) tags.append(piece('span', 'Gather AI', 'badge live'));
     for (const l of item.links || []) tags.append(piece('span', '#' + l.number, 'badge'));
-    const enter = piece('span', 'Open session', 'enter');
+    const move = button('Move', () => moveSession(item.key, item.frame, item.title || item.device), 'quiet');
+    move.setAttribute('aria-label', 'Move ' + name + ' to a frame');
+    // The link covers the whole card. The button sits above it.
+    const enter = piece('a', 'Open session', 'enter');
+    enter.href = '/?session#' + item.key;
+    enter.target = '_blank';
+    enter.rel = 'noreferrer';
+    enter.setAttribute('aria-label', 'Open ' + name);
     enter.append(icon('arrow'));
-    foot.append(tags, enter);
+    foot.append(tags, move, enter);
     row.append(foot);
     directory.append(row);
   }
@@ -2106,8 +2510,7 @@ function drawDetail() {
 }
 async function recentCommits(id, history) {
   try {
-    // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- a same-origin path with an encoded query value
-    const response = await fetch('/revisions?frame=' + encodeURIComponent(id));
+    const response = await asMaintainer('/revisions', { query: { frame: id } });
     if (!response.ok) return;
     const entries = await response.json();
     if (!history.isConnected) return;
@@ -2144,7 +2547,7 @@ function reviewFrame() {
           'Save frame',
           async () => {
             try {
-              const result = await fetch('/workspace/frame', {
+              const result = await asMaintainer('/workspace/frame', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(data),
@@ -2190,39 +2593,28 @@ async function load() {
   let status;
   el('error').replaceChildren();
   try {
-    const res = await fetch('/workspace', { cache: 'no-store' });
+    const res = await asMaintainer('/workspace', { cache: 'no-store' });
     status = res.status;
-    if (res.status === 401) {
-      show('signin');
-      stage(el('signinStage'), { name: 'Glassworks Gather' })([
-        [false, 'Hardware', 'Unknown'],
-        [false, 'USB', 'Unknown'],
-        [false, 'Android', 'Unknown'],
-      ]);
-      if (pendingFrame) {
-        try {
-          sessionStorage.setItem('gather.frame', pendingFrame);
-        } catch {}
-        el('error').textContent = 'Sign in to review the proposed frame.';
-      }
-      drawSeats();
-      if (denied) el('error').textContent = 'Could not verify maintainer access. Check your GitHub role and try again.';
-      return;
-    }
     if (!res.ok) throw Error();
     workspace = await res.json();
+    out = false;
+    // Refreshing the front page refreshes the count too.
+    if (staff) void countReports();
+    else member();
     try {
-      const list = await (await fetch('/checks/index.json')).json();
+      // Nothing secret, but what follows shows the workspace.
+      const list = await (await asMaintainer('/checks/index.json')).json();
       recipes = Array.isArray(list) ? list : [];
     } catch {
       recipes = [];
     }
     if (selected !== 'other' && !workspace.frames.some((f) => f.id === selected)) selected = workspace.frames[0].id;
     el('account').textContent = workspace.local ? 'Local workspace' : '@' + workspace.login;
-    el('crumb').textContent = 'Frames';
+    el('crumb').textContent = '';
     el('logout').hidden = workspace.local;
     el('verifyGitHub').hidden = !!workspace.local;
     el('total').textContent = workspace.frames.length;
+    el('home').hidden = true;
     el('error').textContent = '';
     show('start');
     if (!document.getElementById('modelRenderer')) {
@@ -2257,7 +2649,7 @@ el('verifyGitHub').onclick = async () => {
   btn.disabled = true;
   label.textContent = 'Checking permissions…';
   try {
-    const res = await fetch('/integrations', { cache: 'no-store' });
+    const res = await asMaintainer('/integrations', { cache: 'no-store' });
     if (!res.ok) throw Error();
     const { issues, archivePush } = await res.json();
     label.textContent =
@@ -2283,11 +2675,18 @@ el('copy').onclick = async () => {
   }
 };
 // One reusable dialog. An action keeps it open by returning false.
+function closeSheet() {
+  const box = el('sheet');
+  if (!box.hasAttribute('open')) return;
+  if (box.close) box.close();
+  else box.removeAttribute('open');
+}
 function sheet(title, body, actions) {
+  // Something slow finished after they went to another tab.
+  if (behind()) return;
   const box = el('sheet');
   el('sheetTitle').textContent = title;
   el('sheetBody').replaceChildren(...body);
-  const close = () => (box.close ? box.close() : box.removeAttribute('open'));
   el('sheetActions').replaceChildren(
     ...actions.map(([label, handler, style = 'secondary']) =>
       button(
@@ -2297,7 +2696,7 @@ function sheet(title, body, actions) {
           pressed.disabled = true;
           const stay = (await handler?.(pressed)) === false;
           pressed.disabled = false;
-          if (!stay) close();
+          if (!stay) closeSheet();
         },
         style,
       ),
@@ -2401,7 +2800,7 @@ el('create').onclick = async () => {
 function open(res) {
   if (!res) return false;
   setKey(res.key);
-  history.replaceState(null, '', '/?session');
+  history.replaceState(null, '', address());
   show(null);
   listen();
 }
@@ -2417,6 +2816,113 @@ el('rename').onclick = () => {
   );
   title.select();
 };
+// Lists the catalog's frames. The server looks the choice up again and takes nothing else from here.
+// `name` is what somebody called the session or its device, if anybody did. Only that stays its heading.
+async function moveSession(session, current, name) {
+  const body = piece('div', '', 'frames'),
+    status = piece('small', '');
+  status.setAttribute('role', 'alert');
+  body.append(piece('p', 'Loading frames…'));
+  const move = async () => {
+    const picked = body.querySelector('input:checked')?.value;
+    // The frame it's in already is a fine answer: that puts a list right that missed the last move.
+    if (!picked) {
+      status.textContent = 'Choose a frame first.';
+      return false;
+    }
+    try {
+      const res = await asMaintainer('/rooms/frame', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session },
+        body: JSON.stringify({ frame: picked }),
+      });
+      if (!res.ok) {
+        status.textContent = (await res.json()).error;
+        return false;
+      }
+    } catch {
+      status.textContent = 'Could not move the session. Check your connection and try again.';
+      return false;
+    }
+    // A room hears about it by itself. The workspace follows the session to where it went.
+    if (room) return;
+    selected = picked;
+    view = 'overview';
+    await load();
+    // The list is new, so the button that opened this is gone. Go to the same one on the moved card.
+    el('sheet').close?.();
+    const card = [...el('directory').children].find((c) => c.querySelector('.enter')?.hash === '#' + session);
+    card?.querySelector('button').focus();
+  };
+  sheet(
+    'Move to a frame',
+    [
+      piece(
+        'p',
+        (name ? '“' + name + '” keeps its name,' : 'The session keeps its') +
+          ' people, messages and files. Everyone in it sees the new frame.',
+      ),
+      body,
+      status,
+    ],
+    [
+      ['Move', move, 'primary'],
+      ['Cancel', undefined, 'quiet'],
+    ],
+  );
+  let frames;
+  try {
+    frames = workspace?.frames ?? (await (await asMaintainer('/workspace', { cache: 'no-store' })).json()).frames;
+    frames = [...frames].sort((a, b) => a.name.localeCompare(b.name));
+  } catch {
+    body.replaceChildren(piece('p', 'Could not load the frames. Close this and try again.'));
+    return;
+  }
+  const find = textInput('', 'Find a frame');
+  find.type = 'search';
+  find.setAttribute('aria-label', 'Find a frame');
+  const list = piece('div', '', 'framelist');
+  list.setAttribute('role', 'radiogroup');
+  list.setAttribute('aria-label', 'Frames');
+  for (const { id, name: label, status: stage } of [
+    { id: 'other', name: 'No frame', status: 'a new device' },
+    ...frames,
+  ]) {
+    const row = piece('label', ''),
+      pick = document.createElement('input');
+    Object.assign(pick, { type: 'radio', name: 'frame', value: id, checked: id === current });
+    row.append(pick, piece('span', label));
+    const note = id === current ? 'now' : stage === 'stable' ? '' : stage;
+    if (note) row.append(piece('small', note));
+    list.append(row);
+  }
+  const none = piece('p', 'No matching frames.');
+  none.hidden = true;
+  find.oninput = () => {
+    const text = find.value.trim().toLowerCase();
+    none.hidden = false;
+    for (const row of list.children) {
+      const match = row.children[1].textContent.toLowerCase().includes(text);
+      if (match) none.hidden = true;
+      // The chosen one stays in sight, and in reach of the arrow keys.
+      row.hidden = !match && !row.firstChild.checked;
+    }
+  };
+  list.onchange = () => {
+    status.textContent = '';
+    find.oninput();
+  };
+  // Browsers don't submit a form from a radio button here.
+  list.onkeydown = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    el('sheetActions').querySelector('.primary').click();
+  };
+  body.replaceChildren(find, list, none);
+  // Not the search field: on a phone that would open the keyboard over the list.
+  list.querySelector('input:checked')?.focus();
+}
+el('move').onclick = () => moveSession(key, room.frame.id, room.title || room.typed);
 el('end').onclick = () => {
   const count = room.files?.length || 0;
   sheet(
@@ -2426,7 +2932,7 @@ el('end').onclick = () => {
         'p',
         'This deletes the conversation' +
           (count ? ' and ' + count + (count === 1 ? ' file' : ' files') : '') +
-          ' for everyone, right away. It can’t be undone. You can also just close this tab and come back within 24 hours.',
+          ' for everyone, right away. It can’t be undone. You can also just close this tab and come back within a week.',
       ),
       ...(room.files?.some((f) => f.target)
         ? [
@@ -2471,7 +2977,7 @@ function saveReport() {
   };
   const name =
     'gather-' +
-    (room.title || room.frame.name)
+    called(room)
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .slice(0, 50) +
@@ -2481,7 +2987,7 @@ function saveReport() {
     [
       piece(
         'p',
-        'A Markdown draft with every step, its commands, output and result, plus file checksums. Private text and team notes are left out.',
+        'A Markdown draft with every step, its commands, output and result, plus file checksums. Private messages and team notes are left out.',
       ),
       piece('p', 'Read it before you publish it. Filtering can miss a serial number or a network name.', 'notice'),
       choice,
@@ -2609,7 +3115,7 @@ function manageObservers() {
   sheet(
     'Observers',
     [
-      piece('p', 'Anyone with this link can watch the session. They never see private text or files.'),
+      piece('p', 'Anyone with this link can watch the session. They never see private messages or files.'),
       linkRow(room.observe),
       choice,
     ],
@@ -2625,8 +3131,12 @@ const invitations = {
     'Glassworks live support',
     () => 'Get help with your ' + room.frame.name,
     () =>
-      (room.login && !room.local ? '@' + room.login + ' from Glassworks' : 'A Glassworks maintainer') +
-      ' is ready to help with your panel. Joining opens a chat. It never gives anyone access to your device.',
+      (room.agentOf
+        ? (room.local ? 'A maintainer’s agent' : agentName('@' + room.agentOf)) +
+          ' opened this session for Glassworks to help'
+        : (room.login && !room.local ? '@' + room.login + ' from Glassworks' : 'A Glassworks maintainer') +
+          ' is ready to help') +
+      ' with your panel. Joining opens a chat. It never gives anyone access to your device.',
     'Join chat',
   ],
   phone: [
@@ -2664,11 +3174,27 @@ function drawInvitation() {
   if (!el('myName').value) el('myName').value = recall('gather.name');
   show('invitation');
 }
+// Each seat is asked about once. One that is over stays off the list, also when the browser can't store that.
+const checked = new Map();
 function drawSeats() {
-  const rows = seats.list();
+  const rows = seats.list().filter((seat) => checked.get(seat.key) !== 'over');
   el('seats').hidden = !rows.length;
   el('seatList').replaceChildren(
     ...rows.map((seat) => {
+      // Only the server knows whether a session is really over.
+      if (!checked.has(seat.key)) {
+        checked.set(seat.key, 'asked');
+        const headers = { Authorization: 'Bearer ' + seat.key };
+        fetch('/seat', { cache: 'no-store', headers })
+          .then(({ status }) => {
+            if (status !== 410) return;
+            checked.set(seat.key, 'over');
+            seats.drop(seat.key);
+            // Another tab may have a newer seat in this room by now. It gets the button instead.
+            drawSeats();
+          })
+          .catch(() => {});
+      }
       const row = button('', () => {
         setKey(seat.key);
         location.assign('/#' + seat.key);
@@ -2766,11 +3292,17 @@ el('message').onpaste = (e) => {
   const file = [...(e.clipboardData?.files || [])][0];
   if (!file || tab !== 'all') return;
   e.preventDefault();
-  void offerFile(file);
+  if (!noPrivateFiles()) void offerFile(file);
+};
+// Files go to everyone, so none is offered while the box is private.
+const noPrivateFiles = () => {
+  if (!aside) return false;
+  el('feedback').textContent = 'Files are shared with everyone here. Switch to Everyone to share one.';
+  return true;
 };
 el('scroller').onscroll = () => {
   const { scrollHeight, scrollTop, clientHeight } = el('scroller');
-  if (logTabs.includes(tab)) pinned = scrollHeight - scrollTop - clientHeight < 60;
+  if (!el('room').hidden && logTabs.includes(tab)) pinned = scrollHeight - scrollTop - clientHeight < 60;
 };
 window.addEventListener('resize', settle);
 el('scroller').ondragover = (e) => {
@@ -2780,9 +3312,34 @@ el('scroller').ondrop = (e) => {
   const file = e.dataTransfer?.files?.[0];
   if (!file || tab !== 'all') return;
   e.preventDefault();
-  void offerFile(file);
+  if (!noPrivateFiles()) void offerFile(file);
 };
 const thumbs = new Map();
+// Pictures load while somebody can see the room, and leave the memory with their file.
+function loadThumbs() {
+  if (behind()) return;
+  for (const { dataset } of el('feed').querySelectorAll('[data-thumb]:not([src])')) {
+    const id = dataset.thumb;
+    if (thumbs.has(id)) continue;
+    const loading = downloadBinary(id)
+      .then((res) => res.blob())
+      .then((blob) => {
+        if (thumbs.get(id) !== loading) return;
+        const url = URL.createObjectURL(new Blob([blob], { type: 'image/*' }));
+        thumbs.set(id, url);
+        for (const img of document.querySelectorAll('[data-thumb="' + id + '"]')) img.src = url;
+      })
+      .catch(() => thumbs.get(id) === loading && thumbs.delete(id));
+    thumbs.set(id, loading);
+  }
+}
+function freeThumbs(files) {
+  for (const [id, known] of thumbs) {
+    if (files.some((f) => f.id === id)) continue;
+    if (typeof known === 'string') URL.revokeObjectURL(known);
+    thumbs.delete(id);
+  }
+}
 function sharedFile(file) {
   const box = piece('div', '', 'attachment');
   if (file.image && room.role !== 'observer') {
@@ -2791,17 +3348,6 @@ function sharedFile(file) {
     img.loading = 'lazy';
     const known = thumbs.get(file.id);
     if (typeof known === 'string') img.src = known;
-    else if (!known) {
-      const loading = downloadBinary(file.id)
-        .then((res) => res.blob())
-        .then((blob) => {
-          const url = URL.createObjectURL(new Blob([blob], { type: 'image/*' }));
-          thumbs.set(file.id, url);
-          for (const other of document.querySelectorAll('[data-thumb="' + file.id + '"]')) other.src = url;
-        })
-        .catch(() => thumbs.delete(file.id));
-      thumbs.set(file.id, loading);
-    }
     img.dataset.thumb = file.id;
     img.onload = settle;
     img.onclick = () => {
@@ -2840,6 +3386,6 @@ message.onkeydown = (e) => {
   e.preventDefault();
   el('chat').requestSubmit();
 };
-if (/^[a-f0-9]{64}$/.test(key)) listen();
+if (isKey(key)) listen();
 else if (key) end('Invalid invitation.');
 else load();

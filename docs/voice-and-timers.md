@@ -10,7 +10,7 @@ When you say the wake word:
 
 1. The panel plays a soft wake chime (if **Wake sound** is enabled) and wakes the screen.
 2. Any music playing on the panel pauses automatically, and Music Assistant (Sendspin) mutes locally while staying synchronized with your speaker group.
-3. If **Voice overlay** is enabled, Assist fades in over your dashboard with a light along the bottom edge that moves with your voice (or a thin accent line on light themes), showing what you said and the assistant's reply. Tap anywhere on the screen to cancel or close at any time. Overlays use your Home Assistant dashboard's colors by default; you can pick another theme (light or dark, or a Custom theme in your own colors) on the **Appearance** page, in the panel's settings or on the Manage page. Turn on **Follow Home Assistant's dark mode** there and a picked theme switches between light and dark along with your dashboard.
+3. If **Voice overlay** is enabled, Assist fades in over your dashboard with a light along the bottom edge that moves with your voice (or a thin accent line on light themes), showing what you said and the assistant's reply. Tap anywhere on the screen to cancel or close at any time. Overlays use your Home Assistant dashboard's colors by default (keeping any accent color you chose in Home Assistant, or pairing your primary color with a nearby shade when the stock accent was left untouched); you can pick another theme (light or dark, or a Custom theme in your own colors) on the **Appearance** page, in the panel's settings or on the Manage page. Turn on **Follow Home Assistant's dark mode** there and a picked theme switches between light and dark along with your dashboard.
 4. Your voice streams to your chosen Home Assistant Assist pipeline, and the reply plays through the panel's speaker, or [another one](#hearing-replies-on-another-speaker).
 5. If your pipeline asks a follow-up question, the panel keeps listening for your answer without requiring the wake word again.
 6. Once the reply finishes, your music resumes automatically.
@@ -151,6 +151,14 @@ Each speaker needs its own setting, so another pick starts with **Tap to answer*
 
 Voice timers are managed by Home Assistant and displayed automatically on the panel whenever the Voice pane is active. There is no separate setup required—just ask your assistant to set, pause, cancel, or add time to a timer (for example, *"Set a 10-minute pasta timer"* or *"Pause the pasta timer"*).
 
+Once the panel has seen a running timer, it keeps counting down even if it loses the connection or Home Assistant restarts. It rings as soon as Home Assistant reports the finish. If that message never arrives, the panel rings two seconds after reaching zero.
+
+Home Assistant doesn't resend changes made while the panel was offline. A timer you canceled or paused elsewhere while disconnected can still ring here. The panel follows any changes it receives.
+
+If the app or panel was off when a timer ended, the usual finish screen shows which timer ended and how long ago. A timer more than an hour late chimes once. If the app restarts before the first chime, the panel tries again. With **Timer sound** off, showing the finish screen is enough.
+
+On an unplugged Android tablet, Android's Doze mode can delay the alarm until the tablet wakes.
+
 Timers use Home Assistant's colors unless you pick another **Theme** (light or dark, including **Custom**) on the **Appearance** page:
 
 - **Running and paused timers:** Running timers appear at the top center of the screen as quiet tinted glass pills showing each timer's name, remaining time, and a thin progress line in your home's colors. Paused timers dim their digits and progress line. The dashboard stays in view throughout.
@@ -188,7 +196,7 @@ Good to know:
 - **Older panels:** Panels before Glassworks 1.3.0 ring, but don't show running timers from other rooms and don't stop with the others. They also can't say whether they were heard or that you pressed Stop there, so other panels ring as well and may go on after a Stop on an older one.
 - **Your own automations:** To ring in another room, Home Assistant adds a finished timer to that panel's timer list for a moment. An automation of yours that starts when a timer finishes there will see it. To skip those, add this template condition. The name of such a timer has a no-break space before the dot: `{{ '\u00a0· ' not in (trigger.timer.name or '') }}`.
 - **If you edit the automation while a timer runs,** the timer stays, and the other panels show it again right away. If it's just done and no panel has been heard yet, more panels go on to ring. Turning the automation off and on is different: running timers don't stay on the other panels after that, but they still ring at the end.
-- **If Home Assistant restarts,** it forgets running timers. That's true with or without this blueprint.
+- **If Home Assistant restarts,** it forgets running timers. The panel that received the countdown still rings, but the blueprint can no longer ring it in other rooms.
 
 ## Announcements across panels
 

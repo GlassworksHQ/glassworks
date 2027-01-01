@@ -11,10 +11,25 @@ const choices = (values) => ({ type: 'string', enum: values.split(' ') });
 const text = (maxLength) => ({ type: 'string', maxLength });
 const room = { type: 'string', pattern: '^[a-f0-9]{24}$' };
 const actions = ['authorize', 'status', 'revoke'];
+// The server sends one of these words and a time. Anything else is left out.
+const endings = new Map([
+  ['signed-out', 'The maintainer signed out of Gather.'],
+  ['replaced', 'The maintainer signed in again, and this access could not be kept.'],
+  ['role', 'The maintainer role on GitHub ended.'],
+  ['refused', 'GitHub refused the maintainer’s sign-in.'],
+  ['renewal', 'GitHub refused to renew the maintainer’s sign-in.'],
+  ['expired', 'The sign-in or this access ran out.'],
+  ['revoked', 'A maintainer revoked this access.'],
+  ['limit', 'A newer agent took its place. A sign-in keeps ten.'],
+]);
+function reason(ended) {
+  const why = endings.get(ended?.why);
+  return why && Number.isSafeInteger(ended.at) ? { ended: why, at: new Date(ended.at).toISOString() } : {};
+}
 export const staffTools = [
   [
     'access',
-    'Use a maintainer’s browser to authorize this local Gather installation across threads. Only start with the maintainer’s approval. Show the authorization link and public fingerprint. Never ask for a token or cookie. Revoke ends this installation’s access.',
+    'Use a maintainer’s browser to authorize this local Gather installation across threads. Only start with the maintainer’s approval. Show the authorization link and public fingerprint. Never ask for a token or cookie. Status also says why access ended, if the server knows. Revoke ends this installation’s access.',
     { action: { type: 'string', enum: actions } },
   ],
   [
@@ -23,7 +38,7 @@ export const staffTools = [
     {
       action: choices('list create join revisions integrations'),
       room,
-      frame: text(80),
+      frame: text(81),
       device: text(80),
       title: text(90),
     },
@@ -43,12 +58,13 @@ export const staffTools = [
   ],
   [
     'manage',
-    'Manage the current room as an authorized maintainer. Invite writes the private link to a local protected file. Authorize sending, publication, removal and session-ending actions separately. Never approve a device action for its owner.',
+    'Manage the current room as an authorized maintainer. Invite writes the private link to a local protected file, until the owner has joined. After that only a person can create a new owner link, on the page. Move files the session under a frame id from gather_workspace, or `other` for none. Draft needs the frame id you reviewed the image for. Authorize sending, publication, removal and session-ending actions separately. Never approve a device action for its owner.',
     {
       action: choices(
-        'title invite observerInvite reinvite cancelInvite pair acceptAgent detach observers stopObservers stopObserverChat cancel cancelStep askArchive removeFile link unlink draft publish end',
+        'title move invite observerInvite cancelInvite pair acceptAgent detach observers stopObservers stopObserverChat cancel cancelStep askArchive removeFile link unlink draft publish end',
       ),
       text: text(90),
+      frame: text(81),
       id: text(36),
       code: text(10),
       ref: text(150),
@@ -133,6 +149,7 @@ export async function access(origin, action) {
     const status = await request(origin, old, '/maintainer-access');
     if (status.ok) return { authorized: true, login: (await status.json()).login };
     if (status.status !== 401) return checked(status);
+    if (action === 'status') return { authorized: false, ...reason((await status.json().catch(() => null))?.ended) };
   }
   if (action === 'status') return { authorized: false };
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed per-user state folder or explicit local GATHER_STATE_DIR
@@ -234,20 +251,32 @@ export async function manage(origin, seat, links, args, send) {
     throw Error('Explicit confirmation is required for this action.');
   if (action === 'invite' || action === 'observerInvite') {
     const link = action === 'observerInvite' ? links.observe : links.reinvite || links.invite;
-    if (!digest(link)) throw Error('No current invitation. Create a replacement link if needed.');
+    if (!digest(link)) throw Error('No invitation to export. Once the owner has joined, only a person can create a new owner link, on the page.');
     return privateCopy('invitation.txt', origin + '/#' + link + '\n');
   }
   if (action === 'removeFile' && /^[a-f0-9-]{36}$/.test(args.id || ''))
     return checked(
       await request(origin, await savedGrant(origin), '/artifacts/' + args.id, { method: 'DELETE', seat }),
     );
+  if (action === 'draft' && !args.frame) throw Error('Give the id of the frame you reviewed this image for.');
   if (['link', 'unlink', 'draft', 'publish'].includes(action))
     return team(
       origin,
       '/github',
-      { op: action, id: args.id, version: args.version, ref: args.ref, confirm: args.confirm },
+      { op: action, id: args.id, version: args.version, ref: args.ref, confirm: args.confirm, frame: args.frame },
       seat,
     );
+  if (action === 'move') {
+    if (!args.frame) throw Error('Give a frame id from gather_workspace, or `other` for none.');
+    const response = await request(origin, await savedGrant(origin), '/rooms/frame', {
+      method: 'POST',
+      body: { frame: args.frame },
+      seat,
+    });
+    // These say what to do first, so pass them on.
+    if ([400, 409, 503].includes(response.status)) throw Error((await response.json()).error);
+    return checked(response);
+  }
   const commands = {
     title: { op: 'title', text: args.text },
     reinvite: { op: 'reinvite' },

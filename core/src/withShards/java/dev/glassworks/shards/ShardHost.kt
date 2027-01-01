@@ -15,13 +15,13 @@ import java.io.File
 /**
  * The panel's shards (#940): the [store] of installed ones, and the running ones a device builds ([panes]).
  *
- * A panel with no shard turned on pays nothing for them: [panes] reads one preferences file and returns, with no
+ * A panel with no shard installed pays nothing for them: [panes] reads one preferences file and returns, with no
  * class loading, no thread and no other file touched.
  */
 class ShardHost(
     private val context: Context,
     private val build: AppBuild,
-    /** Makes the crash sentinel: on first use, when a shard is on or the Shards page asks why one is off. */
+    /** Makes the crash sentinel: on first use, when a shard is installed or the Shards page asks why one is off. */
     private val makeSentinel: (ShardStore) -> ShardSentinel = { store ->
         val app = context.applicationContext ?: context
         ShardSentinel(
@@ -70,7 +70,7 @@ class ShardHost(
     /** The shards whose code this process has loaded (or tried to): their class loaders may live until the app ends. */
     internal val loaded: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
-    /** The crash sentinel: made when a shard is on, or when the Shards page asks it why one is off. */
+    /** The crash sentinel: made when a shard is installed, or when the Shards page asks it why one is off. */
     private val sentinel: ShardSentinel by lazy { makeSentinel(store) }
 
     /** Why the sentinel paused every shard that was on, as its code ([ShardSentinel.paused]), or null. */
@@ -131,6 +131,9 @@ class ShardHost(
             // One that won't go stays marked, off, for the next start.
             if (store.remove(id)) sentinel.forget(id) else EspHomeLog.w("Shard $id couldn't be removed yet; the next start tries again")
         }
+        val ids = store.ids()
+        if (ids.isEmpty()) return emptyList()
+        sentinel.recoverOnce(ids) { store.setEnabled(it, true) }
         val enabled = store.enabledIds()
         if (enabled.isEmpty()) return emptyList()
         // The last start's crash, if a shard caused it, turns that shard off before anything of this one loads.

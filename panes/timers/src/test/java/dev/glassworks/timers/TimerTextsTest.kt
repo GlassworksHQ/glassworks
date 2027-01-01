@@ -45,6 +45,18 @@ class TimerTextsTest {
     }
 
     @Test
+    fun missedTimersShowHowLongAgoInTheOrderOfTheirNames() {
+        val tea = done("Tea", 300).copy(missedByMs = 126_000)
+        val rice = done("Rice", 600).copy(missedByMs = 3_661_000)
+        assertEquals(DoneTexts("Timer done", "Tea", "Ended 2 min ago", ""),
+            TimerTexts.done(listOf(tea), emptyList(), now))
+        assertEquals(DoneTexts("2 timers done", "Rice and Tea", "1 h 1 min ago and 2 min ago", ""),
+            TimerTexts.done(listOf(rice, tea), emptyList(), now))
+        assertEquals("5-minute timer", TimerTexts.done(listOf(tea.copy(name = "")), emptyList(), now).main)
+        assertEquals("Ended 5 s ago", TimerTexts.done(listOf(tea.copy(missedByMs = 5_000)), emptyList(), now).sub)
+    }
+
+    @Test
     fun severalTimersDone() {
         assertEquals(DoneTexts("2 timers done", "Eggs and Pasta", "7-minute and 10-minute timers", ""),
             TimerTexts.done(listOf(done("Eggs", 420), done("Pasta", 600)), emptyList(), now))

@@ -219,7 +219,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit get() = session.fetchStateHistory
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit get() = session.subscribeTemplate
     val islandServer: VitroIslandServer? get() = session.islandServer
-    val openIslandPage: ((url: String) -> Page?)? get() = session.openIslandPage
+    /** Every card that opens a browser page gets it here, before it takes a slot. None while its view is only being prepared. */
+    val openIslandPage: ((url: String) -> Page?)? get() {
+        val refused = scope.build.onPageRefused ?: return session.openIslandPage
+        refused()
+        return null
+    }
     val subscribeForecast: (entityId: String, forecastType: String, onForecast: (List<ForecastDay>) -> Unit) -> () -> Unit
         get() = session.subscribeForecast
     val haUser: () -> JSONObject get() = session.haUser

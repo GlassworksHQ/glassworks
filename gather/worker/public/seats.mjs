@@ -23,13 +23,16 @@ export function keep(key, details) {
 }
 export function drop(key) {
   const seats = read();
+  // A late answer about an old key must not take a newer seat in the same room with it.
+  if (seats[key.slice(0, 24)]?.key !== key) return;
   Reflect.deleteProperty(seats, key.slice(0, 24));
   write(seats);
 }
 export function list() {
-  // The server is the authority. This only avoids listing long-gone rooms.
-  const week = Date.now() - 7 * 86400000;
+  // The server is the authority. A room lasts a week after anyone's last activity, so it can outlast
+  // the owner's last visit by more than that.
+  const oldest = Date.now() - 60 * 86400000;
   return Object.values(read())
-    .filter((s) => /^[a-f0-9]{64}$/.test(s?.key) && s.at > week)
+    .filter((s) => /^[a-f0-9]{64}$/.test(s?.key) && s.at > oldest)
     .sort((a, b) => b.at - a.at);
 }

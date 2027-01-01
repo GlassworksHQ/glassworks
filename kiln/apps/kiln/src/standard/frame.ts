@@ -31,7 +31,7 @@ export interface StandardFrame {
   /** The browser's list when set-up connects to it over adb. */
   connect: AskCopy;
   credits: StepCredits;
-  /** Done's Silent updates block, by the state `updates` reads. */
+  /** Done's Updates line, by the state `updates` reads. */
   silent: Record<string, SilentWords>;
   /** The Wi-Fi network it is on, read-only. */
   wifiName(p: PanelShell, signal?: AbortSignal): Promise<{ ssid?: string }>;

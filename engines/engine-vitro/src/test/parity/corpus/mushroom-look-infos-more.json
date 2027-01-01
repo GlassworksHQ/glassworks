@@ -1,0 +1,50 @@
+{
+ "title": "A Mushroom entity card with a time first, and a number card with its slider alone (#5510)",
+ "expect": {
+  "sensor.hall_plant": "42",
+  "number.boost": "40"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "sensor.hall_plant",
+    "primary_info": "last-changed",
+    "secondary_info": "state"
+   },
+   {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.boost",
+    "icon_type": "none",
+    "primary_info": "none",
+    "secondary_info": "none"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.hall_plant": {
+    "state": "42",
+    "last_changed": "-25m",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "friendly_name": "Hall plant",
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png"
+    }
+   },
+   "number.boost": {
+    "state": "40",
+    "last_changed": "-25m",
+    "attributes": {
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "mode": "slider",
+     "unit_of_measurement": "%",
+     "friendly_name": "Boost"
+    }
+   }
+  }
+ }
+}

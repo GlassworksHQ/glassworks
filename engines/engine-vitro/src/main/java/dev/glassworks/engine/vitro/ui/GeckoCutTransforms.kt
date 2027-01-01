@@ -30,6 +30,13 @@ internal object GeckoCutTransforms {
     fun directed(inner: TransformationMethod?, mark: Char): TransformationMethod = Directed(inner, mark)
 }
 
+/** Shows this text through [method], or as it is with null: under the direction mark and the cut, which stay the view's own. */
+internal fun GeckoCutText.showThrough(method: TransformationMethod?) {
+    if (GeckoCutTransforms.unwrapDirected(GeckoCutTransforms.unwrapCut(transformationMethod)) === method) return
+    clearCut()
+    transformationMethod = method // The view puts its mark back as TextView sets the text again.
+}
+
 /**
  * The text cut after [keep] chars with "…" ([NativeCut.keep]'s answer), over [inner]'s transformation; or, in a menu
  * that reads right to left ([rtl]) or a left-to-right line with right-to-left text ([ltr]), the clusters Gecko keeps
@@ -50,15 +57,18 @@ private class Cut(
         // the left; add RLM only when the text isn't already RTL (letterSpacing widens a redundant U+200F).
         if (keep == GeckoTextCut.CLIP && rtl != null && !t.startsWith('\u200f') &&
             (view == null || directionMark(view, rtl = true, text = t) != null)) {
-            return SpannableStringBuilder("\u200f").append(t)
+            return SpannableStringBuilder("\u200f").append(t).apply {
+                setSpan(ZeroSpacingRun(), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
         if (keep == GeckoTextCut.WHOLE || keep == GeckoTextCut.CLIP || keep >= t.length) return t
-        // The "…" is a run of its own, as Gecko's marker is: an empty metric-affecting span makes Minikin shape it
-        // apart, so it isn't kerned against the last kept char ("P…" drew its dots 2-3 px early, past the gate).
+        // The "…" is a run of its own, as Gecko's marker is: a metric-affecting span makes Minikin shape it
+        // apart, so it isn't kerned against the last kept char ("P…" drew its dots 2-3 px early, past the gate),
+        // and clears letter-spacing so the marker takes its own unspaced width as Gecko's MakeEllipsisTextRun does.
         val prefix = when {
-            rtl != null -> SpannableStringBuilder("\u200f$rtl").also { wholeSpans(t, it) }
-            ltr != null -> SpannableStringBuilder("\u200e$ltr").also { wholeSpans(t, it) }
-            else -> SpannableStringBuilder(t, 0, keep)
+            rtl != null -> SpannableStringBuilder("\u200f$rtl").also { wholeSpans(t, it); unspaceBidiMarks(it) }
+            ltr != null -> SpannableStringBuilder("\u200e$ltr").also { wholeSpans(t, it); unspaceBidiMarks(it) }
+            else -> SpannableStringBuilder(t, 0, keep).also { unspaceBidiMarks(it) }
         }
         if ((rtl != null || ltr != null) && t is Spanned && t.getSpans(0, t.length, ElegantRun::class.java).isNotEmpty()) {
             prefix.applyElegantRuns()
@@ -99,11 +109,26 @@ private class Directed(val inner: TransformationMethod?, val mark: Char) : Trans
 }
 
 /**
- * Changes nothing about the text; its edges end a shaping run, which keeps the glyphs on either side from kerning. Put on
- * a cut text's "…", it's shaped as Gecko's marker is, a run of its own after the last kept glyph ([GeckoCutText],
- * [GeckoWrapText]).
+ * Clears letter-spacing on its span without changing font metrics, so Minikin neither widens zero-width direction
+ * marks (LRM/RLM) nor adds letter-spacing to Gecko's ellipsis marker.
  */
-internal class GeckoMarkerRun : MetricAffectingSpan() {
-    override fun updateMeasureState(textPaint: TextPaint) {}
-    override fun updateDrawState(textPaint: TextPaint) {}
+internal open class ZeroSpacingRun : MetricAffectingSpan() {
+    override fun updateMeasureState(textPaint: TextPaint) { textPaint.letterSpacing = 0f }
+    override fun updateDrawState(textPaint: TextPaint) { textPaint.letterSpacing = 0f }
+}
+
+/**
+ * Ends a shaping run and clears letter-spacing on a cut text's "…", so it is neither kerned against the last kept
+ * glyph nor widened/shifted by letter-spacing, matching Gecko's `MakeEllipsisTextRun` ([GeckoCutText], [GeckoWrapText]).
+ */
+internal class GeckoMarkerRun : ZeroSpacingRun()
+
+/** Clears letter-spacing on any LRM/RLM direction marks in [sb] so Minikin keeps them zero-width under letter-spacing. */
+internal fun unspaceBidiMarks(sb: SpannableStringBuilder) {
+    for (i in 0 until sb.length) {
+        val c = sb[i]
+        if (c == '\u200e' || c == '\u200f') {
+            sb.setSpan(ZeroSpacingRun(), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
 }

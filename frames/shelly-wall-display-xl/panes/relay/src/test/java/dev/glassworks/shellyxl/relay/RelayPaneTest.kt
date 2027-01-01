@@ -10,6 +10,7 @@ import dev.glassworks.esphome.SelectEntity
 import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelSignals
+import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.shellyxl.relay.InputEvent.Companion.DOWN
@@ -65,6 +66,7 @@ class RelayPaneTest {
         fun push(e: InputEvent) = onEvent?.invoke(e)
     }
 
+    private var relisted = 0
     private var published = 0
     private val sent = CopyOnWriteArrayList<Pair<String, String>>()
 
@@ -74,7 +76,7 @@ class RelayPaneTest {
             name = "test", friendlyName = "Test", macAddress = "02:00:00:00:00:01", esphomeVersion = "x",
             compilationTime = "x", manufacturer = "x", model = "x", voiceFeatures = 0,
         ),
-        publishStates = { published++ }, emit = {}, entitiesChanged = {},
+        publishStates = { published++ }, emit = {}, entitiesChanged = { relisted++ },
         sendEvent = { e, type -> sent += e.objectId to type },
         build = AppBuild("1.0.0", 10000, debug = false),
     )
@@ -85,6 +87,75 @@ class RelayPaneTest {
         return texts.mapIndexed { i, t -> CountingLed(File(dir, "gpio${147 + i}").apply { writeText(t) }) }
     }
     private fun key(ms: Long, code: Int, value: Int) = InputEvent(ms * 1000, InputEvent.EV_KEY, code, value)
+
+    @Test fun wallBaseChangesEveryRelayListAndKeepsNamesAndLoadsAcrossRestarts() {
+        val file = RuntimeEnvironment.getApplication().getSharedPreferences("wall-base", Context.MODE_PRIVATE)
+        val first = CountingRelay(node("0"))
+        val second = CountingRelay(node("1"))
+        val def = RelayDefinition(file, first, hasButtons = false, relay2 = second)
+        fun pane() = RelayPane(ctx, first, null, null, null, config = RelayPrefs(file), buttonCount = 0, relay2 = second)
+        val p = pane()
+        p.start()
+        p.names[2] = "Porch"
+        val stale = p.localRelays.last()
+        val both = p.entities().map { it.objectId }
+        val choice = def.settings(p).single().items.filterIsInstance<SettingsItem.Choice>().single()
+        assertTrue(choice.perPanel)
+        assertTrue(SettingsChange.find(def.settings(p).single(), "wall-base") is SettingsItem.Choice)
+        assertEquals("Wall base", choice.title)
+        assertEquals(listOf("1" to "1 output", "2" to "2 outputs"), choice.options())
+        assertEquals("2", choice.value())
+        choice.save("invalid") { assertFalse(it.isNullOrBlank()) }
+        assertNull(def.prefs.wallBase)
+        choice.save("1") { assertNull(it) }
+        assertEquals(1, relisted)
+        assertEquals("1", choice.value())
+        val single = listOf("relay_1", "switch_input_1", "wall_switch_link", "relay_1_name")
+        for (current in listOf(p, pane())) {
+            current.refresh()
+            assertEquals(single, current.entities().map { it.objectId })
+            assertEquals("Relay 1", current.relayEntity.name)
+            assertEquals(listOf(1), current.localRelays.map { it.number })
+            assertNull(current.relay2On)
+            val page = def.settings(current).single()
+            assertEquals(single.toSet(), page.covers)
+            assertEquals(1, page.items.filterIsInstance<SettingsItem.Switch>().count { it.perPanel })
+            assertEquals(1, page.items.filterIsInstance<SettingsItem.Group>().single().items.size)
+        }
+        stale.set(true)
+        p.setRelay2(true)
+        choice.save("1") { assertNull(it) }
+        assertEquals(1, relisted)
+        choice.save("2") { assertNull(it) }
+        assertEquals(2, relisted)
+        assertEquals(both, p.entities().map { it.objectId })
+        assertEquals(both, pane().entities().map { it.objectId })
+        assertEquals("Porch", p.localRelays.last().name())
+        assertEquals(false, p.relay2On)
+        assertEquals(0, first.writes + second.writes)
+        p.localRelays.last().set(true)
+        assertEquals(1, second.writes)
+        p.stop()
+    }
+
+    @Test fun neverHideASecondOutputThatIsLiveOrCannotBeChecked() {
+        val file = RuntimeEnvironment.getApplication().getSharedPreferences("live-base", Context.MODE_PRIVATE)
+        val first = CountingRelay(node("1"))
+        val second = CountingRelay(node("1"))
+        val def = RelayDefinition(file, first, hasButtons = false, relay2 = second)
+        val p = RelayPane(ctx, first, null, null, null, config = def.prefs, buttonCount = 0, relay2 = second)
+        p.refresh()
+        val choice = def.settings(p).single().items.filterIsInstance<SettingsItem.Choice>().single()
+        for (state in listOf("0", "?")) {
+            second.file.writeText(state)
+            choice.save("1") { assertFalse(it.isNullOrBlank()) }
+            assertEquals("2", choice.value())
+            assertEquals(2, p.localRelays.size)
+            assertEquals(second.read(), p.relay2On)
+        }
+        assertEquals(0, relisted)
+        assertEquals(0, first.writes + second.writes)
+    }
 
     @Test fun startingAndStoppingNeverWritesTheRelayOrLeds() {
         for (state in listOf("0\n", "1\n")) {
@@ -272,6 +343,7 @@ class RelayPaneTest {
             listOf("Wall switch" to "Not changed since the pane started", "Buttons" to "Home Assistant gets each press as an event"),
             infos.map { it.title() to it.detail() },
         )
+        assertTrue(items.none { it is SettingsItem.Choice })
         val (relay, sw) = items.filterIsInstance<SettingsItem.Switch>()
         assertTrue(relay.value())
         assertTrue("copying another panel's settings never switches this one's relay", relay.perPanel)

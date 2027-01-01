@@ -55,6 +55,25 @@ test('a report pairs each step with what ran and what came back, and never overs
   assert.match(text, /\n {3}````\n/);
   assert.match(text, /\| a\\\|b\.bin \| boot_a \| 2\.0 KiB \| `f{64}` \|/);
 });
+test('a report says when the session was filed under something else', () => {
+  assert.doesNotMatch(markdown(room, events), /Refiled/);
+  const move = { seq: 11, at: at + 60000, type: 'moved', title: 'Moved to Smatek S8E', from: 'Hallway panel' };
+  assert.match(
+    markdown(room, [...events, move]),
+    /\nRefiled during the session \(UTC\): 2026-12-24 10:06 Moved to Smatek S8E \(before: Hallway panel\)\.\n/,
+  );
+});
+test('a report names an agent as the agent, also when only its old name says so', () => {
+  const chat = { type: 'chat', channel: 'all', role: 'maintainer', text: 'Done', at };
+  const said = [
+    { ...chat, seq: 11, by: 'robin' },
+    { ...chat, seq: 12, by: 'robin (agent)', agentOf: 'robin' },
+    { ...chat, seq: 13, by: 'alex (agent)' },
+    { ...chat, seq: 14, role: 'owner', by: 'Sam (agent)' },
+  ];
+  const names = [...markdown(room, said, { chat: true }).matchAll(/\*\*(.*?):\*\* Done/g)].map((m) => m[1]);
+  assert.deepEqual(names, ['robin', 'robin’s agent (AI)', 'alex’s agent (AI)', 'Sam (agent)']);
+});
 test('private text and team notes never reach a report, and the conversation only when asked', () => {
   for (const chat of [false, true]) {
     const text = markdown(room, events, { chat });

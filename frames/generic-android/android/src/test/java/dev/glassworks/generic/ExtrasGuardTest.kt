@@ -4,9 +4,21 @@
 
 package dev.glassworks.generic
 
+import android.app.Notification
 import android.content.Intent
+import android.os.Looper
+import dev.glassworks.KioskService
+import dev.glassworks.RestartActivity
+import dev.glassworks.auth.HaTokenClient
+import dev.glassworks.auth.HttpPoster
+import dev.glassworks.auth.SignInServer
+import dev.glassworks.manage.AppManage
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -93,6 +105,84 @@ class ExtrasGuardTest {
         GeckoPinHarness(prefs = { it.urlSetting = before }).use { h ->
             h.newIntent(start(MainActivity::class.java.name))
             assertEquals(sent, url())
+        }
+    }
+
+    @Test fun waitingSettingsReachTheFirstEngineBeforeResumeWithoutARestart() {
+        val runtime = app.glassworksRuntime
+        KioskPrefs(app).urlSetting = before
+        runtime.queuePanelCommand(Intent().putExtra("zoom", 1.25f))
+        runtime.queuePanelCommand(Intent().putExtra("url", sent))
+        // GeckoPinHarness holds restarts back. Let one run all the way to exit here.
+        val exit = RestartActivity::class.java.getDeclaredField("exit").apply { isAccessible = true }
+        val original = exit.get(null)
+        var exits = 0
+        exit.set(null, { exits++; Unit })
+        try {
+            GeckoShadows.reset()
+            val controller = Robolectric.buildActivity(MainActivity::class.java).create()
+            assertEquals(1.25f, runtime.engine.started?.zoom)
+            assertEquals(sent, runtime.engine.started?.dashboard)
+            assertEquals(0, exits)
+            controller.start().resume().pause().stop().destroy()
+        } finally {
+            exit.set(null, original)
+        }
+    }
+
+    @Test fun destroyingTheOldPanelLeavesTheNewPanelInCharge() {
+        val runtime = app.glassworksRuntime
+        GeckoShadows.reset()
+        KioskPrefs(app).urlSetting = before
+        val old = Robolectric.buildActivity(MainActivity::class.java).setup().pause().stop()
+        val first = requireNotNull(runtime.commandSink)
+        val replacement = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val second = requireNotNull(runtime.commandSink)
+            assertFalse(first === second)
+            old.destroy()
+            assertSame(second, runtime.commandSink)
+        } finally {
+            replacement.pause().stop().destroy()
+        }
+        assertEquals(null, runtime.commandSink)
+    }
+
+    @Test fun aManageRestartStartsThePanelWithoutRestartingItAgain() {
+        val tokens = HaTokenClient(object : HttpPoster {
+            override fun postForm(url: String, body: String) = 0 to ""
+            override fun get(url: String, maxBytes: Int) = 0 to ""
+        })
+        val manage = AppManage(app, app.glassworksRuntime, SignInServer(0, { null }, tokens, { _, _ -> }), tokens, KioskPrefs(app))
+        try {
+            manage.actions.restartApp()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppManage.ACTION_DELAY_MS))
+            val home = shadowOf(app).nextStartedActivity
+            assertTrue(home.hasCategory(Intent.CATEGORY_HOME))
+            assertFalse(home.hasExtra("restart"))
+            assertEquals(null, shadowOf(app).nextStartedActivity)
+            GeckoPinHarness(home, prefs = { it.urlSetting = before }).use { h ->
+                assertTrue(h.events.any { ".load $before" in it })
+                h.controller.recreate()
+                h.idle()
+                assertFalse(h.logs("Glassworks").any { it.startsWith("restart deferred") })
+            }
+        } finally {
+            manage.stop()
+        }
+    }
+
+    @Test fun theNotificationOpensSettingsWithoutLeavingTheCurrentPage() {
+        GeckoPinHarness(prefs = { it.urlSetting = before + "lovelace/0"; it.haSeen = true }).use { h ->
+            h.navigation.onLocationChange(h.session, before + "lovelace/garden", emptyList(), false)
+            val service = Robolectric.buildService(KioskService::class.java).get()
+            val build = KioskService::class.java.getDeclaredMethod("buildNotification").apply { isAccessible = true }
+            val menu = (build.invoke(service) as Notification).contentIntent
+            val starts = shadowOf(menu).savedIntents
+            for (intent in starts) h.newIntent(Intent(intent))
+            assertFalse(h.logs("Glassworks").any { it.startsWith("Home: back to the dashboard") })
+            assertTrue(starts.single().getBooleanExtra("kiosk_settings", false))
+            assertEquals(MainActivity::class.java.name, starts.single().component?.className)
         }
     }
 

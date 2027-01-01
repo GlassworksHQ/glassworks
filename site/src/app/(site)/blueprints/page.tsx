@@ -95,7 +95,7 @@ export default async function BlueprintsPage() {
           <span className="label">Dashboard starter prompts</span>
           <h2 id="recipes-heading">Generate a dashboard that fits your home</h2>
           <p>
-            Browse the <Link href="/dashboards">dashboard gallery</Link> to try Rooms or Lake House with your own entities.
+            Try the interactive examples in the <Link href="/dashboards">dashboard gallery</Link> before adapting one to your home.
             To design your own, copy a prompt for your screen into your favorite AI assistant.
           </p>
         </div>

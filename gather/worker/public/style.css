@@ -674,13 +674,14 @@ gather-model {
   color: var(--muted);
 }
 .session {
+  position: relative;
   display: grid;
   gap: 10px;
   margin: 10px 0;
   padding: 16px;
   border: 1px solid var(--line-2);
   border-radius: 12px;
-  background: linear-gradient(160deg, #122127, var(--surface-2));
+  background: linear-gradient(160deg, var(--accent-soft), var(--surface-2));
   color: var(--text);
   text-decoration: none;
   transition: border-color 0.12s;
@@ -709,8 +710,29 @@ gather-model {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 14px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
+}
+.session .foot > .row {
+  flex: 1;
+}
+.session .foot > .quiet {
+  position: relative;
+  z-index: 1;
+}
+.enter::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+.enter:focus-visible {
+  outline: none;
+}
+.enter:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .enter {
   display: inline-flex;
@@ -1039,6 +1061,20 @@ gather-model {
   background: #10302f;
   box-shadow: inset 0 0 0 1px var(--accent-line);
 }
+/* A maintainer's own coding agent: another shape than any person, and not Gather AI's mark. */
+.avatar.bot {
+  border-radius: 8px;
+  background: none;
+  color: #a9c8f5;
+  box-shadow: inset 0 0 0 1.5px #5b7ba6;
+}
+[data-theme='light'] .avatar.bot {
+  color: #1d4a86;
+}
+.avatar.bot .i {
+  width: 19px;
+  height: 19px;
+}
 .avatar.ai img {
   width: 17px;
   height: 17px;
@@ -1219,6 +1255,15 @@ gather-model {
   font-size: 11px;
   color: var(--muted);
 }
+.who .tag {
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 5px;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 10.5px;
+  line-height: 16px;
+}
 .who time {
   font-size: 11px;
   color: var(--faint);
@@ -1228,6 +1273,30 @@ gather-model {
   font-size: 14px;
   line-height: 1.55;
   white-space: pre-wrap;
+}
+.msg.private {
+  margin: 0 -14px;
+  padding: 8px 14px 6px 11px;
+  border-left: 3px solid var(--warn);
+  background: var(--warn-soft);
+}
+/* One block, without the gap between messages. */
+.msg.private + .msg.private {
+  margin-top: -2px;
+}
+.msg.private.cont {
+  padding-top: 0;
+}
+.who .mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--warn);
+  font-weight: 600;
+}
+.who .mark .i {
+  width: 12px;
+  height: 12px;
 }
 .msg.notes p {
   color: var(--text-2);
@@ -1740,8 +1809,75 @@ summary {
   line-height: 1.5;
   resize: none;
 }
-#chat:has(#attachFile[hidden]) textarea {
+#chat textarea {
   padding-left: 10px;
+}
+/* The switch and who reads it sit inside the box, under the text. */
+#chat.split {
+  flex-wrap: wrap;
+  align-items: center;
+}
+#chat.split textarea {
+  flex: 1 0 100%;
+}
+#who {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--surface-2);
+}
+#who button {
+  height: 28px;
+  gap: 5px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+#who .i {
+  width: 13px;
+  height: 13px;
+}
+#who button[aria-pressed='true'] {
+  background: var(--bg);
+  color: var(--text);
+}
+#readers {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+#chat.private {
+  border-color: var(--warn);
+  background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--surface);
+  box-shadow: 0 0 0 1px var(--warn);
+}
+#chat.private :is(#send, #sayPrivately) {
+  background: var(--warn);
+  color: #1d1503;
+}
+[data-theme='light'] #chat.private :is(#send, #sayPrivately) {
+  color: #fff;
+}
+#chat.private #readers {
+  color: var(--warn);
+}
+@media (max-width: 540px) {
+  #readers {
+    order: -1;
+    flex-basis: 100%;
+    padding: 0 10px 2px;
+  }
+  #chat.split textarea {
+    order: -2;
+  }
+  #who {
+    margin-right: auto;
+  }
 }
 #attachFile {
   width: 34px;
@@ -1773,7 +1909,8 @@ summary {
   gap: 0;
   white-space: pre;
 }
-#rename {
+#rename,
+#move {
   font-size: 12px;
   letter-spacing: 0;
 }
@@ -2012,6 +2149,57 @@ summary {
 #sheetBody .muted {
   color: var(--muted);
   font-size: 13px;
+}
+#sheetBody .frames {
+  display: grid;
+  gap: 10px;
+}
+.framelist {
+  display: grid;
+  max-height: min(46vh, 380px);
+  padding: 4px;
+  overflow: auto;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+}
+.framelist label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text);
+  cursor: pointer;
+}
+.framelist label[hidden] {
+  display: none;
+}
+.framelist label:hover {
+  background: var(--surface-2);
+}
+.framelist label:has(:checked) {
+  background: var(--accent-soft);
+}
+.framelist label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.framelist span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.framelist input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.framelist small {
+  color: var(--muted);
 }
 #sheetBody small:empty {
   display: none;

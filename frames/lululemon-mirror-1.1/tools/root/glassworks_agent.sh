@@ -341,6 +341,7 @@ while true; do
   [ "$DEBLOAT_MODE" = "$_dw" ] || mirror11_debloat_apply
   mirror11_poll_requests
   adb_harden
+  optimize_request
   adb_request
   mirror11_adb_sync
   mirror11_adb_settle

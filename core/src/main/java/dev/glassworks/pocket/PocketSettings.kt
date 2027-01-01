@@ -86,7 +86,9 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
     private val dashboards = Choices({ opensWith }) {
         val list = Dashboards.latest.orEmpty()
         val current = now.dashboard(list)
-        DashboardOptions.pickerOptions(list, current).map { Choice(named(it), "", it == current) { actions.openWith(it) } }
+        dashboardChoices(list, current).map { (option, title) ->
+            Choice(title, "", option == current) { actions.openWith(option) }
+        }
     }
     private val heard: (List<Dashboard>) -> Unit = { post(::showDashboard) }
     private val homesChanged: () -> Unit = { post(::showHome) }
@@ -162,14 +164,13 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
         homes.refresh()
     }
 
-    private fun named(option: String) = when (option) {
-        DashboardOptions.DEFAULT -> T("pocket.opensWith.default")
-        DashboardOptions.CUSTOM -> T("pocket.opensWith.other")
-        else -> option
-    }
+    private fun dashboardChoices(list: List<Dashboard>, current: String) =
+        DashboardOptions.pickerChoices(list, current, T("pocket.opensWith.default"), T("pocket.opensWith.other"))
 
     private fun showDashboard() {
-        opensWith.value = named(now.dashboard(Dashboards.latest.orEmpty()))
+        val list = Dashboards.latest.orEmpty()
+        val current = now.dashboard(list)
+        opensWith.value = dashboardChoices(list, current).firstOrNull { it.first == current }?.second ?: current
         dashboards.refresh()
     }
 

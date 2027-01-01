@@ -504,6 +504,160 @@ class VitroPerfLeversTest {
         held.forEach { assertEquals("no layer on ${it.javaClass.simpleName} over the island", View.LAYER_TYPE_NONE, it.layerType) }
     }
 
+    // Mushroom's icon_animation (#5510): the card, and the stack that holds it, are off their layers while the icon moves, and on
+    // them again once it stands still, waits with its card or animations are turned off. The card beside it keeps its own.
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun aMushroomCardIsOffItsLayerOnlyWhileItsIconMoves() {
+        android.provider.Settings.Global.putFloat(activity.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val store = EntityStore()
+        // A frame the window waits for holds what's posted back until it's drawn.
+        fun pass() = ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
+        fun put(id: String, state: String, percentage: Int = 50) {
+            store.putLocal(EntityState(id, state, mapOf("percentage" to percentage, "supported_features" to 8213)))
+            pass()
+        }
+        put("fan.attic", "off")
+        put("vacuum.dusty", "docked")
+        put("light.lamp", "on")
+        val vv = vitroView(store, """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.ALL
+        activity.setContentView(vv)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "cards": [
+            {"type": "vertical-stack", "cards": [{"type": "custom:mushroom-fan-card", "entity": "fan.attic", "icon_animation": true}]},
+            {"type": "custom:mushroom-vacuum-card", "entity": "vacuum.dusty", "icon_animation": true, "commands": ["start_pause"]},
+            {"type": "tile", "entity": "light.lamp"}]}]}""")), null)
+        idle()
+        showWindow(vv)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        idle()
+        // Frames come with the time a test lets pass: Robolectric plays an animation that ends to its end at once.
+        framesWithTime()
+        val (fan, tile) = all(vv).filterIsInstance<TileCardView>().let { c -> c.single { it.config.entity == "fan.attic" } to c.single { it.config.entity == "light.lamp" } }
+        val vacuum = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomVacuumCardView>().single()
+        fun layered(card: View) = generateSequence(card) { it.parent as? View }.takeWhile { it !== vv }.any { it.layerType == View.LAYER_TYPE_HARDWARE }
+        fun check(what: String, fanLayer: Boolean, vacuumLayer: Boolean) {
+            assertEquals("$what: the fan's layer", fanLayer, layered(fan))
+            assertEquals("$what: the vacuum's layer", vacuumLayer, layered(vacuum))
+            assertTrue("$what: the tile keeps its layer", layered(tile))
+        }
+        check("still", fanLayer = true, vacuumLayer = true)
+        put("fan.attic", "on")
+        check("the fan spins", fanLayer = false, vacuumLayer = true)
+        put("vacuum.dusty", "cleaning")
+        check("both move", fanLayer = false, vacuumLayer = false)
+        put("vacuum.dusty", "returning")
+        check("another motion", fanLayer = false, vacuumLayer = false)
+        fan.setCulled(true)
+        vacuum.setCulled(true)
+        check("scrolled away", fanLayer = true, vacuumLayer = true)
+        // A new speed while it waits marks nothing.
+        put("fan.attic", "on", percentage = 100)
+        check("still away", fanLayer = true, vacuumLayer = true)
+        fan.setCulled(false)
+        vacuum.setCulled(false)
+        check("back", fanLayer = false, vacuumLayer = false)
+        // Turned off between two speeds: the spin that ends for the new speed takes its mark with it.
+        android.provider.Settings.Global.putFloat(activity.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        put("fan.attic", "on", percentage = 25)
+        vacuum.setCulled(true)
+        vacuum.setCulled(false)
+        check("animations off", fanLayer = true, vacuumLayer = true)
+        android.provider.Settings.Global.putFloat(activity.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        put("fan.attic", "off")
+        put("vacuum.dusty", "docked")
+        check("still again", fanLayer = true, vacuumLayer = true)
+    }
+
+    // Android ends every animator, one that repeats for good too, as its animations are turned off, and tells the app the
+    // new scale a moment after the setting. Nothing else happens to the card: no state, no scrolling.
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun aMovingMushroomIconFollowsAndroidsAnimationsAndItsStackEveryIconInIt() {
+        val global = android.provider.Settings.Global.ANIMATOR_DURATION_SCALE
+        fun pass(ms: Long = 50) = ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        fun animators(scale: Float) = org.robolectric.util.ReflectionHelpers.callStaticMethod<Any?>(
+            android.animation.ValueAnimator::class.java, "setDurationScale", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Float::class.javaPrimitiveType, scale),
+        )
+        fun setting(scale: Float) = android.provider.Settings.Global.putFloat(activity.contentResolver, global, scale)
+        fun told() = activity.contentResolver.notifyChange(android.provider.Settings.Global.getUriFor(global), null)
+        setting(1f)
+        val store = EntityStore()
+        fun put(id: String, state: String) {
+            store.putLocal(EntityState(id, state, mapOf("percentage" to 50, "supported_features" to 8213)))
+            pass()
+        }
+        put("fan.attic", "off")
+        put("vacuum.dusty", "docked")
+        put("alarm_control_panel.shed", "disarmed")
+        put("alarm_control_panel.porch", "disarmed")
+        val vv = vitroView(store, """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.ALL
+        activity.setContentView(vv)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "cards": [{"type": "vertical-stack", "cards": [
+            {"type": "custom:mushroom-fan-card", "entity": "fan.attic", "icon_animation": true, "show_percentage_control": true},
+            {"type": "custom:mushroom-vacuum-card", "entity": "vacuum.dusty", "icon_animation": true},
+            {"type": "custom:mushroom-alarm-control-panel-card", "entity": "alarm_control_panel.shed"}]},
+            {"type": "custom:mushroom-chips-card", "chips": [{"type": "alarm-control-panel", "entity": "alarm_control_panel.porch"}]}]}]}""")), null)
+        idle()
+        showWindow(vv)
+        idle()
+        framesWithTime()
+        val fan = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomFanCardView>().single()
+        val vacuum = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomVacuumCardView>().single()
+        val alarm = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView>().single()
+        val chips = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomChipsCardView>().single()
+        fun motions() = listOf(fan.spin?.animator, vacuum.spin?.animator, alarm.pulse?.animator, chips.pulseForTests(chips.getChildAt(0))?.animator)
+        fun layered() = generateSequence(fan as View) { it.parent as? View }.takeWhile { it !== vv }.any { it.layerType == View.LAYER_TYPE_HARDWARE }
+        try {
+            assertTrue("both still: the stack's layer", layered())
+            put("fan.attic", "on")
+            put("vacuum.dusty", "returning")
+            assertFalse("both move", layered())
+            put("fan.attic", "off")
+            assertFalse("the vacuum still moves", layered())
+            put("vacuum.dusty", "docked")
+            assertTrue("neither moves", layered())
+            // (A chips card draws past its edges: it has no layer, moving or not.)
+            put("alarm_control_panel.shed", "triggered")
+            assertFalse("the alarm pulses", layered())
+            put("alarm_control_panel.shed", "disarmed")
+            assertTrue("the alarm is still", layered())
+            for (state in listOf("returning", "cleaning")) {
+                put("fan.attic", "on")
+                put("vacuum.dusty", state)
+                put("alarm_control_panel.shed", "triggered")
+                put("alarm_control_panel.porch", "pending")
+                assertTrue("$state: all move", motions().none { it == null })
+                assertFalse("$state: all move", layered())
+                setting(0f)
+                animators(0f)
+                pass()
+                assertEquals("$state: Android ended them", listOf(null, null, null, null), motions())
+                assertEquals("$state: at full opacity", 1f, alarm.iconView.alpha, 0f)
+                assertTrue("$state: the stack has its layer again", layered())
+                pass(10_000)
+                assertTrue("$state: for good", layered())
+                // The setting first, the app's animators a moment later.
+                setting(1f)
+                told()
+                pass(100)
+                animators(1f)
+                pass(600)
+                assertTrue("$state: all move again", motions().none { it == null })
+                assertFalse("$state: off its layer again", layered())
+                put("fan.attic", "off")
+                put("vacuum.dusty", "docked")
+                put("alarm_control_panel.shed", "disarmed")
+                put("alarm_control_panel.porch", "disarmed")
+                assertTrue("$state: still", layered())
+            }
+        } finally {
+            animators(1f)
+        }
+    }
+
     // Drawn anew in every frame while a finger moves its slider, a tile is off its layer, and on it again as the finger lifts.
     @Test
     @Config(qualifiers = "w1280dp-h800dp-mdpi")

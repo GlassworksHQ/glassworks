@@ -269,6 +269,18 @@ class DashboardHeaderTest {
 
     @Test
     @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun roomTitleUsesTheWidthOfHomeAssistantsSeparateLetters() {
+        dashboard("""{"title":"Home"},{"title":"Office","path":"areas-office","subview":true}""") {
+            drawnDashboard = { "home" }
+            navigateToView("areas-office")
+            measureAt(1620)
+            // GeckoView, home-welcome-room-dark at wide: 53.6 CSS px, or 80.4 device px.
+            assertEquals(80.4f, label("Office").layout.getLineWidth(0), 1f)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
     fun subviewBackAndActionsShareTheSingleViewButtonTop() {
         for (dark in listOf(false, true)) dashboard(views("subview"), dark, conversation = true) {
             navigateToView("home")

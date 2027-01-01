@@ -1,5 +1,6 @@
 // Turn a session into the evidence a bring-up needs. The layout follows
 // docs/research/TEMPLATE.md, and private text and team notes are left out.
+import { agentName, agentOf } from './names.mjs';
 const impacts = { 'read-only': 'read-only', 'ram-only': 'changes device state', write: 'writes storage' };
 const names = { adb: 'ADB', serial: 'Serial', fastboot: 'Fastboot', fel: 'FEL', rockusb: 'RockUSB' };
 const day = (t) => new Date(t).toISOString().slice(0, 10);
@@ -45,6 +46,7 @@ const evidence = (row) =>
 export function markdown(room, events, { chat = false } = {}) {
   const rows = attempts(events);
   const latest = events.at(-1)?.at ?? Date.now();
+  const moves = events.filter((e) => e.type === 'moved');
   // eslint-disable-next-line xss/no-mixed-html -- a Markdown draft with a <version> placeholder, never parsed as HTML
   const out = [
     '---',
@@ -61,6 +63,15 @@ export function markdown(room, events, { chat = false } = {}) {
     // eslint-disable-next-line xss/no-mixed-html -- a Markdown draft with a <version> placeholder, never parsed as HTML
     'Device: ' + room.frame.name + ', firmware <version>. Tools: Gather.',
     '',
+    // Steps from before a move were run while the session was filed under something else.
+    ...(moves.length
+      ? [
+          'Refiled during the session (UTC): ' +
+            moves.map((e) => day(e.at) + ' ' + time(e.at) + ' ' + e.title + ' (before: ' + e.from + ')').join('; ') +
+            '.',
+          '',
+        ]
+      : []),
     '## Question',
     '',
     room.title || 'What we wanted to know or make work.',
@@ -109,7 +120,7 @@ export function markdown(room, events, { chat = false } = {}) {
         '- ' +
           time(e.at) +
           ' **' +
-          ({ agent: 'Gather AI' }[e.role] || e.by || e.role) +
+          (e.role === 'agent' ? 'Gather AI' : agentOf(e) ? agentName(agentOf(e)) + ' (AI)' : e.by || e.role) +
           ':** ' +
           e.text.replaceAll('\n', ' '),
       );

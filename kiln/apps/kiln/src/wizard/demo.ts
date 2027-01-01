@@ -16,20 +16,32 @@ import { withBase } from '../basePath';
 import { FRAMES, kilnRoute } from '../frames/catalog';
 import { noteStop, tieStop } from '../report/tries';
 import { kilnText as t } from '../i18n/kiln';
-import { cap } from '../i18n/made';
 import { backupReason } from './backupReason';
 import { explain, type Written } from './explain';
-import { firstStart, removalNote, undoCanFactoryReset, undoDone, type Changed } from './state';
+import { firstStart, removalNote, undoCanFactoryReset, undoDone, type Changed, type DoneHa, type FastStartState } from './state';
 import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
 import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-maskrom', 'error-maskrom-again', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-writes-refused', 'error-writes-stopped', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
+  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'done-not-added', 'done-sign-in', 'done-no-wifi', 'done-older-app', 'done-all', 'done-fast-checking', 'done-fast-yes', 'done-fast-no', 'done-fast-memory', 'done-fast-again', 'done-fast-unknown', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-maskrom', 'error-maskrom-again', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-writes-refused', 'error-writes-stopped', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-not-started-again', 'error-adb-held',
   'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
+
+/** What Done says of the fast start in its demos. */
+const FAST: Partial<Record<Demo, FastStartState>> = {
+  'done-fast-checking': { state: 'checking' }, 'done-fast-yes': { state: 'yes' }, 'done-fast-no': { state: 'no' },
+  'done-all': { state: 'no' }, 'done-fast-memory': { state: 'no', why: 'memory' }, 'done-fast-again': { state: 'no', again: true }, 'done-fast-unknown': { state: 'unknown' },
+};
+
+/** What Done has left in Home Assistant in its demos: nothing, in the others. */
+const HA_PAGE = 'http://homeassistant.local:8123/config/integrations';
+const DONE_HA: Partial<Record<Demo, DoneHa>> = {
+  'done-not-added': { left: 'add', signedIn: true, url: HA_PAGE }, 'done-all': { left: 'add', signedIn: true, url: HA_PAGE },
+  'done-sign-in': { left: 'sign-in', signedIn: false }, 'done-no-wifi': { left: 'wifi', signedIn: false }, 'done-older-app': { signedIn: true, url: HA_PAGE },
+};
 
 /** A simulated backup's "5 files · 146 MiB", said as a real one's is (standard/session.ts describeBackup). */
 const demoBackupInfo = (s: string) => {
@@ -45,7 +57,7 @@ const IP = '192.0.2.50';
  * `radioOff`: Android's Wi-Fi is off (a fresh flash): its scans find nothing until `svc wifi enable`. `noLocation`: the app
  * has no location grant: its scans find nothing until `pm grant … ACCESS_FINE_LOCATION`.
  */
-interface Net { online: boolean; radioOff?: boolean; noLocation?: boolean }
+interface Net { online: boolean; radioOff?: boolean; noLocation?: boolean; /** the app's Home Assistant part, the same on every connection */ ha?: SetupState['ha'] }
 
 /** `dumpsys wifi` on a panel on the made-up "Home Net", in Android 10's shape, the network added by `pkg`. */
 const dumpsysWifi = (pkg: string) => [
@@ -68,7 +80,7 @@ function setupStream(net: Net, radio = true, panes?: DemoPanes, ha?: Partial<Set
   const state: SetupState = {
     shards,
     ip: net.online ? IP : undefined,
-    ha: { discovered: 'http://homeassistant.local:8123', url: '', signedIn: false, signinUrl: `http://${IP}:8099/signin`, ...ha },
+    ha: net.ha ??= { discovered: 'http://homeassistant.local:8123', url: '', signedIn: false, added: false, signinUrl: `http://${IP}:8099/signin`, ...ha },
     radio: {
       mode: 'off', status: 'Off: radio idle', helper: true, answered: false,
       options: [
@@ -94,7 +106,9 @@ function setupStream(net: Net, radio = true, panes?: DemoPanes, ha?: Partial<Set
           const on = new Set((m.on ?? '').split(',').filter(Boolean));
           state.panes = state.panes?.map((c) => ({ ...c, on: on.has(c.id) }));
         }
-        if (m.op === 'set_ha') { state.ha.url = m.url; setTimeout(() => { state.ha.signedIn = true; send({ event: 'state', state }); }, 6000); }
+        if (m.op === 'set_ha') { state.ha.url = m.url; setTimeout(() => { state.ha.signedIn = true; state.ha.added = true; send({ event: 'state', state }); }, 6000); }
+        // Done's hand-off: by then the person has signed in and tapped Add this panel
+        if (m.op === 'pairing.arm') Object.assign(state.ha, { url: state.ha.url || state.ha.discovered, signedIn: true, added: true });
         if (m.op === 'ha.set_dashboard' && m.dashboard) {
           state.ha.dashboard = m.dashboard;
           if (m.engine) state.ha.engine = m.engine;
@@ -535,15 +549,27 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'done':
     case 'done-kept-newer': // a newer app was on the panel already
     case 'done-launchers': // another kiosk app was on the panel before
+    case 'done-not-added': // what is left in Home Assistant, as the app says it: signed in, but nobody added the panel
+    case 'done-sign-in':
+    case 'done-no-wifi':
+    case 'done-older-app': // it doesn't say whether Home Assistant has the panel
+    case 'done-all': // everything the page can say at once
+    case 'done-fast-checking': // whether Android prepared the app for a fast start (issue 4769): not known yet, then each answer
+    case 'done-fast-yes':
+    case 'done-fast-no':
+    case 'done-fast-memory':
+    case 'done-fast-again':
+    case 'done-fast-unknown':
     case 'done-old-boot': { // set up on a panel whose boot image is from before the root update service
-      const updates = (await frame.updates(simulatedPanel(d, false, true, undefined, which !== 'done-old-boot'))).state;
+      const updates = (await frame.updates(simulatedPanel(d, false, true, undefined, which !== 'done-old-boot' && which !== 'done-all'))).state;
       dispatch({ type: 'done', done: {
-        title: t('done.title'), body: cap(t('done.body.onWifi', { the: 'the panel', ssid: 'Home Net' })),
-        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: demoBackupInfo(sim.backupInfo), hint: t('backup.demoHint') },
-        managePage: `http://${IP}:8099/`,
+        title: t('done.title'), ha: DONE_HA[which] ?? { added: true, signedIn: true },
+        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: demoBackupInfo(sim.backupInfo), hint: t('backup.demoHint'), ...(which === 'done-all' ? { modified: true as const } : {}) },
+        ...(which === 'done-no-wifi' ? {} : { managePage: `http://${IP}:8099/` }),
         updates: frame.silent[updates], updatesState: updates,
-        ...(which === 'done-launchers' ? { otherLaunchers: ['com.example.kiosk'] } : {}),
-        ...(which === 'done-kept-newer' ? { keptNewer: '1.4.0' } : {}),
+        ...(which === 'done-launchers' || which === 'done-all' ? { otherLaunchers: ['com.example.kiosk'] } : {}),
+        ...(which === 'done-kept-newer' || which === 'done-all' ? { keptNewer: '1.4.0' } : {}),
+        fastStart: FAST[which] ?? { state: 'yes' },
       } });
       return;
     }

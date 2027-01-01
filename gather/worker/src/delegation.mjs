@@ -1,30 +1,30 @@
 // Authorizing a coding agent is an explicit action in the maintainer's authenticated browser.
 // No room link, frame publisher token, fingerprint or verification URL grants this access.
-import { browserLogin, principal, withAgent } from './auth.mjs';
+import { agentGrant as getGrant, browserLogin, loginById as login, principal, withAgent } from './auth.mjs';
 import { readJson } from './handoff.mjs';
 import { digest } from '../public/kiln-report.mjs';
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
 const deny = () => json({ error: 'Maintainer authorization required' }, 401);
-const keyName = (id) => 'coding-agent:' + id;
-const getGrant = (env, id) => env.LOGINS.get(env.LOGINS.idFromName(keyName(id)));
-const login = (env, id) => env.LOGINS.get(env.LOGINS.idFromString(id));
 const fingerprint = async (secret) => {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
   return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
 };
 
-async function account(env, id, local) {
+async function account(env, id, local, patient = true) {
   const grant = await getGrant(env, id).grant();
   if (!grant?.parent) return;
   const parent = login(env, grant.parent);
-  const user = local ? { id: 'demo', login: 'Local maintainer', until: grant.expires } : await parent.identify(true);
+  // Asked first too: a revoked agent whose grant is still around must not keep the login alive.
+  if (!(await parent.hasAgent(id))) return;
+  const user = local ? { id: 'demo', login: 'Local maintainer', until: grant.expires } : await parent.identify(true, { patient });
   if (!user || !(await parent.hasAgent(id))) return;
   return { ...user, delegated: id, until: Math.min(grant.expires, user.until, Date.now() + 60_000) };
 }
 
+// A room asks this for each message, and everybody in it waits for the answer.
 export async function activeAgent(env, id, local) {
-  return Boolean(await account(env, id, local));
+  return Boolean(await account(env, id, local, false));
 }
 
 export async function access(req, env, url, local) {
@@ -43,11 +43,12 @@ export async function access(req, env, url, local) {
       return json({ revoked: true });
     }
     const user = req.method === 'GET' && (await account(env, id, local));
-    return user ? json({ login: user.login }) : deny();
+    if (user) return json({ login: user.login });
+    return json({ error: 'Maintainer authorization required', ended: await stub.ended() }, 401);
   }
   if (req.headers.get('X-Gather') !== 'access' || (origin && origin !== url.origin)) return deny();
   const user = await principal(req, env);
-  const parentId = user && browserLogin(req, env);
+  const parentId = user && (await browserLogin(req, env));
   if (!parentId) return deny();
   const parent = login(env, parentId);
   const activeAgents = async () => {
@@ -60,11 +61,7 @@ export async function access(req, env, url, local) {
     }
     return live;
   };
-  const clearOwnedGrant = async (id) => {
-    const stub = getGrant(env, id);
-    const grant = await stub.grant();
-    if (grant?.parent === parentId) await stub.clear();
-  };
+  const clearOwnedGrant = (id, why) => getGrant(env, id).release(parentId, why);
   if (req.method === 'GET') {
     const agents = await activeAgents();
     return json({ login: user.login, agents, active: agents.at(-1) ?? null });
@@ -74,7 +71,7 @@ export async function access(req, env, url, local) {
   if (body?.op === 'revoke') {
     if (body.id !== undefined && !digest(body.id)) return json({ error: 'Invalid agent.' }, 400);
     const { removed } = await parent.removeAgent(body.id ?? null);
-    for (const id of removed) await clearOwnedGrant(id);
+    for (const id of removed) await clearOwnedGrant(id, 'revoked');
     const agents = await activeAgents();
     return json({ login: user.login, agents, active: agents.at(-1) ?? null, revoked: true });
   }
@@ -85,7 +82,7 @@ export async function access(req, env, url, local) {
   if (!(await getGrant(env, body.id).approve(parentId)))
     return json({ error: 'This approval is no longer available.' }, 409);
   const { evicted } = await parent.addAgent(body.id);
-  for (const old of evicted) await clearOwnedGrant(old);
+  for (const old of evicted) await clearOwnedGrant(old, 'limit');
   const agents = await activeAgents();
   return json({ login: user.login, agents, active: body.id });
 }
@@ -102,7 +99,7 @@ function permitted(path, method) {
       /^\/artifacts\/[a-f0-9-]{36}$/.test(path)
     );
   if (method === 'POST')
-    return ['/rooms', '/workspace/frame', '/github'].includes(path) || /^\/kiln-reports\/[0-9a-f]{32}$/.test(path);
+    return ['/rooms', '/rooms/frame', '/workspace/frame', '/github'].includes(path) || /^\/kiln-reports\/[0-9a-f]{32}$/.test(path);
   if (method === 'PUT') return /^\/transfer\/(?:stage|share|[a-f0-9-]{36})$/.test(path);
   return method === 'DELETE' && /^\/artifacts\/[a-f0-9-]{36}$/.test(path);
 }

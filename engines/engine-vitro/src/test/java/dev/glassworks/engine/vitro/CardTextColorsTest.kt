@@ -97,7 +97,9 @@ class CardTextColorsTest {
                 line.draw(Canvas(bitmap))
                 val pixels = IntArray(bitmap.width * bitmap.height)
                 bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-                assertTrue("the letters of ${line.text} are red", pixels.any { it == 0xffff5252.toInt() })
+                // A letter's stem needn't cover any pixel whole: the one it covers most is in the text's color.
+                val most = pixels.maxByOrNull { it ushr 24 }!!
+                assertTrue("the letters of ${line.text} are red: ${Integer.toHexString(most)}", most ushr 24 > 0xe0 && most and 0xffffff == 0xff5252)
             }
         }
     }

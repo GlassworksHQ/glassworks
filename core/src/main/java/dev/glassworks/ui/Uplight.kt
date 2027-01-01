@@ -70,38 +70,11 @@ data class LampLight(val a: Int, val b: Int, val gain: Float = 1f) {
             return LampLight(night.readable(night.a), night.readable(night.b))
         }
 
-        /** Whether [c] has enough chroma to carry a hue (grays have none). */
-        private fun hasHue(c: Int): Boolean {
-            val r = (c shr 16) and 0xff; val g = (c shr 8) and 0xff; val b = c and 0xff
-            val high = maxOf(r, g, b)
-            return high > 0 && (high - minOf(r, g, b)).toFloat() / high >= 0.12f
-        }
-
         /**
-         * Keeps two overlay lights from mixing into mud when their hues are more than 70° apart (like Home Assistant's
-         * default blue and orange): derives the second light from [a], and ensures it reaches 3:1 against [ground] on
-         * light grounds. Close hues, equal hues, and grays stay as they are, and so does [b] next to an [a] too dark to
-         * glow: the light is all [b]'s then, with nothing to mix into mud.
-         */
-        internal fun harmonizeSecond(a: Int, b: Int, ground: Int): Int {
-            if (!hasHue(a) || !hasHue(b)) return b
-            if (!SetupLight.glows(a) && SetupLight.glows(b)) return b
-            val gap = abs(UplightMath.hue(a) - UplightMath.hue(b)).let { min(it, 360f - it) }
-            if (gap <= 70f) return b
-            val derived = UplightMath.deepened(Themes.mix(a, SetupLight.middle(a, b), 0.45f), 1.45)
-            return if (Themes.Palette(a, derived, ground).darkGround) derived else OverlayLook.readableOn(derived, ground, 3.0)
-        }
-
-        /** Harmonizes Home Assistant's overlay palette once so every overlay and the Appearance lamp share the same two lights. */
-        fun harmonizeOverlay(palette: Themes.Palette): Themes.Palette {
-            val b = harmonizeSecond(palette.a, palette.b, palette.ground)
-            return if (b == palette.b) palette else Themes.Palette(palette.a, b, palette.ground)
-        }
-
-        /**
-         * An overlay's lamp for [palette]: uses the home's colors when either can glow ([SetupLight.fromColors]),
-         * shares [harmonizeSecond] to guard against opposite-hue mud (blue + orange), and turns white or gray homes
-         * into [NEUTRAL] instead of sky and violet. Setup itself keeps [SetupLight.of].
+         * An overlay's lamp for [palette]: takes the palette's two colors as given without replacing contrasting pairs
+         * (so named themes like Aurora, Custom themes, and explicitly picked Home Assistant accents keep both lights).
+         * Turns white or gray homes into [NEUTRAL] instead of sky and violet, lifts pale lights so they glow, and
+         * verifies 3:1 contrast against [Themes.Palette.ground].
          */
         fun forOverlay(palette: Themes.Palette): LampLight {
             val sl = SetupLight.fromColors(palette.a, palette.b) ?: return NEUTRAL
@@ -110,8 +83,8 @@ data class LampLight(val a: Int, val b: Int, val gain: Float = 1f) {
                 return if (glows == c) c else Themes.mix(glows, c, 0.55f)
             }
             val first = OverlayLook.readableOn(lit(sl.a), palette.ground, 3.0)
-            val secondRaw = OverlayLook.readableOn(lit(sl.b), palette.ground, 3.0)
-            return LampLight(first, harmonizeSecond(first, secondRaw, palette.ground))
+            val second = OverlayLook.readableOn(lit(sl.b), palette.ground, 3.0)
+            return LampLight(first, second)
         }
     }
 }
@@ -192,7 +165,7 @@ class Uplight(context: Context) : View(context) {
             reachStage = stageMode
             val cx = if (stageMode) stageFullWidth() / 2f else centre(0)
             fun share(x: Float) = (x - cx) / w + 0.5f
-            val dark = UplightMath(color).readsAbove(text.ink, OVER_CONTRAST, share(text.left) - DRIFT, share(text.right) + DRIFT)
+            val dark = UplightMath(color, stageMode).readsAbove(text.ink, OVER_CONTRAST, share(text.left) - DRIFT, share(text.right) + DRIFT)
             reach = ((fy - text.bottom) / (h * dark)).coerceIn(LEAST_REACH, 1f)
         }
         return reach
@@ -222,7 +195,7 @@ class Uplight(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /** A light as baked: its size and its colors. */
-    internal data class Key(val w: Int, val h: Int, val color: LampLight, val wash: UplightMath.Wash?)
+    internal data class Key(val w: Int, val h: Int, val color: LampLight, val wash: UplightMath.Wash?, val stage: Boolean = false)
 
     /** The room, and what the lamp throws on it: baked together, so they change together. */
     internal class Baked(val key: Key, val room: Bitmap, val cast: Bitmap?) {
@@ -955,7 +928,7 @@ class Uplight(context: Context) : View(context) {
         val w = (fullW * scale).toInt()
         val h = (fullH * scale).toInt()
         if (w < 2 || h < 2) return null
-        return Key(w, h, wash?.color ?: color, wash)
+        return Key(w, h, wash?.color ?: color, wash, stage = stageMode && wash == null)
     }
 
     /** While a new picture is baking, keep the old one if it fits. Otherwise there's a [sketch] of the new one first. */
@@ -1031,7 +1004,7 @@ class Uplight(context: Context) : View(context) {
         val h = (key.h / part).coerceAtLeast(2)
         val even = part > 1
         return try {
-            Baked(key, picture(w, h, key.wash?.bake(w, h, even) ?: UplightMath(key.color).bake(w, h, Dither(amount = if (even) 0f else 1f))), key.wash?.lamp?.let { cast(it, part, even) })
+            Baked(key, picture(w, h, key.wash?.bake(w, h, even) ?: UplightMath(key.color, key.stage).bake(w, h, Dither(amount = if (even) 0f else 1f))), key.wash?.lamp?.let { cast(it, part, even) })
         } catch (e: OutOfMemoryError) {
             Log.w("Glassworks", "no memory for the light of ${w}x$h", e) // the slits alone, then, or the sketch
             null

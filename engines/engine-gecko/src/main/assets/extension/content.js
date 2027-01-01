@@ -580,6 +580,23 @@
       const left = () => m.key === "ui.common.edit" && pageName() !== askedOn;
 
       function invoke() {
+        if (m.key === "ui.panel.lovelace.menu.search_home_assistant" && m.quickBarKey !== undefined) {
+          const main = mainElement();
+          const hass = document.querySelector("home-assistant")?.wrappedJSObject?.hass;
+          if (!main || !hass) return false;
+          // Mushroom 5.3.0 quickbar-chip.ts. HA checks enableShortcuts, and effectiveQuickBarMode
+          // opens unscoped search for a non-admin's command or device tap. Never synthesize a keydown.
+          if (hass.enableShortcuts && ["e", "c", "d"].includes(m.quickBarKey)) {
+            const path = cloneInto([main], window, { wrapReflectors: true });
+            const detail = cloneInto({
+              key: m.quickBarKey, defaultPrevented: false, composedPath: () => path, preventDefault: () => {},
+            }, window, { cloneFunctions: true });
+            window.dispatchEvent(new CustomEvent("hass-quick-bar-trigger", { detail }));
+          }
+          // show-dialog fires synchronously. If HA ignored the shortcut, go straight back.
+          if (!dialogs.size) afterClose();
+          return true;
+        }
         if (m.key === "ui.notification_drawer.title") {
           const main = mainElement();
           if (!main) return false;
@@ -948,20 +965,65 @@
   const THEME_CHECK_MS = 2000;
   let sentTheme = "";
 
-  /** A CSS color as `#rrggbb`: `#rgb`, `#rrggbb(aa)`, `rgb()`/`rgba()`; null for anything else. */
+  /** A CSS color as `#rrggbb`: `#rgb`, `#rrggbb(aa)`, `rgb()`/`rgba()`; null for anything else or fully transparent. */
   function hexColor(v) {
     const s = String(v || "").trim().toLowerCase();
-    let m = /^#([0-9a-f]{3})$/.exec(s);
-    if (m) return "#" + m[1].split("").map((c) => c + c).join("");
-    m = /^#([0-9a-f]{6})(?:[0-9a-f]{2})?$/.exec(s);
-    if (m) return "#" + m[1];
-    m = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+[\d.]+%?)?\s*\)$/.exec(s);
-    if (m) {
-      const c = m.slice(1, 4).map(Number);
-      if (c.some((n) => n > 255)) return null;
-      return "#" + c.map((n) => n.toString(16).padStart(2, "0")).join("");
+    if (/^#[0-9a-f]+$/.test(s)) {
+      if (s.length === 4) return "#" + s.slice(1).split("").map((c) => c + c).join("");
+      if (s.length === 7) return s;
+      return s.length === 9 && !s.endsWith("00") ? s.slice(0, 7) : null;
     }
-    return null;
+    const open = ["rgb(", "rgba("].find((f) => s.startsWith(f));
+    if (!open || !s.endsWith(")")) return null;
+    // Spaces and commas part the numbers. A slash can only come before the alpha.
+    const inside = s.slice(open.length, -1).trim();
+    const slash = inside.indexOf("/");
+    const parts = (slash < 0 ? inside : inside.slice(0, slash)).split(/[\s,]+/);
+    if (slash >= 0) {
+      if (parts[parts.length - 1] === "") parts.pop();
+      if (parts.length !== 3) return null;
+      parts.push(inside.slice(slash).replace(/^[\s,/]+/, ""));
+    }
+    const [r, g, b, alpha] = parts;
+    const c = [r, g, b];
+    if (parts.length > 4 || c.some((n) => !/^\d{1,3}$/.test(n) || Number(n) > 255)) return null;
+    if (alpha !== undefined) {
+      const a = alpha.endsWith("%") ? alpha.slice(0, -1) : alpha;
+      if (!/^[\d.]+$/.test(a) || Number(a) === 0) return null;
+    }
+    return "#" + c.map((n) => Number(n).toString(16).padStart(2, "0")).join("");
+  }
+
+  let colorProbe = null;
+  /** Resolves any CSS color (named, hsl(), oklch(), etc.) to `#rrggbb` via one reused hidden probe element. */
+  function resolveColor(v) {
+    const direct = hexColor(v);
+    if (direct) return direct;
+    const s = String(v || "").trim();
+    if (!s || s.toLowerCase() === "transparent" || typeof document.createElement !== "function") return null;
+    try {
+      if (!colorProbe) {
+        colorProbe = document.createElement("span");
+        colorProbe.style.display = "none";
+      }
+      if (!colorProbe.isConnected && document.documentElement) document.documentElement.appendChild(colorProbe);
+      colorProbe.style.color = "";
+      colorProbe.style.color = s;
+      if (!colorProbe.style.color) return null;
+      const computed = getComputedStyle(colorProbe)?.color;
+      return computed ? hexColor(computed) : null;
+    } catch (e) { return null; }
+  }
+
+  /** True when the active Home Assistant theme, profile, or recovery/safe mode explicitly chose an accent color. */
+  function accentChosen(hass) {
+    if (hass.config?.recovery_mode || hass.config?.safe_mode) return true;
+    const name = hass.themes?.theme;
+    const def = name && name !== "default" ? hass.themes?.themes?.[name] : null;
+    const mode = def?.modes?.[hass.themes?.darkMode ? "dark" : "light"];
+    if (def && (def["accent-color"] || mode?.["accent-color"])) return true;
+    const picked = hass.selectedTheme?.accentColor;
+    return typeof picked === "string" && picked.trim().length > 0;
   }
 
   // Pocket can change addresses when HA loses its socket. Reuse the theme check and send
@@ -980,9 +1042,11 @@
       if (hass && hass.themes && typeof hass.themes.darkMode === "boolean") theme.dark = hass.themes.darkMode;
       if (hass) {
         const css = getComputedStyle(document.documentElement);
-        const read = (name) => hexColor(css.getPropertyValue(name));
+        const read = (name) => resolveColor(css.getPropertyValue(name));
         const primary = read("--primary-color"), accent = read("--accent-color"), background = read("--primary-background-color");
-        if (primary && background) Object.assign(theme, { primary, accent: accent || primary, background });
+        if (primary && background) {
+          Object.assign(theme, { primary, accent: accent || primary, background, accentChosen: Boolean(accent) && accentChosen(hass) });
+        }
       }
     } catch (e) { /* not ready */ }
     const text = JSON.stringify(theme);

@@ -44,8 +44,19 @@ enum class ButtonMode(val id: String, val label: String, val summary: String) {
     }
 }
 
+/** The interchangeable i-series power base. An unset preference leaves room for future detection. */
+enum class WallBase(val id: String) {
+    ONE("1"), TWO("2");
+
+    companion object {
+        fun fromId(id: String?) = entries.firstOrNull { it.id == id }
+    }
+}
+
 /** Configuration read and written by [RelayPane] and [RelayDefinition]. */
 interface RelayConfig {
+    var wallBase: WallBase?
+
     /** When true, flipping the wired wall switch toggles the relay locally (edge toggle). */
     var switchLinked: Boolean
 
@@ -61,6 +72,7 @@ class MemoryRelayConfig(
     override var switchLinked: Boolean = DEFAULT_SWITCH_LINKED,
     modes: List<ButtonMode> = List(RelayKeys.BUTTONS.size) { ButtonMode.BUTTON },
 ) : RelayConfig {
+    override var wallBase: WallBase? = null
     private val modes = modes.toMutableList()
     override fun buttonMode(n: Int): ButtonMode = modes[n - 1]
     override fun setButtonMode(n: Int, mode: ButtonMode) { modes[n - 1] = mode }
@@ -72,6 +84,10 @@ class MemoryRelayConfig(
 
 /** [RelayConfig] backed by the relay pane's `SharedPreferences` (`relay.xml`). */
 class RelayPrefs(private val file: SharedPreferences) : RelayConfig {
+    override var wallBase: WallBase?
+        get() = WallBase.fromId(file.getString(KEY_WALL_BASE, null))
+        set(v) { file.edit().putString(KEY_WALL_BASE, v?.id).apply() }
+
     override var switchLinked: Boolean
         get() = file.getBoolean(KEY_SWITCH_LINKED, MemoryRelayConfig.DEFAULT_SWITCH_LINKED)
         set(v) { file.edit().putBoolean(KEY_SWITCH_LINKED, v).commit() }
@@ -83,6 +99,7 @@ class RelayPrefs(private val file: SharedPreferences) : RelayConfig {
     }
 
     companion object {
+        private const val KEY_WALL_BASE = "wall_base"
         const val KEY_SWITCH_LINKED = "wall_switch_linked"
         fun buttonModeKey(n: Int) = "button_${n}_mode"
     }

@@ -1021,6 +1021,54 @@ class IconSetsTest {
         }
     }
 
+    /** A set nobody can read makes a prepared page's card a web card: the page is built again without it, and opens no page for it. */
+    @Test fun aPreparedPageIsBuiltAgainWhenAnIconMakesACardAWebCard() {
+        val base = server()
+        file("/set.js", set)
+        val store = EntityStore()
+        store.putLocal(EntityState("media_player.den", "playing", mapOf("media_title" to "Song")))
+        val dashboard = LovelaceParser.parseDashboard(
+            JSONObject("""{"views":[{"path":"home","cards":[{"type":"markdown","content":"Home"}]},{"path":"room","cards":[
+                {"type":"markdown","content":"One"},{"type":"custom:mini-media-player","entity":"media_player.den","icon":"kuf:music"}]}]}"""),
+        )
+        val server = VitroIslandServer(haBase = { base }, accessToken = { null })
+        val pages = mutableListOf<RecordingPage>()
+        server.ensureStarted()
+        try {
+            val view = VitroView(activity, store, 0xFF000000.toInt())
+            view.useTestSession(haBase = base, islandServer = server, openIslandPage = { RecordingPage(activity).also { pages += it } })
+            view.resourcesList = listOf(
+                LovelaceResource("/set.js", "module"),
+                LovelaceResource("/hacsfiles/mini-media-player/mini-media-player-bundle.js", "module"),
+            )
+            view.onWebView = { _, _ -> error("The card has an island script") }
+            view.idlePreparer.memoryInfo = { dev.glassworks.engine.vitro.ui.IdleViewPreparer.MemorySnapshot(1_152L shl 20, 128L shl 20, 4_096L shl 20, false) }
+            activity.setContentView(view, android.widget.FrameLayout.LayoutParams(1024, 600))
+            view.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, 1024, 600)
+            val host = Page(base, view.resourcesList.map { it.url })
+            follow(host)
+            view.setDashboard(dashboard, "home")
+            pass(10)
+            val whole = view.viewCache.getValue(1)
+            assertTrue(1 in view.viewCache.preparedViews && view.viewCache.builtIconWeb[1] == null)
+            MdiIcons.pathFor("kuf:music")
+            pass(40)
+            assertEquals("kuf", IconSets.unread(setOf("kuf:music"), host.scripts))
+            view.idlePreparer.onUserActivity()
+            pass(10)
+            assertTrue("prepared again", 1 in view.viewCache.preparedViews && view.viewCache[1] !== whole)
+            assertEquals("no page for the card that is a web card now", 0, pages.size)
+            val partly = view.viewCache[1]
+            view.navigateToView("room")
+            pass(5)
+            assertSame(partly, view.viewCache[1])
+            assertFalse(pages.single().closed)
+        } finally {
+            server.stop()
+        }
+    }
+
     private companion object {
         val CALLERS = listOf("EntityRowView.kt", "LightCard.kt", "MarkdownRenderer.kt", "McgDial.kt", "MdiIconView.kt", "PictureStateBadge.kt")
     }

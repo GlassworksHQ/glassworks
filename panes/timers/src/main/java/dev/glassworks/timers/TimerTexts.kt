@@ -53,7 +53,11 @@ object TimerTexts {
     fun done(done: List<TimerBoard.Done>, running: List<TimerBoard.Shown>, now: Long): DoneTexts {
         val n = done.size
         val label = T("timers.done.title", "count" to n.coerceAtLeast(1))
-        val names = done.map { it.name }
+        val names = done.map {
+            if (it.missedByMs != null && it.name.isBlank() && it.totalSeconds > 0)
+                T("timers.done.length", "length" to length(it.totalSeconds))
+            else it.name
+        }
         val unnamed = T("timers.unnamed")
         val main = when {
             n <= 1 -> names.firstOrNull()?.ifBlank { unnamed } ?: unnamed
@@ -62,11 +66,20 @@ object TimerTexts {
         }
         val lengths = done.map { length(it.totalSeconds) }
         val sub = when {
+            done.any { it.missedByMs != null } -> join(done.map { whenEnded(it.missedByMs, n == 1) })
             n == 1 && lengths[0].isNotEmpty() -> T("timers.done.length", "length" to lengths[0])
             n == 2 && lengths.all { it.isNotEmpty() } -> T("timers.done.lengths", "lengths" to join(lengths))
             else -> ""
         }
         return DoneTexts(label, main, sub, rest(running, now))
+    }
+
+    /** Keep the age at the moment the panel came back, so accessibility doesn't announce it every second. */
+    private fun whenEnded(missedByMs: Long?, single: Boolean): String {
+        val seconds = ((missedByMs ?: 0L) / 1000).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        if (seconds == 0) return T("timers.done.now")
+        val age = short(if (seconds < 60) seconds else seconds / 60 * 60)
+        return if (single) T("timers.done.ended", "time" to age) else T("timers.done.ago", "time" to age)
     }
 
     /** "Pasta 4:33", "Pasta 4:33  ·  Rice 12:10", "… +2 more"; "" when nothing runs. */

@@ -117,16 +117,23 @@ internal object CardModClasses {
         fun read(css: String) {
             ThemeResolver.forEachRule(css) { selector, sheet, start, end ->
                 val head = selector.trim()
-                if (head.startsWith("@supports", ignoreCase = true)) read(sheet.substring(start, end))
-                else if (ThemeResolver.selectorList(head).any(::everyCard)) {
-                    val hostOnly = ThemeResolver.selectorList(head).filter(::everyCard).all { it.trim().equals(":host", ignoreCase = true) }
-                    rules.append(if (hostOnly) ":host{" else "ha-card{").append(ownLines(sheet.substring(start, end))).append("}\n")
+                if (head.startsWith("@supports", ignoreCase = true)) { if (supported(head)) read(sheet.substring(start, end)) }
+                else {
+                    val targets = ThemeResolver.selectorList(head).filter(::everyCard).map {
+                        if (it.trim().equals(":host", ignoreCase = true)) ":host" else "ha-card"
+                    }.distinct()
+                    if (targets.isNotEmpty()) rules.append(targets.joinToString(",")).append('{').append(ownLines(sheet.substring(start, end))).append("}\n")
                 }
             }
         }
         read(ThemeResolver.stripCssComments(theme))
         return rules.toString()
     }
+
+    /** Whether the browser takes the rules of [head], an `@supports`: it has what a theme asks for, so not what it asks for with `not`. */
+    fun supported(head: String): Boolean = !SUPPORTS_NOT.containsMatchIn(head)
+
+    private val SUPPORTS_NOT = Regex("""(?i)^@supports[\s(]+not\b""")
 
     /** [body] without the rules nested in it (`&:hover { … }`, `.content { … }`): they're for something else. */
     private fun ownLines(body: String): String {
@@ -204,6 +211,11 @@ internal object CardModClasses {
         val rules = sortedMapOf<Int, StringBuilder>()
         fun append(css: String, fromTheme: Boolean) {
             ThemeResolver.forEachRule(ThemeResolver.stripCssComments(css)) { selector, sheet, start, end ->
+                // As in [defaults]: the browser has what a theme asks for.
+                if (fromTheme && selector.startsWith("@supports", ignoreCase = true)) {
+                    if (supported(selector)) append(sheet.substring(start, end), true)
+                    return@forEachRule
+                }
                 val selected = ThemeResolver.selectorList(selector).mapNotNull { raw ->
                     val part = raw.trim()
                     when {
@@ -417,14 +429,17 @@ internal object CardModClasses {
             ThemeResolver.forEachRule(css) { selector, sheet, start, end ->
                 if (!ThemeResolver.isHostSelector(selector)) return@forEachRule
                 val parts = ThemeResolver.selectorList(selector).filter(ThemeResolver::isHostSelector)
-                val hostOnly = parts.isNotEmpty() && parts.all { it.trim().equals(":host", ignoreCase = true) }
+                // A selector list can size both elements. The card then inherits the host's computed size.
+                val body = sheet.substring(start, end)
+                val hosts = parts.count { it.trim().equals(":host", ignoreCase = true) }
+                if (hosts > 0) scan(body, hostOnly = true, baseRank = 0)
+                if (hosts == parts.size) return@forEachRule
                 val baseRank = when {
-                    hostOnly -> 0
                     parts.any { it.trim().equals(INLINE_CARD_SELECTOR, ignoreCase = true) } -> 2
                     parts.any { val p = it.trim(); p.equals(CLASS_CARD_SELECTOR, ignoreCase = true) || targetsCard(p) } -> 1
                     else -> 0
                 }
-                scan(sheet.substring(start, end), hostOnly, baseRank)
+                scan(body, hostOnly = false, baseRank = baseRank)
             }
         }
         if (directVal == null && hostVal == null && !directReset) return null

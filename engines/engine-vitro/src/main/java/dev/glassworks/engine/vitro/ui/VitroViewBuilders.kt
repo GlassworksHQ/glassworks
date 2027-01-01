@@ -232,7 +232,7 @@ internal fun VitroView.buildSectionsLayout(
     val allSpan = view.sections.sumOf { it.columnSpan.toLong() }
     var cols = columnsFor(allSpan)
     val builtSpans = IntArray(view.sections.size) { i -> view.sections[i].columnSpan.coerceIn(1, cols) }
-    val grid = HaGridLayout(context, cols, colGap * dp, ctx.span(0f, rowGap), stretch = false).apply { dense = view.denseSections }
+    val grid = HaGridLayout(context, cols, colGap * dp, rowGap * dp, stretch = false).apply { dense = view.denseSections }
     val sectionViews = ArrayList<HaGridLayout>(view.sections.size)
     val sectionSpacePx = px(dim("ha-space-2", 8f))
     // Sections that showed no card at build leave the grid before its first layout, and so do their columns.
@@ -380,11 +380,11 @@ internal fun VitroView.buildSection(
         val card = section.cards[k]
         // An island in the slot is told its layout and height, as hui-card tells its card. A Mushroom card with
         // collapsible controls has a row more while its entity is active (`getGridOptions`), which HA's grid redraws
-        // as the state changes: a native card's slot follows it ([followMushroomRows]). An island can't be told a
+        // as the state changes: a native card's slot follows it ([followMushroomSize]). An island can't be told a
         // new height yet, so there the card's own height decides it.
         val collapsible = card.type in HaGridSize.MUSHROOM_BASE_CARDS && card.raw.optBoolean("collapsible_controls") &&
             card.raw.optJSONObject("grid_options")?.has("rows") != true && card.raw.optJSONObject("layout_options")?.has("grid_rows") != true
-        val planned = HaGridSize.of(card, stateForBuild(card), haConfig = ctx.haConfig())
+        val planned = HaGridSize.of(card, stateForBuild(card), haConfig = ctx.haConfig(), missing = isMissing(card))
         // A collapsible card's island sizes itself, until it answers getGridOptions (which follows its state).
         val islandAnswered = dev.glassworks.engine.vitro.compat.IslandCardSizes.gridOptions(card.raw) != null
         val islandGrid = dev.glassworks.engine.vitro.cards.IslandGrid(
@@ -428,7 +428,7 @@ internal fun VitroView.buildSection(
                     island.setGridSlot(dev.glassworks.engine.vitro.cards.IslandGrid(nextCss, next.rowSize, next.columns))
                 }
             }
-        if (collapsible && !inIsland && built !is ErrorCardView) followMushroomRows(card, cardView, ctx, lp.span, size.columns == null, size.rows) { r -> r * (rowHeight + rowGap) - rowGap }
+        if ((collapsible && !inIsland || HaGridSize.mushroomFollowsState(card) && islandsIn(built).isEmpty()) && built !is ErrorCardView) followMushroomSize(card, cardView, ctx, size, ::slotParams)
         return cardView
     }
 
@@ -461,7 +461,7 @@ internal fun VitroView.buildSection(
         // Below the first screen (or every card during a sliced off-screen build): a placeholder holds the slot until its chunk.
         // A card that waits for the page to open reads its state then: none is waited for on its account.
         val waits = viewCache.preparedNative[scheduler.buildingIndex]?.partial?.waits(card) == true
-        val lp = slotParams(HaGridSize.of(card, if (waits) peekState(card) else stateForBuild(card), haConfig = ctx.haConfig()))
+        val lp = slotParams(HaGridSize.of(card, if (waits) peekState(card) else stateForBuild(card), haConfig = ctx.haConfig(), missing = isMissing(card)))
         val slot = View(context).apply {
             layoutParams = lp
             if (lp.fixedHeight == null) minimumHeight = slices.autoHeightPx(k)
@@ -490,19 +490,23 @@ internal fun VitroView.buildSection(
     return grid
 }
 
+/** Whether Home Assistant said it has no such entity as [card]'s. */
+internal fun VitroView.isMissing(card: CardConfig): Boolean = card.entity?.let(store::isMissing) == true
+
 /**
- * A Mushroom card with `collapsible_controls` in a sections grid: its slot takes the rows `getGridOptions` gives
- * for each state of its entity (the controls' row only while it's active, [HaGridSize.mushroomGrid]), as HA's grid
- * sizes it again on every state. [rows] is the slot's rows as built; [cssHeight] gives the CSS px a number of rows spans.
+ * A Mushroom card whose controls come and go in a sections grid ([HaGridSize.mushroomFollowsState]): its slot takes the
+ * columns and rows `getGridOptions` gives for each state of its entity ([HaGridSize.mushroomGrid]: a row for the controls,
+ * and 6 columns, not 3, for a card with nothing else), as HA's grid sizes it again on every state. The config's own
+ * `grid_options` still win. [size] is the slot's as built; [params] makes a slot of a size.
  */
-internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, ctx: VitroCardContext, span: Int, full: Boolean, rows: Int?, cssHeight: (Int) -> Float) {
+internal fun VitroView.followMushroomSize(card: CardConfig, slot: View, ctx: VitroCardContext, size: HaGridSize, params: (HaGridSize) -> HaGridLayout.LayoutParams) {
     val eid = card.entity ?: return
-    var current = rows
+    var current = size
     fun update() {
-        val next = HaGridSize.of(card, store[eid]).rows
+        val next = HaGridSize.of(card, store[eid], haConfig = ctx.haConfig(), missing = isMissing(card))
         if (next == current) return
         current = next
-        slot.layoutParams = HaGridLayout.LayoutParams.slot(span, next?.let(cssHeight), dp, next ?: 1, full)
+        slot.layoutParams = params(next)
     }
     // The card's own state read, off its own guard: one it can't take shows the card's error card ([runGuarded]).
     fun subscribe() = slot.pageStates(ctx).follow(eid, ::update)
@@ -542,7 +546,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     val placed = cards.withIndex().filter { (_, card) -> !pinIfFixed(card, ctx) }
     val docked = sidebar.docked
     val inputs = viewCache.preparedNative[scheduler.buildingIndex]
-    val ahead = if (scheduler.sliceAll && inputs != null) cardsAhead(cards) else null
+    val ahead = if (scheduler.sliceAll && inputs != null) cardsAhead(cards, inputs.web) else null
     val mixed = ahead != null && ahead.size < cards.size
     // Reading a deferred card's size must not register a missing-state watch for it.
     val states = CardStates(store, if (mixed) ::peekState else ::stateForBuild, ctx.haConfig())

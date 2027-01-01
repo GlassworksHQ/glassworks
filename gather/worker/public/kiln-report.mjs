@@ -3,7 +3,14 @@ import { errors, kilnBuildTime, steps as places, systems, tryRanges } from './in
 
 export const maxBoot = 64 * 1024 * 1024;
 export const pieceSize = 4 * 1024 * 1024;
-export const lifetime = 24 * 60 * 60 * 1000;
+const day = 24 * 60 * 60 * 1000;
+/** How long a report from a Kiln that says 24 hours lives, and any boot image after its upload. */
+export const lifetime = day;
+/** How long one from a Kiln that says a week lives, when it asks for that. */
+export const week = 7 * day;
+/** Our last message stays readable this long, but no report lives longer than `longest`. */
+export const readable = 3 * day;
+export const longest = 14 * day;
 export const digest = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 export const reportId = (value) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 // Ordinary writing needs tabs/newlines (multi-line), joiners (ZWNJ/ZWJ for scripts and joined emoji),
@@ -13,6 +20,16 @@ const allowedInText = /\t|\n|\u061c|\u200c|\u200d|\u200e|\u200f/g;
 const newlyAllowedInReport = /\t|\u061c|\u200c|\u200d|\u200e|\u200f/;
 export const hasAllowedReportMark = (value) => typeof value === 'string' && newlyAllowedInReport.test(value);
 export const normalizeContact = (value) => value.replaceAll('\t', ' ');
+/** The address when all of `value` is one, or undefined: a GitHub or Discord name gets no mail. */
+export function mailAddress(value) {
+  if (typeof value !== 'string' || value.length > 120) return;
+  const [name, domain, more] = value.trim().split('@');
+  if (!domain || more !== undefined || !/^[\w.!#$%&'*+/=?^`{|}~-]{1,64}$/.test(name)) return;
+  const labels = domain.toLowerCase().split('.');
+  if (labels.length < 2 || !/^[a-z][a-z0-9-]*[a-z0-9]$/.test(labels.at(-1))) return;
+  if (labels.some((l) => !/^[a-z0-9-]{1,63}$/.test(l) || l.startsWith('-') || l.endsWith('-'))) return;
+  return name + '@' + labels.join('.');
+}
 export function validReportText(value, maxLength, multiline = true) {
   return (
     typeof value === 'string' &&

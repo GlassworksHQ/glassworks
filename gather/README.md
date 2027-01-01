@@ -45,8 +45,9 @@ NEXT_PUBLIC_KILN_BENCH=1 npm run dev -w @glassworks/kiln-app -- --hostname 127.0
 | Checks an owner can run alone, with no room | [checks](checks) |
 | The terminal runner and research drafts | [cli.mjs](cli.mjs), [cli](cli) |
 
-A room lasts until someone ends it or 24 hours pass with no activity. Then its messages and files are deleted. An alarm
-renews stored files in busy rooms, because the bucket deletes any object after a day.
+A room lasts until someone ends it or a week passes with no activity. Then its messages and files are deleted. The
+bucket deletes any object after a day, so the room's alarm copies each file to a new object every 18 hours, whether or
+not anyone is there. A failed copy is tried again every five minutes and never holds up the other files.
 
 ## Rules that must not bend
 
@@ -54,9 +55,18 @@ renews stored files in busy rooms, because the bucket deletes any object after a
   is proposed and again when it is claimed. A claim is used once and never replayed.
 - **A write needs a way back.** It must name a target that was backed up and verified over the same connection, and the
   owner must confirm they still have the copy saved on their computer. The result is read back.
-- **Audiences are enforced on the server.** A maintainer can delegate their seat to their own coding agent.
-  Private text reaches the owner and maintainer seats. Team notes reach maintainer seats only.
-  Guest AI gets Everyone, requests, results and shared files. Observers get the same without files.
+- **An agent never passes for a person.** The server marks everything a maintainer's coding agent does with `agentOf`,
+  from the grant it signed in with. A name proves nothing, so the page never guesses from one that people can choose.
+- **Private messages are for people.** They reach the owner and signed-in maintainers. No agent can read or write them,
+  and none is sent an update when there is one. The grant tells a maintainer's agent apart from the maintainer. For the
+  same reason an agent can't create or read a new owner link once the owner has joined. Links from before that rule
+  stopped working when the room first ran it. An agent can still tell a few things:
+  - Sequence numbers have gaps where private messages are.
+  - The end date moves when somebody is active, also when they only wrote privately.
+  - An agent that creates a session sees its first invitation, and so do other maintainers' agents. Until the owner has
+    joined, that link must be handed on only to the owner. Whoever opens it first is the owner.
+- **Audiences are enforced on the server.** A maintainer can delegate the rest of their seat to their own coding agent.
+  Team notes reach maintainers and their agents only. Guest AI gets Everyone, requests, results and shared files. Observers get the same without files.
 - **Never give up a seat on a guess.** A refused socket looks the same offline, during a deploy and after the end, so
   clients ask `/seat` and only stop on `410`.
 - **Kiln keeps control of the installer.** A room can receive progress after the owner agrees. An inbox
@@ -71,18 +81,55 @@ free-form command says its effects can't be known, and it voids earlier backups.
 | --- | --- | --- | --- | --- |
 | Gets in with | A single-use link, remembered by their browser | GitHub `maintain` or `admin` on this repository | A room ID, confirmed by a maintainer and the owner | A link the owner agreed to |
 | Everyone chat | ✓ | ✓ | ✓ | Read, or write if allowed |
-| Private text | ✓ | ✓ | | |
+| Private messages | ✓ | Maintainers only, never an agent | | |
 | Team notes | | ✓ | | |
 | Files | ✓ | ✓ | ✓ | |
 | Propose a step | | ✓ | ✓ | |
 | Approve a step | ✓ | | | |
 | End the session | ✓ | ✓ | | |
 
-Any signed-in maintainer can join any session. Losing the GitHub role ends access within about five minutes.
+Any signed-in maintainer can join any session. Losing the GitHub role ends access within about a minute, or six minutes
+in a room that is already open. It can take ten while GitHub is down.
+
+A maintainer can move an open session to a frame from the catalog, a team frame, or back to no frame. The server looks
+the frame up. Messages, files, people, the title and a typed device name stay. Moving isn't activity, so the end date
+stays too. An open device step or a live Kiln install has to end first, because both are bound to the old frame.
+
+A maintainer stays signed in while Gather is in use. GitHub's token lasts eight hours, and the Worker renews it when
+needed. A login ends when you sign out, when GitHub refuses it, after six months without use by you or an agent, or
+400 days after signing in. Browsers keep the cookie no longer than that. When GitHub is down, limits requests or sends an
+incomplete answer, access pauses after ten minutes and comes back by itself.
+
+When GitHub says that the role is gone, the login ends at once. A 401, 403 or 404 can be a mistake: access stops at once,
+and the login asks again half a minute later. A good answer brings access back and a second refusal ends the login. So
+does an hour without a clear answer.
+
+Signing in again in the same browser gives it a new cookie and ends the old one. If it's the same person, the login goes
+on with the new tokens and keeps its agents. GitHub has to confirm the old login right then, or have done so within the
+last minute. Agents wait until the browser first uses the new cookie. If that takes over ten minutes, the login and its
+agents end. For anybody else, the old login ends with its agents, unless it can't be renewed and has a fixed end: to end
+one of those and its agents right away, press **Sign out** first.
+
+An older cookie of a login opens nothing by itself. A browser can come back with one, for example after a crash. Signing
+in again there takes the login over in the same way, but not within ten minutes of its last sign-in. Signing out with
+any cookie of a login ends it.
 
 ## Kiln inbox
 
-Open **Kiln inbox** in the maintainer workspace. The inbox uses the same GitHub role check as the
+Sessions, Inbox and Agent access are tabs of one page, shown only once the server confirmed a maintainer. Switching
+keeps an open room connected and leaves half-written messages alone. `/inbox`, `/inbox#installs` and `/access#<code>`
+open the right tab ([_redirects](worker/public/_redirects)). A code from an agent's link is only shown. Nothing is
+approved before the click on **Authorize as maintainer**. A reload shows the code again in the same browser tab, for up to
+five minutes. The number next to **Inbox** counts the reports that wait for you: nobody opened them yet, or the owner
+answered. It's read once with the page and then follows the list; nothing polls for it.
+
+The tabs load nothing and ask for nothing until the server confirmed the maintainer: the room when one is open, else the
+workspace. In [app.js](worker/public/app.js), send every request that needs the sign-in through `asMaintainer()`. It
+only reaches the routes listed in [request.mjs](worker/public/request.mjs). A 401 or 403 ends the sign-in for the whole
+page: `signedOut()` empties the tabs, on screen and in memory, and drops every answer and connection from before it. An
+agent's code goes too, unless nobody was signed in yet.
+
+Open **Inbox**. The inbox uses the same GitHub role check as the
 workspace. The owner and maintainers, including coding agents authorized by maintainers, can review a
 private report. Room credentials, observers and public issue forms have no access.
 
@@ -98,9 +145,9 @@ private report. Room credentials, observers and public issue forms have no acces
    separate permission. Gather checks the Android header, length and SHA-256 before making a complete
    file available. The file limit is 64 MiB. Interrupted transfers resume in 4 MiB parts. Unfinished
    uploads expire after 30 minutes without progress.
-4. The owner can delete a delivery early. The first receipt sets the 24-hour deadline for all follow-ups
-   and replies. The Worker denies expired reads even before cleanup. Delete any downloaded copies after
-   use. The service cannot recall them.
+4. The owner can delete a delivery early. Otherwise a report lives a week, at least three days after your last
+   message and two weeks at most. A boot image goes 24 hours after its upload. The Worker denies expired reads even
+   before cleanup. Delete any downloaded copies after use. The service cannot recall them.
 
 For a local walkthrough, run the Worker above and start Kiln on 127.0.0.1 port 5174. Open
 [the temporary copy example](http://127.0.0.1:5174/sonoff-nspanel-pro-gen2?demo=error-loader-put-back)
@@ -396,8 +443,17 @@ Ask your agent to run `gather_access` with action `authorize`. Open the link in 
 displayed fingerprint with the one in your agent, and approve within five minutes. Only do this for a
 computer you control. No GitHub token or browser cookie is copied to your agent. Its local key is held
 in a user-only file in `~/.glassworks/gather` (or `GATHER_STATE_DIR`) separately for each service origin.
-All threads using that installation share the grant until it expires with the authorizing login, is
-replaced, or you revoke it. Go to **Agent access** or use `gather_access` with action `revoke`.
+All threads using that installation share the grant.
+
+Access stays until you revoke it or sign out of Gather. To revoke it, go to **Agent access** or use `gather_access` with
+action `revoke`. An 11th agent replaces the oldest one. Access also ends with the login that approved it, for example
+when you lose the GitHub role or after six months without use, and at the latest 400 days after it was approved. Signing
+in again in the same browser keeps it. **Agent access** only lists agents approved from the current login. If you lost
+that browser or cleared its cookies, revoke from the agent itself. You can also revoke the Gather app under
+**Settings > Applications > Authorized GitHub Apps** on GitHub, which ends all your Gather logins and their agents.
+
+After access ended, `gather_access` with action `status` says why and when, for 30 days. The server keeps only a reason
+from a fixed list and the time, and shows them only to somebody with that agent's key.
 
 The Worker checks the parent login and current grant on every API request. A connected room has a
 one-minute authorization lease and also checks the grant before applying messages. A grant cannot create
@@ -408,8 +464,8 @@ publisher cannot become a maintainer.
 | --- | --- |
 | `gather_workspace` | List frames and active rooms, create a room, join by its public id, check integrations and revisions |
 | `gather_inbox` | List private reports, read one, ask for a built-in check, reply, download a confirmed image, read aggregate install counts: `installs` has each frame's started and finished installs, by build and by system (`few`: not enough to say) |
-| `gather_manage` | Rename a room, manage invitations, observers and guest pairing, cancel pending steps, manage files and GitHub links, or end a session |
-| `gather_say` | Write to Everyone, the private owner channel (`direct`), or maintainer notes (`notes`). The page draws Markdown in messages; the evidence file keeps them as typed |
+| `gather_manage` | Rename a room, move it to a frame, manage invitations, observers and guest pairing, cancel pending steps, manage files and GitHub links, or end a session |
+| `gather_say` | Write to Everyone or maintainer notes (`notes`). Private messages are for people only. The page draws Markdown in messages; the evidence file keeps them as typed |
 | `gather_read`, `gather_history`, `gather_ask`, `gather_command`, `gather_share`, `gather_stage`, `gather_download` | Use the current seat’s permissions and the same approval, backup and transfer checks as the browser |
 
 Invitation exports are private files. Never copy their contents into a log or public issue. Treat every
@@ -450,10 +506,52 @@ The script first checks that the R2 bucket is private and has its one-day cleanu
 Open rooms, people and paired AI threads come back by themselves, but a device step that was running ends with an unknown
 outcome. Check for live sessions first. Deploy the Worker before a Kiln release that depends on it.
 
+Then wake every open room once. A room takes up a new version when something wakes it, and this also sets the alarm that
+keeps its files. It doesn't count as activity. It uses your [authorized agent](#authorize-your-coding-agent) on this
+computer:
+
+```sh
+npm run wake --prefix gather/worker
+```
+
+Since sessions last a week, fix forward. Don't go back to a version from before that: it counts activity with one day.
+
 The hosted Worker needs `GITHUB_CLIENT_ID` and the secret `GITHUB_CLIENT_SECRET`, from a GitHub App installed on this
 repository with read access to metadata, and callback `https://gather.glassworks.dev/auth/callback`. Archiving a stock
 boot image privately also needs Contents write access on `glassworks-private-bins`. Never set `LOCAL_DEMO` on a hosted
 Worker.
+
+Keep **User-to-server token expiration** on in the App's optional features. Gather then gets tokens that last eight hours
+and renews them. With it off, sign-in still works, but each token stays valid until someone revokes it.
+
+### Emails about a private report
+
+Gather emails someone who left an address with a private Kiln report when a maintainer replies or asks something. It
+needs three more secrets. Without all three there is no email, Kiln doesn't offer it, and everything else works.
+
+| Secret | What it is |
+| --- | --- |
+| `RESEND_API_KEY` | A Resend key with **Sending access** only, limited to `help.glassworks.dev`. |
+| `MAIL_KEY` | At least 32 random bytes, for example from `openssl rand -hex 32`. Links and the "never again" list are worked out from it. Change it only if it leaked: that list no longer matches anyone, so people who asked for no more emails can get one again. Links already sent keep working, except for a mail that is being retried right then. |
+| `RESEND_WEBHOOK_SECRET` | The signing secret of a Resend webhook to `https://gather.glassworks.dev/mail/events`, for `email.bounced`, `email.complained`, `email.failed` and `email.suppressed`. |
+
+Keep open and click tracking off for the domain: it would rewrite the links and tell a third party who opened what. A
+mail's look is in [`mail-look.mjs`](worker/src/mail-look.mjs) and its words are in
+[`mail-words.mjs`](worker/src/mail-words.mjs). Nothing from a report goes into a mail, and no address, link or mail goes
+into a log. Tests use a pretend Resend.
+
+Each mail is one row, waiting or sent, with a keyed hash of its address. It is written before the mail goes out, so a
+restart neither forgets it nor sends another one. There are at most 5 mails about a report, 5 to an address and 50 in all
+per UTC day. When someone sees our last message, answers, stops the emails or changes the address, a waiting mail is
+canceled. A row goes with its report, or when the UTC day of its last attempt is over if that's later. Each mail
+carries its row's random id as a Resend tag, and the webhook's events bring it back. So a bounce counts even if Resend's
+answer never reached us. A new link ends the older ones once it is opened, not before.
+
+Kiln says so when we can't email an address, also when its owner asked us never to. Someone who types another person's
+address can learn that. We accept it, because whoever waits for a reply needs an honest answer.
+
+Kiln asks a Gather what it offers first, so the two can be deployed in any order. Until both are there, reports live 24
+hours and there is no email.
 
 ## Not there yet
 

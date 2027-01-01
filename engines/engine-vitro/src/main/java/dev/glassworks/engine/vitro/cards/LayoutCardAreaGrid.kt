@@ -368,7 +368,7 @@ internal class LayoutCardAreaGrid(
             dp: Float,
         ): DoubleArray {
             if (rowSpecs.none { it.fixedDp != null }) {
-                return HaCssGrid.rowsExact(totalRows, items, rowGapPx.roundToInt(), exact = true)
+                return HaCssGrid.rowsExact(totalRows, items, rowGapPx, exact = true)
             }
             val fixed = BooleanArray(totalRows) { r -> rowSpecs.getOrNull(r)?.fixedDp != null }
             val heights = DoubleArray(totalRows) { r -> rowSpecs.getOrNull(r)?.fixedDp?.let { it * dp.toDouble() } ?: 0.0 }

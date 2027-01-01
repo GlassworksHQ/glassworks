@@ -9,6 +9,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.roundToInt
 
 /** Mushroom cards without controls reuse a tile's views, but the vertical state item
@@ -71,5 +72,6 @@ internal fun CardSurface.snapMushroomIcon(icon: View, badge: View?, dp: Float, t
     }
     val half = symbolSize / 2f * dp
     place(icon, center - half, top + radius - half)
-    if (badge != null) place(badge, center + radius + (3f - badgeSize) * dp, top - 3f * dp)
+    // `:host([rtl]) .icon ::slotted(*[slot="badge"]) { left: -3px }`: the upper left in a right-to-left page.
+    if (badge != null) place(badge, if (pageRtl(this)) center - radius - 3f * dp else center + radius + (3f - badgeSize) * dp, top - 3f * dp)
 }

@@ -8,6 +8,8 @@ import dev.glassworks.pane.NOT_RUNNING
 import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.settings.CoreSettings
+import dev.glassworks.update.Optimization
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.PageShell.Look
 import org.junit.Assume.assumeTrue
@@ -27,6 +29,48 @@ class ManagePageMockups {
     private fun save(name: String, r: HttpResponse) {
         val out = File(System.getProperty("s1.mockupDir")!!, "manage").apply { mkdirs() }
         File(out, "$name.html").writeBytes(r.body)
+    }
+
+    @Test fun aboutOptimization() {
+        assumeTrue(System.getProperty("s1.mockupDir") != null)
+        val f = ManageFixture()
+        val about = SettingsSection("about", "About", listOf(
+            SettingsItem.Info({ "Glassworks 1.3.0-beta.2" }, { "" }),
+            SettingsItem.Info({ CoreSettings.LICENCES_TITLE }, { "" }),
+            SettingsItem.Info({ CoreSettings.STAR_TITLE }, { "${CoreSettings.STAR_DETAIL}\n${CoreSettings.STAR_ADDRESS}" }),
+        ))
+        f.statusFn = { f.status.copy(gitCommit = "460e9b30e6e1faed8b0e8a10d45084bc848b6bd2",
+            sections = f.status.sections + about, about = f.status.about.drop(1) + listOf(
+            "Engine" to "Vitro", "License" to "MPL-2.0 and MIT", "Source" to "github.com/GlassworksHQ/glassworks",
+        )) }
+        val b = f.Browser().also { it.signInWithHa() }
+        save("optimized-before", b.get("/about"))
+        f.optimization = Optimization.NO
+        save("optimized-previous", b.get("/about"))
+        f.canOptimize = true
+        for (state in Optimization.entries) {
+            f.optimization = state
+            save("optimized-${state.name.lowercase()}", b.get("/about"))
+        }
+        f.optimization = Optimization.NO
+        f.attempted = true
+        save("optimized-after", b.get("/about"))
+        f.optimization = Optimization.INCONCLUSIVE
+        f.optimizationFailed = true
+        save("optimized-failed", b.get("/about"))
+        f.optimizationFailed = false
+        f.attempted = false
+        try {
+            for (language in listOf("de", "pl")) {
+                dev.glassworks.i18n.Language.setProfile(language)
+                for (state in listOf(Optimization.NO, Optimization.INCONCLUSIVE)) {
+                    f.optimization = state
+                    save("optimized-${state.name.lowercase()}-$language", b.get("/about"))
+                }
+            }
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+        }
     }
 
     /** An MCP client's sign-in ([ManageOAuth]), and the MCP Server's page with Add to Home Assistant and Create a token. */
@@ -58,6 +102,79 @@ class ManagePageMockups {
         b.post(ManageServer.HA_FORGET, mapOf("csrf" to csrf))
         f.monoMs += ManageServer.CONFIRM_MS + 1
         save("25-continue", b.post("/action/reboot", mapOf("csrf" to csrf)))
+    }
+
+    /** Pending API client approval cards on Manage → Security: one request, two at once (with MCP), code sign-in, German, Polish, and long/RTL names. */
+    @Test
+    fun clientApproval() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", System.getProperty("s1.mockupDir") != null)
+        val f = ManageFixture()
+        val b = f.Browser(ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+            .also { it.signInWithHa(remember = false) }
+        f.Browser(ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")
+            .signInWithHa(remember = true)
+        f.clients.create("Home CLI", setOf(ManageScope.DIAGNOSTICS, ManageScope.SETTINGS), "Alex", f.haBase)
+        val enroll1 = b.postJson(
+            ManageApi.CLIENTS_ENROLL,
+            """{"name":"Claude Code","scopes":["screen","diagnostics","actions"]}""",
+        )
+        org.junit.Assert.assertEquals(202, enroll1.status)
+        f.now += PendingEnrollments.ENROLL_TTL_MS - 4 * 60_000L
+        save("26-security-client-pending", b.get("/security"))
+
+        dev.glassworks.i18n.Language.setProfile("de")
+        try {
+            save("26d-security-client-de", b.get("/security"))
+            dev.glassworks.i18n.Language.setProfile("pl")
+            save("26e-security-client-pl", b.get("/security"))
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+        }
+
+        val codeBrowser = f.Browser(remote = "192.0.2.78").apply {
+            get("/")
+            post("/manage/code", mapOf("next" to "/"))
+            post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code))
+        }
+        save("26c-security-client-code-signin", codeBrowser.get("/security"))
+
+        val enroll2 = b.postJson(
+            ManageApi.CLIENTS_ENROLL,
+            """{"name":"T3 Code","scopes":["diagnostics","settings"],"service":"mcp"}""",
+        )
+        org.junit.Assert.assertEquals(202, enroll2.status)
+        save("26b-security-client-two", b.get("/security"))
+
+        val edge = ManageFixture()
+        val eb = edge.Browser().also { it.signInWithHa(remember = false) }
+        org.junit.Assert.assertEquals(
+            202,
+            eb.postJson(
+                ManageApi.CLIENTS_ENROLL,
+                """{"name":"${"VeryLongUnbrokenClientNameWithoutSpaces".repeat(2).take(64)}","scopes":["diagnostics","software"]}""",
+            ).status,
+        )
+        org.junit.Assert.assertEquals(
+            202,
+            eb.postJson(
+                ManageApi.CLIENTS_ENROLL,
+                """{"name":"وكيل المنزل الذكي","scopes":["diagnostics","actions"]}""",
+            ).status,
+        )
+        edge.now += PendingEnrollments.ENROLL_TTL_MS - 4 * 60_000L
+        save("26f-security-client-edge", eb.get("/security"))
+
+        val foreign = ManageFixture()
+        val fb = foreign.Browser().also { it.signInWithHa(remember = false) }
+        org.junit.Assert.assertEquals(
+            202,
+            fb.postJson(
+                ManageApi.CLIENTS_ENROLL,
+                """{"name":"Home Bridge","scopes":["diagnostics","settings"],"service":"ha-helper","expires_in":7776000}""",
+            ).status,
+        )
+        foreign.now += PendingEnrollments.ENROLL_TTL_MS - 4 * 60_000L
+        save("26g-security-client-foreign", fb.get("/security"))
     }
 
     @Test
