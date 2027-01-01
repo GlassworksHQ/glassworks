@@ -34,7 +34,9 @@ import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.bindHoldGesture
+import dev.glassworks.engine.vitro.ui.buildAgainAround
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ErrorCardView
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -58,7 +60,8 @@ import dev.glassworks.engine.vitro.ui.showThrough
 
 // custom:button-card (custom-cards/button-card v7.1.1, MIT) drawn natively: its `_cardHtml`, `_gridHtml` and
 // `_getIconHtml`, its stylesheet (src/styles.ts: the grid of each `layout`) and its color rules, ported. Configs with
-// JavaScript templates never get here ([dev.glassworks.engine.vitro.compat.ButtonCardCompat] sends them to an island).
+// JavaScript templates only get here where Vitro runs them ([ButtonCardScripts]); otherwise
+// [dev.glassworks.engine.vitro.compat.ButtonCardCompat] sends them to an island.
 
 /**
  * A native `custom:button-card`. The view is the card's host; the card itself ([surface], `ha-card`) keeps its own
@@ -70,7 +73,10 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var ownExactPx = Float.NaN
     private var slotPx = -1
 
-    private val raw: JSONObject = config.raw
+    /** The card's JavaScript, where Vitro runs it. What it gives is in [raw]. */
+    private val scripts: ButtonCardScripts? = ButtonCardScripts.of(ctx, config, Scripted())
+    private var raw: JSONObject = scripts?.first ?: config.raw
+    private var errorCard: ErrorCardView? = null
     private val entityId: String? = (raw.opt("entity") as? String)?.ifEmpty { null }?.let(ButtonCardJs::literal)
     private val layout: String = raw.optString("layout", "vertical").ifEmpty { "vertical" }
     private val colorType: String = raw.optString("color_type", "icon").ifEmpty { "icon" }
@@ -151,7 +157,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             surface.isClickable = false
         }
         val eid = entityId
-        if (eid != null) surface.follow(eid) { s -> render(s) } else render(null)
+        // With scripts, a new state shows with what they make of it. The same one again is new words for it.
+        if (eid != null) surface.follow(eid) { s -> if (scripts?.running != true || s === lastRender) render(s) } else render(null)
         // card_mod on ha-card, under the card's own inline styles.
         surface.applyCardMod(config)
         ctx.onColors(surface) { render(lastRender) }
@@ -168,7 +175,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     private fun fieldKeys(): Set<String> {
         val out = LinkedHashSet<String>()
-        raw.optJSONObject("custom_fields")?.keys()?.forEach { out += it }
+        config.raw.optJSONObject("custom_fields")?.keys()?.forEach { out += it } // one a script fills has its place from the start
         states?.let { for (i in 0 until it.length()) it.optJSONObject(i)?.optJSONObject("custom_fields")?.keys()?.forEach { k -> out += k } }
         return out
     }
@@ -186,6 +193,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         lastRender = s
         rendered = true
         visibility = if (hidden()) GONE else VISIBLE
+        // Until its scripts first answer, the card is an empty box of about its size.
+        grid.visibility = if (scripts?.drawn == false) INVISIBLE else VISIBLE
         val configState = ButtonCardStates.match(states, s)
         val vars = vars(s)
         val cardDecls = ButtonCardCss.part(raw, configState, "card")
@@ -253,7 +262,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         cardPadding = sides(cardPadding, cardDecls, "padding", page, complete = true)
         surface.spills = filled["overflow"]?.value?.trim()?.lowercase(Locale.ROOT).let { it == "visible" || it == "unset" || it == "initial" }
         translate = cardDecls["transform"]?.let { css.translate(ThemeResolver.resolveValue(it.value, cardVars, 0)) }
-        surface.visibility = if (filled["display"]?.value?.trim() == "none") GONE else VISIBLE
+        surface.visibility = if (filled["display"]?.value?.trim() == "none") GONE else if (errorCard?.visibility == VISIBLE) INVISIBLE else VISIBLE
         cardAnimator = animate(surface, filled["animation"]?.value, cardAnimator)
         if (blank) {
             requestLayout()
@@ -795,7 +804,34 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     private fun surfaceCardEm(): Float = surface.activeCardMod.surfaceFontSize(surface.cardTheme) ?: surface.cardTheme.cardEm
 
+    /** What the card's scripts make of it ([ButtonCardScripts]). */
+    private inner class Scripted : ButtonCardScripts.Shown {
+        override fun draw(raw: JSONObject, s: EntityState?) {
+            showError(false)
+            this@CustomButtonCardView.raw = raw
+            surface.guardedCallback("script") { render(s) }
+        }
+
+        override fun failed() = showError(true)
+        override fun leave() = buildAgainAround(this@CustomButtonCardView)
+
+        private fun showError(on: Boolean) {
+            if (on == (errorCard?.visibility == VISIBLE)) return
+            val card = errorCard ?: ErrorCardView(ctx, config).also { errorCard = it; addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
+            card.visibility = if (on) VISIBLE else GONE
+            surface.visibility = if (on) INVISIBLE else VISIBLE
+            lockOverlay?.visibility = if (on) INVISIBLE else VISIBLE
+            requestLayout()
+        }
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        errorCard?.takeIf { it.visibility == VISIBLE }?.let { card ->
+            val exact = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+            card.measure(widthMeasureSpec, if (exact) heightMeasureSpec else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            ownExactPx = Float.NaN
+            return setMeasuredDimension(card.measuredWidth, card.measuredHeight)
+        }
         val w = MeasureSpec.getSize(widthMeasureSpec).takeIf { MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED }
             ?: px(200f)
         val exactW = ExactOrigin.exactWidthOf(this, w)
@@ -843,6 +879,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        errorCard?.takeIf { it.visibility == VISIBLE }?.layout(0, 0, right - left, bottom - top)
         surface.layout(0, 0, surface.measuredWidth, surface.measuredHeight)
         lockOverlay?.layout(0, 0, surface.measuredWidth, surface.measuredHeight)
         val t = translate
@@ -905,6 +942,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        scripts?.end()
         stopOwnTimers()
         // Back on the page, the browser runs them from the start.
         for (a in listOfNotNull(cardAnimator, iconAnimator)) a.currentPlayTime = 0
@@ -912,6 +950,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        if (surface.failure == null) scripts?.start()
         cardAnimator?.let(::runAnimation)
         iconAnimator?.let(::runAnimation)
         if (shows("show_last_changed") && surface.failure == null) {
@@ -935,10 +974,12 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         override fun onPausedChanged(paused: Boolean) {
             pauseAnimations(paused)
             lastChangedTick.setPaused(paused)
+            scripts?.pause(paused)
         }
 
         override fun onCardFailed() {
             stopOwnTimers()
+            scripts?.end()
             lockOverlay?.stop()
         }
         private var cardModCss = ""

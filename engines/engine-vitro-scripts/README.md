@@ -41,7 +41,8 @@ and returns an object whose methods run other people's scripts. Each card is a *
 | `MEMORY` | The engine reached 16 MB | Over. The others run in a new process |
 | `CRASHED` | The process stopped or hung (4 s) with it twice, the second time alone, or doesn't start | Over |
 
-With no unit there is no process, and it ends 30 seconds after the last one. Nothing of a script or a state goes into a log.
+With no unit there is no process, and it ends 30 seconds after the last one. An app registers it with `VitroScripts.register()`,
+which loads nothing by itself: the setting has to be on, and a card has to have a script. Nothing of a script or a state goes into a log.
 
 ## Building and testing
 

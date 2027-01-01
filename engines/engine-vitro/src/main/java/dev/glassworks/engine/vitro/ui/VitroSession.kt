@@ -28,6 +28,8 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CoreRules
 import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.scripts.CardScriptHost
+import dev.glassworks.engine.vitro.scripts.ScriptCards
 import org.json.JSONObject
 import java.time.ZoneId
 
@@ -299,6 +301,14 @@ class VitroSession(
     /** The pictures nothing answered for, asked for again when the connection is back. */
     internal val picturesAgain by lazy(LazyThreadSafetyMode.NONE) { PicturesAgain(this) }
     /** The script files the web cards' pages couldn't load, asked for again (main thread). */
+    /** The JavaScript of this page's cards, once one has some Vitro runs; null while nothing here runs any. */
+    private var scriptHost: CardScriptHost? = null
+
+    /** The view is about to be built again for cards whose scripts need a browser ([buildAgainAround]). */
+    internal var scriptsLeaving = false
+    internal fun cardScripts(context: android.content.Context): CardScriptHost? =
+        scriptHost ?: ScriptCards.provider?.let { CardScriptHost(context, store, it) }?.also { scriptHost = it }
+
     internal val lateScripts by lazy(LazyThreadSafetyMode.NONE) { LateScripts(this) }
     /** Tests set their own limit. */
     internal var big: BigPictures? = null

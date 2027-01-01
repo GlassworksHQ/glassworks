@@ -2725,8 +2725,9 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Android SDK platform
-        run: sdkmanager --install "platforms;android-37.2"
+      # The NDK builds Vitro's script engine (engines/engine-vitro-scripts), when Gradle's build cache doesn't have it.
+      - name: Android SDK platform and NDK r27c
+        run: sdkmanager --install "platforms;android-37.2" "ndk;27.2.12479018"
 
       # The release's armeabi-v7a APK carries the signed radio bundle (release.yml), so this one does
       # too: the same files, signed with a throwaway key (tools/size/radio-bundle.sh, docs/size.md).

@@ -87,6 +87,8 @@
   "settings.labs.native": "Natif",
   "settings.labs.notice": "Vitro a été désactivé après plusieurs arrêts de l’application. Consulte Paramètres → {dashboard} pour en savoir plus.",
   "settings.labs.reason": "{detail} La dernière fois : {reason}.",
+  "settings.labs.scripts": "JavaScript dans button-card (Labs)",
+  "settings.labs.scriptsDetail": "Exécute les scripts de button-card sur le panneau : ces cartes n’ont plus besoin d’une vue web. Ils tournent à part du reste et n’ont accès ni à ta connexion ni au réseau.",
   "settings.labs.shown": "Affiché à l’écran",
   "settings.labs.title": "Détails de Vitro",
   "settings.labs.views": "Chaque vue",

@@ -31,7 +31,7 @@ internal object ButtonCardCompat {
                 "button-card `template:` names a template that isn't in the dashboard's `button_card_templates`"
             }
         }
-        val js = ButtonCardJs.paths(raw)
+        val js = ButtonCardJs.forBrowser(raw)
         if (js.isNotEmpty()) {
             // Only the top-level option holding each one, and only a name button-card reads: never a value or a key
             // the dashboard made up.

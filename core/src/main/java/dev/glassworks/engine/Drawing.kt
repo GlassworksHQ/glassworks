@@ -13,6 +13,8 @@ class Drawing(
     /** The view on screen, or null before the engine has one up. */
     val shown: ViewDrawing?,
     private val iconSets: () -> List<String> = { emptyList() },
+    /** This app can run the JavaScript in cards itself ([EngineSettings.cardScripts]), whether it does now or not. */
+    val cardScripts: Boolean = false,
     views: () -> List<ViewDrawing> = { emptyList() },
 ) {
     /** The icon sets whose icons the dashboard shows and the engine can't find or read, by their prefix, now. Any thread. */

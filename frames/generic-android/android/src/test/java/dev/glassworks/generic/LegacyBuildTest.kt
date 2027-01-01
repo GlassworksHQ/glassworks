@@ -76,6 +76,12 @@ class LegacyBuildTest {
         assertTrue(""""playImplementation"(project(":engine-gecko"))""" in buildFile)
     }
 
+    /** Cards with JavaScript keep the web view on Android 6 and 7: nobody has run the script engine there. */
+    @Test fun itHasNoScriptEngine() {
+        assertFalse(":engine-vitro-scripts" in legacyDependencies())
+        assertTrue("""releaseImplementation(project(":engine-vitro-scripts"))""" in buildFile)
+    }
+
     /** It runs modules that declare minSdk 26 from API 23: each must be named, or the legacy build's manifest merge fails. */
     @Test fun everyModuleAboveApi23IsNamedInOverrideLibrary() {
         val manifest = RepoFiles.file("frames/generic-android/android/src/legacy/AndroidManifest.xml").readText()

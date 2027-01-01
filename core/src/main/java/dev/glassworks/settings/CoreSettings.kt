@@ -134,6 +134,7 @@ class CoreSettings(
             account()?.let { SettingsItem.Info(title = { ACCOUNT_TITLE }, detail = { account().orEmpty() }) },
             vitroTurnedOff(),
             vitro(),
+            cardScripts(),
             SettingsItem.Link(VITRO_DETAILS_TITLE, "", section = VITRO_DETAILS),
             switch(settingsText("settings.dashboard.full"), settingsText("settings.dashboard.fullHint"), { prefs.hideHeader }) {
                 prefs.hideHeader = it
@@ -643,6 +644,14 @@ class CoreSettings(
         done(null)
     }.keyed(VITRO_KEY)
 
+    /** The JavaScript in cards, run by Vitro: offered by an app that has the engine for it, while Vitro draws. */
+    private fun cardScripts(): SettingsItem? =
+        if (!prefs.vitroEnabled || !prefs.cardScripts && runCatching(drawing).getOrNull()?.cardScripts != true) null
+        else SettingsItem.Switch(settingsText("settings.labs.scripts"), settingsText("settings.labs.scriptsDetail"), { prefs.cardScripts }, restartsApp = true) { v, done ->
+            prefs.cardScripts = v
+            done(null)
+        }.keyed(CARD_SCRIPTS_KEY)
+
     /**
      * Why Vitro is off when the app turned it off itself (VitroSentinel: two failed starts in a row, or three crashes in
      * Vitro within ten minutes of starting), with the reason it recorded, on the panel and on the Manage page alike.
@@ -832,6 +841,7 @@ class CoreSettings(
         fun wakeBlockedDetail(product: String): String =
             settingsText("settings.screen.wakeBlockedDetail", "product" to product)
         internal const val VITRO_KEY = "Vitro renderer"
+        internal const val CARD_SCRIPTS_KEY = "card_scripts"
         const val VITRO_DETAILS = "vitro"
         val VITRO_DETAILS_TITLE: String get() = settingsText("settings.labs.title")
         val VITRO_TITLE: String get() = settingsText("settings.labs.vitro")

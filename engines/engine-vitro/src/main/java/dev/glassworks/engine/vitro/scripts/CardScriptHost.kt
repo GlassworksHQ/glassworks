@@ -1,0 +1,41 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.scripts
+
+import android.content.Context
+import dev.glassworks.engine.vitro.data.EntityStore
+import org.json.JSONObject
+
+/** One page's [CardScriptRunner], made with its first card that has a script, and told of changes while there is one. Main thread. */
+internal class CardScriptHost(context: Context, private val store: EntityStore, provider: (Context, CardStates) -> CardScriptRunner) {
+    private val runner = provider(context.applicationContext, ScriptStates(store))
+    private val spaces = HashSet<String>()
+    private var units = 0
+    private var unsubscribe: (() -> Unit)? = null
+
+    /** How each card looked last, by its config: one that's built again starts with it. */
+    val looks = object : LinkedHashMap<String, JSONObject>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, JSONObject>) = size > MOST_LOOKS
+    }
+
+    /** A unit of the space [name], whose script is the resource of that name. */
+    fun unit(name: String, args: () -> ByteArray, answered: (CardScriptAnswer) -> Unit): CardScriptUnit {
+        if (spaces.add(name)) runner.space(name, CardScriptHost::class.java.getResourceAsStream("$name.js")!!.use { it.readBytes() })
+        // Before its first run, so a change between the two isn't missed.
+        if (units++ == 0) unsubscribe = store.subscribeAny(runner::changed)
+        val unit = runner.unit(name, args, answered)
+        return object : CardScriptUnit by unit {
+            private var ended = false
+            override fun end() {
+                if (ended) return
+                ended = true
+                unit.end()
+                if (--units == 0) { unsubscribe?.invoke(); unsubscribe = null }
+            }
+        }
+    }
+
+    private companion object { const val MOST_LOOKS = 300 }
+}

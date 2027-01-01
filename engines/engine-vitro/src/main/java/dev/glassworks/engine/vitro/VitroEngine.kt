@@ -231,7 +231,7 @@ class VitroEngine(
 
         val cfg = settings(activity.applicationContext)
         // The address is still the one the browser under it has, which takes a new one only by [readdress].
-        startedSettings = startedSettings?.let { cfg.copy(secureHosts = it.secureHosts, dashboard = it.dashboard) } ?: cfg
+        startedSettings = (startedSettings?.let { cfg.copy(secureHosts = it.secureHosts, dashboard = it.dashboard) } ?: cfg).also(dev.glassworks.engine.vitro.scripts.ScriptCards::start)
         MdiIcons.init(activity.applicationContext)
         // HA's frontend strings, kept per frontend version and language for a start without HA (HaFrontend).
         HaFrontend.cacheDir = java.io.File(activity.applicationContext.cacheDir, HaPageData.FRONTEND_CACHE)

@@ -125,6 +125,10 @@ android {
         sourceSets.getByName(bt).kotlin.srcDir("src/direct/java")
     }
     sourceSets.getByName("test").kotlin.srcDir("src/direct/java")
+    // JavaScript in cards (engines/engine-vitro-scripts): not on Android 6 and 7, so the legacy build has neither it nor its library.
+    for (bt in listOf("debug", "release", "play")) {
+        sourceSets.getByName(bt).kotlin.srcDir("src/scripts/java")
+    }
     sourceSets.getByName("test").java.srcDir(rootProject.file("testing/gecko"))
 }
 
@@ -171,6 +175,10 @@ dependencies {
     implementation(project(":engine-vitro"))
     // Vitro's cameras over WebRTC (libs/ha-webrtc on libwebrtc), registered when Vitro is on.
     implementation(project(":engine-vitro-webrtc"))
+    // JavaScript in its cards, in a process without rights. Not in the legacy build (src/legacy's CardScripts).
+    debugImplementation(project(":engine-vitro-scripts"))
+    releaseImplementation(project(":engine-vitro-scripts"))
+    "playImplementation"(project(":engine-vitro-scripts"))
     implementation(project(":pane-assist"))
     implementation(project(":pane-timers"))
     implementation(project(":pane-sendspin"))

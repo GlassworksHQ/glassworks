@@ -174,6 +174,7 @@ class SettingsLanguageTest {
         prefs: KioskPrefs,
         presence: ScreenHardware.Presence = ScreenHardware.Presence.Sensor(ranged = true),
         dashboards: List<Dashboard> = listOf(Dashboard("house-panel", "House")),
+        drawing: () -> dev.glassworks.engine.Drawing? = { null },
         providers: () -> List<Pair<String, String>> = { emptyList() },
     ) = CoreSettings(
         prefs, "1.2", status = { "" }, deviceSettings = null,
@@ -181,6 +182,7 @@ class SettingsLanguageTest {
         licences = SettingsItem.Link("", "") {},
         hardware = ScreenHardware(presence, light = true, touch = true),
         dashboards = { dashboards },
+        drawing = drawing,
     )
 
     private fun SettingsRequests.items(section: String): Map<String, JSONObject> {
@@ -263,6 +265,30 @@ class SettingsLanguageTest {
         assertTrue(prefs.vitroEnabled)
         assertEquals("on", requests.items("labs").getValue("Vitro renderer").getString("value"))
         assertEquals(404, requests.post("labs", "Full screen", "off").status)
+    }
+
+    @Test fun javaScriptInCardsIsOfferedWhereTheAppCanRunItAndStaysOffUntilSomeoneTurnsItOn() {
+        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
+        var drawing: dev.glassworks.engine.Drawing? = null
+        val core = settings(prefs, drawing = { drawing })
+        val requests = SettingsRequests { core.sections().values.toList() }
+        fun row() = requests.items("labs")["card_scripts"]
+        assertFalse(prefs.cardScripts)
+        prefs.vitroEnabled = true
+        assertNull("nothing says this app has the engine", row())
+        drawing = dev.glassworks.engine.Drawing(null)
+        assertNull("an app without it", row())
+        drawing = dev.glassworks.engine.Drawing(null, cardScripts = true)
+        val row = row()!!
+        assertEquals("JavaScript in button-card (Labs)", row.getString("path"))
+        assertEquals("off", row.getString("value"))
+        assertTrue(row.getBoolean("restarts"))
+        assertEquals(200, requests.post("labs", row.getString("key"), "on").status)
+        assertTrue(prefs.cardScripts)
+        drawing = null
+        assertEquals("one that's on can always be turned off", "on", row()!!.getString("value"))
+        prefs.vitroEnabled = false
+        assertNull("the browser runs them anyway", row())
     }
 
     @Test fun translatedDashboardChoicesStayDistinctWithoutChangingTheirIds() {

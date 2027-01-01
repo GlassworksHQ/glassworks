@@ -162,6 +162,23 @@ internal class CardModSizes {
     }
 }
 
+/** [card] is a web card from now on (its scripts need a browser): what's on screen is built again with it, once for all that say so together. */
+internal fun buildAgainAround(card: android.view.View) {
+    val page = generateSequence(card.parent) { it.parent }.firstOrNull { it is VitroView } as VitroView? ?: return
+    val session = page.session ?: return
+    if (session.scriptsLeaving) return
+    session.scriptsLeaving = true
+    session.main.postDelayed({
+        session.scriptsLeaving = false
+        if (page.session === session) {
+            page.islands.forgetVerdicts()
+            page.buildAgain(page.currentViewIndex)
+        }
+    }, LEAVE_TOGETHER_MS)
+}
+
+private const val LEAVE_TOGETHER_MS = 150L
+
 /** Builds view [index] again: now if it's on screen, else its cached tree is dropped for the next visit. */
 internal fun VitroView.buildAgain(index: Int) {
     if (currentViewIndex == index) return renderView(index, forceRebuild = true, pushHistory = false, inPlace = true)

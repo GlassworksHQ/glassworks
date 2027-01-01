@@ -68,6 +68,9 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
+    // Only engine/vitro/scripts/engine, Vitro's side, uses it: dev.glassworks.scripts knows nothing of Vitro (ScriptsBoundaryTest).
+    implementation(project(":engine-vitro"))
+
     // The shared test sources every module with unit tests compiles (testing/kotlin) read the frame API.
     testImplementation(project(":glassworks-pane-api"))
     testImplementation("junit:junit:4.13.2")

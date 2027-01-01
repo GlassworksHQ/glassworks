@@ -46,6 +46,7 @@
   "vitro.fallback.autoEntitiesDynamicOptions": "opzioni di auto-entities con this.entity_id o eval_js",
   "vitro.fallback.autoEntitiesNestedRegex": "un’espressione regolare di auto-entities con quantificatori annidati",
   "vitro.fallback.buttonCardElement": "una `custom:button-card` su una scheda picture-elements (modifica questo perché Vitro la disegni: {why})",
+  "vitro.fallback.buttonCardScript": "JavaScript in una button-card che solo un browser può eseguire",
   "vitro.fallback.buttonCardTemplatesUrl": "un modello di button-card non presente in `button_card_templates` (Vitro non legge `button_card_templates_url`, quindi copialo lì)",
   "vitro.fallback.iconColor": "un colore del tema non supportato per un’icona",
   "vitro.fallback.iconSet": "icone del set `{set}`, che Vitro non riesce a trovare o a leggere",

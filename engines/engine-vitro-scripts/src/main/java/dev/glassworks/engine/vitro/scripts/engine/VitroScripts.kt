@@ -1,0 +1,50 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.scripts.engine
+
+import android.content.Context
+import dev.glassworks.engine.vitro.scripts.CardScriptAnswer
+import dev.glassworks.engine.vitro.scripts.CardScriptRunner
+import dev.glassworks.engine.vitro.scripts.CardScriptUnit
+import dev.glassworks.engine.vitro.scripts.CardStates
+import dev.glassworks.engine.vitro.scripts.ScriptCards
+import dev.glassworks.scripts.Answer
+import dev.glassworks.scripts.Ending
+import dev.glassworks.scripts.ScriptConnection
+import dev.glassworks.scripts.ScriptHome
+import dev.glassworks.scripts.ScriptLink
+import dev.glassworks.scripts.ScriptProcess
+
+/**
+ * JavaScript from Vitro's cards on [ScriptProcess]. An app that ships this module calls [register] once, before Vitro's dashboards
+ * load. That only says it's here: no process, library or class of it is loaded until a card has a script to run, which takes the
+ * setting too ([ScriptCards.on]).
+ */
+object VitroScripts {
+    @JvmStatic
+    fun register() { ScriptCards.provider = ::runner }
+
+    private fun runner(context: Context, states: CardStates): CardScriptRunner = Runner(ScriptConnection(context), states)
+
+    internal class Runner(link: ScriptLink, states: CardStates) : CardScriptRunner {
+        internal val process = ScriptProcess(link, object : ScriptHome {
+            override fun state(id: String) = states.state(id)
+            override fun ids() = states.ids()
+        })
+
+        override fun space(name: String, source: ByteArray) = process.space(name, source)
+        override fun changed(ids: Collection<String>) = process.changed(ids)
+
+        override fun unit(space: String, args: () -> ByteArray, answered: (CardScriptAnswer) -> Unit): CardScriptUnit {
+            val unit = process.unit(space, args) { answered(it.told()) }
+            return object : CardScriptUnit {
+                override fun pause(paused: Boolean) = process.pause(unit, paused)
+                override fun end() = process.remove(unit)
+            }
+        }
+
+        private fun Answer.told() = CardScriptAnswer(text.takeIf { ending == Ending.OK }, reads)
+    }
+}

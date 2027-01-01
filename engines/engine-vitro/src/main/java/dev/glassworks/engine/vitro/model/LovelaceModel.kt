@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.scripts.ScriptCards
 import dev.glassworks.engine.vitro.theme.CssMedia
 import org.json.JSONArray
 import org.json.JSONObject
@@ -399,9 +400,10 @@ data class CardConfig(
 
     /**
      * Whether Vitro draws this card natively or sends it to a web island, and why ([CardCompat]). Decided once,
-     * the first time it's asked after the dashboard is parsed, and never per frame.
+     * the first time it's asked after the dashboard is parsed, and never per frame. Only a card whose scripts turned out to need a
+     * browser changes its mind ([ScriptCards]).
      */
-    val compat: CardVerdict by compatHolder
+    val compat: CardVerdict get() = ScriptCards.verdict(this) ?: compatHolder.value
 
     /** Whether [compat] has been computed, without computing it (the warm-up's test reads it). */
     internal val compatComputed: Boolean get() = compatHolder.isInitialized()

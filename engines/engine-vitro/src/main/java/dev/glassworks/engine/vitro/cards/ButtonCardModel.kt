@@ -8,6 +8,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.scripts.ScriptCards
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -235,6 +236,15 @@ object ButtonCardJs {
         val m = TEMPLATE.matchEntire(s.trim()) ?: return false
         return m.groupValues[1].length == 3 && m.groupValues[3].length == 3
     }
+
+    /** The [paths] of [raw]'s templates only a browser can run: none when Vitro runs them all ([ButtonCardScripts]). */
+    fun forBrowser(raw: JSONObject): List<String> = if (ScriptCards.on && ButtonCardPlaces.of(raw) != null) emptyList() else paths(raw)
+
+    /** The JavaScript in [s], a template ([isJs]). */
+    fun source(s: String): String = TEMPLATE.matchEntire(s.trim())!!.groupValues[2]
+
+    /** Whether [s] has a template's brackets, whichever kind. */
+    fun bracketed(s: String): Boolean = TEMPLATE.matches(s.trim())
 
     /**
      * A string as button-card shows it: `[[[[x]]]]` (as many brackets on each side, more than three) is an escape for

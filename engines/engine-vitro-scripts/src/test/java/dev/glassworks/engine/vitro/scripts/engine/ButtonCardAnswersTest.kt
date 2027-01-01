@@ -1,0 +1,95 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.scripts.engine
+
+import dev.glassworks.scripts.EngineHome
+import dev.glassworks.scripts.Ending
+import dev.glassworks.scripts.NativeEngine
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Vitro's answers to button-card's scripts against button-card 7.1.1's own in Chromium (button-card-answers.mjs made the file). A
+ * script may also leave for a browser, where the answer is the browser's: only those named here do.
+ */
+class ButtonCardAnswersTest {
+    private class Got(val answer: String, val left: String?)
+
+    private fun engine(states: JSONObject) = NativeEngine(16L shl 20) { e ->
+        object : EngineHome {
+            override fun state(id: ByteArray) = states.optJSONObject(id.decodeToString())?.toString()?.toByteArray()
+            override fun all() = states.keys().asSequence().all { e.put(it.toByteArray(), state(it.toByteArray())) }
+        }
+    }.apply { check(space("button-card".toByteArray(), javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/scripts/button-card.js")!!.readBytes())) }
+
+    private fun NativeEngine.ask(case: JSONObject, reader: Int): Got {
+        val entity = if (case.has("entity")) case.opt("entity").takeIf { it != JSONObject.NULL } else "light.sample"
+        val args = JSONObject().put("entity", entity).put("language", "en").put("user", """{"id":"u1","name":"Anna","is_admin":true,"is_owner":false}""")
+            .put("variables", case.optJSONObject("variables")?.toString().orEmpty())
+            .put("scripts", JSONArray().put(JSONArray().put("text").put(case.getString("script"))))
+        val out = arrayOfNulls<ByteArray>(2)
+        val ending = Ending.entries[call("button-card".toByteArray(), "run".toByteArray(), reader, args.toString().toByteArray(), 1_000, out)]
+        val text = out[0]?.decodeToString().orEmpty()
+        return if (ending == Ending.OK) Got(if (text.startsWith("{")) """{"e":1}""" else JSONArray(text).get(0).toString(), null) else Got("", "$ending $text")
+    }
+
+    /** Every script's answers, and those that left with why. */
+    private fun compare(file: JSONObject): Map<String, Set<String>> {
+        val homes = file.getJSONArray("homes")
+        val cases = file.getJSONArray("cases")
+        val left = LinkedHashMap<String, MutableSet<String>>()
+        val wrong = ArrayList<String>()
+        for (h in 0 until homes.length()) {
+            val engine = engine(homes.getJSONObject(h))
+            try {
+                for (c in 0 until cases.length()) {
+                    val case = cases.getJSONObject(c)
+                    val got = engine.ask(case, c)
+                    val want = case.getJSONArray("answers").get(h).toString()
+                    if (got.left != null) left.getOrPut(case.getString("script")) { LinkedHashSet() } += got.left
+                    else if (!same(want, got.answer)) wrong += "script $c, home $h: button-card says $want, Vitro ${got.answer}"
+                }
+            } finally {
+                engine.close()
+            }
+        }
+        assertEquals("", wrong.joinToString("\n"))
+        println("${cases.length()} scripts in ${homes.length()} homes: ${left.size} left for a browser")
+        return left
+    }
+
+    private fun same(a: String, b: String) = a == b || a.startsWith("{") && b.startsWith("{") && JSONObject(a).let { x -> JSONObject(b).let { y ->
+        x.length() == y.length() && x.keys().asSequence().all { x.get(it) == y.opt(it) } } }
+
+    @Test fun `every kind of script answers as in button-card`() {
+        val left = compare(JSONObject(javaClass.getResourceAsStream("/dev/glassworks/scripts/button-card-answers.json")!!.readBytes().decodeToString()))
+        val regexp = "return entity.state.match(/^(\\d+)\\.(\\d+)\$/) ? RegExp.\$1 : 'x'"
+        assertEquals(mapOf(regexp to setOf("LEFT regexp"), "return notDefinedAnywhere === undefined ? 1 : 2 // never" to setOf("LEFT page")), left)
+    }
+
+    /** One that isn't would be `undefined`, and its script's answer wrong without an error. */
+    @Test fun `every built-in function of a browser's is there`() {
+        val file = JSONObject(javaClass.getResourceAsStream("/dev/glassworks/scripts/button-card-answers.json")!!.readBytes().decodeToString())
+        val script = "const lacks = []; for (const [path, names] of Object.entries(${file.getJSONObject("builtins")})) { const o = (0, eval)(path); " +
+            "for (const n of names) if (!(n in o)) lacks.push(path + '.' + n); } return 'lacks ' + lacks.join()"
+        val engine = engine(JSONObject())
+        assertEquals("lacks ", JSONObject(engine.ask(JSONObject().put("script", script), 1).answer).getString("v"))
+        engine.close()
+    }
+
+    /**
+     * Scripts from real dashboards, which aren't in this repo: GW_BUTTON_CARD_SAMPLES names a file button-card-answers.mjs made of them.
+     * Nothing of a script is written anywhere, a failure included.
+     */
+    @Test fun `scripts from real dashboards answer as in button-card`() {
+        val file = System.getenv("GW_BUTTON_CARD_SAMPLES")?.let(::File)
+        assumeTrue("no samples here", file?.isFile == true)
+        println(compare(JSONObject(file!!.readText())).values.groupingBy { it }.eachCount())
+    }
+}

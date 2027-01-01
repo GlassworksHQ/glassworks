@@ -9,6 +9,7 @@ import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroCompatibility
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.scripts.engine.VitroScripts
 import dev.glassworks.engine.vitro.webrtc.VitroWebRtc
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.GenericAndroid
@@ -51,7 +52,7 @@ class KioskApp : Application(), GlassworksApp {
          * configured URL (none while Home Assistant isn't found): the legacy engine holds pages to its origin (#198).
          */
         internal fun engineSettings(context: android.content.Context, build: AppBuild): EngineSettings =
-            KioskPrefs(context).run { EngineSettings(secureHosts(), zoom, remoteDebugging(build.debug), dashboard = url.ifEmpty { null }) }
+            KioskPrefs(context).run { EngineSettings(secureHosts(), zoom, remoteDebugging(build.debug), dashboard = url.ifEmpty { null }, cardScripts = cardScripts) }
 
         /**
          * GeckoView, with the kiosk's helper extension (assets/extension). Its settings are read once, when
@@ -69,6 +70,8 @@ class KioskApp : Application(), GlassworksApp {
             if (!vitro) return gecko
             // Its cameras play over WebRTC first, as HA's frontend does, then HLS and MJPEG.
             VitroWebRtc.register()
+            // The JavaScript in its cards, once the setting is on.
+            VitroScripts.register()
             return VitroEngine(
                 fallback = gecko,
                 settings = { context -> engineSettings(context, build) },

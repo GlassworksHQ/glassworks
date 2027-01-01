@@ -1,0 +1,2805 @@
+{
+ "builtins": {
+  "Object": [
+   "assign",
+   "create",
+   "defineProperties",
+   "defineProperty",
+   "entries",
+   "freeze",
+   "fromEntries",
+   "getOwnPropertyDescriptor",
+   "getOwnPropertyDescriptors",
+   "getOwnPropertyNames",
+   "getOwnPropertySymbols",
+   "getPrototypeOf",
+   "groupBy",
+   "hasOwn",
+   "is",
+   "isExtensible",
+   "isFrozen",
+   "isSealed",
+   "keys",
+   "length",
+   "name",
+   "preventExtensions",
+   "prototype",
+   "seal",
+   "setPrototypeOf",
+   "values"
+  ],
+  "Object.prototype": [
+   "__defineGetter__",
+   "__defineSetter__",
+   "__lookupGetter__",
+   "__lookupSetter__",
+   "__proto__",
+   "constructor",
+   "hasOwnProperty",
+   "isPrototypeOf",
+   "propertyIsEnumerable",
+   "toLocaleString",
+   "toString",
+   "valueOf"
+  ],
+  "Function": [
+   "length",
+   "name",
+   "prototype"
+  ],
+  "Function.prototype": [
+   "apply",
+   "arguments",
+   "bind",
+   "call",
+   "caller",
+   "constructor",
+   "length",
+   "name",
+   "toString"
+  ],
+  "Array": [
+   "from",
+   "fromAsync",
+   "isArray",
+   "length",
+   "name",
+   "of",
+   "prototype"
+  ],
+  "Array.prototype": [
+   "at",
+   "concat",
+   "constructor",
+   "copyWithin",
+   "entries",
+   "every",
+   "fill",
+   "filter",
+   "find",
+   "findIndex",
+   "findLast",
+   "findLastIndex",
+   "flat",
+   "flatMap",
+   "forEach",
+   "includes",
+   "indexOf",
+   "join",
+   "keys",
+   "lastIndexOf",
+   "length",
+   "map",
+   "pop",
+   "push",
+   "reduce",
+   "reduceRight",
+   "reverse",
+   "shift",
+   "slice",
+   "some",
+   "sort",
+   "splice",
+   "toLocaleString",
+   "toReversed",
+   "toSorted",
+   "toSpliced",
+   "toString",
+   "unshift",
+   "values",
+   "with"
+  ],
+  "String": [
+   "fromCharCode",
+   "fromCodePoint",
+   "length",
+   "name",
+   "prototype",
+   "raw"
+  ],
+  "String.prototype": [
+   "anchor",
+   "at",
+   "big",
+   "blink",
+   "bold",
+   "charAt",
+   "charCodeAt",
+   "codePointAt",
+   "concat",
+   "constructor",
+   "endsWith",
+   "fixed",
+   "fontcolor",
+   "fontsize",
+   "includes",
+   "indexOf",
+   "isWellFormed",
+   "italics",
+   "lastIndexOf",
+   "length",
+   "link",
+   "localeCompare",
+   "match",
+   "matchAll",
+   "normalize",
+   "padEnd",
+   "padStart",
+   "repeat",
+   "replace",
+   "replaceAll",
+   "search",
+   "slice",
+   "small",
+   "split",
+   "startsWith",
+   "strike",
+   "sub",
+   "substr",
+   "substring",
+   "sup",
+   "toLocaleLowerCase",
+   "toLocaleUpperCase",
+   "toLowerCase",
+   "toString",
+   "toUpperCase",
+   "toWellFormed",
+   "trim",
+   "trimEnd",
+   "trimLeft",
+   "trimRight",
+   "trimStart",
+   "valueOf"
+  ],
+  "Number": [
+   "EPSILON",
+   "MAX_SAFE_INTEGER",
+   "MAX_VALUE",
+   "MIN_SAFE_INTEGER",
+   "MIN_VALUE",
+   "NEGATIVE_INFINITY",
+   "NaN",
+   "POSITIVE_INFINITY",
+   "isFinite",
+   "isInteger",
+   "isNaN",
+   "isSafeInteger",
+   "length",
+   "name",
+   "parseFloat",
+   "parseInt",
+   "prototype"
+  ],
+  "Number.prototype": [
+   "constructor",
+   "toExponential",
+   "toFixed",
+   "toLocaleString",
+   "toPrecision",
+   "toString",
+   "valueOf"
+  ],
+  "Boolean": [
+   "length",
+   "name",
+   "prototype"
+  ],
+  "Boolean.prototype": [
+   "constructor",
+   "toString",
+   "valueOf"
+  ],
+  "Symbol": [
+   "asyncDispose",
+   "asyncIterator",
+   "dispose",
+   "for",
+   "hasInstance",
+   "isConcatSpreadable",
+   "iterator",
+   "keyFor",
+   "length",
+   "match",
+   "matchAll",
+   "name",
+   "prototype",
+   "replace",
+   "search",
+   "species",
+   "split",
+   "toPrimitive",
+   "toStringTag",
+   "unscopables"
+  ],
+  "Symbol.prototype": [
+   "constructor",
+   "description",
+   "toString",
+   "valueOf"
+  ],
+  "Error": [
+   "captureStackTrace",
+   "isError",
+   "length",
+   "name",
+   "prototype",
+   "stackTraceLimit"
+  ],
+  "Error.prototype": [
+   "constructor",
+   "message",
+   "name",
+   "toString"
+  ],
+  "Math": [
+   "E",
+   "LN10",
+   "LN2",
+   "LOG10E",
+   "LOG2E",
+   "PI",
+   "SQRT1_2",
+   "SQRT2",
+   "abs",
+   "acos",
+   "acosh",
+   "asin",
+   "asinh",
+   "atan",
+   "atan2",
+   "atanh",
+   "cbrt",
+   "ceil",
+   "clz32",
+   "cos",
+   "cosh",
+   "exp",
+   "expm1",
+   "f16round",
+   "floor",
+   "fround",
+   "hypot",
+   "imul",
+   "log",
+   "log10",
+   "log1p",
+   "log2",
+   "max",
+   "min",
+   "pow",
+   "random",
+   "round",
+   "sign",
+   "sin",
+   "sinh",
+   "sqrt",
+   "tan",
+   "tanh",
+   "trunc"
+  ],
+  "Date": [
+   "UTC",
+   "length",
+   "name",
+   "now",
+   "parse",
+   "prototype"
+  ],
+  "Date.prototype": [
+   "constructor",
+   "getDate",
+   "getDay",
+   "getFullYear",
+   "getHours",
+   "getMilliseconds",
+   "getMinutes",
+   "getMonth",
+   "getSeconds",
+   "getTime",
+   "getTimezoneOffset",
+   "getUTCDate",
+   "getUTCDay",
+   "getUTCFullYear",
+   "getUTCHours",
+   "getUTCMilliseconds",
+   "getUTCMinutes",
+   "getUTCMonth",
+   "getUTCSeconds",
+   "getYear",
+   "setDate",
+   "setFullYear",
+   "setHours",
+   "setMilliseconds",
+   "setMinutes",
+   "setMonth",
+   "setSeconds",
+   "setTime",
+   "setUTCDate",
+   "setUTCFullYear",
+   "setUTCHours",
+   "setUTCMilliseconds",
+   "setUTCMinutes",
+   "setUTCMonth",
+   "setUTCSeconds",
+   "setYear",
+   "toDateString",
+   "toGMTString",
+   "toISOString",
+   "toJSON",
+   "toLocaleDateString",
+   "toLocaleString",
+   "toLocaleTimeString",
+   "toString",
+   "toTimeString",
+   "toUTCString",
+   "valueOf"
+  ],
+  "RegExp": [
+   "$&",
+   "$'",
+   "$+",
+   "$1",
+   "$2",
+   "$3",
+   "$4",
+   "$5",
+   "$6",
+   "$7",
+   "$8",
+   "$9",
+   "$_",
+   "$`",
+   "escape",
+   "input",
+   "lastMatch",
+   "lastParen",
+   "leftContext",
+   "length",
+   "name",
+   "prototype",
+   "rightContext"
+  ],
+  "RegExp.prototype": [
+   "compile",
+   "constructor",
+   "dotAll",
+   "exec",
+   "flags",
+   "global",
+   "hasIndices",
+   "ignoreCase",
+   "multiline",
+   "source",
+   "sticky",
+   "test",
+   "toString",
+   "unicode",
+   "unicodeSets"
+  ],
+  "JSON": [
+   "isRawJSON",
+   "parse",
+   "rawJSON",
+   "stringify"
+  ],
+  "Map": [
+   "groupBy",
+   "length",
+   "name",
+   "prototype"
+  ],
+  "Map.prototype": [
+   "clear",
+   "constructor",
+   "delete",
+   "entries",
+   "forEach",
+   "get",
+   "has",
+   "keys",
+   "set",
+   "size",
+   "values"
+  ],
+  "Set": [
+   "length",
+   "name",
+   "prototype"
+  ],
+  "Set.prototype": [
+   "add",
+   "clear",
+   "constructor",
+   "delete",
+   "difference",
+   "entries",
+   "forEach",
+   "has",
+   "intersection",
+   "isDisjointFrom",
+   "isSubsetOf",
+   "isSupersetOf",
+   "keys",
+   "size",
+   "symmetricDifference",
+   "union",
+   "values"
+  ],
+  "Promise": [
+   "all",
+   "allSettled",
+   "any",
+   "length",
+   "name",
+   "prototype",
+   "race",
+   "reject",
+   "resolve",
+   "try",
+   "withResolvers"
+  ],
+  "Promise.prototype": [
+   "catch",
+   "constructor",
+   "finally",
+   "then"
+  ],
+  "Reflect": [
+   "apply",
+   "construct",
+   "defineProperty",
+   "deleteProperty",
+   "get",
+   "getOwnPropertyDescriptor",
+   "getPrototypeOf",
+   "has",
+   "isExtensible",
+   "ownKeys",
+   "preventExtensions",
+   "set",
+   "setPrototypeOf"
+  ],
+  "Iterator": [
+   "from",
+   "length",
+   "name",
+   "prototype"
+  ],
+  "Iterator.prototype": [
+   "constructor",
+   "drop",
+   "every",
+   "filter",
+   "find",
+   "flatMap",
+   "forEach",
+   "map",
+   "reduce",
+   "some",
+   "take",
+   "toArray"
+  ],
+  "BigInt": [
+   "asIntN",
+   "asUintN",
+   "length",
+   "name",
+   "prototype"
+  ],
+  "BigInt.prototype": [
+   "constructor",
+   "toLocaleString",
+   "toString",
+   "valueOf"
+  ]
+ },
+ "homes": [
+  {
+   "light.sample": {
+    "entity_id": "light.sample",
+    "state": "on",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 0 💡",
+     "brightness": 40,
+     "temperature": 20,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.a": {
+    "entity_id": "light.a",
+    "state": "off",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 1 💡",
+     "brightness": null,
+     "temperature": 20.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.b": {
+    "entity_id": "light.b",
+    "state": "21.5",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 2 💡",
+     "brightness": null,
+     "temperature": 21,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.d": {
+    "entity_id": "light.d",
+    "state": "unavailable",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 3 💡",
+     "brightness": null,
+     "temperature": 21.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.nowhere": {
+    "entity_id": "light.nowhere",
+    "state": "2026-12-24T18:30:00+00:00",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 4 💡",
+     "brightness": null,
+     "temperature": 22,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "sensor.outside": {
+    "entity_id": "sensor.outside",
+    "state": "heat",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 5 💡",
+     "brightness": null,
+     "temperature": 22.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   }
+  },
+  {
+   "light.sample": {
+    "entity_id": "light.sample",
+    "state": "off",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 0 💡",
+     "brightness": null,
+     "temperature": 20,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.a": {
+    "entity_id": "light.a",
+    "state": "21.5",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 1 💡",
+     "brightness": null,
+     "temperature": 20.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.b": {
+    "entity_id": "light.b",
+    "state": "unavailable",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 2 💡",
+     "brightness": null,
+     "temperature": 21,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.d": {
+    "entity_id": "light.d",
+    "state": "2026-12-24T18:30:00+00:00",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 3 💡",
+     "brightness": null,
+     "temperature": 21.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.nowhere": {
+    "entity_id": "light.nowhere",
+    "state": "heat",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 4 💡",
+     "brightness": null,
+     "temperature": 22,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "sensor.outside": {
+    "entity_id": "sensor.outside",
+    "state": "on",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 5 💡",
+     "brightness": 190,
+     "temperature": 22.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   }
+  },
+  {
+   "light.sample": {
+    "entity_id": "light.sample",
+    "state": "21.5",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 0 💡",
+     "brightness": null,
+     "temperature": 20,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.a": {
+    "entity_id": "light.a",
+    "state": "unavailable",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 1 💡",
+     "brightness": null,
+     "temperature": 20.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.b": {
+    "entity_id": "light.b",
+    "state": "2026-12-24T18:30:00+00:00",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 2 💡",
+     "brightness": null,
+     "temperature": 21,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.d": {
+    "entity_id": "light.d",
+    "state": "heat",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 3 💡",
+     "brightness": null,
+     "temperature": 21.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.nowhere": {
+    "entity_id": "light.nowhere",
+    "state": "on",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 4 💡",
+     "brightness": 160,
+     "temperature": 22,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "sensor.outside": {
+    "entity_id": "sensor.outside",
+    "state": "off",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 5 💡",
+     "brightness": null,
+     "temperature": 22.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   }
+  },
+  {
+   "light.sample": {
+    "entity_id": "light.sample",
+    "state": "unavailable",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 0 💡",
+     "brightness": null,
+     "temperature": 20,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.a": {
+    "entity_id": "light.a",
+    "state": "2026-12-24T18:30:00+00:00",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 1 💡",
+     "brightness": null,
+     "temperature": 20.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.b": {
+    "entity_id": "light.b",
+    "state": "heat",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 2 💡",
+     "brightness": null,
+     "temperature": 21,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.d": {
+    "entity_id": "light.d",
+    "state": "on",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 3 💡",
+     "brightness": 130,
+     "temperature": 21.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.nowhere": {
+    "entity_id": "light.nowhere",
+    "state": "off",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 4 💡",
+     "brightness": null,
+     "temperature": 22,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "sensor.outside": {
+    "entity_id": "sensor.outside",
+    "state": "21.5",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 5 💡",
+     "brightness": null,
+     "temperature": 22.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   }
+  },
+  {
+   "light.sample": {
+    "entity_id": "light.sample",
+    "state": "2026-12-24T18:30:00+00:00",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 0 💡",
+     "brightness": null,
+     "temperature": 20,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.a": {
+    "entity_id": "light.a",
+    "state": "heat",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 1 💡",
+     "brightness": null,
+     "temperature": 20.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.b": {
+    "entity_id": "light.b",
+    "state": "on",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 2 💡",
+     "brightness": 100,
+     "temperature": 21,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.d": {
+    "entity_id": "light.d",
+    "state": "off",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 3 💡",
+     "brightness": null,
+     "temperature": 21.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.nowhere": {
+    "entity_id": "light.nowhere",
+    "state": "21.5",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 4 💡",
+     "brightness": null,
+     "temperature": 22,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "sensor.outside": {
+    "entity_id": "sensor.outside",
+    "state": "unavailable",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 5 💡",
+     "brightness": null,
+     "temperature": 22.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   }
+  },
+  {
+   "light.sample": {
+    "entity_id": "light.sample",
+    "state": "heat",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 0 💡",
+     "brightness": null,
+     "temperature": 20,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.a": {
+    "entity_id": "light.a",
+    "state": "on",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 1 💡",
+     "brightness": 70,
+     "temperature": 20.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.b": {
+    "entity_id": "light.b",
+    "state": "off",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 2 💡",
+     "brightness": null,
+     "temperature": 21,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.d": {
+    "entity_id": "light.d",
+    "state": "21.5",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 3 💡",
+     "brightness": null,
+     "temperature": 21.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "light.nowhere": {
+    "entity_id": "light.nowhere",
+    "state": "unavailable",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 4 💡",
+     "brightness": null,
+     "temperature": 22,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   },
+   "sensor.outside": {
+    "entity_id": "sensor.outside",
+    "state": "2026-12-24T18:30:00+00:00",
+    "last_changed": "2026-12-31T08:00:00.000000+00:00",
+    "last_updated": "2026-12-31T08:00:00.000000+00:00",
+    "attributes": {
+     "friendly_name": "Lämp 5 💡",
+     "brightness": null,
+     "temperature": 22.5,
+     "current_temperature": 19.5,
+     "unit_of_measurement": "°C",
+     "entity_id": [
+      "light.sample"
+     ],
+     "icon": "mdi:lamp"
+    }
+   }
+  }
+ ],
+ "cases": [
+  {
+   "script": "return entity.state === 'on' ? 'gold' : 'gray';",
+   "answers": [
+    {
+     "v": "gold"
+    },
+    {
+     "v": "gray"
+    },
+    {
+     "v": "gray"
+    },
+    {
+     "v": "gray"
+    },
+    {
+     "v": "gray"
+    },
+    {
+     "v": "gray"
+    }
+   ]
+  },
+  {
+   "script": "return entity.state",
+   "answers": [
+    {
+     "v": "on"
+    },
+    {
+     "v": "off"
+    },
+    {
+     "v": "21.5"
+    },
+    {
+     "v": "unavailable"
+    },
+    {
+     "v": "2026-12-24T18:30:00+00:00"
+    },
+    {
+     "v": "heat"
+    }
+   ]
+  },
+  {
+   "script": "return `${entity.attributes.friendly_name}: ${Math.round(entity.attributes.brightness / 2.55)}%`;",
+   "answers": [
+    {
+     "v": "Lämp 0 💡: 16%"
+    },
+    {
+     "v": "Lämp 0 💡: 0%"
+    },
+    {
+     "v": "Lämp 0 💡: 0%"
+    },
+    {
+     "v": "Lämp 0 💡: 0%"
+    },
+    {
+     "v": "Lämp 0 💡: 0%"
+    },
+    {
+     "v": "Lämp 0 💡: 0%"
+    }
+   ]
+  },
+  {
+   "script": "return states['sensor.outside'].state + ' ' + states['sensor.outside'].attributes.unit_of_measurement",
+   "answers": [
+    {
+     "v": "heat °C"
+    },
+    {
+     "v": "on °C"
+    },
+    {
+     "v": "off °C"
+    },
+    {
+     "v": "21.5 °C"
+    },
+    {
+     "v": "unavailable °C"
+    },
+    {
+     "v": "2026-12-24T18:30:00+00:00 °C"
+    }
+   ]
+  },
+  {
+   "script": "if (states['light.a'].state == 'on' || states['light.b'].state == 'on') return 'mdi:lamps'; else return 'mdi:lamps-outline';",
+   "answers": [
+    {
+     "v": "mdi:lamps-outline"
+    },
+    {
+     "v": "mdi:lamps-outline"
+    },
+    {
+     "v": "mdi:lamps-outline"
+    },
+    {
+     "v": "mdi:lamps-outline"
+    },
+    {
+     "v": "mdi:lamps"
+    },
+    {
+     "v": "mdi:lamps"
+    }
+   ]
+  },
+  {
+   "script": "let n = 0; for (const id of ['light.a', 'light.b', 'light.c', 'light.d']) if (states[id] && states[id].state === 'on') n++; return n;",
+   "answers": [
+    {
+     "v": "0",
+     "f": 1
+    },
+    {
+     "v": "0",
+     "f": 1
+    },
+    {
+     "v": "0",
+     "f": 1
+    },
+    {
+     "v": "1"
+    },
+    {
+     "v": "1"
+    },
+    {
+     "v": "1"
+    }
+   ]
+  },
+  {
+   "script": "return Object.values(states).filter((s) => s.entity_id.startsWith('light.') && s.state === 'on').map((s) => s.attributes.friendly_name).join(', ')",
+   "answers": [
+    {
+     "v": "Lämp 0 💡"
+    },
+    {
+     "v": "",
+     "f": 1
+    },
+    {
+     "v": "Lämp 4 💡"
+    },
+    {
+     "v": "Lämp 3 💡"
+    },
+    {
+     "v": "Lämp 2 💡"
+    },
+    {
+     "v": "Lämp 1 💡"
+    }
+   ]
+  },
+  {
+   "script": "return Object.keys(states).length",
+   "answers": [
+    {
+     "v": "6"
+    },
+    {
+     "v": "6"
+    },
+    {
+     "v": "6"
+    },
+    {
+     "v": "6"
+    },
+    {
+     "v": "6"
+    },
+    {
+     "v": "6"
+    }
+   ]
+  },
+  {
+   "script": "for (const id in states) { if (id.startsWith('sensor.')) return id; } return 'none'",
+   "answers": [
+    {
+     "v": "sensor.outside"
+    },
+    {
+     "v": "sensor.outside"
+    },
+    {
+     "v": "sensor.outside"
+    },
+    {
+     "v": "sensor.outside"
+    },
+    {
+     "v": "sensor.outside"
+    },
+    {
+     "v": "sensor.outside"
+    }
+   ]
+  },
+  {
+   "script": "return 'light.a' in states ? 'there' : 'gone'",
+   "answers": [
+    {
+     "v": "there"
+    },
+    {
+     "v": "there"
+    },
+    {
+     "v": "there"
+    },
+    {
+     "v": "there"
+    },
+    {
+     "v": "there"
+    },
+    {
+     "v": "there"
+    }
+   ]
+  },
+  {
+   "script": "return states['light.nowhere']",
+   "answers": [
+    {
+     "v": "[object Object]"
+    },
+    {
+     "v": "[object Object]"
+    },
+    {
+     "v": "[object Object]"
+    },
+    {
+     "v": "[object Object]"
+    },
+    {
+     "v": "[object Object]"
+    },
+    {
+     "v": "[object Object]"
+    }
+   ]
+  },
+  {
+   "script": "return states['light.nowhere'].state",
+   "answers": [
+    {
+     "v": "2026-12-24T18:30:00+00:00"
+    },
+    {
+     "v": "heat"
+    },
+    {
+     "v": "on"
+    },
+    {
+     "v": "off"
+    },
+    {
+     "v": "21.5"
+    },
+    {
+     "v": "unavailable"
+    }
+   ]
+  },
+  {
+   "script": "return states['light.nowhere']?.state ?? 'unknown'",
+   "answers": [
+    {
+     "v": "2026-12-24T18:30:00+00:00"
+    },
+    {
+     "v": "heat"
+    },
+    {
+     "v": "on"
+    },
+    {
+     "v": "off"
+    },
+    {
+     "v": "21.5"
+    },
+    {
+     "v": "unavailable"
+    }
+   ]
+  },
+  {
+   "script": "const t = parseFloat(entity.state); if (isNaN(t)) return 'n/a'; return t < 20 ? 'blue' : t < 25 ? 'green' : 'red';",
+   "answers": [
+    {
+     "v": "n/a"
+    },
+    {
+     "v": "n/a"
+    },
+    {
+     "v": "green"
+    },
+    {
+     "v": "n/a"
+    },
+    {
+     "v": "red"
+    },
+    {
+     "v": "n/a"
+    }
+   ]
+  },
+  {
+   "script": "return entity.attributes.brightness",
+   "answers": [
+    {
+     "v": "40"
+    },
+    {
+     "f": 1
+    },
+    {
+     "f": 1
+    },
+    {
+     "f": 1
+    },
+    {
+     "f": 1
+    },
+    {
+     "f": 1
+    }
+   ]
+  },
+  {
+   "script": "return entity.attributes.nothing",
+   "answers": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "script": "return null",
+   "answers": [
+    {
+     "f": 1
+    },
+    {
+     "f": 1
+    },
+    {
+     "f": 1
+    },
+    {
+     "f": 1
+    },
+    {
+     "f": 1
+    },
+    {
+     "f": 1
+    }
+   ]
+  },
+  {
+   "script": "return",
+   "answers": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "script": "return 0",
+   "answers": [
+    {
+     "v": "0",
+     "f": 1
+    },
+    {
+     "v": "0",
+     "f": 1
+    },
+    {
+     "v": "0",
+     "f": 1
+    },
+    {
+     "v": "0",
+     "f": 1
+    },
+    {
+     "v": "0",
+     "f": 1
+    },
+    {
+     "v": "0",
+     "f": 1
+    }
+   ]
+  },
+  {
+   "script": "return ''",
+   "answers": [
+    {
+     "v": "",
+     "f": 1
+    },
+    {
+     "v": "",
+     "f": 1
+    },
+    {
+     "v": "",
+     "f": 1
+    },
+    {
+     "v": "",
+     "f": 1
+    },
+    {
+     "v": "",
+     "f": 1
+    },
+    {
+     "v": "",
+     "f": 1
+    }
+   ]
+  },
+  {
+   "script": "return false",
+   "answers": [
+    {
+     "v": "false",
+     "f": 1
+    },
+    {
+     "v": "false",
+     "f": 1
+    },
+    {
+     "v": "false",
+     "f": 1
+    },
+    {
+     "v": "false",
+     "f": 1
+    },
+    {
+     "v": "false",
+     "f": 1
+    },
+    {
+     "v": "false",
+     "f": 1
+    }
+   ]
+  },
+  {
+   "script": "return true",
+   "answers": [
+    {
+     "v": "true"
+    },
+    {
+     "v": "true"
+    },
+    {
+     "v": "true"
+    },
+    {
+     "v": "true"
+    },
+    {
+     "v": "true"
+    },
+    {
+     "v": "true"
+    }
+   ]
+  },
+  {
+   "script": "return NaN",
+   "answers": [
+    {
+     "v": "NaN",
+     "f": 1
+    },
+    {
+     "v": "NaN",
+     "f": 1
+    },
+    {
+     "v": "NaN",
+     "f": 1
+    },
+    {
+     "v": "NaN",
+     "f": 1
+    },
+    {
+     "v": "NaN",
+     "f": 1
+    },
+    {
+     "v": "NaN",
+     "f": 1
+    }
+   ]
+  },
+  {
+   "script": "return -0",
+   "answers": [
+    {
+     "v": "0",
+     "f": 1
+    },
+    {
+     "v": "0",
+     "f": 1
+    },
+    {
+     "v": "0",
+     "f": 1
+    },
+    {
+     "v": "0",
+     "f": 1
+    },
+    {
+     "v": "0",
+     "f": 1
+    },
+    {
+     "v": "0",
+     "f": 1
+    }
+   ]
+  },
+  {
+   "script": "return 1.50",
+   "answers": [
+    {
+     "v": "1.5"
+    },
+    {
+     "v": "1.5"
+    },
+    {
+     "v": "1.5"
+    },
+    {
+     "v": "1.5"
+    },
+    {
+     "v": "1.5"
+    },
+    {
+     "v": "1.5"
+    }
+   ]
+  },
+  {
+   "script": "return 1e21",
+   "answers": [
+    {
+     "v": "1e+21"
+    },
+    {
+     "v": "1e+21"
+    },
+    {
+     "v": "1e+21"
+    },
+    {
+     "v": "1e+21"
+    },
+    {
+     "v": "1e+21"
+    },
+    {
+     "v": "1e+21"
+    }
+   ]
+  },
+  {
+   "script": "return 0.1 + 0.2",
+   "answers": [
+    {
+     "v": "0.30000000000000004"
+    },
+    {
+     "v": "0.30000000000000004"
+    },
+    {
+     "v": "0.30000000000000004"
+    },
+    {
+     "v": "0.30000000000000004"
+    },
+    {
+     "v": "0.30000000000000004"
+    },
+    {
+     "v": "0.30000000000000004"
+    }
+   ]
+  },
+  {
+   "script": "return [1, 2, [3]]",
+   "answers": [
+    {
+     "v": "1,2,3"
+    },
+    {
+     "v": "1,2,3"
+    },
+    {
+     "v": "1,2,3"
+    },
+    {
+     "v": "1,2,3"
+    },
+    {
+     "v": "1,2,3"
+    },
+    {
+     "v": "1,2,3"
+    }
+   ]
+  },
+  {
+   "script": "return []",
+   "answers": [
+    {
+     "v": ""
+    },
+    {
+     "v": ""
+    },
+    {
+     "v": ""
+    },
+    {
+     "v": ""
+    },
+    {
+     "v": ""
+    },
+    {
+     "v": ""
+    }
+   ]
+  },
+  {
+   "script": "return {}",
+   "answers": [
+    {
+     "v": "[object Object]"
+    },
+    {
+     "v": "[object Object]"
+    },
+    {
+     "v": "[object Object]"
+    },
+    {
+     "v": "[object Object]"
+    },
+    {
+     "v": "[object Object]"
+    },
+    {
+     "v": "[object Object]"
+    }
+   ]
+  },
+  {
+   "script": "return 10n ** 20n",
+   "answers": [
+    {
+     "v": "100000000000000000000"
+    },
+    {
+     "v": "100000000000000000000"
+    },
+    {
+     "v": "100000000000000000000"
+    },
+    {
+     "v": "100000000000000000000"
+    },
+    {
+     "v": "100000000000000000000"
+    },
+    {
+     "v": "100000000000000000000"
+    }
+   ]
+  },
+  {
+   "script": "return user.name === 'Anna' ? 'Hi ' + hass.user.name : 'Hello'",
+   "answers": [
+    {
+     "v": "Hi Anna"
+    },
+    {
+     "v": "Hi Anna"
+    },
+    {
+     "v": "Hi Anna"
+    },
+    {
+     "v": "Hi Anna"
+    },
+    {
+     "v": "Hi Anna"
+    },
+    {
+     "v": "Hi Anna"
+    }
+   ]
+  },
+  {
+   "script": "return user.is_admin && !user.is_owner",
+   "answers": [
+    {
+     "v": "true"
+    },
+    {
+     "v": "true"
+    },
+    {
+     "v": "true"
+    },
+    {
+     "v": "true"
+    },
+    {
+     "v": "true"
+    },
+    {
+     "v": "true"
+    }
+   ]
+  },
+  {
+   "script": "return hass.states['light.sample'].state + hass.language",
+   "answers": [
+    {
+     "v": "onen"
+    },
+    {
+     "v": "offen"
+    },
+    {
+     "v": "21.5en"
+    },
+    {
+     "v": "unavailableen"
+    },
+    {
+     "v": "2026-12-24T18:30:00+00:00en"
+    },
+    {
+     "v": "heaten"
+    }
+   ]
+  },
+  {
+   "script": "var d = new Date(entity.last_changed); return d.toISOString() + d.getTime()",
+   "answers": [
+    {
+     "v": "2026-12-31T08:00:00.000Z1798704000000"
+    },
+    {
+     "v": "2026-12-31T08:00:00.000Z1798704000000"
+    },
+    {
+     "v": "2026-12-31T08:00:00.000Z1798704000000"
+    },
+    {
+     "v": "2026-12-31T08:00:00.000Z1798704000000"
+    },
+    {
+     "v": "2026-12-31T08:00:00.000Z1798704000000"
+    },
+    {
+     "v": "2026-12-31T08:00:00.000Z1798704000000"
+    }
+   ]
+  },
+  {
+   "script": "const s = Math.floor((new Date('2026-12-31T09:05:07Z') - new Date(entity.last_changed)) / 1000); return [s / 3600, (s % 3600) / 60, s % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':')",
+   "answers": [
+    {
+     "v": "01:05:07"
+    },
+    {
+     "v": "01:05:07"
+    },
+    {
+     "v": "01:05:07"
+    },
+    {
+     "v": "01:05:07"
+    },
+    {
+     "v": "01:05:07"
+    },
+    {
+     "v": "01:05:07"
+    }
+   ]
+  },
+  {
+   "script": "return entity.state.charAt(0).toUpperCase() + entity.state.slice(1)",
+   "answers": [
+    {
+     "v": "On"
+    },
+    {
+     "v": "Off"
+    },
+    {
+     "v": "21.5"
+    },
+    {
+     "v": "Unavailable"
+    },
+    {
+     "v": "2026-12-24T18:30:00+00:00"
+    },
+    {
+     "v": "Heat"
+    }
+   ]
+  },
+  {
+   "script": "return 'living_room_lamp'.replace(/_/g, ' ').replace(/\\b\\w/g, (c) => c.toUpperCase())",
+   "answers": [
+    {
+     "v": "Living Room Lamp"
+    },
+    {
+     "v": "Living Room Lamp"
+    },
+    {
+     "v": "Living Room Lamp"
+    },
+    {
+     "v": "Living Room Lamp"
+    },
+    {
+     "v": "Living Room Lamp"
+    },
+    {
+     "v": "Living Room Lamp"
+    }
+   ]
+  },
+  {
+   "script": "return entity.state.match(/^(\\d+)\\.(\\d+)$/) ? RegExp.$1 : 'x'",
+   "answers": [
+    {
+     "v": "x"
+    },
+    {
+     "v": "x"
+    },
+    {
+     "v": "21"
+    },
+    {
+     "v": "x"
+    },
+    {
+     "v": "x"
+    },
+    {
+     "v": "x"
+    }
+   ]
+  },
+  {
+   "script": "switch (entity.state) { case 'on': case 'heat': return 'var(--state-active-color)'; case 'off': return 'var(--disabled-color)'; default: return 'var(--warning-color)'; }",
+   "answers": [
+    {
+     "v": "var(--state-active-color)"
+    },
+    {
+     "v": "var(--disabled-color)"
+    },
+    {
+     "v": "var(--warning-color)"
+    },
+    {
+     "v": "var(--warning-color)"
+    },
+    {
+     "v": "var(--warning-color)"
+    },
+    {
+     "v": "var(--state-active-color)"
+    }
+   ]
+  },
+  {
+   "script": "return `rgba(255, ${Math.min(255, 2 * 100)}, 0, ${(0.5).toFixed(2)})`",
+   "answers": [
+    {
+     "v": "rgba(255, 200, 0, 0.50)"
+    },
+    {
+     "v": "rgba(255, 200, 0, 0.50)"
+    },
+    {
+     "v": "rgba(255, 200, 0, 0.50)"
+    },
+    {
+     "v": "rgba(255, 200, 0, 0.50)"
+    },
+    {
+     "v": "rgba(255, 200, 0, 0.50)"
+    },
+    {
+     "v": "rgba(255, 200, 0, 0.50)"
+    }
+   ]
+  },
+  {
+   "script": "const { state, attributes: { temperature = 1, humidity = 40 } = {} } = entity; return `${state} ${temperature} ${humidity}`",
+   "answers": [
+    {
+     "v": "on 20 40"
+    },
+    {
+     "v": "off 20 40"
+    },
+    {
+     "v": "21.5 20 40"
+    },
+    {
+     "v": "unavailable 20 40"
+    },
+    {
+     "v": "2026-12-24T18:30:00+00:00 20 40"
+    },
+    {
+     "v": "heat 20 40"
+    }
+   ]
+  },
+  {
+   "script": "try { return states['light.nowhere'].state } catch (e) { return e instanceof TypeError ? 'caught' : 'other' }",
+   "answers": [
+    {
+     "v": "2026-12-24T18:30:00+00:00"
+    },
+    {
+     "v": "heat"
+    },
+    {
+     "v": "on"
+    },
+    {
+     "v": "off"
+    },
+    {
+     "v": "21.5"
+    },
+    {
+     "v": "unavailable"
+    }
+   ]
+  },
+  {
+   "script": "throw new Error('no')",
+   "answers": [
+    {
+     "e": 1
+    },
+    {
+     "e": 1
+    },
+    {
+     "e": 1
+    },
+    {
+     "e": 1
+    },
+    {
+     "e": 1
+    },
+    {
+     "e": 1
+    }
+   ]
+  },
+  {
+   "script": "return notDefinedAnywhere === undefined ? 1 : 2 // never",
+   "answers": [
+    {
+     "e": 1
+    },
+    {
+     "e": 1
+    },
+    {
+     "e": 1
+    },
+    {
+     "e": 1
+    },
+    {
+     "e": 1
+    },
+    {
+     "e": 1
+    }
+   ]
+  },
+  {
+   "script": "return [...'héllo 💡'].length + 'héllo 💡'.length",
+   "answers": [
+    {
+     "v": "15"
+    },
+    {
+     "v": "15"
+    },
+    {
+     "v": "15"
+    },
+    {
+     "v": "15"
+    },
+    {
+     "v": "15"
+    },
+    {
+     "v": "15"
+    }
+   ]
+  },
+  {
+   "script": "return 'ß'.toUpperCase() + 'İ'.toLowerCase().length",
+   "answers": [
+    {
+     "v": "SS2"
+    },
+    {
+     "v": "SS2"
+    },
+    {
+     "v": "SS2"
+    },
+    {
+     "v": "SS2"
+    },
+    {
+     "v": "SS2"
+    },
+    {
+     "v": "SS2"
+    }
+   ]
+  },
+  {
+   "script": "return ['b', 'a', 'C', 'ä'].sort().join('')",
+   "answers": [
+    {
+     "v": "Cabä"
+    },
+    {
+     "v": "Cabä"
+    },
+    {
+     "v": "Cabä"
+    },
+    {
+     "v": "Cabä"
+    },
+    {
+     "v": "Cabä"
+    },
+    {
+     "v": "Cabä"
+    }
+   ]
+  },
+  {
+   "script": "return [10, 9, 1].sort() + '|' + [10, 9, 1].sort((a, b) => a - b)",
+   "answers": [
+    {
+     "v": "1,10,9|1,9,10"
+    },
+    {
+     "v": "1,10,9|1,9,10"
+    },
+    {
+     "v": "1,10,9|1,9,10"
+    },
+    {
+     "v": "1,10,9|1,9,10"
+    },
+    {
+     "v": "1,10,9|1,9,10"
+    },
+    {
+     "v": "1,10,9|1,9,10"
+    }
+   ]
+  },
+  {
+   "script": "return Number('12px') || parseInt('12px')",
+   "answers": [
+    {
+     "v": "12"
+    },
+    {
+     "v": "12"
+    },
+    {
+     "v": "12"
+    },
+    {
+     "v": "12"
+    },
+    {
+     "v": "12"
+    },
+    {
+     "v": "12"
+    }
+   ]
+  },
+  {
+   "script": "return (1234.5678).toFixed(1) + (25).toString(2) + (255).toString(16)",
+   "answers": [
+    {
+     "v": "1234.611001ff"
+    },
+    {
+     "v": "1234.611001ff"
+    },
+    {
+     "v": "1234.611001ff"
+    },
+    {
+     "v": "1234.611001ff"
+    },
+    {
+     "v": "1234.611001ff"
+    },
+    {
+     "v": "1234.611001ff"
+    }
+   ]
+  },
+  {
+   "script": "return JSON.stringify({ a: [1, null, undefined], b: undefined, c: 'é' })",
+   "answers": [
+    {
+     "v": "{\"a\":[1,null,null],\"c\":\"é\"}"
+    },
+    {
+     "v": "{\"a\":[1,null,null],\"c\":\"é\"}"
+    },
+    {
+     "v": "{\"a\":[1,null,null],\"c\":\"é\"}"
+    },
+    {
+     "v": "{\"a\":[1,null,null],\"c\":\"é\"}"
+    },
+    {
+     "v": "{\"a\":[1,null,null],\"c\":\"é\"}"
+    },
+    {
+     "v": "{\"a\":[1,null,null],\"c\":\"é\"}"
+    }
+   ]
+  },
+  {
+   "script": "return encodeURIComponent('a b&ü') + escape('ü')",
+   "answers": [
+    {
+     "v": "a%20b%26%C3%BC%FC"
+    },
+    {
+     "v": "a%20b%26%C3%BC%FC"
+    },
+    {
+     "v": "a%20b%26%C3%BC%FC"
+    },
+    {
+     "v": "a%20b%26%C3%BC%FC"
+    },
+    {
+     "v": "a%20b%26%C3%BC%FC"
+    },
+    {
+     "v": "a%20b%26%C3%BC%FC"
+    }
+   ]
+  },
+  {
+   "script": "const m = new Map([['a', 1]]); m.set('b', 2); return [...m].flat().join()",
+   "answers": [
+    {
+     "v": "a,1,b,2"
+    },
+    {
+     "v": "a,1,b,2"
+    },
+    {
+     "v": "a,1,b,2"
+    },
+    {
+     "v": "a,1,b,2"
+    },
+    {
+     "v": "a,1,b,2"
+    },
+    {
+     "v": "a,1,b,2"
+    }
+   ]
+  },
+  {
+   "script": "return [3, 1, 2].toSorted().at(-1) + Object.entries({ x: 1 }).flat().join()",
+   "answers": [
+    {
+     "v": "3x,1"
+    },
+    {
+     "v": "3x,1"
+    },
+    {
+     "v": "3x,1"
+    },
+    {
+     "v": "3x,1"
+    },
+    {
+     "v": "3x,1"
+    },
+    {
+     "v": "3x,1"
+    }
+   ]
+  },
+  {
+   "script": "label: for (let i = 0; ; i++) for (;;) { if (i > 2) break label; continue label; } return 'done'",
+   "answers": [
+    {
+     "v": "done"
+    },
+    {
+     "v": "done"
+    },
+    {
+     "v": "done"
+    },
+    {
+     "v": "done"
+    },
+    {
+     "v": "done"
+    },
+    {
+     "v": "done"
+    }
+   ]
+  },
+  {
+   "script": "return this === undefined ? 1 : 'an element'",
+   "answers": [
+    {
+     "v": "an element"
+    },
+    {
+     "v": "an element"
+    },
+    {
+     "v": "an element"
+    },
+    {
+     "v": "an element"
+    },
+    {
+     "v": "an element"
+    },
+    {
+     "v": "an element"
+    }
+   ]
+  },
+  {
+   "script": "return variables.color",
+   "variables": {
+    "color": "red"
+   },
+   "answers": [
+    {
+     "v": "red"
+    },
+    {
+     "v": "red"
+    },
+    {
+     "v": "red"
+    },
+    {
+     "v": "red"
+    },
+    {
+     "v": "red"
+    },
+    {
+     "v": "red"
+    }
+   ]
+  },
+  {
+   "script": "return variables.missing",
+   "variables": {
+    "color": "red"
+   },
+   "answers": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "script": "return variables.missing",
+   "answers": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "script": "return variables.double + variables.base",
+   "variables": {
+    "base": 21,
+    "double": "[[[ return variables.base * 2 ]]]"
+   },
+   "answers": [
+    {
+     "v": "63"
+    },
+    {
+     "v": "63"
+    },
+    {
+     "v": "63"
+    },
+    {
+     "v": "63"
+    },
+    {
+     "v": "63"
+    },
+    {
+     "v": "63"
+    }
+   ]
+  },
+  {
+   "script": "return variables.name",
+   "variables": {
+    "name": "[[[ return entity.attributes.friendly_name ]]]"
+   },
+   "answers": [
+    {
+     "v": "Lämp 0 💡"
+    },
+    {
+     "v": "Lämp 0 💡"
+    },
+    {
+     "v": "Lämp 0 💡"
+    },
+    {
+     "v": "Lämp 0 💡"
+    },
+    {
+     "v": "Lämp 0 💡"
+    },
+    {
+     "v": "Lämp 0 💡"
+    }
+   ]
+  },
+  {
+   "script": "return variables.a",
+   "variables": {
+    "a": "[[[ return variables.b ]]]",
+    "b": "[[[ return variables.a ]]]"
+   },
+   "answers": [
+    {
+     "e": 1
+    },
+    {
+     "e": 1
+    },
+    {
+     "e": 1
+    },
+    {
+     "e": 1
+    },
+    {
+     "e": 1
+    },
+    {
+     "e": 1
+    }
+   ]
+  },
+  {
+   "script": "return variables.v + variables.w.value",
+   "variables": {
+    "v": {
+     "value": "[[[ return 5 ]]]"
+    },
+    "w": {
+     "other": 1
+    }
+   },
+   "answers": [
+    {
+     "v": "NaN",
+     "f": 1
+    },
+    {
+     "v": "NaN",
+     "f": 1
+    },
+    {
+     "v": "NaN",
+     "f": 1
+    },
+    {
+     "v": "NaN",
+     "f": 1
+    },
+    {
+     "v": "NaN",
+     "f": 1
+    },
+    {
+     "v": "NaN",
+     "f": 1
+    }
+   ]
+  },
+  {
+   "script": "return variables.list.map((x) => x + 1).join() + variables.deep.a.b",
+   "variables": {
+    "list": [
+     1,
+     "[[[ return 2 ]]]"
+    ],
+    "deep": {
+     "a": {
+      "b": "[[[ return entity.state ]]]"
+     }
+    }
+   },
+   "answers": [
+    {
+     "v": "2,3on"
+    },
+    {
+     "v": "2,3off"
+    },
+    {
+     "v": "2,321.5"
+    },
+    {
+     "v": "2,3unavailable"
+    },
+    {
+     "v": "2,32026-12-24T18:30:00+00:00"
+    },
+    {
+     "v": "2,3heat"
+    }
+   ]
+  },
+  {
+   "script": "variables.x = 7; return variables.x",
+   "variables": {
+    "x": 1
+   },
+   "answers": [
+    {
+     "v": "7"
+    },
+    {
+     "v": "7"
+    },
+    {
+     "v": "7"
+    },
+    {
+     "v": "7"
+    },
+    {
+     "v": "7"
+    },
+    {
+     "v": "7"
+    }
+   ]
+  },
+  {
+   "script": "variables.y = 7; return variables.y + Object.keys(variables).length",
+   "variables": {
+    "x": 1
+   },
+   "answers": [
+    {
+     "v": "9"
+    },
+    {
+     "v": "9"
+    },
+    {
+     "v": "9"
+    },
+    {
+     "v": "9"
+    },
+    {
+     "v": "9"
+    },
+    {
+     "v": "9"
+    }
+   ]
+  },
+  {
+   "script": "return variables.text",
+   "variables": {
+    "text": "[[[[ literal ]]]]"
+   },
+   "answers": [
+    {
+     "v": "[[[ literal ]]]"
+    },
+    {
+     "v": "[[[ literal ]]]"
+    },
+    {
+     "v": "[[[ literal ]]]"
+    },
+    {
+     "v": "[[[ literal ]]]"
+    },
+    {
+     "v": "[[[ literal ]]]"
+    },
+    {
+     "v": "[[[ literal ]]]"
+    }
+   ]
+  },
+  {
+   "script": "return entity",
+   "entity": null,
+   "answers": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "script": "return entity === undefined",
+   "entity": null,
+   "answers": [
+    {
+     "v": "true"
+    },
+    {
+     "v": "true"
+    },
+    {
+     "v": "true"
+    },
+    {
+     "v": "true"
+    },
+    {
+     "v": "true"
+    },
+    {
+     "v": "true"
+    }
+   ]
+  },
+  {
+   "script": "return entity.state",
+   "entity": "light.nowhere",
+   "answers": [
+    {
+     "v": "2026-12-24T18:30:00+00:00"
+    },
+    {
+     "v": "heat"
+    },
+    {
+     "v": "on"
+    },
+    {
+     "v": "off"
+    },
+    {
+     "v": "21.5"
+    },
+    {
+     "v": "unavailable"
+    }
+   ]
+  }
+ ]
+}

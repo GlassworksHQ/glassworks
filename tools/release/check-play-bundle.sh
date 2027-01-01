@@ -59,6 +59,8 @@ others="$(sed -n 's|.*base/lib/\([^/]*\)/.*|\1|p' <<< "$listing" | sort -u | gre
 python3 "$here/check_play_natives.py" "$aab" --abis $abis --budgets "$root/frames/generic-android/budgets.json"
 # R8 kept every name the Intercom shard's native code reaches by name (its JNI functions, GetMethodID's callbacks).
 python3 "$here/check_jni_names.py" "$aab" --native-dir "$root/shards/intercom/native/jni"
+# The same for the script engine in Vitro's cards.
+python3 "$here/check_jni_names.py" "$aab" --native-dir "$root/engines/engine-vitro-scripts/native/src"
 
 # Shrunk and obfuscated by R8 (#2287): the bundle carries R8's mapping, which Play reads from it to deobfuscate crash
 # reports, and Vitro's code stayed in Vitro's classes, as VitroSentinel needs (engine-vitro's consumer-rules.pro).

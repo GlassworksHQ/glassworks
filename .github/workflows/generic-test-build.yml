@@ -83,8 +83,9 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Android SDK platform
-        run: sdkmanager --install "platforms;android-37.2"
+      # The NDK builds Vitro's script engine (engines/engine-vitro-scripts).
+      - name: Android SDK platform and NDK r27c
+        run: sdkmanager --install "platforms;android-37.2" "ndk;27.2.12479018"
 
       - name: Plan APKs from the selected release lines
         env:

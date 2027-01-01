@@ -419,8 +419,9 @@ jobs:
 
       # compileSdk 37.2 (frames/aqara-s1-plus/android/build.gradle.kts: release(37) { minorApiLevel = 2 }); AGP fetches
       # its default build-tools itself once the licenses are accepted (setup-android does that).
-      - name: Android SDK platform
-        run: sdkmanager --install "platforms;android-37.2"
+      # The NDK builds Vitro's script engine (engines/engine-vitro-scripts).
+      - name: Android SDK platform and NDK r27c
+        run: sdkmanager --install "platforms;android-37.2" "ndk;27.2.12479018"
 
       - name: Release keystore
         env:
@@ -537,8 +538,9 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Android SDK platform
-        run: sdkmanager --install "platforms;android-37.2"
+      # The NDK builds Vitro's script engine (engines/engine-vitro-scripts).
+      - name: Android SDK platform and NDK r27c
+        run: sdkmanager --install "platforms;android-37.2" "ndk;27.2.12479018"
 
       - name: Release keystore
         env:
