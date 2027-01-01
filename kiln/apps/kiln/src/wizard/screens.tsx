@@ -1285,7 +1285,7 @@ export function UndoRemove({ s, session, frame }: P) {
   const [fwAnywayOpen, setFwAnywayOpen] = useState(false);
   useEffect(() => { if (!u.firmwareMismatch) setFwAnywayOpen(false); }, [u.firmwareMismatch]);
   // Named by its date in the page's language, which the session's text can't know.
-  const fits = u.firmwareMismatch?.kernel ? u.browserBackups?.find((b) => b.id === u.firmwareMismatch?.matchingId) : undefined;
+  const fits = u.note?.fits ? u.browserBackups?.find((b) => b.id === u.note?.fits) : undefined;
   const fitsFrom = fits && formatBackupDate(fits, lang);
   if (giving) {
     return (

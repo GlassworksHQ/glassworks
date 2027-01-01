@@ -362,6 +362,8 @@ async function keyLimitBack(p: PanelShell): Promise<boolean> {
 
 /** What the agent says before it sleeps for good (tools/radio/glassworks_agent.sh): only a restart of the panel helps then. */
 export const AGENT_GAVE_UP = 'giving up after repeated failures';
+/** tools/root/glassworks_bootwriter.sh: it writes the boot partition, restarts by itself, or stopped with "do not restart". */
+export const BOOT_WRITER = { prop: 'sys.s1kiosk.bootwriter.status', states: ['checking', 'restarting', 'error'] };
 
 /**
  * install.sh --undo: Aqara's apps, launcher, DND, keyboard and radio/cloud services back, and Glassworks
@@ -384,6 +386,7 @@ export async function unprovision(
   await restoreRadioOff(p, r, sleep, {
     restartAgent: true,
     stockFirmware: { appPackage: PKG, fwTimeoutMs: radioFwMs, gaveUp: AGENT_GAVE_UP },
+    noRestartWhile: BOOT_WRITER,
     timeoutMs: radioMs,
     pollMs: radioPollMs,
   });

@@ -10,7 +10,7 @@ import {
   type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InstallStop, type InterruptedRestoreRecord, type KernelLine, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
-import { RadioNeedsRestart } from '@glassworks/app-adb';
+import { RadioStop } from '@glassworks/app-adb';
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { identifyFrame } from '../standard/detectFrame';
@@ -2216,7 +2216,7 @@ export class Session extends StandardSession {
       firmwareMismatch: {
         ...(otherVersion ? { panel: panelFw, backup: backupFw } : { kernel: true }), ...(matching ? { matchingId: matching.id } : {}),
       },
-      note: { kind: 'err', title: t('undo.fwMismatch.title'), sub },
+      note: { kind: 'err', title: t('undo.fwMismatch.title'), sub, ...(matching && !otherVersion ? { fits: matching.id } : {}) },
     } });
     return false;
   }
@@ -2293,12 +2293,13 @@ export class Session extends StandardSession {
         this.dispatch({ type: 'undo', patch: { note: { ...note, sub: t('undo.result.retry', { status: note.sub }, ['status']) } } });
         return;
       }
-      if (e instanceof RadioNeedsRestart && depth !== 'factory') {
-        this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: t('undo.radioRestart.title'), sub: t('undo.radioRestart.body') } } });
+      // While the radio may be written, neither depth goes on: recovery mode starts with the panel unplugged.
+      if (e instanceof RadioStop && (depth !== 'factory' || e.mayWrite)) {
+        this.dispatch({ type: 'undo', patch: { ...(e.mayWrite ? { tried: false } : {}), note: radioNote(e) } });
         return;
       }
       // the reason is ours when nothing was picked, else the engine's (which stays English)
-      const msg = notPicked(e) ? t('undo.noPanelPicked') : (e as Error).message;
+      const msg = notPicked(e) ? t('undo.noPanelPicked') : e instanceof RadioStop ? e.detail : (e as Error).message;
       const sent = /[.!?]$/.test(msg.trim()) ? msg.trim() : `${msg.trim()}.`;
       if (depth === 'factory') {
         // the restore needs no Android: allow going on without the clean-up, for a backup it can restore
@@ -2315,6 +2316,16 @@ export class Session extends StandardSession {
       // each give-back picks the panel again: let go of this one's USB first
       await (panel as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
     }
+  }
+}
+
+/** What to do about a radio that isn't back on its original firmware. */
+function radioNote({ advice }: RadioStop): NonNullable<WizardState['undo']['note']> {
+  switch (advice) {
+    case 'restart': return { kind: 'err', title: t('undo.radioRestart.title'), sub: t('undo.radioRestart.body') };
+    case 'booting': return { kind: 'err', title: t('undo.radioBooting.title'), sub: t('undo.radioBooting.body') };
+    case 'reinstall': return { kind: 'err', title: t('undo.radioReinstall.title'), sub: t('undo.radioReinstall.body') };
+    case 'wait': return { kind: 'err', title: t('undo.radioWait.title'), sub: t('undo.radioWait.body') };
   }
 }
 

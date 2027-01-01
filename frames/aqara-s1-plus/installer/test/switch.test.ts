@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
 import { FakeKeySocket } from '@glassworks/app-adb/fakes';
 import { IMPROV_SOCKET, PacketReader, PacketType, Rpc, frame, parseResult, strings, type ByteStream } from '../src/improv';
-import { AGENT_GAVE_UP, KeyMismatchError, provision, unprovision } from '../src/provision';
+import { AGENT_GAVE_UP, BOOT_WRITER, KeyMismatchError, provision, unprovision } from '../src/provision';
 import {
   SWITCH_SCRIPT, describeSwitch, describeSwitched, isKeyMismatch, parseWifiList, parseWifiOwner, xmlUnescape, type SwitchPlan,
 } from '../src/switch';
@@ -116,6 +116,7 @@ class SwitchPanel implements PanelShell {
     this.cmds.push(cmd);
     if (this.installed !== 'none' && !this.disabled && this.fresh && this.backup && !this.guarded) this.ranUnkeyed.push(cmd);
     const ok = (out = '') => ({ out, code: 0 });
+    if (cmd === 'getprop sys.boot_completed') return ok('1\n');
     if (cmd === 'getprop ro.product.model') return ok('Aqara S1 Plus\n');
     if (cmd === 'getprop ro.build.version.sdk') return ok('29\n');
     if (cmd === 'pm install -r -g /data/local/tmp/glassworks.apk') {
@@ -919,6 +920,14 @@ describe('undo keeps the panel on its Wi-Fi', () => {
     p.run = async (cmd, signal) => (cmd.startsWith('getprop ') ? { out: `${props[cmd.slice(8)] ?? ''}\n`, code: 0 } : baseRun(cmd, signal));
     await expect(unprovision(p, () => {}, noSleep, 5_000, 10, 5_000)).rejects.toThrow('Restart your panel, then try Undo again.');
     expect(p.cmds.some((c) => c.includes('fw-request') || c.startsWith('pm uninstall'))).toBe(false);
+    // the boot writer's "do not restart" counts for more, and so does a write of boot that still runs
+    const writer = readFileSync(new URL('../../tools/root/glassworks_bootwriter.sh', import.meta.url), 'utf8');
+    expect(writer).toContain(`setprop ${BOOT_WRITER.prop} "$1"`);
+    for (const state of BOOT_WRITER.states) {
+      expect(writer).toMatch(new RegExp(`pub ${state} "`));
+      props[BOOT_WRITER.prop] = state;
+      await expect(unprovision(p, () => {}, noSleep, 5_000, 10, 5_000)).rejects.toThrow('Leave your panel on and plugged in');
+    }
   });
 
   it('aborts Undo before removing Glassworks if S1 stock radio firmware rollback fails', async () => {

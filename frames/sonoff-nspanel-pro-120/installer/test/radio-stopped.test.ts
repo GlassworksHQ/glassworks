@@ -2,7 +2,7 @@
 // makes it try again is proved on the script itself (tools/root/test/radio-cases.sh, with the 120's and Gen 2's image source).
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { RadioNeedsRestart } from '@glassworks/app-adb';
+import { RadioStop } from '@glassworks/app-adb';
 import { RADIO_STOPPED, unprovision } from '../src/provision';
 import { SimPanel } from './fakes';
 
@@ -29,7 +29,9 @@ it.each(RADIO_STOPPED)('a second Undo after "%s" says to restart the panel, and 
   const run = p.run.bind(p);
   // off again is no change of mode, so the agent does nothing
   p.run = async (cmd: string) => (cmd === 'setprop persist.glassworks.radio_mode off' ? { out: '', code: 0 } : run(cmd));
-  await expect(unprovision(p, () => {}, async () => {}, 5_000, 10)).rejects.toThrow(RadioNeedsRestart);
+  const e: unknown = await unprovision(p, () => {}, async () => {}, 5_000, 10).catch((x: unknown) => x);
+  expect(e).toBeInstanceOf(RadioStop);
+  expect((e as RadioStop).advice).toBe('restart');
   expect(p.installed).toBe(true);
   expect(p.calls.some((c) => /ctl\.(re)?start/.test(c))).toBe(false);
 });

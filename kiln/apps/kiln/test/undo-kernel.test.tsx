@@ -4,11 +4,14 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { RadioNeedsRestart } from '@glassworks/app-adb';
+import { RadioStop } from '@glassworks/app-adb';
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
 import { bootKernelLine } from '@glassworks/bootpatch';
+import { Fastboot } from '@glassworks/fastboot';
+import { FelDevice } from '@glassworks/fel';
+import { FakeBrom, FakeUboot, makeSpl } from '@glassworks/fel/fakes';
 import { KILN } from '@glassworks/frames/kiln';
-import { BackupStore, backupFile, backupZip, type BackupMeta } from '@glassworks/kiln-core';
+import { BackupStore, BootMismatchError, backupFile, backupZip, type BackupMeta } from '@glassworks/kiln-core';
 import { installFakeIdb } from '../../../packages/kiln-core/test/fakeIdb';
 import { UndoMeasurement } from '../src/report/undo';
 import { demoBootImage } from '../src/wizard/demo';
@@ -46,9 +49,17 @@ function boot(build?: string): Uint8Array {
 }
 
 interface Saved { day: string; build?: string; firmware?: string }
-interface Setup { saved: Saved[]; runs?: string; version?: string; on?: boolean; giveBackFails?: Error }
+interface Setup {
+  saved: Saved[]; runs?: string; version?: string; on?: boolean; giveBackFails?: Error;
+  /** The panel in recovery mode. */
+  uboot?: FakeUboot;
+  /** What the next device lists do instead of giving the panel. */
+  picks?: (() => Promise<never>)[];
+  patched?: { now: boolean };
+  depth?: 'keep' | 'factory';
+}
 
-async function open({ saved, runs, version, on = true, giveBackFails }: Setup) {
+async function open({ saved, runs, version, on = true, giveBackFails, uboot, picks = [], patched, depth = 'keep' }: Setup) {
   idb = installFakeIdb();
   const store = new BackupStore('undo-kernel');
   const metas: BackupMeta[] = [];
@@ -72,23 +83,25 @@ async function open({ saved, runs, version, on = true, giveBackFails }: Setup) {
     push: vi.fn(async () => {}), close: vi.fn(async () => {}),
   };
   const giveBack = vi.fn(async () => { if (giveBackFails) throw giveBackFails; return { app: 'removed' as const, note: 'Glassworks is removed.' }; });
-  const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false, ...(on ? { kernelLine: bootKernelLine } : {}) } };
+  const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => patched?.now ?? false, ...(on ? { kernelLine: bootKernelLine } : {}) } };
   const frame = { ...s1PlusUi, recipe, giveBack };
-  const requestFel = vi.fn(() => new Promise<never>(() => {}));
+  const fastboot = async () => uboot ? new Fastboot(uboot) : new Promise<never>(() => {});
   const s = new Session({
-    recipe, frame, requestFel, asset: async () => new Uint8Array(0), hasAsset: async () => false, backups: store,
+    recipe, frame, requestFel: async () => uboot ? new FelDevice(new FakeBrom()) : new Promise<never>(() => {}),
+    asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)), hasAsset: async () => Boolean(uboot), backups: store,
+    sleep: () => new Promise((r) => setTimeout(r, 0)),
     loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
-    devices: { knownFastboot: async () => undefined, requestFastboot: () => new Promise(() => {}), knownAdb: async () => undefined, requestAdb: async () => panel },
+    devices: { knownFastboot: async () => uboot && new Fastboot(uboot), requestFastboot: fastboot, knownAdb: async () => undefined, requestAdb: async () => picks.shift()?.() ?? panel },
   }, initial('undo'));
   render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
-  await act(() => s.openUndo());
+  await act(() => s.openUndo(depth));
   await vi.waitFor(() => expect(s.store.state.undo.ready).toBe(true));
   const remove = async (id?: string) => {
     if (id) await act(() => s.undoSelectBrowser(id));
     await act(() => s.undoContinue());
     await act(() => s.undoRemove());
   };
-  return { s, metas, sent, giveBack, remove, requestFel };
+  return { s, metas, sent, giveBack, remove };
 }
 const button = (name: string) => screen.queryByRole('button', { name });
 const DIFFERENT = 'This backup is from a different firmware version';
@@ -161,15 +174,41 @@ describe('another kernel stops Undo before Glassworks is removed', () => {
     s.close();
   });
 
-  it('"Use this one anyway" goes on to recovery mode, where compareBoot still decides', async () => {
-    const { s, giveBack, remove } = await open({ saved: [{ day: '2026-12-01', build: A }], runs: B });
+  it('"Use this one anyway" goes on to recovery mode, which compares the whole boot image and writes nothing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const uboot = new FakeUboot([['boot', boot(B)], ['vbmeta', new Uint8Array(4096)], ['bootloader', new Uint8Array(4096)], ['misc', new Uint8Array(4096)], ['super', 0x60000000]]);
+    const { s, giveBack, remove } = await open({ saved: [{ day: '2026-12-01', build: A }], runs: B, uboot });
     await remove();
     fireEvent.click(button('Use this one anyway…')!);
     await act(async () => { fireEvent.click(button('Use this one anyway')!); });
-    await vi.waitFor(() => expect(giveBack).toHaveBeenCalledTimes(1));
-    expect(s.store.state.screen).toBe('connect');
-    const cmp = await s1Plus.backup.compareBoot!(boot(B), boot(A));
-    expect(cmp).toMatchObject({ status: 'mismatch', diffs: ['kernel'] });
+    await vi.waitFor(() => expect(s.store.state.screen).toBe('connect'));
+    expect(giveBack).toHaveBeenCalledTimes(1);
+    const stop = vi.spyOn(UndoMeasurement.prototype, 'fail');
+    await act(() => s.connectFel());
+    expect(s.store.state.screen).toBe('error');
+    expect(s.store.state.failure?.bootCheckStop).toMatchObject({ kind: 'mismatch', diffs: ['kernel'] });
+    expect(stop.mock.calls.map(([e]) => e).some((e) => e instanceof BootMismatchError)).toBe(true);
+    expect(uboot.flashed).toEqual([]);
+    s.close();
+  });
+
+  it.each([
+    ['a closed device list', 'No panel was picked. Make sure your panel is on and plugged into this computer, then try again. Nothing was changed.'],
+    ['a backup that can\'t be restored', /already modified|earlier install|missing/],
+  ] as const)('after the offer, %s shows its own reason, not the offer again', async (what, reason) => {
+    const picks: (() => Promise<never>)[] = [];
+    const patched = { now: false };
+    const { s, remove } = await open({ saved: [{ day: '2026-11-20', build: B }, { day: '2026-12-01', build: A }], runs: B, picks, patched });
+    await remove();
+    expect(screen.getByText(/^Use your backup from /)).toBeTruthy();
+    if (what === 'a closed device list') picks.push(async () => { throw new DOMException('No device selected.', 'NotFoundError'); });
+    else patched.now = true;
+    fireEvent.click(button('Use this one anyway…')!);
+    await act(async () => { fireEvent.click(button('Use this one anyway')!); });
+    await vi.waitFor(() => expect(s.store.state.undo.note?.kind).toBe('err'));
+    expect(screen.queryByText(/^Use your backup from /)).toBeNull();
+    expect(screen.getByText(reason)).toBeTruthy();
+    expect(button('Use matching backup')).toBeTruthy(); // still the way on
     s.close();
   });
 });
@@ -239,14 +278,40 @@ describe('a panel without the switch', () => {
   });
 });
 
-it('a radio the agent gave up on says to restart the panel, with Glassworks still there', async () => {
-  const { s, remove } = await open({
-    saved: [{ day: '2026-12-01', build: A, firmware: '4.5' }], runs: A, version: '4.5',
-    giveBackFails: new RadioNeedsRestart('error off: recovery failed, keep power connected and check Gecko'),
+describe('a radio that is not back on its original firmware', () => {
+  const normal: Setup = { saved: [{ day: '2026-12-01', build: A, firmware: '4.5' }], runs: A, version: '4.5' };
+  const TEXTS = {
+    restart: ['Your panel needs a restart', 'Restart your panel, then try Undo again. Glassworks is still installed and will try to put the original radio firmware back.'],
+    booting: ['Your panel is still starting', 'Leave your panel on and plugged in until it has finished starting, then try Undo again.'],
+    wait: ['Leave your panel on', 'Leave your panel on and plugged in, then try Undo again in a few minutes. Glassworks may still be putting the original radio firmware back.'],
+    reinstall: ["Glassworks isn't running on your panel", 'Install Glassworks again, then try Undo again. Kiln needs it running to put the original radio firmware back.'],
+  } as const;
+  const advices = Object.keys(TEXTS) as (keyof typeof TEXTS)[];
+
+  it.each(advices)('keeping the settings: %s', async (advice) => {
+    const { s, remove } = await open({ ...normal, giveBackFails: new RadioStop(advice, 'seen on the panel') });
+    await remove();
+    for (const text of TEXTS[advice]) expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText(/cable|plugged into this computer/)).toBeNull();
+    expect(button('Try again')).toBeTruthy();
+    s.close();
   });
-  await remove();
-  expect(screen.getByText('Your panel needs a restart')).toBeTruthy();
-  expect(screen.getByText('Restart your panel, then try Undo again. Glassworks is still installed and will try to put the original radio firmware back.')).toBeTruthy();
-  expect(button('Try again')).toBeTruthy();
-  s.close();
+
+  it.each(advices)("before a factory reset: %s goes on to recovery mode only when nothing can be writing", async (advice) => {
+    const stop = new RadioStop(advice, 'seen on the panel');
+    const { s, remove } = await open({ ...normal, depth: 'factory', giveBackFails: stop });
+    await remove();
+    if (stop.mayWrite) {
+      expect(['wait', 'booting']).toContain(advice);
+      for (const text of TEXTS[advice]) expect(screen.getByText(text)).toBeTruthy();
+      expect(s.store.state.undo.tried).toBe(false);
+      await act(() => s.undoContinue()); // tries the radio again
+      expect(s.store.state.screen).toBe('undo-remove');
+    } else {
+      expect(screen.getByText('seen on the panel. The factory reset will remove Glassworks instead.')).toBeTruthy();
+      await act(() => s.undoContinue());
+      expect(s.store.state.screen).toBe('connect');
+    }
+    s.close();
+  });
 });

@@ -417,6 +417,8 @@ export interface RestoreRadioOptions {
    * Undo then says to restart the panel. Name only those: an agent may be writing firmware again after any other error.
    */
   stoppedFor?: readonly string[];
+  /** A property that says when something else on the panel is being written, or went wrong: no restart is advised while it has one of `states`. */
+  noRestartWhile?: { prop: string; states: readonly string[] };
   timeoutMs?: number;
   pollMs?: number;
   cmdTimeoutMs?: number;
@@ -428,18 +430,38 @@ const isStockFwStatus = (fw: string): boolean =>
   fw === '' || /^(?:idle|ok) stock\b/.test(fw) || /\b(?:restored|rolled back to) stock\b/.test(fw);
 
 /**
- * The radio is still on other firmware, and the frame agent has stopped trying: only a fresh start of it tries again. So
- * the way on is a restart of the panel, which `status` alone doesn't say.
+ * What helps when Undo's radio step stops. The rule: the agent writes the radio's firmware by itself, also right after a
+ * start, so nothing here may advise a restart or a look at the cable unless it is known not to be writing, nor about to.
+ * `restart` and `reinstall` are for an agent that isn't there or has stopped for good; every other stop says to leave the
+ * panel on.
  */
-export class RadioNeedsRestart extends Error {
-  constructor(readonly status: string) {
-    super(`Restart your panel, then try Undo again. Glassworks is still installed and will try to put the original radio firmware back. (${status})`);
-    this.name = 'RadioNeedsRestart';
+const RADIO_ADVICE = {
+  restart: 'Restart your panel, then try Undo again. Glassworks is still installed and will try to put the original radio firmware back.',
+  booting: 'Leave your panel on and plugged in until it has finished starting, then try Undo again.',
+  wait: 'Leave your panel on and plugged in, then try Undo again in a few minutes. Glassworks may still be putting the original radio firmware back.',
+  reinstall: "Install Glassworks again, then try Undo again. Kiln needs it running to put the original radio firmware back.",
+} as const;
+
+export class RadioStop extends Error {
+  /** `detail`: what was seen, for the log and the stats; the page shows its own words for `advice`. */
+  constructor(readonly advice: keyof typeof RADIO_ADVICE, readonly detail: string, o?: ErrorOptions) {
+    super(`${detail}. ${RADIO_ADVICE[advice]}`, o);
+    this.name = 'RadioStop';
   }
+
+  /** The agent may be writing the radio's firmware, now or in a moment: nothing that cuts the power may come next. */
+  get mayWrite(): boolean { return this.advice === 'booting' || this.advice === 'wait'; }
 }
 
-/** Long enough for an agent that only just started (it checks the radio every 3 s) to replace an old status. */
-const RADIO_STALE_MS = 15_000;
+/**
+ * How long an old status can stand after the agent started again: its first look pauses the maker's services (up to 6 s
+ * each), prepares the image and stops the maker's app before it says "applying", about half a minute at worst.
+ */
+const RADIO_STALE_MS = 45_000;
+/** How long an agent that runs may take to say which firmware the radio has: one of its first words. */
+const FW_SAID_MS = 15_000;
+/** An agent that gave up never speaks again; one that just started does at once. */
+const GAVE_UP_MS = 5_000;
 
 /**
  * Undo pre-flight for frames with an on-board radio: before removing Glassworks or handing the screen back to the
@@ -457,51 +479,95 @@ export async function restoreRadioOff(
   const timeoutMs = opts.timeoutMs ?? RADIO_OFF_MS;
   const pollMs = opts.pollMs ?? RADIO_POLL_MS;
   const cmdTimeoutMs = opts.cmdTimeoutMs ?? RADIO_CMD_MS;
+  const { stockFirmware } = opts;
+  let begun = false;
   const runCmd = async (cmd: string): Promise<{ out: string; code: number }> => {
     const c = new AbortController();
-    const t = setTimeout(() => {
-      c.abort(new Error(`Timed out waiting for the panel over ADB (${cmd}). Check the USB cable and retry Undo.`));
-    }, cmdTimeoutMs);
+    const t = setTimeout(() => { c.abort(new Error(`Timed out waiting for the panel over ADB (${cmd})`)); }, cmdTimeoutMs);
     try {
-      const res = await p.run(cmd, c.signal);
-      return res;
+      return await p.run(cmd, c.signal);
+    } catch (cause) {
+      // from here on the agent may be writing, and a lost connection doesn't stop it
+      if (begun) throw new RadioStop('wait', cause instanceof Error ? cause.message.replace(/\.$/, '') : String(cause), { cause });
+      throw cause;
     } finally {
       clearTimeout(t);
     }
   };
-  const mode = (await runCmd('getprop persist.glassworks.radio_mode')).out.trim();
-  const status = (await runCmd('getprop sys.glassworks.radio.status')).out.trim();
-  const fw = opts.stockFirmware ? (await runCmd('getprop sys.glassworks.radio.fw')).out.trim() : '';
-  const needsModeOff = (mode !== '' && (mode !== 'off' || !isRadioStatusOff(status)))
-    || (status !== '' && !isRadioStatusOff(status));
-  const needsStockFw = opts.stockFirmware !== undefined && !isStockFwStatus(fw);
-  if (!needsModeOff && !needsStockFw) return;
-
-  r.step('Radio firmware');
-  const agentState = (await runCmd('getprop init.svc.glassworks_agent')).out.trim();
-  if (agentState !== 'running') {
-    throw new Error('The frame agent is not running to restore stock radio firmware. Restart the panel and retry Undo.');
-  }
-
-  if (needsModeOff) {
-    const set = await runCmd('setprop persist.glassworks.radio_mode off');
-    if (set.code !== 0) {
-      throw new Error('Could not switch radio mode to off before Undo. Reconnect and try again.');
+  const prop = async (name: string) => (await runCmd(`getprop ${name}`)).out.trim();
+  let mode = '', status = '', fw = '';
+  const look = async () => {
+    mode = await prop('persist.glassworks.radio_mode');
+    status = await prop('sys.glassworks.radio.status');
+    fw = stockFirmware ? await prop('sys.glassworks.radio.fw') : '';
+  };
+  const needsModeOff = () => (mode !== '' && (mode !== 'off' || !isRadioStatusOff(status))) || (status !== '' && !isRadioStatusOff(status));
+  const needsStockFw = () => stockFirmware !== undefined && !isStockFwStatus(fw);
+  const agent = () => prop('init.svc.glassworks_agent');
+  /** Polls until `done` or the time is up, and says which. */
+  const until = async (ms: number, done: () => Promise<boolean>) => {
+    for (let waited = 0; ; waited += pollMs) {
+      if (await done()) return true;
+      if (waited >= ms) return false;
+      await sleep(pollMs);
     }
+  };
+  const restart = async (detail: string) => {
+    const hold = opts.noRestartWhile;
+    return new RadioStop(hold && hold.states.includes(await prop(hold.prop)) ? 'wait' : 'restart', detail);
+  };
+
+  await look();
+  // Properties start empty with the panel: an agent that said nothing may not have started yet, and it starts writing by
+  // itself once it does. So nothing it hasn't said counts as an answer until Android is up and it runs.
+  const silent = status === '';
+  let booted = !silent || await prop('sys.boot_completed') === '1';
+  if (booted && !needsModeOff() && !needsStockFw() && !(silent && stockFirmware && await agent() === 'running')) return;
+
+  begun = true;
+  r.step('Radio firmware');
+  let state = '';
+  const runs = await until(timeoutMs, async () => {
+    booted ||= await prop('sys.boot_completed') === '1';
+    state = await agent();
+    return booted && state === 'running';
+  });
+  if (!runs) {
+    const detail = `The frame agent is not running to restore stock radio firmware (Android ${booted ? 'up' : 'starting'}, agent ${state || 'never started'})`;
+    if (!booted) throw new RadioStop('booting', detail);
+    // never started: the boot image has none to start. Stopped: a restart starts it. Anything else: init is starting it again.
+    if (state === '') throw new RadioStop('reinstall', detail);
+    throw state === 'stopped' ? await restart(detail) : new RadioStop('booting', detail);
+  }
+  if (silent) await look();
+  if (stockFirmware) {
+    if (fw === '') await until(Math.min(FW_SAID_MS, timeoutMs), async () => { await look(); return fw !== ''; });
+    const { gaveUp } = stockFirmware;
+    const quit = () => Boolean(gaveUp && status.startsWith('error ') && status.endsWith(`: ${gaveUp}`));
+    if (needsStockFw() && quit() && !await until(Math.min(GAVE_UP_MS, timeoutMs), async () => { await look(); return !quit(); })) throw await restart(status);
+    // an agent that finds an interrupted flash at its start restores stock first: never on top of that
+    if (!await until(stockFirmware.fwTimeoutMs ?? RADIO_FW_MS, async () => { if (fw.startsWith('flashing')) await look(); return !fw.startsWith('flashing'); })) {
+      throw new RadioStop('wait', `The frame agent is still writing radio firmware (${fw})`);
+    }
+  }
+  if (!needsModeOff() && !needsStockFw()) return;
+  const flashes = needsStockFw();
+
+  if (needsModeOff()) {
+    const set = await runCmd('setprop persist.glassworks.radio_mode off');
+    if (set.code !== 0) throw new RadioStop('wait', 'Could not switch radio mode to off before Undo');
   }
 
   // When explicit stock-firmware flashing is enabled, fw-request stops all radio services and restarts the agent with
   // persist.glassworks.radio_mode already set to off (also clearing any FW_HOLD state from an interrupted flash).
-  if (needsStockFw && opts.stockFirmware) {
-    const { gaveUp } = opts.stockFirmware;
-    if (gaveUp && status.startsWith('error ') && status.endsWith(`: ${gaveUp}`)) throw new RadioNeedsRestart(status);
+  if (flashes && stockFirmware) {
     const targets = (await runCmd('getprop sys.glassworks.radio.fw_targets')).out.trim();
     const match = /(?:^|\s)stock:([0-9a-f]{12,64}):\S+/.exec(targets);
     if (!match?.[1]) {
       throw new Error(`Non-stock radio firmware is installed (${fw}), but no stock rollback target was found. Restore stock radio firmware in Settings before Undo.`);
     }
     const sha = match[1];
-    const pkg = opts.stockFirmware.appPackage;
+    const pkg = stockFirmware.appPackage;
     if (!/^[a-zA-Z0-9_.]+$/.test(pkg)) throw new Error(`bad package ${pkg}`);
     const dataDir = `/data/data/${pkg}`;
     const filesDir = `${dataDir}/files`;
@@ -511,7 +577,7 @@ export async function restoreRadioOff(
       throw new Error(`Non-stock radio firmware is installed (${fw}) and could not be restored over ADB. Restore stock radio firmware in Settings before Undo.`);
     }
     r.detail(`restoring stock radio firmware (was ${fw})`);
-    const fwTimeoutMs = opts.stockFirmware.fwTimeoutMs ?? RADIO_FW_MS;
+    const fwTimeoutMs = stockFirmware.fwTimeoutMs ?? RADIO_FW_MS;
     let lastFw = fw;
     let sawFwChange = false;
     let fwRestored = false;
@@ -524,20 +590,20 @@ export async function restoreRadioOff(
         break;
       }
       if (lastFw.startsWith('error ') && sawFwChange) {
-        throw new Error(`Radio firmware did not return to stock (${lastFw}). Keep power connected and retry Undo.`);
+        throw new RadioStop('wait', `Radio firmware did not return to stock (${lastFw})`);
       }
       await sleep(pollMs);
     }
     if (!fwRestored) {
-      throw new Error(`Timed out waiting for stock radio firmware to restore (last status: ${lastFw || 'none'}). Keep power connected and retry Undo.`);
+      throw new RadioStop('wait', `Timed out waiting for stock radio firmware to restore (last status: ${lastFw || 'none'})`);
     }
   }
 
   // Confirm `ok off` both when switching mode to off and after a stock-firmware flash restarts the agent.
-  if (opts.restartAgent && !needsStockFw) {
-    const restart = await runCmd('setprop ctl.restart glassworks_agent');
-    if (restart.code !== 0) {
-      throw new Error('Could not restart the frame agent to turn the radio off before Undo. Reconnect and try again.');
+  if (opts.restartAgent && !flashes) {
+    const again = await runCmd('setprop ctl.restart glassworks_agent');
+    if (again.code !== 0) {
+      throw new RadioStop('wait', 'Could not restart the frame agent to turn the radio off before Undo');
     }
   }
   r.detail(`restoring stock radio state (was ${mode || status})`);
@@ -558,15 +624,15 @@ export async function restoreRadioOff(
     // Ignore a stale error from before this Undo attempt until the agent publishes a new status.
     const stopped = opts.stoppedFor?.some((why) => last === `error off: ${why}`);
     if (stopped && (sawStatusChange || (mode === 'off' && waited >= Math.min(RADIO_STALE_MS, timeoutMs / 2)))) {
-      throw new RadioNeedsRestart(last);
+      throw await restart(last);
     }
     if (last.startsWith('error ') && sawStatusChange) {
-      throw new Error(`Radio firmware did not return to stock (${last}). Keep power connected and retry Undo.`);
+      throw new RadioStop('wait', `Radio firmware did not return to stock (${last})`);
     }
     await sleep(pollMs);
   }
   if (!restored) {
-    throw new Error(`Timed out waiting for stock radio firmware to restore (last status: ${last || 'none'}). Keep power connected and retry Undo.`);
+    throw new RadioStop('wait', `Timed out waiting for stock radio firmware to restore (last status: ${last || 'none'})`);
   }
 }
 

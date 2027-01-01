@@ -193,7 +193,8 @@ export interface UndoState {
   firmwareMismatch?: { panel?: string; backup?: string; kernel?: true; matchingId?: string; unknown?: true };
   /** `link`: a way forward when undo here can't go on, e.g. undoing by hand */
   /** `usable`: an error that leaves the backup already in use ready, so Continue stays on. */
-  note?: { kind: 'busy' | 'ok' | 'err'; title: string; sub: string; link?: { href: string; text: string }; usable?: boolean };
+  /** `fits`: the saved backup `sub` offers, which the page names by its date instead of its id. */
+  note?: { kind: 'busy' | 'ok' | 'err'; title: string; sub: string; link?: { href: string; text: string }; usable?: boolean; fits?: string };
   /** What the give-back couldn't confirm it put back (GiveBackResult `left`), for Done. */
   left?: readonly UsbUndoLeft[];
 }
