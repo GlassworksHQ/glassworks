@@ -142,11 +142,18 @@ internal class ButtonCardScripts private constructor(
     }
 
     private fun answered(answer: CardScriptAnswer) {
-        val s = askedFor
+        // An answer that's too much for what judges it (brackets in brackets, thousands deep) is one only a browser shows.
+        val outcome: () -> Unit = runCatching { judged(answer, askedFor) }.getOrElse { ::leave }
+        val seen = maxOf(askedOf, host.listed)
+        ctx.main.post { if (unit != null) take(answer, seen, outcome) }
+    }
+
+    /** What the card does with [answer], worked out for [s]. */
+    private fun judged(answer: CardScriptAnswer, s: EntityState?): () -> Unit {
         val values = answer.text?.let(::values)
         val raw = if (values == null || values === FAILED) null else places.with(values)
         val placed = raw != null && values!!.keys.any { it.kind == ButtonCardPlaces.Kind.COLOR } && ButtonCardCompat.placesGradient(raw)
-        val outcome: () -> Unit = {
+        return {
             when {
                 values == null || placed -> leave()
                 raw == null -> { drawn = true; drawnValues = null; show.failed() }
@@ -156,8 +163,6 @@ internal class ButtonCardScripts private constructor(
             }
             pause(paused)
         }
-        val seen = maxOf(askedOf, host.listed)
-        ctx.main.post { if (unit != null) take(answer, seen, outcome) }
     }
 
     /** Each script's value, [FAILED] when one threw, or null for one Vitro can't show. */

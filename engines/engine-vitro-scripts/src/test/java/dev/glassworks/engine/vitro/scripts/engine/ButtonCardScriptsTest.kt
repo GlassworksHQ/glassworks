@@ -186,6 +186,16 @@ class ButtonCardScriptsTest {
         }
     }
 
+    /** Judging an answer goes through it, brackets and all. One that's too much for that is as any other Vitro can't show. */
+    @Test fun `an answer too deep to judge makes it a web card, not one that waits for good`() {
+        put("light.a", "on")
+        for (color in listOf("'var(--a, '.repeat(9000) + 'red' + ')'.repeat(9000)", "'color-mix(in srgb, '.repeat(9000) + 'red' + ', red)'.repeat(9000)", "'calc('.repeat(20000) + '1' + ')'.repeat(20000)")) {
+            val config = config("""{"entity":"light.a","name":"Deep","styles":{"name":[{"color":"[[[ return $color ]]]"}]}}""")
+            FrameLayout(activity).also { activity.addContentView(it, ViewGroup.LayoutParams(300, 200)) }.addView(CustomButtonCardView(ctx, config))
+            until(color) { config.compat.route == CardRoute.ISLAND }
+        }
+    }
+
     @Test fun `icons and colors Vitro can't show make it a web card, others don't`() {
         put("light.a", "on")
         fun routed(json: String): CardRoute {
