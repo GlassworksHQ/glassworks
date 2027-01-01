@@ -7,7 +7,10 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -36,6 +39,7 @@ class FirstReadPage(
     val asked = ArrayList<Asked>()
     val watchers = ArrayList<(Boolean) -> Unit>()
     val services = ArrayList<Pair<String, (Boolean) -> Unit>>()
+    val opened = ArrayList<String>()
     val store = EntityStore()
     val activity: Activity
     val page: VitroView
@@ -56,6 +60,7 @@ class FirstReadPage(
         page.useTestSession(testSession(
             store = store, haConfig = { config }, haConnected = { true },
             watchConnection = { heard -> watchers += heard; { watchers -= heard } },
+            openMoreInfo = { opened += it },
             callServiceThen = { _, service, _, _, done -> services += service to done },
             callWs = { msg, done ->
                 asked += Asked(msg.getString("type"), msg, { done(true, it, null) }, { done(false, null, it) })
@@ -111,6 +116,27 @@ class FirstReadPage(
     fun subscriptions(type: String) = asked.filter { it.type == type }
 
     fun picture(): Bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888).also { root.draw(Canvas(it)) }
+
+    /** Send a finger through the page at the actual location, including an invisible placeholder. */
+    fun touch(target: View, dy: Int = 0, beforeUp: () -> Unit = {}) {
+        val box = Rect(0, 0, target.width, target.height)
+        root.offsetDescendantRectToMyCoords(target, box)
+        check(!box.isEmpty && root.height > box.centerY())
+        val down = SystemClock.uptimeMillis()
+        fun send(action: Int, delta: Int) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, box.exactCenterX(), box.exactCenterY() + delta, 0)
+            root.dispatchTouchEvent(event)
+            event.recycle()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+        }
+        send(MotionEvent.ACTION_DOWN, 0)
+        if (dy != 0) {
+            for (i in 1..10) send(MotionEvent.ACTION_MOVE, dy * i / 10)
+            repeat(12) { send(MotionEvent.ACTION_MOVE, dy) } // Stop before lifting so the page won't fling.
+        }
+        beforeUp()
+        send(MotionEvent.ACTION_UP, dy)
+    }
 
     fun close() {
         page.closeIslands()

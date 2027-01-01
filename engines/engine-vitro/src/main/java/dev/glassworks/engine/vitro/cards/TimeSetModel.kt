@@ -51,14 +51,9 @@ internal class TimeSetModel {
         val data = JSONObject().put("entity_id", state.entityId)
         when (state.domain) {
             "datetime" -> {
-                val at = zoned(state.state) ?: return null
+                val at = ProfileDateTime.zoned(state.state) ?: return null
                 val local = at.toLocalDateTime().withHour(next.hour).withMinute(next.minute).withSecond(next.second)
-                // TZDate.setHours first interprets the wall time on the device. Its offset in the
-                // profile zone picks the occurrence in a fold. A gap moves ahead by the gap length.
-                val device = local.atZone(HaLocale.deviceTimeZone().toZoneId())
-                val preferred = at.zone.rules.getOffset(device.toInstant())
-                val updated = ZonedDateTime.ofLocal(local, at.zone, preferred)
-                data.put("datetime", ISO.format(updated.toInstant()))
+                data.put("datetime", ProfileDateTime.iso(local))
             }
             else -> {
                 data.put("time", next.toString())
@@ -72,7 +67,6 @@ internal class TimeSetModel {
     }
 
     companion object {
-        private val ISO = DateTimeFormatterBuilder().appendInstant(3).toFormatter()
         private val TIME = Regex("""^(\d{1,2}):(\d{2})(?::(\d{2}))?""")
 
         fun supports(s: EntityState) = s.domain == "time" || s.domain == "datetime" ||
@@ -80,26 +74,40 @@ internal class TimeSetModel {
 
         fun disabled(s: EntityState) = s.state == "unavailable" || s.state == "unknown"
 
-        private fun zoned(value: String): ZonedDateTime? {
-            val iso = value.replace(' ', 'T')
-            val instant = try {
-                OffsetDateTime.parse(iso).toInstant()
-            } catch (_: DateTimeException) {
-                try {
-                    LocalDateTime.parse(iso).atZone(HaLocale.deviceTimeZone().toZoneId()).toInstant()
-                } catch (_: DateTimeException) {
-                    return null
-                }
-            }
-            return instant.atZone(HaLocale.timeZone().toZoneId())
-        }
-
         private fun parse(state: EntityState): Time? {
             if (disabled(state)) return null
-            if (state.domain == "datetime") return zoned(state.state)?.let { Time(it.hour, it.minute, it.second) }
+            if (state.domain == "datetime") return ProfileDateTime.zoned(state.state)?.let { Time(it.hour, it.minute, it.second) }
             val match = TIME.find(state.state.substringAfterLast(' ')) ?: return null
             val (h, m, s) = match.destructured
             return Time(h.toInt(), m.toInt(), s.toIntOrNull() ?: 0)
         }
+    }
+}
+
+/** HA's toZonedDate and setDateTimeValue, shared by datetime rows and the time-set feature. */
+internal object ProfileDateTime {
+    private val ISO = DateTimeFormatterBuilder().appendInstant(3).toFormatter()
+
+    fun zoned(value: String): ZonedDateTime? {
+        val iso = value.replace(' ', 'T')
+        val instant = try {
+            OffsetDateTime.parse(iso).toInstant()
+        } catch (_: DateTimeException) {
+            try {
+                LocalDateTime.parse(iso).atZone(HaLocale.deviceTimeZone().toZoneId()).toInstant()
+            } catch (_: DateTimeException) {
+                return null
+            }
+        }
+        return instant.atZone(HaLocale.timeZone().toZoneId())
+    }
+
+    fun iso(local: LocalDateTime): String {
+        // TZDate first interprets the wall time on the device. Its offset in the profile zone
+        // picks the occurrence in a fold. A gap moves ahead by the gap length.
+        val zone = HaLocale.timeZone().toZoneId()
+        val device = local.atZone(HaLocale.deviceTimeZone().toZoneId())
+        val preferred = zone.rules.getOffset(device.toInstant())
+        return ISO.format(ZonedDateTime.ofLocal(local, zone, preferred).toInstant())
     }
 }

@@ -209,6 +209,7 @@ adb_start
 [ -n "$GWA_ONCE" ] && LOOPS=$GWA_ONCE   # tests: run this many loops, then exit
 while true; do
   adb_harden
+  optimize_request
   adb_request
   adb_dialog_close
   adb_list

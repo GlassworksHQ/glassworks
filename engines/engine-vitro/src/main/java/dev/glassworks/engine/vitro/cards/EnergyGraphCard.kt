@@ -223,7 +223,7 @@ class EnergyGraphCardView internal constructor(
         }
         // Nothing here touches a view, for the power chart's sake: it's made on the graph thread ([aside]).
         fun make(): EnergyGraph = when {
-            meter != null -> EnergyMeterGraph.of(meter, input, forecasts)
+            meter != null -> EnergyMeterGraph.of(meter, input, forecasts, HaRelease.has(HaChange.SOLAR_FORECAST_TIMES, ctx.haConfig()))
             kind == Kind.USAGE -> EnergyUsageGraph.of(input, ctx.haConfig().optString("location_name"))
             // HA compares each zero-based rank to the limit. The summary instead truncates it with splice.
             kind == Kind.DEVICES -> EnergyDeviceGraphs(input, resource).detail(

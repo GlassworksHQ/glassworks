@@ -131,6 +131,8 @@ The entity, light, fan, cover, climate, alarm, vacuum and number cards. Before: 
 | A11 | `_controls` and `getGridOptions` as the entity's features change | Asked again with each state | A configured control is always the shell's; `followMushroomSize` | the tile never got its control; the slot kept its columns | match | `aControlComesAndGoesWithWhatTheEntitySupports`, `aSectionSlotTakesTheColumnsOfItsControls`, `mushroom-section-collapsible-grows` |
 | A12 | The badge of a vertical card, right to left (`shared/state-item.ts`) | `left: -3px` | `snapMushroomIcon` | upper right | match | `theBadgeIsOnTheUpperLeftOfAVerticalIconInHebrew`, `rtl-he-mushroom-look-vertical-badge` |
 | A13 | The cover card's `renderIcon`, closed or closing | `--rgb-state-cover-closed`; disabled only while unavailable | `mushroomIconColor` | the disabled color, whatever a theme says | match | `aClosedCoverTakesTheThemesColor` |
+| A14 | `getGridOptions` of a card whose entity is gone: `_controls` is empty without a state object (light, cover, climate, vacuum) | One row; the fan, alarm, number, select and lock cards keep two | `HaGridSize.of`'s `missing` | two rows for all | match | `aRemovedEntitysSlotKeepsTheRowOnlyOfACardThatAlwaysHasControls`, `mushroom-section-entity-removed` |
+| A15 | An alarm's `pulse` (card and chip) as Android's animations go off and on | — | `MushroomSpin`, as every other motion | it stood still for good, and its card wasn't marked as moving | match | `aMovingMushroomIconFollowsAndroidsAnimationsAndItsStackEveryIconInIt` |
 
 ## Cards with controls: where the parts sit (`shared/card.ts`, `shared/state-item.ts`, `utils/base-card.ts`)
 

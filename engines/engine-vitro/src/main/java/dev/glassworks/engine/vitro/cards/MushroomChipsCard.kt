@@ -99,7 +99,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     /** Whether the next timed check is posted (tests: nothing is while the card isn't shown). */
     internal val timedTickPosted: Boolean get() = timedTick.isPosted
 
-    internal fun pulseForTests(chip: View): MushroomPulse? = (chip as? ChipView)?.pulse
+    internal fun pulseForTests(chip: View): MushroomSpin? = (chip as? ChipView)?.pulse
 
     private fun nextTimedCheck(): Long =
         minOf(TIMED_CHECK_MS, VisibilityCondition.msUntilNextTimeBound(timedConditions) ?: TIMED_CHECK_MS)
@@ -360,7 +360,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         val icon = MdiIconView(ctx.context)
 
         /** The alarm chip's; made with the first state that has it pulse. */
-        var pulse: MushroomPulse? = null
+        var pulse: MushroomSpin? = null
         val label = TextView(ctx.context)
 
         /** mushroom-chip's `.avatar`, made with the first picture; its place is kept while [picture] is set, loaded or not. */
@@ -633,7 +633,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                                 s.mushroomOwnColor()?.takeIf { c.optBoolean("use_light_color") } ?: mushroomLightColor(ctx)
                             "alarm-control-panel" -> {
                                 val pulses = mushroomAlarmPulses(s.state)
-                                if (pulses && chip.pulse == null) chip.pulse = MushroomPulse(icon)
+                                if (pulses && chip.pulse == null) chip.pulse = MushroomSpin(icon).also { it.play(IconMotion.PULSE) }
                                 chip.pulse?.on = pulses
                                 mushroomAlarmColor(ctx, s.state)
                             }

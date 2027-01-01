@@ -1357,6 +1357,15 @@ class ManageServer(
             "/action/reload" -> run("reload", "reload the dashboard", a::reloadDashboard)
             "/action/restart" -> run("restart", "restart the app", a::restartApp)
             "/action/update" -> run("update", "check for updates", a::checkForUpdates)
+            "/action/optimize" -> {
+                if (s.with == SignedInWith.HOME_ASSISTANT) {
+                    stillAdministrator(s, CheckFor.ACTION)?.let { problem ->
+                        return html(403, pages.overview(host.status(), viewer, a, null, host.update(), problem = problem))
+                    }
+                }
+                if (host.optimize()) event("${who(s)}: ${manageText("manage.about.optimize")}")
+                HttpResponse.seeOther("/about")
+            }
             "/action/reboot" -> {
                 if (!a.canReboot) return HttpResponse.seeOther("/")
                 if (s.with == SignedInWith.HOME_ASSISTANT) {

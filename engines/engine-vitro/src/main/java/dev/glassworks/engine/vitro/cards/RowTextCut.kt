@@ -13,6 +13,7 @@ import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import dev.glassworks.engine.vitro.ui.GeckoMarkerRun
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.unspaceBidiMarks
 import kotlin.math.ceil
 
 /** A row keeps the clusters at the paragraph's visual start, up to the ellipsis (#3045, #3111). */
@@ -35,7 +36,7 @@ internal object RowTextCut {
      * marker is (not kerned against the last kept char), on one line at least [width] px wide that isn't cut again.
      */
     fun layout(kept: CharSequence, paint: TextPaint, width: Int, alignment: Layout.Alignment, dir: TextDirectionHeuristic): Layout {
-        val shown = SpannableStringBuilder(kept).append(GeckoTextCut.ELLIPSIS).apply {
+        val shown = SpannableStringBuilder(kept).also { unspaceBidiMarks(it) }.append(GeckoTextCut.ELLIPSIS).apply {
             setSpan(GeckoMarkerRun(), length - 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         val w = ceil(Layout.getDesiredWidth(shown, paint).toDouble()).toInt().coerceAtLeast(width.coerceAtLeast(1))

@@ -8,6 +8,7 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.update.Optimization
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,6 +37,45 @@ class ManageAboutStarTest {
             val text = page(bad)
             assertFalse("<b>Commit</b>" in text || "/commit/" in text || "bad()" in text)
         }
+    }
+
+    @Test fun optimizeRequiresAnEligibleAnswerAndASignedInPostWithCsrf() {
+        val f = ManageFixture()
+        val version = SettingsItem.Info({ "Glassworks 1.3" }, { "" })
+        f.statusFn = { f.status.copy(sections = f.status.sections + SettingsSection("about", "About", listOf(version))) }
+        val b = f.Browser()
+        val path = "/action/optimize"
+        f.optimization = Optimization.NO
+        f.canOptimize = true
+        b.post(path, emptyMap())
+        b.signInWithHa()
+        assertEquals(403, b.post(path, emptyMap()).status)
+        b.get(path)
+        assertEquals(0, f.optimizeRequests)
+        for (state in Optimization.entries) {
+            f.optimization = state
+            val page = b.get("/about").text()
+            val allowed = state == Optimization.NO || state == Optimization.INCONCLUSIVE
+            assertEquals(allowed, path in page)
+            assertEquals(allowed, "Makes Glassworks open faster. Takes a few minutes." in page)
+            if (allowed) {
+                val row = page.substringAfter("""<div class="row go">""", "").substringBefore("</form>")
+                assertTrue(row, "<b>Optimized: " in row)
+                assertTrue(row, if (state == Optimization.NO) "No</b>" in row else "Couldn" in row)
+                assertFalse(row, "<em>" in row)
+                assertTrue(row, """<button class="pill sm" type="submit">Optimize</button>""" in row)
+            }
+        }
+        f.optimization = Optimization.NO
+        val form = mapOf("csrf" to b.csrf())
+        assertEquals(303, b.post(path, form).status)
+        assertEquals(1, f.optimizeRequests)
+        f.attempted = true
+        assertTrue("still isn’t optimized. Try again later." in b.get("/about").text())
+        f.canOptimize = false
+        assertFalse(path in b.get("/about").text())
+        b.post(path, form)
+        assertEquals(1, f.optimizeRequests)
     }
 
     @Test fun aboutFollowsAnOptimizationAndOnlyOffersIdleAdviceForNo() {

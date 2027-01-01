@@ -229,7 +229,7 @@ object VitroSupport {
             // The cell is a flex box: `text-align` doesn't move the icon in it.
             "text-align",
         ),
-        "entity_picture" to setOf("width", "border-radius", "opacity", "color",
+        "entity_picture" to setOf("width", "height", "border-radius", "opacity", "color",
             "padding", "padding-top", "padding-right", "padding-bottom", "padding-left"),
         "grid" to setOf(
             "grid-template-areas", "grid-template-columns", "grid-template-rows", "gap", "grid-gap", "column-gap",

@@ -5,7 +5,9 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Application
+import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaGraph
 import dev.glassworks.engine.vitro.cards.WeatherCardView
@@ -56,6 +58,51 @@ class WeatherFirstReadTest {
     private fun FirstReadPage.shows(text: String) = all(card).any { it is TextView && it.isShown && it.text.toString() == text }
 
     @After fun close() { open?.close() }
+
+    @Test fun tapsOnTheWaitingForecastNeverReachTheCard() {
+        for (density in FirstReadPage.DENSITIES) {
+            val p = page(density = density)
+            val days = p.card.standIn
+            p.touch(days)
+            p.idle(600)
+            assertTrue(p.card.room.shows)
+            p.touch(days)
+            p.touch(days) { p.answer(forecast("daily")) }
+            assertEquals("a finger that started on the forecast placeholder", emptyList<String>(), p.opened)
+            // The real days have their own horizontal scroller. It gets the very next gesture.
+            val actions = mutableListOf<Int>()
+            days.setOnTouchListener { _, event -> actions += event.actionMasked; false }
+            p.touch(days)
+            assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), actions)
+        }
+    }
+
+    @Test fun aWaitingForecastKeepsTheCardsOwnActionButTakesNoHoldOrDoubleTap() {
+        val p = page(more = ""","show_current":false,"hold_action":{"action":"more-info"},"double_tap_action":{"action":"more-info"}""")
+        val days = p.card.standIn
+        p.idle(600)
+        p.touch(days) { p.idle(800) }
+        p.touch(days)
+        p.touch(days)
+        p.idle(600)
+        assertTrue(p.opened.isEmpty())
+        assertFalse(days.isShown)
+        assertTrue(p.card.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertEquals(listOf("weather.home"), p.opened)
+    }
+
+    @Test fun thePageCanScrollFromTheWaitingForecast() {
+        val p = page()
+        val scroll = requireNotNull(p.page.currentScroll())
+        scroll.getChildAt(0).minimumHeight = 2 * p.root.height
+        p.idle(600)
+        p.touch(p.card.standIn, dy = -90)
+        val moved = scroll.scrollY
+        assertTrue(moved > 0)
+        p.touch(p.card.standIn, dy = 90)
+        assertTrue(scroll.scrollY < moved)
+        assertTrue(p.opened.isEmpty())
+    }
 
     @Test fun nothingMovesAtAnyDensity() {
         for (density in FirstReadPage.DENSITIES) for (sections in listOf(false, true)) for (type in listOf("daily", "hourly", "twice_daily")) {

@@ -104,7 +104,7 @@ internal class LinkCutText(context: Context) : GeckoCutText(context), Underlines
         super.onDraw(canvas)
         GeckoUnderline.draw(this, canvas)
         canvas.restore()
-        if (x != null) canvas.drawText(ELLIPSIS, x, (baseline + lineBoxShiftPx).toFloat(), marker.apply { set(paint); color = plainColor })
+        if (x != null) canvas.drawText(ELLIPSIS, x, (baseline + lineBoxShiftPx).toFloat(), marker.apply { set(paint); letterSpacing = 0f; color = plainColor })
     }
 
     private val marker = TextPaint()

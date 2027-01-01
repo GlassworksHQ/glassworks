@@ -1573,6 +1573,7 @@ while true; do
   fw_request   # an explicit firmware request runs first (and restarts the agent when done)
   thread_leave # "Leave Thread network", in every mode
   thread_stored
+  optimize_request
   adb_request  # Manage's Allow, Remove, or Network ADB request, in every mode
   adb_net_apply # enforce Network ADB lease expiry / keep TCP ADB closed when off or insecure
   adb_dialog_close   # Android's own dialog, once Manage answered it
