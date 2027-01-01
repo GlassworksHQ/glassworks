@@ -73,6 +73,14 @@ class LockdownTest {
         assertTrue(https, https.startsWith("https://192.0.2.10:8123 isn't the Home Assistant address the panel started with"))
     }
 
+    /** A language's listeners run on the thread that changed it, and GeckoView's port takes messages on the main thread only. */
+    @Test fun `a new language reaches the extension on the main thread`() {
+        val main = mutableListOf<Long>()
+        val lockdown = Lockdown("test") { ms, _ -> main += ms }
+        lockdown.languageChanged()
+        assertEquals(listOf(0L), main)
+    }
+
     /** The extension never connects: after [Lockdown.READY_TIMEOUT_MS] the page says so, and the load still waits. */
     @Test fun `a lockdown that doesn't start says so after the timeout, and nothing loads`() {
         val timers = mutableListOf<Pair<Long, () -> Unit>>()

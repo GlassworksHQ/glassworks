@@ -70,7 +70,7 @@ internal class Lockdown(
     )
 
     override fun attach(runtime: GeckoRuntime) {
-        Language.addListener(::sendWords)
+        Language.addListener(::languageChanged)
         // Started again if Gecko had it installed but stopped (#1890): its background script then connects as usual.
         ensureRunning(runtime.webExtensionController, LOCATION, ID, logTag).accept({ started ->
             started?.extension?.setMessageDelegate(object : WebExtension.MessageDelegate {
@@ -133,6 +133,9 @@ internal class Lockdown(
 
     /** What the extension's note and a blocked frame say, in the panel's language. It puts the address where `{host}` is. */
     private fun sendWords() = send(JSONObject().put("type", "words").put("words", JSONObject(words())))
+
+    /** On whichever thread changed the language; the port is the main thread's. */
+    internal fun languageChanged() = later(0) { sendWords() }
 
     private fun send(message: JSONObject) {
         runCatching { port?.postMessage(message) }.onFailure { Log.w(logTag, "Lockdown: the extension didn't take a message", it) }
