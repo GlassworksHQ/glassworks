@@ -1736,6 +1736,12 @@ class LongLines(unittest.TestCase):
 class NonceGate(unittest.TestCase):
     """Only the current page's nonce may make the runner tap or swipe."""
 
+    def test_input_ends_the_tap_batch_but_not_the_swipes(self):
+        p, c = refstart(tempfile.mkdtemp(), taps=5, FAKE_EARLY_INPUT="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        for tier in c["order"]:
+            self.assertEqual([g[2] for g in c["gestures_sent"] if g[0] == tier], ["tap", "swipe", "swipe"])
+
     def test_a_stale_request_from_the_last_page_is_ignored(self):
         tmp = tempfile.mkdtemp()
         p, c = refstart(tmp, FAKE_STALE_READY="1")
@@ -1860,6 +1866,24 @@ class Restart(unittest.TestCase):
         self.assertIsNotNone(c.get("restart_page"))
         self.assertEqual(c["own_page_state"], "reference")
         self.assertIsNone(self.build(tmp)["graded"]["reference"]["per_run"][0]["start_error"])
+
+    def test_lost_force_stop_keeps_the_views_without_timing_the_restart(self):
+        for lost in ("stop", "and-proc"):
+            with self.subTest(lost=lost):
+                # The slow dashboard comes after the check for a process that survived the stop.
+                p, c = refstart(tempfile.mkdtemp(), taps=2, FAKE_LOST_STOP=lost, FAKE_RESTART_SLOW="8")
+                self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+                self.assertNotIn("force_stop_ignored", c)
+                self.assertIsNone(c["stop_mono"])
+                self.assertIsNone(c["proc_mono"])
+                self.assertEqual(c["restart_page"]["tier"], "start")
+                self.assertFalse(c.get("restart_done_missing"))
+                run = report.reference_run(c)
+                self.assertIsNone(run["start_ms"])
+                self.assertEqual(run["start_error"], "no force-stop marker in logcat")
+                self.assertEqual(sorted(run["tiers"]), ["heavy", "light", "typical", "typical-nocam"])
+                for entry in run["tiers"].values():
+                    self.assertEqual(entry["inp_ms"], 48)
 
     def test_a_lost_restart_done_line_doesnt_stall_the_run(self):
         """F8: only the restart page's `done` line is lost. The usable line is there, so the views
