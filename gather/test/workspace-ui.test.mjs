@@ -106,7 +106,7 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
       {
         frame: 'aqara-s1-plus',
         created: Date.now(),
-        expires: Date.now() + 7 * 24 * 60 * 60_000,
+        expires: new Date(2027, 1, 9, 12).getTime(),
         key: crypto.randomUUID(),
         pending: true,
         artifacts: [{ name: 'boot.img', size: 500 }],
@@ -125,7 +125,7 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
   assert.match(el('frameWork').textContent, /PR #42/);
   assert.match(el('frameFiles').querySelector('a').href, /files#/);
   assert.match(el('directory').textContent, /Review pending/);
-  assert.match(el('directory').textContent, /Ends after a week idle/);
+  assert.match(el('directory').textContent, /Ends Feb 9 unless somebody uses it/);
   el('metrics').querySelector('[data-view=files]').click();
   assert.ok(el('sessionsView').hidden);
   assert.equal(el('filesView').hidden, false);
@@ -135,6 +135,31 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
   assert.doesNotMatch(el('frameWork').textContent, /PR #42/);
   assert.doesNotMatch(el('frameFiles').textContent, /boot.img/);
   assert.ok(el('panelArt').hidden);
+});
+
+test('sessions that were quiet for a week fold away, unless one waits for a review', async (t) => {
+  const { window: w } = new JSDOM(read('index.html'), { url: 'https://gather.glassworks.dev/', runScripts: 'outside-only' });
+  t.after(() => w.close());
+  const day = 86400000,
+    idle = 30 * day;
+  const session = (title, days, more) => ({ frame: 'example', title, key: crypto.randomUUID(), idle, expires: Date.now() + idle - days * day, ...more });
+  const data = {
+    frames: [{ id: 'example', name: 'Example panel', status: 'alpha' }],
+    rooms: [session('Yesterday', 1), session('To review', 20, { pending: true }), session('Long ago', 20)],
+    local: true,
+  };
+  w.fetch = async (url) => Response.json(url === '/workspace' ? data : []);
+  answerPaths(w);
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
+  w.eval(app());
+  await delay(0);
+  const list = w.document.getElementById('directory');
+  const names = (box) => [...box.children].filter((row) => row.className === 'session').map((row) => row.querySelector('strong').textContent);
+  const quiet = list.querySelector('details');
+  assert.deepEqual(names(list), ['Yesterday', 'To review']);
+  assert.deepEqual(names(quiet), ['Long ago']);
+  assert.equal(quiet.open, false);
+  assert.equal(quiet.querySelector('summary').textContent, 'Quiet for more than a week · 1');
 });
 
 test('a remembered owner seat answers an invitation, never a maintainer’s own link', async (t) => {
@@ -176,7 +201,7 @@ test('a remembered seat outlasts the room, and one the server calls over is forg
   const at = (days) => Date.now() - days * 86400000;
   const asked = [];
   const seat = (key, days) => [key.slice(0, 24), { key, name: 'Seat ' + key[0], at: at(days) }];
-  w.localStorage.setItem('gather.seats', JSON.stringify(Object.fromEntries([seat(open, 20), seat(over, 9), seat(old, 90), seat(moved, 3)])));
+  w.localStorage.setItem('gather.seats', JSON.stringify(Object.fromEntries([seat(open, 20), seat(over, 9), seat(old, 190), seat(moved, 3)])));
   w.fetch = async (url, init) => {
     if (url !== '/seat') return new Response(null, { status: 401 });
     const key = init.headers.Authorization.slice(7);

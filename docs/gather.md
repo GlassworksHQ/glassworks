@@ -45,7 +45,7 @@ You can remove a guest AI or observers at any time. A maintainer's own coding ag
 **Agent** badge and a name like “robin's agent”, so you can always tell it from the person. It can propose a step and
 the owner decides whether it runs.
 Ending the session deletes the conversation and files for everyone. So
-does a week without activity. Anything someone already downloaded stays with them.
+does a month without activity. Links nobody used yet, a guest AI and observers already end after a quiet week. Anything someone already downloaded stays with them.
 
 ## If you're installing with Kiln
 

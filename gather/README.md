@@ -45,7 +45,9 @@ NEXT_PUBLIC_KILN_BENCH=1 npm run dev -w @glassworks/kiln-app -- --hostname 127.0
 | Checks an owner can run alone, with no room | [checks](checks) |
 | The terminal runner and research drafts | [cli.mjs](cli.mjs), [cli](cli) |
 
-A room lasts until someone ends it or a week passes with no activity. Then its messages and files are deleted. The
+A room lasts until someone ends it or a month (30 days) passes with no activity. Then its messages and files are deleted.
+Links nobody used yet, a guest AI and observers end after a quiet week: [idle.mjs](worker/src/idle.mjs) has both times. An
+invitation nobody used in that week gets a new link when a maintainer opens the room again. The
 bucket deletes any object after a day, so the room's alarm copies each file to a new object every 18 hours, whether or
 not anyone is there. A failed copy is tried again every five minutes and never holds up the other files.
 
@@ -529,7 +531,8 @@ computer:
 npm run wake --prefix gather/worker
 ```
 
-Since sessions last a week, fix forward. Don't go back to a version from before that: it counts activity with one day.
+Since sessions last a month, fix forward. Don't go back to a version from before that: it counts activity with a week, and
+then a session that is used ends on the day it already had.
 
 The hosted Worker needs `GITHUB_CLIENT_ID` and the secret `GITHUB_CLIENT_SECRET`, from a GitHub App installed on this
 repository with read access to metadata, and callback `https://gather.glassworks.dev/auth/callback`. Archiving a stock
