@@ -146,6 +146,8 @@
   "explain.loaderStopped.title": "Koppla ur panelen och börja om",
   "explain.loaderStopped.fix": "Starta den i återställningsläget igen och försök på nytt. Om det stannar igen, använd en annan USB-datakabel eller port.",
   "explain.cable.fix": "Prova en annan USB-datakabel eller port och försök igen.",
+  "explain.notAnswering.title": "{app} svarar inte än",
+  "explain.notAnswering.fix": "{app} kanske fortfarande startar. Vänta en minut och klicka sedan på Försök igen.",
   "explain.slowStart.title": "Din panel tar lite tid på sig att starta",
   "explain.slowStart.fix": "Koppla ur din panel, koppla in den igen och klicka på Slutför konfigurationen.",
   "explain.tips.written.recovery.title": "Återställningsläget fungerar fortfarande.",

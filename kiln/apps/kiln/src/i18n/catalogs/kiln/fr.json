@@ -146,6 +146,8 @@
   "explain.loaderStopped.title": "Débranche ton panneau, puis recommence",
   "explain.loaderStopped.fix": "Remets-le en mode de récupération, puis réessaie. S’il s’arrête encore, utilise un autre câble USB de données ou un autre port.",
   "explain.cable.fix": "Essaie un autre câble USB de données ou un autre port, puis réessaie.",
+  "explain.notAnswering.title": "{app} ne répond pas encore",
+  "explain.notAnswering.fix": "{app} est peut-être encore en train de démarrer. Attends une minute, puis clique sur Réessayer.",
   "explain.slowStart.title": "Ton panneau met du temps à démarrer",
   "explain.slowStart.fix": "Débranche ton panneau, rebranche-le et clique sur « Terminer la configuration ».",
   "explain.tips.written.recovery.title": "Le mode de récupération fonctionne toujours.",

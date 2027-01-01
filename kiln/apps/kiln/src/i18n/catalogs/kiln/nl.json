@@ -146,6 +146,8 @@
   "explain.loaderStopped.title": "Koppel je paneel los en begin opnieuw",
   "explain.loaderStopped.fix": "Zet het weer in herstelmodus en probeer het opnieuw. Stopt het weer, gebruik dan een andere USB-datakabel of poort.",
   "explain.cable.fix": "Probeer een andere USB-datakabel of poort en probeer het opnieuw.",
+  "explain.notAnswering.title": "{app} reageert nog niet",
+  "explain.notAnswering.fix": "Misschien start {app} nog op. Wacht een minuut en klik daarna op Opnieuw proberen.",
   "explain.slowStart.title": "Je paneel doet er even over om op te starten",
   "explain.slowStart.fix": "Haal je paneel los, sluit het weer aan en klik op Instellen afronden.",
   "explain.tips.written.recovery.title": "Herstelmodus werkt nog steeds.",

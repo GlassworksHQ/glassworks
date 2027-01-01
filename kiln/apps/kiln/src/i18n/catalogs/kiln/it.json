@@ -146,6 +146,8 @@
   "explain.loaderStopped.title": "Scollega il pannello e ricomincia",
   "explain.loaderStopped.fix": "Rimettilo in modalità di ripristino e riprova. Se si ferma di nuovo, usa un altro cavo USB dati o un’altra porta.",
   "explain.cable.fix": "Prova un altro cavo USB dati o un’altra porta, poi riprova.",
+  "explain.notAnswering.title": "{app} non risponde ancora",
+  "explain.notAnswering.fix": "Forse {app} si sta ancora avviando. Aspetta un minuto, poi fai clic su Riprova.",
   "explain.slowStart.title": "Il tuo pannello ci sta mettendo un po’ ad avviarsi",
   "explain.slowStart.fix": "Scollega il pannello, ricollegalo e clicca su «Completa la configurazione».",
   "explain.tips.written.recovery.title": "Modalità di ripristino ancora funzionante.",

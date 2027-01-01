@@ -146,6 +146,8 @@
   "explain.loaderStopped.title": "Desconecta tu panel y vuelve a empezar",
   "explain.loaderStopped.fix": "Ponlo otra vez en modo de recuperación y vuelve a intentarlo. Si se detiene de nuevo, usa otro cable USB de datos u otro puerto.",
   "explain.cable.fix": "Prueba otro cable USB de datos u otro puerto y vuelve a intentarlo.",
+  "explain.notAnswering.title": "{app} aún no responde",
+  "explain.notAnswering.fix": "Puede que {app} aún se esté iniciando. Espera un minuto y pulsa «Volver a intentarlo».",
   "explain.slowStart.title": "Tu panel está tardando en arrancar",
   "explain.slowStart.fix": "Desconecta tu panel, vuelve a conectarlo y pulsa «Finalizar la configuración».",
   "explain.tips.written.recovery.title": "El modo de recuperación aún funciona.",

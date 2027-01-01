@@ -146,6 +146,8 @@
   "explain.loaderStopped.title": "Desconecte o painel e comece de novo",
   "explain.loaderStopped.fix": "Coloque-o de volta no modo de recuperação e tente novamente. Se parar de novo, use outro cabo USB de dados ou outra porta.",
   "explain.cable.fix": "Tente outro cabo USB de dados ou outra porta e tente novamente.",
+  "explain.notAnswering.title": "{app} ainda não está respondendo",
+  "explain.notAnswering.fix": "O {app} ainda pode estar iniciando. Espere um minuto e clique em Tentar novamente.",
   "explain.slowStart.title": "Seu painel está demorando um pouco para ligar",
   "explain.slowStart.fix": "Desconecte seu painel, conecte de novo e clique em Concluir a configuração.",
   "explain.tips.written.recovery.title": "O modo de recuperação ainda funciona.",

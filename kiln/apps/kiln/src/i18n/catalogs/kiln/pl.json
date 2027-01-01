@@ -146,6 +146,8 @@
   "explain.loaderStopped.title": "Odłącz panel i zacznij od nowa",
   "explain.loaderStopped.fix": "Uruchom go ponownie w trybie odzyskiwania i spróbuj jeszcze raz. Jeśli znów się zatrzyma, użyj innego kabla USB do transmisji danych lub innego portu.",
   "explain.cable.fix": "Użyj innego kabla USB do transmisji danych lub innego portu i spróbuj ponownie.",
+  "explain.notAnswering.title": "{app} jeszcze nie odpowiada",
+  "explain.notAnswering.fix": "{app} może się jeszcze uruchamiać. Poczekaj minutę, a potem kliknij Spróbuj ponownie.",
   "explain.slowStart.title": "Twój panel uruchamia się chwilę dłużej",
   "explain.slowStart.fix": "Odłącz panel, podłącz go z powrotem i kliknij „Dokończ konfigurację”.",
   "explain.tips.written.recovery.title": "Tryb odzyskiwania nadal działa.",

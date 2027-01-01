@@ -13,6 +13,7 @@ import { kilnFrame as nspanel } from '@glassworks/sonoff-nspanel-pro-gen2-instal
 import { kilnFrame as xl } from '@glassworks/shelly-wall-display-xl-installer/kiln';
 import { LeaveGuard } from '../src/components/LeaveGuard';
 import { explain } from '../src/wizard/explain';
+import { NotAnswering } from '../src/setup/notAnswering';
 import { registry } from '../src/wizard/registry';
 import { Wizard } from '../src/wizard/Wizard';
 import { device, installed, page as freshPage, type Device } from './faults/firstStart';
@@ -227,6 +228,8 @@ describe('on every frame with this pick', () => {
 });
 
 describe('a panel whose radio may still be written', () => {
+  /** what set-up says while Glassworks doesn't answer; its "installed" has "stall" in it */
+  const SILENT = 'Glassworks isn\'t answering yet. Make sure it\'s installed and open on your panel, then try again.';
   const RADIO = ['aqara-s1-plus', 'sonoff-nspanel-pro-120', 'sonoff-nspanel-pro-gen2'];
   const card = () => document.querySelector('section.card')!.textContent!;
   /** nothing to pull out, and no other port or cable before the five minutes are named */
@@ -268,6 +271,9 @@ describe('a panel whose radio may still be written', () => {
   it.each(RADIO.flatMap((id) => ([
     ['an unknown stop', new Error('something else')], ['a lost connection', new DOMException('The device was disconnected.', 'NotFoundError')],
     ['a lost transfer', new DOMException('A transfer error has occurred.', 'NetworkError')], ['a first start that took too long', new StartupUnconfirmed()],
+    ['a transfer error', new Error('transferOut: a transfer error has occurred')], ['a stalled transfer', new Error('transferOut stalled')],
+    ['a connection that ended', new Error('The connection ended during the install, so Kiln couldn\'t tell whether the app is on the device.')],
+    ['an app that isn\'t answering', new Error(SILENT)], ['an app that isn\'t answering, as set-up says it', new NotAnswering('Glassworks', SILENT)],
   ] as const).map(([what, e]) => [id, what, e] as const)))('%s: nor does %s after the install, or its More help', async (id, _, e) => {
     const s = freshPage({ on: [] });
     s.store.dispatch({ type: 'fail', failure: explain(e, 3, 'none', true) });
@@ -275,6 +281,33 @@ describe('a panel whose radio may still be written', () => {
     safe(card());
     await click('More help');
     safe(card());
+    s.close();
+  });
+
+  it('an app that isn\'t answering is no disconnect: wait, then try again, on any panel and from the set-up step itself', async () => {
+    const seen = [];
+    for (const frame of [xl, nspanel]) {
+      const t = await installed();
+      await pass(30_000);
+      act(() => { (t.s as unknown as { setUp: { d: { unreachable(): void } } }).setUp.d.unreachable(); });
+      const at = render(<Wizard session={t.s} frame={frame} base="/first-start" />);
+      expect(card()).toContain('Glassworks isn’t answering yet');
+      expect(card()).toContain('Glassworks may still be starting. Give it a minute, then click Try again.');
+      expect(card()).not.toMatch(/disconnected|unplug|another (cable|USB port)/i);
+      seen.push(t.s.store.state.failure?.raw);
+      at.unmount(); t.s.close(); registry.clear();
+    }
+    expect(seen).toEqual([SILENT, SILENT]);
+  });
+
+  it.each([
+    ['lululemon-mirror-1.1', 'Plug the cable straight into this computer (not a hub) or try another USB port, then try again.'],
+    ['shelly-wall-display-xl', 'Try another USB data cable or port, then try again.'],
+  ])('%s, without such a radio, keeps the cable advice for a real transfer error', async (id, advice) => {
+    const s = freshPage({ on: [] });
+    s.store.dispatch({ type: 'fail', failure: explain(new Error('transferOut: a transfer error has occurred'), 3, 'none', true) });
+    render(<Wizard session={s} frame={await frameOf(id)} base="/first-start" />);
+    expect(card()).toContain(advice);
     s.close();
   });
 

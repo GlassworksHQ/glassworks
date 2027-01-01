@@ -2557,7 +2557,7 @@ export class ImageSession {
 
   /**
    * A device already flashed with Glassworks whose first start didn't finish (an error, or the page was reloaded):
-   * "One last click." again; set-up follows it, as after any first start.
+   * its pick again; set-up follows it, as after any first start.
    */
   finishFirstStart() {
     if (this.recipe.community || this.state.screen === 'working') return;

@@ -773,8 +773,10 @@ export function failureAdvice(
     fix = t('explain.wipeFailed.fix');
   } else if (f.loaderKept) {
     fix = tx(f.fix ?? '');
-  } else if (frame?.restoresControllerFirmwareOnRemoval && (fixKey === 'explain.fix.installed' || fixKey === 'explain.slowStart.fix')) {
-    fix = t('explain.fix.installedRadio'); // its first minutes may write the radio: nothing there says to unplug it
+  } else if (frame?.restoresControllerFirmwareOnRemoval && (fixKey === 'explain.fix.installed' || fixKey === 'explain.slowStart.fix'
+    || (fixKey === 'explain.disconnected.fix' && (happenedKey === 'explain.said.installed' || (s.flow === 'install' && f.at >= 3))))) {
+    // its first minutes, or a new radio role from set-up, may write the radio: nothing there says to unplug it or to use another port
+    fix = t('explain.fix.installedRadio');
   } else if (!isStorage) { // an erase that failed keeps its own fix
     if (isDenied) {
       const replacement = isSerialConnect

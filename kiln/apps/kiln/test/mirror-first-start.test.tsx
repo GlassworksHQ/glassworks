@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// "One last click." after the Mirror is flashed (Mirror run on #607, 2026-11-19): the Mirror refuses this browser's
+// The pick after the Mirror is flashed (Mirror run on #607, 2026-11-19): the Mirror refuses this browser's
 // key while it is still starting, so Kiln asks again on its own; a first start that didn't finish (an error, a
 // reload) can be finished again with no reflash; the screen says the glass stays dark; the log times each write.
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';

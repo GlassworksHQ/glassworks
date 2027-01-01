@@ -332,7 +332,7 @@ describe('the screens', () => {
     ]);
   });
 
-  it('One last click says what Kiln does there', async () => {
+  it('the pick after the install says what Kiln does there', async () => {
     await show('image-adb');
     expect(screen.getByText(/Click Connect, and Kiln waits for it, then switches its Wi-Fi on\./)).toBeTruthy();
     expect(document.querySelector('.ask')!.textContent).toContain('Pick Android (the Mirror)');

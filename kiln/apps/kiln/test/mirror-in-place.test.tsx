@@ -542,7 +542,7 @@ describe('Start over', () => {
     expect(b.image.canStartOver()).toBe(false);
   });
 
-  it('not after the install restarted into what it wrote: One last click offers the restore point', async () => {
+  it('not after the install restarted into what it wrote: the pick after it offers the restore point', async () => {
     const r = rig();
     await toReceive(r);
     await toRestorePoint(r);

@@ -124,7 +124,7 @@ Because WebUSB requires a user click whenever a device reconnects under a new US
 <table>
 <tr>
 <td width="50%"><img src="../../../docs/img/kiln/ask-fastboot.webp" alt="Your turn: One click to continue. The panel restarted into the installer. Nothing has been written yet. Pick USB download gadget in the list. Button: Choose the panel."></td>
-<td width="50%"><img src="../../../docs/img/kiln/ask-adb.webp" alt="Your turn: One last click. The panel is starting its new software. Leave its screen alone meanwhile. Pick QUAD-CORE R818 EVB2 in the list. Button: Choose the panel."></td>
+<td width="50%"><img src="../../../docs/img/kiln/ask-adb.webp" alt="Your turn: Not finished yet, pick the panel. The new software is already on your panel. Glassworks itself still has to be installed. Pick QUAD-CORE R818 EVB2 in the list. Button: Pick the panel. Link: I don’t see my panel."></td>
 </tr>
 <tr>
 <td><em>After U-Boot starts in RAM: click <b>Choose the panel</b> and select <code>USB download gadget</code>.</em></td>

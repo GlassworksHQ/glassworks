@@ -4,6 +4,7 @@ import { BackupRefused, BootMismatchError, BootUnreadableError, LoaderStopped, P
 import { kilnText as t } from '../i18n/kiln';
 import { nothingPicked, wentAway } from '../device/adbAsk';
 import { KeyBlocked } from '../device/usbKey';
+import { NotAnswering } from '../setup/notAnswering';
 import { diagnose, diagnosisAdvice } from './diagnosis';
 import type { Changed, Failure } from './state';
 
@@ -69,8 +70,7 @@ const rules = (): Rule[] => [
   { test: (e) => e instanceof WritesRefused && e.wrote, title: t('explain.writesStopped.title'), fix: t('explain.writesRefused.fix') },
   { test: (e) => e instanceof WritesRefused && e.why === 'flush', title: t('explain.writesRefused.title'), fix: t('explain.storageRefused.fixFlush') },
   { test: (e) => e instanceof WritesRefused, title: t('explain.writesRefused.title'), fix: t('explain.writesRefused.fix') },
-  // undo's checkRestorable and recovery-mode boot comparison, before any write; the reason is in `raw`, under More help.
-  // First, because its words ("install") match the disconnect rule's /stall/.
+  // undo's checkRestorable and recovery-mode boot comparison, before any write; the reason is in `raw`, under More help
   { test: (e) => e instanceof BootMismatchError, title: t('explain.bootMismatch.title'), fix: t('explain.bootMismatch.fix') },
   { test: (e) => e instanceof BootUnreadableError, title: t('explain.bootUnreadable.title'), fix: t('explain.bootUnreadable.fix') },
   { test: (e) => e instanceof BackupRefused, title: t('explain.backupRefused.title'), fix: t('explain.backupRefused.fix') },
@@ -84,12 +84,12 @@ const rules = (): Rule[] => [
   { test: (_, m) => /secure boot is enabled/.test(m), title: t('explain.secureBoot.title'), fix: t('explain.secureBoot.fix') },
   { test: (_, m) => /does not look like/.test(m), title: t('explain.unknownPanel.title'), fix: t('explain.unknownPanel.fix') },
   { test: (_, m) => /two reads of .* differ/.test(m), title: t('explain.unsteady.title'), fix: t('explain.unsteady.fix') },
-  // the app from its release (wizard/assets.ts, release/apk.ts), before the disconnect rule: its /stall/ is in "install"
-  // the release's own errors are matched on the English its code throws (wizard/assets.ts, release/apk.ts)
+  // the app from its release: its own errors are matched on the English its code throws (wizard/assets.ts, release/apk.ts)
   { test: (_, m) => /release to install yet/.test(m), title: t('explain.noRelease.title'), fix: t('explain.noRelease.fix') },
   { test: (_, m) => /^Couldn't (check for releases|download|verify the release)|^The release checksum|didn't match the published release/.test(m),
     title: t('explain.download.title'), fix: t('explain.download.fix') },
-  { test: (e, m) => lostTransfer(e) || /disconnect|transfer|LIBUSB|stall|No device selected|device was lost/i.test(m),
+  // `\bstall`, a stalled transfer: not the one in "installed", which an app that only isn't answering says too
+  { test: (e, m) => lostTransfer(e) || /disconnect|transfer|LIBUSB|\bstall|connection ended|No device selected|device was lost/i.test(m),
     title: t('explain.disconnected.title'), fix: t('explain.disconnected.fix') },
   { test: (_, m) => /SHA-256|installer files are missing|could not download|not in the manifest|HTTP \d/.test(m),
     title: t('explain.download.title'), fix: t('explain.download.fix') },
@@ -187,6 +187,8 @@ export function explain(
     ? { title: t('diagnosis.loader.title'), fix: t('explain.fix.undo') }
     : installed && nothingPicked(e)
       ? { title: t('explain.nothingPicked.title'), fix: t('explain.nothingPicked.fix') }
+    : e instanceof NotAnswering
+      ? { title: t('explain.notAnswering.title', { app: e.app }), fix: t('explain.notAnswering.fix', { app: e.app }) }
     // after an install it may only be restarting, or writing its radio: nothing to pull out or plug in elsewhere
     : installed && (wentAway(e) || lostTransfer(e))
       ? { title: t('explain.disconnected.title'), fix: t('ask.dropped') }

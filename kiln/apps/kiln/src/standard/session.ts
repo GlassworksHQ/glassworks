@@ -15,6 +15,7 @@ import type { SetupSteps, WifiSteps } from '../setup/channelSetup';
 import { explain, type FailureStop } from '../wizard/explain';
 import type { BootEvidence } from '../report/bootEvidence';
 import { AskBridge, Declined, flowUi } from '../wizard/flowUi';
+import { NotAnswering } from '../setup/notAnswering';
 import { doneHa, initial, reduce, type Action, type FastStartState, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
 import { identifyFrame } from './detectFrame';
@@ -124,7 +125,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
       here: () => !this.closed && this.s.screen === 'setup',
       done: () => this.finish(),
       // only while set-up is on screen: the first reason stands, and a try that ends later changes no other screen
-      unreachable: (e) => { if (this.s.screen === 'setup') this.fail(3, e ?? new Error(t('standard.notResponding', { app: f.app })), true); },
+      unreachable: (e) => { if (this.s.screen === 'setup') this.fail(3, e ?? new NotAnswering(f.app, t('standard.notResponding', { app: f.app })), true); },
       // which Glassworks is on the device decides how a Thread router gets its network (read-only)
       app: async () => {
         const v = await kioskVersion(this.panel!, this.lid(), f.appId);
