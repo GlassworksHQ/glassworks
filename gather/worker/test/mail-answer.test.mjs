@@ -286,6 +286,8 @@ test('only the owner gets in: the address, the sender and the sender’s proof',
     'SPF alone': { auth: { spf: 'pass', dkim: 'fail', dmarc: 'fail' } },
     'SPF and DMARC, without a signature': { auth: { spf: 'pass', dkim: 'gray', dmarc: 'pass' } },
     'a signature, but no DMARC': { auth: { spf: 'pass', dkim: 'pass', dmarc: 'gray' } },
+    // Resend keeps one value for each header, so a second From can only show as a DMARC check that wasn't made.
+    'maybe two From fields, of which one is left': { auth: { spf: 'pass', dkim: 'pass', dmarc: 'gray' }, field: 'Robin <robin@example.com>' },
     'a DMARC check that didn’t work': { auth: { ...passed, dmarc: 'processing_failed' } },
     'a signature check that didn’t work': { auth: { ...passed, dkim: 'processing_failed' } },
     'an unknown result': { auth: { ...passed, dmarc: 'unknown' } },
@@ -826,7 +828,10 @@ test('when in doubt, more is kept', () => {
 });
 
 test('a sender counts with both proofs, and nothing else', () => {
-  assert.equal(isGenuine({ dmarc: 'pass', dkim: 'pass' }), true);
+  // Every pair of Resend's words, whatever SPF says.
+  const words = ['pass', 'fail', 'gray', 'processing_failed', 'unknown', null, undefined, 'new'];
+  for (const spf of ['pass', 'fail'])
+    for (const dmarc of words) for (const dkim of words) assert.equal(isGenuine({ spf, dmarc, dkim }), dmarc === 'pass' && dkim === 'pass', `${spf} ${dmarc} ${dkim}`);
   for (const bad of [undefined, null, {}, 'pass', { dmarc: 'pass' }, { dkim: 'pass' }, { dmarc: 'gray', dkim: 'pass', spf: 'pass' }]) assert.equal(isGenuine(bad), false, JSON.stringify(bad));
   assert.equal(isAutomatic([['return-path', 'a@example.com']]), false);
   assert.equal(isAutomatic([]), false);

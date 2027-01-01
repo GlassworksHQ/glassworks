@@ -600,7 +600,7 @@
   "handoff.until": "Verloopt op {when}",
   "handoff.contactHint": "Een e-mailadres, of je naam op GitHub of Discord",
   "handoff.contactMail": "We mailen ons antwoord hierheen. Wie deze mailbox kan lezen, kan het lezen. Beheerders en hun codeeragenten zien je adres. We verwijderen het met het rapport. Onze e-maildienst bewaart verzonden e-mails tot 30 dagen.",
-  "handoff.contactAnswer": "Je kunt die e-mail ook beantwoorden. We bewaren je antwoord bij het rapport, zonder bijlagen.",
+  "handoff.contactAnswer": "Je kunt die e-mail ook beantwoorden. We bewaren je antwoord bij het rapport, zonder bijlagen. Onze e-maildienst bewaart de e-mail tot 30 dagen.",
   "handoff.expiresWeek": "Gather verwijdert dit rapport en de antwoorden op {when}. Een bericht van ons kan ze verlengen, tot hooguit twee weken in totaal.",
   "handoff.fileGone": "24 uur na het versturen verwijderd",
   "handoff.mail.on": "We mailen {address} als er een antwoord is",

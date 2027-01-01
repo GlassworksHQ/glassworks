@@ -615,7 +615,8 @@ dropped would never know. Everything below is dropped without a word to the send
   before anything is asked for, and nothing of it is counted or logged;
 - a sender other than the address our mail went to, or one Resend can't vouch for. DMARC and DKIM both have to pass in what
   Resend's own server found out (`authentication`). DKIM only passes there for a signature of the domain in `From`. SPF alone
-  never counts, and nothing a mail says about itself does. So nobody can answer from a domain without DMARC. A check
+  never counts, and nothing a mail says about itself does. So nobody can answer from a domain without DMARC:
+  Resend's word for that, `gray`, can also mean that a mail has no single sender, and its answer doesn't say which. A check
   that didn't work (`processing_failed`) is no proof either. Resend makes it once, when the mail arrives, so asking again
   wouldn't help;
 - a mail with more than one address in `From`;

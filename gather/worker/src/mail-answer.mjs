@@ -20,8 +20,11 @@ export function replyToken(env, address) {
 const domainOf = (address) => lowerAscii(address.slice(address.lastIndexOf('@') + 1));
 /**
  * Whether the sender is who From says, by what the server that took the mail found out itself. Both have to pass: DMARC, and a
- * signature of the domain in From. SPF alone is about another address, the envelope's. A domain without DMARC, a check that
- * didn't work and any word that isn't known here are no proof.
+ * signature of the domain in From. SPF alone is about another address, the envelope's. A check that didn't work and any word
+ * that isn't known here are no proof.
+ *
+ * `gray` for DMARC isn't either, although it is also what a domain without DMARC gets. It can mean that the mail has more than
+ * one From as well, and Resend's list of headers has only one value for each name, so nobody here could tell.
  */
 export const isGenuine = (auth) => auth?.dmarc === 'pass' && auth?.dkim === 'pass';
 

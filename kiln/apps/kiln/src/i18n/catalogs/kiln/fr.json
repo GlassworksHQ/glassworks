@@ -600,7 +600,7 @@
   "handoff.until": "Expire le {when}",
   "handoff.contactHint": "Un e-mail, ou ton nom GitHub ou Discord",
   "handoff.contactMail": "Nous enverrons notre réponse ici. Toute personne qui a accès à cette boîte peut la lire. Les mainteneurs et leurs agents de codage voient ton adresse. Nous la supprimons avec le rapport. Notre service d’e-mail garde les e-mails envoyés jusqu’à 30 jours.",
-  "handoff.contactAnswer": "Tu peux aussi répondre à cet e-mail. Nous gardons ta réponse avec le rapport, sans les pièces jointes.",
+  "handoff.contactAnswer": "Tu peux aussi répondre à cet e-mail. Nous gardons ta réponse avec le rapport, sans les pièces jointes. Notre service d’e-mail garde l’e-mail jusqu’à 30 jours.",
   "handoff.expiresWeek": "Gather supprime ce rapport et ses réponses le {when}. Un message de notre part peut les prolonger, jusqu’à deux semaines au total.",
   "handoff.fileGone": "Supprimé 24 heures après l’envoi",
   "handoff.mail.on": "Nous écrirons à {address} quand il y aura une réponse",
