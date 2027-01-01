@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.ColorDrawable
 import android.text.SpannableString
 import android.text.Spanned
@@ -141,13 +142,49 @@ class LetterSpacingStartTest {
     @Test fun theFullAdvanceDecidesWhetherARightAlignedLineFits() = densities { page, dp ->
         val line = GeckoCutText(page).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         val word = "HHHH"
+        val bearing = line.render("H", 0, (140 * dp).roundToInt(), Gravity.LEFT).edge()
         for (width in listOf(101, 140, 101)) {
             val box = (width * dp).roundToInt()
             val image = line.render(word, 12, box, Gravity.RIGHT)
             val keep = GeckoTextCut.keep(word, line.paint, box.toFloat(), dp)
             val expected = if (width == 140) word else word.take(keep) + "…"
             assertEquals("fit at $dp/$width", expected, line.layout.text.toString())
-            assertTrue("first letter at $dp/$width", image.edge() > 0)
+            val au = GeckoTextCut.appUnitsPerDevPx(dp)
+            val advance = GeckoTextCut.advances(word.take(keep), line.paint, au).sum() +
+                if (keep == GeckoTextCut.WHOLE) 0 else GeckoTextCut.markerWidth(line.paint, au)
+            val start = box - advance.toFloat() / au + bearing
+            assertTrue("right-aligned at $dp/$width expected $start, got ${image.edge()}", abs(image.edge() - start) < 2f)
+        }
+    }
+
+    @Test fun aSmallClipDrawsOnlyNearbyLinesOfLongSpacedMarkdown() {
+        Robolectric.buildActivity(Activity::class.java).setup().use {
+            val page = dashboardContext(it.get(), null)
+            val line = MdWrapText(page)
+            val drawn = mutableListOf<Int>()
+            val words = SpannableString(List(200) { "HHH" }.joinToString("\n"))
+            repeat(200) { i ->
+                val count = object : SpacedWord() {
+                    override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?) = 10
+                    override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+                        drawn += i
+                    }
+                }
+                words.setSpan(count, i * 4, i * 4 + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            for (mixed in listOf(false, true)) {
+                if (mixed) words.setSpan(LetterSpacingSpan(0.25f, null), 1, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                line.render(words, 12, 200, Gravity.LEFT)
+                assertEquals(200, line.lineCount)
+                val layout = line.layout
+                val top = layout.getLineBaseline(100) - 3
+                val clip = Canvas(Bitmap.createBitmap(200, 4, Bitmap.Config.ARGB_8888))
+                clip.translate(0f, -top.toFloat())
+                drawn.clear()
+                line.draw(clip)
+                assertTrue("mixed=$mixed drew ${drawn.size} lines", 100 in drawn && drawn.size <= 8)
+                if (!mixed) assertEquals("uniform text uses the source layout's visible range", listOf(100), drawn)
+            }
         }
     }
 

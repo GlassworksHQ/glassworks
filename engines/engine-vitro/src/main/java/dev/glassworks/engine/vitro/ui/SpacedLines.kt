@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -15,6 +16,8 @@ import android.text.style.LineBackgroundSpan
 import android.text.style.MetricAffectingSpan
 import android.text.style.ReplacementSpan
 import android.widget.TextView
+import kotlin.math.abs
+import kotlin.math.ceil
 
 /** A replacement that draws the letters it stands for, with the line's spacing. */
 internal abstract class SpacedWord : ReplacementSpan()
@@ -40,7 +43,12 @@ internal class SpacedLines(view: TextView, private val source: Layout) : Layout(
     private var line = 0
     private var active = 0f
     private val copy = text as SpannableStringBuilder
+    private val clip = Rect()
+    private var inkMargin = 0f
     private val shifts = Array(source.lineCount) { index -> shifts(view, index) }
+    private val commonShift = (shifts.firstOrNull { it.isNotEmpty() }?.first() ?: 0f).takeIf { dx ->
+        shifts.all { it.isEmpty() || it.size == 1 && it[0] == dx }
+    }
     private val backgrounds = copy.getSpans(0, copy.length, LineBackgroundSpan::class.java)
 
     init {
@@ -53,10 +61,24 @@ internal class SpacedLines(view: TextView, private val source: Layout) : Layout(
             size == layout.paint.textSize && spacing == layout.paint.letterSpacing && scale == layout.paint.textScaleX &&
             gravity == view.gravity && direction == view.layoutDirection
 
-    fun drawLines(canvas: Canvas) {
+    fun drawLines(canvas: Canvas, shadow: Float) {
+        // Only the source knows its justification. It can draw the whole visible range in one pass.
+        commonShift?.let { dx ->
+            if (dx == 0f) return source.draw(canvas)
+            val save = canvas.save()
+            canvas.translate(dx, 0f)
+            source.draw(canvas)
+            canvas.restoreToCount(save)
+            return
+        }
+        if (!canvas.getClipBounds(clip)) return
+        // A tight line can be much smaller than its font. Expand the search in pixels, not lines.
+        val margin = ceil(inkMargin + shadow).toInt()
+        val first = source.getLineForVertical(clip.top - margin)
+        val last = source.getLineForVertical(clip.bottom + margin)
         paint.set(source.paint)
-        if (backgrounds.isNotEmpty()) drawLineBackgrounds(canvas)
-        for (i in shifts.indices) {
+        if (backgrounds.isNotEmpty()) drawLineBackgrounds(canvas, first, last)
+        for (i in first..last) {
             line = i
             for (dx in shifts[i]) {
                 active = dx
@@ -68,9 +90,9 @@ internal class SpacedLines(view: TextView, private val source: Layout) : Layout(
         }
     }
 
-    private fun drawLineBackgrounds(canvas: Canvas) {
+    private fun drawLineBackgrounds(canvas: Canvas, first: Int, last: Int) {
         val spans = original as Spanned
-        for (i in shifts.indices) {
+        for (i in first..last) {
             for (background in backgrounds) {
                 if (spans.getSpanStart(background) < getLineEnd(i) && spans.getSpanEnd(background) > getLineStart(i)) {
                     background.drawBackground(canvas, paint, 0, width, getLineTop(i), getLineBaseline(i), getLineBottom(i),
@@ -87,7 +109,7 @@ internal class SpacedLines(view: TextView, private val source: Layout) : Layout(
         val aligned = view.alignmentFraction(source, index, rtl)
         val end = source.getLineVisibleEnd(index)
         var start = source.getLineStart(index)
-        if (start >= end) return floatArrayOf(0f)
+        if (start >= end) return floatArrayOf()
         val runs = ArrayList<Run>()
         val p = TextPaint()
         while (start < end) {
@@ -97,6 +119,7 @@ internal class SpacedLines(view: TextView, private val source: Layout) : Layout(
             for (span in copy.getSpans(start, to, MetricAffectingSpan::class.java)) {
                 if (span is ReplacementSpan && span !is SpacedWord) image = span else span.updateMeasureState(p)
             }
+            inkMargin = maxOf(inkMargin, 2f * p.textSize + abs(p.baselineShift))
             val space = if (image == null && p.letterSpacing != 0f && LetterSpacing.applies(original, start, to))
                 p.letterSpacing * p.textSize * p.textScaleX else 0f
             runs += Run(start, to, space, image)

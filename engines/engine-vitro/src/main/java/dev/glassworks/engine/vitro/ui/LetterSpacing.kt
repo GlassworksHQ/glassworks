@@ -95,5 +95,5 @@ internal fun TextView.drawCssLayout(canvas: Canvas, lines: Layout) {
     val plan = if (old != null && old.matches(this, lines)) old else SpacedLines(this, lines).also {
         setTag(R.id.vitro_spaced_layout, it)
     }
-    plan.drawLines(canvas)
+    plan.drawLines(canvas, (this as? CastingText)?.cast?.reach ?: 0f)
 }
