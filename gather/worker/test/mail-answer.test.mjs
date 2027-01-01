@@ -7,7 +7,7 @@ import { look } from '../src/mail-look.mjs';
 import { languages, mailWords } from '../src/mail-words.mjs';
 import { isAutomatic, isGenuine, keptText, newText } from '../src/mail-answer.mjs';
 import { authResults, cloudflareResult, fieldsOf, senderOf } from '../src/mail-in.mjs';
-import { who } from '../src/mail.mjs';
+import { replyReady, who } from '../src/mail.mjs';
 import { longestText, open, optionsFor } from '../public/kiln-report.mjs';
 
 const kiln = 'http://127.0.0.1:5174';
@@ -97,7 +97,7 @@ async function setup({ patch = [], bindings = {}, hear, answer } = {}) {
       ...headers,
       ...(body === undefined ? ['Content-Type: ' + type, '', text] : body),
     ];
-    const r = await fetch(`${s.origin}${real ? '/cdn-cgi/handler/email' : '/test-mail'}?${new URLSearchParams({ from: envelope, to })}`, { method: 'POST', body: lines.join('\r\n') });
+    const r = await s.mf.dispatchFetch(`${s.origin}${real ? '/cdn-cgi/handler/email' : '/test-mail'}?${new URLSearchParams({ from: envelope, to })}`, { method: 'POST', body: lines.join('\r\n') });
     await r.body?.cancel();
     return { status: r.status };
   };
@@ -538,6 +538,26 @@ test('what is private or hidden in an answer isn’t kept', async () => {
   await send(r.to, { text: 'word '.repeat(600) });
   const long = (await r.see()).messages[1];
   assert.ok(long.cut && long.text.length <= longestText && long.text.endsWith('word…'));
+});
+
+test('signs that ordinary writing needs stay, and a mail’s own control characters do nothing', async () => {
+  const { asked, send } = main;
+  const r = await asked();
+  // Persian and an emoji of three, which both need a joiner.
+  const text = 'نمی\u200cشود 👩\u200d🔧 it stopped';
+  await send(r.to, { text });
+  // Inside, these two mark where a quote begins and ends.
+  await send(r.to, { type: 'text/html; charset=utf-8', text: '<p>Before</p><p>\u0001</p><p>After</p><p>\u0002</p>' });
+  const [plain, html] = answers(await r.see());
+  assert.equal(plain, text);
+  assert.ok(html.includes('Before') && html.includes('After') && !html.includes('>'), html);
+});
+
+test('only a whole domain turns answers on', () => {
+  const ready = (MAIL_REPLY_DOMAIN) => replyReady({ RESEND_API_KEY: 'x', MAIL_KEY: 'x', RESEND_WEBHOOK_SECRET: 'x', MAIL_REPLY_DOMAIN });
+  for (const good of ['help.example.com', 'Help.Example.com', 'a-1.example']) assert.equal(ready(good), true, good);
+  for (const bad of [undefined, '', 'example', '.', 'example.', '.example.com', 'help..example.com', 'help.example.com/x', 'a@example.com', 'help.example.com ', 'help.exämple.com']) assert.equal(ready(bad), false, bad);
+  assert.equal(replyReady({ MAIL_REPLY_DOMAIN: 'help.example.com' }), false, 'without a mail service');
 });
 
 test('without a domain for them, mails say nobody reads replies, and nothing comes in', async () => {

@@ -24,7 +24,10 @@ const pauses = [1, 5, 30, 120, 360].map((n) => n * minute);
 export const mailReady = (env) => !!env.RESEND_API_KEY && !!env.MAIL_KEY && !!env.RESEND_WEBHOOK_SECRET;
 /** The domain whose mail comes to this Worker (mail-in.mjs). Without one, nobody can answer by email and no mail says so. */
 export const replyDomain = (env) => (env.MAIL_REPLY_DOMAIN ?? '').toLowerCase();
-export const replyReady = (env) => mailReady(env) && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(replyDomain(env));
+export function replyReady(env) {
+  const labels = replyDomain(env).split('.');
+  return mailReady(env) && labels.length > 1 && labels.every((label) => /^[a-z0-9-]+$/.test(label));
+}
 export const mailLanguage = (value) => typeof value === 'string' && languages.includes(value);
 
 const hex = (bytes) => Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, '0')).join('');

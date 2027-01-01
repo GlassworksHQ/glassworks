@@ -50,8 +50,10 @@ const decoded = (text) =>
     return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : '';
   });
 
-/** The text of a mail that only has HTML: its lines, with "> " before what it quotes. */
-export async function htmlText(html) {
+/** The text of a mail. For one that only has HTML that is its lines, with "> " before what it quotes. */
+async function textOf({ text, html }) {
+  if (text?.trim()) return text;
+  if (!html) return '';
   let out = '',
     hidden = 0;
   const put = (text) => {
@@ -78,7 +80,7 @@ export async function htmlText(html) {
     .onDocument({
       text(t) {
         // Our own marks can't come from the mail.
-        put(t.text.replace(/[\u0001\u0002]/g, '').replace(/\s+/g, ' '));
+        put(t.text.replaceAll('\u0001', '').replaceAll('\u0002', '').replace(/\s+/g, ' '));
       },
     })
     .transform(new Response(html.slice(0, 20 * maxRead)))
@@ -187,9 +189,11 @@ export function newText(text) {
   return withoutSignature(out.join('\n\n').split('\n')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+/** Control and direction characters that ordinary writing needs, such as what joins letters in Persian and parts of an emoji. */
+const ordinary = new Set(['\t', '\n', '\u061c', '\u200c', '\u200d', '\u200e', '\u200f']);
 /** The text as a report may hold it: no control or direction characters, private details and our links taken out. */
 export function keptText(text) {
-  let clean = redact(text.replace(/[\p{Cc}\p{Cf}]/gu, (c) => (/[\t\n\u061c\u200c\u200d\u200e\u200f]/.test(c) ? c : '')));
+  let clean = redact(text.replace(/[\p{Cc}\p{Cf}]/gu, (c) => (ordinary.has(c) ? c : '')));
   // Marks and tabs that hid something from that go too.
   if (!cleanReportText(clean, Infinity, true, redact)) clean = redact(clean.replace(/[\u061c\u200c-\u200f]/g, '').replaceAll('\t', ' '));
   if (clean.length <= longestText) return { text: clean };
@@ -218,8 +222,8 @@ export async function takeMail(env, box, mail) {
   if (!(await box.expectsAnswer(token, from))) return;
   let answer;
   try {
-    const { text, html, files } = await read();
-    answer = { ...keptText(newText(text?.trim() ? text : html ? await htmlText(html) : '')), files };
+    const { files, ...parts } = await read();
+    answer = { ...keptText(newText(await textOf(parts))), files };
   } catch (error) {
     // It won't be any better next time.
     return console.warn('Mail not read', error?.name);

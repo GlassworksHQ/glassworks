@@ -65,6 +65,8 @@ export function cloudflareResult(headers) {
   return { ...result, dkim: result.dkim.filter((d) => same.dkim.includes(d)) };
 }
 
+/** A control character that no field has: any but a tab and the line ends. */
+const isControl = (c) => (c < ' ' && !'\t\r\n'.includes(c)) || c === '\u007f';
 /**
  * The mail's fields in their order, names in lower case, each as one line. None at all when something in them could be
  * read in two ways: another server may see a From or an Auto-Submitted where we don't.
@@ -75,8 +77,7 @@ export function fieldsOf(bytes) {
   // Without an end, what is there may be cut in the middle of a field.
   if (!end) return [];
   const head = text.slice(0, end.index);
-  // eslint-disable-next-line no-control-regex -- exactly those must not be here
-  if (/\r(?!\n)|[\0-\x08\v\f\x0e-\x1f\x7f]/.test(head) || (!end[1] && head.includes('\r'))) return [];
+  if (/\r(?!\n)/.test(head) || Array.from(head).some(isControl) || (!end[1] && head.includes('\r'))) return [];
   const fields = head
     .replace(/\r?\n[ \t]+/g, ' ')
     .split(/\r?\n/)
