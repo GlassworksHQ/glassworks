@@ -57,6 +57,10 @@ internal class BubbleSubButtonLayer(
     private val wire: BubbleSubButtonView.Wire,
     /** The card's layout puts the ones at its end in a grid, [Grid.rowSize] rows of the card tall (`--row-size`), each [Grid.rowHeight] with [Grid.rowGap] apart. */
     grid: Grid, templates: BubbleTemplates,
+    /** Whether the card uses Bubble's `large` layout (including `setLayout` auto-upgrade on standalone `sub-buttons`). */
+    val large: Boolean,
+    /** Where a main-row tap-to-open slider starts from the top, CSS px; null: centered (`styles.css:462`). */
+    val sliderTop: Float? = top,
 ) : ViewGroup(ctx.context), FollowsViewport {
     class Grid(val kind: BubbleSubButtons.Grid?, val rowSize: Float, val rowHeight: Float, val rowGap: Float)
 
@@ -65,9 +69,7 @@ internal class BubbleSubButtonLayer(
     var extraHidden: () -> List<View> = { emptyList() }
     /** Called before a tap-to-open sub-button slider opens (e.g. to close a media-player volume slider). */
     var onOpenSlider: (() -> Unit)? = null
-    val sliderTop get() = top
     val rowHeight = grid.rowHeight
-    val large = grid.kind != null || bubbleIsLarge(ctx, card, top != null)
     var openSlider: BubbleSubSlider? = null
 
     val views: Map<BubbleSubButtons.Button, BubbleSubButtonView> = subs.all.associateWith { b ->
@@ -172,6 +174,7 @@ internal class BubbleSubButtonLayer(
             val x = if (rtl) width - snap(box.x + box.w) else snap(box.x)
             v.layout(x, snap(box.y), x + v.measuredWidth, snap(box.y) + v.measuredHeight)
         }
+        openSlider?.followLayout()
     }
 
     override fun shouldDelayChildPressedState(): Boolean = false
@@ -249,7 +252,8 @@ internal class BubbleSubButtonView(
     /** GeckoView uses a 1.6 line height while scrolling and 1.1 when the text wraps. */
     private val lineHeight = textLook.size * if (scrolls) 1.6f else 1.1f
     private val line = BubbleTextLine(ctx, textLook, scrolls, lineHeight, spills = false)
-    private val layout = raw.text("content_layout") ?: "icon-left"
+    // components/sub-button/create.js:506 puts content-* on the unattached host; inline slider info is always row-reverse (styles.css:684).
+    private val layout = if (inlineSub) "icon-left" else raw.text("content_layout") ?: "icon-left"
     private val icon = MdiIconView(ctx.context)
     private val picture = SubButtonPictureView(ctx.context).apply { visibility = GONE }
     private val corners = BubbleCorners(radius * ctx.dp, oval = subRadius == BubbleLook.ROUND)

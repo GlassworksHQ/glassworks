@@ -106,12 +106,23 @@ internal class BubbleSubSlider(
         return true
     }
 
+    private var lastSpan: IntArray? = null
+
+    /** Re-measures and repositions the overlay when its target group or card bounds changed (no-op when unchanged). */
+    fun followLayout() {
+        val cur = spanPx()
+        val prev = lastSpan
+        if (prev != null && prev[0] == cur[0] && prev[1] == cur[1] && prev[2] == cur[2] && prev[3] == layer.width && prev[4] == layer.height) return
+        if (!isLayoutRequested) requestLayout()
+    }
+
     private fun spanPx(): IntArray {
         val box = group?.let(layer::groupBox)
         if (box != null) {
             val start = snap(box.x)
             val end = snap(box.x + box.w)
-            val top = snap(box.y + (box.h - 36f) / 2f)
+            // display-column has flex-direction: column (static top = box.y); display-inline centers vertically (styles.css:162,432,473).
+            val top = snap(if (group.column) box.y else box.y + (box.h - 36f) / 2f)
             return intArrayOf(start, end, top)
         }
         val start = px(8f)
@@ -142,6 +153,7 @@ internal class BubbleSubSlider(
         val span = spanPx()
         val start = span[0]
         val end = span[1]
+        lastSpan = intArrayOf(start, end, span[2], layer.width, layer.height)
         val top = card[1] - here[1] + span[2]
         val sliderLeft = x + if (rtl) layer.width - start - slider.measuredWidth else start
         val closeLeft = x + if (rtl) layer.width - end else end - close.measuredWidth

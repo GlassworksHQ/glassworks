@@ -109,6 +109,7 @@ internal class BubbleSliderFrame(
     private var state: EntityState? = null
     private var on = false
     private var shown = false
+    private var dimmed = false
     private var applied: EntityState? = null
     private val reconcile = guardedRunnable("slide") {
         if (!dragging && !track.editing && state !== applied) sync()
@@ -139,13 +140,15 @@ internal class BubbleSliderFrame(
         }
         track.tint(fillLook)
         val enabled = available(s)
-        if (overlay && enabled != isEnabled) {
+        val unavailable = s?.state == "unavailable" || (host != null && ctx.store[host]?.state == "unavailable")
+        if (overlay && unavailable != dimmed) {
             // A separate window doesn't inherit Bubble's .is-unavailable opacity.
-            // Give an unavailable target the same cue as an unavailable host.
+            // Dim only when a state exists and is unavailable (or the host is); a missing/empty entity stays full opacity.
+            dimmed = unavailable
             animate().cancel()
             scaleX = 1f
             scaleY = 1f
-            alpha = if (enabled) 1f else .5f
+            alpha = if (unavailable) .5f else 1f
         }
         isEnabled = enabled
         track.isEnabled = isEnabled
@@ -419,6 +422,7 @@ internal class BubbleSliderFrame(
         motion?.cancel()
         track.at = slider.visual(percentage).toFloat()
         content?.run { animate().cancel(); alpha = 1f }
+        dimmed = false
         animate().cancel(); scaleX = 1f; scaleY = 1f; alpha = 1f
         super.onDetachedFromWindow()
     }

@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -15,14 +17,17 @@ import android.widget.PopupWindow
 import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.BubbleSliderFrame
 import dev.glassworks.engine.vitro.cards.BubbleTextLine
+import dev.glassworks.engine.vitro.compat.CardCompat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -461,5 +466,333 @@ class BubbleSubSliderTest {
         } finally {
             metrics.density = saved
         }
+    }
+
+    private fun testCtx() = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN },
+        callService = { d, s, data, _ -> calls += "$d.$s ${data?.optString("entity_id")}" },
+        callServiceThen = { d, s, data, _, done -> calls += "$d.$s ${data?.optString("entity_id")}"; done(true) },
+        navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
+    /** Finding 1: inline slider with `show_button_info` always uses row-reverse `[icon][name][value]` (`styles.css:684`), ignoring `content_layout`, so `shortReason` skips inline sliders. */
+    @Test
+    fun inlineSliderWithButtonInfoIgnoresContentLayoutAndAllowsTwoRowsAtEveryPanelDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        try {
+            store.putLocal(EntityState("input_number.desk", "40", mapOf("friendly_name" to "Desk", "min" to 0, "max" to 100, "step" to 1)))
+            store.putLocal(EntityState("switch.lamp", "on", mapOf("friendly_name" to "Lamp")))
+            // Inline slider with icon-top/icon-bottom in large-2-rows stays native; tap-to-open slider still falls back.
+            for (cl in listOf("icon-top", "icon-bottom")) {
+                val inlineTwoRows = CardCompat.check(LovelaceParser.parseCard(JSONObject("""{"type":"custom:bubble-card","card_type":"button","card_layout":"large-2-rows","entity":"switch.lamp","sub_button":[{"sub_button_type":"slider","entity":"input_number.desk","always_visible":true,"show_button_info":true,"show_name":true,"content_layout":"$cl"}]}""")))
+                assertTrue("inline slider with $cl in large-2-rows should be native: ${inlineTwoRows.reasons}", inlineTwoRows.isNative)
+                val openTwoRows = CardCompat.check(LovelaceParser.parseCard(JSONObject("""{"type":"custom:bubble-card","card_type":"button","card_layout":"large-2-rows","entity":"switch.lamp","sub_button":[{"sub_button_type":"slider","entity":"input_number.desk","always_visible":false,"show_name":true,"content_layout":"$cl"}]}""")))
+                assertFalse("tap-to-open slider with $cl in large-2-rows must still fall back", openTwoRows.isNative)
+            }
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                val boxes = LinkedHashMap<String, List<Int>>()
+                for (cl in listOf("icon-left", "icon-right", "icon-top", "icon-bottom")) {
+                    val cfg = JSONObject("""{"type":"custom:bubble-card","card_type":"button","entity":"switch.lamp","sub_button":{"bottom":[{"sub_button_type":"slider","entity":"input_number.desk","always_visible":true,"show_button_info":true,"show_name":true,"icon":"mdi:tune","content_layout":"$cl"}]}}""")
+                    val card = BubbleCardView(testCtx(), LovelaceParser.parseCard(cfg))
+                    activity.setContentView(card)
+                    layout(card, Math.round(324 * dp), Math.round(96 * dp))
+                    val sub = card.subLayer!!.views.values.single()
+                    val icon = ParityViews.all(sub).filterIsInstance<MdiIconView>().single()
+                    val line = ParityViews.all(sub).filterIsInstance<BubbleTextLine>().single()
+                    assertTrue("dp=$dp $cl icon left of text (icon.right=${icon.right}, line.left=${line.left})", icon.right <= line.left + 1)
+                    assertEquals("dp=$dp $cl icon and text vertically aligned", (icon.top + icon.bottom) / 2f, (line.top + line.bottom) / 2f, 4f * dp)
+                    boxes[cl] = listOf(icon.left, icon.top, icon.right, icon.bottom, line.left, line.top, line.right, line.bottom)
+                }
+                val baseline = boxes.getValue("icon-left")
+                for (cl in listOf("icon-right", "icon-top", "icon-bottom")) {
+                    assertEquals("dp=$dp $cl must lay out identically to icon-left", baseline, boxes.getValue(cl))
+                }
+            }
+        } finally {
+            metrics.density = saved
+        }
+    }
+
+    /** Finding 2: `buildSubSliderConfig` (`types/slider/index.js:12-40`) does not forward `light_background`, so `light_background: false` changes only the closed button face and never the inline or opened slider fill. */
+    @Test
+    fun sliderSubButtonFillIgnoresLightBackgroundFalseForInlineAndOpenedSliders() {
+        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "brightness" to 180, "rgb_color" to listOf(255, 80, 40))))
+        store.putLocal(EntityState("switch.lamp", "off", mapOf("friendly_name" to "Lamp")))
+        fun sliderCard(alwaysVisible: Boolean, extra: String): BubbleCardView {
+            val cfg = JSONObject("""{"type":"custom:bubble-card","card_type":"button","entity":"switch.lamp","sub_button":[{"sub_button_type":"slider","entity":"light.desk","always_visible":$alwaysVisible$extra}]}""")
+            val card = BubbleCardView(testCtx(), LovelaceParser.parseCard(cfg))
+            activity.setContentView(card)
+            fit(card)
+            return card
+        }
+        // Inline: light_background: false keeps the light's stepped RGB fill (same as light_background: true), while use_accent_color: true uses the accent color.
+        val inlineLightTrue = ParityViews.all(sliderCard(true, ""","light_background":true""")).filterIsInstance<BubbleSliderFrame>().single().track.paintedColor
+        val inlineLightFalse = ParityViews.all(sliderCard(true, ""","light_background":false""")).filterIsInstance<BubbleSliderFrame>().single().track.paintedColor
+        val inlineAccent = ParityViews.all(sliderCard(true, ""","use_accent_color":true""")).filterIsInstance<BubbleSliderFrame>().single().track.paintedColor
+        assertTrue("test setup requires light RGB fill distinct from accent", inlineLightTrue != inlineAccent)
+        assertEquals("inline slider fill must ignore light_background: false", inlineLightTrue, inlineLightFalse)
+
+        // Opened: closed button face DOES respect light_background: false (accent), while the opened overlay fill ignores it (light RGB).
+        val openCardTrue = sliderCard(false, ""","light_background":true""")
+        val winTrue = open(openCardTrue)
+        val openFillTrue = winTrue.slider().track.paintedColor
+        winTrue.dismiss()
+        ShadowLooper.idleMainLooper()
+
+        val openCardFalse = sliderCard(false, ""","light_background":false""")
+        val closedBgTrue = (openCardTrue.subLayer!!.atEnd.single().background as GradientDrawable).color!!.defaultColor
+        val closedBgFalse = (openCardFalse.subLayer!!.atEnd.single().background as GradientDrawable).color!!.defaultColor
+        assertTrue("closed button face respects light_background: false", closedBgFalse != closedBgTrue)
+        val winFalse = open(openCardFalse)
+        val openFillFalse = winFalse.slider().track.paintedColor
+        winFalse.dismiss()
+        ShadowLooper.idleMainLooper()
+        assertEquals("opened slider fill must ignore light_background: false", openFillTrue, openFillFalse)
+    }
+
+    /** Findings 3 & 4: opened overlay position in a column bottom group (`box.y`), on a pinned separator (centered, `styles.css:462`), and main sliders on separators and media players across all panel densities. */
+    @Test
+    fun openedSliderPositionsInColumnGroupPinnedSeparatorAndMainRowsAtEveryPanelDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        try {
+            store.putLocal(EntityState("input_number.desk", "40", mapOf("friendly_name" to "Desk", "min" to 0, "max" to 100, "step" to 1)))
+            store.putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
+            store.putLocal(EntityState("media_player.tv", "playing", mapOf("friendly_name" to "TV", "volume_level" to 0.4, "supported_features" to 4)))
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                for (rtl in listOf(false, true)) {
+                    if (rtl) HaLocale.set(FrontendLocale(language = "fa"))
+                    try {
+                        // Finding 3: bottom group with buttons_layout: column (two 36dp buttons stacked = 80dp tall) opens at group's TOP (box.y), not vertically centered (+22dp).
+                        val colCfg = JSONObject("""{"type":"custom:bubble-card","card_type":"button","entity":"switch.fan","rows":3,"sub_button":{"bottom":[{"group":[{"sub_button_type":"slider","entity":"input_number.desk","show_name":true},{"entity":"switch.fan","icon":"mdi:fan"}],"buttons_layout":"column","justify_content":"start"}]}}""")
+                        val colCard = BubbleCardView(testCtx(), LovelaceParser.parseCard(colCfg))
+                        activity.setContentView(colCard)
+                        val colH = Math.round(184 * dp)
+                        layout(colCard, Math.round(324 * dp), colH)
+                        val colLayer = colCard.subLayer!!
+                        val colBtns = colLayer.views.values.toList()
+                        assertTrue(colBtns[0].performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+                        ShadowLooper.idleMainLooper()
+                        val colWin = requireNotNull(shadowOf(activity.application).latestPopupWindow)
+                        layout(colCard, Math.round(324 * dp), colH)
+                        layout(colWin.contentView, Math.round(600 * dp), Math.round(700 * dp))
+                        val colSlider = colWin.slider()
+                        val colScreen = IntArray(2).also(colLayer::getLocationOnScreen)
+                        val colHere = IntArray(2).also(colWin.contentView::getLocationOnScreen)
+                        val colOy = colScreen[1] - colHere[1]
+                        val groupTop = minOf(colBtns[0].top, colBtns[1].top)
+                        assertEquals("dp=$dp rtl=$rtl column group overlay starts at group top", groupTop.toFloat(), (colSlider.top - colOy).toFloat(), 1.5f)
+                        colWin.dismiss()
+                        ShadowLooper.idleMainLooper()
+
+                        // Finding 4: separator with bottom sub-buttons has NO .bubble-wrapper.fixed-top, so its main slider opens centered (`calc(50% - 18px)`), NOT at y=0.
+                        val pinSepCfg = JSONObject("""{"type":"custom:bubble-card","card_type":"separator","card_layout":"large","rows":2,"name":"Rooms","sub_button":{"main":[{"sub_button_type":"slider","entity":"input_number.desk"}],"bottom":[{"entity":"switch.fan","icon":"mdi:fan"}]}}""")
+                        val pinSep = BubbleCardView(testCtx(), LovelaceParser.parseCard(pinSepCfg))
+                        activity.setContentView(pinSep)
+                        val sepH = Math.round(96 * dp)
+                        layout(pinSep, Math.round(324 * dp), sepH)
+                        val sepLayer = pinSep.subLayer!!
+                        assertTrue(sepLayer.atEnd.single().performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+                        ShadowLooper.idleMainLooper()
+                        val sepWin = requireNotNull(shadowOf(activity.application).latestPopupWindow)
+                        layout(pinSep, Math.round(324 * dp), sepH)
+                        layout(sepWin.contentView, Math.round(600 * dp), Math.round(700 * dp))
+                        val sepSlider = sepWin.slider()
+                        val sepClose = ParityViews.all(sepWin.contentView).single { it.isClickable && it.contentDescription != null && it !== sepSlider.track }
+                        val sepScreen = IntArray(2).also(sepLayer::getLocationOnScreen)
+                        val sepHere = IntArray(2).also(sepWin.contentView::getLocationOnScreen)
+                        val sepOx = sepScreen[0] - sepHere[0]; val sepOy = sepScreen[1] - sepHere[1]
+                        assertEquals("dp=$dp rtl=$rtl pinned separator main slider is vertically centered", (sepLayer.height - 36f * dp) / 2f, (sepSlider.top - sepOy).toFloat(), 1.5f)
+                        assertEquals("dp=$dp rtl=$rtl pinned separator slider left", (if (rtl) 52f else 8f) * dp, (sepSlider.left - sepOx).toFloat(), 1.5f)
+                        assertEquals("dp=$dp rtl=$rtl pinned separator close left", (if (rtl) 8f else 280f) * dp, (sepClose.left - sepOx).toFloat(), 1.5f)
+                        sepWin.dismiss()
+                        ShadowLooper.idleMainLooper()
+
+                        // Unpinned separator main slider (centered, full 8..316 span).
+                        val sepCfg = JSONObject("""{"type":"custom:bubble-card","card_type":"separator","name":"Rooms","sub_button":[{"sub_button_type":"slider","entity":"input_number.desk"}]}""")
+                        val plainSep = BubbleCardView(testCtx(), LovelaceParser.parseCard(sepCfg))
+                        activity.setContentView(plainSep)
+                        val plainSepH = Math.round(40 * dp)
+                        layout(plainSep, Math.round(324 * dp), plainSepH)
+                        val plainSepLayer = plainSep.subLayer!!
+                        assertTrue(plainSepLayer.atEnd.single().performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+                        ShadowLooper.idleMainLooper()
+                        val plainSepWin = requireNotNull(shadowOf(activity.application).latestPopupWindow)
+                        layout(plainSep, Math.round(324 * dp), plainSepH)
+                        layout(plainSepWin.contentView, Math.round(600 * dp), Math.round(700 * dp))
+                        val psSlider = plainSepWin.slider()
+                        val psScreen = IntArray(2).also(plainSepLayer::getLocationOnScreen)
+                        val psHere = IntArray(2).also(plainSepWin.contentView::getLocationOnScreen)
+                        assertEquals("dp=$dp rtl=$rtl separator main slider centered", (plainSepLayer.height - 36f * dp) / 2f, (psSlider.top - (psScreen[1] - psHere[1])).toFloat(), 1.5f)
+                        assertEquals("dp=$dp rtl=$rtl separator main slider width", 264f * dp, psSlider.width.toFloat(), 1.5f)
+                        plainSepWin.dismiss()
+                        ShadowLooper.idleMainLooper()
+
+                        // Media-player main slider: unpinned centered, pinned at 10dp (`fixed-top`).
+                        for (pinned in listOf(false, true)) {
+                            val mpSub = if (pinned) """{"main":[{"sub_button_type":"slider","entity":"input_number.desk"}],"bottom":[{"entity":"switch.fan","icon":"mdi:fan"}]}"""
+                                else """[{"sub_button_type":"slider","entity":"input_number.desk"}]"""
+                            val mpH = Math.round((if (pinned) 120f else 50f) * dp)
+                            val mpCfg = JSONObject("""{"type":"custom:bubble-card","card_type":"media-player","entity":"media_player.tv","rows":${if (pinned) 2 else 1},"sub_button":$mpSub}""")
+                            val mp = BubbleCardView(testCtx(), LovelaceParser.parseCard(mpCfg))
+                            activity.setContentView(mp)
+                            layout(mp, Math.round(324 * dp), mpH)
+                            val mpLayer = mp.subLayer!!
+                            assertTrue(mpLayer.atEnd.single().performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+                            ShadowLooper.idleMainLooper()
+                            val mpWin = requireNotNull(shadowOf(activity.application).latestPopupWindow)
+                            layout(mp, Math.round(324 * dp), mpH)
+                            layout(mpWin.contentView, Math.round(600 * dp), Math.round(700 * dp))
+                            val mpSlider = mpWin.slider()
+                            val mpScreen = IntArray(2).also(mpLayer::getLocationOnScreen)
+                            val mpHere = IntArray(2).also(mpWin.contentView::getLocationOnScreen)
+                            val expectedTop = if (pinned) 10f * dp else (mpLayer.height - 36f * dp) / 2f
+                            assertEquals("dp=$dp rtl=$rtl pinned=$pinned media-player main slider top", expectedTop, (mpSlider.top - (mpScreen[1] - mpHere[1])).toFloat(), 1.5f)
+                            assertEquals("dp=$dp rtl=$rtl pinned=$pinned media-player main slider width", 264f * dp, mpSlider.width.toFloat(), 1.5f)
+                            mpWin.dismiss()
+                            ShadowLooper.idleMainLooper()
+                        }
+                    } finally {
+                        HaLocale.reset()
+                    }
+                }
+            }
+        } finally {
+            metrics.density = saved
+        }
+    }
+
+    /** Opening a media-player volume slider closes an open sub-button slider, and opening a sub-button slider closes an open volume slider. */
+    @Test
+    fun mediaPlayerVolumeSliderAndSubButtonSliderCloseEachOther() {
+        store.putLocal(EntityState("media_player.tv", "playing", mapOf("friendly_name" to "TV", "volume_level" to 0.5, "supported_features" to 4)))
+        store.putLocal(EntityState("input_number.desk", "40", mapOf("friendly_name" to "Desk", "min" to 0, "max" to 100, "step" to 1)))
+        val cfg = JSONObject("""{"type":"custom:bubble-card","card_type":"media-player","entity":"media_player.tv","sub_button":[{"sub_button_type":"slider","entity":"input_number.desk"}]}""")
+        val card = BubbleCardView(testCtx(), LovelaceParser.parseCard(cfg))
+        activity.setContentView(card)
+        fit(card)
+        val anchor = card.subLayer!!.atEnd.single()
+        val volumeBtn = card.media!!.buttons.getValue("volume")
+
+        // 1. Open sub-button slider, then open volume slider -> sub-button slider closes.
+        val subWin1 = open(card)
+        assertTrue(subWin1.isShowing)
+        assertTrue(volumeBtn.performClick())
+        ShadowLooper.idleMainLooper()
+        assertFalse("opening volume slider must close open sub-slider", subWin1.isShowing)
+        assertTrue("volume slider opened", card.media!!.slider!!.isOpen)
+
+        // 2. While volume slider is open, open sub-button slider -> volume slider closes.
+        assertTrue(anchor.performClick())
+        ShadowLooper.idleMainLooper()
+        val subWin2 = requireNotNull(shadowOf(activity.application).latestPopupWindow)
+        assertTrue("sub-slider opened", subWin2.isShowing)
+        assertFalse("opening sub-slider must close open volume slider", card.media!!.slider!!.isOpen)
+        subWin2.dismiss()
+        ShadowLooper.idleMainLooper()
+    }
+
+    /** Finding 7: entityless and missing-entity sub-sliders show "Unavailable" at full opacity (alpha 1f); only an existing `unavailable` state dims to 0.5f. */
+    @Test
+    fun entitylessAndMissingEntitySubSlidersOpenAtFullOpacityShowingUnavailable() {
+        store.putLocal(EntityState("input_number.gone", "unavailable", mapOf("friendly_name" to "Gone", "min" to 0, "max" to 100, "step" to 1)))
+        store.putLocal(EntityState("switch.lamp", "on", mapOf("friendly_name" to "Lamp")))
+        val cases = listOf(
+            Triple("""{"type":"custom:bubble-card","card_type":"button","button_type":"name","name":"None","sub_button":[{"sub_button_type":"slider"}]}""", 1f, "no entity"),
+            Triple("""{"type":"custom:bubble-card","card_type":"button","entity":"switch.lamp","sub_button":[{"sub_button_type":"slider","entity":"input_number.missing_id"}]}""", 1f, "missing entity"),
+            Triple("""{"type":"custom:bubble-card","card_type":"button","entity":"switch.lamp","sub_button":[{"sub_button_type":"slider","entity":"input_number.gone"}]}""", 0.5f, "unavailable state"),
+        )
+        for ((json, expectedAlpha, label) in cases) {
+            val card = BubbleCardView(testCtx(), LovelaceParser.parseCard(JSONObject(json)))
+            activity.setContentView(card)
+            fit(card)
+            val win = open(card)
+            val slider = win.slider()
+            assertFalse("$label slider is disabled", slider.isEnabled)
+            assertEquals("$label slider alpha", expectedAlpha, slider.alpha, 0.001f)
+            if (expectedAlpha == 1f) {
+                val shown = slider.number.drawnTexts().single().text.toString()
+                assertEquals("$label shows Unavailable", HaText.ui("state.default.unavailable"), shown)
+            }
+            win.dismiss()
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    /** Finding 8: standalone `sub-buttons` with `card_layout: normal` upgrades to `large` (`setLayout`), so `subLayer.large` is true and the overlay uses `subButtonRadius` (18dp), not `rowHeight / 2` (28dp). */
+    @Test
+    fun standaloneSubButtonsNormalLayoutUpgradesLayerLargeAndOverlayRadius() {
+        store.putLocal(EntityState("input_number.desk", "40", mapOf("friendly_name" to "Desk", "min" to 0, "max" to 100, "step" to 1)))
+        val cfg = JSONObject("""{"type":"custom:bubble-card","card_type":"sub-buttons","card_layout":"normal","sub_button":{"bottom":[{"sub_button_type":"slider","entity":"input_number.desk"}]}}""")
+        val card = BubbleCardView(testCtx(), LovelaceParser.parseCard(cfg))
+        activity.setContentView(card)
+        layout(card, (324 * dp).roundToInt(), (56 * dp).roundToInt())
+        assertTrue("card itself upgrades to large", card.large)
+        assertTrue("subLayer inherits card.large instead of recomputing from top != null", card.subLayer!!.large)
+        assertTrue(card.subLayer!!.views.values.single().performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+        ShadowLooper.idleMainLooper()
+        val win = requireNotNull(shadowOf(activity.application).latestPopupWindow)
+        layout(win.contentView, (600 * dp).roundToInt(), (700 * dp).roundToInt())
+        val bg = win.slider().background as GradientDrawable
+        assertEquals("overlay uses subButtonRadius (18dp), not 28dp", 18f * dp, bg.cornerRadius, 0.5f)
+        win.dismiss()
+        ShadowLooper.idleMainLooper()
+    }
+
+    /** Finding 9: an open sub-slider follows its group when a sibling's label changes width or a sibling hides, without requesting layout when unchanged. */
+    @Test
+    fun openSubSliderFollowsGroupWhenSiblingHidesOrLabelChangesWidth() {
+        store.putLocal(EntityState("input_number.desk", "40", mapOf("friendly_name" to "Desk", "min" to 0, "max" to 100, "step" to 1)))
+        store.putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
+        store.putLocal(EntityState("input_boolean.show_sib", "on", emptyMap()))
+        val cfg = JSONObject("""{"type":"custom:bubble-card","card_type":"button","entity":"switch.fan","rows":2,"sub_button":{"bottom":[{"group":[{"sub_button_type":"slider","entity":"input_number.desk","show_name":true,"fill_width":false},{"entity":"switch.fan","show_name":true,"fill_width":false,"visibility":[{"condition":"state","entity":"input_boolean.show_sib","state":"on"}]}],"justify_content":"end"}]}}""")
+        val card = BubbleCardView(testCtx(), LovelaceParser.parseCard(cfg))
+        activity.setContentView(card)
+        val wPx = (324 * dp).roundToInt(); val hPx = (120 * dp).roundToInt()
+        layout(card, wPx, hPx)
+        val layer = card.subLayer!!
+        val views = layer.views.values.toList()
+        val sliderAnchor = views[0]
+        val sibling = views[1]
+        assertTrue(sliderAnchor.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+        ShadowLooper.idleMainLooper()
+        val win = requireNotNull(shadowOf(activity.application).latestPopupWindow)
+        fun overlaySpan(): Int {
+            layout(win.contentView, (600 * dp).roundToInt(), (700 * dp).roundToInt())
+            val s = win.slider()
+            val close = ParityViews.all(win.contentView).single { it.isClickable && it.contentDescription != null && it !== s.track }
+            return maxOf(s.right, close.right) - minOf(s.left, close.left)
+        }
+        val initialSpan = overlaySpan()
+        assertEquals(sibling.right - sliderAnchor.left, initialSpan)
+
+        // 1. Sibling label grows -> group widens -> open slider requests layout and widens to match.
+        store.putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Very Long Exhaust Fan Name")))
+        ShadowLooper.idleMainLooper()
+        layout(card, wPx, hPx)
+        assertTrue("open slider must request layout when group widens", win.contentView.isLayoutRequested)
+        val widerSpan = overlaySpan()
+        assertTrue("group grew ($widerSpan > $initialSpan)", widerSpan > initialSpan + 20)
+        assertEquals(sibling.right - sliderAnchor.left, widerSpan)
+
+        // 2. Re-layout with unchanged group bounds does NOT request layout (no layout loop).
+        layout(card, wPx, hPx)
+        assertFalse("unchanged bounds must not trigger layout request", win.contentView.isLayoutRequested)
+
+        // 3. Sibling hides -> group shrinks -> open slider requests layout and shrinks to match remaining button.
+        store.putLocal(EntityState("input_boolean.show_sib", "off", emptyMap()))
+        ShadowLooper.idleMainLooper()
+        layout(card, wPx, hPx)
+        assertTrue("open slider must request layout when sibling hides", win.contentView.isLayoutRequested)
+        val narrowerSpan = overlaySpan()
+        assertTrue("group shrank ($narrowerSpan < $initialSpan)", narrowerSpan < initialSpan)
+        assertEquals(sliderAnchor.right - sliderAnchor.left, narrowerSpan)
+
+        win.dismiss()
+        ShadowLooper.idleMainLooper()
     }
 }

@@ -135,7 +135,7 @@ internal fun BubbleCardView.buildSeparator(ctx: VitroCardContext) {
     val blockView: View = if (subs == null) row else withSubButtons(
         row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT), subs!!,
         subTop = if (pinned) 0f else null, ownEnd = end, subEnd = end,
-        least = inset,
+        least = inset, sliderTop = null,
     ).also {
         // cards/separator/create.js defines icon/name/line without iconContainer/nameContainer, so setCardElementsHidden
         // (components/sub-button/types/slider/index.js:184-199) hides only subButtonContainer when a tap-to-open slider opens.

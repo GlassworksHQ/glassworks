@@ -191,8 +191,8 @@ class BubbleCardView internal constructor(
      * [ownEnd] CSS px more (with any, [subEnd]). Those start [subTop] CSS px down, else they're centered, and [least] px from the
      * start at the nearest.
      */
-    internal fun withSubButtons(row: View, rowParams: FrameLayout.LayoutParams, subs: BubbleSubButtons, subTop: Float?, ownEnd: Float, subEnd: Float, least: Float, after: () -> Float = { 0f }): FrameLayout {
-        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, look, subTop, least, spills = raw.opt("card_type") == "separator", wire, BubbleSubButtonLayer.Grid(subGrid, if (large) rowSize(if (raw.opt("card_type") == "separator") BUBBLE_SEPARATOR_ROWS else 1f) else 1f, rowHeightVar ?: 56f, rowGap), templates).also { subLayer = it; it.after = after; it.row = row }
+    internal fun withSubButtons(row: View, rowParams: FrameLayout.LayoutParams, subs: BubbleSubButtons, subTop: Float?, ownEnd: Float, subEnd: Float, least: Float, after: () -> Float = { 0f }, sliderTop: Float? = subTop): FrameLayout {
+        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, look, subTop, least, spills = raw.opt("card_type") == "separator", wire, BubbleSubButtonLayer.Grid(subGrid, if (large) rowSize(if (raw.opt("card_type") == "separator") BUBBLE_SEPARATOR_ROWS else 1f) else 1f, rowHeightVar ?: 56f, rowGap), templates, large = large, sliderTop = sliderTop).also { subLayer = it; it.after = after; it.row = row }
         // On a card narrower than they are, that room reaches past its own icon, which stays (`flex-shrink` has nothing to take there).
         (row as ViewGroup).clipToPadding = false
         return object : FrameLayout(ctx.context) {
@@ -257,7 +257,7 @@ class BubbleCardView internal constructor(
         val box = FrameLayout(ctx.context).apply { clipChildren = !clear }
         if (subs != null && subs.bottom.isNotEmpty()) {
             val grid = BubbleSubButtonLayer.Grid(subGrid, rowSize(1f), rowHeightVar ?: 56f, rowGap)
-            val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, look, top = null, least = 0f, spills = clear, wire, grid, templates)
+            val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, look, top = null, least = 0f, spills = clear, wire, grid, templates, large = large)
             subLayer = layer
             box.addView(layer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
