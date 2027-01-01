@@ -1206,6 +1206,7 @@ const harmless = '&#34;&#62;&#60;img src=x onerror=alert(1)&#62;&#38;amp;';
 test('whatever is put into a mail comes out as text, in every place it has', () => {
   const links = { open: 'https://kiln.example/', stop: 'https://gather.example/stop', privacy: 'https://gather.example/privacy' };
   const words = mailWords('en');
+  const answered = { answer: 'reply+x@help.glassworks.dev' };
   const session = { title: 2, body: 2, button: 1, once: 1, noReply: 1, why: 1, stop: 1, privacy: 1 };
   const reply = { title: 2, wrote: 1, see: 1, rest: 1, once: 1, noReply: 1, why: 1, stop: 1, privacy: 1 };
   const asked = { question: 2, asks: 1, answer: 1, where: 1, once: 1, noReply: 1, why: 1, stop: 1, privacy: 1 };
@@ -1213,7 +1214,7 @@ test('whatever is put into a mail comes out as text, in every place it has', () 
     assert.ok(!html.includes('<img src=x'), name);
     assert.equal(html.split(harmless).length - 1, times, name);
   };
-  for (const [kind, places, said] of [['session', session], ['report', reply, { text: 'x' }], ['report', asked, { text: 'x', asked: true }]])
+  for (const [kind, places, said] of [['session', session], ['report', reply, { text: 'x' }], ['report', asked, { text: 'x', asked: true }], ['report', { answerMail: 1, once: 1, rest: 1 }, { text: 'x', ...answered }]])
     for (const [name, times] of Object.entries(places)) {
       const own = kind === 'session' && Object.hasOwn(words.session, name) ? words.session : words;
       const before = own[name];

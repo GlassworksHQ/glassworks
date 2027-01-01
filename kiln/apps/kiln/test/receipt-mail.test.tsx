@@ -60,6 +60,9 @@ describe('before sending', () => {
     }
     rerender(<ContactField audience="private" mail value="robin@example.com" onChange={() => {}} />);
     expect(says()).toMatch(/We’ll email our reply here. Anyone who can read this mailbox can read it..*coding agents can see your address.*30 days/);
+    expect(says()).not.toMatch(/answer that email/);
+    rerender(<ContactField audience="private" mail answers value="robin@example.com" onChange={() => {}} />);
+    expect(says()).toMatch(/You can answer that email too\. We keep your answer with the report, without attachments\.$/);
     rerender(<ContactField audience="private" value="robin@example.com" onChange={() => {}} />); // no email service: who sees it, and no more
     expect(says()).toBe('Maintainers and their coding agents can see what you enter here. Leave it blank to check for replies on your receipt.');
     rerender(<ContactField value="robin@example.com" onChange={() => {}} />); // the public form promises nothing
@@ -281,6 +284,13 @@ describe('the receipt', () => {
     expect(posted()).toHaveLength(2);
   });
 
+  it('a reply counts as seen also when the last email failed, because a later one may still go out', async () => {
+    await show({ contact: 'robin@example.com', mail: 'failed', reply });
+    fireEvent.pointerMove(window);
+    await settle();
+    expect(posted()).toEqual([{ op: 'seen', at: reply.at }]);
+  });
+
   it('a reply someone asked for counts at once, and without emails nothing is sent', async () => {
     await show({ contact: 'robin@example.com', mail: 'sent' });
     answer = () => Response.json({ ...base, contact: 'robin@example.com', mail: 'sent', reply });
@@ -292,6 +302,43 @@ describe('the receipt', () => {
     fireEvent.pointerMove(window);
     await settle();
     expect(posted()).toEqual([]);
+  });
+
+  it('shows what was answered by email between our replies, and says the newest was seen', async () => {
+    await show({
+      contact: 'robin@example.com', mail: 'sent', reply: { ...reply, at: created + 3 }, request: undefined,
+      messages: [
+        { id: 'a', from: 'team', at: created, text: 'Our first reply' },
+        { id: 'b', from: 'owner', at: created + 1, text: '<b>My answer</b>\nline two', cut: true, files: 2 },
+        { id: 'c', from: 'owner', at: created + 2, files: 1 },
+      ],
+    });
+    const text = document.body.textContent;
+    const order = ['Our first reply', 'Your answer by email', '<b>My answer</b>\nline two', 'Only the beginning was kept.', '2 attachments weren’t kept', '1 attachment wasn’t kept', reply.text];
+    expect(order.map((part) => text.indexOf(part))).toEqual(order.map((part) => text.indexOf(part)).sort((a, b) => a - b));
+    for (const part of order) expect(text).toContain(part);
+    cleanup();
+    calls = [];
+    // A question after our reply: that is what they have to have seen.
+    const request = { id: '0'.repeat(8) + '-0000-4000-8000-' + '0'.repeat(12), kind: 'logo' as const, at: reply.at + 5 };
+    await show({ contact: 'robin@example.com', mail: 'sent', reply, request });
+    fireEvent.pointerMove(window);
+    await settle();
+    expect(posted()).toEqual([{ op: 'seen', at: request.at }]);
+  });
+
+  it('shows an answer by email below the reply it came after', async () => {
+    const texts = () => ['First reply', reply.text, 'My answer'].map((part) => document.body.textContent.indexOf(part));
+    await show({
+      contact: 'robin@example.com', mail: 'sent', reply, request: undefined,
+      messages: [{ id: 'a', from: 'team', at: created, text: 'First reply' }, { id: 'b', from: 'owner', at: reply.at + 1, text: 'My answer' }],
+    });
+    expect(texts().every((at) => at >= 0)).toBe(true);
+    expect(texts()).toEqual(texts().sort((a, b) => a - b));
+    cleanup();
+    // A Gather from before answers has no list of messages.
+    await show({ reply, request: undefined });
+    expect(screen.getByText(reply.text)).toBeTruthy();
   });
 
   it('says a boot image is gone after its day', async () => {

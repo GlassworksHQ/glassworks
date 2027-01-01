@@ -56,14 +56,18 @@ our reply. Keep the field blank to check for replies from your receipt.
 You can decline a follow-up, check a saved copy locally, or review the precise file requested. A file never goes with the
 first report. The receipt link works in the same browser and site data must be kept. The report expires a
 week after delivery. A message from us keeps it for another week, up to two weeks in total. A boot image is deleted 24 hours after you
-send it. Use **Delete report** to remove everything earlier.
+send it. Use **Delete report** to remove the report and everything in it earlier. Emails we already sent stay in your mailbox,
+and for up to 30 days at our email service.
 
-Each message of ours gets its own email, at most five about a report, unless you've already seen it in Kiln. The email has
-our reply or question in it, and nothing else from your report. Anyone who can read that mailbox can read it,
+We email you when we reply or ask something, at most five times until you answer one by email. A message you've already seen in
+Kiln isn't emailed, and messages close together share one email, which has the newest. The email has our reply or question in it, and nothing else from your report. Anyone who can read that mailbox can read it,
 and our email service keeps sent emails for up to 30 days. Its button works for up to a week, as often as you need, and opens the reply on any device.
 On another device it shows only the reply, the panel model and where the install stopped. Your note, contact, log lines and files show in the browser you sent the report
-from. If the button no longer works, the report may be gone too. If it isn't, the page may be able to email you a new one, at most one an hour. Please don't reply to the email, nobody reads
-replies to it. **Stop these emails** at the bottom ends them, and so does **Stop emails** on the receipt.
+from. If the button no longer works, the report may be gone too. If it isn't, the page may be able to email you a new one, at most one an hour. You can also just
+reply to the email, from the address that received it, if the email says so. Your answer goes into the report, without
+attachments and up to 1,200 characters. Gather tries to take out the email you answer, your signature, serial numbers, network
+names and other private details, but it can miss some. An answer is dropped, without an email about it, if your email provider doesn't
+confirm that it's from you. So check that it's on your receipt. A report takes at most 20 answers by email. **Stop these emails** at the bottom ends them, and so does **Stop emails** on the receipt.
 
 **Review log excerpt** shows up to 12 filtered technical log lines on this computer. Nothing from the
 log is selected by default. Remove anything personal, then check **Include these lines with this private
