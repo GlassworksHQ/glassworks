@@ -784,7 +784,47 @@
 .turnText b { color: var(--fg); font-weight: 500; }
 
 /* Help in the sheet when the browser's list doesn't have the panel */
-.unseenBox { display: grid; gap: 12px; }
+.turnCols, .turnNow { display: grid; gap: 16px; align-content: start; }
+.turnPicture { display: none; }
+
+/*
+ * With room for it, the sheet has a second column: what to do on the left, what the browser shows or the help on the right.
+ * It hangs from a place that is in the middle for the sheet at its tallest (--tall), and whatever comes, comes below the
+ * button or beside it, so the button stays under the mouse.
+ */
+@media (min-width: 1000px) {
+  .turnSheet {
+    --tall: 360px;
+    --top: max(16px, min((100dvh - var(--tall)) / 2, 100dvh - var(--tall) - 80px));
+    top: var(--top);
+    max-height: calc(100dvh - var(--top) - 16px);
+    transform: translateX(-50%);
+  }
+  .turnTall { --tall: 540px; }
+
+  .turnTwo { width: 932px; padding-block: clamp(22px, 4dvh, 32px); }
+  .turnTwo .turnCols { grid-template-columns: 400px minmax(0, 1fr); gap: 56px; }
+  .turnTwo :is(.turnHelp, .turnPicture) { position: relative; display: grid; align-content: start; gap: 16px; }
+  .turnTwo :is(.turnHelp, .turnPicture)::before { content: ""; position: absolute; inset: 0 auto 0 -28px; width: 1px; background: var(--edge); }
+  .turnTwo h3 { font-size: 24px; text-wrap: balance; }
+  .turnTwo :global(.confirm-pick) { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 4px 16px; padding: 12px 16px; }
+  .turnTwo :global(.confirm-pick code) { justify-self: end; text-align: right; font-size: 14px; }
+  .turnTwo .unseen { padding: 0; }
+  .turnTwo .turnNow > :global(.link) { justify-self: start; }
+  /* beside the help, which says it in its second step */
+  .turnTwo:has(.turnHelp[data-state="open"]) .turnSaid { display: none; }
+  /* it's in the other column, under the picture */
+  .turnTwo .turnNote { display: none; }
+  .turnPicture :global(.ask) { grid-template-columns: minmax(0, 1fr); padding: 0; border: 0; background: none; }
+  .turnPicture :global(.ask-mock) { font-size: 14px; padding: 16px 18px; gap: 14px; }
+}
+
+@media (min-width: 1000px) and (prefers-reduced-motion: no-preference) {
+  .turnTwo .turnHelp { animation: turnHelpIn 260ms ease both; }
+}
+
+@keyframes turnHelpIn { from { opacity: 0; } }
+
 .unseenActs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 20px; }
 .unseen { padding: 2px 0 6px; }
 .unseen b { color: var(--fg); font-weight: 500; }

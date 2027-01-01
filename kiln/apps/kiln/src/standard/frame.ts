@@ -30,6 +30,8 @@ export interface StandardFrame {
   steps: readonly StandardStep[];
   /** The browser's list when set-up connects to it over adb. */
   connect: AskCopy;
+  /** `connect.pick` is the name that list has for it. Without, it's only what people call it ("your tablet"). */
+  listed?: boolean;
   credits: StepCredits;
   /** Done's Updates line, by the state `updates` reads. */
   silent: Record<string, SilentWords>;
@@ -66,7 +68,7 @@ export function standardData(id: string): { touch: boolean; steps: StandardStep[
 export function standardOf(k: KilnFrame): StandardFrame {
   return {
     id: k.id, name: k.name, short: k.short, the: k.the ?? `the ${k.short}`, app: k.app, appId: k.appId,
-    connect: k.asks.connect, credits: k.credits, silent: k.silent,
+    connect: k.asks.connect, listed: true, credits: k.credits, silent: k.silent,
     wifiName: (p, signal) => k.wifiName(p, signal), updates: (p, signal) => k.updates(p, signal),
     ...standardData(k.id), offersKeyboard: k.offersKeyboard,
   };
@@ -76,7 +78,7 @@ export function standardOf(k: KilnFrame): StandardFrame {
 export function standardOfDevice(d: DeviceFrame): StandardFrame {
   return {
     id: d.id, name: d.name, short: d.short, the: d.the, app: d.app.name, appId: d.app,
-    connect: d.connect, credits: d.credits, silent: d.silent,
+    connect: d.connect, listed: !!d.listed, credits: d.credits, silent: d.silent,
     // a frame without a reader of its own: Android's own answer (app-adb wifiSsid)
     wifiName: (p, signal) => (d.wifiName ? d.wifiName(p, signal) : wifiSsid(p, signal)),
     // a frame that doesn't say can't tell: its `silent` words for `unknown`
