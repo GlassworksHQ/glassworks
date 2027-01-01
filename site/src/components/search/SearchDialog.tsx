@@ -12,8 +12,8 @@ import s from "./Search.module.css";
 const PAGEFIND = "/_next/static/pagefind/pagefind.js";
 const ORDER = ["User Guide", "Developers & Hardware Makers", "Hardware Research"];
 
-type Sub = { title: string; url: string; excerpt: string };
-type Data = { url: string; excerpt: string; meta: { title?: string; section?: string }; sub_results: Sub[] };
+export type Sub = { title: string; url: string; excerpt: string };
+export type Data = { url: string; excerpt: string; meta: { title?: string; section?: string }; sub_results: Sub[] };
 type Pagefind = {
   options: (o: { baseUrl: string }) => Promise<void>;
   destroy: () => Promise<void>;
@@ -28,7 +28,7 @@ type Index = "idle" | "loading" | "ready" | "unavailable";
 /** Pagefind's URLs are its file paths: /docs/x.html#y → /docs/x#y */
 const clean = (u: string) => u.replace(/\/index\.html/, "/").replace(/\.html(?=#|$)/, "");
 
-function group(data: Data[]): Group[] {
+export function orderSearchGroups(data: Data[], limit = 10): Group[] {
   const by = new Map<string, Hit[]>();
   for (const d of data) {
     const section = d.meta.section ?? "Docs";
@@ -39,7 +39,18 @@ function group(data: Data[]): Group[] {
     by.set(section, [...(by.get(section) ?? []), hit]);
   }
   const rank = (x: string) => (ORDER.includes(x) ? ORDER.indexOf(x) : ORDER.length);
-  return [...by.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([section, hits]) => ({ section, hits }));
+  const sorted = [...by.entries()].sort((a, b) => rank(a[0]) - rank(b[0]));
+  const out: Group[] = [];
+  let left = limit;
+  for (const [section, hits] of sorted) {
+    if (left <= 0) break;
+    const take = hits.slice(0, left);
+    if (take.length) {
+      out.push({ section, hits: take });
+      left -= take.length;
+    }
+  }
+  return out;
 }
 
 export function SearchDialog() {
@@ -92,8 +103,8 @@ export function SearchDialog() {
       let next: Results;
       try {
         const r = query.trim() ? await pf.current!.search(query) : null;
-        const data = r ? await Promise.all(r.results.slice(0, 10).map((x) => x.data())) : [];
-        next = { q: query, groups: group(data) };
+        const data = r ? await Promise.all(r.results.slice(0, 16).map((x) => x.data())) : [];
+        next = { q: query, groups: orderSearchGroups(data, 10) };
       } catch {
         next = { q: query, failed: true };
       }
@@ -124,6 +135,7 @@ export function SearchDialog() {
 
   const current = results.q === q && !("failed" in results) ? results.groups : [];
   const failed = results.q === q && "failed" in results;
+  const searching = q.trim().length > 0 && (index === "loading" || (index === "ready" && results.q !== q));
   const flat = current.flatMap((g) => g.hits);
   const idOf = (i: number) => `search-hit-${i}`;
   const go = (hit: Hit | undefined) => {
@@ -176,6 +188,7 @@ export function SearchDialog() {
         </label>
         <div className={s.results} aria-live="polite">
           {index === "unavailable" && <p className={s.note}>Search works on the built site.</p>}
+          {searching && <p className={s.note}>Searching…</p>}
           {failed && (
             <p className={s.note}>
               Search failed.{" "}

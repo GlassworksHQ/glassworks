@@ -1,8 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import s from "./Search.module.css";
 
-/** Opens the search dialog (SearchDialog listens for this event, and for ⌘K). */
+/** Opens the search dialog (SearchDialog listens for this event, and for ⌘K / Ctrl+K). */
 export const openSearch = () => window.dispatchEvent(new Event("gw:search"));
 
 const Glass = () => (
@@ -13,6 +14,14 @@ const Glass = () => (
 );
 
 export function SearchButton({ variant = "side" }: { variant?: "side" | "big" | "icon" }) {
+  // Match SSR HTML on initial render, then show Ctrl K on non-macOS systems.
+  const [shortcut, setShortcut] = useState("⌘K");
+
+  useEffect(() => {
+    const plat = navigator.platform || navigator.userAgent;
+    if (!/Mac|iPhone|iPad|iPod/i.test(plat)) setShortcut("Ctrl K");
+  }, []);
+
   if (variant === "icon") {
     return (
       <button type="button" className={s.icon} onClick={openSearch} aria-label="Search the docs">
@@ -24,7 +33,7 @@ export function SearchButton({ variant = "side" }: { variant?: "side" | "big" | 
     <button type="button" className={`${s.btn} ${variant === "big" ? s.big : ""}`} onClick={openSearch}>
       <Glass />
       Search the docs
-      <kbd>⌘K</kbd>
+      <kbd>{shortcut}</kbd>
     </button>
   );
 }
