@@ -540,7 +540,9 @@ class KeptShadowsTest {
                         return maxDist
                     }
                     cssShift = abs(cssDist(probeAlpha) - bAfter)
-                    if (cssShift >= 2) failures += "$label dp=$dp cssEdgeShift=${cssShift}px >= 2px"
+                    // So wide a blur takes up to 2 px for one of its 255 levels, so a level of rounding moves the edge that far.
+                    val near = cssDist(probeAlpha + 1) - 1..cssDist(probeAlpha - 1) + 1
+                    if (bAfter !in near) failures += "$label dp=$dp edge at ${bAfter}px, not in $near"
                 } else if (shift >= 2) {
                     failures += "$label dp=$dp edgeShift=${shift}px >= 2px"
                 }
