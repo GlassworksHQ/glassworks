@@ -18,8 +18,10 @@ export interface WrongPanel {
 export function wrongPanel(chosen: string | undefined, chip: string): WrongPanel {
   const brand = FRAMES.find((f) => f.id === chosen)?.brand;
   const range = brand ? FRAMES.filter((f) => f.brand === brand && Object.hasOwn(LOADER_CHIPS, f.id)) : [];
-  const fits = range.filter((f) => f.id !== chosen && LOADER_CHIPS[f.id]!.includes(chip));
-  if (fits.length === 1) return { looksLike: { id: fits[0]!.id, name: fits[0]!.name }, compare: [] };
+  const withChip = new Set(Object.entries(LOADER_CHIPS).filter(([, chips]) => chips.includes(chip)).map(([id]) => id));
+  const fits = range.filter((f) => f.id !== chosen && withChip.has(f.id));
+  const only = fits.length === 1 ? fits.at(0) : undefined;
+  if (only) return { looksLike: { id: only.id, name: only.name }, compare: [] };
   const ids = range.map((f) => f.id);
   return { compare: ids.length > 1 ? [...ids.filter((id) => id === chosen), ...ids.filter((id) => id !== chosen)] : [] };
 }

@@ -118,10 +118,11 @@ export function readAddress(typed: string, ha?: Pick<SetupState['ha'], 'url' | '
     return error ? { error } : { url: text };
   }
   const tries = candidates(text);
+  const first = tries.at(0);
   const part = serverPart(text);
-  if (!tries.length) return { error: t('ha.error.typeAddress') };
+  if (!first) return { error: t('ha.error.typeAddress') };
   if (part) return { error: t('ha.error.serverAddress', { address: part }) };
-  return { url: [ha?.url, ha?.discovered].map(homeOrigin).find((known) => known && tries.includes(known)) ?? tries[0]! };
+  return { url: [ha?.url, ha?.discovered].map(homeOrigin).find((known) => known && tries.includes(known)) ?? first };
 }
 const hasDashboardChoice = (ha: SetupState['ha']) => !!ha.engine || (ha.dashboards?.length ?? 0) > 1;
 // The panel returns haBase (an origin), even if the saved dashboard URL had a path.

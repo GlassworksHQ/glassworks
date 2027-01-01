@@ -16,8 +16,11 @@ export type NotFoundCopy = {
 
 const ID = "not-found-body";
 
+/** The copy by language. English is always there, for a language that isn't. */
+export type NotFoundCopies = { en: NotFoundCopy } & Partial<Record<string, NotFoundCopy>>;
+
 /** What the 404 says, in the address's language. */
-export function NotFoundBody({ copy }: { copy: Record<string, NotFoundCopy> }) {
+export function NotFoundBody({ copy }: { copy: NotFoundCopies }) {
   const lang = useAddressLang(ID);
   const text = copy[lang] ?? copy.en;
   return (

@@ -34,6 +34,13 @@ afterEach(() => {
 
 const render = (node: ReactNode) => act(() => root.render(node));
 
+/** A page's own element, holding what the server sent for it. */
+function serve(served: string): HTMLDivElement {
+  const page = document.body.appendChild(document.createElement("div"));
+  page.replaceChildren(...new DOMParser().parseFromString(served, "text/html").body.childNodes);
+  return page;
+}
+
 describe("nested 404 pages", () => {
   it.each([
     ["(site)", SiteNotFound],
@@ -58,8 +65,7 @@ describe("nested 404 pages", () => {
   it("puts the bar and the footer of the root 404 in the address's language too, without a hydration error", () => {
     window.matchMedia = ((media: string) => ({ matches: false, media, addEventListener() {}, removeEventListener() {} })) as never;
     mockPathname = "/_not-found";
-    const hydrateHost = document.body.appendChild(document.createElement("div"));
-    hydrateHost.innerHTML = renderToString(<RootNotFound />);
+    const hydrateHost = serve(renderToString(<RootNotFound />));
     expect(hydrateHost.querySelector("footer")?.textContent).toContain("Buying guide");
 
     mockPathname = "/de/does-not-exist-404";
@@ -69,15 +75,15 @@ describe("nested 404 pages", () => {
       hRoot = hydrateRoot(hydrateHost, <RootNotFound />, { onRecoverableError: (err) => errors.push(err) });
     });
     expect(errors).toEqual([]);
-    const footer = hydrateHost.querySelector("footer")!;
-    expect(footer.textContent).toContain("Kaufberatung");
-    expect(footer.textContent).toContain("Datenschutz");
-    expect(footer.textContent).not.toContain("Buying guide");
-    expect([...footer.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toContain("/de/buying-guide");
+    const footer = hydrateHost.querySelector("footer");
+    expect(footer?.textContent).toContain("Kaufberatung");
+    expect(footer?.textContent).toContain("Datenschutz");
+    expect(footer?.textContent).not.toContain("Buying guide");
+    expect([...hydrateHost.querySelectorAll("footer a")].map((a) => a.getAttribute("href"))).toContain("/de/buying-guide");
     expect(hydrateHost.querySelector("header")?.textContent).toContain("Geräte");
     expect(hydrateHost.querySelectorAll("footer")).toHaveLength(1);
     expect(hydrateHost.querySelectorAll("#not-found > header")).toHaveLength(1);
-    act(() => hRoot.unmount());
+    act(() => { hRoot.unmount(); });
     hydrateHost.remove();
   });
 
@@ -94,8 +100,7 @@ describe("nested 404 pages", () => {
     expect(ssr).toContain("Skip to content");
 
     // Client hydrates on /de/does-not-exist-404
-    const hydrateHost = document.body.appendChild(document.createElement("div"));
-    hydrateHost.innerHTML = ssr;
+    const hydrateHost = serve(ssr);
     const errors: unknown[] = [];
     mockPathname = "/de/does-not-exist-404";
     let hRoot!: Root;
@@ -106,7 +111,7 @@ describe("nested 404 pages", () => {
     });
     expect(errors).toEqual([]);
     expect(hydrateHost.textContent).toBe("Zum Inhalt springen");
-    act(() => hRoot.unmount());
+    act(() => { hRoot.unmount(); });
     hydrateHost.remove();
   });
 });
