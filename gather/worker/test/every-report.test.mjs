@@ -42,10 +42,19 @@ test('a problem from any step needs somebody’s own words, and no failure of ou
   assert.equal((await ok(c.create(told))).created, r.created, 'the same again is no new one');
   assert.equal((await ok(team())).find((row) => row.id === r.id).subject, 'The button does nothing.');
   // Before a device is chosen there is no frame, and only a problem can come from there.
-  const early = await ok(client().create({ ...problem, frame: 'kiln', where: 'Choose your panel' }));
-  assert.deepEqual([early.title, early.frame], ['Kiln', 'kiln']);
+  const early = await ok(client().create({ ...problem, frame: 'kiln', where: 'What are you setting up' }));
+  assert.deepEqual([early.title, early.frame, early.body], ['Kiln', 'kiln', 'A problem, reported from What are you setting up']);
   for (const facts of [{ ...problem, note: undefined }, { ...problem, frame: 'nowhere' }, { frame: 'kiln', check: 'works' }, { frame: 'kiln', check: 'backupRead' }])
     assert.equal((await client().create(facts)).status, 400, JSON.stringify(facts));
+});
+
+test('only a place that Kiln has is told as one. Anything else in its stead is left out', async () => {
+  const facts = { frame: 'aqara-s1-plus', check: 'problem', note: 'x' };
+  for (const where of ['Aqara S1 Plus', 'Aqara S1 Plus · S1 Plus', 'Kiln · Home Assistant, stopped', 'Shelly Wall Display XL · Download, stopped'])
+    assert.equal((await ok(client().create({ ...facts, where }))).body, 'A problem, reported from ' + where);
+  for (const where of ['Call this number', 'Aqara S1 Plus · Call this number', 'Aqara S1 Plus · Connect · Call this number', 'Aqara S1 Plus · Connect, stopped, stopped', 'Call this number, stopped', 'constructor'])
+    assert.equal((await ok(client().create({ ...facts, where }))).body, 'A problem', where);
+  assert.equal((await ok(client().create({ frame: 'aqara-s1-plus', check: 'backupRead', where: 'Call this number' }))).body.split('\n').length, 1);
 });
 
 test('how it went: what Kiln read of the device, and whether it’s a new one', async () => {

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { start } from './raw.mjs';
 import { idleMs } from '../src/idle.mjs';
-import { network } from '../src/handoff-network.mjs';
+import { around, network } from '../src/handoff-network.mjs';
 import { atTime, longest, maxReports, renews, week } from '../public/kiln-report.mjs';
 
 const kiln = 'http://127.0.0.1:5174';
@@ -15,12 +15,15 @@ after(() => Promise.all(workers.map((mf) => mf.dispose())));
 const facts = { frame: 'sonoff-nspanel-pro-gen2', check: 'resourceTail', during: 'bootPrepare', loader: 'restored', copy: 'verified' };
 const importObject = "import { DurableObject } from 'cloudflare:workers';";
 
+/** Locally there is one sender, and no limit for it. */
+const bySender = { 'handoff.mjs': [['isLocal ? undefined : sender(req)', 'sender(req)']] };
+
 async function setup({ patch = {} } = {}) {
   const s = await start({
     ...patch,
     'inbox.mjs': [
       [importObject, importObject + 'globalThis.realNow ??= Date.now; Date.now = () => globalThis.realNow() + (globalThis.ahead ?? 0);\n'],
-      ['  async alarm() {', '  async ring() { await this.alarm(); }\n  async peek(query, ...args) { return this.sql.exec(query, ...args).toArray(); }\n  async alarm() {'],
+      ['  async alarm() {', '  async ring() { await this.alarm(); }\n  async peek(query, ...args) { return this.sql.exec(query, ...args).toArray(); }\n  async rings() { return this.ctx.storage.getAlarm(); }\n  async alarm() {'],
     ],
     'index.mjs': [
       [
@@ -48,6 +51,7 @@ async function setup({ patch = {} } = {}) {
       await (await testing({ ahead, call: 'ring' })).json();
     },
     peek: async (...args) => (await testing({ call: 'peek', args })).json(),
+    rings: async () => (await testing({ call: 'rings' })).json(),
     now: () => Date.now() + ahead,
     client() {
       const headers = { origin: kiln, Authorization: 'Bearer ' + randomBytes(32).toString('hex') };
@@ -195,7 +199,7 @@ test('a receipt that says it was seen counts once an hour too, like one that is 
 });
 
 test('one sender gets so many reports a day that the others always have room, and nothing of the address stays', async () => {
-  const s = await setup({ patch: { 'handoff.mjs': [['isLocal ? undefined : sender(req)', 'sender(req)']] } });
+  const s = await setup({ patch: bySender });
   const from = (address, c = s.client()) => c.create('month', undefined, { 'CF-Connecting-IP': address });
   const first = s.client();
   for (let n = 0; n < 20; n++) await ok(from('2001:db8:1:2::' + n.toString(16), n ? undefined : first));
@@ -204,11 +208,37 @@ test('one sender gets so many reports a day that the others always have room, an
   await ok(from('2001:db8:1:3::1'));
   await ok(from('192.0.2.1'));
   const rows = await s.peek('SELECT * FROM senders');
-  assert.equal(rows.length, 3);
-  assert.doesNotMatch(JSON.stringify([rows, await s.peek('SELECT data FROM reports')]), /2001|db8|192\.0/);
+  assert.equal(rows.length, 4, 'three networks, and the larger one around two of them');
+  // Whole addresses: a hash can have "db8" in it too.
+  const kept = JSON.stringify([rows, await s.peek('SELECT * FROM salts'), await s.peek('SELECT data FROM reports')]);
+  for (const address of ['2001:db8:1', '192.0.2.1']) assert.ok(!kept.includes(address), address);
   await s.later(day);
   await ok(from('2001:db8:1:2::1'));
-  assert.deepEqual([(await s.peek('SELECT * FROM senders')).length, (await s.peek('SELECT * FROM salts')).length], [1, 1]);
+  assert.deepEqual([(await s.peek('SELECT * FROM senders')).length, (await s.peek('SELECT * FROM salts')).length], [2, 1]);
+});
+
+test('somebody with many networks gets no more than three of them would', async () => {
+  const s = await setup({ patch: bySender });
+  const from = (address) => s.client().create('month', undefined, { 'CF-Connecting-IP': address });
+  for (let n = 0; n < 60; n++) await ok(from(`2001:db8:1:${(n % 6) + 1}::1`));
+  assert.equal((await from('2001:db8:1:ff::1')).status, 429, 'a network that sent nothing yet');
+  await ok(from('2001:db8:2:1::1'));
+  await ok(from('192.0.2.1'));
+  await s.later(day);
+  await ok(from('2001:db8:1:ff::1'));
+});
+
+test('what is kept of a sender goes when the day is over, also when nothing else is due for a month', async () => {
+  const s = await setup({ patch: bySender });
+  const c = s.client();
+  const { expires } = await ok(c.create('month', undefined, { 'CF-Connecting-IP': '192.0.2.1' }));
+  const midnight = new Date(s.now()).setUTCHours(24, 0, 0, 0);
+  const rings = await s.rings();
+  assert.ok(rings >= midnight && rings <= midnight + 10 * 60_000, new Date(rings).toISOString());
+  assert.equal((await s.peek('SELECT * FROM senders')).length, 1);
+  await s.later(rings - s.now() + 1000);
+  assert.deepEqual([await s.peek('SELECT * FROM senders'), await s.peek('SELECT * FROM salts')], [[], []]);
+  assert.equal((await ok(c.owner())).expires >= expires, true, 'the report stays');
 });
 
 test('an IPv6 network counts as one sender, however its address is written', () => {
@@ -217,6 +247,7 @@ test('an IPv6 network counts as one sender, however its address is written', () 
     ['2001:db8:1:2::9', '2001:db8:1:2::/64'], ['2001:db8::9', '2001:db8:0:0::/64'], ['::1', '0:0:0:0::/64'], [null, 'unknown'], ['', 'unknown'],
   ])
     assert.equal(network(address), same, address);
+  assert.deepEqual(['2001:db8:1:2::9', '2001:db8::9', '192.0.2.1', null].map((address) => around(network(address))), ['2001:db8:1::/48', '2001:db8:0::/48', undefined, undefined]);
 });
 
 test('a maintainer can delete a report for good, and nobody’s agent can', async () => {
@@ -234,7 +265,7 @@ test('a maintainer can delete a report for good, and nobody’s agent can', asyn
   assert.deepEqual(await ok(s.team()), []);
 });
 
-test('a full inbox takes no more, and a deleted report makes room a day later', async () => {
+test('a full inbox takes no more, and a deleted report makes room', async () => {
   const s = await setup({ patch: { '../public/kiln-report.mjs': [['maxReports = ' + maxReports, 'maxReports = 2']] } });
   const a = s.client(),
     c = s.client();
@@ -243,12 +274,14 @@ test('a full inbox takes no more, and a deleted report makes room a day later', 
   assert.equal((await c.create()).status, 429);
   await ok(a.create(), 'the same report again is no new one');
   assert.equal((await a.owner({ op: 'delete' })).status, 204);
+  await ok(c.create());
+  assert.equal((await s.client().create()).status, 429, 'full again');
   // Its id stays for a day, not for the month it had, so a late retry can't bring it back.
   await s.later(20 * hour);
   assert.equal((await a.create()).status, 410);
-  assert.equal((await c.create()).status, 429);
+  assert.equal((await s.peek('SELECT id FROM reports')).length, 3);
   await s.later(5 * hour);
-  await ok(c.create());
+  assert.equal((await s.peek('SELECT id FROM reports')).length, 2);
 });
 
 test('a full inbox of long reports can still be listed, and its alarm still rings', async () => {

@@ -7,6 +7,7 @@ import {
   cleanReportText,
   describeReport,
   digest,
+  headline,
   knownKeys,
   lifetime,
   longest,
@@ -19,6 +20,7 @@ import {
   open as canWrite,
   optionsFor,
   pieceSize,
+  placesOf,
   readable,
   shortTexts,
   told,
@@ -26,6 +28,7 @@ import {
   validReport,
   week,
 } from '../public/kiln-report.mjs';
+import { around } from './handoff-network.mjs';
 import { idleMs } from './idle.mjs';
 import { issueText, problemOf, publicFacts } from '../public/public-issue.mjs';
 import { kilnBuildTime } from '../public/install-stats.mjs';
@@ -63,11 +66,14 @@ const staleUpload = 30 * 60_000;
 const gain = 60 * 60_000;
 /** New reports of one sender on a UTC day. Far more than an install needs, and far too few to fill the inbox. */
 const perSender = 20;
+/** The same for a whole IPv6 /48, where one customer can have many networks. */
+const perSite = 60;
 /** Browsers that can read with one link at a time. One more takes the place of the first. */
 const maxReaders = 50;
 /** The devices we have tested that Kiln installs with a frame of another kind, such as a tablet with Generic Android. */
 const names = new Map(frames.map((f) => [f.id, f.name]));
 const tested = new Map(frames.filter((f) => f.kind === 'tested').map((f) => [f.id, f.base]));
+const isPlace = placesOf(reportWords, frames);
 const problem = (status, data) => (data === undefined ? { status } : { status, data });
 const clean = (s, length, multiline = true) => cleanReportText(s, length, multiline, redact);
 
@@ -97,11 +103,13 @@ function prepare(input) {
   if (normalized.excerpt !== undefined && !reviewedLog(normalized.excerpt)) {
     return { error: problem(400, { field: 'excerpt' }) };
   }
-  const { frame, check, copy, note, excerpt, device } = normalized;
+  const { frame, check, copy, note, excerpt, device, where } = normalized;
+  // A place Kiln doesn't have is left out: only what we know goes into what a report says by itself.
+  const facts = { ...normalized, where: where && isPlace(where) ? where : undefined };
   // Generic Android is for any device. Which one it is says only what its owner typed, and a maintainer has to look.
   const unlisted = (check === 'works' && [...tested.values()].includes(frame) && !device?.id) || undefined;
   return {
-    report: { frame, check, copy, ...describeReport(normalized, reportWords, names.get(device?.id ?? frame)), note, contact, excerpt: excerpt?.text, unlisted },
+    report: { frame, check, copy, ...describeReport(facts, reportWords, names.get(device?.id ?? frame)), note, contact, excerpt: excerpt?.text, unlisted },
   };
 }
 
@@ -144,12 +152,12 @@ export class KilnInbox extends DurableObject {
     // The short names of the reports that are here.
     this.sql.exec('CREATE TABLE IF NOT EXISTS named (reference TEXT PRIMARY KEY, report TEXT NOT NULL)');
     // Public issues, one for a problem. `facts`: what it says, ids only. `number`: none until GitHub opened it. `state`: open,
-    // completed or ended, as we last saw it, or 'down' while GitHub can't be reached to open it. `text`: what we last wrote; when it's another one by now, a person edited it and
-    // it is theirs (`edited`). `at`: when to look at it next. `first`, `tries`: of opening it. `newest`: the newest Kiln with a
+    // completed or ended, as we last saw it, or 'down' while GitHub can't be reached to open it. `text`: what we last wrote, and `was`: what was there before, while we don't know
+    // that it arrived. When it's neither by now, a person edited it and it is theirs (`edited`). `at`: when to look at it next. `first`, `tries`: of opening it. `newest`: the newest Kiln with a
     // report. `before`: the issue that was closed as fixed.
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS issues (problem TEXT PRIMARY KEY, facts TEXT NOT NULL, number INTEGER, state TEXT, text TEXT, edited INTEGER NOT NULL DEFAULT 0, ' +
-        'count INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL, newest INTEGER, at INTEGER, first INTEGER, tries INTEGER NOT NULL DEFAULT 0, written INTEGER, before INTEGER, hand INTEGER NOT NULL DEFAULT 0)',
+        'count INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL, newest INTEGER, at INTEGER, first INTEGER, tries INTEGER NOT NULL DEFAULT 0, written INTEGER, before INTEGER, hand INTEGER NOT NULL DEFAULT 0, was TEXT)',
     );
     // The reports an issue names, and since when one is gone. All that is kept of a report then, until its issue is closed.
     this.sql.exec('CREATE TABLE IF NOT EXISTS listed (reference TEXT PRIMARY KEY, report TEXT NOT NULL, problem TEXT NOT NULL, gone INTEGER)');
@@ -357,22 +365,27 @@ export class KilnInbox extends DurableObject {
       if (found.state === 'completed' && latest.newest > found.closed) {
         // Reported again with a Kiln from after that: the fix didn't help, or it is another problem. Only what is new counts.
         const count = live().length;
-        return set({ number: null, state: null, text: null, edited: 0, before: number, count: Math.max(1, count), first: null, tries: 0, written: null, at: count ? now : null });
+        return set({ number: null, state: null, text: null, was: null, edited: 0, before: number, count: Math.max(1, count), first: null, tries: 0, written: null, at: count ? now : null });
       }
       this.sql.exec('DELETE FROM listed WHERE problem = ? AND gone IS NOT NULL', problem);
       if (!live().length) return forget();
       return set({ state: found.state, at: now + look });
     }
-    const mine = latest.text === null || found.body.replace(/\r\n/g, '\n').trim() === latest.text;
+    const there = found.body.replace(/\r\n/g, '\n').trim();
+    const mine = latest.text === null || there === latest.text || there === latest.was;
     const { body } = text();
     if (!mine || latest.edited) set({ state: 'open', edited: 1 });
-    else if (body !== latest.text) {
+    else if (body !== there) {
       if (latest.written && now < latest.written + pace) return set({ state: 'open', at: latest.written + pace });
-      set({ text: body, written: now });
+      // If this fails, either text can be there. The next try finds out, and doesn't wait for the hour.
+      set({ text: body, was: there });
       await writeIssue(env, number, body);
+      set({ was: null, written: now });
     }
-    // Once it says that the last one is gone, only closing it matters, and that we look at once in a while.
-    set({ state: 'open', at: Date.now() + (live().length ? look : 7 * day) });
+    // Maybe one came or went while it was written. Once it says that the last one is gone, only closing it matters, and that
+    // we look at once in a while.
+    const old = mine && !latest.edited && text().body !== body;
+    set({ state: 'open', at: Date.now() + (old ? pace : live().length ? look : 7 * day) });
   }
 
   /** What is left of a report that an issue names, after it is gone. */
@@ -571,6 +584,9 @@ export class KilnInbox extends DurableObject {
     if (!who || no) return;
     const before = this.sql.exec("SELECT MAX(state = 'waiting') AS waits FROM mails WHERE report = ? AND who = ? AND kind = 'got'", r.id, who).one().waits;
     if (asked ? before === 1 : before !== null) return;
+    // Somebody who keeps changing the address can't use up the mails of a day.
+    const { others } = this.sql.exec("SELECT COUNT(DISTINCT who) AS others FROM mails WHERE report = ? AND who <> ? AND kind = 'got'", r.id, who).one();
+    if (others >= confirmLimits.report) return;
     const id = crypto.randomUUID();
     this.sql.exec("INSERT INTO mails (id, report, who, language, at, kind) VALUES (?, ?, ?, ?, ?, 'got')", id, r.id, who, language, at);
     if (asked) r.mail.asked = id;
@@ -724,10 +740,10 @@ export class KilnInbox extends DurableObject {
     if (!r) return problem(410);
     this.#here(r);
     this.#save(r, false);
-    const { id, frame, title, body, created, reply, request } = r;
+    const { id, frame, title, check, created, reply, request } = r;
     const expires = Math.min(r.expires, ends);
     const asked = request && { kind: request.kind, at: request.at };
-    return { status: 200, data: { id, frame, title, stopped: body.split('\n')[0], created, expires, reply, asked } };
+    return { status: 200, data: { id, frame, title, stopped: headline(check, reportWords), created, expires, reply, asked } };
   }
 
   /** The mail whose address for an answer this is, and its report, if that still goes to the one it was made for. */
@@ -896,7 +912,12 @@ export class KilnInbox extends DurableObject {
     if (error) return error;
     // Ids for a public issue, only if the person saw what would be in it.
     const open = (agreed && issuesReady(this.env) && publicFacts(data)) || undefined;
-    const sender = address && (await this.#sender(address));
+    // No Kiln is from the future. A made-up one would count as newer than every fix.
+    if (open && kilnBuildTime(open.kiln) > Date.now()) delete open.kiln;
+    const wide = address && around(address);
+    const senders = [];
+    if (address) senders.push({ who: await this.#sender(address), most: perSender });
+    if (wide) senders.push({ who: await this.#sender(wide), most: perSite });
     const mail = await this.#wanted(report.contact, language);
     const prior = this.sql.exec('SELECT id FROM reports WHERE id = ?', id).toArray();
     if (prior.length) {
@@ -905,9 +926,10 @@ export class KilnInbox extends DurableObject {
       if (Object.entries(report).some(([name, value]) => r[name] !== value)) return problem(409);
       return this.#shown(r, true);
     }
-    if (this.sql.exec('SELECT COUNT(*) AS n FROM reports').one().n >= maxReports) return problem(429);
-    const had = sender && (this.sql.exec('SELECT n FROM senders WHERE who = ? AND day = ?', sender, today(Date.now())).toArray()[0]?.n ?? 0);
-    if (had >= perSender) return problem(429);
+    // Of a deleted one only the id is left, for a day. That takes nobody's place.
+    if (this.sql.exec('SELECT COUNT(*) AS n FROM reports WHERE data IS NOT NULL').one().n >= maxReports) return problem(429);
+    for (const sender of senders) sender.had = this.sql.exec('SELECT n FROM senders WHERE who = ? AND day = ?', sender.who, today(Date.now())).toArray()[0]?.n ?? 0;
+    if (senders.some(({ had, most }) => had >= most)) return problem(429);
     // Two in 190 million have the same. Kiln makes a new key then.
     if (this.find(reference)) return problem(409, { field: 'reference' });
     const now = Date.now();
@@ -915,9 +937,10 @@ export class KilnInbox extends DurableObject {
     const r = { id, reference, ...report, open, mail: mail && { ...mail, count: 0 }, keep, created: now, expires, items: [] };
     this.#save(r, true);
     this.sql.exec('INSERT INTO named VALUES (?, ?)', reference, id);
-    if (sender) this.sql.exec('INSERT OR REPLACE INTO senders VALUES (?, ?, ?)', sender, today(now), had + 1);
+    for (const { who: sender, had } of senders) this.sql.exec('INSERT OR REPLACE INTO senders VALUES (?, ?, ?)', sender, today(now), had + 1);
     const due = open && this.#count(r);
-    await this.#schedule(due ? Math.min(due, expires) : expires);
+    // What is kept of a sender goes as soon as the day is over, whatever else there is to do by then.
+    await this.#schedule(Math.min(expires, due || Infinity, senders.length ? tomorrow(now) : Infinity));
     // It is stored. Looking up the domain takes two seconds at most, and only the answer waits for that.
     if (mail?.who && !mail.no && (await noMail(mailAddress(report.contact)))) this.#refuse({ report: id, who: mail.who }, 'refused');
     const latest = this.#read(id);

@@ -20,6 +20,9 @@ export declare const stages: Record<'done' | 'stopped' | 'device' | 'get' | 'set
 export declare const grades: readonly string[];
 export declare const summaries: readonly string[];
 export declare const shortTexts: Record<'where' | 'browser' | 'model' | 'rom' | 'android' | 'abi', [length: number, never: RegExp]>;
+export declare function isStepText(id: string): boolean;
+export declare function placesOf(words: Record<string, string>, devices: readonly { name: string; short?: string }[]): (where: string) => boolean;
+export declare function headline(check: string, words: Record<string, string>): string;
 export declare function isVersion(value: unknown): value is string;
 export declare function isReference(value: unknown): value is string;
 export declare function referenceOf(key: string): Promise<string>;

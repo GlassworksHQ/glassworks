@@ -176,6 +176,27 @@ test('another address gets its own, and the same one never a second', async () =
   assert.equal(to(s.mails).at(-1), 'late@example.com');
 });
 
+test('one report confirms to two addresses at most, however often it changes, and replies go to the last', async () => {
+  const s = await setup();
+  const r = await s.report('1@example.com');
+  await s.later();
+  for (let n = 2; n < 7; n++) {
+    await ok(r.owner({ op: 'contact', contact: n + '@example.com', mail: 'en', confirm: true }));
+    await s.later(minute);
+  }
+  assert.deepEqual(to(s.mails), ['1@example.com', '2@example.com']);
+  assert.deepEqual(await r.see(), ['on', undefined], 'and it says nothing of one that won’t come');
+  await s.later(2 * day);
+  await ok(r.owner({ op: 'contact', contact: '7@example.com', mail: 'en', confirm: true }));
+  await s.reply(r.id);
+  await s.later(5 * minute);
+  assert.deepEqual(to(s.mails).slice(2), ['7@example.com']);
+  // Others still have theirs.
+  await s.report('8@example.com');
+  await s.later();
+  assert.equal(to(s.mails).at(-1), '8@example.com');
+});
+
 test('at most two a day for one address. The rest are dropped, not kept for tomorrow', async () => {
   const s = await setup();
   const all = [];
@@ -267,6 +288,12 @@ test('its button opens the report, and a new link comes as the same mail while t
   const shown = await ok(open(s.mails[0]));
   assert.deepEqual([shown.title, shown.reply, shown.asked], ['Generic Android', undefined, undefined]);
   assert.doesNotMatch(JSON.stringify(shown), /stranger|link@/);
+  // Of what happened it says one fixed sentence, and nothing of what came with it.
+  const placed = await s.report('place@example.com', { facts: { ...facts, contact: 'place@example.com', where: 'Generic Android · Connect, stopped' } });
+  assert.match(placed.body, /^A problem, reported from Generic Android · Connect, stopped\n/);
+  await s.later();
+  const other = { origin: kiln, Authorization: 'Bearer ' + randomBytes(32).toString('hex') };
+  assert.equal((await ok(s.send('/kiln-reports/link', other, { token: /#open=([a-f0-9]{80})/.exec(s.mails.pop().text)[1] }))).stopped, 'A problem');
   await s.later(8 * day);
   assert.equal((await open(s.mails[0])).status, 410);
   const again = () => s.send('/kiln-reports/link/again', { origin: kiln }, { id: r.id });
@@ -290,7 +317,10 @@ test('the mail in every language has its words, and nothing in it is markup', ()
     assert.equal(subject, w.got);
     assert.ok(w.opens.includes(w.see), language + ': it names the button as it is');
     assert.ok(text.indexOf(w.noReply) < text.indexOf(w.opens) && text.indexOf(w.opens) < text.indexOf(w.idle), language);
-    assert.ok(!text.includes(w.once) && !text.includes(w.rest), 'nothing that seems to say the opposite');
+    assert.ok(!text.includes(w.once), 'nothing that seems to say the opposite');
+    // A reply's mail says it in the same words.
+    const reply = look('report', language, links, { text: 'x' });
+    assert.ok(reply.text.includes(w.opens) && reply.html.includes(w.opens) && !reply.text.includes(w.once) && !reply.text.includes(w.idle), language);
     for (const words of [w.got, w.gotBody, w.reference + ' K-7F3R9Q', w.opens, w.idle, w.notYou, w.see]) assert.ok(html.includes(words) && text.includes(words), language + ': ' + words);
     assert.ok(!html.includes('Panel <b>') && text.includes('Panel <b>\n' + w.reference));
     assert.ok(!look('report', language, links, { got: { device: 'x', reference: 'K-7F3R9Q' } }).text.includes(w.idle));

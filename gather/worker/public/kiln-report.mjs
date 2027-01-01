@@ -190,6 +190,24 @@ export const shortTexts = {
   android: [40, /[^\p{L}\p{N} ().]/gu],
   abi: [80, /[^A-Za-z0-9_, -]/g],
 };
+const plain = (text) => text.replace(shortTexts.where[1], ' ').replace(/\s+/g, ' ').trim();
+/** Kiln's texts that name a step: those of the rails, and the few a rail borrows. */
+export const isStepText = (id) => /\.rail\.(?!backTo$|locked$)/.test(id) || ['shell.done', 'image.undo.startup.check', 'image.wayBack'].includes(id);
+/**
+ * Tells whether `where` is a place in Kiln: a device's name or "Kiln", then maybe a step, then maybe ", stopped". Only what
+ * Kiln itself can say counts, so nobody's own words pass for it. `words`: Kiln's English texts. `devices`: { name, short }.
+ */
+export function placesOf(words, devices) {
+  const pages = new Set([words['diagnosis.product'], ...devices.map((d) => d.name)].map(plain));
+  const named = Object.entries(words).filter(([id]) => isStepText(id)).map(([, text]) => text);
+  const steps = new Set([...named, ...devices.map((d) => d.short).filter(Boolean)].map(plain));
+  const choosing = plain(words['picker.choose']);
+  return (where) => {
+    const at = where.endsWith(', stopped') ? where.slice(0, -', stopped'.length) : where;
+    const [page, step, ...more] = at.split(' · ');
+    return at === choosing || (!more.length && pages.has(page) && (step === undefined || steps.has(step)));
+  };
+}
 /** A version of Glassworks, such as 1.2.3 or 1.2.3-beta.1. */
 export function isVersion(value) {
   if (typeof value !== 'string' || value.length > 40) return false;
@@ -294,12 +312,15 @@ export function validReport(data, files, devices = []) {
   );
 }
 
+/** What happened, in one fixed sentence. */
+export const headline = (check, words) => (check === 'works' ? 'It works' : check === 'problem' ? 'A problem' : words['diagnosis.check.' + check]);
+
 // Rebuild the diagnosis from fixed catalog sentences. A reviewed log excerpt stays separate. `name`: of the device, from our list.
 export function describeReport(data, words, name) {
   const { frame, check, during, loader, header, asset, status, screen, copy } = data;
   const t = (id, args = {}) => words['diagnosis.' + id].replace(/\{(\w+)\}/g, (_, key) => String(args[key]));
   const from = data.where ?? stages[data.device?.stage];
-  const lines = [check === 'works' ? 'It works' : check === 'problem' ? 'A problem' : t('check.' + check)];
+  const lines = [headline(check, words)];
   if (from && told.includes(check)) lines[0] += ', reported from ' + from;
   if (asset) lines.push(t('asset', { asset }));
   if (status) lines.push(t('http', { status }));

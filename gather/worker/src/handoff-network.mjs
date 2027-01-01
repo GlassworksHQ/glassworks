@@ -1,3 +1,6 @@
+/** The larger network around an IPv6 one, a /48. Providers give one customer up to that many networks. None for IPv4. */
+export const around = (sender) => (sender.endsWith('::/64') ? sender.split(':').slice(0, 3).join(':') + '::/48' : undefined);
+
 /**
  * Who sends, for the limits: an address, or with IPv6 the network it is in (a /64). A single computer has all the
  * addresses of that one.

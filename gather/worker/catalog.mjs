@@ -2,11 +2,12 @@ import { mkdirSync, copyFileSync, existsSync, readdirSync, readFileSync, writeFi
 import { build } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { validateScripts } from '../checks/frames.mjs';
+import { isStepText } from './public/kiln-report.mjs';
 import english from '../../kiln/apps/kiln/src/i18n/catalogs/kiln/en.json' with { type: 'json' };
 const root = new URL('../../frames/', import.meta.url);
 // The inbox only accepts names from the frame's published recipe. Build the same English
 // diagnostic vocabulary as Kiln so the service never needs to trust a client-supplied log.
-const reportWords = Object.fromEntries(Object.entries(english).filter(([key]) => /^(?:diagnosis|problem\.diagnostic)\./.test(key)));
+const reportWords = Object.fromEntries(Object.entries(english).filter(([key]) => /^(?:diagnosis|problem\.diagnostic)\./.test(key) || key === 'picker.choose' || isStepText(key)));
 const kiln = new URL('../../kiln/apps/kiln/src/i18n/catalogs/kiln/', import.meta.url);
 // What we can ask and why, in the language of the mail that carries it, in the words Kiln shows it with.
 const question = 'handoff.question.';
@@ -47,11 +48,13 @@ const frames = readdirSync(root, { withFileTypes: true })
     } = JSON.parse(readFileSync(new URL(name + '/design/frame.json', root)));
     if (id !== name) throw Error('Mismatched frame directory');
     if (!/^[a-z0-9][a-z0-9.-]{0,80}$/.test(name)) throw Error('Invalid frame directory');
+    let short;
     const installer = new URL(name + '/design/installer.json', root);
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed file under the validated frame directory above
     if (existsSync(installer)) {
       // eslint-disable-next-line security/detect-non-literal-fs-filename -- the same checked-in installer.json, never an input path
-      const { flows } = JSON.parse(readFileSync(installer));
+      const { flows, device, words } = JSON.parse(readFileSync(installer));
+      short = (device ?? words)?.short;
       reportFiles[id] = [...new Set(Object.values(flows ?? {}).flatMap(flow =>
         flow.steps.flatMap(step => step.downloads ?? [])))];
     }
@@ -73,6 +76,7 @@ const frames = readdirSync(root, { withFileTypes: true })
       kind,
       base,
       kiln,
+      short,
     };
   });
 // eslint-disable-next-line security/detect-non-literal-fs-filename -- build output at a fixed path inside this repo

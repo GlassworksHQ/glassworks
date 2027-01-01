@@ -164,8 +164,9 @@ private report. Room credentials, observers and public issue forms have no acces
    something there or answers by email, and when you reply or ask. Reading the inbox doesn't count, or an agent that looks
    every hour would keep every report forever. An older Kiln asks for a week (at least a week after your last message, two
    weeks at most) or for nothing (a day), and its reports keep that. There can be 4,096 reports at once, and then
-   Gather takes no new ones. The inbox says so from three quarters on. A boot image goes 24 hours after its upload. The Worker denies expired reads even
-   before cleanup. Delete any downloaded copies after use. The service cannot recall them.
+   Gather takes no new ones. The inbox says so from three quarters on. A deleted one takes no place. So that nobody fills the inbox, a sender has 20 new ones on a UTC day, and
+   a whole IPv6 /48 has 60. Only hashes with that day's secret are kept for it, and both go when the day is over. A boot image goes
+   24 hours after its upload. The Worker denies expired reads even before cleanup. Delete any downloaded copies after use. The service cannot recall them.
 
 For a local walkthrough, run the Worker above and start Kiln on 127.0.0.1 port 5174. Open
 [the temporary copy example](http://127.0.0.1:5174/sonoff-nspanel-pro-gen2?demo=error-loader-put-back)
@@ -182,9 +183,10 @@ Codes that say little about Kiln, such as a canceled picker, have none by themse
 text and opens it with one press. Only a person can, never an agent. A good result has none.
 
 Only the inbox's alarm talks to GitHub. It opens at most 3 new ones an hour and 10 a day, a minute after the report, and writes a text at most
-once an hour, without comments. It tries again after 1, 5 and 30 minutes, then every 6 hours. If somebody edits the text, Gather leaves
+once an hour, without comments. It tries again after 1, 5 and 30 minutes, then every 6 hours. A text that may not have arrived is no edit: the next try
+writes it again. If somebody edits the text, Gather leaves
 it alone from then on. An issue that is closed as completed opens again as a new one only for a report from a Kiln built after
-that. One closed in any other way never does. After a report is gone, only its reference, the issue's number and the day stay, until the issue
+that. A Kiln version from the future doesn't count. One closed in any other way never does. After a report is gone, only its reference, the issue's number and the day stay, until the issue
 is closed.
 
 To turn it on, deploy Gather first, then Kiln and the site. Until the last step here nothing changes for anyone. An owner of
@@ -619,7 +621,8 @@ have an `id`, and their light colors come from CSS variables. Apps that know nei
 **A report that came is confirmed.** Kiln asks for that (`confirm`) with an address, and it goes out at once: that we have the
 report, the device's name from our list, the reference and the same button and stop link. It never has a word of whoever sent
 the report, because the address can be somebody else's, and it says that they can ignore it. Each address gets it once
-for a report. It is the least important mail: at most 2 a day to an address, and none once 25 mails of any kind went out that day, so
+for a report. It is the least important mail: at most 2 a day to an address, to 2 addresses for a report however often it
+changes, and none once 25 mails of any kind went out that day, so
 replies always have the other half. What a limit stops is dropped, and the receipt then says only that we'll write. When Resend
 can't be reached it is tried for an hour. It doesn't count toward a report's five mails, or for replies to that address, and our
 later mails go on in its conversation.
@@ -640,8 +643,8 @@ needs a press of the button, so a mail filter that opens links doesn't count as 
 reads with a key of its own (the last 50 for each link), which ends with the link. A newer mail ends no older link.
 The report stays for that week too, within its two weeks if it has those. Only a link someone asked for again doesn't keep it: that takes
 no more than the report's id.
-Changing the address ends them all, and so does deleting the report. Whoever has the mail can read the title, where the
-install stopped, our last message and what we asked. Never the note, contact, log lines, answers or files, and it changes
+Changing the address ends them all, and so does deleting the report. Whoever has the mail can read the title, one fixed
+sentence about what happened, our last message and what we asked. Never the note, contact, log lines, answers or files, and it changes
 nothing.
 
 #### Answers by email
@@ -663,7 +666,7 @@ bigger plan.
 
 To turn it on, from `gather/worker`:
 
-1. Deploy. Kiln and the site come first, as for everything about emails.
+1. Deploy: Gather first, then Kiln and the site, as for everything about reports.
 2. At Resend, **Domains**: receiving is on for the domain, and its MX record shows as verified.
 3. At Resend, **Webhooks**: add `email.received` to the webhook from above. Its signing secret stays the same.
 4. `npx wrangler secret put RESEND_READ_KEY`
@@ -735,11 +738,10 @@ with its files, for 30 days, also when its report is deleted.
 Kiln says so when we can't email an address, also when its owner asked us never to. Someone who types another person's
 address can learn that. We accept it, because whoever waits for a reply needs an honest answer.
 
-**Deploy Gather first, then Kiln.** Kiln asks a Gather what it offers, and promises no more than that. An older one doesn't
+**Deploy Gather first, then Kiln and the site.** Kiln asks a Gather what it offers, and promises no more than that. An older one doesn't
 know reports without a stop or what Kiln read of the device: Kiln then sends what it takes, as the report of a stop, and where that
-isn't all, it offers GitHub's form and a copy. What people are told about emails is in
-Kiln and on the site, so those go first. Until both are there, reports live 24
-hours and there is no email.
+isn't all, it offers GitHub's form and a copy. Emails and the month without activity begin when Kiln asks for them, so
+nobody gets what Kiln didn't tell them about.
 
 ## Not there yet
 

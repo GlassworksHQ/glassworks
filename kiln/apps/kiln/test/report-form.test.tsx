@@ -78,7 +78,7 @@ const body = () => document.querySelector('.report-preview pre')!.textContent.sp
 const github = () => new URL((screen.queryByText('Post it publicly on GitHub instead') ?? screen.getByText('Open it on GitHub')).getAttribute('href')!);
 const send = async () => { await click('Send private report'); await settle(() => screen.queryByText('We got your report')); };
 
-const problem = <ReportProblem where={() => 'Android device · Connect'} browser={() => 'Chrome 142 on macOS'} diagnostic="connection" />;
+const problem = <ReportProblem where={() => 'Generic Android · Connect'} browser={() => 'Chrome 142 on macOS'} diagnostic="connection" />;
 
 describe('"Report a problem"', () => {
   it('asks only for what happened, shows all of it, and sends just that to Gather', async () => {
@@ -96,7 +96,7 @@ describe('"Report a problem"', () => {
     await click('Preview');
     expect(calls).toEqual([]); // nothing left this page yet
     expect(body()).toEqual([
-      'A problem, reported from Android device · Connect', 'Kiln couldn’t connect to the device.', 'Browser · Chrome 142 on macOS', 'Computer · Other system', 'Kiln · 202612301942-c52a8e6',
+      'A problem, reported from Generic Android · Connect', 'Kiln couldn’t connect to the device.', 'Browser · Chrome 142 on macOS', 'Computer · Other system', 'Kiln · 202612301942-c52a8e6',
     ]);
     expect(preview()!.textContent).toContain('Connect never finished.\nThe panel is at [address].');
     expect(preview()!.textContent).toContain('robin@example.com');
@@ -105,7 +105,7 @@ describe('"Report a problem"', () => {
     expect(sent()).toEqual([{
       op: 'create', keep: 'month', mail: 'en', confirm: true,
       facts: {
-        frame: 'generic-android', check: 'problem', copy: 'none', summary: 'connection', where: 'Android device · Connect', browser: 'Chrome 142 on macOS',
+        frame: 'generic-android', check: 'problem', copy: 'none', summary: 'connection', where: 'Generic Android · Connect', browser: 'Chrome 142 on macOS',
         note: 'Connect never finished.\nThe panel is at [address].', contact: 'robin@example.com', stop: { system: 'other', kiln: '202612301942-c52a8e6' },
       },
     }]);
@@ -142,7 +142,7 @@ describe('"Report a problem"', () => {
 
   it('knows the frame from the page, and has none before one is chosen', async () => {
     expect(['/', '/reports', '/android/tablet', '/shelly-wall-display-xl', '/constructor'].map((p) => frameHere(p))).toEqual(['kiln', 'kiln', 'generic-android', 'shelly-wall-display-xl', 'kiln']);
-    render(<ReportProblem where={() => 'Choose your panel'} browser={() => ''} />);
+    render(<ReportProblem where={() => en['picker.choose']} browser={() => ''} />);
     await click('Report a problem');
     type(/^What happened/, 'My panel isn’t here.');
     await click('Preview');
@@ -168,7 +168,7 @@ describe('"Report a problem"', () => {
     await click('Edit report');
     fireEvent.click(screen.getByRole('checkbox'));
     await click('Preview');
-    expect(body()).toEqual(['Kiln stopped during installation.', 'Device · Teclast P20HD', 'Reported from · Android device · Connect', 'Browser · Chrome 142 on macOS', 'App installation', 'Try · 1 try', 'Computer · Other system', 'Kiln · 202612301942-c52a8e6']);
+    expect(body()).toEqual(['Kiln stopped during installation.', 'Device · Teclast P20HD', 'Reported from · Generic Android · Connect', 'Browser · Chrome 142 on macOS', 'App installation', 'Try · 1 try', 'Computer · Other system', 'Kiln · 202612301942-c52a8e6']);
     expect(preview()!.textContent).toContain('Read interrupted');
     expect(sheet().textContent).toMatch(/We get only what’s shown above, and no files/);
     await send();
@@ -338,6 +338,21 @@ describe('when it can’t be sent', () => {
     say(new Response());
   });
 
+  it('a no after a try without an answer keeps the key: that report may be there, and nothing else opens it', async () => {
+    let status = 503;
+    answer = (call) => (call.method === 'GET' ? new Response('{}', { status: 503 }) : status ? new Response('{}', { status }) : receipt(call));
+    await write();
+    for (status of [503, 429, 403, 400]) {
+      await click('Send private report');
+      await settle(() => screen.queryByRole('alert'));
+      expect(tickets()).toMatchObject([{ unsure: true }]);
+    }
+    status = 0;
+    await send();
+    expect(new Set(calls.map((c) => c.key)).size).toBe(1);
+    expect(tickets()).toHaveLength(1);
+  });
+
   it('a Gather from before this form gets what it takes, and no report is lost without a word', async () => {
     here('/android');
     const known = ['frame', 'check', 'during', 'loader', 'copy', 'note', 'contact', 'excerpt', 'stop'];
@@ -351,7 +366,7 @@ describe('when it can’t be sent', () => {
     expect(sheet().textContent).toContain('deleted 24 hours after');
     await click('Send private report');
     await settle(() => screen.queryByText('We got your report'));
-    expect(calls.at(-1)!.body!.facts.note).toBe('No stop. A problem, reported from Android device · Connect\nBrowser · Chrome 142 on macOS\nKiln couldn’t connect to the device.\n\nIt stopped.');
+    expect(calls.at(-1)!.body!.facts.note).toBe('No stop. A problem, reported from Generic Android · Connect\nBrowser · Chrome 142 on macOS\nKiln couldn’t connect to the device.\n\nIt stopped.');
     await click('Close');
     await click('Report a problem');
     type(/^What happened/, 'x'.repeat(601));
@@ -385,7 +400,7 @@ describe('when it can’t be sent', () => {
   it('GitHub’s form has the same, without the contact', async () => {
     await write();
     const q = github().searchParams;
-    expect([q.get('template'), q.get('title'), q.get('browser')]).toEqual(['bug.yml', 'Kiln: Android device · Connect', 'Chrome 142 on macOS']);
+    expect([q.get('template'), q.get('title'), q.get('browser')]).toEqual(['bug.yml', 'Kiln: Generic Android · Connect', 'Chrome 142 on macOS']);
     expect(q.get('what')).toContain('It stopped.');
     expect(decodeURIComponent(github().search)).not.toContain('robin');
   });

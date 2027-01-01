@@ -10,6 +10,7 @@ import {
   atTime,
   cleanReportText,
   describeReport,
+  placesOf,
   digest,
   evidenceFor,
   hasAllowedReportMark,
@@ -80,6 +81,8 @@ export function publicPreview(facts: ReportFacts, reference: string) {
   return open && { automatic: open.automatic, ...issueText(open, { names: Object.fromEntries(FRAMES.map((f) => [f.id, f.name])), words: en, last: Date.now(), references: [reference] }) };
 }
 
+const isPlace = placesOf(en, FRAMES.map((f) => ({ name: f.name, short: (INSTALLERS[f.id]?.device ?? INSTALLERS[f.id]?.words)?.short })));
+
 /** What a report can say besides the failure. */
 export interface More { where?: string; browser?: string; summary?: ReportFacts['summary']; device?: DeviceFacts }
 
@@ -108,7 +111,7 @@ export function previewFacts(
   if (screen && d.check === 'startup') facts.screen = screen;
   if (stop) facts.stop = stop;
   const where = shortText('where', more.where), browser = shortText('browser', more.browser), device = more.device && deviceFacts(more.device);
-  if (where) facts.where = where;
+  if (where && isPlace(where)) facts.where = where;
   if (browser) facts.browser = browser;
   if (more.summary) facts.summary = more.summary;
   if (device) facts.device = device;

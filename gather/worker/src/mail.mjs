@@ -15,9 +15,9 @@ export const limits = { report: 5, address: 5, day: 50 };
 /**
  * A confirmation that a report came is the least important mail, and anybody can type in any address. So there are at most
  * `address` a day for one, and none once `day` mails of any kind went out: replies always have the rest. It isn't kept for
- * tomorrow, and not tried for longer than `tryFor`.
+ * tomorrow, and not tried for longer than `tryFor`. One report confirms to `report` addresses at most, however often it changes.
  */
-export const confirmLimits = { address: 2, day: 25, tryFor: 60 * minute };
+export const confirmLimits = { report: 2, address: 2, day: 25, tryFor: 60 * minute };
 /** Answers by email: in a report, and in all of them on a UTC day. */
 export const answerLimits = { report: 20, day: 200 };
 /** Resend forgets an idempotency key after a day, so no mail is tried for longer. */

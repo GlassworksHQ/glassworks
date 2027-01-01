@@ -26,6 +26,7 @@ import {
   remember,
   reportFieldProblems,
   submit,
+  tickets,
   type About,
   type DeviceFacts,
   type More,
@@ -215,9 +216,11 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
       setDelivery({ ticket });
       if (subject.failure) deliveries.set(subject.failure, { ticket });
       // And its key in this browser: if the form or the page is closed now, the report may still arrive.
+      const sentBefore = tickets().some((known) => known.id === ticket.id);
       remember({ ...ticket, unsure: true });
       const receipt = await submit(ticket, controller.signal, preview.facts, offers, lang, agreed).catch((e: unknown) => {
-        if (e instanceof HandoffError && e.status >= 400 && e.status < 500) forget(ticket.id);
+        // A no is only about this try. If an earlier one got no answer, its report may be there, and this is the only key.
+        if (e instanceof HandoffError && e.status >= 400 && e.status < 500 && (!sentBefore || e.status === 410)) forget(ticket.id);
         throw e;
       });
       const sent = { ticket: follow(ticket, receipt), receipt, confirmed: true };
