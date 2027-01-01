@@ -62,7 +62,7 @@ class DistributionCardView(ctx: VitroCardContext, private val config: CardConfig
     private val noData = words(HaText.ui("ui.panel.lovelace.cards.distribution.no_data"))
     private val legend = DistributionLegend(ctx, limit(), ::toggle)
 
-    /** What a legend too narrow for its words does past the card's edge ([layoutCard]). */
+    /** What a legend too narrow for its words does past the card's edge ([measureCard]). */
     private val spill by lazy(LazyThreadSafetyMode.NONE) { CardSpill(legend) }
 
     /** `_hiddenEntities`: taken out of the bar by a tap, until the card is built again. */
@@ -128,9 +128,10 @@ class DistributionCardView(ctx: VitroCardContext, private val config: CardConfig
         legend.requestLayout()
     }
 
-    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.layoutCard(changed, left, top, right, bottom)
-        // `ha-card` has no `overflow: hidden`. Only then: a card that spills has no layer of its own to scroll with.
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        // `ha-card` has no `overflow: hidden`. Only then: a card that spills has no layer of its own to scroll with. A row of
+        // cards asks as it has measured them ([dev.glassworks.engine.vitro.ui.HorizontalStackRow]), before their layout.
         if (legend.overflows) spill.spill() else spill.unspill()
     }
 
