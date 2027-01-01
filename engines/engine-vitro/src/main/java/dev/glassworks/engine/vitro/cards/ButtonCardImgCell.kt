@@ -174,6 +174,7 @@ internal class ButtonCardImgCell(
             val (left, right) = snapSides(picturePad(3, of), picturePad(1, of))
             val (top, bottom) = snapSides(picturePad(0, of), picturePad(2, of))
             picture.setPadding(left, top, right, bottom)
+            picture.stretched = ownHeight(innerH) != null
         }
         val iw = iconBoxWidth(w, if (showingPicture) picture.paddingLeft + picture.paddingRight else 0, innerH)
         val outerWidth = if (showingPicture) iw + picture.paddingLeft + picture.paddingRight else iw
