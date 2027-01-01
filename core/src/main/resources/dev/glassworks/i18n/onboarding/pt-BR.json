@@ -47,7 +47,7 @@
   "onboarding.improv.asking.title": "Receber o Wi-Fi do celular?",
   "onboarding.improv.asking.body": "Alguém por perto quer enviar a este painel a senha do seu Wi-Fi. Se for você, permita.",
   "onboarding.improv.ready.title": "A configuração via Bluetooth está pronta",
-  "onboarding.improv.ready.body": "No Home Assistant, abra Configurações → Dispositivos e serviços, clique em Adicionar em Descoberto (Improv via BLE) e toque em Permitir neste painel.",
+  "onboarding.improv.ready.body": "No Home Assistant, abra Configurações → Dispositivos e serviços, clique em Adicionar em Descobertos (Improv via BLE) e toque em Permitir neste painel.",
   "onboarding.improv.failed.title": "{network} não deu certo",
   "onboarding.improv.failed.title_no_network": "Não deu certo",
   "onboarding.improv.no_touch.title": "Envie seu Wi-Fi por um celular",
