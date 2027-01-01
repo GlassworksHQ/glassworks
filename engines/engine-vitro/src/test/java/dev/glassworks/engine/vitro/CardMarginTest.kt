@@ -261,7 +261,7 @@ class CardMarginTest {
 
     @Test
     fun anIslandAppliesTheMarginInThePageOnly() = densities { activity ->
-        for (type in listOf("map", "timer-list")) {
+        for (type in listOf("map")) {
             val card = mod("""{"type":"$type","entities":["sensor.hall"],"entity":"timer_list.kitchen"}""")
             val page = dashboard(activity, section(cell(card, 2)))
             val island = ParityViews.all(page).filterIsInstance<WebIslandCardView>().single()

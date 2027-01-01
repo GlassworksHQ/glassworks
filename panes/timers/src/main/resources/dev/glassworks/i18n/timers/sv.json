@@ -20,6 +20,7 @@
   "timers.board.paused": "Pausad",
   "timers.board.hide": "Dölj",
   "timers.chip.hide": "Dölj timrar",
+  "timers.chip.remove": "Ta bort från panelen",
   "timers.chip.drag": "Dra för att flytta",
   "timers.unnamed": "Timer",
   "timers.unit.hours": "{n} h",

@@ -20,6 +20,7 @@ export const RECORDED_TYPES = new Set([
   'recorder/statistic_during_period',
   'recorder/get_statistics_metadata',
   'todo/item/subscribe',
+  'timer_list/item/subscribe',
   'logbook/event_stream',
   'weather/subscribe_forecast',
   'calendar/event/subscribe',
@@ -69,7 +70,7 @@ const recorded = (msg) => RECORDED_TYPES.has(msg.type) || (msg.type === 'subscri
  * Subscriptions whose first answer is what the card draws: the capture waits for it. The logbook sends its history
  * in parts (`partial: true`), so it waits for the part that ends it.
  */
-const FIRST_EVENT = new Set(['render_template', 'todo/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast', 'calendar/event/subscribe', 'config_entries/flow/subscribe']);
+const FIRST_EVENT = new Set(['render_template', 'todo/item/subscribe', 'timer_list/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast', 'calendar/event/subscribe', 'config_entries/flow/subscribe']);
 
 // HA accepts a render without report_errors and sends no event when the template fails. Only the fake HA knows
 // that no event will come, and says so on its answer (`no_event`, fakehome.py): a wait here couldn't tell it from a slow

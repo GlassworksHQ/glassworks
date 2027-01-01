@@ -74,6 +74,9 @@ object HaConfigErrors {
         fun inDomain(vararg domains: String, message: String): String? =
             if (!truthy("entity") || domainOf("entity") !in domains) message else null
 
+        /** [inDomain] for one domain, in the words Home Assistant's cards share. */
+        fun inDomain(domain: String): String? = inDomain(domain, message = "Specify an entity from within the $domain domain")
+
         val SENSOR_DOMAINS: Set<String> get() = HaConfigErrors.SENSOR_DOMAINS
         val BUBBLE_ENTITY_TYPES: Set<String> get() = HaConfigErrors.BUBBLE_ENTITY_TYPES
         fun hasImage(raw: JSONObject, truthy: (String) -> Boolean): Boolean = HaConfigErrors.hasImage(raw, truthy)

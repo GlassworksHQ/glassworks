@@ -1,0 +1,240 @@
+{
+ "case": "rtl-he-timer-list",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "eed5190b5652186996769d185769f0d507527c47d0af1efbf4b7b128fd06ad6f",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.4",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 314
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 297.17,
+   "type": "hui-timer-list-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מטבח",
+   "x": 421.83,
+   "y": 21,
+   "w": 61.17,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "הוספת טיימר",
+   "x": 201.77,
+   "y": 101.8,
+   "w": 76.48,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "7:00",
+   "x": 436.75,
+   "y": 145.8,
+   "w": 46.25,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "פסטה",
+   "x": 447.39,
+   "y": 177.59,
+   "w": 35.61,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "+1:00",
+   "x": 126,
+   "y": 163.39,
+   "w": 35.41,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1:35",
+   "x": 436.75,
+   "y": 220.98,
+   "w": 46.25,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "5 דקות, 30 שניות (מושהה)",
+   "x": 330.23,
+   "y": 252.78,
+   "w": 152.77,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "+1:00",
+   "x": 126,
+   "y": 238.58,
+   "w": 35.41,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "timer_list.kitchen": {
+   "s": "2",
+   "a": {
+    "friendly_name": "מטבח",
+    "supported_features": 63
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "timer_list"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "timer_list": {
+     "_": {
+      "default": "mdi:timer-outline"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "timer_list/item/subscribe",
+    "entity_id": "timer_list.kitchen"
+   },
+   "events": [
+    {
+     "type": "timers",
+     "timers": [
+      {
+       "timer_id": "a1",
+       "name": "פסטה",
+       "status": "active",
+       "created_duration": 600,
+       "total_duration": 600,
+       "created_at": "2026-11-12T15:58:00+00:00",
+       "finishes_at": "2026-11-12T16:15:00+00:00",
+       "paused_remaining": null,
+       "ended_at": null,
+       "remaining": 0
+      },
+      {
+       "timer_id": "a3",
+       "name": null,
+       "status": "paused",
+       "created_duration": 330,
+       "total_duration": 330,
+       "created_at": "2026-11-12T15:58:00+00:00",
+       "finishes_at": null,
+       "paused_remaining": 95,
+       "ended_at": null,
+       "remaining": 0
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

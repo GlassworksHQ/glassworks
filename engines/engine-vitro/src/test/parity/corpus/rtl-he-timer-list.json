@@ -1,0 +1,59 @@
+{
+ "title": "A timer list card on a Hebrew dashboard: rows and bars run from the right (#5712)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "timer-list",
+  "entity": "timer_list.kitchen",
+  "title": "מטבח"
+ },
+ "fixture": {
+  "states": {
+   "timer_list.kitchen": {
+    "state": "2",
+    "last_changed": "-4m",
+    "attributes": {
+     "friendly_name": "מטבח",
+     "supported_features": 63
+    }
+   }
+  },
+  "timer_list": {
+   "timer_list.kitchen": [
+    {
+     "timer_id": "a1",
+     "name": "פסטה",
+     "status": "active",
+     "created_duration": 600,
+     "total_duration": 600,
+     "created_at": "@-10m",
+     "finishes_at": "@+7m",
+     "paused_remaining": null,
+     "ended_at": null,
+     "remaining": 0
+    },
+    {
+     "timer_id": "a3",
+     "name": null,
+     "status": "paused",
+     "created_duration": 330,
+     "total_duration": 330,
+     "created_at": "@-10m",
+     "finishes_at": null,
+     "paused_remaining": 95,
+     "ended_at": null,
+     "remaining": 0
+    }
+   ]
+  },
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

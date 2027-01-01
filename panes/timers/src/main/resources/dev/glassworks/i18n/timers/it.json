@@ -26,6 +26,7 @@
   "timers.board.paused": "Pausa",
   "timers.board.hide": "Nascondi",
   "timers.chip.hide": "Nascondi timer",
+  "timers.chip.remove": "Rimuovi dal pannello",
   "timers.chip.drag": "Trascina per spostare",
   "timers.done.stop": "Ferma"
 }

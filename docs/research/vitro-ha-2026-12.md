@@ -108,7 +108,7 @@ report its version.
 | Weather card | Today's high/low counts 0°; hourly forecasts drop day labels | The extrema, yes; hourly is already routed | Extrema follow the connected HA |
 | Clock and date cards | Date presets (`short` … `iso`) and `separator-comma` | Not drawn | Routed to HA's frontend (site checker and audit script agree) |
 | Bar gauge and cover tilt features | Severity and segment colors; the tilt gradient follows the cover's tilt angles | Not claimed by Vitro | Nothing (already routed) |
-| New cards | `timer-list`, `gas-sankey`, `gas-flow-sankey` | No renderer | Routed to HA's frontend |
+| New cards | `timer-list`, `gas-sankey`, `gas-flow-sankey` | Drawn natively | The flows since #3823, the timer list since #5712 |
 | Entities card header | `h1.card-header` became `div.card-header` with an `h1.name` | Same look (margin 0, font inherit) | Nothing: every entities case still matches |
 | To-do list card | `ha-check-list-item` became `ha-list-item-option` (`ha-row-item`): 12 px above and below each row, a 1.6 line height, the text 24 px after the checkbox, no 8 px list padding. Rows of 46.4 and 81.6 px, were 40 and 58 | Yes: the only regressions the re-captured corpus showed (`todo-list`, every frame) | Geometry measured on HA's render and ported; follows the connected HA. The add-item row's spacing in 2026.12 isn't in the corpus yet |
 | Masonry view | Columns reused between renders | Placement unchanged | Nothing |

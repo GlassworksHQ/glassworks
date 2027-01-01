@@ -81,6 +81,9 @@ object TimerBoard {
     /** An inaudible finish counts as delivered once it is visible. */
     @Volatile var onShown: ((List<String>) -> Unit)? = null
 
+    /** Somebody took this paused timer off the panel. It goes with the next [update]. */
+    @Volatile var onRemove: ((id: String) -> Unit)? = null
+
     fun update(list: List<Entry>, now: Long = SystemClock.elapsedRealtime()) {
         timers = list.map {
             Shown(it.id, it.name.trim(), it.endsAt ?: (now + it.secondsLeft * 1000L), it.active, it.secondsLeft, it.totalSeconds)
@@ -153,6 +156,7 @@ object TimerBoard {
         done = emptyList()
         onDismissed = null
         onShown = null
+        onRemove = null
         audible = true
     }
 }

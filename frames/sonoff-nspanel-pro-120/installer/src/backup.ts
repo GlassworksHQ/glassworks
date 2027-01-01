@@ -106,7 +106,7 @@ async function verifyOriginals({ id, files }: Awaited<ReturnType<typeof readBack
 
 /** The bench archive has both original partitions but no separate Copy A. Only derive it for the
  * exact independently verified originals. Modern backups already carry Copy A and must agree. */
-export async function readUndoBackup(zip: Blob, layout: RockUsbLayout = LAYOUT) {
+export async function readUndoBackup(zip: Blob, layout: RockUsbLayout = LAYOUT, knownPrefixes?: Readonly<Record<string, string>>) {
   const name = copyAName(layout);
   const size = layout.loader.copyBytes;
   const sizes = new Map([
@@ -115,9 +115,8 @@ export async function readUndoBackup(zip: Blob, layout: RockUsbLayout = LAYOUT) 
   ]);
   const limit = [...sizes.values()].reduce((a, b) => a + b) + 64 * 1024;
   if (zip.size > limit) throw new BackupRefused('Too large for an NSPanel Pro 120 backup.');
-  const backup = await readBackupZip(zip);
-  const { files, id } = backup;
-  if (!id.startsWith(prefix + '-')) throw new BackupRefused('Expected an NSPanel Pro 120 backup.');
+  const backup = await readBackupZip(zip, prefix, knownPrefixes);
+  const { files } = backup;
   const legacy = files.size === 2;
   if (legacy) await verifyOriginals(backup);
   else {

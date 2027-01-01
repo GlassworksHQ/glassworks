@@ -43,7 +43,7 @@ object VitroSupport {
      * HA's card types Vitro has no renderer for (`create-card-element.ts`, 2026.10 to 2026.12). Any other type without
      * `custom:` is unknown to HA too, which draws its error card ([isUnknownBuiltIn]).
      */
-    val HA_ONLY_CARD_TYPES: Set<String> = setOf("error", "map", "recovery-mode", "timer-list")
+    val HA_ONLY_CARD_TYPES: Set<String> = setOf("error", "map", "recovery-mode")
 
     /** Whether HA has no card of [type]: "Unknown type encountered: divider" (`create-element-base.ts`). */
     fun isUnknownBuiltIn(type: String): Boolean =
@@ -60,7 +60,7 @@ object VitroSupport {
         // HA's other legacy names: `shopping-list` is the to-do list card on the shopping list, and `section` (an
         // always-loaded type with no element) HA's error card.
         "shopping-list", "section",
-        "statistic", "date", "plant-status", "distribution", "toggle-group", "shortcut", "alert",
+        "statistic", "date", "plant-status", "distribution", "toggle-group", "timer-list", "shortcut", "alert",
         // HA's Home dashboard's summaries (the `energy` one reads HA's energy collection, [dev.glassworks.engine.vitro.energy]).
         "home-summary",
         // HA's energy cards that stand on their own, on the same collection.

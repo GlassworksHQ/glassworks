@@ -27,6 +27,7 @@ import { kilnOrigin } from './kiln.mjs';
 import {
   answerHash,
   answerLimits,
+  canProve,
   limits,
   linkLife,
   linkPause,
@@ -48,6 +49,7 @@ import { mailWords } from './mail-words.mjs';
 
 const maxReports = 1024;
 const retryCleanup = 60_000;
+const day = 24 * 60 * 60_000;
 const staleUpload = 30 * 60_000;
 /** Browsers that can read with one link at a time. One more takes the place of the first. */
 const maxReaders = 50;
@@ -107,6 +109,9 @@ export class KilnInbox extends DurableObject {
     this.sql.exec('UPDATE mails SET reader = NULL WHERE reader IS NOT NULL');
     // The answers by email that are in a report, by a hash of their Message-ID: one that comes twice is taken once. No text.
     this.sql.exec('CREATE TABLE IF NOT EXISTS answers (id TEXT NOT NULL, report TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (report, id))');
+    // At most one row, while Resend refuses the key that reads answers: since when, how many answers were given up because of
+    // it, and when the last one was. Nothing about a mail.
+    this.sql.exec('CREATE TABLE IF NOT EXISTS unread (since INTEGER, lost INTEGER NOT NULL, last INTEGER)');
     // Who never wants another mail, as the same keyed hash.
     this.sql.exec('CREATE TABLE IF NOT EXISTS never (who TEXT PRIMARY KEY, until INTEGER NOT NULL)');
   }
@@ -345,6 +350,9 @@ export class KilnInbox extends DurableObject {
     if (!report) return;
     const later = (until) => this.sql.exec("UPDATE mails SET at = ? WHERE id = ? AND state = 'waiting'", until, id);
     if (!mailReady(env)) return later(tomorrow(Date.now()));
+    // Only who can prove that an answer is theirs is asked for one. A retry is the same mail, so it isn't looked up again.
+    const address = replyReady(env) && !this.#row(id).said && mailAddress(this.#read(report)?.contact);
+    const invited = !!address && (await canProve(address));
     const tokens = await mailTokens(env, id, report);
     const link = await tokenHash(tokens.open),
       stop = await tokenHash(tokens.stop),
@@ -375,7 +383,7 @@ export class KilnInbox extends DurableObject {
         // Later mails are in the first one's conversation, and some mail apps go by the subject too.
         subject: follows ? 'Re: ' + r.mail.begun.subject : first,
         thread: ['<' + tokens.thread + at + '>', ...(r.mail.thread ?? [])],
-        ...(replyReady(env) && { answer: 'reply+' + tokens.answer + '@' + replyDomain(env) }),
+        ...(invited && { answer: 'reply+' + tokens.answer + '@' + replyDomain(env) }),
       });
     this.sql.exec(
       'UPDATE mails SET first = ?, tried = ?, tries = ?, at = ?, link = ?, stop = ?, said = ?, answer = ? WHERE id = ?',
@@ -386,7 +394,7 @@ export class KilnInbox extends DurableObject {
       link,
       stop,
       said,
-      answer,
+      JSON.parse(said).answer ? answer : null,
       id,
     );
     if (!follows) r.mail.begun = { id, subject: first };
@@ -469,12 +477,40 @@ export class KilnInbox extends DurableObject {
     return r?.mail?.who === row?.who && r ? { row, r } : undefined;
   }
 
-  /** Whether an address for an answer leads to a report, and with `from`, whether that is who our mail went to. */
+  /**
+   * If an address for an answer leads to a report, and `from` is who our mail went to: all that we wrote or may have asked
+   * there, to tell it from what they write.
+   */
   async expectsAnswer(token, from) {
     const hash = await answerHash(token),
-      person = from && (await who(this.env, from));
-    const found = this.#answered(hash);
-    return !!found && (!person || found.row.who === person);
+      person = await who(this.env, from);
+    const { row, r } = this.#answered(hash) ?? {};
+    if (!r || row.who !== person) return;
+    const replies = [...(r.messages ?? []).filter((m) => m.from === 'team'), ...(r.reply ? [r.reply] : [])].map((m) => m.text);
+    return [...replies, ...Object.values(reportQuestions[row.language]).flatMap(({ text, reason }) => [text, reason])];
+  }
+
+  /**
+   * Resend refuses the key that reads answers. For a day each one comes again, and is saved if somebody sets a new key.
+   * From then on it is given up and counted ('over'): Resend turns a webhook off that keeps failing, and the bounces with it.
+   */
+  async keyRefused() {
+    const now = Date.now();
+    const { since, lost = 0, last = null } = this.#unread() ?? {};
+    const over = since && now - since >= day;
+    this.sql.exec('DELETE FROM unread');
+    this.sql.exec('INSERT INTO unread VALUES (?, ?, ?)', since ?? now, lost + (over ? 1 : 0), over ? now : last);
+    return over ? 'over' : 'again';
+  }
+
+  async keyWorks() {
+    this.sql.exec('UPDATE unread SET since = NULL');
+  }
+
+  /** What maintainers have to know about it. What was given up is still at Resend for 30 days. */
+  #unread() {
+    this.sql.exec('DELETE FROM unread WHERE since IS NULL AND (lost = 0 OR last < ?)', Date.now() - 30 * day);
+    return this.sql.exec('SELECT * FROM unread').toArray()[0];
   }
 
   /**
@@ -569,7 +605,7 @@ export class KilnInbox extends DurableObject {
         const status = news ? 'updated' : request ? 'waiting' : reply ? 'replied' : opened ? 'opened' : 'new';
         return { id, frame, subject: body.split('\n')[0], created, expires, status };
       });
-    return { status: 200, data: summaries };
+    return { status: 200, data: summaries, unread: this.#unread() };
   }
 
   async submit(id, data, keep, language) {

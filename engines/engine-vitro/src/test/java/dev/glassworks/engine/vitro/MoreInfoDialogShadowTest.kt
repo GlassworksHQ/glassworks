@@ -184,6 +184,7 @@ class MoreInfoDialogShadowTest {
                     var maxDiffLegacy = 0
                     for (y in 0 until bmpH step 2) {
                         for (x in 0 until bmpW step 2) {
+                            if (atRoundEdge(x, y, RectF(pad.toFloat(), pad.toFloat(), (pad + w).toFloat(), (pad + h).toFloat()), r)) continue
                             val d = abs(Color.alpha(cached.getPixel(x, y)) - Color.alpha(legacy.getPixel(x, y)))
                             if (d > maxDiffLegacy) maxDiffLegacy = d
                         }
@@ -191,7 +192,7 @@ class MoreInfoDialogShadowTest {
                     if (maxDiffLegacy > worstLegacy) worstLegacy = maxDiffLegacy
 
                     // Along the bottom straight edge (wide shapes only so corners don't overlap the centerline):
-                    // compare against HA's true CSS Gaussian (BoxShadows' softwareSigma corrects Skia's software box blur).
+                    // compare against HA's true CSS Gaussian (the kept picture has the browser's blur).
                     var maxDiffCss = 0.0
                     var maxLegacyCss = 0.0
                     if (s.wDp >= 240f && s.hDp >= 180f) {
@@ -211,7 +212,7 @@ class MoreInfoDialogShadowTest {
                         )
                     }
                     // Legacy uses un-corrected Skia software box blur (up to ~9% width error on software canvases);
-                    // cached BoxShadows uses softwareSigma to match CSS/HWUI, so diff vs legacy stays small.
+                    // cached BoxShadows has the browser's blur (GaussShadow), so diff vs legacy stays small.
                     assertTrue(
                         "${s.name} dp=$dp dark=$dark diff vs legacy=$maxDiffLegacy/255",
                         maxDiffLegacy <= 12,

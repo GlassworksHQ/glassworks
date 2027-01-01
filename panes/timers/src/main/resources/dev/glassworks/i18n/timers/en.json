@@ -26,6 +26,7 @@
   "timers.board.paused": "Paused",
   "timers.board.hide": "Hide",
   "timers.chip.hide": "Hide timers",
+  "timers.chip.remove": "Remove from panel",
   "timers.chip.drag": "Drag to move",
   "timers.done.stop": "Stop"
 }
