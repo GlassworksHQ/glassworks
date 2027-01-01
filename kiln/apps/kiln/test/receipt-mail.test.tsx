@@ -364,7 +364,7 @@ describe('the button in a mail', () => {
 
   it('still opens the reply after a reload when Gather’s answer got lost', async () => {
     let reader: string | null = null;
-    // As Gather: the first key that uses the link is the only one that reads, and until then none does.
+    // As a Gather from before 2027: the first key that uses the link is the only one that reads.
     answer = ({ method, key }) => {
       if (method === 'POST') reader ??= key;
       return key === reader ? Response.json(shared) : new Response('{}', { status: 410 });
@@ -427,7 +427,21 @@ describe('the button in a mail', () => {
     expect(calls.map((c) => c.method)).toEqual(['GET', 'GET']);
   });
 
-  it('offers a new link when this one is used up, and never asks for an address', async () => {
+  it('uses the link again when Gather has forgotten this browser', async () => {
+    answer = () => Response.json(shared);
+    await visit();
+    await press('Open the reply');
+    cleanup();
+    const old = calls[0]!.key;
+    calls = [];
+    answer = ({ method }) => method === 'GET' ? new Response('{}', { status: 410 }) : Response.json(shared);
+    await visit();
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    expect(calls).toMatchObject([{ method: 'GET', key: old }, { method: 'POST', body: { token } }]);
+    expect(calls[1]!.key).not.toBe(old);
+  });
+
+  it('offers a new link when this one has ended, and never asks for an address', async () => {
     answer = ({ path }) => path === 'link/again' ? new Response(null, { status: 202 }) : new Response('{}', { status: 410 });
     await visit();
     await press('Open the reply');
@@ -437,12 +451,12 @@ describe('the button in a mail', () => {
     expect(document.activeElement).toBe(screen.getByText('If we can send a new link, it’ll arrive by email. That can take a while.'));
   });
 
-  it('can ask for a new link again when asking failed, and doesn’t go back to the used one', async () => {
+  it('can ask for a new link again when asking failed, and doesn’t go back to the ended one', async () => {
     let again: () => Response = () => new Response('{}', { status: 429 });
     answer = ({ path }) => path === 'link/again' ? again() : new Response('{}', { status: 410 });
     await visit();
     await press('Open the reply');
-    const ended = 'This link was used or has ended. We may be able to email a new one to the address saved with the report.';
+    const ended = 'This link has ended. We may be able to email a new one to the address saved with the report.';
     for (const next of [() => { throw new TypeError('offline'); }, () => new Response(null, { status: 202 })]) {
       await press('Email me a new link');
       expect(screen.getByRole('alert').textContent).toMatch(/try again/);

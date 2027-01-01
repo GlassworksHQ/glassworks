@@ -42,6 +42,8 @@ import {
 const maxReports = 1024;
 const retryCleanup = 60_000;
 const staleUpload = 30 * 60_000;
+/** Browsers that can read with one link at a time. One more takes the place of the first. */
+const maxReaders = 50;
 const problem = (status, data) => (data === undefined ? { status } : { status, data });
 const clean = (s, length, multiline = true) => cleanReportText(s, length, multiline, redact);
 
@@ -79,13 +81,17 @@ export class KilnInbox extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, expires INTEGER NOT NULL, data TEXT)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS discard (object TEXT PRIMARY KEY)');
     // One row per mail, sent or waiting. `at`: when to try it next. `first`, `tried`, `tries`: the attempts so far, written
-    // before each one. `link`, `stop`: hashes of its two links. `reader`: who used the link.
+    // before each one. `link`, `stop`: hashes of its two links. `reader`: unused, see below.
     // No address, only its keyed hash. The report has the address and how many mails it ever had (`mail` in its data).
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS mails (id TEXT PRIMARY KEY, report TEXT NOT NULL, who TEXT NOT NULL, language TEXT NOT NULL, ' +
         "state TEXT NOT NULL DEFAULT 'waiting', at INTEGER NOT NULL, first INTEGER, tried INTEGER, tries INTEGER NOT NULL DEFAULT 0, " +
         'link TEXT, stop TEXT, reader TEXT)',
     );
+    // The browsers that opened a mail's link: the id of each one's key. Until 2027 a link had only one, in its mail's row.
+    this.sql.exec('CREATE TABLE IF NOT EXISTS readers (id TEXT PRIMARY KEY, mail TEXT NOT NULL)');
+    this.sql.exec('INSERT OR IGNORE INTO readers SELECT reader, id FROM mails WHERE reader IS NOT NULL');
+    this.sql.exec('UPDATE mails SET reader = NULL WHERE reader IS NOT NULL');
     // Who never wants another mail, as the same keyed hash.
     this.sql.exec('CREATE TABLE IF NOT EXISTS never (who TEXT PRIMARY KEY, until INTEGER NOT NULL)');
   }
@@ -110,6 +116,11 @@ export class KilnInbox extends DurableObject {
 
   #discard(keys) {
     for (const key of keys) this.sql.exec('INSERT OR IGNORE INTO discard VALUES (?)', key);
+  }
+
+  /** Keeps a report for at least `time` from now, but never longer than two weeks. One that was promised a day keeps that. */
+  #stay(r, time) {
+    if (r.keep === 'week') r.expires = Math.min(r.created + longest, Math.max(r.expires, Date.now() + time));
   }
 
   #stopUpload(r) {
@@ -204,6 +215,7 @@ export class KilnInbox extends DurableObject {
       'DELETE FROM mails WHERE COALESCE(tried, 0) < ? AND report NOT IN (SELECT id FROM reports WHERE data IS NOT NULL)',
       today(Date.now()),
     );
+    this.sql.exec('DELETE FROM readers WHERE mail NOT IN (SELECT id FROM mails)');
   }
 
   /**
@@ -255,9 +267,10 @@ export class KilnInbox extends DurableObject {
     return this.#save(r, true);
   }
 
-  /** Ends a report's links and whoever reads with one: all of them, or those of the mails before `than`. */
-  #endLinks(report, than = Infinity) {
-    this.sql.exec('UPDATE mails SET link = NULL, reader = NULL WHERE report = ? AND first < ?', report, than);
+  /** Ends a report's links and whoever reads with one. */
+  #endLinks(report) {
+    this.sql.exec('DELETE FROM readers WHERE mail IN (SELECT id FROM mails WHERE report = ?)', report);
+    this.sql.exec('UPDATE mails SET link = NULL WHERE report = ?', report);
   }
 
   /** Puts a mail in line, unless this report gets none, has had its five or already has one waiting. */
@@ -329,10 +342,10 @@ export class KilnInbox extends DurableObject {
       stop,
       id,
     );
-    if (!row.tries) {
-      Object.assign(r.mail, { count: r.mail.count + 1, last: id, away: true });
-      this.#save(r, true);
-    }
+    if (!row.tries) Object.assign(r.mail, { count: r.mail.count + 1, last: id, away: true });
+    // A mail can go out long after our message, and the report is there as long as its link.
+    if (!row.first) this.#stay(r, linkLife);
+    this.#save(r, true);
     const local = env.LOCAL_DEMO === '1';
     const gather = local ? 'http://127.0.0.1:8792' : 'https://gather.glassworks.dev';
     const { sent, again, none } = await sendMail(env, {
@@ -364,23 +377,28 @@ export class KilnInbox extends DurableObject {
   }
 
   /**
-   * The one-time link: `reader` is the id of a key the browser just made. The same browser may ask again. Only opening
-   * it ends the ones before: a newer mail alone, which anyone with the report's id can ask for, takes nothing away.
+   * The link in a mail: `reader` is the id of a key the browser just made. Until its time is over, it opens the reply as
+   * often as needed, in any browser. Another address ends it, a newer mail doesn't.
    */
   async open(token, reader) {
     const link = await tokenHash(token);
     const row = link && this.sql.exec('SELECT * FROM mails WHERE link = ?', link).toArray()[0];
-    if (!row || row.first + linkLife <= Date.now() || (row.reader && row.reader !== reader)) return problem(410);
-    this.#endLinks(row.report, row.first);
-    this.sql.exec('UPDATE mails SET reader = ? WHERE id = ?', reader, row.id);
+    if (!row || row.first + linkLife <= Date.now()) return problem(410);
+    this.sql.exec('INSERT OR REPLACE INTO readers VALUES (?, ?)', reader, row.id);
+    this.sql.exec(
+      'DELETE FROM readers WHERE mail = ? AND rowid NOT IN (SELECT rowid FROM readers WHERE mail = ? ORDER BY rowid DESC LIMIT ?)',
+      row.id,
+      row.id,
+      maxReaders,
+    );
     return this.shared(reader);
   }
 
   // What the link shows on another device. Never the note, contact, log lines, answers or a file: a mistyped address or
   // a forwarded mail must not give those away. It can't answer, change or delete anything either.
   shared(reader) {
-    const row = this.sql.exec('SELECT report FROM mails WHERE reader = ?', reader).toArray()[0];
-    const r = row && this.#read(row.report);
+    const row = this.sql.exec('SELECT report, first FROM mails WHERE id = (SELECT mail FROM readers WHERE id = ?)', reader).toArray()[0];
+    const r = row && row.first + linkLife > Date.now() && this.#read(row.report);
     if (!r) return problem(410);
     this.#here(r);
     this.#save(r, false);
@@ -487,7 +505,7 @@ export class KilnInbox extends DurableObject {
       delete r.request;
     } else return problem(400);
     r.opened ||= Date.now();
-    if (r.keep === 'week') r.expires = Math.min(r.created + longest, Math.max(r.expires, Date.now() + readable));
+    this.#stay(r, readable);
     const result = this.#save(r, false);
     // One mail until they're back. One that failed doesn't count.
     const { away, last } = r.mail ?? {};

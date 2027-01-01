@@ -55,10 +55,11 @@ address, or a GitHub or Discord name. They can see what you leave. With an email
 when there's a reply. Keep the field blank to check for replies from your receipt.
 You can decline a follow-up, check a saved copy locally, or review the precise file requested. A file never goes with the
 first report. The receipt link works in the same browser and site data must be kept. The report expires a
-week after delivery. A late message from us can keep it longer, up to two weeks in total. A boot image is deleted 24 hours after you
+week after delivery. A message from us keeps it for another week, up to two weeks in total. A boot image is deleted 24 hours after you
 send it. Use **Delete report** to remove everything earlier.
 
-The email only says that there's a reply. Its button works once, for three days at most, and opens the reply on any device.
+The email only says that there's a reply. Its button works for up to a week, as often as you need, and opens the reply on any device.
+Anyone who has the email can do that, so don't forward it if the reply is only for you.
 On another device it shows only the reply. Your note, contact, log lines and files show in the browser you sent the report
 from. If the button no longer works, the page may be able to email you a new one, at most one an hour. Please don't reply to the email, nobody reads
 replies to it. **Stop these emails** at the bottom ends them, and so does **Stop emails** on the receipt.

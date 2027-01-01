@@ -8,8 +8,8 @@ const sender = { name: 'Glassworks', address: 'hi@help.glassworks.dev' };
 const minute = 60_000;
 /** Sent this long after our message, so someone who is looking at their receipt gets none. */
 export const wait = 5 * minute;
-/** How long the link in a mail opens the report. */
-export const linkLife = 3 * 24 * 60 * minute;
+/** How long the link in a mail opens the report, as often as needed and in any browser. */
+export const linkLife = 7 * 24 * 60 * minute;
 export const limits = { report: 5, address: 5, day: 50 };
 /** Resend forgets an idempotency key after a day, so no mail is tried for longer. */
 export const tryFor = 23 * 60 * minute;
