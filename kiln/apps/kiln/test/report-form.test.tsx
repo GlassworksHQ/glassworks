@@ -16,7 +16,7 @@ import { issueText, publicFacts } from '../../../../gather/worker/public/public-
 import en from '../src/i18n/catalogs/kiln/en.json';
 import { Screens } from '../src/device/UsbPage';
 import { reportDemo } from '../src/report/demo';
-import { remember, shortText, tickets } from '../src/report/handoff';
+import { drop, dropped, kept, remember, shortText, tickets } from '../src/report/handoff';
 import { onDeviceDevice } from '../src/report/prefill';
 import { drafts } from '../src/report/ReportForm';
 import { frameHere, ReportProblem, ReportResult } from '../src/report/ReportButtons';
@@ -58,7 +58,7 @@ beforeEach(() => {
     return answer(call);
   });
 });
-afterEach(() => { drafts.clear(); });
+afterEach(() => { drafts.clear(); kept.clear(); dropped.clear(); });
 afterEach(() => { cleanup(); registry.clear(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 function here(pathname: string, search = '', origin = 'https://kiln.glassworks.dev') {
   vi.stubGlobal('location', { origin, search, pathname, hash: '', href: origin + pathname + search });
@@ -73,6 +73,7 @@ const click = (name: string) => act(async () => { fireEvent.click(screen.getAllB
 const field = (label: string | RegExp) => screen.getByLabelText<HTMLInputElement>(label);
 const type = (label: string | RegExp, value: string) => { fireEvent.change(field(label), { target: { value } }); };
 const sheet = () => screen.getByRole('dialog');
+const dropAll = () => { for (const one of tickets()) drop(one.id); };
 const preview = () => document.querySelector('.report-parts');
 const body = () => document.querySelector('.report-preview pre')!.textContent.split('\n');
 const github = () => new URL((screen.queryByText('Post it publicly on GitHub instead') ?? screen.getByText('Open it on GitHub')).getAttribute('href')!);
@@ -139,6 +140,120 @@ describe('"Report a problem"', () => {
     await click('Report a problem');
     expect(field(/^What happened/).value).toBe('');
     expect(JSON.stringify({ ...localStorage })).not.toContain('Once more'); // only ever in this page's memory
+  });
+
+  it('goes to a contact that can’t be sent, and marks it', async () => {
+    render(problem);
+    await click('Report a problem');
+    type(/^What happened/, 'It stopped.');
+    const contact = field('How can we reach you? (optional)');
+    expect(contact.getAttribute('aria-invalid')).toBeNull();
+    type('How can we reach you? (optional)', 'robin\u202e');
+    await click('Preview');
+    await settle(() => document.activeElement === contact);
+    expect(contact.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('what was taken back stays gone after a close', async () => {
+    render(problem);
+    const close = () => act(async () => { fireEvent.keyDown(sheet(), { key: 'Escape' }); });
+    await click('Report a problem');
+    type(/^What happened/, 'deleted text');
+    type(/^What happened/, '');
+    await close();
+    await click('Report a problem');
+    expect(field(/^What happened/).value).toBe('');
+    expect(drafts.size).toBe(0);
+    // But not the key of a try without an answer: the next one is the same report.
+    answer = () => new Response('{}', { status: 503 });
+    type(/^What happened/, 'It stopped.');
+    await click('Preview');
+    await click('Send private report');
+    await settle(() => screen.queryByRole('alert'));
+    await click('Edit report');
+    type(/^What happened/, '');
+    await close();
+    await click('Report a problem');
+    type(/^What happened/, 'It stopped.');
+    await click('Preview');
+    answer = receipt;
+    await send();
+    expect(new Set(calls.map((c) => c.key)).size).toBe(1);
+  });
+
+  describe('once it is forgotten on this computer', () => {
+    const stop = () => <StoppedInstall frame="generic-android" log={['adb: Connected']} stopped={{ reason: 'apkInstall', try: 1 }} />;
+    const close = () => act(async () => { fireEvent.keyDown(sheet(), { key: 'Escape' }); });
+    const isNew = () => { expect(sheet().textContent).not.toContain('We got your report'); expect(field(/^Anything to add/).value).toBe(''); };
+    const sendStop = async () => {
+      render(<>{stop()}{problem}</>);
+      await click('Report a problem');
+      type(/^Anything to add/, 'private words');
+      await click('Preview');
+      await send();
+    };
+
+    it('its screen opens a new form, and its key is used no more', async () => {
+      await sendStop();
+      await click('Forget on this computer');
+      await click('Forget on this computer');
+      expect(sheet().textContent).toContain('Forgotten on this computer.');
+      await close();
+      const before = calls.length;
+      await click('Report a problem');
+      isNew();
+      expect(calls).toHaveLength(before);
+      await click('Preview');
+      await send();
+      expect(calls.at(-1)?.key).not.toBe(calls[0]?.key);
+    });
+
+    it.each(['the list', 'another tab'])('also from %s', async (where) => {
+      await sendStop();
+      await close();
+      if (where === 'the list') dropAll(); else localStorage.clear();
+      await click('Report a problem');
+      isNew();
+    });
+
+    it('a try without an answer goes with its words, and from another tab without its key', async () => {
+      for (const here of [true, false]) {
+        answer = () => new Response('{}', { status: 503 });
+        render(problem);
+        await click('Report a problem');
+        type(/^What happened/, 'private words');
+        await click('Preview');
+        await click('Send private report');
+        await settle(() => screen.queryByRole('alert'));
+        const first = calls.at(-1)?.key;
+        await close();
+        if (here) dropAll(); else localStorage.clear();
+        await click('Report a problem');
+        expect(field(/^What happened/).value).toBe(here ? '' : 'private words');
+        type(/^What happened/, 'More.');
+        await click('Preview');
+        answer = receipt;
+        await send();
+        expect(calls.at(-1)?.key).not.toBe(first);
+        cleanup();
+      }
+    });
+
+    it('a form that is still open sends a new report, not that one', async () => {
+      answer = () => new Response('{}', { status: 503 });
+      render(problem);
+      await click('Report a problem');
+      type(/^What happened/, 'It stopped.');
+      await click('Preview');
+      await click('Send private report');
+      await settle(() => screen.queryByRole('alert'));
+      const first = calls.at(-1)?.key;
+      localStorage.clear();
+      answer = receipt;
+      await send();
+      expect(calls.at(-1)?.key).not.toBe(first);
+      expect(tickets().map((t) => t.key)).toEqual([calls.at(-1)?.key]);
+    });
   });
 
   it('knows the frame from the page, and has none before one is chosen', async () => {
@@ -232,6 +347,29 @@ describe('"Tell us how it goes"', () => {
     expect(sent()[0]!.facts.device).not.toHaveProperty('id');
   });
 
+  it('leaves out an id of our list that another install has, and keeps the model', async () => {
+    render(<ReportResult frame="amazon-fire-tablet" device={{ ...device, flow: 'browser', stage: 'get', id: 'google-pixel-tablet', model: 'Google Pixel Tablet' }} />);
+    await click('Tell us how it goes');
+    fireEvent.click(field('Yes'));
+    await click('Preview');
+    expect(body()).toContain('Device · Google Pixel Tablet');
+    expect(body().join()).not.toContain('In our list as');
+    await send();
+    expect(sent()[0]?.facts.device).not.toHaveProperty('id');
+  });
+
+  it('never does nothing: what Kiln can’t put together it says, and keeps the words', async () => {
+    render(<ReportResult frame="nowhere" device={device} />);
+    await click('Tell us how it goes');
+    fireEvent.click(field('Not everything'));
+    type(/^What happened/, 'No sound.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await click('Preview');
+    expect(screen.getByRole('alert').textContent).toBe('Kiln couldn’t prepare your report. What you wrote is still here. You can post it publicly on GitHub instead.');
+    expect(field(/^What happened/).value).toBe('No sound.');
+    expect(screen.getByText('Post it publicly on GitHub instead').getAttribute('href')).toContain('github.com');
+  });
+
   it('without everything working it’s a problem, and needs their words', async () => {
     render(<ReportResult frame="generic-android" device={device} />);
     await click('Tell us how it goes');
@@ -269,12 +407,12 @@ describe('"Tell us how it goes"', () => {
 describe('when it can’t be sent', () => {
   const write = async () => { render(problem); await click('Report a problem'); type(/^What happened/, 'It stopped.'); type('How can we reach you? (optional)', 'robin@example.com'); await click('Preview'); };
 
-  it('keeps everything, says nothing was posted, and the next try is the same report', async () => {
+  it('keeps everything, promises nothing it can’t know, and the next try is the same report', async () => {
     answer = () => new Response('{}', { status: 503 });
     await write();
     await click('Send private report');
     await settle(() => screen.queryByRole('alert'));
-    expect(screen.getByRole('alert').textContent).toMatch(/couldn’t confirm that your report arrived.*Nothing is posted publicly/);
+    expect(screen.getByRole('alert').textContent).toBe('We couldn’t confirm that your report arrived. Check your connection and try again.');
     expect(preview()!.textContent).toContain('It stopped.');
     answer = receipt;
     await send();
@@ -377,6 +515,34 @@ describe('when it can’t be sent', () => {
     await settle(() => screen.queryByRole('alert'));
     expect(sent()).toHaveLength(before + 1); // what it can't hold isn't tried, or cut
     expect(preview()!.textContent).toContain('x'.repeat(601));
+    expect(tickets()).toHaveLength(1);
+  });
+
+  it('tells an older Gather all of a stopped install too, in front of the note, or sends nothing', async () => {
+    offers = { week: true, mail: true };
+    const known = ['frame', 'check', 'during', 'loader', 'copy', 'note', 'contact', 'excerpt', 'stop'];
+    answer = (call) => (call.method === 'GET' ? new Response('{}', { status: 410 }) : Object.keys(call.body?.facts ?? {}).every((k) => known.includes(k)) ? whole(call, 24 * 3600_000) : new Response('{}', { status: 400 }));
+    const stop = (log: string[]) => <><StoppedInstall frame="generic-android" log={log} stopped={{ reason: 'apkInstall', try: 1 }} device={{ model: 'Example Tablet', android: '13' }} />{problem}</>;
+    render(stop(['a']));
+    await click('Report a problem');
+    type(/^Anything to add/, 'It stopped.');
+    await click('Preview');
+    const shown = body();
+    await click('Send private report');
+    await settle(() => screen.queryByText('We got your report'));
+    const facts = calls.at(-1)?.body?.facts;
+    expect(facts?.note).toBe('Browser · Chrome 142 on macOS\nDevice · Example Tablet\nReported from · Generic Android · Connect\nSystem · Android 13\n\nIt stopped.');
+    const said = [...describeReport(facts as unknown as ReportFacts, en, 'Generic Android').body.split('\n'), ...String(facts?.note).split('\n')];
+    for (const line of shown) expect(said).toContain(line);
+    cleanup();
+    render(stop(['b']));
+    await click('Report a problem');
+    type(/^Anything to add/, 'x'.repeat(590));
+    await click('Preview');
+    const before = sent().length;
+    await click('Send private report');
+    await settle(() => screen.queryByRole('alert'));
+    expect(sent()).toHaveLength(before + 1);
     expect(tickets()).toHaveLength(1);
   });
 
@@ -518,34 +684,6 @@ describe('what becomes public', () => {
   it('a report that needs another short name than it showed has none', async () => {
     answer = (call) => (new Set(calls.map((c) => c.key)).size === 1 ? Response.json({ field: 'reference' }, { status: 409 }) : receipt(call));
     await open(stop(), /^Anything to add/);
-  it('tells an older Gather all of a stopped install too, in front of the note, or sends nothing', async () => {
-    offers = { week: true, mail: true };
-    const known = ['frame', 'check', 'during', 'loader', 'copy', 'note', 'contact', 'excerpt', 'stop'];
-    answer = (call) => (call.method === 'GET' ? new Response('{}', { status: 410 }) : Object.keys(call.body?.facts).every((k) => known.includes(k)) ? whole(call, 24 * 3600_000) : new Response('{}', { status: 400 }));
-    const stop = (log: string[]) => <><StoppedInstall frame="generic-android" log={log} stopped={{ reason: 'apkInstall', try: 1 }} device={{ model: 'Example Tablet', android: '13' }} />{problem}</>;
-    render(stop(['a']));
-    await click('Report a problem');
-    type(/^Anything to add/, 'It stopped.');
-    await click('Preview');
-    const shown = body();
-    await click('Send private report');
-    await settle(() => screen.queryByText('We got your report'));
-    const facts = calls.at(-1)?.body?.facts;
-    expect(facts?.note).toBe('Browser · Chrome 142 on macOS\nDevice · Example Tablet\nReported from · Generic Android · Connect\nSystem · Android 13\n\nIt stopped.');
-    const said = [...describeReport(facts as unknown as ReportFacts, en, 'Generic Android').body.split('\n'), ...String(facts?.note).split('\n')];
-    for (const line of shown) expect(said).toContain(line);
-    cleanup();
-    render(stop(['b']));
-    await click('Report a problem');
-    type(/^Anything to add/, 'x'.repeat(590));
-    await click('Preview');
-    const before = sent().length;
-    await click('Send private report');
-    await settle(() => screen.queryByRole('alert'));
-    expect(sent()).toHaveLength(before + 1);
-    expect(tickets()).toHaveLength(1);
-  });
-
     await sendBoth();
     expect(sent().map((b) => 'public' in b)).toEqual([true, false]);
   });

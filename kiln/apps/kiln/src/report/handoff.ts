@@ -110,7 +110,10 @@ export function previewFacts(
   if (d.asset && (d.asset === 'manifest.json' || assets.includes(d.asset))) facts.asset = d.asset;
   if (screen && d.check === 'startup') facts.screen = screen;
   if (stop) facts.stop = stop;
-  const where = shortText('where', more.where), browser = shortText('browser', more.browser), device = more.device && deviceFacts(more.device);
+  // Kiln can recognize a device of our list on another one's page. Then only its model is said: the id belongs to another install.
+  const tested = FRAMES.filter((f) => f.kind === 'tested' && f.base === frame).map((f) => f.id);
+  const id = tested.find((one) => one === more.device?.id);
+  const where = shortText('where', more.where), browser = shortText('browser', more.browser), device = more.device && deviceFacts({ ...more.device, id });
   if (where && isPlace(where)) facts.where = where;
   if (browser) facts.browser = browser;
   if (more.summary) facts.summary = more.summary;
@@ -129,7 +132,6 @@ export function previewFacts(
     facts.excerpt = { reviewed: true, text: excerpt };
     if (!reviewedLog(facts.excerpt)) return;
   }
-  const tested = FRAMES.filter((f) => f.kind === 'tested' && f.base === frame).map((f) => f.id);
   if (!validReport(facts, { ...(frame !== noFrame && { [frame]: assets }) }, tested)) return;
   const report = describeReport({ ...facts, copy: 'none' }, en, frameName(frame, device?.id));
   if (copy !== 'none') report.body += '\n' + t(`diagnosis.copy.${copy}`);
@@ -141,7 +143,7 @@ const linkLife = week;
 /**
  * How long this browser remembers a report whose end moves with what happens to it. We or an answer by email can have moved
  * it since this browser last saw it, again and again, so that is far longer than one month. A report that is gone is
- * forgotten as soon as somebody looks.
+ * forgotten when somebody opens it, or the list after the end this browser knows.
  */
 const memory = 6 * idleMs;
 
@@ -160,6 +162,8 @@ export interface Ticket {
 const prefix = 'kiln:private-report:';
 /** For one from before a device was chosen. A page from before there were such takes it for damaged, and would delete it. */
 const otherPrefix = 'kiln:report-without-frame:';
+/** This browser's keys to replies it opened with a mail's link, and what is added while no answer came. */
+const opened = 'kiln:shared-reply:', unsure = ':pending';
 const nameOf = ({ id, frame }: Pick<Ticket, 'id' | 'frame'>) => (frame === noFrame ? otherPrefix : prefix) + id;
 export async function newTicket(facts: ReportFacts, source?: BootEvidence): Promise<Ticket> {
   const key = toHex(crypto.getRandomValues(new Uint8Array(32)).buffer);
@@ -181,20 +185,49 @@ export const follow = (ticket: Ticket, r: Pick<Receipt, 'created' | 'expires'>):
 });
 /** Whether a reply can move this report's end. One that lives a day keeps it. */
 export const extendable = (r: Pick<Receipt, 'created' | 'expires'>) => r.expires - r.created > lifetime;
-/** Until when the report can still be there. */
-export const lastDay = (ticket: Ticket) => ticket.last ?? ticket.expires;
+/** Until when the report can still be there. One without an answer may have arrived, and a reply moved its end since. */
+export const lastDay = (ticket: Ticket) => ticket.last ?? ticket.expires + (ticket.unsure ? memory : 0);
+/** The reports this browser kept while this page is open, and those somebody forgot on this page. Only ids, never a key. */
+export const kept = new Set<string>(), dropped = new Set<string>();
+function isStored(id: string) {
+  try {
+    return [prefix, otherPrefix].some((start) => localStorage.getItem(start + id) !== null);
+  } catch {
+    return true; // blocked: then nothing was kept that could be forgotten
+  }
+}
+/** Somebody chose to forget it on this page. */
+export const wasDropped = (id: string) => dropped.has(id);
+/** It was kept in this browser and isn't any more, here or in another tab: nothing may open it again. */
+export const wasForgotten = (id: string) => dropped.has(id) || (kept.has(id) && !isStored(id));
+/** What is new about a report this browser has. One that was forgotten meanwhile stays forgotten. */
+export function update(ticket: Ticket) {
+  if (!dropped.has(ticket.id) && isStored(ticket.id)) remember(ticket);
+}
 export function remember(ticket: Ticket) {
   try {
     localStorage.setItem(nameOf(ticket), JSON.stringify(ticket));
+    kept.add(ticket.id);
     window.dispatchEvent(new Event('kiln-receipt'));
     return true;
   } catch {
     return false;
   }
 }
+/** Somebody wants it gone from this browser, from this page's memory too. */
+export function drop(id: string) {
+  dropped.add(id);
+  forget(id);
+}
+/** This try was refused, so there is no report. The form goes on with what was written. */
+export function release(id: string) {
+  forget(id);
+  kept.delete(id);
+}
 export function forget(id: string) {
   try {
-    for (const start of [prefix, otherPrefix]) localStorage.removeItem(start + id);
+    for (const start of [prefix, otherPrefix, opened]) localStorage.removeItem(start + id);
+    localStorage.removeItem(opened + id + unsure);
     window.dispatchEvent(new Event('kiln-receipt'));
   } catch {
     /* browser storage blocked */
@@ -218,7 +251,10 @@ export function tickets(): Ticket[] {
           lastDay(t) <= Date.now()
         ) {
           localStorage.removeItem(storageKey);
-        } else out.push(t);
+        } else {
+          kept.add(t.id);
+          out.push(t);
+        }
       } catch {
         /* a damaged entry never grants file access */
       }
@@ -288,7 +324,7 @@ async function request(ticket: Ticket, signal: AbortSignal, data?: object, chunk
 export async function tidy(all: readonly Ticket[], signal: AbortSignal) {
   for (const ticket of all.filter((t) => t.unsure || t.expires <= Date.now())) {
     try {
-      remember(follow(ticket, await readReceipt(ticket, signal)));
+      update(follow(ticket, await readReceipt(ticket, signal)));
     } catch (e) {
       if (e instanceof HandoffError && e.status === 410) forget(ticket.id);
     }
@@ -426,8 +462,6 @@ export interface MailLink {
   /** The key the link was used with when no answer came. Only using the link again tells whether it works. */
   pending?: string;
 }
-const opened = 'kiln:shared-reply:';
-const unsure = ':pending';
 /** Which mail a key came with. Too short a piece of the link to open anything. */
 const mark = (token: string) => token.slice(-8);
 

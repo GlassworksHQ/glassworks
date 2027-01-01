@@ -13,7 +13,7 @@ import { ReportProblem } from '../src/report/ReportButtons';
 import en from '../src/i18n/catalogs/kiln/en.json';
 import { describeReport } from '../../../../gather/worker/public/kiln-report.mjs';
 import privacy from '../../../../site/src/app/(site)/privacy/page.tsx?raw';
-import { readOffers, remember, submit, type Receipt, type ReportFacts, type Ticket } from '../src/report/handoff';
+import { dropped, kept, readOffers, remember, submit, type Receipt, type ReportFacts, type Ticket } from '../src/report/handoff';
 
 const created = Date.parse('2026-12-29T12:00:00Z'), day = 24 * 3600_000;
 const ticket: Ticket = { id: 'a'.repeat(32), key: 'b'.repeat(64), frame: 'aqara-s1-plus', expires: created + 7 * day, last: created + 14 * day };
@@ -52,7 +52,7 @@ beforeEach(() => {
   }));
   vi.spyOn(history, 'replaceState').mockImplementation((_state, _title, url) => { const to = String(url); location.hash = to.includes('#') ? to.slice(to.indexOf('#')) : ''; });
 });
-afterEach(() => { drafts.clear(); });
+afterEach(() => { drafts.clear(); kept.clear(); dropped.clear(); });
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('before sending', () => {

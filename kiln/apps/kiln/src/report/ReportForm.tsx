@@ -17,16 +17,18 @@ import { githubFor } from './githubInstead';
 import {
   EarlierVersion,
   follow,
-  forget,
   HandoffError,
   hasAllowedReportMark,
   newTicket,
   previewFacts,
   publicPreview,
   remember,
+  release,
   reportFieldProblems,
   submit,
   tickets,
+  wasDropped,
+  wasForgotten,
   type About,
   type DeviceFacts,
   type More,
@@ -75,6 +77,15 @@ const deliveries = new WeakMap<object, Delivery>();
 interface Draft { works?: boolean; note: string; contact: string; device: Typed; lines?: string[]; excerpt: string; ticket?: Ticket }
 export const drafts = new Map<object | string, Draft>();
 const draftOf = (s: Subject) => s.failure ?? [s.asks ? 'works' : 'problem', s.frame, s.note].join(' ');
+/** What was begun or sent from here before, without the key to a report that this browser was told to forget. */
+function before(s: Subject): { draft?: Draft; delivery?: Delivery } {
+  const draft = drafts.get(draftOf(s)), sent = s.failure && deliveries.get(s.failure);
+  const ticket = sent?.ticket ?? draft?.ticket;
+  if (!ticket || !wasForgotten(ticket.id)) return { draft, delivery: sent ?? (ticket && { ticket }) };
+  if (s.failure) deliveries.delete(s.failure);
+  drafts.delete(draftOf(s));
+  return { draft: draft && !wasDropped(ticket.id) ? { ...draft, ticket: undefined } : undefined };
+}
 type Typed = Pick<DeviceFacts, 'model' | 'android' | 'app' | 'os' | 'rom' | 'clarity'>;
 
 /** What Kiln read of the device, to correct or complete. */
@@ -128,8 +139,8 @@ function Worked({ value, missing, change }: { value?: boolean; missing: boolean;
 export function ReportSheet({ subject, start = 'form' }: { subject: Subject; start?: 'form' | 'preview' }) {
   const t = useKilnT();
   const { lang } = useLanguage();
-  const [draft] = useState(() => drafts.get(draftOf(subject)));
-  const [delivery, setDelivery] = useState<Delivery | undefined>(() => (subject.failure && deliveries.get(subject.failure)) ?? (draft?.ticket && { ticket: draft.ticket }));
+  const [{ draft, delivery: known }] = useState(() => before(subject));
+  const [delivery, setDelivery] = useState(known);
   const [stage, setStage] = useState(start);
   const [works, setWorks] = useState(draft?.works ?? subject.worked);
   const [note, setNote] = useState(draft?.note ?? subject.note ?? '');
@@ -184,7 +195,8 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
   useEffect(() => {
     const key = draftOf(subject);
     if (delivery?.confirmed) drafts.delete(key);
-    else if (note !== (subject.note ?? '') || contact || works !== subject.worked || excerpt || lines || device !== (subject.device ?? device)) drafts.set(key, { works, note, contact, device, lines, excerpt, ticket: delivery?.ticket });
+    else if (note !== (subject.note ?? '') || contact || works !== subject.worked || excerpt || lines || device !== (subject.device ?? device) || delivery) drafts.set(key, { works, note, contact, device, lines, excerpt, ticket: delivery?.ticket });
+    else drafts.delete(key); // all of it was taken back
   }, [subject, works, note, contact, device, lines, excerpt, delivery]);
   useEffect(() => () => { op.current?.abort(); }, []);
   // What was pressed is gone with its page, so the next one's heading gets the focus and is read out.
@@ -194,6 +206,9 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
     }
     shown.current = true;
   }, [stage, delivery?.confirmed]);
+
+  // Never nothing: whatever Kiln couldn't put together, it says so.
+  const stuck = tried && ready && !preview;
 
   function review() {
     setTried(true);
@@ -220,17 +235,20 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
       remember({ ...ticket, unsure: true });
       const receipt = await submit(ticket, controller.signal, preview.facts, offers, lang, agreed).catch((e: unknown) => {
         // A no is only about this try. If an earlier one got no answer, its report may be there, and this is the only key.
-        if (e instanceof HandoffError && e.status >= 400 && e.status < 500 && (!sentBefore || e.status === 410)) forget(ticket.id);
+        if (e instanceof HandoffError && e.status >= 400 && e.status < 500 && (!sentBefore || e.status === 410)) release(ticket.id);
         throw e;
       });
       const sent = { ticket: follow(ticket, receipt), receipt, confirmed: true };
-      remember(sent.ticket);
+      if (!wasForgotten(ticket.id)) remember(sent.ticket);
       if (subject.failure) deliveries.set(subject.failure, { ticket: sent.ticket, confirmed: true });
       setDelivery(sent);
     };
     const fresh = () => newTicket(preview.facts, subject.source);
     try {
-      await deliver(ticket ?? next?.ticket ?? (await fresh()), !!isPublic).catch(async (e: unknown) => {
+      // One that was forgotten in another tab meanwhile isn't sent again. This is a new report then, without a public part: the
+      // person saw another reference there.
+      const made = [ticket, next?.ticket].find((one) => one && !wasForgotten(one.id));
+      await deliver(made ?? (await fresh()), !!isPublic && made === next?.ticket).catch(async (e: unknown) => {
         // Another report has the same short name. That comes from the key, so a new key gives a new one. The person didn't see
         // that one in the public part, so there is none.
         if (!(e instanceof HandoffError && e.field === 'reference')) throw e;
@@ -240,7 +258,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
       if (controller.signal.aborted) return;
       if (e instanceof EarlierVersion && ticketSent) {
         const first = { ticket: follow(ticketSent, e.receipt), receipt: e.receipt, confirmed: true };
-        remember(first.ticket);
+        if (!wasForgotten(ticketSent.id)) remember(first.ticket);
         setEarlier(first);
         return;
       }
@@ -339,6 +357,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
             <div className="report-more">{onGitHub('link', t('report.githubInstead'))}</div>
           </div>
         </SheetScroll>
+        {stuck && <p role="alert" className="status err">{t('handoff.cannotBuild')}</p>}
         <div className="report-foot">
           <button type="submit" className="btn ember">{t('report.preview')}</button>
           <Dialog.Close className="link" onClick={() => { drafts.delete(draftOf(subject)); }}>{t('ask.notNow')}</Dialog.Close>

@@ -34,7 +34,7 @@ export function ContactField({ value, onChange, error, mail = false, confirms = 
     <div className="field">
       {/* in a span, as Field's label words are (.field > span); the line under it stays outside the label */}
       <span><label htmlFor={id}>{t('report.contact.label')}</label></span>
-      <input id={id} className="input" value={value} onChange={onChange} disabled={disabled} maxLength={CONTACT_MAX} placeholder={t('handoff.contactHint')} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
+      <input id={id} className="input" value={value} onChange={onChange} disabled={disabled} maxLength={CONTACT_MAX} placeholder={t('handoff.contactHint')} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-invalid={!!error || undefined} aria-describedby={`${id}-why`} />
       <span id={`${id}-why`} className="small">
         {!mail ? t('handoff.contactSeen') : mailAddress(value) ? (confirms ? t('handoff.contactMail') : t('handoff.contactMailReply')) : confirms ? t('handoff.contactWhy') : t('handoff.contactWhyReply')}
       </span>
