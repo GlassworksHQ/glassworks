@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.cards
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.text.Layout
-import android.text.StaticLayout
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -551,32 +550,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     // ---- measure and layout: every box from MmpLayout, in CSS px, placed on device px.
 
-    private val measurer = object : MmpLayout.Text {
-        private fun w(tv: TextView): Float = tv.paint.measureText(tv.text.toString()) / ctx.dp
-        override fun nameWidth() = if (nameView.visibility == VISIBLE) w(nameView) else 0f
-        // The line as one run, its separators included (a short line draws them: [MmpSeparatorSpan]).
-        // A short line measures as it draws, its separators' spans included, so the box its width makes holds it whole.
-        override fun mediaWidth() = if (mediaView.visibility != VISIBLE) 0f
-            else if (shownShort) Layout.getDesiredWidth(mediaView.text, mediaView.paint) / ctx.dp
-            else mediaView.paint.measureText(shownParts.orEmpty().joinToString(" - ")) / ctx.dp
-        override fun mediaHeight(width: Float, short: Boolean): Float {
-            if (mediaView.visibility != VISIBLE || mediaView.text.isEmpty()) return 0f
-            val line = fontCss * 1.6f
-            if (short) return line
-            val px = (width * ctx.dp).toInt().coerceAtLeast(1)
-            val plain = shownParts.orEmpty().joinToString(" - ")
-            breakWordLines(plain, mediaView.paint, width * ctx.dp, ctx.dp)?.let { return it.size * line }
-            val l = StaticLayout.Builder.obtain(plain, 0, plain.length, mediaView.paint, px)
-                .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
-                .setIncludePad(false).build()
-            return l.lineCount * line
-        }
-        override fun labelWidth() = w(labelView)
-        override fun levelWidth() = w(levelView)
-        // dropdown.js: the name, then the chevron (0.6 unit), inside the button's 8 px slot margins.
-        override fun sourceWidth(): Float = w(sourceButton.label) + unit * 0.6f + 16f
-        override fun moreHeight(width: Float): Float = more?.takeIf { it.visibility != GONE }?.heightCss(width) ?: 0f
-    }
+    private val measurer = MmpTextMeasure(ctx, unit, fontCss, nameView, mediaView, labelView, levelView, sourceButton, more, parts = { shownParts.orEmpty() }, short = { shownShort })
 
     /** [MmpLayout]'s own height, never rounded, in the cell's exact width: cover art is as tall as the card is wide (#3469). */
     override val exactHeightPx: Float
