@@ -40,7 +40,10 @@
         "without": "Glassworks no puede apagar la pantalla automáticamente"
       }
     },
-    "noHome": "Fire OS ha mantenido el lanzador de Amazon como pantalla de inicio (protegido a partir de Fire OS 7.3.2.2 y en 8.3.x). Glassworks está instalado y en marcha. Si pulsas Inicio, ábrelo desde la cuadrícula de aplicaciones."
+    "noHome": "Fire OS ha mantenido el lanzador de Amazon como pantalla de inicio (protegido a partir de Fire OS 7.3.2.2 y en 8.3.x). Glassworks está instalado y en marcha. Si pulsas Inicio, ábrelo desde la cuadrícula de aplicaciones.",
+    "screenLock": {
+      "line": "Esta tableta Fire tiene un PIN o una contraseña de bloqueo, así que alguien tendría que desbloquearla cada vez que se apague la pantalla. Antes de activar un tiempo de inactividad, abre Settings → Security & Privacy → Lock Screen Passcode y desactívalo."
+    }
   },
   "picker": {
     "needs": [

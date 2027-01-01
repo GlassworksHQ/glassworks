@@ -36,7 +36,10 @@
         "without": "Glassworks kan inte stänga av skärmen automatiskt"
       }
     },
-    "noHome": "Fire OS behöll Amazons startskärm (skyddad från och med Fire OS 7.3.2.2 och i 8.3.x). Glassworks är installerat och igång. Öppna det från applistan om du trycker på Hem."
+    "noHome": "Fire OS behöll Amazons startskärm (skyddad från och med Fire OS 7.3.2.2 och i 8.3.x). Glassworks är installerat och igång. Öppna det från applistan om du trycker på Hem.",
+    "screenLock": {
+      "line": "Den här Fire-surfplattan har en PIN-kod eller ett lösenord för låsskärmen, så någon skulle behöva låsa upp den varje gång skärmen släcks. Öppna Settings → Security & Privacy → Lock Screen Passcode och stäng av låset innan du slår på en tidsgräns för inaktivitet."
+    }
   },
   "picker": {
     "needs": [

@@ -41,7 +41,10 @@
         "without": "Glassworks kann den Bildschirm nicht automatisch ausschalten"
       }
     },
-    "noHome": "Fire OS hat den Launcher von Amazon als Startbildschirm behalten (geschützt ab Fire OS 7.3.2.2 und in 8.3.x). Glassworks ist installiert und läuft. Öffne es über die App-Übersicht, wenn du auf Home gedrückt hast."
+    "noHome": "Fire OS hat den Launcher von Amazon als Startbildschirm behalten (geschützt ab Fire OS 7.3.2.2 und in 8.3.x). Glassworks ist installiert und läuft. Öffne es über die App-Übersicht, wenn du auf Home gedrückt hast.",
+    "screenLock": {
+      "line": "Dieses Fire-Tablet hat eine PIN oder ein Passwort für den Sperrbildschirm. Jemand müsste es also jedes Mal entsperren, wenn der Bildschirm ausgeht. Öffne Settings → Security & Privacy → Lock Screen Passcode und schalte die Sperre aus, bevor du eine Inaktivitätszeit auswählst."
+    }
   },
   "picker": {
     "needs": [

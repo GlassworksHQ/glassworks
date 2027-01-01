@@ -60,6 +60,9 @@
     "theForms": {
       "de": "de la tableta",
       "a": "a la tableta"
+    },
+    "screenLock": {
+      "line": "Esta tableta tiene un PIN, un patrón o una contraseña, así que alguien tendría que desbloquearla cada vez que se apague la pantalla. Glassworks mantiene la pantalla encendida hasta que elijas un tiempo de inactividad en los ajustes de Pantalla. Antes de activarlo, pon Ajustes → Seguridad → Bloqueo de pantalla en «Ninguno» o «Deslizar»."
     }
   },
   "picker": {

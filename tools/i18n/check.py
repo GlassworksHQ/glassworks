@@ -450,8 +450,9 @@ def usage_problems(c: Catalog, english: set, root: Path) -> list[str]:
 # the names a browser's USB list shows (`pick`, `felPick`, `listed`), links and commands, and what the code reads as
 # data (a release line, a board, an ABI, asset and storage names, a status's tone, a row's id). In `flows` and
 # `onDevice`, only a step's `title` is text. And whatever the key, an English value that reads as a link, a path or an
-# identifier (`kiln.mirror.flashed`, `arm64-v8a`, `msm8916`) isn't text either. One `line` is text: a Silent updates
-# state's (`silent.on.line`), the sentence Done shows under its word; elsewhere a `line` is a release line.
+# identifier (`kiln.mirror.flashed`, `arm64-v8a`, `msm8916`) isn't text either. Two `line`s are text: a Silent updates
+# state's (`silent.on.line`), the sentence Done shows under its word, and the one on Kiln's Screen lock card
+# (`screenLock.line`); elsewhere a `line` is a release line.
 FRAME_TEXT = ('words', 'device', 'picker', 'flows', 'onDevice')
 FRAME_TITLES_ONLY = {'flows', 'onDevice'}
 NOT_FRAME_TEXT = {'$comment', 'why', 'pick', 'picks', 'felPick', 'listed', 'help', 'undoCli', 'follow', 'route', 'id',
@@ -467,8 +468,8 @@ OTHER_FRAME_TEXT = {
 
 
 def not_frame_text(key: str, path: str) -> bool:
-    """Whether [key] at [path] (where its object sits) is data, not text: NOT_FRAME_TEXT, except a Silent updates line."""
-    return key in NOT_FRAME_TEXT and not (key == 'line' and '.silent.' in f'.{path}.')
+    """Whether [key] at [path] (where its object sits) is data, not text: NOT_FRAME_TEXT, except a Silent updates or Screen lock line."""
+    return key in NOT_FRAME_TEXT and not (key == 'line' and ('.silent.' in f'.{path}.' or path.endswith('.screenLock')))
 
 
 def is_frame_text(english: str) -> bool:

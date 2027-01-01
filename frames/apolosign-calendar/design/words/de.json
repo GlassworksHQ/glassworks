@@ -36,6 +36,9 @@
         "name": "Bildschirm ausschalten",
         "without": "Glassworks kann den Bildschirm nicht automatisch ausschalten"
       }
+    },
+    "screenLock": {
+      "line": "Dieser Kalender hat eine PIN, ein Muster oder ein Passwort. Jemand müsste ihn also jedes Mal entsperren, wenn der Bildschirm ausgeht. Glassworks hält den Bildschirm an, bis du unter „Bildschirm“ eine Inaktivitätszeit auswählst. Stell vorher Einstellungen → Sicherheit → Displaysperre auf „Keine“ oder „Wischen“."
     }
   },
   "picker": {
