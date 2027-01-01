@@ -369,10 +369,12 @@ class KeptShadowsTest {
         root.addView(cardHost, FrameLayout.LayoutParams(340, 160))
         val cardBlock = card.getChildAt(0)
         cardBlock.layoutParams = FrameLayout.LayoutParams(300, 60)
+        ShadowLooper.idleMainLooper()
         lay(root, 400, 200)
         root.draw(canvas)
         val afterFirst = BoxShadows.made
         cardBlock.layoutParams = FrameLayout.LayoutParams(300, 76)
+        ShadowLooper.idleMainLooper()
         lay(root, 400, 200)
         root.draw(canvas)
         assertEquals("standalone BubbleCard builds no tile mid-resize", afterFirst, BoxShadows.made)
@@ -400,10 +402,12 @@ class KeptShadowsTest {
         root.addView(shell, FrameLayout.LayoutParams(340, 160))
         val headerBlock = popUpHeader.getChildAt(0)
         headerBlock.layoutParams = FrameLayout.LayoutParams(300, 60)
+        ShadowLooper.idleMainLooper()
         lay(root, 400, 200)
         popUpHeader.castShadow!!.invoke(canvas)
         val afterHeaderFirst = BoxShadows.made
         headerBlock.layoutParams = FrameLayout.LayoutParams(300, 78)
+        ShadowLooper.idleMainLooper()
         lay(root, 400, 200)
         popUpHeader.castShadow!!.invoke(canvas)
         assertEquals("pop-up header builds no tile mid-resize", afterHeaderFirst, BoxShadows.made)
@@ -423,17 +427,20 @@ class KeptShadowsTest {
             btn.colors(MmpColors(Color.WHITE, Color.CYAN, Color.DKGRAY, over = false), active = false)
             btnHost.addView(btn, FrameLayout.LayoutParams(100, 28))
             root.addView(btnHost, FrameLayout.LayoutParams(140, 80))
+            ShadowLooper.idleMainLooper()
             lay(root, 400, 200)
             root.draw(canvas)
             val afterBtnFirst = BoxShadows.made
             // Resize below 2 * (ceil(6) + 14) + 1 = 41 px so h is unclamped and enters settle.
             btn.layoutParams = FrameLayout.LayoutParams(100, 34)
+            ShadowLooper.idleMainLooper()
             lay(root, 400, 200)
             root.draw(canvas)
             assertEquals("MmpButton builds no tile mid-resize", afterBtnFirst, BoxShadows.made)
             // Briefly detach and reattach within SETTLED_MS: settle redraw must still fire.
             btnHost.removeView(btn)
             btnHost.addView(btn, FrameLayout.LayoutParams(100, 34))
+            ShadowLooper.idleMainLooper()
             lay(root, 400, 200)
             root.draw(canvas)
             btnHost.count = 0
