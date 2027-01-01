@@ -3,6 +3,7 @@
 import { labels, repository } from '../public/public-issue.mjs';
 
 const api = 'https://api.github.com';
+const githubOrigins = new Set([api]);
 const minute = 60_000;
 /** New issues, for everyone together. What is over that waits. */
 export const openLimits = { hour: 3, day: 10 };
@@ -28,7 +29,9 @@ function keyBytes(pem) {
 }
 
 async function github(token, path, method = 'GET', data) {
-  const r = await fetch(api + path, {
+  const url = new URL(path, api);
+  if (!githubOrigins.has(url.origin)) throw Error('Invalid GitHub origin');
+  const r = await fetch(url, {
     method,
     headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'glassworks-gather-reports', Authorization: 'Bearer ' + token, ...(data && { 'Content-Type': 'application/json' }) },
     redirect: 'manual',

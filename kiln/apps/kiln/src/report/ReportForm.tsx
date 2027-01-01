@@ -170,7 +170,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
   const facts = preview?.facts;
   const wants = stage === 'preview' && !!facts && !!offers.issues;
   useEffect(() => {
-    if (!wants || !facts || (next && (!ticket || next.ticket === ticket) && next.ticket !== earlier?.ticket && next.ticket.frame === facts.frame)) return undefined;
+    if (!wants || (next && (!ticket || next.ticket === ticket) && next.ticket !== earlier?.ticket && next.ticket.frame === facts.frame)) return undefined;
     let live = true;
     void (ticket ? Promise.resolve(ticket) : newTicket(facts, subject.source)).then(async (made) => {
       const reference = await referenceOf(made.key);
@@ -178,7 +178,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
     });
     return () => { live = false; };
   }, [wants, facts, ticket, earlier, next, subject]);
-  const isPublic = wants && facts && next ? publicPreview(facts, next.reference) : undefined;
+  const isPublic = wants && next ? publicPreview(facts, next.reference) : undefined;
   const github = githubFor(subject, { note, works, device });
 
   useEffect(() => {
