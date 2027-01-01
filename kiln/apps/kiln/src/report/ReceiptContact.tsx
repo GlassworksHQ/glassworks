@@ -8,9 +8,9 @@ import { ContactField } from './ContactField';
 import x from './handoff.module.css';
 
 /** What the receipt says about emails, for a contact that is an address. */
-function MailState({ mail, address }: { mail: Receipt['mail']; address: string }) {
+function MailState({ mail, confirmed, address }: { mail: Receipt['mail']; confirmed?: boolean; address: string }) {
   const t = useKilnT();
-  if (mail === 'on') return t('handoff.mail.on', { address });
+  if (mail === 'on') return confirmed ? t('handoff.mail.confirmed', { address }) : t('handoff.mail.on', { address });
   if (mail === 'sent') return t('handoff.mail.sent', { address });
   if (mail === 'refused') return t('handoff.mail.refused', { address });
   if (mail === 'stopped') return t('handoff.mail.stopped', { address });
@@ -98,7 +98,7 @@ export function ReceiptContact({ receipt, busy, problem, edited, save }: {
   if (!contact) return null;
   return (
     <div className={x.status}>
-      <strong ref={told} tabIndex={-1} role="status">{state || (offers.asked && mailAddress(contact)) ? <MailState mail={state} address={contact} /> : `${t('handoff.contact')} · ${contact}`}</strong>
+      <strong ref={told} tabIndex={-1} role="status">{state || (offers.asked && mailAddress(contact)) ? <MailState mail={state} confirmed={receipt.confirmed} address={contact} /> : `${t('handoff.contact')} · ${contact}`}</strong>
       <span>{t('handoff.mail.seen')}</span>
       {mails && (
         <div className={x.actions}>

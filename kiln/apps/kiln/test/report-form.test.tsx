@@ -34,7 +34,7 @@ const receipt = ({ key, body }: Call) => Response.json({
 const sent = () => calls.filter((c) => c.body?.op === 'create').map((c) => c.body!);
 
 beforeEach(() => {
-  calls = []; answer = receipt; offers = { week: true, month: true, every: true, mail: true };
+  calls = []; answer = receipt; offers = { week: true, month: true, every: true, confirms: true, mail: true };
   localStorage.clear();
   Object.defineProperty(navigator, 'usb', { configurable: true, value: {} });
   Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
@@ -93,7 +93,7 @@ describe('"Report a problem"', () => {
     expect(sheet().textContent).toMatch(/We get only what’s shown above, and no files\. The report is deleted after a month without activity/);
     await send();
     expect(sent()).toEqual([{
-      op: 'create', keep: 'month', mail: 'en',
+      op: 'create', keep: 'month', mail: 'en', confirm: true,
       facts: {
         frame: 'generic-android', check: 'problem', copy: 'none', summary: 'connection', where: 'Android device · Connect', browser: 'Chrome 142 on macOS',
         note: 'Connect never finished.\nThe panel is at [address].', contact: 'robin@example.com', stop: { system: 'other', kiln: '202612301942-c52a8e6' },

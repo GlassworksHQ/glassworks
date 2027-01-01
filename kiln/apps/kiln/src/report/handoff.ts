@@ -290,8 +290,9 @@ export const nothing: Promised = { month: false, mail: false };
  */
 export async function readOffers(signal: AbortSignal): Promise<Promised> {
   try {
-    const { month, mail, answers } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
-    const mails = month === true && mail === true;
+    const { month, mail, answers, confirms } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
+    // The words about emails say that there is one when the report came, too.
+    const mails = month === true && mail === true && confirms === true;
     return { month: month === true, mail: mails, ...(mails && answers === true ? { answers } : {}) };
   } catch {
     return nothing;
@@ -302,7 +303,7 @@ export async function readOffers(signal: AbortSignal): Promise<Promised> {
 export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportFacts, offers = nothing, language?: string) {
   const mail = offers.mail && mailAddress(facts.contact) && language;
   try {
-    return await readReceipt(ticket, signal, { op: 'create', facts, ...(offers.month ? { keep: 'month' } : {}), ...(mail ? { mail } : {}) });
+    return await readReceipt(ticket, signal, { op: 'create', facts, ...(offers.month ? { keep: 'month' } : {}), ...(mail ? { mail, confirm: true } : {}) });
   } catch (error) {
     // The receipt could have been committed before the connection dropped. Never open a second report on retry.
     if (signal.aborted || (error instanceof HandoffError && error.status < 500 && error.status !== 409)) throw error;

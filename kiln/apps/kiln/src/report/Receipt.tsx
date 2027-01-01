@@ -289,7 +289,7 @@ export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket
     setBadContact(false);
     await perform(async (signal) => {
       try {
-        const updated = await readReceipt(ticket, signal, { op: 'contact', ...(contact ? { contact } : {}), ...(mail ? { mail } : {}) });
+        const updated = await readReceipt(ticket, signal, { op: 'contact', ...(contact ? { contact } : {}), ...(mail ? { mail, confirm: true } : {}) });
         done = true;
         return updated;
       } catch (e) {

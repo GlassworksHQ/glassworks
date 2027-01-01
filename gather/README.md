@@ -573,6 +573,14 @@ Proton Mail recolors every mail in dark mode, and nothing in a mail turns that o
 dark and dark text gets light, in rules that beat a style attribute or a class. So the parts that must keep their colors
 have an `id`, and their light colors come from CSS variables. Apps that know neither show the plain colors beside them.
 
+**A report that came is confirmed.** Kiln asks for that (`confirm`) with an address, and it goes out at once: that we have the
+report, the device's name from our list, the reference and the same button and stop link. It never has a word of whoever sent
+the report, because the address can be somebody else's, and it says that they can ignore it. Each address gets it once
+for a report. It is the least important mail: at most 2 a day to an address, and none once 25 mails of any kind went out that day, so
+replies always have the other half. What a limit stops is dropped, and the receipt then says only that we'll write. When Resend
+can't be reached it is tried for an hour. It doesn't count toward a report's five mails, or for replies to that address, and our
+later mails go on in its conversation.
+
 Each mail is one row, waiting or sent, with a keyed hash of its address. It is written before the mail goes out, so a
 restart neither forgets it nor sends another one. What we wrote is read when a mail really goes out.
 A retry has to be the same mail, so the row keeps that text until it is sent or given up. Each reply or

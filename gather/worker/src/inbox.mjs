@@ -33,6 +33,7 @@ import {
   answerHash,
   answerLimits,
   canProve,
+  confirmLimits,
   limits,
   linkLife,
   linkPause,
@@ -108,14 +109,15 @@ export class KilnInbox extends DurableObject {
     // One row per mail, sent or waiting. `at`: when to try it next. `first`, `tried`, `tries`: the attempts so far, written
     // before each one. `link`, `stop`: hashes of its two links. `answer`: of the address for an answer. `reader`: unused, see below.
     // `said`: what we wrote, as its first attempt sent it, because a retry has to be the same mail. Only while it can be tried again.
+    // `kind`: 'got' confirms that the report came. Everything else is about what we wrote.
     // No address, only its keyed hash. The report has the address and how many mails it ever had (`mail` in its data).
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS mails (id TEXT PRIMARY KEY, report TEXT NOT NULL, who TEXT NOT NULL, language TEXT NOT NULL, ' +
         "state TEXT NOT NULL DEFAULT 'waiting', at INTEGER NOT NULL, first INTEGER, tried INTEGER, tries INTEGER NOT NULL DEFAULT 0, " +
-        'link TEXT, stop TEXT, reader TEXT, said TEXT, answer TEXT)',
+        'link TEXT, stop TEXT, reader TEXT, said TEXT, answer TEXT, kind TEXT)',
     );
     const columns = this.sql.exec('PRAGMA table_info(mails)').toArray();
-    for (const added of ['said', 'answer'])
+    for (const added of ['said', 'answer', 'kind'])
       if (!columns.some((column) => column.name === added)) this.sql.exec('ALTER TABLE mails ADD COLUMN ' + added + ' TEXT');
     // A Gather from before `said` leaves it as it is, so after a rollback and back it may be over.
     this.sql.exec("UPDATE mails SET said = NULL WHERE said IS NOT NULL AND (state <> 'waiting' OR first IS NULL)");
@@ -149,6 +151,7 @@ export class KilnInbox extends DurableObject {
   #shown(r, owner) {
     const result = snapshot(r, owner);
     result.data.mail = this.#mailState(r);
+    if (result.data.mail === 'on' && this.#row(r.mail.got)?.state === 'sent') result.data.confirmed = true;
     if (r.mail?.unmailed && !r.mail.no) result.data.unmailed = true;
     // For maintainers: whether an owner can answer our emails by email. Kiln asks for that before there is a report.
     if (!owner && replyReady(this.env)) result.data.answers = true;
@@ -278,6 +281,12 @@ export class KilnInbox extends DurableObject {
     this.sql.exec("UPDATE mails SET state = 'cancelled', said = NULL WHERE report = ? AND state = 'waiting'", report);
   }
 
+  /** The same for a mail about what we wrote. A confirmation is about something else. */
+  #cancelReply(report) {
+    this.sql.exec("DELETE FROM mails WHERE report = ? AND kind IS NULL AND state = 'waiting' AND tries = 0", report);
+    this.sql.exec("UPDATE mails SET state = 'cancelled', said = NULL WHERE report = ? AND kind IS NULL AND state = 'waiting'", report);
+  }
+
   /** A mail's row goes with its report, but not before the day whose limits it counts for is over. */
   #forgetMail() {
     this.sql.exec(
@@ -291,7 +300,7 @@ export class KilnInbox extends DurableObject {
   /** They are looking at the report, so no mail about it is needed, unless what they see is older than our last message. */
   #here(r, latest = true) {
     if (!latest) return;
-    this.#cancelMail(r.id);
+    this.#cancelReply(r.id);
     if (r.mail) delete r.mail.unmailed;
   }
 
@@ -348,10 +357,10 @@ export class KilnInbox extends DurableObject {
   async #plan(r, at, asked = false) {
     const { who, no, language, count } = r.mail ?? {};
     if (!who || no || count >= limits.report) return;
-    const waiting = this.sql.exec("SELECT tries FROM mails WHERE report = ? AND state = 'waiting'", r.id).toArray()[0];
+    const waiting = this.sql.exec("SELECT tries FROM mails WHERE report = ? AND kind IS NULL AND state = 'waiting'", r.id).toArray()[0];
     if (waiting) {
       if (asked || waiting.tries) return;
-      this.sql.exec("UPDATE mails SET at = ? WHERE report = ? AND state = 'waiting'", at, r.id);
+      this.sql.exec("UPDATE mails SET at = ? WHERE report = ? AND kind IS NULL AND state = 'waiting'", at, r.id);
       return this.#schedule(at);
     }
     const id = crypto.randomUUID();
@@ -367,6 +376,23 @@ export class KilnInbox extends DurableObject {
       r.mail.asked = id;
       this.#save(r, true);
     }
+    await this.#schedule(at);
+  }
+
+  /**
+   * Confirms to a new address that the report came, at once and once. `asked`: somebody wants a new link, and there is nothing
+   * else to send them.
+   */
+  async #confirm(r, at = Date.now(), asked = false) {
+    const { who, no, language } = r.mail ?? {};
+    if (!who || no) return;
+    const before = this.sql.exec("SELECT MAX(state = 'waiting') AS waits FROM mails WHERE report = ? AND who = ? AND kind = 'got'", r.id, who).one().waits;
+    if (asked ? before === 1 : before !== null) return;
+    const id = crypto.randomUUID();
+    this.sql.exec("INSERT INTO mails (id, report, who, language, at, kind) VALUES (?, ?, ?, ?, ?, 'got')", id, r.id, who, language, at);
+    if (asked) r.mail.asked = id;
+    r.mail.got = id;
+    this.#save(r, true);
     await this.#schedule(at);
   }
 
@@ -392,10 +418,13 @@ export class KilnInbox extends DurableObject {
 
   async #send(id) {
     const { env } = this;
-    const { report } = this.#row(id) ?? {};
+    const { report, kind } = this.#row(id) ?? {};
     if (!report) return;
+    const got = kind === 'got';
+    /** A confirmation that can't go out now never does. Then the receipt says only that we'll write. */
+    const drop = () => this.sql.exec("DELETE FROM mails WHERE id = ? AND state = 'waiting'", id);
     const later = (until) => this.sql.exec("UPDATE mails SET at = ? WHERE id = ? AND state = 'waiting'", until, id);
-    if (!mailReady(env)) return later(tomorrow(Date.now()));
+    if (!mailReady(env)) return got ? drop() : later(tomorrow(Date.now()));
     // Only who can prove that an answer is theirs is asked for one. A retry is the same mail, so it isn't looked up again.
     const address = replyReady(env) && !this.#row(id).said && mailAddress(this.#read(report)?.contact);
     const invited = !!address && (await canProve(address));
@@ -410,16 +439,18 @@ export class KilnInbox extends DurableObject {
       row = this.#row(id),
       r = this.#read(report);
     if (row?.state !== 'waiting') return;
-    if (r?.mail?.who !== row.who || r.mail.no || !(r.reply || r.request)) return this.#cancelMail(report);
+    if (r?.mail?.who !== row.who || r.mail.no || !(got || r.reply || r.request)) return this.#cancelMail(report);
     if (this.#never(row.who)) return this.#refuse(row, 'refused');
-    if (row.first && now >= row.first + tryFor) return this.#setRow(id, 'failed');
+    if (row.first && now >= row.first + (got ? confirmLimits.tryFor : tryFor)) return this.#setRow(id, 'failed');
+    // Each kind has its own count for an address, and all of them together one for the day.
     const { all, own } = this.sql
-      .exec('SELECT COUNT(*) AS "all", COALESCE(SUM(who = ?), 0) AS own FROM mails WHERE tried >= ? AND id <> ?', row.who, today(now), id)
+      .exec('SELECT COUNT(*) AS "all", COALESCE(SUM(who = ? AND kind IS ?), 0) AS own FROM mails WHERE tried >= ? AND id <> ?', row.who, row.kind, today(now), id)
       .one();
+    if (got && (all >= confirmLimits.day || own >= confirmLimits.address)) return drop();
     if (all >= limits.day || own >= limits.address) return later(tomorrow(now));
     // A question that is open came after the last reply.
-    const words = r.request ? { ...reportQuestions[row.language][r.request.kind], asked: true } : { text: r.reply.text };
-    const first = mailWords(row.language)[r.request ? 'question' : 'title'];
+    const words = got ? { got: { device: r.title, reference: r.reference, idle: r.keep === 'month' } } : r.request ? { ...reportQuestions[row.language][r.request.kind], asked: true } : { text: r.reply.text };
+    const first = mailWords(row.language)[got ? 'got' : r.request ? 'question' : 'title'];
     const at = '@help.glassworks.dev';
     const follows = !!r.mail.begun && r.mail.begun.id !== id;
     const said =
@@ -444,9 +475,9 @@ export class KilnInbox extends DurableObject {
       id,
     );
     if (!follows) r.mail.begun = { id, subject: first };
-    if (!row.tries) Object.assign(r.mail, { count: r.mail.count + 1, last: id });
+    if (!row.tries && !got) Object.assign(r.mail, { count: r.mail.count + 1, last: id });
     // It was just written, so our newest message is in it, also the one there seemed to be no mail left for.
-    if (!row.said) delete r.mail.unmailed;
+    if (!row.said && !got) delete r.mail.unmailed;
     // A mail can go out long after our message, and the report is there as long as its link. Not for one that was asked for
     // with the report's id alone: that must not keep a report.
     if (!row.first && r.mail.asked !== id) this.#stay(r, linkLife);
@@ -469,7 +500,7 @@ export class KilnInbox extends DurableObject {
     if (none && !row.first) this.sql.exec('UPDATE mails SET first = NULL, said = NULL WHERE id = ?', id);
     // Whatever happened to the report meanwhile, the answer is only about this mail. The webhook may have been faster.
     if (sent) this.sql.exec("UPDATE mails SET state = 'sent', said = NULL WHERE id = ? AND state IN ('waiting', 'cancelled')", id);
-    else if (again === 'tomorrow') later(tomorrow(Date.now()));
+    else if (again === 'tomorrow') got ? this.#setRow(id, 'failed') : later(tomorrow(Date.now()));
     else if (!again) this.sql.exec("UPDATE mails SET state = 'failed', said = NULL WHERE id = ? AND state = 'waiting'", id);
   }
 
@@ -533,7 +564,7 @@ export class KilnInbox extends DurableObject {
     const { row, r } = this.#answered(hash) ?? {};
     if (!r || row.who !== person) return;
     const replies = [...(r.messages ?? []).filter((m) => m.from === 'team'), ...(r.reply ? [r.reply] : [])].map((m) => m.text);
-    return [...replies, ...Object.values(reportQuestions[row.language]).flatMap(({ text, reason }) => [text, reason])];
+    return [r.title, ...replies, ...Object.values(reportQuestions[row.language]).flatMap(({ text, reason }) => [text, reason])];
   }
 
   /**
@@ -594,7 +625,7 @@ export class KilnInbox extends DurableObject {
     this.#save(r, false);
     // And so does the message that there was no mail left for. One that is being tried again can only repeat an older one.
     if (missed) {
-      this.#cancelMail(r.id);
+      this.#cancelReply(r.id);
       await this.#plan(r, Date.now() + wait);
     }
   }
@@ -602,11 +633,13 @@ export class KilnInbox extends DurableObject {
   /** A new link, only ever to the address that is saved, only after a mail went there, and an hour after the last one. */
   async again(id) {
     const r = this.#read(id);
-    if (!r?.mail?.who || !(r.reply || r.request)) return;
+    if (!r?.mail?.who) return;
     const { before, last } = this.sql
       .exec("SELECT MAX(state = 'sent' AND who = ?) AS before, MAX(tried) AS last FROM mails WHERE report = ?", r.mail.who, id)
       .one();
-    if (before) await this.#plan(r, Math.max(Date.now(), last + linkPause), true);
+    if (!before) return;
+    const at = Math.max(Date.now(), last + linkPause);
+    await (r.reply || r.request ? this.#plan(r, at, true) : this.#confirm(r, at, true));
   }
 
   async #stopRow(token) {
@@ -658,7 +691,7 @@ export class KilnInbox extends DurableObject {
     return { status: 200, data: summaries, unread: this.#unread() };
   }
 
-  async submit(id, reference, data, keep, language) {
+  async submit(id, reference, data, keep, language, confirm) {
     const { report, error } = prepare(data);
     if (error) return error;
     const mail = await this.#wanted(report.contact, language);
@@ -681,6 +714,7 @@ export class KilnInbox extends DurableObject {
     // It is stored. Looking up the domain takes two seconds at most, and only the answer waits for that.
     if (mail?.who && !mail.no && (await noMail(mailAddress(report.contact)))) this.#refuse({ report: id, who: mail.who }, 'refused');
     const latest = this.#read(id);
+    if (latest && confirm) await this.#confirm(latest);
     return latest ? { ...this.#shown(latest, true), status: 201 } : problem(410);
   }
 
@@ -722,7 +756,7 @@ export class KilnInbox extends DurableObject {
     // Each message gets its own mail, or goes out with the one that is still in line.
     const { count } = r.mail ?? {};
     // One that is being tried again can only repeat what we wrote before, so this message gets its own, if there is one left.
-    if (before?.state === 'waiting' && before.said && count < limits.report) this.#cancelMail(r.id);
+    if (before?.state === 'waiting' && before.said && count < limits.report) this.#cancelReply(r.id);
     await this.#plan(r, Date.now() + wait);
     return result;
   }
@@ -743,7 +777,7 @@ export class KilnInbox extends DurableObject {
       this.#here(r, Number.isSafeInteger(action.at) && action.at >= (r.request ?? r.reply)?.at);
       return this.#save(r, true);
     }
-    if (action.op === 'contact' && knownKeys(action, ['op', 'contact', 'mail'])) {
+    if (action.op === 'contact' && knownKeys(action, ['op', 'contact', 'mail', 'confirm'])) {
       if (action.contact !== undefined && !clean(action.contact, 120, false)) return problem(400, { field: 'contact' });
       const contact = action.contact === undefined ? undefined : normalizeContact(action.contact);
       // Whatever is decided about the contact while this one is looked up is newer, so that stays.
@@ -753,7 +787,10 @@ export class KilnInbox extends DurableObject {
       if (mail?.who && !mail.no && (await noMail(mailAddress(contact)))) mail.no = 'refused';
       const latest = this.#read(id);
       if (!latest) return problem(410);
-      return latest.turn === turn ? this.#setContact(latest, contact, mail) : problem(409);
+      if (latest.turn !== turn) return problem(409);
+      this.#setContact(latest, contact, mail);
+      if (action.confirm) await this.#confirm(latest);
+      return this.#shown(latest, true);
     }
     const ask = r.request;
     if (!ask || action.request !== ask.id) return problem(409);

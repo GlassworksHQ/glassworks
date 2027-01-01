@@ -62,7 +62,9 @@ Reports you sent before this change keep the end they were promised. A boot imag
 send it. Use **Delete report** to remove the report and everything in it earlier. Emails we already sent stay in your mailbox,
 and for up to 30 days at our email service.
 
-We email you when we reply or ask something, at most five times until you answer one by email. A message you've already seen in
+If you leave an email address, we send a short confirmation when your report arrives. It has the device's name and the
+reference, and nothing you wrote. When too many went out that day, we skip it, and your receipt doesn't mention one.
+We also email you when we reply or ask something, at most five times until you answer one by email. A message you've already seen in
 Kiln isn't emailed, and messages close together share one email, which has the newest. The email has our reply or question in it, and nothing else from your report. Anyone who can read that mailbox can read it,
 and our email service keeps sent emails for up to 30 days. Its button works for up to a week, as often as you need, and opens the reply on any device.
 On another device it shows only the reply, the panel model and where the install stopped. Your note, contact, log lines and files show in the browser you sent the report

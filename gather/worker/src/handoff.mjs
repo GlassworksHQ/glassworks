@@ -262,15 +262,16 @@ async function owner(req, env, path, cors, isLocal) {
   if (!input) return json(400, undefined, cors);
   if (input.op === 'create') {
     const known =
-      knownKeys(input, ['op', 'facts', 'keep', 'mail']) &&
+      knownKeys(input, ['op', 'facts', 'keep', 'mail', 'confirm']) &&
+      [undefined, true].includes(input.confirm) &&
       [undefined, 'week', 'month'].includes(input.keep) &&
       (input.mail === undefined || mailLanguage(input.mail));
     if (!known) return json(400, undefined, cors);
     if (await tooOften(req, env, isLocal)) return json(429, undefined, cors);
-    return receipt(await box.submit(id, await referenceOf(key), input.facts, input.keep, input.mail), cors);
+    return receipt(await box.submit(id, await referenceOf(key), input.facts, input.keep, input.mail, input.confirm), cors);
   }
   if (input.op === 'contact') {
-    if (input.mail !== undefined && !mailLanguage(input.mail)) return json(400, undefined, cors);
+    if (![undefined, true].includes(input.confirm) || (input.mail !== undefined && !mailLanguage(input.mail))) return json(400, undefined, cors);
     if (await tooOften(req, env, isLocal)) return json(429, undefined, cors);
   }
   return receipt(await box.owner(id, input), cors);
@@ -284,7 +285,7 @@ export async function handoff(req, env, url, isLocal) {
   try {
     // What Kiln may promise before anything is sent. A Gather from before this doesn't answer it.
     if (url.pathname === '/kiln-reports/offers' && req.method === 'GET')
-      return fromKiln ? json(200, { week: true, month: true, every: true, mail: mailReady(env), ...(replyReady(env) && { answers: true }) }, cors) : json(403);
+      return fromKiln ? json(200, { week: true, month: true, every: true, confirms: true, mail: mailReady(env), ...(replyReady(env) && { answers: true }) }, cors) : json(403);
     if (url.pathname.startsWith('/kiln-reports/link')) {
       if (!fromKiln) return json(403);
       return await linked(req, env, url.pathname, cors, isLocal);

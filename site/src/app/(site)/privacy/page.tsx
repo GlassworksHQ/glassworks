@@ -220,7 +220,8 @@ export default function PrivacyPage() {
             expire after 30 minutes without progress.
           </li>
           <li>
-            <b>Emails about a reply.</b> Optional. If you leave an email address with a private Kiln report, Gather emails you
+            <b>Emails about your report.</b> Optional. If you leave an email address with a private Kiln report, Gather emails you
+            once when the report arrives, with the device&rsquo;s name and the report&rsquo;s reference and nothing you wrote, and
             when we reply or ask something, at most five times until you answer one by email. A message you&rsquo;ve already seen in
             Kiln isn&rsquo;t emailed, and messages close together share one email. Maintainers and coding agents they authorize can see the address. Anyone who can read the
             mailbox can read what we wrote, and your phone may show its first words in a notification. Nothing else from your

@@ -25,7 +25,7 @@ let calls: Call[] = [];
 let answer: (call: Call) => Response;
 /** What Gather says it does. Undefined: one from before that question. */
 let offers: object | undefined;
-const all = { week: true, month: true, mail: true }, none = { month: false, mail: false };
+const all = { week: true, month: true, confirms: true, mail: true }, none = { month: false, mail: false };
 /** A report's id, from the key that opens it. */
 const id = (key: string | null) => createHash('sha256').update(key!.replace('bearer ', '')).digest('hex').slice(0, 32);
 const posted = () => calls.filter((c) => c.method === 'POST').map((c) => c.body);
@@ -54,13 +54,13 @@ describe('before sending', () => {
   it('says who sees an address, and that we mail to it, only for a whole address', () => {
     const { rerender } = render(<ContactField mail value="" onChange={() => {}} />);
     const says = () => document.querySelector('.small')!.textContent;
-    expect(says()).toMatch(/With an email address, we can tell you/);
+    expect(says()).toMatch(/With an email address, you’ll get an email when we have your report and when we reply/);
     for (const name of ['robin', '@robin', 'robin@exam']) {
       rerender(<ContactField mail value={name} onChange={() => {}} />);
       expect(says()).not.toMatch(/We’ll email you/);
     }
     rerender(<ContactField mail value="robin@example.com" onChange={() => {}} />);
-    expect(says()).toMatch(/We’ll email our reply here. Anyone who can read this mailbox can read it\..*We delete it with the report.*30 days/);
+    expect(says()).toMatch(/We’ll email you here when we have your report and when we reply. Anyone who can read this mailbox can read that\..*We delete your address with the report.*30 days/);
     expect(says()).not.toMatch(/answer that email/);
     rerender(<ContactField mail answers value="robin@example.com" onChange={() => {}} />);
     expect(says()).toMatch(/If the email says so, you can just reply to it\. We keep your reply with the report, without attachments\. Our email service keeps your whole email, attachments too, for up to 30 days\.$/);
@@ -72,7 +72,7 @@ describe('before sending', () => {
     answer = () => Response.json(base);
     const facts = { frame: ticket.frame, check: 'installStopped', copy: 'none', ...(contact ? { contact } : {}) } as ReportFacts;
     await submit(ticket, new AbortController().signal, facts, all, 'de');
-    expect(posted()).toEqual([{ op: 'create', facts, keep: 'month', ...(mail ? { mail } : {}) }]);
+    expect(posted()).toEqual([{ op: 'create', facts, keep: 'month', ...(mail ? { mail, confirm: true } : {}) }]);
   });
 
   const dialog = async () => {
@@ -97,7 +97,7 @@ describe('before sending', () => {
     expect(before).toMatch(/deleted 24 hours after/);
     expect(before).not.toMatch(/we can tell you|We’ll email/);
     expect(text).toMatch(/after a month without activity/);
-    expect(text).toMatch(/We’ll email our reply here/);
+    expect(text).toMatch(/We’ll email you here when we have your report and when we reply/);
     expect(sent).toMatchObject({ op: 'create', keep: 'month', mail: 'en' });
   });
 
@@ -113,7 +113,7 @@ describe('before sending', () => {
   it.each([
     ['a day and no email, from an earlier try', { expires: created + day }, [/are deleted .*don’t extend/, /No emails to robin@example.com/]],
     ['a week, but no more emails', { mail: 'off' }, [/up to two weeks in total/, /can’t send emails right now/]],
-    ['a week and an email', { mail: 'on' }, [/up to two weeks in total/, /We’ll email robin@example.com/]],
+    ['a week and an email', { mail: 'on' }, [/up to two weeks in total/, /We’ll email you at robin@example.com/]],
   ] as [string, Partial<Receipt>, RegExp[]][])('the receipt says what Gather kept, whatever was offered before: %s', async (_name, kept, says) => {
     await dialog();
     answer = ({ method, key }) => method === 'POST' ? new Response('{}', { status: 409 }) : Response.json({ ...base, id: id(key), frame: 'generic-android', contact: 'robin@example.com', ...kept });
@@ -145,7 +145,7 @@ describe('the receipt', () => {
   };
 
   it.each([
-    ['on', /We’ll email robin@example.com/], ['sent', /We emailed robin@example.com/], ['failed', /didn’t go out/],
+    ['on', /We’ll email you at robin@example.com/], ['sent', /We emailed robin@example.com/], ['failed', /didn’t go out/],
     ['refused', /We can’t email robin@example.com/], ['stopped', /No more emails/], ['off', /can’t send emails right now/],
   ] as const)('says what became of the emails: %s', async (mail, words) => {
     await show({ contact: 'robin@example.com', mail });
@@ -160,8 +160,17 @@ describe('the receipt', () => {
     await press('Change');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: ' kim@example.com ' } });
     await press('Save');
-    expect(screen.getByText(/We’ll email kim@example.com/)).toBeTruthy();
-    expect(posted()).toEqual([{ op: 'contact', contact: 'robin@example.com' }, { op: 'contact', contact: 'kim@example.com', mail: 'en' }]);
+    expect(screen.getByText(/We’ll email you at kim@example.com/)).toBeTruthy();
+    expect(posted()).toEqual([{ op: 'contact', contact: 'robin@example.com' }, { op: 'contact', contact: 'kim@example.com', mail: 'en', confirm: true }]);
+  });
+
+  it('says that a confirmation went out only when it did', async () => {
+    await show({ contact: 'robin@example.com', mail: 'on', confirmed: true });
+    expect(screen.getByText('We sent a confirmation to robin@example.com, and we’ll email you there when we reply.')).toBeTruthy();
+    cleanup();
+    offers = { week: true, month: true, confirms: true, mail: false };
+    await show({ contact: 'robin@example.com' });
+    expect(screen.getByText('We can’t send emails right now. Check back here for replies.')).toBeTruthy();
   });
 
   it.each([429, 500, 0])('says so when stopping or changing the address didn’t work: %s', async (status) => {
@@ -171,7 +180,7 @@ describe('the receipt', () => {
     answer = (call) => call.method === 'POST' ? fail() : good(call);
     await press('Stop emails');
     expect(screen.getByRole('alert').textContent).toBe('That change wasn’t saved. Please try again in a minute.');
-    expect(screen.getByText(/We’ll email robin@example.com/)).toBeTruthy();
+    expect(screen.getByText(/We’ll email you at robin@example.com/)).toBeTruthy();
     await press('Change');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'kim@example.com' } });
     await press('Save');
@@ -181,7 +190,7 @@ describe('the receipt', () => {
     answer = (call) => { if (call.method !== 'POST') return good(call); good(call); return fail(); };
     await press('Save');
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByText(/We’ll email kim@example.com/)).toBeTruthy();
+    expect(screen.getByText(/We’ll email you at kim@example.com/)).toBeTruthy();
   });
 
   it('moves on to what took the place of the button that was used', async () => {
@@ -190,11 +199,11 @@ describe('the receipt', () => {
     await press('Change');
     expect(document.activeElement).toBe(screen.getByRole('textbox'));
     await press('Cancel');
-    expect(at()).toMatch(/We’ll email robin/);
+    expect(at()).toMatch(/We’ll email you at robin/);
     await press('Change');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'kim@example.com' } });
     await press('Save');
-    expect(at()).toMatch(/We’ll email kim/);
+    expect(at()).toMatch(/We’ll email you at kim/);
     await press('Stop emails');
     expect(at()).toBe('No emails to kim@example.com. Check back here for replies.');
     await press('Change');
@@ -231,7 +240,7 @@ describe('the receipt', () => {
     await press('Save');
     expect(screen.getByRole('alert').textContent).toBe('This was changed somewhere else meanwhile. Here’s what’s saved now.');
     expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.getByText(/We’ll email new@example.com/)).toBeTruthy();
+    expect(screen.getByText(/We’ll email you at new@example.com/)).toBeTruthy();
     answer = good;
     await press('Stop emails');
     expect(screen.queryByRole('alert')).toBeNull();
@@ -358,7 +367,7 @@ describe('the button in a mail', () => {
     await visit();
     expect(calls).toEqual([]);
     expect(location.hash).toBe('');
-    await press('Open the reply');
+    await press('Open the report');
     expect(screen.getByText(reply.text)).toBeTruthy();
     expect(screen.getByText(/on another device/)).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Your Kiln report' }));
@@ -377,7 +386,7 @@ describe('the button in a mail', () => {
     const kept = () => Object.entries({ ...localStorage }).filter(([name]) => name.startsWith('kiln:shared-reply:')) as [string, string][];
     answer = () => Response.json(shared);
     await visit();
-    await press('Open the reply');
+    await press('Open the report');
     expect(kept()).toHaveLength(1);
     expect(kept()[0]![1]).not.toContain(token.slice(32));
     // Gather says it's over.
@@ -390,7 +399,7 @@ describe('the button in a mail', () => {
     cleanup();
     answer = () => Response.json(shared);
     await visit();
-    await press('Open the reply');
+    await press('Open the report');
     cleanup();
     localStorage.setItem('kiln:shared-reply:' + 'd'.repeat(32), '{damaged');
     vi.setSystemTime(created + 14 * day);
@@ -403,10 +412,10 @@ describe('the button in a mail', () => {
   it('tries a lost answer again with the same key', async () => {
     answer = () => { throw new TypeError('offline'); };
     await visit();
-    await press('Open the reply');
+    await press('Open the report');
     expect(screen.getByRole('alert').textContent).toMatch(/Check your connection/);
     answer = () => Response.json(shared);
-    await press('Open the reply');
+    await press('Open the report');
     expect(calls[1]!.key).toBe(calls[0]!.key);
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -421,7 +430,7 @@ describe('the button in a mail', () => {
     const good = answer;
     answer = (call) => { good(call); throw new TypeError('offline'); };
     await visit();
-    await press('Open the reply');
+    await press('Open the report');
     expect(screen.getByRole('alert').textContent).toMatch(/Check your connection/);
     cleanup();
     answer = good;
@@ -429,7 +438,7 @@ describe('the button in a mail', () => {
     await visit();
     // It isn't known whether that key works, so nothing is asked before the button.
     expect(calls).toEqual([]);
-    await press('Open the reply');
+    await press('Open the report');
     expect(calls).toMatchObject([{ method: 'POST', body: { token }, key: reader }]);
     expect(screen.getByText(reply.text)).toBeTruthy();
     // From now on it is this browser's key like any other, and the only one kept.
@@ -445,17 +454,17 @@ describe('the button in a mail', () => {
     const go = async (link: string) => { cleanup(); calls = []; location.hash = '#open=' + link; render(<Reports />); await settle(); };
     answer = () => Response.json(shared);
     await go(token);
-    await press('Open the reply');
+    await press('Open the report');
     const { key } = calls[0]!;
     answer = () => { throw new TypeError('offline'); };
     await go(newer);
-    await press('Open the reply');
+    await press('Open the report');
     expect(calls[0]!.key).not.toBe(key);
     answer = () => Response.json(shared);
     await go(token);
     expect(calls).toMatchObject([{ method: 'GET', key }]);
     await go(newer);
-    await press('Open the reply');
+    await press('Open the report');
     await go(token);
     expect(calls).toEqual([]);
   });
@@ -463,7 +472,7 @@ describe('the button in a mail', () => {
   it('reads again with its own key when reading failed, and leaves the link alone', async () => {
     answer = () => Response.json(shared);
     await visit();
-    await press('Open the reply');
+    await press('Open the report');
     cleanup();
     calls = [];
     answer = () => { throw new TypeError('offline'); };
@@ -471,7 +480,7 @@ describe('the button in a mail', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/Check your connection/);
     // By now the link itself is over.
     answer = ({ method }) => method === 'POST' ? new Response('{}', { status: 410 }) : Response.json(shared);
-    await press('Open the reply');
+    await press('Open the report');
     expect(screen.getByText(reply.text)).toBeTruthy();
     expect(calls.map((c) => c.method)).toEqual(['GET', 'GET']);
   });
@@ -479,7 +488,7 @@ describe('the button in a mail', () => {
   it('uses the link again when Gather has forgotten this browser', async () => {
     answer = () => Response.json(shared);
     await visit();
-    await press('Open the reply');
+    await press('Open the report');
     cleanup();
     const old = calls[0]!.key;
     calls = [];
@@ -493,7 +502,7 @@ describe('the button in a mail', () => {
   it('offers a new link when this one has ended, and never asks for an address', async () => {
     answer = ({ path }) => path === 'link/again' ? new Response(null, { status: 202 }) : new Response('{}', { status: 410 });
     await visit();
-    await press('Open the reply');
+    await press('Open the report');
     expect(screen.queryByRole('textbox')).toBeNull();
     await press('Email me a new link');
     expect(calls.at(-1)).toMatchObject({ path: 'link/again', body: { id: ticket.id }, key: null });
@@ -504,13 +513,13 @@ describe('the button in a mail', () => {
     let again: () => Response = () => new Response('{}', { status: 429 });
     answer = ({ path }) => path === 'link/again' ? again() : new Response('{}', { status: 410 });
     await visit();
-    await press('Open the reply');
+    await press('Open the report');
     const ended = 'This link has ended, and the report may be gone too. If it’s still there, we may be able to email a new link to the address saved with it.';
     for (const next of [() => { throw new TypeError('offline'); }, () => new Response(null, { status: 202 })]) {
       await press('Email me a new link');
       expect(screen.getByRole('alert').textContent).toMatch(/try again/);
       expect(screen.getByText(ended)).toBeTruthy();
-      expect(screen.queryByRole('button', { name: 'Open the reply' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Open the report' })).toBeNull();
       again = next;
     }
     await press('Email me a new link');
@@ -523,7 +532,7 @@ describe('the button in a mail', () => {
   it('shows a question, to be answered where the report came from', async () => {
     answer = () => Response.json({ ...shared, reply: undefined, asked: { kind: 'logo', at: created } });
     await visit();
-    await press('Open the reply');
+    await press('Open the report');
     expect(screen.getByText('Is there a second startup logo?')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
   });
@@ -542,7 +551,7 @@ describe('the button in a mail', () => {
       location.hash = hash;
       render(<Reports />);
       await settle();
-      expect(screen.queryByRole('button', { name: 'Open the reply' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Open the report' })).toBeNull();
       cleanup();
     }
   });

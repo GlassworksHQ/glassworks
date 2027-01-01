@@ -596,6 +596,23 @@ test('a key that works again in time leaves nothing behind', async () => {
   assert.equal((await s.send(r.to, { id: '<two@phone.example>' })).status, 503);
 });
 
+test('the mail that says a report came can be answered too, before we wrote anything', async () => {
+  const { post, later, mails, send, team } = main;
+  const headers = { origin: kiln, Authorization: 'Bearer ' + random() };
+  const { id, title, reference } = await ok(post('/kiln-reports/mine', headers, { op: 'create', facts: { ...facts, contact: 'robin@example.com' }, keep: 'month', mail: 'en', confirm: true }));
+  await later(0);
+  const mail = mails.at(-1);
+  assert.ok(mail.subject === mailWords('en').got && mail.text.includes(title) && mail.text.includes(mailWords('en').answerMail));
+  // Our own lines aren't theirs, its device and reference too.
+  assert.ok((await send(mail.reply_to[0], { text: 'I found the cause.\n\nOn Fri, 1 Jan 2027 at 10:00, Glassworks wrote:\n' + mail.text.replace(/^/gm, '> ') })).status === 200);
+  const seen = await ok(team(id));
+  assert.deepEqual(answers(seen), ['I found the cause.']);
+  assert.ok(reference && !seen.messages[0].text.includes(reference));
+  await ok(team(id, { op: 'reply', text: 'Great!' }));
+  await later(5 * minute);
+  assert.equal(mails.at(-1).subject, 'Re: ' + mail.subject);
+});
+
 test('an answer that is only our own mail is kept whole, unless a file is the answer', async () => {
   const { asked, send } = main;
   const r = await asked();
@@ -930,7 +947,7 @@ test('with only a part of the settings, mails say nobody reads replies, and noth
     assert.equal((await s.send('reply+' + 'a'.repeat(40) + '@' + domain)).status, 200, name);
     assert.deepEqual(s.gets, [], name);
     const offers = (w) => ok(w.post('/kiln-reports/offers', { origin: kiln }));
-    assert.deepEqual([await offers(s), await offers(main)], [{ week: true, month: true, every: true, mail: true }, { week: true, month: true, every: true, mail: true, answers: true }]);
+    assert.deepEqual([await offers(s), await offers(main)], [{ week: true, month: true, every: true, confirms: true, mail: true }, { week: true, month: true, every: true, confirms: true, mail: true, answers: true }]);
     // The inbox hears it with the report, also in the answer to a reply. The owner's own view doesn't need it.
     const other = await main.report();
     assert.deepEqual([(await r.see()).answers, (await ok(r.reply())).answers], [undefined, undefined]);

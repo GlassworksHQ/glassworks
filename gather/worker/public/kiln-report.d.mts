@@ -131,6 +131,8 @@ export interface Receipt {
   messages?: Message[];
   /** Whether Gather mails about replies: `off` has no mail service, `stopped` was stopped, `refused` can't be mailed. */
   mail?: 'on' | 'sent' | 'failed' | 'refused' | 'stopped' | 'off';
+  /** An email went out that says the report came. */
+  confirmed?: true;
   /** Our last message wasn't emailed, because the report had all its emails. */
   unmailed?: true;
   upload?: { id: string; offset: number; size: number };
@@ -145,6 +147,8 @@ export interface Offers {
   every?: boolean;
   /** Emails about a reply go out. */
   mail: boolean;
+  /** One goes out when a report comes, too, if Kiln asks for it. */
+  confirms?: boolean;
   /** They can be answered by email. */
   answers?: boolean;
 }
