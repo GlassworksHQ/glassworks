@@ -47,7 +47,7 @@ export function PanesPage({ lang }: { lang: string }) {
         </div>
         {dashboards.slice(0, 2).map(d => (
           <Image key={d.slug} src={`/dashboards/examples/${d.slug}/${d.cover}.jpg`}
-            width={300} height={200} sizes="(max-width: 560px) 45vw, 240px" alt="" />
+            width={320} height={200} sizes="(max-width: 560px) 45vw, 240px" alt="" />
         ))}
       </Link>
     </>

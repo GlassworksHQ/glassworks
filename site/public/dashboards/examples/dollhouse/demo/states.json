@@ -1,0 +1,23 @@
+{
+  "cover.study_blind": {"state": "open", "attributes": {"friendly_name": "Study blind", "current_position": 100, "device_class": "blind"}},
+  "fan.bedroom": {"state": "off", "attributes": {"friendly_name": "Bedroom fan", "percentage": 0, "supported_features": 49}},
+  "fan.living": {"state": "on", "attributes": {"friendly_name": "Living fan", "percentage": 60, "supported_features": 49}},
+  "light.bath": {"state": "off", "attributes": {"friendly_name": "Bath", "supported_color_modes": ["brightness"], "color_mode": "brightness", "brightness": null}},
+  "light.bedroom": {"state": "off", "attributes": {"friendly_name": "Bedroom", "supported_color_modes": ["brightness"], "color_mode": "brightness", "brightness": null}},
+  "light.dining": {"state": "off", "attributes": {"friendly_name": "Dining", "supported_color_modes": ["brightness"], "color_mode": "brightness", "brightness": null}},
+  "light.kids": {"state": "off", "attributes": {"friendly_name": "Kids", "supported_color_modes": ["brightness"], "color_mode": "brightness", "brightness": null}},
+  "light.kitchen": {"state": "on", "attributes": {"friendly_name": "Kitchen", "supported_color_modes": ["brightness"], "color_mode": "brightness", "brightness": 200}},
+  "light.living": {"state": "on", "attributes": {"friendly_name": "Living", "supported_color_modes": ["brightness"], "color_mode": "brightness", "brightness": 200}},
+  "light.porch": {"state": "on", "attributes": {"friendly_name": "Porch", "supported_color_modes": ["brightness"], "color_mode": "brightness", "brightness": 200}},
+  "light.study": {"state": "on", "attributes": {"friendly_name": "Study", "supported_color_modes": ["brightness"], "color_mode": "brightness", "brightness": 200}},
+  "lock.front_door": {"state": "locked", "attributes": {"friendly_name": "Front door"}},
+  "media_player.living": {"state": "playing", "attributes": {"friendly_name": "Living speaker", "media_title": "Low Water", "media_artist": "The Narrows", "media_duration": 210, "media_position": 84, "supported_features": 21309, "volume_level": 0.38, "is_volume_muted": false}},
+  "sensor.bedroom_temperature": {"state": "19", "attributes": {"friendly_name": "Bedroom temperature", "device_class": "temperature", "unit_of_measurement": "°C"}},
+  "sensor.date_line": {"state": "Sunday, May 24", "attributes": {"friendly_name": "Date"}},
+  "sensor.kitchen_temperature": {"state": "21", "attributes": {"friendly_name": "Kitchen temperature", "device_class": "temperature", "unit_of_measurement": "°C"}},
+  "sensor.living_temperature": {"state": "22", "attributes": {"friendly_name": "Living temperature", "device_class": "temperature", "unit_of_measurement": "°C"}},
+  "sensor.study_temperature": {"state": "21", "attributes": {"friendly_name": "Study temperature", "device_class": "temperature", "unit_of_measurement": "°C"}},
+  "sensor.time": {"state": "10:38", "attributes": {"friendly_name": "Time"}},
+  "sensor.weather_line": {"state": "Partly cloudy, 21 °C", "attributes": {"friendly_name": "Weather"}},
+  "vacuum.robot": {"state": "cleaning", "attributes": {"friendly_name": "Robot", "supported_features": 12288}}
+}

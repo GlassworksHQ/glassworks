@@ -1,0 +1,145 @@
+[
+  {
+    "id": "dusk",
+    "view": "lakehouse",
+    "dark": false,
+    "changes": {}
+  },
+  {
+    "id": "dinner",
+    "view": "lakehouse",
+    "dark": true,
+    "changes": {
+      "sensor.time": "19:24",
+      "sensor.house_line": "Dinner is ready.",
+      "input_select.mood": "Dinner",
+      "sensor.living_temperature": "21.2",
+      "light.bedroom": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "light.study": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "light.studio": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "media_player.den": {
+        "state": "playing",
+        "attributes": {
+          "media_title": "Pine Trees",
+          "media_position": 115
+        }
+      }
+    }
+  },
+  {
+    "id": "film",
+    "view": "lakehouse",
+    "dark": true,
+    "changes": {
+      "sensor.time": "20:38",
+      "sensor.house_line": "Movie night.",
+      "input_select.mood": "Film",
+      "cover.study_blind": {
+        "state": "closed",
+        "attributes": {
+          "current_position": 0
+        }
+      },
+      "sensor.living_temperature": "21.7",
+      "light.kitchen": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "light.bedroom": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "light.studio": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "media_player.den": {
+        "state": "paused",
+        "attributes": {
+          "media_title": "Pine Trees",
+          "media_position": 140
+        }
+      },
+      "climate.stove": {
+        "state": "off",
+        "attributes": {
+          "hvac_action": "off"
+        }
+      }
+    }
+  },
+  {
+    "id": "sleep",
+    "view": "lakehouse",
+    "dark": true,
+    "changes": {
+      "sensor.time": "22:12",
+      "sensor.house_line": "Front door locked.",
+      "input_select.mood": "Sleep",
+      "cover.study_blind": {
+        "state": "closed",
+        "attributes": {
+          "current_position": 0
+        }
+      },
+      "light.living": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "sensor.living_temperature": "20.4",
+      "light.kitchen": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "light.study": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "light.studio": {
+        "state": "off",
+        "attributes": {
+          "brightness": null
+        }
+      },
+      "media_player.den": {
+        "state": "paused",
+        "attributes": {
+          "media_position": 0
+        }
+      },
+      "climate.stove": {
+        "state": "off",
+        "attributes": {
+          "hvac_action": "off"
+        }
+      }
+    }
+  }
+]

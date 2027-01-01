@@ -1,0 +1,30 @@
+Postmark Estate:
+  ha-card-border-width: 0px
+  ha-card-border-radius: 12px
+  ha-card-background: transparent
+  ha-card-box-shadow: none
+  ha-font-family-body: Inter, Roboto, system-ui, sans-serif
+  ha-view-sections-column-min-width: 304px
+  ha-view-sections-column-max-width: 415px
+  ha-view-sections-column-gap: 12px
+  ha-view-sections-narrow-column-gap: 8px
+  ha-view-sections-row-gap: 12px
+  modes:
+    light:
+      primary-background-color: '#e9edec'
+      lovelace-background: '#e9edec'
+      primary-text-color: '#223e64'
+      secondary-text-color: '#52637f'
+      card-background-color: '#e9edec'
+      primary-color: '#37577b'
+      app-header-background-color: '#e9edec'
+      app-header-text-color: '#223e64'
+    dark:
+      primary-background-color: '#17263d'
+      lovelace-background: '#17263d'
+      primary-text-color: '#f6f5ec'
+      secondary-text-color: '#dbe2e4'
+      card-background-color: '#17263d'
+      primary-color: '#c49348'
+      app-header-background-color: '#17263d'
+      app-header-text-color: '#f6f5ec'

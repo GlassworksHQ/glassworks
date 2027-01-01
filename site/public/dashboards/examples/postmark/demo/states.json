@@ -1,0 +1,248 @@
+{
+  "climate.bedroom": {
+    "state": "heat",
+    "attributes": {
+      "friendly_name": "Bedroom thermostat",
+      "temperature": 19,
+      "current_temperature": 20,
+      "hvac_modes": [
+        "heat",
+        "off"
+      ],
+      "min_temp": 15,
+      "max_temp": 26,
+      "supported_features": 1
+    }
+  },
+  "climate.kitchen": {
+    "state": "heat",
+    "attributes": {
+      "friendly_name": "Kitchen thermostat",
+      "temperature": 21,
+      "current_temperature": 23,
+      "hvac_modes": [
+        "heat",
+        "off"
+      ],
+      "min_temp": 15,
+      "max_temp": 26,
+      "supported_features": 1
+    }
+  },
+  "climate.living": {
+    "state": "heat",
+    "attributes": {
+      "friendly_name": "Living room thermostat",
+      "temperature": 21,
+      "current_temperature": 22,
+      "hvac_modes": [
+        "heat",
+        "off"
+      ],
+      "min_temp": 15,
+      "max_temp": 26,
+      "supported_features": 1
+    }
+  },
+  "climate.studio": {
+    "state": "heat",
+    "attributes": {
+      "friendly_name": "Studio thermostat",
+      "temperature": 23,
+      "current_temperature": 21,
+      "hvac_modes": [
+        "heat",
+        "off"
+      ],
+      "min_temp": 15,
+      "max_temp": 26,
+      "supported_features": 1
+    }
+  },
+  "cover.bedroom": {
+    "state": "closed",
+    "attributes": {
+      "friendly_name": "Bedroom blinds",
+      "current_position": 0,
+      "device_class": "blind",
+      "supported_features": 15
+    }
+  },
+  "cover.kitchen": {
+    "state": "open",
+    "attributes": {
+      "friendly_name": "Kitchen blinds",
+      "current_position": 100,
+      "device_class": "blind",
+      "supported_features": 15
+    }
+  },
+  "cover.living": {
+    "state": "open",
+    "attributes": {
+      "friendly_name": "Living room blinds",
+      "current_position": 100,
+      "device_class": "blind",
+      "supported_features": 15
+    }
+  },
+  "cover.studio": {
+    "state": "open",
+    "attributes": {
+      "friendly_name": "Studio blinds",
+      "current_position": 100,
+      "device_class": "blind",
+      "supported_features": 15
+    }
+  },
+  "fan.bedroom": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Bedroom fan",
+      "percentage": 65,
+      "supported_features": 49
+    }
+  },
+  "fan.kitchen": {
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Kitchen fan",
+      "percentage": 0,
+      "supported_features": 49
+    }
+  },
+  "fan.living": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Living room fan",
+      "percentage": 65,
+      "supported_features": 49
+    }
+  },
+  "fan.studio": {
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Studio fan",
+      "percentage": 0,
+      "supported_features": 49
+    }
+  },
+  "light.bedroom": {
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Bedroom light",
+      "brightness": 0,
+      "color_mode": "brightness",
+      "supported_color_modes": [
+        "brightness"
+      ]
+    }
+  },
+  "light.kitchen": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Kitchen light",
+      "brightness": 255,
+      "color_mode": "brightness",
+      "supported_color_modes": [
+        "brightness"
+      ]
+    }
+  },
+  "light.living": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Living room light",
+      "brightness": 153,
+      "color_mode": "brightness",
+      "supported_color_modes": [
+        "brightness"
+      ]
+    }
+  },
+  "light.studio": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Studio light",
+      "brightness": 64,
+      "color_mode": "brightness",
+      "supported_color_modes": [
+        "brightness"
+      ]
+    }
+  },
+  "scene.evening": {
+    "state": "unknown",
+    "attributes": {
+      "friendly_name": "Evening"
+    }
+  },
+  "scene.good_night": {
+    "state": "unknown",
+    "attributes": {
+      "friendly_name": "Good night"
+    }
+  },
+  "sensor.bedroom_humidity": {
+    "state": "45",
+    "attributes": {
+      "friendly_name": "Bedroom humidity"
+    }
+  },
+  "sensor.blinds_open": {
+    "state": "3",
+    "attributes": {
+      "friendly_name": "blinds open"
+    }
+  },
+  "sensor.date_line": {
+    "state": "Sunday, July 18",
+    "attributes": {
+      "friendly_name": "Date line"
+    }
+  },
+  "sensor.fans_on": {
+    "state": "2",
+    "attributes": {
+      "friendly_name": "fans on"
+    }
+  },
+  "sensor.kitchen_humidity": {
+    "state": "49",
+    "attributes": {
+      "friendly_name": "Kitchen humidity"
+    }
+  },
+  "sensor.lights_on": {
+    "state": "3",
+    "attributes": {
+      "friendly_name": "lights on"
+    }
+  },
+  "sensor.living_humidity": {
+    "state": "46",
+    "attributes": {
+      "friendly_name": "Living room humidity"
+    }
+  },
+  "sensor.studio_humidity": {
+    "state": "41",
+    "attributes": {
+      "friendly_name": "Studio humidity"
+    }
+  },
+  "sensor.time": {
+    "state": "16:42",
+    "attributes": {
+      "friendly_name": "Time"
+    }
+  },
+  "vacuum.pip": {
+    "state": "cleaning",
+    "attributes": {
+      "friendly_name": "Pip",
+      "supported_features": 12288,
+      "battery_level": 75
+    }
+  }
+}

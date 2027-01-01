@@ -1,0 +1,52 @@
+[
+  {
+    "id": "playing",
+    "dark": false,
+    "view": "home",
+    "changes": {}
+  },
+  {
+    "id": "paused",
+    "dark": false,
+    "view": "home",
+    "changes": {
+      "media_player.den": "paused",
+      "light.wall": "off",
+      "light.floor": "on"
+    }
+  },
+  {
+    "id": "evening",
+    "dark": true,
+    "view": "home",
+    "changes": {
+      "media_player.den": {
+        "state": "playing",
+        "attributes": {
+          "media_title": "Soft Focus",
+          "media_artist": "Echo Terrace",
+          "volume_level": 0.35,
+          "friendly_name": "Den turntable"
+        }
+      },
+      "light.floor": "on"
+    }
+  },
+  {
+    "id": "night",
+    "dark": true,
+    "view": "home",
+    "changes": {
+      "media_player.den": {
+        "state": "playing",
+        "attributes": {
+          "media_title": "Last Ferry",
+          "media_artist": "Elliot North",
+          "volume_level": 0.2,
+          "friendly_name": "Den turntable"
+        }
+      },
+      "light.wall": "off"
+    }
+  }
+]
