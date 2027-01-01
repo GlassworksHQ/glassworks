@@ -898,6 +898,40 @@ test('signing in comes back to the tab it was asked for', async (t) => {
   }
 });
 
+test('a tab that asks for a sign-in looks again when it comes to the front, and never otherwise', async (t) => {
+  const state = server({ signedIn: false });
+  let reloads = 0;
+  const { w, el, open } = visit(t, 'inbox', state, (w) => w._virtualConsole.removeAllListeners().on('jsdomError', () => reloads++));
+  const front = async (hidden) => {
+    Object.defineProperty(w.document, 'hidden', { value: hidden, configurable: true });
+    w.document.dispatchEvent(new w.Event('visibilitychange'));
+    await delay(20);
+  };
+  await delay(20);
+  assert.deepEqual(open(), ['signin']);
+  const asked = () => only(state.calls, '/workspace');
+  const before = asked();
+  await front(true);
+  assert.equal(asked(), before);
+  // Still signed out: nothing changes on the page.
+  const words = el('error').textContent;
+  await front(false);
+  assert.deepEqual([asked(), reloads, open(), el('error').textContent], [before + 1, 0, ['signin'], words]);
+  // Somebody signed in in another tab.
+  state.signedIn = true;
+  await front(false);
+  assert.deepEqual([asked(), reloads], [before + 2, 1]);
+  // A tab that is signed in doesn't ask.
+  const other = server();
+  const page = visit(t, 'inbox', other);
+  await delay(20);
+  const calls = other.calls.length;
+  Object.defineProperty(page.w.document, 'hidden', { value: false, configurable: true });
+  page.w.document.dispatchEvent(new page.w.Event('visibilitychange'));
+  await delay(20);
+  assert.equal(other.calls.length, calls);
+});
+
 test('an agent’s link only shows its code, and only a click on that code approves it', async (t) => {
   const state = server({ agents: [hex('1')] });
   const { w, el, path, tab } = visit(t, 'access#' + hex('a'), state);
@@ -1015,6 +1049,31 @@ test('a phone goes from the list to a report and back, and an expired report lea
   await delay(20);
   assert.match(el('error').textContent, /Sign in to open the Kiln inbox/);
   assert.doesNotMatch(el('inbox').textContent, /Panel 2/);
+});
+
+test('what a report says about emails and a deleted boot image leaves the page with the sign-in', async (t) => {
+  // "Sign out" itself loads a new page. This is a sign-in that ended in another window, noticed on another tab.
+  const state = server();
+  const { answer } = state;
+  state.answer = async (url, init) => {
+    const res = answer(url, init);
+    if (!res.ok || !url.startsWith('/kiln-reports/')) return res;
+    const items = [{ kind: 'boot', gone: true, size: 4096, at: Date.now() }];
+    return Response.json({ ...(await res.json()), contact: 'sam@example.com', mail: 'sent', items });
+  };
+  const { el, tab } = visit(t, 'inbox', state);
+  await delay(20);
+  el('kilnList').querySelector('.row').click();
+  await delay(20);
+  for (const said of ['sam@example.com', 'Emailed about a reply.', 'Shared, then deleted 24 hours after the upload.'])
+    includes(el('kilnView').textContent, said);
+  assert.ok(![...el('kilnView').querySelectorAll('button')].some((b) => b.textContent.includes('Download')));
+  tab('Sessions');
+  await delay(20);
+  state.signedIn = false;
+  el('refresh').click();
+  await delay(20);
+  assert.equal(el('kilnView').textContent + el('kilnList').textContent + el('kilnState').textContent, '');
 });
 
 const tabCalls = (calls) => calls.filter(([url]) => /^\/(kiln-|maintainer-access)/.test(url));

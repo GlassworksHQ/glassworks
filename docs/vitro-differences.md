@@ -11,7 +11,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
 | An area control for a specific playing media player or heating thermostat | HA 2026.10 through 2026.12 label it “Turn off” but send `turn_on`. The group toggle checks for a literal `on` even for one entity (read in the source) | Sends `turn_off` for the active entity | The command should match what the button says | `AreaControlsTest.explicitPlayingPlayerTurnsOff`, `AreaControlsTest.explicitHeatingClimateTurnsOff` |
-| Edit area in a room's header | HA 2026.10 through 2026.12 offer it to members too (read in `ha-panel-home.ts`, not tried) | Only an administrator sees Edit area. HA opens its own editor. | A member cannot save the change. | #1893, `WebFallbackTest.aMemberStartingInAnAreaGetsItsDeviceHeadingFromTheRegistry`, `WarmStartTest.adminBecomesMemberOnReconnect` |
+| Edit area in a room's header | HA 2026.10 through 2026.12 offer it to members too (read in `ha-panel-home.ts`, seen on 2026.12 in #5447) | Only an administrator sees Edit area. HA opens its own editor. | A member cannot save the change. | #1893, `WebFallbackTest.aMemberStartingInAnAreaGetsItsDeviceHeadingFromTheRegistry`, `WarmStartTest.adminBecomesMemberOnReconnect` |
 | Mixed-case names after the room prefix in October | In HA 2026.10, `strip_prefix_from_entity_name.ts` checks an empty substring for a single word and turns “Lounge iPhone” into “IPhone” (read, not tried). | Vitro keeps “iPhone”. | Preserve the capitalization the user chose. | #1893, `HaDashboardClientTest.octoberRoomStripsTheAreaPrefixAndHasNoPowerBadgeLabels` |
 
 ## The Security page

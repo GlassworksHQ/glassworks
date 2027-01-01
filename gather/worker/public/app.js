@@ -1947,6 +1947,12 @@ function comeBack() {
   }
 }
 el('signInLink').onclick = comeBack;
+// Somebody may have signed in in another tab meanwhile. Look again before this one sends them to GitHub for nothing.
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || el('signin').hidden) return;
+  const res = await request('/workspace', { cache: 'no-store' }).catch(() => null);
+  if (res?.ok && !el('signin').hidden) location.reload();
+});
 
 // The other two tabs load their code when a maintainer first opens them.
 const codeOf = (tab) => (tab === 'inbox' ? import('./inbox.mjs') : import('./access.mjs'));

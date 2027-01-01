@@ -267,6 +267,16 @@ function replyBox(report) {
   return box;
 }
 
+// They see the same on their receipt. A reply is there for them either way.
+const mails = {
+  on: 'Gather emails them about a reply they haven’t seen.',
+  sent: 'Emailed about a reply.',
+  failed: 'The last email didn’t go out.',
+  refused: 'We can’t email this address.',
+  stopped: 'They stopped the emails.',
+  off: 'Email isn’t set up here, so they get none.',
+};
+
 function display(r) {
   clearTimeout(expireTimer);
   current = shown = r.id;
@@ -290,10 +300,12 @@ function display(r) {
   if (r.excerpt) source.append(part('h3', 'Reviewed log excerpt'), part('pre', r.excerpt));
   if (r.note) source.append(part('h3', 'Owner’s note'), part('p', r.note, 'body'));
   if (r.contact) source.append(part('h3', 'Contact'), part('p', r.contact, 'body'));
+  if (Object.hasOwn(mails, r.mail ?? '')) source.append(part('p', mails[r.mail]));
   facts.append(source);
   for (const item of r.items) {
     const box = block(questions[item.kind][0]);
     if (item.declined) box.append(part('p', 'The owner declined this request.'));
+    else if (item.gone) box.append(part('p', 'Shared, then deleted 24 hours after the upload.'));
     else if (item.kind === 'boot') {
       box.append(
         part('p', 'Approved by the owner · ' + item.size.toLocaleString() + ' bytes'),

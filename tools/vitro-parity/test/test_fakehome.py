@@ -114,6 +114,16 @@ class Home(unittest.TestCase):
         self.case({})
         self.assertEqual(call(query)[0]["result"], {"value": None})
 
+    def test_home_without_a_legacy_overview(self):
+        self.case({"legacy_overview": False, "system_data": {"home": {}, "core": {}}})
+        panels = call({"type": "get_panels"})[0]["result"]
+        self.assertEqual("home", panels["home"]["component_name"])
+        self.assertNotIn("config", panels["lovelace"])
+        for key in ("home", "core"):
+            self.assertEqual({"value": {}}, call({"type": "frontend/get_system_data", "key": key})[0]["result"])
+        self.case({})
+        self.assertEqual({"mode": "storage"}, H.panels()["lovelace"]["config"])
+
     def test_a_home_with_its_energy_set_up_has_the_energy_panel(self):
         self.case({})
         self.assertNotIn("energy", H.panels())

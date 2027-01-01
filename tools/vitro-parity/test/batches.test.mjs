@@ -708,7 +708,7 @@ test('the cases\' button-card templates go at the top of the device dashboard, a
 
 test('panel and bottom-sheet viewports fit inside the emulator skin and stay grouped by size (#2122)', () => {
   // All viewport profiles fit inside CANVAS (1080x5400 CSS at 1.5 = 1620x8100 px) with no density change.
-  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'handset', 'narrow', 'phone', 'phone-tall', 'square', 'wide', 'wide-tall']);
+  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'handset', 'narrow', 'phone', 'phone-tall', 'small', 'square', 'wide', 'wide-tall']);
   for (const vp of Object.values(VIEWPORTS)) {
     assert.equal(vp.density, CANVAS.density);
     assert.ok(vp.width <= CANVAS.width, `${vp.id} width ${vp.width} <= ${CANVAS.width}`);

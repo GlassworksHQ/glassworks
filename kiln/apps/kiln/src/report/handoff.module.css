@@ -94,6 +94,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.contact {
+  display: grid;
+  gap: 10px;
+}
 .links,
 .actions,
 .item {

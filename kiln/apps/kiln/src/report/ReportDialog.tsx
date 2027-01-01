@@ -14,6 +14,7 @@ import { BackButton } from '../components/Nav';
 import d from '../components/DialogSheet.module.css';
 import { useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
+import { mailAddress } from '../../../../../gather/worker/public/kiln-report.mjs';
 import { ENGLISH } from '../i18n/made';
 import { rich } from '../i18n/rich';
 import './report.css';
@@ -279,11 +280,13 @@ export function SentSheet({ sent, contact }: { sent: Sent; contact: string }) {
 }
 
 /** Both report paths accept free-form contact details. Explain the audience for the selected destination. */
-export function ContactField({ value, onChange, error, audience = 'public', disabled }: {
+export function ContactField({ value, onChange, error, audience = 'public', mail = false, disabled }: {
   value: string;
   onChange: (e: { target: { value: string } }) => void;
   error?: string;
   audience?: 'public' | 'private';
+  /** Gather sends emails about a reply. Without that, no word about them. */
+  mail?: boolean;
   disabled?: boolean;
 }) {
   const id = useId();
@@ -292,10 +295,10 @@ export function ContactField({ value, onChange, error, audience = 'public', disa
     <div className="field">
       {/* in a span, as Field's label words are (.field > span); the line under it stays outside the label */}
       <span><label htmlFor={id}>{t('report.contact.label')}</label></span>
-      <input id={id} className="input" value={value} onChange={onChange} disabled={disabled} maxLength={CONTACT_MAX} placeholder={t('report.contact.placeholder')} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
+      <input id={id} className="input" value={value} onChange={onChange} disabled={disabled} maxLength={CONTACT_MAX} placeholder={audience === 'private' ? t('handoff.contactHint') : t('report.contact.placeholder')} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
       <span id={`${id}-why`} className="small">
         {audience === 'private'
-          ? t('handoff.contactWhy')
+          ? !mail ? t('handoff.contactSeen') : mailAddress(value) ? t('handoff.contactMail') : t('handoff.contactWhy')
           : rich(t, 'report.contact.why', { email: <a className="link" href="mailto:hi@glassworks.dev">hi@glassworks.dev</a> })}
       </span>
       {error && <span className="status err" role="alert">{error}</span>}

@@ -1436,6 +1436,10 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 if (missing.isNotEmpty()) problems += "$name missing in ${missing.joinToString(" and ")}"
             }
             requireRegion("header")
+            if (chrome.optBoolean("welcome")) {
+                requireRegion("welcome")
+                requireRegion("welcome-button")
+            }
             when (action) {
                 "overflow" -> requireRegion("overflow-menu")
                 "drawer" -> requireRegion("sidebar")
@@ -1659,7 +1663,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         val CHECKS = listOf("cards", "ink", "shape", "region", "stray", "weight", "width", "size", "chrome-pos", "chrome-color", "overflow", "text-missing", "text-extra", "text-cut", "text-chars", "text")
 
         /** Panel and bottom-sheet viewport unit keys (lib/batches.mjs's VIEWPORTS, #2122). */
-        val VIEWPORT_UNITS = listOf("handset", "phone", "square", "narrow", "compact", "wide", "phone-tall", "wide-tall")
+        val VIEWPORT_UNITS = listOf("small", "handset", "phone", "square", "narrow", "compact", "wide", "phone-tall", "wide-tall")
 
         fun widthKey(width: Int?) = if (width == null) "view" else "w$width"
 
