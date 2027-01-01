@@ -125,11 +125,12 @@ class CameraFitFrame(context: Context, fit: String) : ViewGroup(context) {
 
         /**
          * A card's `fit_mode` (`cover`, `contain`, `fill`), else what CSS gives a [kind]'s element by default. With
-         * [ownShape], MJPEG's `<img>` has its picture's shape, in which no `fit_mode` changes anything.
+         * [ownShape], MJPEG without a `fit_mode` has its picture's shape. Home Assistant gives its `<img>` the `fit_mode`
+         * there too, but without a height it does nothing: a fault we don't copy, so here it fits the tile.
          */
-        fun fitFor(fitMode: String?, kind: CameraStreamKind, ownShape: Boolean = false): String = if (ownShape && kind == CameraStreamKind.MJPEG) NATURAL else when (fitMode) {
+        fun fitFor(fitMode: String?, kind: CameraStreamKind, ownShape: Boolean = false): String = when (fitMode) {
             CONTAIN, COVER, FILL -> fitMode
-            else -> if (kind == CameraStreamKind.MJPEG) FILL else CONTAIN
+            else -> if (kind != CameraStreamKind.MJPEG) CONTAIN else if (ownShape) NATURAL else FILL
         }
     }
 }

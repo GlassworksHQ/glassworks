@@ -1174,11 +1174,21 @@ class LiveCameraFeedTest {
         assertEquals(400 to 400, frame.fitted(400, 400))
     }
 
-    /** Chromium on frontend 20261125.7: a 640 x 360 MJPEG in a 103 x 73 tile is drawn 103 x 58 from the top, 103 x 103 with `aspect_ratio: 1:1`. */
+    /**
+     * Chromium on frontend 20261125.7: a 640 x 360 MJPEG in a 103 x 73 tile is drawn 103 x 58 from the top, 103 x 103 with
+     * `aspect_ratio: 1:1`. A `fit_mode` does nothing there without an `aspect_ratio`; here it fits the tile.
+     */
     @Test
-    fun mjpegKeepsItsShapeInATallerTileUnlessTheCardHasAnAspectRatio() {
+    fun mjpegKeepsItsShapeInATallerTileUnlessTheCardSaysHowItFits() {
         capabilities = JSONObject().put("frontend_stream_types", JSONArray())
-        for ((extra, drawn) in listOf("" to (400 to 225), ", \"fit_mode\": \"cover\"" to (400 to 225), ", \"aspect_ratio\": \"1:1\"" to (400 to 400))) {
+        for ((extra, drawn, top) in listOf(
+            Triple("", 400 to 225, 0),
+            Triple(", \"fit_mode\": \"strech\"", 400 to 225, 0), // not one of the three: as without
+            Triple(", \"fit_mode\": \"contain\"", 400 to 225, 87),
+            Triple(", \"fit_mode\": \"cover\"", 711 to 400, 0),
+            Triple(", \"fit_mode\": \"fill\"", 400 to 400, 0),
+            Triple(", \"aspect_ratio\": \"1:1\"", 400 to 400, 0),
+        )) {
             val c = card(context(store(), kinds = setOf(MJPEG)), extra)
             val row = FrameLayout(activity)
             row.addView(c, FrameLayout.LayoutParams(400 + c.paddingLeft + c.paddingRight, 400 + c.paddingTop + c.paddingBottom))
@@ -1191,7 +1201,7 @@ class LiveCameraFeedTest {
             activity.window.decorView.run { measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY)); layout(0, 0, 1280, 800) }
             assertEquals("the tile$extra", 400, (mjpeg.view.parent as View).height)
             assertEquals("the picture$extra", drawn, mjpeg.view.width to mjpeg.view.height)
-            assertEquals("from the top$extra", 0, mjpeg.view.top)
+            assertEquals("its top$extra", top, mjpeg.view.top)
         }
     }
 
