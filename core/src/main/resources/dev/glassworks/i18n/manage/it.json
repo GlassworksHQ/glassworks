@@ -121,6 +121,7 @@
   "manage.auth.useCode": "Il pannello non conosce ancora l’indirizzo di Home Assistant. Usa il codice sul pannello.",
   "manage.auth.wait": "Prova di nuovo tra un momento",
   "manage.backup.address": "L’indirizzo potrebbe contenere una password o un token, quindi è escluso dal backup. Reinseriscilo nella pagina dell’impostazione.",
+  "manage.backup.again": "È di nuovo nell’elenco qui sotto. Controlla prima cosa dice.",
   "manage.backup.apply": "Ripristina",
   "manage.backup.askAgain": "La conferma è scaduta. Seleziona di nuovo la casella qui sotto.",
   "manage.backup.cant": "Questo pannello supporta l’impostazione, ma non questo valore.",

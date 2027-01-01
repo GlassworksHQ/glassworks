@@ -29,8 +29,9 @@ import kotlin.math.roundToInt
  */
 class SettingsBackup(val name: String, val version: String, val savedMs: Long?, val entries: List<Entry>) {
 
-    /** One setting: its section and copy key ([ManageApi.copyItems]), its kind and value as [ManageApi.item] says them. [left]: its value was left out. [own]: it belongs to the panel it was on. */
-    class Entry(val section: String, val key: String, val kind: String, val value: String, val label: String, val left: Boolean = false, val own: Boolean = false)
+    /** One setting: its section and copy key ([ManageApi.copyItems]), its kind and value as [ManageApi.item] says them. [left]: its value was left out. [own]: it belongs to the panel it was on.
+     * [shown]: [value] in words, where they differ: for a list on a panel that has no control for it yet. */
+    class Entry(val section: String, val key: String, val kind: String, val value: String, val label: String, val left: Boolean = false, val own: Boolean = false, val shown: String? = null)
 
     enum class State {
         /** Another value than now, which this panel takes. */
@@ -109,10 +110,10 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         else -> state
     }
 
-    /** [e]'s value in words where the file alone gives them: this panel has no control for it now that could. */
+    /** [e]'s value in the file's words: this panel has no control for it now that could say it. A restore holds the file to them ([ManageBackup]). */
     private fun plain(e: Entry) = when {
         e.kind == "switch" -> if (e.value == ON) manageText("manage.on") else manageText("manage.off")
-        else -> e.value.ifBlank { manageText("manage.panels.none") }
+        else -> e.shown ?: e.value.ifBlank { manageText("manage.panels.none") }
     }
 
     private fun screen(key: String) = entries.firstOrNull { it.section == CoreSettings.SCREEN && it.key == key }?.value
@@ -136,7 +137,7 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         .put(SETTINGS, JSONArray(entries.map { e ->
             JSONObject().put("section", e.section).put("key", e.key).put(KIND, e.kind).put("label", e.label)
                 .also { if (e.own) it.put(OWN, true) }
-                .also { if (e.left) it.put(LEFT, true) else if (e.kind != SIGN_IN) it.put(VALUE, e.value) }
+                .also { if (e.left) it.put(LEFT, true) else if (e.kind != SIGN_IN) it.put(VALUE, e.value).put(SHOWN, e.shown) }
         }))
 
     fun write(): String = json().toString(2)
@@ -165,6 +166,7 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         private const val VALUE = "value"
         private const val LEFT = "left"
         private const val OWN = "own"
+        private const val SHOWN = "shown"
         private const val SIGN_IN = "sign-in"
         private const val ON = "on"
 
@@ -177,7 +179,8 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                     if (row.item is SettingsItem.SignIn && !o.optBoolean("set")) return@mapNotNull null
                     val value = o.optString(VALUE)
                     val left = keepsToItself(row.item, value)
-                    Entry(s.id, row.key, o.getString(KIND), if (left) "" else value, label(s, row), left, perPanel(row.item))
+                    Entry(s.id, row.key, o.getString(KIND), if (left) "" else value, label(s, row), left, perPanel(row.item),
+                        if (left || row.item is SettingsItem.SignIn) null else shown(row.item, value).takeIf { it != value })
                 }
             })
 
@@ -197,7 +200,7 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                 val key = ManageApi.copyKey(section, text("key") ?: return@mapNotNull null)
                 val left = e.opt(LEFT) == true
                 val value = if (kind == SIGN_IN || left) "" else text(VALUE) ?: return@mapNotNull null
-                Entry(section, key, kind, value, text("label")?.ifBlank { null } ?: key, left, e.opt(OWN) == true)
+                Entry(section, key, kind, value, text("label")?.ifBlank { null } ?: key, left, e.opt(OWN) == true, if (kind == SIGN_IN || left) null else text(SHOWN)?.ifBlank { null })
             }.distinctBy { it.section to it.key }
                 .groupBy { it.section }.values.flatMap { s -> s.sortedBy { ManageApi.setLast(it.section, it.key) } }
             val panel = o.optJSONObject("panel")

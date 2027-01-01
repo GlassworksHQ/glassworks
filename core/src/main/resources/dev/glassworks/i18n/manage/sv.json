@@ -121,6 +121,7 @@
   "manage.auth.useCode": "Panelen känner inte till Home Assistants adress än. Använd koden på panelen.",
   "manage.auth.wait": "Försök igen om en stund",
   "manage.backup.address": "Adressen kan innehålla ett lösenord eller en token och ingår därför inte i säkerhetskopian. Ange den igen på sidan för inställningen.",
+  "manage.backup.again": "Den finns med igen nedan. Kontrollera först vad som står.",
   "manage.backup.apply": "Återställ",
   "manage.backup.askAgain": "Bekräftelsen gäller inte längre. Markera inställningen igen nedan.",
   "manage.backup.cant": "Inställningen finns på panelen, men det här värdet går inte att välja.",

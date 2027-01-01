@@ -162,6 +162,43 @@ class ManageRestoreTest {
         assertEquals("offered now, not checked", false, boxes(after).getValue("Voice › Play replies on").second)
     }
 
+    /** While the pane is off, the list has only the file's words for its settings: what comes up as something else isn't set by them. */
+    @Test fun aFileThatCallsASettingSomethingElseDoesntGetItSet() {
+        word = "jarvis"
+        val file = download()
+        voice = false; word = "nabu"
+        upload(file)
+        assertTrue("its value in words, as the panel it was on showed it", "JARVIS, once its pane is on" in page())
+        fun forged(from: String, to: String) { voice = false; word = "nabu"; assertTrue(from in file); upload(file.replace(from, to)) }
+        for ((from, to) in listOf("\"Voice › Wake word\"" to "\"Voice › Volume\"", "\"shown\": \"JARVIS\"" to "\"shown\": \"NABU\"")) {
+            forged(from, to)
+            val after = restore()
+            assertEquals("the pane was listed as it is, the rest wasn't", true to "nabu", voice to word)
+            val problems = after.substringAfter("Not restored yet").substringBefore("Backup of")
+            assertTrue(after, "Voice › Wake word" in problems && ("It's listed again below." in problems || "It&#39;s listed again below." in problems))
+            assertTrue("now by its own name", "NABU → JARVIS" in after)
+            restore()
+            assertEquals("seen as it is, it comes back", "jarvis", word)
+        }
+        // A file from before had no such words: the value itself stands there, and that's what is set.
+        voice = false; word = "nabu"
+        upload(file.lines().filterNot { "\"shown\"" in it }.joinToString("\n").replace(Regex(",(\\s*\\})"), "$1"))
+        assertTrue("jarvis, once its pane is on" in page())
+        restore()
+        assertEquals(true to "jarvis", voice to word)
+    }
+
+    @Test fun whatNeverComesUpIsSaid() {
+        source = "immich"; videos = true; privacy = true
+        val file = download()
+        source = "ha"; videos = false; privacy = false
+        upload(file)
+        val after = restore("Photos › Source")
+        assertEquals("ha" to false, source to videos)
+        val problems = after.substringAfter("Not restored yet").substringBefore("Backup of")
+        assertTrue(after, "Photos › Videos" in problems && ("This panel doesn't have this setting now." in problems || "This panel doesn&#39;t have this setting now." in problems))
+    }
+
     @Test fun aRefusedChangeIsTriedOnceMoreAfterTheOthersAndThenLeft() {
         use = "camera"
         val file = download()

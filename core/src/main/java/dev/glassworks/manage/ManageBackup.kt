@@ -135,12 +135,14 @@ class ManageBackup(
     /**
      * One press of Restore. What the form picked is set, then the panel is read again: a change can bring up others that were
      * picked along ([SettingsBackup.State.LATER], [SettingsBackup.State.WITH]), or set one that was right back to something
-     * else. Nothing is set that the review didn't list. It ends: a change is made once, and one the panel refused is tried
+     * else. Nothing is set that the review didn't list, or that turns out to be something else than it said there: for what the
+     * panel didn't show yet, those were the file's own words. It ends: a change is made once, and one the panel refused is tried
      * once more, after another went through.
      */
     private inner class Restoring(val backup: SettingsBackup, val form: Map<String, String>, val session: String, val who: String, var restart: Boolean) {
         private val first = backup.plan(host.status())
-        private val listed = first.rows.filter { form["r${it.id}"] == "1" }.associate { it.id to it.state }
+        private val said = first.rows.filter { form["r${it.id}"] == "1" }.associateBy { it.id }
+        private val listed = said.mapValues { it.value.state }
         private val done = HashSet<Int>()
         private val refused = HashMap<Int, Refusal>()
         private val theme = theme()
@@ -160,8 +162,14 @@ class ManageBackup(
                 plan = backup.plan(host.status())
             }
             keepTheme()
-            return Result(count, refused.values.map { it.label to it.why }, restart)
+            // Checked, and still not set: it never came up, or it's for the person to look at first.
+            val left = plan.rows.filter { it.id in listed && it.id !in done && it.id !in refused }
+                .map { it.label to if (it.item == null) manageText("manage.backup.missing") else manageText("manage.backup.again") }
+            return Result(count, refused.values.map { it.label to it.why } + left, restart)
         }
+
+        /** [row] is what the review said it was, now that the panel has it. */
+        private fun asSaid(row: SettingsBackup.Row) = said[row.id].let { it != null && it.label == row.label && (row.entry.shown == null || it.then == row.then) }
 
         private fun due(row: SettingsBackup.Row): Boolean {
             if (row.item == null || row.id in done) return false
@@ -169,7 +177,7 @@ class ManageBackup(
             return when (listed[row.id]) {
                 SettingsBackup.State.CHANGE, SettingsBackup.State.OWN -> true
                 // It was listed without its question, and in an older file without saying it's one panel's own: then it's for the person to pick now.
-                SettingsBackup.State.LATER, SettingsBackup.State.WITH -> row.ask == null && (row.state == SettingsBackup.State.CHANGE || row.entry.own)
+                SettingsBackup.State.LATER, SettingsBackup.State.WITH -> row.ask == null && (row.state == SettingsBackup.State.CHANGE || row.entry.own) && asSaid(row)
                 // "The same already": it stays what it was.
                 null -> row.id in first.same && row.ask == null
                 else -> false

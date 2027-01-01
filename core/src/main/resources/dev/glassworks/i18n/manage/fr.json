@@ -121,6 +121,7 @@
   "manage.auth.useCode": "Le panneau ne connaît pas encore l’adresse de Home Assistant. Utilise le code sur le panneau.",
   "manage.auth.wait": "Réessaie dans un instant",
   "manage.backup.address": "Cette adresse peut contenir un mot de passe ou un jeton. Elle est donc exclue de la sauvegarde. Saisis-la à nouveau sur la page correspondante.",
+  "manage.backup.again": "Il figure à nouveau ci-dessous. Vérifie d’abord ce qui est indiqué.",
   "manage.backup.apply": "Restaurer",
   "manage.backup.askAgain": "La confirmation a expiré. Coche à nouveau la case correspondante ci-dessous.",
   "manage.backup.cant": "Ce panneau propose ce paramètre, mais pas cette valeur.",

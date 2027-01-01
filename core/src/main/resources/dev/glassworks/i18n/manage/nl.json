@@ -121,6 +121,7 @@
   "manage.auth.useCode": "Het paneel kent het adres van Home Assistant nog niet. Gebruik de code op het paneel.",
   "manage.auth.wait": "Probeer het zo opnieuw",
   "manage.backup.address": "Het adres kan een wachtwoord of token bevatten en staat daarom niet in de back-up. Vul het opnieuw in op de bijbehorende pagina.",
+  "manage.backup.again": "Dit staat hieronder nog een keer. Kijk eerst wat er staat.",
   "manage.backup.apply": "Terugzetten",
   "manage.backup.askAgain": "De bevestiging is verlopen. Vink de instelling hieronder opnieuw aan.",
   "manage.backup.cant": "Dit paneel heeft deze instelling, maar ondersteunt die waarde niet.",

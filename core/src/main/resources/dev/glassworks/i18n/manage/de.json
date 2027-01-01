@@ -121,6 +121,7 @@
   "manage.auth.useCode": "Das Panel kennt die Adresse von Home Assistant noch nicht. Verwende den Code auf dem Panel.",
   "manage.auth.wait": "Versuch es gleich noch mal",
   "manage.backup.address": "Die Adresse kann ein Passwort oder Token enthalten und fehlt deshalb im Backup. Gib sie auf der zugehörigen Seite erneut ein.",
+  "manage.backup.again": "Es steht unten noch einmal. Schau dir erst an, was dort steht.",
   "manage.backup.apply": "Wiederherstellen",
   "manage.backup.askAgain": "Die Bestätigung ist abgelaufen. Wähle die Einstellung unten erneut aus.",
   "manage.backup.cant": "Dieses Panel kennt die Einstellung, unterstützt aber diesen Wert nicht.",

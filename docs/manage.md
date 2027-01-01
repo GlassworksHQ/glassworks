@@ -135,10 +135,10 @@ Then open the Network page again. If it still asks for location access, location
 
 - **Changes that ask first**, such as the radio's role, show their question and start unchecked.
 - **One panel's own settings** (its dashboard, screen rotation and relay names) also start unchecked. Check them only if the file came from this panel.
-- **A setting that only shows with another one**, such as a pane's settings while the pane is off, says so and comes back in the same step. If it turns out to belong to one panel, or asks first, the page offers it again and leaves it to you.
+- **A setting that only shows with another one**, such as a pane's settings while the pane is off, says so and comes back in the same step. If it turns out to belong to one panel, asks first, or isn't what the list said, the page offers it again and leaves it to you.
 - **Settings this panel doesn't have**, or values it can't take, are listed and left alone.
 
-**Restore** brings back everything you left checked and nothing else. If the panel refuses a change, the page says why.
+**Restore** brings back everything you left checked and nothing else. If the panel refuses a change or something didn't come back, the page says so.
 
 The file stays in the panel's memory until you click **Done** or **Cancel**, for up to 30 minutes, and it's gone if the app restarts.
 
