@@ -82,6 +82,19 @@ class StartupPermissionsTest {
         assertEquals("for good", null, asked)
     }
 
+    /** The app's shards start after its activity: until then nobody seems to want the camera. */
+    @Test fun aNoToAShardsCameraOutlivesTheNextStart() {
+        SetupPrefs(app).run { explainsPermissions = false; refusedPermissions = setOf(mic, cam) }
+        val run = start()
+        run.watch()
+        run.askPlain()
+        shards = listOf(cam)
+        run.askPlain()
+        assertEquals(null, asked)
+        assertEquals(setOf(mic, cam), SetupPrefs(app).refusedPermissions)
+        run.unwatch()
+    }
+
     @Test fun notNowComesBackOnceADayLater() {
         start().run {
             later(toExplain())
@@ -137,6 +150,20 @@ class StartupPermissionsTest {
     @Test fun soDoesTheSecondOne() {
         rationale(mic, true)
         start().run { ask(toExplain()); rationale(mic, false); denied(mic) }
+        assertEquals(setOf(mic), SetupPrefs(app).refusedPermissions)
+    }
+
+    /** Android knows a no from before the update. Closed, its question isn't the second one. */
+    @Test fun closingTheSecondQuestionIsNotANoEither() {
+        rationale(mic, true)
+        start().run { ask(toExplain()); denied(mic) }
+        assertEquals(emptySet<String>(), SetupPrefs(app).refusedPermissions)
+    }
+
+    /** Up to Android 10 a second no looks the same as a closed question, and there it's a no. */
+    @Test @Config(sdk = [29]) fun onAnOlderAndroidItIs() {
+        rationale(mic, true)
+        start().run { ask(toExplain()); denied(mic) }
         assertEquals(setOf(mic), SetupPrefs(app).refusedPermissions)
     }
 

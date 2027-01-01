@@ -75,7 +75,8 @@ class StartupPermissionsTest {
     private fun cameraOn() = app.glassworks.paneFile(app, "camera").edit().putBoolean(CameraPrefs.KEY_ENABLED, true).commit()
 
     /** A panel that is set up, here from before permissions were asked about after setup, or [just] now. */
-    private fun panel(just: Boolean = false) = GeckoPinHarness(prefs = {
+    private fun panel(just: Boolean = false, hint: Boolean = false) = GeckoPinHarness(prefs = {
+        if (hint) { it.checkCornerHint(setUpBefore = false); it.armCornerHint() }
         it.urlSetting = "$HA/lovelace/0"
         it.haSeen = true
         if (just) SetupPrefs(app).explainsPermissions = true
@@ -108,8 +109,10 @@ class StartupPermissionsTest {
     private fun field(name: String) = dev.glassworks.MainActivity::class.java.getDeclaredField(name).apply { isAccessible = true }
 
     /** A call, a timer, the voice overlay or the screensaver has the dashboard: the card waits, and is there again after. */
-    @Test fun theCardStepsAsideForWhatCannotWait() = panel(just = true).use { h ->
+    @Test fun theCardStepsAsideForWhatCannotWait() = panel(just = true, hint = true).use { h ->
         h.dashboard()
+        assertTrue("the corner hint waits for the card", dev.glassworks.KioskPrefs(app).cornerHintArmed)
+        val hint = { h.rootChildren().filterIsInstance<dev.glassworks.settings.CornerHint>().any { it.isShowing } }
         assertTrue("it lies under them all", h.note()!!.elevation < 6 * h.activity.resources.displayMetrics.density)
         val busy = Busy(h.activity)
         @Suppress("UNCHECKED_CAST") val panes = field("overlays").get(h.activity) as List<dev.glassworks.PaneOverlay>
@@ -125,6 +128,7 @@ class StartupPermissionsTest {
         for ((name, now) in what) {
             now(true); h.advance(2_500)
             assertNull(name, h.note())
+            assertFalse("$name: nor the corner hint in its place", hint())
             now(false); h.advance(2_500)
             assertEquals("after $name", "Continue", h.said()?.get(2))
         }
