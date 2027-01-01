@@ -104,7 +104,7 @@ function rail(s: UsbState): RailStep[] {
     : s.screen === 'working' ? working
     : s.screen === 'error' ? (s.phases.length || s.plan ? working : 1)
     : s.screen === 'debug' || s.screen === 'allow' ? 1 : 0;
-  const turn = (s.screen === 'allow' && !s.connectError) || (s.screen === 'working' && last?.step === 'home' && !!last.pick);
+  const turn = (s.screen === 'allow' && !s.connectError) || (s.screen === 'working' && (!!s.hand || (last?.step === 'home' && !!last.pick)));
   return names.map((name, i): RailStep => {
     const mark: RailMark = i < at ? 'done' : i > at ? 'todo' : s.screen === 'error' ? 'bad' : turn ? 'turn' : 'now';
     return { name, mark };
@@ -459,6 +459,19 @@ function Working({ s }: { s: UsbState }) {
   const tx = useText();
   const dev = useDevice();
   const last = s.phases.at(-1);
+  if (s.hand) {
+    return (
+      <section className="card turn" aria-labelledby="h">
+        <span className="turn-label"><span className="pulse" />{t('wizard.yourTurn')}</span>
+        <h2 id="h">{t('usb.admin.title', { the: dev.the })}</h2>
+        <p className="lede" role="status">{t('usb.admin.lede')}</p>
+        <p className="small">{t('usb.admin.find')}</p>
+        <StillWaiting s={s} />
+        <span className="chip inline"><span className="pulse" />{t('usb.home.waiting')}</span>
+        <Log s={s} />
+      </section>
+    );
+  }
   if (s.flow === 'undo') {
     return (
       <section className="card" aria-labelledby="h">
@@ -652,7 +665,7 @@ function Stopped({ s, session, base }: { s: UsbState; session: UsbSession; base?
   const itself = s.older && !s.phases.length && s.release?.state !== 'ready' ? onDeviceHref(dev, base) : undefined;
   return (
     <Problem title={s.flow === 'undo' ? t('app.failed.undo') : untouched ? t('usb.stopped.cant', { short: dev.short }) : t('image.error.title')}
-      fix={untouched ? undefined : t('usb.stopped.fix')}
+      fix={untouched ? undefined : s.adminKept ? t('usb.admin.fix', { the: dev.the }) : t('usb.stopped.fix')}
       details={<><pre className="raw">{s.error}</pre><pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre></>}>
       {untouched && <p className="lede">{tx(s.error)}</p>}
       {itself && <Note tone="info" title={t('usb.older.title')} action={<Link className="btn ghost" href={itself}>{t('usb.older.go')}</Link>}>{t('usb.older.body')}</Note>}

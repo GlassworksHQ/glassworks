@@ -164,6 +164,9 @@ export interface UsbUndoResult {
   left?: UsbUndoLeft[];
 }
 
+/** What Undo may need someone to do on the device. `device-admin`: turn the app off in Settings' list of device admin apps. */
+export type UsbHand = 'device-admin';
+
 /** What the engine's USB-debugging flow needs from a frame: its words and release line in its data, its code here. */
 export interface UsbFrame {
   kind: 'usb';
@@ -212,7 +215,8 @@ export interface UsbFrame {
   /** Read-only: what the install would do. Throws Refused (or OwnFrameRefused) for a device it can't take. */
   plan(p: PanelShell, apk: Uint8Array): Promise<UsbPlan>;
   install(p: PanelShell, o: UsbInstallOptions): Promise<UsbInstalled>;
-  undo(p: PanelShell, o: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void> }): Promise<UsbUndoResult>;
+  /** `onHand`: Undo waits for someone to do this on the device, whose screen shows where; without one, it goes on. */
+  undo(p: PanelShell, o: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void>; onHand?: (what?: UsbHand) => void }): Promise<UsbUndoResult>;
 }
 
 /** A UsbFrame's simulated device, for ?demo=… and tests only: never part of the frame Kiln installs. */
