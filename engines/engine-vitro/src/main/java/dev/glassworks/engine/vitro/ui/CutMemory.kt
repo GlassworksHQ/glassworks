@@ -5,12 +5,34 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Typeface
+import android.text.Spanned
 import android.text.TextUtils
 import android.text.method.TransformationMethod
+import android.text.style.MetricAffectingSpan
+import android.text.style.ScaleXSpan
 import android.view.Gravity
 import android.view.View.MeasureSpec
+import dev.glassworks.engine.vitro.cards.LetterSpacingSpan
 import kotlin.math.max
 import kotlin.math.min
+
+/** A render can build the same spans anew. Keep their ranges and values, without retaining the TextView's own watchers. */
+internal data class CutSpan(val start: Int, val end: Int, val flags: Int, val value: Any)
+
+internal fun cutSpans(text: CharSequence?): List<CutSpan>? {
+    if (text !is Spanned) return null
+    val spans = text.getSpans(0, text.length, MetricAffectingSpan::class.java)
+    if (spans.isEmpty()) return null
+    return spans.map { span ->
+        val value = when (span) {
+            is ScaleXSpan -> span.scaleX
+            is LetterSpacingSpan -> span.em to span.px
+            is ElegantRun -> ElegantRun::class.java
+            else -> span
+        }
+        CutSpan(text.getSpanStart(span), text.getSpanEnd(span), text.getSpanFlags(span), value)
+    }
+}
 
 /** What the cut of a [GeckoCutText] depends on besides the width it's given, as it was at [take]. */
 internal class CutLook {
@@ -69,6 +91,9 @@ internal class CutRounds(private val v: GeckoCutText) {
 
     /** As high as it wants to be; -1: it was only told how high. */
     private val heights = IntArray(MOST)
+
+    /** A line that filled an AT_MOST box is at least that high. A smaller box will fill, too. */
+    private val atLeast = IntArray(MOST)
 
     /** Where its line stands in its layout, and how high that is: a cut can lose the letters that made it higher. */
     private val lines = IntArray(MOST)
@@ -183,6 +208,7 @@ internal class CutRounds(private val v: GeckoCutText) {
             if (count == MOST) clear()
             i = count++
             heights[i] = -1
+            atLeast[i] = 0
         }
         if (count == 1) look.take(v)
         if (v.showsCut) wasCut = true
@@ -191,7 +217,9 @@ internal class CutRounds(private val v: GeckoCutText) {
         toCut[i] = v.showsCut
         widths[i] = v.measuredWidth
         val mode = MeasureSpec.getMode(heightSpec)
-        if (mode == MeasureSpec.UNSPECIFIED || mode == MeasureSpec.AT_MOST && v.measuredHeight < MeasureSpec.getSize(heightSpec)) heights[i] = v.measuredHeight
+        if (mode == MeasureSpec.AT_MOST && v.measuredHeight == MeasureSpec.getSize(heightSpec)) {
+            atLeast[i] = max(atLeast[i], v.measuredHeight)
+        } else if (mode != MeasureSpec.EXACTLY) heights[i] = v.measuredHeight
         v.layout?.let {
             lines[i] = it.getLineBaseline(0)
             layouts[i] = it.height
@@ -209,6 +237,7 @@ internal class CutRounds(private val v: GeckoCutText) {
     private fun heightAt(i: Int, heightSpec: Int): Int {
         val size = MeasureSpec.getSize(heightSpec)
         if (MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) return size
+        if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST && size <= atLeast[i]) return size
         // Whole, it's as high at any width.
         var high = heights[i]
         if (!toCut[i]) for (k in 0 until count) if (!toCut[k]) high = max(high, heights[k])

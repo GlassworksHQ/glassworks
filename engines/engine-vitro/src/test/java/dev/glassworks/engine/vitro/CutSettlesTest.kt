@@ -10,7 +10,10 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ScaleXSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -18,6 +21,7 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.LetterSpacingSpan
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -221,6 +225,95 @@ class CutSettlesTest {
     private fun GeckoCutText.cutAlways() { exactEllipsis = true }
 
     private fun spec(kind: Char, size: Int) = MeasureSpec.makeMeasureSpec(size, when (kind) { '=' -> MeasureSpec.EXACTLY; '<' -> MeasureSpec.AT_MOST; else -> MeasureSpec.UNSPECIFIED })
+
+    @Test fun tightHeightSettlesRightToLeft() = tightHeight(true)
+    @Test fun tightHeightSettlesLeftToRight() = tightHeight(false)
+
+    // A P before the marker kerns, so the LTR name too gets Gecko's cut at both widths.
+    private fun cutName(rtl: Boolean) = GeckoCutText(activity).named(if (rtl) names[3] else "PPP PPP Room", rtl).apply { cutAlways() }
+
+    private fun tightHeight(rtl: Boolean) {
+        val natural = cutName(rtl).apply {
+            measure(0, 0)
+            measure(spec('=', 36), 0)
+        }.measuredHeight
+        assertTrue(natural > 9)
+        for (cap in listOf(9, 7, 40, 0)) {
+            val text = cutName(rtl)
+            fun round(height: Int): Int {
+                text.measure(0, 0)
+                text.measure(spec('=', 36), height)
+                val narrow = text.measuredHeight
+                text.measure(spec('=', 60), spec('<', 9))
+                return narrow
+            }
+            repeat(2) { assertEquals(9, round(spec('<', 9))) }
+            text.layout(0, 0, 60, 9)
+            assertTrue("a cut at 60", text.showsCut)
+            val got = round(if (cap == 0) 0 else spec('<', cap))
+            assertEquals(if (cap in 1..9) cap else natural, got)
+            if (cap in 1..9) assertFalse("asked for layout at $cap px", text.isLayoutRequested)
+        }
+    }
+
+    @Test fun aNewScaleChangesTheWidthsRightToLeft() = newScale(true)
+    @Test fun aNewScaleChangesTheWidthsLeftToRight() = newScale(false)
+
+    private fun newScale(rtl: Boolean) {
+        val text = cutName(rtl).apply {
+            layoutParams = ViewGroup.LayoutParams(60, 30)
+        }
+        val name = text.text.toString()
+        fun round(): Int {
+            text.measure(0, 0)
+            val width = text.measuredWidth
+            text.measure(spec('=', 60), spec('=', 30))
+            return width
+        }
+        fun settle(): Int {
+            repeat(2) { round() }
+            text.layout(0, 0, 60, 30)
+            return round()
+        }
+        fun scaled(scale: Float) = SpannableString(name).apply {
+            setSpan(ScaleXSpan(scale), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        val plain = settle()
+        assertTrue(text.showsCut)
+        repeat(3) {
+            text.text = String(name.toCharArray())
+            assertEquals(plain, round())
+            assertFalse("same plain name", text.isLayoutRequested)
+        }
+        text.text = scaled(2f)
+        val wide = round()
+        assertTrue("scaled $wide, plain $plain", wide > plain)
+        assertEquals(wide, settle())
+        repeat(3) {
+            text.text = scaled(2f)
+            assertEquals(wide, round())
+            assertFalse("same scale", text.isLayoutRequested)
+        }
+        text.text = scaled(0.25f)
+        assertTrue(round() < 60)
+        assertFalse("the whole name fits", text.showsCut)
+        text.text = name
+        assertEquals(plain, round())
+        assertTrue(text.showsCut)
+        settle()
+        fun spaced(end: Int) = SpannableString(name).apply {
+            setSpan(LetterSpacingSpan(0.25f, null), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        text.text = spaced(name.length)
+        val spacedWidth = round()
+        assertTrue(spacedWidth > plain)
+        assertEquals(spacedWidth, settle())
+        text.text = spaced(name.length)
+        assertEquals(spacedWidth, round())
+        assertFalse("same spacing", text.isLayoutRequested)
+        text.text = spaced(name.length / 2)
+        assertTrue(round() < spacedWidth)
+    }
 
     /**
      * A row can measure its names once more after it's laid out ([dev.glassworks.engine.vitro.cards.endAt]), at a narrower box on the way

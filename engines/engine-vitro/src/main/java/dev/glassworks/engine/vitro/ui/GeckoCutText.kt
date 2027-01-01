@@ -206,16 +206,16 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
      */
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
-        // Its ligatures first: a change of features lays the text out again, and the cut below waits for that pass.
-        // (TextView's constructor sets its text before [ligatureRule] exists.)
+        // Pick ligatures before cutting. TextView's constructor sets the text before ligatureRule exists.
         ligatureRule?.pick(text)
-        // The same text again (TextView says so for every setText) keeps its cut, and its layout pass. Many cards set
-        // their text on every render, so the same text is told apart char by char, with no copy of it.
-        if (TextUtils.equals(text, lastText)) return
+        // Many cards set the same name on every render. Only its characters and metric spans affect its cut.
+        val spans = cutSpans(text)
+        if (TextUtils.equals(text, lastText) && spans == lastSpans) return
         lastText = text?.toString()
+        lastSpans = spans
+        memoValid = false
         change()
         ownPx = -1
-        // A new text may need the mark the old one didn't, or none. Showing it sets the text again, which is the same.
         direct()
         if (!measuring && !clip && oneLine()) recut()
     }
@@ -314,8 +314,8 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
     /** Its optional ligatures, picked by its text ([cssLigatures]). */
     override var ligatureRule: CssLigatureRule? = null
 
-    /** The text [onTextChanged] last saw, to tell a new one from the same again. */
     private var lastText: String? = null
+    private var lastSpans: List<CutSpan>? = null
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         measuredWidthSpec = widthMeasureSpec
