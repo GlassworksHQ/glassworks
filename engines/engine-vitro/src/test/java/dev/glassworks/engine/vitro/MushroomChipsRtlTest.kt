@@ -69,6 +69,45 @@ class MushroomChipsRtlTest {
     private fun all(v: View): List<View> =
         listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
+    @Test
+    fun centeredIconsSnapAtTheirOwnEdgesInHebrew() {
+        hebrew()
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                for (type in listOf("quickbar", "action")) {
+                    val raw = JSONObject(
+                        """{"alignment":"center","chips":[
+                            {"type":"$type","icon":"mdi:magnify"},
+                            {"type":"$type","icon":"mdi:devices","card_mod":{"style":"ha-card { --chip-height: 44px; --chip-icon-size: 26px; }"}},
+                            {"type":"$type","icon":"mdi:console"}
+                        ]}""",
+                    )
+                    val card = MushroomChipsCardView(ctx(EntityStore()), CardConfig("custom:mushroom-chips-card", raw))
+                    for (css in listOf(150, 324, 498, 672)) {
+                        val width = Math.round(css * dp)
+                        card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), 0)
+                        card.layout(0, 0, width, card.measuredHeight)
+                        // The middle chip is 48 CSS px plus its borders. The neighbors' icons start
+                        // 8px (gap) + 9px (padding) and two borders beyond either edge of its content.
+                        val halfGap = (24 + 8 + 9) * dp + 2 * dp.toInt()
+                        val center = width / 2f
+                        val expected = listOf(center + halfGap, center - 13 * dp, center - halfGap - 18 * dp)
+                        val actual = (0..2).map {
+                            val chip = card.getChildAt(it)
+                            chip.left + all(chip).filterIsInstance<MdiIconView>().single().left
+                        }
+                        assertEquals("$type at w$css, density $dp", expected.map { Math.round(it) }, actual)
+                    }
+                }
+            }
+        } finally {
+            metrics.density = original
+        }
+    }
+
     private fun chipsCard(): MushroomChipsCardView {
         val store = EntityStore().apply {
             putLocal(
