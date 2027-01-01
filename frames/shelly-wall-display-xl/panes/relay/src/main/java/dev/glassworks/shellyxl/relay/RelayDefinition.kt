@@ -7,7 +7,6 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneSwitch
-import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.keyed
@@ -25,6 +24,7 @@ class RelayDefinition(
     private val relay: RelayDriver = SysfsRelayDriver(),
     private val hasButtons: Boolean = true,
     private val relay2: RelayDriver? = null,
+    private val baseReport: () -> String? = { "" },
 ) : PaneDefinition {
     override val id = "relay"
     override val requires = setOf(Capability.RELAY)
@@ -48,6 +48,7 @@ class RelayDefinition(
         config = prefs,
         buttonCount = if (hasButtons) RelayKeys.BUTTONS.size else 0,
         relay2 = relay2,
+        baseReport = baseReport,
     )
 
     /** Live status plus local linking settings for the wall switch and optional bezel buttons. */
@@ -56,30 +57,19 @@ class RelayDefinition(
         // A real toggle each: the panel's settings and the Manage page switch the relays without Home Assistant.
         val relays = p.localRelays
         val items = mutableListOf<SettingsItem>()
-        if (relay2 != null) {
-            items += SettingsItem.Choice(
-                title = T("relay.base"),
-                value = { p.wallBase.id },
-                options = { listOf(WallBase.ONE.id to T("relay.base.one"), WallBase.TWO.id to T("relay.base.two")) },
-                perPanel = true,
-                save = { id, done ->
-                    val base = WallBase.fromId(id)
-                    if (base == null) done(SettingsChange.PICK) else p.selectBase(base, done)
-                },
-            ).keyed("wall-base")
-        }
+        if (relay2 != null) items += base(p)
         relays.mapTo(items) { r ->
             r.setting(
                 title = if (relay2 == null) T("relay.relay") else T("relay.relay_n", "n" to r.number.toString()),
                 detail = if (r.on() == null) T("relay.relay.unknown") else "",
             )
         }
-        items += p.names.setting(relays)
+        if (relays.isNotEmpty()) items += p.names.setting(relays)
         items += SettingsItem.Info({ T("relay.wall_switch") }, { onOff(p.switchClosed, T("relay.closed"), T("relay.open"), T("relay.wall_switch.unknown")) })
         if (hasButtons) {
             items += SettingsItem.Info({ T("relay.buttons") }, { p.lastPress ?: T("relay.buttons.none") })
         }
-        items += SettingsItem.Switch(
+        if (relays.any { it.number == 1 }) items += SettingsItem.Switch(
             title = T("relay.link"),
             detail = T("relay.link.detail"),
             value = { prefs.switchLinked },
@@ -117,6 +107,26 @@ class RelayDefinition(
         val TITLE: String get() = T("relay.title")
         val OFF_NOTE: String get() = T("relay.off_note")
         val OFF_NOTE_NO_BUTTONS: String get() = T("relay.off_note.no_buttons")
+
+        /** The base the panel found, and what follows from it where that isn't plain. Nothing to choose. */
+        private fun base(p: RelayPane): List<SettingsItem> {
+            val base = p.wallBase
+            val notes = listOfNotNull(
+                T("relay.base.dimmer.note").takeIf { base == WallBase.DIMMER },
+                T("relay.base.unknown.note").takeIf { base == null },
+                T("relay.base.restart").takeIf { base == null || base == WallBase.NONE },
+                T("relay.base.held").takeIf { p.holdsControl },
+            )
+            val name = when (base) {
+                WallBase.ONE -> T("relay.base.one")
+                WallBase.TWO -> T("relay.base.two")
+                WallBase.DIMMER -> T("relay.base.dimmer")
+                WallBase.NONE -> T("relay.base.none")
+                null -> T("relay.base.unknown")
+            }
+            val row = SettingsItem.Info({ T("relay.base") }, { name })
+            return if (notes.isEmpty()) listOf(row) else listOf(row, SettingsItem.Note { notes.joinToString(" ") })
+        }
 
         private fun onOff(v: Boolean?, on: String, off: String, unknown: String) = when (v) {
             true -> on
