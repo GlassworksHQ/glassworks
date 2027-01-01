@@ -80,6 +80,23 @@ class BluetoothProxyPageTest {
         assertEquals(listOf("location"), m.asked)
     }
 
+    /** Android asks for a refused permission no second time: its own page for this app is where it's given. */
+    @Test fun aMissingPermissionOpensThisAppsPageInAndroidsSettings() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val settings = android.content.ComponentName("com.android.settings", "com.android.settings.AppDetails")
+        org.robolectric.Shadows.shadowOf(app.packageManager).apply {
+            addActivityIfNotPresent(settings)
+            addIntentFilterForActivity(settings, android.content.IntentFilter(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                addDataScheme("package"); addCategory(android.content.Intent.CATEGORY_DEFAULT)
+            })
+        }
+        val v = page(Model(ProxyPhase.NO_PERMISSION))
+        Mockup.label(v, "Open settings").performClick()
+        val asked = org.robolectric.Shadows.shadowOf(v.context as android.app.Activity).nextStartedActivity ?: org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, asked!!.action)
+        assertEquals("package:${app.packageName}", asked.dataString)
+    }
+
     @Test fun offShowsTheEntitiesUnavailable() {
         val v = page(Model(ProxyPhase.OFF))
         assertTrue(shown(v, "The Bluetooth proxy is off. The panel doesn't scan, and Home Assistant no longer hears devices through it."))

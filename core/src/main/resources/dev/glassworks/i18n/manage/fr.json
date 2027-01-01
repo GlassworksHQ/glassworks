@@ -311,7 +311,7 @@
   "manage.overview.restartStarted": "L’application redémarre. Le panneau affichera de nouveau le tableau de bord dans quelques secondes.",
   "manage.overview.summary": "Activés : {on} · Désactivés : {off}",
   "manage.overview.update": "Vérifier les mises à jour",
-  "manage.overview.updateStarted": "Recherche de mises à jour en cours. S’il y a une nouvelle version, elle s’affiche ici dans un instant.",
+  "manage.overview.updateStarted": "Recherche de mises à jour en cours. Cette page se recharge dans quelques secondes et affiche la nouvelle version, s’il y en a une.",
   "manage.overview.uptime": "Glassworks {version} · actif depuis {duration}",
   "manage.overview.current": "Aucune mise à jour à installer.",
   "manage.overview.drawing": "Illustration de ton panneau.",

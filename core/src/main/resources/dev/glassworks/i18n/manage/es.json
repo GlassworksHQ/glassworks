@@ -311,7 +311,7 @@
   "manage.overview.restartStarted": "La aplicación se está reiniciando. El panel volverá a mostrar el panel de control en unos segundos.",
   "manage.overview.summary": "Activos: {on} · Inactivos: {off}",
   "manage.overview.update": "Comprobar actualizaciones",
-  "manage.overview.updateStarted": "Buscando actualizaciones. Si hay una versión nueva, aparecerá aquí en un momento.",
+  "manage.overview.updateStarted": "Buscando actualizaciones. Esta página se recarga en unos segundos y muestra la versión nueva, si la hay.",
   "manage.overview.uptime": "Glassworks {version} · en marcha desde hace {duration}",
   "manage.overview.current": "No hay actualizaciones pendientes.",
   "manage.overview.drawing": "Una ilustración de tu panel.",

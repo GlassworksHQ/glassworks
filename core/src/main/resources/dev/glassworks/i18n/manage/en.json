@@ -311,7 +311,7 @@
   "manage.overview.restartStarted": "The app is restarting. The panel shows the dashboard again in a few seconds.",
   "manage.overview.summary": "{on} on · {off} off",
   "manage.overview.update": "Check for updates",
-  "manage.overview.updateStarted": "Checking for updates. If there's a new version, it shows here in a moment.",
+  "manage.overview.updateStarted": "Checking for updates. This page reloads in a few seconds, and shows a new version if there is one.",
   "manage.overview.uptime": "Glassworks {version} · up {duration}",
   "manage.overview.current": "There's no update to install.",
   "manage.overview.drawing": "A drawing of your panel.",

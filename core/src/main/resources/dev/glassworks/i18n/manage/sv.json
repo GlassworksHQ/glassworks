@@ -311,7 +311,7 @@
   "manage.overview.restartStarted": "Appen startar om. Panelen visar kontrollpanelen igen om några sekunder.",
   "manage.overview.summary": "{on} på · {off} av",
   "manage.overview.update": "Sök efter uppdateringar",
-  "manage.overview.updateStarted": "Söker efter uppdateringar. Finns det en ny version visas den här om en stund.",
+  "manage.overview.updateStarted": "Söker efter uppdateringar. Sidan läses in igen om några sekunder och visar en ny version om det finns någon.",
   "manage.overview.uptime": "Glassworks {version} · igång {duration}",
   "manage.overview.current": "Ingen uppdatering att installera.",
   "manage.overview.drawing": "En illustration av din panel.",

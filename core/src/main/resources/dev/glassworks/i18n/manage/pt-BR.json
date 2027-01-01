@@ -311,7 +311,7 @@
   "manage.overview.restartStarted": "O app está reiniciando. O painel voltará a exibir o dashboard em alguns segundos.",
   "manage.overview.summary": "Ativos: {on} · Inativos: {off}",
   "manage.overview.update": "Verificar atualizações",
-  "manage.overview.updateStarted": "Verificando atualizações. Se houver uma versão nova, ela aparecerá aqui em instantes.",
+  "manage.overview.updateStarted": "Verificando atualizações. Esta página recarrega em alguns segundos e mostra a versão nova, se houver.",
   "manage.overview.uptime": "Glassworks {version} · ativo há {duration}",
   "manage.overview.current": "Não há atualizações para instalar.",
   "manage.overview.drawing": "Uma ilustração do seu painel.",
