@@ -202,7 +202,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         rendered = true
         visibility = if (hidden()) GONE else VISIBLE
         // Until its scripts first answer, the card is an empty box of about its size.
-        grid.visibility = if (scripts?.drawn == false && !gaveUp) INVISIBLE else VISIBLE
+        touch.ready = scripts?.drawn != false || gaveUp
+        grid.visibility = if (touch.ready) VISIBLE else INVISIBLE
         val configState = ButtonCardStates.match(states, s)
         val vars = vars(s)
         val cardDecls = ButtonCardCss.part(raw, configState, "card")

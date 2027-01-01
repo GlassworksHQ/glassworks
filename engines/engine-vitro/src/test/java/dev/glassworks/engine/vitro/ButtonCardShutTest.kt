@@ -47,6 +47,9 @@ class ButtonCardShutTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore().apply { putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Gate"))) }
     private val did = ArrayList<String>()
+
+    /** The answer of the card's scripts. */
+    private var say: (String) -> Unit = {}
     private val ctx by lazy {
         VitroCardContext(
             context = activity, haBase = "http://192.0.2.10:8123", store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
@@ -62,6 +65,7 @@ class ButtonCardShutTest {
             override fun space(name: String, source: ByteArray) = Unit
             override fun changed(ids: Collection<String>) = Unit
             override fun unit(space: String, args: () -> ByteArray, answered: (CardScriptAnswer) -> Unit): CardScriptUnit {
+                say = { text -> args(); answered(CardScriptAnswer(text, emptyList())) }
                 return object : CardScriptUnit { override fun pause(paused: Boolean) = Unit; override fun end() = Unit }
             }
         } }
@@ -156,6 +160,31 @@ class ButtonCardShutTest {
             did.clear(); tap(hidden); later(600)
             assertEquals("nothing that isn't there is touched", emptyList<String>(), did.toList())
         }
+    }
+
+    @Test fun `a card that waits for its first answer takes no gesture, and runs none of them later`() {
+        setting(true)
+        for ((name, gesture) in gestures) {
+            did.clear()
+            val card = card("""$everyAction,"name":$js,"label":"$name"""") // another config each: a card of one that was there starts with its last look
+            gesture(card)
+            say("""[{"v":"Gate"}]""") // while a second tap is still waited for
+            later(1_000)
+            assertEquals("$name on an empty box", emptyList<String>(), did.toList())
+            gesture(card)
+            later(600)
+            assertEquals("$name once it has a look", "/gate", did.firstOrNull())
+        }
+        // One that began on the empty box goes nowhere, though the card has a look when the finger lifts.
+        did.clear()
+        val card = card("""$everyAction,"name":$js,"label":"last"""")
+        val down = SystemClock.uptimeMillis()
+        touch(card, MotionEvent.ACTION_DOWN, down)
+        say("""[{"v":"Gate"}]""")
+        later(800)
+        touch(card, MotionEvent.ACTION_UP, down)
+        later(600)
+        assertEquals(emptyList<String>(), did.toList())
     }
 
     /** As without the setting, for the five of the review: one gesture does nothing. */

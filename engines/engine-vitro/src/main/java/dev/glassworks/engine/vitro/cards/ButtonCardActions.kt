@@ -53,9 +53,13 @@ internal class ButtonCardActions(private val raw: JSONObject, private val entity
 }
 
 /**
- * Which gestures a button-card takes. One that begins where it takes none is ignored to its end.
+ * Which gestures a button-card takes. One that begins where or when it takes none is ignored to its end: a tap on the empty box of a card
+ * that waits for its scripts doesn't run once they have answered.
  */
 internal class ButtonCardTouch(private val card: View, private val icon: View, private val picture: View) {
+    /** The card has a look of its own. */
+    var ready = true
+
     /**
      * Something lies over the card that takes every touch: the spinner. Vitro doesn't draw it. Styles of the card's own (`extra_styles`) may
      * block it too, and Vitro doesn't read those.
@@ -69,13 +73,13 @@ internal class ButtonCardTouch(private val card: View, private val icon: View, p
     private var ignoring = false
 
     /** Whether an action may run for an activation that touched nothing (TalkBack, a keyboard). */
-    val takesAny: Boolean get() = !covered && (!through || !iconToo && (icon.isShown || picture.isShown))
+    val takesAny: Boolean get() = ready && !covered && (!through || !iconToo && (icon.isShown || picture.isShown))
 
     /** [ev]'s answer when the card ignores it, or null for one it takes. */
     fun ignored(ev: MotionEvent): Boolean? {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) ignoring = covered || through && (iconToo || !at(icon, ev) && !at(picture, ev))
-        // What's behind a card without touch gets it. A cover keeps it.
-        return if (ignoring) covered else null
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) ignoring = !ready || covered || through && (iconToo || !at(icon, ev) && !at(picture, ev))
+        // What's behind a card without touch gets it. An empty box, and a cover, keep it.
+        return if (ignoring) !ready || covered else null
     }
 
     private fun at(what: View, ev: MotionEvent): Boolean {
