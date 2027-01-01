@@ -45,8 +45,9 @@ internal data class BoxShadow(val dx: Float, val dy: Float, val blur: Float, val
  *
  * A card's blurred one, whose corners are [radiusPx] round, is worked out once, on a bitmap of its corners and a strip of each side, and every frame after
  * that only copies it ([Tile]), however wide the blur (#4391): a dashboard of soft shadows scrolls without blurring any. Cards
- * with the same shadow share one, for as long as one of them has it. A [small] one is always
- * kept, as before the wide ones were. A wide one is only while all of them take at most [MOST_TOGETHER]: it takes the place of
+ * with the same shadow share one, for as long as one of them has it. A [small] one is kept outside [MOST_TOGETHER], as before
+ * the wide ones were; a resizing box with [settle] draws in place until its size settles, and [lowMemory] drops all tiles.
+ * A wide one is kept while all of them take at most [MOST_TOGETHER]: it takes the place of
  * those not drawn for a while ([RESTED_MS]), or is drawn in place.
  * A wide one of a single color, as nearly every shadow is, takes a byte a px. One that would take more than [MOST_BYTES] is kept layer
  * by layer, a wide one at a half or a quarter of its size ([soft]): a blur that wide has nothing finer in it, while a thin line
@@ -81,8 +82,14 @@ internal class BoxShadows(
     private val rings = if (layers.any { it.blur == 0f }) Rings(layers) else null
     private val rect = RectF()
 
-    /** How far past the box the shadows show, and how far past a corner's curve that corner is felt, px. */
+    /** How far past the box the shadows show, px. */
     internal val reach = layers.maxOfOrNull { l -> (l.spread + 1.5f * l.blur + maxOf(abs(l.dx), abs(l.dy))) * dp }?.let { (ceil(it).toInt() + 1).coerceAtLeast(0) } ?: 0
+
+    /** How far past a corner's curve that corner is felt along a straight side, px. */
+    private val cornerReach = maxOf(
+        reach,
+        layers.maxOfOrNull { l -> (1.5f * l.blur + maxOf(abs(l.dx), abs(l.dy)) + (-l.spread).coerceAtLeast(0f)) * dp }?.let { ceil(it).toInt() + 1 } ?: 0,
+    )
 
     /** How far a tile goes past its box. */
     private val margin = if (inside) 0 else reach
@@ -98,7 +105,7 @@ internal class BoxShadows(
      */
     val shows: Boolean get() = Platform.hasHardwareShapeShadows || !blurred || small || softOnAnyCorner || sharp != null
 
-    private fun smallAt(radius: Float) = kept && (2L * ceil(radius).toInt() + 2L * reach + 2L * margin + 3).let { side -> side * side * 4 <= SMALL_BYTES }
+    private fun smallAt(radius: Float) = kept && (2L * ceil(radius).toInt() + 2L * cornerReach + 2L * margin + 3).let { side -> side * side * 4 <= SMALL_BYTES }
 
     /** One whose bitmap takes at most [SMALL_BYTES] with four bytes a px. */
     private val small = radiusPx != null && smallAt(radiusPx)
@@ -132,7 +139,7 @@ internal class BoxShadows(
 
     /** The bytes of the largest tile a card with corners of [radius] px needs. */
     private fun bytes(radius: Float): Long =
-        (2L * (ceil(radius).toInt() + reach + margin) + 1).let { it * it * if (tint != null) 1 else 4 }
+        (2L * (ceil(radius).toInt() + cornerReach + margin) + 1).let { it * it * if (tint != null) 1 else 4 }
 
     /** The bytes of the actual tile for a box clamped to [w] x [h] px. */
     private fun tileBytes(w: Int, h: Int): Long = (w + 2L * margin) * (h + 2L * margin) * if (tint != null) 1 else 4
@@ -248,7 +255,7 @@ internal class BoxShadows(
     fun warmUp(radiusPx: Float) {
         if (!kept || !blurred || !Platform.hasHardwareShapeShadows) return
         val radii = FloatArray(8) { radiusPx }
-        val corner = ceil(radiusPx).toInt() + reach
+        val corner = ceil(radiusPx).toInt() + cornerReach
         val side = 2 * corner + 1
         if (tileBytes(side, side) > MOST_BYTES) {
             partsFor(radiusPx)?.forEach { (part, by) -> if (by > 0) part.warmUp(radiusPx / by) }
@@ -266,7 +273,7 @@ internal class BoxShadows(
     /** Whether the tile for [radiusPx] is already cached in [tiles] and not dropped. */
     fun hasTile(radiusPx: Float): Boolean {
         if (!kept || !blurred) return false
-        val corner = ceil(radiusPx).toInt() + reach
+        val corner = ceil(radiusPx).toInt() + cornerReach
         val side = 2 * corner + 1
         if (tileBytes(side, side) > MOST_BYTES) {
             val p = partsFor(radiusPx) ?: return false
@@ -287,7 +294,7 @@ internal class BoxShadows(
         // At a fraction of a px an unfiltered copy would be moved to whole ones.
         if (!kept || live && !blurred || live && !soft && !filter && !(whole(box.left) && whole(box.top) && whole(box.right) && whole(box.bottom))) return paintIn(canvas, box, radii, parts)
         val maxRadius = radii.max()
-        val corner = ceil(maxRadius).toInt() + reach
+        val corner = ceil(maxRadius).toInt() + cornerReach
         val w = min(box.width().roundToInt().coerceAtLeast(1), 2 * corner + 1)
         val h = min(box.height().roundToInt().coerceAtLeast(1), 2 * corner + 1)
         val now = SystemClock.uptimeMillis()
@@ -372,7 +379,7 @@ internal class BoxShadows(
 
     /** Whether [draw] copies a tile without falling back to [paintIn]. */
     private fun copies(canvas: Canvas, box: RectF, radii: FloatArray, filter: Boolean): Boolean {
-        val corner = ceil(radii.max()).toInt() + reach
+        val corner = ceil(radii.max()).toInt() + cornerReach
         val w = min(box.width().roundToInt().coerceAtLeast(1), 2 * corner + 1)
         val h = min(box.height().roundToInt().coerceAtLeast(1), 2 * corner + 1)
         return kept && !soft && (filter || whole(box.left) && whole(box.top) && whole(box.right) && whole(box.bottom)) &&

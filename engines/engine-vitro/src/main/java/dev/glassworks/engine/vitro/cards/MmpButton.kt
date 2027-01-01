@@ -256,11 +256,6 @@ internal class MmpButton(private val ctx: VitroCardContext, private val unit: Fl
         loadCover(ctx, this, url) { cover = it; invalidate() }
     }
 
-    override fun onDetachedFromWindow() {
-        removeCallbacks(settleShadow)
-        super.onDetachedFromWindow()
-    }
-
     override fun draw(canvas: Canvas) {
         // `box-shadow` is outside the box, over the card.
         shadow?.draw(canvas, box, radii, settle = settle)

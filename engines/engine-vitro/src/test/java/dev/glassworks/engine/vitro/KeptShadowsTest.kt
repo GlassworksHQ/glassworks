@@ -271,6 +271,7 @@ class KeptShadowsTest {
                 clipChildren = false
                 addView(box)
             }
+            activity.setContentView(host)
             var settles = 0
             val cast = frame.shadowOf(box, corner, dp) { settles++ }!!
             val bmp = Bitmap.createBitmap(500, 320, Bitmap.Config.ARGB_8888)
@@ -356,16 +357,16 @@ class KeptShadowsTest {
         lay(root, 400, 200)
         val cardBlock = card.getChildAt(0)
         cardBlock.layout(0, 0, 300, 60)
-        card.castShadow!!.invoke(canvas)
+        root.draw(canvas)
         val afterFirst = BoxShadows.made
         invalidated.clear()
         cardBlock.layout(0, 0, 300, 76)
-        card.castShadow!!.invoke(canvas)
+        root.draw(canvas)
         assertEquals("standalone BubbleCard builds no tile mid-resize", afterFirst, BoxShadows.made)
         assertFalse("standalone BubbleCard not yet settled", card in invalidated)
         ShadowLooper.idleMainLooper(BoxShadows.SETTLED_MS + 20, TimeUnit.MILLISECONDS)
         assertTrue("standalone BubbleCard invalidated after SETTLED_MS", card in invalidated)
-        card.castShadow!!.invoke(canvas)
+        root.draw(canvas)
         assertEquals("standalone BubbleCard caches settled tile on redraw", afterFirst + 1, BoxShadows.made)
 
         // 2. Pop-up header BubbleCardView invalidates its shell parent (not itself), since shell draws header.castShadow.
@@ -403,22 +404,24 @@ class KeptShadowsTest {
             val btn = MmpButton(mmpCtx, unit = 40f, font = 14f, raised = true)
             btn.colors(MmpColors(Color.WHITE, Color.CYAN, Color.DKGRAY, over = false), active = false)
             root.addView(btn, FrameLayout.LayoutParams(100, 28))
-            lay(btn, 100, 28)
-            btn.draw(canvas)
+            lay(root, 400, 200)
+            root.draw(canvas)
             val afterBtnFirst = BoxShadows.made
             invalidated.clear()
             // Resize below 2 * (ceil(6) + 14) + 1 = 41 px so h is unclamped and enters settle.
-            lay(btn, 100, 34)
-            btn.draw(canvas)
+            btn.layoutParams = FrameLayout.LayoutParams(100, 34)
+            lay(root, 400, 200)
+            root.draw(canvas)
             assertEquals("MmpButton builds no tile mid-resize", afterBtnFirst, BoxShadows.made)
             // Briefly detach and reattach within SETTLED_MS: settle redraw must still fire.
             root.removeView(btn)
             root.addView(btn, FrameLayout.LayoutParams(100, 34))
-            lay(btn, 100, 34)
+            lay(root, 400, 200)
+            root.draw(canvas)
             invalidated.clear()
             ShadowLooper.idleMainLooper(BoxShadows.SETTLED_MS + 20, TimeUnit.MILLISECONDS)
             assertTrue("MmpButton invalidated after SETTLED_MS despite brief detach/reattach", btn in invalidated)
-            btn.draw(canvas)
+            root.draw(canvas)
             assertEquals("MmpButton caches settled tile on redraw", afterBtnFirst + 1, BoxShadows.made)
         }
     }
@@ -497,11 +500,13 @@ class KeptShadowsTest {
                     for (x in 0 until bmpW) {
                         val a = beforeBmp.getPixel(x, y)
                         val b = afterBmp.getPixel(x, y)
+                        val aA = Color.alpha(a)
+                        val bA = Color.alpha(b)
                         val d = maxOf(
-                            abs(Color.alpha(a) - Color.alpha(b)),
-                            abs(Color.red(a) - Color.red(b)),
-                            abs(Color.green(a) - Color.green(b)),
-                            abs(Color.blue(a) - Color.blue(b)),
+                            abs(aA - bA),
+                            abs(Color.red(a) * aA - Color.red(b) * bA) / 255,
+                            abs(Color.green(a) * aA - Color.green(b) * bA) / 255,
+                            abs(Color.blue(a) * aA - Color.blue(b) * bA) / 255,
                         )
                         if (d > maxDiff) maxDiff = d
                     }
