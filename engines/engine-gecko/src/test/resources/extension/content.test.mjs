@@ -595,6 +595,30 @@ test("Home Assistant's colors are sent as #rrggbb with its mode, and again when 
   assert.equal(theme().at(-1).accentChosen, false);
 });
 
+test("a theme color is read in every plain form, and nothing else is taken for one", () => {
+  const vars = { "--primary-color": "#000000", "--accent-color": "#ff9800", "--primary-background-color": "#111111" };
+  const p = page({ launchScreen: false, hass: { themes: { darkMode: true } }, vars });
+  const read = (color) => {
+    vars["--primary-color"] = color;
+    p.advance(2000);
+    return p.posted.filter((m) => m.type === "haTheme").at(-1).primary ?? null;
+  };
+  const colors = {
+    "#1aF": "#11aaff", "#4CAF50": "#4caf50", "#4caf50cc": "#4caf50",
+    "rgb(76,175,80)": "#4caf50", "rgb( 76 , 175 , 81 )": "#4caf51", "rgb(76 175 82)": "#4caf52", "rgb(76 175 83 / 0.5)": "#4caf53",
+    "rgb(76 175 84/50%)": "#4caf54", "rgba(76, 175, 85, .5)": "#4caf55", "RGBA(76,175,86,100%)": "#4caf56", "rgb(0,0,255)": "#0000ff",
+  };
+  for (const [css, hex] of Object.entries(colors)) assert.equal(read(css), hex, css);
+  for (const css of [
+    "#4caf5000", "#4caf5", "#4cafx0", "#", "rgba(76, 175, 80, 0)", "rgb(76 175 80 / 0%)", "rgba(76,175,80,0.0)", "rgb(256,0,0)", "rgb(1234,0,0)",
+    "rgb(76,175)", "rgb(76,175,)", "rgb(,76,175,80)", "rgb(76,175,80,)", "rgb(76 175 80 /)", "rgb(76/175/80)", "rgb(76 175 80 0.5 / 1)", "rgb(76,175,80,1,1)",
+    "rgb(76,175,80) x", "rgb(76,175,80))", "rgb (76,175,80)", "rgb(76,175,80", "rgb(-1,0,0)", "rgb(76,175,80,x)", "rgb()",
+  ]) {
+    assert.equal(read("#010203"), "#010203");
+    assert.equal(read(css), null, css);
+  }
+});
+
 test("accentChosen distinguishes picked profile accents, custom themes, and recovery/safe mode from untouched stock", () => {
   const vars = { "--primary-color": "#2e9e5b", "--accent-color": "#ff9800", "--primary-background-color": "#111111" };
   const hass = { themes: { darkMode: true, theme: "default", themes: { Partial: { "primary-color": "#2e9e5b" }, Full: { "accent-color": "#7c3aed" }, Mode: { modes: { light: { "accent-color": "#7c3aed" }, dark: {} } } } }, selectedTheme: { primaryColor: "#2e9e5b" } };

@@ -968,18 +968,30 @@
   /** A CSS color as `#rrggbb`: `#rgb`, `#rrggbb(aa)`, `rgb()`/`rgba()`; null for anything else or fully transparent. */
   function hexColor(v) {
     const s = String(v || "").trim().toLowerCase();
-    let m = /^#([0-9a-f]{3})$/.exec(s);
-    if (m) return "#" + m[1].split("").map((c) => c + c).join("");
-    m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/.exec(s);
-    if (m) return m[2] === "00" ? null : "#" + m[1];
-    m = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+([\d.]+)%?)?\s*\)$/.exec(s);
-    if (m) {
-      const c = m.slice(1, 4).map(Number);
-      if (c.some((n) => n > 255)) return null;
-      if (m[4] !== undefined && Number(m[4]) === 0) return null;
-      return "#" + c.map((n) => n.toString(16).padStart(2, "0")).join("");
+    if (/^#[0-9a-f]+$/.test(s)) {
+      if (s.length === 4) return "#" + s.slice(1).split("").map((c) => c + c).join("");
+      if (s.length === 7) return s;
+      return s.length === 9 && !s.endsWith("00") ? s.slice(0, 7) : null;
     }
-    return null;
+    const open = ["rgb(", "rgba("].find((f) => s.startsWith(f));
+    if (!open || !s.endsWith(")")) return null;
+    // Spaces and commas part the numbers. A slash can only come before the alpha.
+    const inside = s.slice(open.length, -1).trim();
+    const slash = inside.indexOf("/");
+    const parts = (slash < 0 ? inside : inside.slice(0, slash)).split(/[\s,]+/);
+    if (slash >= 0) {
+      if (parts[parts.length - 1] === "") parts.pop();
+      if (parts.length !== 3) return null;
+      parts.push(inside.slice(slash).replace(/^[\s,/]+/, ""));
+    }
+    const [r, g, b, alpha] = parts;
+    const c = [r, g, b];
+    if (parts.length > 4 || c.some((n) => !/^\d{1,3}$/.test(n) || Number(n) > 255)) return null;
+    if (alpha !== undefined) {
+      const a = alpha.endsWith("%") ? alpha.slice(0, -1) : alpha;
+      if (!/^[\d.]+$/.test(a) || Number(a) === 0) return null;
+    }
+    return "#" + c.map((n) => Number(n).toString(16).padStart(2, "0")).join("");
   }
 
   let colorProbe = null;
