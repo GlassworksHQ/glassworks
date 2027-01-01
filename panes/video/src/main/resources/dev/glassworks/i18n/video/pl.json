@@ -13,7 +13,7 @@
   "video.fit": "Cały obraz",
   "video.format": "Ten link nie jest plikiem wideo ani audio, który panel może odtworzyć.",
   "video.ha": "W Home Assistant",
-  "video.how": "Wyślij link do pliku wideo lub audio albo strumienia HLS z dowolnego skryptu lub automatyzacji: url, title oraz data z subtitle, artwork i start. Zamknij na panelu zatrzymuje odtwarzanie, a czujnik Video przechodzi w stan bezczynności.",
+  "video.how": "Wyślij link do pliku wideo lub audio albo strumienia HLS z dowolnego skryptu lub automatyzacji: url, title oraz data z subtitle, artwork, start i controls. Zamknij na panelu zatrzymuje odtwarzanie, a czujnik Video przechodzi w stan bezczynności.",
   "video.https": "Panel odtwarza to tylko przez https.",
   "video.idle": "Gotowy · nic nie jest odtwarzane",
   "video.live": "Na żywo",

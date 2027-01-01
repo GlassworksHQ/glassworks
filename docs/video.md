@@ -64,6 +64,23 @@ Pass extra options inside `data` as a JSON string:
 | `subtitle` | A second line under the title |
 | `artwork` | A picture for the audio pill and card when the link has no video, as a full link or a path on Home Assistant |
 | `start` | Where to start, in seconds |
+| `controls` | Set to `false` to hide the loading ring, title, start message and progress line for this video. Any other value keeps the usual controls. |
+
+For a welcome clip, leave the dashboard usable until the first picture appears, then show just the video:
+
+```yaml
+action: esphome.hallway_play_media
+data:
+  url: /local/welcome.mp4
+  title: Welcome
+  data: '{"controls": false}'
+```
+
+The clip stays silent until the first picture appears. If there's still no picture after 15 seconds, the panel stops the video and shows an error. Pausing before the first picture restarts the 15-second wait when you resume. Audio-only links play with their usual pill.
+
+Tap the picture to bring up the controls, or use `stop_media` from Home Assistant on a frame without touch.
+
+For a podcast with cover art:
 
 ```yaml
 action: esphome.aqara_s1_plus_a1b2c3_play_media

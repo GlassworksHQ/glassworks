@@ -72,12 +72,14 @@ object MusicWiring {
         }
 
         /** Main thread. */
-        fun covered(on: Boolean) {
+        fun covered(on: Boolean, immediate: Boolean) {
             if (on == covered) return
             covered = on
             val existing = real
             if (existing != null) {
                 existing.covered(on)
+                // The music layer sits above video. A quiet clip needs its very first frame clear.
+                if (on && immediate) existing.halo.finishExitNow()
             } else if (!on) {
                 onHubChanged()
             }

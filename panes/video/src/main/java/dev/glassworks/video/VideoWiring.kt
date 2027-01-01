@@ -55,15 +55,15 @@ object VideoWiring {
 
     /**
      * The player over the dashboard. Put it under the notifications and the voice orb: a doorbell still shows.
-     * [onShown] hears whether it shows anything (main thread): the music pane's halo stays hidden meanwhile. [lights] is
-     * where the controls hear about timers and Assist.
+     * [onShown] tells the music halo whether to hide and whether to skip the fade for a quiet picture.
+     * [lights] is where the controls hear about timers and Assist.
      *
      * Built on demand on the first non-idle [VideoState], so a cold start with nothing playing pays none of
      * [VideoOverlay], [AudioHalo], or [Glassworks.volume].
      */
     fun overlay(
         glassworks: Glassworks, host: OverlayHost, hub: VideoHub, file: SharedPreferences,
-        lights: EdgeLights? = null, onShown: (Boolean) -> Unit = {},
+        lights: EdgeLights? = null, onShown: (shown: Boolean, immediate: Boolean) -> Unit = { _, _ -> },
     ): PaneOverlay {
         val activity: Activity = host.activity
         val prefs = VideoPrefs(file)
@@ -71,9 +71,13 @@ object VideoWiring {
         var mount: ((View, FrameLayout.LayoutParams) -> Unit)? = null
         var destroyed = false
         val layoutParams = FrameLayout.LayoutParams(-1, -1)
+        val shapeChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == VideoPrefs.KEY_FIT || key == null) real?.requestLayout()
+        }
 
         fun buildView(): VideoOverlay {
             val master = glassworks.volume(activity)
+            file.registerOnSharedPreferenceChangeListener(shapeChanged)
             return VideoOverlay(activity, hub).apply {
                 input = glassworks.frame.input
                 fit = { prefs.fit }
@@ -86,6 +90,7 @@ object VideoWiring {
                 artwork = Artwork::fetch
                 attachSurface = hub::surface
                 detachSurface = hub::detachSurface
+                onCoverageChanged = onShown
                 this.lights = lights
             }
         }
@@ -95,23 +100,20 @@ object VideoWiring {
             val existing = real
             if (existing != null) {
                 existing.update(s)
-                onShown(s.phase.shown)
                 return
             }
             if (!s.phase.shown) {
-                onShown(false)
+                onShown(false, false)
                 return
             }
             val created = buildView().also { real = it }
             mount?.invoke(created, layoutParams)
             created.update(s)
-            onShown(true)
         }
 
         val listener: (VideoState) -> Unit = { s -> host.post { applyState(s) } }
         hub.addListener(listener)
-        val initial = hub.state
-        if (initial.phase.shown) applyState(initial) else onShown(false)
+        applyState(hub.state)
 
         return object : PaneOverlay {
             override val view: View? get() = real
@@ -133,6 +135,7 @@ object VideoWiring {
                 destroyed = true
                 mount = null
                 hub.removeListener(listener)
+                file.unregisterOnSharedPreferenceChangeListener(shapeChanged)
                 real?.release()
             }
         }
