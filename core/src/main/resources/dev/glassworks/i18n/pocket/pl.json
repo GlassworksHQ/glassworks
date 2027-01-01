@@ -49,7 +49,6 @@
   "pocket.addresses.homeOnly": "Ten adres działa tylko w domu.",
   "pocket.addresses.another": "To inny Home Assistant. Nie rozpoznaje Twojego logowania.",
   "pocket.addresses.checking": "Sprawdzam…",
-  "pocket.addresses.notAddress": "To nie jest adres.",
   "pocket.addresses.noAnswer.away": "Home Assistant nie odpowiedział pod tym adresem.",
   "pocket.addresses.unknown": "Home Assistant jeszcze tego nie podał. Możesz go dodać.",
   "pocket.addresses.unchecked": "Jeszcze niesprawdzony. Aplikacja użyje go, gdy Twój Home Assistant tam odpowie.",

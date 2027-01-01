@@ -49,7 +49,6 @@
   "pocket.addresses.homeOnly": "Dat adres werkt alleen thuis.",
   "pocket.addresses.another": "Dat is een andere Home Assistant. Die herkent je aanmelding niet.",
   "pocket.addresses.checking": "Controleren…",
-  "pocket.addresses.notAddress": "Dat is geen adres.",
   "pocket.addresses.noAnswer.away": "Home Assistant antwoordde daar niet.",
   "pocket.addresses.unknown": "Home Assistant heeft het nog niet gezegd. Je kunt er een toevoegen.",
   "pocket.addresses.unchecked": "Nog niet gecontroleerd. De app gebruikt het zodra je Home Assistant daar antwoordt.",

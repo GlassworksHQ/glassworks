@@ -118,6 +118,23 @@ class HomeAddressesTest {
         layout()
     }
 
+    /** The field's own example went as soon as somebody typed. */
+    @Test fun whatIsNoAddressGetsAnExampleOfOne() {
+        val original = home
+        for ((address, example) in listOf(away to "https://home.example.com", local to "homeassistant.local:8123")) {
+            edit(address)
+            views().filterIsInstance<EditText>().single().setText("not an address")
+            text("Save").performClick()
+            layout()
+            assertTrue(example, text("That doesn't look like an address. Try something like $example.").isShownIn(screen))
+            screen.back()
+        }
+        assertTrue(checked.isEmpty())
+        assertEquals(original, home)
+    }
+
+    private fun View.isShownIn(all: View) = generateSequence(this) { if (it === all) null else it.parent as? View }.all { it.visibility == View.VISIBLE }
+
     @Test fun aPathCannotReplaceASavedAddress() {
         val original = home
         edit(away)

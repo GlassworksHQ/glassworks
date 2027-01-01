@@ -49,7 +49,6 @@
   "pocket.addresses.homeOnly": "Cette adresse ne fonctionne qu’à la maison.",
   "pocket.addresses.another": "Il s’agit d’une autre instance de Home Assistant. Elle ne reconnaît pas tes données de connexion.",
   "pocket.addresses.checking": "Vérification…",
-  "pocket.addresses.notAddress": "Ce n’est pas une adresse.",
   "pocket.addresses.noAnswer.away": "Home Assistant n’a pas répondu à cette adresse.",
   "pocket.addresses.unknown": "Home Assistant ne l'a pas encore dit. Tu peux en ajouter une.",
   "pocket.addresses.unchecked": "Pas encore vérifiée. L'app l'utilisera dès que ton Home Assistant y répondra.",

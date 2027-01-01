@@ -49,7 +49,6 @@
   "pocket.addresses.homeOnly": "Den adressen fungerar bara hemma.",
   "pocket.addresses.another": "Det är en annan Home Assistant. Den känner inte igen din inloggning.",
   "pocket.addresses.checking": "Kontrollerar…",
-  "pocket.addresses.notAddress": "Det där är ingen adress.",
   "pocket.addresses.noAnswer.away": "Home Assistant svarade inte där.",
   "pocket.addresses.unknown": "Home Assistant har inte sagt det än. Du kan lägga till en.",
   "pocket.addresses.unchecked": "Inte kontrollerad än. Appen använder den när din Home Assistant svarar där.",

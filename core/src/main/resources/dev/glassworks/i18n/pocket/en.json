@@ -49,7 +49,6 @@
   "pocket.addresses.homeOnly": "That address only works at home.",
   "pocket.addresses.another": "That's a different Home Assistant. It doesn't recognize your sign-in.",
   "pocket.addresses.checking": "Checking…",
-  "pocket.addresses.notAddress": "That isn't an address.",
   "pocket.addresses.noAnswer.away": "Home Assistant didn't answer there.",
   "pocket.addresses.unknown": "Home Assistant hasn't said yet. You can add one.",
   "pocket.addresses.unchecked": "Not checked yet. The app uses it once your Home Assistant answers there.",

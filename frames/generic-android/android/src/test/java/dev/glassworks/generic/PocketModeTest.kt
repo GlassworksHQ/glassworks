@@ -1248,7 +1248,7 @@ class PocketModeTest {
         assertEquals("TalkBack says what's in it, and what it's for", field(a).id, title.labelFor)
         assertNull(field(a).contentDescription)
         type(a, "not an address")
-        assertTrue(texts(a).toString(), "That isn't an address." in texts(a))
+        assertTrue(texts(a).toString(), "That doesn't look like an address. Try something like homeassistant.local:8123." in texts(a))
         ha.there = ha.words.replace("Harbour House", "Cabin")
         type(a, "http://127.0.0.1:8123")
         awaitText(a, "That's a different Home Assistant")
