@@ -1335,7 +1335,7 @@ export function Undo({ s, session, frame }: P) {
               <i className={`${x.dot} ${x.dotBad}`} aria-hidden="true" />
               <b>{t('undo.backup.badFile')}</b>
             </span>
-            <span className="small">{tx(u.file)}</span>
+            <span className="small">{frameRich(tx(u.file)!)}</span>
           </div>
           <span className={x.undoBackupBtns}>
             {hasBrowser && (
@@ -1354,6 +1354,7 @@ export function Undo({ s, session, frame }: P) {
               <b>{t('undo.backup.none.title')}</b>
             </span>
             <span className="small">{t('undo.backup.none.body')}</span>
+            <span className={`small ${x.undoBackupHint}`}>{frameRich(t('undo.backup.fileHint', { prefix: frame.recipe.backup.idPrefix }))}</span>
           </div>
           {chooseFileBtn}
         </div>
@@ -1361,17 +1362,20 @@ export function Undo({ s, session, frame }: P) {
 
       {u.note && (
         <Note tone={uTruth.refused ? 'bad' : u.note.kind === 'ok' ? 'ok' : 'info'} title={tx(u.note.title)}>
-          {tx(u.note.sub)}
+          {frameRich(tx(u.note.sub))}
           {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{tx(u.note.link.text)}</a></>}
           {uTruth.fileButtonInNote && (
-            <div className={x.undoNoteAct}>
-              {chooseFileBtn}
-              {uTruth.unreadable && hasBrowser && (
-                <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.undoFromBrowser(); }}>
-                  {t('common.tryAgain')}
-                </button>
-              )}
-            </div>
+            <>
+              <div className={x.undoNoteHint}>{frameRich(t('undo.backup.fileHint', { prefix: frame.recipe.backup.idPrefix }))}</div>
+              <div className={x.undoNoteAct}>
+                {chooseFileBtn}
+                {uTruth.unreadable && hasBrowser && (
+                  <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.undoFromBrowser(); }}>
+                    {t('common.tryAgain')}
+                  </button>
+                )}
+              </div>
+            </>
           )}
         </Note>
       )}
