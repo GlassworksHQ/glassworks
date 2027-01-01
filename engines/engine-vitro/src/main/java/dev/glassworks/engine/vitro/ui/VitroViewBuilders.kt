@@ -464,6 +464,9 @@ internal fun VitroView.buildSection(
         val lp = slotParams(HaGridSize.of(card, if (waits) peekState(card) else stateForBuild(card), haConfig = ctx.haConfig(), missing = isMissing(card)))
         val slot = View(context).apply {
             layoutParams = lp
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             if (lp.fixedHeight == null) minimumHeight = slices.autoHeightPx(k)
         }
         val held = wrapVisibility(card, slot, ctx)
@@ -632,7 +635,12 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         if (deferred == null || (!scheduler.sliceAll && onFirst)) {
             column.addView(make(configIndex, card, earlyCameras = top < viewportDp, preferLayer = preferLayer), cardMarginParams(ctx))
         } else {
-            val slot = (if (mixed) MasonryGap(context) else View(context)).apply { visibility = GONE }
+            val slot = (if (mixed) MasonryGap(context) else View(context)).apply {
+                visibility = GONE
+                isClickable = false
+                isFocusable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
             column.addView(slot, cardMarginParams(ctx))
             deferred += CardStep(card, { make(configIndex, card, earlyCameras = (refreshed?.get(k) ?: top) < viewportDp, preferLayer = preferLayer) }, { v ->
                 val at = column.indexOfChild(slot)

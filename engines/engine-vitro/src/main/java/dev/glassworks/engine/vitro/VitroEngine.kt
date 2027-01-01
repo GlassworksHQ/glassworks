@@ -656,7 +656,7 @@ class VitroEngine(
             handBack.clear(); linkState.clear(); root.forget()
             recorder.close()
             assist.close()
-            readyOnBuild = null
+            firstReady.clear()
             clarity.stop()
             // The islands' pages and the fallback's go with the activity: nothing of this page keeps running.
             // closeIslands() cancels the pending builds too; closeMoreInfo() dismisses the sheet and makes a script-fields
@@ -802,7 +802,10 @@ class VitroEngine(
             cameraTalk.setActive(active)
             assist.setActive(active)
         }
-        override fun setCovered(covered: Boolean) = vitroView.cover.set(covered)
+        override fun setCovered(covered: Boolean) {
+            vitroView.cover.set(covered)
+            if (!covered) firstReady.onUncovered()
+        }
         override fun setDark(dark: Boolean) = vitroView.cover.setDark(dark)
         override fun setBottomCover(area: android.graphics.Rect?) = vitroView.bottomCover.set(area)
         override fun openBlock(block: ViewBlock, done: (View?, ViewProblem?) -> Unit) =
@@ -825,21 +828,11 @@ class VitroEngine(
                 lastMetrics = m
                 labs.built(m)
                 entities.onViewBuilt(m.viewIndex)
-                // The view waited for its states: it's on screen now. Only while the native dashboard still owns the
-                // page: leaving it for the fallback or disposing drops the pending readiness.
-                readyOnBuild?.let { why ->
-                    readyOnBuild = null
-                    if (nativeActive && !disposed) signalReady(why)
-                }
+                firstReady.onViewBuilt(m.viewIndex)
             }
-            // A long view's first screen is drawn well before its last cards are added: that's the page's first paint,
-            // which the app's start-up work waits for (AfterFirstFrame). Only for the build the page's readiness waits on.
-            vitroView.onFirstScreenDrawn = { index ->
-                if (readyOnBuild != null && nativeActive && !disposed && !firstPaintReported && index == vitroView.currentViewIndex) {
-                    firstPaintReported = true
-                    host.onFirstPaint()
-                }
-            }
+            // A long view's first screen is drawn well before its last cards are added: lift the loading cover once
+            // it has drawn AND its first states are settled, while cards below the fold keep building in slices.
+            vitroView.onFirstScreenDrawn = { index -> firstReady.onFirstScreenDrawn(index) }
             // A view's first build waits (up to a second) for its states, as HA's frontend does: no wrong layout first,
             // and no second build once they land.
             vitroView.holdFirstBuildForStatesMs = FIRST_STATES_WAIT_MS
@@ -949,7 +942,7 @@ class VitroEngine(
                 return
             }
             assist.close(); dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView)
-            val prevUrl = linkState.urlForHistory(currentUrl?.let(vitroView.popUps::plain), fallbackInFront(), handBack.active, history.lastOrNull(), ::sameDisplayedView); readyOnBuild = null
+            val prevUrl = linkState.urlForHistory(currentUrl?.let(vitroView.popUps::plain), fallbackInFront(), handBack.active, history.lastOrNull(), ::sameDisplayedView); firstReady.clear()
             handBack.clear()
             recorder.cancelMount()
             vitroView.sidebar.close()
@@ -1309,7 +1302,7 @@ class VitroEngine(
             pageSignIn = null
             handBack.clear(); linkState.clear(); history.clear(); toolbarVisit = null; lastNativeUrl = null; currentUrl = null
             NativePanels.forgetBrowsedIfGone(vitroView, null, emptyList())
-            assist.close(); readyOnBuild = null; clarity.stop(); curtain.finish(runSettle = false)
+            assist.close(); firstReady.clear(); clarity.stop(); curtain.finish(runSettle = false)
             fallbackPage?.let { fp -> LoadWhenSized.cancel(fp.view); fp.close(); container.removeView(fp.view) }
             fallbackPage = null; fallbackFront = false; fallbackLocation = null; fallbackFresh = true
             vitroView.visibility = View.VISIBLE; vitroView.dashboardShown = false
@@ -1346,7 +1339,7 @@ class VitroEngine(
             clarity.stop()
             entities.onLeaveDashboard(releaseRest)
             nativeActive = false
-            readyOnBuild = null
+            firstReady.clear()
             currentDashboardPath = NO_DASHBOARD
             client?.releaseDashboard()
         }
@@ -1445,21 +1438,14 @@ class VitroEngine(
             frontendDashboards.why(OAuth.origin(url) to LovelaceParser.parseRoute(url).first) != VitroDrawing.ADMIN_ONLY &&
             vitroView.drawsWith(url, config, currentUserId())
 
-        /** Why the page signals ready once the current view is built (it waits for its first states), or null. */
-        private var readyOnBuild: String? = null
+        /** Coordinates lifting the loading cover as soon as the first screen is drawn and its first states are in. */
+        private val firstReady = FirstScreenReady(
+            view = vitroView, post = { main.post(it) }, active = { nativeActive && !disposed }, hasClient = { client != null },
+            onReady = ::signalReady,
+        )
 
-        /** Ready now if the view on screen is built, else when it is ([VitroView.holdFirstBuildForStatesMs]). */
-        private fun readyWhenBuilt(why: String) {
-            // A dashboard with no views has nothing to build: it's ready as it is, its "Connecting…" gone.
-            val empty = vitroView.dashboard?.views?.isEmpty() == true
-            if (empty) vitroView.hideStatus()
-            if (vitroView.currentViewBuilt || empty) {
-                readyOnBuild = null
-                signalReady(why)
-            } else {
-                readyOnBuild = why
-            }
-        }
+        /** Ready now if the view's first screen (or whole view) is drawn and settled, else when it is. */
+        private fun readyWhenBuilt(why: String) = firstReady.whenReady(why)
 
         private fun openNativePanel(url: String): Boolean = NativePanels.open(vitroView, url, container.width / vitroView.dp,
             origin = currentOrigin.takeIf { client != null }, storage = recorder, allowed = ::panelListed,

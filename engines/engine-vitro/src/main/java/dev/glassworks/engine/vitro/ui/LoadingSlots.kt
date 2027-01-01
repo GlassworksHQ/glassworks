@@ -37,6 +37,8 @@ import java.util.IdentityHashMap
  */
 internal class LoadingSlots(private val page: VitroView) {
     internal val waits = HashMap<Int, FirstStates>()
+    /** Called on the main thread when a view's last pending loading-slot entity settles. */
+    internal var onSettled: ((Int) -> Unit)? = null
     /** Cards counting down or showing shapes when the dashboard or account changes. */
     internal val rooms = mutableSetOf<WaitingRoom>()
     private val sizes = android.util.LruCache<SlotKey, List<Piece>>(100)
@@ -54,7 +56,7 @@ internal class LoadingSlots(private val page: VitroView) {
         // Anything else that reads one of them would be built on a guess.
         if (CardRouter.scanReferencedEntities(config, primaryOf = waiting).any { it in pending }) return false
         waits[index]?.stop()
-        waits[index] = first(config, pending)
+        waits[index] = first(index, config, pending)
         return true
     }
 
@@ -79,9 +81,9 @@ internal class LoadingSlots(private val page: VitroView) {
         return own.pageCssPx(PageSize.L) <= own.pageCssPx(PageSize.XXXL)
     }
 
-    private fun first(config: ViewConfig, pending: MutableSet<String>) =
+    private fun first(index: Int, config: ViewConfig, pending: MutableSet<String>) =
         FirstStates(page, page.viewCache.viewKey(config), pending, sizes,
-            config.background == null && config.backgroundObject == null)
+            config.background == null && config.backgroundObject == null) { onSettled?.invoke(index) }
 
     /** A page made while the panel rests has nobody waiting for it: its cards get no slot and no timer. */
     private fun opened(index: Int) = index == page.currentViewIndex
@@ -103,7 +105,7 @@ internal class LoadingSlots(private val page: VitroView) {
     /** Says once for view [index] that something on it loads, whether whole cards wait or only a part of one ([WaitingRoom]). */
     fun announce(index: Int) {
         val view = page.dashboard?.views?.getOrNull(index) ?: return
-        waits.getOrPut(index) { first(view, HashSet()) }.announce()
+        waits.getOrPut(index) { first(index, view, HashSet()) }.announce()
     }
 
     fun forget() {
@@ -160,6 +162,7 @@ internal class FirstStates(
     val pending: MutableSet<String>,
     val sizes: android.util.LruCache<SlotKey, List<Piece>>,
     val plainView: Boolean,
+    val onCleared: () -> Unit = {},
 ) {
     private val deadline = SystemClock.uptimeMillis() + 500L
     private val attached = LinkedHashSet<LoadingSlot>()
@@ -236,8 +239,10 @@ internal class LoadingSlot(
 
     fun updated(entity: String) {
         if (entity != id || !ctx.store.isSettled(entity)) return
+        val wasEmpty = wait.pending.isEmpty()
         wait.pending.remove(entity)
         finish()
+        if (!wasEmpty && wait.pending.isEmpty()) wait.onCleared()
     }
 
     private fun finish(learn: Boolean = true) {
