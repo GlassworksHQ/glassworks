@@ -509,6 +509,20 @@ def shell(cmd):
                 return "garbled\n"
         return "4\n"
     if "thermal_zone" in cmd:
+        thermal = os.environ.get("FAKE_THERMAL")
+        if thermal == "disconnect":
+            reads = state("thermal_reads.json", 0)
+            if reads >= 2:  # device.json and thermal.tsv succeeded, then the cable came out
+                sys.exit("adb: device offline")
+            save("thermal_reads.json", reads + 1)
+        if thermal == "unavailable":
+            return "cpu0 \ngpu 55000\n"
+        if thermal == "partial":
+            # A final cat of an unreadable temp fails. Echoing the type and temp gives a type alone.
+            if "case" in cmd:
+                print("42000")
+                sys.exit(1)
+            return "cpu0 42000\ngpu 55000\ncpu1 \n"
         if "case" in cmd:
             return "45000\n"
         return "cpu_thermal_zone=45000 gpu_thermal_zone=44000\n" if "=" in cmd else "cpu_thermal_zone 45000\ngpu_thermal_zone 44000\n"

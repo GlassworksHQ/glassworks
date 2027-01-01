@@ -349,6 +349,12 @@ class LogClock(unittest.TestCase):
         self.assertEqual(cpu["device_busy_pct"], 20.0)
         self.assertEqual(cpu["procs_pct_of_core"]["app"], 20.0)
 
+    def test_missing_proc_stat_at_either_end_leaves_cpu_unknown(self):
+        unreadable = {"total": P.parse_proc_stat_total(""), "procs": {"app": 10}}
+        known = {"total": (300, 2000), "procs": {"app": 60}}
+        for before, after in [(unreadable, known), (known, unreadable), (unreadable, unreadable)]:
+            self.assertIsNone(P.cpu_percent(before, after, ncpu=4))
+
 
 def frames(start, n, every):
     return [start + every * i for i in range(n)]
@@ -1571,6 +1577,22 @@ class Build(unittest.TestCase):
         self.assertEqual(self.rep["schema"], "glassworks.perf/4")
         self.assertEqual(self.rep["frame"]["id"], "test-frame")
         self.assertEqual(self.rep["frame"]["app"]["geckoview"], "159.0")
+
+    def test_missing_cpu_keeps_the_grade_and_memory(self):
+        for k in range(1, 4):
+            self.write(f"idle-all-on-{k}.json", dict(idle("all-on", k, 600_000, 0), cpu=None))
+        for label in ("ref-idle", "ref-panes-off", "ref-assist-on"):
+            self.write(f"idle-{label}-1.json", dict(idle(label, 1, 600_000, 0), cpu=None))
+        rep = R.build(self.dir)
+        self.assertEqual(rep["grade"], self.rep["grade"])
+        real = rep["real_use"]["idle"]
+        self.assertEqual(real["app_pss_kb"]["n"], 3)
+        for key in ("cpu_app_pct_of_core", "cpu_radio_pct_of_core", "cpu_device_busy_pct"):
+            self.assertIsNone(real[key])
+        self.assertIsNone(rep["ram"]["reference_idle"]["cpu_app_pct_of_core"])
+        for pane in rep["ram"]["panes"] + rep["real_use"]["panes"]:
+            self.assertIsNone(pane["cpu_pct_of_core"])
+        self.assertIn("app CPU n/a", R.markdown(rep))
 
     def test_animation_capacity(self):
         lad = self.rep["detail"]["synthetic"]["ladder"]["css-transform"]

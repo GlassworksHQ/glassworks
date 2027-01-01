@@ -137,23 +137,29 @@ run() { python3 "$HERE/perfrun.py" "$@" --package "$PACKAGE" ${ACTIVITY:+--activ
 sh_dev() { "$ADB" shell "$@" | tr -d '\r'; }
 log() { echo "[$(date +%H:%M:%S)] $*" >&2; }
 
+thermal_zones() {
+  # A denied read leaves an incomplete pair. Keep the other zones and propagate adb's own failures.
+  sh_dev 'for z in /sys/class/thermal/thermal_zone*; do echo "$(cat $z/type) $(cat $z/temp)"; done 2>/dev/null'
+}
+
 thermal() { # "<phase>\t<zone>=<°C> ..." into thermal.tsv; zones report m°C or °C
   local t
-  t=$(sh_dev 'for z in /sys/class/thermal/thermal_zone*; do echo "$(cat $z/type) $(cat $z/temp)"; done 2>/dev/null' \
+  t=$(thermal_zones \
     | awk 'NF == 2 { v = $2 > 1000 ? $2 / 1000 : $2; printf "%s=%.1f ", $1, v }')
   printf '%s\t%s\n' "$1" "$t" >> "$OUT/thermal.tsv"
 }
 
 cpu_temp_c() {
-  sh_dev 'for z in /sys/class/thermal/thermal_zone*; do case $(cat $z/type) in *cpu*) cat $z/temp;; esac; done 2>/dev/null' \
-    | awk 'NF { t = $1 > 1000 ? $1 / 1000 : $1; if (t > m) m = t } END { print int(m) }'
+  thermal_zones | awk 'NF == 2 && $1 ~ /cpu/ { t = $2 > 1000 ? $2 / 1000 : $2; if (t > m) m = t }
+                      END { if (m != "") print int(m) }'
 }
 
 wait_cool() {
   local i t
   for i in $(seq 1 20); do
     t=$(cpu_temp_c)
-    [ "${t:-0}" -le "$MAX_TEMP_C" ] && { log "CPU ${t} °C"; return 0; }
+    [ -n "$t" ] || { log "CPU temperature unavailable"; return 0; }
+    [ "$t" -le "$MAX_TEMP_C" ] && { log "CPU ${t} °C"; return 0; }
     log "CPU ${t} °C > ${MAX_TEMP_C} °C; waiting 30 s ($i/20)"
     sleep 30
   done
@@ -494,6 +500,8 @@ if [ "$SYNTH" = 1 ] || [ "$REF" = 1 ] || [ -n "$PANE_RAM" ]; then
   fi
   if [ "$SF_POLL" = auto ]; then
     log "checking how far back SurfaceFlinger's history reaches (perfrun.py sfcheck)"
+    # A standalone check ends on its one-off page, even if the check fails after opening it.
+    [ "$SF_CHECK_ONLY" = 1 ] && DASHBOARD_OK=0
     SF_POLL=$(run sfcheck --url "$HA_URL/clarity/page/sfcheck.html") || {
       echo "the SurfaceFlinger check failed, before the run: see $OUT/sfcheck.json (run.sh --sf-poll to read a set way)" >&2
       exit 2
