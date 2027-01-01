@@ -580,6 +580,23 @@
       const left = () => m.key === "ui.common.edit" && pageName() !== askedOn;
 
       function invoke() {
+        if (m.key === "ui.panel.lovelace.menu.search_home_assistant" && m.quickBarKey !== undefined) {
+          const main = mainElement();
+          const hass = document.querySelector("home-assistant")?.wrappedJSObject?.hass;
+          if (!main || !hass) return false;
+          // Mushroom 5.3.0 quickbar-chip.ts. HA checks enableShortcuts, and effectiveQuickBarMode
+          // opens unscoped search for a non-admin's command or device tap. Never synthesize a keydown.
+          if (hass.enableShortcuts && ["e", "c", "d"].includes(m.quickBarKey)) {
+            const path = cloneInto([main], window, { wrapReflectors: true });
+            const detail = cloneInto({
+              key: m.quickBarKey, defaultPrevented: false, composedPath: () => path, preventDefault: () => {},
+            }, window, { cloneFunctions: true });
+            window.dispatchEvent(new CustomEvent("hass-quick-bar-trigger", { detail }));
+          }
+          // show-dialog fires synchronously. If HA ignored the shortcut, go straight back.
+          if (!dialogs.size) afterClose();
+          return true;
+        }
         if (m.key === "ui.notification_drawer.title") {
           const main = mainElement();
           if (!main) return false;

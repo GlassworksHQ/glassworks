@@ -624,7 +624,7 @@ class CompatCheckerTest {
         assertFrontend("""{"type": "entities", "entities": [{"type": "custom:template-entity-row", "entity": "light.a"}]}""", "`entities[0].type: custom:template-entity-row`")
         assertFrontend("""{"type": "entities", "entities": ["light.a"], "footer": {"type": "custom:banner"}}""", "`footer.type: custom:banner`")
         assertFrontend("""{"type": "picture-elements", "image": "/local/p.png", "elements": [{"type": "image", "image": "/local/q.png", "filter": "blur(4px)"}]}""", "`elements[0].filter`")
-        assertIsland("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "quickbar"}]}""", "`chips[0].type: quickbar`")
+        assertIsland("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "unknown"}]}""", "`chips[0].type: unknown`")
         assertIsland("""{"type": "custom:bubble-card", "card_type": "climate"}""", "`card_type: climate`")
         assertIsland("""{"type": "custom:layout-card", "layout_type": "custom:foo-layout", "cards": []}""", "`layout_type: custom:foo-layout`")
         assertFrontend("""{"type": "markdown", "content": "<ha-alert><video></video></ha-alert>"}""", "`<video>`")

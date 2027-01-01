@@ -1386,6 +1386,39 @@ test("a frame or a page that isn't HA's never says it can go, and HA's toasts do
   assert.equal(p.posted.filter((m) => m.type === "frontendIdle").length, 1);
 });
 
+test("Mushroom quickbar sends HA its own shortcut, even with no toolbar button", () => {
+  for (const quickBarKey of ["e", "c", "d"]) {
+    const p = page({ hui: true, hass: { enableShortcuts: true, user: { is_admin: false } } });
+    const msg = { type: "headerAction", key: "ui.panel.lovelace.menu.search_home_assistant", quickBarKey };
+    p.send(msg);
+    p.send(msg);
+    assert.equal(p.events.length, 1);
+    const [event] = p.events;
+    assert.equal(event.type, "hass-quick-bar-trigger");
+    assert.equal(event.detail.key, quickBarKey);
+    assert.equal(event.detail.defaultPrevented, false);
+    assert.equal(event.detail.composedPath()[0], p.haHolds["home-assistant-main"]);
+    event.detail.preventDefault();
+    p.emit("show-dialog", { dialogTag: "ha-quick-bar" });
+    p.frame(); p.frame();
+    const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
+    assert.equal(closes(), 0);
+    p.emit("dialog-closed", { dialog: "ha-quick-bar" });
+    p.frame(); p.frame();
+    assert.equal(closes(), 1);
+  }
+});
+
+test("a disabled or unhandled quickbar shortcut returns to Vitro without clicking Search", () => {
+  for (const enableShortcuts of [false, true]) {
+    const p = page({ hui: true, hass: { enableShortcuts } });
+    p.send({ type: "headerAction", key: "ui.panel.lovelace.menu.search_home_assistant", quickBarKey: "e" });
+    p.frame(); p.frame();
+    assert.equal(p.events.length, enableShortcuts ? 1 : 0);
+    assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, 1);
+  }
+});
+
 test("a native header tap invokes HA's matching overflow action once and waits for nested dialogs", () => {
   const key = "ui.panel.lovelace.menu.search_home_assistant";
   const p = page({ hui: true, hass: { localize: () => "Search" } });

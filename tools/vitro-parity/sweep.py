@@ -355,6 +355,7 @@ def bases():
         "chip:alarm-control-panel": ({"type": "alarm-control-panel", "entity": E("alarm_control_panel", "armed-away")}, [("alarm_control_panel", "armed-away")]),
         "chip:back": ({"type": "back"}, []),
         "chip:menu": ({"type": "menu"}, []),
+        "chip:quickbar": ({"type": "quickbar"}, []),
     }
     for target, (chip, pairs) in chips.items():
         b[target] = mat({"type": "custom:mushroom-chips-card", "chips": [chip]}, *pairs)
@@ -660,6 +661,7 @@ def named_entities(value):
 
 # Fields that only change what a tap does, where the name doesn't say so (BEHAVIOR). Leaving one out is the base's.
 BEHAVIOR_FIELDS = {
+    ("chip:quickbar", "mode"),  # quickbar-chip.ts chooses the shortcut only on a tap.
     # Bubble Card: the tap, hold and double-tap actions of the button (base-card/create.js addActions)
     ("card:custom:bubble-card", "button_action"),
 }

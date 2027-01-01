@@ -53,7 +53,7 @@ import dev.glassworks.engine.vitro.ui.styleVars
 
 /**
  * Native Tier 2 fast-path for `custom:mushroom-chips-card`: entity, template, weather, light, alarm-control-panel, action,
- * menu, back and spacer chips. Template chips render `content`, `icon`, `icon_color` and `picture` live through `render_template`;
+ * menu, back, quickbar and spacer chips. Template chips render `content`, `icon`, `icon_color` and `picture` live through `render_template`;
  * `conditional` chips (`conditions` + `chip`) show and hide with the entities they reference. Like Mushroom, a
  * chip's own `visibility` is ignored; its `card_mod` sets its own `--chip-*` variables ([chipStyle]). The card is Mushroom's bare `ha-card` around a wrapping flex
  * row (`gap: --chip-spacing`, `alignment` start / end / center / justify); each chip follows [ChipStyle]. Mushroom
@@ -333,13 +333,27 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     private fun chipEntityName(c: JSONObject, s: EntityState): String =
         HaEntityName.format(c.opt("name"), s.entityId, s.friendlyName) ?: s.displayName
 
-    /** An icon-only chip's name: its own or its entity's, else what HA calls its back and menu buttons, else its type. */
+    /** ha-quick-bar.ts names its sections with the same keys as HA's target picker and command list. */
+    private fun quickBarLabel(c: JSONObject): String {
+        val mode = c.truthyText("mode") ?: "entity"
+        val section = when (mode) {
+            "entity" -> HaText.ui("ui.components.target-picker.type.entities")
+            "device" -> HaText.ui("ui.components.target-picker.type.devices")
+            "command" -> HaText.ui("ui.dialogs.quick-bar.commands_title")
+            else -> ""
+        }
+        val search = HaText.ui("ui.panel.lovelace.menu.search_home_assistant")
+        return listOf(search, section).filter { it.isNotBlank() }.joinToString(", ").ifEmpty { mode }
+    }
+
+    /** An icon-only chip's name: its own or its entity's, else the name of its page action or type. */
     private fun chipName(c: JSONObject, type: String, eid: String?): String =
         eid?.let { ctx.store[it]?.let { s -> chipEntityName(c, s).ifBlank { s.displayName } } ?: it }
             ?: c.text("name")
             ?: when (type) {
                 "back" -> HaText.ui("ui.common.back").ifBlank { null }
                 "menu" -> HaText.ui("ui.sidebar.sidebar_toggle").ifBlank { null }
+                "quickbar" -> quickBarLabel(c)
                 else -> null
             }
             ?: type.replaceFirstChar { it.titlecase(Locale.ROOT) }
@@ -562,11 +576,18 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             syncGap()
         }
 
-        val actions = MushroomActions.ofChip(type, c)
+        if (type == "quickbar") {
+            // HA's live enableShortcuts decides. Its saved value can predate a profile change.
+            chip.setGuardedClickListener { ctx.session.page?.quickBar?.invoke(c.truthyText("mode") ?: "entity") }
+            icon.setIcon(c.truthyText("icon") ?: "mdi:magnify", st.textColor)
+            setLabel("")
+            return chip
+        }
         if (type == "back" || type == "menu") {
             // back-chip.ts and menu-chip.ts bind a tap of their own and read no action; a long press is a tap.
             chip.setGuardedClickListener { ctx.session.page?.let { if (type == "back") it.back() else it.toggleMenu() } }
         } else {
+            val actions = MushroomActions.ofChip(type, c)
             chip.setGuardedClickListener { ctx.performAction(actions.tap, eid) }
             chip.bindHoldAction(ctx, actions.hold, eid)
             chip.bindDoubleTapAction(ctx, actions.doubleTap, eid)

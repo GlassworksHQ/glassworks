@@ -1,0 +1,39 @@
+{
+ "title": "Mushroom quickbar, right to left in the light theme. Entity search, devices with a larger icon, commands with an ignored icon color (#3473)",
+ "dark": false,
+ "card": {
+  "type": "custom:mushroom-chips-card",
+  "alignment": "center",
+  "chips": [
+   {
+    "type": "quickbar"
+   },
+   {
+    "type": "quickbar",
+    "mode": "device",
+    "icon": "mdi:devices",
+    "card_mod": {
+     "style": "ha-card { --chip-height: 44px; --chip-icon-size: 26px; }"
+    }
+   },
+   {
+    "type": "quickbar",
+    "mode": "command",
+    "icon": "mdi:console",
+    "icon_color": "red"
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {},
+  "entities": []
+ }
+}
