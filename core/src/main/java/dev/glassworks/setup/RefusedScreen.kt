@@ -1,0 +1,177 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.setup
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import dev.glassworks.platform.PaneTitle
+import dev.glassworks.pocket.saysButton
+import dev.glassworks.ui.Glass
+
+/**
+ * Home Assistant refuses this account (#4789): that as the heading, its reason under it, then the two ways on. A panel's
+ * connecting screen ([LoadingOverlay]) and Pocket's loading screen show the same one.
+ *
+ * The reason is partly Home Assistant's own words, so it may be long. Where it's tight the [picture] gives way first, then
+ * the text gets a little smaller, and what still doesn't fit scrolls: nothing is ever cut off.
+ *
+ * @param picture over the heading. Without one this is only as high as its words, and whoever shows it has the picture.
+ */
+@SuppressLint("ViewConstructor")
+internal class RefusedScreen(context: Context, private val picture: View? = null) : ScrollView(context) {
+    var onRetry: () -> Unit = {}
+    var onSwitch: () -> Unit = {}
+    var onOther: () -> Unit = {}
+
+    private val g = Glass(context)
+    private val heading = g.heading(SIZES[0].heading).apply { gravity = Gravity.CENTER; PaneTitle.heading(this) }
+    private val reason = g.text(SIZES[0].reason, Glass.TX).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.25f) }
+    private val retry = g.ghost("").apply { setOnClickListener { onRetry() } }
+    private val switch = g.ghost("").apply { setOnClickListener { onSwitch() } }
+
+    /** A third way, quieter than the two. */
+    private val other = g.plain("").apply { visibility = GONE; setOnClickListener { onOther() } }
+    private val buttons = listOf(retry, switch, other).onEach { it.saysButton(); it.minimumHeight = g.px(TOUCH_DP) }
+    private val row = LinearLayout(context).apply { gravity = Gravity.CENTER; addView(retry, wrap()); addView(switch, wrap()) }
+    private val column = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        picture?.let { addView(it, LinearLayout.LayoutParams(0, 0)) }
+        addView(heading, LinearLayout.LayoutParams(-1, -2))
+        addView(reason, LinearLayout.LayoutParams(-1, -2))
+        addView(row, wrap())
+        addView(other, wrap())
+    }
+
+    init {
+        isFillViewport = true
+        isScrollbarFadingEnabled = false // there only if there's more to read
+        addView(column, LayoutParams(-1, -2))
+    }
+
+    private fun wrap() = LinearLayout.LayoutParams(-2, -2)
+
+    /** Sets the words, and whether what's wrong is news: TalkBack says it then ([announce]). */
+    fun say(title: String, why: String, retry: String, switch: String): Boolean {
+        val news = heading.text.toString() != title || reason.text.toString() != why
+        for ((v, words) in listOf(heading to title, reason to why, this.retry to retry, this.switch to switch)) set(v, words)
+        if (news) scrollTo(0, 0)
+        return news
+    }
+
+    /** What the third way says, or "" for none. Not [offered], it keeps its room. */
+    fun other(words: String, offered: Boolean) {
+        set(other, words)
+        val seen = if (words.isEmpty()) GONE else if (offered) VISIBLE else INVISIBLE
+        if (other.visibility != seen) { other.visibility = seen; fitted = null }
+    }
+
+    private fun set(v: TextView, words: String) {
+        if (v.text.toString() == words) return
+        v.text = words
+        fitted = null
+    }
+
+    /** TalkBack says what's wrong as this comes up: now, or once it's in sight. */
+    fun announce() {
+        unsaid = true
+        removeCallbacks(spoken)
+        post(spoken)
+    }
+
+    private var unsaid = false
+    private val spoken = Runnable {
+        if (unsaid && isShown) { unsaid = false; announceForAccessibility("${heading.text}. ${reason.text}") }
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility == VISIBLE && unsaid) { removeCallbacks(spoken); post(spoken) }
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(spoken)
+        super.onDetachedFromWindow()
+    }
+
+    /** Whether its buttons take a tap. */
+    fun takesTaps(on: Boolean) = buttons.forEach { it.isEnabled = on }
+
+    // ---- sizes
+
+    private class Size(val heading: Float, val reason: Float)
+
+    /** The room the sizes below were picked for: picked again only for another one or other words, as each pick asks for a new layout. */
+    private var fitted: Pair<Int, Int>? = null
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        if (w > 0 && h > 0 && fitted != w to h) {
+            fit(w, h)
+            fitted = w to h
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun fit(w: Int, h: Int) {
+        val small = maxOf(w, h) < g.px(SMALL_DP)
+        val room = minOf(g.px(WIDEST_DP), w - 2 * g.px(SIDE_DP)).coerceAtLeast(0)
+        val edge = if (picture == null) 0 else g.px(EDGE_DP)
+        column.setPaddingRelative((w - room) / 2, edge, (w - room) / 2, edge)
+        // Side by side where both fit, else one under the other.
+        val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        for (b in buttons) { b.maxWidth = room; b.measure(any, any) }
+        val beside = retry.measuredWidth + switch.measuredWidth + g.px(BETWEEN_DP) <= room
+        row.orientation = if (beside) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        gap(switch, if (beside) 0f else BETWEEN_DP)
+        (switch.layoutParams as LinearLayout.LayoutParams).run {
+            marginStart = if (beside) g.px(BETWEEN_DP) else 0
+            resolveLayoutDirection(row.layoutDirection) // Android does that only when it's given new ones
+        }
+        gap(reason, 12f)
+        gap(row, if (small) 22f else 28f)
+        gap(other, 8f)
+        picture(0, 0f)
+        for (size in if (small) SIZES.drop(1) else SIZES) {
+            heading.textSize = size.heading
+            reason.textSize = size.reason
+            if (high(w) <= h) break
+        }
+        val under = if (small) 14f else 18f
+        val side = minOf(g.px(if (small) 104f else 132f), h - high(w) - g.px(under))
+        if (side >= g.px(LEAST_PICTURE_DP)) picture(side, under)
+        column.forceLayout()
+    }
+
+    private fun high(w: Int): Int {
+        for (v in listOf(heading, reason, row, column)) v.forceLayout()
+        column.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        return column.measuredHeight
+    }
+
+    private fun gap(v: View, over: Float) { (v.layoutParams as LinearLayout.LayoutParams).topMargin = g.px(over) }
+
+    private fun picture(side: Int, under: Float) {
+        (picture?.layoutParams as LinearLayout.LayoutParams? ?: return).apply { width = side; height = side; bottomMargin = g.px(under) }
+    }
+
+    private companion object {
+        /** As drawn, as drawn for a small square panel, and two for more words than these have room for. */
+        val SIZES = listOf(Size(36f, 19f), Size(30f, 17f), Size(28f, 15f), Size(26f, 14f))
+        const val SMALL_DP = 600f
+        const val WIDEST_DP = 620f
+        const val SIDE_DP = 28f
+        const val EDGE_DP = 12f
+        const val BETWEEN_DP = 12f
+        const val LEAST_PICTURE_DP = 48f
+        const val TOUCH_DP = 48f
+    }
+}

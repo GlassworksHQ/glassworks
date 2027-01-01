@@ -33,6 +33,7 @@ import android.widget.TextView
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.AppWindow
 import dev.glassworks.setup.LoadingOverlay
+import dev.glassworks.setup.RefusedScreen
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Motion
@@ -92,12 +93,18 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     /** What [again] does while waiting is no use ([stuck]). */
     private var stuck: (() -> Unit)? = null
 
-    /** Optional second action alongside [again] on a [stuck] screen (e.g. "Use another account"). */
-    private val secondAction = button("") {
-        val then = stuckSecond ?: return@button
-        if (SystemClock.elapsedRealtime() - stuckAt > HomeWord.LATE_TAP_MS) then()
-    }
+    /** [stuck]'s second way, "Use another account": Home Assistant refuses this one, which has words of its own ([refused]). */
     private var stuckSecond: (() -> Unit)? = null
+    private val refused by lazy(LazyThreadSafetyMode.NONE) {
+        fun tap(then: () -> Unit) { if (SystemClock.elapsedRealtime() - stuckAt > HomeWord.LATE_TAP_MS) then() }
+        RefusedScreen(context).apply {
+            onRetry = { tap { stuck?.invoke() } }
+            onSwitch = { tap { stuckSecond?.invoke() } }
+            onOther = { leave() }
+            visibility = INVISIBLE
+            this@PocketLoading.addView(this, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+    }
 
     /** What that's about, and since when: a tap on what the button was before doesn't count. */
     private var stuckOn: Any? = null
@@ -144,9 +151,8 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     init {
         setWillNotDraw(false)
         // As wide as their words: with a fixed width Android doesn't lay new words out again, and they end up off the middle.
-        for (v in listOf(word, line, wait, other, again, secondAction, mine)) addView(v, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        for (v in listOf(word, line, wait, other, again, mine)) addView(v, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         for (v in listOf(stack, pocket)) addView(v)
-        secondAction.visibility = GONE
         mine.visibility = GONE
         clock.still = !Motion.animatorsOn(context)
     }
@@ -216,7 +222,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     fun stuck(words: String, why: String, act: String, on: Any?, then: () -> Unit) =
         stuck(words, why, act, on, secondAct = null, secondThen = null, then = then)
 
-    /** As [stuck], with a second button [secondAct] running [secondThen] alongside [act] (e.g. "Use another account"). */
+    /** As [stuck], with a second button [secondAct] running [secondThen] beside [act]: the account is refused, and it looks as on a panel. */
     fun stuck(
         words: String,
         why: String,
@@ -228,21 +234,23 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     ) {
         if (stuck == null || again.text.toString() != act || stuckOn != on) stuckAt = SystemClock.elapsedRealtime()
         stuckOn = on
+        val was = stuckSecond != null
         startOver()
         opened = null
         clock.cover()
         clock.troubled = true
         clock.says = true
-        says(words)
-        wait.text = why
         again.text = act
         stuck = then
-        // The words over two buttons are partly Home Assistant's own: however long, the buttons stay on the screen.
-        wait.maxLines = if (secondAct != null) 5 else Int.MAX_VALUE
         if (secondAct != null && secondThen != null) {
-            secondAction.text = secondAct
             stuckSecond = secondThen
-            secondAction.visibility = VISIBLE
+            line.text = "" // said again once it's wanted again
+            if (refused.say(words, why, act, secondAct) || !was) refused.announce()
+            refused.other(other.text.toString(), offered)
+            requestLayout()
+        } else {
+            says(words)
+            wait.text = why
         }
         changed()
     }
@@ -250,10 +258,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     private fun unstuck() {
         if (stuck == null) return
         stuck = null
-        stuckSecond = null
-        wait.maxLines = Int.MAX_VALUE
-        secondAction.text = ""
-        secondAction.visibility = GONE
+        if (stuckSecond != null) { stuckSecond = null; show(refused, 0f); requestLayout() }
         clock.troubled = false
         again.text = T("pocket.loading.tryNow")
     }
@@ -309,6 +314,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
      */
     fun elsewhere(words: String, offered: Boolean) {
         if (other.text.toString() != words) other.text = words
+        if (stuckSecond != null) refused.other(words, offered)
         if (this.offered == offered) return
         this.offered = offered
         changed()
@@ -436,26 +442,36 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val room = MeasureSpec.makeMeasureSpec((measuredWidth - 2 * SIDE_DP * dp).toInt().coerceAtLeast(0), MeasureSpec.AT_MOST)
         val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        for (v in listOf(word, line, wait, again, secondAction, other, mine)) v.measure(room, any)
+        for (v in listOf(word, line, wait, again, other, mine)) v.measure(room, any)
+        if (stuckSecond != null) refused.measure(MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec((measuredHeight - 2 * REFUSED_EDGE_DP * dp).toInt().coerceAtLeast(0), MeasureSpec.AT_MOST))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
         val h = b - t
         if (w <= 0 || h <= 0) return
+        if (stuckSecond != null) layoutRefused(w, h) else layoutWords(w, h)
+        stack.layout(0, 0, w, h)
+        for (i in stood.indices) stack.stacked(i, standAt, stood[i])
+        full.fill(0f, 0f, w.toFloat(), h.toFloat(), AppWindow.corner(this), standAt.unit) // the page ends with the screen's own corners
+        if (changed) sky(w, h)
+        if (changed || seatAt == null) { // the splash's place is the first screen's: after a turn, the middle of the new one
+            getLocationInWindow(here)
+            val unit = SPLASH_UNIT_DP * dp
+            seatAt = Place(rootView.width / 2f - here[0] - 60 * unit, rootView.height / 2f - here[1] - 60 * unit, unit)
+        }
+        seat()
+        frame()
+    }
+
+    private fun layoutWords(w: Int, h: Int) {
         // The words' room is the same whatever they say, so that the stack never moves for them.
         val lines = line.lineCount * line.lineHeight
         val between = (BUTTONS_GAP_DP * dp).toInt()
-        val hasSecond = stuckSecond != null
-        val both = if (hasSecond) again.measuredWidth + between + secondAction.measuredWidth else again.measuredWidth + between + other.measuredWidth
+        val both = again.measuredWidth + between + other.measuredWidth
         val beside = both <= w - 2 * SIDE_DP * dp
-        val pairH = if (hasSecond) {
-            if (beside) maxOf(again.measuredHeight, secondAction.measuredHeight) else again.measuredHeight + between + secondAction.measuredHeight
-        } else {
-            if (beside) maxOf(again.measuredHeight, other.measuredHeight) else again.measuredHeight + between + other.measuredHeight
-        }
-        val extraOther = if (hasSecond && other.text.isNotEmpty()) between + other.measuredHeight else 0
-        val buttons = pairH + extraOther
+        val buttons = if (beside) maxOf(again.measuredHeight, other.measuredHeight) else again.measuredHeight + between + other.measuredHeight
         val more = if (mine.visibility == GONE) 0 else between + mine.measuredHeight
         val words = word.measuredHeight + lines + maxOf(wait.measuredHeight, wait.lineHeight) + buttons + more + (LINE_GAP_DP + BUTTON_GAP_DP) * dp
         val box = minOf(BOX_DP * dp, h - words - (WORD_GAP_DP + 2 * EDGE_DP) * dp).coerceAtLeast(MIN_BOX_DP * dp)
@@ -469,38 +485,27 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         put(wait, (line.top + lines).toFloat())
         val row = wait.top + maxOf(wait.measuredHeight, wait.lineHeight) + BUTTON_GAP_DP * dp
         put(again, row)
-        if (hasSecond) {
-            put(secondAction, if (beside) row else row + again.measuredHeight + between)
-            if (beside) {
-                again.offsetLeftAndRight((w - both) / 2 - again.left)
-                secondAction.offsetLeftAndRight(again.right + between - secondAction.left)
-            }
-            put(other, row + pairH + between)
-            put(mine, row + buttons + between)
-            aloneX = 0f
-            aloneY = row.toInt() - other.top.toFloat()
-        } else {
-            put(other, if (beside) row else row + again.measuredHeight + between)
-            put(mine, row + buttons + between)
-            val middle = other.left
-            if (beside && other.text.isNotEmpty()) {
-                again.offsetLeftAndRight((w - both) / 2 - again.left)
-                other.offsetLeftAndRight(again.right + between - other.left)
-            }
-            aloneX = (middle - other.left).toFloat()
-            aloneY = row.toInt() - other.top.toFloat()
+        put(other, if (beside) row else row + again.measuredHeight + between)
+        put(mine, row + buttons + between)
+        val middle = other.left
+        if (beside && other.text.isNotEmpty()) {
+            again.offsetLeftAndRight((w - both) / 2 - again.left)
+            other.offsetLeftAndRight(again.right + between - other.left)
         }
-        stack.layout(0, 0, w, h)
-        for (i in stood.indices) stack.stacked(i, standAt, stood[i])
-        full.fill(0f, 0f, w.toFloat(), h.toFloat(), AppWindow.corner(this), standAt.unit) // the page ends with the screen's own corners
-        if (changed) sky(w, h)
-        if (changed || seatAt == null) { // the splash's place is the first screen's: after a turn, the middle of the new one
-            getLocationInWindow(here)
-            val unit = SPLASH_UNIT_DP * dp
-            seatAt = Place(rootView.width / 2f - here[0] - 60 * unit, rootView.height / 2f - here[1] - 60 * unit, unit)
-        }
-        seat()
-        frame()
+        aloneX = (middle - other.left).toFloat()
+        aloneY = row.toInt() - other.top.toFloat()
+    }
+
+    /** [refused] under the stack, or in the middle where only the words have room: the stack waits over the edge then. */
+    private fun layoutRefused(w: Int, h: Int) {
+        val words = refused.measuredHeight
+        val room = h - words - (WORD_GAP_DP + 2 * REFUSED_EDGE_DP) * dp
+        val fits = room >= REFUSED_BOX_DP * dp
+        val box = if (fits) minOf(BOX_DP * dp, room) else MIN_BOX_DP * dp
+        val top = if (fits) minOf(MIDDLE * h - box / 2, h - REFUSED_EDGE_DP * dp - words - WORD_GAP_DP * dp - box) else -2 * box
+        standAt = Place((w - box) / 2, top, box / 120f)
+        val y = (if (fits) top + box + WORD_GAP_DP * dp else (h - words) / 2f).toInt()
+        refused.layout(0, y, w, y + words)
     }
 
     /** How far [other] is from the middle of the first row, where it is while there's no [again]. */
@@ -582,18 +587,16 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
 
         // All of it is out of sight before the page takes touches, for TalkBack too.
         val spoken = if (open >= 0f) 1 - span(open, 0f, 0.25f * clock.unfold) else 1f
-        show(word, PlateStack.OUT.getInterpolation(span(a, 420f, 820f)) * spoken)
-        show(line, clock.said * spoken)
-        show(wait, bad * spoken)
-        show(again, bad * spoken)
         if (stuckSecond != null) {
-            show(secondAction, bad * spoken)
-            secondAction.isEnabled = clock.troubled && open < 0f
-        } else {
-            secondAction.visibility = GONE
-            secondAction.isEnabled = false
+            show(refused, bad * spoken)
+            refused.takesTaps(clock.troubled && open < 0f)
         }
-        show(other, if (!offered || other.text.isEmpty()) 0f else spoken * if (clock.says) clock.said else 1f)
+        val usual = if (stuckSecond != null) 0f else spoken // the words of a refused account are in the place of all these
+        show(word, PlateStack.OUT.getInterpolation(span(a, 420f, 820f)) * usual)
+        show(line, clock.said * usual)
+        show(wait, bad * usual)
+        show(again, bad * usual)
+        show(other, if (!offered || other.text.isEmpty() || stuckSecond != null) 0f else spoken * if (clock.says) clock.said else 1f)
         other.translationX = aloneX * (1 - bad)
         other.translationY = aloneY * (1 - bad)
         other.isEnabled = offered && open < 0f
@@ -739,6 +742,10 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         private const val MIDDLE = 280f / 690f
         private const val EDGE_DP = 24f
         private const val SIDE_DP = 30f
+
+        /** A refused account's words come nearer to the edges before they get smaller, and a stack smaller than this isn't worth its room. */
+        private const val REFUSED_EDGE_DP = 12f
+        private const val REFUSED_BOX_DP = 56f
         private const val WORD_GAP_DP = 20f
         private const val LINE_GAP_DP = 12f
         private const val BUTTON_GAP_DP = 18f

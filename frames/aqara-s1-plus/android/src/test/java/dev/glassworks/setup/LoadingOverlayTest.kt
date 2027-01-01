@@ -367,110 +367,6 @@ class LoadingOverlayTest {
         assertEquals("Trying again in 1 s", LoadingOverlay.unreachableLine(s.copy(host = ""), 9_200))
     }
 
-    /** "Not allowed" on wide (S1 landscape) and narrow (portrait) panels: both buttons fit cleanly, no overlap. */
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    @Test
-    fun deniedScreenFitsBothButtonsWideAndNarrow() {
-        val dir = System.getProperty("s1.mockupDir")?.let { java.io.File(it).apply { mkdirs() } }
-        var primaryClicks = 0
-        var secondaryClicks = 0
-        val denied = LoadingOverlay.State.Offline(
-            title = "Not allowed",
-            detail = "Home Assistant isn't allowing this account: User is not active",
-            action = "Try again",
-            secondaryAction = "Use another account",
-        )
-        for ((name, dims, floor) in listOf(
-            Triple("denied-panel-wide.png", 1440 to 720, 0f),
-            Triple("denied-panel-narrow.png", 720 to 1280, 1.5f),
-        )) {
-            val (w, h) = dims
-            val o = LoadingOverlay(Mockup.activity(), scaleFloor = floor).apply {
-                onAction = { primaryClicks++ }
-                onSecondaryAction = { secondaryClicks++ }
-            }
-            o.show(denied)
-            o.previewBoot(LoadingOverlay.BOOT_END_MS)
-            Mockup.layout(o, w, h)
-            val line = Mockup.label(o, o.lineText)
-            line.requestLayout()
-            Mockup.layout(o, w, h)
-            val word = Mockup.label(o, LoadingOverlay.WORDMARK)
-            val retryBtn = Mockup.label(o, "Try again")
-            val switchBtn = Mockup.label(o, "Use another account")
-            assertEquals("Try again visible", android.view.View.VISIBLE, retryBtn.visibility)
-            assertEquals("Use another account visible", android.view.View.VISIBLE, switchBtn.visibility)
-            assertTrue("line fits: ${line.bottom} < $h", line.bottom < h)
-            assertEquals("no line truncation", o.lineText.length, line.layout.getLineEnd(line.lineCount - 1))
-            for (btn in listOf(retryBtn, switchBtn)) {
-                assertTrue("${btn.text} in x: ${btn.left}..${btn.right} of $w", btn.left >= 0 && btn.right <= w)
-                assertTrue("${btn.text} below wordmark: ${word.bottom} <= ${btn.top}", word.bottom <= btn.top)
-                assertTrue("${btn.text} above line: ${btn.bottom} <= ${line.top}", btn.bottom <= line.top)
-            }
-            val overlaps = retryBtn.left < switchBtn.right && switchBtn.left < retryBtn.right &&
-                retryBtn.top < switchBtn.bottom && switchBtn.top < retryBtn.bottom
-            assertFalse("buttons must not overlap on $name", overlaps)
-            retryBtn.performClick()
-            switchBtn.performClick()
-            if (dir != null) {
-                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                o.draw(android.graphics.Canvas(bmp))
-                java.io.File(dir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            }
-        }
-        assertEquals(2, primaryClicks)
-        assertEquals(2, secondaryClicks)
-    }
-
-    /** 480x480: the NSPanel Pro (gen 2) at its own scale and any other square panel at Android's 160 dpi, and once with larger buttons. */
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "w480dp-h480dp-land-mdpi")
-    @Test fun deniedLongWordsFitOnTheSmallestPanel() { for (floor in listOf(0f, 1.1f)) deniedLongWords(480, 480, floor, "480x480-$floor") }
-
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "w320dp-h320dp-land-hdpi")
-    @Test fun deniedLongWordsFitOnTheSmallestPanelWithLargerButtons() = deniedLongWords(480, 480, 1.1f, "480x480-hdpi")
-
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    @Test fun deniedLongWordsFitOnTheS1() = deniedLongWords(1440, 720, 0f, "1440x720")
-
-    /** However much Home Assistant says, and in the languages with the longest buttons, nothing lies over anything else. */
-    private fun deniedLongWords(w: Int, h: Int, floor: Float, at: String) {
-        Mockup.interFromSources()
-        val auth = dev.glassworks.auth.HaAuth
-        fun check(what: String, reason: String) {
-            val s = LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage(reason), auth.deniedRetry(), auth.deniedSwitchAccount())
-            val o = LoadingOverlay(Mockup.activity(), scaleFloor = floor)
-            o.show(s)
-            o.previewBoot(LoadingOverlay.BOOT_END_MS)
-            Mockup.layout(o, w, h)
-            val line = Mockup.label(o, o.lineText)
-            line.requestLayout() // a new size set the text's size: a screen makes a second pass then
-            Mockup.layout(o, w, h)
-            Mockup.dir?.let { dir ->
-                val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                o.draw(android.graphics.Canvas(b))
-                java.io.File(dir).mkdirs()
-                java.io.File(dir, "denied-panel-$what-$at.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            }
-            val shown = listOf(Mockup.label(o, LoadingOverlay.WORDMARK), Mockup.label(o, s.action!!), Mockup.label(o, s.secondaryAction!!), line)
-            for (v in shown) assertTrue("$what $at: ${v.text} at ${v.left},${v.top}..${v.right},${v.bottom}", v.left >= 0 && v.top >= 0 && v.right <= w && v.bottom <= h)
-            for ((n, a) in shown.withIndex()) for (b in shown.drop(n + 1)) {
-                assertFalse("$what $at: ${a.text} (${a.top}..${a.bottom}) over ${b.text} (${b.top}..${b.bottom})", a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
-            }
-            for (b in shown.subList(1, 3)) assertEquals("$what $at: the whole of ${b.text}", b.text.length, b.layout.getLineEnd(b.lineCount - 1))
-        }
-        try {
-            check("long", "Denied:\r\n\t" + "made up words ".repeat(143))
-            for (language in listOf("de", "pl", "pt-BR")) {
-                dev.glassworks.i18n.Language.setProfile(language)
-                check(language, "User is not active")
-            }
-        } finally {
-            dev.glassworks.i18n.Language.reset()
-        }
-    }
-
     /** #4926: on 480x480 without a boot scale floor, the words stay readable while the mark and wordmark stay put. */
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w480dp-h480dp-notlong-mdpi")
@@ -526,7 +422,6 @@ class LoadingOverlayTest {
 
     private fun assertAllStatesFit(w: Int, h: Int, densityTag: String) {
         Mockup.interFromSources()
-        val auth = dev.glassworks.auth.HaAuth
         try {
             for (fontScale in listOf(1f, 1.3f)) {
                 org.robolectric.RuntimeEnvironment.setFontScale(fontScale)
@@ -542,8 +437,6 @@ class LoadingOverlayTest {
                         "unreachable" to LoadingOverlay.State.Unreachable("homeassistant.local", now + 15_000L),
                         "unreachable-retrying" to LoadingOverlay.State.Unreachable("homeassistant.local", now),
                         "unreachable-other" to LoadingOverlay.State.Unreachable("homeassistant.local", now + 15_000L, other = true),
-                        "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("User is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
-                        "denied-long" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("Denied: " + "word ".repeat(80)), auth.deniedRetry(), auth.deniedSwitchAccount()),
                     )
                     for ((label, s) in cases) {
                         val tag = "$densityTag font=$fontScale lang=$lang state=$label"
@@ -562,7 +455,6 @@ class LoadingOverlayTest {
                             add(word); add(line)
                             if (s is LoadingOverlay.State.Offline) {
                                 s.action?.let { add(Mockup.label(o, it)) }
-                                s.secondaryAction?.let { add(Mockup.label(o, it)) }
                             }
                         }
                         for (v in visible) {
@@ -586,12 +478,10 @@ class LoadingOverlayTest {
                             val visualMargin = (w - lineWidth) / 2f
                             assertTrue("$tag: line $i cramped to edges (margin=$visualMargin)", visualMargin >= 16f)
                         }
-                        if (label != "denied-long") {
-                            assertEquals("$tag: line truncated", o.lineText.length, layout.getLineEnd(layout.lineCount - 1))
-                            for (i in 0 until layout.lineCount) assertEquals("$tag: line $i ellipsized", 0, layout.getEllipsisCount(i))
-                        }
+                        assertEquals("$tag: line truncated", o.lineText.length, layout.getLineEnd(layout.lineCount - 1))
+                        for (i in 0 until layout.lineCount) assertEquals("$tag: line $i ellipsized", 0, layout.getEllipsisCount(i))
                         if (s is LoadingOverlay.State.Offline) {
-                            for (btnText in listOfNotNull(s.action, s.secondaryAction)) {
+                            for (btnText in listOfNotNull(s.action)) {
                                 val btn = Mockup.label(o, btnText)
                                 val bl = checkNotNull(btn.layout)
                                 assertEquals("$tag: button '$btnText' truncated", btnText.length, bl.getLineEnd(bl.lineCount - 1))
@@ -613,13 +503,11 @@ class LoadingOverlayTest {
     @Test
     fun s1MatchesMainNumbersAtDefaultFontScale() {
         Mockup.interFromSources()
-        val auth = dev.glassworks.auth.HaAuth
         val now = SystemClock.elapsedRealtime()
         val states = listOf(
             "connecting" to loading,
             "offline" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
             "unreachable" to LoadingOverlay.State.Unreachable("homeassistant.local", now + 15_000L),
-            "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("User is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
         )
         for ((name, s) in states) {
             val o = LoadingOverlay(Mockup.activity(), scaleFloor = 0f)
@@ -675,13 +563,11 @@ class LoadingOverlayTest {
     @Test
     fun nsPanel120MatchesMainAtFontScale10And13() {
         Mockup.interFromSources()
-        val auth = dev.glassworks.auth.HaAuth
         val now = SystemClock.elapsedRealtime()
         val states = listOf(
             "connecting" to loading,
             "offline" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
             "unreachable" to LoadingOverlay.State.Unreachable("homeassistant.local", now + 15_000L),
-            "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("User is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
         )
         try {
             for (fs in listOf(1f, 1.3f)) {
@@ -724,13 +610,11 @@ class LoadingOverlayTest {
     @Test
     fun nsPanelGen2MatchesMainAtFontScale10And13() {
         Mockup.interFromSources()
-        val auth = dev.glassworks.auth.HaAuth
         val now = SystemClock.elapsedRealtime()
         val states = listOf(
             "connecting" to loading,
             "offline" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
             "unreachable" to LoadingOverlay.State.Unreachable("homeassistant.local", now + 15_000L),
-            "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("User is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
         )
         try {
             for (fs in listOf(1f, 1.3f)) {
@@ -763,11 +647,10 @@ class LoadingOverlayTest {
                         assertEquals("gen2 fs=$fs $name wrap width", 412, line.width)
                         assertEquals("gen2 fs=$fs $name lineCount", 2, line.layout.lineCount)
                         // Offline (1 button) is the point-4 state where main's 46 px space was smaller than the
-                        // 49..55 px button; Denied (2 buttons) keeps main's exact gap (13 px) and lifted layout.
+                        // 49..55 px button.
                         val btn = Mockup.label(o, (s as LoadingOverlay.State.Offline).action!!)
                         assertTrue("gen2 fs=$fs $name gap above button >= 13", btn.top - word.bottom >= 13)
-                        val lastBtn = s.secondaryAction?.let { Mockup.label(o, it) } ?: btn
-                        assertTrue("gen2 fs=$fs $name gap below button >= 13", line.top - lastBtn.bottom >= 13)
+                        assertTrue("gen2 fs=$fs $name gap below button >= 13", line.top - btn.bottom >= 13)
                     }
                 }
             }
@@ -789,13 +672,11 @@ class LoadingOverlayTest {
 
     private fun assertDenseUprightFits(expectedDensity: Float) {
         Mockup.interFromSources()
-        val auth = dev.glassworks.auth.HaAuth
         val now = SystemClock.elapsedRealtime()
         val states = listOf(
             "connecting" to loading,
             "offline" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
             "unreachable" to LoadingOverlay.State.Unreachable("homeassistant.local", now + 15_000L),
-            "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("User is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
         )
         for ((name, s) in states) {
             val o = LoadingOverlay(Mockup.activity(), scaleFloor = 0f)
@@ -813,7 +694,6 @@ class LoadingOverlayTest {
                 add(stack); add(word); add(line)
                 if (s is LoadingOverlay.State.Offline) {
                     s.action?.let { add(Mockup.label(o, it)) }
-                    s.secondaryAction?.let { add(Mockup.label(o, it)) }
                 }
             }
             for (v in visible) assertTrue("1080@${expectedDensity} $name in bounds", v.left >= 0 && v.top >= 0 && v.right <= 1080 && v.bottom <= 1920)
@@ -871,42 +751,29 @@ class LoadingOverlayTest {
         }
     }
 
-    /** #4926: 1-button and 2-button states at 480x480 keep at least 20 px gaps in all languages at fontScale 1.0 and 1.3. */
+    /** #4926: the button at 480x480 keeps at least 20 px gaps in all languages at fontScale 1.0 and 1.3. */
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w480dp-h480dp-notlong-mdpi")
     @Test
     fun smallSquareButtonsKeepClearGaps() {
         Mockup.interFromSources()
-        val auth = dev.glassworks.auth.HaAuth
         try {
             for (fs in listOf(1f, 1.3f)) {
                 org.robolectric.RuntimeEnvironment.setFontScale(fs)
                 for (lang in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) {
                     dev.glassworks.i18n.Language.setProfile(lang)
-                    val cases = listOf(
-                        "offline" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
-                        "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("User is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
-                    )
-                    for ((name, s) in cases) {
-                        val tag = "gaps fs=$fs lang=$lang state=$name"
-                        val o = LoadingOverlay(Mockup.activity(), scaleFloor = 0f)
-                        o.show(s)
-                        o.previewBoot(LoadingOverlay.BOOT_END_MS)
-                        Mockup.layout(o, 480, 480)
-                        val stack = (0 until o.childCount).map { o.getChildAt(it) }.single { it is dev.glassworks.ui.StackView }
-                        val word = Mockup.label(o, LoadingOverlay.WORDMARK)
-                        val line = Mockup.label(o, o.lineText)
-                        val primary = Mockup.label(o, s.action!!)
-                        val secondary = s.secondaryAction?.let { Mockup.label(o, it) }
-                        val topBtn = if (secondary != null && secondary.top < primary.top) secondary else primary
-                        val bottomBtn = if (secondary != null && secondary.bottom > primary.bottom) secondary else primary
-                        assertTrue("$tag: gap above button (${topBtn.top - word.bottom} < 20)", topBtn.top - word.bottom >= 20)
-                        assertTrue("$tag: gap below button (${line.top - bottomBtn.bottom} < 20)", line.top - bottomBtn.bottom >= 20)
-                        if (secondary != null && primary.bottom <= secondary.top) {
-                            assertTrue("$tag: gap between stacked buttons (${secondary.top - primary.bottom} < 20)", secondary.top - primary.bottom >= 20)
-                        }
-                        assertEquals("$tag: stack lifted without shrinking", 75, stack.width)
-                    }
+                    val tag = "gaps fs=$fs lang=$lang"
+                    val o = LoadingOverlay(Mockup.activity(), scaleFloor = 0f)
+                    o.show(LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION))
+                    o.previewBoot(LoadingOverlay.BOOT_END_MS)
+                    Mockup.layout(o, 480, 480)
+                    val stack = (0 until o.childCount).map { o.getChildAt(it) }.single { it is dev.glassworks.ui.StackView }
+                    val word = Mockup.label(o, LoadingOverlay.WORDMARK)
+                    val line = Mockup.label(o, o.lineText)
+                    val button = Mockup.label(o, OfflineText.SETUP_ACTION)
+                    assertTrue("$tag: gap above button (${button.top - word.bottom} < 20)", button.top - word.bottom >= 20)
+                    assertTrue("$tag: gap below button (${line.top - button.bottom} < 20)", line.top - button.bottom >= 20)
+                    assertEquals("$tag: stack lifted without shrinking", 75, stack.width)
                 }
             }
         } finally {

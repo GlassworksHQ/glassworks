@@ -32,7 +32,8 @@ private val T = Catalog("onboarding")
  * reference page scaled to the screen), on flat night, and only the line under them changes: the
  * boot's "On Aqara S1 Plus" becomes the state ("Starting up", "Connecting to Wi-Fi…", "Connecting to Home
  * Assistant · host"). The stack tells the state as drawn: light rising while it connects, dimmed plates
- * when there is no network to use, the top plate rose and dashed when Home Assistant doesn't answer.
+ * when there is no network to use, the top plate rose and dashed when Home Assistant doesn't answer. A refused account
+ * is nothing to wait for: it has a screen of its own over all that ([RefusedScreen]).
  *
  * The first frame is the boot's own ([bootRest], drawn at its trim offset) and fades into the live stack,
  * so nothing jumps. A new state shows only once it has held for [SETTLE_MS], and the one shown stays at
@@ -51,22 +52,24 @@ class LoadingOverlay(
         /** Light rising: on the way. [detail] is the host, or a line of text when [host] is false. */
         data class Connecting(val title: String, val detail: String, val host: Boolean = true) : State
 
-        /** Nothing to wait for (Wi-Fi off, no network, account denied): dimmed plates and, when given, one or two ways to fix it. */
+        /** Nothing to wait for (Wi-Fi off, no network): dimmed plates and, when given, a way to fix it. With a [secondaryAction], the account is refused. */
         data class Offline(
             val title: String,
             val detail: String,
             val action: String? = null,
             val secondaryAction: String? = null,
-        ) : State
+        ) : State {
+            val refused get() = action != null && secondaryAction != null
+        }
 
         /** Home Assistant doesn't answer: the top plate rose and dashed, and when it tries again. [other]: another one does. */
         data class Unreachable(val host: String, val retryAt: Long, val other: Boolean = false) : State
     }
 
-    /** The [State.Offline] primary button. */
+    /** The [State.Offline] button, and "Try again" where the account is refused. */
     var onAction: (() -> Unit)? = null
 
-    /** The [State.Offline] secondary button (e.g. "Use another account" on the denied screen). */
+    /** "Use another account" where it's refused. */
     var onSecondaryAction: (() -> Unit)? = null
 
     var isShowing = false
@@ -108,12 +111,26 @@ class LoadingOverlay(
     private var measuredW = 0
     private var measuredH = 0
 
-    /** [State.Offline]'s buttons, the primary one first. Made when one is first shown: most starts never need them. */
-    private val buttons = lazy(LazyThreadSafetyMode.NONE) {
-        val g = Glass(context)
-        listOf(g.ghost("").apply { setOnClickListener { onAction?.invoke() } }, g.ghost("").apply { setOnClickListener { onSecondaryAction?.invoke() } })
-            .onEach { it.visibility = View.GONE; addView(it, indexOfChild(rest), LayoutParams(-2, -2)) }
+    /** [State.Offline]'s button. Made when it's first shown, as [refused] is: most starts never need them. */
+    private val button = lazy(LazyThreadSafetyMode.NONE) {
+        Glass(context).ghost("").apply { setOnClickListener { onAction?.invoke() } }.also { under(it, LayoutParams(-2, -2)) }
     }
+
+    /** The whole screen once Home Assistant refuses the account: it covers the boot's mark and the line. */
+    private val refused = lazy(LazyThreadSafetyMode.NONE) {
+        RefusedScreen(context, StackView(context).apply { viewBox = true; looks = List(3) { Look.DIM } }).apply {
+            setBackgroundColor(Glass.BG)
+            onRetry = { onAction?.invoke() }
+            onSwitch = { onSecondaryAction?.invoke() }
+            under(this, LayoutParams(-1, -1))
+        }
+    }
+
+    /** Over everything but the boot's picture. */
+    private fun under(v: View, at: LayoutParams) { v.visibility = View.GONE; addView(v, indexOfChild(rest), at) }
+
+    /** What comes and goes with a state: the line, or the whole of [refused]. */
+    private fun words(): View = if ((state as? State.Offline)?.refused == true) refused.value else line
 
     /** The boot's device line, in its small spaced capitals ("" without a boot frame). */
     private val deviceLine = bootRest?.line?.uppercase().orEmpty()
@@ -189,6 +206,7 @@ class LoadingOverlay(
         val sx = w / 2f - STACK_CSS / 2 * scale
         val sy = lockTop * scale
         stack.layout(sx.toInt(), sy.toInt(), sx.toInt() + stack.measuredWidth, sy.toInt() + stack.measuredHeight)
+        if (refused.isInitialized()) refused.value.run { if (visibility == View.VISIBLE) layout(0, 0, w, h) }
         bootRest?.let { br -> rest.layout(br.left, br.top, br.left + rest.measuredWidth, br.top + rest.measuredHeight) }
         val wordTop = ((lockTop + STACK_CSS + GAP_CSS) * scale).toInt()
         word.layout(0, wordTop, w, wordTop + word.measuredHeight)
@@ -203,29 +221,21 @@ class LoadingOverlay(
         line.layout(lineLeft, lineTop, lineLeft + line.measuredWidth, lineTop + line.measuredHeight)
         val baseGap = (12f * scale).toInt().coerceAtLeast(8)
         val gap = if (isEnlarged) maxOf(baseGap, 20) else baseGap
-        // Offline's action button(s): between the wordmark and the line.
-        val shown = if (buttons.isInitialized()) buttons.value.filter { it.visibility == View.VISIBLE } else emptyList()
-        if (shown.isEmpty()) {
+        // Offline's action button: between the wordmark and the line.
+        val v = if (button.isInitialized()) button.value.takeIf { it.visibility == View.VISIBLE } else null
+        if (v == null) {
             if (!isBoot && state is State.Unreachable && word.bottom > lineTop - gap) {
                 makeRoom(lineTop - gap, baseGap, (GAP_CSS * scale).toInt())
             }
             return
         }
         val side = (24f * scale).toInt().coerceAtLeast(16)
-        val room = (w - 2 * side).coerceAtLeast(0)
-        for (v in shown) v.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
-        val beside = shown.sumOf { it.measuredWidth } + gap * (shown.size - 1) <= room
-        val tall = if (beside) shown.maxOf { it.measuredHeight } else shown.sumOf { it.measuredHeight } + gap * (shown.size - 1)
-        // Lift the wordmark and stack only by what is missing for the wanted gaps above and below the button(s).
-        makeRoom(lineTop - tall - 2 * gap, baseGap, (GAP_CSS * scale).toInt())
-        var y = ((word.bottom + lineTop) / 2f - tall / 2f).toInt()
-        var x = (w - shown.sumOf { it.measuredWidth } - gap * (shown.size - 1)) / 2
-        for (v in shown) {
-            val left = if (beside) x else (w - v.measuredWidth) / 2
-            val top = if (beside) y + (tall - v.measuredHeight) / 2 else y
-            v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
-            if (beside) x += v.measuredWidth + gap else y += v.measuredHeight + gap
-        }
+        v.measure(MeasureSpec.makeMeasureSpec((w - 2 * side).coerceAtLeast(0), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+        // Lift the wordmark and stack only by what is missing for the wanted gaps above and below the button.
+        makeRoom(lineTop - v.measuredHeight - 2 * gap, baseGap, (GAP_CSS * scale).toInt())
+        val y = ((word.bottom + lineTop) / 2f - v.measuredHeight / 2f).toInt()
+        val x = (w - v.measuredWidth) / 2
+        v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
     }
 
     /** Moves the wordmark up to end at [bottom] if it's lower, with the stack over it, smaller if it must be, from [top] down. */
@@ -287,6 +297,7 @@ class LoadingOverlay(
             removeCallbacks(settle)
             state = s
             if (bootLine != true) line.text = formatLine(s) // during the device line, the handoff shows it after
+            if (s is State.Offline && sayRefused(s)) refused.value.announce()
             return
         }
         target = s
@@ -294,7 +305,7 @@ class LoadingOverlay(
         removeCallbacks(settle)
         // A fade already running ends on the words it started with, never this newer state's (verifier
         // 4bc205dc): stop it; settle starts a new one. The boot's handoff drives the line itself.
-        if (boot?.isRunning != true) { line.animate().cancel(); line.alpha = 1f; state?.let { line.text = formatLine(it) } }
+        if (boot?.isRunning != true) { words().run { animate().cancel(); alpha = 1f }; state?.let { line.text = formatLine(it) } }
         postDelayed(settle, maxOf(SETTLE_MS, HOLD_MS - (now - shownSince)))
     }
 
@@ -333,14 +344,15 @@ class LoadingOverlay(
         val handoff = boot?.takeIf { it.isRunning }?.let { BOOT_END_MS - it.currentPlayTime } ?: 0L
         if (wait > 0 || handoff > 0) { postDelayed(settle, maxOf(wait, handoff, 16L)); return }
         // The line fades to the new words; the stack takes the new state's look.
-        line.animate().cancel()
-        line.animate().alpha(0f).setStartDelay(0).setDuration(160).withEndAction { fadedOut(t) }.start()
+        val words = words()
+        words.animate().cancel()
+        words.animate().alpha(0f).setStartDelay(0).setDuration(160).withEndAction { fadedOut(t) }.start()
     }
 
-    /** The line has faded out for [asked]: show the newest state asked for, if it changed meanwhile. Public for tests. */
+    /** The words have faded out for [asked]: show the newest state asked for, if it changed meanwhile. Public for tests. */
     fun fadedOut(asked: State) {
         bind(target ?: asked, SystemClock.uptimeMillis())
-        line.animate().alpha(1f).setDuration(260).start()
+        words().run { alpha = 0f; animate().alpha(1f).setDuration(260).start() }
     }
 
     private fun bind(s: State, now: Long) {
@@ -348,7 +360,8 @@ class LoadingOverlay(
         shownSince = now
         countdownDigits = 2
         removeCallbacks(tick)
-        if (buttons.isInitialized()) buttons.value.forEach { it.visibility = View.GONE }
+        if (button.isInitialized()) button.value.visibility = View.GONE
+        if (refused.isInitialized()) refused.value.visibility = View.GONE
         configureLineWrap(boot = false, s = s, enlarged = width > 0 && enlarged())
         styleLine(boot = false)
         line.text = formatLine(s)
@@ -357,9 +370,10 @@ class LoadingOverlay(
             is State.Offline -> {
                 stack.looks = listOf(Look.DIM, Look.DIM, Look.DIM)
                 stack.rising = false
-                listOf(s.action, s.secondaryAction).forEachIndexed { i, label ->
-                    if (label != null) buttons.value[i].apply { text = label; visibility = View.VISIBLE }
-                }
+                if (s.refused) {
+                    sayRefused(s)
+                    refused.value.run { visibility = View.VISIBLE; announce() }
+                } else if (s.action != null) button.value.apply { text = s.action; visibility = View.VISIBLE }
             }
             is State.Unreachable -> {
                 stack.looks = listOf(Look.PROBLEM, Look.OUTLINE, Look.OUTLINE)
@@ -367,8 +381,15 @@ class LoadingOverlay(
                 postDelayed(tick, 1000)
             }
         }
+        words().run {
+            alpha = 1f
+            word.importantForAccessibility = if (this === line) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO // it's covered
+        }
         requestLayout()
     }
+
+    private fun sayRefused(s: State.Offline): Boolean =
+        s.refused && refused.value.say(s.title, s.detail, s.action.orEmpty(), s.secondaryAction.orEmpty())
 
     /**
      * The first frame: the boot's own, with its device line; then the live stack settles from the boot's
@@ -422,11 +443,13 @@ class LoadingOverlay(
             line.text = if (device) deviceLine else state?.let { formatLine(it) }.orEmpty()
             requestLayout()
         }
+        val come = ((after - out) / LINE_IN_MS.toFloat()).coerceIn(0f, 1f)
         line.alpha = when {
             device && restShown -> 0f
             device -> 1f - (after / LINE_OUT_MS.toFloat()).coerceIn(0f, 1f)
-            else -> ((after - out) / LINE_IN_MS.toFloat()).coerceIn(0f, 1f)
+            else -> come
         }
+        words().let { if (it !== line) it.alpha = come }
     }
 
     /** The boot's last frame is on screen (tests). */
@@ -472,13 +495,11 @@ class LoadingOverlay(
         val lines = when {
             boot -> 1
             enlarged -> when {
-                s is State.Offline && s.secondaryAction != null -> 3
                 s is State.Offline -> 12
                 s is State.Unreachable && s.other -> 10
                 s is State.Unreachable -> 5
                 else -> 5
             }
-            s is State.Offline && s.secondaryAction != null -> 3
             s is State.Offline -> 12 // as many as the way out takes: its last step is the one that helps
             s is State.Unreachable && s.other -> if (scaleFloor > 0f) 8 else 4
             s is State.Unreachable && scaleFloor > 0f -> 5
@@ -487,12 +508,12 @@ class LoadingOverlay(
         val ellipsize = when {
             boot -> if (scaleFloor > 0f) TextUtils.TruncateAt.END else null
             enlarged -> when {
-                s is State.Offline && s.secondaryAction == null -> null
+                s is State.Offline -> null
                 s is State.Unreachable && s.other -> null
                 else -> TextUtils.TruncateAt.END
             }
-            s is State.Offline && s.secondaryAction == null -> null
-            else -> if (scaleFloor > 0f || lines == 3) TextUtils.TruncateAt.END else null
+            s is State.Offline -> null
+            else -> if (scaleFloor > 0f) TextUtils.TruncateAt.END else null
         }
         val strategy = if (!boot && enlarged) Layout.BREAK_STRATEGY_BALANCED else defaultBreak
         if (lines != appliedLines) {
@@ -605,6 +626,7 @@ class LoadingOverlay(
         const val BOOT_GLOW = 0.90f
 
         private fun sameKind(a: State?, b: State?): Boolean = when {
+            a is State.Offline && b is State.Offline -> a.refused && b.refused
             a is State.Unreachable && b is State.Unreachable -> a.host == b.host && a.other == b.other
             else -> false
         }
@@ -612,7 +634,7 @@ class LoadingOverlay(
         /** The one line under the wordmark. */
         fun lineOf(s: State, now: Long = SystemClock.elapsedRealtime()): String = when (s) {
             is State.Connecting -> if (s.detail.isEmpty()) s.title else "${s.title} · ${s.detail}"
-            is State.Offline -> if (s.detail.isEmpty()) s.title else "${s.title} · ${s.detail}"
+            is State.Offline -> if (s.refused) "" else if (s.detail.isEmpty()) s.title else "${s.title} · ${s.detail}"
             is State.Unreachable -> "$UNREACHABLE · ${unreachableLine(s, now)}" + if (s.other) "\n" + T("onboarding.loading.other") else ""
         }
 

@@ -11,6 +11,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
@@ -20,11 +21,15 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.testing.FreshFrames
 import dev.glassworks.testing.RepoFiles
+import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import java.io.File
 import java.time.Duration
@@ -96,7 +101,9 @@ class PocketLoadingTest {
     }
 
     private fun said() = texts().filter { it.isShown && it.alpha > 0.5f }.map { it.text.toString() }
-    private fun texts() = (0 until loading.childCount).map(loading::getChildAt).filterIsInstance<TextView>().filter { it.text.isNotEmpty() }
+    private fun texts() = views(loading).filterIsInstance<TextView>().filter { it.text.isNotEmpty() }
+    private fun views(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+    private fun place(v: View) = Rect(0, 0, v.width, v.height).also { loading.offsetDescendantRectToMyCoords(v, it) }
     private val name = "Glassworks Pocket"
 
     @Test fun onlyASlowConnectionNeedsWords() {
@@ -515,57 +522,76 @@ class PocketLoadingTest {
         assertEquals(View.GONE, loading.visibility)
     }
 
-    @Test fun deniedScreenShowsBothButtonsAndWayOutWithoutOverlap() {
+    /** As on a panel (#4789): the heading, the reason in white, the two buttons, and the way to another home under them, quieter. */
+    @Test fun aRefusedAccountIsAsOnAPanel() {
         var retried = 0
         var switched = 0
         withElsewhere("Open another home")
         pass(2_000)
-        loading.stuck(
-            words = "Not allowed",
-            why = "Home Assistant isn't allowing this account: User is not active",
-            act = "Try again",
-            on = 1L,
-            secondAct = "Use another account",
-            secondThen = { switched++ },
-        ) { retried++ }
+        fun refused(why: String) = loading.stuck("Not allowed", why, "Try again", 1L, "Use another account", { switched++ }) { retried++ }
+        refused("Home Assistant isn't allowing this account: User is not active")
         loading.elsewhere("Open another home", true)
         pass(1_500)
-        val visible = said()
-        assertTrue("title visible: $visible", "Not allowed" in visible)
-        assertTrue("reason visible: $visible", "Home Assistant isn't allowing this account: User is not active" in visible)
-        val retryBtn = button("Try again")
-        val switchBtn = button("Use another account")
-        val otherBtn = button("Open another home")
-        for (b in listOf(retryBtn, switchBtn, otherBtn)) {
-            assertEquals("${b.text} visible", View.VISIBLE, b.visibility)
-            assertTrue("${b.text} opaque", b.alpha > 0.9f)
-            assertTrue("${b.text} in bounds x: ${b.left}..${b.right} of ${loading.width}", b.left >= 0 && b.right <= loading.width)
-            assertTrue("${b.text} in bounds y: ${b.bottom} <= ${loading.height}", b.bottom <= loading.height)
-        }
-        val btns = listOf(retryBtn, switchBtn, otherBtn)
-        for (i in btns.indices) for (j in i + 1 until btns.size) {
-            val a = btns[i]; val b = btns[j]
-            val overlap = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
-            assertFalse("${a.text} overlaps ${b.text}", overlap)
-        }
-        retryBtn.performClick()
-        switchBtn.performClick()
-        otherBtn.performClick()
-        assertEquals(1, retried)
-        assertEquals(1, switched)
-        assertEquals(1, left)
-        System.getProperty("s1.mockupDir")?.let { dir ->
-            File(dir).mkdirs()
-            val bmp = picture()
-            File(dir, "denied-pocket.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
+        assertEquals("nothing else, and in this order", listOf("Not allowed", "Home Assistant isn't allowing this account: User is not active", "Try again", "Use another account", "Open another home"), said())
+        val (title, why, retry, switch, other) = texts().filter { it.isShown }
+        assertTrue(title.isAccessibilityHeading)
+        assertEquals(listOf(Glass.TX, Glass.TX), listOf(title, why).map { it.currentTextColor })
+        assertTrue("quieter", other.background == null && other.currentTextColor == Glass.MU && switch.background != null)
+        for (b in listOf(retry, switch, other)) b.performClick()
+        assertEquals(listOf(1, 1, 1), listOf(retried, switched, left))
+        // While the finder is open the third one is away, and nothing moves for it.
+        val at = listOf(title, why, retry, switch).map(::place)
+        loading.elsewhere("Open another home", false)
+        layout(loading.width, loading.height)
+        assertEquals(4, said().size)
+        assertEquals(at, listOf(title, why, retry, switch).map(::place))
+        loading.connecting("homeassistant.local")
+        pass(4_000)
+        assertEquals("nothing of it stays", listOf(name, "Connecting to homeassistant.local"), said().take(2))
+        assertFalse("Not allowed" in said())
     }
 
-    @Test @Config(qualifiers = "w280dp-h560dp-xhdpi") fun deniedLongWordsFitAt280dp() = deniedLongWords("280dp")
-    @Test fun deniedLongWordsFitAt360dp() = deniedLongWords("360dp")
+    @Test fun aTapThatWasOnItsWayToARefusedAccountsButtonsDoesntCount() {
+        var pressed = 0
+        shown()
+        loading.stuck("Not allowed", "Why", "Try again", 1L, "Use another account", { pressed++ }) { pressed++ }
+        pass(64)
+        val buttons = views(loading).single { it is ScrollView }.let(::views).filter { it is TextView && it.isClickable }
+        assertEquals(3, buttons.size)
+        for (b in buttons.take(2)) b.performClick()
+        assertEquals(0, pressed)
+    }
 
-    /** However much Home Assistant says, and in the languages with the longest buttons, all of it is on the screen. */
-    private fun deniedLongWords(at: String) {
+    @Test fun talkBackSaysThatTheAccountIsRefused() {
+        shadowOf(app.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager).setEnabled(true)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val spoken = mutableListOf<String>()
+        page = Page(activity)
+        loading = PocketLoading(activity, { page }, { tries++ })
+        activity.setContentView(object : FrameLayout(activity) {
+            override fun onRequestSendAccessibilityEvent(child: View, event: AccessibilityEvent): Boolean {
+                if (event.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT) spoken += event.text.joinToString()
+                return false
+            }
+        }.apply { addView(page); addView(loading) }, ViewGroup.LayoutParams(-1, -1))
+        pass(48)
+        loading.connecting("homeassistant.local")
+        loading.clock.start()
+        pass(2_000)
+        repeat(2) {
+            loading.stuck("Not allowed", "User is not active", "Try again", 1L, "Use another account", {}) {}
+            pass(1_000)
+        }
+        assertEquals("once, though it's set again", listOf("Not allowed. User is not active"), spoken)
+    }
+
+    @Test @Config(qualifiers = "w280dp-h560dp-xhdpi") fun aRefusedAccountFitsAt280dp() = refusedFits("280dp") { it == "130-long" }
+    @Test fun aRefusedAccountFitsAt360dp() = refusedFits("360dp")
+    @Test @Config(qualifiers = "w767dp-h360dp-land-xhdpi") fun aRefusedAccountFitsSideways() = refusedFits("sideways")
+    @Test @Config(qualifiers = "w360dp-h300dp-land-xhdpi") fun aRefusedAccountInHalfAScreenScrolls() = refusedFits("half") { true }
+
+    /** However much Home Assistant says, in large text and in the languages with the longest buttons, all of it is on the screen or a scroll away. */
+    private fun refusedFits(at: String, mayScroll: (String) -> Boolean = { false }) {
         val all = dev.glassworks.i18n.Catalog("pocket")
         fun check(what: String, reason: String) {
             withElsewhere(all("pocket.homes.others"))
@@ -575,24 +601,43 @@ class PocketLoadingTest {
             pass(1_500)
             System.getProperty("s1.mockupDir")?.let { dir ->
                 File(dir).mkdirs()
-                File(dir, "denied-pocket-$what-$at.png").outputStream().use { picture().compress(Bitmap.CompressFormat.PNG, 100, it) }
+                File(dir, "pocket-$at-$what.png").outputStream().use { picture().compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
-            val shown = texts().filter { it.isShown && it.alpha > 0.9f && it.text.isNotEmpty() }
-            for (words in listOf(HaAuth.deniedTitle(), HaAuth.deniedRetry(), HaAuth.deniedSwitchAccount(), all("pocket.homes.others"))) assertEquals("$what: $words", 1, shown.count { it.text.toString() == words })
-            assertEquals("$what: the reason too", 6, shown.size) // and the app's name
-            for (v in shown) assertTrue("$what: ${v.text} at ${v.left},${v.top}..${v.right},${v.bottom} of ${loading.width}x${loading.height}", v.left >= 0 && v.top >= 0 && v.right <= loading.width && v.bottom <= loading.height)
-            for ((n, a) in shown.withIndex()) for (b in shown.drop(n + 1)) {
-                assertFalse("$what: ${a.text} over ${b.text}", a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+            val shown = texts().filter { it.isShown && it.alpha > 0.9f }
+            assertEquals(what, listOf(HaAuth.deniedTitle(), HaAuth.deniedMessage(reason), HaAuth.deniedRetry(), HaAuth.deniedSwitchAccount(), all("pocket.homes.others")), shown.map { it.text.toString() })
+            for (v in shown) v.layout.let { l ->
+                assertEquals("$what: the whole of ${v.text}", v.text.length, l.getLineEnd(l.lineCount - 1))
+                assertTrue("$what: ${v.text} cut off", (0 until l.lineCount).all { l.getEllipsisCount(it) == 0 } && l.height <= v.height)
             }
+            val scroll = views(loading).filterIsInstance<ScrollView>().single()
+            val scrolls = mayScroll(what)
+            if (!scrolls) assertFalse("$what: fits", scroll.canScrollVertically(1))
+            val (retry, switch) = shown.slice(2..3).map(::place)
+            val between = if (retry.top == switch.top) switch.left - retry.right else switch.top - retry.bottom
+            assertEquals("$what: room between the buttons", (12 * loading.resources.displayMetrics.density).toInt(), between)
+            val at = shown.map(::place)
+            for ((n, a) in at.withIndex()) {
+                assertTrue("$what: ${shown[n].text} at $a", a.left >= 0 && a.right <= loading.width && a.top >= 0 && (scrolls || a.bottom <= loading.height))
+                for (b in at.drop(n + 1)) assertFalse("$what: $a over $b", Rect.intersects(a, b))
+            }
+            scroll.scrollTo(0, 10_000)
+            assertTrue("$what: the last one is reached", place(shown.last()).bottom <= loading.height)
         }
         try {
-            check("long", "Denied:\n\t" + "made up words ".repeat(143))
-            for (language in listOf("de", "pl", "pt-BR")) {
-                dev.glassworks.i18n.Language.setProfile(language)
-                check(language, "User is not active")
+            for (font in listOf(1f, 1.3f)) {
+                RuntimeEnvironment.setFontScale(font)
+                val size = if (font == 1f) "" else "130-"
+                check("${size}short", "User is not active")
+                check("${size}long", "This account can only sign in from the local network. Ask whoever looks after Home Assistant to allow it from here, or sign in with another one")
+                for (language in listOf("de", "pl", "pt-BR")) {
+                    dev.glassworks.i18n.Language.setProfile(language)
+                    check(size + language, "User is not active")
+                }
+                dev.glassworks.i18n.Language.reset()
             }
         } finally {
             dev.glassworks.i18n.Language.reset()
+            RuntimeEnvironment.setFontScale(1f)
         }
     }
 
