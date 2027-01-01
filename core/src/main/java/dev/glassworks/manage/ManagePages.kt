@@ -825,6 +825,7 @@ ${foot(viewer)}"""
         }
         val label = manageText("manage.about.optimized")
         val hint = when {
+            state == Optimization.YES -> null
             report.failed -> manageText("manage.about.optimizeFailed")
             state == Optimization.NO && report.attempted -> manageText("manage.about.stillSlow")
             report.canOptimize -> manageText("manage.about.optimizeHint")

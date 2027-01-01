@@ -86,7 +86,9 @@ class ManageAboutStarTest {
             f.optimization = state
             f.canOptimize = true
             val page = b.get("/about").text()
-            assertTrue(state.name, "Try again in a few minutes, or restart the panel first. The last try didn't finish." in page)
+            val retry = "Try again in a few minutes, or restart the panel first. The last try didn't finish."
+            assertEquals(state.name, state != Optimization.YES, retry in page)
+            if (state == Optimization.YES) assertTrue("<em>Yes</em>" in page)
             assertFalse(state.name, "Makes Glassworks open faster" in page)
         }
     }
