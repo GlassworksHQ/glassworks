@@ -2974,6 +2974,23 @@ class TestNetwork(unittest.TestCase):
         self.assertIn("**The app lost the test dashboard** before graded run 2, so it crashed or was restarted", R.markdown(rep))
         self.assertEqual(rep["grade"], self.rep["grade"])            # said, not graded
 
+    def test_the_test_homes_number_is_in_the_report_and_the_summary(self):
+        """A run that doesn't say is home 1, and its report and summary stay as they were."""
+        self.assertNotIn("test_home", self.rep)
+        self.assertNotIn("Test home", R.markdown(self.rep))
+        self.assertNotIn("test_home", S.measurements(self.rep))
+        with open(os.path.join(self.dir, "device.json")) as f:
+            dev = json.load(f)
+        self.write("device.json", dict(dev, test_home=2))
+        rep = R.build(self.dir)
+        self.write("device.json", dev)
+        self.assertEqual(rep["test_home"], 2)
+        self.assertNotIn("test_home", rep["frame"]["device"])                          # said once
+        self.assertEqual(len([ln for ln in R.markdown(rep).splitlines() if "**Test home 2:**" in ln]), 1)
+        self.assertEqual(S.measurements(rep)["test_home"], 2)
+        self.assertEqual(rep["grade"], self.rep["grade"])            # said, not graded
+        self.assertEqual(rep["clarity"], self.rep["clarity"])        # not a new version of Clarity
+
     def test_without_the_lan_the_summary_says_nothing_of_it(self):
         self.assertNotIn("ha_transport", self.rep)
         self.assertNotIn("ha_transport", S.measurements(self.rep))
@@ -3370,6 +3387,23 @@ class Regrade(unittest.TestCase):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("the raw files aren't the runs their names say (refstart-4.json says run 1)", p.stderr)
         with open(os.path.join(self.dir, "report.json")) as f:
+            self.assertEqual(f.read(), before)
+
+    def test_raw_files_and_a_report_from_two_test_homes_arent_one_run(self):
+        """A report says its test home; one that doesn't is from home 1."""
+        with open(os.path.join(self.dir, "device.json")) as f:
+            dev = json.load(f)
+        self.write("device.json", dict(dev, test_home=2))
+        self.assertEqual(self.regrade(self.dir).returncode, 0)
+        path = os.path.join(self.dir, "report.json")
+        with open(path) as f:
+            before = f.read()
+        self.assertEqual(json.loads(before)["test_home"], 2)
+        self.write("device.json", dev)
+        p = self.regrade(self.dir)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("report.json is from test home 2, the raw files from test home 1", p.stderr)
+        with open(path) as f:
             self.assertEqual(f.read(), before)
 
     def test_raw_files_that_lost_other_evidence_dont_overwrite_the_report(self):

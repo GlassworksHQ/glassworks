@@ -59,6 +59,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import clock as C  # noqa: E402
+import dashboards  # noqa: E402
 import opensplit as S  # noqa: E402
 import perflib as P  # noqa: E402
 
@@ -486,6 +487,7 @@ def cmd_device(dev, a):
         "touch": P.frame_touch(FRAMES, a.frame),
         # The engine that drew the page (run.sh --engine; cmd_engine): web (GeckoView) or vitro.
         "engine": dev.engine,
+        "test_home": dashboards.TEST_HOME,      # the fake home this checkout serves
         "measured_on": time.strftime("%Y-%m-%d", time.gmtime()),   # UTC date of the run, from this computer
         "model": props["ro.product.model"], "manufacturer": props["ro.product.manufacturer"],
         "android": props["ro.build.version.release"], "api": int(props["ro.build.version.sdk"] or 0),

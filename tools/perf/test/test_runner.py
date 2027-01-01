@@ -36,6 +36,7 @@ def port(n):
 
 
 sys.path.insert(0, os.path.dirname(HERE))
+import dashboards  # noqa: E402
 import fakeha  # noqa: E402
 import perfrun  # noqa: E402
 import opensplit as S  # noqa: E402
@@ -138,6 +139,7 @@ class Runner(unittest.TestCase):
         self.assertEqual(r["schema"], "glassworks.perf/4")
         self.assertEqual(r["frame"]["device"]["head"], "standard")
         self.assertEqual(r["frame"]["device"]["model"], "Test Panel")
+        self.assertEqual(r["test_home"], dashboards.TEST_HOME)
         self.assertEqual(r["frame"]["app"]["geckoview"], "159.0")
         g = r["grade"]
         self.assertEqual(g["grade"], "A+")                          # the fake panel holds 60 fps everywhere
