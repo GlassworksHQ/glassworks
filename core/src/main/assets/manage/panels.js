@@ -8,7 +8,7 @@
 // signed in, and copies settings from one panel to another. No panel sees another's requests. The token goes
 // only to a device Home Assistant lists as a Glassworks panel that answers as one first (readPanel).
 
-import { words, fill, panelKeep, authorizeUrl, base64url, copyRows, panelAccess, panelForget, panelsFrom, pkceChallenge, plan, readPanel, revokeAt, storedFor, tokenRequest, usable } from './panels-core.js';
+import { words, fill, panelKeep, authorizeUrl, base64url, copyRows, current, panelAccess, panelForget, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, storedFor, tokenRequest, usable } from './panels-core.js';
 import { readHealth } from './panels-fleet.js';
 import { countText, h, head, pressing, redraw } from './panels-bits.js';
 import { cards } from './panels-cards.js';
@@ -436,7 +436,7 @@ async function checkAll() {
 // ------------------------------------------------------------------ copying settings
 
 function options(selected, skip) {
-  return panels.filter((p) => usable(p) && p !== skip).map((p) => h('option', { value: p.origin, selected: p === selected }, p.name + (p.area ? ' · ' + p.area : '')));
+  return panels.filter((p) => usable(p) && p.origin !== skip?.origin).map((p) => h('option', { value: p.origin, selected: p.origin === selected.origin }, p.name + (p.area ? ' · ' + p.area : '')));
 }
 
 const copyAgain = () => {
@@ -459,10 +459,12 @@ function copyHead(...right) {
 
 /** The addresses of the panels the copy card shows; none while it shows a copy's result. */
 let copying = [];
+/** What's checked in the copy card ([picks]), by the two panels' addresses: a redraw leaves it as the person did. */
+const picked = new Map();
 
 function drawCopy(fromP, toP, result) {
   // A panel that isn't usable now (a picker tampered with, or one that stopped answering as a panel): say why, send nothing.
-  const bad = [fromP, toP].find((p) => p && !usable(p));
+  const bad = [fromP, toP].map((p) => current(panels, p)).find((p) => p && !usable(p));
   if (bad) {
     copyCard.hidden = false;
     return copyCard.replaceChildren(copyHead(), h('div', { class: 'row static note' },
@@ -474,22 +476,24 @@ function drawCopy(fromP, toP, result) {
     return;
   }
   copyCard.hidden = false;
-  fromP = fromP || up[0];
-  toP = toP && toP !== fromP ? toP : up.find((p) => p !== fromP);
+  [fromP, toP] = pair(panels, fromP, toP);
   copying = result ? [] : [fromP.origin, toP.origin];
+  const both = fromP.origin + '\n' + toP.origin;
   const pick = (name, now, skip) => h('select', { class: 'fld', name, onchange: (e) => {
     const p = panels.find((x) => x.origin === e.target.value);
     drawCopy(name === 'from' ? p : fromP, name === 'to' ? p : toP);
   } }, options(now, skip));
   const { rows, same } = plan(fromP.settings, toP.settings);
   const send = rows.filter((r) => r.state === 'send');
+  const checks = result ? null : picks(picked.get(both), send);
+  if (checks) picked.set(both, checks);
   const grey = { missing: fill(words.unsupported, { name: toP.name }), cant: fill(words.cant, { name: toP.name }), skip: words.skip, own: words.own };
   const lines = rows.map((r) => {
     const done = result && result.get(r.section + '\n' + r.key);
     if (r.state !== 'send') return h('div', { class: 'row static quiet cp' }, h('div', {}, h('b', {}, r.label), h('span', {}, grey[r.state])));
     const now = done ? (done.state === 'done' ? words.copied : done.state === 'pending' ? words.pending : done.state === 'ask' ? words.asks : done.why) : r.to + ' → ' + r.from;
     return h('label', { class: 'row cp' + (done && done.state === 'failed' ? ' bad' : '') },
-      h('input', { type: 'checkbox', name: 'c', value: r.section + '\n' + r.key, checked: !result, disabled: !!result }),
+      h('input', { type: 'checkbox', name: 'c', value: r.section + '\n' + r.key, checked: !!checks?.get(r.section + '\n' + r.key).on, disabled: !!result, onchange: (e) => { checks.get(e.target.value).on = e.target.checked; } }),
       h('div', {}, h('b', {}, r.label), h('span', {}, now)));
   });
   const asked = result ? send.filter((r) => (result.get(r.section + '\n' + r.key) || {}).state === 'ask') : [];
@@ -502,8 +506,11 @@ function drawCopy(fromP, toP, result) {
     h('button', { class: 'pill danger', type: 'button', onclick: () => apply(fromP, toP, asked, result) }, words.confirm)) : null;
   const form = h('form', { onsubmit: (e) => {
     e.preventDefault();
-    const picked = new Set(new FormData(e.target).getAll('c'));
-    apply(fromP, toP, send.filter((r) => picked.has(r.section + '\n' + r.key)), null);
+    // Only ever to the panel the card names: another one in the pickers (a browser that put its own choice back) is drawn first.
+    const at = (name) => panels.find((p) => p.origin === copyCard.querySelector('select[name=' + name + ']').value);
+    if (at('from')?.origin !== fromP.origin || at('to')?.origin !== toP.origin) return drawCopy(at('from'), at('to'));
+    const now = new Set(new FormData(e.target).getAll('c'));
+    apply(fromP, toP, send.filter((r) => now.has(r.section + '\n' + r.key)), null);
   } }, ...lines, asks, foot);
   copyCard.replaceChildren(
     copyHead(h('span', {}, words.copyHint)),
@@ -588,6 +595,7 @@ async function start() {
   const mine = ++generation;
   copyCard.hidden = true;
   copyHeld.drop();
+  picked.clear();
   if (!ha) return;
   dropOthers();
   // This panel no longer keeps the sign-in (the app restarted, say): a token the tab has from it goes too, fresh or not.

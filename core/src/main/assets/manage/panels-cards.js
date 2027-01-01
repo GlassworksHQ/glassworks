@@ -21,7 +21,7 @@ export function cards(ctx) {
   const more = new Map();
   /** The panels left out of the toolbar's actions; the rest are in. */
   const out = new Set();
-  /** The action waiting for its second click: its name and whose button. */
+  /** The action waiting for its second click: whose button and which (`f`), and the addresses it was asked for (`on`). */
   let asking = null;
   let user = '';
   /** The open menu, by whose it is: a redraw leaves it open. */
@@ -119,16 +119,19 @@ export function cards(ctx) {
 
   // ------------------------------------------------------------------ the cards
 
-  /** A button for [action] on [list]: one that costs the panel a moment turns into its question first. */
+  /** A button for [action] on [list]: one that costs the panel a moment turns into its question first, for just these panels. */
   function button(action, label, list, whose, cls = 'pill sm') {
     const f = whose + ':' + action;
-    const sure = asking === f;
+    const on = list.map((p) => p.origin).sort().join(' ');
+    // Another panel picked, gone or back since: what was asked isn't what a click would do now.
+    if (asking?.f === f && asking.on !== on) asking = null;
+    const sure = asking?.f === f;
     return h('button', { class: cls + (sure ? ' danger' : ''), type: 'button', 'data-f': f, disabled: !list.length, onclick: () => {
       if (ASKS.has(action) && !sure) {
-        asking = f;
+        const mine = asking = { f, on };
         draw();
         // Not left armed: a click much later means something else.
-        return setTimeout(() => { if (asking === f) { asking = null; draw(); } }, 6_000);
+        return setTimeout(() => { if (asking === mine) { asking = null; draw(); } }, 6_000);
       }
       asking = null;
       act(list, action);

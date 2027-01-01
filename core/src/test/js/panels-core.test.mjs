@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { words, fill, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, panelsFrom, pkceChallenge, plan, reachability, readPanel, retrying, sha256 } from '../../main/assets/manage/panels-core.js';
+import { words, fill, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, pair, panelsFrom, picks, pkceChallenge, plan, reachability, readPanel, retrying, sha256 } from '../../main/assets/manage/panels-core.js';
 
 const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
 for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
@@ -119,6 +119,30 @@ test('Wake sound copies both ways using the receiving panel’s key', () => {
     assert.deepEqual(sent(older, now), [[stable, 'off']]);
   }
   assert.equal(plan(voice('1.2', stable, 'on', 'other'), voice('1.3', beta, 'off', 'other')).rows[0].state, 'missing');
+});
+
+test('what is unchecked for a copy stays so, and a difference nobody has seen comes unchecked', () => {
+  const row = (key, value) => ({ section: 'screen', key, state: 'send', value });
+  const on = (m) => Object.fromEntries([...m].map(([k, v]) => [k.split('\n')[1], v.on]));
+  const first = picks(undefined, [row('Full screen', 'on'), row('Range', '1.2')]);
+  assert.deepEqual(on(first), { 'Full screen': true, Range: true }, 'the first time, all of them');
+  first.get('screen\nFull screen').on = false;
+  const later = picks(first, [row('Full screen', 'on'), row('Range', '1.9'), row('Lock', 'off')]);
+  assert.deepEqual(on(later), { 'Full screen': false, Range: false, Lock: false }, 'another value to send than the one seen is new too');
+  assert.deepEqual(on(picks(first, [row('Range', '1.2')])), { Range: true }, 'the same again is as it was');
+  const gone = picks(picks(first, []), [row('Range', '1.2')]);
+  assert.deepEqual(on(gone), { Range: false }, 'gone and back is new');
+});
+
+test('a copy is between two panels by their address, whichever read of them the card was drawn with', () => {
+  const p = (name) => ({ origin: 'http://' + name, name, local: true, trusted: true, settings: { sections: [] } });
+  const old = [p('kitchen'), p('bedroom'), p('study')];
+  const now = [p('kitchen'), p('bedroom'), p('study')];
+  const names = (from, to) => pair(now, from, to).map((x) => { assert.ok(now.includes(x), 'as it is now'); return x.name; });
+  assert.deepEqual(names(), ['kitchen', 'bedroom']);
+  assert.deepEqual(names(now[2], old[1]), ['study', 'bedroom'], 'the other end stays');
+  assert.deepEqual(names(now[1], old[1]), ['bedroom', 'kitchen'], 'never to itself');
+  assert.equal(pair(now.slice(0, 1))[1], undefined);
 });
 
 test('a dimming panel copied to one that turns off or stays on brings how dark it gets (#5399)', () => {

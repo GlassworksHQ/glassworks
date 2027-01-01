@@ -9,7 +9,7 @@
 // Touches nothing else: no real panel or Home Assistant, a temporary Chrome profile. Illustrative values only.
 //
 //   ./gradlew :kiosk:testDebugUnitTest --tests '*ManagePageMockups*' -Ps1MockupDir=/tmp/shots
-//   node core/src/test/js/panels-shots.mjs /tmp/shots/manage/13-all-panels.html /tmp/shots/panels [fleet|settings|sign-in]
+//   node core/src/test/js/panels-shots.mjs /tmp/shots/manage/13-all-panels.html /tmp/shots/panels [fleet|settings|exact|sign-in]
 //
 // Chrome: CHROME=<path>, else Google Chrome's macOS path.
 
@@ -23,7 +23,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // A third argument runs one part only, so they can run side by side: `fleet` (looking after several panels), `settings` (what
-// can go wrong while changing settings on several) or `sign-in` (the sign-ins, the handoff and copying).
+// can go wrong while changing settings on several), `exact` (what a press does is what the page shows at that moment) or
+// `sign-in` (the sign-ins, the handoff and copying).
 const [pageFile, out, part = ''] = process.argv.slice(2);
 if (!pageFile || !out) throw new Error('usage: panels-shots.mjs <13-all-panels.html> <out dir>');
 const csp = readFileSync(pageFile.replace(/\.html$/, '.csp'), 'utf8').trim();
@@ -397,6 +398,7 @@ try {
   assert.equal(await js("[...document.querySelectorAll('#gw-list .fcard')].find((r) => r.textContent.includes('Porch')).querySelector('.chip').textContent"), 'Refused', 'answered hello, then 401: Refused, not Down');
   if (!part || part === 'fleet') await fleet();
   if (!part || part === 'settings') await severalSettings();
+  if (!part || part === 'exact') await exact();
   if (!part || part === 'sign-in') await signInAndCopy();
 } finally {
   cdp.close();
@@ -694,6 +696,8 @@ async function severalSettings() {
   delete hellos['hallway-tablet.local:8099'];
   delete panels['hallway-tablet.local:8099'];
   delete health['hallway-tablet.local:8099'];
+  // It was a panel until now, so it got the token: the parts after this one look at who else does.
+  tokenTo.delete('hallway-tablet.local:8099');
 
   // Changed at the panel since: the tab shows it within the minute, and Undo would undo that, so it goes.
   await fresh();
@@ -763,6 +767,109 @@ async function severalSettings() {
   Object.assign(panels, JSON.parse(initial));
   assert.deepEqual(refused, [], 'the CSP blocked nothing the page did');
   console.log('ok: settings');
+}
+
+/** What a press does is what the page shows at that moment: the panels it names, the boxes as they were left, the question that was asked. */
+async function exact() {
+  const K = 'kitchen-panel.local:8099', B = 'bedroom-panel.local:8099', H = 'hallway-tablet.local:8099';
+  const item = (host, section, key) => panels[host].sections.find((x) => x.id === section).items.find((x) => x.key === key);
+  const posts = () => requests.filter((x) => x.startsWith('POST') && x.endsWith('/manage/api/settings')).map((x) => x.split(/[ -]/)[1]);
+  const of = (name) => `[...document.querySelectorAll('#gw-list .fcard')].find((r) => r.textContent.includes('${name}'))`;
+  const hall = { hello: 'Pixel Tablet (Glassworks)', panel: JSON.parse(initial)[B], health: structuredClone(health[B]) };
+  for (const i of hall.panel.sections.flatMap((x) => x.items)) if (i.key === 'Presence range') Object.assign(i, { value: '2.2', shown: 'Up to 2.2 m' });
+  const wasHealth = JSON.stringify(health);
+  /** Every case runs, also after one that failed: the end says which. */
+  const failed = [];
+  const check = async (name, f) => { try { await f(); } catch (e) { failed.push(name + ': ' + e.message.split('\n')[0]); } };
+  /** The page anew on [tab], as it all started, with the hallway's tablet up as well when [three]. */
+  const fresh = async (tab, three = false) => {
+    Object.assign(panels, JSON.parse(initial));
+    Object.assign(health, JSON.parse(wasHealth));
+    for (const all of [hellos, panels, health]) delete all[H];
+    if (three) [hellos[H], panels[H], health[H]] = [hall.hello, structuredClone(hall.panel), structuredClone(hall.health)];
+    await call('Page.navigate', { url: PAGE });
+    await until(listed + " && !document.getElementById('gw-copy').hidden", 'the panels');
+    await js(`document.querySelector('[data-f="tab:${tab}"]').click()`);
+    await js('window.gwMinute()');
+    requests.length = 0;
+    did.length = 0;
+  };
+  const pick = (name, host) => js(`{ const s = document.querySelector('#gw-copy select[name=${name}]'); s.value = 'http://${host}'; s.dispatchEvent(new Event('change', { bubbles: true })); }`);
+  const copyBox = (name) => `[...document.querySelectorAll('#gw-copy label.cp')].find((r) => r.querySelector('b').textContent.includes('${name}')).querySelector('input')`;
+  const shownPair = () => js("['from', 'to'].map((n) => new URL(document.querySelector('#gw-copy select[name=' + n + ']').value).host)");
+  await call('Page.addScriptToEvaluateOnNewDocument', { source: 'window.setInterval = (f) => { window.gwMinute = f; return 0; };' });
+
+  // A check replaces every panel in the list. Another source after it: the card still names the panel the copy goes to.
+  await check('the copy goes where the card says', async () => {
+    await fresh('settings', true);
+    await js("document.querySelector('[data-f=copy]').click()");
+    await js('window.gwMinute()');
+    await pick('from', H);
+    assert.deepEqual(await shownPair(), [H, B], 'the pickers say where it goes');
+    assert.equal(await js("document.querySelector('#gw-copy button[type=submit]').textContent"), 'Copy to Bedroom panel');
+    assert.ok(!(await js("[...document.querySelector('#gw-copy select[name=to]').options].some((o) => o.value.includes('hallway'))")), 'and never to itself');
+    await pick('from', K);
+    await js("document.querySelector('#gw-copy button[type=submit]').click()");
+    await until("document.querySelector('#gw-copy .cpf span').textContent.startsWith('Copied')", 'the copy');
+    assert.deepEqual([...new Set(posts())], ['bedroom'], 'and there alone');
+  });
+  // Two panels, the other way around: what differs is offered, not "Nothing to copy".
+  await check('two panels turned around', async () => {
+    await fresh('settings');
+    await js('window.gwMinute()');
+    await pick('from', B);
+    assert.deepEqual(await shownPair(), [B, K]);
+    assert.equal(await js("document.querySelector('#gw-copy button[type=submit]').textContent"), 'Copy to Kitchen panel');
+  });
+
+  // Unchecked stays unchecked when something else changes at a panel; what nobody has seen yet comes unchecked.
+  await check('unchecked stays unchecked', async () => {
+    await fresh('settings');
+    await js("document.querySelector('[data-f=copy]').click()");
+    await js(copyBox('Full screen') + '.click()');
+    Object.assign(item(K, 'screen', 'Presence range'), { value: '1.9', shown: 'Up to 1.9 m' });
+    await js('window.gwMinute()');
+    assert.ok((await js(copyBox('Presence range') + ".closest('label').textContent")).includes('1.9 m'), 'the new value shows');
+    assert.equal(await js(copyBox('Full screen') + '.checked'), false, 'still left out');
+    assert.equal(await js(copyBox('Presence range') + '.checked'), false, 'another value than the one seen: for the person to check');
+    assert.equal(await js(copyBox('Wake word') + '.checked'), true, 'the rest as it was');
+    await shot('31-copy-kept-unchecked');
+    // Looking at another pair and back doesn't check it again either.
+    await pick('from', B);
+    await pick('from', K);
+    assert.equal(await js(copyBox('Full screen') + '.checked'), false);
+    await js("document.querySelector('#gw-copy button[type=submit]').click()");
+    await until("document.querySelector('#gw-copy .cpf span').textContent.startsWith('Copied')", 'the copy without it');
+    assert.equal(item(B, 'dashboard', 'Full screen').value, 'off', 'what was left out was not sent');
+    assert.equal(item(B, 'screen', 'Presence range').value, '0.8');
+    assert.equal(item(B, 'assist', 'Wake word').value, 'hey_jarvis');
+  });
+
+  // A question is for the panels it was asked about: with another one picked, it's asked again.
+  await check('a confirmation is for the panels it was asked about', async () => {
+    await fresh('panels');
+    const restart = "document.querySelector('[data-f=\"all:restart\"]')";
+    const bedroom = "document.querySelector('[data-f$=\"bedroom-panel.local:8099:pick\"]')";
+    await js(bedroom + '.click()');
+    await js(restart + '.click()');
+    assert.equal(await js(restart + '.textContent'), 'Tap again to do it');
+    await js(bedroom + '.click()');
+    assert.equal(await js(restart + '.textContent'), 'Restart app', 'another panel in it: not confirmed');
+    await js(restart + '.click()');
+    await sleep(200);
+    assert.deepEqual(did, [], 'one click on two panels restarts nothing');
+    await js(restart + '.click()');
+    await until("document.querySelectorAll('.fsaid').length === 2", 'both, asked about together');
+    assert.deepEqual(did.splice(0).sort(), ['bedroom action restart', 'kitchen action restart']);
+  });
+
+  Object.assign(panels, JSON.parse(initial));
+  Object.assign(health, JSON.parse(wasHealth));
+  for (const all of [hellos, panels, health]) delete all[H];
+  tokenTo.delete(H);
+  assert.deepEqual(refused, [], 'the CSP blocked nothing the page did');
+  assert.deepEqual(failed, []);
+  console.log('ok: exact');
 }
 
 /** The sign-ins and their ends, the handoff to a panel's own page, and copying settings. */
