@@ -1,6 +1,7 @@
 package dev.glassworks.s1.base
 
 import dev.glassworks.i18n.Catalog
+import java.util.Locale
 
 private val T = Catalog("wallbase")
 
@@ -18,15 +19,17 @@ object CloudStatus {
 
     fun error(state: String): String = "$ERROR${state.ifBlank { UNKNOWN }})"
 
-    /** [status] in the panel's language; a word of init's we don't know (`restarting`) stays as it is. */
-    fun inWords(status: String): String = when {
+    /** [status] in the panel's language, with a capital like the rows beside it; a word of init's we don't know (`restarting`) stays in English. */
+    fun inWords(status: String): String = words(status).replaceFirstChar { it.titlecase(Locale.forLanguageTag(T.language())) }
+
+    private fun words(status: String): String = when {
         status == UNKNOWN -> T("wallbase.unknown")
         status == RUNNING -> T("wallbase.cloud.running")
         status == STOPPED -> T("wallbase.cloud.stopped")
         status == BLOCKED -> T("wallbase.cloud.blocked")
         status == NEEDED -> T("wallbase.cloud.needed")
         status == PORT_TAKEN -> T("wallbase.cloud.port_taken", "port" to UartBaseLink.SERIAL_PATH)
-        status.startsWith(ERROR) -> T("wallbase.cloud.error", "state" to inWords(status.removePrefix(ERROR).removeSuffix(")")))
+        status.startsWith(ERROR) -> T("wallbase.cloud.error", "state" to words(status.removePrefix(ERROR).removeSuffix(")")))
         else -> status
     }
 

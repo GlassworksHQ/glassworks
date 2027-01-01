@@ -101,24 +101,25 @@ class DevicePageCloudTest {
             .single { it.title() == dev.glassworks.s1.frame.S1Device.DAEMON_TITLE }.detail()
         try {
             Language.setProfile("en")
-            assertEquals("blocked", row())
+            assertEquals("Blocked", row())
             Language.setProfile("de")
-            assertEquals("blockiert", row())
+            assertEquals("Blockiert", row())
             assertEquals("blocked", pane("wall-base")!!.entities().single { it.objectId == "aqara_cloud" }.shownState())
         } finally {
             Language.reset()
         }
     }
 
-    @Test fun everyStatusHasWordsAndEnglishStaysAsItWas() {
+    @Test fun everyStatusHasWordsThatStartWithACapital() {
         val all = with(CloudStatus) { listOf(RUNNING, STOPPED, BLOCKED, NEEDED, PORT_TAKEN, error("stopped")) }
         try {
             Language.setProfile("en")
-            assertEquals(all, all.map(CloudStatus::inWords))
+            assertEquals(all.map { it.replaceFirstChar(Char::uppercaseChar) }, all.map(CloudStatus::inWords))
+            assertEquals("Error (stopped)", CloudStatus.inWords(CloudStatus.error("stopped")))
             Language.setProfile("pl")
             for (s in all) assertNotEquals(s, CloudStatus.inWords(s))
-            assertEquals("błąd (zatrzymany)", CloudStatus.inWords(CloudStatus.error("stopped")))
-            assertEquals("a word we don't know stays", "restarting", CloudStatus.inWords("restarting"))
+            assertEquals("Błąd (zatrzymany)", CloudStatus.inWords(CloudStatus.error("stopped")))
+            assertEquals("a word we don't know stays English", "Restarting", CloudStatus.inWords("restarting"))
         } finally {
             Language.reset()
         }
