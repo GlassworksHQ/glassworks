@@ -1908,7 +1908,7 @@ def build(run_dir, apks=(), budgets=None):
         "measured_on": device.get("measured_on"),
         "runs_attempted": attempted,
         "frame": {"id": device["frame"], "name": name,
-                  "device": {k: v for k, v in device.items() if k not in ("frame", "frame_name", "app", "measured_on")},
+                  "device": {k: v for k, v in device.items() if k not in ("frame", "frame_name", "app", "measured_on", "test_home")},
                   "app": dict(device["app"], geckoview=gv)},
         "apk": apk_sizes(apks),
         "ram": reference_ram(ref_idles, raw_refs, package, budgets, device.get("mem_total_kb")),
@@ -1916,6 +1916,8 @@ def build(run_dir, apks=(), budgets=None):
         "webrtc_transport": transport,
         **({"ha_transport": ha} if (ha := ha_transport(run_dir)) else {}),
         **({"test_dashboard": td} if (td := test_dashboard(run_dir)) else {}),
+        # The test home's number (dashboards.py TEST_HOME). Absent for a run from before it had one: home 1.
+        **({"test_home": device["test_home"]} if device.get("test_home") else {}),
         "test_network": net,
         "grade": grade,
         "graded": graded,
@@ -2062,6 +2064,13 @@ def test_dashboard_line(rep):
         out.append(f"**The app didn't take the test dashboard again** before {runs(t['refused'])}: not measured, and "
                    "counted as failed.")
     return out
+
+
+def test_home_line(rep):
+    """report.md: which test home the run had. Nothing for one that doesn't say (home 1), so its report stays as it was."""
+    n = rep.get("test_home")
+    return [f"**Test home {n}:** each test camera is on a device of its own. Don't compare Vitro's camera numbers with "
+            "a result from another test home; one that doesn't name its home is from home 1."] if n else []
 
 
 def ha_transport_line(rep):
@@ -2543,6 +2552,7 @@ def markdown(rep):
             out.append(f"The fake Home Assistant sent a live change {detail_late:.0f} ms late during a view that isn't "
                        "graded (an HLS copy or a warm-up; detail: this computer was busy then).")
         out += test_dashboard_line(rep)
+        out += test_home_line(rep)
         out += ha_transport_line(rep)
         out += transport_line(rep)
         out += camera_transports(ref)

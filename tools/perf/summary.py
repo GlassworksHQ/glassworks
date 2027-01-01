@@ -229,6 +229,8 @@ def measurements(rep, report_url="report.json"):
         # The fake Home Assistant over the LAN (run.sh --ha-transport lan), not adb reverse: said, so the grade says how
         # it was taken. Only then, so every other summary stays as it was.
         **({"ha_transport": "lan"} if (rep.get("ha_transport") or {}).get("transport") == "lan" else {}),
+        # The test home (dashboards.py TEST_HOME). Absent: home 1, so an older summary stays byte for byte.
+        **({"test_home": rep["test_home"]} if rep.get("test_home") else {}),
     }
 
 
@@ -282,6 +284,20 @@ def engine_of(summary):
     return summary.get("engine") or "web"
 
 
+def test_home(result):
+    """The test home a report or summary was measured with: 1 when it doesn't say."""
+    return (result or {}).get("test_home") or 1
+
+
+def homes_differ(a, b):
+    """Why two summaries' camera numbers don't compare: both are Vitro's, from different test homes. None when they do. The
+    web engine plays its cameras the same in every home so far."""
+    if not a or not b or engine_of(a) != "vitro" or engine_of(b) != "vitro" or test_home(a) == test_home(b):
+        return None
+    return (f"Vitro's camera numbers are from test home {test_home(a)} here and test home {test_home(b)} there: "
+            "don't compare them (docs/perf.md, \"Protocol and rubric versions\")")
+
+
 def check_publishable(summary, path):
     """A published summary (clarity.json) sits in its engine's folder: an engine's folder takes only that engine's, and
     the frame's top-level clarity.json (in a folder named clarity) is the web engine's copy, so only a web summary goes
@@ -314,6 +330,17 @@ def out_path(summary, out):
                   f"({', '.join(ENGINES)}): give the file to write, e.g. {os.path.join(out, 'summary.json')}")
 
 
+def warn_homes(summary, path):
+    """Says on stderr when the summary about to be replaced is from another test home: its before and after don't compare."""
+    try:
+        with open(path) as f:
+            why = homes_differ(summary, json.load(f))
+    except (OSError, ValueError):
+        return
+    if why:
+        print(f"warning: {path} holds an earlier result. {why}", file=sys.stderr)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("report", help="a finished report.json")
@@ -331,6 +358,7 @@ def main():
     except Refused as e:
         sys.exit(f"summary not written: {e}")
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    warn_homes(out, path)
     with open(path, "w") as f:
         json.dump(out, f, indent=1)
         f.write("\n")

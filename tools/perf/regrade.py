@@ -88,6 +88,10 @@ def regrade(run_dir):
         # Without plan.json the runs attempted are the files there: only fewer than the report counted is a loss.
         if ((old or {}).get("runs_attempted") or 0) > len(refstarts) and not os.path.exists(os.path.join(run_dir, "plan.json")):
             lost.append(f"plan.json (report.json has runs_attempted {old['runs_attempted']})")
+        home = {"test_home": R.read_json(os.path.join(run_dir, "device.json")).get("test_home")}
+        if old and S.test_home(home) != S.test_home(old):
+            sys.exit(f"{run_dir}: report.json is from test home {S.test_home(old)}, the raw files from test home "
+                     f"{S.test_home(home)}: not the same run. Nothing written.")
         if lost:
             sys.exit(f"{run_dir}: raw files the report.json was built from are gone: {', '.join(lost)}. Nothing written. "
                      "Restore them, or move the raw files aside to grade it again from report.json alone.")

@@ -108,6 +108,31 @@ class Export(unittest.TestCase):
     def setUpClass(cls):
         cls.reps = {v: fixture(v) for v in VARIANTS}
 
+    def test_vitros_camera_numbers_from_two_test_homes_dont_compare(self):
+        web, old, new = {}, {"engine": "vitro"}, {"engine": "vitro", "test_home": 2}
+        self.assertIn("test home 2 here and test home 1 there", S.homes_differ(new, old))
+        for a, b in ((new, new), (old, old), (new, web), (web, dict(web, test_home=2)), (new, None)):
+            self.assertIsNone(S.homes_differ(a, b), (a, b))
+
+    def test_replacing_a_vitro_result_from_another_test_home_warns(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        rep = json.loads(json.dumps(self.reps["A"]))
+        rep["frame"]["device"]["engine"] = "vitro"
+        rp, sp = os.path.join(d, "report.json"), os.path.join(d, "summary.json")
+
+        def export(**home):
+            with open(rp, "w") as f:
+                json.dump(dict(rep, **home), f)
+            p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "summary.py"), rp, sp], capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            return p.stderr
+        self.assertEqual(export(), "")
+        self.assertIn("don't compare them", export(test_home=2))
+        with open(sp) as f:
+            self.assertEqual(json.load(f)["test_home"], 2)
+        self.assertEqual(export(test_home=2), "")
+
     def test_round_trips_from_a_fixture_report(self):
         d = tempfile.mkdtemp()
         rp, sp = os.path.join(d, "report.json"), os.path.join(d, "summary.json")

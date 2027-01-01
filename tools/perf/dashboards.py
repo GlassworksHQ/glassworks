@@ -29,6 +29,10 @@ CAMERA_STREAM_TYPES = {c: ["hls"] if ".clarity_hls_" in c else ["hls", "web_rtc"
 FALLBACK = TIERS["FALLBACK"]                # the HLS copy of a view -> the view
 PLAIN = TIERS.get("PLAIN", {})              # a view without its cameras -> the view (#205)
 VIEWS = ["start"] + TIERS["ORDER"] + list(FALLBACK)          # view index 0 is the start view
+# The test home's number, in every run's report and summary (docs/perf.md, "Protocol and rubric versions"). Raised when the
+# home changes in a way that moves some results, though the tasks and their limits stay. 1: a result that doesn't say;
+# its cameras had no device. 2: each camera is on a device, so Vitro may play it with its passive player.
+TEST_HOME = 2
 SEED = 89
 START = 1_794_500_000.0          # a fixed epoch for every last_changed (2026-11-13)
 # The fixed home's size: enough for the heavy dashboard's ~370 entities with room to spare, and a
@@ -177,7 +181,7 @@ def entity_registry():
     translation key, so no frontend asks for more words or icons. No doorbell and no event entity: these are plain
     one-way cameras, and HA's answer for them (`two_way_audio: false`) says no more than that."""
     return {"entity_categories": {"0": "config", "1": "diagnostic"},
-            "entities": [{"ei": cam, "pl": "onvif", "di": _device_id(cam), "np": "device", "en": profile}
+            "entities": [{"ei": cam, "pl": "onvif", "lb": [], "di": _device_id(cam), "np": "device", "en": profile}
                          for cam, profile in CAMERA_PROFILES.items()]}
 
 

@@ -611,9 +611,12 @@ before any frame was graded under protocol 4.
 its eight cameras, each on a device of its own, in the shape Home Assistant core 2026.11.0 gives an ONVIF camera: a
 maker, a model and a firmware version, no area, no doorbell and no event entity. They're one-way cameras
 (`two_way_audio: false`). Vitro plays a WebRTC camera with a small extra delay, for fewer pauses, only when its device
-is known and shows no doorbell. Without a device the test cameras could never get that, though most real ones do. The
-streams, entities, names, cards and dashboards are unchanged, and the lists hold nothing else. This isn't a new protocol:
-the tasks and their limits mean what they did. But don't compare Vitro's camera numbers across the change.
+is known and shows no doorbell. Without a device the test cameras could never get that, and most real cameras have a
+device. Still, they're a favorable case. Real cameras keep the normal timing when they have an event entity Vitro can't
+classify, or when they come from a brand whose doorbells Home Assistant doesn't mark. The streams, entities, names, cards
+and dashboards are unchanged, and the lists hold nothing else. This isn't a new protocol: the tasks and their limits mean
+what they did. But it's **test home 2**, and Vitro's camera numbers don't compare across the change
+([Protocol and rubric versions](#protocol-and-rubric-versions)).
 
 **HA's icons.** Home Assistant core sends the frontend the icons of each integration it has loaded
 (`frontend/get_icons`), and the frontend draws an entity's default icon from them on every card that
@@ -2309,6 +2312,7 @@ from real use, and nothing device-unique.
 | `notes` | The report's `notes` (`good`, `limits`, `causes`, `text`, `rubric`). Show them only when `rubric` is the site's rubric version: they judge tasks by that rubric |
 | `webrtc_transport` | Protocol 7: the camera video's path, `transport` (`lan-udp`, `lan-turn` or `adb`), `chosen_by` (`auto` or `flag`), `reason`, and `possibly_limited` (over adb, heavy's camera result may be the test's link's). Letters over different transports aren't comparable; `gradeSummary` returns `transport` and `transport_caveat` with the letter. `null` before protocol 7 |
 | `ha_transport` | `"lan"` when the fake Home Assistant reached the panel over the LAN, not `adb reverse` ([Home Assistant over the LAN](#home-assistant-over-the-lan)); absent otherwise |
+| `test_home` | The test home's number (`2` since January 2027); absent means `1`. Vitro's camera numbers from different homes don't compare ([Protocol and rubric versions](#protocol-and-rubric-versions)) |
 
 The levels need each run's measurements (each run gets a level, then the median level is taken), which
 is why the summary carries `runs` and not only medians. Medians are kept for display. Fields are only
@@ -2449,6 +2453,12 @@ aren't comparable with v1's.
   `tools/perf/summary.py <run-dir>/report.json <out>`.
 - A later version raises `clarity` with a change that makes earlier results incomparable, and
   `protocol_version` and the rubric's `version` with each change to the measurement or the rules.
+- **One exception: the test home.** When the fake home changes and only some results move, while the tasks, the limits
+  and the other numbers mean the same, `clarity` stays and the home's own number goes up (`TEST_HOME` in
+  `tools/perf/dashboards.py`). The report and the summary carry it as `test_home`; a result without it is from home 1.
+  Home 2 (January 2027) put each test camera on a device, which only moves Vitro's camera numbers. Don't compare those
+  between homes: `summary.py` warns when it replaces a Vitro summary from another home, and `regrade.py` refuses raw files
+  and a report from different ones.
 
 ### Published results
 

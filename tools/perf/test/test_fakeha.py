@@ -182,7 +182,8 @@ class FakeHA(unittest.TestCase):
         self.assertEqual(len(entities), len(cameras))
         self.assertEqual(sorted(e["di"] for e in entities), sorted(devices))
         for e in entities:
-            self.assertEqual(set(e), {"ei", "pl", "di", "np", "en"}, "no translation key, icon, area or category")
+            self.assertEqual(set(e), {"ei", "pl", "lb", "di", "np", "en"}, "no translation key, icon, area or category")
+            self.assertEqual(e["lb"], [])
             d = devices[e["di"]]
             self.assertEqual(f"{d['name']} {e['en']}", states[e["ei"]]["attributes"]["friendly_name"])
             self.assertTrue(d["manufacturer"])

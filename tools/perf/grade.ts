@@ -77,6 +77,8 @@ export interface Summary {
   webrtc_transport?: { transport?: string | null; chosen_by?: string | null; reason?: string | null; possibly_limited?: boolean } | null;
   /** "lan": the fake Home Assistant reached the panel over the LAN (run.sh --ha-transport lan), not adb reverse. */
   ha_transport?: "lan";
+  /** The test home (tools/perf/dashboards.py TEST_HOME). Absent: 1. Vitro's camera numbers from different homes don't compare. */
+  test_home?: number;
   pages?: Record<string, PageSummary>;
   restart_ms?: number | null;
   gaps?: string[];

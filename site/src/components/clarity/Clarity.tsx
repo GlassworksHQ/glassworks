@@ -294,6 +294,7 @@ function Meta({ c }: { c: Graded }) {
     sum.runs?.attempted != null && `${sum.runs.graded ?? 0} of ${sum.runs.attempted} runs`,
     transport,
     `${CLARITY} v${sum.clarity}, protocol ${sum.protocol_version}, rules v${rubric.version}`,
+    sum.test_home && `test home ${sum.test_home}`,
   ].filter(Boolean);
   return (
     <div className={s.meta}>
