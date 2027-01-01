@@ -135,7 +135,7 @@
   "radioPlan.threadRouter.dataset.how.body": "Nella pagina Thread di Home Assistant, sotto Rete preferita, apri ⓘ Informazioni di rete e copia i TLV del dataset attivo dal campo «Valori limite di esposizione (TLV) per i set di dati attivi». Home Assistant li mostra agli amministratori per le reti di un OpenThread Border Router che gestisce.",
   "radioPlan.threadRouter.dataset.how.link": "Apri la pagina Thread",
   "radioPlan.addPanel.title": "Prima, aggiungi il pannello a Home Assistant",
-  "radioPlan.addPanel.body": "Solo Home Assistant può accedere alla radio. Il pannello riceve l’indirizzo di Home Assistant quando viene aggiunto. Se non l’hai ancora fatto, apri Impostazioni → Dispositivi e servizi in Home Assistant e aggiungi il pannello sotto Scoperti (ESPHome). Così la radio resta privata sulla tua rete finché Home Assistant non si connette.",
+  "radioPlan.addPanel.body": "Solo Home Assistant può accedere alla radio. Il pannello riceve l’indirizzo di Home Assistant quando viene aggiunto. Se non l’hai ancora fatto, apri Impostazioni → Dispositivi e servizi in Home Assistant e aggiungi il pannello sotto Rilevato (ESPHome). Così la radio resta privata sulla tua rete finché Home Assistant non si connette.",
   "wifi.signal": "segnale {level} su 4",
   "wifi.secure": "serve una password",
   "wifi.lan.sending": "Invio {the.a}…",
