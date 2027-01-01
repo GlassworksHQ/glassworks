@@ -45,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -339,22 +340,6 @@ class KeptShadowsTest {
     @Test
     fun settleRedrawInvalidatesBubbleCardPopUpShellAndResizedMmpButton() {
         BoxShadows.tiles.clear()
-        class InvalidatingHost : FrameLayout(activity) {
-            var count = 0
-
-            override fun onDescendantInvalidated(child: View, target: View) {
-                count++
-                super.onDescendantInvalidated(child, target)
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun invalidateChildInParent(location: IntArray?, dirty: Rect?): android.view.ViewParent? {
-                count++
-                @Suppress("DEPRECATION")
-                return super.invalidateChildInParent(location, dirty)
-            }
-        }
-
         val root = FrameLayout(activity)
         activity.setContentView(root)
         ShadowLooper.idleMainLooper()
@@ -363,10 +348,8 @@ class KeptShadowsTest {
 
         // 1. Standalone BubbleCardView invalidates itself once SETTLED_MS elapses after a block resize.
         val bubbleCtx = ctxAt(1.5f, dark = true, vars = mapOf("bubble-box-shadow" to "0 2px 6px rgba(0,0,0,0.4)"))
-        val cardHost = InvalidatingHost()
         val card = BubbleCardView(bubbleCtx, LovelaceParser.parseCard(JSONObject("""{"type":"custom:bubble-card","card_type":"button","entity":"switch.fan"}""")))
-        cardHost.addView(card, FrameLayout.LayoutParams(300, 120))
-        root.addView(cardHost, FrameLayout.LayoutParams(340, 160))
+        root.addView(card, FrameLayout.LayoutParams(300, 120))
         val cardBlock = card.getChildAt(0)
         cardBlock.layoutParams = FrameLayout.LayoutParams(300, 60)
         ShadowLooper.idleMainLooper()
@@ -378,22 +361,16 @@ class KeptShadowsTest {
         lay(root, 400, 200)
         root.draw(canvas)
         assertEquals("standalone BubbleCard builds no tile mid-resize", afterFirst, BoxShadows.made)
-        cardHost.count = 0
+        shadowOf(card).clearWasInvalidated()
         ShadowLooper.idleMainLooper(BoxShadows.SETTLED_MS - 20, TimeUnit.MILLISECONDS)
-        assertEquals("standalone BubbleCard not invalidated before SETTLED_MS", 0, cardHost.count)
+        assertFalse("standalone BubbleCard not invalidated before SETTLED_MS", shadowOf(card).wasInvalidated())
         ShadowLooper.idleMainLooper(40, TimeUnit.MILLISECONDS)
-        assertTrue("standalone BubbleCard invalidated after SETTLED_MS", cardHost.count > 0)
+        assertTrue("standalone BubbleCard invalidated after SETTLED_MS", shadowOf(card).wasInvalidated())
         root.draw(canvas)
         assertEquals("standalone BubbleCard caches settled tile on redraw", afterFirst + 1, BoxShadows.made)
 
         // 2. Pop-up header BubbleCardView invalidates its shell parent (not itself), since shell draws header.castShadow.
-        var shellInvalidates = 0
-        val shell = object : FrameLayout(activity) {
-            override fun invalidate() {
-                shellInvalidates++
-                super.invalidate()
-            }
-        }
+        val shell = FrameLayout(activity)
         val popUpHeader = BubbleCardView(
             bubbleCtx,
             LovelaceParser.parseCard(JSONObject("""{"type":"custom:bubble-card","card_type":"pop-up","hash":"#den","name":"Den","entity":"switch.fan"}""")),
@@ -411,22 +388,22 @@ class KeptShadowsTest {
         lay(root, 400, 200)
         popUpHeader.castShadow!!.invoke(canvas)
         assertEquals("pop-up header builds no tile mid-resize", afterHeaderFirst, BoxShadows.made)
-        shellInvalidates = 0
+        shadowOf(shell).clearWasInvalidated()
+        shadowOf(popUpHeader).clearWasInvalidated()
         ShadowLooper.idleMainLooper(BoxShadows.SETTLED_MS - 20, TimeUnit.MILLISECONDS)
-        assertEquals("pop-up shell not invalidated before SETTLED_MS", 0, shellInvalidates)
+        assertFalse("pop-up shell not invalidated before SETTLED_MS", shadowOf(shell).wasInvalidated())
         ShadowLooper.idleMainLooper(40, TimeUnit.MILLISECONDS)
-        assertTrue("pop-up shell invalidated after SETTLED_MS", shellInvalidates > 0)
+        assertTrue("pop-up shell invalidated after SETTLED_MS", shadowOf(shell).wasInvalidated())
+        assertFalse("pop-up header delegates settle invalidation to shell", shadowOf(popUpHeader).wasInvalidated())
         popUpHeader.castShadow!!.invoke(canvas)
         assertEquals("pop-up header caches settled tile on redraw", afterHeaderFirst + 1, BoxShadows.made)
 
         // 3. Resized MmpButton invalidates itself after SETTLED_MS, even if detached and reattached within 100 ms.
         withDensity(1.5f) {
             val mmpCtx = testContext(activity, store, theme = theme(dark = true))
-            val btnHost = InvalidatingHost()
             val btn = MmpButton(mmpCtx, unit = 40f, font = 14f, raised = true)
             btn.colors(MmpColors(Color.WHITE, Color.CYAN, Color.DKGRAY, over = false), active = false)
-            btnHost.addView(btn, FrameLayout.LayoutParams(100, 28))
-            root.addView(btnHost, FrameLayout.LayoutParams(140, 80))
+            root.addView(btn, FrameLayout.LayoutParams(100, 28))
             ShadowLooper.idleMainLooper()
             lay(root, 400, 200)
             root.draw(canvas)
@@ -438,16 +415,16 @@ class KeptShadowsTest {
             root.draw(canvas)
             assertEquals("MmpButton builds no tile mid-resize", afterBtnFirst, BoxShadows.made)
             // Briefly detach and reattach within SETTLED_MS: settle redraw must still fire.
-            btnHost.removeView(btn)
-            btnHost.addView(btn, FrameLayout.LayoutParams(100, 34))
+            root.removeView(btn)
+            root.addView(btn, FrameLayout.LayoutParams(100, 34))
             ShadowLooper.idleMainLooper()
             lay(root, 400, 200)
             root.draw(canvas)
-            btnHost.count = 0
+            shadowOf(btn).clearWasInvalidated()
             ShadowLooper.idleMainLooper(BoxShadows.SETTLED_MS - 20, TimeUnit.MILLISECONDS)
-            assertEquals("MmpButton not invalidated before SETTLED_MS", 0, btnHost.count)
+            assertFalse("MmpButton not invalidated before SETTLED_MS", shadowOf(btn).wasInvalidated())
             ShadowLooper.idleMainLooper(40, TimeUnit.MILLISECONDS)
-            assertTrue("MmpButton invalidated after SETTLED_MS despite brief detach/reattach", btnHost.count > 0)
+            assertTrue("MmpButton invalidated after SETTLED_MS despite brief detach/reattach", shadowOf(btn).wasInvalidated())
             root.draw(canvas)
             assertEquals("MmpButton caches settled tile on redraw", afterBtnFirst + 1, BoxShadows.made)
         }
