@@ -193,4 +193,23 @@ class NativeCutTest {
             assertTrue("$box px kept $k", k != 2)
         }
     }
+
+    /** #5688: Whether a space stays before the "…" follows GeckoView's exact advances and unspaced marker. */
+    @Test
+    fun spaceEdgeFollowsGecko() {
+        for (face in listOf(VitroFonts.system(400), VitroFonts.system(500))) for (size in listOf(14f, 21f, 28f)) {
+            val p = paint(face, size).apply { letterSpacing = 0.1f / 14f }
+            for (name in listOf("Pause all pumps", "Pause, all pumps", "Pause\u00A0all pumps", "Pause  all pumps")) {
+                val space = name.indexOfFirst { it.isWhitespace() }
+                val au = GeckoTextCut.appUnitsPerDevPx(p.density)
+                val adv = GeckoTextCut.advances(name, p, au)
+                val edge = ((0..space).sumOf { adv[it] } + GeckoTextCut.markerWidth(p, au)).toFloat() / au
+                var box = edge - 2f
+                while (box <= edge + 2f) {
+                    assertEquals("$name at $size px in $box px", GeckoTextCut.keep(name, p, box, p.density), NativeCut.keep(name, p, box))
+                    box += 0.1f
+                }
+            }
+        }
+    }
 }

@@ -45,8 +45,8 @@ internal class EnergyChartWords(
     private fun options(v: Double) = if (v < 0.1) HaFormat.NumberOptions(maximumFractionDigits = 3) else null
 
     /**
-     * Whether [v] reads as 0. Home Assistant compares what it writes with "0" (energy-chart-options.ts:303), which keeps every
-     * empty series in a language with digits of its own, as Bengali's: here it's what English would write.
+     * Compare in English to skip zero in every locale (as in energy-chart-options.ts, 20261230.1).
+     * This also skips numbers rounded to a localized zero.
      */
     private fun zero(v: Double) = HaFormat.formatNumber(v, ENGLISH, options(v)) == "0"
 

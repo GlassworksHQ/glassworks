@@ -360,7 +360,9 @@ open class AppManage(
 
         override val remoteControl = object : RemoteControl { override val allowed: Boolean get() = prefs.remoteControl }
 
-        override fun optimization() = runtime.optimization?.about(app)
+        private fun installing() = update()?.installing == true || frameUpdate()?.installing == true
+        override fun optimization() = runtime.optimization?.about(app, ::installing)
+        override fun optimize() = runtime.optimization?.optimize(app, ::installing) == true
 
         override fun update(): PanelUpdate? = runtime.updates?.let { u ->
             val m = u.model

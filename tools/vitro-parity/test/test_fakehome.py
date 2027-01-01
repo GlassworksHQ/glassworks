@@ -1454,6 +1454,8 @@ class Corpus(unittest.TestCase):
             change = (doc.get("transition") or {}).get("states") or {}
             fx = dict(fx, states={k: v for k, v in dict(fx.get("states") or {}, **change).items() if v is not None})
             named -= {k for k, v in change.items() if v is None} | {k for k in change if k not in (doc["fixture"].get("states") or {})}
+            # A state change (`before`): an entity only its first states have is removed by the change, on purpose.
+            named -= set((doc.get("before") or {}).get("states") or {})
             for e in sorted(named - set(fx.get("states") or {})):
                 missing.append(f"{cid}: {e} has no state")
             # A panel's charts span the URL's own dates: each entity it names has a series there, fixed at NOW, so its

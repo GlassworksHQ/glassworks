@@ -140,13 +140,13 @@ object HaCssGrid {
  */
 data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = rows?.toDouble()) {
     /** What a card spec's grid size reads: [minimums]' and [defaults]' parameters, and this class's helpers. */
-    internal class GridProbe(val card: CardConfig, val state: dev.glassworks.engine.vitro.data.EntityState?, val haConfig: org.json.JSONObject? = null) {
+    internal class GridProbe(val card: CardConfig, val state: dev.glassworks.engine.vitro.data.EntityState?, val haConfig: org.json.JSONObject? = null, val missing: Boolean = false) {
         val raw: org.json.JSONObject = card.raw
         fun tileFeatureLayout(raw: org.json.JSONObject): Pair<Boolean, Int> = HaGridSize.tileFeatureLayout(raw)
         fun featureRows(raw: org.json.JSONObject): Int = HaGridSize.featureRows(raw)
         fun buttonHasIconAndText(raw: org.json.JSONObject): Boolean = HaGridSize.buttonHasIconAndText(raw)
         fun mushroomGrid(type: String, raw: org.json.JSONObject, s: dev.glassworks.engine.vitro.data.EntityState?): Triple<Int, Int, Int> =
-            HaGridSize.mushroomGrid(type, raw, s)
+            HaGridSize.mushroomGrid(type, raw, s, missing)
     }
 
     companion object {
@@ -166,12 +166,14 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
          * [dev.glassworks.engine.vitro.compat.IslandCardSizes.gridOptions]): it replaces the type's defaults Vitro
          * ports, as HA asks the card. Null (a card Vitro draws, or an island that hasn't said yet): the ports.
          * [haConfig]: whose release the defaults are of, unknown the newest. What lays a card out has to give it.
+         * [missing]: Home Assistant has no such entity, unlike one whose [state] just isn't here yet.
          */
         fun of(
             card: CardConfig,
             state: dev.glassworks.engine.vitro.data.EntityState? = null,
             element: org.json.JSONObject? = dev.glassworks.engine.vitro.compat.IslandCardSizes.gridOptions(card.raw),
             haConfig: org.json.JSONObject? = null,
+            missing: Boolean = false,
         ): HaGridSize {
             val raw = card.raw
             // hui-card.getGridOptions: the card type's options ({columns, rows, min_columns, min_rows}), overridden key by
@@ -183,8 +185,8 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
                 if (merged["columns"] == null) merged["columns"] = 12
                 if (merged["rows"] == null) merged["rows"] = "auto"
             } else {
-                val default = defaults(card, state, haConfig)
-                val typeMin = minimums(card, state)
+                val default = defaults(card, state, haConfig, missing)
+                val typeMin = minimums(card, state, missing)
                 merged["columns"] = default.columns ?: "full"
                 merged["rows"] = default.rowSize ?: "auto"
                 typeMin.columns?.let { merged["min_columns"] = it }
@@ -320,7 +322,7 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
          * info and the controls); horizontal is one 12-column row; a card with neither controls nor info is 3 x 1.
          * Collapsible controls count only while the entity is active ([mushroomIsActive]).
          */
-        internal fun mushroomGrid(type: String, raw: org.json.JSONObject, s: dev.glassworks.engine.vitro.data.EntityState?): Triple<Int, Int, Int> {
+        internal fun mushroomGrid(type: String, raw: org.json.JSONObject, s: dev.glassworks.engine.vitro.data.EntityState?, missing: Boolean = false): Triple<Int, Int, Int> {
             fun opt(k: String) = if (raw.has(k) && !raw.isNull(k)) raw.optString(k) else null
             // computeAppearance: `layout ?? (vertical ? "vertical" : "default")`; the infos and icon `||` their defaults.
             val layout = opt("layout") ?: if (raw.optBoolean("vertical", false)) "vertical" else "default"
@@ -331,7 +333,7 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
             val hasInfo = primary != "none" || secondary != "none"
             val hasIcon = icon != "none"
             val active = s != null && mushroomIsActive(s)
-            val controls = mushroomCardHasControls(type, raw, s) && (!collapsible || active)
+            val controls = mushroomCardHasControls(type, raw, s, stateless = missing) && (!collapsible || active)
             var rows = 0
             var columns = 6
             var minColumns = 4
@@ -348,10 +350,10 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
         }
 
         /** The minimum size a card type reports from `getGridOptions()`: entity and sensor 6 x 2, the graphs 6 wide. */
-        fun minimums(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null): HaGridSize =
+        fun minimums(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null, missing: Boolean = false): HaGridSize =
             // A config the card's setConfig refuses is hui-error-card ([HaConfigErrors]): its minimums.
             if (HaConfigErrors.of(card) != null) HaGridSize(6, 1)
-            else CardSpecs[card.type]?.gridMinimums?.invoke(GridProbe(card, state)) ?: HaGridSize(null, null)
+            else CardSpecs[card.type]?.gridMinimums?.invoke(GridProbe(card, state, missing = missing)) ?: HaGridSize(null, null)
 
         /** The most columns and rows a section gives a card, from its `getGridOptions()`. */
         fun maximums(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null): HaGridSize =
@@ -415,10 +417,10 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
         }
 
         /** What each card type reports from `getGridOptions()` (HA 2026.11, Mushroom 5). */
-        fun defaults(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null, haConfig: org.json.JSONObject? = null): HaGridSize {
+        fun defaults(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null, haConfig: org.json.JSONObject? = null, missing: Boolean = false): HaGridSize {
             // A config the card's setConfig refuses is hui-error-card ([HaConfigErrors]): 6 columns, 1 row.
             if (HaConfigErrors.of(card) != null) return HaGridSize(6, 1)
-            return CardSpecs[card.type]?.gridDefaults?.invoke(GridProbe(card, state, haConfig)) ?: HaGridSize(12, null)
+            return CardSpecs[card.type]?.gridDefaults?.invoke(GridProbe(card, state, haConfig, missing)) ?: HaGridSize(12, null)
         }
     }
 }

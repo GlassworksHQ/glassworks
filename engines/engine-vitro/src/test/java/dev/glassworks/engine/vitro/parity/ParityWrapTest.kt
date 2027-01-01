@@ -927,6 +927,24 @@ class ParityWrapTest {
         assertEquals(emptyList<String>(), cut(4, null))
     }
 
+    /** HA's "10:20 …" is recorded after its "0": one more letter in Vitro, "10:20 A…", is still one apart. Two letters aren't. */
+    @Test
+    fun aSpaceHaKeepsBeforeItsEllipsisIsNotInItsRecord() {
+        val text = "November 12, 2026 at 10:20 AM"
+        val space = text.lastIndexOf(' ')
+        val name = label(text, 150) { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        // The width at which Vitro keeps the "A".
+        val wide = (100..300).first { w ->
+            name.layoutParams.width = w
+            name.requestLayout()
+            layout()
+            vitroCut(name, 0) == space + 2
+        }
+        fun cut(cut: Int) = wraps(measure(5, ha(text, C14, clipped = true, cut = cut)))
+        assertEquals("$wide px", emptyList<String>(), cut(space))
+        assertTrue("a letter less than that in HA", "line 1's ellipsis" in cut(space - 1).single())
+    }
+
     @Test
     fun atTextRevisionFiveAnEllipsisHaDrawsAndVitroDoesntFails() {
         // #3165 review: HA's ellipsis cuts a one-line name, Vitro cuts it bare at its box: the "…" is missing in Vitro.

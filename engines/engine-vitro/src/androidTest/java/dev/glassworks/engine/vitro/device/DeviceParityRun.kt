@@ -448,8 +448,13 @@ class DeviceParityRun {
             val actionDialog = batch.optString("dialog").takeIf { batch.has("dialog") && !batch.isNull("dialog") && it.isNotEmpty() }
             var dialogOpen = false
             var panelOpen = engine == "web" && panel != null
+            var pressEnded: String? = null
+            var capturing = false
             val overflow = if (chromeAction == "overflow") {
-                HeaderOverflowTap(::sendQuick, onRecover = { reason -> Log.i(TAG, "$id $engine: overflow press stuck ($reason), sending touch cancel") })
+                HeaderOverflowTap(::sendQuick, onRecover = { reason ->
+                    pressEnded = "$reason while ${if (capturing) "capturing" else "waiting"}"
+                    Log.i(TAG, "$id $engine: overflow press stuck ($pressEnded), sending touch cancel")
+                })
             } else null
             var chromeOpen = engine == "web" && chrome != null
             var chromeActionReady = chromeAction == null || !batch.optBoolean("transition")
@@ -1051,6 +1056,7 @@ class DeviceParityRun {
             // island grew, and no frame came for 16 rounds) leaves the screen on a layout the dumps no longer describe.
             var prevFramed = false
             var framed = false
+            capturing = true
             if (ready) {
                 // The clock back to the fake's instant just before the capture: each side then shows the same minute (a
                 // clock card, "3 minutes ago", a graph's last hour), whatever its page took to settle. The pages redraw
@@ -1093,7 +1099,8 @@ class DeviceParityRun {
                     val rects = after?.let { rectKey(it) }
                     focusPending = ScreenReadiness.codeFocusPending(before, after)
                     pairPending = streamPending(before, after, s)
-                    val consistent = drawn && !focusPending && !pairPending && !ScreenReadiness.covered(before, after) && before != null && rects != null && rectKey(before) == rects
+                    val pressed = overflow?.pressedAgain(before, after) == true
+                    val consistent = drawn && !pressed && !focusPending && !pairPending && !ScreenReadiness.covered(before, after) && before != null && rects != null && rectKey(before) == rects
                     if (prev != null && consistent && rects == prevRects && s.sameAs(prev)) {
                         if (++same >= need) { stable = true; shot = s; pairDump = after; framed = true; break }
                         s.recycle()
@@ -1140,7 +1147,9 @@ class DeviceParityRun {
                 }
             }
             var repinned: Bitmap? = null
-            if (ready && pairDump != null) {
+            // Once more if the button came back pressed just then and was let go.
+            for (round in 0..1) if (ready && pairDump != null) {
+                val endedBefore = pressEnded
                 pinClock()
                 SystemClock.sleep(1500)
                 // A Vitro capture no frame ever followed: a layout pass asked of the whole window, and a longer wait for
@@ -1155,7 +1164,8 @@ class DeviceParityRun {
                 val after = dump(freeze = true)
                 ScreenReadiness.recordAxisChange(before, after)
                 val rects = after?.let { rectKey(it) }
-                val consistent = drawn && !ScreenReadiness.covered(before, after) && before != null && rects != null && rectKey(before) == rects &&
+                val pressed = overflow?.pressedAgain(before, after) == true
+                val consistent = drawn && !pressed && !ScreenReadiness.covered(before, after) && before != null && rects != null && rectKey(before) == rects &&
                     !ScreenReadiness.codeFocusPending(before, after) && !streamPending(before, after, s)
                 if (consistent && (unframed || rewaited || rects == rectKey(pairDump!!))) {
                     repinned = s; pairDump = after; framed = true
@@ -1163,6 +1173,7 @@ class DeviceParityRun {
                     focusPending = false
                 } else s.recycle()
                 if (unframed) Log.w(TAG, "$id: no frame came after Vitro's layout; ${if (framed) "a forced layout pass drew one" else "not even after a forced layout pass"}")
+                if (pressEnded == endedBefore) break
             }
             val finalDump = (if (ready) pairDump ?: dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
             // Handed to HA's frontend since it was ready, or still under the curtain: no capture of the screen it asked for.
@@ -1284,6 +1295,7 @@ class DeviceParityRun {
                     frameMark?.let { put("frameMark", JSONObject().put("ms", it.ms).put("shots", it.shots)) }
                     dialogError?.let { put("dialogError", it) }
                     tapped?.let { put("cardTaps", it.taps); if (it.bars.isNotEmpty()) put("cardTapBars", org.json.JSONArray(it.bars)) }
+                    pressEnded?.let { put("pressEnded", it) }
                     stringsError?.let { put("stringsError", it) }
                 }
                 .put("framed", !ready || framed || engine != "vitro")

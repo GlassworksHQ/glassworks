@@ -57,7 +57,7 @@ class MushroomChipTypesTest {
 
     private fun put(entity: String, state: String, vararg attributes: Pair<String, Any?>) {
         store.putLocal(EntityState(entity, state, mapOf("friendly_name" to "Name") + attributes))
-        idleMainLooper()
+        idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
     private fun chip(fields: String): ViewGroup {
@@ -67,6 +67,7 @@ class MushroomChipTypesTest {
         idleMainLooper()
         showWindow(card)
         idleMainLooper()
+        framesWithTime()
         return card.getChildAt(0) as ViewGroup
     }
 
@@ -160,7 +161,7 @@ class MushroomChipTypesTest {
         assertFalse("no hold of its own", chip.isLongClickable)
     }
 
-    /** The pulse under way, or null while the icon stands still. Robolectric plays it to its end as the looper idles. */
+    /** The pulse under way, or null while the icon stands still. */
     private fun ViewGroup.pulse() = (parent as MushroomChipsCardView).pulseForTests(this)?.animator
 
     @Test fun aPulseFadesOutAndBackEachSecondWithCssEase() {
@@ -191,9 +192,9 @@ class MushroomChipTypesTest {
         put("alarm_control_panel.a", "arming")
         val card = chip.parent as MushroomChipsCardView
         val root = card.parent as ViewGroup
-        fun moves(why: String) { idleMainLooper(); assertNotNull(why, chip.pulse()); chip.pulse()?.currentPlayTime = 400 }
+        fun moves(why: String) { idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS); assertNotNull(why, chip.pulse()); chip.pulse()?.currentPlayTime = 400 }
         fun still(why: String) {
-            idleMainLooper()
+            idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
             assertNull(why, chip.pulse())
             assertEquals(why, 1f, chip.icon.alpha)
         }

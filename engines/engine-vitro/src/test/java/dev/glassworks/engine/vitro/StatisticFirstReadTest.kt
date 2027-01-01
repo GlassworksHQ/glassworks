@@ -58,6 +58,18 @@ class StatisticFirstReadTest {
         }
     }
 
+    @Test fun theValueTakesTapsOnlyOnceShownAndTheUnitWorksThroughout() {
+        val p = page()
+        p.idle(600)
+        p.touch(p.value)
+        assertTrue(p.opened.isEmpty())
+        p.touch(p.unit)
+        assertEquals(listOf("sensor.power"), p.opened)
+        p.answer(888)
+        p.touch(p.value)
+        assertEquals(listOf("sensor.power", "sensor.power"), p.opened)
+    }
+
     @Test fun grayShapesComeAfterHalfASecondAndGoWithTheAnswer() {
         val p = page()
         p.idle(400)

@@ -62,4 +62,4 @@ private fun Spanned.tallerRun(start: Int, end: Int, base: TextPaint, own: Paint.
 }
 
 /** These spans affect shaping without introducing their own CSS inline box. */
-internal fun MetricAffectingSpan.sizesLine(): Boolean = this !is GeckoMarkerRun && this !is ScaleXSpan && this !is ElegantRun
+internal fun MetricAffectingSpan.sizesLine(): Boolean = this !is ZeroSpacingRun && this !is ScaleXSpan && this !is ElegantRun

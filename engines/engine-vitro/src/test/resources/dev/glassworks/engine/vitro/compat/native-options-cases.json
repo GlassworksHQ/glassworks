@@ -377,6 +377,8 @@
       "card": {"type": "custom:button-card", "entity": "light.a", "styles": {"name": false}} },
     { "what": "button-card options: a nonzero numeric style part throws", "route": "island",
       "card": {"type": "custom:button-card", "entity": "light.a", "styles": {"name": 3}} },
+    { "what": "button-card options: a picture's height (#5592)", "route": "native",
+      "card": {"type": "custom:button-card", "entity": "light.a", "show_entity_picture": true, "styles": {"entity_picture": [{"width": "60px"}, {"height": "50%"}]}} },
     { "what": "button-card options: a mapped tooltip style throws even without tooltip", "route": "island",
       "card": {"type": "custom:button-card", "entity": "light.a", "styles": {"tooltip": {"color": "red"}}} },
     { "what": "button-card options: a mapped spinner style throws even without spinner", "route": "island",

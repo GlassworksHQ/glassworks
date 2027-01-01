@@ -360,6 +360,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             // `img#icon`: the icon's styles, then `styles.entity_picture` over them.
             val picDecls = ButtonCardVars.filled(pictureLines, iconVars)
             picDecls["width"]?.let { css.length(it.value, auto = true) }?.takeIf { it.isAuto || it.value >= 0f }?.let { imgCell.iconWidth = it }
+            picDecls["height"]?.let { css.length(it.value, auto = true) }?.let { h -> imgCell.iconHeight = h.takeIf { !it.isAuto && it.value >= 0f } }
             blinks.beside(picture) { picture.alpha = picDecls["opacity"]?.let { opacity(it.value) } ?: iconOpacity }
             imgCell.picturePadding = sides(picDecls["padding"]?.let { css.box(it.value) } ?: ZERO_BOX, picDecls, "padding", cardVars)
             picture.setCorners(parseCorners(picDecls["border-radius"], cardVars, cardStyle.sizePx))

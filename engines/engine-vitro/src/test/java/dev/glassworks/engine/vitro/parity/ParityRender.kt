@@ -1279,8 +1279,11 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 store.applyCompressedEvent(JSONObject().put("a", images.withTokens(after)).put("r", removed))
                 settle(view, ref, w, h)
             } else if (case.before != null) {
-                // Then the reference's states, as HA's subscription would send them, and the card draws again.
-                ref?.states?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", images.withTokens(it))) }
+                // Then the reference's states, as HA's subscription would send them, an entity it has none for removed, and the card draws again.
+                ref?.states?.let { after ->
+                    val removed = org.json.JSONArray(case.before.getJSONObject("states").keys().asSequence().filter { !after.has(it) }.toList())
+                    store.applyCompressedEvent(JSONObject().put("a", images.withTokens(after)).put("r", removed))
+                }
                 layout(view, w, h)
                 settle(view, ref, w, h)
             }
