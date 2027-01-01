@@ -108,7 +108,9 @@ class BluetoothProxyPageTest {
                 }
             }.filter { it.isNotEmpty() }
             for (w in words) assertTrue("$phase: the panel shows \"$w\"", all(v).any { it.text.toString() == w && it.isShown })
-            val panel = all(v).filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() } - setOf(ProxyPage.ADS_UNIT)
+            val panel = all(v).filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() } - setOf(ProxyPage.ADS_UNIT) -
+                // Android's settings open on the panel only.
+                (if (phase == ProxyPhase.NO_PERMISSION) setOf(ProxyPage.card(phase)!!.action!!) else emptySet())
             for (w in panel) assertTrue("$phase: the twin has \"$w\"", w in words)
         }
     }
@@ -127,7 +129,8 @@ class BluetoothProxyPageTest {
         val loc = Model(ProxyPhase.LOCATION_OFF)
         ProxyPage.twin(loc).filterIsInstance<SettingsItem.Action>().single().run { answer = it }
         assertEquals(listOf("location"), loc.asked)
-        assertTrue("no button where the app can't fix it", ProxyPage.twin(Model(ProxyPhase.NO_PERMISSION)).none { it is SettingsItem.Action })
+        assertEquals("the panel's own card opens Android's page for it", "Open settings", ProxyPage.card(ProxyPhase.NO_PERMISSION)!!.action)
+        assertTrue("no button on Manage: a permission is given at the panel", ProxyPage.twin(Model(ProxyPhase.NO_PERMISSION)).none { it is SettingsItem.Action })
     }
 
     @Test fun listenOnlyIsTheDefaultAndItsTileSaysSo() {
