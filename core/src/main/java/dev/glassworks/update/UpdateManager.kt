@@ -487,7 +487,7 @@ class UpdateManager(
         })
         when (got) {
             is ApkDownload.Result.Refused -> fail(a, got.reason)
-            ApkDownload.Result.Stopped -> Unit // failed or superseded
+            ApkDownload.Result.Stopped, ApkDownload.Result.Unusable -> Unit // failed or superseded; nothing is kept here to be unusable
             is ApkDownload.Result.Ready -> {
                 Log.i(TAG, "verified ${a.offer.apk?.name} (sha256 ${Releases.hex(got.sha256)})")
                 installVerified(a, got.apk)

@@ -24,10 +24,15 @@ internal class ApkDownload(private val context: Context, private val http: Updat
         class Ready(val apk: File, val sha256: ByteArray) : Result()
         class Refused(val why: Why, val reason: String) : Result()
         data object Stopped : Result()
+        /** The one that was here already isn't the release's, and is gone: it would have to be downloaded again. */
+        data object Unusable : Result()
     }
 
-    /** [RELEASE]: the release or the file isn't what it should be. [SHORT]: the download ended early. */
-    enum class Why { STORAGE, RELEASE, SHORT }
+    /**
+     * [RELEASE]: the release or the file isn't what it should be. [SHORT]: the download ended early. [KEY]: it's the
+     * release's file, for this app, and this app is signed with another key.
+     */
+    enum class Why { STORAGE, RELEASE, SHORT, KEY }
 
     interface Progress {
         /** The caller has given up on it: asked as the bytes come in. */
@@ -48,16 +53,19 @@ internal class ApkDownload(private val context: Context, private val http: Updat
         if (!reuse) cleanup() else File(dir, PART).delete()
         if (!dir.isDirectory && !dir.mkdirs()) return Result.Refused(Why.STORAGE, "cannot create ${dir.path}")
 
-        val kept = pending.takeIf { reuse && it.isFile }
+        // One of another size is an older release's.
+        val kept = pending.takeIf { reuse && it.isFile && it.length() == apk.size }
+        if (kept == null) pending.delete()
         if (kept == null) full(apk)?.let { return it }
+        if (progress.over()) return Result.Stopped
         val expected = Releases.parseSha256(http.text(sha.url, Releases.MAX_SHA_BYTES), apk.name) ?: return refused("malformed ${sha.name}")
         apk.digest?.let { gh -> if (!gh.contentEquals(expected)) return refused("${sha.name} disagrees with GitHub's digest of ${apk.name}") }
 
         if (kept != null) {
             if (recheck(kept, expected, offer.version) == null) return Result.Ready(kept, expected)
-            kept.delete()
-            full(apk)?.let { return it }
+            return if (kept.delete()) Result.Unusable else Result.Refused(Why.STORAGE, kept.path)
         }
+        if (progress.over()) return Result.Stopped
         val part = File(dir, PART)
         val digest = when (val got = download(apk, part, progress)) {
             is Got.Bytes -> got.digest
@@ -65,7 +73,7 @@ internal class ApkDownload(private val context: Context, private val http: Updat
         }
         if (!digest.contentEquals(expected)) return refused(mismatch(digest, expected))
         progress.verifying()
-        refusal(part, offer.version)?.let { return refused(it) }
+        refusal(part, offer.version)?.let { return it }
         if (!part.renameTo(pending)) return Result.Refused(Why.STORAGE, "cannot move the APK into place")
         return Result.Ready(pending, expected)
     }
@@ -82,7 +90,7 @@ internal class ApkDownload(private val context: Context, private val http: Updat
             }
         }
         val digest = md.digest()
-        return if (digest.contentEquals(sha256)) refusal(apk, version) else mismatch(digest, sha256)
+        return if (digest.contentEquals(sha256)) refusal(apk, version)?.reason else mismatch(digest, sha256)
     }
 
     private fun mismatch(got: ByteArray, expected: ByteArray) =
@@ -94,6 +102,9 @@ internal class ApkDownload(private val context: Context, private val http: Updat
 
     private fun full(apk: ReleaseAsset): Result? = dir.usableSpace.takeIf { it < room(apk) }
         ?.let { Result.Refused(Why.STORAGE, "not enough storage (${it / 1_048_576} MiB free)") }
+
+    /** There's room for Android's own copy of [apk]. */
+    fun fits(apk: File): Boolean = dir.usableSpace >= apk.length() + FREE_SPACE_MARGIN
 
     private fun refused(reason: String) = Result.Refused(Why.RELEASE, reason)
 
@@ -140,7 +151,7 @@ internal class ApkDownload(private val context: Context, private val http: Updat
 
     /** PackageManager facts about [apk] vs this app, through [ApkCheck]. */
     @Suppress("DEPRECATION")
-    private fun refusal(apk: File, expected: AppVersion): String? {
+    private fun refusal(apk: File, expected: AppVersion): Result.Refused? {
         val pm = context.packageManager
         // Both flags: on Android 9/10, getPackageArchiveInfo with only GET_SIGNING_CERTIFICATES leaves
         // signingInfo null for a downloaded (not installed) APK, so a signed release looked unsigned
@@ -152,7 +163,9 @@ internal class ApkDownload(private val context: Context, private val http: Updat
         }
         val archive = pm.getPackageArchiveInfo(apk.path, flags)?.let(::facts)
         val installed = facts(pm.getPackageInfo(context.packageName, flags))
-        return ApkCheck.refusal(archive, installed, expected)
+        val reason = ApkCheck.refusal(archive, installed, expected) ?: return null
+        val key = archive != null && archive.packageName == installed.packageName && ApkCheck.differentKey(archive, installed)
+        return Result.Refused(if (key) Why.KEY else Why.RELEASE, reason)
     }
 
     @Suppress("DEPRECATION")

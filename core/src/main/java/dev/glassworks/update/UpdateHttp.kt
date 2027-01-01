@@ -10,9 +10,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** How the app's updaters ask GitHub: the wall panel's [UpdateManager] and Glassworks Pocket's. [agent]: the app and its version. */
-internal class UpdateHttp(private val agent: String) {
+internal open class UpdateHttp(private val agent: String) {
 
-    fun open(url: String): HttpURLConnection {
+    open fun open(url: String): HttpURLConnection {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 15_000
         c.readTimeout = 30_000
