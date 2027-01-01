@@ -50,6 +50,12 @@ class PocketMenuTest {
         assertEquals("and both go away together", 1, closed)
     }
 
+    @Test fun largeTextNeedsAWiderSidebar() {
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        assertEquals(320f to 0, opened(cssPx = 1.7f))
+        assertEquals("the usual one will do", 256f to 0, opened(cssPx = 2f))
+    }
+
     @Test fun theUsualSidebarIsWhereTheyOpen() {
         assertEquals(256f to 0, opened(cssPx = 2f))
         assertEquals("zoomed out a little", 217.5f to 0, opened(cssPx = 1.7f))

@@ -88,9 +88,10 @@ class PocketSettingsFitTest {
         return Shown(settings, widthDp).layout()
     }
 
+    /** In the narrowest sidebar that PocketMenu opens them over, in the usual one and in their own drawer. */
     private fun everyState(check: (where: String, shown: Shown) -> Unit) {
         val languages = listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")
-        for (scale in listOf(1f, 2f)) for (language in languages) listOf(256, 320).forEach { check("$language at $scale in $it dp", allOpen(scale, language, it)) }
+        for (scale in listOf(1f, 2f)) for (language in languages) listOf(if (scale > 1f) 244 else 200, 256, 320).forEach { check("$language at $scale in $it dp", allOpen(scale, language, it)) }
     }
 
     private fun allOpen(scale: Float, language: String, width: Int): Shown {

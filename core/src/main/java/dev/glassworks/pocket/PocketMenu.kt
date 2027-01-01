@@ -63,7 +63,7 @@ internal class PocketMenu(context: Context, private val cssPx: () -> Float, priv
         if (isOpen) return
         finish()
         place = from
-        overSidebar = from != null && from.view.width >= maxOf(MIN_SIDEBAR_PX * cssPx(), MIN_SIDEBAR_DP * dp)
+        overSidebar = from != null && from.view.width >= maxOf(MIN_SIDEBAR_PX * cssPx(), (if (resources.configuration.fontScale > 1f) MIN_SIDEBAR_LARGE_TEXT_DP else MIN_SIDEBAR_DP) * dp)
         page = content
         frame.addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         leaving = false
@@ -191,6 +191,7 @@ internal class PocketMenu(context: Context, private val cssPx: () -> Float, priv
 
         /** The dashboard's zoom may draw a whole sidebar narrower than this. The settings don't zoom, and need the room. */
         const val MIN_SIDEBAR_DP = 200
+        const val MIN_SIDEBAR_LARGE_TEXT_DP = 244
         const val OWN_WIDTH_DP = 320
         const val SLIDE_MS = 420L
 
