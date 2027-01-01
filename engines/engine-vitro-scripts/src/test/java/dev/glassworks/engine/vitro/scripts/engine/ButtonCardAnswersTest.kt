@@ -15,7 +15,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Vitro's answers to button-card's scripts against button-card 7.1.1's own in Chromium (button-card-answers.mjs made the file). A
+ * Vitro's answers to button-card's scripts against what button-card 7.1.1 shows for them in Chromium (button-card-answers.mjs made the file). A
  * script may also leave for a browser, where the answer is the browser's: only those named here do.
  */
 class ButtonCardAnswersTest {
@@ -64,19 +64,31 @@ class ButtonCardAnswersTest {
         return left
     }
 
-    private fun same(a: String, b: String) = a == b || a.startsWith("{") && b.startsWith("{") && JSONObject(a).let { x -> JSONObject(b).let { y ->
-        x.length() == y.length() && x.keys().asSequence().all { x.get(it) == y.opt(it) } } }
+    /** [want] is what shows, [got] the text Vitro makes that of: an answer that's HTML goes to a browser for that. */
+    private fun same(want: String, got: String): Boolean {
+        if (want == got) return true
+        if (!want.startsWith("{") || !got.startsWith("{")) return false
+        val (a, b) = JSONObject(want) to JSONObject(got)
+        val text = b.opt("v") as? String
+        return a.has("e") == b.has("e") && a.has("f") == b.has("f") && a.has("v") == (text != null) && (text == null || isHtml(text) || a.getString("v") == decodeText(text))
+    }
+
+    // The drawing side's own, which the engine module keeps to itself.
+    private val compat = Class.forName("dev.glassworks.engine.vitro.compat.ButtonCardCompat")
+    private fun isHtml(text: String) = compat.getMethod("isHtml", String::class.java).invoke(compat.getField("INSTANCE").get(null), text) as Boolean
+    private fun decodeText(text: String) = compat.getMethod("decodeText", String::class.java).invoke(compat.getField("INSTANCE").get(null), text) as String
 
     @Test fun `every kind of script answers as in button-card`() {
         val left = compare(JSONObject(javaClass.getResourceAsStream("/dev/glassworks/scripts/button-card-answers.json")!!.readBytes().decodeToString()))
         val regexp = "return entity.state.match(/^(\\d+)\\.(\\d+)\$/) ? RegExp.\$1 : 'x'"
-        assertEquals(mapOf(regexp to setOf("LEFT regexp"), "return notDefinedAnywhere === undefined ? 1 : 2 // never" to setOf("LEFT page")), left)
+        val writes = mapOf("variables.x = 7; return variables.x" to setOf("LEFT variables"), "variables.y = 7; return variables.y + Object.keys(variables).length" to setOf("LEFT shared"))
+        assertEquals(writes + mapOf(regexp to setOf("LEFT regexp"), "return notDefinedAnywhere === undefined ? 1 : 2 // never" to setOf("LEFT page")), left)
     }
 
     /** One that isn't would be `undefined`, and its script's answer wrong without an error. */
     @Test fun `every built-in function of a browser's is there`() {
         val file = JSONObject(javaClass.getResourceAsStream("/dev/glassworks/scripts/button-card-answers.json")!!.readBytes().decodeToString())
-        val script = "const lacks = []; for (const [path, names] of Object.entries(${file.getJSONObject("builtins")})) { const o = (0, eval)(path); " +
+        val script = "const lacks = []; for (const [path, names] of Object.entries(${file.getJSONObject("builtins")})) { const o = Function('return ' + path)(); " +
             "for (const n of names) if (!(n in o)) lacks.push(path + '.' + n); } return 'lacks ' + lacks.join()"
         val engine = engine(JSONObject())
         assertEquals("lacks ", JSONObject(engine.ask(JSONObject().put("script", script), 1).answer).getString("v"))

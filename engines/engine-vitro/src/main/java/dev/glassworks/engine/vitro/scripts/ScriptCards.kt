@@ -9,6 +9,7 @@ import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.i18n.Catalog
 import java.util.concurrent.ConcurrentHashMap
 
@@ -61,19 +62,26 @@ object ScriptCards {
         internal set
 
     private val gaveUp = ConcurrentHashMap<String, String>()
+    private val types = ConcurrentHashMap.newKeySet<String>()
+
+    /** How many cards it has given up on: a view's own verdict may be another one since ([ViewConfig.webFallback]). */
+    internal val givenUp: Int get() = gaveUp.size
 
     internal fun start(settings: EngineSettings) { on = settings.cardScripts && provider != null }
 
     /** [card]'s scripts need a browser. */
-    fun giveUp(card: CardConfig) { gaveUp[card.raw.toString()] = T("vitro.fallback.buttonCardScript") }
+    fun giveUp(card: CardConfig) {
+        types += card.type
+        gaveUp[card.raw.toString()] = T("vitro.fallback.buttonCardScript")
+    }
 
     fun gaveUp(card: CardConfig): Boolean = verdict(card) != null
 
     /** What [card]'s verdict is now that its scripts have run, or null when the one from its config still holds. */
     internal fun verdict(card: CardConfig): CardVerdict? {
-        if (gaveUp.isEmpty()) return null
+        if (card.type !in types) return null // each card of a page is asked this, and a config's text costs
         return gaveUp[card.raw.toString()]?.let { CardVerdict(card.type, CardRoute.ISLAND, listOf(it)) }
     }
 
-    internal fun reset() { on = false; provider = null; gaveUp.clear() }
+    internal fun reset() { on = false; provider = null; gaveUp.clear(); types.clear() }
 }

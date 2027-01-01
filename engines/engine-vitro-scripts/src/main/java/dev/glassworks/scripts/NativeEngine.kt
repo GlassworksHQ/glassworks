@@ -18,10 +18,10 @@ enum class Ending {
     /** Over its time. */
     TIME,
 
-    /** Over the engine's memory. */
+    /** Over the engine's memory, in an engine of its own. */
     MEMORY,
 
-    /** The process stopped with it, twice. */
+    /** It hung, or the process stopped with it, twice. */
     CRASHED,
 }
 
@@ -63,7 +63,11 @@ internal class NativeEngine(memory: Long, home: (NativeEngine) -> EngineHome) {
     fun forget(reader: Int) = nativeForget(open(), reader)
     val bytes: Long get() = nativeBytes(open())
 
-    fun close() {
+    /** Processor time, in ms, the run under way has had: 0 when none is, or it waits for the home. The one call for another thread. */
+    val busy: Int get() = synchronized(closing) { if (at != 0L) nativeBusy(at) else 0 }
+    private val closing = Any()
+
+    fun close() = synchronized(closing) {
         if (at != 0L) nativeClose(at)
         at = 0L
     }
@@ -87,6 +91,7 @@ internal class NativeEngine(memory: Long, home: (NativeEngine) -> EngineHome) {
         @JvmStatic private external fun nativePut(at: Long, id: ByteArray, json: ByteArray?): Boolean
         @JvmStatic private external fun nativeCall(at: Long, space: ByteArray, method: ByteArray, reader: Int, args: ByteArray, ms: Int, out: Array<ByteArray?>): Int
         @JvmStatic private external fun nativeForget(at: Long, reader: Int)
+        @JvmStatic private external fun nativeBusy(at: Long): Int
         @JvmStatic private external fun nativeBytes(at: Long): Long
     }
 }

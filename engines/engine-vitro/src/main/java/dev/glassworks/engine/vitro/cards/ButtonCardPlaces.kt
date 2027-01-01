@@ -10,7 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** What a script gave, as `button-card.js` says it: [text] null for `undefined` and `null`. [falsy]: JavaScript takes it for nothing. */
-internal class ScriptValue(val text: String?, val falsy: Boolean, val undefined: Boolean)
+internal data class ScriptValue(val text: String?, val falsy: Boolean, val undefined: Boolean)
 
 /**
  * The options of a button-card whose JavaScript Vitro runs ([ButtonCardScripts]): its texts (`name`, `label`, `state_display`, a text in
@@ -54,7 +54,7 @@ internal class ButtonCardPlaces private constructor(private val raw: JSONObject,
         val out = Copy(raw)
         for (p in all) {
             val v = values[p]
-            // A style of `null` takes what an earlier line says with it, as Lit's `styleMap` does.
+            // A style of `null` takes what an earlier line says with it, and button-card's own ([ButtonCardCss.drops]), as Lit's `styleMap` does.
             val text: Any? = v?.text?.takeUnless { v.falsy && p.kind != Kind.FIELD && p.kind != Kind.COLOR }
             out.set(p.at, text ?: if (p.kind == Kind.COLOR) JSONObject.NULL else null)
             if (v == null || !v.falsy) continue
@@ -101,9 +101,19 @@ internal class ButtonCardPlaces private constructor(private val raw: JSONObject,
             return if (all.isEmpty() || all.size != ButtonCardJs.paths(raw).size) null else ButtonCardPlaces(raw, all)
         }
 
+        /** [raw] as it's drawn when nothing runs its scripts: an option with one is as if it weren't there. What a script says is never shown. */
+        fun withoutScripts(raw: JSONObject): JSONObject = if (ButtonCardJs.paths(raw).isEmpty()) raw else strip(raw) as JSONObject
+
+        private fun strip(v: Any?): Any? = when (v) {
+            is String -> v.takeUnless(ButtonCardJs::isJs)
+            is JSONObject -> JSONObject().also { o -> v.keys().forEach { k -> strip(v.opt(k))?.let { o.put(k, it) } } }
+            is JSONArray -> JSONArray().also { a -> for (i in 0 until v.length()) strip(v.opt(i))?.let(a::put) }
+            else -> v
+        }
+
         private fun find(raw: JSONObject): List<Place> {
-            // Both decide when the card runs its scripts again, which Vitro doesn't follow yet.
-            if (truthy(raw.opt("update_timer")) || truthy(raw.opt("group_expand"))) return emptyList()
+            // These decide when the card runs its scripts again, which Vitro doesn't follow yet: a timer's card does each second.
+            if (truthy(raw.opt("update_timer")) || truthy(raw.opt("group_expand")) || ((raw.opt("entity") as? String)?.let(ButtonCardJs::literal)?.startsWith("timer.") == true)) return emptyList()
             val out = ArrayList<Place>()
             fun add(kind: Kind, at: List<Any>, v: Any?, part: String? = null, field: String? = null) {
                 if (v is String && ButtonCardJs.isJs(v)) out += Place(kind, at, ButtonCardJs.source(v), part, field, at.last() as? String ?: "")

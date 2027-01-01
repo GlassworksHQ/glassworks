@@ -24,26 +24,34 @@ import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.scripts.ScriptCards
 import dev.glassworks.engine.vitro.theme.CardModUnset
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.theme.cardEm
 import dev.glassworks.engine.vitro.theme.hasEmUnit
 import dev.glassworks.engine.vitro.theme.parseCardFontSizeDp
-import dev.glassworks.engine.vitro.ui.ExactOrigin
-import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ActionGestures
-import dev.glassworks.engine.vitro.ui.bindHoldGesture
-import dev.glassworks.engine.vitro.ui.buildAgainAround
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ErrorCardView
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.FollowsViewport
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoWrap
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.bindHoldGesture
+import dev.glassworks.engine.vitro.ui.buildAgainAround
+import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.showThrough
+import dev.glassworks.engine.vitro.ui.viewport
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -51,12 +59,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
-import dev.glassworks.engine.vitro.ui.cssTypeface
-import dev.glassworks.engine.vitro.ui.HaGridSize
-import dev.glassworks.engine.vitro.ui.FollowsViewport
-import dev.glassworks.engine.vitro.ui.viewport
-import dev.glassworks.engine.vitro.ui.showThrough
 
 // custom:button-card (custom-cards/button-card v7.1.1, MIT) drawn natively: its `_cardHtml`, `_gridHtml` and
 // `_getIconHtml`, its stylesheet (src/styles.ts: the grid of each `layout`) and its color rules, ported. Configs with
@@ -75,7 +77,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     /** The card's JavaScript, where Vitro runs it. What it gives is in [raw]. */
     private val scripts: ButtonCardScripts? = ButtonCardScripts.of(ctx, config, Scripted())
-    private var raw: JSONObject = scripts?.first ?: config.raw
+    private var raw: JSONObject = scripts?.first ?: if (ScriptCards.on) ButtonCardPlaces.withoutScripts(config.raw) else config.raw
     private var errorCard: ErrorCardView? = null
     private val entityId: String? = (raw.opt("entity") as? String)?.ifEmpty { null }?.let(ButtonCardJs::literal)
     private val layout: String = raw.optString("layout", "vertical").ifEmpty { "vertical" }
@@ -220,7 +222,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
         if (blank) {
             cardCss.append("background: none; box-shadow: none; border-style: none; border-width: 0;")
-        } else if (fontColor != null) {
+        } else if (fontColor != null && !ButtonCardCss.drops(raw, configState, "card", "background-color")) {
             cardCss.append("background-color: ${cssColor(colorInt)};")
         }
         drawnVars = cardVars
@@ -283,7 +285,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         } ?: BASE_FONT_PX
         renderedFontPx = resolvedSizePx
         val cardStyle = TextStyle(
-            color = filled["color"]?.let { resolveColor(it.value, cardVars, ctx.cardInk) } ?: fontColor ?: ctx.cardInk,
+            color = filled["color"]?.let { resolveColor(it.value, cardVars, ctx.cardInk) } ?: fontColor?.takeUnless { ButtonCardCss.drops(raw, configState, "card", "color") } ?: ctx.cardInk,
             sizePx = resolvedSizePx,
             weight = filled["font-weight"]?.let { weight(it.value, 400) } ?: 400,
             italic = filled["font-style"]?.value?.trim() == "italic" || filled["font-style"]?.value?.trim() == "oblique",
@@ -350,7 +352,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         styleItem(imgCell, sheet.items["img-cell"].orEmpty(), cellDecls, cardStyle, cardVars, isText = false)
         val inheritedIcon = cellDecls["color"]?.let { resolveColor(it.value, cardVars) } ?: cardStyle.color
         val iconColor = iconDecls["color"]?.let { resolveColor(it.value, cardVars, inheritedIcon) }
-            ?: if (fontColor != null) inheritedIcon else colorInt
+            ?: if (fontColor != null || ButtonCardCss.drops(raw, configState, "icon", "color")) inheritedIcon else colorInt
         val size = raw.optString("size", "40%").ifEmpty { "40%" }
         imgCell.iconWidth = iconDecls["width"]?.let { css.length(it.value, auto = true) }?.takeIf { it.isAuto || it.value >= 0f } ?: css.length(size, auto = true)
         imgCell.iconHeight = iconDecls["height"]?.let { css.length(it.value, auto = true) }?.takeIf { !it.isAuto && it.value >= 0f }
@@ -466,9 +468,14 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val linePx = st.lineHeight?.let { lh -> (lh.toFloatOrNull()?.times(ctx.scaledSp(sp)) ?: css.length(lh)?.px(0f))?.times(ctx.dp) }
         val whiteSpace = decls["white-space"]?.value?.trim() ?: "nowrap"
         // Blanks alone collapse, unless `white-space` keeps them.
-        val blanks = when (whiteSpace) { "pre", "pre-wrap", "break-spaces" -> ""; "pre-line" -> " \t\r\u000C"; else -> " \t\n\r\u000C" }
+        val blanks = when (whiteSpace) { in KEEPS_BLANKS -> ""; "pre-line" -> " \t\r\u000C"; else -> " \t\n\r\u000C" }
         val empty = value.all { it in blanks }
-        val shown = if (empty) "" else transform(value, st.transform)
+        val collapsed = when {
+            empty -> ""
+            whiteSpace in KEEPS_BLANKS -> value
+            else -> GeckoWrap.collapse(value, preLine = whiteSpace == "pre-line")
+        }
+        val shown = transform(collapsed, st.transform)
         // A single unbreakable word can never wrap in CSS: keep it one-line so it gets 1-line height and `.ellipsis`.
         val rawWraps = whiteSpace !in setOf("nowrap", "pre")
         val wraps = rawWraps && !isUnbreakableWord(shown)
@@ -813,7 +820,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
 
         override fun failed() = showError(true)
-        override fun leave() = buildAgainAround(this@CustomButtonCardView)
+        override fun leave() = buildAgainAround(this@CustomButtonCardView, ctx.scope.build.viewIndex)
 
         private fun showError(on: Boolean) {
             if (on == (errorCard?.visibility == VISIBLE)) return
@@ -1172,6 +1179,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         const val BASE_FONT_PX = 1.2f * ButtonCardCss.ROOT_FONT_PX
         /** Keywords that leave an inherited property at its parent's value. */
         private val INHERITED = setOf("inherit", "unset", "revert")
+        /** A `white-space` that leaves every blank where it is. */
+        private val KEEPS_BLANKS = setOf("pre", "pre-wrap", "break-spaces")
         /** An `overflow` that shows what's outside the box. */
         private val SPILLS = setOf("visible", "unset", "initial", "inherit", "revert")
         private val DEFAULT_PADDING = listOf(

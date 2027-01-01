@@ -48,6 +48,7 @@ class ButtonCardScriptsTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val watched = LinkedHashSet<String>()
+    private var watchedAll = 0
     private var user = JSONObject("""{"id":"u1","name":"Anna","is_admin":true}""")
     private val link = LocalLink()
     private val ctx by lazy { context() }
@@ -55,7 +56,7 @@ class ButtonCardScriptsTest {
     private fun context() = VitroCardContext(
         context = activity, haBase = "http://192.0.2.10:8123", store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { null }, haUser = { user }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> },
-        subscribeTemplate = { _, _ -> {} }, watchEntity = { watched += it },
+        subscribeTemplate = { _, _ -> {} }, watchEntity = { watched += it }, watchAllEntities = { watchedAll++ },
     )
 
     @Before fun on() { on(link) }
@@ -173,6 +174,7 @@ class ButtonCardScriptsTest {
     @Test fun `what only a browser can run or show makes it a web card`() {
         put("light.a", "on", mapOf("access_token" to "abc", "friendly_name" to "Lamp"))
         for (script in listOf("return '<b>x</b>'", "return 'a &hearts; b'", "return document.title", "return hass.callService('light', 'toggle')", "return entity.attributes.access_token",
+            "entity.state = 'x'; return 1", "Array.prototype.sum = () => 1; return 1", "variables.seen = 1; return 1", "return eval('1')", "return 1n << 2000000n",
             "return new Intl.NumberFormat().format(1)", "for (;;);", "return { type: 'x' }", "return helpers.formatTime(1)", "return html`x`", "return '[[[[x]]]]'", "return (")) {
             val config = config("""{"entity":"light.a","name":"[[[ $script ]]]"}""")
             assertEquals(script, CardRoute.NATIVE, config.compat.route)
@@ -216,7 +218,8 @@ class ButtonCardScriptsTest {
         for (json in listOf(
             """{"entity":"[[[ return 'light.a' ]]]"}""", """{"color":"[[[ return 'red' ]]]"}""", """{"name":"[[[ return 1 ]]]","tap_action":{"action":"[[[ return 'toggle' ]]]"}}""",
             """{"state":[{"value":"on","name":"[[[ return 1 ]]]"}]}""", """{"styles":{"icon":[{"width":"[[[ return '20px' ]]]"}]}}""", """{"entity_picture":"[[[ return '/a.png' ]]]"}""",
-            """{"name":"[[[ return new Date() ]]]","update_timer":"1s"}""", """{"name":"[[[ return 1 ]]]","group_expand":true}""", """{"custom_fields":{"a":{"card":{"type":"markdown","content":"[[[ return 1 ]]]"}}}}""",
+            """{"name":"[[[ return new Date() ]]]","update_timer":"1s"}""", """{"name":"[[[ return 1 ]]]","group_expand":true}""",
+            """{"entity":"timer.tea","label":"[[[ return Date.now() ]]]","show_label":true}""", """{"entity":"timer.tea","show_state":true,"state_display":"[[[ return ]]]"}""", """{"custom_fields":{"a":{"card":{"type":"markdown","content":"[[[ return 1 ]]]"}}}}""",
         )) assertEquals(json, CardRoute.ISLAND, config(json).compat.route)
     }
 
@@ -309,6 +312,126 @@ class ButtonCardScriptsTest {
         never.shows("offundefined")
         assertNotNull(from)
     }
+
+    @Test fun `a color script that gives nothing takes the color away, button-card's own too`() {
+        put("light.a", "on")
+        fun icon(styles: String, more: String = "") = card("""{"entity":"light.a","name":"x","icon":"mdi:lamp",$more"styles":{$styles}}""").also { it.shows("x") }
+            .let { c -> all(c).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().first().tintColor }
+        val own = icon(""""name":[{"color":"[[[ return 'red' ]]]"}]""")
+        val text = icon(""""icon":[{"color":"var(--primary-text-color)"}],"name":[{"color":"[[[ return 'red' ]]]"}]""")
+        assertTrue("a light that's on has a color of its own", own != text)
+        for (nothing in listOf("return", "return null", "return ''", "if (entity.state === 'off') return 'red'")) {
+            assertEquals(nothing, text, icon(""""icon":[{"color":"[[[ $nothing ]]]"}]"""))
+        }
+        // `color_type: card`: no background but the card's.
+        val filled = card("""{"entity":"light.a","name":"a","color_type":"card","styles":{"name":[{"color":"[[[ return 'red' ]]]"}]}}""").also { it.shows("a") }
+        val plain = card("""{"entity":"light.a","name":"b","color_type":"card","styles":{"card":[{"background-color":"[[[ return ]]]"}]}}""").also { it.shows("b") }
+        fun fill(c: CustomButtonCardView) = all(c).filterIsInstance<dev.glassworks.engine.vitro.ui.CardSurface>().first().activeCardMod.backgroundColor
+        assertNotNull(fill(filled))
+        assertNull(fill(plain))
+    }
+
+    @Test fun `blanks and line breaks in a text are one space, as a browser shows them`() {
+        put("light.a", "on")
+        card("""{"entity":"light.a","name":"[[[ return `\n  first\n\t second\n` ]]]"}""").shows("first second")
+        card("""{"entity":"light.a","name":"  a \n b  "}""").shows("a b")
+        card("""{"entity":"light.a","name":"[[[ return 'a  \\n b' ]]]","styles":{"name":[{"white-space":"pre-line"}]}}""").shows("a\nb")
+        card("""{"entity":"light.a","name":"[[[ return 'a  b' ]]]","styles":{"name":[{"white-space":"pre"}]}}""").shows("a  b")
+        card("""{"entity":"light.a","name":"[[[ return 'a&nbsp;&nbsp;b' ]]]"}""").shows("a\u00A0\u00A0b")
+    }
+
+    @Test fun `a list shows as Lit renders it`() {
+        put("light.a", "on")
+        card("""{"entity":"light.a","show_label":true,"show_name":false,"label":"[[[ return ['a', 'b', null, ['c', undefined, false], 1] ]]]","custom_fields":{"f":"[[[ return new Set(['x', 'y']) ]]]","g":"[[[ return ['<b>', '&amp;'] ]]]"}}""")
+            .shows("abcfalse1", "xy", "<b>&amp;")
+        // Beside a name the state is one text with it, where a list has its commas: that's for the browser.
+        val joined = config("""{"entity":"light.a","layout":"name_state","show_state":true,"name":"n","state_display":"[[[ return ['a', 'b'] ]]]"}""")
+        activity.addContentView(CustomButtonCardView(ctx, joined), ViewGroup.LayoutParams(300, 200))
+        until("it left") { joined.compat.route == CardRoute.ISLAND }
+    }
+
+    @Test fun `a script that goes through all states waits until Home Assistant has sent them`() {
+        put("light.a", "on")
+        val card = card("""{"entity":"light.a","name":"[[[ return Object.values(states).filter((s) => s.state === 'on').length + ' on' ]]]"}""")
+        until("it asked") { link.runs.get() > 0 }
+        repeat(60) { shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS); Thread.sleep(1) }
+        assertEquals("a count of some is wrong", emptyList<String>(), card.texts())
+        put("light.b", "on"); put("light.c", "on")
+        store.markSnapshot(emptySet())
+        card.shows("3 on")
+    }
+
+    @Test fun `a script that names very many states has the card follow all of them`() {
+        put("light.a", "on")
+        store.markSnapshot(emptySet())
+        card("""{"entity":"light.a","name":"[[[ let n = 0; for (let i = 0; i < 300; i++) if (states['sensor.s' + i]) n++; return 'n' + n ]]]"}""").shows("n0")
+        assertEquals(1, watchedAll)
+        assertEquals(emptySet<String>(), watched)
+        card("""{"entity":"light.a","name":"[[[ for (const s of Object.values(states)) s.state; return 'all' ]]]"}""").shows("all")
+        assertEquals("with all of them no single one is followed", 2 to emptySet<String>(), watchedAll to watched)
+    }
+
+    @Test fun `a card waits two seconds for its states at most, however often it runs again`() {
+        put("light.a", "0")
+        val card = card("""{"entity":"light.a","name":"[[[ return entity.state + typeof states['sensor.Power_Total'] ]]]"}""")
+        until("it asked") { "sensor.Power_Total" in watched }
+        var waited = 0
+        while (card.texts().isEmpty() && waited < 5_000) {
+            put("light.a", "${++waited}")
+            shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS); Thread.sleep(3)
+            waited += 99
+        }
+        assertTrue("$waited ms", waited <= 2_200)
+    }
+
+    @Test fun `an answer that changes nothing draws nothing`() {
+        put("light.a", "on"); put("sensor.power", "1")
+        var asked = 0
+        val parent = object : FrameLayout(activity) { override fun requestLayout() { asked++; super.requestLayout() } }
+        activity.addContentView(parent, ViewGroup.LayoutParams(300, 200))
+        val card = CustomButtonCardView(ctx, config("""{"entity":"light.a","name":"[[[ return states['sensor.power'].state > 100 ? 'much' : 'little' ]]]"}"""))
+        parent.addView(card)
+        card.shows("little")
+        fun settle() {
+            shadowOf(Looper.getMainLooper()).idle()
+            parent.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY)); parent.layout(0, 0, 300, 200)
+        }
+        fun power(state: Int): Int {
+            settle()
+            val (before, runs) = asked to link.runs.get()
+            put("sensor.power", "$state")
+            until("it ran") { link.runs.get() > runs }
+            repeat(5) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(2) }
+            return asked - before
+        }
+        for (i in 2..20) assertEquals("no layout for the same look", 0, power(i))
+        assertTrue("one for another", power(200) > 0)
+        card.shows("much")
+        power(1)
+        card.shows("little")
+    }
+
+    @Test fun `a gradient that the card also places is the browser's`() {
+        put("light.a", "on")
+        val config = config("""{"entity":"light.a","styles":{"card":[{"background":"[[[ return 'linear-gradient' + '(red, blue)' ]]]"},{"background-size":"cover"}]}}""")
+        assertEquals(CardRoute.NATIVE, config.compat.route)
+        activity.addContentView(CustomButtonCardView(ctx, config), ViewGroup.LayoutParams(300, 200))
+        until("it left") { config.compat.route == CardRoute.ISLAND }
+    }
+
+    @Test fun `what a script says is never shown, whatever became of it`() {
+        put("light.a", "on")
+        val json = """{"entity":"light.a","show_label":true,"label":"fixed","name":"[[[ return '<i>x</i>' ]]]","icon":"[[[ return 'mdi:lamp' ]]]","custom_fields":{"f":"[[[ return 1 ]]]"},"styles":{"label":[{"color":"[[[ return 'red' ]]]"}]}}"""
+        val config = config(json)
+        activity.addContentView(CustomButtonCardView(ctx, config), ViewGroup.LayoutParams(300, 200))
+        until("it left") { config.compat.route == CardRoute.ISLAND }
+        val again = CustomButtonCardView(ctx, config(json))
+        assertEquals(emptyList<String>(), again.texts().filter { "[[[" in it || "return" in it })
+        assertTrue("fixed" in again.texts())
+        assertFalse(again.texts().toString(), all(again).any { "[[[" in it.contentDescription?.toString().orEmpty() })
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
 
     @Test fun `a process that stops costs a card nothing but time`() {
         put("light.a", "on")

@@ -27,6 +27,7 @@ abstract class NativeBuild @Inject constructor(private val exec: ExecOperations)
     @get:Input abstract val what: ListProperty<String>
     @get:Internal abstract val script: RegularFileProperty
     @get:Internal abstract val ndk: Property<String>
+    @get:Input abstract val ndkVersion: Property<String>
     @get:OutputDirectory abstract val output: DirectoryProperty
 
     @TaskAction
@@ -34,7 +35,7 @@ abstract class NativeBuild @Inject constructor(private val exec: ExecOperations)
         val android = what.get().first() == "android"
         if (android && !File(ndk.get(), "source.properties").isFile) throw GradleException(
             "The script engine (engines/engine-vitro-scripts) needs NDK r27c, which isn't in ${ndk.get()}: " +
-                "run sdkmanager --install \"ndk;27.2.12479018\", or point ANDROID_NDK_HOME at it")
+                "run sdkmanager --install \"ndk;${ndkVersion.get()}\"")
         output.get().asFile.deleteRecursively()
         exec.exec {
             environment("ANDROID_NDK_HOME", ndk.get())
@@ -49,7 +50,9 @@ fun NativeBuild.from(vararg what: String) {
     sources.from("native/build.sh", fileTree("native/src"))
     this.what.set(what.toList())
     output.set(layout.buildDirectory.dir("scripts-native/${what.first()}"))
-    ndk.set(providers.environmentVariable("ANDROID_NDK_HOME").orElse(androidComponents.sdkComponents.sdkDirectory.map { "$it/ndk/27.2.12479018" }))
+    // Always this one: ANDROID_NDK_HOME may name another (GitHub's runners set it), and the library would differ from release to release.
+    ndkVersion.set("27.2.12479018")
+    ndk.set(androidComponents.sdkComponents.sdkDirectory.zip(ndkVersion) { sdk, version -> "$sdk/ndk/$version" })
 }
 
 // Every ABI an app of ours is built for, and the emulators'. The app keeps its own (abiFilters).

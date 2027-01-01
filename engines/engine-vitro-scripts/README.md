@@ -27,6 +27,7 @@ and returns an object whose methods run other people's scripts. Each card is a *
   // host.entity(id)   one state, without noting it
   // host.guard(what)  an object that has what you put on it, and ends the script when it's asked for anything else
   // host.leave(what)  ends the script: only a browser can run it
+  // host.shared(e)    whether the error `e` says that a script tried to change what all of them share: then it should leave
   return { run(unit, args) { return 'a text'; }, forget(unit) { } };
 })
 ```
@@ -38,21 +39,31 @@ and returns an object whose methods run other people's scripts. Each card is a *
 | `OK` | It has an answer | It runs again when a state it read changes |
 | `LEFT` | It asked for the page, `Intl`, a withheld attribute, or anything else a browser has and this hasn't | The unit is over: show the card in a browser |
 | `TIME` | Over 50 ms of processor time | Over |
-| `MEMORY` | The engine reached 16 MB | Over. The others run in a new process |
-| `CRASHED` | The process stopped or hung (4 s) with it twice, the second time alone, or doesn't start | Over |
+| `MEMORY` | The engine reached 16 MB with it, and again alone in a new process | Over. The others run in a new process |
+| `CRASHED` | It hung: 0.5 s of processor time past its own, or 4 s by the clock alone. Or the process stopped with it twice, the second time alone, or doesn't start | Over |
+
+**One script can't get at another.** All of them run in one context, where everything they share is frozen: the built-in objects, the states,
+what the space hands them. One that tries to change any of it leaves (`host.shared`), so nothing of a script stays after its run. What `eval`
+declares would stay, so `eval` leaves too. A context for each card would do the same, for 50 to 70 KB and half a millisecond a card.
+
+**An allocation that fails ends the engine on the spot.** It jumps out of QuickJS, which isn't touched again, and the process is replaced. QuickJS's own
+ways out of a full memory have had bug after bug, and a script can choose which allocation fails.
+
+**A hang** is a loop in the engine's own C code, such as `reverse()` of an array of four billion: no time limit reaches it. While a call takes long the app asks
+the process which unit it's at and how much processor time that has had, and ends the process for it. The others wait for that and for a new process.
 
 With no unit there is no process, and it ends 30 seconds after the last one. An app registers it with `VitroScripts.register()`,
 which loads nothing by itself: the setting has to be on, and a card has to have a script. Nothing of a script or a state goes into a log.
 
 ## Building and testing
 
-Gradle runs `native/build.sh`, which downloads the engine's source by hash. It needs NDK r27c
-(`sdkmanager --install "ndk;27.2.12479018"`), bash and curl; Gradle's build cache spares most builds all of that.
+Gradle runs `native/build.sh`, which downloads the engine's source by hash. It needs NDK r27c in the Android SDK's own folder
+(`sdkmanager --install "ndk;27.2.12479018"`; `ANDROID_NDK_HOME` isn't read), bash and curl; Gradle's build cache spares most builds all of that.
 
 - `./gradlew :engine-vitro-scripts:testDebugUnitTest` runs the real engine, built with this computer's compiler.
 - `./gradlew :engine-vitro-scripts:connectedDebugAndroidTest` runs the real process, on an emulator (Android 8 or newer).
 - `native/check.sh` runs the engine under the address and undefined behavior sanitizers, and as a 32-bit program: every
-  allocation fails once, and 24,000 broken scripts. About half a minute.
+  allocation fails once, scripts that go for each other or for the stack, and 24,000 broken ones. About half a minute.
 
 **Updating quickjs-ng:** read every [advisory](https://github.com/quickjs-ng/quickjs/security/advisories) since our version,
 change `VERSION` and `SHA256` in `native/build.sh` and the version in `THIRD-PARTY-NOTICES.md`, and run all three.

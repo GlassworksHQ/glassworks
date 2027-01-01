@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.scripts.CardScriptAnswer
 import dev.glassworks.engine.vitro.scripts.CardScriptRunner
 import dev.glassworks.engine.vitro.scripts.CardScriptUnit
 import dev.glassworks.engine.vitro.scripts.ScriptCards
+import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.renderView
 import org.json.JSONObject
@@ -89,6 +90,73 @@ class ScriptCardsViewTest {
         settle()
         assertEquals(listOf("native", "web [[[ browser ]]]", "native"), shown(view))
         assertEquals(1, runner.asked.count { it == "browser" })
+    }
+
+    private val rows = (1..30).joinToString(",") { """{"type":"markdown","content":"Row $it"}""" }
+
+    private fun scripted(cards: String, runner: CardScriptRunner): VitroView {
+        ScriptCards.provider = { _, _ -> runner }
+        ScriptCards.start(EngineSettings(emptyList(), 1f, false, cardScripts = true))
+        val view = VitroView(activity, store, 0).apply { useTestSession() }
+        view.resourcesList = listOf(LovelaceResource("/hacsfiles/button-card/button-card.js", "module"))
+        activity.setContentView(FrameLayout(activity).apply { addView(view) })
+        view.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"path":"home","cards":[$cards]}]}""")), null)
+        settle()
+        return view
+    }
+
+    /** Says so when it's told to. */
+    private class Later : CardScriptRunner {
+        var say: () -> Unit = {}
+        override fun space(name: String, source: ByteArray) = Unit
+        override fun changed(ids: Collection<String>) = Unit
+        override fun unit(space: String, args: () -> ByteArray, answered: (CardScriptAnswer) -> Unit): CardScriptUnit {
+            args()
+            say = { answered(CardScriptAnswer(null, emptyList())) }
+            return object : CardScriptUnit { override fun pause(paused: Boolean) = Unit; override fun end() = Unit }
+        }
+    }
+
+    @Test fun `the page is built again when nobody is at it, and stays where it was`() {
+        val runner = Later()
+        val view = scripted("""{"type":"custom:button-card","entity":"light.a","name":"[[[ x ]]]"},$rows""", runner)
+        val first = view.viewCache[0]
+        val scroll = all(first!!).filterIsInstance<android.widget.ScrollView>().first()
+        scroll.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY)); scroll.layout(0, 0, 600, 300)
+        scroll.scrollTo(0, 120)
+        view.session!!.stateDraws.touched(true)
+        runner.say()
+        repeat(4) { settle() }
+        assertSame("a finger is on it", first, view.viewCache[0])
+        view.session!!.stateDraws.touched(false)
+        repeat(4) { settle() }
+        assertEquals(listOf("web [[[ x ]]]"), shown(view))
+        val key = view.viewCache.viewKey(view.dashboard!!.views[0])
+        val now = all(view.viewCache[0]!!).filterIsInstance<android.widget.ScrollView>().first()
+        assertTrue("${view.viewCache.droppedScrolls} ${now.scrollY}", view.viewCache.droppedScrolls[key] == 120 || now.scrollY == 120 || (now as? ViewportCull.Scroller)?.restoreTargetY == 120)
+    }
+
+    @Test fun `one in a picture sends its view to Home Assistant's page, and never shows its script`() {
+        val runner = Later()
+        val view = scripted("""{"type":"picture-elements","image":"/local/a.png","elements":[{"type":"custom:button-card","entity":"light.a","name":"[[[ x ]]]","style":{"left":"50%","top":"50%","width":"50%"}}]}""", runner)
+        val config = view.dashboard!!.views[0]
+        assertEquals(null, config.webFallbackReason)
+        runner.say()
+        repeat(4) { settle() }
+        assertTrue("${config.webFallbackReason}", config.webFallbackReason != null)
+        assertTrue(all(view).filterIsInstance<android.widget.TextView>().none { "[[[" in it.text })
+    }
+
+    /** Each card of a page is asked, and its config may be long. */
+    @Test fun `a card of another kind isn't turned into text to see whether it was given up`() {
+        ScriptCards.giveUp(LovelaceParser.parseCard(JSONObject("""{"type":"custom:button-card","name":"[[[ x ]]]"}""")))
+        var texts = 0
+        class Counted(json: String) : JSONObject(json) { override fun toString(): String { texts++; return super.toString() } }
+        fun gaveUp(json: String) = LovelaceParser.parseCard(JSONObject(json)).copy(raw = Counted(json)).let(ScriptCards::gaveUp)
+        assertEquals(false, gaveUp("""{"type":"tile","entity":"light.a"}"""))
+        assertEquals(0, texts)
+        assertEquals(false, gaveUp("""{"type":"custom:button-card","name":"[[[ y ]]]"}"""))
+        assertEquals(true, gaveUp("""{"type":"custom:button-card","name":"[[[ x ]]]"}"""))
     }
 
     @Test fun `with the setting off both are web cards, and nobody is asked`() {

@@ -18,7 +18,7 @@ enum {
     ENGINE_THREW = 1,  // the space itself threw: it catches what its scripts throw
     ENGINE_LEFT = 2,   // the script asked for something only a browser page has (`what` names it, in our words)
     ENGINE_TIME = 3,   // over its time
-    ENGINE_MEMORY = 4, // over the engine's memory
+    ENGINE_MEMORY = 4, // over the engine's memory, or asked for more than it can count
 };
 
 // Where states come from. Both may be called during [engine_call], on its thread.
@@ -32,7 +32,7 @@ typedef struct {
 
 typedef struct {
     int status;
-    int spent;         // this engine has to be replaced: it ran out of memory once, or the script's own work (`.then`) would go on in the next call
+    int spent;         // this engine has to be replaced: it ran out of memory and nothing runs in it any more, or the script's own work (`.then`) would go on in the next call
     const char *what;  // ENGINE_LEFT: what the script asked for
     char *text;        // ENGINE_OK: the answer, UTF-8, from malloc
     size_t text_len;
@@ -42,9 +42,9 @@ typedef struct {
 
 // `memory` is the most the engine may hold, in bytes. `sandbox` is sandbox.js. NULL when it can't start.
 Engine *engine_open(size_t memory, const EngineHome *home, const char *sandbox, size_t sandbox_len);
-void engine_close(Engine *e);
+void engine_close(Engine *e); // one that ran out of memory leaves that memory behind: its process has to end
 
-// Adds the space `name`. Text given to the engine ends in \0, which its length leaves out. 0, or -1.
+// Adds the space `name`, whose script starts within `ms` of processor time. Text given to the engine ends in \0, which its length leaves out. 0, or -1.
 int engine_space(Engine *e, const char *name, const char *source, size_t len, int ms);
 
 // A state that is new or has changed; json NULL: it's gone. 0, or ENGINE_MEMORY.
@@ -56,6 +56,10 @@ void engine_answer_free(EngineAnswer *a);
 
 // The reader is gone, with what it has read.
 void engine_forget(Engine *e, int reader);
+
+// Processor time, in ms, the run under way has had; 0 when none is or it waits for the home. From any thread: a loop inside the
+// engine's own code goes past `ms` without an end.
+int engine_busy(Engine *e);
 
 // Bytes held now.
 size_t engine_bytes(Engine *e);

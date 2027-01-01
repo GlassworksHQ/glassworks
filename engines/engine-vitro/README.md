@@ -543,7 +543,7 @@ With `EngineSettings.cardScripts` on and an app that registers [`VitroScripts`](
 
 - `cards/ButtonCardScripts.kt` is one card's side: which scripts this render uses, and what their values make of the card's config. The card is drawn with the answer and the state it was worked out for, together. The main thread never waits.
 - `resources/…/scripts/button-card.js` runs there. It's button-card 7.1.1's own way of working templates and `variables` out.
-- `scripts/ScriptStates.kt` decides what a script may see of a state. Anything that opens something is withheld, and reading it sends the card to its web card.
+- `scripts/ScriptStates.kt` decides what a script may see of a state. What opens something is withheld where its name or its text shows that, and reading it sends the card to its web card.
 - `scripts/ScriptCards.kt` remembers the cards that turned out to need a browser. `buildAgainAround` then builds the view again with the web card in that place.
 
 `ButtonCardAnswersTest` holds the answers to button-card's own in Chromium. `src/test/js/button-card-answers.mjs` in the scripts module makes its file again. Another card type would bring a space and a list of places of its own. The process and its messages stay as they are.

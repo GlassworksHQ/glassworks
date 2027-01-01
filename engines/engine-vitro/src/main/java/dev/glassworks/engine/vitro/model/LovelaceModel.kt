@@ -148,7 +148,15 @@ data class ViewConfig(
     val layoutCardType: String? get() = type.takeIf { it in LAYOUT_CARD_VIEW_TYPES }?.removePrefix("custom:")
 
     /** Why this view goes to HA's own frontend instead of being drawn ([WebFallback.viewReason]), or null. */
-    internal val webFallback by lazy { WebFallback.viewDecision(this) }
+    internal val webFallback: WebFallback.Decision? get() = ownFallback ?: if (ScriptCards.givenUp == 0) null else scriptFallback()
+    private val ownFallback by lazy { WebFallback.viewDecision(this) }
+    @Volatile private var scriptsGivenUp: Pair<Int, WebFallback.Decision?>? = null
+
+    /** The same once more since a card's scripts turned out to need a browser, which one in a picture can't have for itself. */
+    private fun scriptFallback(): WebFallback.Decision? {
+        val n = ScriptCards.givenUp
+        return (scriptsGivenUp?.takeIf { it.first == n } ?: (n to WebFallback.viewDecision(this)).also { scriptsGivenUp = it }).second
+    }
     val webFallbackReason: String? get() = webFallback?.reason
 
     /** Its layout-card grids whose route the window and the theme decide ([layoutGridsOf]). */

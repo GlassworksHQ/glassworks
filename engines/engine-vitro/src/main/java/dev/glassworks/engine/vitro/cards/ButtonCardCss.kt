@@ -59,6 +59,16 @@ object ButtonCardCss {
         return merged(base?.optJSONObject("custom_fields")?.optJSONArray(field), replacement as? JSONArray)
     }
 
+    /** Whether the card's list for [part] ends with nothing for [name]: then it has not even what button-card itself puts there. */
+    fun drops(config: JSONObject, state: JSONObject?, part: String, name: String): Boolean {
+        var last: Any? = null
+        for (from in listOf(config, state)) {
+            val list = from?.optJSONObject("styles")?.optJSONArray(part) ?: continue
+            for (i in 0 until list.length()) list.optJSONObject(i)?.let { if (it.has(name)) last = it.opt(name) }
+        }
+        return last == JSONObject.NULL || last == ""
+    }
+
     private val camelBoundary = Regex("""^(?:webkit|moz|ms|o)(?=[A-Z])|[A-Z]""")
 
     // Lit leaves dashed names alone, and turns DOM names such as backgroundColor into CSS names.

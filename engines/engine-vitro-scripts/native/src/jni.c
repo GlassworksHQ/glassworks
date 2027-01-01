@@ -115,4 +115,6 @@ JNIEXPORT jint JNICALL Java_dev_glassworks_scripts_NativeEngine_nativeCall(JNIEn
 }
 
 JNIEXPORT void JNICALL Java_dev_glassworks_scripts_NativeEngine_nativeForget(JNIEnv *env, jclass k, jlong at, jint reader) { engine_forget(((Held *)(intptr_t)at)->engine, reader); }
+// The one call that comes while another is under way.
+JNIEXPORT jint JNICALL Java_dev_glassworks_scripts_NativeEngine_nativeBusy(JNIEnv *env, jclass k, jlong at) { return engine_busy(((Held *)(intptr_t)at)->engine); }
 JNIEXPORT jlong JNICALL Java_dev_glassworks_scripts_NativeEngine_nativeBytes(JNIEnv *env, jclass k, jlong at) { return (jlong)engine_bytes(((Held *)(intptr_t)at)->engine); }

@@ -55,6 +55,32 @@ class NativeEngineTest {
         assertAnswer("off", "return states['light.b'].state")
     }
 
+    @Test fun `what every script shares stays as it is, and one that tries to change it needs a browser`() {
+        for (script in listOf("JSON.stringify = () => 'bad'", "Array.prototype.map = () => { for (;;); }", "states['light.a'].state = 'bad'", "states['light.a'].attributes.list = 1",
+            "Object.defineProperty(Object.prototype, 'x', { value: 1 })", "Object.setPrototypeOf(states, {})")) {
+            assertEquals(script, Ending.LEFT to "shared", run(script, reader = 2).let { it.ending to it.text })
+        }
+        assertEquals("a name it declares would stand in front of the built-in one", Ending.LEFT to "eval", run("(0, eval)('let JSON = 1')").let { it.ending to it.text })
+        assertAnswer("on[2]undefined", "return states['light.a'].state + JSON.stringify([1].map((x) => x + 1)) + ({}).x")
+        // A script's own objects may have a name of their own for what every object has.
+        assertAnswer("mine N p", "const o = {}; o.toString = () => 'mine'; const e = new Error(); e.name = 'N'; function P() {} P.prototype.toString = () => 'p'; return [o, e.name, new P()].join(' ')")
+    }
+
+    @Test fun `a list of reads too long to send sends the script to a browser`() {
+        assertEquals(Ending.LEFT to "size", run("for (let i = 0; i < 9000; i++) states['sensor.number_' + i]; return 1").let { it.ending to it.text })
+        home.asked.clear()
+        assertAnswer("undefined", "return states['a.' + 'q'.repeat(5000)]") // longer than any id
+        assertEquals(emptySet<String>(), home.asked)
+        assertEquals("after all of them no id says more", listOf("*"), run("let n = 0; for (const id of Object.keys(states)) n += states[id].state.length; return n", reader = 7).reads)
+    }
+
+    @Test fun `nothing of a script stays after its run`() {
+        run("return 1")
+        val held = engine.bytes
+        repeat(100) { assertAnswer("20", "const k = []; for (let i = 0; i < 20; i++) k.push('y'.repeat(50000) + i); return k.length") }
+        assertTrue("$held, then ${engine.bytes}", engine.bytes < held + 20_000)
+    }
+
     @Test fun `what a browser has and this engine hasn't sends the script there, caught or not`() {
         val page = listOf("window", "document", "location.href", "localStorage", "fetch('/')", "new XMLHttpRequest()", "new WebSocket('ws://a')", "setTimeout(() => 1)",
             "setInterval", "requestAnimationFrame", "navigator.userAgent", "customElements", "Intl", "indexedDB", "crypto", "performance.now()", "require('fs')", "process.env",
@@ -91,10 +117,15 @@ class NativeEngineTest {
     }
 
     @Test fun `a script that takes all the memory spends its engine, even if it catches that`() {
+        run("const a = []; try { for (;;) a.push('x'.repeat(1000) + a.length) } catch (e) { } return 1", ms = 5_000)
+        assertTrue(engine.spent)
+        engine.close()
+        engine = open()
         for (script in listOf("const a = []; for (;;) a.push('x'.repeat(1000) + a.length)", "try { 'x'.repeat(5e7) + 'y' } catch (e) { } return 1",
             "let s = 'x'; for (;;) s += s", "return new Array(3e7).fill(0).length")) {
             assertEquals(script, Ending.MEMORY, run(script, ms = 5_000).ending)
-            assertTrue(engine.spent)
+            // A size past what it can count fails before it asks for any memory, which leaves the engine as it was.
+            if (!engine.spent) assertAnswer("2", "return 1 + 1")
             engine.close()
             engine = open()
         }

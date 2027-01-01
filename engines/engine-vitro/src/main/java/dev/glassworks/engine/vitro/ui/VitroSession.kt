@@ -141,7 +141,7 @@ class VitroSession(
      */
     val watchEntity: (entityId: String) -> Unit = {},
     /** A cached card can read a state after another view has taken the screen. */
-    val watchViewEntity: (ViewBuildTag, String) -> Unit = { _, id -> watchEntity(id) },
+    val watchViewEntities: (ViewBuildTag, Collection<String>) -> Unit = { _, ids -> ids.forEach(watchEntity) },
     /**
      * Asks Home Assistant now for the display data (state words, icons) of [entityIds] that Vitro doesn't have yet,
      * rather than once a subscription's snapshot brings them (More Info of an entity outside the dashboard's, #1744).
@@ -304,8 +304,6 @@ class VitroSession(
     /** The JavaScript of this page's cards, once one has some Vitro runs; null while nothing here runs any. */
     private var scriptHost: CardScriptHost? = null
 
-    /** The view is about to be built again for cards whose scripts need a browser ([buildAgainAround]). */
-    internal var scriptsLeaving = false
     internal fun cardScripts(context: android.content.Context): CardScriptHost? =
         scriptHost ?: ScriptCards.provider?.let { CardScriptHost(context, store, it) }?.also { scriptHost = it }
 

@@ -84,18 +84,56 @@ class IsolatedProcessTest {
         assertNull(answers.poll(300, TimeUnit.MILLISECONDS))
     }
 
-    @Test fun aScriptThatHangsInsideTheEngineIsEndedAndTheOthersGoOn() {
-        val s = start()
-        s.add("before", "return states['light.a'].state")
-        next()
-        bound().ask(ReachService.HANG) { }
+    /** A loop of the engine's own, which never asks whether the time is up. */
+    @Test fun scriptsThatHangInsideTheEngineAreOverAtOnceAndTheOthersGoOn() {
+        val s = start(ScriptLimits())
         val from = SystemClock.elapsedRealtime()
-        s.add("caught in it", "return states['light.b'].state")
-        assertEquals(mapOf("caught in it" to "off"), next())
-        Log.i(TAG, "a hang: an answer after ${SystemClock.elapsedRealtime() - from} ms, of which 1,500 to call it one; ${s.starts} starts")
-        assertEquals(2, s.starts)
+        s.add("a", "return states['light.a'].state")
+        s.add("join", "const a = []; a.length = 4294967295; return a.join('').length")
+        s.add("reverse", "const a = []; a.length = 4294967295; a.reverse(); return 1")
+        s.add("b", "return states['light.b'].state")
+        val got = LinkedHashMap<String, String>()
+        val at = ArrayList<Long>()
+        repeat(4) { got += next(); at += SystemClock.elapsedRealtime() - from }
+        Log.i(TAG, "two hangs: answers after $at ms, in the order ${got.keys}; ${s.starts} starts")
+        assertEquals(mapOf("a" to "on", "join" to "CRASHED", "reverse" to "CRASHED", "b" to "off"), got)
         home.states["light.a"] = "x"; s.changed(listOf("light.a"))
-        assertEquals(mapOf("before" to "x"), next())
+        assertEquals(mapOf("a" to "x"), next())
+        assertEquals(3, s.starts)
+    }
+
+    @Test fun anotherConnectionsEndLeavesThisOneAlone() {
+        val other = ScriptConnection(app, ReachService::class.java)
+        val s = start()
+        s.add("a", "return states['light.a'].state")
+        next()
+        val pid = bound().ask(ReachService.WHO) { readInt(); readInt() }
+        assertEquals("one process for both", pid, other.open()!!.ask(ReachService.WHO) { readInt(); readInt() })
+        other.close()
+        SystemClock.sleep(700)
+        home.states["light.a"] = "x"; s.changed(listOf("light.a"))
+        assertEquals(mapOf("a" to "x"), next())
+        assertEquals(pid, bound().ask(ReachService.WHO) { readInt(); readInt() })
+        assertEquals(1, s.starts)
+    }
+
+    @Test fun aHundredCards() {
+        repeat(100) { home.states["sensor.s$it"] = "21.$it" }
+        for (n in listOf(20, 100)) {
+            val from = SystemClock.elapsedRealtime()
+            val s = start()
+            repeat(n) { s.add("c$it", "const v = states['sensor.s$it']; const o = [1, 2, 3].map((x) => x * 2).join(' '); return `${'$'}{Number(v.state).toFixed(1)} ${'$'}{o} ${'$'}{v.attributes.name} #$it`") }
+            next(n)
+            val first = SystemClock.elapsedRealtime() - from
+            val (heap, pss) = bound().ask(ReachService.MEMORY) { readLong() to readLong() }
+            val again = SystemClock.elapsedRealtime()
+            repeat(n) { home.states["sensor.s$it"] = "22.$it" }
+            s.changed(List(n) { "sensor.s$it" })
+            next(n)
+            Log.i(TAG, "$n cards: first answers after $first ms with the process's start, all again after ${SystemClock.elapsedRealtime() - again} ms; its native heap is $heap KB, all of it $pss KB")
+            s.close()
+            SystemClock.sleep(500)
+        }
     }
 
     @Test fun aKilledProcessIsReplaced() {

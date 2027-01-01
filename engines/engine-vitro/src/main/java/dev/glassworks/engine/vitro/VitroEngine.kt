@@ -751,7 +751,7 @@ class VitroEngine(
                 haUser = { clientFor(sessionSignIn)?.currentUser ?: JSONObject() }, knownUserId = { clientFor(sessionSignIn)?.knownUserId },
                 callService = { d, s, data, target -> reqs.callService(d, s, data, target) { _, _ -> } },
                 watchEntity = { id -> main.post { if (sameSignIn(sessionSignIn)) watchRuntimeEntity(id) } },
-                watchViewEntity = { view, id -> main.post { if (sameSignIn(sessionSignIn) && view.walkGen == walkGeneration) entities.watchRuntime(id, view.viewIndex) } },
+                watchViewEntities = { view, ids -> main.post { if (sameSignIn(sessionSignIn) && view.walkGen == walkGeneration) ids.forEach { entities.watchRuntime(it, view.viewIndex) } } },
                 loadDisplay = { ids -> clientFor(sessionSignIn)?.loadDisplayFor(ids) ?: false },
                 watchAllEntities = { view -> main.post { if (sameSignIn(sessionSignIn)) followAllForIsland(view.viewIndex, view.walkGen) } },
                 watchRegistries = { onChange -> registryFeed.watch(onChange) },

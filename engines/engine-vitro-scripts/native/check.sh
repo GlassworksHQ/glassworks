@@ -18,7 +18,7 @@ done
 bad=0 jobs=() names=()
 for k in "${kinds[@]}"; do
   with=(); [ "$k" = check ] || with=("${numbered[@]}")
-  for part in answers regexp memory "broken 1 $ROUNDS" "broken 2 $ROUNDS" "broken 3 $ROUNDS" "broken 4 $ROUNDS"; do
+  for part in answers apart stack regexp memory "broken 1 $ROUNDS" "broken 2 $ROUNDS" "broken 3 $ROUNDS" "broken 4 $ROUNDS"; do
     # shellcheck disable=SC2086 # a part and its numbers
     "${with[@]}" timeout 120 "$OUT/$k" "$HERE/../src/main/resources/dev/glassworks/scripts/sandbox.js" "$HERE/test/scripts.txt" $part > "$OUT/log-${#jobs[@]}" 2>&1 &
     jobs+=($!); names+=("$k $part")

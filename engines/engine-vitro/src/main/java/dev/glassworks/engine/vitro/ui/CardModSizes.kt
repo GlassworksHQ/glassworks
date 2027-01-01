@@ -44,6 +44,9 @@ internal class CardModSizes {
     /** Per view: its cards built with another size than their template answers now. Another card with the same template says nothing about them. */
     private val changed = HashMap<Int, MutableSet<Card>>()
     private val builtAt = HashMap<Int, Long>()
+
+    /** Views where a card turned out to be a web card ([buildAgainAround]): built again as soon as nobody is at them. */
+    private val leaving = LinkedHashSet<Int>()
     private var dashboard: DashboardConfig? = null
     private val look = Runnable { look() }
 
@@ -95,15 +98,23 @@ internal class CardModSizes {
         return sizes
     }
 
+    /** A card of view [index] is a web card from now on. */
+    fun leaves(index: Int) {
+        if (dashboard !== page?.dashboard) forget()
+        if (leaving.add(index)) lookIn(LEAVE_TOGETHER_MS)
+    }
+
     /** All of view [index] is being built, with the last answers: its cards of before are gone. */
     fun buildStarted(index: Int) {
         changed.remove(index)
+        leaving.remove(index)
     }
 
     /** Another dashboard has other views. */
     private fun forget() {
         dashboard = page?.dashboard
         changed.clear()
+        leaving.clear()
         builtAt.clear()
     }
 
@@ -120,23 +131,31 @@ internal class CardModSizes {
     }
 
     private fun look() {
-        val page = page?.takeIf { it.session?.cardModSizes === this } ?: return changed.clear()
+        val page = page?.takeIf { it.session?.cardModSizes === this } ?: return forget()
         changed.values.removeAll { it.isEmpty() }
         if (dashboard !== page.dashboard) return forget()
-        val views = page.dashboard?.views?.indices ?: return changed.clear()
+        val views = page.dashboard?.views?.indices ?: return forget()
         changed.keys.retainAll { it in views }
-        if (changed.isEmpty()) return
+        leaving.retainAll { it in views }
+        if (changed.isEmpty() && leaving.isEmpty()) return
         if (inUse(page) || page.scheduler.building != null || page.scheduler.hasDeferredRebuild) return lookIn(BUSY_MS)
         val now = SystemClock.uptimeMillis()
-        // A template that answers another size all the time doesn't build its view all the time.
-        val (due, later) = changed.keys.partition { now - (builtAt[it] ?: -APART_MS) >= APART_MS }
-        due.firstOrNull()?.let { index ->
+        fun build(index: Int) {
             // Off the screen it's only dropped.
             changed.remove(index)
+            leaving.remove(index)
             builtAt[index] = now
             page.keptViews.remember(index)
             page.buildAgain(index)
         }
+        leaving.firstOrNull()?.let { index ->
+            page.islands.forgetVerdicts()
+            build(index)
+            return if (changed.isEmpty() && leaving.isEmpty()) Unit else lookIn(BUSY_MS)
+        }
+        // A template that answers another size all the time doesn't build its view all the time.
+        val (due, later) = changed.keys.partition { now - (builtAt[it] ?: -APART_MS) >= APART_MS }
+        due.firstOrNull()?.let(::build)
         if (due.size > 1) lookIn(BUSY_MS) else later.minOfOrNull { APART_MS - (now - builtAt.getValue(it)) }?.let(::lookIn)
     }
 
@@ -156,28 +175,22 @@ internal class CardModSizes {
 
         /** The answers of a view's cards come one after the other. */
         private const val SETTLE_MS = 300L
+        private const val LEAVE_TOGETHER_MS = 150L
         private const val BUSY_MS = 500L
         private const val TYPED_MS = 10_000L
         private const val APART_MS = 30_000L
     }
 }
 
-/** [card] is a web card from now on (its scripts need a browser): what's on screen is built again with it, once for all that say so together. */
-internal fun buildAgainAround(card: android.view.View) {
+/** [card], in view [index], is a web card from now on (its scripts need a browser): the view is built again with it, once for all that say so together. */
+internal fun buildAgainAround(card: android.view.View, index: Int) {
     val page = generateSequence(card.parent) { it.parent }.firstOrNull { it is VitroView } as VitroView? ?: return
-    val session = page.session ?: return
-    if (session.scriptsLeaving) return
-    session.scriptsLeaving = true
-    session.main.postDelayed({
-        session.scriptsLeaving = false
-        if (page.session === session) {
-            page.islands.forgetVerdicts()
-            page.buildAgain(page.currentViewIndex)
-        }
-    }, LEAVE_TOGETHER_MS)
+    val sizes = page.session?.cardModSizes ?: return
+    val view = if (index < 0) page.currentViewIndex else index
+    if (sizes.page === page) return sizes.leaves(view)
+    // A view beside the page ([IdleBlock]): nobody is at it, and it's built each time it opens.
+    page.mainHandler.post { page.islands.forgetVerdicts(); page.buildAgain(view) }
 }
-
-private const val LEAVE_TOGETHER_MS = 150L
 
 /** Builds view [index] again: now if it's on screen, else its cached tree is dropped for the next visit. */
 internal fun VitroView.buildAgain(index: Int) {

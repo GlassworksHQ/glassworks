@@ -42,8 +42,8 @@ internal class LocalLink(private val onRun: () -> Unit = {}) : ScriptLink {
         }
     }
 
-    /** As the system ends the process: nobody is told. */
-    fun kill() = gone.countDown()
+    /** As the system or the app ends the process: nobody is told. */
+    override fun kill() = gone.countDown()
 
     /** Until somebody ends the process. */
     fun hang() = gone.await()

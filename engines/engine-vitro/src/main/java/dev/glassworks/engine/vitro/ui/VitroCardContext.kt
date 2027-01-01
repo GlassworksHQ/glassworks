@@ -259,11 +259,13 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val main: Handler get() = session.main
 
     // The session's per-view hooks, for the view this card was built in ([CardScope.build]).
-    fun watchEntity(entityId: String) {
+    fun watchEntity(entityId: String) = watchEntities(listOf(entityId))
+
+    fun watchEntities(ids: Collection<String>) {
         // A prepared view keeps the names until it opens ([CardGate.watchEntity]).
-        scope.gate?.watchEntity?.let { return it(entityId) }
+        scope.gate?.watchEntity?.let { return ids.forEach(it) }
         val view = scope.build
-        if (view.viewIndex < 0) session.watchEntity(entityId) else session.watchViewEntity(view, entityId)
+        if (view.viewIndex < 0) ids.forEach(session.watchEntity) else session.watchViewEntities(view, ids)
     }
 
     val watchAllEntities: () -> Unit get() = { session.watchAllEntities(scope.build) }

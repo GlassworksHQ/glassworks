@@ -30,6 +30,24 @@ class ScriptStatesTest {
         assertEquals(setOf("friendly_name"), json.getJSONObject("attributes").keys().asSequence().toSet())
     }
 
+    @Test fun `keys of other kinds, webhooks and Wi-Fi codes are named too, in the state itself as well`() {
+        val secrets = mapOf<String, Any?>(
+            "local_key" to "s3cret", "encryption_key" to "s3cret", "bind_key" to "s3cret", "access_key" to "s3cret", "psk" to "s3cret", "wpa_psk" to "s3cret", "user_code" to "s3cret",
+            "picture" to "https://192.0.2.1/a.png?X-Amz-Signature=s3cret&x=1", "hook" to "https://192.0.2.1/api/webhook/s3cret", "qr" to "WIFI:T:WPA;S:Guests;P:s3cret;;",
+        )
+        val json = seen(secrets)
+        assertFalse(json.toString().contains("s3cret"))
+        assertEquals(secrets.keys, json.withheld("attributes"))
+        for (state in listOf("WIFI:S:Guests;T:WPA;P:s3cret;;", "https://192.0.2.1/api/webhook/s3cret", "/api/image?token=s3cret")) {
+            val own = ScriptStates.json(EntityState("sensor.x", state, mapOf("friendly_name" to "X"), 1.0, 1.0))
+            assertFalse(own.toString().contains("s3cret"))
+            assertEquals(setOf("context", "state"), own.withheld("state"))
+        }
+        // Weather and errors have codes that open nothing.
+        val plain = mapOf<String, Any?>("code" to 80, "error_code" to "E4", "weather_code" to 3, "keyboard" to "de", "note" to "Wifi: fine", "epsk" to 1)
+        assertEquals(emptySet<String>(), seen(plain).withheld("attributes"))
+    }
+
     @Test fun `ordinary attributes are all there`() {
         val plain = mapOf<String, Any?>(
             "friendly_name" to "Door", "author" to "Anna", "opinion" to 1, "spinning" to false, "entity_picture" to "/local/door.png?v=3", "list" to listOf(1, null, "a"),

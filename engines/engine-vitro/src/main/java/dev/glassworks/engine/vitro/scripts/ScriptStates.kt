@@ -24,8 +24,10 @@ internal class ScriptStates(private val store: EntityStore) : CardStates {
             val attributes = out.getJSONObject("attributes")
             val kept = s.attributes.filter { (name, value) -> SECRET_NAME.containsMatchIn(name) || opens(value) }.keys
             kept.forEach(attributes::remove)
-            val missing = listOf("last_changed", "last_updated").filterNot(out::has)
-            return out.put("withheld", JSONObject().put("state", JSONArray(missing + "context")).put("attributes", JSONArray(kept)))
+            val missing = listOf("last_changed", "last_updated").filterNot(out::has).toMutableList()
+            missing += "context"
+            if (opens(s.state)) { out.remove("state"); missing += "state" }
+            return out.put("withheld", JSONObject().put("state", JSONArray(missing)).put("attributes", JSONArray(kept)))
         }
 
         private fun opens(value: Any?): Boolean = when (value) {
@@ -35,9 +37,9 @@ internal class ScriptStates(private val store: EntityStore) : CardStates {
             else -> false
         }
 
-        private val SECRET_NAME = Regex("""token|passw|secret|credential|api_?key|private_?key|auth(?!or)|webhook|(^|_)pin(_|$)""", RegexOption.IGNORE_CASE)
+        private val SECRET_NAME = Regex("""token|passw|secret|credential|(api|private|local|encryption|bind|access)_?key|auth(?!or)|webhook|user_?code|(^|_)(pin|psk)(_|$)""", RegexOption.IGNORE_CASE)
 
-        /** An address with a key or a signature in it, or with a user and a password. */
-        private val SECRET_VALUE = Regex("""[?&;]([\w-]*token|authsig|sig|signature|auth|key|api_?key|password|pwd)=|://[^/\s:@]+:[^/\s@]+@""", RegexOption.IGNORE_CASE)
+        /** An address with a key or a signature in it, or with a user and a password; a webhook's; the text of a Wi-Fi network's QR code. */
+        private val SECRET_VALUE = Regex("""[?&;]([\w-]*(token|signature)|authsig|sig|auth|key|api_?key|password|pwd)=|://[^/\s:@]+:[^/\s@]+@|/api/webhook/|\bWIFI:[STPH]:""", RegexOption.IGNORE_CASE)
     }
 }

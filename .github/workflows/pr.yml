@@ -730,6 +730,7 @@ jobs:
           report=libs/avtransport/build/test-results/testDebugUnitTest/TEST-dev.glassworks.avtransport.ControlPointInteropTest.xml
           AVTRANSPORT_PYTHON="$RUNNER_TEMP/upnp-venv/bin/python" ./gradlew \
             :avtransport:testDebugUnitTest --tests dev.glassworks.avtransport.ControlPointInteropTest --rerun || { cat "$report"; exit 1; }
+          grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: the test skipped"; exit 1; }
 
       # Scripts from people's dashboards run in this C code (engines/engine-vitro-scripts): every allocation fails once, and
       # broken scripts in bulk. 32-bit too, as most panels are: with the NDK, which makes a program this runner can start.
@@ -738,7 +739,6 @@ jobs:
         run: |
           sdkmanager --install "ndk;27.2.12479018"
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" engines/engine-vitro-scripts/native/check.sh
-          grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: the test skipped"; exit 1; }
 
       - name: The machine after a failed build
         if: failure()

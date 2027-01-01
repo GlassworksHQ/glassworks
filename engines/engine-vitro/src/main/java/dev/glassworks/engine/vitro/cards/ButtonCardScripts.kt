@@ -4,10 +4,12 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.os.SystemClock
 import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.scripts.CardScriptAnswer
 import dev.glassworks.engine.vitro.scripts.CardScriptHost
 import dev.glassworks.engine.vitro.scripts.CardScriptUnit
@@ -47,13 +49,23 @@ internal class ButtonCardScripts private constructor(
     private val key = config.raw.toString()
     private val followed = HashSet<String>()
 
+    /** The card follows every state there is. */
+    private var all = false
+
     private var unit: CardScriptUnit? = null
     private var paused = false
     private var tries = 0
 
+    /** What the card shows: the values and the state they were worked out for. */
+    private var drawnValues: Map<ButtonCardPlaces.Place, ScriptValue>? = null
+    private var drawnFor: EntityState? = null
+
     /** An answer that waits for states it read which Home Assistant hasn't sent yet. */
     private var held: (() -> Unit)? = null
-    private var heldFor: Set<String> = emptySet()
+    private var heldSince = 0L
+
+    /** How long the card may still wait for states, all waits together. */
+    private var mayWait = MISSING_WAIT_MS
 
     /** What it waited for in vain: once is enough. */
     private val absent = HashSet<String>()
@@ -108,19 +120,30 @@ internal class ButtonCardScripts private constructor(
         return JSONObject()
             .put("entity", entityId).put("language", HaLocale.current.language).put("variables", variables)
             .put("user", ctx.haUser().takeIf { it.length() > 0 }?.let { u -> JSONObject().also { o -> USER_FIELDS.forEach { f -> if (u.has(f)) o.put(f, u.opt(f)) } } }?.toString().orEmpty())
-            .put("scripts", JSONArray().also { a -> asked.forEach { p -> a.put(JSONArray().put(if (p.kind == ButtonCardPlaces.Kind.NAME) "name" else "text").put(p.source)) } })
+            .put("scripts", JSONArray().also { a -> asked.forEach { p -> a.put(JSONArray().put(shownAs(p)).put(p.source)) } })
             .toString().toByteArray()
+    }
+
+    /** How button-card shows what the script at [p] gives (`said` in button-card.js). */
+    private fun shownAs(p: ButtonCardPlaces.Place) = when (p.kind) {
+        ButtonCardPlaces.Kind.NAME -> "name"
+        ButtonCardPlaces.Kind.ICON, ButtonCardPlaces.Kind.COLOR -> "value"
+        ButtonCardPlaces.Kind.STATE -> if (config.raw.text("layout")?.endsWith("name_state") == true) "joined" else "text"
+        else -> "text"
     }
 
     private fun answered(answer: CardScriptAnswer) {
         val s = askedFor
         val values = answer.text?.let(::values)
         val raw = if (values == null || values === FAILED) null else places.with(values)
+        val placed = raw != null && values!!.keys.any { it.kind == ButtonCardPlaces.Kind.COLOR } && ButtonCardCompat.placesGradient(raw)
         val outcome: () -> Unit = {
             when {
-                values == null -> leave()
-                raw == null -> { drawn = true; show.failed() }
-                else -> { drawn = true; host.looks[key] = raw; show.draw(raw, s) }
+                values == null || placed -> leave()
+                raw == null -> { drawn = true; drawnValues = null; show.failed() }
+                // A state many cards read changes all the time, and most of them show the same.
+                values == drawnValues && s == drawnFor -> Unit
+                else -> { drawn = true; drawnValues = values; drawnFor = s; host.looks[key] = raw; show.draw(raw, s) }
             }
             pause(paused)
         }
@@ -130,7 +153,7 @@ internal class ButtonCardScripts private constructor(
     /** Each script's value, [FAILED] when one threw, or null for one Vitro can't show. */
     private fun values(text: String): Map<ButtonCardPlaces.Place, ScriptValue>? {
         if (text.startsWith("{")) return FAILED
-        val got = JSONArray(text)
+        val got = runCatching { JSONArray(text) }.getOrNull() ?: return null
         val out = LinkedHashMap<ButtonCardPlaces.Place, ScriptValue>()
         for ((i, p) in asked.withIndex()) {
             val v = got.optJSONObject(i)
@@ -157,18 +180,26 @@ internal class ButtonCardScripts private constructor(
 
     private fun take(reads: List<String>, outcome: () -> Unit) {
         // Vitro follows what the dashboard names. What only a script does joins it, as with a web card.
-        for (id in reads) if (followed.add(id)) if (id == CardScriptAnswer.EVERY) ctx.watchAllEntities() else ctx.watchEntity(id)
-        letGoOfHeld()
-        val missing = followed.filterTo(HashSet()) { it != CardScriptAnswer.EVERY && it !in absent && !ctx.store.isSettled(it) }
-        if (missing.isEmpty()) return outcome()
+        if (!all) {
+            val new = reads.filter(followed::add)
+            all = CardScriptAnswer.EVERY in new || followed.size > MOST_FOLLOWED
+            if (all) { mayWait += ALL_WAIT_MS; ctx.watchAllEntities() } else if (new.isNotEmpty()) ctx.watchEntities(new)
+        }
+        // One wait, however many answers come meanwhile: the newest shows.
+        val waits = held != null
         held = outcome
-        heldFor = missing
-        endHold = ctx.store.subscribeSnapshot { ctx.main.post { if (held != null && heldFor.all(ctx.store::isSettled)) release.run() } }
-        ctx.main.postDelayed(release, MISSING_WAIT_MS)
+        if (mayWait <= 0 || settled()) return release.run()
+        if (waits) return
+        heldSince = SystemClock.uptimeMillis()
+        endHold = ctx.store.subscribeSnapshot { ctx.main.post { if (held != null && settled()) release.run() } }
+        ctx.main.postDelayed(release, mayWait)
     }
 
+    private fun settled() = if (all) ctx.store.answeredAll || ctx.store.settledAll else followed.all { it in absent || ctx.store.isSettled(it) }
+
     private val release = Runnable {
-        absent += heldFor.filterNot(ctx.store::isSettled)
+        if (endHold != null) mayWait -= SystemClock.uptimeMillis() - heldSince
+        if (!all) absent += followed.filterNot(ctx.store::isSettled)
         held?.let { letGoOfHeld(); it() }
     }
 
@@ -197,6 +228,12 @@ internal class ButtonCardScripts private constructor(
 
         /** How long a card waits for states only its scripts name before it shows what they make without them. */
         private const val MISSING_WAIT_MS = 2_000L
+
+        /** And for all of them, which come in parts: a count of some is wrong. */
+        private const val ALL_WAIT_MS = 8_000L
+
+        /** More single states than this, and the card follows all. */
+        private const val MOST_FOLLOWED = 200
 
         /** [config]'s scripts, or null when it has none Vitro runs, or gave up on them. */
         fun of(ctx: VitroCardContext, config: CardConfig, show: Shown): ButtonCardScripts? {

@@ -43,7 +43,20 @@ const builtins = await page.evaluate((names) => Object.fromEntries(names.flatMap
 ['Object', 'Function', 'Array', 'String', 'Number', 'Boolean', 'Symbol', 'Error', 'Math', 'Date', 'RegExp', 'JSON', 'Map', 'Set', 'Promise', 'Reflect', 'Iterator', 'BigInt']);
 await page.addScriptTag({ type: 'module', content: readFileSync(card, 'utf8') });
 await page.waitForFunction(() => customElements.get('button-card'));
-const answers = await page.evaluate(({ cases, homes }) => cases.map((c) => homes.map((states) => {
+const answers = await page.evaluate(async ({ cases, homes }) => {
+  // button-card's own Lit renders what its `_unsafeHTMLorNot` makes of a value, as in a name or a label.
+  customElements.define('shown-value', class extends Object.getPrototypeOf(customElements.get('button-card')) {
+    createRenderRoot() { return this; }
+    render() { return this.shown; }
+  });
+  const shown = document.body.appendChild(document.createElement('shown-value'));
+  const rendered = async (el, v) => {
+    shown.shown = el._unsafeHTMLorNot(v);
+    shown.requestUpdate();
+    await shown.updateComplete;
+    return shown.textContent;
+  };
+  const answer = async (c, states) => {
   const el = document.createElement('button-card');
   el._config = { entity: c.entity === undefined ? 'light.sample' : c.entity, variables: c.variables };
   el._hass = { states, user: { id: 'u1', name: 'Anna', is_admin: true, is_owner: false }, language: 'en' };
@@ -57,11 +70,19 @@ const answers = await page.evaluate(({ cases, homes }) => cases.map((c) => homes
     const v = el._getTemplateOrValue(el._stateObj, `[[[ ${c.script}\n]]]`);
     if (v === undefined) return null;
     if (v === null) return { f: 1 };
-    return v ? { v: `${v}` } : { v: `${v}`, f: 1 };
+    return { v: await rendered(el, v), ...(v ? {} : { f: 1 }) };
   } catch (e) {
     return { e: 1 };
   }
-})), { cases, homes });
+  };
+  const out = [];
+  for (const c of cases) {
+    const its = [];
+    for (const states of homes) its.push(await answer(c, states));
+    out.push(its);
+  }
+  return out;
+}, { cases, homes });
 await browser.close();
 writeFileSync(to, JSON.stringify({ builtins, homes, cases: cases.map((c, i) => ({ ...c, answers: answers[i] })) }, null, 1) + '\n');
 console.log(`${cases.length} scripts, ${homes.length} homes; threw: ${answers.flat().filter((a) => a?.e).length}, undefined: ${answers.flat().filter((a) => a === null).length}`);
