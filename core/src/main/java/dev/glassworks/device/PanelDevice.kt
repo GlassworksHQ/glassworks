@@ -787,7 +787,11 @@ class PanelDevice(
             "idle_timeout", "Idle timeout", "mdi:timer-outline", min = 0f, max = 3600f, step = 5f,
             unit = "s", mode = 1, deviceClass = "duration",
             get = { if (prefs.screenMode == "always") 0f else prefs.idleOffSec.toFloat() },
-            set = { prefs.idleOffSec = it.toInt(); if (prefs.idleOffSec > 0 && prefs.screenMode != "dim") prefs.screenMode = "presence" },
+            set = {
+                // 0 is what it shows already while the screen always stays on (a scene puts it back, say): the time kept for later stays.
+                if (it > 0f || prefs.screenMode != "always") prefs.idleOffSec = it.toInt()
+                if (it > 0f && prefs.screenMode != "dim") prefs.screenMode = "presence"
+            },
         ),
         // *Dim to* on the Screen page, 0 as black there too. Off by default: it does something only on a panel that dims (#5399).
         DimLevel(prefs, screen.visibleFloor).let { dim ->

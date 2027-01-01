@@ -153,6 +153,18 @@ class PanelDeviceScreenNumbersTest {
         assertEquals("dim" to 0f, prefs.screenMode to state("idle_timeout"))
     }
 
+    /** A scene made while the screen always stays on has a 0 for it. Putting that back isn't picking "never" for the other modes. */
+    @Test fun zeroWhileTheScreenAlwaysStaysOnKeepsTheTimeForLater() = withDevice { set, state ->
+        prefs.screenMode = "always"; prefs.idleOffSec = 300
+        set("idle_timeout", 0f)
+        assertEquals("always" to 0f, prefs.screenMode to state("idle_timeout"))
+        prefs.screenMode = "presence"
+        assertEquals("the screen still turns off once it may", 300f, state("idle_timeout"), 0f)
+        set("idle_timeout", 0f)
+        assertEquals("never, while it could", "presence" to 0f, prefs.screenMode to state("idle_timeout"))
+        assertEquals(0, prefs.idleOffSec)
+    }
+
     /** What [block] writes to the Log. */
     private fun logged(block: () -> Unit): List<String> {
         val lines = java.util.Collections.synchronizedList(ArrayList<String>())

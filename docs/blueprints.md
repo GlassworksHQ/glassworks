@@ -34,7 +34,7 @@ Glassworks panels do not run their own internal clock schedules—following our 
 
 Keep a few details in mind:
 
-- **A panel whose screen always stays on** shows an idle timeout of `0`, so the automation leaves it alone. To have such a panel turn off only at night, set the time by day to `0`: it gets the nighttime value at night and stays on again in the morning.
+- **A panel whose screen always stays on** shows an idle timeout of `0`, so the automation leaves it alone. To have such a panel turn off only at night, set the time by day to `0`: it gets the nighttime value at night, and in the morning its screen stays on again once a touch or someone coming close has woken it.
 - Setting an idle timeout above 0 switches **Screen mode** from `always` to `presence` so the timeout takes effect. A panel set to `dim` keeps dimming.
 - **Screensaver night mode** simply follows the night. If you change that switch by hand, the automation sets it back within a minute.
 - **Max auto brightness** caps automatic room-light brightness only—manual brightness set via the `Screen` light entity and high/critical notification wake-ups are not capped.
