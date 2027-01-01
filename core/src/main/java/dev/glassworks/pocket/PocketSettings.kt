@@ -31,6 +31,7 @@ import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.OverlayLook
+import kotlin.math.ceil
 
 private val T = Catalog("pocket")
 
@@ -205,7 +206,8 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = px(44)
                 setPadding(px(12), px(6), px(12), px(6))
-                addView(line(15f, choice.words, if (choice.chosen) c.tx else c.mu, if (choice.chosen) Inter.MEDIUM else Inter.REGULAR))
+                // All of it: what tells two apart may come last.
+                addView(ui.text(15f, if (choice.chosen) c.tx else c.mu, if (choice.chosen) Inter.MEDIUM else Inter.REGULAR).apply { text = choice.words })
                 if (choice.under.isNotEmpty() && choice.under != choice.words) addView(line(12.5f, choice.under, c.mu))
                 isSelected = choice.chosen
                 isFocusable = true
@@ -233,21 +235,22 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
         orientation = VERTICAL
         setPadding(px(16), px(13), px(16), px(14))
         addView(ui.text(15f).apply { text = T("pocket.drawnBy") })
-        val choice = LinearLayout(context).apply {
+        fun engine(label: String, vitro: Boolean) = vitro.let { it == now.vitro }.let { chosen ->
+            ui.text(14f, if (chosen) c.bg else c.mu, Inter.MEDIUM).apply {
+                text = label
+                gravity = Gravity.CENTER
+                minHeight = px(TAP_DP)
+                setPadding(px(6), 0, px(6), 0)
+                isSelected = chosen
+                isFocusable = true
+                background = ripple(if (chosen) ui.surface(10f, c.tx, Color.TRANSPARENT) else null, 10f)
+                setOnClickListener { if (!chosen) actions.drawWithVitro(vitro) }
+            }
+        }
+        val vitro = engine(T("pocket.drawnBy.vitro"), true)
+        val choice = SideBySide(context, vitro, engine(T("pocket.drawnBy.browser"), false), main = vitro, gap = 0, shares = true).apply {
             background = ui.surface(12f, c.s2, Color.TRANSPARENT)
             setPadding(px(3), px(3), px(3), px(3))
-            for ((label, vitro) in listOf(T("pocket.drawnBy.vitro") to true, T("pocket.drawnBy.browser") to false)) {
-                val chosen = vitro == now.vitro
-                addView(ui.text(14f, if (chosen) c.bg else c.mu, Inter.MEDIUM).apply {
-                    text = label
-                    gravity = Gravity.CENTER
-                    minHeight = px(42)
-                    isSelected = chosen
-                    isFocusable = true
-                    background = ripple(if (chosen) ui.surface(10f, c.tx, Color.TRANSPARENT) else null, 10f)
-                    setOnClickListener { if (!chosen) actions.drawWithVitro(vitro) }
-                }, LayoutParams(0, WRAP_CONTENT, 1f))
-            }
         }
         addView(choice, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(11) })
         addView(ui.text(12.5f, c.mu).apply { text = T("pocket.drawnBy.note") }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(9) })
@@ -275,17 +278,15 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
         fun show(on: Boolean) { moving(); more.visibility = if (on) View.VISIBLE else View.GONE; row.turned = on }
         row = Row(label, ink, Sign.DOWN) { show(more.visibility != View.VISIBLE) }
         more.addView(ui.text(13.5f, c.mu).apply { text = why; setLineSpacing(px(3).toFloat(), 1f) })
-        more.addView(LinearLayout(context).apply {
-            fun button(v: TextView, act: () -> Unit) = v.apply {
-                textSize = 14f
-                setSingleLine()
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(px(10), px(12), px(10), px(12))
-                setOnClickListener { act() }
-            }
-            addView(button(ui.ghost(T("pocket.notNow"))) { show(false) }, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(8) })
-            addView(button(ui.primary(yes)) { act() }, LayoutParams(0, WRAP_CONTENT, 1f))
-        }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(14) })
+        fun button(v: TextView, act: () -> Unit) = v.apply {
+            textSize = 14f
+            minHeight = px(TAP_DP)
+            setPadding(px(10), px(12), px(10), px(12))
+            setOnClickListener { act() }
+        }
+        val go = button(ui.primary(yes)) { act() }
+        more.addView(SideBySide(context, button(ui.ghost(T("pocket.notNow"))) { show(false) }, go, main = go, gap = px(8)),
+            LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(14) })
         addView(row)
         addView(more)
     }
@@ -299,13 +300,20 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
 
     /** Its words, what it's set to, and a sign for what a tap does. Without [act] it only tells. [wide]: its words may be long, and it's set to nothing. */
     private inner class Row(label: String, ink: Int = c.tx, sign: Int? = null, wide: Boolean = false, act: (() -> Unit)? = null) : LinearLayout(context) {
-        private val words = line(15f, label, ink)
+        // Android ends no line after a hyphen, and would cut "Home-Assistant-App" anywhere: an invisible space lets it.
+        private val words = if (wide) line(15f, label, ink) else ui.name(15f, ink).apply { text = label.replace("-", "-\u200B") }
         private val small = line(12.5f, "", c.mu).apply { visibility = View.GONE }
         private val says = ui.text(14f, c.mu).apply { gravity = Gravity.END; setSingleLine(); ellipsize = TextUtils.TruncateAt.MIDDLE }
+        private val beside = FrameLayout(context).apply { addView(says, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL)); visibility = View.GONE }
+        private val said = LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(words)
+            addView(small, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(3) })
+        }
         private val mark = sign?.let { Sign(context, it, c.mu) }
 
         var value: String = ""
-            set(v) { field = v; says.text = v; says.visibility = if (v.isEmpty()) View.GONE else View.VISIBLE }
+            set(v) { field = v; says.text = v; place(under = under.isNotEmpty()) }
 
         var name: String = label
             set(v) { field = v; words.text = v }
@@ -322,13 +330,8 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = px(52)
             setPadding(px(16), px(8), px(if (sign == null) 16 else 12), px(8))
-            // The words keep their own width: what it's set to shortens.
-            addView(LinearLayout(context).apply {
-                orientation = VERTICAL
-                addView(words)
-                addView(small, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(3) })
-            }, if (wide) LayoutParams(0, WRAP_CONTENT, 1f) else LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            if (!wide) addView(FrameLayout(context).apply { addView(says, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL)) }, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = px(14) })
+            addView(said, LayoutParams(0, WRAP_CONTENT, 1f))
+            if (!wide) addView(beside, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = px(14) })
             if (mark != null) addView(mark, LayoutParams(px(20), px(20)).apply { marginStart = px(6) })
             if (act != null) {
                 isFocusable = true
@@ -337,6 +340,31 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
                 saysButton()
             }
         }
+
+        /** What it's set to is beside the words where all of it fits, else under them, where it shortens last. */
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (value.isNotEmpty()) {
+                val taken = paddingLeft + paddingRight + px(14) + if (mark == null) 0 else px(26)
+                val room = MeasureSpec.getSize(widthMeasureSpec) - taken - ceil(words.paint.measureText(name))
+                place(under = room < says.paint.measureText(value) + 1)
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        private fun place(under: Boolean) {
+            val seen = if (under || value.isEmpty()) View.GONE else View.VISIBLE
+            if (beside.visibility != seen) {
+                beside.visibility = seen
+                said.layoutParams = if (seen == View.GONE) LayoutParams(0, WRAP_CONTENT, 1f) else LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+            }
+            val words = if (under) value else ""
+            if (this.under != words) this.under = words
+        }
+    }
+
+    private companion object {
+        /** What a finger hits without aiming. */
+        const val TAP_DP = 44
     }
 
     /** One stroked sign on a 24-unit grid. Pointing back follows the reading direction. */
