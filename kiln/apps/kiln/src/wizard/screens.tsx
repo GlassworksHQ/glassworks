@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { BuiltOn, stepCredits } from '../components/Credit';
 import { StarOnGitHub } from '../components/StarOnGitHub';
 import { LastRun } from '../components/LastRun';
-import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { AppPhase, AskCopy, AskKind, BackupMeta, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import type { StandardFrame } from '../standard/frame';
 import { withBase } from '../basePath';
@@ -509,6 +509,19 @@ type Asks = Partial<Record<AskKind, Omit<AskCopy, 'title'> & { title?: string }>
 /** What the "your turn" sheet calls itself. The pick after an install isn't the end of it, whatever the frame's words say. */
 export const askTitle = (t: T, kind: AskKind, asks: Asks, the: string) => (kind === 'adb' ? t('ask.unfinished.title', { the }) : asks[kind]?.title ?? '');
 
+/** How high the strips at the top of the window are (layout.tsx: Gather's sharing, a beta's bar). They stay over an open sheet. */
+function useTopBars() {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const bars = document.querySelector<HTMLElement>('.kiln-top-bars');
+    if (!bars) return undefined;
+    const size = new ResizeObserver(() => { setHeight(bars.offsetHeight); });
+    size.observe(bars);
+    return () => { size.disconnect(); };
+  }, []);
+  return height;
+}
+
 /**
  * 3 · Your turn: a sheet over the step when the browser needs a click. What to do is on the left; on the right, what the
  * browser's list looks like, or the help for a panel it doesn't have.
@@ -535,6 +548,7 @@ export function YourTurn({ s, session, asks, the = 'the panel', frame, named = !
     const timer = setTimeout(() => { setLate(true); }, UNSEEN_MS);
     return () => { clearTimeout(timer); };
   }, [canHelp]);
+  const bars = useTopBars();
   const empty = !!ask?.notPicked;
   useEffect(() => { if (empty) setChosen(undefined); }, [empty]);
   const help = canHelp && (chosen ?? (late || empty));
@@ -547,7 +561,7 @@ export function YourTurn({ s, session, asks, the = 'the panel', frame, named = !
     <Dialog.Root open={!!ask}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className={`sheet confirmation ${x.turnSheet} ${listed ? x.turnTwo : ''} ${canHelp ? x.turnTall : ''}`} onEscapeKeyDown={(e) => { e.preventDefault(); }} onPointerDownOutside={(e) => { e.preventDefault(); }}>
+        <Dialog.Content className={`sheet confirmation ${x.turnSheet} ${listed ? x.turnTwo : ''} ${canHelp ? x.turnTall : ''}`} style={{ '--bars': `${bars}px` } as CSSProperties} onEscapeKeyDown={(e) => { e.preventDefault(); }} onPointerDownOutside={(e) => { e.preventDefault(); }}>
           {copy && (
             <Collapsible.Root open={help} onOpenChange={setChosen} className={x.turnCols}>
               {/* down to the button it's the same with and without the help: the button stays where it is */}

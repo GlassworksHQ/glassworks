@@ -790,14 +790,15 @@
 /*
  * With room for it, the sheet has a second column: what to do on the left, what the browser shows or the help on the right.
  * It hangs from a place that is in the middle for the sheet at its tallest (--tall), and whatever comes, comes below the
- * button or beside it, so the button stays under the mouse.
+ * button or beside it, so the button stays under the mouse. Never under the strips at the top of the window (--bars).
  */
 @media (min-width: 1000px) {
   .turnSheet {
     --tall: 360px;
-    --top: max(16px, min((100dvh - var(--tall)) / 2, 100dvh - var(--tall) - 80px));
+    --top: max(var(--bars, 0px) + 16px, min((100dvh - var(--tall)) / 2, 100dvh - var(--tall) - 80px));
     top: var(--top);
-    max-height: calc(100dvh - var(--top) - 16px);
+    /* over gather.css's, which is for a sheet in the middle */
+    max-height: calc(100dvh - var(--top) - 16px) !important;
     transform: translateX(-50%);
   }
   .turnTall { --tall: 540px; }

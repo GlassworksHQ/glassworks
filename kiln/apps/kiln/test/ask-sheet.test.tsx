@@ -151,11 +151,28 @@ describe('its room', () => {
 
   it('hangs from one place, with room for the help at its tallest in a laptop\'s window', () => {
     // the longest, German on the S1 Plus with an answer open: 593 px at 1366x641, 605 from 768 px on
-    const rule = /--top: max\((\d+)px, min\(\(100dvh - var\(--tall\)\) \/ 2, 100dvh - var\(--tall\) - (\d+)px\)\)/.exec(blocks[0]![1])!;
+    const rule = /--top: max\(var\(--bars, 0px\) \+ (\d+)px, min\(\(100dvh - var\(--tall\)\) \/ 2, 100dvh - var\(--tall\) - (\d+)px\)\)/.exec(blocks[0]![1])!;
     const tall = Number(/\.turnTall \{ --tall: (\d+)px/.exec(blocks[0]![1])![1]);
     const top = (h: number) => Math.max(Number(rule[1]), Math.min((h - tall) / 2, h - tall - Number(rule[2])));
     for (const [h, need] of [[641, 593], [720, 593], [768, 603], [900, 605], [1080, 605]] as const) expect(h - top(h) - 16, String(h)).toBeGreaterThanOrEqual(need);
     expect(top(900)).toBe(180); // in the middle, not at the top
-    expect(blocks[0]![1]).toMatch(/max-height: calc\(100dvh - var\(--top\) - 16px\)/);
+    expect(blocks[0]![1]).toMatch(/max-height: calc\(100dvh - var\(--top\) - 16px\) !important/); // gather.css has one for every sheet
+  });
+
+  it('starts below the strips at the top of the window, however high they are or become', () => {
+    let grown = () => {};
+    globalThis.ResizeObserver = class { constructor(f: () => void) { grown = f; } observe() {} disconnect() {} } as never;
+    const bars = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'kiln-top-bars' }));
+    let height = 58;
+    Object.defineProperty(bars, 'offsetHeight', { get: () => height });
+    const room = () => sheet().style.getPropertyValue('--bars');
+    try {
+      ask('adb', { frame: xl });
+      act(grown);
+      expect(room()).toBe('58px');
+      height = 120;
+      act(grown);
+      expect(room()).toBe('120px');
+    } finally { bars.remove(); }
   });
 });
