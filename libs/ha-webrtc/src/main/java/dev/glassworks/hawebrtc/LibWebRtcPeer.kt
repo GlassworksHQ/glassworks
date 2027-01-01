@@ -31,12 +31,13 @@ internal class LibWebRtcPeer(
     private val view: VideoOutput,
     private val events: WebRtcPeer.Events,
     private val scheduler: StreamScheduler,
+    /** The sound switch of the pool [factory] came from, never another pool's. */
+    private val playout: Playout,
     sendAudio: Boolean = false,
-    private val playout: Playout = WebRtcRuntime.standard.playout,
     muted: Boolean = false,
     /** Whether the camera sends sound, once it has answered; only for a peer that may play it. On the player's thread. */
     private val onSound: (Boolean) -> Unit = {},
-) : MicrophonePeer {
+) : PlayerPeer {
     private val closed = AtomicBoolean(false)
     @Volatile private var receiving = true
     private val pc: PeerConnection
@@ -171,7 +172,7 @@ internal class LibWebRtcPeer(
     }
 
     /** Silences the sound, or plays it again, on the connection there is. Nothing for a peer that never plays it. */
-    fun setMuted(muted: Boolean) {
+    override fun setMuted(muted: Boolean) {
         if (closed.get() || !audible || silent == muted) return
         silent = muted
         updateSpeaker()

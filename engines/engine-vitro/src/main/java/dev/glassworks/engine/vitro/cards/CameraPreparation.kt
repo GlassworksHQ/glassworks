@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.camera.CameraDoorbell
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
 import dev.glassworks.engine.vitro.camera.CameraStreamChoice
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
@@ -21,21 +22,30 @@ internal class CameraPreparation(
         private set
     private var cancel: (() -> Unit)? = null
     private var generation = 0
+
+    /** Whose setup is watched: the passive factory's (true) or the normal one's; null for none. */
+    private var watched: Boolean? = null
     private val deadline = Runnable {
         waiting = true
         changed()
     }
 
+    /** HA's frontend doesn't ask a camera without the STREAM feature for its capabilities. */
+    fun offersStream(): Boolean {
+        val features = (ctx.store[entityId]?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
+        return features and CameraStreamChoice.FEATURE_STREAM != 0
+    }
+
     /** A known WebRTC camera may have outlived the factory's 30 s linger since its previous view. */
     fun prefetch(knowledge: CameraKnowledge) {
-        knowledge.capabilities(entityId)?.let { return prewarm(it, knowledge.passiveCamera(entityId)) }
+        knowledge.capabilities(entityId)?.let { return prewarm(it, knowledge.passiveCamera(entityId, ctx.store)) }
         knowledge.ask(entityId, ::sendCapabilities) { _, _ -> }
     }
 
     fun sendCapabilities(answer: (Boolean, Any?) -> Unit) {
         ctx.callWs(JSONObject().put("type", "camera/capabilities").put("entity_id", entityId)) { ok, result, _ ->
             ctx.main.post {
-                if (ok) prewarm(CameraStreamChoice.kindsOf(result), CameraStreamChoice.passiveCamera(result))
+                if (ok) prewarm(CameraStreamChoice.kindsOf(result), CameraStreamChoice.offersNoTalk(result) && CameraDoorbell.ruledOut(entityId, ctx.store))
                 answer(ok, result)
             }
         }
@@ -49,6 +59,7 @@ internal class CameraPreparation(
     fun watch(passive: Boolean) {
         stop()
         val run = generation
+        watched = passive
         cancel = ctx.cameraPlayers?.factory(CameraStreamKind.WEB_RTC, passive)?.whenPreparing {
             if (run == generation) {
                 val retry = waiting
@@ -67,5 +78,15 @@ internal class CameraPreparation(
         cancel?.invoke()
         cancel = null
         waiting = false
+        watched = null
+    }
+
+    /**
+     * The next player will use the [passive] factory, or the normal one. A watch on the other says nothing about it
+     * and must not hold WebRTC back, so it stops. True when it was holding WebRTC back.
+     */
+    fun retarget(passive: Boolean): Boolean {
+        if (watched == null || watched == passive) return false
+        return waiting.also { stop() }
     }
 }

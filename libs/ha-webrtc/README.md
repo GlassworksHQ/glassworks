@@ -171,18 +171,37 @@ of the same release:
 ## Threads
 
 `HaWebRtcPlayer` is main-thread only, and its listener is called on the main thread. Each player runs its
-connection on a thread of its own. Players with the same playout policy share a factory and EGL context. They are freed 30 s after the last one closes, so a player opened again soon (a view rebuilt, a dialog opened) doesn't make them again. `HaWebRtcPlayer.prewarm(context)` makes them ahead of a player. `close()` frees the peer connection, HA's session, the decoder, the render
+connection on a thread of its own. `close()` frees the peer connection, HA's session, the decoder, the render
 thread and the player's thread, and no listener call comes after it.
 
-For one-way dashboard cameras, Vitro uses a separate factory with a 250 ms minimum video delay.
-Four paired one-minute trials on the Shelly XL with four 15 fps feeds cut shared pauses from 18 to 0
-and individual gaps over 200 ms from 68 to 1. The receiver added about 0.18 s of delay with no CPU gain.
-Use the matching options' `prewarm` and `whenPreparing` methods. Calls and two-way cameras keep the default timing.
+There are two pools in the process: the standard one, and one for passive cameras. Each has its own libwebrtc
+factory, EGL context, sound switch and setup worker, made when a player first needs them and freed 30 s after its
+last player closes. So a player opened again soon (a view rebuilt, a dialog opened) doesn't make them again.
 
-The shared setup worker builds the audio module and factory while each player requests HA's client
+**Passive cameras.** With `passiveCamera = true`, a player waits at least 250 ms before it shows a picture, so
+several cameras on one screen pause less:
+
+```kotlin
+val options = HaWebRtcPlayer.Options(HaWebRtcStream.Options(), VideoScaling.FIT, VideoViewKind.TEXTURE_VIEW, passiveCamera = true)
+options.prewarm(context)
+val player = HaWebRtcPlayer(context, channel, "camera.garden", options)
+```
+
+Use it only for video nobody answers, never for a doorbell, an intercom, a call or a camera that can talk. Home
+Assistant's `two_way_audio: false` isn't enough to tell: it's also the default for a doorbell whose integration
+doesn't say. A passive player can't have sound: together with `HaWebRtcStream.Options(audio = true)` the constructor
+throws an `IllegalArgumentException`. On a Shelly XL, four paired one-minute trials with four plain one-way 15 fps
+feeds cut shared pauses from 18 to 0 and individual gaps over 200 ms from 68 to 1. The receiver added about 0.18 s of
+delay, with no CPU gain.
+
+`HaWebRtcPlayer.prewarm(context)` and `HaWebRtcPlayer.whenPreparing(ready)` mean the standard pool, which every
+player uses unless it opts in. `options.prewarm(context)` and `options.whenPreparing(ready)` mean the pool a player
+with those options uses.
+
+A pool's setup worker builds the audio module and factory while each player requests HA's client
 configuration. The pinned SDK's builder probes hardware microphone effects even with both effects
 disabled. The player uses the same record and track with both flags off directly. Native factory setup
-can still wait on Android for buffer sizes. `HaWebRtcPlayer.whenPreparing(ready)` lets an app show
+can still wait on Android for buffer sizes. `whenPreparing(ready)` lets an app show
 another stream during a slow start and try WebRTC again when setup finishes. It returns null when
 setup is idle. Otherwise cancel the returned subscription when leaving the view.
 

@@ -33,8 +33,12 @@ class CameraKnowledge internal constructor(private val now: () -> Long = SystemC
     /** The [entityId]'s capabilities HA gave on this connection, or null when not known yet. */
     fun capabilities(entityId: String): List<CameraStreamKind>? = capabilities[entityId]
 
-    /** Only an explicit false opts in. Unknown values keep the normal timing even on a muted card. */
-    internal fun passiveCamera(entityId: String): Boolean = twoWay[entityId] == false
+    /**
+     * Whether [entityId]'s video may be played with a delay: HA offers no talk for it right now, and what's known of its
+     * device ([store], [CameraDoorbell]) shows no doorbell. Anything unknown says no.
+     */
+    internal fun passiveCamera(entityId: String, store: EntityStore): Boolean =
+        twoWay[entityId] == false && CameraDoorbell.ruledOut(entityId, store)
 
     /** Whether [entityId]'s capabilities on this connection say `two_way_audio` ([CameraStreamChoice.twoWayAudio]); null when not known yet. */
     fun twoWayAudio(entityId: String): Boolean? = if (capabilities.containsKey(entityId)) twoWay[entityId] == true else null
@@ -74,7 +78,7 @@ class CameraKnowledge internal constructor(private val now: () -> Long = SystemC
                 capabilities[entityId] = kinds
                 when {
                     CameraStreamChoice.twoWayAudio(result) -> twoWay[entityId] = true
-                    CameraStreamChoice.passiveCamera(result) -> twoWay[entityId] = false
+                    CameraStreamChoice.offersNoTalk(result) -> twoWay[entityId] = false
                     else -> twoWay.remove(entityId)
                 }
             }

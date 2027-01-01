@@ -11,6 +11,8 @@ starts it. The cameras are Clarity's own (tools/perf/dashboards.py), so the WebR
   /clarity-ref/mjpeg    camera.vitro_e2e_mjpeg, without HA's STREAM feature: the MJPEG proxy stream
   /clarity-ref/doorbell camera.vitro_e2e_doorbell, offering WebRTC only, as a Nest doorbell does: it refuses an offer
                         without audio, video and a data channel in that order, and it sends a sound (#3910)
+                        HA says it can't talk, and its device has a doorbell event: it must get the normal player, and
+                        clarity_cam_1, a plain camera, the passive one
   /clarity-ref/none     no camera (a view to switch to)
 
 All three are the same 640x360 stream (camera.py's 360p profile: a moving test pattern with a burnt-in counter).
@@ -41,6 +43,20 @@ DOORBELL = "camera.vitro_e2e_doorbell"
 # The cameras that are like a Nest, and the data channel HA names for each (webrtc.py check_nest_offer).
 WEBRTC_DOORBELLS = {DOORBELL: "dataSendChannel"}
 WEBRTC_WITH_SOUND = {"camera.clarity_cam_1"}
+# HA's registries. Both cameras answer `two_way_audio: false`, as a doorbell does whose integration doesn't declare it:
+# only the doorbell event on its device tells them apart, so only the other one may get the delayed player.
+RING = "event.vitro_e2e_doorbell"
+ENTITIES = [
+    {"ei": "camera.clarity_cam_1", "pl": "generic", "di": "e2e-garden"},
+    {"ei": DOORBELL, "pl": "nest", "di": "e2e-doorbell"},
+    {"ei": RING, "pl": "nest", "di": "e2e-doorbell", "tk": "chime"},
+]
+DEVICES = [{"id": "e2e-garden", "name": "Garden"}, {"id": "e2e-doorbell", "name": "Front"}]
+HANDLERS = {
+    "config/entity_registry/list_for_display": lambda c, m: c.result(
+        m["id"], {"entity_categories": {"0": "config", "1": "diagnostic"}, "entities": ENTITIES}),
+    "config/device_registry/list": lambda c, m: c.result(m["id"], DEVICES),
+}
 WEBRTC_CAMERAS = True       # fakeha.serve: this home's cameras are Clarity's, so its WebRTC peer serves them
 
 # Per view: its camera (None: the view has none) and what HA's frontend plays it with.
@@ -78,6 +94,8 @@ def states():
     out[DOORBELL] = dict(base, entity_id=DOORBELL, state="idle", attributes={
         "friendly_name": "Doorbell", "access_token": token,
         "entity_picture": f"/api/camera_proxy/{DOORBELL}?token={token}", "supported_features": 2})
+    out[RING] = dict(base, entity_id=RING, state="unknown", attributes={
+        "friendly_name": "Front Doorbell", "device_class": "doorbell", "event_types": ["ring"]})
     return out
 
 

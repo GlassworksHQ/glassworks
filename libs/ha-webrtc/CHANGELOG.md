@@ -28,6 +28,11 @@ publish the matching section below as the release notes.
   new size, the first frame and errors are still reported, and a listener without it hears of every frame.
 - **Know when a player is really gone.** `HaWebRtcPlayer.close(done)` closes like `close()` and tells you once the
   connection and its video decoders are free, for an app that is about to end its process.
+- **Steadier video for cameras nobody talks to.** A new `HaWebRtcPlayer.Options` constructor takes
+  `passiveCamera = true`, which holds the video back at least 250 ms, so several cameras at once pause less. Such
+  players have a libwebrtc factory of their own and can't have sound. Leave it off for doorbells, intercoms and calls.
+- **Prepare the right player.** `Options.prewarm()` and `Options.whenPreparing()` work like the ones on
+  `HaWebRtcPlayer`, for the factory that a player with those options uses.
 
 ### Changed
 - **Cameras that need audio in the offer play.** Google Nest cameras refuse an offer without audio, video and a

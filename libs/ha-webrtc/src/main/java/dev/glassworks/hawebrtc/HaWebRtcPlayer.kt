@@ -24,13 +24,24 @@ import androidx.annotation.MainThread
  * - [close] frees everything: the connection, HA's session, the decoder, the render thread and the player's thread.
  *   No listener call comes after it.
  */
-public class HaWebRtcPlayer @JvmOverloads public constructor(
+public class HaWebRtcPlayer internal constructor(
     context: Context,
     private val channel: HaCommandChannel,
     /** The camera entity (`camera.front_door`). */
     public val entityId: String,
-    private val options: Options = Options(),
+    private val options: Options,
+    /** Lends this player all it has of libwebrtc. It never uses another pool's. */
+    internal val pool: PlayerPool,
+    private val video: VideoOutput,
 ) {
+    @JvmOverloads
+    public constructor(
+        context: Context,
+        channel: HaCommandChannel,
+        entityId: String,
+        options: Options = Options(),
+    ) : this(context, channel, entityId, options, options.pool, videoOutput(context, options))
+
     /** How the player behaves. */
     public class Options public constructor(
         /** The connection's behaviour: audio, timeout, reconnecting, pausing. */
@@ -39,7 +50,11 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
         public val scaling: VideoScaling,
         /** The view the picture draws into. */
         public val view: VideoViewKind,
-        /** Only for one-way dashboard video. Never enable for a doorbell, call or talk-capable camera. */
+        /**
+         * True adds at least 250 ms of delay, so several cameras at once pause less. Only for video nobody answers:
+         * never for a doorbell, an intercom, a call or a camera that can talk. Refused together with
+         * [HaWebRtcStream.Options.audio].
+         */
         passiveCamera: Boolean,
     ) {
         @JvmOverloads
@@ -92,10 +107,6 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
 
     private val appContext: Context = context.applicationContext ?: context
     private val main = Handler(Looper.getMainLooper())
-    private val video: VideoOutput = when (options.view.resolved()) {
-        VideoViewKind.SURFACE_VIEW -> VideoSurfaceView(context, options.scaling)
-        else -> VideoTextureView(context, options.scaling)
-    }
     private var thread: HandlerThread? = null
     private var worker: Handler? = null
     private var preparation: StreamScheduler.Cancellable? = null
@@ -104,9 +115,9 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
     private var active = true
 
     // The player's thread only.
-    private var runtime: WebRtcRuntime.Handle? = null
+    private var runtime: PlayerParts? = null
     private var stream: HaWebRtcStream? = null
-    private var peer: LibWebRtcPeer? = null
+    private var peer: PlayerPeer? = null
     private var silent = false
 
     private fun applyMuted(muted: Boolean) {
@@ -245,13 +256,11 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
             // Ask HA immediately. Setup runs in parallel, so a blocked Android audio service
             // cannot hold this queue, its timeout, a microphone stop or teardown.
             val scheduler = HandlerScheduler(w)
-            val s = HaWebRtcStream(channel, entityId, { config, audio, events ->
-                val made = checkNotNull(runtime) { "libwebrtc isn't ready" }
-                LibWebRtcPeer(made.factory, config, audio, video, events, scheduler, playout = options.pool.playout, muted = silent, onSound = ::heardFrom).also { peer = it }
-            }, scheduler, options.stream)
-            if (options.stream.audio) s.microphonePeers = WebRtcPeer.Factory { config, audio, events ->
-                LibWebRtcPeer(checkNotNull(runtime).factory, config, audio, video, events, scheduler, sendAudio = true, muted = silent, onSound = ::heardFrom).also { peer = it }
-            }
+            fun make(config: WebRtcClientConfig, audio: Boolean, events: WebRtcPeer.Events, sendAudio: Boolean): PlayerPeer =
+                checkNotNull(runtime) { "libwebrtc isn't ready" }
+                    .peer(PeerSeat(video, scheduler, silent, ::heardFrom), config, audio, events, sendAudio).also { peer = it }
+            val s = HaWebRtcStream(channel, entityId, { config, audio, events -> make(config, audio, events, false) }, scheduler, options.stream)
+            if (options.stream.audio) s.microphonePeers = WebRtcPeer.Factory { config, audio, events -> make(config, audio, events, true) }
             s.onMicrophone = { state ->
                 main.post { if (!closed) onMicrophone?.invoke(state) }
             }
@@ -265,15 +274,15 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
             s.preparing = true
             s.start()
         }
-        preparation = options.pool.prepare(appContext) { result ->
-            if (!w.post { prepared(result) }) result.onSuccess { options.pool.release() }
+        preparation = pool.prepare(appContext) { result ->
+            if (!w.post { prepared(result) }) result.onSuccess { pool.release() }
         }
     }
 
-    private fun prepared(result: Result<WebRtcRuntime.Handle>) {
+    private fun prepared(result: Result<PlayerParts>) {
         val s = stream
         if (s == null || s.ended) {
-            result.onSuccess { options.pool.release() }
+            result.onSuccess { pool.release() }
             return
         }
         val rt = result.getOrElse {
@@ -291,7 +300,7 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
             }
         }
         if (rendererFailed != null) {
-            options.pool.release()
+            pool.release()
             return failStart(s, "renderer: $rendererFailed")
         }
         runtime = rt
@@ -390,7 +399,7 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
                     video.release()
                 } finally {
                     try {
-                        if (runtime != null) options.pool.release()
+                        if (runtime != null) pool.release()
                     } finally {
                         runtime = null
                         t?.quitSafely()
@@ -409,6 +418,11 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
 
     /** What every player shares: libwebrtc's parts, made ahead of one with [prewarm]. */
     public companion object {
+        private fun videoOutput(context: Context, options: Options): VideoOutput = when (options.view.resolved()) {
+            VideoViewKind.SURFACE_VIEW -> VideoSurfaceView(context, options.scaling)
+            else -> VideoTextureView(context, options.scaling)
+        }
+
         /**
          * Makes libwebrtc's shared parts (its factory and EGL context) off the main thread, ahead of a player that is
          * about to start: they stay 30 s for one to take them. Any thread; a failure is left

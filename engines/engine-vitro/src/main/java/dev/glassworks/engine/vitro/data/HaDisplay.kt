@@ -64,6 +64,8 @@ object HaDisplay {
         val labels: Map<String, List<String>>,
         /** The ones that are services (`entry_type`), not things. */
         val services: Set<String> = emptySet(),
+        /** The ones whose maker's model (`model`, never the name people gave them) says it's a doorbell or an intercom. */
+        val doorbells: Set<String> = emptySet(),
     ) {
         companion object {
             /** Before Home Assistant sent the list, or when it refused to. */
@@ -235,6 +237,8 @@ object HaDisplay {
         entries = Entries(out)
     }
 
+    private val DOORBELL_MODELS = listOf("doorbell", "door bell", "intercom")
+
     /** A device list's [device] by the name people see: `name_by_user`, else `name`. */
     internal fun deviceNameOf(device: JSONObject): String? =
         device.optString("name_by_user").takeIf { it.isNotEmpty() && !device.isNull("name_by_user") }
@@ -249,10 +253,12 @@ object HaDisplay {
         val ids = HashSet<String>(result.length() * 2)
         val labeled = HashMap<String, List<String>>()
         val services = HashSet<String>()
+        val doorbells = HashSet<String>()
         for (i in 0 until result.length()) {
             val d = result.optJSONObject(i) ?: continue
             ids += d.optString("id")
             if (d.optString("entry_type") == "service") services += d.optString("id")
+            if (DOORBELL_MODELS.any { d.optString("model").contains(it, ignoreCase = true) }) doorbells += d.optString("id")
             labels(d.optJSONArray("labels")).takeIf { it.isNotEmpty() }?.let { labeled[d.optString("id")] = it }
             if (!d.isNull("area_id")) d.optString("area_id").takeIf { it.isNotEmpty() }?.let { inArea[d.optString("id")] = it }
             if (d.optString("next_name_part") == "parent_device") namingParent += d.optString("id")
@@ -262,7 +268,7 @@ object HaDisplay {
             val name = deviceNameOf(d) ?: continue
             out[d.optString("id")] = name
         }
-        deviceRegistry = Devices(out, inArea, parents, namingParent, ids, labeled, services)
+        deviceRegistry = Devices(out, inArea, parents, namingParent, ids, labeled, services, doorbells)
     }
 
     /** Reads `config/area_registry/list`'s result, in its order (`hass.areas`', which a vacuum's areas follow). */

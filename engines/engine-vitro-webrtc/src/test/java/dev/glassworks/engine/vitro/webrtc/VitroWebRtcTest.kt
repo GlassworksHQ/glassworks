@@ -54,8 +54,7 @@ class VitroWebRtcTest {
         val factory = VitroWebRtc.Factory(host)
         fun pool(stream: dev.glassworks.engine.vitro.camera.CameraStream): Any {
             val player = org.robolectric.util.ReflectionHelpers.getField<Any>(stream, "player")
-            val options = org.robolectric.util.ReflectionHelpers.getField<Any>(player, "options")
-            return org.robolectric.util.ReflectionHelpers.getField(options, "pool")
+            return org.robolectric.util.ReflectionHelpers.getField(player, "pool")
         }
         val card = requireNotNull(factory.passiveCamera.create("camera.garden", CameraStreamKind.WEB_RTC))
         val talk = requireNotNull(factory.passiveCamera.createForTalk("camera.bell"))

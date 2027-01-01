@@ -39,6 +39,8 @@ class OfferTest {
                 assertTrue(first.factory === second.factory)
                 assertTrue(second.factory !== talk.factory)
                 assertTrue(camera.playout !== standard.playout)
+                assertTrue(second.playout === camera.playout)
+                assertTrue(talk.playout === standard.playout)
             } finally {
                 standard.release()
             }
@@ -51,7 +53,7 @@ class OfferTest {
         lateinit var view: VideoTextureView
         instrumentation.runOnMainSync { view = VideoTextureView(instrumentation.targetContext, VideoScaling.FIT) }
         val scheduler = HaWebRtcPlayer.HandlerScheduler(android.os.Handler(android.os.Looper.getMainLooper()))
-        val peer = LibWebRtcPeer(factory, WebRtcClientConfig(dataChannel = dataChannel), audio, view, Unheard, scheduler, sendAudio = talk)
+        val peer = LibWebRtcPeer(factory, WebRtcClientConfig(dataChannel = dataChannel), audio, view, Unheard, scheduler, WebRtcRuntime.standard.playout, sendAudio = talk)
         try {
             val answers = ArrayBlockingQueue<Result<String>>(1)
             peer.createOffer({ answers.offer(Result.success(it)) }, { answers.offer(Result.failure(IllegalStateException(it))) })
