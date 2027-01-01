@@ -13,8 +13,12 @@ describe("site layout CSS guards", () => {
 
   it("keeps inline code in docs tables readable so tables scroll horizontally instead of breaking letter by letter", () => {
     const css = read("./docs/prose.css");
-    expect(css).toMatch(/\.md\s+td\s*>\s*code[\s\S]*?white-space:\s*nowrap/);
-    expect(css).toMatch(/\.md\s+td\s*>\s*code[\s\S]*?overflow-wrap:\s*normal/);
+    expect(css).toMatch(/\.md :is\(td, th\) > code:not\(\.md-code-long\)[^}]*white-space:\s*nowrap/);
+    expect(css).toMatch(/\.md :is\(td, th\) > code:not\(\.md-code-long\)[^}]*overflow-wrap:\s*normal/);
+  });
+
+  it("breaks a docs page's file path so it can't push the page sideways on phones", () => {
+    expect(read("./docs/Docs.module.css")).toMatch(/\.meta code\s*\{[^}]*min-width:\s*0;[^}]*overflow-wrap:\s*anywhere/);
   });
 
   it("expands touch hit areas to 44 px on buying-guide orbs and /frames comparison links without growing drawn controls", () => {
