@@ -331,6 +331,7 @@ class VitroEngine(
         @Synchronized
         private fun retireClient(): Int {
             val next = ++clientGeneration
+            shelf.reset() // what it follows was this client's
             if (connectedGeneration != -1) {
                 connectedGeneration = -1
                 connectionWatchers.forEach { runCatching { it(false) } }
@@ -1219,7 +1220,6 @@ class VitroEngine(
             follows.settle()
             retireClient()
             client?.close(); client = null
-            shelf.reset()
             vitroView.clearHomeViews(); clearTransientState(); displayedDashboard = null
             currentUrl?.let { loadPage(it, PageVisit.LOAD, keepPending = true) }
         }

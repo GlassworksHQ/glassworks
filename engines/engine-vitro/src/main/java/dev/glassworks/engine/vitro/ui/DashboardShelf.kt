@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -58,6 +59,9 @@ internal class DashboardShelf(private val owner: VitroView) {
             private set
         var runtimeEntities: Set<String> = runtimeEntities
             private set
+
+        /** It can't come back as it is ([CardGate.outdated]), and goes with the next message. */
+        var outdated = false
 
         /** One of its cards asks for [id], beyond the config. It asks once, so it's followed now and when it's back. True when that's new. */
         fun follow(id: String): Boolean {
@@ -136,6 +140,7 @@ internal class DashboardShelf(private val owner: VitroView) {
             return false
         }
         dropHeld(notify = false)
+        letGoOfFinger()
 
         vc.remove(idx)
         val overlay = vc.overlayFrames.remove(idx)
@@ -151,6 +156,11 @@ internal class DashboardShelf(private val owner: VitroView) {
             key, config, idx, walkGen, followsAll, walkedView, allEntities, runtimeEntities,
             tree, overlay, meta, currentStamp(owner.currentUserId()),
         )
+        // Posted: a card says it in the middle of its own build.
+        meta.viewGate?.onOutdated = {
+            entry.outdated = true
+            owner.mainHandler.post { evictIf { it === entry } }
+        }
         for (root in entry.roots) {
             root.visibility = View.GONE
             vc.cardsHidden[root] = true
@@ -169,7 +179,7 @@ internal class DashboardShelf(private val owner: VitroView) {
         VitroThreads.assertMain("DashboardShelf.peekValid")
         val e = held?.takeIf { it.key == key } ?: return null
         val viewCfg = e.config.views.getOrNull(e.viewIndex)
-        val valid = viewCfg != null && e.config.viewIndex(viewPath, userId) == e.viewIndex &&
+        val valid = viewCfg != null && !e.outdated && e.config.viewIndex(viewPath, userId) == e.viewIndex &&
             e.tree.parent === owner.contentHost && (e.overlay == null || e.overlay.parent === owner.overlayLayer) &&
             e.stamp == currentStamp(userId) && (e.meta.themeCatalog === owner.themeCatalog || e.meta.themeCatalog == owner.themeCatalog) &&
             fallbackStillClear(viewCfg)
@@ -221,12 +231,26 @@ internal class DashboardShelf(private val owner: VitroView) {
         } finally {
             restoring = false
         }
+        // First: what moved as it was left gets its layer back as its cards go on ([LayerPool.follow]).
+        val layered = m.layerBudget?.unpark().orEmpty()
         owner.showView(idx, viewCfg, theme, scrollBg, t0, e.tree, cached = true)
         // A pop-up or sheet it was left from covered its cameras, and closed when they were on the shelf already.
         owner.updateCamerasCovered()
         m.viewGate?.setShelved(false)
         owner.runPeriodicChecks(catchUp = true)
-        m.layerBudget?.unpark()?.forEach(owner.layerPool::again)
+        owner.layerPool.backAgain(layered)
+    }
+
+    /**
+     * A finger still on the page lets go, as it does when a dashboard's cards leave the page: a slider nobody sees any more
+     * would send where the finger lifts.
+     */
+    private fun letGoOfFinger() {
+        if (owner.session?.stateDraws?.fingerOn != true) return
+        val now = SystemClock.uptimeMillis()
+        val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+        owner.dispatchTouchEvent(cancel)
+        cancel.recycle()
     }
 
     private fun dropHeld(notify: Boolean) {

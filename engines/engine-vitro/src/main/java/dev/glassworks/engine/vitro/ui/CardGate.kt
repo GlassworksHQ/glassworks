@@ -95,6 +95,20 @@ class CardGate internal constructor(
         return { listeners.remove(action) }
     }
 
+    /** What [DashboardShelf] does when [outdated] is said of the view it holds. Main thread. */
+    internal var onOutdated: (() -> Unit)? = null
+
+    /**
+     * Something in this view has to be made that only a view on screen may have: a browser page, or cards in another text
+     * size. True on the shelf, which lets the view go: the next visit builds it with that. Main thread.
+     */
+    internal fun outdated(): Boolean {
+        val r = root()
+        if (!r.isShelved) return false
+        r.onOutdated?.invoke()
+        return true
+    }
+
     /** Whether the card itself shows, whatever is around it. */
     internal val isShown: Boolean get() = synchronized(this) { shown }
 
