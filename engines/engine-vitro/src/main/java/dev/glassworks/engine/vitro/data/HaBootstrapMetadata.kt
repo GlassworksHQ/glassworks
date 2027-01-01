@@ -17,31 +17,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * What Home Assistant tells [HaDashboardClient] once per connection and again when it changes: its version and config,
- * the signed-in user and their panels (who may open which dashboard, [mayOpen]), the dashboard list and the requested
- * dashboard's config, the Lovelace resources, themes, the user's language and formats with HA's strings, and the
- * registries native cards draw with ([HaDisplay]) and web islands read ([watchRegistries]). It asks for them over the
- * client's [HaWsTransport] when a connection authenticates, in the order HA's frontend does; the client is the facade,
- * which owns this, the transport, the entity states ([HaEntitySync]) and the close.
+ * What Home Assistant tells [HaDashboardClient] once per connection and on change: version, config, user and panels,
+ * dashboard list and active config, resources, themes, language/strings, and registries.
  *
- * ## Locks
- *
- * - [pathLock] guards the requested dashboard's path state. Held while the requested path is read and its
- *   `lovelace/config` sent: taken before the transport's queue lock, never inside it or another lock of the client's.
- * - [accessLock] guards who the user is and which panels they have, and the answers waiting for them: a leaf. Nothing
- *   is taken inside it, and the held answers run after it is released.
- * - [registryLock] guards the registry feed. Held while a registry read's generation is checked, counted in
- *   [displayCount] and sent (with `expectedGen`): taken before the transport's queue lock, never inside it. The end
- *   of a connection takes it on its own on the reader thread, after the generation is bumped and the queue lock
- *   released: the client's `generationEnded` (the entity subscriptions dropped, [HaEntitySync.connectionLost], which
- *   takes nothing) and [connectionEnded] (the display counters reset).
- * - [storeWriteLock] is the client's close fence: held while [HaDisplay] and [HaLocale] are written, so no write lands
- *   after close() returns. Nothing is sent under it here. (Under it, an entity snapshot of [HaEntitySync] calls
- *   [loadDisplayFor], which sends through [DisplayRequests]: atomics, and its own `lock`, a leaf.)
- * - [DisplayRequests]' `lock` (a plain monitor) guards the connect request's state and the domains left waiting for
- *   it: a leaf. Only lock-free reads of [HaDisplay] happen inside it, and nothing is sent under it.
- *
- * None of these four is ever taken inside another, so with the client's and the transport's the order is:
+ * Locks (never nested across client locks; see [LockOrder]):
+ * - [pathLock] → `queueLock`; [registryLock] → `queueLock`; [storeWriteLock] → `queueLock`, `EntityStore`, `HaDisplay`, `HaLocale`
+ * - [accessLock], [DisplayRequests]' `lock`: leaves (nothing sent inside them).
+ * - End of connection (reader thread): `queueLock` released → [registryLock] (drop entity subs) → fail requests → [registryLock] (reset display).
  *
  * ```
  * pathLock       → queueLock
@@ -718,7 +700,7 @@ internal class HaBootstrapMetadata(
             if (!closed.get() && !displayCount.isLast(gen)) store.renotifyWordsIn()
         },
         loadedComponents = { gen -> initialComponents?.takeIf { it.first == gen }?.second },
-        onComponentsSettled = { if (!closed.get() && transport.isAuthenticated) ensureStrings(revalidate = true) },
+        onComponentsSettled = { if (!closed.get() && transport.isAuthenticated) ensureStrings(revalidate = true, allowVersionSkip = true) },
         onComponentLoaded = core::componentLoaded,
     )
 
@@ -778,16 +760,28 @@ internal class HaBootstrapMetadata(
         ensureStrings(revalidate = true)
     }
 
-    /** HA's strings for the user's language ([HaFrontend]), then the view draws again; a language HA matched anew too. */
-    private fun ensureStrings(revalidate: Boolean = false, settled: ((Boolean) -> Unit)? = null) {
+    private fun ensureStrings(revalidate: Boolean = false, settled: ((Boolean) -> Unit)? = null, allowVersionSkip: Boolean = false) {
         val o = origin ?: return settled?.invoke(false) ?: Unit
         val language = HaLocale.current.language
-        val readEpoch = resources.currentStartPageEpoch()
-        HaFrontend.ensure(requester, o, language, revalidate, readEpoch, settled) {
-            if (closed.get()) return@ensure
-            if (HaLocale.current.language != language) languageChanged()
-            localeChanged()
-        }
+        val ver = haVersion.ifEmpty { null }
+        val gen = transport.generation
+        deferral.runStrings(
+            origin = o, language = language, haVersion = ver, hasSettled = settled != null, allowVersionSkip = allowVersionSkip,
+            scheduleRecheck = {
+                if (deferral.claimVersionRecheck(gen)) transport.schedule(FRONTEND_RECHECK_DELAY_MS) {
+                    if (!closed.get() && transport.isAuthenticated && transport.generation == gen) ensureStrings(revalidate = true)
+                }
+            },
+            useCached = { HaFrontend.ensureCached(requester, o, language) { if (!closed.get()) localeChanged() } },
+            onDeferredPaint = { if (!closed.get() && transport.isAuthenticated) ensureStrings(revalidate = revalidate, allowVersionSkip = true) },
+            fetchNow = {
+                HaFrontend.ensure(requester, o, language, revalidate, resources.currentStartPageEpoch(), settled, haVersion = ver) {
+                    if (closed.get()) return@ensure
+                    if (HaLocale.current.language != language) languageChanged()
+                    localeChanged()
+                }
+            },
+        )
     }
 
     /** The dashboard the client's start asks for first. */
@@ -833,9 +827,7 @@ internal class HaBootstrapMetadata(
         }
         // The components HA loads from now on, before any request for every component's words goes (#1809).
         requests.followComponents()
-        // HA's frontend strings in the language in use now; a profile language arriving asks again. Every connection
-        // reads HA's index again (it may have been upgraded since); an unchanged frontend reuses its cached files.
-        ensureStrings(revalidate = true)
+        ensureStrings(revalidate = true, allowVersionSkip = true)
         // Core config and updates. A refusal also settles a generated panel waiting on this connection.
         val configGen = transport.generation
         initialComponents = null
@@ -845,7 +837,7 @@ internal class HaBootstrapMetadata(
                 applyLocale { HaLocale.applyConfig(config) }
                 listener.onConfig(config)
             }
-            if (resources.onCoreConfig(config)) ensureStrings(revalidate = true)
+            if (resources.onCoreConfig(config)) ensureStrings(revalidate = true, allowVersionSkip = true)
             generated.configChanged()
             defaultPanel.check()
             if (pathLock.locked { dashboardActive && retryOnStart == dashboardFetch && !core.dashboardsPending(drawnDashboard == requestedDashboardPath) }) {
@@ -938,6 +930,8 @@ internal class HaBootstrapMetadata(
     private companion object {
         /** The registries native cards draw with ([HaDisplay]), followed on every connection. */
         val DISPLAY_REGISTRIES = setOf(HassRegistries.Kind.ENTITIES, HassRegistries.Kind.DEVICES, HassRegistries.Kind.AREAS)
+        /** Delay before rechecking `/` when cached frontend strings already match `auth_ok`'s `ha_version`. */
+        internal const val FRONTEND_RECHECK_DELAY_MS = 60_000L
     }
 }
 

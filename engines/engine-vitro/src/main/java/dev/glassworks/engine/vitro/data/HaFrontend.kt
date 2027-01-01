@@ -59,7 +59,13 @@ object HaFrontend {
     private val lock = Any()
 
     /** Reconnects can replace a queued request in place, up to the moment the worker takes it under [lock]. */
-    private class Read(val key: Pair<String, String>, var epoch: Long, var done: () -> Unit) {
+    private class Read(
+        val key: Pair<String, String>,
+        var epoch: Long,
+        var done: () -> Unit,
+        var haVersion: String? = null,
+        var firstScreenOnly: Boolean = false,
+    ) {
         var started = false
 
         /** Who waits for this read, told whether Home Assistant gave all the words ([ensure]). Under [lock]. */
@@ -150,6 +156,8 @@ object HaFrontend {
         revalidate: Boolean = false,
         readEpoch: Long = 0L,
         settled: ((Boolean) -> Unit)? = null,
+        haVersion: String? = null,
+        firstScreenOnly: Boolean = false,
         done: () -> Unit,
     ) {
         val key = origin to language
@@ -157,7 +165,9 @@ object HaFrontend {
             if (owner !== requester) return@synchronized
             latest = key
             val pending = wanted
-            if (settled != null && pending != null && pending.key == key && pending.epoch == readEpoch) {
+            if (settled != null && pending != null && pending.key == key && pending.epoch == readEpoch &&
+                (!pending.firstScreenOnly || firstScreenOnly)
+            ) {
                 pending.waiting += settled
                 return
             }
@@ -168,20 +178,41 @@ object HaFrontend {
                     pending.epoch = readEpoch
                     pending.done = done
                 }
+                if (!haVersion.isNullOrEmpty()) pending.haVersion = haVersion
+                if (!firstScreenOnly) pending.firstScreenOnly = false
                 settled?.let(pending.waiting::add)
                 return
             }
-            val mine = Read(key, readEpoch, done)
+            val mine = Read(key, readEpoch, done, haVersion = haVersion, firstScreenOnly = firstScreenOnly)
             settled?.let(mine.waiting::add)
             wanted = mine
-            executor.execute { runCatching { run(mine, requester, origin, language) }.getOrDefault(false).let { ok -> mine.settle(ok) } }
+            executor.execute {
+                runCatching { run(mine, requester, origin, language) }.getOrDefault(false).let { ok -> mine.settle(ok) }
+            }
             return
         }
         settled?.invoke(false)
     }
 
+    private fun currentFile(origin: String) = "current-" + key(origin) + ".json"
+    private fun metaFile(app: String) = "meta-" + app + ".json"
+    private fun stringsFile(prefix: String, lang: String, hash: String) = prefix + "-" + lang + "-" + hash + ".json"
+
+    /** True when the disk cache already holds complete strings for [origin]/[language] recorded for [haVersion]. */
+    fun cachedMatchesVersion(origin: String, language: String, haVersion: String?): Boolean {
+        if (haVersion.isNullOrEmpty()) return false
+        val cur = cached(currentFile(origin)) ?: return false
+        if (cur.optString("ha_version", "") != haVersion) return false
+        val app = cur.optString("app").takeIf { it.isNotEmpty() } ?: return false
+        val meta = cached(metaFile(app)) ?: return false
+        val (lang, hash) = fileOf(meta, language) ?: return false
+        return cached(stringsFile(STRINGS, lang, hash)) != null
+    }
+
     /** Reads and installs [mine]'s words. True when Home Assistant gave them all. */
     private fun run(mine: Read, requester: Any, origin: String, language: String): Boolean {
+        val ver: String?
+        val firstOnly: Boolean
         synchronized(lock) {
             if (wanted !== mine) return false
             if (owner !== requester || latest != mine.key) {
@@ -189,8 +220,10 @@ object HaFrontend {
                 return false
             }
             mine.started = true
+            ver = mine.haVersion
+            firstOnly = mine.firstScreenOnly
         }
-        val fresh = runCatching { read(requester, origin, language, mine.epoch) }.getOrNull()
+        val fresh = runCatching { read(requester, origin, language, mine.epoch, ver, firstOnly) }.getOrNull()
         val r = fresh ?: runCatching { readCached(origin, language) }.getOrNull()
         synchronized(lock) { if (wanted === mine) wanted = null }
         if (r != null && install(requester, mine.key, r)) mine.done()
@@ -283,7 +316,14 @@ object HaFrontend {
     }
 
     /** Reads [language]'s strings from HA (the cache standing in for files it has); null when HA can't be read. */
-    private fun read(requester: Any?, origin: String, language: String, readEpoch: Long): Loaded? {
+    private fun read(
+        requester: Any?,
+        origin: String,
+        language: String,
+        readEpoch: Long,
+        haVersion: String? = null,
+        firstScreenOnly: Boolean = false,
+    ): Loaded? {
         val index = fetch("$origin/")?.toString(Charsets.UTF_8)
         if (index == null) {
             notifyExtraModules(requester, null, readEpoch)
@@ -303,9 +343,13 @@ object HaFrontend {
             m
         }
         val source = sourceOf(app, meta, language) ?: return null
-        val (strings, complete) = stringsFor(origin, meta, language, source) ?: return null
+        val (strings, complete) = stringsFor(origin, meta, language, source, firstScreenOnly) ?: return null
         // Never point an offline restart at a build whose strings are still only in memory.
-        if (complete) store("current-${key(origin)}.json", JSONObject().put("app", app).toString())
+        if (complete) {
+            val rec = JSONObject().put("app", app)
+            if (!haVersion.isNullOrEmpty()) rec.put("ha_version", haVersion)
+            store("current-${key(origin)}.json", rec.toString())
+        }
         return Loaded(meta, strings, complete, source)
     }
 
@@ -342,7 +386,13 @@ object HaFrontend {
     }
 
     /** [language]'s strings, and whether all the requested fragments arrived. */
-    private fun stringsFor(origin: String, meta: JSONObject, language: String, source: String): Pair<Map<String, String>, Boolean>? {
+    private fun stringsFor(
+        origin: String,
+        meta: JSONObject,
+        language: String,
+        source: String,
+        firstScreenOnly: Boolean = false,
+    ): Pair<Map<String, String>, Boolean>? {
         val (lang, hash) = fileOf(meta, language) ?: return null
         val file = "$lang-$hash.json"
         cached("$STRINGS-$file")?.let {
@@ -369,6 +419,10 @@ object HaFrontend {
         var complete = true
         for (name in FRAGMENTS) {
             if ((0 until advertised.length()).none { advertised.optString(it) == name }) continue
+            if (firstScreenOnly && name !in FIRST_SCREEN_FRAGMENTS) {
+                complete = false
+                continue
+            }
             val fragment = part(name)
             if (fragment == null) {
                 complete = false
@@ -435,6 +489,9 @@ object HaFrontend {
 
     /** The host generator checks this same fragment order. */
     private val FRAGMENTS = listOf("lovelace", "config", "history", "logbook", "energy", "home")
+
+    /** Fragments needed by dashboard cards on the first screen; panel-only fragments load after first paint. */
+    private val FIRST_SCREEN_FRAGMENTS = setOf("lovelace")
 
     /** Only the Sources pane's words gate wide History and Activity. */
     val CONFIG_KEYS = listOf("ui.panel.config.integrations.caption")

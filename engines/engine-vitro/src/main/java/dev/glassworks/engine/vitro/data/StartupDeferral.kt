@@ -21,10 +21,53 @@ internal class StartupDeferral(private val enabled: Boolean) {
     private var devicesNeeded = !enabled
     private var iconsNeeded = !enabled
     private var pendingDevices: Pair<Int, () -> Unit>? = null
+    private var recheckGen = -1
+    private var pendingStrings: (() -> Unit)? = null
     private val afterPaint = ArrayList<() -> Unit>()
 
     /** True while non-essential post-paint work should still wait for the first paint. */
     val awaitingFirstPaint: Boolean get() = synchronized(lock) { !painted }
+
+    /** Coalesces deferred string fetches before first paint so only one runs once the first screen draws. */
+    fun deferStrings(action: () -> Unit): Boolean = synchronized(lock) {
+        if (painted) false else {
+            pendingStrings = action
+            true
+        }
+    }
+
+    /** Returns true once per connection [gen] so only one delayed version-matched recheck is scheduled. */
+    fun claimVersionRecheck(gen: Int): Boolean = synchronized(lock) {
+        if (recheckGen == gen) false else {
+            recheckGen = gen
+            true
+        }
+    }
+
+    /**
+     * Runs frontend string loading without blocking first paint: defers `GET /` until [onFirstPaint], skips it when
+     * cached strings already match [haVersion] (scheduling a later background recheck instead), and falls through to
+     * [fetchNow] when a caller awaits settlement ([hasSettled]) or no version-matched cache exists.
+     */
+    fun runStrings(
+        origin: String,
+        language: String,
+        haVersion: String?,
+        hasSettled: Boolean,
+        allowVersionSkip: Boolean,
+        scheduleRecheck: () -> Unit,
+        useCached: () -> Unit,
+        onDeferredPaint: () -> Unit,
+        fetchNow: () -> Unit,
+    ) {
+        if (!hasSettled && deferStrings(onDeferredPaint)) return
+        if (!hasSettled && allowVersionSkip && HaFrontend.cachedMatchesVersion(origin, language, haVersion)) {
+            useCached()
+            scheduleRecheck()
+            return
+        }
+        fetchNow()
+    }
 
     /** True when `config/device_registry/list` may be deferred until after the first paint. */
     fun deferDevices(): Boolean = synchronized(lock) { !painted && !devicesNeeded }
@@ -50,6 +93,7 @@ internal class StartupDeferral(private val enabled: Boolean) {
     /** Drops a queued device read for an ended connection. */
     fun connectionEnded() = synchronized(lock) {
         pendingDevices = null
+        recheckGen = -1
     }
 
     /** Registers a callback to run once the first paint has occurred (or immediately if it already has). */
@@ -99,6 +143,7 @@ internal class StartupDeferral(private val enabled: Boolean) {
     /** First paint is on screen: release all deferred startup reads now. */
     fun onFirstPaint(flushIcons: () -> Unit) {
         val devSend: (() -> Unit)?
+        val strSend: (() -> Unit)?
         val callbacks: List<() -> Unit>
         val flush: Boolean
         synchronized(lock) {
@@ -109,11 +154,14 @@ internal class StartupDeferral(private val enabled: Boolean) {
             devicesNeeded = true
             devSend = pendingDevices?.second
             pendingDevices = null
+            strSend = pendingStrings
+            pendingStrings = null
             callbacks = ArrayList(afterPaint)
             afterPaint.clear()
         }
         devSend?.invoke()
         if (flush) flushIcons()
+        strSend?.invoke()
         callbacks.forEach { it() }
     }
 }
