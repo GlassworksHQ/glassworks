@@ -265,7 +265,10 @@ function daily({ from, since, rows }, totalsFrom) {
     const to = { ArrowLeft: kept - 1, ArrowRight: kept + 1, Home: first, End: 27 }[event.key];
     if (to === undefined) return;
     event.preventDefault();
-    bars.at(Math.min(27, Math.max(first, to)) - first).focus();
+    const i = Math.min(27, Math.max(first, to));
+    // The day that has the focus already gets no focus event, and the pointer may be showing another day.
+    keep(i);
+    bars.at(i - first).focus();
   };
   keep(27);
 
@@ -279,7 +282,7 @@ function daily({ from, since, rows }, totalsFrom) {
   }
   const notes = ['The last 28 days, in UTC.'];
   if (since > from)
-    notes.push('Counting by day began during ' + day(since) + '. Earlier results are only in the totals.');
+    notes.push('Counting by day began during ' + day(since) + '. Earlier results weren’t counted by day.');
   // The totals are whole weeks, so the first days can be from before them.
   if (Math.max(from, since) < totalsFrom) notes.push('The totals start on ' + day(totalsFrom) + '.');
   const has = (result) => rows.some((row) => row.result === result);

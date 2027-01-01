@@ -185,7 +185,8 @@ export default function PrivacyPage() {
         </p>
         <p>
           Gather also counts results by UTC day, with only the device model and whether the install finished, stopped or
-          was abandoned, or the APK was downloaded. When a model has only one result in a week, this shows its day.
+          was abandoned, or someone clicked an APK download button. When a model has only one result in a week, this shows
+          its day.
         </p>
         <p>
           Gather keeps the current UTC calendar week and the previous three, and the daily counts for 28 days. Opting out stops future submissions.

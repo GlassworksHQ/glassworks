@@ -7,7 +7,9 @@ import { installs } from '../public/install-trends.mjs';
 
 const day = 86400_000;
 const week = 7 * day;
-const monday = Date.UTC(2027, 0, 4);
+// The Worker's clock stands still, but its alarms come in real time, and one in the past comes again and again. So these
+// tests start on a Monday that is still one to two weeks away.
+const monday = (Math.floor((Date.now() - 4 * day) / week) + 2) * week + 4 * day;
 const panel = 'sonoff-nspanel-pro-gen2';
 const done = { result: 'success', frame: panel, firmware: '4.10.0', duration: 2 };
 const stop = { result: 'failure', frame: panel, phase: 'backup', reason: 'bootTail', last: 'restored' };
@@ -25,8 +27,8 @@ const patch = {
       '  days() {',
       `  setup(week, bucket, n) { this.sql.exec('INSERT INTO totals VALUES (?, ?, ?)', week, JSON.stringify(bucket), n); }
   reset() { this.ctx.abort('restart'); }
-  async ring() { await this.alarm(); return (await this.ctx.storage.getAlarm()) - Date.now(); }
-  async alarmIn() { return (await this.ctx.storage.getAlarm()) - Date.now(); }
+  async ring() { await this.ctx.storage.deleteAlarm(); await this.alarm(); return this.alarmIn(); }
+  async alarmIn() { const next = await this.ctx.storage.getAlarm(); return next === null ? null : next - Date.now(); }
   stored() { return Object.fromEntries(['totals', 'tries', 'days'].map((t) => [t, this.sql.exec('SELECT * FROM ' + t).toArray()])); }
   broken() { this.sql.exec('DROP TABLE days'); }
   days() {`,
@@ -144,7 +146,8 @@ test('days go after 28 days and weeks after four, each at midnight', async (t) =
   // Also unread before the alarm had a chance.
   await w.at(monday + 28 * day);
   assert.deepEqual((await w.summary()).days.rows, []);
-  await w.call('ring');
+  // With nothing left there is no next alarm, until the next result.
+  assert.equal(await w.call('ring'), null);
   stored = await w.call('stored');
   assert.deepEqual([stored.days, stored.totals], [[], []]);
 
@@ -152,6 +155,7 @@ test('days go after 28 days and weeks after four, each at midnight', async (t) =
   const sunday = monday + 34 * day;
   await w.at(sunday);
   await w.post(done);
+  assert.equal(await w.call('alarmIn'), day);
   await w.at(sunday + 22 * day);
   assert.equal(await w.call('ring'), day);
   stored = await w.call('stored');
@@ -159,7 +163,7 @@ test('days go after 28 days and weeks after four, each at midnight', async (t) =
   const { rows, days, names } = await w.summary();
   assert.deepEqual([rows.length, days.rows.length, names[panel]], [0, 1, 'SONOFF NSPanel Pro (Gen 2)']);
   await w.at(sunday + 28 * day);
-  await w.call('ring');
+  assert.equal(await w.call('ring'), null);
   assert.deepEqual((await w.call('stored')).days, []);
   assert.equal((await w.summary()).days.since, monday);
 });
@@ -183,8 +187,15 @@ test('an update leaves the weeks as they were, and says since when there are day
 });
 
 // ---- the page --------------------------------------------------------------------------------------------------------
-const today = monday + 30 * day;
+const today = Date.UTC(2027, 1, 3);
 const from = today - 27 * day;
+// The page writes dates and numbers the way the computer does. These tests expect American English on every computer.
+for (const [type, name] of [[Date, 'toLocaleDateString'], [Number, 'toLocaleString']]) {
+  const write = type.prototype[name];
+  type.prototype[name] = function (locale = 'en-US', options) {
+    return write.call(this, locale, options);
+  };
+}
 const names = { [panel]: 'NSPanel', 'generic-android': 'Generic Android' };
 function page(t, { rows, since = 0, weeks = [], totals = [{ ...done, count: 9 }], start = from, chosen }) {
   const { window } = new JSDOM('');
@@ -225,7 +236,7 @@ test('the first days after the change stand beside days that weren’t counted, 
   const gap = ui.chart().querySelector('.uncounted');
   assert.equal(gap.getAttribute('aria-label'), 'Jan 7 to Jan 31: not counted by day');
   assert.equal(gap.style.getPropertyValue('--span'), '25');
-  assert.match(ui.note(), /in UTC\. Counting by day began during Feb 1\. Earlier results are only in the totals\.$/);
+  assert.match(ui.note(), /in UTC\. Counting by day began during Feb 1\. Earlier results weren’t counted by day\.$/);
   // The very first one.
   const first = page(t, { since: today, rows: [] });
   assert.deepEqual(first.labels(), ['Wed, Feb 3, partly counted, so far: no results']);
@@ -291,6 +302,13 @@ test('pointing, touching and the keyboard all show a day’s numbers', (t) => {
   assert.equal(ui.line(), 'Thu, Jan 14, partly counted: no results');
   key('End');
   assert.equal(ui.line(), nowadays);
+  // The pointer rests on another day while the last one has the focus.
+  for (const name of ['End', 'ArrowRight']) {
+    point('pointermove', 205);
+    assert.equal(ui.line(), fourth);
+    key(name);
+    assert.equal(ui.line(), nowadays);
+  }
   // One stop for the Tab key, not 21.
   assert.equal(ui.bars().filter((bar) => bar.tabIndex === 0).length, 1);
 });
