@@ -155,6 +155,8 @@ Once the panel has seen a running timer, it keeps counting down even if it loses
 
 Home Assistant doesn't resend changes made while the panel was offline. A timer you canceled or paused elsewhere while disconnected can still ring here. The panel follows any changes it receives.
 
+Home Assistant also forgets a paused timer when it restarts. The panel removes a paused timer after a day without changes. To remove it sooner, tap it and choose **Remove from panel**. This doesn't cancel it in Home Assistant: if it's still there and you resume it, it comes back.
+
 If the app or panel was off when a timer ended, the usual finish screen shows which timer ended and how long ago. A timer more than an hour late chimes once. If the app restarts before the first chime, the panel tries again. With **Timer sound** off, showing the finish screen is enough.
 
 On an unplugged Android tablet, Android's Doze mode can delay the alarm until the tablet wakes.
