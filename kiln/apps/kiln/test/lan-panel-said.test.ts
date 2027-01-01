@@ -1,6 +1,7 @@
 // What the panel answers while a browser pairs with it, in the browser's language (src/lan/panelSaid.ts). The panel
 // answers in English, so each answer here is checked against the app's own source: reword it there, and this fails.
 import { translator } from '@glassworks/i18n';
+import { State, errorMessage, stateMessage } from '@glassworks/improv-serial';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -26,6 +27,16 @@ describe('what the panel answers when it refuses a network or an address', () =>
     ["That doesn't look like a web address (http://… or https://…).", 'ha.error.notAnAddress'],
   ])('%s', (answer, key) => {
     expect(channel).toContain(answer);
+    expect(panelSaid(answer)).toBe(answer);
+    expect(inGerman(answer)).toBe(german[key]);
+  });
+});
+
+describe('what the panel answers over Improv', () => {
+  it.each([
+    [errorMessage(0x03, 'panel'), 'lan.said.notJoined'], [errorMessage(0xff, 'panel'), 'lan.said.failed'],
+    [stateMessage(State.Stopped, 'panel'), 'lan.said.notReady'],
+  ])('%s', (answer, key) => {
     expect(panelSaid(answer)).toBe(answer);
     expect(inGerman(answer)).toBe(german[key]);
   });

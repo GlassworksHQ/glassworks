@@ -17,6 +17,10 @@ const ANSWERS: readonly (readonly [RegExp, (count: number) => string])[] = [
   [/^A Wi-Fi password is at most 63 bytes long /, () => t('lan.said.password')],
   [/^The panel's Wi-Fi is turned off, and it can't turn it on itself\./, () => t('lan.said.wifiOff')],
   [/^The panel is on a network already\./, () => t('lan.said.online')],
+  // Improv's (@glassworks/improv-serial, errorMessage and stateMessage), for a network sent over USB
+  [/^The panel could not join that network\./, () => t('lan.said.notJoined')],
+  [/^The panel isn't ready to set up Wi-Fi right now\.$/, () => t('lan.said.notReady')],
+  [/^Something went wrong on the panel\.$/, () => t('lan.said.failed')],
   [/^That doesn't look like a web address /, () => t('ha.error.notAnAddress')],
 ];
 
