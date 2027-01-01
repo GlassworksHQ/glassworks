@@ -80,7 +80,7 @@ it('a report that lives a week stays in this browser as long as a reply can keep
   remember(saved);
   vi.stubGlobal('fetch', answers(longer));
   render(<ReceiptPanel ticket={saved} initial={{ ...receipt, expires: week }} />);
-  expect(screen.getByText(/A late message from us can keep them longer/)).toBeTruthy(); // not "follow-ups don't extend the deadline"
+  expect(screen.getByText(/A message from us can keep them longer/)).toBeTruthy(); // not "follow-ups don't extend the deadline"
   await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
   expect(tickets()[0]?.expires).toBe(longer);
   cleanup();

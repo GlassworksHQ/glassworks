@@ -8,8 +8,8 @@ const day = 24 * 60 * 60 * 1000;
 export const lifetime = day;
 /** How long one from a Kiln that says a week lives, when it asks for that. */
 export const week = 7 * day;
-/** Our last message stays readable this long, but no report lives longer than `longest`. */
-export const readable = 3 * day;
+/** Our last message stays readable this long, like the link in its mail, but no report lives longer than `longest`. */
+export const readable = 7 * day;
 export const longest = 14 * day;
 export const digest = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 export const reportId = (value) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);

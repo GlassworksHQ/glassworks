@@ -151,7 +151,7 @@ private report. Room credentials, observers and public issue forms have no acces
    separate permission. Gather checks the Android header, length and SHA-256 before making a complete
    file available. The file limit is 64 MiB. Interrupted transfers resume in 4 MiB parts. Unfinished
    uploads expire after 30 minutes without progress.
-4. The owner can delete a delivery early. Otherwise a report lives a week, at least three days after your last
+4. The owner can delete a delivery early. Otherwise a report lives a week, at least a week after your last
    message and two weeks at most. A boot image goes 24 hours after its upload. The Worker denies expired reads even
    before cleanup. Delete any downloaded copies after use. The service cannot recall them.
 
@@ -552,15 +552,31 @@ needs three more secrets. Without all three there is no email, Kiln doesn't offe
 
 Keep open and click tracking off for the domain: it would rewrite the links and tell a third party who opened what. A
 mail's look is in [`mail-look.mjs`](worker/src/mail-look.mjs) and its words are in
-[`mail-words.mjs`](worker/src/mail-words.mjs). Nothing from a report goes into a mail, and no address, link or mail goes
-into a log. Tests use a pretend Resend.
+[`mail-words.mjs`](worker/src/mail-words.mjs). A mail has our reply or question in it, whole, as
+plain text, and nothing else from the report. Its subject stays fixed. A session's mail never has any message in it. No
+address, link or mail goes into a log. Tests use a pretend Resend.
+
+Proton Mail recolors every mail in dark mode, and nothing in a mail turns that off. Light backgrounds and gradients get
+dark and dark text gets light, in rules that beat a style attribute or a class. So the parts that must keep their colors
+have an `id`, and their light colors come from CSS variables. Apps that know neither show the plain colors beside them.
 
 Each mail is one row, waiting or sent, with a keyed hash of its address. It is written before the mail goes out, so a
-restart neither forgets it nor sends another one. There are at most 5 mails about a report, 5 to an address and 50 in all
-per UTC day. When someone sees our last message, answers, stops the emails or changes the address, a waiting mail is
+restart neither forgets it nor sends another one. What we wrote is read when a mail really goes out.
+A retry has to be the same mail, so the row keeps that text until it is sent or given up. Each reply or
+question gets its own mail, five minutes after it, also when nobody opened the one before. Two within that time get one
+mail, with the newer one. There are at most 5 mails about a report, 5 to an address and 50 in all per UTC day. When someone sees our last message, answers, stops the emails or changes the address, a waiting mail is
 canceled. A row goes with its report, or when the UTC day of its last attempt is over if that's later. Each mail
 carries its row's random id as a Resend tag, and the webhook's events bring it back. So a bounce counts even if Resend's
-answer never reached us. A new link ends the older ones once it is opened, not before.
+answer never reached us.
+
+A mail's link opens the reply for a week from the first attempt to send it, as often as needed and in any browser. It
+needs a press of the button, so a mail filter that opens links doesn't count as someone who read the reply. Every browser
+reads with a key of its own (the last 50 for each link), which ends with the link. A newer mail ends no older link.
+The report stays for that week too, within its two weeks. Only a link someone asked for again doesn't keep it: that takes
+no more than the report's id.
+Changing the address ends them all, and so does deleting the report. Whoever has the mail can read the title, where the
+install stopped, our last message and what we asked. Never the note, contact, log lines, answers or files, and it changes
+nothing.
 
 Kiln says so when we can't email an address, also when its owner asked us never to. Someone who types another person's
 address can learn that. We accept it, because whoever waits for a reply needs an honest answer.
