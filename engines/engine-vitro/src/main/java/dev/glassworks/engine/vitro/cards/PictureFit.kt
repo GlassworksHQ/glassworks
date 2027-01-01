@@ -13,6 +13,9 @@ internal fun scaleTypeFor(fitMode: String?): ImageView.ScaleType = when (fitMode
     else -> ImageView.ScaleType.CENTER_CROP
 }
 
+/** Whether [fitMode] is one of CSS's: Home Assistant's `object-fit` drops any other, as if none was set. */
+internal fun isFitMode(fitMode: String?) = fitMode == "cover" || fitMode == "contain" || fitMode == "fill"
+
 /**
  * A picture's fit in its box, which has [ownShape] or another. In one of its own it fills the box's whole px, as GeckoView
  * has it, whatever its [fitMode]: cropped to them, its far edges were up to half a px off (#2207).
