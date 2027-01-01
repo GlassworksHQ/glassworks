@@ -133,6 +133,7 @@ async function scenarios(): Promise<Record<string, string[]>> {
   out['provision, switch rollback: the new build won\'t install'] = rollback.cmds;
 
   const undoWifi = new Recorder((cmd, n) => {
+    if (cmd === 'getprop sys.boot_completed') return { out: '1\n', code: 0 };
     if (cmd === 'dumpsys device_policy') return { out: n < 2 ? 'Admin sh.edm.s1kiosk/.AdminReceiver\n' : '', code: 0 };
     if (cmd === 'dumpsys wifi') return { out: WIFI_KIOSK, code: 0 };
     if (cmd.startsWith('cmd package resolve-activity')) return { out: 'com.aqara.inhome.launcher/.MainActivity\n', code: 0 };
@@ -142,6 +143,7 @@ async function scenarios(): Promise<Record<string, string[]>> {
   out['undo, Glassworks saved the Wi-Fi (disabled, not uninstalled)'] = undoWifi.cmds;
 
   const undo = new Recorder((cmd, n) => {
+    if (cmd === 'getprop sys.boot_completed') return { out: '1\n', code: 0 };
     if (cmd === 'dumpsys device_policy') return { out: n < 3 ? 'Admin sh.edm.s1kiosk/.AdminReceiver\n' : '', code: 0 };
     if (cmd === 'pm uninstall sh.edm.s1kiosk') return { out: 'Success\n', code: 0 };
     if (cmd === 'pm list packages rkr.simplekeyboard.inputmethod') return { out: 'package:rkr.simplekeyboard.inputmethod\n', code: 0 };

@@ -138,7 +138,7 @@ export async function scanWifi(p: PanelShell, sleep: (ms: number) => Promise<voi
 
 export async function provision(p: PanelShell, opts: ProvisionOptions, onStep: StepFn = () => {},
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<Provisioned> {
-  const r = new Steps(p, onStep);
+  const r = new Steps(p, onStep, true);
   r.step('Device');
   const { model, sdk } = await deviceInfo(p);
   r.detail(`model=${model} sdk=${sdk}`);
@@ -360,6 +360,41 @@ async function keyLimitBack(p: PanelShell): Promise<boolean> {
   }
 }
 
+/** What the agent says before it sleeps for good (tools/radio/glassworks_agent.sh): only a restart of the panel helps then. */
+export const AGENT_GAVE_UP: readonly string[] = ['giving up after repeated failures', 'unknown mode'];
+
+/** The boot writer's states that say by themselves that boot is whole: it never ran, or read boot back as an image it knows. */
+export const BOOT_WRITER_WHOLE: readonly string[] = ['', 'restored', 'installed'];
+/**
+ * The boot writer's codes (tools/root/glassworks_bootwriter.sh) after which a restart is harmless: that run wrote nothing, or
+ * boot was read back as the image it had written. Every other code holds, new ones too: after some of them boot may be torn
+ * (GW_BW_RECOVER, GW_BW_UNEXPECTED_BOOT, GW_BW_BACKUP_MISMATCH), holds something nobody can name (GW_BW_BOOT_CHANGED), or
+ * couldn't be read, and then the panel wouldn't come up again. A test reads the codes from the script.
+ */
+export const BOOT_WRITER_RESTART_SAFE: readonly string[] = [
+  // stopped before the write
+  'GW_BW_MAKE_DIR', 'GW_BW_NO_APP', 'GW_BW_MISSING_FILE', 'GW_BW_WORK_SPACE', 'GW_BW_UNPACK', 'GW_BW_NO_VERIFIER', 'GW_BW_PAD',
+  'GW_BW_SPACE', 'GW_BW_STAGED', 'GW_BW_BACKUP_WRITE', 'GW_BW_STORE_SIGNATURE', 'GW_BW_SAVE_STATE',
+  'GW_BW_NO_BUNDLE', 'GW_BW_NO_SIGNATURE', 'GW_BW_COPY_SIGNATURE', 'GW_BW_VERIFY_BUNDLE', 'GW_BW_NOT_PATCHED', 'GW_BW_NO_LOADER',
+  'GW_BW_NO_SERVICES', 'GW_BW_PATCH_FAILED', 'GW_BW_UPGRADE_FAILED', 'GW_BW_TOO_LARGE', 'GW_BW_READ_PATCH', 'GW_BW_PART_CHANGED',
+  'GW_BW_HEADER_CHANGED', 'GW_BW_RAMDISK_CHANGED', 'GW_BW_MISSING_PATCH',
+  // boot read back as the image written
+  'GW_BW_NOT_BOOTED', 'GW_BW_RESTART_STATE',
+];
+/**
+ * Whether the boot writer lets the panel restart. Its record names why it ended by a code on the second line. Any other
+ * state may still write, and a record Kiln can't read, or that is about another state, says nothing: then it holds.
+ */
+export async function bootWriterAllowsRestart(run: (cmd: string) => Promise<{ out: string; code: number }>): Promise<boolean> {
+  const said = (await run('getprop sys.s1kiosk.bootwriter.status')).out.trim();
+  if (BOOT_WRITER_WHOLE.includes(said)) return true;
+  if (!['error', 'refused', 'waiting'].includes(said)) return false;
+  const record = await run('cat /data/glassworks-pub/boot-writer');
+  const [first = '', second = ''] = record.out.split(/\r?\n/);
+  const code = /^(GW_BW_[A-Z_]+)(?: |$)/.exec(second)?.[1];
+  return record.code === 0 && first.startsWith(`${said} `) && code !== undefined && BOOT_WRITER_RESTART_SAFE.includes(code);
+}
+
 /**
  * install.sh --undo: Aqara's apps, launcher, DND, keyboard and radio/cloud services back, and Glassworks
  * removed or disabled. The kiosk is a device admin, and Android refuses to disable or uninstall an active admin,
@@ -378,13 +413,15 @@ export async function unprovision(
 ): Promise<UndoResult> {
   const r = new Steps(p, onStep);
   // Restore radio mode to off (restarting glassworks_agent) and flash Aqara stock RCP firmware if non-stock was loaded.
-  await restoreRadioOff(p, r, sleep, {
+  const radio = await restoreRadioOff(p, r, sleep, {
     restartAgent: true,
-    stockFirmware: { appPackage: PKG, fwTimeoutMs: radioFwMs },
+    stockFirmware: { appPackage: PKG, fwTimeoutMs: radioFwMs, gaveUp: AGENT_GAVE_UP },
+    mayRestart: bootWriterAllowsRestart,
+    app: PKG,
     timeoutMs: radioMs,
     pollMs: radioPollMs,
   });
-  onStep('Removing Glassworks\' device admin', undefined, 'controller-restored');
+  onStep('Removing Glassworks\' device admin', undefined, `controller-${radio}`);
   const adminGone = await dropAdmin(p, sleep, S1_KIOSK);
   r.detail(adminGone ? 'device admin removed' : 'device admin still active: removing the app may fail');
 
