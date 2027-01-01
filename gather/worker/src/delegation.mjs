@@ -81,13 +81,12 @@ export async function access(req, env, url, local) {
   await activeAgents();
   if (!(await getGrant(env, body.id).approve(parentId)))
     return json({ error: 'This approval is no longer available.' }, 409);
-  const added = await parent.addAgent(body.id, local);
-  if (!added) {
-    await clearOwnedGrant(body.id);
-    return deny();
-  }
+  const added = await parent.addAgent(body.id, undefined, local);
+  if (!added.agents.includes(body.id)) await clearOwnedGrant(body.id);
   for (const old of added.evicted) await clearOwnedGrant(old, 'limit');
   const agents = await activeAgents();
+  // Somebody signed out or revoked it meanwhile.
+  if (!agents.includes(body.id)) return json({ error: 'This approval is no longer available.' }, 409);
   return json({ login: user.login, agents, active: body.id });
 }
 

@@ -70,7 +70,15 @@ export async function browserLogin(req, env) {
   const key = local(new URL(req.url), env) ? 'local-approval' : value(req, session);
   if (key) return (await authObject(env, key).root()).login;
 }
-const turns = (env, key) => authObject(env, 'browser:' + key);
+// Asks the object that the tabs of one browser share. While a new version goes out, it can still run the one from before
+// there were turns. Then there is no answer, and the sign-in goes on without one.
+async function turns(env, key, ask) {
+  try {
+    return await ask(authObject(env, 'browser:' + key));
+  } catch (error) {
+    if (!error.message.includes('does not implement')) throw error;
+  }
+}
 export const hosted = (url, env) =>
   url.origin === appOrigin && env.LOCAL_DEMO !== '1' && !!env.GITHUB_CLIENT_ID && !!env.GITHUB_CLIENT_SECRET;
 export const local = (url, env) =>
@@ -182,12 +190,13 @@ export class Login extends DurableObject {
     await this.ctx.storage.setAlarm(expires);
     await this.ctx.storage.put('attempt', { state, verifier, seen, expires });
   }
-  async consume(state) {
+  // With `whole` also the turn from when it began. A Worker from before there were turns expects only the verifier.
+  async consume(state, whole = false) {
     return this.ctx.blockConcurrencyWhile(async () => {
       const attempt = await this.ctx.storage.get('attempt');
       if (!attempt || attempt.expires <= Date.now() || state !== attempt.state) return null;
       await this.ctx.storage.deleteAll();
-      return attempt;
+      return whole ? attempt : attempt.verifier;
     });
   }
   get #id() {
@@ -232,20 +241,27 @@ export class Login extends DurableObject {
     const to = await this.ctx.storage.get('account');
     return { login: to?.login ?? this.#id, cookie: this.#id };
   }
-  // `prior` is the login this browser had. It goes on under this cookie, or it ends. False if nobody was signed in.
-  // `turn` is this browser's turn since the callback. Browsers from before there were turns have none.
+  // `prior` is the login this browser had. It goes on under this cookie, or it ends. False if nobody was signed in,
+  // and null if that is because another tab signed in or out meanwhile. `turn` is this browser's turn since the callback.
+  // Browsers from before there were turns have none.
   async signIn(next, prior, turn) {
     let used = false;
     try {
       const user = await permission(next.token);
       if (!user) return false;
       // GitHub isn't asked anything after this.
-      if (turn && !(await turns(this.env, turn.key).take(turn.id, this.#id))) return false;
+      if (turn && (await turns(this.env, turn.key, (b) => b.take(turn.id, this.#id))) === false) return null;
       const joined = prior && (await this.#join(next, user, prior));
       if (!joined) {
         const login = begun(next, user);
         await this.ctx.storage.setAlarm(login.expires);
         await this.ctx.storage.put('session', login);
+      }
+      // Somebody signed out since this one took its turn, maybe before there was anything here to end.
+      if (this.#signedOut) {
+        await this.clear('signed-out');
+        if (prior) await loginById(this.env, prior.login).signOut();
+        return null;
       }
       return (used = joined !== 'busy');
     } finally {
@@ -302,6 +318,8 @@ export class Login extends DurableObject {
   }
   // The cookie of the last sign-in this login went on with.
   #taken;
+  // A sign-in that is still being written down looks at this when it is done.
+  #signedOut = false;
   #verifying;
   #retryAt = 0;
   #askAt = 0;
@@ -441,6 +459,7 @@ export class Login extends DurableObject {
   // With any cookie this login ever had: the request may have left before the browser got its new one, and the answer
   // takes that one away too.
   async signOut() {
+    this.#signedOut = true;
     const to = await this.ctx.storage.get('account');
     if (to) await loginById(this.env, to.login).signOut();
     await this.clear('signed-out');
@@ -512,10 +531,10 @@ export class Login extends DurableObject {
   async hasAgent(id) {
     return (await this.agents()).includes(id);
   }
-  // Null if the login ended since the browser was asked who it is.
-  async addAgent(id, local = false, max = 10) {
+  // Adds nobody if the login ended since the browser was asked who it is.
+  async addAgent(id, max = 10, local = false) {
     return this.ctx.blockConcurrencyWhile(async () => {
-      if (!local && !(await this.#session())) return null;
+      if (!local && !(await this.#session())) return { agents: [], evicted: [] };
       const list = (await this.agents()).filter((x) => x !== id);
       list.push(id);
       const evicted = list.length > max ? list.splice(0, list.length - max) : [];
@@ -582,7 +601,7 @@ export async function auth(req, env) {
     const key = value(req, session);
     if (key) await authObject(env, key).signOut();
     const browser = value(req, shared);
-    if (browser) await turns(env, browser).leave();
+    if (browser) await turns(env, browser, (b) => b.leave());
     return redirect('/', cookie(session));
   }
   if (req.method !== 'GET') return new Response(null, { status: 405 });
@@ -592,7 +611,7 @@ export async function auth(req, env) {
       verifier = random();
     const challenge = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
     const browser = value(req, shared) ?? random();
-    await authObject(env, key).begin(state, verifier, (await turns(env, browser).turn())?.id);
+    await authObject(env, key).begin(state, verifier, (await turns(env, browser, (b) => b.turn()))?.id);
     const args = new URLSearchParams({
       client_id: env.GITHUB_CLIENT_ID,
       redirect_uri: callback,
@@ -603,24 +622,30 @@ export async function auth(req, env) {
     return redirect(github + 'authorize?' + args, cookie(handshake, key, 600), cookie(shared, browser, turnMs / 1000));
   }
   const denied = () => redirect('/?access=denied', cookie(handshake));
+  // Nothing is wrong with this person's role. The page shows what the browser has now.
+  const late = () => redirect('/', cookie(handshake));
   if (url.pathname !== '/auth/callback') return new Response(null, { status: 404 });
   const key = value(req, handshake),
     code = url.searchParams.get('code');
   if (!key || !code) return denied();
   try {
-    const attempt = await authObject(env, key).consume(url.searchParams.get('state'));
+    const attempt = await authObject(env, key).consume(url.searchParams.get('state'), true);
     if (!attempt) return denied();
+    // An object from before there were turns answers with the verifier alone.
+    const { verifier = attempt, seen } = attempt;
     const old = value(req, session);
     const prior = old && (await authObject(env, old).root());
     const browser = value(req, shared);
-    const turn = browser && (await turns(env, browser).enter(attempt.seen, prior?.cookie));
-    if (turn === null) return denied();
+    const turn = browser && (await turns(env, browser, (b) => b.enter(seen, prior?.cookie)));
+    if (turn === null) return late();
     // Before GitHub hands out another token, in case that ends the old one. What it says is read from the login later.
     if (prior) await loginById(env, prior.login).recheck().catch(() => {});
-    const next = tokens(await exchange(env, { code, code_verifier: attempt.verifier, redirect_uri: callback }));
+    const next = tokens(await exchange(env, { code, code_verifier: verifier, redirect_uri: callback }));
+    if (!next) return denied();
     const fresh = random();
     // If this fails, the old login is still there or ended for good, and the browser keeps the cookie it has.
-    if (!next || !(await authObject(env, fresh).signIn(next, prior, turn && { ...turn, key: browser }))) return denied();
+    const done = await authObject(env, fresh).signIn(next, prior, turn && { ...turn, key: browser });
+    if (!done) return done === null ? late() : denied();
     const seconds = renews(next) ? longest : Math.floor((next.expires - Date.now()) / 1000);
     return redirect('/', cookie(handshake), cookie(session, fresh, seconds));
   } catch {

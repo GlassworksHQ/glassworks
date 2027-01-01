@@ -115,9 +115,9 @@ in again there takes the login over in the same way, but not within ten minutes 
 any cookie of a login ends it.
 
 Tabs of one browser take turns. When a sign-in finishes late, after another tab signed in or out, it changes nothing and
-the browser keeps what it has. Trying again works right away. Signing out also ends the login another tab just got. For
-this the browser has a second cookie for 20 minutes after a sign-in starts. It only says which sign-ins belong together
-and opens nothing.
+the browser keeps what it has. Trying again works right away. Signing out also ends the login another tab just got or is
+about to get. For this the browser has a second cookie for 20 minutes after a sign-in starts. It only says which sign-ins
+belong together and opens nothing.
 
 ## Kiln inbox
 
