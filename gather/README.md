@@ -204,8 +204,9 @@ the version, the system, Kiln's build or an error, because on a quiet day those 
 the frame filter, and with a version chosen the page shows its weeks instead. Undo isn't in it. Counting by day began with
 the update that added it. Days from before are marked as not counted, never as zero, and that first day is only partly
 counted. The totals are whole weeks, so the chart can start up to six days before them. In `gather_inbox`, `days` has the
-counted days: `since` is when counting by day began, and a day from then on that isn't listed had no results. Don't go back to a version from before days were
-counted: what it counts would be missing from the days without a mark.
+counted days. `from` is the first of the 28 days, and `since` is the day counting by day began. A day without a row had no
+results only if it's on or after both. Earlier days were removed or never counted. Don't go back to a version from before days
+were counted: what it counts would be missing from the days without a mark.
 
 One result is added to separate weekly counts, and to its day in the same step. The firmware, the computer's system and Kiln's build are never kept
 together. The range of tries stays with Kiln's build; with the system, only whether it was the first. The new counts
