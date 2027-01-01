@@ -148,9 +148,8 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         // Back from the shelf as well, as a card built now would: the day may be another by then. The value stays until it's here.
         if (energy == null) renewing {
             ctx.whileShown.onUnshelved {
-                if (!ctx.whileShown.now) return@onUnshelved
-                fetch()
-                scheduleRefetch()
+                if (ctx.whileShown.now) fetch()
+                scheduleRefetch() // also hidden by its conditions: the next ones go on from here
             }
         }
         renewing { { back.cancel() } }

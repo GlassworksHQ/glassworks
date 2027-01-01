@@ -110,6 +110,7 @@ class DashboardShelfFreshTest {
         fun asked(type: String) = server.commands(type).size
         fun onShelf() = vv.shelf.held?.key?.dashboardPath == "dash-a"
         fun tree() = vv.viewCache[0]
+        fun store() = vv.store
 
         fun close() {
             runCatching { engine.islandServer.stop() }
@@ -157,6 +158,21 @@ class DashboardShelfFreshTest {
         assertEquals("none on the shelf", 1 to 1, reads())
         back(tree)
         assertEquals("one as they're back", 2 to 2, reads())
+    }
+
+    /** Its condition doesn't hold as it's back. Once it does, the statistic is read every five minutes again. */
+    @Test fun aStatisticHiddenAsItIsBackGoesOnOnceItShows() = on(
+        """{"type":"statistic","entity":"sensor.p","stat_type":"mean","period":{"calendar":{"period":"day"}},"visibility":[{"condition":"state","entity":"light.b","state":"off"}]}""",
+    ) {
+        fun reads() = asked("recorder/statistic_during_period")
+        fun light(state: String) { store().putLocal(EntityState("light.b", state, emptyMap())); pass(CardGate.KEEP_MS + 1_000L) }
+        val tree = tree()
+        light("on")
+        shelve(); pass(10_000L); server.initialEntities.put("light.b", entity("on")); back(tree)
+        light("off")
+        val shown = reads()
+        pass(310_000L)
+        assertEquals("five minutes later", shown + 1, reads())
     }
 
     /** Back within [CardGate.KEEP_MS], before the graph counts as left: read again only for what changed. */
