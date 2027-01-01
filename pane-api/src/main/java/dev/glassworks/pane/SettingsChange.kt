@@ -137,6 +137,7 @@ object SettingsChange {
                     }
                     return Validation.Invalid(code, msg)
                 }
+                item.problem(v)?.let { return Validation.Invalid("out_of_range", it) }
                 val normalized = if (item.kind == SettingsItem.TextKind.COLOR) "#" + v.removePrefix("#").lowercase() else v
                 val display = runCatching { if (normalized.isBlank()) item.shown(normalized).ifBlank { item.hint } else item.shown(normalized) }.getOrDefault(normalized)
                 Validation.Ok(normalized, display)
@@ -149,7 +150,7 @@ object SettingsChange {
             is SettingsItem.Slider -> {
                 val f = v.toFloatOrNull()?.takeIf { it.isFinite() } ?: return Validation.Invalid("invalid_number", T("pane.change.not_number"))
                 if (f < item.min - EPS || f > item.max + EPS) {
-                    return Validation.Invalid("out_of_range", T("pane.change.range", "min" to plain(item.min), "max" to plain(item.max)))
+                    return Validation.Invalid("out_of_range", outOfRange(item.min, item.max))
                 }
                 val snapped = snap(f, item.min, item.max, item.step)
                 Validation.Ok(plain(snapped), runCatching { item.shown(snapped) }.getOrDefault(plain(snapped)))
@@ -279,6 +280,18 @@ object SettingsChange {
         if (step <= 0f) return v.coerceIn(min, max)
         val n = ((v.coerceIn(min, max) - min) / step).roundToInt()
         return (min + n * step).coerceIn(min, max)
+    }
+
+    /** "Pick from 0.5 to 3." */
+    fun outOfRange(min: Float, max: Float): String = T("pane.change.range", "min" to plain(min), "max" to plain(max))
+
+    /** [i] as a field to type it in, for a slider with too many steps to slide ([SettingsItem.Slider.typed]). It takes what the slider does. */
+    fun typed(i: SettingsItem.Slider): SettingsItem.Text {
+        val whole = i.min >= 0f && i.min % 1f == 0f && i.step % 1f == 0f
+        return SettingsItem.Text(
+            i.title, outOfRange(i.min, i.max), if (whole) SettingsItem.TextKind.NUMBER else SettingsItem.TextKind.PLAIN,
+            value = { plain(i.value()) }, shown = { v -> v.toFloatOrNull()?.let(i.shown) ?: v },
+        ) { v, done -> change(i, v, done) }
     }
 
     /** 2.5, 0.1, 100: as typed. */

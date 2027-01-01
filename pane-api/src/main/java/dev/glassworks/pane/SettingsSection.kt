@@ -256,6 +256,8 @@ sealed interface SettingsItem {
          * another, and a page on another panel can't change it (#466). The panel's own surfaces change it as before.
          */
         val perPanel: Boolean = false,
+        /** Why a value its [kind] allows can't be this one, in words for the person, or null: asked before [save], and by a preview. */
+        val problem: (String) -> String? = { null },
         /** Values to offer as well as typing one: a [TextKind.COLOR]'s swatches, `#rrggbb` each. */
         val suggestions: () -> List<String> = { emptyList() },
         val save: (String, done: (String?) -> Unit) -> Unit,
@@ -298,7 +300,12 @@ sealed interface SettingsItem {
         /** A line under the title: when to move it, for a number that doesn't say so itself. Empty for none. */
         val detail: String = "",
         val save: (Float, done: (String?) -> Unit) -> Unit,
-    ) : SettingsItem
+    ) : SettingsItem {
+        /** Too many steps to hit one by sliding (a port): both surfaces have it typed instead. Still a slider to a backup and the API. */
+        val typed: Boolean get() = step > 0f && (max - min) / step > MAX_SLIDES
+
+        private companion object { const val MAX_SLIDES = 200 }
+    }
 
     /** A length of time picked from [choices] in seconds, never typed (#63 round 2). 0 can mean never. */
     class Duration(
