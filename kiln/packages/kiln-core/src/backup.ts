@@ -343,7 +343,7 @@ export async function readNamedBackupZip(
     const parts = name.split('/');
     if (parts.length > 2) throw new Error(`This isn't a restore point Kiln made (${name}).`);
     if (parts.length === 2) {
-      const entryDir = parts[0]!;
+      const [entryDir = ''] = parts;
       if (expectedPrefix) {
         if (/-diagnostic-\d{8}-\d{6}$/.test(entryDir)) throw new Error('This diagnostic ZIP cannot be used for Undo.');
         if (!entryDir.startsWith(`${expectedPrefix}-`)) {

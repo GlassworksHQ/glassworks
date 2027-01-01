@@ -600,8 +600,8 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
         ? await zip.arrayBuffer()
         : await new Promise<ArrayBuffer>((resolve, reject) => {
             const fr = new FileReader();
-            fr.onload = () => resolve(fr.result as ArrayBuffer);
-            fr.onerror = () => reject(fr.error);
+            fr.onload = () => { resolve(fr.result as ArrayBuffer); };
+            fr.onerror = () => { reject(new Error('Failed to read the demo backup', { cause: fr.error })); };
             fr.readAsArrayBuffer(zip);
           });
       const file = new File([buf], `${otherPrefix}-20261112-090000.zip`);

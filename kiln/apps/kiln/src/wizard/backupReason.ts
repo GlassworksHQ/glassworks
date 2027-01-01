@@ -12,11 +12,14 @@ const parts = ([one = '', ...more]: readonly string[]): string =>
 export function backupReason(message: string): string {
   const reason = message && `${message.charAt(0).toUpperCase()}${message.slice(1).replace(/\.$/, '')}`;
   const wrongModel = /^This backup is for (.+)\. Choose the one Kiln saved for this device\. Its name starts with ([\w.-]+), unless you renamed it$/.exec(reason);
-  if (wrongModel) return t('undo.reason.wrongModel', { device: wrongModel[1]!, prefix: wrongModel[2]! });
-  const notKiln = /^This ZIP isn't a Kiln backup\. Choose the one Kiln saved for this device\. Its name starts with ([\w.-]+), unless you renamed it$/.exec(reason);
-  if (notKiln) return t('undo.reason.notKiln', { prefix: notKiln[1]! });
-  const wrongPrefix = /^Choose the ZIP Kiln saved for this device\. Its name starts with ([\w.-]+), unless you renamed it$/.exec(reason);
-  if (wrongPrefix) return t('undo.reason.wrongPrefix', { prefix: wrongPrefix[1]! });
+  if (wrongModel) {
+    const [, device = '', prefix = ''] = wrongModel;
+    return t('undo.reason.wrongModel', { device, prefix });
+  }
+  const notKiln = /^This ZIP isn't a Kiln backup\. Choose the one Kiln saved for this device\. Its name starts with ([\w.-]+), unless you renamed it$/.exec(reason)?.[1];
+  if (notKiln) return t('undo.reason.notKiln', { prefix: notKiln });
+  const wrongPrefix = /^Choose the ZIP Kiln saved for this device\. Its name starts with ([\w.-]+), unless you renamed it$/.exec(reason)?.[1];
+  if (wrongPrefix) return t('undo.reason.wrongPrefix', { prefix: wrongPrefix });
   const missing = /^This backup is missing (.+)$/.exec(reason)?.[1]?.split(' and ') ?? [];
   if (missing.length && missing.every((name) => /^[\w-]+$/.test(name))) return t('undo.reason.missing', { parts: parts(missing) }, ['parts']);
   if (reason === t('undo.reason.later')) return t('undo.reason.later');

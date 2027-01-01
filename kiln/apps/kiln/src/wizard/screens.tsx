@@ -1335,7 +1335,7 @@ export function Undo({ s, session, frame }: P) {
               <i className={`${x.dot} ${x.dotBad}`} aria-hidden="true" />
               <b>{t('undo.backup.badFile')}</b>
             </span>
-            <span className="small">{frameRich(tx(u.file)!)}</span>
+            <span className="small">{frameRich(tx(u.file) ?? '')}</span>
           </div>
           <span className={x.undoBackupBtns}>
             {hasBrowser && (
