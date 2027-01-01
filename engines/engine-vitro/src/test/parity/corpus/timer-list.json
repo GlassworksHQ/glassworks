@@ -1,0 +1,101 @@
+{
+ "title": "A timer list card: one that finished, two that run and a paused one without a name; older and cancelled ones stay out (#5712)",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "timer-list",
+  "entity": "timer_list.kitchen",
+  "title": "Kitchen"
+ },
+ "fixture": {
+  "states": {
+   "timer_list.kitchen": {
+    "state": "3",
+    "last_changed": "-4m",
+    "attributes": {
+     "friendly_name": "Kitchen timers",
+     "supported_features": 63
+    }
+   }
+  },
+  "timer_list": {
+   "timer_list.kitchen": [
+    {
+     "timer_id": "a1",
+     "name": "Pasta",
+     "status": "active",
+     "created_duration": 600,
+     "total_duration": 600,
+     "created_at": "@-10m",
+     "finishes_at": "@+7m",
+     "paused_remaining": null,
+     "ended_at": null,
+     "remaining": 0
+    },
+    {
+     "timer_id": "a5",
+     "name": "Rice",
+     "status": "finished",
+     "created_duration": 900,
+     "total_duration": 900,
+     "created_at": "@-10m",
+     "finishes_at": null,
+     "paused_remaining": null,
+     "ended_at": "@-6m",
+     "remaining": 0
+    },
+    {
+     "timer_id": "a3",
+     "name": null,
+     "status": "paused",
+     "created_duration": 330,
+     "total_duration": 330,
+     "created_at": "@-10m",
+     "finishes_at": null,
+     "paused_remaining": 95,
+     "ended_at": null,
+     "remaining": 0
+    },
+    {
+     "timer_id": "a2",
+     "name": "Bread in the oven",
+     "status": "active",
+     "created_duration": 7200,
+     "total_duration": 7260,
+     "created_at": "@-10m",
+     "finishes_at": "@+62m",
+     "paused_remaining": null,
+     "ended_at": null,
+     "remaining": 0
+    },
+    {
+     "timer_id": "a6",
+     "name": "Cake",
+     "status": "cancelled",
+     "created_duration": 60,
+     "total_duration": 60,
+     "created_at": "@-10m",
+     "finishes_at": null,
+     "paused_remaining": null,
+     "ended_at": "@-1m",
+     "remaining": 0
+    },
+    {
+     "timer_id": "a4",
+     "name": "Eggs",
+     "status": "finished",
+     "created_duration": 420,
+     "total_duration": 420,
+     "created_at": "@-10m",
+     "finishes_at": null,
+     "paused_remaining": null,
+     "ended_at": "@-1m",
+     "remaining": 0
+    }
+   ]
+  }
+ }
+}

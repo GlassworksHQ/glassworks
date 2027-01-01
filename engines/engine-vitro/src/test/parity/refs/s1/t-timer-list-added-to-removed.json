@@ -1,0 +1,197 @@
+{
+ "case": "t-timer-list-added-to-removed",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "4772a0804a00cbc039c29ce1b689a3bde5bb15b308a39cfeeb80fafc4dea1cbc",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.4",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 73
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 56.3,
+   "type": "hui-timer-list-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Entity not found",
+   "x": 48,
+   "y": 19.95,
+   "w": 99.88,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "timer_list"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "timer_list": {
+     "_": {
+      "default": "mdi:timer-outline"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "statesBefore": {
+  "timer_list.kitchen": {
+   "s": "3",
+   "a": {
+    "friendly_name": "Kitchen timers",
+    "supported_features": 63
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  }
+ },
+ "controls": {
+  "total": 0,
+  "enabled": 0
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "timer_list/item/subscribe",
+    "entity_id": "timer_list.kitchen"
+   },
+   "events": [
+    {
+     "type": "timers",
+     "timers": [
+      {
+       "timer_id": "a1",
+       "name": "Pasta",
+       "status": "active",
+       "created_duration": 600,
+       "total_duration": 600,
+       "created_at": "2026-11-12T15:58:00+00:00",
+       "finishes_at": "2026-11-12T16:15:00+00:00",
+       "paused_remaining": null,
+       "ended_at": null,
+       "remaining": 0
+      },
+      {
+       "timer_id": "a5",
+       "name": "Rice",
+       "status": "finished",
+       "created_duration": 900,
+       "total_duration": 900,
+       "created_at": "2026-11-12T15:58:00+00:00",
+       "finishes_at": null,
+       "paused_remaining": null,
+       "ended_at": "2026-11-12T16:02:00+00:00",
+       "remaining": 0
+      },
+      {
+       "timer_id": "a3",
+       "name": null,
+       "status": "paused",
+       "created_duration": 330,
+       "total_duration": 330,
+       "created_at": "2026-11-12T15:58:00+00:00",
+       "finishes_at": null,
+       "paused_remaining": 95,
+       "ended_at": null,
+       "remaining": 0
+      },
+      {
+       "timer_id": "a2",
+       "name": "Bread in the oven",
+       "status": "active",
+       "created_duration": 7200,
+       "total_duration": 7260,
+       "created_at": "2026-11-12T15:58:00+00:00",
+       "finishes_at": "2026-11-12T17:10:00+00:00",
+       "paused_remaining": null,
+       "ended_at": null,
+       "remaining": 0
+      },
+      {
+       "timer_id": "a6",
+       "name": "Cake",
+       "status": "cancelled",
+       "created_duration": 60,
+       "total_duration": 60,
+       "created_at": "2026-11-12T15:58:00+00:00",
+       "finishes_at": null,
+       "paused_remaining": null,
+       "ended_at": "2026-11-12T16:07:00+00:00",
+       "remaining": 0
+      },
+      {
+       "timer_id": "a4",
+       "name": "Eggs",
+       "status": "finished",
+       "created_duration": 420,
+       "total_duration": 420,
+       "created_at": "2026-11-12T15:58:00+00:00",
+       "finishes_at": null,
+       "paused_remaining": null,
+       "ended_at": "2026-11-12T16:07:00+00:00",
+       "remaining": 0
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

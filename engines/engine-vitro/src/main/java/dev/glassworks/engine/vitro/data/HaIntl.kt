@@ -87,6 +87,9 @@ object HaIntl {
         /** `Intl.ListFormat(locale, {type: "unit", style: "narrow"}).format([first, second])`. */
         fun listUnitNarrow(first: String, second: String): String = "$first $second"
 
+        /** `Intl.ListFormat(locale, {type: "unit", style: "long"}).format(parts)`, for three at most. */
+        fun listUnitLong(parts: List<String>): String = parts.joinToString(", ")
+
         /** The format HA's option set [name] gets (`time.h12`, `date`, …), or null when there is none. */
         fun dateFormat(name: String): DateTemplate?
     }
