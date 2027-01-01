@@ -281,7 +281,7 @@ class BubbleSubButtonTest {
         assertEquals(View.VISIBLE, eye.visibility)
     }
 
-    @Test fun standaloneFooterNeedsTheWholeViewAndTapToOpenSlidersStillUseTheIsland() {
+    @Test fun standaloneFooterNeedsTheWholeViewAndTapToOpenSlidersStayNative() {
         fun card(extra: String, sub: String = """{"entity":"switch.fan"}""") =
             """{"type":"custom:bubble-card","card_type":"sub-buttons",$extra"sub_button":{"bottom":[$sub]}}"""
         fun parse(raw: String) = LovelaceParser.parseCard(JSONObject(raw))
