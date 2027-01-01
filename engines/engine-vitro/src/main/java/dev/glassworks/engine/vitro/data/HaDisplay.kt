@@ -237,7 +237,7 @@ object HaDisplay {
         entries = Entries(out)
     }
 
-    private val DOORBELL_MODELS = listOf("doorbell", "door bell", "intercom")
+    private val DOORBELL_MODELS = listOf("doorbell", "intercom")
 
     /** A device list's [device] by the name people see: `name_by_user`, else `name`. */
     internal fun deviceNameOf(device: JSONObject): String? =
@@ -258,7 +258,7 @@ object HaDisplay {
             val d = result.optJSONObject(i) ?: continue
             ids += d.optString("id")
             if (d.optString("entry_type") == "service") services += d.optString("id")
-            if (DOORBELL_MODELS.any { d.optString("model").contains(it, ignoreCase = true) }) doorbells += d.optString("id")
+            if (d.optString("model").replace(" ", "").let { m -> DOORBELL_MODELS.any { m.contains(it, ignoreCase = true) } }) doorbells += d.optString("id")
             labels(d.optJSONArray("labels")).takeIf { it.isNotEmpty() }?.let { labeled[d.optString("id")] = it }
             if (!d.isNull("area_id")) d.optString("area_id").takeIf { it.isNotEmpty() }?.let { inArea[d.optString("id")] = it }
             if (d.optString("next_name_part") == "parent_device") namingParent += d.optString("id")
