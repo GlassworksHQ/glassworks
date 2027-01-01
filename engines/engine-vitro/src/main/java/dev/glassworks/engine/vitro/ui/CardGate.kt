@@ -69,6 +69,7 @@ class CardGate internal constructor(
     private var outerOpen = outer?.isOpen != false
     private var open = shown && outerOpen
     private var shelved = false
+    private var returning = false
     private var unshelved: MutableSet<() -> Unit>? = null
 
     private fun root(): CardGate = outer?.root() ?: this
@@ -76,11 +77,18 @@ class CardGate internal constructor(
     /** True while this view sits on [DashboardShelf] with live subscriptions kept open. */
     internal val isShelved: Boolean get() = root().let { r -> synchronized(r) { r.shelved } }
 
+    /** On the shelf, and not on its way back: what's made for it now is for nobody. */
+    internal val isAway: Boolean get() = root().let { r -> synchronized(r) { r.shelved && !r.returning } }
+
+    /** Its cards go on now, and still hear that they were on the shelf ([isShelved]). A card made meanwhile is for the screen. */
+    internal fun beginReturn() = root().let { r -> synchronized(r) { r.returning = true } }
+
     internal fun setShelved(value: Boolean) {
         val r = root()
         val was = synchronized(r) {
             val prev = r.shelved
             r.shelved = value
+            r.returning = false
             prev
         }
         if (was && !value && r.isOpen) {
@@ -104,7 +112,7 @@ class CardGate internal constructor(
      */
     internal fun outdated(): Boolean {
         val r = root()
-        if (!r.isShelved) return false
+        if (!r.isAway) return false
         r.onOutdated?.invoke()
         return true
     }

@@ -22,7 +22,10 @@ import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.ui.CardGate
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.LayerPool
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.shelf
 import org.json.JSONArray
@@ -69,6 +72,7 @@ class DashboardShelfAwayTest {
             "dash-slide" to dash("""{"type":"custom:bubble-card","card_type":"button","button_type":"slider","entity":"light.a","tap_to_slide":true}"""),
             "dash-sub" to dash("""{"type":"custom:bubble-card","card_type":"button","button_type":"switch","entity":"light.a",
                 "sub_button":{"main":[{"sub_button_type":"slider","entity":"light.a","always_visible":false,"show_background":true}]}}"""),
+            "dash-filter" to dash(""), // each test's own
             "dash-auto" to dash("""{"type":"custom:auto-entities","card":{"type":"vertical-stack"},"card_param":"cards","filter":{"include":[
                 {"domain":"light","state":"on","options":{"type":"tile"}},
                 {"domain":"switch","state":"on","options":{"type":"custom:acme-card"}}]}}"""),
@@ -188,6 +192,48 @@ class DashboardShelfAwayTest {
         go("dash-auto")
         assertSame("from the shelf", tree, vv.viewCache[0])
         assertTrue("and goes on once it's back", all(tree).filterIsInstance<TileCardView>().none { it.paused })
+    }
+
+    /** What came on the shelf makes its card as the dashboard is back: that one is for the screen, and goes on with it. */
+    @Test fun aCardMadeAsItsDashboardIsBackGoesOn() = filtered("""{"type":"glance"}""") { tree ->
+        assertFalse("it doesn't wait", all(tree).filterIsInstance<CardSurface>().single().paused)
+    }
+
+    /** None on the shelf, where nobody sees it. As the dashboard is back, a card made for it gets one. */
+    @Test fun aBrowserPageOpensAgainAsTheDashboardIsBack() {
+        val gate = CardGate(outer = null, shown = true)
+        var gone = 0
+        gate.onOutdated = { gone++ }
+        val base = testContext(vv.context, session = testSession(vv.store, openIslandPage = { null }))
+        val ctx = VitroCardContext(base.session, base.scope.withGate(gate))
+        assertNotNull("on screen", ctx.openIslandPage)
+        gate.setShelved(true)
+        assertNull("on the shelf", ctx.openIslandPage)
+        assertEquals("its dashboard goes instead", 1, gone)
+        gate.beginReturn()
+        assertTrue("its cards still hear where they were", gate.isShelved)
+        assertNotNull("on its way back", ctx.openIslandPage)
+        gate.setShelved(false)
+        gate.setShelved(true)
+        assertNull("on the shelf again", ctx.openIslandPage)
+        assertEquals(2, gone)
+    }
+
+    /** An entity-filter around [inner], empty as it's left. Its entity matches on the shelf, and the dashboard is back: [check]. */
+    private fun filtered(inner: String, check: (View) -> Unit) {
+        server.initialEntities.put("sensor.p", entity("0"))
+        server.dashboardConfigs = server.dashboardConfigs + ("dash-filter" to
+            dash("""{"type":"entity-filter","entities":["sensor.p"],"state_filter":["1","2"],"show_empty":false,"card":$inner}"""))
+        go("dash-filter")
+        val tree = vv.viewCache[0]!!
+        go("dash-b")
+        assertSame("on the shelf", tree, vv.shelf.held?.tree)
+        server.initialEntities.put("sensor.p", entity("1"))
+        states("sensor.p", "1")
+        idle(200)
+        go("dash-filter")
+        assertSame("from the shelf", tree, vv.viewCache[0])
+        check(tree)
     }
 
     /** Nobody would see that it uses a microphone or a camera, and nothing counts its memory. */

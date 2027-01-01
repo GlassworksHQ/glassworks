@@ -343,7 +343,7 @@ internal fun VitroView.makeCard(
         if (buildFrames.get() == null) {
             val root = viewCache[insideCard.scope.build.viewIndex]
             // On the shelf, that index is a view of the dashboard on screen.
-            if (insideCard.scope.gate?.isShelved == true || root != null && viewCache.cardsHidden[root] == true) setWaiting(view, true)
+            if (insideCard.scope.gate?.isAway == true || root != null && viewCache.cardsHidden[root] == true) setWaiting(view, true)
         }
         view
     }

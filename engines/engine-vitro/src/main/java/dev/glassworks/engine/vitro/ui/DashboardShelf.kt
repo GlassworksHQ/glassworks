@@ -237,6 +237,7 @@ internal class DashboardShelf(private val owner: VitroView) {
         }
         // First: what moved as it was left gets its layer back as its cards go on ([LayerPool.follow]).
         val layered = m.layerBudget?.unpark().orEmpty()
+        m.viewGate?.beginReturn()
         owner.showView(idx, viewCfg, theme, scrollBg, t0, e.tree, cached = true)
         // A pop-up or sheet it was left from covered its cameras, and closed when they were on the shelf already.
         owner.updateCamerasCovered()
