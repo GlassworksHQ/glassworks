@@ -738,7 +738,7 @@
   "audit.partial.line": "Zeile {line}",
   "audit.partial.how": "So prüfst du das fertige Dashboard",
   "audit.lead.all": "{cards, plural, one {Vitro zeichnet deine Karte selbst.} other {Vitro zeichnet alle {cards} Karten selbst.}}",
-  "audit.lead.some": "{cards, plural, one {Vitro zeichnet {vitro} von {cards} Karte selbst. Die anderen funktionieren auch.} other {Vitro zeichnet {vitro} deiner {cards} Karten selbst. Die anderen funktionieren auch.}}",
+  "audit.lead.some": "{cards, plural, one {Vitro zeichnet {vitro} von {cards} Karte selbst. Jede andere Karte funktioniert auch.} other {Vitro zeichnet {vitro} deiner {cards} Karten selbst. Die anderen funktionieren auch.}}",
   "audit.lead.none": "Deine Karten funktionieren trotzdem, aber Vitro zeichnet keine davon selbst.",
   "audit.browser.count": "{count, plural, one {{count} Karte läuft in einer kleinen Browseransicht auf der Seite. Das braucht mehr Speicher.} other {{count} Karten laufen in kleinen Browseransichten auf der Seite. Das braucht mehr Speicher.}}",
   "audit.page.count": "{count, plural, one {{count} Ansicht öffnet sich auf der eigenen Seite von Home Assistant, die dort jede Karte zeichnet.} other {{count} Ansichten öffnen sich auf der eigenen Seite von Home Assistant, die dort jede Karte zeichnet.}}",

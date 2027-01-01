@@ -738,7 +738,7 @@
   "audit.partial.line": "línea {line}",
   "audit.partial.how": "Cómo comprobar el panel de control terminado",
   "audit.lead.all": "{cards, plural, one {Vitro dibuja tu tarjeta por sí mismo.} other {Vitro dibuja las {cards} tarjetas por sí mismo.}}",
-  "audit.lead.some": "{cards, plural, one {Vitro dibuja {vitro} de {cards} tarjeta por sí mismo. Las demás también funcionan.} other {Vitro dibuja {vitro} de tus {cards} tarjetas por sí mismo. Las demás también funcionan.}}",
+  "audit.lead.some": "{cards, plural, one {Vitro dibuja {vitro} de {cards} tarjeta por sí mismo. Cualquier otra tarjeta también funciona.} other {Vitro dibuja {vitro} de tus {cards} tarjetas por sí mismo. Las demás también funcionan.}}",
   "audit.lead.none": "Tus tarjetas siguen funcionando, pero Vitro no dibuja ninguna por sí mismo.",
   "audit.browser.count": "{count, plural, one {{count} tarjeta funciona en una pequeña vista web dentro de la página, que usa más memoria.} other {{count} tarjetas funcionan en pequeñas vistas web dentro de la página, que usan más memoria.}}",
   "audit.page.count": "{count, plural, one {{count} vista se abre en la página de Home Assistant, que dibuja todas sus tarjetas.} other {{count} vistas se abren en la página de Home Assistant, que dibuja todas sus tarjetas.}}",

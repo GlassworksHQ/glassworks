@@ -401,7 +401,7 @@
   "done.keptNewer.title": "{app} {version} stond er al op",
   "done.keptNewer.body": "Die versie is nieuwer dan de versie die Kiln installeert. Kiln heeft die behouden, met je instellingen.",
   "done.launchers.title": "Een andere app kan over {app} heen openen",
-  "done.launchers.body": "{apps} kan vanzelf openen wanneer je paneel opstart. Kiln heeft die met rust gelaten. Als hij het scherm overneemt, verwijder hem dan of zet automatisch starten uit.",
+  "done.launchers.body": "Kan openen wanneer je paneel opstart: {apps}. Kiln heeft dit ongemoeid gelaten. Als een app het scherm overneemt, verwijder die dan of zet automatisch starten uit.",
   "done.backToKiln": "Terug naar Kiln",
   "undo.title": "Je originele software terugzetten",
   "undo.lede": "Kies hoe je terug wilt gaan en welke back-up je wilt gebruiken. Op {the} verandert nog niets.",

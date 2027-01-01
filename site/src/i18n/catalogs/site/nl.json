@@ -738,7 +738,7 @@
   "audit.partial.line": "regel {line}",
   "audit.partial.how": "Zo check je het ingevulde dashboard",
   "audit.lead.all": "{cards, plural, one {Vitro tekent je kaart zelf.} other {Vitro tekent alle {cards} kaarten zelf.}}",
-  "audit.lead.some": "{cards, plural, one {Vitro tekent {vitro} van je {cards} kaart zelf. De andere werken ook.} other {Vitro tekent {vitro} van je {cards} kaarten zelf. De andere werken ook.}}",
+  "audit.lead.some": "{cards, plural, one {Vitro tekent {vitro} van {cards} kaart zelf. Elke andere kaart werkt ook.} other {Vitro tekent {vitro} van je {cards} kaarten zelf. De andere werken ook.}}",
   "audit.lead.none": "Je kaarten werken gewoon, maar Vitro tekent er geen zelf.",
   "audit.browser.count": "{count, plural, one {{count} kaart werkt in een kleine browserweergave op de pagina. Dat kost meer geheugen.} other {{count} kaarten werken in kleine browserweergaven op de pagina. Dat kost meer geheugen.}}",
   "audit.page.count": "{count, plural, one {{count} weergave opent in de eigen pagina van Home Assistant, die daar elke kaart tekent.} other {{count} weergaven openen in de eigen pagina van Home Assistant, die daar elke kaart tekent.}}",

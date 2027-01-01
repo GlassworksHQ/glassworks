@@ -738,7 +738,7 @@
   "audit.partial.line": "line {line}",
   "audit.partial.how": "How to check the finished dashboard",
   "audit.lead.all": "{cards, plural, one {Vitro draws your card itself.} other {Vitro draws all {cards} cards itself.}}",
-  "audit.lead.some": "{cards, plural, one {Vitro draws {vitro} of your {cards} card itself. The others work too.} other {Vitro draws {vitro} of your {cards} cards itself. The others work too.}}",
+  "audit.lead.some": "{cards, plural, one {Vitro draws {vitro} of {cards} card itself. Any other card works too.} other {Vitro draws {vitro} of your {cards} cards itself. The others work too.}}",
   "audit.lead.none": "Your cards still work, but Vitro doesn’t draw any of them itself.",
   "audit.browser.count": "{count, plural, one {{count} card works in a small browser view inside the page, which uses more memory.} other {{count} cards work in small browser views inside the page, which use more memory.}}",
   "audit.page.count": "{count, plural, one {{count} view opens in Home Assistant’s own page, which draws every card in it.} other {{count} views open in Home Assistant’s own page, which draws every card in them.}}",

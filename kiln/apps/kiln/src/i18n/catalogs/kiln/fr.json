@@ -401,7 +401,7 @@
   "done.keptNewer.title": "{app} {version} était déjà là",
   "done.keptNewer.body": "Cette version est plus récente que celle qu’installe Kiln. Kiln l’a gardée, avec tes réglages.",
   "done.launchers.title": "Une autre appli peut s’ouvrir par-dessus {app}",
-  "done.launchers.body": "{apps} peut se lancer toute seule au démarrage de ton panneau. Kiln l’a laissée intacte. Si elle prend l’écran, désinstalle-la ou désactive son démarrage automatique.",
+  "done.launchers.body": "Peut se lancer au démarrage de ton panneau : {apps}. Kiln n’y a pas touché. Si une appli prend l’écran, désinstalle-la ou désactive son démarrage automatique.",
   "done.backToKiln": "Retour à Kiln",
   "undo.title": "Remettre ton logiciel d’origine",
   "undo.lede": "Choisis comment revenir en arrière et quelle sauvegarde utiliser. Rien ne change pour l’instant sur {the}.",

@@ -738,7 +738,7 @@
   "audit.partial.line": "rad {line}",
   "audit.partial.how": "Så kontrollerar du den färdiga instrumentpanelen",
   "audit.lead.all": "{cards, plural, one {Vitro ritar ditt kort själv.} other {Vitro ritar alla {cards} kort själv.}}",
-  "audit.lead.some": "{cards, plural, one {Vitro ritar {vitro} av ditt {cards} kort själv. De andra fungerar också.} other {Vitro ritar {vitro} av dina {cards} kort själv. De andra fungerar också.}}",
+  "audit.lead.some": "{cards, plural, one {Vitro ritar {vitro} av {cards} kort själv. Alla andra kort fungerar också.} other {Vitro ritar {vitro} av dina {cards} kort själv. De andra fungerar också.}}",
   "audit.lead.none": "Dina kort fungerar ändå, men Vitro ritar inget av dem själv.",
   "audit.browser.count": "{count, plural, one {{count} kort fungerar i en liten webbläsarvy på sidan. Det kräver mer minne.} other {{count} kort fungerar i små webbläsarvyer på sidan. Det kräver mer minne.}}",
   "audit.page.count": "{count, plural, one {{count} vy öppnas på Home Assistants egen sida, som ritar alla kort i den.} other {{count} vyer öppnas på Home Assistants egen sida, som ritar alla kort i dem.}}",

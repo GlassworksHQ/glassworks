@@ -401,7 +401,7 @@
   "done.keptNewer.title": "{app} {version} już tu jest",
   "done.keptNewer.body": "Ta wersja jest nowsza niż ta, którą instaluje Kiln, więc Kiln ją zachował razem z Twoimi ustawieniami.",
   "done.launchers.title": "Inna aplikacja może otworzyć się nad {app}",
-  "done.launchers.body": "{apps} może uruchamiać się sama przy starcie panelu. Kiln zostawił ją bez zmian. Jeśli przejmuje ekran, odinstaluj ją albo wyłącz jej autostart.",
+  "done.launchers.body": "Może uruchamiać się przy starcie panelu: {apps}. Kiln zostawił to bez zmian. Jeśli jakaś aplikacja przejmuje ekran, odinstaluj ją albo wyłącz jej autostart.",
   "done.backToKiln": "Wróć do Kiln",
   "undo.title": "Przywróć oryginalne oprogramowanie",
   "undo.lede": "Wybierz, jak chcesz wrócić i której kopii zapasowej użyć. Na {the.loc} nic się jeszcze nie zmienia.",
