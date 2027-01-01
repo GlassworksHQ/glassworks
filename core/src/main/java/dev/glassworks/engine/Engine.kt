@@ -373,6 +373,18 @@ interface PageHost {
     /** The content process crashed, or the system [killed] it. The page shows nothing until [Page.restart]. */
     fun onContentGone(killed: Boolean)
 
+    /** What a page may ask for that the app has no place for. */
+    enum class Unavailable { UPLOAD, DOWNLOAD }
+
+    /**
+     * Hears that the page asked for something [Unavailable], to tell whoever tapped it. Nothing else comes of it: the page
+     * hears that its file picker was canceled, and no file is saved. Null, as a panel has it: nobody is told. Main thread.
+     */
+    val onUnavailable: ((Unavailable) -> Unit)? get() = null
+
+    /** Something in the page (a camera) has all of it now, until [leave] runs; null once it doesn't any more. Main thread. */
+    fun onFullScreen(leave: (() -> Unit)?) {}
+
     /**
      * The engine blocked a load or couldn't start its guard, and is showing its own explanation over the page
      * (the legacy engine's lockdown). Hosts covering the page with a loading screen should hide it so the

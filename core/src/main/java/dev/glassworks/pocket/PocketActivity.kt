@@ -316,6 +316,7 @@ class PocketActivity : Activity() {
         disconnectedAt = null
         checkAfter = RECHECK_MS
         menu.finish() // it's over the old page's sidebar
+        outings.over()
         pageGone = false
         page?.let { root.removeView(it.view); it.close() }
         page = null
@@ -1109,6 +1110,7 @@ class PocketActivity : Activity() {
             return
         }
         if (HaAuth.signedIn && auth.loginBase != prefs.haBase) return changeHome {} // nobody signed in there: back to the home as it is
+        if (!loading.isShowing && outings.back()) return
         val p = page
         if (HaAuth.signedIn && p?.canGoBack == true) p.goBack() else moveTaskToBack(true)
     }
@@ -1658,11 +1660,22 @@ class PocketActivity : Activity() {
         override fun onLocationChange(url: String?) { if (!closed) host.onLocationChange(url) }
         override fun onContentGone(killed: Boolean) { if (!closed) host.onContentGone(killed) }
         override fun onBlocked(reason: String) { if (!closed) host.onBlocked(reason) }
+        override val onUnavailable get() = host.onUnavailable?.let { tell -> { what: PageHost.Unavailable -> if (!closed) tell(what) } }
+        override fun onFullScreen(leave: (() -> Unit)?) { if (!closed) host.onFullScreen(leave) }
         override fun onConnect(port: PagePort) { if (!closed) host.onConnect(port) }
         override fun onPortMessage(port: PagePort, message: JSONObject) { if (!closed) host.onPortMessage(port, message) }
     }
 
     private var thisPage: PageOfItsHome? = null
+    private val outings = PageOutings(::toast) {
+        left = shownPage() ?: left // the page the link was on, at the address it has
+        showConnecting(prefs.url)
+        openSelected()
+    }
+
+    /** [url] is no address of the open home's, and no part of a sign-in: a link someone followed. */
+    private fun leadsOut(url: String) = url.startsWith("http") && HaAuth.signedIn && !signsInElsewhere && !auth.switchingAccount &&
+        !HaAuth.homeRefused && HaAuth.accessDenied == null && !FrontendUrls.sameOrigin(url, openedAt) && withHome { homes, home -> !HomeReach.isAt(homes, home, url) } == true
 
     private fun canOpenDirections(): Boolean {
         if (!resumed || handedOver || isFinishing) return false
@@ -1708,6 +1721,7 @@ class PocketActivity : Activity() {
             handler.removeCallbacks(showAnyway)
             failed = false
             frontendLoading = false
+            outings.started(over = pageShown && !loading.isShowing, out = leadsOut(url))
             if (!url.startsWith("http")) return
             if (held != null && (!FrontendUrls.sameOrigin(url, openedAt) || FrontendUrls.isAuthorizePage(url, openedAt))) dropHold()
             if (auth.redirectGuard.loopBroken && FrontendUrls.isAuthorizePage(url, auth.loginBase)) return
@@ -1735,9 +1749,11 @@ class PocketActivity : Activity() {
 
         override fun onPageStop(success: Boolean) {
             if (deniedShown) return
+            val failedLink = outings.stopped(success)
             if (success) return waitForPage()
             notDrawnAfterAll()
             handler.removeCallbacks(showAnyway)
+            if (failedLink) return hideBar()
             if (loading.isStuck) return // it's been said, and someone is asked
             if (!signsInElsewhere && !auth.switchingAccount && !HaAuth.homeRefused && HaAuth.accessDenied == null &&
                 withHome { homes, home -> HomeReach.silent(this@PocketActivity, homes, home) } == true
@@ -1764,8 +1780,12 @@ class PocketActivity : Activity() {
             if (visible) handler.postDelayed(retry, RETRY_MS) // else as it comes back ([onStart])
         }
 
+        override val onUnavailable = outings::unavailable
+        override fun onFullScreen(leave: (() -> Unit)?) = outings.fullScreen(leave)
+
         override fun onContentGone(killed: Boolean) {
             notDrawnAfterAll()
+            outings.over()
             Log.w(TAG, "Pocket: the page's process ${if (killed) "was ended" else "crashed"}; starting it over")
             handler.post {
                 pageGone = true

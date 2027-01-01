@@ -6,6 +6,7 @@ package dev.glassworks.pocket
 
 import android.content.Context
 import android.os.SystemClock
+import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.pocket.setup.TypedAddress
 
 /**
@@ -241,6 +242,9 @@ object HomeReach {
 
     /** Whether [url] is one of [home]'s addresses. */
     internal fun isIts(homes: Homes, home: Home, url: String) = destinations(home, homes.reach(home)).any { it.url == url }
+
+    /** Whether [page] is on one of [home]'s addresses. */
+    internal fun isAt(homes: Homes, home: Home, page: String) = destinations(home, homes.reach(home)).any { FrontendUrls.sameOrigin(page, it.url) }
 
     /** Looks where [home] is reached now, and uses that from here on. */
     internal fun settle(context: Context, homes: Homes, home: Home): Way {

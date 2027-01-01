@@ -290,6 +290,7 @@ class GeckoEngine(
 
         /** The delegates outlive a session: what a closed one still says isn't about the page that's here now. */
         private fun here(from: GeckoSession) = from === session
+        private val asks = PageAsks(host, ::here)
 
         private fun currentId(space: Space?) = WebContexts.current(activity.applicationContext, space?.name.orEmpty())
 
@@ -318,6 +319,7 @@ class GeckoEngine(
             s.contentDelegate = contentDelegate
             s.navigationDelegate = navigationDelegate
             s.progressDelegate = progressDelegate
+            asks.watch(s)
             s.open(runtime(activity))
             if (owner != null && owner.gone.isNotEmpty()) runCatching {
                 owner.gone.forEach(runtime(activity).storageController::clearDataForSessionContext)
@@ -366,6 +368,7 @@ class GeckoEngine(
         /** Keep the handle for the panel's next load. Close even pooled islands of the retired home. */
         fun release() {
             capture.newDocument()
+            asks.over()
             sessions.remove(this)
             ports.clear()
             onceLoaded = null
@@ -604,10 +607,12 @@ class GeckoEngine(
             }
             override fun onCrash(session: GeckoSession) { if (here(session)) host.onContentGone(killed = false) }
             override fun onKill(session: GeckoSession) { if (here(session)) host.onContentGone(killed = true) }
+            override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) = asks.fullScreen(session, fullScreen)
 
-            // Gecko can't show it (a download). Without a guard nothing happens, as before.
+            // Gecko can't show it (a download): nothing saves it, and only a guard or a host that asked for it hears.
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
                 guard?.allows(PageGuard.Load.DOWNLOAD, response.uri)
+                asks.download(session)
             }
         }
 
