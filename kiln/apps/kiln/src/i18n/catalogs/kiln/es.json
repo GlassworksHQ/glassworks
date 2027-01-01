@@ -568,7 +568,7 @@
   "handoff.elsewhere": "Este navegador no tiene comprobante para este enlace. Ábrelo en el navegador que usaste para enviar el informe.",
   "handoff.until": "Caduca el {when}",
   "handoff.contactHint": "Un correo, o tu nombre de GitHub o Discord",
-  "handoff.contactMail": "Te escribiremos aquí cuando haya una respuesta. Los mantenedores y sus agentes de programación ven tu dirección. La borramos con el informe. Nuestro servicio de correo guarda los correos enviados hasta 30 días.",
+  "handoff.contactMail": "Enviaremos nuestra respuesta aquí. Quien pueda leer este buzón podrá leerla. Los mantenedores y sus agentes de programación ven tu dirección. La borramos con el informe. Nuestro servicio de correo guarda los correos enviados hasta 30 días.",
   "handoff.expiresWeek": "Gather elimina este informe y sus respuestas el {when}. Un mensaje nuestro puede alargarlos, hasta dos semanas en total.",
   "handoff.fileGone": "Eliminado 24 horas después de enviarlo",
   "handoff.mail.on": "Escribiremos a {address} cuando haya una respuesta",

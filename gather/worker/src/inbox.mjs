@@ -20,7 +20,7 @@ import {
   validReport,
   week,
 } from '../public/kiln-report.mjs';
-import { reportFiles, reportWords } from './local-catalog.mjs';
+import { reportFiles, reportQuestions, reportWords } from './local-catalog.mjs';
 import { kilnOrigin } from './kiln.mjs';
 import {
   limits,
@@ -82,12 +82,15 @@ export class KilnInbox extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS discard (object TEXT PRIMARY KEY)');
     // One row per mail, sent or waiting. `at`: when to try it next. `first`, `tried`, `tries`: the attempts so far, written
     // before each one. `link`, `stop`: hashes of its two links. `reader`: unused, see below.
+    // `said`: what we wrote, as its first attempt sent it, because a retry has to be the same mail. Only while it can be tried again.
     // No address, only its keyed hash. The report has the address and how many mails it ever had (`mail` in its data).
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS mails (id TEXT PRIMARY KEY, report TEXT NOT NULL, who TEXT NOT NULL, language TEXT NOT NULL, ' +
         "state TEXT NOT NULL DEFAULT 'waiting', at INTEGER NOT NULL, first INTEGER, tried INTEGER, tries INTEGER NOT NULL DEFAULT 0, " +
-        'link TEXT, stop TEXT, reader TEXT)',
+        'link TEXT, stop TEXT, reader TEXT, said TEXT)',
     );
+    if (!this.sql.exec('PRAGMA table_info(mails)').toArray().some((column) => column.name === 'said'))
+      this.sql.exec('ALTER TABLE mails ADD COLUMN said TEXT');
     // The browsers that opened a mail's link: the id of each one's key. Until 2027 a link had only one, in its mail's row.
     this.sql.exec('CREATE TABLE IF NOT EXISTS readers (id TEXT PRIMARY KEY, mail TEXT NOT NULL)');
     this.sql.exec('INSERT OR IGNORE INTO readers SELECT reader, id FROM mails WHERE reader IS NOT NULL');
@@ -200,13 +203,13 @@ export class KilnInbox extends DurableObject {
   }
 
   #setRow(id, state) {
-    this.sql.exec('UPDATE mails SET state = ? WHERE id = ?', state, id);
+    this.sql.exec('UPDATE mails SET state = ?, said = NULL WHERE id = ?', state, id);
   }
 
   /** One that is on its way to Resend right now can't be called back, but its row stays to hear what became of it. */
   #cancelMail(report) {
     this.sql.exec("DELETE FROM mails WHERE report = ? AND state = 'waiting' AND tries = 0", report);
-    this.sql.exec("UPDATE mails SET state = 'cancelled' WHERE report = ? AND state = 'waiting'", report);
+    this.sql.exec("UPDATE mails SET state = 'cancelled', said = NULL WHERE report = ? AND state = 'waiting'", report);
   }
 
   /** A mail's row goes with its report, but not before the day whose limits it counts for is over. */
@@ -337,14 +340,16 @@ export class KilnInbox extends DurableObject {
       .exec('SELECT COUNT(*) AS "all", COALESCE(SUM(who = ?), 0) AS own FROM mails WHERE tried >= ? AND id <> ?', row.who, today(now), id)
       .one();
     if (all >= limits.day || own >= limits.address) return later(tomorrow(now));
+    const said = row.said ?? JSON.stringify(r.reply ? { text: r.reply.text } : { text: reportQuestions[row.language][r.request.kind], asked: true });
     this.sql.exec(
-      'UPDATE mails SET first = ?, tried = ?, tries = ?, at = ?, link = ?, stop = ? WHERE id = ?',
+      'UPDATE mails SET first = ?, tried = ?, tries = ?, at = ?, link = ?, stop = ?, said = ? WHERE id = ?',
       row.first ?? now,
       now,
       row.tries + 1,
       nextTry(now, row.tries + 1),
       link,
       stop,
+      said,
       id,
     );
     if (!row.tries) Object.assign(r.mail, { count: r.mail.count + 1, last: id, away: true });
@@ -358,18 +363,20 @@ export class KilnInbox extends DurableObject {
       address: mailAddress(r.contact),
       language: row.language,
       key: id,
+      said: JSON.parse(said),
       // After the #, so it is in no request and no log. The page only uses it when its button is pressed.
       open: kilnOrigin(local) + '/reports#open=' + tokens.open,
       stop: gather + '/mail/stop?t=' + tokens.stop,
       privacy: 'https://www.glassworks.dev/privacy',
     });
 
-    // Nothing went out, now or before, so the next try is the first one again: a full day must not use up its time.
-    if (none && !row.first) this.sql.exec('UPDATE mails SET first = NULL WHERE id = ?', id);
+    // Nothing went out, now or before, so the next try is the first one again: a full day must not use up its time, and by
+    // then we may have written something else.
+    if (none && !row.first) this.sql.exec('UPDATE mails SET first = NULL, said = NULL WHERE id = ?', id);
     // Whatever happened to the report meanwhile, the answer is only about this mail. The webhook may have been faster.
-    if (sent) this.sql.exec("UPDATE mails SET state = 'sent' WHERE id = ? AND state IN ('waiting', 'cancelled')", id);
+    if (sent) this.sql.exec("UPDATE mails SET state = 'sent', said = NULL WHERE id = ? AND state IN ('waiting', 'cancelled')", id);
     else if (again === 'tomorrow') later(tomorrow(Date.now()));
-    else if (!again) this.sql.exec("UPDATE mails SET state = 'failed' WHERE id = ? AND state = 'waiting'", id);
+    else if (!again) this.sql.exec("UPDATE mails SET state = 'failed', said = NULL WHERE id = ? AND state = 'waiting'", id);
   }
 
   /** No more mails about this report, if it still has the address that mail went to. */
@@ -518,8 +525,12 @@ export class KilnInbox extends DurableObject {
     if (r.mail) delete r.mail.asked;
     const result = this.#save(r, false);
     // One mail until they're back. One that failed doesn't count.
-    const { away, last } = r.mail ?? {};
-    if (!away || this.#row(last)?.state === 'failed') await this.#plan(r, Date.now() + wait);
+    const { away, last, count } = r.mail ?? {};
+    const before = this.#row(last);
+    // One that is being tried again can only repeat what we wrote before, so this message gets its own, if there is one left.
+    const old = before?.state === 'waiting' && before.said && count < limits.report;
+    if (old) this.#cancelMail(r.id);
+    if (!away || old || before?.state === 'failed') await this.#plan(r, Date.now() + wait);
     return result;
   }
 

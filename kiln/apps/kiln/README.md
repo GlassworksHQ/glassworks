@@ -140,8 +140,8 @@ The owner reviews the fields before sending anything. The report and follow-ups 
 the first receipt. A message from a maintainer keeps them for another week, up to two weeks in total.
 Before promising a week or an email, Kiln asks Gather for `/kiln-reports/offers`. Without an answer, the report lives 24
 hours and Kiln says nothing about email. Gather sets every end itself. Reopen a report from **Your private Gather reports** in the
-same browser. Only the public receipt id appears in a bookmark. A contact that is an email address gets an email about
-a reply. Its button opens `/reports#open=…`, which shows the reply on any device after a press, for up to a week. Clearing site storage removes local access. A temporary copy can be
+same browser. Only the public receipt id appears in a bookmark. A contact that is an email address gets an email with
+our reply or question in it. Its button opens `/reports#open=…`, which shows the reply on any device after a press, for up to a week. Clearing site storage removes local access. A temporary copy can be
 checked in the original tab only. A verified original can be reopened from its exact browser backup
 after size, hash and eligibility checks. See [Gather’s inbox](../../../gather/README.md#kiln-inbox).
 

@@ -568,7 +568,7 @@
   "handoff.elsewhere": "Este navegador não tem comprovante para o link. Abra-o no navegador usado para enviar o relatório.",
   "handoff.until": "Expira em {when}",
   "handoff.contactHint": "Um e-mail, ou seu nome no GitHub ou Discord",
-  "handoff.contactMail": "Vamos escrever para você aqui quando houver uma resposta. Os mantenedores e seus agentes de programação veem seu endereço. Nós o excluímos junto com o relatório. Nosso serviço de e-mail guarda os e-mails enviados por até 30 dias.",
+  "handoff.contactMail": "Vamos enviar nossa resposta para cá. Quem puder ler esta caixa de e-mail poderá lê-la. Os mantenedores e seus agentes de programação veem seu endereço. Nós o excluímos junto com o relatório. Nosso serviço de e-mail guarda os e-mails enviados por até 30 dias.",
   "handoff.expiresWeek": "O Gather exclui este relatório e as respostas em {when}. Uma mensagem nossa pode prolongá-los, até duas semanas no total.",
   "handoff.fileGone": "Excluído 24 horas após o envio",
   "handoff.mail.on": "Vamos escrever para {address} quando houver uma resposta",

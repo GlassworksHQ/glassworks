@@ -552,15 +552,17 @@ needs three more secrets. Without all three there is no email, Kiln doesn't offe
 
 Keep open and click tracking off for the domain: it would rewrite the links and tell a third party who opened what. A
 mail's look is in [`mail-look.mjs`](worker/src/mail-look.mjs) and its words are in
-[`mail-words.mjs`](worker/src/mail-words.mjs). Nothing from a report goes into a mail, and no address, link or mail goes
-into a log. Tests use a pretend Resend.
+[`mail-words.mjs`](worker/src/mail-words.mjs). A mail has our reply or question in it, whole, as
+plain text, and nothing else from the report. Its subject stays fixed. A session's mail never has any message in it. No
+address, link or mail goes into a log. Tests use a pretend Resend.
 
 Proton Mail recolors every mail in dark mode, and nothing in a mail turns that off. Light backgrounds and gradients get
 dark and dark text gets light, in rules that beat a style attribute or a class. So the parts that must keep their colors
 have an `id`, and their light colors come from CSS variables. Apps that know neither show the plain colors beside them.
 
 Each mail is one row, waiting or sent, with a keyed hash of its address. It is written before the mail goes out, so a
-restart neither forgets it nor sends another one. There are at most 5 mails about a report, 5 to an address and 50 in all
+restart neither forgets it nor sends another one. What we wrote is read when a mail really goes out.
+A retry has to be the same mail, so the row keeps that text until it is sent or given up. There are at most 5 mails about a report, 5 to an address and 50 in all
 per UTC day. When someone sees our last message, answers, stops the emails or changes the address, a waiting mail is
 canceled. A row goes with its report, or when the UTC day of its last attempt is over if that's later. Each mail
 carries its row's random id as a Resend tag, and the webhook's events bring it back. So a bounce counts even if Resend's

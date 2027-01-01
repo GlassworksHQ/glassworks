@@ -1,6 +1,6 @@
 // Emails about a reply to a private report: who gets one, its links, and the one call to Resend.
-// Nothing here logs an address, a link or a mail. The text is fixed (mail-look.mjs, mail-words.mjs): it never holds
-// anything from a report. Without all three secrets there is no email, and everything else works as before.
+// Nothing here logs an address, a link or a mail. Its words are fixed (mail-look.mjs, mail-words.mjs), but for our own reply
+// or question: never anything else from a report. Without all three secrets there is no email, and everything else works as before.
 import { languages } from './mail-words.mjs';
 import { look } from './mail-look.mjs';
 
@@ -75,8 +75,8 @@ export const tomorrow = (now) => days(now, 1) + 5 * minute;
  * Sends one mail: { sent: true }, or { again: 'soon' | 'tomorrow' }, or {} when trying again can't help. With `none`,
  * Resend turned this request away because of its limits. Otherwise a mail that is tried again may have gone out already.
  */
-export async function sendMail(env, { address, language, key, ...links }) {
-  const { subject, html, text, pictures } = look('report', language, links);
+export async function sendMail(env, { address, language, key, said, ...links }) {
+  const { subject, html, text, pictures } = look('report', language, links, said);
   try {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',

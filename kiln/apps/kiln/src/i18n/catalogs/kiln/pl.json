@@ -568,7 +568,7 @@
   "handoff.elsewhere": "Ta przeglądarka nie ma potwierdzenia dla tego linku. Otwórz go w przeglądarce użytej do wysłania raportu.",
   "handoff.until": "Wygasa: {when}",
   "handoff.contactHint": "E-mail albo Twoja nazwa na GitHubie lub Discordzie",
-  "handoff.contactMail": "Napiszemy tutaj, gdy będzie odpowiedź. Opiekunowie i ich agenci programistyczni widzą Twój adres. Usuwamy go razem z raportem. Nasza usługa pocztowa przechowuje wysłane e-maile do 30 dni.",
+  "handoff.contactMail": "Wyślemy tu naszą odpowiedź. Przeczyta ją każdy, kto ma dostęp do tej skrzynki. Opiekunowie i ich agenci programistyczni widzą Twój adres. Usuwamy go razem z raportem. Nasza usługa pocztowa przechowuje wysłane e-maile do 30 dni.",
   "handoff.expiresWeek": "Gather usunie ten raport i odpowiedzi: {when}. Nasza wiadomość może je przedłużyć, łącznie do dwóch tygodni.",
   "handoff.fileGone": "Usunięto 24 godziny po wysłaniu",
   "handoff.mail.on": "Napiszemy na {address}, gdy będzie odpowiedź",

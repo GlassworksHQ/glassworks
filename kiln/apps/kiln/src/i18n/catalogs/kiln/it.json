@@ -568,7 +568,7 @@
   "handoff.elsewhere": "Questo browser non ha alcuna ricevuta per questo link. Aprilo nel browser usato per inviare il rapporto.",
   "handoff.until": "Scade il {when}",
   "handoff.contactHint": "Un’email, o il tuo nome su GitHub o Discord",
-  "handoff.contactMail": "Ti scriveremo qui quando c’è una risposta. I manutentori e i loro agenti di programmazione vedono il tuo indirizzo. Lo eliminiamo insieme al rapporto. Il nostro servizio email conserva le email inviate fino a 30 giorni.",
+  "handoff.contactMail": "Invieremo qui la nostra risposta. Chi può leggere questa casella può leggerla. I manutentori e i loro agenti di programmazione vedono il tuo indirizzo. Lo eliminiamo insieme al rapporto. Il nostro servizio email conserva le email inviate fino a 30 giorni.",
   "handoff.expiresWeek": "Gather elimina questo rapporto e le relative risposte il {when}. Un nostro messaggio può prolungarli, fino a due settimane in totale.",
   "handoff.fileGone": "Eliminato 24 ore dopo l’invio",
   "handoff.mail.on": "Scriveremo a {address} quando c’è una risposta",

@@ -253,6 +253,7 @@ function replyBox(report) {
         ? 'A reply closes the pending request. It cannot interrupt an upload.'
         : 'A reply closes further requests. Leave out personal details.',
     ),
+    part('small', 'If they left an email address, your reply is also emailed there.'),
   );
   box.append(
     button(
@@ -269,7 +270,7 @@ function replyBox(report) {
 
 // They see the same on their receipt. A reply is there for them either way.
 const mails = {
-  on: 'Gather emails them about a reply they haven’t seen.',
+  on: 'Gather emails them a reply or question they haven’t seen.',
   sent: 'Emailed about a reply.',
   failed: 'The last email didn’t go out.',
   refused: 'We can’t email this address.',

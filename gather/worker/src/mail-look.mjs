@@ -1,4 +1,5 @@
-// The one file that decides what a mail looks like. Everything in it is a fixed word or one of our own links.
+// The one file that decides what a mail looks like. Everything in it is a fixed word, one of our own links or,
+// about a report, what we wrote: shown as the plain text it is.
 //
 // Night glass, in light and dark mode alike. Mail apps drop what they don't know, so in this order:
 // - every surface has a solid color, as an attribute and a style, and every text its own: readable with nothing else;
@@ -12,7 +13,7 @@
 import { marks } from './mail-marks.mjs';
 import { mailWords } from './mail-words.mjs';
 
-export const colors = { page: '#f1f2f5', card: '#0a0b0f', edge: '#2a2d35', title: '#ffffff', text: '#d3d3da', small: '#a9a9b2', foot: '#5f626d', ink: '#14080c', lit: '#fff6ee', night: '#050609', nightFoot: '#8b8d97' };
+export const colors = { page: '#f1f2f5', card: '#0a0b0f', quote: '#15171d', edge: '#2a2d35', title: '#ffffff', text: '#d3d3da', small: '#a9a9b2', foot: '#5f626d', ink: '#14080c', lit: '#fff6ee', night: '#050609', nightFoot: '#8b8d97' };
 const looks = {
   report: { mark: 'kiln', name: 'Kiln', a: '#fdba74', b: '#f43f5e', button: '#fb8168', glow: '#fb7a3c' },
   session: { mark: 'gather', name: 'Gather', a: '#5eead4', b: '#38a9f5', button: '#7bdcf0', glow: '#2dd4bf' },
@@ -36,14 +37,27 @@ const written = (value) => (value instanceof Markup ? value.toString() : escaped
 const markup = (parts, ...values) => new Markup(String.raw({ raw: parts }, ...values.map(written)));
 const table = (attributes, inside) =>
   markup`<table role="presentation" cellpadding="0" cellspacing="0" border="0" ${attributes}>${inside}</table>`;
+/** Text with its line breaks. */
+const lines = (text) => text.split('\n').reduce((all, line) => markup`${all}<br>${line}`);
+/** The first words of a text in one line, for the list of mails. */
+function start(text, length = 140) {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length <= length ? line : line.slice(0, line.lastIndexOf(' ', length)).slice(0, length).replace(/[\ud800-\udbff]$/, '') + '…';
+}
 const link = (to, text, style) => markup`<a href="${to}" style="${style}">${text}</a>`;
 
-/** The mail in `language`: `open`, `stop` and `privacy` are links. `kind`: about a report, or about a session. */
-export function look(kind, language, { open, stop, privacy }) {
+/**
+ * The mail in `language`: `open`, `stop` and `privacy` are links. `kind`: about a report, or about a session. One about a
+ * report has our reply or, if `asked`, our question as its `text`. A session's never has any: rooms have private messages.
+ */
+export function look(kind, language, { open, stop, privacy }, { text: said, asked } = {}) {
   const l = looks[kind],
     c = colors,
     all = mailWords(language),
-    w = kind === 'session' ? { ...all, ...all.session } : all;
+    w =
+      kind === 'session'
+        ? { ...all, ...all.session }
+        : { ...all, body: asked ? all.asks : all.wrote, button: asked ? all.answer : all.see, once: asked ? all.where + ' ' + all.once : all.once };
   const font = (size, line, weight = 400) => `font-family:${fonts};font-size:${size}px;line-height:${line};font-weight:${weight};`;
 
   const lit = { a: l.a, b: l.b, lit: c.lit, ink: c.ink, fill: l.button, glow: l.glow + '70', 'glow-b': l.b + '75' };
@@ -62,11 +76,20 @@ export function look(kind, language, { open, stop, privacy }) {
     markup``,
     markup`<tr><td id="go" bgcolor="${l.button}" style="background-color:${l.button};background-image:${across(l.a, l.b)};border-radius:999px">${link(open, w.button, `display:inline-block;padding:16px 32px;${font(17, 1.2, 600)}color:${c.ink};-webkit-text-fill-color:${c.ink};text-decoration:none`)}</td></tr>`,
   );
+  // Dark by itself, so no app has a reason to recolor it. `dir`: what we wrote can be in any language.
+  const quote =
+    said &&
+    table(
+      markup`width="100%"`,
+      markup`<tr><td dir="auto" bgcolor="${c.quote}" style="background-color:${c.quote};border:1px solid ${c.edge};border-radius:16px;padding:18px 20px;${font(17, 1.55)}color:${c.title};word-break:break-word;overflow-wrap:anywhere">${lines(said)}</td></tr>`,
+    );
+  // With our words in it, they are what counts, and the headline steps back.
+  const top = said ? { space: 40, size: 30, line: 1.15, wide: 'font-size:36px!important;margin-top:48px!important' } : { space: 64, size: 36, line: 1.12, wide: 'font-size:46px!important;line-height:1.08!important;margin-top:78px!important' };
   const card = markup`<td id="card" bgcolor="${c.card}" style="background-color:${c.card};background-image:${glow(lit.glow, lit['glow-b'])};border:1px solid ${c.edge};border-radius:28px">${table(
     markup`width="100%"`,
     markup`<tr><td align="center" style="font-size:0;line-height:0">${lamp}</td></tr><tr><td class="in" style="padding:34px 32px 40px">${name}\
-<h1 class="big" style="margin:64px 0 16px;${font(36, 1.12, 300)}letter-spacing:-.03em;text-wrap:balance;color:${c.title}">${w.title}</h1>\
-<p style="margin:0 0 30px;${font(18, 1.5)}text-wrap:pretty;color:${c.text}">${w.body}</p>${button}\
+<h1 class="big" style="margin:${top.space}px 0 16px;${font(top.size, top.line, 300)}letter-spacing:-.03em;text-wrap:balance;color:${c.title}">${w.title}</h1>\
+<p style="margin:0 0 ${said ? 14 : 30}px;${font(said ? 16 : 18, 1.5)}text-wrap:pretty;color:${c.text}">${w.body}</p>${said ? markup`${quote}<div style="height:26px;line-height:26px;font-size:0">&nbsp;</div>` : ''}${button}\
 <p style="margin:32px 0 0;padding-top:22px;border-top:1px solid ${c.edge};${font(14.5, 1.55)}text-wrap:pretty;color:${c.small}">${w.once}<br>${w.noReply}</p></td></tr>`,
   )}</td>`;
   const quiet = 'color:inherit;text-decoration:underline';
@@ -77,15 +100,15 @@ export function look(kind, language, { open, stop, privacy }) {
   );
   const pageHtml = markup`<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">\
 <meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">\
-<title>${w.title}</title><style>:root{color-scheme:light dark}@media(min-width:560px){.in{padding:34px 44px 44px!important}.big{font-size:46px!important;line-height:1.08!important;margin-top:78px!important}}\
+<title>${w.title}</title><style>:root{color-scheme:light dark}@media(min-width:560px){.in{padding:34px 44px 44px!important}.big{${top.wide}}}\
 @media(prefers-color-scheme:dark){#all,#page{background-color:${c.night}!important}#foot{color:${c.nightFoot}!important}}</style>\
 <style>:root{${Object.entries(lit).map(([name, color]) => `--${name}:${color}`).join(';')}}\
 #card{background-image:${glow(kept('glow'), kept('glow-b'))}!important}#lamp,#go{background-color:${kept('fill')}!important}\
 #lamp{background-image:${lamplight(kept('a'), kept('lit'), kept('b'))}!important}#go{background-image:${across(kept('a'), kept('b'))}!important}\
 #go a{color:${kept('ink')}!important;-webkit-text-fill-color:${kept('ink')}!important}</style></head>\
-<body id="all" style="margin:0;padding:0;background-color:${c.page}"><div style="display:none;max-height:0;overflow:hidden">${w.body}</div>\
+<body id="all" style="margin:0;padding:0;background-color:${c.page}"><div style="display:none;max-height:0;overflow:hidden">${said ? start(said) : w.body}</div>\
 ${body}</body></html>`;
-  const text = [w.title, w.body, `${w.button}: ${open}`, w.once, w.noReply, w.why, `${w.stop}: ${stop}`, `${w.privacy}: ${privacy}`].join('\n\n');
+  const text = [w.title, said ? w.body + '\n\n' + said.replace(/^/gm, '> ') : w.body, `${w.button}: ${open}`, w.once, w.noReply, w.why, `${w.stop}: ${stop}`, `${w.privacy}: ${privacy}`].join('\n\n');
   const pictures = [{ content: marks[l.mark], filename: 'glassworks.png', content_type: 'image/png', content_id: 'mark' }];
   return { subject: w.title, html: pageHtml.toString(), text, pictures };
 }
