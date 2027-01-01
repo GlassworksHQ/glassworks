@@ -3822,8 +3822,8 @@ class PocketModeTest {
             mode.set("ok")
             tap(a, "Try again")
             await("accessDenied cleared on recovery") { true.takeIf { HaAuth.accessDenied == null } }
-            pass(1_000)
-            assertTrue("dashboard reloaded: ${loads().last()}", loads().last().contains("external_auth=1"))
+            // The page is asked for on the main thread, after the token thread has cleared the above.
+            await("dashboard reloaded: ${loads().last()}") { idle(); true.takeIf { "external_auth=1" in loads().last() } }
         } finally {
             clockField.set(HaAuth, realClock)
             server.stop()
