@@ -5,7 +5,7 @@ import { DEFAULT_PANEL } from '@glassworks/frames/words';
 import { validHaUrl } from '@glassworks/setup-channel';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as RadioGroup from '@radix-ui/react-radio-group';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { Network, RadioStep, Setup } from '../wizard/state';
 import { Dashboard } from './Dashboard';
 import type { SetupSteps, WifiSteps } from './channelSetup';
@@ -16,6 +16,7 @@ import { cap, useText } from '../i18n/I18n';
 import { madeFrom } from '../i18n/made';
 import { rich } from '../i18n/rich';
 import { useSetupT } from '../i18n/setup';
+import r from './Radio.module.css';
 
 /** A step's props: a button's work is running (`busy`), what runs it, and the step's state. */
 export type StepProps<K extends Setup['phase']> = { busy: boolean; steps: SetupSteps; setup: Extract<Setup, { phase: K }> };
@@ -247,40 +248,197 @@ export function Panes({ busy, steps, setup, icons }: StepProps<'panes'> & { icon
   );
 }
 
-/**
- * The radio's roles by the panel's ids (RadioStep.OPTIONS): the panel says them in English, as it doesn't know the browser's
- * language. A role this page doesn't know shows as the panel gave it.
- */
-const roles = (t: ReturnType<typeof useSetupT>): Record<string, [name: string, about: string]> => ({
-  off: [t('radio.role.off'), t('radio.role.off.about')],
-  zigbee_tcp: [t('radio.role.coordinator'), t('radio.role.coordinator.about')],
-  thread: [t('radio.role.borderRouter'), t('radio.role.borderRouter.about')],
-  zigbee_router: [t('radio.role.zigbeeRouter'), t('radio.role.zigbeeRouter.about')],
-  thread_router: [t('radio.role.threadRouter'), t('radio.role.threadRouter.about')],
-});
+function RadioChoiceIcon({ kind }: { kind: 'join' | 'connect' | 'off' }) {
+  // Exact LineIcon.kt paths (THREAD, PLUS, CLOCK) so the panel and Kiln share the same visual cue.
+  return (
+    <svg className={r.icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {kind === 'join' && (
+        <path d="M6 4.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 0 1 0 -5z M18 6.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 0 1 0 -5z M10 15.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 0 1 0 -5z M8.4 7.6l7.2 1M7 9.3l2.3 6.3M16.2 10.8L11.7 16" />
+      )}
+      {kind === 'connect' && <path d="M12 5v14M5 12h14" />}
+      {kind === 'off' && <path d="M12 7v5l3.5 2M21 12a9 9 0 1 1 -18 0a9 9 0 0 1 18 0z" />}
+    </svg>
+  );
+}
 
-/** The radio pane's one choice: what the Zigbee/Thread radio does. */
+function RadioCheck() {
+  return (
+    <span className={r.check} aria-hidden="true">
+      <RadioGroup.Indicator>
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+          <path d="M3 8l3 3 7-7" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" />
+        </svg>
+      </RadioGroup.Indicator>
+    </span>
+  );
+}
+
+type RadioCardKind = 'join' | 'connect' | 'off';
+type RadioProtocol = 'zigbee' | 'thread';
+type ActiveRadioMode = 'zigbee_router' | 'thread_router' | 'zigbee_tcp' | 'thread';
+
+interface RadioCardSpec {
+  id: RadioCardKind;
+  modes?: { zigbee: ActiveRadioMode; thread: ActiveRadioMode };
+}
+
+/**
+ * The three cards and the exact five panel mode ids behind them:
+ *   join    + zigbee -> zigbee_router
+ *   join    + thread -> thread_router
+ *   connect + zigbee -> zigbee_tcp
+ *   connect + thread -> thread
+ *   off              -> off
+ */
+const RADIO_CARDS: readonly RadioCardSpec[] = [
+  { id: 'join', modes: { zigbee: 'zigbee_router', thread: 'thread_router' } },
+  { id: 'connect', modes: { zigbee: 'zigbee_tcp', thread: 'thread' } },
+  { id: 'off' },
+];
+
+function cardCopy(t: ReturnType<typeof useSetupT>, id: RadioCardKind): [name: string, about: string] {
+  switch (id) {
+    case 'join': return [t('radio.choice.join'), t('radio.choice.join.about')];
+    case 'connect': return [t('radio.choice.new'), t('radio.choice.new.about')];
+    case 'off': return [t('radio.choice.off'), t('radio.choice.off.about')];
+  }
+}
+
+function modeDetail(t: ReturnType<typeof useSetupT>, mode: ActiveRadioMode): string {
+  switch (mode) {
+    case 'zigbee_router': return t('radio.detail.zigbee_router');
+    case 'thread_router': return t('radio.detail.thread_router');
+    case 'zigbee_tcp': return t('radio.detail.zigbee_tcp');
+    case 'thread': return t('radio.detail.thread');
+  }
+}
+
+function initialRadioPick(mode: string): { card: RadioCardKind; protocol?: RadioProtocol } {
+  switch (mode) {
+    case 'zigbee_router': return { card: 'join', protocol: 'zigbee' };
+    case 'thread_router': return { card: 'join', protocol: 'thread' };
+    case 'zigbee_tcp': return { card: 'connect', protocol: 'zigbee' };
+    case 'thread': return { card: 'connect', protocol: 'thread' };
+    default: return { card: 'off' };
+  }
+}
+
+function offeredProtocols(spec: RadioCardSpec, offeredIds: ReadonlySet<string>): RadioProtocol[] {
+  if (!spec.modes) return [];
+  const list: RadioProtocol[] = [];
+  if (offeredIds.has(spec.modes.zigbee)) list.push('zigbee');
+  if (offeredIds.has(spec.modes.thread)) list.push('thread');
+  return list;
+}
+
+/** The radio pane's one choice: three cards, with Zigbee | Thread inside the two active ones. */
 export function Radio({ busy, steps, setup }: StepProps<'radio'>) {
   const t = useSetupT();
   const tx = useText();
-  const [mode, setMode] = useState(setup.radio.mode);
-  const said = roles(t);
+  const pickHintId = useId();
+  const offeredIds = new Set(setup.radio.options.map((o) => o.id));
+  const cards = RADIO_CARDS.filter((c) => c.id === 'off' || offeredProtocols(c, offeredIds).length > 0);
+  const [pick, setPick] = useState<{ card: RadioCardKind; protocol?: RadioProtocol }>(() => {
+    const start = initialRadioPick(setup.radio.mode);
+    const match = cards.find((c) => c.id === start.card);
+    if (!match || !match.modes) return { card: 'off' };
+    const protos = offeredProtocols(match, offeredIds);
+    if (start.protocol && protos.includes(start.protocol)) return start;
+    return protos.length === 1 ? { card: match.id, protocol: protos[0] } : { card: 'off' };
+  });
+
+  const activeCard = cards.find((c) => c.id === pick.card) ?? cards.find((c) => c.id === 'off') ?? cards[0];
+  const activeProtos = activeCard ? offeredProtocols(activeCard, offeredIds) : [];
+  const selectedProtocol = pick.protocol && activeProtos.includes(pick.protocol)
+    ? pick.protocol
+    : (activeProtos.length === 1 ? activeProtos[0] : undefined);
+  const resolvedMode = activeCard?.id === 'off'
+    ? 'off'
+    : (activeCard?.modes && selectedProtocol ? activeCard.modes[selectedProtocol] : undefined);
+  const needsProtocol = activeCard?.id !== 'off' && resolvedMode === undefined;
+
+  const chooseCard = (next: string) => {
+    const spec = cards.find((c) => c.id === next);
+    if (!spec) return;
+    if (spec.id === 'off') { setPick({ card: 'off' }); return; }
+    const protos = offeredProtocols(spec, offeredIds);
+    // Single offered protocol resolves immediately; two offered protocols wait for an explicit Zigbee/Thread pick.
+    setPick({ card: spec.id, protocol: protos.length === 1 ? protos[0] : undefined });
+  };
+
+  const urgentNote = setup.error ? undefined : (!setup.radio.helper || setup.busy ? setup.note : undefined);
+
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('radio.title')}</h2>
       <p className="lede">{t('radio.lede')}</p>
-      <RadioGroup.Root className="list" value={mode} onValueChange={setMode} aria-label={t('radio.label')} disabled={setup.busy}>
-        {setup.radio.options.map((o) => (
-          <RadioGroup.Item key={o.id} value={o.id} className="opt" disabled={!setup.radio.helper && o.id !== 'off'}>
-            <span className="rd" />
-            <span className="t"><span>{said[o.id]?.[0] ?? o.label}{o.experimental && <em className="tag">{t('radio.experimental')}</em>}</span><small>{said[o.id]?.[1] ?? o.detail}</small></span>
-          </RadioGroup.Item>
-        ))}
+      <RadioGroup.Root className={r.choices} value={activeCard?.id ?? 'off'} onValueChange={chooseCard} aria-label={t('radio.label')} disabled={setup.busy}>
+        {cards.map((c) => {
+          const selected = activeCard?.id === c.id;
+          const disabled = !setup.radio.helper && c.id !== 'off';
+          const protos = offeredProtocols(c, offeredIds);
+          const single = protos.length === 1 ? protos[0] : undefined;
+          const pickedMode = selected && c.modes && selectedProtocol ? c.modes[selectedProtocol] : undefined;
+          const [title, about] = cardCopy(t, c.id);
+          return (
+            <div key={c.id} className={r.card} data-selected={selected ? '' : undefined} data-disabled={disabled ? '' : undefined}>
+              <RadioGroup.Item value={c.id} className={r.cardBtn} disabled={disabled}>
+                <RadioChoiceIcon kind={c.id} />
+                <span className={r.copy}>
+                  <span className={r.name}>{title}</span>
+                  <span className={r.detail}>{about}</span>
+                </span>
+                <RadioCheck />
+              </RadioGroup.Item>
+              {selected && c.modes && (
+                <div className={r.sub}>
+                  {single ? (
+                    <p className={r.only}>
+                      <b>{t(`radio.protocol.${single}`)}</b>
+                      {pickedMode ? ` — ${modeDetail(t, pickedMode)}` : ''}
+                    </p>
+                  ) : (
+                    <>
+                      <RadioGroup.Root
+                        className={r.halves}
+                        value={selectedProtocol ?? ''}
+                        onValueChange={(v) => setPick({ card: c.id, protocol: v as RadioProtocol })}
+                        aria-label={t('radio.protocol.label')}
+                        disabled={setup.busy || disabled}
+                      >
+                        {protos.map((proto) => (
+                          <RadioGroup.Item key={proto} value={proto} className={r.half} disabled={setup.busy || disabled}>
+                            <span className={r.dot} aria-hidden="true"><RadioGroup.Indicator /></span>
+                            <span>{t(`radio.protocol.${proto}`)}</span>
+                          </RadioGroup.Item>
+                        ))}
+                      </RadioGroup.Root>
+                      {pickedMode && <p className={r.subHint}>{modeDetail(t, pickedMode)}</p>}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </RadioGroup.Root>
-      <p className={setup.error ? 'status err' : 'status'} role="status">{tx(setup.error ?? setup.note)}</p>
+      {(setup.error || urgentNote) && (
+        <p className={setup.error ? 'status err' : 'status'} role={setup.error ? 'alert' : 'status'}>{tx(setup.error ?? urgentNote)}</p>
+      )}
       <Foot>
-        <button type="button" className="btn ghost" disabled={setup.busy || busy} onClick={() => void steps.click('finish', () => steps.finish())}>{t('radio.skip')}</button>
-        <button type="button" className="btn ember" disabled={setup.busy || busy} onClick={() => void steps.click('radio', () => steps.applyRadio(mode))}>{t('common.finish')}</button>
+        {setup.error
+          ? <button type="button" className="btn ghost" disabled={setup.busy || busy} onClick={() => void steps.click('finish', () => steps.finish())}>{t('radio.skip')}</button>
+          : <span />}
+        {needsProtocol && <span id={pickHintId} className="small foot-why">{t('radio.pickProtocol')}</span>}
+        <button
+          type="button"
+          className="btn ember"
+          disabled={setup.busy || busy || !resolvedMode}
+          aria-describedby={needsProtocol ? pickHintId : undefined}
+          onClick={() => { if (resolvedMode) void steps.click('radio', () => steps.applyRadio(resolvedMode)); }}
+        >
+          {activeCard?.id === 'off' ? t('common.finish') : t('common.continue')}
+        </button>
       </Foot>
     </section>
   );
