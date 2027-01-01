@@ -446,6 +446,7 @@ class ButtonCardFlexAndLayoutTest {
         check("its shape's width", 40 / shape, 40f, 40f, """{"width": "auto"}, {"height": "40px"}""")
         check("no width, so the card's 40%", 80f, 40f, 40f, """{"height": "40px"}""")
         check("its shape's width under a max-height", 25 / shape, 25f, 25f, """{"width": "auto"}""", lines("icon", """"max-height": "25px""""))
+        check("auto width follows the capped height", 25 / shape, 25f, 25f, """{"width": "auto"}, {"height": "80px"}""", lines("icon", """"max-height": "25px""""))
         check("the file's own size", 64f, 64f, 64f, """{"width": "auto"}""", file = solidBitmap(64, 64, Color.RED))
         check("auto, % of a cell with a height", 45 / shape, 45f, 90f, """{"width": "auto"}, {"height": "50%"}""", lines("img_cell", """"height": "90px""""))
         check("the icon's max-height", 80f, 25f, 25f, """{"width": "80px"}""", lines("icon", """"max-height": "25px""""))
