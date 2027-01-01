@@ -139,7 +139,7 @@ object SettingsChange {
                     return Validation.Invalid(code, msg)
                 }
                 item.problem(v)?.let { return Validation.Invalid("out_of_range", it) }
-                val normalized = if (item.kind == SettingsItem.TextKind.COLOR) "#" + v.removePrefix("#").lowercase() else v
+                val normalized = if (item.kind == SettingsItem.TextKind.COLOR) "#" + v.removePrefix("#").lowercase() else item.saves(v)
                 val display = runCatching { if (normalized.isBlank()) item.shown(normalized).ifBlank { item.hint } else item.shown(normalized) }.getOrDefault(normalized)
                 Validation.Ok(normalized, display)
             }
