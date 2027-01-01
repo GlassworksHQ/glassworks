@@ -145,7 +145,7 @@ Next, Kiln installs the Glassworks app as the panel's home screen and walks you 
 <table>
 <tr>
 <td width="50%"><img src="../../../docs/img/kiln/app.webp" alt="Language and time: Language American English (en-US), Time zone America/New York, 12-hour or 24-hour, On-screen keyboard checked. Takes about a minute. Button: Install Glassworks."></td>
-<td width="50%"><img src="../../../docs/img/kiln/app-installing.webp" alt="Installing Glassworks. Keep it plugged in. Steps: install Glassworks (Android installs it and optimises it for this panel), make it the panel's home screen, install the on-screen keyboard, apply your time zone, language and clock, first start."></td>
+<td width="50%"><img src="../../../docs/img/kiln/app-installing.webp" alt="Installing Glassworks. Kiln is working: keep your panel plugged in, usually about a minute. Step 1 of 5: Install Glassworks (Now), Make it your home screen, Install the on-screen keyboard, Set your language, time zone, and clock, Start Glassworks."></td>
 </tr>
 <tr>
 <td><em>Confirm your regional preferences. On an already-installed panel, this screen reads <b>Update Glassworks</b>.</em></td>
@@ -160,7 +160,7 @@ Your chosen time zone is preserved automatically across reboots (see [Time zone]
 <table>
 <tr>
 <td width="50%"><img src="../../../docs/img/kiln/wifi-new.webp" alt="Connect to Wi-Fi. Networks in range: Home Net (selected), Home Net 5G, Neighbours, Cafe Guest, Type a network name. A password field and buttons Connect and Do it on the panel."></td>
-<td width="50%"><img src="../../../docs/img/kiln/wifi-fail.webp" alt="Couldn't join Home Net. Sent to the panel over USB: done. The panel joins the network: failed. The panel could not join that network. Check the password, or that the network is in range. Button: Try again."></td>
+<td width="50%"><img src="../../../docs/img/kiln/wifi-fail.webp" alt="Couldn't join Home Net. Step 2 of 3: Send it to the panel over USB (Done), The panel joins the network (Stopped), Check it's connected. The panel could not join that network. Check the password, or that the network is in range. Buttons: Try again and Do it on the panel."></td>
 </tr>
 <tr>
 <td><em>Select your network, or choose <b>Other…</b> for a hidden SSID.</em></td>
@@ -170,7 +170,7 @@ Your chosen time zone is preserved automatically across reboots (see [Time zone]
 
 **Home Assistant:** Confirm the server or enter its full address and click **Sign in**. Kiln opens the panel’s sign-in link in a new window or tab. The panel redirects you to Home Assistant. Check that you’re on your Home Assistant site before entering your password. After sign-in, Kiln advances automatically. If nothing opens, allow pop-ups for Kiln and try again. You can also skip this step and sign in on the panel.
 
-<img src="../../../docs/img/kiln/home-assistant.webp" alt="Sign in to Home Assistant. Found at homeassistant.local:8123. An Address field. Link: Skip, sign in on the panel. Button: Sign in." width="100%">
+<img src="../../../docs/img/kiln/home-assistant.webp" alt="Sign in to Home Assistant. We found your Home Assistant at homeassistant.local:8123. An Address field. Buttons: Sign in and Sign in on the panel." width="100%">
 
 *Don't forget to also click **Add** on the discovered ESPHome device inside Home Assistant under **Settings → Devices & services**.*
 
@@ -178,7 +178,7 @@ Your chosen time zone is preserved automatically across reboots (see [Time zone]
 
 <table>
 <tr>
-<td width="50%"><img src="../../../docs/img/kiln/radio.webp" alt="What should the radio do? Off (selected), Zigbee coordinator, Thread border router, Zigbee router (repeater), Thread router (repeater). Current status: Off: radio idle. Buttons: Back, Skip, leave it as it is, Finish."></td>
+<td width="50%"><img src="../../../docs/img/kiln/radio.webp" alt="What should the radio do? Off (selected), Zigbee coordinator, Thread border router, Zigbee router (repeater), Thread router (repeater). Buttons: Finish and Skip for now."></td>
 <td width="50%"><img src="../../../docs/img/kiln/radio-next.webp" alt="Use the radio in Home Assistant, after choosing Zigbee coordinator: first add the panel to Home Assistant; add the radio (radio type EZSP, serial path socket://192.0.2.50:6638 with a Copy link); pair your Zigbee devices; using Zigbee2MQTT instead. The first three steps have an Open in Home Assistant link; the Zigbee2MQTT step has Copy links for its values."></td>
 </tr>
 <tr>
@@ -218,8 +218,8 @@ If an error occurs, Kiln pauses and clearly states three things: what happened, 
 
 <table>
 <tr>
-<td width="50%"><img src="../../../docs/img/kiln/error.webp" alt="It disconnected. Nothing was written. Try a cable straight into this computer. Link: More help. Button: Try again."></td>
-<td width="50%"><img src="../../../docs/img/kiln/error-written.webp" alt="Something went wrong while writing. Part of the new software was written. Don't unplug it yet: put it in recovery mode again and use Undo with your backup. Links: More help, Try again. Button: Undo with your backup."></td>
+<td width="50%"><img src="../../../docs/img/kiln/error.webp" alt="Your panel disconnected. Don't worry, nothing was written to your panel. Plug the cable straight into this computer (not a hub) or try another USB port, then try again. Button: Try again. Link: More help."></td>
+<td width="50%"><img src="../../../docs/img/kiln/error-written.webp" alt="Kiln couldn't finish writing. Part of the new software was written to your panel. Put your panel back in recovery mode and use Undo with your saved backup. Buttons: Download backup, Undo install, and Try again. Link: More help."></td>
 </tr>
 <tr>
 <td><em><b>Nothing was written:</b> your panel is untouched. Fix the cable or driver issue and click <b>Try again</b>.</em></td>
