@@ -262,7 +262,7 @@ async function owner(req, env, path, cors, isLocal) {
   if (input.op === 'create') {
     const known =
       knownKeys(input, ['op', 'facts', 'keep', 'mail']) &&
-      [undefined, 'week'].includes(input.keep) &&
+      [undefined, 'week', 'month'].includes(input.keep) &&
       (input.mail === undefined || mailLanguage(input.mail));
     if (!known) return json(400, undefined, cors);
     if (await tooOften(req, env, isLocal)) return json(429, undefined, cors);
@@ -283,7 +283,7 @@ export async function handoff(req, env, url, isLocal) {
   try {
     // What Kiln may promise before anything is sent. A Gather from before this doesn't answer it.
     if (url.pathname === '/kiln-reports/offers' && req.method === 'GET')
-      return fromKiln ? json(200, { week: true, mail: mailReady(env), ...(replyReady(env) && { answers: true }) }, cors) : json(403);
+      return fromKiln ? json(200, { week: true, month: true, mail: mailReady(env), ...(replyReady(env) && { answers: true }) }, cors) : json(403);
     if (url.pathname.startsWith('/kiln-reports/link')) {
       if (!fromKiln) return json(403);
       return await linked(req, env, url.pathname, cors, isLocal);

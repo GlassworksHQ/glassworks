@@ -153,8 +153,12 @@ private report. Room credentials, observers and public issue forms have no acces
    separate permission. Gather checks the Android header, length and SHA-256 before making a complete
    file available. The file limit is 64 MiB. Interrupted transfers resume in 4 MiB parts. Unfinished
    uploads expire after 30 minutes without progress.
-4. The owner can delete a delivery early. Otherwise a report lives a week, at least a week after your last
-   message and two weeks at most. A boot image goes 24 hours after its upload. The Worker denies expired reads even
+4. The owner can delete a delivery early. Otherwise a report goes once nothing happened to it for a month (30 days, the same
+   [`idleMs`](worker/src/idle.mjs) as a session). Something happens when its owner opens the receipt, changes, answers or sends
+   something there or answers by email, and when you reply or ask. Reading the inbox doesn't count, or an agent that looks
+   every hour would keep every report forever. An older Kiln asks for a week (at least a week after your last message, two
+   weeks at most) or for nothing (a day), and its reports keep that. There can be 4,096 reports at once, and then
+   Gather takes no new ones. The inbox says so from three quarters on. A boot image goes 24 hours after its upload. The Worker denies expired reads even
    before cleanup. Delete any downloaded copies after use. The service cannot recall them.
 
 For a local walkthrough, run the Worker above and start Kiln on 127.0.0.1 port 5174. Open
@@ -577,7 +581,7 @@ answer never reached us.
 A mail's link opens the reply for a week from the first attempt to send it, as often as needed and in any browser. It
 needs a press of the button, so a mail filter that opens links doesn't count as someone who read the reply. Every browser
 reads with a key of its own (the last 50 for each link), which ends with the link. A newer mail ends no older link.
-The report stays for that week too, within its two weeks. Only a link someone asked for again doesn't keep it: that takes
+The report stays for that week too, within its two weeks if it has those. Only a link someone asked for again doesn't keep it: that takes
 no more than the report's id.
 Changing the address ends them all, and so does deleting the report. Whoever has the mail can read the title, where the
 install stopped, our last message and what we asked. Never the note, contact, log lines, answers or files, and it changes

@@ -11,6 +11,24 @@ export const week = 7 * day;
 /** Our last message stays readable this long, like the link in its mail, but no report lives longer than `longest`. */
 export const readable = 7 * day;
 export const longest = 14 * day;
+/** Whether activity moves this report's end: one from a Kiln that says a month. The others never live past `longest`. */
+export const renews = (r) => r.expires - r.created > longest;
+/**
+ * How many reports there can be at once. They used to stay a week, and 1,024 was about 146 a day. With a month, this keeps
+ * that many a day. Every one of them at its largest still fits the inbox many times over.
+ */
+export const maxReports = 4096;
+const longestTimer = 2 ** 31 - 1;
+/** Runs `then` at a time that can be a month away. A browser runs a timer of more than about 24 days at once. Returns how to stop it. */
+export function atTime(time, then) {
+  let timer;
+  const wait = () => {
+    const left = time - Date.now();
+    timer = setTimeout(left > longestTimer ? wait : then, Math.min(Math.max(0, left), longestTimer));
+  };
+  wait();
+  return () => clearTimeout(timer);
+}
 /** The longest message of ours, and the most that is kept of an answer by email. */
 export const longestText = 1200;
 export const digest = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);

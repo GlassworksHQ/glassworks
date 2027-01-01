@@ -6,6 +6,9 @@ export declare const week: number;
 export declare const readable: number;
 export declare const longest: number;
 export declare const longestText: number;
+export declare const maxReports: number;
+export declare function renews(r: Pick<Receipt, 'created' | 'expires'>): boolean;
+export declare function atTime(time: number, then: () => void): () => void;
 export declare function open(report: Pick<Receipt, 'reply' | 'messages'>): boolean;
 export declare function digest(value: unknown): value is string;
 export declare function reportId(value: unknown): value is string;
@@ -94,6 +97,8 @@ export interface Receipt {
 export interface Offers {
   /** A report lives a week when Kiln asks for it. */
   week: boolean;
+  /** Or until nothing happened to it for a month. */
+  month?: boolean;
   /** Emails about a reply go out. */
   mail: boolean;
   /** They can be answered by email. */

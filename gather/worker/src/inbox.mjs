@@ -13,6 +13,7 @@ import {
   longestText,
   mailAddress,
   maxBoot,
+  maxReports,
   normalizeContact,
   open as canWrite,
   optionsFor,
@@ -22,6 +23,7 @@ import {
   validReport,
   week,
 } from '../public/kiln-report.mjs';
+import { idleMs } from './idle.mjs';
 import { reportFiles, reportQuestions, reportWords } from './local-catalog.mjs';
 import { kilnOrigin } from './kiln.mjs';
 import {
@@ -47,10 +49,11 @@ import {
 } from './mail.mjs';
 import { mailWords } from './mail-words.mjs';
 
-const maxReports = 1024;
 const retryCleanup = 60_000;
 const day = 24 * 60 * 60_000;
 const staleUpload = 30 * 60_000;
+/** An open receipt asks every 20 seconds. Its end only moves when that gains this much. */
+const gain = 60 * 60_000;
 /** Browsers that can read with one link at a time. One more takes the place of the first. */
 const maxReaders = 50;
 const problem = (status, data) => (data === undefined ? { status } : { status, data });
@@ -141,9 +144,21 @@ export class KilnInbox extends DurableObject {
     for (const key of keys) this.sql.exec('INSERT OR IGNORE INTO discard VALUES (?)', key);
   }
 
-  /** Keeps a report for at least `time` from now, but never longer than two weeks. One that was promised a day keeps that. */
+  /** Keeps a report that was promised a week for at least `time` from now, but never longer than two weeks. */
   #stay(r, time) {
     if (r.keep === 'week') r.expires = Math.min(r.created + longest, Math.max(r.expires, Date.now() + time));
+  }
+
+  /**
+   * The owner did something with the report, or we wrote to them. One that was promised a month without activity has it
+   * again from now. The others keep what they were promised. Looking through the inbox is no activity: the maintainers'
+   * agents do that every hour, and no report would ever end. Returns whether its end moved.
+   */
+  #active(r, least = 0) {
+    const expires = Date.now() + idleMs;
+    if (r.keep !== 'month' || expires - r.expires < least) return false;
+    r.expires = expires;
+    return true;
   }
 
   #stopUpload(r) {
@@ -155,9 +170,9 @@ export class KilnInbox extends DurableObject {
   #retire(r) {
     this.#stopUpload(r);
     if (r.file) this.#discard([r.file.object]);
-    // An early deletion retains only the id until the original deadline, so retrying a lost
-    // creation response cannot bring the deleted delivery back.
-    this.sql.exec('UPDATE reports SET data = NULL WHERE id = ?', r.id);
+    // An early deletion retains only the id for a day, so retrying a lost creation response
+    // cannot bring the deleted delivery back.
+    this.sql.exec('UPDATE reports SET data = NULL, expires = MIN(expires, ?) WHERE id = ?', Date.now() + day, r.id);
     this.#cancelMail(r.id);
     this.#forgetMail();
   }
@@ -190,26 +205,32 @@ export class KilnInbox extends DurableObject {
   async alarm() {
     const now = Date.now();
     let next = Infinity;
-    for (const row of this.sql.exec('SELECT * FROM reports').toArray()) {
-      if (row.expires <= now) {
-        if (row.data) this.#retire(JSON.parse(row.data));
-        this.sql.exec('DELETE FROM reports WHERE id = ?', row.id);
+    const text = (id) => JSON.parse(this.sql.exec('SELECT data FROM reports WHERE id = ?', id).one().data);
+    // Only the times, never all the reports at once: there can be thousands.
+    const times = this.sql
+      .exec(
+        "SELECT id, expires, data IS NULL AS gone, json_extract(data, '$.file.until') AS file, json_extract(data, '$.upload.updated') AS upload FROM reports",
+      )
+      .toArray();
+    for (const { id, expires, gone, file, upload } of times) {
+      if (expires <= now) {
+        if (!gone) this.#retire(text(id));
+        this.sql.exec('DELETE FROM reports WHERE id = ?', id);
         continue;
       }
-      next = Math.min(next, row.expires);
-      const r = row.data && JSON.parse(row.data);
-      if (r?.file?.until <= now) {
+      next = Math.min(next, expires);
+      if (file && file <= now) {
+        const r = text(id);
         this.#dropFile(r);
         this.#save(r, true);
-      } else if (r?.file?.until) next = Math.min(next, r.file.until);
-      if (r?.upload) {
-        const deadline = r.upload.updated + staleUpload;
-        if (deadline <= now) {
-          this.#stopUpload(r);
-          r.request.id = crypto.randomUUID();
-          this.#save(r, true);
-        } else next = Math.min(next, deadline);
-      }
+      } else if (file) next = Math.min(next, file);
+      if (!upload) continue;
+      if (upload + staleUpload <= now) {
+        const r = text(id);
+        this.#stopUpload(r);
+        r.request.id = crypto.randomUUID();
+        this.#save(r, true);
+      } else next = Math.min(next, upload + staleUpload);
     }
     if (Number.isFinite(next)) await this.#schedule(next);
     await this.#mailAlarm();
@@ -535,6 +556,7 @@ export class KilnInbox extends DurableObject {
     if (all >= answerLimits.day) return 'later';
     this.sql.exec('INSERT INTO answers (id, report, at) VALUES (?, ?, ?)', key, r.id, Date.now());
     const ours = Math.max(r.reply?.at ?? 0, r.request?.at ?? 0);
+    this.#active(r);
     const message = { id: crypto.randomUUID(), from: 'owner', at: Math.max(Date.now(), ours + 1), text: text || undefined, cut, files: files || undefined };
     r.messages = [...(r.messages ?? []), message];
     if (messageId) r.mail.thread = [...(r.mail.thread ?? []).filter((m) => m !== messageId), messageId].slice(-5);
@@ -594,17 +616,18 @@ export class KilnInbox extends DurableObject {
   }
 
   list() {
-    const summaries = this.sql
-      .exec('SELECT data FROM reports WHERE expires > ? AND data IS NOT NULL ORDER BY expires DESC', Date.now())
-      .toArray()
-      .map((row) => {
-        const { id, frame, body, opened, request, created, expires, reply, items, messages = [] } = JSON.parse(row.data);
-        // Whatever the owner sent after our last message, in Kiln or by email.
-        const ours = (request ?? reply)?.at ?? 0;
-        const news = [...items, ...messages.filter((m) => m.from === 'owner')].some((m) => m.at > ours);
-        const status = news ? 'updated' : request ? 'waiting' : reply ? 'replied' : opened ? 'opened' : 'new';
-        return { id, frame, subject: body.split('\n')[0], created, expires, status };
-      });
+    const summaries = [];
+    // One after the other: all the texts together could be too much.
+    for (const row of this.sql.exec('SELECT data FROM reports WHERE expires > ? AND data IS NOT NULL', Date.now())) {
+      const { id, frame, body, opened, request, created, expires, reply, items, messages = [] } = JSON.parse(row.data);
+      // Whatever the owner sent after our last message, in Kiln or by email.
+      const ours = (request ?? reply)?.at ?? 0;
+      const news = [...items, ...messages.filter((m) => m.from === 'owner')].some((m) => m.at > ours);
+      const status = news ? 'updated' : request ? 'waiting' : reply ? 'replied' : opened ? 'opened' : 'new';
+      summaries.push({ id, frame, subject: body.split('\n')[0], created, expires, status });
+    }
+    // The newest first. Their ends say nothing about that now.
+    summaries.sort((a, b) => b.created - a.created);
     return { status: 200, data: summaries, unread: this.#unread() };
   }
 
@@ -621,7 +644,7 @@ export class KilnInbox extends DurableObject {
     }
     if (this.sql.exec('SELECT COUNT(*) AS n FROM reports').one().n >= maxReports) return problem(429);
     const now = Date.now();
-    const expires = now + (keep === 'week' ? week : lifetime);
+    const expires = now + ({ week, month: idleMs }[keep] ?? lifetime);
     const r = { id, ...report, mail: mail && { ...mail, count: 0 }, keep, created: now, expires, items: [] };
     this.#save(r, true);
     await this.#schedule(expires);
@@ -634,9 +657,9 @@ export class KilnInbox extends DurableObject {
   view(id, owner) {
     const r = this.#read(id);
     if (!r) return problem(410);
-    if (owner || r.opened) return this.#shown(r, owner);
-    r.opened = Date.now();
-    return this.#save(r, false);
+    if (owner ? !this.#active(r, gain) : r.opened) return this.#shown(r, owner);
+    if (!owner) r.opened = Date.now();
+    return this.#save(r, owner);
   }
 
   async maintain(id, action) {
@@ -656,6 +679,7 @@ export class KilnInbox extends DurableObject {
     } else return problem(400);
     r.opened ||= Date.now();
     this.#stay(r, readable);
+    this.#active(r);
     // A mail that waits is about this message now, whoever asked for it. Without one left, the inbox has to say so.
     const before = this.#row(r.mail?.last);
     if (r.mail) {
@@ -678,9 +702,12 @@ export class KilnInbox extends DurableObject {
     if (!r) return problem(410);
     if (action.op === 'delete' && knownKeys(action, ['op'])) {
       this.#retire(r);
+      await this.#schedule(Date.now() + day);
       await this.#cleanup();
       return problem(204);
     }
+    // Kept only by what is saved below: a refused action is none.
+    this.#active(r);
     if (action.op === 'seen' && knownKeys(action, ['op', 'at'])) {
       // `at` is the message on their screen. If it isn't the last one, or the page doesn't say, the mail still goes out.
       this.#here(r, Number.isSafeInteger(action.at) && action.at >= (r.request ?? r.reply)?.at);
@@ -717,7 +744,7 @@ export class KilnInbox extends DurableObject {
         return problem(400);
       if (r.upload) {
         if (r.upload.sha !== action.sha || r.upload.size !== action.size) return problem(409);
-        return this.#shown(r, true);
+        return this.#save(r, true);
       }
       r.upload = {
         id: crypto.randomUUID(),
@@ -767,6 +794,7 @@ export class KilnInbox extends DurableObject {
   async commitPart(id, upload, offset, length, object) {
     const r = this.#grant(id, upload, offset, length);
     if (!r) return problem(409);
+    this.#active(r);
     const u = r.upload;
     u.offset += length;
     if (u.offset === u.size) {

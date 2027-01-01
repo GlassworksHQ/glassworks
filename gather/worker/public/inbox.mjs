@@ -1,6 +1,6 @@
 // The Inbox tab: private Kiln reports, with the list beside the open one, and the shared install counts.
 import { part } from './uplight.mjs';
-import { digest, maxBoot, open as canWrite, optionsFor, reportId } from './kiln-report.mjs';
+import { atTime, digest, maxBoot, maxReports, open as canWrite, optionsFor, renews, reportId } from './kiln-report.mjs';
 import { installs } from './install-trends.mjs';
 
 const root = document.getElementById('inbox');
@@ -62,8 +62,9 @@ let generation = 0;
 // The report that was asked for last, and the generation it was asked in.
 let wanted = { id: '', turn: 0 };
 let listing = 0;
-let expireTimer;
-let listTimer;
+/** They stop the timer for the open report's end, and for the next end in the list. */
+let stopExpiry = () => {};
+let stopList = () => {};
 function button(label, fn, cls) {
   const b = part('button', label, cls);
   b.type = 'button';
@@ -112,7 +113,7 @@ async function api(path, action, binary = false) {
 }
 
 function close(stop = true) {
-  clearTimeout(expireTimer);
+  stopExpiry();
   if (stop) generation++;
   current = '';
   root.classList.remove('reading');
@@ -306,20 +307,19 @@ const unmailed = (r) =>
   `Your last message wasn’t emailed. A report gets five emails${r.answers ? ' until its owner answers by email' : ''}. They can still read it in Kiln.`;
 
 function display(r) {
-  clearTimeout(expireTimer);
+  stopExpiry();
   current = shown = r.id;
   generation++;
   status.textContent = '';
   if (!canWrite(r)) drafts.delete(r.id);
   // An expired report leaves the page too, also while another tab is open.
-  expireTimer = setTimeout(
-    () => {
-      if (!trends) return failure({ status: 410 });
-      drafts.delete(r.id);
-      current = '';
-    },
-    Math.max(0, r.expires - Date.now()),
-  );
+  stopExpiry = atTime(r.expires, () => {
+    // Its owner may have used it meanwhile, and then it's still there.
+    if (renews(r)) return void (trends || read(r.id));
+    if (!trends) return failure({ status: 410 });
+    drafts.delete(r.id);
+    current = '';
+  });
   const columns = part('div', '', 'columns'),
     facts = part('div', '', 'stack'),
     aside = part('aside', '', 'stack');
@@ -356,7 +356,10 @@ function display(r) {
       'p',
       'Only the owner, signed-in maintainers and their authorized coding agents. Room invitations give no access.',
     ),
-    part('p', 'Deleted ' + date(r.expires) + '. Downloaded copies cannot be recalled.'),
+    part(
+      'p',
+      'Deleted ' + date(r.expires) + (renews(r) ? ', a month after the last activity. Reading it here doesn’t count.' : '.') + ' Downloaded copies cannot be recalled.',
+    ),
   );
   aside.append(...replyBox(r), visibility);
   columns.append(facts, aside);
@@ -404,6 +407,8 @@ function drawList() {
   );
   if (!rows.length)
     box.append(part('p', 'No active reports. An owner can send one from a stopped install in Kiln.'));
+  if (rows.length > maxReports * 0.75)
+    box.prepend(part('p', `The inbox holds ${rows.length.toLocaleString()} of ${maxReports.toLocaleString()} reports. Once it’s full, it takes no new ones.`, 'unread'));
   if (unread) box.prepend(unreadNotice(unread));
   if (focused) box.querySelector('[data-id="' + focused + '"]')?.focus();
   mark();
@@ -422,12 +427,9 @@ async function list(quiet = false) {
     const gone = !!current && !rows.some((row) => row.id === current);
     if (gone) forget();
     drawList();
-    clearTimeout(listTimer);
+    stopList();
     if (rows.length)
-      listTimer = setTimeout(
-        () => void list(),
-        Math.max(100, Math.min(...rows.map((r) => r.expires)) - Date.now()),
-      );
+      stopList = atTime(Math.max(Date.now() + 100, rows.reduce((first, r) => Math.min(first, r.expires), Infinity)), () => void list());
     return !gone;
   } catch (e) {
     if (before === listing && !quiet) failure(e);
@@ -511,7 +513,7 @@ export function update(page) {
 export function clear() {
   host = undefined;
   close();
-  clearTimeout(listTimer);
+  stopList();
   listing++;
   rows = [];
   shown = '';
