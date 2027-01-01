@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import android.app.Application
 import dev.glassworks.engine.vitro.camera.CameraDoorbell
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -17,9 +18,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** What rules a doorbell out before a camera's video may be delayed. The entities are those HA's integrations make. */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class CameraDoorbellTest {
     private val store = EntityStore()
 
