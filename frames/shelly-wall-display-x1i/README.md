@@ -78,9 +78,15 @@ What works today on real hardware (verified through stock Shelly `2.8.7`, with S
 If Home Assistant stops answering, the relays fill the screen, one lamp each: tap a lamp to switch it. Name
 them on the relay page, or from Home Assistant with *Relay N name* (off until you enable them).
 
-The relays and the wired wall switch are verified on a powered wall base. The app always lists two relays, so with the
-1-output base, ignore the second one. Still to verify: the readings the 2-output and dimmer bases send over
-`/dev/ttyS5`.
+On the panel or in Manage, open **Relay → Wall base** and choose **1 output** for the included base.
+The default is **2 outputs** so existing installations keep both controls. Choosing one hides relay 2
+and its name on the panel, in Manage and in Home Assistant. When you choose **1 output**, the app
+checks relay 2. If it's on or the app can't read its state, the app keeps both controls.
+Changing the setting never switches a load. Choose **2 outputs** to bring back the second control
+and its saved name.
+
+The relays and the wired wall switch are verified on a powered wall base.
+[Automatic base detection](research/wall-base.md) is still unverified.
 
 ## Install
 
@@ -132,6 +138,7 @@ seeing the panel until you roll the driver back in Device Manager.
 |---|---|
 | **The screen shows the Shelly logo and then an Android robot ("No command") instead of staying dark** | Holding the rear pinhole button worked, so the bootloader saw your button press—but when the panel does not detect a USB **data** connection from your computer, it boots Android Recovery ("No command") instead of RockUSB Loader. Unplug USB-C and detach the panel from its power base, switch to a **USB-C to USB-A data cable** plugged into a data USB-A port on your computer (USB-C to USB-C and charge-only cables will not work), then hold the rear pinhole button while plugging the cable in and let go after about 2 seconds. While the "No command" screen is showing, Kiln and Zadig will not list `2207:330d`. |
 | **`Rockchip Loader (2207:330d)` does not appear in Chrome/Edge, or won't open** | Confirm the panel's screen stayed dark (not normal Android or "No command") and that you are using a USB-C to USB-A data cable. On Windows, complete the [Zadig WinUSB steps](#windows-winusb-driver-with-zadig) for USB ID `2207` `330D`, then unplug and reconnect. On Linux, add the [udev rules](#one-time-setup-for-your-computer) and reconnect. Close any other Kiln tab or `adb` (`adb kill-server`). |
+| **The panel keeps restarting once Android turns the screen on** | The computer's USB port may not supply enough power. Once it leaves recovery mode, put the panel on its powered wall base with USB-C still connected. |
 
 ## Hardware
 

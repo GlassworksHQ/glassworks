@@ -4,7 +4,7 @@
 
 package dev.glassworks.video
 
-import android.view.SurfaceView
+import android.view.View
 
 /**
  * The engine as the controller sees it: each call in [calls]; the levels in [master] and [stream], which [load] sets
@@ -18,8 +18,8 @@ internal class FakeEngine : VideoEngine {
     @Volatile var headers: Map<String, String> = emptyMap()
     @Volatile var mimeType: String? = null
     var position = 0L
-    override fun load(url: String, startMs: Long, headers: Map<String, String>, mimeType: String?) {
-        this.headers = headers; this.mimeType = mimeType; stream = 1f
+    override fun load(url: String, startMs: Long, headers: Map<String, String>, mimeType: String?, initialGain: Float) {
+        this.headers = headers; this.mimeType = mimeType; stream = initialGain
         calls += "load $url $startMs"
     }
     override fun play() { calls += "play" }
@@ -32,7 +32,7 @@ internal class FakeEngine : VideoEngine {
     override fun stop() { calls += "stop" }
     override fun positionMs() = position
     override fun bufferedMs() = position
-    override fun attach(view: SurfaceView?) {}
+    override fun attach(view: View?) {}
     fun report(s: VideoEngine.Snapshot) = listener!!.changed(s)
 }
 

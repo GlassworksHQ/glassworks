@@ -33,5 +33,6 @@
   "provisioning.hotspot.not_tethered": "Konfigurationswifit startade, men Android gav det ingen adress, så en telefon kan inte nå panelen.",
   "provisioning.hotspot.wifi_off": "Wifi är avstängt och Glassworks kan inte slå på det automatiskt. Slå på wifi först.",
   "provisioning.hotspot.failed": "Kunde inte starta wifi-nätverket för installation.",
-  "provisioning.improv.didnt_start": "Bluetooth startade inte"
+  "provisioning.improv.didnt_start": "Bluetooth startade inte",
+  "provisioning.improv.bluetooth_off": "Bluetooth är av och kunde inte slås på"
 }

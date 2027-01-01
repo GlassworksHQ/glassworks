@@ -16,7 +16,6 @@
         "body": "Il tuo pannello è pronto per il passaggio successivo nell’installer temporaneo di Kiln."
       },
       "adb": {
-        "title": "Un ultimo clic e ci siamo",
         "body": "Il tuo pannello sta avviando il nuovo software. Non toccare lo schermo mentre finisce di avviarsi."
       },
       "connect": {
@@ -27,9 +26,14 @@
     "time": {
       "total": "circa 10 minuti"
     },
+    "power": {
+      "title": "Poca corrente?",
+      "body": "Metti il pannello sulla sua base a parete alimentata e lascia collegato l’USB-C.",
+      "before": "Se il pannello si riavvia o lo schermo si spegne, mettilo sulla sua base a parete alimentata e lascia collegato l’USB-C."
+    },
     "recoveryNote": {
       "title": "Usa un cavo dati da USB-C a USB-A (e non il forellino G)",
-      "body": "I cavi da USB-C a USB-C non stabiliscono la connessione con questo pannello, e il forellino in basso è solo un pulsante di reset. Con Annulla, Kiln riavvia automaticamente in modalità di ripristino."
+      "body": "I cavi da USB-C a USB-C non stabiliscono la connessione con questo pannello, e il forellino in basso è solo un pulsante di reset. Con Annulla, Kiln riavvia automaticamente in modalità di ripristino. Se il pannello si riavvia quando si accende lo schermo, mettilo sulla sua base a parete alimentata e lascia collegato l’USB-C."
     },
     "recoveryHelp": {
       "title": "Lo schermo ha mostrato il logo Shelly o un robot Android («No command»)?",

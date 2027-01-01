@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
 import android.util.Base64
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.ui.viewport
@@ -255,8 +256,7 @@ html {
 body { font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-normal, 400); line-height: var(--ha-line-height-normal, 1.6); }
 /* HA's page draws its text in the theme's body font (`--ha-font-family-body`, Roboto by default: Android's own sans),
    smoothed as HA smooths it, and Vitro's own cards take the same font ([VitroFonts]): so does the island. */
-$INTER_FONT_FACE
-html, body { margin: 0; padding: 0; background: transparent; color: var(--primary-text-color); font-family: var(--ha-font-family-body, var(--primary-font-family, Roboto, Noto, sans-serif)); -webkit-font-smoothing: var(--ha-font-smoothing, antialiased); -moz-osx-font-smoothing: var(--ha-moz-osx-font-smoothing, grayscale); overflow: hidden; $heightRule }
+${interFontFaceRule()}html, body { margin: 0; padding: 0; background: transparent; color: var(--primary-text-color); font-family: var(--ha-font-family-body, var(--primary-font-family, Roboto, Noto, sans-serif)); -webkit-font-smoothing: var(--ha-font-smoothing, antialiased); -moz-osx-font-smoothing: var(--ha-moz-osx-font-smoothing, grayscale); overflow: hidden; $heightRule }
 /* What earlier cards spill onto the island (IslandSpill, the bridge's `spill`): over the page's backdrop (the root's
    background, and the view's own under html::before, which comes first in the tree), under every other box of the
    page, as HA paints an earlier card's spill under a later card's ha-card and its content. */
@@ -575,16 +575,24 @@ ${bridgeJs}</script>
 
     /**
      * The island page's Inter: the variable Inter 4.001 Vitro bundles (core's `res/font/inter.ttf`), from the island
-     * server ([VitroIslandServer.FONT_PREFIX]). Vitro draws its own cards in it when a theme names it (the Vitro Glass
-     * theme's body font is "Google Sans", "Product Sans", Inter), and Android has no Inter of its own, so an island
-     * page without it took the next family of the list, Android's Roboto: a Mushroom lock card's "Front Door Lock"
-     * was 100.7 CSS px wide in the island and 108.3 in HA's page (which the parity run gives the same file), and a
-     * layout-card's tile next to it sat 7 px left (#1349, #1406, #1404, #1409). Declared as the run's extension
-     * declares it on HA's page (`new FontFace('Inter', url, { weight: '100 900' })`): every weight, normal style, and
-     * Gecko's automatic optical size. A page whose font list doesn't name Inter never loads it.
+     * server ([VitroIslandServer.FONT_PREFIX]). Emitted only where Vitro's own native cards draw Inter
+     * ([VitroFonts.usesBundledInter], Android 10 / API 29 up). Below Android 10, native cards fall back to system
+     * Roboto, so islands omit this rule too: an island and the native card beside it draw the same letters, and on
+     * Android 6 (GeckoView 144, where variable fonts are locked off below API 24) islands keep real Roboto weights
+     * instead of variable Inter stuck at one weight (#1474). On Android 10+, Vitro draws its own cards in Inter when a
+     * theme names it (the Vitro Glass theme's body font is "Google Sans", "Product Sans", Inter), and Android has no
+     * Inter of its own, so an island page without it took the next family of the list, Android's Roboto: a Mushroom
+     * lock card's "Front Door Lock" was 100.7 CSS px wide in the island and 108.3 in HA's page (which the parity run
+     * gives the same file), and a layout-card's tile next to it sat 7 px left (#1349, #1406, #1404, #1409). Declared
+     * as the run's extension declares it on HA's page (`new FontFace('Inter', url, { weight: '100 900' })`): every
+     * weight, normal style, and Gecko's automatic optical size. A page whose font list doesn't name Inter never loads
+     * it, and a theme or card that declares its own Inter keeps working on every Android version.
      */
     internal const val INTER_FONT_FACE =
         "@font-face { font-family: \"Inter\"; src: url(\"/__vitro/font/inter.ttf\") format(\"truetype\"); font-weight: 100 900; font-style: normal; }"
+
+    /** [INTER_FONT_FACE] with its trailing newline when Vitro's native cards draw bundled Inter; empty below API 29. */
+    internal fun interFontFaceRule(): String = if (VitroFonts.usesBundledInter) "$INTER_FONT_FACE\n" else ""
 
     /**
      * What lies under an island under the [fills] of the cards round it (nearest first): composited onto the first

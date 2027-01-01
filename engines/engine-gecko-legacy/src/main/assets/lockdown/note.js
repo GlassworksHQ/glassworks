@@ -14,16 +14,17 @@
   let title = null;
   let hide = null;
 
-  function headline(kind, host) {
-    if (kind === "download") return "Downloads are off on this panel.";
+  function headline(kind, host, words) {
+    const from = (text, name) => text.split("{host}").join(name);
+    if (kind === "download") return words.download;
     if (kind === "page" || kind === "window" || kind === "main_frame") {
-      return host ? `${host} isn't your Home Assistant's address, so it didn't open.` : "That isn't your Home Assistant's address, so it didn't open.";
+      return host ? from(words.page, host) : words.pageUnknown;
     }
-    if (hosts.length > 1) return `Blocked content from ${hosts.slice(-3).join(", ")}.`;
-    return host ? `Blocked content from ${host}.` : "Blocked content.";
+    if (hosts.length > 1) return from(words.blocked, hosts.slice(-3).join(", "));
+    return host ? from(words.blocked, host) : words.blockedUnknown;
   }
 
-  function show(kind, host) {
+  function show(kind, host, words) {
     if (host && !hosts.includes(host)) hosts.push(host);
     if (!bar) {
       const holder = document.createElement("div");
@@ -36,12 +37,12 @@
       bar.setAttribute("role", "status");
       title = document.createElement("strong");
       const why = document.createElement("span");
-      why.textContent = "This panel's browser engine is frozen, so it only loads your Home Assistant.";
+      why.textContent = words.why;
       bar.append(title, why);
       root.append(link, bar);
       (document.body || document.documentElement).append(holder);
     }
-    title.textContent = headline(kind, host);
+    title.textContent = headline(kind, host, words);
     bar.classList.add("on");
     clearTimeout(hide);
     hide = setTimeout(() => bar.classList.remove("on"), SHOW_MS);
@@ -49,6 +50,6 @@
 
   const port = browser.runtime.connect({ name: "note" });
   port.onMessage.addListener((m) => {
-    if (m && m.type === "blocked") show(String(m.kind || ""), String(m.host || ""));
+    if (m && m.type === "blocked" && m.words) show(String(m.kind || ""), String(m.host || ""), m.words);
   });
 })();

@@ -35,7 +35,6 @@
         "pick": "Rockchip Loader (2207:330d)"
       },
       "adb": {
-        "title": "One last click and we're in",
         "body": "Your panel is starting its new software. Leave its screen alone while it finishes starting up.",
         "pick": "px30_evb (2207:0006)"
       },

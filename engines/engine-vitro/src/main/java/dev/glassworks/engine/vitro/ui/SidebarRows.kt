@@ -48,13 +48,6 @@ private const val ROW_STEP = (40 + 4) * 60
 /** Under this height the app's rows scroll with the pages. */
 internal const val SIDEBAR_LOW_SCREEN_DP = 480
 
-// The app's own rows (glassworks.dev/brand: sky #38bdf8, violet #a78bfa), over whatever the theme's sidebar is.
-private const val APP_SKY = 0x1f38bdf8
-private const val APP_VIOLET = 0x24a78bfa
-private const val APP_EDGE = 0x33a78bfa
-private const val APP_INK_DARK = 0xffc4b5fd.toInt()
-private const val APP_INK_LIGHT = 0xff6d28d9.toInt()
-
 /** ha-sidebar.ts, ha-user-badge.ts. The scrollable list and fixed footer have separate block margins. */
 internal class SidebarRows(
     private val owner: VitroView, private val theme: ResolvedTheme, private val drawer: Boolean,
@@ -138,12 +131,14 @@ internal class SidebarRows(
     private val navRows = mutableListOf<NavRow>()
     private var appGroup: LinearLayout? = null
     private val appEntries = mutableListOf<AppRowEntry>()
+    private val liveRows = mutableListOf<SidebarLiveRow>()
 
     val labels = mutableListOf<View>()
     val controls = mutableListOf<View>()
     val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
 
-    fun build(panels: List<SidebarPanel>, user: JSONObject?, notices: Int, problems: Int?, app: List<SidebarRow> = emptyList()): View {
+    fun build(panels: List<SidebarPanel>, user: JSONObject?, notices: Int, problems: Int?, appRows: List<SidebarRow> = emptyList()): View {
+        val (live, app) = appRows.partition { it.live != null }
         val list = column()
         // Anchor each list to its own edge. Rounding every 40 px row and 4 px gap separately
         // put the third label four device pixels low at 420 dpi. App rows add whole px in between.
@@ -153,6 +148,9 @@ internal class SidebarRows(
         val low = context.resources.displayHeightDp < SIDEBAR_LOW_SCREEN_DP
         if (low && app.isNotEmpty()) list.appRows(app)
         val fixed = column()
+        // Between the pages, which hang from the top, and the rows that stand on the bottom: it takes its room from the
+        // space between them, so no other row moves as it comes or goes. On a low screen it's the last one that scrolls.
+        for (row in live) (if (low) list else fixed).liveRow(row)
         val last = -8 * 60 - ROW_STEP
         if (problems != null) fixed.row(last - 2 * ROW_STEP, "config", HaText.ui("panel.config"), "mdi:cog", problems)
         fixed.row(last - ROW_STEP, null, HaText.ui("ui.notification_drawer.title"), "mdi:bell", notices)
@@ -249,6 +247,11 @@ internal class SidebarRows(
                 lp.width = rowWidth
                 group.layoutParams = lp
             }
+        }
+        for (row in liveRows) {
+            row.layoutParams = row.layoutParams.apply { width = rowWidth }
+            row.setExpanded(nextExpanded)
+            if (nextExpanded) labels += row.words
         }
         for (entry in appEntries) {
             if (nextExpanded) {
@@ -413,10 +416,7 @@ internal class SidebarRows(
     /** The app's own rows, together on a tint of the brand's two lights: Home Assistant's rows are above and below. */
     private fun LinearLayout.appRows(rows: List<SidebarRow>) {
         val group = column().apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(APP_SKY, APP_VIOLET)).apply {
-                cornerRadius = px(12).toFloat()
-                setStroke(px(1).coerceAtLeast(1), APP_EDGE)
-            }
+            background = appTint(owner.dp)
         }
         appGroup = group
         for (row in rows) {
@@ -429,7 +429,7 @@ internal class SidebarRows(
                 applyHaRipple(this, px(12).toFloat(), theme.dark)
                 val glyph = "glassworks:${row.key}"
                 if (MdiIcons.pathDataOrNull(glyph) != row.icon) MdiIcons.register(glyph, row.icon)
-                addView(MdiIconView(context).apply { setIcon(glyph, if (theme.dark) APP_INK_DARK else APP_INK_LIGHT) }, frame(px(24), px(24), 12))
+                addView(MdiIconView(context).apply { setIcon(glyph, appInk(theme)) }, frame(px(24), px(24), 12))
                 if (currentExpanded) {
                     val text = createAppRowLabel(row.label).also { labelView = it }
                     addView(text.also { labels += it }, appRowLabelParams())
@@ -445,6 +445,17 @@ internal class SidebarRows(
         addView(group, LinearLayout.LayoutParams(rowWidthPx(currentExpanded), WRAP_CONTENT).apply {
             rowInset()
             topMargin = px(4)
+            bottomMargin = px(8)
+        })
+    }
+
+    private fun LinearLayout.liveRow(row: SidebarRow) {
+        val item = SidebarLiveRow(owner, theme, row, textColor, currentExpanded)
+        liveRows += item
+        if (currentExpanded) labels += item.words
+        controls += item
+        addView(item, LinearLayout.LayoutParams(rowWidthPx(currentExpanded), WRAP_CONTENT).apply {
+            rowInset()
             bottomMargin = px(8)
         })
     }

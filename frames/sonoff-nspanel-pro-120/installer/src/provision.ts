@@ -3,8 +3,8 @@
 // shows no chooser, then hand over to set-up. Undo's "keep its settings" gives the screen back the same way, in
 // reverse. Everything here reads before it writes, and refuses an unexpected panel before changing anything.
 import type { PanelShell } from '@glassworks/adb';
-import { applySettings, apkHome, apkInfo, compileInBackground, dropAdmin, kioskVersion, q, RADIO_OFF_MS, RADIO_POLL_MS, restoreRadioOff, Steps, type StepFn } from '@glassworks/app-adb';
-import { Refused, sha256Hex, type AppPhase, type AppResult, type UsbGrant, type UsbIdentified, type UsbPlan } from '@glassworks/kiln-core';
+import { applySettings, apkHome, apkInfo, compileInBackground, dropAdmin, kioskVersion, LEAVE_ON, q, RADIO_OFF_MS, RADIO_POLL_MS, restoreRadioOff, Steps, type StepFn } from '@glassworks/app-adb';
+import { Refused, sha256Hex, type AppPhase, type AppResult, type GiveBackProgress, type UsbGrant, type UsbIdentified, type UsbPlan } from '@glassworks/kiln-core';
 import design from '../../design/frame.json';
 import { APK_ABI, checkAndroid, isStockHome, NSPANEL_APP, STOCK_PACKAGE, UNREADABLE } from './app';
 
@@ -23,7 +23,7 @@ export function identify(): UsbIdentified {
 
 async function read(p: PanelShell, command: string) {
   const r = await p.run(command);
-  if (r.code !== 0) throw new Error('Android could not confirm the panel state. Check the USB connection.');
+  if (r.code !== 0) throw new Error(`${LEAVE_ON} Android could not confirm the panel state over the USB connection.`);
   return r.out.trim();
 }
 
@@ -74,17 +74,25 @@ async function installedHash(p: PanelShell) {
 }
 
 // Same read-only health contract as NsPanelAgent.version(). Undo must also work when the agent is down.
-async function checkAgent(p: PanelShell, installing = false) {
-  const frame = await read(p, 'getprop ro.glassworks.frame.id');
-  const state = await read(p, 'getprop init.svc.glassworks_agent');
-  const version = await read(p, 'getprop sys.glassworks.agent.version');
-  if (frame !== design.id || state !== 'running' || !/^[1-9][0-9]*$/.test(version)) {
-    // What Android reported (none of it unit-unique), so a refusal on a real panel says which link broke.
-    const seen = `frame ${frame || 'unset'}, agent ${state || 'not started'}, version ${version || 'none'}`;
-    const why = `Restart the panel, then try again. Kiln couldn't confirm that the NSPanel frame agent is running (${seen}).`;
-    if (installing) throw new Error(`${why} ${undoNote()}`);
-    throw new Refused(why);
+// init starts the agent only once Android is up, and the agent writes the radio's firmware by itself when an earlier switch
+// was cut short. So Kiln waits for it, and says to restart the panel only when it is known not to run (RadioStop's rule).
+async function checkAgent(p: PanelShell, sleep: (ms: number) => Promise<void>, installing = false) {
+  let frame = '', state = '', version = '';
+  for (let waited = 0; ; waited += SETTLE_STEP_MS) {
+    frame = await read(p, 'getprop ro.glassworks.frame.id');
+    state = await read(p, 'getprop init.svc.glassworks_agent');
+    version = await read(p, 'getprop sys.glassworks.agent.version');
+    if (frame === design.id && state === 'running' && /^[1-9][0-9]*$/.test(version)) return;
+    if (waited >= SETTLE_MS) break;
+    await sleep(SETTLE_STEP_MS);
   }
+  // What Android reported (none of it unit-unique), so a refusal on a real panel says which link broke.
+  const seen = `frame ${frame || 'unset'}, agent ${state || 'not started'}, version ${version || 'none'}`;
+  const why = state === '' || state === 'stopped'
+    ? `Restart the panel, then try again. Kiln couldn't confirm that the NSPanel frame agent is running (${seen}).`
+    : `${LEAVE_ON} Kiln couldn't confirm that the NSPanel frame agent is ready (${seen}), and it may be writing the radio's firmware.`;
+  if (installing) throw new Error(`${why} ${undoNote()}`);
+  throw new Refused(why);
 }
 
 // Keep the agent out of a launcher handover, even if Kiln disconnects halfway through: with this file there, it doesn't
@@ -134,7 +142,7 @@ export async function plan(p: PanelShell, apk: Uint8Array, sleep: (ms: number) =
 /** [plan], and whether Glassworks is the home screen already. */
 async function look(p: PanelShell, apk: Uint8Array, sleep: (ms: number) => Promise<void>): Promise<{ plan: UsbPlan; ours: boolean }> {
   const state = await inspect(p, sleep);
-  await checkAgent(p);
+  await checkAgent(p, sleep);
   const abis = (await read(p, 'getprop ro.product.cpu.abilist')).split(',');
   const info = await apkInfo(apk);
   const homes = await apkHome(apk);
@@ -143,7 +151,7 @@ async function look(p: PanelShell, apk: Uint8Array, sleep: (ms: number) => Promi
       homes.on.length !== 1 || homes.on[0] !== design.app.home)
     throw new Refused('Choose the ARM64 NSPanel Pro 120 APK for Android 8.1.');
   const installed = state.installed ? await kioskVersion(p, undefined, app) : undefined;
-  if (state.installed && !installed) throw new Refused('Reconnect the panel, then try again. Kiln couldn\'t read which Glassworks is on it.');
+  if (state.installed && !installed) throw new Refused(`${LEAVE_ON} Kiln couldn't read which Glassworks is on it.`);
   return { ours: state.home === 'glassworks', plan: { app, identified: identify(), abi: APK_ABI, installed,
     device: { abis, sdk: 27, release: '8.1', manufacturer: design.brand, model: design.name } } };
 }
@@ -238,7 +246,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
   const phase = o.onPhase ?? (() => {});
   const sleep = o.sleep ?? wait;
   const { plan: checked, ours } = await look(p, o.apk, sleep);
-  const steps = new Steps(p, o.onStep);
+  const steps = new Steps(p, o.onStep, true);
   const undo = undoNote(!!checked.installed);
   // Glassworks has the screen already: nothing is handed over, and the agent goes on repairing it if Kiln stops here.
   await read(p, `${ours ? 'rm -f' : 'touch'} ${HOME_HOLD}`);
@@ -268,13 +276,13 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
   steps.step('Home screen');
   await read(p, `am start -W -n ${app.home}`);
   await foreground(p, pkg, sleep);
-  await checkAgent(p, true);
+  await checkAgent(p, sleep, true);
   try {
     await home(p, 'glassworks', sleep);
   } catch {
     try {
       await backToStock(p, sleep);
-    } catch { throw new Error(`Reconnect and try again before you restart the panel. Kiln couldn't confirm either home screen. ${undo}`); }
+    } catch { throw new Error(`${LEAVE_ON} Kiln couldn't confirm either home screen. ${undo}`); }
     throw new Error(`Try again. Glassworks didn't stay the home screen, so eWeLink is back. ${undo}`);
   }
   await read(p, `rm -f ${HOME_HOLD}`);
@@ -283,13 +291,30 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
 }
 
 /**
+ * The reasons after which the agent leaves the radio alone until its mode changes or it starts again: what zr_switch leaves
+ * in ZR_FAILED on the way back to SONOFF's firmware (tools/root/glassworks_modes.sh). The
+ * last one is glassworks_radio.sh's: SONOFF's firmware is on the radio, and only its own service is missing. A test holds
+ * the list to the scripts.
+ */
+export const RADIO_STOPPED: readonly string[] = [
+  'incorrect SONOFF rollback snapshot',
+  'SONOFF cube service did not stop, no write',
+  'unrecognized radio, no write',
+  'could not record recovery state',
+  'could not confirm Gecko 2.x bootloader, no write',
+  'switch failed, previous radio firmware running',
+  'recovery failed, keep power connected and check Gecko',
+  "SONOFF's Zigbee stack did not come back; restart the panel",
+];
+
+/**
  * Undo's "keep its settings": restores stock Zigbee NCP firmware if another radio role was active, puts eWeLink back
  * as the home screen, drops Glassworks' admin, and removes the app. The stock boot and loader go back after this, from
  * the backup.
  */
 export async function unprovision(
   p: PanelShell,
-  onStep: StepFn = () => {},
+  onStep: GiveBackProgress = () => {},
   sleep: (ms: number) => Promise<void> = wait,
   radioMs = RADIO_OFF_MS,
   radioPollMs = RADIO_POLL_MS,
@@ -298,7 +323,8 @@ export async function unprovision(
   const installed = (await inspect(p, sleep)).installed;
   const steps = new Steps(p, onStep);
   // Restore the EFR32MG21 back to SONOFF's Zigbee NCP before handing HOME back to eWeLink or removing Glassworks.
-  await restoreRadioOff(p, steps, sleep, { timeoutMs: radioMs, pollMs: radioPollMs });
+  const radio = await restoreRadioOff(p, steps, sleep, { timeoutMs: radioMs, pollMs: radioPollMs, stoppedFor: RADIO_STOPPED, app: pkg });
+  onStep('', undefined, `controller-${radio}`);
   if (!installed) {
     await read(p, `rm -f ${HOME_HOLD}`);
     const back = await locationBack(p);

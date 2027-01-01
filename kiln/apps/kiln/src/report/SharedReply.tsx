@@ -1,14 +1,14 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useKilnT } from '../i18n/kiln';
-import { askForLink, HandoffError, openLink, readShared, type MailLink, type SharedReply as Reply } from './handoff';
+import { askForLink, HandoffError, openLink, readAgain, type MailLink, type SharedReply as Reply } from './handoff';
 import x from './handoff.module.css';
 
 const clock = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /**
- * What the button in a mail opens in a browser that didn't send the report. The link works once, so nothing is asked of
- * Gather until someone presses the button here: a mail filter that opens links, even one that runs scripts, uses nothing up.
+ * What the button in a mail opens in a browser that didn't send the report. Nothing is asked of Gather
+ * until someone presses the button here: for a mail filter that opens links, even one that runs scripts, nobody has read it.
  */
 export function SharedReply({ link }: { link: MailLink }) {
   const t = useKilnT();
@@ -48,7 +48,7 @@ export function SharedReply({ link }: { link: MailLink }) {
   };
   // Opened here before: this browser has a key of its own for it.
   useEffect(() => {
-    if (link.key) void run((signal) => readShared(link, signal), 'idle');
+    if (link.key) void run((signal) => readAgain(link, signal), 'idle');
     return () => {
       op.current?.abort();
     };
@@ -110,8 +110,8 @@ export function SharedReply({ link }: { link: MailLink }) {
               className="btn ember"
               disabled={state === 'busy'}
               onClick={() => {
-                // With a key that has worked, only reading failed. The link itself may be over by now.
-                press((signal) => (link.key ? readShared(link, signal) : openLink(link, signal)), 'idle');
+                // With a key that has worked, only reading failed.
+                press((signal) => (link.key ? readAgain(link, signal) : openLink(link, signal)), 'idle');
               }}
             >
               {t('handoff.link.open')}

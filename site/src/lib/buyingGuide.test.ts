@@ -372,7 +372,7 @@ describe("key regional and hardware regressions", () => {
     const mirrorDone = resolveDone({ region: "us", place: "surface", job: "mirror" });
     expect(mirrorDone.cards.map((c) => c.dev.id)).toEqual(["lululemon-mirror"]);
     expect(mirrorDone.headingKey).toBe("surfaceOne");
-    expect(t("guide.device.lululemon-mirror.note")).toContain("The later Mirror 1.1 isn't ready yet.");
+    expect(t("guide.device.lululemon-mirror.note")).toContain("The later Mirror 1.1 has its own installer, in beta.");
 
     const allDone = resolveDone({ region: "us", place: "surface", job: "any" });
     expect(allDone.headingKey).toBe("surface");

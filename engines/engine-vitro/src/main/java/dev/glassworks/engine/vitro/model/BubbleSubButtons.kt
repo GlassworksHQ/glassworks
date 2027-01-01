@@ -87,10 +87,10 @@ internal class BubbleSubButtons(
         /** Its icon is over or under its text. */
         private fun isStacked(b: Button): Boolean = b.raw.text("content_layout") in setOf("icon-top", "icon-bottom")
 
-        /** In `large-2-rows` a sub-button is 20 px tall: an icon over or under its text runs into it there. */
+        /** In `large-2-rows` a sub-button is 20 px tall: an icon over or under its text runs into it there (inline sliders ignore `content_layout`). */
         fun shortReason(raw: JSONObject): String? {
             if (raw.text("card_layout") != Grid.TWO_ROWS.layout) return null
-            return if (of(raw)?.all.orEmpty().any(::isStacked)) NativeOptions.gapReason("custom:bubble-card", "sub_button", "bubbleShortStack") else null
+            return if (of(raw)?.all.orEmpty().any { !it.inlineSlider && isStacked(it) }) NativeOptions.gapReason("custom:bubble-card", "sub_button", "bubbleShortStack") else null
         }
 
         private fun items(list: JSONArray?): List<JSONObject> = list?.let { a -> (0 until a.length()).mapNotNull(a::optJSONObject) }.orEmpty()

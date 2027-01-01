@@ -1,0 +1,14 @@
+{
+  "legacy.why": "Le moteur de navigation de ce panneau ne reçoit plus de mises à jour : il ne charge que ton Home Assistant, et seulement quand son verrouillage est actif.",
+  "legacy.failed": "Home Assistant ne peut pas se charger : le verrouillage n’a pas démarré.\n\n{why}\n\nRedémarre l’appli. Si le problème persiste, signale-le.",
+  "legacy.no_dashboard": "Home Assistant ne peut pas se charger : le panneau a démarré sans adresse de tableau de bord.\n\n{why}\n\nDéfinis-la, puis redémarre l’appli.",
+  "legacy.elsewhere": "{host} n’est pas l’adresse Home Assistant avec laquelle le panneau a démarré, donc la page ne s’est pas ouverte.\n\n{why}\n\nSi l’adresse du tableau de bord a changé, redémarre l’appli.",
+  "legacy.this_address": "Cette adresse",
+  "legacy.slow": "Home Assistant ne peut pas encore se charger : le verrouillage n’a pas encore démarré.\n\n{why}\n\nEn attente…",
+  "legacy.note.download": "Les téléchargements sont désactivés sur ce panneau.",
+  "legacy.note.page": "{host} n’est pas l’adresse de ton Home Assistant, donc la page ne s’est pas ouverte.",
+  "legacy.note.page_unknown": "Ce n’est pas l’adresse de ton Home Assistant, donc la page ne s’est pas ouverte.",
+  "legacy.note.blocked": "Contenu de {host} bloqué.",
+  "legacy.note.blocked_unknown": "Contenu bloqué.",
+  "legacy.note.why": "Le moteur de navigation de ce panneau ne reçoit plus de mises à jour : il ne charge que ton Home Assistant."
+}

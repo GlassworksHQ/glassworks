@@ -77,7 +77,7 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | libs-publish | `libs`, `build-logic`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `tools/release/check-lib-artifact.sh`, `tools/release/lib-consumer-check.sh`, `shards`, `packages/shard-cli`, `skills/glassworks-shard`, `tools/shards/build-all.sh` |
 | intercom: the intercom shard's native build and tests | `shards/intercom`, `libs/shard-sdk`, `libs/shard-sdk-testing`, `libs/shard-format`, `libs/shard-check`, `libs/zip-listing`, `libs/shard-gradle-plugin`, `libs/esphome-api`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**` |
 | wake-word | `libs/voice`, `libs/esphome-api`, `build-logic`, `tools/voice`, `!**/*.md`, `!libs/esphome-api/src/{test,androidTest}/**` |
-| web | anything but `site`, `**/*.md`, `tools/ci/test`, `.github/workflows`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/{*.kt,*.java}`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/src/{test,androidTest}/**`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/src/*/res/**`, `engines/engine-vitro/src/main/resources/**`, `!testing/kotlin/dev/glassworks/testing/RepoFiles.kt`, `!core/src/main/res/font/**` |
+| web | anything but `site`, `**/*.md`, `tools/ci/test`, `.github/workflows`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/{*.kt,*.java}`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/src/{test,androidTest}/**`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/src/*/res/**`, `engines/engine-vitro/src/main/resources/**`, `!docs/restore-*.md`, `!testing/kotlin/dev/glassworks/testing/RepoFiles.kt`, `!core/src/main/res/font/**` |
 | refract | `kiln/workers` |
 | gather | `package.json`, `package-lock.json`, `gather`, `tools/remote-bench`, `kiln/packages`, `kiln/apps/kiln/src/report`, `frames/*/design/{frame.json,render.webp}`, `!**/*.md` |
 | scripts: Clarity tests (ffmpeg, fast and slow sets) | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity`, `docs/perf.md`, `tools/vitro-camera-e2e`, `engines/engine-vitro/src/test/resources/clarity` |
@@ -421,6 +421,15 @@ and doesn't end is caught the same way.
 If a silent job has no such message, Gradle stood still too, and it was the runner. On your own computer nothing is
 watched, since a debugger's breakpoint is silent as well. `CI=1 ./gradlew … -PtestSilenceSeconds=20 -PtestLimitSeconds=70`
 tries it out.
+
+### A test process that crashes
+
+If a forked test JVM aborts (exit 134 / `SIGABRT`, #5708), HotSpot writes `hs_err_pid*.log` (and `replay_pid*.log` on a
+JIT compiler crash) in the module's directory (or `/tmp` if that directory isn't writable). On failure only, every Gradle
+unit-test job in `pr.yml` runs `.github/actions/jvm-crash-files` (`tools/ci/jvm_crash_files.py`): it strips the
+`Environment Variables:` section before printing the first 40 lines of each crash file and the last test class started
+(recorded by `TestHangWatch`) to the job log, and uploads the sanitized files as a 7-day artifact. Passing runs do no
+extra work.
 
 ## Reruns
 

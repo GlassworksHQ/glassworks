@@ -56,6 +56,8 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
         val homeAssistantApp: Boolean,
         /** Another home is signed in, and opens when someone signs out of this one. */
         val anotherOpens: Boolean,
+        /** The app's own updates, null where Google Play has them. */
+        val updates: PocketUpdating? = null,
     )
 
     interface Actions {
@@ -109,6 +111,10 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
         }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(body) }, LayoutParams(MATCH_PARENT, 0, 1f))
 
+        // First when there's one to get, else down by the version. It stays where it is while this is open.
+        val updates = now.updates
+        val card = updates?.card(context, look)
+        if (card != null && updates.calls) group { addView(card) }
         group {
             home = if (now.homes().size > 1) Row("", sign = Sign.DOWN, wide = true) { homes.toggle() } else Row("", wide = true)
             addView(home)
@@ -132,6 +138,7 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
             line()
             ask(T("pocket.homes.remove"), look.glassRose, T("pocket.homes.remove.body"), T("pocket.homes.remove.yes")) { actions.removeHome() }
         }
+        if (card != null && card.parent == null) group { addView(card) }
         body.addView(ui.text(12.5f, c.mu).apply {
             text = T("pocket.name") + "\n" + T("pocket.version", "version" to now.version)
             gravity = Gravity.CENTER

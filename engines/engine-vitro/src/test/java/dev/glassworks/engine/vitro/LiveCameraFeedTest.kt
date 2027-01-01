@@ -8,6 +8,7 @@ import android.app.Activity
 import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.camera.CameraFitFrame
+import dev.glassworks.engine.vitro.camera.CameraKnowledge
 import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.camera.CameraStream
 import dev.glassworks.engine.vitro.camera.CameraStreamFactory
@@ -24,6 +25,7 @@ import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -147,6 +149,9 @@ class LiveCameraFeedTest {
     private val noSurfaceFor = HashSet<CameraStreamKind>()
     private val closesWhenHiddenFor = HashSet<CameraStreamKind>()
 
+    private val passiveEvents = ArrayList<String>()
+    private var talkOpens = 0
+
     /** The kinds whose factory was asked to get ready, in order. */
     private val prewarmed = ArrayList<CameraStreamKind>()
     private val prewarmThreads = ArrayList<Thread>()
@@ -161,11 +166,42 @@ class LiveCameraFeedTest {
         // Feeds a test left running would hear what a later test class does (a player registering).
         LiveCameraFeed.stopAllForTests()
         CameraVideoBudget.reset()
+        HaDisplay.reset()
     }
+
+    /** HA's lists say the camera is on a device, with the event entities of integration "nest" that [events] names by key. */
+    private fun registry(vararg events: String) {
+        val entities = JSONArray().put(JSONObject().put("ei", "camera.porch").put("pl", "nest").put("di", "porch"))
+        for (key in events) entities.put(JSONObject().put("ei", "event.porch_$key").put("pl", "nest").put("di", "porch").put("tk", key))
+        HaDisplay.applyRegistry(JSONObject().put("entities", entities))
+        HaDisplay.applyDevices(JSONArray().put(JSONObject().put("id", "porch").put("name", "Porch")))
+    }
+
+    private fun webRtcOnly(talk: Any? = false) = JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc")).put("two_way_audio", talk)
 
     private fun factory(kinds: Set<CameraStreamKind>) = CameraPlayers(
         kinds.associateWith {
             object : CameraStreamFactory {
+                override fun createForTalk(entityId: String): CameraStream? {
+                    talkOpens++
+                    return create(entityId, WEB_RTC)
+                }
+
+                override val passiveCamera: CameraStreamFactory get() {
+                    val standard = this
+                    return object : CameraStreamFactory {
+                        override fun create(entityId: String, kind: CameraStreamKind): CameraStream? {
+                            passiveEvents += "open"
+                            return standard.create(entityId, kind)
+                        }
+                        override fun prewarm() { passiveEvents += "warm" }
+                        override fun whenPreparing(ready: () -> Unit): (() -> Unit)? {
+                            passiveEvents += "watch"
+                            return standard.whenPreparing(ready)
+                        }
+                    }
+                }
+
                 override fun create(entityId: String, kind: CameraStreamKind): CameraStream? {
                     if (kind in nullFor) return null
                     return FakeStream(kind, activity).also {
@@ -302,26 +338,23 @@ class LiveCameraFeedTest {
     }
 
     @Test
-    fun aLetterboxedPictureKeepsTheStillInItsBandsAndAFullOneHidesIt() {
+    fun aPlayingPictureHidesTheStillLetterboxedOrNot() {
         val host = FrameLayout(activity)
         val still = View(activity)
         val f = LiveCameraFeed(context(store()), "camera.porch", { null }, host = host, still = still) {}
         f.start()
         idle()
-        // A 16:9 video in a square card, `contain` (the video's default): bands above and below it.
         lay(host, 400, 400)
+        assertEquals("nothing plays yet: the still shows", View.VISIBLE, still.visibility)
+        // A 16:9 video in a square card, `contain` (the video's default): bands above and below it. HA's still is the
+        // `<video>`'s `poster`, which the browser drops once the video plays: the card's background shows there.
         live(WEB_RTC).frame(1280, 720)
         lay(host, 400, 400)
-        assertEquals("letterboxed: HA's poster shows in the bands, so the still stays", View.VISIBLE, still.visibility)
-        // The card takes the video's shape (no aspect_ratio): the picture fills it, and the still goes.
+        assertEquals("letterboxed: the card's background shows in the bands", View.INVISIBLE, still.visibility)
         lay(host, 400, 225)
-        assertEquals(View.INVISIBLE, still.visibility)
-        // Within the fit's snap of the video's shape (a card rounded to whole pixels) counts as filled too.
-        lay(host, 400, 226)
-        assertEquals(View.INVISIBLE, still.visibility)
-        // A new picture size that no longer fits the card's shape brings the still back at once.
+        assertEquals("the card in the video's shape", View.INVISIBLE, still.visibility)
         live(WEB_RTC).resize(640, 640)
-        assertEquals(View.VISIBLE, still.visibility)
+        assertEquals("a new picture size", View.INVISIBLE, still.visibility)
         f.stop()
     }
 
@@ -1220,6 +1253,179 @@ class LiveCameraFeedTest {
         assertEquals(listOf(WEB_RTC), f.runningKinds)
     }
 
+    @Test fun moreInfoReplacesItsPassivePeerBeforeOpeningTalkOnReconnect() {
+        registry()
+        val s = store()
+        val answer = JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc"))
+        capabilities = answer.put("two_way_audio", false)
+        val sheet = LiveCameraFeed(context(s), "camera.porch", { null }, host = FrameLayout(activity), foreground = true) {}
+        sheet.onMicrophone = {}
+        sheet.start()
+        idle()
+        val silent = live(WEB_RTC)
+        assertEquals(listOf("warm", "open", "watch"), passiveEvents)
+        assertEquals(0, talkOpens)
+        silent.frame()
+        idle()
+        passiveEvents.clear()
+        answer.put("two_way_audio", true)
+        LiveCameraFeed.connectionRestored(s)
+        idle()
+        assertTrue(silent.closed)
+        assertEquals(1, talkOpens)
+        assertTrue(passiveEvents.isEmpty())
+        sheet.stop()
+    }
+
+    @Test fun aCameraWithoutTalkOrADoorbellWarmsAndReopensThePassiveFactory() {
+        registry()
+        val s = store()
+        val ctx = context(s)
+        val answer = JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc"))
+        capabilities = answer.put("two_way_audio", false)
+        closesWhenHiddenFor += WEB_RTC
+        val f = feed(ctx)
+        f.start()
+        idle()
+        assertEquals(listOf("warm", "open", "watch"), passiveEvents)
+        val first = live(WEB_RTC)
+        f.setActive(false)
+        assertTrue(first.closed)
+        f.setActive(true)
+        idle()
+        assertEquals(listOf("open", "watch"), passiveEvents.takeLast(2))
+        val resumed = live(WEB_RTC)
+        resumed.frame()
+        idle()
+        passiveEvents.clear()
+        answer.put("two_way_audio", true)
+        LiveCameraFeed.connectionRestored(s)
+        idle()
+        assertTrue(resumed.closed)
+        assertTrue(passiveEvents.isEmpty())
+        assertEquals(listOf(WEB_RTC), running())
+        f.stop()
+        answer.remove("two_way_audio")
+        LiveCameraFeed.connectionRestored(s)
+        feed(ctx).start()
+        idle()
+        assertTrue(passiveEvents.isEmpty())
+        assertEquals(listOf(WEB_RTC), running())
+    }
+
+    @Test fun aDoorbellThatSaysItCantTalkGetsTheNormalPlayer() {
+        registry("chime", "motion")
+        capabilities = webRtcOnly()
+        feed(context(store())).start()
+        idle()
+        assertEquals(listOf(WEB_RTC), running())
+        assertEquals(listOf(WEB_RTC), prewarmed)
+        assertTrue(passiveEvents.isEmpty())
+    }
+
+    @Test fun anythingButAPlainFalseGetsTheNormalPlayer() {
+        registry()
+        for (talk in listOf(JSONObject.NULL, "false", 0, true)) {
+            capabilities = webRtcOnly(talk)
+            val f = feed(context(store()))
+            f.start()
+            idle()
+            assertEquals("$talk", listOf(WEB_RTC), running())
+            assertTrue("$talk", passiveEvents.isEmpty())
+            f.stop()
+        }
+    }
+
+    @Test fun aReconnectWithoutAUsableAnswerEndsThePassivePlayer() {
+        registry()
+        for (answer in listOf(webRtcOnly(JSONObject.NULL), webRtcOnly("false"), webRtcOnly(0), null)) {
+            capabilitiesOk = true
+            capabilities = webRtcOnly()
+            val s = store()
+            val f = feed(context(s))
+            f.start()
+            idle()
+            val delayed = live(WEB_RTC)
+            delayed.frame()
+            idle()
+            passiveEvents.clear()
+            if (answer == null) capabilitiesOk = false else capabilities = answer
+            LiveCameraFeed.connectionRestored(s)
+            idle()
+            assertTrue("$answer", delayed.closed)
+            assertTrue("$answer", passiveEvents.isEmpty())
+            assertEquals("$answer", listOf(if (answer == null) MJPEG else WEB_RTC), running())
+            f.stop()
+        }
+    }
+
+    @Test fun thePassivePlayerPlaysOnUntilTheReconnectsAnswerAndThroughTheSameOne() {
+        registry()
+        capabilities = webRtcOnly()
+        val s = store()
+        feed(context(s)).start()
+        idle()
+        val delayed = live(WEB_RTC)
+        delayed.frame()
+        idle()
+        pendingCaps = ArrayList()
+        LiveCameraFeed.connectionRestored(s)
+        idle()
+        // HA may be another version now: what it said before the drop counts for no new player.
+        assertFalse(CameraKnowledge.of(s).passiveCamera("camera.porch", s))
+        assertFalse(delayed.closed)
+        pendingCaps!!.single()(true, capabilities, null)
+        idle()
+        assertFalse(delayed.closed)
+        assertEquals(1, made.size)
+    }
+
+    @Test fun aPassivePlayerWhoseDeviceTurnsOutToBeADoorbellIsReplacedOnce() {
+        registry()
+        capabilities = webRtcOnly()
+        val s = store()
+        val f = feed(context(s))
+        f.start()
+        idle()
+        val delayed = live(WEB_RTC)
+        delayed.frame()
+        idle()
+        passiveEvents.clear()
+        registry("motion")
+        s.renotifyAll()
+        idle()
+        assertFalse("another event is no doorbell", delayed.closed)
+        registry("motion", "chime")
+        s.renotifyAll()
+        idle()
+        assertTrue(delayed.closed)
+        assertTrue(passiveEvents.isEmpty())
+        val normal = live(WEB_RTC)
+        normal.frame()
+        // The doorbell's event goes: the normal player is never swapped for a delayed one.
+        registry()
+        s.renotifyAll()
+        idle()
+        assertFalse(normal.closed)
+        assertEquals(2, made.size)
+        f.stop()
+        assertEquals("nothing listens on", 0, s.listenerCount(EntityStore.DISPLAY_KEY))
+    }
+
+    @Test fun aListThatArrivesLateNeverSwapsThePlayingPeer() {
+        capabilities = webRtcOnly()
+        val s = store()
+        feed(context(s)).start()
+        idle()
+        assertTrue("unknown: the normal player", passiveEvents.isEmpty())
+        live(WEB_RTC).frame()
+        registry()
+        s.renotifyAll()
+        idle()
+        assertEquals(1, made.size)
+        assertFalse(made.single().closed)
+    }
+
     @Test
     fun aPlayerStillPlayingAtTheReconnectIsLeftAlone() {
         val s = store()
@@ -1615,6 +1821,42 @@ class LiveCameraFeedTest {
         assertFalse(original.closed)
         ms(LiveCameraFeed.EXTRA_DELAY_MS - 500)
         assertEquals(listOf(WEB_RTC, HLS), running())
+    }
+
+    @Test fun aSlowPassiveSetupDoesntHoldBackACameraThatCanTalkAfterAReconnect() {
+        // With and without a spare decoder for WebRTC beside the HLS that stood in.
+        for (spare in listOf(false, true)) {
+            registry()
+            CameraVideoBudget.reset()
+            CameraVideoBudget.max = if (spare) 2 else 1
+            preparing = true
+            prepared.clear()
+            passiveEvents.clear()
+            val answer = JSONObject().put("frontend_stream_types", JSONArray().put("hls").put("web_rtc"))
+            capabilities = answer.put("two_way_audio", false)
+            val s = store()
+            val f = feed(context(s))
+            f.start()
+            ms(500)
+            assertEquals(listOf("warm", "open", "watch"), passiveEvents)
+            assertEquals("the setup is slow: HLS meanwhile", listOf(HLS), running())
+            live(HLS).frame()
+            idle()
+            val passiveReady = prepared.single()
+            preparing = false // the normal factory is warm; the passive one's setup is still stuck
+            passiveEvents.clear()
+            answer.put("two_way_audio", true)
+            LiveCameraFeed.connectionRestored(s)
+            idle()
+            assertTrue("WebRTC doesn't wait for the passive setup", WEB_RTC in running())
+            assertTrue(passiveEvents.isEmpty())
+            assertTrue("its watch is gone", prepared.isEmpty())
+            val players = made.size
+            passiveReady()
+            idle()
+            assertEquals("and its late end changes nothing", players, made.size)
+            f.stop()
+        }
     }
 
     @Test fun hidingOrStoppingCancelsTheWatchEvenAfterTheFallbackOpens() {

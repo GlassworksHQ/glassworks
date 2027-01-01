@@ -59,6 +59,39 @@ class CameraProbeTest {
     @After
     fun unregister() {
         CameraStreamFactories.unregister(CameraStreamKind.HLS)
+        CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
+    }
+
+    @Test
+    fun the_passive_factory_reaches_the_choice_and_says_so_in_logcat() {
+        ShadowLog.clear()
+        val calls = mutableListOf<String>()
+        fun named(name: String, passive: CameraStreamFactory?) = object : CameraStreamFactory {
+            override val passiveCamera get() = passive ?: this
+            override val supportsTalk = true
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream = FakeStream(context).also { calls += "$name open" }
+            override fun createForTalk(entityId: String): CameraStream = FakeStream(context).also { calls += "$name talk" }
+            override fun prewarm() { calls += "$name warm" }
+            override fun whenPreparing(ready: () -> Unit): () -> Unit { calls += "$name watch"; return { calls += "$name cancel" } }
+        }
+        CameraStreamFactories.register(CameraStreamKind.WEB_RTC) { named("normal", named("passive", null)) }
+        CameraProbe.install()
+        val host = CameraStreamHost(context, Handler(Looper.getMainLooper()), "http://homeassistant.local:8123", { null },
+            { _, _ -> }, { _, _, _ -> {} })
+        val normal = CameraStreamFactories.provider(CameraStreamKind.WEB_RTC)!!(host)
+        val passive = normal.passiveCamera
+        assertNotSame(normal, passive)
+        assertSame(passive, passive.passiveCamera)
+        assertTrue(normal.supportsTalk)
+        passive.prewarm()
+        passive.whenPreparing {}!!.invoke()
+        passive.create("camera.garden", CameraStreamKind.WEB_RTC)!!.close()
+        normal.create("camera.bell", CameraStreamKind.WEB_RTC)!!.close()
+        normal.createForTalk("camera.bell")!!.close()
+        assertEquals(listOf("passive warm", "passive watch", "passive cancel", "passive open", "normal open", "normal talk"), calls)
+        val opened = ShadowLog.getLogsForTag("VitroCamE2E").map { it.msg }.filter { it.startsWith("open ") }
+            .map { Regex("entity=(\\S+) kind=WEB_RTC passive=(\\S+)").find(it)!!.groupValues.drop(1) }
+        assertEquals(listOf(listOf("camera.garden", "true"), listOf("camera.bell", "false"), listOf("camera.bell", "false")), opened)
     }
 
     @Test
@@ -115,7 +148,7 @@ class CameraProbeTest {
         assertTrue(fake.closed)
 
         val lines = ShadowLog.getLogsForTag("VitroCamE2E").map { it.msg }
-        assertTrue(lines.toString(), lines.any { Regex("^open id=\\d+ entity=camera.front_door kind=HLS live=\\d+$").matches(it) })
+        assertTrue(lines.toString(), lines.any { Regex("^open id=\\d+ entity=camera.front_door kind=HLS passive=false live=\\d+$").matches(it) })
         assertTrue(lines.toString(), lines.any {
             Regex("^first_frame id=\\d+ entity=camera.front_door kind=HLS since_start_ms=812 since_open_ms=\\d+$").matches(it)
         })

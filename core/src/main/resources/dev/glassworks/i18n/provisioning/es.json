@@ -33,5 +33,6 @@
   "provisioning.hotspot.not_tethered": "Se inició la red Wi-Fi de configuración, pero Android no le asignó una dirección, así que no se puede acceder al panel desde un teléfono.",
   "provisioning.hotspot.wifi_off": "El Wi-Fi está apagado y Glassworks no puede encenderlo automáticamente. Enciende primero el Wi-Fi.",
   "provisioning.hotspot.failed": "No se pudo iniciar la red Wi-Fi de configuración.",
-  "provisioning.improv.didnt_start": "No se ha iniciado Bluetooth"
+  "provisioning.improv.didnt_start": "No se ha iniciado Bluetooth",
+  "provisioning.improv.bluetooth_off": "El Bluetooth está desactivado y no se ha podido activar"
 }

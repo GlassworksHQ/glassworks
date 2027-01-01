@@ -274,7 +274,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
     init {
         for (control in arrayOf(tempControl, rangeControl, modeRow)) row.addView(control, LinearLayout.LayoutParams(0, ctx.px(controlHeight), 1f))
         CONTROL_ICONS.forEach { (c, icon) ->
-            val b = mushroomButton(icon, if (c == "temperature_control") "Temperature" else "HVAC modes") {
+            val b = mushroomButton(icon, if (c == "temperature_control") haUi("ui.dialogs.more_info_control.climate.temperature", "Temperature") else T("vitro.climate.hvac_modes")) {
                 activeControl = c
                 eid?.let { render(ctx.store[it]) }
             }

@@ -24,7 +24,6 @@
         "body": "Panelen startade om i Kilns tillfälliga installationsprogram med svart skärm. Om Rockchip Loader inte visas kopplar du ur micro-USB-kabeln, byglar UBOOT och GND, ansluter kabeln igen och tar bort bygeln efter 3–5 sekunder."
       },
       "adb": {
-        "title": "Ett sista klick så är vi inne",
         "body": "Din panel startar sin nya programvara. Låt skärmen vara tills den har startat färdigt."
       },
       "connect": {
@@ -40,7 +39,7 @@
       "body": "Låt den bakre strömdosan vara frånkopplad medan höljet är öppet. Driv panelen bara via den interna micro-USB-kabeln från den här datorn."
     },
     "recoveryHelp": {
-      "title": "Visade skärmen SONOFF-logotypen eller en Android-robot (\"No command\")?",
+      "title": "Visade skärmen SONOFF-logotypen eller en Android-robot (”No command”)?",
       "body": "Panelen missade antingen bygeln mellan UBOOT och GND eller kände inte av någon USB-dataanslutning från den här datorn. Med den bakre strömdosan bortkopplad, dra ur USB, prova en annan micro-USB-datakabel eller datorport och bygla UBOOT och GND när du ansluter igen."
     },
     "recoverySteps": [

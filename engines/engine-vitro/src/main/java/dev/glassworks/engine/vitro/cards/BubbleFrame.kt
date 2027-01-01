@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.BoxShadow
 import dev.glassworks.engine.vitro.ui.BoxShadows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.platform.Platform
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.min
@@ -33,13 +34,21 @@ import kotlin.math.min
  */
 internal class BubbleFrame private constructor(val border: BubbleLook.Border?, private val shadows: List<BoxShadow>, val unreadable: Boolean) {
     /** Draws the shadow round [box], whose corners are [corner] px, on its parent's canvas. Null without one. */
-    fun shadowOf(box: View, corner: Float, dp: Float): ((Canvas) -> Unit)? {
+    fun shadowOf(box: View, corner: Float, dp: Float, invalidate: () -> Unit = { (box.parent as? View)?.invalidate() }): ((Canvas) -> Unit)? {
         if (shadows.isEmpty()) return null
-        val drawing = BoxShadows(shadows, dp)
+        // Android 8.1 and older keep these blurred shadows off on hardware canvases (#4418).
+        val drawing = BoxShadows(shadows, dp, if (Platform.hasHardwareShapeShadows) corner else Float.POSITIVE_INFINITY)
         val at = RectF()
+        val radii = FloatArray(8)
+        val again = Runnable { invalidate() }
+        val settle: () -> Unit = {
+            box.removeCallbacks(again)
+            box.postDelayed(again, BoxShadows.SETTLED_MS)
+        }
         return { canvas ->
             at.set(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat())
-            drawing.draw(canvas, at, FloatArray(8) { min(corner, min(at.width(), at.height()) / 2f) })
+            radii.fill(min(corner, min(at.width(), at.height()) / 2f))
+            drawing.draw(canvas, at, radii, settle = settle)
         }
     }
 

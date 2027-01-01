@@ -138,7 +138,7 @@
   "assist.second.picked": "”{word}”. Med två väckningsord väljer du båda på panelens enhetssida i Home Assistant, bredvid deras assistenter.",
   "assist.second.threshold": "Det här gäller ”{first}”. ”{second}” använder sin egen modells tröskel.",
   "assist.second.thresholdAlone": "”{word}” är det andra väckningsordet och använder sin egen modells tröskel, så det här gör ingen skillnad just nu.",
-  "assist.second.title": "Andra väckningsord",
+  "assist.second.title": "Andra väckningsordet",
   "assist.second.unchecked": "Om du använder Home Assistants andra kontroll av väckningsord är den av för båda, eftersom den inte kan kontrollera ”{word}”.",
   "assist.seconds": "Försöker igen om {s} s.",
   "assist.secureConnection": "Modellen för väckningsordet kunde inte laddas ner: den säkra anslutningen till GitHub misslyckades.",

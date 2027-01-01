@@ -124,7 +124,7 @@ Because WebUSB requires a user click whenever a device reconnects under a new US
 <table>
 <tr>
 <td width="50%"><img src="../../../docs/img/kiln/ask-fastboot.webp" alt="Your turn: One click to continue. The panel restarted into the installer. Nothing has been written yet. Pick USB download gadget in the list. Button: Choose the panel."></td>
-<td width="50%"><img src="../../../docs/img/kiln/ask-adb.webp" alt="Your turn: One last click. The panel is starting its new software. Leave its screen alone meanwhile. Pick QUAD-CORE R818 EVB2 in the list. Button: Choose the panel."></td>
+<td width="50%"><img src="../../../docs/img/kiln/ask-adb.webp" alt="Your turn: Not finished yet, pick the panel. The new software is already on your panel. Glassworks itself still has to be installed. Pick QUAD-CORE R818 EVB2 in the list. Button: Pick the panel. Link: I don’t see my panel."></td>
 </tr>
 <tr>
 <td><em>After U-Boot starts in RAM: click <b>Choose the panel</b> and select <code>USB download gadget</code>.</em></td>
@@ -133,6 +133,8 @@ Because WebUSB requires a user click whenever a device reconnects under a new US
 </table>
 
 If you accidentally close the browser prompt without picking a device, just click the button again.
+
+After the reboot, the panel may take a few minutes to show up in the list. **I don’t see my panel** has what to check, and **Finish later** lets you come back to Kiln's `/aqara-s1-plus/set-up` page in the same browser. Glassworks itself goes on in that step, so the panel isn't ready until then.
 
 ### 4 · Set up
 

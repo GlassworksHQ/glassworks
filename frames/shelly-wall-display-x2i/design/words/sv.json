@@ -9,7 +9,6 @@
         "body": "Din panel är redo för nästa steg i Kilns tillfälliga installerare."
       },
       "adb": {
-        "title": "Ett sista klick så är vi inne",
         "body": "Din panel startar sin nya programvara. Låt skärmen vara tills den har startat färdigt."
       },
       "connect": {
@@ -20,12 +19,17 @@
     "time": {
       "total": "cirka 10 minuter"
     },
+    "power": {
+      "title": "För lite ström?",
+      "body": "Sätt panelen på dess strömsatta väggbas och låt USB-C vara anslutet.",
+      "before": "Om panelen startar om eller skärmen blir mörk, sätt den på dess strömsatta väggbas och låt USB-C vara anslutet."
+    },
     "recoveryNote": {
       "title": "Använd en USB-C-till-USB-A-datakabel (och inte hål G)",
-      "body": "USB-C-till-USB-C-kablar kan inte ansluta till den här panelen, och i det nedre hålet sitter bara en återställningsknapp. När du ångrar startar Kiln om i återställningsläget automatiskt."
+      "body": "USB-C-till-USB-C-kablar kan inte ansluta till den här panelen, och i det nedre hålet sitter bara en återställningsknapp. När du ångrar startar Kiln om i återställningsläget automatiskt. Om panelen startar om när skärmen tänds, sätt den på dess strömsatta väggbas och låt USB-C vara anslutet."
     },
     "recoveryHelp": {
-      "title": "Visade skärmen Shelly-logotypen eller en Android-robot (\"No command\")?",
+      "title": "Visade skärmen Shelly-logotypen eller en Android-robot (”No command”)?",
       "body": "Panelen kände inte av någon USB-dataanslutning från den här datorn. Koppla ur den, ta loss den från strömbasen och prova en annan USB-C-till-USB-A-datakabel eller datorport."
     },
     "recoveryMethods": [

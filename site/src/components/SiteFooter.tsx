@@ -4,6 +4,7 @@ import { linkIn } from "@/i18n/langs";
 import { textFor } from "@/i18n/text";
 import chrome from "./chrome.module.css";
 import { ThemeToggle } from "./shell/ThemeToggle";
+import { themeLabels } from "./shell/themeLabels";
 import f from "./SiteFooter.module.css";
 
 export function SiteFooter({ layout = "sidebar", lang = "en" }: { layout?: "sidebar" | "quiet"; lang?: string }) {
@@ -46,7 +47,7 @@ export function SiteFooter({ layout = "sidebar", lang = "en" }: { layout?: "side
           <a href={links.discord}>Discord ↗</a>
           <a href="/blog/feed.xml">{t("foot.feed")}</a>
           <a href={links.contact}>{t("foot.contact")}</a>
-          <ThemeToggle />
+          <ThemeToggle labels={themeLabels(t)} />
         </nav>
       </div>
     </footer>

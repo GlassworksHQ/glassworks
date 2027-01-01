@@ -14,6 +14,12 @@ export interface SilentWords { word: string; tone: 'y' | 'n' | 'w'; line: string
 
 export interface AskCopy { title: string; body: string; pick: string }
 
+/**
+ * The sheet's words for each ask. The pick after the write (`adb`) has no title of the frame's: the app and the rest of
+ * set-up are still to come, and Kiln says so itself on every frame.
+ */
+export type FrameAsks = Record<Exclude<AskKind, 'adb'>, AskCopy> & { adb: Omit<AskCopy, 'title'> };
+
 /** One way to put a device into recovery mode when a frame offers more than one (e.g. ADB vs. hardware bridge). */
 export interface RecoveryMethod {
   id: string;
@@ -57,7 +63,7 @@ export interface FrameWords {
   app: string;
   photoAlt: string;
   /** The name the browser's USB list shows at each "your turn". */
-  asks: Record<AskKind, AskCopy>;
+  asks: FrameAsks;
   /** The device in recovery mode, as the browser lists it. */
   felPick: string;
   drivers: { win: string; winHelp?: string; linux: string; winUsb?: WinUsb };
@@ -93,6 +99,11 @@ export interface FrameWords {
   usbConnectStep?: string;
   /** Optional hardware warning shown prominently on the Connect screen (e.g. a USB cable requirement or mains warning). */
   recoveryNote?: { title: string; body: string; scope?: 'power' | 'cable' | 'recovery'; link?: { text: string; href: string } };
+  /**
+   * What gives the device enough power for its first start, where a computer's USB port may not: only a way that is known to
+   * work with the USB cable connected. `title` and `body`: the advice once it restarts. `before`: one line before that.
+   */
+  power?: { title: string; body: string; before: string };
   /** Optional troubleshooting note shown on the error screen only after Connect fails (e.g. Android "No command"). */
   recoveryHelp?: { title: string; body: string };
   /**
@@ -185,7 +196,7 @@ export interface FrameCode {
 }
 
 /** Report controller recovery separately because app removal can still fail afterward. */
-export type GiveBackProgress = (step: string, detail?: string, completed?: 'controller-restored') => void;
+export type GiveBackProgress = (step: string, detail?: string, completed?: 'controller-restored' | 'controller-unconfirmed') => void;
 
 /** A frame's own USB for the wizard (FrameCode `usb`). */
 export interface FrameUsb {
@@ -301,7 +312,11 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   };
   need(w, '', ['name', 'short', 'app', 'photoAlt', 'felPick']);
   const o = w as FrameWords;
-  for (const k of ['fastboot', 'adb', 'connect'] satisfies AskKind[]) need(o.asks?.[k], `asks.${k}.`, ['title', 'body', 'pick']);
+  const asks = (w as { asks?: Record<string, unknown> }).asks;
+  for (const k of ['fastboot', 'connect'] satisfies AskKind[]) need(asks?.[k], `asks.${k}.`, ['title', 'body', 'pick']);
+  need(asks?.adb, 'asks.adb.', ['body', 'pick']);
+  if ('title' in o.asks.adb) throw new Error('installer.json words.asks.adb.title: Kiln says itself that the install isn\'t finished there');
+  if (o.power !== undefined) need(o.power, 'power.', ['title', 'body', 'before']);
   need(o.drivers, 'drivers.', ['win', 'linux']);
   if (o.drivers.winHelp !== undefined) need(o.drivers, 'drivers.', ['winHelp']);
   if (o.drivers.winUsb !== undefined) winUsb(o.drivers.winUsb, 'words.drivers.winUsb');

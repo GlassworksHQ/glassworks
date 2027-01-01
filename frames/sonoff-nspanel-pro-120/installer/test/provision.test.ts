@@ -443,7 +443,7 @@ describe('Glassworks is the home screen already, and the update stops', () => {
     p.run = async (cmd) => (cmd === 'am start -W -a android.intent.action.MAIN -c android.intent.category.HOME' ? { out: '', code: 1 } : run(cmd)); // starting it fails
     p.cableGoesAtHold = true;
     p.keepsHome = taken ? 0 : 1;
-    await expect(install(p)).rejects.toThrow(/^Reconnect and try again/);
+    await expect(install(p)).rejects.toThrow(/^Leave the panel on and plugged in, then try again/);
     expect(p.home).toBe(taken ? STOCK_HOME : app.home);
     expect(hold in p.files).toBe(taken); // never left behind with Glassworks as the home screen
   });
@@ -454,7 +454,7 @@ describe('Glassworks is the home screen already, and the update stops', () => {
     let failed = false;
     p.run = async (cmd) => { if (cmd.startsWith('am start -W -a ') && !failed) { failed = true; return { out: '', code: 1 }; } return run(cmd); };
     p.keepsHome = times;
-    await expect(install(p)).rejects.toThrow(end ? /eWeLink is back/ : /^Reconnect and try again/);
+    await expect(install(p)).rejects.toThrow(end ? /eWeLink is back/ : /^Leave the panel on and plugged in, then try again/);
     expect(p.home).toBe(end ?? app.home);
     expect(hold in p.files).toBe(!!end);
   });
@@ -465,7 +465,7 @@ describe('Glassworks is the home screen already, and the update stops', () => {
     let failed = false;
     p.run = async (cmd) => { if (cmd.startsWith('am start -W -a ') && !failed) { failed = true; return { out: '', code: 1 }; } return run(cmd); };
     p.chooser = true;
-    await expect(install(p)).rejects.toThrow(/^Reconnect and try again/);
+    await expect(install(p)).rejects.toThrow(/^Leave the panel on and plugged in, then try again/);
     expect(p.files[hold]).toBeUndefined();
   });
 
@@ -518,7 +518,36 @@ it('refuses before writing when Glassworks is there but its version can\'t be re
   const run = p.run.bind(p);
   p.run = async (cmd) => cmd === `dumpsys package ${app.package}` ? { out: '', code: 0 } : run(cmd);
   const push = vi.spyOn(p, 'push');
-  await expect(install(p)).rejects.toThrow(/^Reconnect the panel, then try again\..*which Glassworks/s);
+  await expect(install(p)).rejects.toThrow(/^Leave the panel on and plugged in, then try again in a few minutes\..*which Glassworks/s);
   expect(push).not.toHaveBeenCalled();
   expect(p.files).not.toHaveProperty(hold);
+});
+
+describe('the install and a frame agent that is not ready (RadioStop\'s rule)', () => {
+  const late = async (at: number, ready: () => Record<string, string>, first: Record<string, string>) => {
+    const p = new SimPanel();
+    Object.assign(p.props, first);
+    let ms = 0;
+    const wait = async (d: number) => { ms += d; if (ms >= at) Object.assign(p.props, ready()); };
+    return { p, ms: () => ms, run: provision(p, { apk: p.apk, sleep: wait }).then(() => undefined, (e: Error) => e.message) };
+  };
+
+  it('an agent that starts after Android is waited for', async () => {
+    const { p, run, ms } = await late(30_000, () => ({ 'init.svc.glassworks_agent': 'running', 'sys.glassworks.agent.version': '3' }), { 'init.svc.glassworks_agent': '', 'sys.glassworks.agent.version': '' });
+    expect(await run).toBeUndefined();
+    expect(p.home).toBe(app.home);
+    expect(ms()).toBeGreaterThanOrEqual(30_000);
+  });
+
+  it.each([['restarting', ''], ['running', '']])('an agent that is %s and never ready may be writing: leave the panel on', async (state, version) => {
+    const message = await (await late(Infinity, () => ({}), { 'init.svc.glassworks_agent': state, 'sys.glassworks.agent.version': version })).run;
+    expect(message).toMatch(/^Leave the panel on and plugged in, then try again in a few minutes\./);
+    expect(message).not.toMatch(/[Rr]estart the|cable|[Rr]econnect|[Uu]nplug/);
+  });
+
+  it.each(['stopped', ''])('an agent that does not run 90 s later writes nothing: a restart may bring it back (init says "%s")', async (state) => {
+    const { run, ms } = await late(Infinity, () => ({}), { 'init.svc.glassworks_agent': state, 'sys.glassworks.agent.version': '' });
+    expect(await run).toMatch(/^Restart the panel, then try again\./);
+    expect(ms()).toBeGreaterThanOrEqual(90_000);
+  });
 });

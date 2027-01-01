@@ -4,9 +4,12 @@
 
 package dev.glassworks.engine.gecko
 
+import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.Application
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
@@ -77,6 +80,10 @@ class GeckoEngine(
 
     private var runtime: GeckoRuntime? = null
     private val sessions = mutableSetOf<GeckoPage>()
+    private val visibility = CaptureVisibility { activity, hidden ->
+        for (page in sessions) page.activityHidden(activity, hidden)
+    }
+
     /** Null in the current engine: pages load anything. The legacy engine's locks them to Home Assistant. */
     private val guard: PageGuard? = GeckoVariant.guard(logTag)
     private var helper: GeckoResult<BuiltIn>? = null
@@ -96,6 +103,7 @@ class GeckoEngine(
             .build()
         return GeckoRuntime.create(app, rs).also { gecko ->
             runtime = gecko
+            (app as Application).registerActivityLifecycleCallbacks(visibility)
             WebContexts.attach(app) { old, hosts ->
                 val storage = gecko.storageController
                 sessions.filter { page -> page.browserId == old }.forEach { page -> page.release() }
@@ -262,9 +270,14 @@ class GeckoEngine(
         private val background: Int,
     ) : Page {
         private var surfaceColor: Int? = null
-        override val view: GeckoView = TypingGeckoView(activity) { host.onTyped() }
-            .apply { if (host.clearsKeyboard) onKeyboardCovers { setPadding(0, 0, 0, it) } }
         private val main = Handler(Looper.getMainLooper())
+        private val capture = WebCapture(main, ::hasHelper, ::stopCapture) {
+            Log.e(logTag, "Couldn't confirm capture stopped after two attempts. Reloading the affected page.")
+            reload()
+        }
+        override val view: GeckoView = TypingGeckoView(activity) { host.onTyped() }
+            .also { it.capture = capture }
+            .apply { if (host.clearsKeyboard) onKeyboardCovers { setPadding(0, 0, 0, it) } }
         private var session: GeckoSession? = null
         var browserId = ""
             private set
@@ -296,6 +309,12 @@ class GeckoEngine(
                     .build()
             )
             s.permissionDelegate = permissionDelegate
+            s.mediaDelegate = object : GeckoSession.MediaDelegate {
+                // A device can finish starting just after the cover's first revoke.
+                override fun onRecordingStatusChanged(session: GeckoSession, devices: Array<out GeckoSession.MediaDelegate.RecordingDevice>) {
+                    if (here(session) && !capture.allowed && devices.isNotEmpty()) capture.stop()
+                }
+            }
             s.contentDelegate = contentDelegate
             s.navigationDelegate = navigationDelegate
             s.progressDelegate = progressDelegate
@@ -334,6 +353,7 @@ class GeckoEngine(
             view.coverUntilFirstPaint(background)
             surfaceColor?.let { s.compositorController.setClearColor(it) }
             session = s
+            capture.cover(WebCapture.Cover.ACTIVITY, visibility.isHidden(activity))
             sessions += this
         }
 
@@ -345,7 +365,8 @@ class GeckoEngine(
 
         /** Keep the handle for the panel's next load. Close even pooled islands of the retired home. */
         fun release() {
-            sessions -= this
+            capture.newDocument()
+            sessions.remove(this)
             ports.clear()
             onceLoaded = null
             session?.let {
@@ -438,13 +459,37 @@ class GeckoEngine(
         override fun goBack() { if (canGoBack) session?.goBack() }
 
         override fun post(message: JSONObject) {
+            if (message.optString("type") == "state") {
+                val on = message.optJSONObject("state")?.opt("screenOn") as? Boolean
+                if (on != null) capture.cover(WebCapture.Cover.PANEL, !on)
+            }
             ports.toList().forEach { runCatching { it.post(message) } }
+        }
+
+        fun activityHidden(owner: Activity, hidden: Boolean) {
+            if (owner === activity) capture.cover(WebCapture.Cover.ACTIVITY, hidden)
+        }
+
+        private fun hasHelper() = ports.any { it.topLevel }
+
+        private fun stopCapture(request: Long): Int {
+            // Back/forward cache can leave a frozen document's port last. The helper stops the current tab.
+            val message = JSONObject().put("type", "stopCapture").put("request", request)
+            return ports.toList().count { port ->
+                port.topLevel && runCatching { port.post(message) }
+                    .onFailure { Log.w(logTag, "Could not reach the page to end capture") }.isSuccess
+            }
         }
 
         /** True once [close] ran: the page has no session, and nothing makes one again. */
         private var closed = false
 
-        override fun setActive(active: Boolean) { session?.setActive(active) }
+        override fun setCovered(covered: Boolean) = capture.cover(WebCapture.Cover.SAVER, covered)
+
+        override fun setActive(active: Boolean) {
+            capture.cover(WebCapture.Cover.INACTIVE, !active)
+            session?.setActive(active)
+        }
 
         override fun setSurfaceColor(color: Int?) {
             if (closed || surfaceColor == color) return
@@ -477,7 +522,23 @@ class GeckoEngine(
                 permissions: Array<out String>?,
                 callback: PermissionDelegate.Callback
             ) {
-                host.onAndroidPermissions(permissions.orEmpty().toList()) { ok -> if (ok) callback.grant() else callback.reject() }
+                val requested = permissions.orEmpty().toList()
+                if (!here(session)) return callback.reject()
+                if (Manifest.permission.RECORD_AUDIO !in requested && Manifest.permission.CAMERA !in requested) {
+                    host.onAndroidPermissions(requested) { ok -> if (ok && here(session)) callback.grant() else callback.reject() }
+                    return
+                }
+                // Gecko asks its most recent window, which can be an inactive card. Only the later
+                // MediaPermission names the requester. Until then any visible page may need a revoke.
+                val candidates = sessions.map { it.capture }.filter { it.allowed }
+                if (candidates.isEmpty()) return callback.reject()
+                val prompt = WebCapture.Prompt()
+                candidates.forEach { it.beginPrompt(prompt) }
+                host.onAndroidPermissions(requested) { ok ->
+                    var stillVisible = false
+                    for (page in candidates) if (page.finishPrompt(prompt)) stillVisible = true
+                    if (ok && stillVisible && here(session)) callback.grant() else callback.reject()
+                }
             }
 
             // Gecko sends the top-level page as uri (the frame that asks, for storage access) and the frame that asks as
@@ -504,14 +565,23 @@ class GeckoEngine(
                 audio: Array<out MediaSource>?,
                 callback: PermissionDelegate.MediaCallback
             ) {
+                if (!here(session) || !capture.allowed) return callback.reject()
                 if (!trusted(uri)) {
                     Log.w(logTag, "Refusing media for ${forLog(uri)} on ${forLog(shown)}: not Home Assistant or a secure host")
                     callback.reject()
                     return
                 }
+                // Without the built-in helper we have no way to revoke a grant on cover.
+                if (!hasHelper()) return callback.reject()
+                // Gecko caches Android grants per window and can continue after a refusal.
+                // Check each device here, even when Gecko skipped the Android step.
+                fun missing(permission: String) = activity.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
+                if (!audio.isNullOrEmpty() && missing(Manifest.permission.RECORD_AUDIO)) return callback.reject()
+                if (!video.isNullOrEmpty() && missing(Manifest.permission.CAMERA)) return callback.reject()
                 val mic = audio?.firstOrNull { it.source == MediaSource.SOURCE_MICROPHONE } ?: audio?.firstOrNull()
                 val cam = video?.firstOrNull { it.source == MediaSource.SOURCE_CAMERA } ?: video?.firstOrNull()
                 Log.i(logTag, "Granting media for ${forLog(uri)}: audio=${mic?.name} video=${cam?.name}")
+                capture.grant()
                 callback.grant(cam, mic)
             }
 
@@ -607,12 +677,16 @@ class GeckoEngine(
             override fun onConnect(port: WebExtension.Port) {
                 if (closed || session !== source) return
                 val p = Port(port)
+                if (p.topLevel) capture.newDocument()
                 ports += p
                 port.setDelegate(object : WebExtension.PortDelegate {
                     override fun onDisconnect(port: WebExtension.Port) { ports -= p }
                     override fun onPortMessage(message: Any, port: WebExtension.Port) {
                         if (session !== source || p !in ports) return
-                        (message as? JSONObject)?.let { host.onPortMessage(p, it) }
+                        if (message !is JSONObject) return
+                        if (p.topLevel && message.optString("type") == "captureStopped") {
+                            capture.answered(message.optLong("request"), message.optBoolean("ok"))
+                        } else host.onPortMessage(p, message)
                     }
                 })
                 host.onConnect(p)

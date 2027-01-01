@@ -24,7 +24,7 @@ export default function PrivacyPage() {
           Our browser installer, Kiln, shares <a href="#kiln-stats">install and Undo statistics</a> by default.
           You can turn sharing off before installing.
         </p>
-        <p className={s.small}>Last updated December 31, 2026.</p>
+        <p className={s.small}>Last updated January 1, 2027.</p>
       </header>
 
       <section className={s.section}>
@@ -211,15 +211,17 @@ export default function PrivacyPage() {
             likely private details locally. Review the excerpt and remove anything personal before including it.
             No file goes with the initial report. You can decline a follow-up or separately approve a check result,
             checksum or original boot image. Kiln stores access to your receipt in this browser. Delete the report
-            from the receipt, or it expires a week after delivery. A late message from us can keep it longer, up to two
+            from the receipt, or it expires a week after delivery. A message from us keeps it for another week, up to two
             weeks in total. Your receipt shows the date. If Gather can&rsquo;t confirm the week when you send it, it&rsquo;s
             one day. Replies go with it. A boot image is deleted 24 hours after you send it. Incomplete uploads
             expire after 30 minutes without progress.
           </li>
           <li>
             <b>Emails about a reply.</b> Optional. If you leave an email address with a private Kiln report, Gather emails you
-            when there&rsquo;s a reply. Maintainers and coding agents they authorize can see the address. The email says
-            only that there&rsquo;s a reply, with a button to open it. We don&rsquo;t track whether you open or click it.
+            each reply or question from us, at most five about a report. Maintainers and coding agents they authorize can see the address. Anyone who can read the
+            mailbox can read what we wrote, and your phone may show its first words in a notification. Nothing else from your
+            report is in the email. Its button works for up to a week, on any device. It also shows the panel model, where
+            the install stopped and what we asked, but never your note, contact, log lines, answers or files. We don&rsquo;t track whether you open or click it.
             We delete the address with the report. A fingerprint of it, from which it can&rsquo;t be read, stays with the
             record of each email until the report is deleted and that day is over. You can stop the emails from the receipt or from any
             email. If you ask us never to email you again, we keep such a fingerprint for a year.
@@ -249,7 +251,7 @@ export default function PrivacyPage() {
         <h2>Hosting</h2>
         <p>
           Vercel hosts this site and Kiln. Cloudflare hosts Gather. Resend sends Gather&rsquo;s emails and keeps
-          each email and its address for up to 30 days in the United States. If an address turns mail away or reports it as
+          each email, with our reply in it, and its address for up to 30 days in the United States. If an address turns mail away or reports it as
           spam, Resend keeps it on a block list. These providers handle network requests,
           including IP addresses, and may log them to operate and secure their services. We don&rsquo;t use tracking cookies.
         </p>

@@ -6,8 +6,10 @@ import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { type DashboardEngine, SETUP_SOCKET, SetupChannel } from '@glassworks/setup-channel';
 import { ImprovRefused, ImprovSerialClient, State as ImprovState, type ByteStream } from '@glassworks/improv-serial';
 import { setupText as t } from '../i18n/setup';
+import { panelSaid } from '../lan/panelSaid';
 import type { Setup } from '../wizard/state';
 import { ChannelSetup, type ChannelSetupDeps, type SetupSteps, type WifiSteps } from './channelSetup';
+import { NotAnswering } from './notAnswering';
 import type { PanelApp } from './radioPlan';
 
 /** How long one open of a socket of the app may take: a stalled one counts as a failed try. */
@@ -340,7 +342,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
     } catch (e) {
       // The app can restart right after joining (it found Home Assistant), which cuts this connection
       // before the result arrives. Reconnect and ask: Provisioned means it's on Wi-Fi.
-      if (e instanceof ImprovRefused) { step('err', e.message); return; }
+      if (e instanceof ImprovRefused) { step('err', panelSaid(e.message)); return; }
       this.d.note(`Wi-Fi: ${(e as Error).message}; asking the panel again`);
       const still = this.still();
       if (await this.gone(e, still)) return;
@@ -397,7 +399,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
       this.d.show({ phase: 'waiting', note: t('wifi.usb.restarting', { app: this.d.appName }) });
       // not back within the minute: an error with Try again, never the older-app way on to Done
       if (!(await this.waitForSocket(SETUP_SOCKET, 60_000))) {
-        this.d.unreachable(new Error(t('wifi.usb.slowRestart', { app: this.d.appName })));
+        this.d.unreachable(new NotAnswering(this.d.appName, t('wifi.usb.slowRestart', { app: this.d.appName })));
         return;
       }
     }

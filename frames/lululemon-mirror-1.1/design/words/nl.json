@@ -20,7 +20,6 @@
         "body": "Kies eerst USB download gadget om de tijdelijke helper van Kiln in het geheugen te starten, en kies daarna Mirror v1.1 zodra hij klaar is met opstarten (~50 seconden)."
       },
       "adb": {
-        "title": "Nog één laatste klik",
         "body": "Je spiegel start zijn nieuwe software op. Wacht tot het opstartscherm van Glassworks klaar is en klik dan om te verbinden."
       },
       "connect": {
@@ -39,7 +38,7 @@
       "**Open de achterkap** en sluit een **1,8 V USB-TTL-adapter** (115200 8N1) aan op `A53_UART` (TX, RX, GND).",
       "**Sluit de USB-datakabel aan** van de USB-poort van de Mirror op deze computer.",
       "**Klik op Verbinden** en kies je seriële USB-TTL-poort.",
-      "**Zet de Mirror aan**: Kiln stuurt Enter om de autoboot te onderbreken en `u-boot=>` op te vangen. (Start hij voorbij U-Boot, zet hem dan nog eens uit en aan, of vang `u-boot=>` op in een terminal en sluit die voordat je op Verbinden klikt.)"
+      "**Zet de Mirror aan**: Kiln stuurt Enter om de autoboot te onderbreken en `u-boot=>` op te vangen. (Start hij voorbij U-Boot, zet hem dan nog eens uit en aan, of vang `u-boot=>` op in een terminal en sluit die voordat je verbinding maakt.)"
     ],
     "drivers": {
       "win": "Als USB download gadget niet verschijnt of niet opent wanneer Fastboot verbindt, gebruik dan Zadig om eenmalig het WinUSB-stuurprogramma toe te wijzen. ADB gebruikt het standaard Android WinUSB-stuurprogramma.",

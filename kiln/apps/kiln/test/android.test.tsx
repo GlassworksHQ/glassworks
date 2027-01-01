@@ -19,6 +19,7 @@ import { kilnFrame as apolosign } from '@glassworks/apolosign-calendar-installer
 import { kilnFrame as metaPortal } from '@glassworks/meta-portal-installer/kiln';
 import { kilnFrame as metaPortalGo } from '@glassworks/meta-portal-go-installer/kiln';
 import { kilnFrame as metaPortalPlus } from '@glassworks/meta-portal-plus-installer/kiln';
+import { noPanel } from './closed-list';
 
 it.each([android, apolosign, amazonFireTablet, metaPortal, metaPortalPlus, metaPortalGo])('$id Undo checks the frame before removing a shared home app', async (frame) => {
   const tablet = new FakeAndroid({ installed: 700 });
@@ -343,14 +344,14 @@ describe('the session', () => {
     expect(reopen).toHaveBeenCalledTimes(2);
     expect(asked.state.log.filter((l) => /didn't let this browser in yet/.test(l))).toHaveLength(2);
     expect(asked.state.connectError).toBeUndefined();
-    const closed = new AndroidSession({ ...deps(), connect: vi.fn(() => Promise.reject(new DOMException('No device selected.', 'NotFoundError'))), reopen, picked: () => false }, true);
+    const closed = new AndroidSession({ ...deps(), connect: vi.fn(() => Promise.reject(noPanel())), reopen, picked: () => false }, true);
     await closed.connect();
     expect(reopen).toHaveBeenCalledTimes(2);
     expect(closed.state.connectError).toBe('Nothing was picked. Pick the tablet in the browser\'s list, then tap Allow on it.');
   });
 
   it('every screen before the install has a way back: named to Find, the steps to where they came from, Allow to the steps once the ask stopped', async () => {
-    const s = new AndroidSession({ ...deps(), connect: vi.fn(() => Promise.reject(new DOMException('No device selected.', 'NotFoundError'))), picked: () => false }, true);
+    const s = new AndroidSession({ ...deps(), connect: vi.fn(() => Promise.reject(noPanel())), picked: () => false }, true);
     await s.pickApk('a.apk', fakeGenericApk());
     await s.find();
     expect(s.state.screen).toBe('named');

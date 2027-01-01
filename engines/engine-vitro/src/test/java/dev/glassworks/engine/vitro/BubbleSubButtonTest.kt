@@ -281,7 +281,7 @@ class BubbleSubButtonTest {
         assertEquals(View.VISIBLE, eye.visibility)
     }
 
-    @Test fun standaloneFooterNeedsTheWholeViewAndTapToOpenSlidersStillUseTheIsland() {
+    @Test fun standaloneFooterNeedsTheWholeViewAndTapToOpenSlidersStayNative() {
         fun card(extra: String, sub: String = """{"entity":"switch.fan"}""") =
             """{"type":"custom:bubble-card","card_type":"sub-buttons",$extra"sub_button":{"bottom":[$sub]}}"""
         fun parse(raw: String) = LovelaceParser.parseCard(JSONObject(raw))
@@ -294,7 +294,7 @@ class BubbleSubButtonTest {
             assertTrue(c, WebFallback.cardReason(parse(c))?.contains("footer") == true)
         }
         val slider = parse(card("", """{"entity":"light.lamp","sub_button_type":"slider"}"""))
-        assertTrue(slider.unsupportedOptions.isNotEmpty())
+        assertTrue(slider.unsupportedOptions.toString(), slider.unsupportedOptions.isEmpty())
         assertTrue(WebFallback.cardReason(slider) == null)
     }
 

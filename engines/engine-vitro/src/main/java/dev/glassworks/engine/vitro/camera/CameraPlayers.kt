@@ -12,7 +12,7 @@ import dev.glassworks.engine.vitro.net.MjpegStreamPlayer
  * The players a dashboard's cameras use, one [CameraStreamFactory] per kind: what [CameraStreamFactories] has
  * registered for a kind, else Vitro's own HLS and MJPEG players. WebRTC has none until its player registers.
  *
- * Which factory a kind uses is looked up each time it's asked ([supports], [create], [prewarm]), so one set of players
+ * Which factory a kind uses is looked up each time it's asked ([supports], [create], [factory]), so one set of players
  * for a page's Home Assistant also takes a player registered after it was made (WebRTC registers lazily).
  */
 class CameraPlayers private constructor(private val resolve: (CameraStreamKind) -> CameraStreamFactory?) : CameraStreamFactory {
@@ -24,15 +24,14 @@ class CameraPlayers private constructor(private val resolve: (CameraStreamKind) 
 
     override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = resolve(kind)?.create(entityId, kind)
 
+    /** [kind]'s factory; with [passive], WebRTC's for a camera that [CameraKnowledge.passiveCamera] allows it. */
+    internal fun factory(kind: CameraStreamKind, passive: Boolean): CameraStreamFactory? =
+        resolve(kind)?.let { if (kind == CameraStreamKind.WEB_RTC && passive) it.passiveCamera else it }
+
     override fun whenPreparing(ready: () -> Unit) = resolve(CameraStreamKind.WEB_RTC)?.whenPreparing(ready)
 
     override val supportsTalk get() = resolve(CameraStreamKind.WEB_RTC)?.supportsTalk == true
     override fun createForTalk(entityId: String) = resolve(CameraStreamKind.WEB_RTC)?.createForTalk(entityId)
-
-    /** [kind]'s player gets ready ([CameraStreamFactory.prewarm]): a camera is about to play it. */
-    fun prewarm(kind: CameraStreamKind) {
-        resolve(kind)?.prewarm()
-    }
 
     /**
      * The factory a registered provider made for this host, kept as long as that provider stays registered for its

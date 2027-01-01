@@ -4,7 +4,11 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.PowerManager
+import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.net.ConnectivityManager
@@ -19,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.NavigationDelegate
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
@@ -31,7 +36,9 @@ import dev.glassworks.s1.KioskApp
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
+import dev.glassworks.frame.Input
 import dev.glassworks.web.WebContexts
 import org.mozilla.geckoview.GeckoView
 import java.util.concurrent.LinkedBlockingQueue
@@ -131,8 +138,7 @@ class GeckoBehaviourPinTest {
 
     private fun loginAtSignOut(releaseFirst: Boolean) = harness().use { h ->
         h.signIn("https://homeassistant.local") // moved, no revoke request
-        val host = MainActivity::class.java.getDeclaredField("pageHost").apply { isAccessible = true }.get(h.activity) as PageHost
-        val page = h.app.glassworks.engine.open(h.activity, host, 0)
+        val page = h.openAnotherPage()
         try {
             val view = page.view as GeckoView
             val old = checkNotNull(view.session)
@@ -1070,6 +1076,371 @@ class GeckoBehaviourPinTest {
         }
     }
 
+    private fun GeckoPinHarness.page() =
+        MainActivity::class.java.getDeclaredField("page").apply { isAccessible = true }.get(activity) as Page
+
+    private fun GeckoPinHarness.openAnotherPage(): Page {
+        val host = MainActivity::class.java.getDeclaredField("pageHost").apply { isAccessible = true }.get(activity) as PageHost
+        return app.glassworks.engine.open(activity, host, 0)
+    }
+
+    private fun micHarness() = harness().also { shadowOf(it.app).grantPermissions(Manifest.permission.RECORD_AUDIO) }
+
+    private fun GeckoPinHarness.askForMic(url: String = dash, from: GeckoSession = session): String {
+        val media = Media()
+        val mic = mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
+        from.permissionDelegate!!.onMediaPermissionRequest(from, url, null, arrayOf(mic), media)
+        return media.calls.single()
+    }
+
+    @Test fun aPageWithoutItsHelperGetsNoCaptureItCannotEnd() = micHarness().use { h ->
+        h.at(dash)
+        val mic = h.mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
+        val media = Media()
+        h.permission.onMediaPermissionRequest(h.session, dash, null, arrayOf(mic), media)
+        h.connect(dash, topLevel = false)
+        h.permission.onMediaPermissionRequest(h.session, dash, null, arrayOf(mic), media)
+        assertEquals(listOf("reject", "reject"), media.calls)
+    }
+
+    @Test fun lockEndsCaptureAtPauseButAnAndroidPromptDoesNot() = micHarness().use { h ->
+        val power = shadowOf(h.app.getSystemService(PowerManager::class.java))
+        h.at(dash)
+        val port = h.connect(dash)
+        val mic = h.mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
+        h.permission.onMediaPermissionRequest(h.session, dash, null, arrayOf(mic), Media())
+        try {
+            power.setIsInteractive(true)
+            h.controller.pause().resume()
+            assertFalse(port.posted.any { it.optString("type") == "stopCapture" })
+            power.setIsInteractive(false)
+            h.controller.pause()
+            assertEquals(1, port.posted.count { it.optString("type") == "stopCapture" })
+        } finally {
+            power.setIsInteractive(true)
+            h.controller.resume()
+        }
+    }
+
+    @Test fun everyCoverAndTheStopMustClearBeforeAnotherRequest() = micHarness().use { h ->
+        val page = h.page()
+        val port = h.coverRecording()
+        page.setActive(false)
+        page.setCovered(false)
+        assertEquals("reject", h.askForMic())
+        h.answerStop(port, ok = true)
+        assertEquals("reject", h.askForMic())
+        page.setActive(true)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        assertEquals(1, port.posted.count { it.optString("type") == "stopCapture" })
+    }
+
+    @Test fun aCardCanAskOnWakeBeforeFingerUp() = micHarness().use { h ->
+        val page = h.page()
+        h.at(dash)
+        val port = h.connect(dash)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        page.setDark(true)
+        page.setCovered(true)
+        h.answerStop(port, ok = true)
+        assertEquals("reject", h.askForMic())
+        page.setCovered(false)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        page.setDark(false)
+    }
+
+    @Test fun wakingWithoutATouchscreenOrWithKeysOrTalkBackAllowsANewRequest() = micHarness().use { h ->
+        val input = MainActivity::class.java.getDeclaredField("input").apply { isAccessible = true }
+        val talkBack = shadowOf(h.activity.getSystemService(AccessibilityManager::class.java))
+        h.at(dash)
+        val port = h.connect(dash)
+        val page = h.page()
+        fun wake() {
+            page.setCovered(true)
+            h.answerStop(port, ok = true)
+            page.setCovered(false)
+        }
+        input.set(h.activity, Input.NONE)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        wake()
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        input.set(h.activity, Input.TOUCH)
+        wake()
+        page.view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+        page.view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        talkBack.setEnabled(true)
+        talkBack.setTouchExplorationEnabled(true)
+        try {
+            wake()
+            assertEquals("grant video=null audio=Mic", h.askForMic())
+        } finally {
+            talkBack.setTouchExplorationEnabled(false)
+            talkBack.setEnabled(false)
+        }
+    }
+
+    @Test fun aWarmedCardNeedsNoStopAndCanAskAsSoonAsItIsShown() = micHarness().use { h ->
+        h.at(dash)
+        val port = h.connect(dash)
+        h.page().setActive(false)
+        assertEquals("reject", h.askForMic())
+        h.page().setActive(true)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        assertFalse(port.posted.any { it.optString("type") == "stopCapture" })
+        assertFalse("s1.reload" in h.events)
+    }
+
+    @Test fun switchingTabsEndsTheConversationEvenIfTheTabReturnsBeforeTheReply() = micHarness().use { h ->
+        h.at(dash)
+        val port = h.connect(dash)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        h.page().setActive(false)
+        h.page().setActive(true)
+        assertEquals("reject", h.askForMic())
+        h.answerStop(port, ok = true)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+    }
+
+    @Test fun aDoorbellViewOpenedOnWakeCanAskOnLoad() = micHarness().use { h ->
+        h.page().setDark(true)
+        h.page().setDark(false)
+        val door = "$base/lovelace/door"
+        h.page().load(door)
+        h.at(door)
+        h.connect(door)
+        assertEquals("grant video=null audio=Mic", h.askForMic(door))
+    }
+
+    @Test fun anIslandDetachedDuringWakeReadsTheDisplayWhenItReturns() = micHarness().use { h ->
+        h.at(dash)
+        h.connect(dash)
+        val view = h.page().view
+        val parent = view.parent as ViewGroup
+        view.onScreenStateChanged(View.SCREEN_STATE_OFF)
+        parent.removeView(view)
+        assertEquals("reject", h.askForMic())
+        parent.addView(view)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+    }
+
+    @Test fun restartingWhileStoppedAndResumingDuringReleaseBothFollowTheActivity() = micHarness().use { h ->
+        val page = h.page()
+        h.controller.pause().stop()
+        page.restart()
+        h.idle()
+        h.at(dash)
+        h.connect(dash)
+        assertEquals("reject", h.askForMic())
+        // Retiring a home releases the session without closing its page handle.
+        page.javaClass.getDeclaredMethod("release").apply { isAccessible = true }.invoke(page)
+        h.controller.restart().start().resume()
+        page.load(dash)
+        h.idle()
+        h.at(dash)
+        h.connect(dash)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+    }
+
+    private fun GeckoPinHarness.answerStop(port: GeckoShadows.FakePort, ok: Boolean) {
+        val request = port.posted.last { it.optString("type") == "stopCapture" }.getLong("request")
+        send(port, org.json.JSONObject().put("type", "captureStopped").put("request", request).put("ok", ok), replies = 0)
+    }
+
+    private fun GeckoPinHarness.coverRecording(): GeckoShadows.FakePort {
+        at(dash)
+        val port = connect(dash)
+        assertEquals("grant video=null audio=Mic", askForMic())
+        page().setCovered(true)
+        return port
+    }
+
+    @Test fun aFrameFailureRetriesAndSuccessCancelsTheTimeout() = micHarness().use { h ->
+        val port = h.coverRecording()
+        h.answerStop(port, ok = false)
+        assertEquals(2, port.posted.count { it.optString("type") == "stopCapture" })
+        h.answerStop(port, ok = true)
+        h.advance(6_000)
+        assertFalse("s1.reload" in h.events)
+    }
+
+    @Test fun theFirstAttemptCanStillSucceedWhileTheEventPageStartsSlowly() = micHarness().use { h ->
+        val port = h.coverRecording()
+        val first = port.posted.last { it.optString("type") == "stopCapture" }.getLong("request")
+        h.page().setCovered(false)
+        h.advance(4_000)
+        assertEquals(2, port.posted.count { it.optString("type") == "stopCapture" })
+        assertEquals("reject", h.askForMic())
+        h.answerStop(port, ok = false)
+        h.send(port, org.json.JSONObject().put("type", "captureStopped").put("request", first).put("ok", true), replies = 0)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        h.advance(3_000)
+        assertFalse("s1.reload" in h.events)
+    }
+
+    @Test fun aCachedPortCanBeLastAndTheRestoredDocumentCanStillAnswer() = micHarness().use { h ->
+        val restored = h.connect(dash)
+        val cached = h.connect("$base/map")
+        val child = h.connect(dash, topLevel = false)
+        h.at(dash)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        h.page().setCovered(true)
+        assertFalse(child.posted.any { it.optString("type") == "stopCapture" })
+        h.answerStop(cached, ok = false)
+        h.answerStop(restored, ok = true)
+        h.advance(6_000)
+        assertEquals(1, restored.posted.count { it.optString("type") == "stopCapture" })
+        assertFalse("s1.reload" in h.events)
+    }
+
+    @Test fun aMissingReplyRetriesOnceThenReloadsOnlyThisSession() = micHarness().use { h ->
+        val port = h.coverRecording()
+        h.advance(800)
+        assertEquals(2, port.posted.count { it.optString("type") == "stopCapture" })
+        assertFalse("s1.reload" in h.events)
+        h.advance(4_800)
+        assertFalse("s1.reload" in h.events)
+        h.advance(200)
+        assertEquals(1, h.events.count { it == "s1.reload" })
+        assertTrue(h.errors("Glassworks").any { "capture stopped" in it })
+    }
+
+    @Test fun aLateStopFailureCannotReloadANewDocument() = micHarness().use { h ->
+        val old = h.coverRecording()
+        h.connect("$base/map")
+        h.answerStop(old, ok = false)
+        h.advance(6_000)
+        assertEquals(1, old.posted.count { it.optString("type") == "stopCapture" })
+        assertFalse("s1.reload" in h.events)
+    }
+
+    @Test fun losingTheHelperWhileRecordingStillReloadsOnCover() = micHarness().use { h ->
+        h.at(dash)
+        val port = h.connect(dash)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        port.delegate!!.onDisconnect(port)
+        h.page().setCovered(true)
+        h.advance(6_000)
+        assertEquals(1, h.events.count { it == "s1.reload" })
+    }
+
+    @Test fun aRefusalInAWarmedWindowDoesNotBlockACachedMicrophoneGrant() = micHarness().use { h ->
+        h.at(dash)
+        val port = h.connect(dash)
+        val shown = h.session
+        val page = h.page()
+        val mic = arrayOf(Manifest.permission.RECORD_AUDIO)
+        val first = Grant()
+        h.permission.onAndroidPermissionsRequest(shown, mic, first)
+        assertEquals(listOf("grant"), first.calls)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        page.setCovered(true)
+        h.answerStop(port, ok = true)
+        val warm = h.openAnotherPage()
+        try {
+            warm.setActive(false)
+            assertTrue(shown !== h.session)
+            val covered = Grant()
+            h.permission.onAndroidPermissionsRequest(h.session, mic, covered)
+            assertEquals(listOf("reject"), covered.calls)
+        } finally {
+            warm.close()
+        }
+        page.setCovered(false)
+        // Gecko remembers the Android grant in the first window and goes straight to MediaPermission.
+        assertEquals("grant video=null audio=Mic", h.askForMic(from = shown))
+    }
+
+    @Test fun denyingTheCameraDoesNotDenyTheMicrophoneInTheSamePrompt() = harness().use { h ->
+        h.at(dash)
+        h.connect(dash)
+        val devices = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        shadowOf(h.app).denyPermissions(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        h.permissionDialogAnswered()
+        val grant = Grant()
+        h.permission.onAndroidPermissionsRequest(h.session, devices, grant)
+        shadowOf(h.app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        h.activity.onRequestPermissionsResult(2, devices, intArrayOf(PackageManager.PERMISSION_DENIED, PackageManager.PERMISSION_GRANTED))
+        assertEquals(listOf("reject"), grant.calls)
+        val camera = h.mediaSource(MediaSource.SOURCE_CAMERA, "Camera")
+        val media = Media()
+        h.permission.onMediaPermissionRequest(h.session, dash, arrayOf(camera), null, media)
+        assertEquals(listOf("reject"), media.calls)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+    }
+
+    @Test fun androidCanAskThroughAnInactiveWindowForTheVisiblePage() = harness().use { h ->
+        h.at(dash)
+        h.connect(dash)
+        val shown = h.session
+        val warm = h.openAnotherPage()
+        try {
+            warm.setActive(false)
+            assertTrue(shown !== h.session)
+            shadowOf(h.app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+            h.permissionDialogAnswered()
+            val grant = Grant()
+            val mic = arrayOf(Manifest.permission.RECORD_AUDIO)
+            h.permission.onAndroidPermissionsRequest(h.session, mic, grant)
+            assertEquals(2, shadowOf(h.activity).lastRequestedPermission.requestCode)
+            shadowOf(h.app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+            h.activity.onRequestPermissionsResult(2, mic, intArrayOf(PackageManager.PERMISSION_GRANTED))
+            assertEquals(listOf("grant"), grant.calls)
+            assertEquals("grant video=null audio=Mic", h.askForMic(from = shown))
+            assertEquals("reject", h.askForMic())
+        } finally {
+            warm.close()
+        }
+    }
+
+    @Test fun coveringAPromptWithoutATopLevelPortDoesNotReloadThePage() = harness().use { h ->
+        shadowOf(h.app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        h.permissionDialogAnswered()
+        val frame = h.connect(dash, topLevel = false)
+        h.permission.onAndroidPermissionsRequest(h.session, arrayOf(Manifest.permission.RECORD_AUDIO), Grant())
+        h.page().setCovered(true)
+        h.advance(6_000)
+        assertFalse(frame.posted.any { it.optString("type") == "stopCapture" })
+        assertFalse("s1.reload" in h.events)
+    }
+
+    @Test fun coverInvalidatesEvenAnAndroidGrantDeliveredAfterWake() = harness().use { h ->
+        val page = h.page()
+        h.at(dash)
+        val port = h.connect(dash)
+        shadowOf(h.app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        h.permissionDialogAnswered()
+        val grant = Grant()
+        h.permission.onAndroidPermissionsRequest(h.session, arrayOf(Manifest.permission.RECORD_AUDIO), grant)
+        page.setCovered(true)
+        val covered = Grant()
+        h.permission.onAndroidPermissionsRequest(h.session, arrayOf(Manifest.permission.RECORD_AUDIO), covered)
+        assertEquals(listOf("reject"), covered.calls)
+        h.answerStop(port, ok = true)
+        page.setCovered(false)
+        shadowOf(h.app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        h.activity.onRequestPermissionsResult(2, arrayOf(Manifest.permission.RECORD_AUDIO), intArrayOf(PackageManager.PERMISSION_GRANTED))
+        assertEquals(listOf("reject"), grant.calls)
+        // The revoke aborts the old request in Gecko. A new one can use Android's grant.
+        val fresh = Grant()
+        h.permission.onAndroidPermissionsRequest(h.session, arrayOf(Manifest.permission.RECORD_AUDIO), fresh)
+        assertEquals(listOf("grant"), fresh.calls)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+    }
+
+    @Test fun geckoCanStillAskForMediaAfterAndroidSaidNo() = harness().use { h ->
+        h.at(dash)
+        h.connect(dash)
+        shadowOf(h.app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        h.permissionDialogAnswered()
+        val grant = Grant()
+        val mic = arrayOf(Manifest.permission.RECORD_AUDIO)
+        h.permission.onAndroidPermissionsRequest(h.session, mic, grant)
+        h.activity.onRequestPermissionsResult(2, mic, intArrayOf(PackageManager.PERMISSION_DENIED))
+        assertEquals(listOf("reject"), grant.calls)
+        assertEquals("reject", h.askForMic())
+    }
+
     private class Media : PermissionDelegate.MediaCallback {
         val calls = mutableListOf<String>()
         override fun grant(video: MediaSource?, audio: MediaSource?) { calls += "grant video=${video?.name} audio=${audio?.name}" }
@@ -1079,7 +1450,9 @@ class GeckoBehaviourPinTest {
 
     @Test
     fun `getUserMedia gets the microphone and the camera, else the first of each`() = harness().use { h ->
+        shadowOf(h.app).grantPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
         h.at(dash)
+        h.connect(dash)
         val screen = h.mediaSource(MediaSource.SOURCE_SCREEN, "Screen")
         val camera = h.mediaSource(MediaSource.SOURCE_CAMERA, "Back camera")
         val other = h.mediaSource(MediaSource.SOURCE_OTHER, "Line in")
@@ -1097,6 +1470,7 @@ class GeckoBehaviourPinTest {
 
     @Test
     fun `a page off Home Assistant gets no microphone and no camera`() = harness().use { h ->
+        shadowOf(h.app).grantPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
         val mic = h.mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
         val camera = h.mediaSource(MediaSource.SOURCE_CAMERA, "Back camera")
         val away = "http://192.0.2.66/listen"
@@ -1118,11 +1492,13 @@ class GeckoBehaviourPinTest {
         configured(p)
         p.extraSecureHosts = "cams.example"
     }).use { h ->
+        shadowOf(h.app).grantPermissions(Manifest.permission.RECORD_AUDIO)
         val signedIn = "https://ha.example"
         h.signIn(signedIn)
         val mic = h.mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
         val m = Media()
         h.at("$signedIn/lovelace/0")
+        h.connect("$signedIn/lovelace/0")
         h.permission.onMediaPermissionRequest(h.session, "$signedIn/lovelace/0", null, arrayOf(mic), m)
         h.at("$dash?external_auth=1")
         h.permission.onMediaPermissionRequest(h.session, "http://cams.example:1984/webrtc.html", null, arrayOf(mic), m)

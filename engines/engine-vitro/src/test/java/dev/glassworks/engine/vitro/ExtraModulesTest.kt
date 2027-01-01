@@ -509,15 +509,15 @@ class ExtraModulesTest {
         assertNull("plain built-in tile with unsupported card_mod stays native (WebFallback unchanged)", WebFallback.viewReason(plainBuiltInCardMod))
 
         // 2. Bubble Card via extra_module_url:
-        //    - View with island-only Bubble card (e.g. slider/styles): web view (BubbleFallback) -> native view with Web Island
+        //    - View with island-only Bubble card (e.g. climate/styles): web view (BubbleFallback) -> native view with Web Island
         //    - View with unsupported Bubble pop-up: web view (BubbleFallback) -> native view (pop-up opens via FrontendLinks)
         //    - Plain Bubble card when BubbleModules are active: native -> WEB_ISLAND
         val bubbleIslandView = LovelaceParser.parseDashboard(
-            JSONObject("""{"views":[{"cards":[{"type":"custom:bubble-card","entity":"switch.fan","sub_button":[{"entity":"switch.fan","sub_button_type":"slider"}]}]}]}"""),
+            JSONObject("""{"views":[{"cards":[{"type":"custom:bubble-card","card_type":"climate","entity":"climate.hall"}]}]}"""),
         ).views.single()
-        assertNotNull("before: Bubble sub-button slider view went to web view", BubbleFallback.reason(bubbleIslandView, beforeScripts))
-        assertNull("after: Bubble sub-button slider view stays native with island", BubbleFallback.reason(bubbleIslandView, afterNoBubbleModules))
-        assertNull("after (with modules): Bubble sub-button slider view stays native with island", BubbleFallback.reason(bubbleIslandView, afterScripts))
+        assertNotNull("before: Bubble climate view went to web view", BubbleFallback.reason(bubbleIslandView, beforeScripts))
+        assertNull("after: Bubble climate view stays native with island", BubbleFallback.reason(bubbleIslandView, afterNoBubbleModules))
+        assertNull("after (with modules): Bubble climate view stays native with island", BubbleFallback.reason(bubbleIslandView, afterScripts))
 
         val bubblePopUpView = LovelaceParser.parseDashboard(
             JSONObject("""{"views":[{"cards":[{"type":"vertical-stack","cards":[{"type":"custom:bubble-card","card_type":"pop-up","hash":"#room","styles":"ha-card { color: red; }"}]}]}]}"""),

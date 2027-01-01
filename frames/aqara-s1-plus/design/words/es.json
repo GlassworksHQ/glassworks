@@ -23,7 +23,6 @@
         "body": "Tu panel está listo para el siguiente paso en el instalador temporal de Kiln."
       },
       "adb": {
-        "title": "Un último clic y ya estamos dentro",
         "body": "Tu panel está iniciando el software nuevo. Deja la pantalla tranquila mientras termina de arrancar."
       },
       "connect": {
@@ -52,7 +51,7 @@
     "undo": {
       "controllerSkipped": {
         "verified": "Kiln ha comparado el software de arranque con tu copia de seguridad. Puedes desconectar el cable cuando el panel termine de arrancar.",
-        "next": "Si cambiaste el firmware de la radio en Glassworks, puede que la radio lo siga usando. Para restaurar el firmware de radio original de Aqara, espera a que Android arranque, vuelve a instalar Glassworks y ejecuta Deshacer otra vez. Esta vez, completa el paso «Quitar Glassworks»."
+        "next": "Si cambiaste el firmware de la radio en Glassworks, puede que la radio lo siga usando. Para restaurar el firmware de radio original de Aqara, espera a que Android arranque, vuelve a instalar Glassworks y ejecuta Deshacer otra vez. Esta vez, completa el paso «Eliminar Glassworks»."
       },
       "factory": {
         "title": "Restablecer los ajustes de fábrica de Aqara",

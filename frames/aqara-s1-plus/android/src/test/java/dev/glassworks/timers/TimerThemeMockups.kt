@@ -158,7 +158,7 @@ class TimerThemeMockups {
 
     private fun missed(tag: String, w: Int, h: Int) {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
-        for (language in listOf("en", "de")) {
+        for (language in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) {
             Language.setProfile(language)
             for (dark in listOf(true, false)) {
                 val theme = if (dark) "dark" else "light"

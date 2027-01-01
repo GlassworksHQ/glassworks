@@ -6,21 +6,24 @@ import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
   APP_STORAGE, STORAGE_COPY, StorageNotErased,
   BackupIntegrityError, BackupRefused, BootMismatchError, BootUnreadableError, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, LoaderNotStarted, StaleInterruptedRecordError, WipeFailed, WipeRefused, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
-  backupId, compareBackupsNewestFirst, isBackupIdTaken, isInterruptedRestore, namedBackupZip, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, restoreFromBackup,
-  type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InstallStop, type InterruptedRestoreRecord, type LoaderDevice, type Recipe,
+  backupId, compareBackupsNewestFirst, isBackupIdTaken, isInterruptedRestore, namedBackupZip, Refused, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, readKernelLine, restoreFromBackup, sameKernelLine,
+  type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InstallStop, type InterruptedRestoreRecord, type KernelLine, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
+import { RadioStop } from '@glassworks/app-adb';
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { identifyFrame } from '../standard/detectFrame';
 import { UndoMeasurement } from '../report/undo';
 import { OtherFrame, PICK_AUTH_MS, StandardSession, usbSerial } from '../standard/session';
 import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
+import { nothingPicked as notPicked } from '../device/adbAsk';
+import { FinishLater } from './flowUi';
 import { appFailure, connectStep, failureFacts, InstallMeasurement, type WizardBootStage } from '../report/installs';
 import { tieStop } from '../report/tries';
 import { backupReason } from './backupReason';
 import type { FailureStop } from './explain';
-import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, undoRadio, type Flow, type UndoBackupOption, type WizardState } from './state';
+import { firstStart, initial, removalNote, RADIO_HOLD_MS, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, undoRadio, undoRadioHeld, type Flow, type UndoBackupOption, type WizardState } from './state';
 
 export { Store } from '../standard/session';
 
@@ -61,7 +64,6 @@ export interface SessionDeps {
 }
 
 
-const notPicked = (e: unknown) => e instanceof DOMException && e.name === 'NotFoundError';
 const HEX64 = /^[0-9a-f]{64}$/;
 const HEX32 = /^[0-9a-f]{32}$/;
 
@@ -176,7 +178,7 @@ export class Session extends StandardSession {
         const last = this.s.wrote ? 'written' : this.s.backupSavedThisRun ? 'backup' : 'connected';
         this.measurement.progress(this.s.progress.phase, last, connectStep(this.s, undefined, this.bootStage));
       } else if (screen === 'setup') {
-        if (this.s.setup.phase === 'waiting') {
+        if (this.s.setup.phase === 'waiting' || this.s.setup.phase === 'later') {
           this.measurement.progress('startup', this.s.wrote ? 'written' : 'connected');
         } else if (this.s.setup.phase === 'settings') {
           const steps = this.s.setup.installing ?? [];
@@ -494,6 +496,7 @@ export class Session extends StandardSession {
         await this.runRestoreOnLink(fb, hadTemporaryLoader || Boolean(this.s.undo.bootWriteStarted));
         return;
       }
+      this.systemIn = false;
       this.result = await flow.install(fb, {
         checkPendingReset: this.d.frame.wayBack?.wipe?.part,
         hadTemporaryLoader,
@@ -524,14 +527,44 @@ export class Session extends StandardSession {
    * device, and the person's pick, while they last. Never both at a device: closing one connection closes the other.
    */
   private waiting?: { others: number; ask?: true; picked?: { serial?: string }; open?: PanelShell; search?: Promise<unknown>; pick?: Promise<unknown> };
+  /** Kiln's last look at a device when the person left the rest for later: it ends before set-up opens one. */
+  private looking?: Promise<unknown>;
   /** The USB serial of the panel Kiln restarted into its loader over adb (`held`'s rules: never shown, saved or sent). */
   private restarted?: string;
+
+  /** This install wrote the system and read it back: what is left is the app. */
+  private systemIn = false;
+  /** The backup of this install whose firmware version Kiln hadn't read when the person left the rest for later. */
+  private unread?: BackupMeta;
+
+  /** The count ends here without a result: it didn't fail. Going on with the app begins another (InstallMeasurement goesOn). */
+  protected override leaveForLater(): void {
+    this.measurement.later();
+    const later = { phase: 'later' as const, ...(this.systemIn && !this.hasApp ? { written: true as const } : {}) };
+    const looking = this.looking;
+    this.setupPhase({ ...later, ...(looking ? { ending: true as const } : {}) });
+    void looking?.catch(() => {}).finally(() => {
+      if (this.looking === looking) this.looking = undefined;
+      if (!this.closed && this.s.screen === 'setup' && this.s.setup.phase === 'later') this.setupPhase(later);
+    });
+  }
+
+  override async connectPanel(refused?: PanelShell, ask = false): Promise<boolean> {
+    await this.looking?.catch(() => {});
+    if (!(await super.connectPanel(refused, ask))) return false;
+    // the same panel, by its serial or the person's word (`ours`), and the only one there (recordFirmware looks)
+    const { unread } = this;
+    this.unread = undefined;
+    if (unread && this.panel && this.result?.meta.id === unread.id) await this.recordFirmware(this.panel, unread);
+    return !this.sessionClosed();
+  }
 
   private async waitForPanel(flow: InstallFlow<string, unknown, AppResult, LoaderDevice>) {
     if (this.sessionClosed()) return;
     // before anything shows: Try again after a first start that took too long, or a reload during it, asks. A device that
     // answers then may be any
     this.held = { from: 'install' };
+    this.systemIn = true;
     const { restarted } = this;
     this.restarted = undefined;
     this.bootStage = 'waitAdb';
@@ -556,7 +589,13 @@ export class Session extends StandardSession {
       }
       this.setupPhase({ phase: 'settings', update: false });
     } catch (e) {
-      if (!this.sessionClosed()) this.fail(3, e, true);
+      if (e instanceof FinishLater && !this.sessionClosed()) {
+        this.bootStage = undefined;
+        // the firmware is still to be read from this panel, if it is surely the one that comes back
+        if (this.result && !this.result.meta.checkpoint && w?.others === 0) this.unread = this.result.meta;
+        this.looking = w?.search;
+        this.leaveForLater();
+      } else if (!this.sessionClosed()) this.fail(3, e, true);
     } finally {
       this.waiting = undefined;
       await letGo(w?.open);
@@ -590,7 +629,7 @@ export class Session extends StandardSession {
       const serial = usbSerial(p), before = picked ? picked.serial : this.held?.serial;
       sure = frame?.id === this.d.frame.id && (picked || w.others === 0) && (serial && before ? serial === before
         : !picked && (await this.knownAdbCount(1)) === 1);
-      if (this.closed || w.pick) sure = false; // the person's pick may be this very device: let go of it first
+      if (this.closed || w.pick || this.waiting !== w) sure = false; // the person's pick may be this very device: let go of it first
       else if (!sure) { w.ask = true; w.picked = undefined; }
       if (sure) w.open = p;
     } finally {
@@ -810,6 +849,7 @@ export class Session extends StandardSession {
           patch: {
             appsBack: false,
             controllerRestored: undefined,
+            radioHold: undefined,
             inRecovery: false,
             bootWriteStarted: false,
             resumingInterrupted: false,
@@ -977,7 +1017,8 @@ export class Session extends StandardSession {
       if (e instanceof StorageNotErased && !e.started) this.dispatch({ type: 'nothing-written' });
       throw e;
     });
-    this.result = undefined;
+    this.result = this.unread = undefined;
+    this.systemIn = false;
     this.confirmedUndo = undefined;
     this.undoBackup = undefined;
     this.undoFile = undefined;
@@ -1094,7 +1135,7 @@ export class Session extends StandardSession {
       if (prevMismatch) {
         this.dispatch({
           type: 'undo',
-          patch: { firmwareMismatch: { panel: prevMismatch.panel, backup: prevMismatch.backup } },
+          patch: { firmwareMismatch: { ...prevMismatch, matchingId: undefined } },
         });
       }
     });
@@ -2139,7 +2180,7 @@ export class Session extends StandardSession {
     const mine = ++this.choice;
     if (!(await this.checkUndoBackup(confirmed.files)) || mine !== this.choice) return;
     this.confirmedUndo ??= confirmed;
-    this.dispatch({ type: 'undo', patch: { tried: true, skipped: true, resumingInterrupted: false, note: undefined } });
+    this.dispatch({ type: 'undo', patch: { tried: true, skipped: true, resumingInterrupted: false, note: undefined, radioHold: undefined } });
     this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
   }
 
@@ -2147,7 +2188,7 @@ export class Session extends StandardSession {
   async undoContinueInterrupted(): Promise<void> {
     if (this.s.undo.checking || this.s.undo.checkingId) return;
     const confirmed = this.confirmedUndo ?? this.activeUndoConfirmed();
-    if (!confirmed || !this.s.undo.interruptedHint) return;
+    if (!confirmed || !this.s.undo.interruptedHint || undoRadioHeld(this.s.undo)) return;
     const mine = ++this.choice;
     if (!(await this.checkUndoBackup(confirmed.files)) || mine !== this.choice) return;
     this.confirmedUndo ??= confirmed;
@@ -2159,7 +2200,7 @@ export class Session extends StandardSession {
   async undoSwitchToFactory(): Promise<void> {
     if (this.s.undo.checking || this.s.undo.checkingId) return;
     const confirmed = this.confirmedUndo ?? this.activeUndoConfirmed();
-    if (!confirmed || !undoCanFactoryReset(this.d.frame)) return;
+    if (!confirmed || !undoCanFactoryReset(this.d.frame) || undoRadioHeld(this.s.undo)) return;
     const mine = ++this.choice;
     if (!(await this.checkUndoBackup(confirmed.files)) || mine !== this.choice) return;
     this.confirmedUndo ??= confirmed;
@@ -2171,6 +2212,88 @@ export class Session extends StandardSession {
   undoBackToRemove(): void {
     if (this.s.undo.resetWaiting) return;
     this.dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+  }
+
+  /**
+   * Whether the confirmed backup is from the software the panel runs, as far as Android can say while Glassworks is still
+   * on it: the version saved with the backup, then the kernel its `boot` holds (only where the recipe has `kernelLine`).
+   * False when it stopped with a question or another backup to take, and nothing changed. A kernel that can't be compared
+   * is only asked about when the backup has no version either. Recovery mode compares again before the first write.
+   */
+  private async backupFitsPanel(panel: PanelShell, files: ReadonlyMap<string, Uint8Array>): Promise<boolean> {
+    const plan = this.d.recipe.backup;
+    const { kernelLine } = plan;
+    const boot = plan.restoreBoot ?? 'boot';
+    const backupFw = this.confirmedUndo?.firmware;
+    if (!backupFw && !kernelLine) return true;
+    // Read all firmwareProps + fallback; stop only when NONE of the panel's properties match backupFw.
+    const versions = await readAllFirmwareVersions(panel, this.d.frame.firmwareProps, { perPropMs: 2_000 });
+    const panelFw = versions.at(0);
+    const otherVersion = Boolean(backupFw && panelFw && !versions.includes(backupFw));
+    const running = kernelLine && await readKernelLine(panel);
+    const saved = running && lineIn(kernelLine, files.get(boot));
+    const otherKernel = Boolean(running && saved && !sameKernelLine(running, saved));
+    if (!otherVersion && !otherKernel) {
+      if (!kernelLine || backupFw || saved) return true;
+      this.dispatch({ type: 'undo', patch: {
+        firmwareMismatch: { unknown: true },
+        note: { kind: 'err', title: t('explain.bootUnreadable.title'), sub: t('undo.fwMismatch.unknownBody') },
+      } });
+      return false;
+    }
+    // Only the title: neither kernel goes into the report.
+    this.undoStats.fail(t('undo.fwMismatch.title'), { ...this.undoContext(), firmware: panelFw }, 'backupVerify');
+    const matching = await this.savedBackupFor(versions, running && kernelLine ? (bytes) => {
+      const line = lineIn(kernelLine, bytes);
+      return line && sameKernelLine(line, running);
+    } : undefined, boot);
+    let sub: string;
+    if (otherVersion && backupFw && panelFw) {
+      const args = { backup: backupFw, panel: panelFw };
+      sub = matching ? t('undo.fwMismatch.matchBody', args) : t('undo.fwMismatch.body', args);
+    } else sub = matching ? t('undo.fwMismatch.kernelMatchBody', { date: matching.id }) : t('undo.fwMismatch.kernelBody');
+    this.dispatch({ type: 'undo', patch: {
+      firmwareMismatch: {
+        ...(otherVersion ? { panel: panelFw, backup: backupFw } : { kernel: true }), ...(matching ? { matchingId: matching.id } : {}),
+      },
+      note: { kind: 'err', title: t('undo.fwMismatch.title'), sub, ...(matching && !otherVersion ? { fits: matching.id } : {}) },
+    } });
+    return false;
+  }
+
+  /**
+   * The newest saved backup that fits the panel: its version is one of `versions`, and, with `sameKernel`, its boot image
+   * (read one at a time) doesn't hold another kernel. Without a saved version, the kernel has to be the same.
+   */
+  private async savedBackupFor(versions: readonly string[], sameKernel: ((boot: Uint8Array | undefined) => boolean | undefined) | undefined, boot: string): Promise<BackupMeta | undefined> {
+    const plan = this.d.recipe.backup;
+    const badIds = new Set((this.s.undo.browserBackups ?? []).filter((o) => o.problem === 'damaged' || o.problem === 'refused').map((o) => o.id));
+    const readPart = this.readGroupPart(this.browserGroups);
+    for (const [at, { primary }] of this.browserGroups.entries()) {
+      if (badIds.has(primary.id)) continue;
+      const fw = primary.firmware;
+      if (fw ? !versions.includes(fw) : !sameKernel) continue;
+      if (sameKernel) {
+        const same = sameKernel(await readPart(primary, boot));
+        if (fw ? same === false : !same) continue;
+      }
+      const older = this.browserGroups.slice(at + 1).filter((g) => !badIds.has(g.primary.id)).map((g) => g.primary);
+      if (!plan.preferEarlier || !this.d.backups.file || !older.length) return primary;
+      return (await plan.preferEarlier({ candidate: primary, older, readPart })).at(0) ?? primary;
+    }
+    return undefined;
+  }
+
+  /**
+   * Remembers what a radio stop says about the next minutes (RADIO_HOLD_MS), and forgets it once the agent is known not to
+   * write. Being told to wait again doesn't start the time again: an error that repeats would never let anyone on.
+   */
+  private holdRadio(e: RadioStop, depth: UndoDepth): void {
+    const fresh = Date.now() + RADIO_HOLD_MS;
+    const { radioHold } = this.s.undo;
+    const hold = e.advice === 'wait' ? { until: radioHold && undoRadioHeld(this.s.undo) ? radioHold.until : fresh, wait: true }
+      : e.advice === 'booting' || (e.advice === 'restart' && depth !== 'factory') ? { until: fresh, wait: false } : undefined;
+    this.dispatch({ type: 'undo', patch: { radioHold: hold } });
   }
 
   /**
@@ -2189,61 +2312,17 @@ export class Session extends StandardSession {
       panel = await picked;
       this.undoConnection = panel;
       if (!(await this.checkUndoBackup(files))) return;
-      const backupFw = this.confirmedUndo?.firmware;
-      if (backupFw && !ignoreFirmwareMismatch) {
-        // Read all firmwareProps + fallback; stop only when NONE of the panel's properties match backupFw.
-        const panelVersions = await readAllFirmwareVersions(panel, this.d.frame.firmwareProps, { perPropMs: 2_000 });
-        const panelFw = panelVersions.at(0);
-        if (panelFw && !panelVersions.includes(backupFw)) {
-          this.undoStats.fail(t('undo.fwMismatch.title'), { ...this.undoContext(), firmware: panelFw }, 'backupVerify');
-          const badIds = new Set(
-            (this.s.undo.browserBackups ?? [])
-              .filter((o) => o.problem === 'damaged' || o.problem === 'refused')
-              .map((o) => o.id),
-          );
-          const matchIdx = this.browserGroups.findIndex(
-            (g) => !badIds.has(g.primary.id) && g.primary.firmware && panelVersions.includes(g.primary.firmware),
-          );
-          let matching = matchIdx >= 0 ? this.browserGroups.at(matchIdx)?.primary : undefined;
-          if (matching && this.d.recipe.backup.preferEarlier && this.d.backups.file) {
-            const older = this.browserGroups
-              .slice(matchIdx + 1)
-              .filter((g) => !badIds.has(g.primary.id))
-              .map((g) => g.primary);
-            if (older.length > 0) {
-              const preferred = await this.d.recipe.backup.preferEarlier({
-                candidate: matching,
-                older,
-                readPart: this.readGroupPart(this.browserGroups),
-              });
-              const earlierMatch = preferred.at(0);
-              if (earlierMatch) matching = earlierMatch;
-            }
-          }
-          this.dispatch({
-            type: 'undo',
-            patch: {
-              firmwareMismatch: { panel: panelFw, backup: backupFw, ...(matching ? { matchingId: matching.id } : {}) },
-              note: {
-                kind: 'err',
-                title: t('undo.fwMismatch.title'),
-                sub: matching
-                  ? t('undo.fwMismatch.matchBody', { backup: backupFw, panel: panelFw })
-                  : t('undo.fwMismatch.body', { backup: backupFw, panel: panelFw }),
-              },
-            },
-          });
-          return;
-        }
-      }
+      if (!ignoreFirmwareMismatch && !(await this.backupFitsPanel(panel, files))) return;
       this.dispatch({ type: 'undo', patch: { firmwareMismatch: undefined } });
       this.dispatch({ type: 'changed', by: 'apps' }); // before it starts: a give-back that stops partway has changed the panel too
       started = true;
       this.dispatch({ type: 'undo', patch: { giveBackStarted: true, controllerRestored: undefined } });
       const r = await this.d.frame.giveBack(panel, (s, d, completed) => {
-        if (completed === 'controller-restored') this.dispatch({ type: 'undo', patch: { controllerRestored: true } });
+        // either way no agent writes any more
+        if (completed) this.dispatch({ type: 'undo', patch: { controllerRestored: completed === 'controller-restored', radioHold: undefined } });
         busy(s || d || '');
       });
+      if (this.s.undo.radioHold) this.dispatch({ type: 'undo', patch: { radioHold: undefined } }); // every give-back does the radio first
       const note = removalNote(r, this.d.frame);
       if (r.app === 'running') {
         this.undoStats.fail(r.note, this.undoContext());
@@ -2268,8 +2347,20 @@ export class Session extends StandardSession {
         this.dispatch({ type: 'undo', patch: { note: { ...note, sub: t('undo.result.retry', { status: note.sub }, ['status']) } } });
         return;
       }
+      if (e instanceof RadioStop) this.holdRadio(e, depth);
+      // While the radio may be written, neither depth goes on: recovery mode starts with the panel unplugged.
+      if (e instanceof RadioStop && (depth !== 'factory' || e.mayWrite)) {
+        this.dispatch({ type: 'undo', patch: { ...(e.mayWrite ? { tried: false, skipped: false } : e.advice === 'noImage' ? { tried: true } : {}), note: radioNote(e.advice) } });
+        return;
+      }
+      // Nor does a panel that just didn't answer, or wasn't in the list: that says nothing new about its radio.
+      const hold = this.s.undo.radioHold;
+      if (hold && undoRadioHeld(this.s.undo) && !(e instanceof Refused)) {
+        this.dispatch({ type: 'undo', patch: { tried: false, skipped: false, radioHold: { ...hold, wait: true }, note: radioNote('wait') } });
+        return;
+      }
       // the reason is ours when nothing was picked, else the engine's (which stays English)
-      const msg = notPicked(e) ? t('undo.noPanelPicked') : (e as Error).message;
+      const msg = notPicked(e) ? t('undo.noPanelPicked') : e instanceof RadioStop ? e.detail : (e as Error).message;
       const sent = /[.!?]$/.test(msg.trim()) ? msg.trim() : `${msg.trim()}.`;
       if (depth === 'factory') {
         // the restore needs no Android: allow going on without the clean-up, for a backup it can restore
@@ -2287,6 +2378,23 @@ export class Session extends StandardSession {
       await (panel as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
     }
   }
+}
+
+/** What to do about a radio that isn't back on its original firmware. */
+function radioNote(advice: RadioStop['advice']): NonNullable<WizardState['undo']['note']> {
+  switch (advice) {
+    case 'restart': return { kind: 'err', title: t('undo.radioRestart.title'), sub: t('undo.radioRestart.body') };
+    case 'booting': return { kind: 'err', title: t('undo.radioBooting.title'), sub: t('undo.radioBooting.body') };
+    case 'reinstall': return { kind: 'err', title: t('undo.radioReinstall.title'), sub: t('undo.radioReinstall.body') };
+    case 'noImage': return { kind: 'err', title: t('undo.radioNoImage.title'), sub: t('undo.radioNoImage.body') };
+    case 'flash': return { kind: 'err', title: t('undo.radioFlash.title'), sub: t('undo.radioFlash.body') };
+    case 'wait': return { kind: 'err', title: t('undo.radioWait.title'), sub: t('undo.radioWait.body') };
+  }
+}
+
+/** The kernel line of a saved boot image, or undefined when it has none that can be read. */
+function lineIn(read: (boot: Uint8Array) => KernelLine | undefined, boot: Uint8Array | undefined): KernelLine | undefined {
+  try { return boot && read(boot); } catch { return undefined; }
 }
 
 function saveBlob(name: string, blob: Blob) {

@@ -532,7 +532,7 @@
   "manage.security.clientCodeLabel": "Code",
   "manage.security.clientDenied": "Verzoek van de API-client geweigerd.",
   "manage.security.clientDeny": "Weigeren",
-  "manage.security.clientExpires": "Geldigheid: {date}",
+  "manage.security.clientExpires": "Geldig tot {date}",
   "manage.security.clientExpiresIn": "Verzoek verloopt over {min} min",
   "manage.security.clientExpiresSoon": "Verzoek verloopt over minder dan 1 min",
   "manage.security.clientHint": "Keur dit alleen goed als je dit net hebt aangevraagd en de code daar hetzelfde is.",

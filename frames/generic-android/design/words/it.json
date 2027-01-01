@@ -63,6 +63,9 @@
       "da": "dal tablet",
       "in": "nel tablet",
       "su": "sul tablet"
+    },
+    "screenLock": {
+      "line": "Questo tablet ha un PIN, una sequenza o una password, quindi qualcuno dovrebbe sbloccarlo ogni volta che lo schermo si spegne. Glassworks tiene lo schermo acceso finché non scegli un timeout di inattività nelle impostazioni Schermo. Prima di attivarlo, imposta Impostazioni → Sicurezza → Blocco schermo su «Nessuno» o «Scorrimento»."
     }
   },
   "picker": {

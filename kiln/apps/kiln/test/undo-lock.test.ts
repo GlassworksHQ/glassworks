@@ -17,11 +17,12 @@ import { frame as s1PlusUi } from './s1-frame';
 import { demoBootImage } from '../src/wizard/demo';
 import { Session } from '../src/wizard/session';
 import { initial } from '../src/wizard/state';
+import { noPanel } from './closed-list';
 
 async function setup() {
   const parts = { boot: demoBootImage(), vbmeta: new Uint8Array(4096), bootloader: new Uint8Array(4096) };
   const files = await Promise.all(Object.entries(parts).map(([p, d]) => backupFile(p, d)));
-  const meta: BackupMeta = { id: 's1-backup-20261112-090000', created: '', bootWasPatched: false, files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
+  const meta: BackupMeta = { id: 's1-backup-20261112-090000', created: '', bootWasPatched: false, firmware: '4.5.80', files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
   let pick!: (p: PanelShell) => void;
   /** set: this browser's backup reads wait until `release` */
   const gate: { on: boolean; release?: () => void } = { on: false };
@@ -162,7 +163,7 @@ describe('giving the apps back', () => {
   it('Round 2 Point 1: cancelled device list or earlier skip does not carry over when Undo opens again', async () => {
     const parts = { boot: demoBootImage(), vbmeta: new Uint8Array(4096), bootloader: new Uint8Array(4096) };
     const files = await Promise.all(Object.entries(parts).map(([p, d]) => backupFile(p, d)));
-    const meta: BackupMeta = { id: 's1-backup-20261112-090000', created: '', bootWasPatched: false, files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
+    const meta: BackupMeta = { id: 's1-backup-20261112-090000', created: '', bootWasPatched: false, firmware: '4.5.80', files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
     const s = new Session({
       recipe: s1Plus, frame: s1PlusUi, requestFel: () => new Promise(() => {}),
       asset: async () => new Uint8Array(0), hasAsset: async () => false,
@@ -172,7 +173,7 @@ describe('giving the apps back', () => {
         knownFastboot: async () => undefined,
         requestFastboot: () => new Promise(() => {}),
         knownAdb: async () => undefined,
-        requestAdb: () => Promise.reject(new DOMException('No device selected.', 'NotFoundError')),
+        requestAdb: () => Promise.reject(noPanel()),
       },
     }, initial('undo'));
     await s.openUndo();

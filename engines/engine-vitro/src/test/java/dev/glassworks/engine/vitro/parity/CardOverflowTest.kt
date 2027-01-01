@@ -64,6 +64,68 @@ class CardOverflowTest {
         }
     }
 
+    /**
+     * Two cards with the same orange glow, 24 CSS px apart, one over the other: #5710's run, b048, w498 under w672 of
+     * `bubble-card-theme-border`. How far each px out from a card's [top], [bottom] and sides ([side]) is off the page, as each
+     * engine drew it. Where two glows meet, they add up. [longer]: the glow starts that many px further out.
+     */
+    private class Glow(val top: List<Int>, val bottom: List<Int>, val side: List<Int>) {
+        fun screen(longer: Int = 0): CardOverflow.Screen {
+            val w = 440
+            val h = 360
+            val cells = listOf(intArrayOf(60, 60, 320, 100), intArrayOf(60, 196, 320, 100))
+            fun List<Int>.at(k: Int) = getOrElse(maxOf(0, k - longer)) { 0 }
+            val px = IntArray(w * h) { i ->
+                val x = i % w
+                val y = i / w
+                if (cells.any { c -> x in c[0] until c[0] + c[2] && y in c[1] until c[1] + c[3] }) return@IntArray 0xFF1C1C1C.toInt()
+                val off = cells.sumOf { c ->
+                    val dx = maxOf(c[0] - 1 - x, x - c[0] - c[2])
+                    val above = c[1] - 1 - y
+                    val below = y - c[1] - c[3]
+                    val along = if (above >= 0) top.at(above) else if (below >= 0) bottom.at(below) else null
+                    // Round a corner both fade: to 23 levels at the bottom ones, 4 at the top right and none at the top left.
+                    if (along == null) side.at(dx) else if (dx < 0) along else if (above >= 0 && x < c[0]) 0 else along * side.at(dx) / 500
+                }.coerceAtMost(238)
+                (0xFF shl 24) or ((17 + off) shl 16) or ((17 + off * 70 / 238) shl 8) or (17 + off * 17 / 238)
+            }
+            return CardOverflow.Screen(px, w, h, cells[1], listOf(cells[0]))
+        }
+    }
+
+    private val haGlow = Glow(
+        top = listOf(57, 49, 42, 36, 31, 25, 21, 17, 14, 11, 9, 7, 6, 4, 3, 3, 2, 1, 1),
+        bottom = listOf(213, 208, 202, 196, 190, 183, 173, 164, 155, 145, 135, 124, 114, 103, 95, 84, 75, 66, 58, 50, 42, 36, 31, 26, 21, 17, 14, 12, 9, 7, 5, 4, 3, 2, 1),
+        side = listOf(96, 87, 79, 70, 62, 55, 48, 42, 35, 30, 26, 23, 18, 15, 12, 9, 7, 5, 4, 3, 2, 1),
+    )
+    private val vitroGlow = Glow(
+        top = listOf(55, 47, 39, 33, 27, 22, 18, 14, 10, 8, 6, 4, 3, 2, 1, 1),
+        bottom = listOf(216, 211, 205, 199, 191, 183, 175, 165, 155, 145, 134, 124, 114, 104, 93, 83, 73, 63, 55, 47, 39, 33, 27, 22, 18, 14, 10, 8, 6, 4, 2, 1),
+        side = listOf(95, 86, 77, 68, 60, 52, 45, 38, 33, 27, 22, 18, 14, 11, 9, 6, 4, 3, 2, 1),
+    )
+
+    @Test fun thePageBesideAFaintGlowIsNotInk() {
+        for ((a, b) in listOf(haGlow to vitroGlow, vitroGlow to haGlow, haGlow to haGlow)) {
+            val (web, vitro) = CardOverflow.measurePair(a.screen(), b.screen())
+            for (reach in listOf(web, vitro)) for (side in 0..3) {
+                assertTrue("${CardOverflow.SIDES[side]} ${reach.extents[side]}", reach.extents[side] < 24)
+            }
+            assertTrue("${CardOverflow.worst(web, vitro, m)}", CardOverflow.worst(web, vitro, m).first <= ParityGates.MAX_OVERFLOW_PX)
+        }
+    }
+
+    /**
+     * 3 px further fails, though not by 3 px: the background is read [CardOverflow]'s 4 px off the corners, where a longer glow is
+     * too, so the reader sees less of it.
+     */
+    @Test fun aGlowThatRunsFurtherStillFails() {
+        for ((a, b) in listOf(haGlow.screen() to vitroGlow.screen(longer = 3), haGlow.screen(longer = 3) to vitroGlow.screen())) {
+            val (web, vitro) = CardOverflow.measurePair(a, b)
+            val (delta, side) = CardOverflow.worst(web, vitro, m)
+            assertTrue("$side $delta", delta > ParityGates.MAX_OVERFLOW_PX)
+        }
+    }
+
     @Test fun aGapAtTheCornerDoesNotPickUpASeparateStroke() {
         val right = owner[0] + owner[2] + 26
         val twoFaint = outline(32).apply { px[62 * w + right - 1] = bg + 0x202020 }

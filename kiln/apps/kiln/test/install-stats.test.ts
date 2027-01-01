@@ -135,6 +135,23 @@ describe('optional install counts', () => {
       ...first,
     });
   });
+  it('left for later: no result of its own, whatever closes after it, and going on is the same try, which counts once', async () => {
+    shareInstalls(true);
+    const attempt = new InstallMeasurement();
+    attempt.begin('shelly-wall-display-xl', false, 'boot', 'connected');
+    attempt.progress('startup', 'written');
+    attempt.later();
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })); // the tab is closed on the page for later
+    attempt.abandonCurrent('leftFlow');
+    expect(attempt.fail('setup', 'usbLost', 'written')).toBeUndefined(); // Not now, or another stop before the app
+    await Promise.resolve();
+    expect(send).not.toHaveBeenCalled();
+    attempt.goesOn('app', 'android');
+    attempt.success();
+    await Promise.resolve();
+    expect(send).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(send.mock.calls[0]![1].body))).toMatchObject({ result: 'success', frame: 'shelly-wall-display-xl', try: 1 });
+  });
   it('reads both Shelly OTA firmware (cloud.shelly.stargate) and OS build, and Aqara /vendor/etc/build.prop + incremental build', async () => {
     shareInstalls(true);
     const shelly = new InstallMeasurement();

@@ -68,6 +68,7 @@ async function saveStockBackup(store: BackupStore) {
     id: 's1-backup-20261220-100000',
     created: '2026-12-20T10:00:00Z',
     bootWasPatched: false,
+    firmware: '4.5.80',
     files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
   };
   await store.save(meta, files);

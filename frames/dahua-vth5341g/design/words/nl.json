@@ -9,7 +9,6 @@
         "body": "Je paneel is opnieuw opgestart in zijn originele Rockchip Loader."
       },
       "adb": {
-        "title": "Nog één laatste klik",
         "body": "Je paneel start zijn nieuwe software op. Laat het scherm even met rust tot het klaar is met opstarten."
       },
       "connect": {
@@ -87,7 +86,7 @@
     }
   },
   "frame": {
-    "summary": "Een 10-inch 1024×600 PoE- en wifi-intercomwandpaneel met 2 GB RAM, 64-bits Android 8.1, 8 bedrade alarm-ingangen en 2 bedrade GPIO-uitgangen. Installeert in Chrome of Edge via USB met MaskROM zonder U-Boot aan te raken."
+    "summary": "Een 10-inch 1024×600 PoE- en wifi-intercomwandpaneel met 2 GB RAM, 64-bits Android 8.1, 8 bedrade alarmingangen en 2 bedrade GPIO-uitgangen. Installeert in Chrome of Edge via USB met MaskROM zonder U-Boot aan te raken."
   },
   "recovery": {
     "button": {

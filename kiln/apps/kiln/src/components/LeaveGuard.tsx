@@ -1,32 +1,45 @@
 'use client';
-// While a frame's session writes to the panel (the wizard's, or another frame's kept beside it), leaving or reloading the page asks first, and the
-// screen stays awake. It sits in the root layout and reads the registry, so it holds on every route:
+// While a frame's session writes to the panel (the wizard's, or another frame's kept beside it) or puts the app on it, leaving or
+// reloading the page asks first, and the screen stays awake. It asks too, without keeping the screen on, while an install waits for
+// the panel to be picked: the app isn't on it yet. It sits in the root layout and reads the registry, so it holds on every route:
 // the session keeps writing when someone goes to the picker (wizard/registry.ts).
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { registry } from '../wizard/registry';
-import { busyWriting } from '../wizard/state';
+import { busyWriting, installingApp, waitingForPick, type WizardState } from '../wizard/state';
 
 const NONE: readonly never[] = [];
+const working = (s: WizardState) => busyWriting(s) || installingApp(s);
 
-export function useWriting(): boolean {
+/** `working`: writing, or putting the app on. `waiting`: an install that still needs the panel picked. */
+export function useUnfinished(): 'working' | 'waiting' | undefined {
   const entry = useSyncExternalStore(registry.subscribe, registry.get, () => undefined);
   const others = useSyncExternalStore(registry.subscribe, registry.activities, () => NONE);
-  const [writing, setWriting] = useState(false);
+  const [unfinished, setUnfinished] = useState<'working' | 'waiting'>();
   useEffect(() => {
-    const check = () => setWriting((!!entry && busyWriting(entry.session.store.state)) || others.some((a) => a.writing()));
+    const check = () => {
+      // a closed session holds no device any more, whatever its last state says
+      const s = entry?.session.isClosed ? undefined : entry?.session.store.state;
+      setUnfinished((s && working(s)) || others.some((a) => a.writing()) ? 'working' : s && waitingForPick(s) ? 'waiting' : undefined);
+    };
     check();
     const offs = [...(entry ? [entry.session.store.subscribe(check)] : []), ...others.map((a) => a.subscribe(check))];
     return () => { for (const off of offs) off(); };
   }, [entry, others]);
-  return writing;
+  return unfinished;
 }
 
 export function LeaveGuard() {
-  const writing = useWriting();
+  const unfinished = useUnfinished();
+  const ask = !!unfinished, awake = unfinished === 'working';
   useEffect(() => {
-    if (!writing) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    if (!ask) return;
+    // closing says nothing to the store: a session switched away from is seen here
+    const warn = (e: BeforeUnloadEvent) => { if (!registry.get()?.session.isClosed || registry.activities().some((a) => a.writing())) e.preventDefault(); };
     addEventListener('beforeunload', warn);
+    return () => { removeEventListener('beforeunload', warn); };
+  }, [ask]);
+  useEffect(() => {
+    if (!awake) return;
     let lock: WakeLockSentinel | undefined;
     let asking = false;
     let gone = false;
@@ -42,10 +55,9 @@ export function LeaveGuard() {
     document.addEventListener('visibilitychange', back);
     return () => {
       gone = true;
-      removeEventListener('beforeunload', warn);
       document.removeEventListener('visibilitychange', back);
       void lock?.release();
     };
-  }, [writing]);
+  }, [awake]);
   return null;
 }
