@@ -164,6 +164,48 @@ def states():
     return out
 
 
+# ---- HA's registries: each camera on a device of its own, nothing else in them
+
+def _device_id(cam):
+    return "c1a417" + f"{sorted(CAMERA_PROFILES).index(cam):026d}"       # 32 hex digits, as HA's
+
+
+def entity_registry():
+    """config/entity_registry/list_for_display: the cameras alone, as HA core 2026.11.0 lists an ONVIF camera
+    (onvif/camera.py, helpers/entity_registry.py). ONVIF names the entity "<device> <profile>"; HA keeps what follows the
+    device's name (`en`) and says that the name starts with it (`np`), so a camera is still called "Camera 720p". No
+    translation key, so no frontend asks for more words or icons. No doorbell and no event entity: these are plain
+    one-way cameras, and HA's answer for them (`two_way_audio: false`) says no more than that."""
+    return {"entity_categories": {"0": "config", "1": "diagnostic"},
+            "entities": [{"ei": cam, "pl": "onvif", "di": _device_id(cam), "np": "device", "en": profile}
+                         for cam, profile in CAMERA_PROFILES.items()]}
+
+
+def device_registry():
+    """config/device_registry/list: one device per camera, with the fields of core 2026.11.0's DeviceEntry.dict_repr and the
+    values onvif/entity.py sets (maker, model, name, firmware, address). Made up; ONVIF takes the serial number for
+    a camera that gives no MAC."""
+    out = []
+    for i, cam in enumerate(CAMERA_PROFILES):
+        entry = f"01JC1ARITYCAMERA{i:010d}"
+        out.append({
+            "area_id": None, "configuration_url": f"http://192.0.2.{10 + i}:80", "config_entries": [entry],
+            "config_entries_subentries": {entry: [None]}, "config_entry_id": entry, "config_subentry_id": None,
+            "connections": [], "created_at": START, "disabled_by": None, "entry_type": None, "hw_version": None,
+            "id": _device_id(cam), "identifiers": [["onvif", cam.split(".")[1]]], "labels": [],
+            "manufacturer": "Clarity", "model": "Network camera", "model_id": None, "modified_at": START,
+            "name_by_user": None, "name": "Camera", "next_name_part": None, "parent_device_id": None,
+            "primary_config_entry": entry, "serial_number": None, "sw_version": "1.0", "via_device_id": None})
+    return out
+
+
+# This home's own answers, before fakeha's.
+HANDLERS = {
+    "config/entity_registry/list_for_display": lambda c, m: c.result(m["id"], entity_registry()),
+    "config/device_registry/list": lambda c, m: c.result(m["id"], device_registry()),
+}
+
+
 def state_objects(sts):
     for s in sts.values():
         yield {"entity_id": s["entity_id"], "state": s["state"], "attributes": s["attributes"],

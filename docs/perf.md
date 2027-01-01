@@ -607,6 +607,14 @@ pictures come from `tools/perf/dashboards.py`, seeded, from the counts in `tools
 (pinned by `test/page.test.mjs` and `test/test_pages.py`). The counts are **project choices**, fixed
 before any frame was graded under protocol 4.
 
+**The cameras' devices** (since January 2027). The fake's entity and device lists held nothing before. Now they hold
+its eight cameras, each on a device of its own, in the shape Home Assistant core 2026.11.0 gives an ONVIF camera: a
+maker, a model and a firmware version, no area, no doorbell and no event entity. They're one-way cameras
+(`two_way_audio: false`). Vitro plays a WebRTC camera with a small extra delay, for fewer pauses, only when its device
+is known and shows no doorbell. Without a device the test cameras could never get that, though most real ones do. The
+streams, entities, names, cards and dashboards are unchanged, and the lists hold nothing else. This isn't a new protocol:
+the tasks and their limits mean what they did. But don't compare Vitro's camera numbers across the change.
+
 **HA's icons.** Home Assistant core sends the frontend the icons of each integration it has loaded
 (`frontend/get_icons`), and the frontend draws an entity's default icon from them on every card that
 names none: a bulb for a light, a bulb with a slash when it's off, a thermometer for a temperature
