@@ -19,7 +19,20 @@ const idleMs = 180 * 24 * 3600000;
 const longest = 400 * 24 * 3600;
 const recheckMs = 60000;
 const graceMs = 10 * 60000;
+// After a refusal access is off. GitHub is asked again half a minute later, and if there is still no
+// clear answer after an hour, the login ends.
+const confirmMs = 30000;
+const doubtMs = 3600000;
+// How long a login that was signed in to again waits for the browser to show its new cookie.
+const claimMs = 10 * 60000;
+// Why an agent's access ended. Its grant keeps one of these and the time for a while, and nothing else.
+const endings = ['signed-out', 'replaced', 'role', 'refused', 'renewal', 'expired', 'revoked', 'limit'];
+const noteMs = 30 * 24 * 3600000;
+// Outlives a sign-in, which takes ten minutes at most, and the minute or two after that in which GitHub is asked.
+const turnMs = 20 * 60000;
 const handshake = '__Host-gather-login';
+// Tells the sign-ins of one browser that they belong together. It opens nothing.
+const shared = '__Host-gather-browser';
 const session = '__Host-gather';
 const allowed = new Set(['maintain', 'admin']);
 const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -45,6 +58,7 @@ function redirect(location, ...cookies) {
   return new Response(null, { status: 303, headers });
 }
 const authObject = (env, key) => env.LOGINS.get(env.LOGINS.idFromName(key));
+export const loginById = (env, id) => env.LOGINS.get(env.LOGINS.idFromString(id));
 // A delegated request is constructed by the Worker after validating its private credential.
 // No request header on its own can select an account or provide a GitHub access token.
 const delegated = new WeakMap();
@@ -52,9 +66,18 @@ export function withAgent(req, user) {
   delegated.set(req, user);
   return req;
 }
-export function browserLogin(req, env) {
+export async function browserLogin(req, env) {
   const key = local(new URL(req.url), env) ? 'local-approval' : value(req, session);
-  if (key) return env.LOGINS.idFromName(key).toString();
+  if (key) return (await authObject(env, key).root()).login;
+}
+// Asks the object that the tabs of one browser share. While a new version goes out, it can still run the one from before
+// there were turns. Then there is no answer, and the sign-in goes on without one.
+async function turns(env, key, ask) {
+  try {
+    return await ask(authObject(env, 'browser:' + key));
+  } catch (error) {
+    if (!error?.message?.includes('does not implement')) throw error;
+  }
 }
 export const hosted = (url, env) =>
   url.origin === appOrigin && env.LOCAL_DEMO !== '1' && !!env.GITHUB_CLIENT_ID && !!env.GITHUB_CLIENT_SECRET;
@@ -94,7 +117,15 @@ function tokens(grant) {
 }
 // Logins from before tokens were renewed have no `access`. They keep their fixed end.
 const renews = (login) => !!login?.refresh || login?.access === null;
+// When the alarm of a login has something to do next.
+const nextLook = ({ unclaimed, since, doubt, expires }, now) =>
+  Math.min(expires, unclaimed ? since + claimMs : Infinity, doubt ? now + confirmMs : Infinity);
 const expiring = (login, now) => !!login.refresh && login.access - now < renewMs;
+function begun(next, user) {
+  const now = Date.now(),
+    latest = now + longest * 1000;
+  return { ...next, user, checked: now, expires: Math.min(next.expires, latest), latest };
+}
 // Best effort. The login is already gone here, whatever GitHub answers.
 async function revoke(env, token) {
   try {
@@ -132,7 +163,7 @@ async function reason(res) {
   const { message } = (await res.json().catch(() => null)) ?? {};
   const after = res.headers.get('Retry-After');
   const spent = res.headers.get('X-RateLimit-Remaining') === '0';
-  if (res.status === 429 || after || spent || /rate limit|abuse/i.test(message)) {
+  if (res.status === 429 || after || spent || /rate limit|abuse|login attempts/i.test(message)) {
     // GitHub bans apps that keep asking while limited, and wants them to wait at least a minute.
     const reset = spent ? Number(res.headers.get('X-RateLimit-Reset')) * 1000 - Date.now() : 0;
     const wait = Number(after) * 1000 || reset || 0;
@@ -141,98 +172,247 @@ async function reason(res) {
   // GitHub explains a refusal. A page from something in front of it says nothing about the role.
   return { refused: typeof message === 'string' };
 }
+// Null means that GitHub said clearly that this person has no such role. An answer with something missing says nothing.
 async function permission(token) {
   const user = await api('user', 'Bearer ' + token);
-  if (!Number.isSafeInteger(user.id) || !/^[a-z0-9-]{1,39}$/i.test(user.login)) return null;
+  if (!Number.isSafeInteger(user?.id) || !/^[a-z0-9-]{1,39}$/i.test(user.login ?? '')) throw Error('Incomplete answer');
   const access = await api('repos/' + repo + '/collaborators/' + user.login + '/permission', 'Bearer ' + token);
-  if (!allowed.has(access.role_name) || access.user?.id !== user.id) return null;
+  if (typeof access?.role_name !== 'string' || !Number.isSafeInteger(access.user?.id)) throw Error('Incomplete answer');
+  if (!allowed.has(access.role_name) || access.user.id !== user.id) return null;
   return { id: String(user.id), login: user.login };
 }
 
 // Only opaque random keys reach the browser. A login and an authorization attempt
 // use separate object names, so replaying a consumed callback cannot resume a session.
 export class Login extends DurableObject {
-  async begin(state, verifier) {
+  async begin(state, verifier, seen) {
     const expires = Date.now() + 600000;
     await this.ctx.storage.setAlarm(expires);
-    await this.ctx.storage.put('attempt', { state, verifier, expires });
+    await this.ctx.storage.put('attempt', { state, verifier, seen, expires });
   }
-  async consume(state) {
+  // With `whole` also the turn from when it began. A Worker from before there were turns expects only the verifier.
+  async consume(state, whole = false) {
     return this.ctx.blockConcurrencyWhile(async () => {
       const attempt = await this.ctx.storage.get('attempt');
       if (!attempt || attempt.expires <= Date.now() || state !== attempt.state) return null;
       await this.ctx.storage.deleteAll();
-      return attempt.verifier;
+      return whole ? attempt : attempt.verifier;
     });
   }
-  async signIn(next) {
-    let kept = false;
+  get #id() {
+    return this.ctx.id.toString();
+  }
+  // A browser keeps the cookie of the answer that arrives last, and two tabs can each have a sign-in on its way, also
+  // when nobody was signed in before. So they share one of these objects, which knows the browser's latest sign-in or
+  // sign-out. One that finishes late finds a newer one here and changes nothing.
+  async turn() {
+    const last = await this.ctx.storage.get('turn');
+    return last?.expires > Date.now() ? last : undefined;
+  }
+  // When GitHub sends the browser back. `seen` is the turn from when the sign-in began, and `cookie` the login the
+  // browser shows now. If neither is the latest, the browser is about to get a newer answer. Null then.
+  async enter(seen, cookie) {
+    const last = await this.turn();
+    return !last || last.id === seen || last.cookie === cookie ? { id: last?.id } : null;
+  }
+  // `keep` writes the login down. Until it is done every other tab waits here, so none gets in between. If it couldn't,
+  // the turn goes back. False if it was another tab's.
+  async take(id, cookie, keep) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const last = await this.turn();
+      if (last && last.id !== id) return false;
+      // Nothing may be thrown in here. It would reset this object for the other tabs too.
+      const kept = await this.#next(cookie).then(keep).catch(() => false);
+      if (!kept) await (last ? this.ctx.storage.put('turn', last) : this.ctx.storage.delete('turn')).catch(() => {});
+      return true;
+    });
+  }
+  // The answer to a sign-out takes any cookie from the browser, so the latest login ends with it.
+  async leave() {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const last = await this.turn();
+      if (last?.cookie) await loginById(this.env, last.cookie).signOut();
+      await this.#next();
+    });
+  }
+  async #next(cookie) {
+    const expires = Date.now() + turnMs;
+    await this.ctx.storage.setAlarm(expires);
+    await this.ctx.storage.put('turn', { id: random(), cookie, expires });
+  }
+  // The login a cookie leads to. After signing in again that is an earlier one.
+  async root() {
+    const to = await this.ctx.storage.get('account');
+    return { login: to?.login ?? this.#id, cookie: this.#id };
+  }
+  // `prior` is the login this browser had. It goes on under this cookie, or it ends. False if nobody was signed in,
+  // and null if that is because another tab signed in or out meanwhile. `turn` is this browser's turn since the callback.
+  // Browsers from before there were turns have none.
+  async signIn(next, prior, turn) {
+    let used = false;
     try {
       const user = await permission(next.token);
       if (!user) return false;
-      const now = Date.now();
-      const latest = now + longest * 1000;
-      const expires = Math.min(next.expires, latest);
-      await this.ctx.storage.setAlarm(expires);
-      await this.ctx.storage.put('session', { ...next, user, checked: now, expires, latest });
-      kept = true;
-      return true;
+      // GitHub isn't asked anything after this. Once it began, it goes on even if the object with the turn is reset.
+      let writing;
+      const keep = () => (writing ??= this.#keep(next, user, prior).then((done) => (used = done)));
+      const taken = turn && (await turns(this.env, turn.key, (b) => b.take(turn.id, this.#id, keep)).catch(() => true));
+      if (taken === false) return null;
+      if (!taken) return await keep();
+      // Without a turn nothing was written down, and nothing may be later.
+      await (writing ??= Promise.resolve(false));
+      // Another tab may have signed in or out since. Then its answer counts, and this one must not replace it. The token
+      // ends with this login, or it stays with the earlier one that goes on.
+      if (used && (await turns(this.env, turn.key, (b) => b.turn()))?.cookie !== this.#id) {
+        await this.clear('replaced');
+        return null;
+      }
+      return used;
     } finally {
       // Nobody will use a token that didn't become a login.
-      if (!kept) this.ctx.waitUntil(revoke(this.env, next.token));
+      if (!used) this.ctx.waitUntil(revoke(this.env, next.token));
     }
+  }
+  async #keep(next, user, prior) {
+    const joined = prior && (await this.#join(next, user, prior));
+    if (!joined) {
+      const login = begun(next, user);
+      await this.ctx.storage.setAlarm(login.expires);
+      await this.ctx.storage.put('session', login);
+    }
+    return joined !== 'busy';
+  }
+  // The same person signed in again. Their agents belong to the login they had, so that one goes on with the new tokens,
+  // and this object only leads there. Nothing is ever moved, so nothing can be left halfway.
+  async #join(next, user, prior) {
+    const expires = Date.now() + longest * 1000;
+    await this.ctx.storage.setAlarm(expires);
+    await this.ctx.storage.put('account', { login: prior.login, expires });
+    const go = () => loginById(this.env, prior.login).continueAs(next, user, this.#id, prior.cookie);
+    const joined = await go().catch(go);
+    if (joined !== 'kept') await this.ctx.storage.deleteAll();
+    return joined;
+  }
+  // Takes over the new sign-in in one write, which also ends the old cookie. From then until the browser shows the new
+  // one, nobody has access: the answer that carries it may get lost, and then nobody could see or revoke the agents.
+  // A login that can't go on ends here too, in the same step. Later, a newer cookie could have shown up in between.
+  async continueAs(next, user, cookie, old) {
+    const agents = await this.agents();
+    const current = await this.#session();
+    const now = Date.now();
+    // Another try after a lost answer. If somebody signed out in between, that revoked the new token too.
+    if (!current) return this.#taken === cookie && 'busy';
+    if (current.cookie === cookie) return 'kept';
+    // Every cookie that leads here was this login's once, so the browser signed in again after this request left with
+    // the old one. It keeps the newer cookie, however many there were in between. The request carries the cookie since
+    // the callback, and from there it takes GitHub's answers a minute or two, so ten minutes are plenty. After that it's
+    // a browser that went back to an old cookie, for example after a crash, and that one counts like the last.
+    // If the newer cookie never showed up, its answer was lost, and this is another try.
+    const late = (current.cookie ?? this.#id) !== old && now - current.since < claimMs;
+    if (late && (!current.unclaimed || now - current.since < recheckMs)) return 'busy';
+    // One that can't renew itself keeps its fixed end.
+    if (!renews(current)) return false;
+    // Only for the person GitHub just confirmed with the old login itself.
+    const same = user.id === current.user.id && !current.doubt && now - current.checked < recheckMs;
+    if (!agents.length || !same) {
+      await this.clear('replaced');
+      return false;
+    }
+    await this.ctx.storage.setAlarm(now + claimMs);
+    await this.ctx.storage.put('session', { ...begun(next, user), cookie, since: now, unclaimed: true });
+    this.#taken = cookie;
+    this.ctx.waitUntil(revoke(this.env, current.token));
+    return 'kept';
   }
   async #session() {
     const current = await this.ctx.storage.get('session');
+    if (current?.unclaimed && Date.now() - current.since >= claimMs) return null;
     return current && current.expires > Date.now() ? current : null;
   }
+  // The cookie of the last sign-in this login went on with.
+  #taken;
   #verifying;
   #retryAt = 0;
   #askAt = 0;
-  // Never returns the refresh token.
-  async identify(includeToken = false) {
+  // For a browser. Only the cookie of the last sign-in works.
+  async browser(includeToken = false, cookie = this.#id) {
+    const to = await this.ctx.storage.get('account');
+    if (to) return loginById(this.env, to.login).browser(includeToken, this.#id);
+    const current = await this.#session();
+    if (!current || (current.cookie ?? this.#id) !== cookie) return null;
+    if (current.unclaimed) {
+      const claimed = { ...current, unclaimed: false };
+      await this.ctx.storage.setAlarm(nextLook(claimed, Date.now()));
+      await this.ctx.storage.put('session', claimed);
+    }
+    return this.identify(includeToken, { cookie });
+  }
+  // The login as somebody may use it right now. An agent can wait a moment for its maintainer's browser.
+  async #usable({ patient, cookie }) {
     let current = await this.#session();
+    for (let i = 0; patient && current?.unclaimed && i < 20; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      current = await this.#session();
+    }
+    if (current?.unclaimed) throw Error('Waiting for the browser');
+    return cookie && (current?.cookie ?? this.#id) !== cookie ? null : current;
+  }
+  // Never returns the refresh token.
+  async identify(includeToken = false, who = {}) {
+    let current = await this.#usable(who);
     if (!current) return null;
     // Uploads and downloads arrive in many parts. Recheck the role once a minute rather than
     // on each part. A renewal kills the old tokens at once, so renewals and role checks happen
     // one at a time, and everyone who needs one waits for the same one.
     const now = Date.now();
-    if (this.#verifying || !(now - current.checked < recheckMs) || this.#renewable(current, now)) {
-      if (!this.#verifying) {
-        this.#verifying = this.#verify().finally(() => (this.#verifying = undefined));
-        // Finish and store a renewal even if the request that started it is gone.
-        this.ctx.waitUntil(this.#verifying.catch(() => {}));
-      }
-      await this.#verifying;
-      // Somebody may have signed out meanwhile.
-      current = await this.#session();
+    if (this.#verifying || current.doubt || !(now - current.checked < recheckMs) || this.#renewable(current, now)) {
+      await this.#ask();
+      // Somebody may have signed out or in again meanwhile.
+      current = await this.#usable(who);
       if (!current) return null;
     }
     // Ride out a short GitHub outage. After that, access pauses until GitHub answers again.
+    // A refusal is no outage: the last good answer doesn't count any more.
     const until = Math.min(current.expires, Date.now() + 300000, current.checked + graceMs);
-    if (!(until > Date.now())) throw Error('Cannot verify GitHub access');
+    if (current.doubt || !(until > Date.now())) throw Error('Cannot verify GitHub access');
     return {
       ...current.user,
       ...(includeToken ? { token: current.token } : {}),
       until,
     };
   }
+  #ask(force = false) {
+    if (!this.#verifying) {
+      this.#verifying = this.#verify(force).finally(() => (this.#verifying = undefined));
+      // Finish and store a renewal even if the request that started it is gone.
+      this.ctx.waitUntil(this.#verifying.catch(() => {}));
+    }
+    return this.#verifying;
+  }
+  // Ask GitHub now, however fresh the last answer is.
+  async recheck() {
+    await this.#verifying?.catch(() => {});
+    await this.#ask(true);
+  }
   // After a failed try, leave GitHub alone for a moment while the old token still works.
   #renewable(current, now) {
     return expiring(current, now) && !(now < this.#retryAt && now < current.access);
   }
-  // Renews and checks the role as needed, and deletes the login on a definite refusal. When GitHub
-  // gives no clear answer everything stays as it was, and `checked` tells how old the last one is.
-  async #verify() {
+  // Renews and checks the role as needed. It deletes the login when GitHub says that the role is gone, or refuses the
+  // token twice. One refusal only sets `doubt`, because GitHub sometimes refuses by mistake. When GitHub gives no
+  // clear answer everything stays as it was, and `checked` tells how old the last one is.
+  async #verify(force) {
     let current = await this.#session();
     if (current && this.#renewable(current, Date.now())) current = await this.#renew(current);
     // A token that ended during the check is renewed and gets one more try.
     for (let tries = 0; current && tries < 2; tries++) {
       const now = Date.now();
-      if (now - current.checked < recheckMs) return;
+      if (current.doubt && now - current.doubt >= doubtMs) return this.clear('refused');
+      if (!force && now - (current.doubt ?? current.checked) < (current.doubt ? confirmMs : recheckMs)) return;
       // It ended and couldn't be renewed. GitHub would refuse it, which says nothing about the role.
       if ((current.refresh && current.access <= now) || now < this.#askAt) return;
-      let user;
+      let user,
+        refused = false;
       try {
         user = await permission(current.token);
       } catch (error) {
@@ -244,13 +424,21 @@ export class Login extends DurableObject {
           continue;
         }
         if (!error.refused) return;
+        refused = true;
       }
-      if (!user || user.id !== current.user.id) return this.clear();
-      // Somebody may have signed out during the check. Never write a session back.
+      // Somebody may have signed out or in again during the check. Never write a session back, and an answer about an
+      // old token says nothing about the new one.
       const still = await this.#session();
       if (still?.token !== current.token) return;
+      if (refused) {
+        if (still.doubt) return now - still.doubt >= confirmMs ? this.clear('refused') : undefined;
+        const doubt = Date.now();
+        await this.ctx.storage.setAlarm(doubt + confirmMs);
+        return this.ctx.storage.put('session', { ...still, doubt });
+      }
+      if (user?.id !== still.user.id) return this.clear('role');
       const expires = still.access === null ? Math.min(now + idleMs, still.latest) : still.expires;
-      return this.ctx.storage.put('session', { ...still, user, checked: now, expires });
+      return this.ctx.storage.put('session', { ...still, user, checked: now, expires, doubt: undefined });
     }
   }
   async #renew(current) {
@@ -258,7 +446,7 @@ export class Login extends DurableObject {
     try {
       const grant = await exchange(this.env, { grant_type: 'refresh_token', refresh_token: current.refresh });
       if (grant.error === 'bad_refresh_token') {
-        await this.clear();
+        if ((await this.#session())?.refresh === current.refresh) await this.clear('renewal');
         return null;
       }
       next = tokens(grant);
@@ -279,11 +467,14 @@ export class Login extends DurableObject {
     await this.ctx.storage.put('session', renewed);
     return renewed;
   }
-  // The new sign-in took over this browser's cookie, so nobody could sign this one out anymore.
-  async replaced() {
-    if (renews(await this.#session())) await this.clear();
+  // With any cookie this login ever had: the request may have left before the browser got its new one, and the answer
+  // takes that one away too.
+  async signOut() {
+    const to = await this.ctx.storage.get('account');
+    if (to) await loginById(this.env, to.login).signOut();
+    await this.clear('signed-out');
   }
-  async clear() {
+  async clear(why) {
     const ended = await this.ctx.storage.get('session');
     const agents = await this.agents();
     await this.ctx.storage.deleteAll();
@@ -292,7 +483,7 @@ export class Login extends DurableObject {
     for (const id of agents)
       this.ctx.waitUntil(
         agentGrant(this.env, id)
-          .release(this.ctx.id.toString())
+          .release(this.#id, why)
           .catch(() => {}),
       );
   }
@@ -302,6 +493,7 @@ export class Login extends DurableObject {
   async challenge() {
     return this.ctx.blockConcurrencyWhile(async () => {
       if (await this.ctx.storage.get('delegation')) return false;
+      await this.ctx.storage.delete('ended');
       const expires = Date.now() + 5 * 60_000;
       await this.ctx.storage.setAlarm(expires);
       await this.ctx.storage.put('delegation', { expires });
@@ -323,9 +515,22 @@ export class Login extends DurableObject {
     const grant = await this.ctx.storage.get('delegation');
     return grant?.expires > Date.now() ? grant : null;
   }
-  async release(parent) {
+  async release(parent, why) {
     const grant = await this.ctx.storage.get('delegation');
-    if (grant?.parent === parent) await this.clear();
+    if (grant?.parent === parent) await this.#end(why);
+  }
+  async #end(why) {
+    await this.ctx.storage.deleteAll();
+    if (!endings.includes(why)) return;
+    const at = Date.now(),
+      expires = at + noteMs;
+    await this.ctx.storage.setAlarm(expires);
+    await this.ctx.storage.put('ended', { why, at, expires });
+  }
+  // Only for somebody with the agent's secret, whose hash names this object.
+  async ended() {
+    const note = await this.ctx.storage.get('ended');
+    return note?.expires > Date.now() ? { why: note.why, at: note.at } : undefined;
   }
   async agents() {
     const list = await this.ctx.storage.get('agents');
@@ -336,8 +541,10 @@ export class Login extends DurableObject {
   async hasAgent(id) {
     return (await this.agents()).includes(id);
   }
-  async addAgent(id, max = 10) {
+  // Adds nobody if the login ended since the browser was asked who it is.
+  async addAgent(id, max = 10, local = false) {
     return this.ctx.blockConcurrencyWhile(async () => {
+      if (!local && !(await this.#session())) return { agents: [], evicted: [] };
       const list = (await this.agents()).filter((x) => x !== id);
       list.push(id);
       const evicted = list.length > max ? list.splice(0, list.length - max) : [];
@@ -361,16 +568,17 @@ export class Login extends DurableObject {
       return { removed: list.includes(id) ? [id] : [], agents: next };
     });
   }
-  // A renewed login ends later than its alarm was set for.
+  // A renewed login ends later than its alarm was set for. One that GitHub refused is asked about again.
   async alarm() {
-    const kept = await this.ctx.storage.get(['attempt', 'session', 'delegation']);
-    for (const { expires } of kept.values()) {
-      if (expires > Date.now()) {
-        await this.ctx.storage.setAlarm(expires);
-        return;
-      }
-    }
-    await this.clear();
+    if ((await this.#session())?.doubt) await this.#ask().catch(() => {});
+    const { session, ...rest } = Object.fromEntries(
+      await this.ctx.storage.get(['attempt', 'turn', 'account', 'session', 'delegation', 'ended']),
+    );
+    const now = Date.now();
+    const next = session ? nextLook(session, now) : Object.values(rest)[0]?.expires;
+    if (next > now) return this.ctx.storage.setAlarm(next);
+    if (rest.delegation?.parent) return this.#end('expired');
+    await this.clear(session?.unclaimed ? 'replaced' : 'expired');
   }
 }
 
@@ -384,18 +592,26 @@ export async function principal(req, env, includeToken = false) {
   const key = value(req, session);
   if (!key) return null;
   try {
-    return await authObject(env, key).identify(includeToken);
+    return await authObject(env, key).browser(includeToken);
   } catch {
     return null;
   }
 }
 
+// Our pages send no referrer, and then a browser doesn't name the origin of a form either. It still says that the form
+// came from this site, in a header no page can set.
+const ours = ({ headers }) =>
+  headers.get('Origin') === appOrigin ||
+  (headers.get('Origin') === 'null' && headers.get('Sec-Fetch-Site') === 'same-origin');
+
 export async function auth(req, env) {
   const url = new URL(req.url);
   if (!hosted(url, env)) return new Response(null, { status: 404 });
-  if (url.pathname === '/auth/logout' && req.method === 'POST' && req.headers.get('Origin') === appOrigin) {
+  if (url.pathname === '/auth/logout' && req.method === 'POST' && ours(req)) {
     const key = value(req, session);
-    if (key) await authObject(env, key).clear();
+    if (key) await authObject(env, key).signOut();
+    const browser = value(req, shared);
+    if (browser) await turns(env, browser, (b) => b.leave());
     return redirect('/', cookie(session));
   }
   if (req.method !== 'GET') return new Response(null, { status: 405 });
@@ -404,7 +620,8 @@ export async function auth(req, env) {
       state = random(),
       verifier = random();
     const challenge = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
-    await authObject(env, key).begin(state, verifier);
+    const browser = value(req, shared) ?? random();
+    await authObject(env, key).begin(state, verifier, (await turns(env, browser, (b) => b.turn()))?.id);
     const args = new URLSearchParams({
       client_id: env.GITHUB_CLIENT_ID,
       redirect_uri: callback,
@@ -412,28 +629,33 @@ export async function auth(req, env) {
       code_challenge: base64url(new Uint8Array(challenge)),
       code_challenge_method: 'S256',
     });
-    return redirect(github + 'authorize?' + args, cookie(handshake, key, 600));
+    return redirect(github + 'authorize?' + args, cookie(handshake, key, 600), cookie(shared, browser, turnMs / 1000));
   }
   const denied = () => redirect('/?access=denied', cookie(handshake));
+  // Nothing is wrong with this person's role. The page shows what the browser has now.
+  const late = () => redirect('/', cookie(handshake));
   if (url.pathname !== '/auth/callback') return new Response(null, { status: 404 });
   const key = value(req, handshake),
     code = url.searchParams.get('code');
   if (!key || !code) return denied();
   try {
-    const verifier = await authObject(env, key).consume(url.searchParams.get('state'));
-    if (!verifier) return denied();
-    const next = tokens(await exchange(env, { code, code_verifier: verifier, redirect_uri: callback }));
-    const fresh = random();
-    if (!next || !(await authObject(env, fresh).signIn(next))) return denied();
+    const attempt = await authObject(env, key).consume(url.searchParams.get('state'), true);
+    if (!attempt) return denied();
+    // An object from before there were turns answers with the verifier alone.
+    const { verifier = attempt, seen } = attempt;
     const old = value(req, session);
-    const replace = async () => old && (await authObject(env, old).replaced());
-    try {
-      await replace().catch(replace);
-    } catch {
-      // The old login may still be there, and only its cookie can end it. Keep that one instead.
-      await authObject(env, fresh).clear();
-      return denied();
-    }
+    const prior = old && (await authObject(env, old).root());
+    const browser = value(req, shared);
+    const turn = browser && (await turns(env, browser, (b) => b.enter(seen, prior?.cookie)));
+    if (turn === null) return late();
+    // Before GitHub hands out another token, in case that ends the old one. What it says is read from the login later.
+    if (prior) await loginById(env, prior.login).recheck().catch(() => {});
+    const next = tokens(await exchange(env, { code, code_verifier: verifier, redirect_uri: callback }));
+    if (!next) return denied();
+    const fresh = random();
+    // If this fails, the old login is still there or ended for good, and the browser keeps the cookie it has.
+    const done = await authObject(env, fresh).signIn(next, prior, turn && { ...turn, key: browser });
+    if (!done) return done === null ? late() : denied();
     const seconds = renews(next) ? longest : Math.floor((next.expires - Date.now()) / 1000);
     return redirect('/', cookie(handshake), cookie(session, fresh, seconds));
   } catch {

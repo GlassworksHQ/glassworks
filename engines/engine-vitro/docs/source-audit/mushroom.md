@@ -71,9 +71,9 @@ branch.
 | # | Arm | Mushroom | Vitro | Before | After | Checked by |
 |---|---|---|---|---|---|---|
 | E1 | No entity, entity not found, and found again | M1, M2; the card comes back whole, actions included | | missing | match | M1, M2, `mushroom-entity-transition-missing-to-found` |
-| E6 | `renderNotFound` with `icon_type: none`, or both infos `none` | The state item drops those slots | — | routed (`native-options.json` allows `icon`, `name` and `state` only) | routed | `native-options.json` |
+| E6 | `renderNotFound` with `icon_type: none`, or both infos `none` | The state item drops those slots | `MushroomShellCardView.renderNotFound` | routed | match | A1 |
 | E2 | `computeEntityPicture` with `icon_type: entity-picture` | The picture | `TileCardView.renderPicture`; the person, lock, humidifier and media player cards `MushroomShellCardView.setShapePicture` | match | match | `s-mushroom-entity-icon_type-entity-picture`, `mushroom-person` (picture) |
-| E3 | `renderIcon` with `icon_color` | `--icon-color` and a 20% shape | — | routed (`native-options.json` doesn't list `icon_color` for this card) | routed | `native-options-cases.json` ("Mushroom entity card with an icon_color") |
+| E3 | `renderIcon` with `icon_color` | `--icon-color` and a 20% shape | `mushroomIconOption` | routed | match | A4 |
 | E4 | `renderBadge` | M4 | | missing | match | `m-mushroom-entity-sensor-unavailable` |
 | E5 | `computeInfoDisplay` | name, state (relative for timestamps, `button`, `input_button`, `scene`), last changed or updated, none | `mushroomStateLine`, `TimestampText.MUSHROOM` | match | match | `m-mushroom-entity-*` |
 
@@ -111,6 +111,28 @@ sweep found in their source, so both stay native. Before: `exp/vitro` at 75a5e23
 
 Still routed: a template card feature outside the tile's claimed set. A double tap on either card is native
 (`ActionGestures`, timed as HA's action handler times it).
+
+## The shared options on every card (`utils/appearance.ts`, `utils/info.ts`, each card's `renderIcon`; #5510)
+
+The entity, light, fan, cover, climate, alarm, vacuum and number cards. Before: `main` at a4cf0858b9. After: this branch.
+
+| # | Arm | Mushroom | Vitro | Before | After | Checked by |
+|---|---|---|---|---|---|---|
+| A1 | `computeAppearance`: `layout`, then `vertical`; `primary_info`, `secondary_info`, `icon_type` over `hide_*` and `use_entity_picture` | One rule for every card | `MushroomAppearance`. `mushroomOnTile`: the tile's parts draw a card with its icon and its name first; `MushroomShellCardView` every other look | routed | match | `MushroomLookTest`, `mushroom-look-*`, `s-mushroom-*` |
+| A2 | `computeInfoDisplay` | Name, state (relative for timestamps, buttons and scenes), last changed or updated, none | `applyInfos`; on the tile `bindMushroomSecondary` | routed | match | `theInfosShowWhatTheConfigAsksFor` |
+| A3 | `computeEntityPicture`, `mushroom-shape-avatar` | `entity_picture_local`, else `entity_picture`, with no fill behind it; the icon without one | `pictureOf`, `showPicture` | routed | match, but a picture that isn't square is cropped | `mushroom-look-pictures`, `thePictureStandsWithoutTheIconsDiscAndTheAlarmDoesNotPulseIt` |
+| A4 | `icon_color` on the entity and light cards | The icon and its disc while active; the light's brightness slider too; the light's own color goes first with `use_light_color` | `mushroomIconOption`, `mushroomLightTint` | routed | match for Mushroom's names, `#hex` and three channels; anything else routed | `iconColorTintsTheEntityAndLightCards`, `mushroom-look-icon-color` |
+| A5 | `computeEntityName` with a part or a list | `formatEntityName` | `HaEntityName` | routed | match | `mushroom-look-names`, `s-*-name-empty-list` |
+| A6 | The cover card with no control the cover supports | No actions block | `showActive` | an empty row | match | `aCoverWithNoControlLeftHasNoActionsBlock` |
+| A7 | The vacuum card's `icon_animation` | `.cleaning` takes the `returning` keyframes, `.returning` none | `MushroomSpin` with each state's own keyframes | routed | differs on purpose ([differences](../../../../docs/vitro-differences.md)) | `theVacuumMovesOnlyWhileSomeoneSeesIt`, `theCleaningKeyframesAreMushrooms` |
+| A8 | Chips: the entity chip's `use_entity_picture`, the template chip's `picture` (`shared/chip.ts` `.avatar`) | A round picture at the start in the icon's place; alone, no content box | `ChipAvatar` | routed | match | `aChipsPictureTakesTheIconsPlace`, `mushroom-chips-pictures` |
+| A9 | `entity_id` on the title card and the template chip | `entity_ids` of the `render_template` subscription | `subscribeMushroomField` | routed | match | `entityIdGoesAlongAsMoreEntitiesToListenTo` |
+| A10 | `no-content` (`shared/card.ts`): no icon and no infos | No state item, nor its action handler; the actions alone, in `layout: horizontal` too | `MushroomShellCardView`: nothing bound to the card | the card took taps, and horizontal kept an empty half | match | `aCardWithNoContentTakesNoTapBesideItsSlider`, `mushroom-look-no-content-horizontal` |
+| A11 | `_controls` and `getGridOptions` as the entity's features change | Asked again with each state | A configured control is always the shell's; `followMushroomSize` | the tile never got its control; the slot kept its columns | match | `aControlComesAndGoesWithWhatTheEntitySupports`, `aSectionSlotTakesTheColumnsOfItsControls`, `mushroom-section-collapsible-grows` |
+| A12 | The badge of a vertical card, right to left (`shared/state-item.ts`) | `left: -3px` | `snapMushroomIcon` | upper right | match | `theBadgeIsOnTheUpperLeftOfAVerticalIconInHebrew`, `rtl-he-mushroom-look-vertical-badge` |
+| A13 | The cover card's `renderIcon`, closed or closing | `--rgb-state-cover-closed`; disabled only while unavailable | `mushroomIconColor` | the disabled color, whatever a theme says | match | `aClosedCoverTakesTheThemesColor` |
+| A14 | `getGridOptions` of a card whose entity is gone: `_controls` is empty without a state object (light, cover, climate, vacuum) | One row; the fan, alarm, number, select and lock cards keep two | `HaGridSize.of`'s `missing` | two rows for all | match | `aRemovedEntitysSlotKeepsTheRowOnlyOfACardThatAlwaysHasControls`, `mushroom-section-entity-removed` |
+| A15 | An alarm's `pulse` (card and chip) as Android's animations go off and on | — | `MushroomSpin`, as every other motion | it stood still for good, and its card wasn't marked as moving | match | `aMovingMushroomIconFollowsAndroidsAnimationsAndItsStackEveryIconInIt` |
 
 ## Cards with controls: where the parts sit (`shared/card.ts`, `shared/state-item.ts`, `utils/base-card.ts`)
 

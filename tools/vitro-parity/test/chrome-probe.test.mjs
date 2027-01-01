@@ -138,6 +138,22 @@ function setupChrome({
   return { ha, main, drawer, sidebar, huiRoot, dropdown, dashTrigger, menuEl, button, base };
 }
 
+test('Home reports its welcome and the button on the second row separately (#5447)', async () => {
+  const { drawer, huiRoot } = setupChrome({ width: 320, height: 640 });
+  const button = new El('ha-button', { rect: { x: 205, y: 104, width: 99, height: 32 } });
+  const banner = new El('div', { classes: ['banner'], children: [button], rect: { x: 0, y: 56, width: 320, height: 88 } });
+  const home = new El('ha-panel-home', { shadow: [banner, huiRoot] });
+  drawer.children[1] = home;
+  home.parentNode = drawer;
+  const opts = { panel: '/home/areas-office', chrome: { sidebar: 'always_hidden', welcome: true } };
+  const panelInfo = panelState(opts);
+  const res = await pageProbe({ ...opts, panelInfo, chromeInfo: chromeState(opts, panelInfo) });
+  const regions = Object.fromEntries(res.regions.map((r) => [r.name, r]));
+  assert.deepEqual(regions.welcome.box, { x: 0, y: 56, w: 320, h: 88 });
+  assert.equal(regions.welcome.color, true);
+  assert.deepEqual(regions['welcome-button'].box, { x: 205, y: 104, w: 99, h: 32 });
+});
+
 test('chromeState and pageProbe emit header, toggle, and actions regions at rest (#2211)', async () => {
   setupChrome({ width: 1080, height: 720, dockedSidebar: 'always_hidden' });
   const st = chromeState({ chrome: { sidebar: 'always_hidden' } });

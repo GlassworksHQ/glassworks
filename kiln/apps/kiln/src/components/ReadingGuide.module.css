@@ -709,8 +709,8 @@
   }
 
   .guide :global(.isteps) { padding-left: 18pt; list-style: decimal; }
-  .guide :global(.isteps li) { display: list-item; padding: 0; background: none; }
-  .guide :global(.isteps li.ticked .itext) { text-decoration: none; color: var(--fg); }
+  .guide :global(.isteps > li) { display: list-item; padding: 0; background: none; }
+  .guide :global(.isteps > li.ticked .itext) { text-decoration: none; color: var(--fg); }
   .guide code { white-space: pre-wrap; overflow-wrap: anywhere; }
   .cliBox code {
     display: block;

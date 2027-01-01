@@ -327,8 +327,8 @@ class OverlayStage(
 
         /**
          * Two contrast-verified accent colors on [surface] (used for the light-mode 2 px accent line and quiet timer
-         * progress bars). Home Assistant's palette is already harmonized by `KioskPrefs.overlayHaTheme`, so custom
-         * themes keep both colors the user picked.
+         * progress bars). Home Assistant's palette is already resolved by `KioskPrefs.overlayHaTheme`, so named,
+         * custom, and explicitly picked themes keep both colors verbatim.
          */
         fun lineColors(palette: Themes.Palette, surface: Int): Pair<Int, Int> =
             OverlayLook.readableOn(palette.a, surface, 3.0) to OverlayLook.readableOn(palette.b, surface, 3.0)

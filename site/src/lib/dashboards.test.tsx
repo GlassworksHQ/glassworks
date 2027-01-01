@@ -18,7 +18,10 @@ it.each(dashboards)("offers one prompt, the original $title YAML and a manual se
   const path = `/dashboards/examples/${d.slug}/dashboard.yaml`;
   expect(html).toContain(`href="${path}"`);
   const audit = auditDashboard(readFileSync(join(__dirname, "../../public", path), "utf8"));
-  expect(audit.views).toHaveLength(d.slug === "rooms" ? 5 : 1);
+  const expectedViews: Record<string, number> = {
+    rooms: 5, loft: 5, forma: 5, harbor: 7, nightshift: 5, postmark: 6,
+  };
+  expect(audit.views).toHaveLength(expectedViews["family" in d ? d.family : d.slug] ?? 1);
   expect(audit.isFullyNative).toBe(true);
   const prompt = html.match(/<pre[^>]*><code>([\s\S]*?)<\/code><\/pre>/)?.[1] ?? "";
   for (const file of ["dashboard.yaml", d.theme, "README.md"]) {
@@ -27,7 +30,7 @@ it.each(dashboards)("offers one prompt, the original $title YAML and a manual se
   expect(prompt).toContain("https://www.glassworks.dev/vitro#vitro-check");
   // a theme file does nothing until Home Assistant loads the folder: said in the prompt and in the manual steps
   for (const text of [prompt, html.replace(prompt, "")]) expect(text).toContain("themes: !include_dir_merge_named themes");
-  expect(prompt).toContain(d.slug === "rooms" ? "view_columns" : "custom:grid-layout");
+  expect(prompt).toContain(d.slug === "lake-house" ? "custom:grid-layout" : "view_columns");
 });
 
 it.each(dashboards)("gives an assistant with tools the skill and everything its audit reads, for $title", async d => {
@@ -69,7 +72,7 @@ it("links all four Lake House dependencies to their repositories", async () => {
   }
 });
 
-it.each([["rooms", "wall panel"], ["lake-house", "tablet"]])("names the intended screen for %s in search results", async (slug, screen) => {
+it.each([["loft", "wall panel"], ["dollhouse", "wall panel"], ["rooms", "wall panel"], ["lake-house", "tablet"]])("names the intended screen for %s in search results", async (slug, screen) => {
   const meta = await generateMetadata({ params: Promise.resolve({ slug }) });
   expect(String(meta.title).toLowerCase()).toContain(screen + " dashboard");
 });
@@ -81,6 +84,8 @@ it("links Features to the shards, and Features and the footer to the gallery, in
     expect(features.includes(`href="${lang === "en" ? "" : "/de"}/shards"`)).toBe(true);
     expect(features.includes(`href="${lang === "en" ? "" : "/de"}/dashboards"`)).toBe(true);
     expect(footer.includes(`href="${lang === "en" ? "" : "/de"}/dashboards"`)).toBe(true);
-    for (const { cover } of dashboards.slice(0, 2)) expect(features).toContain(`${cover}.jpg`);
+    for (const { slug, cover } of dashboards.slice(0, 2)) {
+      expect(features).toContain(encodeURIComponent(`/dashboards/examples/${slug}/${cover}.jpg`));
+    }
   }
 });

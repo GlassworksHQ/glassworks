@@ -15,6 +15,7 @@ import s1PlusVitroClarity from '../../../frames/aqara-s1-plus/clarity/vitro/clar
 import s1Plus from '../../../frames/aqara-s1-plus/design/frame.json';
 import s1PlusInstaller from '../../../frames/aqara-s1-plus/design/installer.json';
 import s1PlusRender from '../../../frames/aqara-s1-plus/design/render.webp';
+import dahuaVth5341gVitroClarity from '../../../frames/dahua-vth5341g/clarity/vitro/clarity.json';
 import dahuaVth5341g from '../../../frames/dahua-vth5341g/design/frame.json';
 import dahuaVth5341gInstaller from '../../../frames/dahua-vth5341g/design/installer.json';
 import dahuaVth5341gRender from '../../../frames/dahua-vth5341g/design/render.webp';
@@ -49,6 +50,8 @@ import galaxyTabA2019Render from '../../../frames/samsung-galaxy-tab-a-10-1-2019
 import shellyX1i from '../../../frames/shelly-wall-display-x1i/design/frame.json';
 import shellyX1iInstaller from '../../../frames/shelly-wall-display-x1i/design/installer.json';
 import shellyX1iRender from '../../../frames/shelly-wall-display-x1i/design/render.webp';
+import shellyX2iClarity from '../../../frames/shelly-wall-display-x2i/clarity/clarity.json';
+import shellyX2iVitroClarity from '../../../frames/shelly-wall-display-x2i/clarity/vitro/clarity.json';
 import shellyX2i from '../../../frames/shelly-wall-display-x2i/design/frame.json';
 import shellyX2iInstaller from '../../../frames/shelly-wall-display-x2i/design/installer.json';
 import shellyX2iRender from '../../../frames/shelly-wall-display-x2i/design/render.webp';
@@ -144,6 +147,7 @@ const PUBLISHED_CLARITY: readonly (readonly [string, unknown])[] = [
   [s1Plus.id, s1PlusClarity],
   [pixelTablet.id, pixelTabletClarity],
   [mirror.id, mirrorClarity],
+  [shellyX2i.id, shellyX2iClarity],
   [shellyXl.id, shellyXlClarity],
 ];
 
@@ -161,8 +165,10 @@ export const MEASURED: ReadonlySet<string> = new Set(PUBLISHED_CLARITY.map(([id]
  */
 const VITRO_SUMMARIES: readonly (readonly [string, unknown])[] = [
   [s1Plus.id, s1PlusVitroClarity],
+  [dahuaVth5341g.id, dahuaVth5341gVitroClarity],
   [pixelTablet.id, pixelTabletVitroClarity],
   [mirror.id, mirrorVitroClarity],
+  [shellyX2i.id, shellyX2iVitroClarity],
   [shellyXl.id, shellyXlVitroClarity],
 ];
 

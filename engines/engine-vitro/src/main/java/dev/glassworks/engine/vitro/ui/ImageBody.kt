@@ -308,7 +308,11 @@ internal object ImageBody {
         val turn by lazy(LazyThreadSafetyMode.NONE) { PhotoTurn.of(bytes, length) }
         val full = card?.header(bounds, bounds.outMimeType == "image/jpeg" && turn.quarter, bytes, length) ?: fullColor
         val read = Read(full || box?.small == true, still, parts, { PlanPng.still(bytes, length) }) { PictureColors.inPasses(bytes, length) }
-        return decodeTurned(bounds, { turn }, read, maxDim, naturalSizeOut, box) { BitmapFactory.decodeByteArray(bytes, 0, length, it) }
+        val bitmap = decodeTurned(bounds, { turn }, read, maxDim, naturalSizeOut, box) { BitmapFactory.decodeByteArray(bytes, 0, length, it) }
+        if (still && bitmap != null && bounds.outMimeType == "image/webp") {
+            AnimatedWebp.remember(bitmap, bytes, length, bounds.outWidth, bounds.outHeight)
+        }
+        return bitmap
     }
 
     /**

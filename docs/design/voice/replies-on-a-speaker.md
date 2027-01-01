@@ -136,7 +136,7 @@ speaker that isn't in the table, the person picks what happens after a question.
 |---|---|---|
 | **Tap to answer** (default) | It doesn't matter: the microphone stays closed | |
 | **When it's done** | The player showed `playing` for the reply's length and stopped, or it never showed `playing` and answered later than the reply is long | 1 s |
-| **After its length** | The length is over, counted from `playing`, or from the answer if there's no `playing`. A player that still says `playing` then moves it until it stops | 2 s, as it also covers the time a speaker takes to start |
+| **After its length** | The length is over, counted from `playing`, or from the answer if there's no `playing`. If the player still says `buffering` and never starts, the question waits for a tap. If it starts, the clock starts with `playing` and waits for it to stop | 2 s, as it also covers the time a speaker takes to start |
 
 - **The length is always known.** The panel measures the sound before it asks the speaker. If it can't, it says the reply itself.
 - **A Sonos doesn't get "When it's done".** It answers when it accepts a clip, and its state doesn't change. The list says which players come from Sonos.

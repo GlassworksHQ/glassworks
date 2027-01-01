@@ -20,6 +20,8 @@ internal class BubblePopUp(
     val card: CardConfig, val hash: String, val content: List<CardConfig>, val old: Boolean,
     /** Where the host was declared, including a pop-up nested in a stack. */
     val inGridSection: Boolean = false,
+    /** The sections grid card whose `--row-size` reaches a pop-up inside its shadow root, or null outside a grid section. */
+    val gridRowOwner: CardConfig? = null,
 )
 
 internal object BubblePopUps {
@@ -81,6 +83,28 @@ internal object BubblePopUps {
     const val OLD_GAP = 14f
 
     /**
+     * `auto_close` in ms (`cards/pop-up/helpers.js:1544`): positive finite number or numeric string, truncated as JS
+     * `setTimeout` does; `0`, `"0"`, `""`, `false`, negative or unreadable values disable it (`0L`).
+     */
+    fun autoCloseMs(raw: JSONObject): Long {
+        val v = raw.opt("auto_close") ?: return 0L
+        val n = when (v) {
+            is Boolean -> return 0L
+            is Number -> v.toDouble()
+            is String -> v.trim().toDoubleOrNull() ?: return 0L
+            else -> return 0L
+        }
+        if (!n.isFinite() || n <= 0.0) return 0L
+        return n.toLong().coerceIn(1L, Int.MAX_VALUE.toLong())
+    }
+
+    /** `open_action` / `close_action` (`cards/pop-up/helpers.js:1555, 1761, 2875`), or null when absent or `none`. */
+    fun lifecycleAction(raw: JSONObject, key: String): ActionConfig? {
+        val obj = raw.actionOf(key) ?: return null
+        return ActionConfig.parse(obj, "none").takeIf { it.action.isNotEmpty() && it.action != "none" }
+    }
+
+    /**
      * The pop-ups of [view] by hash. Bubble registers each under its `hash` as written and compares it with
      * `location.hash` (`registerPopupContext`, cards/pop-up/helpers.js), so one without a leading `#` never opens. Of two
      * with the same hash the later one wins, as the later card registers last.
@@ -88,13 +112,13 @@ internal object BubblePopUps {
     fun of(view: ViewConfig): Map<String, BubblePopUp> = view.popUps
 
     /** The pop-ups in [card], itself or anywhere among the cards it builds, in the config's order. */
-    fun of(card: CardConfig, inGridSection: Boolean = false): List<BubblePopUp> {
+    fun of(card: CardConfig, inGridSection: Boolean = false, gridRowOwner: CardConfig? = if (inGridSection) card else null): List<BubblePopUp> {
         fun made(p: CardConfig, content: List<CardConfig>, old: Boolean): BubblePopUp? =
-            (p.raw.opt("hash") as? String)?.takeIf { it.length > 1 && it.startsWith('#') }?.let { BubblePopUp(p, it, content, old, inGridSection) }
+            (p.raw.opt("hash") as? String)?.takeIf { it.length > 1 && it.startsWith('#') }?.let { BubblePopUp(p, it, content, old, inGridSection, gridRowOwner) }
         return when {
             isPopUp(card) -> listOfNotNull(if (isOld(card)) null else made(card, ownCards(card), old = false))
             isOldStack(card) -> card.childCards.filter(::isOld).mapNotNull { made(it, card.childCards.filterNot(::isPopUp), old = true) }
-            else -> CardRouter.producedCards(card, perEntity = false).flatMap { of(it.value, inGridSection) }
+            else -> CardRouter.producedCards(card, perEntity = false).flatMap { of(it.value, inGridSection, gridRowOwner) }
         }
     }
 

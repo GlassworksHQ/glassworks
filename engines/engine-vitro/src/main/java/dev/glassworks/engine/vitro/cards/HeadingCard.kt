@@ -294,7 +294,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val doubleTap = ActionConfig.doubleTap(cfg)
         val icon = MdiIconView(ctx.context)
         // HA's badge sets no `direction`: its state takes the page's, "C° 21.4" on a Hebrew page (#3027).
-        val state = textView(ctx, fontSize, badgeColor).apply {
+        val state = cssLabel(ctx, fontSize, badgeColor).apply {
             gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
             if (fontSize > 0f) setCssLetterSpacing(ctx.spacingEm(0.1f, fontSize))

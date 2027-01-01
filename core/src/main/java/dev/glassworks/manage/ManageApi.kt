@@ -822,7 +822,7 @@ class ManageApi(
         val status = host.status()
         val sectionId = f["section"].orEmpty()
         val section = copySections(status).firstOrNull { it.id == sectionId }
-        val key = f["key"].orEmpty()
+        val key = copyKey(sectionId, f["key"].orEmpty())
         val path = f["path"]
         val found = section?.let { s -> copyItems(s).firstOrNull { if (path != null) it.path == path else it.key == key } }
             ?: return json(
@@ -932,7 +932,7 @@ class ManageApi(
         val section = copySections(status).firstOrNull { it.id == sectionId }
         // By its copy key, the same on every panel (`key`); or, asked for by its titles in this panel's language, by its
         // path (`path`). Each is looked for in its own space: a title path never stands for another item's key.
-        val key = f["key"].orEmpty()
+        val key = copyKey(sectionId, f["key"].orEmpty())
         val path = f["path"]
         val raw = f["value"].orEmpty().trim()
         val requestId = ApiIdempotency.validId(req.headers["idempotency-key"] ?: f["request_id"])
@@ -1240,12 +1240,16 @@ class ManageApi(
 
         internal class CopyItem(val key: String, val path: String, val item: SettingsItem)
 
+        /** 1.2 clients match keys exactly. Moving the switch into Sounds changed its key in the 1.3 betas. */
+        internal fun copyKey(section: String, key: String): String =
+            if (section == "assist" && key == "sounds/wake-sound") "On screen/Wake sound" else key
+
         /**
          * [section]'s changeable items with their copy keys: each step's own key ([dev.glassworks.pane.copyKey]) where it
          * has one, else the core's English title for its own sections ([copyKeys]), else the title as it reads now.
          */
         internal fun copyItems(section: SettingsSection): List<CopyItem> =
-            SettingsChange.keyed(section, keyFallback(section.id)).map { CopyItem(it.key, it.path, it.item) }
+            SettingsChange.keyed(section, keyFallback(section.id)).map { CopyItem(copyKey(section.id, it.key), it.path, it.item) }
 
         /**
          * A key step for a title in section [sectionId], for a step with no copy key: the core's English title for its
@@ -1257,7 +1261,8 @@ class ManageApi(
         }
 
         /** The item at copy key [key] in [section], as the Manage page and the API name it; null when it has none now. */
-        internal fun find(section: SettingsSection, key: String): SettingsItem? = SettingsChange.find(section, key, keyFallback(section.id))
+        internal fun find(section: SettingsSection, key: String): SettingsItem? =
+            copyItems(section).firstOrNull { it.key == copyKey(section.id, key) }?.item
 
         // API v1 matches settings by section id AND key across versions. Only the wire format
         // keeps Vitro under "labs". Both sections use the dashboard's current display title.
@@ -1300,7 +1305,7 @@ class ManageApi(
                 for (s in copySections(status)) {
                     if (!sectionFilter.isNullOrEmpty() && s.id != sectionFilter) continue
                     val items = copyItems(s).mapNotNull { row ->
-                        if (!keyFilter.isNullOrEmpty() && row.key != keyFilter && row.path != keyFilter) return@mapNotNull null
+                        if (!keyFilter.isNullOrEmpty() && row.key != copyKey(s.id, keyFilter) && row.path != keyFilter) return@mapNotNull null
                         item(row.key, row.item, redactValues)?.also { if (row.path != row.key) it.put("path", row.path) }
                     }
                     if (items.isNotEmpty()) out.put(JSONObject().put("id", s.id).put("title", s.title).put("items", JSONArray(items)))

@@ -19,7 +19,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
  */
 class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
     /** `shouldPulse`: the shape fades out and back; made with the first state that has it pulse. */
-    internal var pulse: MushroomPulse? = null
+    internal var pulse: MushroomSpin? = null
         private set
     private val states = stringList(config.raw, "states").filter { it in BUTTON_ICONS }
     private val row = if (states.isNotEmpty()) controlRow() else null
@@ -54,8 +54,9 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
         val state = s?.state.orEmpty()
         // Mushroom's color for the state ([mushroomAlarmColor]). The icon is HA's for it.
         setShape(MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:shield", mushroomAlarmColor(ctx, state), s != null)
-        val pulses = mushroomAlarmPulses(state)
-        if (pulses && pulse == null) pulse = MushroomPulse(shape)
+        // The pulse is mushroom-shape-icon's: a picture (mushroom-shape-avatar) stands still.
+        val pulses = mushroomAlarmPulses(state) && pictureOf(s) == null
+        if (pulses && pulse == null) pulse = MushroomSpin(shape, paused).also { it.play(IconMotion.PULSE) }
         pulse?.on = pulses
         setSecondary(s?.formattedState() ?: "…")
         val disarmed = state == "disarmed"
@@ -64,6 +65,10 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
         // `.disabled=${!isAvailable}`: only an unavailable alarm's button is disabled.
         val enabled = AlarmModes.available(s)
         (armButtons.values + listOfNotNull(disarmButton)).forEach { setMushroomButtonEnabled(it, enabled) }
+    }
+
+    override fun onNotFound() {
+        pulse?.on = false
     }
 
     override fun onPausedChanged(paused: Boolean) {

@@ -445,6 +445,8 @@ object ParityCompare {
         if (vitro == ha || (vitro != null && ha != null && abs(vitro - ha) <= CUT_TOLERANCE)) return null
         // A reference written wrong: a cut past its text fails the case with that, never the run.
         if (ha != null && (ha < 0 || ha > needle.length)) return "“${needle.take(40)}”: an ellipsis at $ha is past its ${needle.length} characters"
+        // The record ends at the last character that shows: a space HA keeps before its "…" isn't in it ("10:20 …" is recorded after its "0").
+        if (vitro != null && ha != null && ha > 0 && needle.getOrNull(ha) == ' ' && vitro - (ha + 1) in 0..CUT_TOLERANCE) return null
         fun follows(at: Int) = "“" + needle.substring(0, at).takeLast(12) + "”"
         val side = when {
             vitro == null -> "${follows(ha!!)} in HA, no ellipsis in Vitro"

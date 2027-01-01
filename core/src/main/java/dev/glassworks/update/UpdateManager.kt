@@ -93,6 +93,7 @@ class UpdateManager(
         FrameInstaller(
             runtime.frame.frameRelease!!.id, agent.bundle!!, ctx.filesDir, f, frameNet, onChange,
             log = { Log.i(TAG, it) }, now = SystemClock::elapsedRealtime,
+            updaterRunning = { dev.glassworks.manage.AppManage.prop("init.svc.glassworks_update") == "running" },
         )
     }
     /** The frame's newest release in the last release list, kept for a 304 like [cachedList]. */

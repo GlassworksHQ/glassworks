@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.text.Spanned
 import android.text.style.ImageSpan
 import android.view.View
@@ -107,6 +109,26 @@ class MushroomTitleCardTest {
         assertEquals(listOf(1, 0), chevrons(card("""{"type": "custom:mushroom-title-card", "title": "A", "subtitle": "B",
             "title_tap_action": {"action": "navigate", "navigation_path": "/x"}}""")))
         assertEquals(listOf(0), chevrons(card("""{"type": "custom:mushroom-title-card", "title": "A", "title_tap_action": {"action": "none"}}""")))
+    }
+
+    @Test @Config(qualifiers = "mdpi") fun justifiedTitleAtMdpi() = checkJustifiedTitle()
+    @Test @Config(qualifiers = "hdpi") fun justifiedTitleAtHdpi() = checkJustifiedTitle()
+    @Test @Config(qualifiers = "420dpi") fun justifiedTitleAt420dpi() = checkJustifiedTitle()
+
+    private fun checkJustifiedTitle() {
+        val words = List(10) { "HHHH" }.joinToString(" ")
+        val v = card("""{"type":"custom:mushroom-title-card","title":"$words","alignment":"justify"}""")
+        layout(v)
+        val title = lines(v).single()
+        val dp = activity.resources.displayMetrics.density
+        assertTrue(title.letterSpacing != 0f && title.lineCount > 1)
+        val image = Bitmap.createBitmap(title.width, title.height, Bitmap.Config.ARGB_8888)
+        title.draw(Canvas(image))
+        fun lastInk(line: Int) = (title.width - 1 downTo 0).first { x ->
+            (title.layout.getLineTop(line) until title.layout.getLineBottom(line)).any { y -> image.getPixel(x, y) ushr 24 > 96 }
+        }
+        assertTrue("first line at $dp ends at ${lastInk(0)} of ${title.width}", title.width - lastInk(0) < 6 * dp)
+        assertTrue("last line stays short", title.width - lastInk(title.lineCount - 1) > 12 * dp)
     }
 
     /** `.align-justify`, and `renderArrow` where the page reads right to left. */

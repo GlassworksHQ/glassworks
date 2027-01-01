@@ -69,6 +69,29 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     addEventListener: (type, fn) => { (winListeners[type] ||= []).push(fn); },
   };
   window.top = frame ? {} : window;
+  const created = [];
+  const CSS_PROBE_COLORS = {
+    red: "rgb(255, 0, 0)",
+    rebeccapurple: "rgb(102, 51, 153)",
+    "rgb(255 152 0)": "rgb(255, 152, 0)",
+    "hsl(200 50% 50%)": "rgb(64, 149, 191)",
+    transparent: "rgba(0, 0, 0, 0)",
+  };
+  const makeElement = (tag) => {
+    let colorVal = "";
+    const style = {
+      display: "",
+      get color() { return colorVal; },
+      set color(v) {
+        const s = String(v ?? "").trim().toLowerCase();
+        if (s === "") { colorVal = ""; return; }
+        if (s in CSS_PROBE_COLORS) colorVal = s;
+      },
+    };
+    const el = { tag, style, isConnected: false, removed: false, remove() { this.removed = true; this.isConnected = false; } };
+    created.push(el);
+    return el;
+  };
   const document = {
     activeElement,
     readyState: "loading",
@@ -77,9 +100,9 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     getElementById: (id) => (id === "ha-launch-screen" ? launch : null),
     // <home-assistant> with the frontend's hass object, when the test gives one.
     querySelector: (sel) => (sel !== "home-assistant" ? null : hui || haPanel ? haElement : hass ? { wrappedJSObject: { hass }, dispatchEvent: (e) => events.push(e) } : null),
-    createElement: (tag) => ({ tag, removed: false, remove() { this.removed = true; } }),
+    createElement: makeElement,
     head: null, // document_start: no <head> yet
-    documentElement: { appendChild: (el) => appended.push(el) },
+    documentElement: { appendChild: (el) => { el.isConnected = true; appended.push(el); } },
   };
   const ctx = {
     window, document, console,
@@ -123,7 +146,11 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
       }
     },
     // The theme variables Home Assistant puts on the document ([vars], changed by the test as it goes).
-    getComputedStyle: (el) => ({ getPropertyValue: (name) => vars[name] ?? "", overflowY: el?.overflowY ?? "visible" }),
+    getComputedStyle: (el) => ({
+      getPropertyValue: (name) => vars[name] ?? "",
+      overflowY: el?.overflowY ?? "visible",
+      color: el?.style?.color ? (CSS_PROBE_COLORS[el.style.color] ?? "") : "",
+    }),
   };
   // The page's history, by path, and where it is now.
   const steps = [ctx.location.pathname + ctx.location.search];
@@ -135,7 +162,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   vm.runInNewContext(SOURCE, ctx);
 
   return {
-    steps, launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement, panelHolds, haHolds, lovelace, document,
+    steps, launchHolds, posted, toPage, window, appended, created, events, items, gets, huiRoot, huiElement, panelHolds, haHolds, lovelace, document,
     location: ctx.location,
     resize(height) {
       window.innerHeight = height;
@@ -559,20 +586,103 @@ test("Home Assistant's colors are sent as #rrggbb with its mode, and again when 
   const p = page({ launchScreen: false, hass, vars });
   const theme = () => p.posted.filter((m) => m.type === "haTheme");
   p.advance(2000);
-  assert.deepEqual(theme(), [{ type: "haTheme", dark: true, primary: "#03a9f4", accent: "#ff9800", background: "#111111" }]);
+  assert.deepEqual(theme(), [{ type: "haTheme", dark: true, primary: "#03a9f4", accent: "#ff9800", background: "#111111", accentChosen: false }]);
   p.advance(4000);
   assert.equal(theme().length, 1);
   vars["--primary-color"] = "rgba(76, 175, 80, 0.9)";
   p.advance(2000);
   assert.equal(theme().at(-1).primary, "#4caf50");
+  assert.equal(theme().at(-1).accentChosen, false);
+});
+
+test("a theme color is read in every plain form, and nothing else is taken for one", () => {
+  const vars = { "--primary-color": "#000000", "--accent-color": "#ff9800", "--primary-background-color": "#111111" };
+  const p = page({ launchScreen: false, hass: { themes: { darkMode: true } }, vars });
+  const read = (color) => {
+    vars["--primary-color"] = color;
+    p.advance(2000);
+    return p.posted.filter((m) => m.type === "haTheme").at(-1).primary ?? null;
+  };
+  const colors = {
+    "#1aF": "#11aaff", "#4CAF50": "#4caf50", "#4caf50cc": "#4caf50",
+    "rgb(76,175,80)": "#4caf50", "rgb( 76 , 175 , 81 )": "#4caf51", "rgb(76 175 82)": "#4caf52", "rgb(76 175 83 / 0.5)": "#4caf53",
+    "rgb(76 175 84/50%)": "#4caf54", "rgba(76, 175, 85, .5)": "#4caf55", "RGBA(76,175,86,100%)": "#4caf56", "rgb(0,0,255)": "#0000ff",
+  };
+  for (const [css, hex] of Object.entries(colors)) assert.equal(read(css), hex, css);
+  for (const css of [
+    "#4caf5000", "#4caf5", "#4cafx0", "#", "rgba(76, 175, 80, 0)", "rgb(76 175 80 / 0%)", "rgba(76,175,80,0.0)", "rgb(256,0,0)", "rgb(1234,0,0)",
+    "rgb(76,175)", "rgb(76,175,)", "rgb(,76,175,80)", "rgb(76,175,80,)", "rgb(76 175 80 /)", "rgb(76/175/80)", "rgb(76 175 80 0.5 / 1)", "rgb(76,175,80,1,1)",
+    "rgb(76,175,80) x", "rgb(76,175,80))", "rgb (76,175,80)", "rgb(76,175,80", "rgb(-1,0,0)", "rgb(76,175,80,x)", "rgb()",
+  ]) {
+    assert.equal(read("#010203"), "#010203");
+    assert.equal(read(css), null, css);
+  }
+});
+
+test("accentChosen distinguishes picked profile accents, custom themes, and recovery/safe mode from untouched stock", () => {
+  const vars = { "--primary-color": "#2e9e5b", "--accent-color": "#ff9800", "--primary-background-color": "#111111" };
+  const hass = { themes: { darkMode: true, theme: "default", themes: { Partial: { "primary-color": "#2e9e5b" }, Full: { "accent-color": "#7c3aed" }, Mode: { modes: { light: { "accent-color": "#7c3aed" }, dark: {} } } } }, selectedTheme: { primaryColor: "#2e9e5b" } };
+  const p = page({ launchScreen: false, hass, vars });
+  const last = () => p.posted.filter((m) => m.type === "haTheme").at(-1);
+
+  p.advance(2000);
+  assert.equal(last().accentChosen, false, "profile primaryColor alone leaves accent unchosen");
+
+  hass.selectedTheme = { primaryColor: "#2e9e5b", accentColor: "#ff9800" };
+  p.advance(2000);
+  assert.equal(last().accentChosen, true, "explicitly picked stock orange counts as chosen");
+
+  hass.selectedTheme = {};
+  hass.themes.theme = "Partial";
+  p.advance(2000);
+  assert.equal(last().accentChosen, false, "custom theme without accent-color leaves accent unchosen");
+
+  hass.themes.theme = "Full";
+  p.advance(2000);
+  assert.equal(last().accentChosen, true, "custom theme defining accent-color counts as chosen");
+
+  hass.themes.theme = "Mode";
+  p.advance(2000);
+  assert.equal(last().accentChosen, false, "dark mode without accent-color leaves accent unchosen");
+
+  hass.themes.darkMode = false;
+  p.advance(2000);
+  assert.equal(last().accentChosen, true, "light mode defining accent-color counts as chosen");
+
+  hass.themes.theme = "default";
+  hass.config = { recovery_mode: true };
+  p.advance(2000);
+  assert.equal(last().accentChosen, true, "recovery_mode counts as chosen");
+});
+
+test("named and functional CSS colors resolve through one reused probe element and keep accentChosen", () => {
+  const vars = { "--primary-color": "#009ac7", "--accent-color": "red", "--primary-background-color": "#111111" };
+  const hass = { themes: { darkMode: true, theme: "Crimson", themes: { Crimson: { "accent-color": "red" } } } };
+  const p = page({ launchScreen: false, hass, vars });
+  const last = () => p.posted.filter((m) => m.type === "haTheme").at(-1);
+
+  p.advance(2000);
+  assert.deepEqual(last(), { type: "haTheme", dark: true, primary: "#009ac7", accent: "#ff0000", background: "#111111", accentChosen: true });
+
+  vars["--accent-color"] = "hsl(200 50% 50%)";
+  p.advance(2000);
+  assert.equal(last().accent, "#4095bf");
+  assert.equal(last().accentChosen, true);
+
+  vars["--accent-color"] = "rgb(255 152 0)";
+  p.advance(2000);
+  assert.equal(last().accent, "#ff9800");
+  assert.equal(last().accentChosen, true);
+
+  assert.equal(p.created.filter((el) => el.tag === "span").length, 1, "one probe element reused across checks");
 });
 
 test("colors that aren't plain are left out, and a missing accent takes the primary", () => {
   const hass = { themes: { darkMode: false } };
   const p = page({ launchScreen: false, hass, vars: { "--primary-color": "#fafafa", "--primary-background-color": "#ffffff" } });
   p.advance(2000);
-  assert.deepEqual(p.posted.filter((m) => m.type === "haTheme").at(-1), { type: "haTheme", dark: false, primary: "#fafafa", accent: "#fafafa", background: "#ffffff" });
-  const q = page({ launchScreen: false, hass, vars: { "--primary-color": "hsl(200 50% 50%)", "--primary-background-color": "#fff" } });
+  assert.deepEqual(p.posted.filter((m) => m.type === "haTheme").at(-1), { type: "haTheme", dark: false, primary: "#fafafa", accent: "#fafafa", background: "#ffffff", accentChosen: false });
+  const q = page({ launchScreen: false, hass, vars: { "--primary-color": "linear-gradient(red, blue)", "--primary-background-color": "#fff" } });
   q.advance(2000);
   assert.deepEqual(q.posted.filter((m) => m.type === "haTheme"), [{ type: "haTheme", dark: false }]);
 });
@@ -1298,6 +1408,39 @@ test("a frame or a page that isn't HA's never says it can go, and HA's toasts do
   p.emit("show-dialog", { dialogTag: "notification-manager" });
   p.send({ type: "whenIdle" });
   assert.equal(p.posted.filter((m) => m.type === "frontendIdle").length, 1);
+});
+
+test("Mushroom quickbar sends HA its own shortcut, even with no toolbar button", () => {
+  for (const quickBarKey of ["e", "c", "d"]) {
+    const p = page({ hui: true, hass: { enableShortcuts: true, user: { is_admin: false } } });
+    const msg = { type: "headerAction", key: "ui.panel.lovelace.menu.search_home_assistant", quickBarKey };
+    p.send(msg);
+    p.send(msg);
+    assert.equal(p.events.length, 1);
+    const [event] = p.events;
+    assert.equal(event.type, "hass-quick-bar-trigger");
+    assert.equal(event.detail.key, quickBarKey);
+    assert.equal(event.detail.defaultPrevented, false);
+    assert.equal(event.detail.composedPath()[0], p.haHolds["home-assistant-main"]);
+    event.detail.preventDefault();
+    p.emit("show-dialog", { dialogTag: "ha-quick-bar" });
+    p.frame(); p.frame();
+    const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
+    assert.equal(closes(), 0);
+    p.emit("dialog-closed", { dialog: "ha-quick-bar" });
+    p.frame(); p.frame();
+    assert.equal(closes(), 1);
+  }
+});
+
+test("a disabled or unhandled quickbar shortcut returns to Vitro without clicking Search", () => {
+  for (const enableShortcuts of [false, true]) {
+    const p = page({ hui: true, hass: { enableShortcuts } });
+    p.send({ type: "headerAction", key: "ui.panel.lovelace.menu.search_home_assistant", quickBarKey: "e" });
+    p.frame(); p.frame();
+    assert.equal(p.events.length, enableShortcuts ? 1 : 0);
+    assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, 1);
+  }
 });
 
 test("a native header tap invokes HA's matching overflow action once and waits for nested dialogs", () => {

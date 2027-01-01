@@ -1,0 +1,1173 @@
+# Opal · Vitro dashboard with original artwork and core Home Assistant cards.
+# Replace sample entities throughout all four layouts before connecting devices.
+# Copy the art and load the matching theme as described in README.md.
+views:
+- title: Opal
+  path: home
+  type: sections
+  theme: Opal
+  max_columns: 3
+  sections:
+
+  # Phone
+  - type: grid
+    column_span: 1
+    visibility:
+    - {condition: view_columns, max: 1}
+    cards:
+    - type: picture-elements
+      image: /local/opal/phone-stage.png
+      grid_options: {columns: full}
+      elements:
+      - type: image
+        image: /local/opal/phone-base-day.webp
+        dark_mode_image: /local/opal/phone-base-night.webp
+        aspect_ratio: '6:11'
+        style: {left: 0%, top: 0%, width: 100%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: numeric_state, entity: climate.living, above: 18.99, below: 19.01, attribute: temperature}
+        elements:
+        - type: image
+          image: /local/opal/phone-preset-19-day.webp
+          dark_mode_image: /local/opal/phone-preset-19-night.webp
+          aspect_ratio: '1:1'
+          style: {left: 14.79167%, top: 23.06818%, width: 70.41667%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: numeric_state, entity: climate.living, above: 20.99, below: 21.01, attribute: temperature}
+        elements:
+        - type: image
+          image: /local/opal/phone-preset-21-day.webp
+          dark_mode_image: /local/opal/phone-preset-21-night.webp
+          aspect_ratio: '1:1'
+          style: {left: 14.79167%, top: 23.06818%, width: 70.41667%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: numeric_state, entity: climate.living, above: 22.99, below: 23.01, attribute: temperature}
+        elements:
+        - type: image
+          image: /local/opal/phone-preset-23-day.webp
+          dark_mode_image: /local/opal/phone-preset-23-night.webp
+          aspect_ratio: '1:1'
+          style: {left: 14.79167%, top: 23.06818%, width: 70.41667%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/phone-on-lamp-day.webp
+          dark_mode_image: /local/opal/phone-on-lamp-night.webp
+          aspect_ratio: 107:66
+          style: {left: 4.16667%, top: 65.90909%, width: 44.58333%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/phone-on-fan-day.webp
+          dark_mode_image: /local/opal/phone-on-fan-night.webp
+          aspect_ratio: 107:66
+          style: {left: 51.25%, top: 65.90909%, width: 44.58333%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/phone-blades-day.webp
+          aspect_ratio: '1:1'
+          style: {left: 54.16667%, top: 67.27273%, width: 9.16667%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.living, state: open}
+        elements:
+        - type: image
+          image: /local/opal/phone-on-blinds-day.webp
+          dark_mode_image: /local/opal/phone-on-blinds-night.webp
+          aspect_ratio: 107:66
+          style: {left: 4.16667%, top: 82.38636%, width: 44.58333%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: switch.purifier, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/phone-on-air-filter-day.webp
+          dark_mode_image: /local/opal/phone-on-air-filter-night.webp
+          aspect_ratio: 107:66
+          style: {left: 51.25%, top: 82.38636%, width: 44.58333%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/phone-status-light-1-day.webp
+          dark_mode_image: /local/opal/phone-status-light-1-night.webp
+          aspect_ratio: '188:43'
+          style: {left: 7.08333%, top: 75.45455%, width: 39.16667%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: 'off'}
+        elements:
+        - type: image
+          image: /local/opal/phone-status-light-0-day.webp
+          dark_mode_image: /local/opal/phone-status-light-0-night.webp
+          aspect_ratio: '188:43'
+          style: {left: 7.08333%, top: 75.45455%, width: 39.16667%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/phone-status-fan-1-day.webp
+          dark_mode_image: /local/opal/phone-status-fan-1-night.webp
+          aspect_ratio: '188:43'
+          style: {left: 54.16667%, top: 75.45455%, width: 39.16667%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'off'}
+        elements:
+        - type: image
+          image: /local/opal/phone-status-light-0-day.webp
+          dark_mode_image: /local/opal/phone-status-light-0-night.webp
+          aspect_ratio: '188:43'
+          style: {left: 54.16667%, top: 75.45455%, width: 39.16667%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.living, state: open}
+        elements:
+        - type: image
+          image: /local/opal/phone-status-cover-1-day.webp
+          dark_mode_image: /local/opal/phone-status-cover-1-night.webp
+          aspect_ratio: '188:43'
+          style: {left: 7.08333%, top: 91.93182%, width: 39.16667%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.living, state: closed}
+        elements:
+        - type: image
+          image: /local/opal/phone-status-cover-0-day.webp
+          dark_mode_image: /local/opal/phone-status-cover-0-night.webp
+          aspect_ratio: '188:43'
+          style: {left: 7.08333%, top: 91.93182%, width: 39.16667%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: switch.purifier, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/phone-status-switch-1-day.webp
+          dark_mode_image: /local/opal/phone-status-switch-1-night.webp
+          aspect_ratio: '188:43'
+          style: {left: 54.16667%, top: 91.93182%, width: 39.16667%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: switch.purifier, state: 'off'}
+        elements:
+        - type: image
+          image: /local/opal/phone-status-light-0-day.webp
+          dark_mode_image: /local/opal/phone-status-light-0-night.webp
+          aspect_ratio: '188:43'
+          style: {left: 54.16667%, top: 91.93182%, width: 39.16667%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: state-label
+        entity: sensor.time
+        style: {left: 2.51246%, top: 10.22727%, transform: 'translate(0%, -50%)', font-size: 55px, font-weight: 400, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.day_line
+        style: {left: 3.55413%, top: 17.5%, transform: 'translate(0%, -50%)', font-size: 13px, font-weight: 500, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.outside_line
+        style: {left: 97.07087%, top: 17.5%, transform: 'translate(-100%, -50%)', font-size: 12px, font-weight: 500, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: climate.living
+        attribute: temperature
+        suffix: °
+        style: {left: 50%, top: 40.94903%, transform: 'translate(-50%, -50%)', font-size: 64px, font-weight: 400, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 13799:12903
+        style: {left: 28.43905%, top: 48.78938%, width: 14.37397%, transform: none}
+        entity: climate.living
+        title: Set 19 degrees
+        filter: none
+        tap_action:
+          action: perform-action
+          perform_action: climate.set_temperature
+          target: {entity_id: climate.living}
+          data: {temperature: 19}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 13799:12903
+        style: {left: 42.81302%, top: 48.78938%, width: 14.37397%, transform: none}
+        entity: climate.living
+        title: Set 21 degrees
+        filter: none
+        tap_action:
+          action: perform-action
+          perform_action: climate.set_temperature
+          target: {entity_id: climate.living}
+          data: {temperature: 21}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 13799:12903
+        style: {left: 57.18698%, top: 48.78938%, width: 14.37397%, transform: none}
+        entity: climate.living
+        title: Set 23 degrees
+        filter: none
+        tap_action:
+          action: perform-action
+          perform_action: climate.set_temperature
+          target: {entity_id: climate.living}
+          data: {temperature: 23}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 107:66
+        style: {left: 4.16667%, top: 65.90909%, width: 44.58333%, transform: none}
+        entity: light.living
+        title: Lamp
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 107:66
+        style: {left: 51.25%, top: 65.90909%, width: 44.58333%, transform: none}
+        entity: fan.living
+        title: Fan
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 107:66
+        style: {left: 4.16667%, top: 82.38636%, width: 44.58333%, transform: none}
+        entity: cover.living
+        title: Blinds
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 107:66
+        style: {left: 51.25%, top: 82.38636%, width: 44.58333%, transform: none}
+        entity: switch.purifier
+        title: Air filter
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+
+  # Portrait tablet
+  - type: grid
+    column_span: 3
+    visibility:
+    - {condition: view_columns, min: 2}
+    - {condition: screen, media_query: '(orientation: portrait)'}
+    cards:
+    - type: picture-elements
+      image: /local/opal/portrait-stage.png
+      grid_options: {columns: full}
+      elements:
+      - type: image
+        image: /local/opal/portrait-base-day.webp
+        dark_mode_image: /local/opal/portrait-base-night.webp
+        aspect_ratio: 73:88
+        style: {left: 0%, top: 0%, width: 100%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: numeric_state, entity: climate.living, above: 18.99, below: 19.01, attribute: temperature}
+        elements:
+        - type: image
+          image: /local/opal/portrait-preset-19-day.webp
+          dark_mode_image: /local/opal/portrait-preset-19-night.webp
+          aspect_ratio: '1:1'
+          style: {left: 24.52055%, top: 19.77273%, width: 50.9589%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: numeric_state, entity: climate.living, above: 20.99, below: 21.01, attribute: temperature}
+        elements:
+        - type: image
+          image: /local/opal/portrait-preset-21-day.webp
+          dark_mode_image: /local/opal/portrait-preset-21-night.webp
+          aspect_ratio: '1:1'
+          style: {left: 24.52055%, top: 19.77273%, width: 50.9589%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: numeric_state, entity: climate.living, above: 22.99, below: 23.01, attribute: temperature}
+        elements:
+        - type: image
+          image: /local/opal/portrait-preset-23-day.webp
+          dark_mode_image: /local/opal/portrait-preset-23-night.webp
+          aspect_ratio: '1:1'
+          style: {left: 24.52055%, top: 19.77273%, width: 50.9589%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/portrait-on-lamp-day.webp
+          dark_mode_image: /local/opal/portrait-on-lamp-night.webp
+          aspect_ratio: '113:44'
+          style: {left: 2.73973%, top: 65.90909%, width: 46.43836%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/portrait-on-fan-day.webp
+          dark_mode_image: /local/opal/portrait-on-fan-night.webp
+          aspect_ratio: '113:44'
+          style: {left: 50.82192%, top: 65.90909%, width: 46.43836%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/phone-blades-day.webp
+          aspect_ratio: '1:1'
+          style: {left: 52.73973%, top: 67.27273%, width: 6.0274%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.living, state: open}
+        elements:
+        - type: image
+          image: /local/opal/portrait-on-blinds-day.webp
+          dark_mode_image: /local/opal/portrait-on-blinds-night.webp
+          aspect_ratio: '113:44'
+          style: {left: 2.73973%, top: 82.38636%, width: 46.43836%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: switch.purifier, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/portrait-on-air-filter-day.webp
+          dark_mode_image: /local/opal/portrait-on-air-filter-night.webp
+          aspect_ratio: '113:44'
+          style: {left: 50.82192%, top: 82.38636%, width: 46.43836%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/portrait-status-light-1-day.webp
+          dark_mode_image: /local/opal/portrait-status-light-1-night.webp
+          aspect_ratio: '313:43'
+          style: {left: 4.65753%, top: 75.45455%, width: 42.87671%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: 'off'}
+        elements:
+        - type: image
+          image: /local/opal/portrait-status-light-0-day.webp
+          dark_mode_image: /local/opal/portrait-status-light-0-night.webp
+          aspect_ratio: '313:43'
+          style: {left: 4.65753%, top: 75.45455%, width: 42.87671%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/portrait-status-fan-1-day.webp
+          dark_mode_image: /local/opal/portrait-status-fan-1-night.webp
+          aspect_ratio: '313:43'
+          style: {left: 52.73973%, top: 75.45455%, width: 42.87671%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'off'}
+        elements:
+        - type: image
+          image: /local/opal/portrait-status-light-0-day.webp
+          dark_mode_image: /local/opal/portrait-status-light-0-night.webp
+          aspect_ratio: '313:43'
+          style: {left: 52.73973%, top: 75.45455%, width: 42.87671%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.living, state: open}
+        elements:
+        - type: image
+          image: /local/opal/portrait-status-cover-1-day.webp
+          dark_mode_image: /local/opal/portrait-status-cover-1-night.webp
+          aspect_ratio: '313:43'
+          style: {left: 4.65753%, top: 91.93182%, width: 42.87671%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.living, state: closed}
+        elements:
+        - type: image
+          image: /local/opal/portrait-status-cover-0-day.webp
+          dark_mode_image: /local/opal/portrait-status-cover-0-night.webp
+          aspect_ratio: '313:43'
+          style: {left: 4.65753%, top: 91.93182%, width: 42.87671%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: switch.purifier, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/portrait-status-switch-1-day.webp
+          dark_mode_image: /local/opal/portrait-status-switch-1-night.webp
+          aspect_ratio: '313:43'
+          style: {left: 52.73973%, top: 91.93182%, width: 42.87671%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: switch.purifier, state: 'off'}
+        elements:
+        - type: image
+          image: /local/opal/portrait-status-light-0-day.webp
+          dark_mode_image: /local/opal/portrait-status-light-0-night.webp
+          aspect_ratio: '313:43'
+          style: {left: 52.73973%, top: 91.93182%, width: 42.87671%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: state-label
+        entity: sensor.time
+        style: {left: 2.05329%, top: 11.36364%, transform: 'translate(0%, -50%)', font-size: 99px, font-weight: 400, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.day_line
+        style: {left: 2.73822%, top: 20.22727%, transform: 'translate(0%, -50%)', font-size: 23px, font-weight: 500, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.outside_line
+        style: {left: 97.67274%, top: 20.22727%, transform: 'translate(-100%, -50%)', font-size: 22px, font-weight: 500, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: climate.living
+        attribute: temperature
+        suffix: °
+        style: {left: 50%, top: 39.46107%, transform: 'translate(-50%, -50%)', font-size: 95px, font-weight: 400, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 75475:70574
+        style: {left: 34.49139%, top: 48.0378%, width: 10.33908%, transform: none}
+        entity: climate.living
+        title: Set 19 degrees
+        filter: none
+        tap_action:
+          action: perform-action
+          perform_action: climate.set_temperature
+          target: {entity_id: climate.living}
+          data: {temperature: 19}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 75475:70574
+        style: {left: 44.83046%, top: 48.0378%, width: 10.33908%, transform: none}
+        entity: climate.living
+        title: Set 21 degrees
+        filter: none
+        tap_action:
+          action: perform-action
+          perform_action: climate.set_temperature
+          target: {entity_id: climate.living}
+          data: {temperature: 21}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 75475:70574
+        style: {left: 55.16954%, top: 48.0378%, width: 10.33908%, transform: none}
+        entity: climate.living
+        title: Set 23 degrees
+        filter: none
+        tap_action:
+          action: perform-action
+          perform_action: climate.set_temperature
+          target: {entity_id: climate.living}
+          data: {temperature: 23}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: '113:44'
+        style: {left: 2.73973%, top: 65.90909%, width: 46.43836%, transform: none}
+        entity: light.living
+        title: Lamp
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: '113:44'
+        style: {left: 50.82192%, top: 65.90909%, width: 46.43836%, transform: none}
+        entity: fan.living
+        title: Fan
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: '113:44'
+        style: {left: 2.73973%, top: 82.38636%, width: 46.43836%, transform: none}
+        entity: cover.living
+        title: Blinds
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: '113:44'
+        style: {left: 50.82192%, top: 82.38636%, width: 46.43836%, transform: none}
+        entity: switch.purifier
+        title: Air filter
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+
+  # Small landscape panel
+  - type: grid
+    column_span: 2
+    visibility:
+    - {condition: view_columns, min: 2, max: 2}
+    - {condition: screen, media_query: '(orientation: landscape)'}
+    cards:
+    - type: picture-elements
+      image: /local/opal/tablet-stage.png
+      grid_options: {columns: full}
+      elements:
+      - type: image
+        image: /local/opal/tablet-base-day.webp
+        dark_mode_image: /local/opal/tablet-base-night.webp
+        aspect_ratio: '8:5'
+        style: {left: 0%, top: 0%, width: 100%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: numeric_state, entity: climate.living, above: 18.99, below: 19.01, attribute: temperature}
+        elements:
+        - type: image
+          image: /local/opal/tablet-preset-19-day.webp
+          dark_mode_image: /local/opal/tablet-preset-19-night.webp
+          aspect_ratio: '1:1'
+          style: {left: 55.08929%, top: 7.85714%, width: 33.92857%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: numeric_state, entity: climate.living, above: 20.99, below: 21.01, attribute: temperature}
+        elements:
+        - type: image
+          image: /local/opal/tablet-preset-21-day.webp
+          dark_mode_image: /local/opal/tablet-preset-21-night.webp
+          aspect_ratio: '1:1'
+          style: {left: 55.08929%, top: 7.85714%, width: 33.92857%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: numeric_state, entity: climate.living, above: 22.99, below: 23.01, attribute: temperature}
+        elements:
+        - type: image
+          image: /local/opal/tablet-preset-23-day.webp
+          dark_mode_image: /local/opal/tablet-preset-23-night.webp
+          aspect_ratio: '1:1'
+          style: {left: 55.08929%, top: 7.85714%, width: 33.92857%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-on-lamp-day.webp
+          dark_mode_image: /local/opal/tablet-on-lamp-night.webp
+          aspect_ratio: 123:85
+          style: {left: 3.92857%, top: 69.28571%, width: 21.96429%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-on-fan-day.webp
+          dark_mode_image: /local/opal/tablet-on-fan-night.webp
+          aspect_ratio: 123:85
+          style: {left: 27.32143%, top: 69.28571%, width: 21.96429%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-blades-day.webp
+          aspect_ratio: '1:1'
+          style: {left: 29.28571%, top: 72.42857%, width: 3.92857%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.living, state: open}
+        elements:
+        - type: image
+          image: /local/opal/tablet-on-blinds-day.webp
+          dark_mode_image: /local/opal/tablet-on-blinds-night.webp
+          aspect_ratio: 123:85
+          style: {left: 50.71429%, top: 69.28571%, width: 21.96429%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: switch.purifier, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-on-air-filter-day.webp
+          dark_mode_image: /local/opal/tablet-on-air-filter-night.webp
+          aspect_ratio: 123:85
+          style: {left: 74.10714%, top: 69.28571%, width: 21.96429%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-light-1-day.webp
+          dark_mode_image: /local/opal/tablet-status-light-1-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 5.17857%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: 'off'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-light-0-day.webp
+          dark_mode_image: /local/opal/tablet-status-light-0-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 5.17857%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-fan-1-day.webp
+          dark_mode_image: /local/opal/tablet-status-fan-1-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 28.57143%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'off'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-light-0-day.webp
+          dark_mode_image: /local/opal/tablet-status-light-0-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 28.57143%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.living, state: open}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-cover-1-day.webp
+          dark_mode_image: /local/opal/tablet-status-cover-1-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 51.96429%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.living, state: closed}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-cover-0-day.webp
+          dark_mode_image: /local/opal/tablet-status-cover-0-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 51.96429%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: switch.purifier, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-switch-1-day.webp
+          dark_mode_image: /local/opal/tablet-status-switch-1-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 75.35714%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: switch.purifier, state: 'off'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-light-0-day.webp
+          dark_mode_image: /local/opal/tablet-status-light-0-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 75.35714%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: state-label
+        entity: sensor.time
+        style: {left: 3.81482%, top: 25.71429%, transform: 'translate(0%, -50%)', font-size: 98px, font-weight: 300, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.day_line
+        style: {left: 4.97554%, top: 39.57143%, transform: 'translate(0%, -50%)', font-size: 21px, font-weight: 500, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.outside_line
+        style: {left: 11.85054%, top: 50%, transform: 'translate(0%, -50%)', font-size: 16px, font-weight: 500, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: climate.living
+        attribute: temperature
+        suffix: °
+        style: {left: 72.05357%, top: 33.14286%, transform: 'translate(-50%, -50%)', font-size: 63px, font-weight: 400, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 77:72
+        style: {left: 61.74107%, top: 44.14286%, width: 6.875%, transform: none}
+        entity: climate.living
+        title: Set 19 degrees
+        filter: none
+        tap_action:
+          action: perform-action
+          perform_action: climate.set_temperature
+          target: {entity_id: climate.living}
+          data: {temperature: 19}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 77:72
+        style: {left: 68.61607%, top: 44.14286%, width: 6.875%, transform: none}
+        entity: climate.living
+        title: Set 21 degrees
+        filter: none
+        tap_action:
+          action: perform-action
+          perform_action: climate.set_temperature
+          target: {entity_id: climate.living}
+          data: {temperature: 21}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 77:72
+        style: {left: 75.49107%, top: 44.14286%, width: 6.875%, transform: none}
+        entity: climate.living
+        title: Set 23 degrees
+        filter: none
+        tap_action:
+          action: perform-action
+          perform_action: climate.set_temperature
+          target: {entity_id: climate.living}
+          data: {temperature: 23}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 123:85
+        style: {left: 3.92857%, top: 69.28571%, width: 21.96429%, transform: none}
+        entity: light.living
+        title: Lamp
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 123:85
+        style: {left: 27.32143%, top: 69.28571%, width: 21.96429%, transform: none}
+        entity: fan.living
+        title: Fan
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 123:85
+        style: {left: 50.71429%, top: 69.28571%, width: 21.96429%, transform: none}
+        entity: cover.living
+        title: Blinds
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 123:85
+        style: {left: 74.10714%, top: 69.28571%, width: 21.96429%, transform: none}
+        entity: switch.purifier
+        title: Air filter
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+
+  # Wide landscape panel
+  - type: grid
+    column_span: 3
+    visibility:
+    - {condition: view_columns, min: 3}
+    - {condition: screen, media_query: '(orientation: landscape)'}
+    cards:
+    - type: picture-elements
+      image: /local/opal/tablet-stage.png
+      grid_options: {columns: full}
+      elements:
+      - type: image
+        image: /local/opal/tablet-base-day.webp
+        dark_mode_image: /local/opal/tablet-base-night.webp
+        aspect_ratio: '8:5'
+        style: {left: 0%, top: 0%, width: 100%, transform: none, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: numeric_state, entity: climate.living, above: 18.99, below: 19.01, attribute: temperature}
+        elements:
+        - type: image
+          image: /local/opal/tablet-preset-19-day.webp
+          dark_mode_image: /local/opal/tablet-preset-19-night.webp
+          aspect_ratio: '1:1'
+          style: {left: 55.08929%, top: 7.85714%, width: 33.92857%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: numeric_state, entity: climate.living, above: 20.99, below: 21.01, attribute: temperature}
+        elements:
+        - type: image
+          image: /local/opal/tablet-preset-21-day.webp
+          dark_mode_image: /local/opal/tablet-preset-21-night.webp
+          aspect_ratio: '1:1'
+          style: {left: 55.08929%, top: 7.85714%, width: 33.92857%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: numeric_state, entity: climate.living, above: 22.99, below: 23.01, attribute: temperature}
+        elements:
+        - type: image
+          image: /local/opal/tablet-preset-23-day.webp
+          dark_mode_image: /local/opal/tablet-preset-23-night.webp
+          aspect_ratio: '1:1'
+          style: {left: 55.08929%, top: 7.85714%, width: 33.92857%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-on-lamp-day.webp
+          dark_mode_image: /local/opal/tablet-on-lamp-night.webp
+          aspect_ratio: 123:85
+          style: {left: 3.92857%, top: 69.28571%, width: 21.96429%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-on-fan-day.webp
+          dark_mode_image: /local/opal/tablet-on-fan-night.webp
+          aspect_ratio: 123:85
+          style: {left: 27.32143%, top: 69.28571%, width: 21.96429%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-blades-day.webp
+          aspect_ratio: '1:1'
+          style: {left: 29.28571%, top: 72.42857%, width: 3.92857%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.living, state: open}
+        elements:
+        - type: image
+          image: /local/opal/tablet-on-blinds-day.webp
+          dark_mode_image: /local/opal/tablet-on-blinds-night.webp
+          aspect_ratio: 123:85
+          style: {left: 50.71429%, top: 69.28571%, width: 21.96429%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: switch.purifier, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-on-air-filter-day.webp
+          dark_mode_image: /local/opal/tablet-on-air-filter-night.webp
+          aspect_ratio: 123:85
+          style: {left: 74.10714%, top: 69.28571%, width: 21.96429%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-light-1-day.webp
+          dark_mode_image: /local/opal/tablet-status-light-1-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 5.17857%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: light.living, state: 'off'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-light-0-day.webp
+          dark_mode_image: /local/opal/tablet-status-light-0-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 5.17857%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-fan-1-day.webp
+          dark_mode_image: /local/opal/tablet-status-fan-1-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 28.57143%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: fan.living, state: 'off'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-light-0-day.webp
+          dark_mode_image: /local/opal/tablet-status-light-0-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 28.57143%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.living, state: open}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-cover-1-day.webp
+          dark_mode_image: /local/opal/tablet-status-cover-1-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 51.96429%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: cover.living, state: closed}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-cover-0-day.webp
+          dark_mode_image: /local/opal/tablet-status-cover-0-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 51.96429%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: switch.purifier, state: 'on'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-switch-1-day.webp
+          dark_mode_image: /local/opal/tablet-status-switch-1-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 75.35714%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: conditional
+        conditions:
+        - {condition: state, entity: switch.purifier, state: 'off'}
+        elements:
+        - type: image
+          image: /local/opal/tablet-status-light-0-day.webp
+          dark_mode_image: /local/opal/tablet-status-light-0-night.webp
+          aspect_ratio: '220:43'
+          style: {left: 75.35714%, top: 86.71429%, width: 19.64286%, transform: none, pointer-events: none}
+          tap_action: {action: none}
+          hold_action: {action: none}
+      - type: state-label
+        entity: sensor.time
+        style: {left: 4.14148%, top: 25.71429%, transform: 'translate(0%, -50%)', font-size: 140px, font-weight: 300, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.day_line
+        style: {left: 5.3022%, top: 39.57143%, transform: 'translate(0%, -50%)', font-size: 30px, font-weight: 500, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: sensor.outside_line
+        style: {left: 12.1772%, top: 50%, transform: 'translate(0%, -50%)', font-size: 23px, font-weight: 500, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: state-label
+        entity: climate.living
+        attribute: temperature
+        suffix: °
+        style: {left: 72.05357%, top: 33.14286%, transform: 'translate(-50%, -50%)', font-size: 90px, font-weight: 400, pointer-events: none}
+        tap_action: {action: none}
+        hold_action: {action: none}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 77:72
+        style: {left: 61.74107%, top: 44.14286%, width: 6.875%, transform: none}
+        entity: climate.living
+        title: Set 19 degrees
+        filter: none
+        tap_action:
+          action: perform-action
+          perform_action: climate.set_temperature
+          target: {entity_id: climate.living}
+          data: {temperature: 19}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 77:72
+        style: {left: 68.61607%, top: 44.14286%, width: 6.875%, transform: none}
+        entity: climate.living
+        title: Set 21 degrees
+        filter: none
+        tap_action:
+          action: perform-action
+          perform_action: climate.set_temperature
+          target: {entity_id: climate.living}
+          data: {temperature: 21}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 77:72
+        style: {left: 75.49107%, top: 44.14286%, width: 6.875%, transform: none}
+        entity: climate.living
+        title: Set 23 degrees
+        filter: none
+        tap_action:
+          action: perform-action
+          perform_action: climate.set_temperature
+          target: {entity_id: climate.living}
+          data: {temperature: 23}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 123:85
+        style: {left: 3.92857%, top: 69.28571%, width: 21.96429%, transform: none}
+        entity: light.living
+        title: Lamp
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 123:85
+        style: {left: 27.32143%, top: 69.28571%, width: 21.96429%, transform: none}
+        entity: fan.living
+        title: Fan
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 123:85
+        style: {left: 50.71429%, top: 69.28571%, width: 21.96429%, transform: none}
+        entity: cover.living
+        title: Blinds
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}
+      - type: image
+        image: /local/opal/clear.png
+        aspect_ratio: 123:85
+        style: {left: 74.10714%, top: 69.28571%, width: 21.96429%, transform: none}
+        entity: switch.purifier
+        title: Air filter
+        filter: none
+        tap_action: {action: toggle}
+        hold_action: {action: more-info}

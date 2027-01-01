@@ -128,6 +128,19 @@ class ExactBoxCutTest {
         names("Pause all pumps", 256, """{"type":"custom:mushroom-entity-card","entity":"switch.a","name":"Pause all pumps","icon":"mdi:pause"}""", ::TileCardView),
     )
 
+    /** In a card 170.67 CSS px wide, GeckoView cuts it at 213 and 420 dpi, where the paddings, icon and gap aren't whole px, and not at 1.5x (#4293). */
+    @Test fun aMushroomCardsNameThatJustDoesntFit() {
+        for ((qualifiers, w, cut) in listOf(Triple("213dpi", 227, true), Triple("420dpi", 445, true), Triple("240dpi", 256, false))) {
+            org.robolectric.RuntimeEnvironment.setQualifiers("+$qualifiers")
+            val page = dev.glassworks.engine.vitro.ui.dashboardContext(Robolectric.buildActivity(Activity::class.java).setup().get(), null)
+            val card = TileCardView(testContext(page, store, theme = testTheme()), LovelaceParser.parseCard(JSONObject("""{"type":"custom:mushroom-entity-card","entity":"switch.a","name":"Pause all pumps","icon":"mdi:pause"}""")))
+            repeat(2) { card.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED); card.layout(0, 0, w, card.measuredHeight) }
+            fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+            val name = shown(all(card).filterIsInstance<GeckoCutText>().first { it.text.startsWith("Pause") })
+            assertEquals("$qualifiers: $name", cut, "\u2026" in name)
+        }
+    }
+
     /** 106.27 px of name in columns of 106.33 and 106.67. */
     /** Three across a 270 CSS px card at 420 and 213 dpi: 184.75 px of room for a name of 184.78, and 94.44 for 94.51. GeckoView cuts it there and not at 1.5x. */
     @Test fun aGlancesNamesThatJustDontFit() {
@@ -137,7 +150,7 @@ class ExactBoxCutTest {
             val page = dev.glassworks.engine.vitro.ui.dashboardContext(Robolectric.buildActivity(Activity::class.java).setup().get(), null)
             val card = GlanceCardView(testContext(page, store, theme = testTheme()), LovelaceParser.parseCard(JSONObject("""{"type":"glance","entities":[$item,$item,$item]}""")))
             val w = slot.toInt()
-            val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(page, 12, 0f, 0, stretch = false).apply { addView(card, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(12)) }
+            val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(page, 12, 0f, 0f, stretch = false).apply { addView(card, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(12)) }
             repeat(2) { grid.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED); grid.layout(0, 0, w, grid.measuredHeight) }
             fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
             val shown = all(card).filterIsInstance<GeckoCutText>().filter { it.text.startsWith("Inside") }.map(::shown)

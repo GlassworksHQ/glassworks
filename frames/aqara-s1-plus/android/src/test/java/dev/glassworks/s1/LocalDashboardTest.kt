@@ -65,7 +65,7 @@ class LocalDashboardTest {
     fun `below Android 12 the dashboard loads through the address found`() = harness().use { h ->
         assertEquals(listOf("s1.load http://192.0.2.10:8123/lovelace/0"), h.loads())
         assertEquals("the setting stays as entered", setting, KioskPrefs(h.app).urlSetting)
-        assertTrue(h.logs("Glassworks").toString(), "Dashboard through 192.0.2.10:8123: Android can't resolve homeassistant.local before 12" in h.logs("Glassworks"))
+        assertTrue(h.logs("Glassworks").any { it.startsWith("Dashboard through the discovered address") })
     }
 
     @Test fun `from Android 12 it loads as set`() = harness().use { h ->
@@ -95,7 +95,8 @@ class LocalDashboardTest {
         assertEquals(listOf("s1.load http://user:secret@192.0.2.10:8123/"), h.loads())
         h.newIntent(Intent().putExtra("ha_discovered", found))
         val logs = h.logs("Glassworks")
-        assertTrue(logs.toString(), "Home Assistant at $found (dashboard setting: http://homeassistant.local:8123)" in logs)
+        assertTrue(logs.toString(), logs.any { it.startsWith("Home Assistant found") })
+        assertFalse(logs.toString(), logs.any { "homeassistant.local" in it || "192.0.2." in it })
         assertTrue(logs.filter { "secret" in it }.toString(), logs.none { "secret" in it })
     }
 

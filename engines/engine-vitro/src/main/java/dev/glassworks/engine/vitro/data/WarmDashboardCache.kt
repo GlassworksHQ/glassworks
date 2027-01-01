@@ -229,12 +229,12 @@ internal class WarmDashboardCache(
      */
     fun root(home: String): String? = runCatching {
         rootFile(home).takeIf { it.length() in 1..MAX_ROOT_BYTES }?.readText(Charsets.UTF_8)
-    }.getOrNull()?.takeIf { path -> path.isNotBlank() && path.none { it.isISOControl() || it in "\\?#" } }
+    }.getOrNull()?.takeIf { DefaultPanel.validPath(it) }
 
     /** Write-through of [root]. */
     fun putRoot(key: Key, home: String, path: String) = writing(key) {
         val file = rootFile(home)
-        if (root(home) == path) return@writing
+        if (!DefaultPanel.validPath(path) || root(home) == path) return@writing
         if (writeAtomically(file, path.toByteArray(Charsets.UTF_8))) evict("r-", ".txt")
     }
 

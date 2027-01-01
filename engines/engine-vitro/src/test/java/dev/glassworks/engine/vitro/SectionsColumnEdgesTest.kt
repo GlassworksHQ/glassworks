@@ -85,11 +85,11 @@ class SectionsColumnEdgesTest {
             val dp = 213 / 160f
             for (rtl in listOf(false, true)) {
                 HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
-                val grid = HaGridLayout(context, 6, 24 * dp, 31, stretch = false)
-                val page = SectionsViewLayout(context, 24 * dp, 31, 150 * dp, grid, null, null)
+                val grid = HaGridLayout(context, 6, 24 * dp, 31f, stretch = false)
+                val page = SectionsViewLayout(context, 24 * dp, 31f, 150 * dp, grid, null, null)
                 page.columnCount = 6
                 for (span in listOf(4, 2, 1, 3)) {
-                    val section = HaGridLayout(context, span * 12, 8 * dp, 10, stretch = true)
+                    val section = HaGridLayout(context, span * 12, 8 * dp, 10f, stretch = true)
                     section.addView(View(context), HaGridLayout.LayoutParams(span * 12, fixedHeight = 70))
                     grid.addView(section, HaGridLayout.LayoutParams(span))
                 }
@@ -131,11 +131,11 @@ class SectionsColumnEdgesTest {
             for (rtl in listOf(false, true)) {
                 HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
                 for (mode in listOf("docked", "stacked", "tabs")) {
-                    val side = SidebarColumn(context, 8)
-                    val grid = HaGridLayout(context, 12, 8 * dp, 8, stretch = true)
+                    val side = SidebarColumn(context, 8f)
+                    val grid = HaGridLayout(context, 12, 8 * dp, 8f, stretch = true)
                     for (span in listOf(6, 6, 6, 3)) grid.addView(View(context), HaGridLayout.LayoutParams(span, fixedHeight = 40))
                     side.addView(grid, ViewGroup.LayoutParams(-1, -2))
-                    val page = SectionsViewLayout(context, 32 * dp, 8, 500 * dp, View(context), null, side, mode == "tabs")
+                    val page = SectionsViewLayout(context, 32 * dp, 8f, 500 * dp, View(context), null, side, mode == "tabs")
                     page.singleColumn = mode != "docked"
                     page.columnCount = if (page.singleColumn) 1 else 4
                     page.sidebarTab = mode == "tabs"
@@ -156,11 +156,11 @@ class SectionsColumnEdgesTest {
         RuntimeEnvironment.setQualifiers("+213dpi")
         val context = RuntimeEnvironment.getApplication()
         val dp = 213 / 160f
-        val grid = HaGridLayout(context, 1, 8 * dp, 8, stretch = false)
-        val section = HaGridLayout(context, 12, 8 * dp, 8, stretch = true)
+        val grid = HaGridLayout(context, 1, 8 * dp, 8f, stretch = false)
+        val section = HaGridLayout(context, 12, 8 * dp, 8f, stretch = true)
         section.addView(View(context), HaGridLayout.LayoutParams(6, fixedHeight = 40))
         grid.addView(section, HaGridLayout.LayoutParams(1))
-        val page = SectionsViewLayout(context, 8 * dp, 8, 480 * dp, grid, null, View(context), true)
+        val page = SectionsViewLayout(context, 8 * dp, 8f, 480 * dp, grid, null, View(context), true)
         page.singleColumn = true
         page.columnCount = 1
         for (w in listOf(700, 701, 700)) {
@@ -175,11 +175,11 @@ class SectionsColumnEdgesTest {
         RuntimeEnvironment.setQualifiers("+213dpi")
         val context = RuntimeEnvironment.getApplication()
         val dp = 213 / 160f
-        val side = SidebarColumn(context, 8)
-        val section = HaGridLayout(context, 12, 8 * dp, 8, stretch = true)
+        val side = SidebarColumn(context, 8f)
+        val section = HaGridLayout(context, 12, 8 * dp, 8f, stretch = true)
         section.addView(View(context), HaGridLayout.LayoutParams(6, fixedHeight = 40))
         side.addView(section, ViewGroup.LayoutParams(-1, -2))
-        val page = SectionsViewLayout(context, 32 * dp, 8, 500 * dp, View(context), null, side)
+        val page = SectionsViewLayout(context, 32 * dp, 8f, 500 * dp, View(context), null, side)
         page.columnCount = 4
         page.drawAt(1620)
         assertEquals(351, section.measuredWidth)
@@ -202,12 +202,12 @@ class SectionsColumnEdgesTest {
         RuntimeEnvironment.setQualifiers("+213dpi")
         val context = RuntimeEnvironment.getApplication()
         val dp = 213 / 160f
-        val side = SidebarColumn(context, 8)
-        val section = HaGridLayout(context, 12, 8 * dp, 8, stretch = true)
+        val side = SidebarColumn(context, 8f)
+        val section = HaGridLayout(context, 12, 8 * dp, 8f, stretch = true)
         val cell = HaGridLayout.LayoutParams(6, fixedHeight = 40)
         section.addView(View(context), cell)
         side.addView(section, ViewGroup.LayoutParams(-1, -2))
-        val page = SectionsViewLayout(context, 8 * dp, 8, 480 * dp, View(context), null, side, true)
+        val page = SectionsViewLayout(context, 8 * dp, 8f, 480 * dp, View(context), null, side, true)
         page.singleColumn = true
         page.columnCount = 1
         page.sidebarTab = true
@@ -227,14 +227,14 @@ class SectionsColumnEdgesTest {
                     RuntimeEnvironment.setQualifiers("+${dpi}dpi")
                     val context = RuntimeEnvironment.getApplication()
                     val dp = dpi / 160f
-                    val grid = HaGridLayout(context, cols, 32 * dp, 8, stretch = false)
+                    val grid = HaGridLayout(context, cols, 32 * dp, 8f, stretch = false)
                     val tracks = span * 12
-                    val section = HaGridLayout(context, tracks, 8 * dp, 8, stretch = true)
+                    val section = HaGridLayout(context, tracks, 8 * dp, 8f, stretch = true)
                     for (n in listOf(tracks, tracks / 2, tracks / 2, 1, tracks - 2, 1)) {
                         section.addView(View(context), HaGridLayout.LayoutParams(n, fixedHeight = 40))
                     }
                     grid.addView(section, HaGridLayout.LayoutParams(span))
-                    val page = SectionsViewLayout(context, 32 * dp, 8, 500 * dp, grid, null, null)
+                    val page = SectionsViewLayout(context, 32 * dp, 8f, 500 * dp, grid, null, null)
                     page.columnCount = cols
                     page.drawAt(width)
                     val card = section.getChildAt(0)
@@ -268,7 +268,7 @@ class SectionsColumnEdgesTest {
         val lp = HaGridLayout.LayoutParams(36, fixedHeight = 40)
         section.addView(View(context), lp)
         grid.addView(section, HaGridLayout.LayoutParams(3))
-        val page = SectionsViewLayout(context, 112f, 8, 1750f, grid, null, null)
+        val page = SectionsViewLayout(context, 112f, 8f, 1750f, grid, null, null)
         page.columnCount = 4
         page.drawAt(2037)
         assertEquals(380.8f, lp.exactWidthCss, .001f)
@@ -301,9 +301,9 @@ class SectionsColumnEdgesTest {
         val max = limit * dp
         val count = cols + if (sidebar) 1 else 0
         val width = ((if (capped) count * (limit + spacing) + 101 else count * (limit - 39) + spacing) * dp).roundToInt() + 1
-        val grid = HaGridLayout(context, cols, gap.toFloat(), 8, stretch = false)
+        val grid = HaGridLayout(context, cols, gap.toFloat(), 8f, stretch = false)
         val side = if (sidebar) View(context) else null
-        val page = SectionsViewLayout(context, gap.toFloat(), 8, max.toFloat(), grid, null, side)
+        val page = SectionsViewLayout(context, gap.toFloat(), 8f, max.toFloat(), grid, null, side)
         page.columnCount = count
         val cases = mutableListOf<Pair<Int, Int>>()
         for (span in 1..cols) for (col in 0..cols - span) {

@@ -12,20 +12,24 @@ import {
   evidenceFor,
   hasAllowedReportMark,
   lifetime,
+  mailAddress,
   normalizeContact,
   pieceSize,
   reportId,
   validReport,
+  week,
   type Receipt,
+  type Offers,
   type ReportFacts,
+  type SharedReply,
 } from '../../../../../gather/worker/public/kiln-report.mjs';
 import en from '../i18n/catalogs/kiln/en.json';
 import { kilnText as t } from '../i18n/kiln';
 import type { Diagnosis, StartupScreen } from '../wizard/diagnosis';
 import { sha256, type BootEvidence, type BootRef } from './bootEvidence';
 
-export { hasAllowedReportMark };
-export type { Receipt, ReportFacts, FollowUp, RequestKind } from '../../../../../gather/worker/public/kiln-report.mjs';
+export { hasAllowedReportMark, mailAddress, normalizeContact };
+export type { SharedReply, Receipt, ReportFacts, FollowUp, RequestKind } from '../../../../../gather/worker/public/kiln-report.mjs';
 
 export function reportFieldProblems(note = '', contact = ''): { note?: boolean; contact?: boolean } {
   const cleanNote = note.trim() ? redact(note.trim()).slice(0, 600) : '';
@@ -79,11 +83,18 @@ export function previewFacts(
   return { facts, ...report };
 }
 
+/** No report lives longer, however late a reply moves its end. */
+const longest = 14 * lifetime;
+/** Gather takes the link in a mail for this long. */
+const linkLife = 3 * lifetime;
+
 export interface Ticket {
   key: string;
   id: string;
   frame: string;
   expires: number;
+  /** When this browser forgets the report: a reply can move the end of one that lives longer than a day. */
+  last?: number;
   original?: BootRef;
 }
 
@@ -95,10 +106,20 @@ export async function newTicket(facts: ReportFacts, source?: BootEvidence): Prom
     id,
     key,
     frame: facts.frame,
-    expires: Date.now() + lifetime,
+    expires: Date.now() + week,
     ...(facts.copy === 'verified' && source?.ref ? { original: source.ref } : {}),
   };
 }
+/** The ticket with the end its receipt has now. */
+export const follow = (ticket: Ticket, r: Pick<Receipt, 'created' | 'expires'>): Ticket => ({
+  ...ticket,
+  expires: r.expires,
+  ...(extendable(r) ? { last: r.created + longest } : {}),
+});
+/** Whether a reply can move this report's end. One that lives a day keeps it. */
+export const extendable = (r: Pick<Receipt, 'created' | 'expires'>) => r.expires - r.created > lifetime;
+/** Until when the report can still be there. */
+export const lastDay = (ticket: Ticket) => ticket.last ?? ticket.expires;
 export function remember(ticket: Ticket) {
   try {
     localStorage.setItem(prefix + ticket.id, JSON.stringify(ticket));
@@ -130,7 +151,8 @@ export function tickets(): Ticket[] {
           !digest(t.key) ||
           !Object.hasOwn(INSTALLERS, t.frame) ||
           !Number.isSafeInteger(t.expires) ||
-          t.expires <= Date.now()
+          (t.last !== undefined && !Number.isSafeInteger(t.last)) ||
+          lastDay(t) <= Date.now()
         ) {
           localStorage.removeItem(storageKey);
         } else out.push(t);
@@ -153,22 +175,18 @@ export class HandoffError extends Error {
   }
 }
 
-async function request(
-  ticket: Ticket,
-  signal: AbortSignal,
-  data?: object,
-  chunk?: { id: string; offset: number; bytes: Uint8Array },
-) {
+type Chunk = { id: string; offset: number; bytes: Uint8Array };
+async function ask(path: string, key: string | undefined, signal: AbortSignal, data?: object, chunk?: Chunk) {
   const service = gatherService();
-  if (!service || !digest(ticket.key)) throw new HandoffError(403);
-  const headers = new Headers({ authorization: 'bearer ' + ticket.key });
+  if (!service || (key !== undefined && !digest(key))) throw new HandoffError(403);
+  const headers = new Headers(key ? { authorization: 'bearer ' + key } : {});
   if (chunk) {
     headers.set('Content-Type', 'application/octet-stream');
     headers.set('X-Upload', chunk.id);
     headers.set('X-Offset', String(chunk.offset));
   } else if (data) headers.set('Content-Type', 'application/json');
   // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- fixed deployment origins and routes only
-  const response = await fetch(service + '/kiln-reports/mine' + (chunk ? '/boot' : ''), {
+  const response = await fetch(service + '/kiln-reports/' + path, {
     method: chunk ? 'PUT' : data ? 'POST' : 'GET',
     headers,
     credentials: 'omit',
@@ -182,6 +200,11 @@ async function request(
     const body = (await response.json().catch(() => undefined)) as { field?: unknown } | undefined;
     throw new HandoffError(response.status, typeof body?.field === 'string' ? body.field : undefined);
   }
+  return response;
+}
+
+async function request(ticket: Ticket, signal: AbortSignal, data?: object, chunk?: Chunk) {
+  const response = await ask(chunk ? 'mine/boot' : 'mine', ticket.key, signal, data, chunk);
   if (response.status === 204) return;
   const r = (await response.json()) as Receipt;
   const known = (kind: unknown) => typeof kind === 'string' && ['blocks', 'logo', 'compare', 'checksum', 'boot'].includes(kind);
@@ -191,7 +214,8 @@ async function request(
     !Array.isArray(r.items) || r.items.some(item => !known(item.kind)) ||
     (r.request && (!known(r.request.kind) || !/^[a-f0-9-]{36}$/.test(r.request.id))) ||
     !Number.isSafeInteger(r.expires) ||
-    r.expires - r.created !== lifetime
+    r.expires - r.created < lifetime ||
+    r.expires - r.created > longest
   )
     throw new HandoffError(502);
   return r;
@@ -203,9 +227,25 @@ export async function readReceipt(ticket: Ticket, signal: AbortSignal, action?: 
   return result;
 }
 
-export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportFacts) {
+export const nothing: Offers = { week: false, mail: false };
+/**
+ * What this Gather does, asked before anything is promised. No answer, or a Gather from before the question: a report
+ * lives a day and there is no email. Nothing about the person or the report is in the question.
+ */
+export async function readOffers(signal: AbortSignal): Promise<Offers> {
   try {
-    return await readReceipt(ticket, signal, { op: 'create', facts });
+    const { week: lives, mail } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
+    return { week: lives === true, mail: lives === true && mail === true };
+  } catch {
+    return nothing;
+  }
+}
+
+/** `offers`: what the person was told. With an address and email, they read that mail in `language`. */
+export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportFacts, offers = nothing, language?: string) {
+  const mail = offers.mail && mailAddress(facts.contact) && language;
+  try {
+    return await readReceipt(ticket, signal, { op: 'create', facts, ...(offers.week ? { keep: 'week' } : {}), ...(mail ? { mail } : {}) });
   } catch (error) {
     // The receipt could have been committed before the connection dropped. Never open a second report on retry.
     if (signal.aborted || (error instanceof HandoffError && error.status < 500 && error.status !== 409)) throw error;
@@ -262,4 +302,111 @@ export async function sendOriginal(
   )
     throw new HandoffError(409);
   return r;
+}
+
+/** The link in a mail: the report it is about, its one-time secret, and this browser's own key once it was used here. */
+export interface MailLink {
+  id: string;
+  token: string;
+  key?: string;
+  /** The key the link was used with when no answer came. Only using the link again tells whether it works. */
+  pending?: string;
+}
+const opened = 'kiln:shared-reply:';
+const unsure = ':pending';
+/** Which mail a key came with. Too short a piece of the link to open anything. */
+const mark = (token: string) => token.slice(-8);
+
+function readSaved(name: string) {
+  try {
+    return JSON.parse(localStorage.getItem(name) ?? 'null') as { mark?: unknown; key?: unknown; until?: unknown } | null;
+  } catch {
+    return null;
+  }
+}
+/** This browser's keys to replies that can still be there. All others go. */
+function sharedKeys(id: string, token: string): Pick<MailLink, 'key' | 'pending'> {
+  const found: Pick<MailLink, 'key' | 'pending'> = {};
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const name = localStorage.key(i);
+      if (!name?.startsWith(opened)) continue;
+      const saved = readSaved(name);
+      if (!saved || !digest(saved.key) || !(Number(saved.until) > Date.now())) localStorage.removeItem(name);
+      // A newer mail has a new link. Opening it ends the key the older one gave.
+      else if (saved.mark !== mark(token)) continue;
+      else if (name === opened + id) found.key = saved.key;
+      else if (name === opened + id + unsure) found.pending = saved.key;
+    }
+  } catch {
+    /* browser storage blocked */
+  }
+  return found;
+}
+function keepKey(name: string, link: MailLink, key: string, until: number) {
+  try {
+    localStorage.setItem(opened + name, JSON.stringify({ mark: mark(link.token), key, until }));
+  } catch {
+    /* it stays on this page */
+  }
+}
+function dropKey(name: string) {
+  try {
+    localStorage.removeItem(opened + name);
+  } catch {
+    /* browser storage blocked */
+  }
+}
+
+/** The link in the address, if it is one. It leaves the address bar at once, so it isn't bookmarked or shared by accident. */
+export function takeLink(): MailLink | undefined {
+  const [, token = '', id = ''] = /^#open=(([a-f0-9]{32})[a-f0-9]{48})$/.exec(location.hash) ?? [];
+  const keys = sharedKeys(id, token);
+  if (!token) return;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  return { id, token, ...keys };
+}
+
+export async function readShared(link: MailLink, signal: AbortSignal) {
+  try {
+    const r = (await (await ask('link', link.key, signal)).json()) as SharedReply;
+    if (r.id !== link.id) throw new HandoffError(502);
+    return r;
+  } catch (e) {
+    if (e instanceof HandoffError && e.status === 410) {
+      delete link.key;
+      dropKey(link.id);
+    }
+    throw e;
+  }
+}
+
+/**
+ * Uses the link up: from here on only this browser's new key reads the reply. The key is saved before Gather hears of it,
+ * so a lost answer costs nothing, even after a reload. One from an older mail stays until this one works.
+ */
+export async function openLink(link: MailLink, signal: AbortSignal) {
+  const key = (link.pending ??= toHex(crypto.getRandomValues(new Uint8Array(32)).buffer));
+  keepKey(link.id + unsure, link, key, Date.now() + linkLife);
+  try {
+    const r = (await (await ask('link', key, signal, { token: link.token })).json()) as SharedReply;
+    if (r.id !== link.id) throw new HandoffError(502);
+    keepKey(link.id, link, key, extendable(r) ? r.created + longest : r.expires);
+    link.key = key;
+    delete link.pending;
+    dropKey(link.id + unsure);
+    return r;
+  } catch (e) {
+    if (e instanceof HandoffError && e.status === 410) {
+      delete link.pending;
+      dropKey(link.id + unsure);
+    }
+    throw e;
+  }
+}
+
+/** Another mail with a new link. It only ever goes to the address saved with the report. */
+export async function askForLink(link: MailLink, signal: AbortSignal) {
+  await ask('link/again', undefined, signal, { id: link.id });
+  return undefined;
 }

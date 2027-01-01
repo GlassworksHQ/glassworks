@@ -30319,6 +30319,56 @@
     }
    }
   },
+  "chip:quickbar": {
+   "source": "mushroom",
+   "type": "QuickBarChipConfig",
+   "files": [
+    "src/cards/chips-card/chips/quickbar-chip.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "icon": {
+     "kind": "string",
+     "reads": [
+      "src/cards/chips-card/chips/quickbar-chip.ts:90"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/quickbar-chip.ts:90 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/quickbar-chip.ts:90 default"
+       ]
+      }
+     ]
+    },
+    "mode": {
+     "kind": "object",
+     "reads": [
+      "src/cards/chips-card/chips/quickbar-chip.ts:59"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/quickbar-chip.ts:59 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/quickbar-chip.ts:59 default"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "chip:spacer": {
    "source": "mushroom",
    "type": null,

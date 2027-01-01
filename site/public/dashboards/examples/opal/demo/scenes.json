@@ -1,0 +1,62 @@
+[
+  {
+    "id": "morning",
+    "dark": false,
+    "view": "home",
+    "changes": {}
+  },
+  {
+    "id": "afternoon",
+    "dark": false,
+    "view": "home",
+    "changes": {
+      "sensor.time": "15:20",
+      "sensor.outside_line": "Sunny · 23°",
+      "climate.living": {
+        "state": "heat",
+        "attributes": {
+          "temperature": 19,
+          "friendly_name": "Thermostat",
+          "min_temp": 15,
+          "max_temp": 26,
+          "target_temp_step": 1
+        }
+      },
+      "light.living": "off",
+      "switch.purifier": "on"
+    }
+  },
+  {
+    "id": "evening",
+    "dark": true,
+    "view": "home",
+    "changes": {
+      "sensor.time": "19:40",
+      "sensor.outside_line": "Clear skies · 16°",
+      "climate.living": {
+        "state": "heat",
+        "attributes": {
+          "temperature": 23,
+          "friendly_name": "Thermostat",
+          "min_temp": 15,
+          "max_temp": 26,
+          "target_temp_step": 1
+        }
+      },
+      "cover.living": "closed",
+      "switch.purifier": "on"
+    }
+  },
+  {
+    "id": "night",
+    "dark": true,
+    "view": "home",
+    "changes": {
+      "sensor.time": "21:08",
+      "sensor.outside_line": "Clear skies · 16°",
+      "light.living": "off",
+      "fan.living": "off",
+      "cover.living": "closed"
+    }
+  }
+]

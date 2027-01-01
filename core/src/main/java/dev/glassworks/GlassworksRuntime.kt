@@ -262,6 +262,10 @@ class GlassworksRuntime(
     @Volatile override var lanSetup: dev.glassworks.setup.LanSetup? = null
     @Volatile override var hotspotScan: List<dev.glassworks.setup.WifiNetwork> = emptyList()
 
+    private val pendingCommands = PendingPanelCommands()
+    override fun queuePanelCommand(command: Intent) = pendingCommands.add(command)
+    internal fun takePanelCommands(apply: (Intent) -> Unit) = pendingCommands.deliver(apply)
+
     @Volatile override var commandSink: ((Intent) -> Unit)? = null
 
     @Volatile override var updates: UpdateManager? = null
@@ -271,6 +275,15 @@ class GlassworksRuntime(
 
     /** The screen as the activity draws it, and the overlay that says which panel this is ([dev.glassworks.manage.PanelScreen]). */
     val panelScreen = dev.glassworks.manage.AppScreen()
+
+    /** No APK scan before the dashboard (or setup) is on screen, including during a reload. */
+    @Volatile internal var dashboardLoading = true
+    internal val optimization by lazy {
+        val isa = dev.glassworks.update.measuredIsa(Platform.apiLevel, Platform.processAbi) ?: return@lazy null
+        dev.glassworks.update.OptimizationCheck(build.versionCode, isa, { !dashboardLoading }) { key ->
+            if (frame.agent.appUpdates == null) "" else dev.glassworks.manage.AppManage.prop(key)
+        }
+    }
 
     override fun homeAssistantConnected(): Boolean = device?.homeAssistantConnected() == true
 

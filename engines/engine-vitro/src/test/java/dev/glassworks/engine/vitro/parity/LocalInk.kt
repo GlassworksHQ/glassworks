@@ -295,13 +295,27 @@ internal object LocalInk {
         val paper = ParityGates.background(px)
         val cores = ParityGates.Cores(core, strokes, paper)
         val reference = distance(paper, core)
-        val rows = List(px.size / w) { y ->
+        // A patch nearer the text than that counts if no farther color is in its row. The soft last row of a letter then counts by
+        // itself (#5554), and one level in one pixel decides whether it does. Such a row lies on a full stroke and ends there: paper
+        // can lie on a stroke too, but goes on in the next row.
+        val near = List(px.size / w) { y ->
             val candidates = spans(px, w, y, core)
             val far = candidates.maxOfOrNull { distance(px[it.first], core) } ?: 0
-            candidates.filter { 4 * distance(px[it.first], core) >= minOf(reference, far) }.let {
-                if (it.size == 1 && it[0].first % w != 0 && it[0].last % w != w - 1) emptyList() else it
-            }
+            candidates.filter { 4 * distance(px[it.first], core) >= minOf(reference, far) }
         }
+        fun beside(span: IntRange, fits: (Int) -> Boolean) = intArrayOf(-w, w).any { next ->
+            var run = 0
+            span.any { i -> run = if (i + next in px.indices && fits(px[i + next])) run + 1 else 0; run == 3 }
+        }
+        fun softEdge(span: IntRange): Boolean {
+            val shade = px[span.first]
+            return 4 * distance(shade, core) < reference && beside(span) { 4 * distance(it, core) < distance(shade, core) } &&
+                !beside(span) { distance(it, shade) <= FLAT }
+        }
+        fun ends(row: List<IntRange>) = if (row.size == 1 && row[0].first % w != 0 && row[0].last % w != w - 1) emptyList() else row
+        val firm = near.map { row -> ends(row.filterNot(::softEdge)) }
+        // Without any paper left, a text is read as it was: it never passes for want of a background.
+        val rows = if (firm.any { it.isNotEmpty() }) firm else near.map(::ends)
         val supported = rows.indices.filter { rows[it].isNotEmpty() }
         // A horizontal ramp may have no flat triples. In that case the column
         // ends must supply an independent background estimate for every pixel.

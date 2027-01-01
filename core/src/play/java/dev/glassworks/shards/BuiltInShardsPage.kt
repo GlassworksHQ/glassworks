@@ -33,6 +33,12 @@ class BuiltInShardsPage(
     class State(private val prefs: SharedPreferences) {
         fun on(id: String): Boolean = prefs.getBoolean(id, false)
 
+        internal fun enabledIds(sentinel: ShardSentinel): Set<String> {
+            val ids = BuiltInShards.ALL.mapTo(sortedSetOf()) { it.id }
+            sentinel.recoverOnce(ids) { set(it, true) }
+            return ids.filterTo(sortedSetOf(), ::on)
+        }
+
         /** Saves shard [id] on or off; whether it was saved. */
         fun set(id: String, on: Boolean): Boolean = prefs.edit().putBoolean(id, on).commit()
     }

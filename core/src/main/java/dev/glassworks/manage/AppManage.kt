@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import dev.glassworks.PanelLaunch
 import dev.glassworks.manage.AdbComputers
 import dev.glassworks.manage.AdbKey
 import dev.glassworks.manage.HaSignIn
@@ -252,6 +253,9 @@ open class AppManage(
     /** What the Manage page shows now: its Overview, and the panel menu's. */
     override fun status(): PanelStatus = host.status()
 
+    /** Same as [status], reusing an already-built [dev.glassworks.settings.KioskSettingsOverlay.Model] from the panel menu. */
+    internal fun status(model: dev.glassworks.settings.KioskSettingsOverlay.Model): PanelStatus = host.status(model)
+
     /** The diagnostics file before redaction; tests read it. */
     fun diagnostics(): String = host.diagnostics()
 
@@ -295,9 +299,15 @@ open class AppManage(
         override fun status(): PanelStatus {
             val defs = runtime.paneDefinitions(app)
             // The panel menu's own model (#242): the same sections, items and saves.
-            val model = S1Settings.model(runtime, prefs, defs, S1Settings.hasDeviceSettings(runtime, app), fullScreen = ::fullScreen, version = version,
+            // Keep the test-build label. Its SHA has its own row on Manage's About page.
+            val aboutVersion = ManageFleet.normalizedCommit(runtime.build.testBuild)?.let { version.removeSuffix(" $it") } ?: version
+            val model = S1Settings.model(runtime, prefs, defs, S1Settings.hasDeviceSettings(runtime, app), fullScreen = ::fullScreen, version = aboutVersion,
                 // Links in a new tab here: nothing opens on the panel.
                 blueprints = { id -> blueprints.item(id) {} }, context = app)
+            return status(model)
+        }
+
+        fun status(model: dev.glassworks.settings.KioskSettingsOverlay.Model): PanelStatus {
             val panes = model.sections.filter { it.id in model.panes }
             val dm = app.resources.displayMetrics
             val real = android.graphics.Point().also { pt ->
@@ -350,6 +360,10 @@ open class AppManage(
         override val screen: PanelScreen? get() = runtime.panelScreen
 
         override val remoteControl = object : RemoteControl { override val allowed: Boolean get() = prefs.remoteControl }
+
+        private fun installing() = update()?.installing == true || frameUpdate()?.installing == true
+        override fun optimization() = runtime.optimization?.about(app, ::installing)
+        override fun optimize() = runtime.optimization?.optimize(app, ::installing) == true
 
         override fun update(): PanelUpdate? = runtime.updates?.let { u ->
             val m = u.model
@@ -473,10 +487,9 @@ open class AppManage(
         private val dpm get() = app.getSystemService(DevicePolicyManager::class.java)
 
         private fun toActivity(extra: String, delayMs: Long = 0): String? {
-            val i = Intent(app, runtime.components.mainActivity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(extra, true)
+            val i = Intent().putExtra(extra, true)
             main.postDelayed({
-                val sink = runtime.commandSink
-                if (sink != null) sink(i) else runCatching { app.startActivity(i) }.onFailure { Log.w(TAG, "can't start the activity", it) }
+                runCatching { PanelLaunch.send(app, runtime, i) }.onFailure { Log.w(TAG, "can't start the activity", it) }
             }, delayMs)
             return null
         }

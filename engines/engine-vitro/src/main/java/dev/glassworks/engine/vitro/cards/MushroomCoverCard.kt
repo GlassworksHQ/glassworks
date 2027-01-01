@@ -109,6 +109,8 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
         val available = available(lastState)
         // Mushroom's updateActiveControl: the active control stays while the cover has it, else the first it has.
         if (activeControl !in available) activeControl = available.firstOrNull()
+        // cover-card.ts: `this._controls.length > 0`, else no actions block, nor its padding.
+        controls.visibility = if (available.isEmpty()) GONE else VISIBLE
         bindButtons(lastState)
         slider?.visibility = if (activeControl == "position_control") VISIBLE else GONE
         tiltSlider?.visibility = if (activeControl == "tilt_position_control") VISIBLE else GONE
@@ -190,7 +192,7 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
 
 internal object MushroomCoverCardSpec : CardSpec(
     type = "custom:mushroom-cover-card",
-    build = { if (HaGridSize.mushroomHasControls(card.type, card.raw, stateForBuild(card))) MushroomCoverCardView(ctx, card) else TileCardView(ctx, card) },
+    build = { if (mushroomOnTile(card)) TileCardView(ctx, card) else MushroomCoverCardView(ctx, card) },
     gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
     gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
     emptyWithoutEntity = true,

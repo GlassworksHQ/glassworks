@@ -1,0 +1,56 @@
+{
+ "title": "Bubble Card pop-up in masonry: normal layout with only sub_button.bottom and no name, icon or entity",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide"
+ ],
+ "popup": "#bottom-only",
+ "view_config": {
+  "title": "Pop-up bottom only",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "pop-up",
+    "hash": "#bottom-only",
+    "card_layout": "normal",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "light.hall_lamp",
+       "icon": "mdi:lamp"
+      }
+     ]
+    },
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

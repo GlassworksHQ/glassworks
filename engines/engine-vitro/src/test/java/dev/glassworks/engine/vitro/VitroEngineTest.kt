@@ -474,6 +474,22 @@ class VitroEngineTest {
         assertFalse(host.messages("haTheme").last().getBoolean("dark"))
     }
 
+    @Test
+    @Config(qualifiers = "night")
+    fun aViewsOwnThemeDoesNotReplaceTheHomesThemeReportedToHost() {
+        server.themes.getJSONObject("themes").put(
+            "ViewOnly",
+            JSONObject("""{"primary-color":"#ef4444","accent-color":"#22c55e","primary-background-color":"#200000"}"""),
+        )
+        server.dashboardConfig.getJSONArray("views").getJSONObject(0).put("theme", "ViewOnly")
+        readyPage()
+        awaitMain("haTheme reported") { host.messages("haTheme").isNotEmpty() }
+        val reported = host.messages("haTheme").last()
+        assertEquals("#ff5722", reported.getString("primary"))
+        assertEquals("#ff9800", reported.getString("accent"))
+        assertEquals("#0a0a14", reported.getString("background"))
+    }
+
     /** The dashboard's entities (both views'), and nothing else HA has. */
     @Test
     fun theDashboardsEntitiesAreSubscribedToAlone() {

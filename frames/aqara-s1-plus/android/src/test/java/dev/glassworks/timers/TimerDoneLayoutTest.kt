@@ -17,6 +17,7 @@ import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.TimerBoard
+import dev.glassworks.pane.PanelEvent
 import dev.glassworks.i18n.Language
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.LightInPlace
@@ -106,6 +107,31 @@ class TimerDoneLayoutTest {
         TimerDoneView::class.java.getDeclaredField(name).apply { isAccessible = true }.get(v) as View
 
     private fun screenPos(v: View): IntArray = IntArray(2).also { v.getLocationInWindow(it) }
+
+    @Test fun onlyVisibleQuietTimersCountAsShown() {
+        val shown = mutableSetOf<String>()
+        TimerBoard.onShown = { shown.addAll(it) }
+        val root = Mockup.show(FrameLayout(Mockup.activity()))
+        val view = TimerDoneView(root.context)
+        root.addView(view)
+        TimerBoard.finished("Tea", id = "t", silent = true)
+        TimerBoard.finished("Rice", id = "r")
+        view.refresh()
+        assertTrue(shown.isEmpty())
+        idle()
+        assertEquals(setOf("t"), shown)
+        val pane = TimersPane(
+            TimerChimes({ _, _ -> error("unused") }, { 0 }, {}),
+            ui = { it() }, wakeScreen = {}, screenChanged = {}, screenUsed = {}, screenOn = { true },
+        )
+        pane.onEvent(PanelEvent.VolumeGain(1f, 0.1f))
+        view.refresh()
+        assertEquals(setOf("t"), shown)
+        pane.onEvent(PanelEvent.VolumeGain(1f, 0.09f))
+        assertEquals(setOf("t"), shown)
+        view.refresh()
+        assertEquals(setOf("t", "r"), shown)
+    }
 
     @Test @Config(sdk = [34], qualifiers = Mockup.PORTRAIT) @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun portraitFit() = Mockup.assertFits("timer-done-portrait", done(750, 1334))

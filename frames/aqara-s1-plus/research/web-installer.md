@@ -799,6 +799,11 @@ CC-BY-NC-SA-4.0 (wake-word models).
   driver for `1f3a:efe8` with **WinUSB** (not libusbK/libusb0 — Chromium's Windows backend talks to
   WinUSB.sys; libusbK is **[assumed unsupported]**, consistent with the Chrome docs naming only
   WinUSB). Show Zadig instructions + screenshot on Windows for the FEL step only.
+  **What a visitor sees without it [read, 2026-12-31]:** nothing. Chromium's `usb_service_win.cc` (main, 140 and 120)
+  drops a device whose `DEVPKEY_Device_Service` is empty (`GetDeviceInterfaceDetails` returns false), so a device
+  without a driver never reaches the list. One with another driver is listed (`kUnsupported`), and `open()` then fails.
+  Closing an empty list and closing a full one give the page the same `NotFoundError`. Kiln's Connect has the Zadig
+  step before the list (installer.json `drivers.winUsb`). **[untested]** on Windows with an S1.
 - **Our fastboot gadget `1f3a:1010` should bind WinUSB automatically.** U-Boot's fastboot function
   advertises **MS OS 1.0 descriptors** with compatible-ID `"WINUSB"` and a `DeviceInterfaceGUID`
   extended property (`f_fastboot.c:49-66`), enabled via `c->cdev->use_os_string = 1` and the
@@ -813,9 +818,13 @@ CC-BY-NC-SA-4.0 (wake-word models).
   This is a one-line defconfig change to evaluate — it is **not** done here (don't modify scripts),
   but it's the cleanest fix and is called out as the top Windows risk. Without it, document a second
   Zadig step for `1f3a:1010`.
+  **Done since:** the defconfig sets it, and the pinned `u-boot.bin` (`installer-files-2`, `ea0050fd…b98e`) holds the
+  `MSFT100` and `WINUSB` strings **[verified in the file, 2026-12-31]**. That Windows then binds it is **[untested]**.
 - **adb interface** (after first boot): the standard "Android ADB Interface"/WinUSB story. Stock
   Aqara adb usually works with Google's USB driver; **[assumed]** until the factory panel's adb
-  VID:PID + descriptors are captured. Edge/Chrome need no extra setup beyond the driver bind.
+  VID:PID + descriptors are captured. Edge/Chrome need no extra setup beyond the driver bind. Android 10's adbd declares
+  WinUSB for its interface (`usb_ffs.cpp`, `os_desc_compat`) **[read]**; Windows only asks if the panel's gadget has
+  `os_desc/use` on, which needs a look at a panel.
 
 **Linux:** udev rules so the user (not root) can open the devices, mirroring sunxi-tools/android:
 ```
@@ -859,7 +868,7 @@ Sources: [Chrome: Building a device for WebUSB](https://developer.chrome.com/doc
    bytes match (expected identical — compression is pure compute). **[assumed]**
 3. **Windows WinUSB for the fastboot gadget** — the descriptors exist in code but
    `CONFIG_USB_GADGET_OS_DESCRIPTORS` is off in our build (§11). Either enable it (one defconfig
-   line, recommended) or ship a second Zadig step. **[verified gap]**
+   line, recommended) or ship a second Zadig step. **[verified gap]** Closed since: see §11.
 4. **adb device identity on a factory panel** — VID:PID + whether Windows binds it without a custom
    INF is **[assumed]**; capture on a real panel. Tango's interface filter (`ff/42/1`) should match
    regardless.

@@ -12,10 +12,15 @@ const week = 7 * day;
 const oldest = 60 * day;
 const mostBuilds = 60;
 const mostDetails = 64;
-const startOfWeek = () => Math.floor((Date.now() - 4 * day) / week) * week + 4 * day;
+const startOfWeek = (now = Date.now()) => Math.floor((now - 4 * day) / week) * week + 4 * day;
+const startOfDay = (now = Date.now()) => Math.floor(now / day) * day;
+// Today and the 27 days before.
+const firstDay = () => startOfDay() - 27 * day;
 
 // This database has no private report rows, per-install objects or per-install timestamps.
 // One record per populated bucket per UTC week. Keep the current week and the previous three.
+// Apart from those, one number per UTC day, frame and result, for 28 days. Nothing else is kept by day: on a quiet day
+// a version, a system or an error could point at one person.
 export class InstallCounts extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -29,6 +34,13 @@ export class InstallCounts extends DurableObject {
       'CREATE TABLE IF NOT EXISTS tries (week INTEGER, kind TEXT, bucket TEXT, n INTEGER, ' +
         'PRIMARY KEY (week,kind,bucket)) WITHOUT ROWID',
     );
+    this.sql.exec(
+      'CREATE TABLE IF NOT EXISTS days (day INTEGER, frame TEXT, result TEXT, n INTEGER, ' +
+        'PRIMARY KEY (day,frame,result)) WITHOUT ROWID',
+    );
+    // The day this began. Weeks from before have no days, and that isn't the same as a day without results.
+    this.sql.exec('CREATE TABLE IF NOT EXISTS days_since (day INTEGER)');
+    this.sql.exec('INSERT INTO days_since SELECT ? WHERE NOT EXISTS (SELECT 1 FROM days_since)', startOfDay());
   }
 
   async count(input) {
@@ -47,17 +59,37 @@ export class InstallCounts extends DurableObject {
           : result === 'download'
             ? { ...version, apkLine, abi }
             : { ...version, phase, reason, last, step };
-    const now = startOfWeek();
-    if (apart.result.detail && this.keepDetail(now, frame, apart.result.detail)) bucket.detail = apart.result.detail;
-    this.sql.exec(
-      'INSERT INTO totals VALUES (?, ?, 1) ON CONFLICT(week, bucket) DO UPDATE SET n = n + 1',
-      now,
-      JSON.stringify(bucket),
-    );
-    if (apart.build) this.add(now, 'build', this.known(now, apart.build));
-    if (apart.system) this.add(now, 'system', apart.system);
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(now + week);
+    const at = Date.now();
+    const now = startOfWeek(at);
+    // All of it or nothing, so the day and the week never disagree.
+    this.ctx.storage.transactionSync(() => {
+      if (apart.result.detail && this.keepDetail(now, frame, apart.result.detail)) bucket.detail = apart.result.detail;
+      this.sql.exec(
+        'INSERT INTO totals VALUES (?, ?, 1) ON CONFLICT(week, bucket) DO UPDATE SET n = n + 1',
+        now,
+        JSON.stringify(bucket),
+      );
+      if (apart.build) this.add(now, 'build', this.known(now, apart.build));
+      if (apart.system) this.add(now, 'system', apart.system);
+      // Like the weekly trend, the days are about installs only.
+      if (flow !== 'undo')
+        this.sql.exec(
+          'INSERT INTO days VALUES (?, ?, ?, 1) ON CONFLICT(day, frame, result) DO UPDATE SET n = n + 1',
+          startOfDay(at),
+          frame,
+          result,
+        );
+    });
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(startOfDay(at) + day);
     return true;
+  }
+
+  days() {
+    const from = firstDay();
+    const rows = this.sql
+      .exec('SELECT day, frame, result, n AS count FROM days WHERE day >= ? ORDER BY day, frame, result', from)
+      .toArray();
+    return { from, since: this.sql.exec('SELECT day FROM days_since').one().day, rows };
   }
 
   // A new string beyond this week's limit still counts under its reason. Existing groups keep growing.
@@ -128,17 +160,20 @@ export class InstallCounts extends DurableObject {
         from,
       )
       .toArray();
-    const seen = new Set(all.map((row) => row.frame));
+    const days = this.days();
+    const seen = new Set([...all, ...days.rows].map((row) => row.frame));
     const names = Object.fromEntries(frames.filter((f) => seen.has(f.id)).map((f) => [f.id, f.name]));
     const installs = frameInstalls(rows, this.tries('build', from), this.tries('system', from));
-    return { from, rows, weeks, names, installs, undo: [...byFrame.values()] };
+    return { from, rows, weeks, days, names, installs, undo: [...byFrame.values()] };
   }
 
   async alarm() {
     const now = startOfWeek();
     this.sql.exec('DELETE FROM totals WHERE week < ?', now - 3 * week);
     this.sql.exec('DELETE FROM tries WHERE week < ?', now - 3 * week);
-    if (this.sql.exec('SELECT 1 FROM totals LIMIT 1').toArray().length) await this.ctx.storage.setAlarm(now + week);
+    this.sql.exec('DELETE FROM days WHERE day < ?', firstDay());
+    if (this.sql.exec('SELECT 1 FROM totals UNION ALL SELECT 1 FROM days LIMIT 1').toArray().length)
+      await this.ctx.storage.setAlarm(startOfDay() + day);
   }
 }
 

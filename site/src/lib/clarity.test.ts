@@ -49,7 +49,9 @@ describe("Vitro's grade", () => {
     const letter = (c: ReturnType<typeof clarityFor> | null) => (c?.state === "graded" ? c.grade.grade : c?.state);
     const want: [string, string, string][] = [
       ["aqara-s1-plus", "D", "A+"],
-      ["shelly-wall-display-xl", "D", "A"],
+      ["shelly-wall-display-xl", "D", "A+"],
+      ["shelly-wall-display-x2i", "D", "A+"],
+      ["dahua-vth5341g", "none", "A"],
       ["google-pixel-tablet", "B", "A+"],
       ["lululemon-mirror", "E", "B"],
     ];

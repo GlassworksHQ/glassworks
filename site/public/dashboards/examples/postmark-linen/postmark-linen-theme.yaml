@@ -1,0 +1,30 @@
+Postmark Linen:
+  ha-card-border-width: 0px
+  ha-card-border-radius: 12px
+  ha-card-background: transparent
+  ha-card-box-shadow: none
+  ha-font-family-body: Inter, Roboto, system-ui, sans-serif
+  ha-view-sections-column-min-width: 304px
+  ha-view-sections-column-max-width: 415px
+  ha-view-sections-column-gap: 12px
+  ha-view-sections-narrow-column-gap: 8px
+  ha-view-sections-row-gap: 12px
+  modes:
+    light:
+      primary-background-color: '#e4e0d9'
+      lovelace-background: '#e4e0d9'
+      primary-text-color: '#423d35'
+      secondary-text-color: '#755b4f'
+      card-background-color: '#e4e0d9'
+      primary-color: '#835033'
+      app-header-background-color: '#e4e0d9'
+      app-header-text-color: '#423d35'
+    dark:
+      primary-background-color: '#232522'
+      lovelace-background: '#232522'
+      primary-text-color: '#f6f3ed'
+      secondary-text-color: '#cec3ac'
+      card-background-color: '#232522'
+      primary-color: '#cc945b'
+      app-header-background-color: '#232522'
+      app-header-text-color: '#f6f3ed'

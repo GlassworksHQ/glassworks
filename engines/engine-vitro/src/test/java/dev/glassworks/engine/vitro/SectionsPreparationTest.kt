@@ -157,6 +157,17 @@ class SectionsPreparationTest {
     private fun late(name: String, css: Double, grid: String = "") =
         """{"type":"history-graph","title":"#$name $css","entities":["sensor.a"]$grid}"""
 
+    /** A web card waits too, and goes by its route: Vitro has no renderer for this type. */
+    private fun web(name: String, css: Double, grid: String = "") = """{"type":"custom:acme-card","title":"#$name $css"$grid}"""
+
+    private fun withWebCards(rows: Int = 14) = page(
+        section((0 until rows).map { if (it % 4 == 1) web("a$it", 233.3) else ready("a$it", 101.7) }),
+        section((0 until rows).map { if (it % 5 == 0) web("b$it", 91.4) else ready("b$it", 77.6) }),
+        section((0 until rows).map { if (it % 4 == 3) web("c$it", 305.2, ""","grid_options":{"rows":4}""") else ready("c$it", 120.5) }),
+        section((0 until rows).map { if (it % 6 == 0) web("d$it", 180.9) else ready("d$it", 64.0) }, ""","column_span":2"""),
+        extra = ""","max_columns":3""",
+    )
+
     private fun section(cards: List<String>, extra: String = "") = """{"type":"grid"$extra,"cards":[${cards.joinToString()}]}"""
 
     private fun page(vararg sections: String, extra: String = "") = JSONObject("""{"type":"sections"$extra,"sections":[${sections.joinToString()}]}""")
@@ -224,8 +235,14 @@ class SectionsPreparationTest {
     @Test fun dense() = endsAsACoolOne(mixed().put("dense_section_placement", true))
     @Test fun oneColumn() = endsAsACoolOne(mixed().put("max_columns", 1))
 
+    @Test fun webCardsAtOne() = endsAsACoolOne(withWebCards())
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-213dpi") fun webCardsAtOneAndAThird() = endsAsACoolOne(withWebCards())
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-hdpi") fun webCardsAtOneAndAHalf() = endsAsACoolOne(withWebCards())
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi") fun webCardsAtTwo() = endsAsACoolOne(withWebCards())
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-420dpi") fun webCardsAtTwoAndFiveEighths() = endsAsACoolOne(withWebCards())
+
     @Test fun aTapAtAnyPointFinishesThePage() {
-        for (slices in listOf(0, 1, 2, 3, 5, 8, 13, 21)) endsAsACoolOne(mixed(), slices)
+        for (slices in listOf(0, 1, 2, 3, 5, 8, 13, 21)) for (page in listOf(mixed(), withWebCards())) endsAsACoolOne(page, slices)
     }
 
     /** While cards above are still to come, a ready one below isn't drawn, and a tap where it will be does nothing. */

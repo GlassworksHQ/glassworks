@@ -86,7 +86,7 @@
   gap: 10px;
 }
 
-.ticksWrap :global(.isteps li) {
+.ticksWrap :global(.isteps > li) {
   grid-template-columns: 24px minmax(0, 1fr);
   gap: 13px;
   padding: 4px;
@@ -97,16 +97,16 @@
   background: none;
 }
 
-.ticksWrap :global(.isteps li.up) {
+.ticksWrap :global(.isteps > li.up) {
   background: none;
   color: var(--fg);
 }
 
-.ticksWrap :global(.isteps li.ticked) {
+.ticksWrap :global(.isteps > li.ticked) {
   color: var(--muted);
 }
 
-.ticksWrap :global(.isteps li.ticked .itext) {
+.ticksWrap :global(.isteps > li.ticked .itext) {
   text-decoration: none;
   color: var(--muted);
 }
@@ -121,13 +121,13 @@
   color: var(--muted);
 }
 
-.ticksWrap :global(.isteps li.up .inum) {
+.ticksWrap :global(.isteps > li.up .inum) {
   border-color: var(--fg);
   background: transparent;
   color: var(--fg);
 }
 
-.ticksWrap :global(.isteps li.ticked .inum) {
+.ticksWrap :global(.isteps > li.ticked .inum) {
   border: 1px solid var(--muted);
   background: transparent;
   color: var(--fg);
@@ -161,7 +161,7 @@
   white-space: nowrap;
 }
 
-.ticksWrap :global(.isteps li.ticked .itext b) {
+.ticksWrap :global(.isteps > li.ticked .itext b) {
   font-weight: 400;
   color: var(--muted);
 }
@@ -227,7 +227,7 @@
   gap: 8px;
 }
 
-.waitingSteps li {
+.waitingSteps > li {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr);
   gap: 10px;
@@ -237,7 +237,7 @@
   color: var(--muted);
 }
 
-.waitingSteps li b {
+.waitingSteps > li b {
   font-weight: 500;
   color: var(--fg);
 }
@@ -734,7 +734,7 @@
   gap: 10px;
 }
 
-.stepList li {
+.stepList > li {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
   gap: 12px;

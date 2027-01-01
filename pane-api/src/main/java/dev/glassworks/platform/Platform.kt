@@ -19,7 +19,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -42,6 +44,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.autofill.AutofillManager
 import java.io.File
+import java.nio.ByteBuffer
 
 /**
  * What the running Android can do. This is the only place in the app that reads
@@ -89,6 +92,9 @@ open class PlatformApi(
      * Android 7.0's Network Security Config could add it too, but only from XML for the whole app.
      */
     val hasIsrgRootX1: Boolean get() = apiLevel >= 25
+
+    /** Android's TLS provider supports TLS 1.3 from Android 10. */
+    val hasTls13: Boolean get() = apiLevel >= 29
 
     /**
      * The hidden `ActivityManager.getService()` exists (Android 8). Below it, the same service is
@@ -156,6 +162,13 @@ open class PlatformApi(
      * a shape's soft shadow has to be drawn some other way.
      */
     val hasHardwareShapeShadows: Boolean get() = apiLevel >= 28
+
+    /** ImageDecoder can stream animated WebP into an AnimatedImageDrawable (Android 9). */
+    val hasImageDecoder: Boolean get() = apiLevel >= 28
+
+    /** Worker thread. Check the advertised canvas before allocating frames. The caller handles decode errors. */
+    fun decodeAnimatedImage(bytes: ByteArray, maxPixels: Int): Drawable? =
+        if (hasImageDecoder) Api28.decodeAnimatedImage(bytes, maxPixels) else null
 
     /** TextView and StaticLayout can account for fallback fonts when spacing lines (Android 9). */
     val hasFallbackLineSpacing: Boolean get() = apiLevel >= 28
@@ -776,6 +789,14 @@ open class PlatformApi(
     }
 
     private object Api28 {
+        fun decodeAnimatedImage(bytes: ByteArray, maxPixels: Int): Drawable? {
+            if (Build.VERSION.SDK_INT < 28) return null
+            return ImageDecoder.decodeDrawable(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { _, info, _ ->
+                val size = info.size
+                require(info.isAnimated && size.width.toLong() * size.height in 1L..maxPixels.toLong())
+            }
+        }
+
         fun withFallbackSpacing(builder: StaticLayout.Builder): StaticLayout.Builder =
             if (Build.VERSION.SDK_INT >= 28) builder.setUseLineSpacingFromFallbacks(true) else builder
 

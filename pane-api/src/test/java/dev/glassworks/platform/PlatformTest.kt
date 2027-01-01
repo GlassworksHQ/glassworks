@@ -35,6 +35,7 @@ class PlatformTest {
         Triple("hasLogcatEpoch", 24) { it.hasLogcatEpoch },
         Triple("hasIcuBreakIterator", 24) { it.hasIcuBreakIterator },
         Triple("hasIsrgRootX1", 25) { it.hasIsrgRootX1 },
+        Triple("hasTls13", 29) { it.hasTls13 },
         Triple("hasActivityManagerGetService", 26) { it.hasActivityManagerGetService },
         Triple("hasNotificationChannels", 26) { it.hasNotificationChannels },
         Triple("hasForegroundServiceStart", 26) { it.hasForegroundServiceStart },
@@ -55,6 +56,7 @@ class PlatformTest {
         Triple("surfaceViewHidesWithParent", 29) { it.surfaceViewHidesWithParent },
         Triple("hasGestureExclusion", 29) { it.hasGestureExclusion },
         Triple("hasFallbackLineSpacing", 28) { it.hasFallbackLineSpacing },
+        Triple("hasImageDecoder", 28) { it.hasImageDecoder },
         Triple("hasBoringFallbackLineSpacing", 33) { it.hasBoringFallbackLineSpacing },
         Triple("hasTypefaceBuilder", 26) { it.hasTypefaceBuilder },
         Triple("hasFocusableAuto", 26) { it.hasFocusableAuto },
@@ -182,6 +184,11 @@ class PlatformOnDeviceTest {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23], application = Application::class)
 class PlatformApi23Test {
+    @Test
+    fun `an image stays on its first frame without loading ImageDecoder on Android 6`() {
+        assertEquals(null, Platform.decodeAnimatedImage(ByteArray(0), 16))
+    }
+
     @Test
     fun `fallback spacing leaves the Android 6 layout builder usable`() {
         val builder = StaticLayout.Builder.obtain("abc", 0, 3, TextPaint(), 200).setMaxLines(1)

@@ -7,7 +7,8 @@ export function part(tag, text, cls) {
 
 export function themeControl(button) {
   const root = document.documentElement;
-  function paint(light) {
+  let light;
+  function paint() {
     root.dataset.theme = light ? 'light' : 'dark';
     button.textContent = light ? 'Dark' : 'Light';
     button.setAttribute('aria-label', 'Switch to ' + button.textContent.toLowerCase() + ' theme');
@@ -16,13 +17,17 @@ export function themeControl(button) {
   try {
     saved = localStorage.getItem('gather.theme');
   } catch {}
-  paint(saved === 'light');
+  light = saved === 'light';
+  paint();
   button.onclick = () => {
-    paint(root.dataset.theme !== 'light');
+    light = !light;
+    paint();
     try {
       localStorage.setItem('gather.theme', root.dataset.theme);
     } catch {}
   };
+  // A room is always dark. This brings the chosen theme back.
+  return paint;
 }
 
 // A scaled stack of three planes. All text is from the current check or frame.

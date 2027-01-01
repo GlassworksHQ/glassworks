@@ -161,6 +161,25 @@ class ManageCssTest {
         assertEquals("15px", computed(rules, detail, "font-size"))
     }
 
+    /** The pending client approval card's verification code stays clear of DIALOG_CSS's `.code` input boxes. */
+    @Test
+    fun pendingClientCardStylesStayIsolatedFromCodeDialog() {
+        val all = rules(PAGE)
+        val desktop = all.filter { it.media == null }
+        val vcode = listOf(El("section", "ask"), El("div", "grid"), El("div", "vcode"))
+        assertEquals("right", computed(desktop, vcode, "text-align"))
+        assertEquals(null, computed(desktop, vcode, "display"))
+        val codeEl = vcode + El("code")
+        assertEquals("all", computed(desktop, codeEl, "user-select"))
+        assertEquals("anywhere", computed(desktop, codeEl, "overflow-wrap"))
+        val heading = listOf(El("section", "ask"), El("h2"))
+        assertEquals("anywhere", computed(desktop, heading, "overflow-wrap"))
+        assertEquals("isolate", computed(desktop, heading + El("bdi", "nm"), "unicode-bidi"))
+        val phone = all.filter { it.media == null || it.media.contains("max-width:900px") }
+        assertEquals("left", computed(phone, vcode, "text-align"))
+        assertEquals("-1", computed(phone, vcode, "order"))
+    }
+
     private companion object {
         /** What the signed-in pages carry. */
         val PAGE = ManagePages.MANAGE_CSS + ManagePages.LAMP_CSS + ManagePages.DIALOG_CSS

@@ -108,6 +108,19 @@ const sleeper = (mode, idle, wake, dim = '5') => panel('1.3', [sec('screen', 'Sc
 ])]);
 const sent = (from, to) => plan(from, to).rows.filter((r) => r.state === 'send').map((r) => [r.key, r.value]);
 
+test('Wake sound copies both ways using the receiving panel’s key', () => {
+  const stable = 'On screen/Wake sound';
+  const beta = 'sounds/wake-sound';
+  const voice = (version, key, value, id = 'assist') => panel(version, [sec(id, 'Voice', [sw(key, value)])]);
+  const now = voice('1.3.0', stable, 'on');
+  for (const [version, key] of [['1.2.0', stable], ['1.3.0-beta.2', beta]]) {
+    const older = voice(version, key, 'off');
+    assert.deepEqual(sent(now, older), [[key, 'on']]);
+    assert.deepEqual(sent(older, now), [[stable, 'off']]);
+  }
+  assert.equal(plan(voice('1.2', stable, 'on', 'other'), voice('1.3', beta, 'off', 'other')).rows[0].state, 'missing');
+});
+
 test('a dimming panel copied to one that turns off or stays on brings how dark it gets (#5399)', () => {
   for (const dim of ['0', '20']) {
     assert.deepEqual(sent(sleeper('dim', 300, 'on', dim), sleeper('off', 120, 'on')), [['sleep_mode', 'dim'], [IDLE, '300'], ['dim_brightness', dim]]);

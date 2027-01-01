@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.HoldsStill
+import dev.glassworks.engine.vitro.ui.LetterSpacing
 import dev.glassworks.engine.vitro.ui.OnScreenWatch
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -276,14 +277,17 @@ internal class BubbleTextLine(
     private fun measureTexts() {
         val t = text
         val p = paint
-        if (t !== widthOf || p.textSize != widthSize || p.typeface !== widthFace) {
+        if (t !== widthOf || p.textSize != widthSize || p.typeface !== widthFace || p.letterSpacing != widthSpacing) {
             val s = t?.toString().orEmpty()
             cachedText = s
-            widthPx = p.measureText(s)
-            sepPx = geckoWidth(SEP)
             contentPx = naturalWidth()
+            widthPx = if (p.letterSpacing == 0f) p.measureText(s) else contentPx
+            sepPx = geckoWidth(SEP)
+            textOffset = LetterSpacing.leftOffset(p, s)
+            sepOffset = LetterSpacing.leftOffset(p, SEP)
             hasColorGlyph = s.any(::isColorGlyph)
             widthOf = t; widthSize = p.textSize; widthFace = p.typeface
+            widthSpacing = p.letterSpacing
             dirty = true
         }
     }
@@ -291,7 +295,10 @@ internal class BubbleTextLine(
     private var widthOf: CharSequence? = null
     private var cachedText: String = ""
     private var widthSize = 0f
+    private var widthSpacing = 0f
     private var widthFace: android.graphics.Typeface? = null
+    private var textOffset = 0f
+    private var sepOffset = 0f
     private var widthPx = 0f
     private var sepPx = 0f
     private var contentPx = 0f
@@ -457,9 +464,9 @@ internal class BubbleTextLine(
     ) {
         var x = startX
         repeat(2) {
-            canvas.drawText(t, x, baseline, p)
+            canvas.drawText(t, x + textOffset, baseline, p)
             x += textWidth + 8f * ctx.dp
-            canvas.drawText(SEP, x, baseline, sepPaint)
+            canvas.drawText(SEP, x + sepOffset, baseline, sepPaint)
             x += sepAdvance + 6f * ctx.dp
         }
     }

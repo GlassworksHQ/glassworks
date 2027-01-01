@@ -1,0 +1,23 @@
+{
+  "media_player.den": {
+    "state": "playing",
+    "attributes": {
+      "media_title": "Tangerine Sky",
+      "media_artist": "Cora Vale",
+      "volume_level": 0.55,
+      "friendly_name": "Den turntable"
+    }
+  },
+  "light.wall": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Wall lamp"
+    }
+  },
+  "light.floor": {
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Floor lamp"
+    }
+  }
+}

@@ -108,6 +108,31 @@ class DeviceChromeReportTest {
         assertTrue("recovery runs at most once", events.isEmpty())
     }
 
+    /** #5681: the button came back pressed once the menu was open and the screen ready, while it was captured. */
+    @Test
+    fun aPressThatComesBackWhileCapturingIsEndedOnceAndNeverCaptured() {
+        val events = mutableListOf<String>()
+        val reasons = mutableListOf<String>()
+        val tap = HeaderOverflowTap(send = { events += MotionEvent.actionToString(it.action) }, sleep = {}, onRecover = { reasons += it })
+        tap.web(JSONObject("""{"viewX":10,"viewY":20,"dpr":1.5,"overflowTap":{"x":692,"y":28},"overflowReason":"menu closed"}"""))
+        events.clear()
+        val open = JSONObject("{}")
+        val active = JSONObject("""{"overflowReason":"still :active"}""")
+        val fading = JSONObject("""{"overflowReason":"fill not clear (rgb(32, 32, 32))"}""")
+        assertFalse("an open menu with its button let go", tap.pressedAgain(open, open))
+        assertFalse(tap.pressedAgain(null, null))
+        assertTrue("a fade is no capture either", tap.pressedAgain(open, fading))
+        assertTrue("and ends by itself", events.isEmpty())
+
+        assertTrue("pressed after the screenshot", tap.pressedAgain(open, active))
+        assertEquals(listOf("ACTION_DOWN", "ACTION_CANCEL"), events)
+        assertFalse("let go: this one counts", tap.pressedAgain(open, open))
+
+        assertTrue("a press that comes back again is still none", tap.pressedAgain(active, active))
+        assertEquals("and gets no second cancel", 2, events.size)
+        assertEquals(listOf("still :active"), reasons)
+    }
+
     @Test
     fun nonPressReasonsResetStuckTimerAndTransientFadeDoesNotRecover() {
         val events = mutableListOf<String>()
@@ -306,6 +331,21 @@ class DeviceChromeReportTest {
             val msg = e.message.orEmpty()
             assertTrue("expected missing sidebar failure, got: $msg", msg.contains("sidebar missing in Vitro"))
         }
+    }
+
+    @Test
+    fun aRequestedWelcomeMustBeOnBothPagesWithItsButton() {
+        val batch = JSONObject("""{"chrome":{"welcome":true}}""")
+        fun dump(vararg names: String) = JSONObject().put("regions", JSONArray().apply {
+            for (name in names) put(JSONObject().put("name", name).put("box", JSONObject("""{"w":96,"h":32}""")))
+        })
+        val plain = dump("header")
+        val bar = dump("header", "welcome")
+        val full = dump("header", "welcome", "welcome-button")
+        fun problem(web: JSONObject, vitro: JSONObject) = DeviceParityReportTest.chromeSurfaceError(batch, web, vitro, 1f)
+        assertTrue(problem(plain, plain).orEmpty().contains("welcome missing in web and Vitro"))
+        assertTrue(problem(full, bar).orEmpty().contains("welcome-button missing in Vitro"))
+        assertEquals(null, problem(full, full))
     }
 
     @Test

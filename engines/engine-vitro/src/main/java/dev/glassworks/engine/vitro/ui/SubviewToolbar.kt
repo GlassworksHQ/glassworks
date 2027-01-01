@@ -60,6 +60,8 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(context, 400, size, fontFamily = VitroFonts.familyFor(theme))
+        // GeckoView keeps the f and i in a room name such as "Office" separate.
+        if (optionalLigaturesMatter(text, typeface)) cssNoOptionalLigatures()
         gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this@subviewBackRow)) Gravity.RIGHT else Gravity.LEFT
         isSingleLine = true
         ellipsize = TextUtils.TruncateAt.END
@@ -116,6 +118,9 @@ internal class SubviewToolbar(
     private val buttons: HeaderButtons,
 ) : MirrorLinearLayout(owner.context) {
     private val paint = Paint().apply { color = borderColor }
+
+    /** hui-root's .action-items, absent on a summary panel's ha-top-app-bar-fixed. */
+    internal val actionsView: View? get() = buttons.takeUnless { panel }
 
     /** The top inset this was last measured with. */
     private var insetTop = 0

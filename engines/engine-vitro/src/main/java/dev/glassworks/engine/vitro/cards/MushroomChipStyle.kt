@@ -56,7 +56,14 @@ internal class ChipStyle(
     val borderWidth: Float,
     val borderColor: Int,
     val textColor: Int,
+    val avatar: Avatar,
 ) {
+    /**
+     * A chip's picture: `--chip-avatar-padding` (0.1em), its space at the start and over and under it; `--avatar-size`,
+     * the chip's height less that twice; and `--chip-avatar-border-radius` (50%).
+     */
+    class Avatar(val padding: Float, val size: Float, val corners: CssCorners)
+
     companion object {
         private val CHIP_LENGTH = Regex("""^(-?[\d.]+)(px|em|rem)?$""")
         private val CHIP_SPACES = Regex("""\s+""")
@@ -84,6 +91,9 @@ internal class ChipStyle(
                 "normal" -> 400
                 else -> w.toIntOrNull()?.coerceIn(100, 900) ?: 700
             }
+            val avatarPad = len(raw("avatar-padding"), h) ?: (0.1f * h)
+            val avatarSize = (h - 2 * avatarPad).coerceAtLeast(0f)
+            val avatarCorners = raw("avatar-border-radius")?.let { CssCorners.parse(it, h) } ?: CssCorners.of(avatarSize / 2)
             val text = varColor("primary-text-color") ?: theme.primaryTextColor
             return ChipStyle(
                 height = h,
@@ -97,6 +107,7 @@ internal class ChipStyle(
                 borderWidth = len(raw("border-width"), h) ?: vars["ha-card-border-width"]?.let { len(ThemeResolver.resolveValue(it, vars, 0), h) } ?: theme.cardBorderWidthDp,
                 borderColor = color(raw("border-color")) ?: varColor("ha-card-border-color", "divider-color") ?: theme.cardBorderColor,
                 textColor = text,
+                avatar = Avatar(avatarPad, avatarSize, avatarCorners),
             )
         }
     }

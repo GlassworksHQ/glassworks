@@ -284,6 +284,25 @@ describe("auditDashboard and custom:button-card", () => {
     ]) {
       expect(audit([{ type: "custom:button-card", styles: { name: [style] } }]).totals.tier3, JSON.stringify(style)).toBe(1);
     }
+    // #5592: button-card spreads styles.tooltip and styles.spinner even without tooltip:/spinner:, throwing on non-lists.
+    for (const card of [
+      { type: "custom:button-card", styles: { tooltip: { color: "red" } } },
+      { type: "custom:button-card", styles: { spinner: { color: "red" } } },
+      { type: "custom:button-card", styles: { tooltip: 3 } },
+      { type: "custom:button-card", state: [{ value: "on", styles: { spinner: { color: "red" } } }] },
+    ]) {
+      const r = audit([card]);
+      expect(r.totals.tier3, JSON.stringify(card)).toBe(1);
+      expect(r.triggers[0].reasons.join(" "), JSON.stringify(card)).toContain("button-card itself shows an error for this");
+    }
+    for (const card of [
+      { type: "custom:button-card", styles: { tooltip: [{ color: "red" }] } },
+      { type: "custom:button-card", styles: { spinner: [{ color: "red" }] } },
+      { type: "custom:button-card", styles: { tooltip: "color: red" } },
+      { type: "custom:button-card", styles: { spinner: false } },
+    ]) {
+      expect(audit([card]).totals.tier3, JSON.stringify(card)).toBe(0);
+    }
   });
 
   it("sends a shortcut whose default only HA's frontend knows, and an iframe of HA's own pages, to HA's frontend", () => {
@@ -1440,10 +1459,12 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   });
 
   it("routes the options of the custom cards Vitro draws", () => {
-    island({ type: "custom:mushroom-chips-card", chips: [{ type: "quickbar" }] }, "`chips[0].type: quickbar`");
+    island({ type: "custom:mushroom-chips-card", chips: [{ type: "unknown" }] }, "`chips[0].type: unknown`");
     island({ type: "custom:mushroom-chips-card", chips: [{ type: "conditional", chip: { type: "conditional" } }] }, "`chips[0]");
     island({ type: "custom:bubble-card", card_type: "climate" }, "`card_type: climate`");
-    island({ type: "custom:mushroom-entity-card", entity: "light.a", icon_color: "amber" }, "`icon_color`");
+    island({ type: "custom:mushroom-entity-card", entity: "light.a", icon_color: "rgb(1, 2, 3)" }, "`icon_color");
+    native({ type: "custom:mushroom-entity-card", entity: "light.a", icon_color: "amber", icon_type: "entity-picture", primary_info: "state", vertical: true });
+    native({ type: "custom:mushroom-chips-card", chips: [{ type: "template", picture: "/local/a.png", entity_id: ["light.a"] }] });
     island({ type: "custom:layout-card", layout_type: "custom:foo-layout", cards: [] }, "`layout_type: custom:foo-layout`");
     native({ type: "custom:layout-card", layout_type: "custom:vertical-layout", cards: [{ type: "tile" }, { type: "custom:layout-break" }, { type: "tile" }] });
   });

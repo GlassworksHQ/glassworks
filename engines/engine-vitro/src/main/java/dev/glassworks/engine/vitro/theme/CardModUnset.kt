@@ -38,10 +38,12 @@ internal object CardModUnset {
 
     /**
      * [value], a declaration of [name] that won, with [scope]'s variables. Unset, it's the property's initial value, or null
-     * for one a card inherits. With [knowsAll], a name [scope] doesn't have is missing.
+     * for one a card inherits. With [knowsAll], a name [scope] doesn't have is missing, unless the card [mayBeSet] it itself.
      */
-    fun computed(name: String, value: String, scope: Map<String, String>, knowsAll: Boolean): String? {
-        if (knowsAll && ThemeResolver.needsMissing(value) { it in scope || SET_BY_CARDS.matches(it) }) return if (name in INHERITED) null else INITIAL[name] ?: "unset"
+    fun computed(
+        name: String, value: String, scope: Map<String, String>, knowsAll: Boolean, mayBeSet: (String) -> Boolean = SET_BY_CARDS::matches,
+    ): String? {
+        if (knowsAll && ThemeResolver.needsMissing(value) { it in scope || mayBeSet(it) }) return if (name in INHERITED) null else INITIAL[name] ?: "unset"
         val resolved = ThemeResolver.resolveValue(value, scope, 0)
         return if (resolved.lowercase(Locale.ROOT) in RESET) INITIAL[name] ?: resolved else resolved
     }

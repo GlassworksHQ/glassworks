@@ -171,7 +171,7 @@ class WholeTopsTest {
         RuntimeEnvironment.setQualifiers("w1080dp-h1600dp-hdpi")
         Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
             val activity = controller.get()
-            val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 36, 12f, 12, stretch = true)
+            val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 36, 12f, 12f, stretch = true)
             grid.sectionBounds(436.5, 747.0)
             val card = object : View(activity) {
                 override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -198,7 +198,7 @@ class WholeTopsTest {
             dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
             Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
                 val activity = controller.get()
-                val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 12, 12f, 12, stretch = true)
+                val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 12, 12f, 12f, stretch = true)
                 grid.sectionBounds(697.5, 225.0)
                 var invalidates = 0
                 val chart = dev.glassworks.engine.vitro.cards.ChartView(activity, 1.5f)

@@ -1,0 +1,42 @@
+{
+ "title": "Button-card letter spacing at the start of left, centered and right-aligned lines, including a cut name",
+ "frames": [],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:button-card",
+    "show_icon": false,
+    "name": "Pause Spotify",
+    "styles": {
+     "name": [
+      { "letter-spacing": "12px" },
+      { "font-size": "14px" },
+      { "text-align": "left" },
+      { "justify-self": "stretch" }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "show_icon": false,
+    "name": "LIGHT",
+    "label": "Shade",
+    "show_label": true,
+    "styles": {
+     "name": [
+      { "letter-spacing": "10px" },
+      { "text-align": "center" },
+      { "justify-self": "stretch" }
+     ],
+     "label": [
+      { "letter-spacing": "-2px" },
+      { "text-align": "right" },
+      { "justify-self": "stretch" }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": { "states": {} }
+}

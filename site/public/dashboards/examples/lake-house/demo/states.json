@@ -1,0 +1,20 @@
+{
+  "climate.stove": {"state": "heat", "attributes": {"friendly_name": "Stove", "hvac_action": "heating", "hvac_modes": ["off", "heat"], "temperature": 21, "current_temperature": 20.8, "min_temp": 12, "max_temp": 32, "target_temp_step": 0.5, "supported_features": 1}},
+  "cover.study_blind": {"state": "open", "attributes": {"friendly_name": "Study blind", "current_position": 100, "device_class": "blind"}},
+  "input_select.mood": {"state": "Dusk", "attributes": {"friendly_name": "Mood", "options": ["Dusk", "Dinner", "Film", "Sleep"]}},
+  "light.bedroom": {"state": "on", "attributes": {"friendly_name": "Bedroom", "supported_color_modes": ["brightness"], "color_mode": "brightness", "brightness": 200}},
+  "light.kitchen": {"state": "on", "attributes": {"friendly_name": "Kitchen", "supported_color_modes": ["brightness"], "color_mode": "brightness", "brightness": 200}},
+  "light.living": {"state": "on", "attributes": {"friendly_name": "Living", "supported_color_modes": ["brightness"], "color_mode": "brightness", "brightness": 200}},
+  "light.studio": {"state": "on", "attributes": {"friendly_name": "Studio", "supported_color_modes": ["brightness"], "color_mode": "brightness", "brightness": 200}},
+  "light.study": {"state": "on", "attributes": {"friendly_name": "Study", "supported_color_modes": ["brightness"], "color_mode": "brightness", "brightness": 200}},
+  "lock.front_door": {"state": "locked", "attributes": {"friendly_name": "Front door"}},
+  "media_player.den": {"state": "playing", "attributes": {"friendly_name": "Den speaker", "media_title": "Low Water", "media_artist": "The Narrows", "media_duration": 210, "media_position": 52, "supported_features": 21309, "volume_level": 0.38, "is_volume_muted": false}},
+  "sensor.bedroom_temperature": {"state": "19.6", "attributes": {"friendly_name": "Bedroom temperature", "device_class": "temperature", "unit_of_measurement": "°C"}},
+  "sensor.date_line": {"state": "Sat, September 19", "attributes": {"friendly_name": "Date"}},
+  "sensor.house_line": {"state": "Everyone’s home.", "attributes": {"friendly_name": "House"}},
+  "sensor.kitchen_temperature": {"state": "21.4", "attributes": {"friendly_name": "Kitchen temperature", "device_class": "temperature", "unit_of_measurement": "°C"}},
+  "sensor.lake_temperature": {"state": "14.2", "attributes": {"friendly_name": "Lake", "device_class": "temperature", "unit_of_measurement": "°C"}},
+  "sensor.living_temperature": {"state": "20.8", "attributes": {"friendly_name": "Living temperature", "device_class": "temperature", "unit_of_measurement": "°C"}},
+  "sensor.studio_temperature": {"state": "18.3", "attributes": {"friendly_name": "Studio temperature", "device_class": "temperature", "unit_of_measurement": "°C"}},
+  "sensor.time": {"state": "18:31", "attributes": {"friendly_name": "Time"}}
+}

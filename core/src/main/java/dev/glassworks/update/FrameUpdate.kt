@@ -123,7 +123,7 @@ class FrameUpdateModel(
     /** Whether Install works on this device ([installs]); false: it says how instead. */
     val installs: Boolean = false,
 ) {
-    enum class Phase { IDLE, DOWNLOADING, CHECKING, STAGING, RESTARTING }
+    enum class Phase { IDLE, DOWNLOADING, CHECKING, WAITING, STAGING, RESTARTING }
 
     data class Attempt(val id: Int, val offer: FrameOffer, val bundle: FrameBundleAssets)
 
@@ -232,6 +232,7 @@ class FrameUpdateModel(
         setStatus(Said(line) {
             when (p) {
                 Phase.CHECKING -> T("update.frame.checking", "version" to v)
+                Phase.WAITING -> T("update.frame.waiting")
                 Phase.STAGING -> T("update.frame.staging", "version" to v)
                 Phase.RESTARTING -> T("update.frame.restarting", "version" to v)
                 Phase.DOWNLOADING, Phase.IDLE -> T("update.frame.downloading", "version" to v)
@@ -255,13 +256,17 @@ class FrameUpdateModel(
             Phase.IDLE -> return null
             Phase.DOWNLOADING -> UpdateModel.DOWNLOAD_TIMEOUT_MS
             Phase.CHECKING, Phase.RESTARTING -> UpdateModel.INSTALL_TIMEOUT_MS
+            Phase.WAITING -> UPDATER_TIMEOUT_MS
             Phase.STAGING -> STAGING_TIMEOUT_MS
         }
         if (now - phaseSince < limit) return null
         val stuck = phase
-        val why = Said("timed out while ${stuck.name.lowercase()}") {
+        val reason = if (stuck == Phase.WAITING) T.english("update.frame.timed_out.waiting")
+            else "timed out while ${stuck.name.lowercase()}"
+        val why = Said(reason) {
             when (stuck) {
                 Phase.CHECKING -> T("update.frame.timed_out.checking")
+                Phase.WAITING -> T("update.frame.timed_out.waiting")
                 Phase.STAGING -> T("update.frame.timed_out.staging")
                 Phase.RESTARTING -> T("update.frame.timed_out.restarting")
                 Phase.DOWNLOADING, Phase.IDLE -> T("update.frame.timed_out.downloading")
@@ -357,6 +362,8 @@ class FrameUpdateModel(
         fun installs(release: FrameRelease, agent: FrameAgent): Boolean =
             release.install == null && AgentCapability.FRAME_BUNDLE in agent.declared
 
+        /** Beta.2 can wait 10 minutes for memory and then compile for about 3. Allow 2 more for a slow panel. */
+        const val UPDATER_TIMEOUT_MS = 15 * 60_000L
         /** The loader copies up to 96 MiB and checks each file: more time than an APK install. */
         const val STAGING_TIMEOUT_MS = 15 * 60_000L
         val NOT_HERE = Said("Frame updates don't install from here on this device.") { T("update.frame.not_here") }

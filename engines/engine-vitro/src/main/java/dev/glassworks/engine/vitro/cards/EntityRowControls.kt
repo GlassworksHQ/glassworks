@@ -20,6 +20,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.text
@@ -634,7 +636,8 @@ internal object EntityRowControls {
         stateCardFlex: (() -> Float)? = null,
     ): Control {
         val track = HaRowSlider(ctx) { v -> setValue(ctx, row.entity, v) }
-        val slider = SliderAndState(ctx, track, rowContentWidth, stateCardFlex)
+        val flexible = stateCardFlex == null && HaRelease.has(HaChange.NUMBER_ROW_VALUE, ctx.haConfig())
+        val slider = SliderAndState(ctx, track, rowContentWidth, stateCardFlex, flexibleSlider = flexible)
         val box = NumberBox(ctx, row.entity, name, if (stateCardFlex == null) rowContentWidth else null)
         // A number's field can run out of its box's start, an input_number's out of its end ([NumberBox]); the row clips
         // at its end only.

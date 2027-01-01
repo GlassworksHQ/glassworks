@@ -101,7 +101,12 @@ class OverviewPage(context: Context, lights: UplightStore? = null) : FrameLayout
         // uptime and the facts' readings change in place.
         val now = listOf(settingsText.language(), page.colors, health.headline, health.troubles.map { listOf(it.title, it.detail, it.href) }, s.tiles.map { it.label to it.tone },
             s.panes.map { listOf(it.id, it.title, it.state, PanelHealth.switchOf(s, it)?.value()) }, answer, more, shape)
-        if (now == drawn) { meta?.text = meta(s); s.tiles.forEachIndexed { n, t -> facts.getOrNull(n)?.invoke(t) }; return }
+        if (now == drawn) {
+            val m = meta(s)
+            if (meta?.text?.toString() != m) meta?.text = m
+            s.tiles.forEachIndexed { n, t -> facts.getOrNull(n)?.invoke(t) }
+            return
+        }
         drawn = now
         facts.clear()
         (foot?.parent as? ViewGroup)?.removeView(foot)

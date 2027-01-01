@@ -21,6 +21,10 @@ test('every ignored key has its proof, on a card Vitro draws', () => {
     assert.ok(cards[type], type);
     for (const [key, proof] of Object.entries(keys)) assert.match(proof, /src\/|elements\/|frontend/, `${type} ${key}`);
   }
+  for (const [type, proof] of Object.entries(ignored.haActionsCustom ?? {})) {
+    assert.ok(cards[type], type);
+    assert.match(proof, /src\//, type);
+  }
   for (const list of [ignored.anyCard, ignored.haActions]) for (const [key, proof] of Object.entries(list)) assert.match(proof, /src\//, key);
 });
 

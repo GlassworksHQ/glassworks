@@ -230,11 +230,20 @@ def translations(category):
 
 # ---- the dashboards
 
-def head():
-    """The first screen, the same on every page (page/tiers.json HEAD): the clock, the toggle, the
-    sensor and on/off tiles, and an "Energy" entities card of sensor rows. Only these change while
-    the page is live."""
+# One fake, one viewport. The runner sets this before the fake generates either harness.
+COMPACT = False
+
+
+def head_spec():
     h = TIERS["HEAD"]
+    # Keep the sensor order and the three real on/off tiles (including their transitions).
+    return dict(h, sensorTiles=0, rows=h["sensorTiles"] + h["rows"]) if COMPACT else h
+
+
+def head():
+    """Live entities on the first screen, the same on every page. Compact puts all sensor values
+    in a glance card instead of four tiles and the Energy rows."""
+    h = head_spec()
     sensors = [f"sensor.clarity_{i}" for i in range(h["sensorTiles"])]
     switches = ["light.clarity_0", "switch.clarity_0", "light.clarity_1"][:h["switchTiles"]]
     rows = [f"sensor.clarity_{i}" for i in range(h["sensorTiles"], h["sensorTiles"] + h["rows"])]
@@ -248,7 +257,7 @@ def head():
 
 
 def head_cards():
-    """How many cards the head is: the clock, the toggle, the head's tiles and the Energy card, first
+    """How many cards the head is: the clock, the toggle, the head's tiles and the sensor card, first
     in every view's config and all on its first screen. "Usable" waits for all of them (F1)."""
     return 2 + len(head()["tiles"]) + 1
 
@@ -313,18 +322,26 @@ def view_cards(view):
             out.append(e)
         return out
 
-    first = [{"type": "clock", "clock_size": "large", "show_seconds": True},
+    first = [{"type": "clock", "clock_size": "small" if COMPACT else "large", "show_seconds": True},
              {"type": "tile", "entity": "light.living_room", "tap_action": {"action": "toggle"}}]
     first += [{"type": "tile", "entity": e} for e in hd["tiles"]]
-    first.append({"type": "entities", "title": "Energy", "entities": hd["rows"]})
+    if COMPACT:
+        first.append({"type": "glance", "entities": hd["rows"], "columns": 5, "show_name": False, "show_icon": False})
+    else:
+        first.append({"type": "entities", "title": "Energy", "entities": hd["rows"]})
     first += plain_pictures(view) if view in PLAIN else camera_cards(view)
     deck = []
     for e in take(["sensor", "light", "switch", "binary_sensor"], spec["tiles"] - 1 - len(hd["tiles"])):
         deck.append({"type": "tile", "entity": e})
+    if COMPACT:
+        # Trade one of the deck's glances for Energy. The four displaced tiles are already
+        # in the deck above. None of them may watch a live entity a second time.
+        deck.append({"type": "entities", "title": "Energy",
+                     "entities": take(["sensor", "binary_sensor", "light"], TIERS["HEAD"]["rows"])})
     for i in range(spec["entities"] - 1):
         deck.append({"type": "entities", "title": f"{NAMES[i % len(NAMES)]} {i + 2}",
                      "entities": take(["sensor", "light", "switch", "binary_sensor"], spec["rows"])})
-    for i in range(spec["glances"]):
+    for i in range(spec["glances"] - int(COMPACT)):
         deck.append({"type": "glance", "title": f"Glance {i + 1}",
                      "entities": take(["sensor", "binary_sensor", "light"], TIERS["GLANCE_ENTITIES"])})
     for i in range(spec["longLists"]):
@@ -491,7 +508,7 @@ def page_config():
     """What a harness measures with: tiers.json, the frontend's release, the head's entities and cards, the views and
     their card counts. The web harness gets it in its script (window.GW_CLARITY), Vitro's at /clarity/config.json."""
     import hafrontend
-    return dict(TIERS, FRONTEND=hafrontend.VERSION, HEAD_ENTITIES=head(), VIEWS=VIEWS, HEAD_CARDS=head_cards(),
+    return dict(TIERS, HEAD=head_spec(), FRONTEND=hafrontend.VERSION, HEAD_ENTITIES=head(), VIEWS=VIEWS, HEAD_CARDS=head_cards(),
                 CARDS={v: len(view_cards(v)) for v in VIEWS})
 
 

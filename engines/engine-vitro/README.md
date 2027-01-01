@@ -202,6 +202,14 @@ What the generated view holds is drawn by the usual rules: a card or option Vitr
 | `energy-sources-table`, `energy-grid-balance`, `energy-sankey`, `power-sankey`, `water-sankey`, `water-flow-sankey`, `gas-sankey`, `gas-flow-sankey`, `heat-sankey`, `energy-resource-sankey` and `energy-resource-flow-sankey` | Yes | Tap a flow to see how much it carries, or tap a device to open it. Double-tap or pinch to zoom, then drag to pan |
 | Any other built-in card, such as `map` | No | Its view opens in Home Assistant's frontend |
 
+An `image` in `picture-elements` can play an animated WebP on Android 9 or later. For example, use
+`state_image` to show turning blades while a fan is on and a still picture when it stops. Keep each
+file at or below 256 KiB and its canvas at or below 65,536 pixels. Vitro plays up to eight visible
+animations at once. It shows the first frame on older devices, when Android animations are disabled,
+or when an image exceeds these limits. Turning off Android animations during playback returns the image
+to its first frame. An animation that finishes its last loop keeps the final frame on screen until the
+element is hidden or its image changes. Hidden elements release their decoders.
+
 ### HACS cards
 
 | Card | Compared with HA | What to know |
@@ -484,6 +492,12 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `MORE_INFO_UPDATE_ICON` | 2027.1 | A custom registry icon takes precedence over the update picture in More Info. | `cards/MoreInfoBadge.kt` |
 | `MORE_INFO_UNAVAILABLE` | 2027.1 | More Info explains why an entity is missing or restored and shows its last known state when available. | `cards/MoreInfoUnavailable.kt` |
 | `TODO_ADD_FINDS_LIST` | 2027.1 | A link that adds a to-do item to a list that takes none, or with no list at all, opens Home Assistant's page. It picks a list that takes items and names the one that doesn't, or says there's none. Before, no editor opens | `panels/TodoPanelView.kt` |
+| `DATETIME_PROFILE_ZONE` | 2027.1 | Datetime rows read and edit wall time in the profile time zone. Earlier rows use the device zone | `cards/InputRows.kt` |
+| `MEDIA_WRAP_CONTROLS` | 2027.1 | Media controls wrap within the More Info sheet and hide empty slots at 250 px and below. Earlier controls use a fixed 320 px row | `cards/MoreInfoMedia.kt` |
+| `SOLAR_FORECAST_TIMES` | 2027.1 | Stacked solar forecasts share timestamps and fill missing samples with zero. Earlier series keep their own timestamps | `energy/EnergyMeterGraph.kt` |
+| `NUMBER_ROW_VALUE` | 2027.1 | Number rows leave the state all the space beyond the minimum slider width. Earlier rows can shrink the state in narrow cards | `cards/SliderAndState.kt` |
+| `HISTORY_STATISTICS_ERROR` | 2027.1 | More Info shows a rejected first statistics request and retries after a lost connection. Earlier versions fall back to state history | `cards/MoreInfoHistory.kt` |
+| `LIGHT_PENDING_COLOR` | 2027.1 | Light tiles display pending hue and saturation together. Earlier tiles display the latest entity state | `cards/TileLightColor.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 

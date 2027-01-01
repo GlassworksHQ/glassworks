@@ -208,9 +208,10 @@ carry it.
   Content-Length) and `c58342b20009b4d0900cad082c35efb2eae26dff` (WS-BaseNotification push subscriptions), synced
   2026-11-20.
 - **button-card** (the card's config merging, its `state:` matching, its color rules and its stylesheet's grid
-  layouts, for Vitro's native `custom:button-card`). MIT, Copyright (c) 2018, Alexandre Garcia. Ported from
+  layouts, for Vitro's native `custom:button-card`, plus its CSS named color table shared across the app). MIT, Copyright (c) 2018, Alexandre Garcia. Ported from
   https://github.com/custom-cards/button-card at tag `v7.1.1` (`src/button-card.ts`, `src/helpers.ts`,
   `src/styles.ts`, `src/common/state_color.ts`, `src/common/compute_state_display.ts` and what it formats with) to Kotlin in
+  `pane-api/src/main/java/dev/glassworks/theme/CssColors.kt` and
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/ButtonCardModel.kt`, `CustomButtonCard.kt`,
   `ButtonCardCss.kt`, `ButtonCardGrid.kt`, `ButtonCardLock.kt` and `ButtonCardText.kt`, and to TypeScript in `site/src/lib/vitroButtonCard.ts`. Those files stay under MIT.
 - **clock-weather-card** (its config resolution, forecast rows, temperature bars, number and temperature formatting
@@ -867,6 +868,12 @@ here, and `semver` (ISC) needs `LICENSES/ISC.txt`.
 against the lockfile on 2026-11-15. What it ships, beyond this project's own code and the frame
 renders above:
 
+- **Loft** adapts the dashboard and artwork from [Rudy Mens's Home Assistant
+  Dashboard](https://github.com/ruudmens/home-assistant-dashboard/tree/deb1e15946e09ca3d997a47e31c109319e23336a).
+  Copyright (c) 2026 Rudy Mens - LazyAdmin.nl. [MIT](LICENSES/MIT-home-assistant-dashboard.txt).
+  Rudy credits [Handj](https://dribbble.com/shots/20757344-Smart-Home-Concept-Design-originality)
+  for the original wall design. The [notice](site/public/dashboards/examples/loft/www/loft/LICENSE.txt)
+  travels with the gallery artwork.
 - **Next.js** 16.4.6, **React** and **React DOM** 19.3.0, **scheduler** 0.28.0, **styled-jsx** 5.1.6
   and **@swc/helpers** 0.5.23: the same packages and licences as Kiln's, above.
 - **Inter** and **JetBrains Mono**: OFL-1.1, the same lines as Kiln's, above. The pages get the font

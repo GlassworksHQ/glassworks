@@ -7,6 +7,7 @@ package dev.glassworks.manage
 import dev.glassworks.pane.LocalRelay
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.pane.keyed
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
 import org.json.JSONArray
@@ -100,6 +101,29 @@ class ManageApiExtendedTest {
         assertEquals(r.text(), 201, r.status)
         val j = json(r)
         return j.getString("token") to j.getJSONObject("client").getString("id")
+    }
+
+    @Test fun clientsCanReadPreviewAndApplyEitherWakeSoundKey() {
+        var sound = true
+        val switch = SettingsItem.Switch("Wake sound", "", { sound }) { on, done -> sound = on; done(null) }.keyed("wake-sound")
+        val group = SettingsItem.Group("Sounds", listOf(switch)).keyed("sounds")
+        f.statusFn = { f.status.copy(sections = listOf(SettingsSection("assist", "Voice", listOf(group)))) }
+        val c = client(enrollDirect("Voice", "diagnostics", "settings").first)
+        val stable = "On screen/Wake sound"
+        for (key in listOf(stable, "sounds/wake-sound")) {
+            val settings = json(c.get("${ManageApi.SETTINGS}?section=assist&key=${dev.glassworks.web.HttpServer.enc(key)}"))
+            assertEquals(key, 1, settings.getJSONArray("sections").length())
+            val items = settings.getJSONArray("sections").getJSONObject(0).getJSONArray("items")
+            assertEquals(1, items.length())
+            assertEquals(stable, items.getJSONObject(0).getString("key"))
+            assertEquals("Sounds/Wake sound", items.getJSONObject(0).getString("path"))
+            val before = sound
+            val body = JSONObject().put("section", "assist").put("key", key).put("value", if (before) "off" else "on")
+            assertEquals("ready", json(c.postJson(ManageApi.SETTINGS_PREVIEW, body)).getString("status"))
+            assertEquals(before, sound)
+            assertEquals(200, c.postJson(ManageApi.SETTINGS, body).status)
+            assertEquals(!before, sound)
+        }
     }
 
     // ------------------------------------------------------------------ End-to-end client workflow + reconnect across restart
@@ -1011,5 +1035,329 @@ class ManageApiExtendedTest {
         assertTrue(capped.getBoolean("views_truncated"))
         assertEquals(32, capped.getJSONArray("unread_icon_sets").length())
         assertTrue(capped.getBoolean("unread_icon_sets_truncated"))
+    }
+
+    // ------------------------------------------------------------------ Manage -> Security pending client approval cards
+
+    @Test fun securityPendingClientCardOrderScopesAndBothSignInKinds() {
+        val enroll = json(client().postJson(
+            ManageApi.CLIENTS_ENROLL,
+            JSONObject().put("name", "Claude Code").put("scopes", JSONArray(listOf("screen", "diagnostics", "actions"))),
+        ))
+        val reqId = enroll.getString("request_id")
+        val code = enroll.getString("verification_code")
+        f.now += PendingEnrollments.ENROLL_TTL_MS - 4 * 60_000L
+
+        val admin = f.Browser().also { it.signInWithHa() }
+        val page = admin.get("/security").text()
+
+        // Pending approval card comes at the top of Security, before Signed-in browsers.
+        val askAt = page.indexOf("""<section class="ask"""")
+        val browsersAt = page.indexOf("Signed-in browsers")
+        assertTrue("pending card must exist", askAt >= 0)
+        assertTrue("pending card must appear before Signed-in browsers", askAt < browsersAt)
+
+        val card = page.substring(askAt, page.indexOf("</section>", askAt))
+        assertTrue(card.contains("Waiting for you"))
+        assertTrue(card.contains("""<bdi class="nm">Claude Code</bdi> wants to manage this panel"""))
+        assertTrue(card.contains("Only approve it if you just asked for this and the code is the same there."))
+        assertTrue(card.contains("What it may do"))
+        assertTrue(card.contains("Access lasts 30 days"))
+        assertTrue(card.contains("Code"))
+        assertTrue(card.contains("""id="ask-$reqId-val" aria-labelledby="ask-$reqId-code" dir="ltr">$code</code>"""))
+        assertTrue(card.contains("Request expires in 4 min"))
+
+        // Only asked-for scopes appear, in fixed ManageScope order, never raw wire names.
+        val diagIdx = card.indexOf("See the panel's health, settings and log")
+        val actIdx = card.indexOf("Reload, restart or identify the panel")
+        val screenIdx = card.indexOf("Take pictures of the screen")
+        assertTrue("all asked-for scopes shown in fixed order", diagIdx in 0 until actIdx && actIdx < screenIdx)
+        assertFalse("unasked settings scope omitted", card.contains("Change settings"))
+        assertFalse("unasked software scope omitted", card.contains("Install updates and official shards"))
+        assertFalse("no raw scope name diagnostics", Regex("""\bdiagnostics\b""").containsMatchIn(card))
+        assertFalse("no raw scope name actions", Regex("""\bactions\b""").containsMatchIn(card))
+        assertFalse("no raw scope name screen in raw list", card.contains("Permissions:"))
+
+        // Approve (primary) and Deny forms keep paths, CSRF, id, and accessible descriptions including the code.
+        assertTrue(card.contains("""action="/security/clients/approve""""))
+        assertTrue(card.contains("""class="pill primary""""))
+        assertTrue(card.contains("""action="/security/clients/deny""""))
+        assertTrue(card.contains("""name="id" value="$reqId""""))
+        assertTrue(card.contains("""aria-labelledby="ask-$reqId ask-$reqId-val""""))
+        assertTrue(card.contains("""aria-describedby="ask-$reqId ask-$reqId-code ask-$reqId-val""""))
+
+        // Under 1 minute remaining uses the short request-expiry text.
+        f.now += 3 * 60_000L + 30_000L
+        assertTrue(admin.get("/security").text().contains("Request expires in less than 1 min"))
+
+        // Code sign-in (without Home Assistant): no Approve button, admin note in its place, Deny stays.
+        val codeBrowser = f.Browser(remote = "192.0.2.78").also { b ->
+            b.get("/")
+            b.post("/manage/code", mapOf("next" to "/"))
+            b.post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code))
+        }
+        val codePage = codeBrowser.get("/security").text()
+        val codeAskAt = codePage.indexOf("""<section class="ask"""")
+        val codeCard = codePage.substring(codeAskAt, codePage.indexOf("</section>", codeAskAt))
+        assertFalse("no Approve form without Home Assistant", codeCard.contains("""action="/security/clients/approve""""))
+        assertTrue(codeCard.contains("Only a Home Assistant administrator can approve an API client. Sign in with Home Assistant to approve it."))
+        assertTrue("Deny stays without Home Assistant", codeCard.contains("""action="/security/clients/deny""""))
+
+        // Approved client list below also uses plain scope texts instead of raw scope names.
+        assertEquals(303, admin.post("/security/clients/approve", mapOf("csrf" to admin.csrf(), "id" to reqId)).status)
+        val after = admin.get("/security").text()
+        assertFalse("approved request leaves pending cards", after.contains("""<section class="ask""""))
+        val clientsAt = after.indexOf("<h2>API clients</h2>")
+        assertTrue(clientsAt > 0)
+        val clientsSection = after.substring(clientsAt, after.indexOf("</section>", clientsAt))
+        assertTrue(clientsSection.contains("See the panel's health, settings and log; Reload, restart or identify the panel; Take pictures of the screen"))
+        assertFalse(Regex("""\bdiagnostics\b""").containsMatchIn(clientsSection))
+        assertFalse(Regex("""\bactions\b""").containsMatchIn(clientsSection))
+    }
+
+    @Test fun securityPendingClientsTwoRequestsAndMcpServiceWording() {
+        val first = json(client().postJson(
+            ManageApi.CLIENTS_ENROLL,
+            JSONObject().put("name", "Claude Code").put("scopes", JSONArray(listOf("screen", "diagnostics"))),
+        ))
+        val second = json(client().postJson(
+            ManageApi.CLIENTS_ENROLL,
+            JSONObject().put("name", "T3 Code").put("scopes", JSONArray(listOf("settings", "diagnostics"))).put("service", ManageApi.MCP_SERVICE),
+        ))
+
+        val admin = f.Browser().also { it.signInWithHa() }
+        val page = admin.get("/security").text()
+        val cards = Regex("""<section class="ask"[\s\S]*?</section>""").findAll(page).map { it.value }.toList()
+        assertEquals("two requests render one card each", 2, cards.size)
+        val browsersAt = page.indexOf("Signed-in browsers")
+        assertTrue("both cards sit before Signed-in browsers", page.lastIndexOf("""<section class="ask"""") < browsersAt)
+
+        val mcpCard = cards.first { it.contains("T3 Code") }
+        val apiCard = cards.first { it.contains("Claude Code") }
+        assertTrue(mcpCard.contains("""<bdi class="nm">T3 Code</bdi> wants to use this panel through its MCP server"""))
+        assertFalse("no raw lowercase mcp service id", Regex(""">\s*mcp\s*<""").containsMatchIn(mcpCard))
+        assertTrue(mcpCard.contains("See the panel's health, settings and log"))
+        assertTrue(mcpCard.contains("Change settings"))
+        assertFalse(mcpCard.contains("Take pictures of the screen"))
+
+        assertTrue(apiCard.contains("""<bdi class="nm">Claude Code</bdi> wants to manage this panel"""))
+        assertTrue(apiCard.contains("Take pictures of the screen"))
+        assertFalse(apiCard.contains("Change settings"))
+
+        // Denying one leaves the other card intact.
+        assertEquals(303, admin.post("/security/clients/deny", mapOf("csrf" to admin.csrf(), "id" to second.getString("request_id"))).status)
+        val afterDeny = admin.get("/security").text()
+        assertEquals(1, Regex("""<section class="ask"""").findAll(afterDeny).count())
+        assertTrue(afterDeny.contains(first.getString("verification_code")))
+        assertFalse(afterDeny.contains(second.getString("verification_code")))
+    }
+
+    @Test fun securityPendingClientHostileLongAndRtlNamesAreIsolatedAndSafe() {
+        val xssName = """<script>alert(1)</script>"{{approve_html}}"""
+        val bidiRtlName = "وكيل\u202Eالمنزل"
+        val longName = "W".repeat(64)
+
+        assertEquals(202, client().postJson(ManageApi.CLIENTS_ENROLL, JSONObject().put("name", xssName).put("scopes", JSONArray(listOf("diagnostics")))).status)
+        assertEquals(202, client().postJson(ManageApi.CLIENTS_ENROLL, JSONObject().put("name", bidiRtlName).put("scopes", JSONArray(listOf("diagnostics")))).status)
+        assertEquals(202, client().postJson(ManageApi.CLIENTS_ENROLL, JSONObject().put("name", longName).put("scopes", JSONArray(listOf("diagnostics")))).status)
+        assertEquals("names over 64 chars are rejected", 422, client().postJson(ManageApi.CLIENTS_ENROLL, JSONObject().put("name", "W".repeat(65)).put("scopes", JSONArray(listOf("diagnostics")))).status)
+
+        val admin = f.Browser().also { it.signInWithHa() }
+        val page = admin.get("/security").text()
+        assertFalse("raw script tag never rendered", page.contains("<script>alert(1)</script>"))
+        assertTrue(page.contains("""<bdi class="nm">&lt;script&gt;alert(1)&lt;/script&gt;&quot;{{approve_html}}</bdi> wants to manage this panel"""))
+        assertFalse("bidi override character stripped", page.contains("\u202E"))
+        assertTrue("RTL name isolated in <bdi>", page.contains("""<bdi class="nm">وكيلالمنزل</bdi> wants to manage this panel"""))
+        assertTrue("64-char unbroken name preserved in <bdi>", page.contains("""<bdi class="nm">$longName</bdi>"""))
+
+        // Direct ManagePages rendering caps over-length names, collapses Unicode line separators, and shows a foreign service id escaped and isolated.
+        val direct = ManagePages(clock = { f.now }).security(
+            s = f.status,
+            v = ManagePages.Viewer("Alex", "csrf-1", homeAssistant = true),
+            sessions = emptyList(),
+            mine = "",
+            notice = null,
+            pendingClients = listOf(
+                PendingEnrollments.PublicRequest(
+                    id = "req-direct",
+                    name = "Line1\u2028" + "X".repeat(120),
+                    scopes = setOf(ManageScope.DIAGNOSTICS),
+                    service = "custom-svc",
+                    ttlMs = ClientStore.DEFAULT_TTL_MS,
+                    verificationCode = "ABC-DEF",
+                    remote = "192.0.2.77",
+                    createdMs = f.now,
+                    expiresMs = f.now + 5 * 60_000L,
+                ),
+            ),
+        )
+        assertTrue(direct.contains("wants to use another service on this panel"))
+        assertTrue("foreign service id shown escaped and bidi-isolated", direct.contains("""Service: <bdi class="nm">custom-svc</bdi>"""))
+        assertFalse("line separator collapsed", direct.contains("\u2028"))
+        val renderedName = Regex("""<h2 id="ask-req-direct"><bdi class="nm">([^<]+)</bdi>""").find(direct)!!.groupValues[1]
+        assertEquals("over-length name capped at 64 chars", 64, renderedName.length)
+        assertTrue(renderedName.endsWith("…"))
+
+        // Hostile foreign service id is also escaped and isolated.
+        val hostileService = ManagePages(clock = { f.now }).security(
+            s = f.status,
+            v = ManagePages.Viewer("Alex", "csrf-1", homeAssistant = true),
+            sessions = emptyList(),
+            mine = "",
+            notice = null,
+            pendingClients = listOf(
+                PendingEnrollments.PublicRequest(
+                    id = "req-svc",
+                    name = "Helper",
+                    scopes = setOf(ManageScope.DIAGNOSTICS),
+                    service = "<svc>\u202E",
+                    ttlMs = 90L * 24 * 3600_000L,
+                    verificationCode = "DEF-GHI",
+                    remote = "192.0.2.77",
+                    createdMs = f.now,
+                    expiresMs = f.now + 5 * 60_000L,
+                ),
+            ),
+        )
+        assertTrue(hostileService.contains("""Service: <bdi class="nm">&lt;svc&gt;</bdi>"""))
+        assertFalse(hostileService.contains("<svc>"))
+        assertFalse(hostileService.contains("\u202E"))
+        assertTrue(hostileService.contains("Access lasts 90 days"))
+
+        // Names made only of zero-width or invisible format characters fall back to Unknown; real joiners inside words/emoji stay readable.
+        fun renderName(raw: String): String {
+            val html = ManagePages(clock = { f.now }).security(
+                s = f.status,
+                v = ManagePages.Viewer("Alex", "csrf-1", homeAssistant = true),
+                sessions = emptyList(),
+                mine = "",
+                notice = null,
+                pendingClients = listOf(
+                    PendingEnrollments.PublicRequest(
+                        id = "req-n",
+                        name = raw,
+                        scopes = setOf(ManageScope.DIAGNOSTICS),
+                        service = ClientStore.DEFAULT_SERVICE,
+                        ttlMs = 5 * 60_000L,
+                        verificationCode = "JKL-MNP",
+                        remote = "192.0.2.77",
+                        createdMs = f.now,
+                        expiresMs = f.now + 5 * 60_000L,
+                    ),
+                ),
+            )
+            assertTrue(html.contains("Access lasts 5 min"))
+            return Regex("""<h2 id="ask-req-n"><bdi class="nm">([^<]+)</bdi>""").find(html)!!.groupValues[1]
+        }
+        for (invisible in listOf("\u200B\u200C\u200D\uFEFF", "\u2060\u00AD\u202E", "\u2800\u3164", "  \u200D  ")) {
+            assertEquals("invisible-only name becomes Unknown", "Unknown", renderName(invisible))
+        }
+        assertEquals("Persian ZWNJ inside word kept", "می\u200Cخواهم", renderName("می\u200Cخواهم"))
+        assertEquals("Hindi ZWJ inside word kept", "क्\u200Dष", renderName("क्\u200Dष"))
+        assertEquals("Emoji ZWJ sequence kept", "👨\u200D👩\u200D👧", renderName("👨\u200D👩\u200D👧"))
+    }
+
+    @Test fun securityTwoPendingRequestsWithSameNameAndServiceHaveDistinctFormsAndCodeDescriptions() {
+        val r1 = json(client().postJson(
+            ManageApi.CLIENTS_ENROLL,
+            JSONObject().put("name", "Claude Code").put("scopes", JSONArray(listOf("diagnostics"))).put("expires_in", 86_400),
+        ))
+        val r2 = json(client().postJson(
+            ManageApi.CLIENTS_ENROLL,
+            JSONObject().put("name", "Claude Code").put("scopes", JSONArray(listOf("diagnostics", "actions"))).put("expires_in", 90 * 86_400),
+        ))
+        val id1 = r1.getString("request_id")
+        val code1 = r1.getString("verification_code")
+        val id2 = r2.getString("request_id")
+        val code2 = r2.getString("verification_code")
+
+        val admin = f.Browser().also { it.signInWithHa() }
+        val csrf = admin.csrf()
+        val page = admin.get("/security").text()
+        val cards = Regex("""<section class="ask"[\s\S]*?</section>""").findAll(page).map { it.value }.toList()
+        assertEquals(2, cards.size)
+
+        fun assertForm(card: String, action: String, expectedCsrf: String, expectedId: String, otherId: String, expectedCode: String) {
+            val forms = Regex("""<form[^>]*action="$action"[^>]*>[\s\S]*?</form>""").findAll(card).map { it.value }.toList()
+            assertEquals("one $action form in card $expectedId", 1, forms.size)
+            val form = forms.single()
+            assertTrue("form has CSRF token", form.contains("""<input type="hidden" name="csrf" value="$expectedCsrf">"""))
+            val idInputs = Regex("""<input type="hidden" name="id" value="([^"]+)">""").findAll(form).map { it.groupValues[1] }.toList()
+            assertEquals("form carries exactly its own id", listOf(expectedId), idInputs)
+            assertFalse("form does not contain the other request's id", form.contains(otherId))
+            assertTrue(
+                "button aria-describedby includes heading and verification code",
+                form.contains("""aria-describedby="ask-$expectedId ask-$expectedId-code ask-$expectedId-val""""),
+            )
+            assertTrue("code element id matches button description", card.contains("""id="ask-$expectedId-val" aria-labelledby="ask-$expectedId-code" dir="ltr">$expectedCode</code>"""))
+        }
+
+        val card1 = cards.single { it.contains(code1) }
+        val card2 = cards.single { it.contains(code2) }
+        assertTrue(card1.contains("Access lasts 1 day"))
+        assertTrue(card2.contains("Access lasts 90 days"))
+        assertForm(card1, "/security/clients/approve", csrf, id1, id2, code1)
+        assertForm(card1, "/security/clients/deny", csrf, id1, id2, code1)
+        assertForm(card2, "/security/clients/approve", csrf, id2, id1, code2)
+        assertForm(card2, "/security/clients/deny", csrf, id2, id1, code2)
+
+        // Code sign-in browser: no approve forms, each deny form has its own CSRF, id, and code description.
+        val codeBrowser = f.Browser(remote = "192.0.2.78").also { b ->
+            b.get("/")
+            b.post("/manage/code", mapOf("next" to "/"))
+            b.post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code))
+        }
+        val codeCsrf = codeBrowser.csrf()
+        val codeCards = Regex("""<section class="ask"[\s\S]*?</section>""").findAll(codeBrowser.get("/security").text()).map { it.value }.toList()
+        assertEquals(2, codeCards.size)
+        val cc1 = codeCards.single { it.contains(code1) }
+        val cc2 = codeCards.single { it.contains(code2) }
+        assertFalse(cc1.contains("""action="/security/clients/approve""""))
+        assertFalse(cc2.contains("""action="/security/clients/approve""""))
+        assertForm(cc1, "/security/clients/deny", codeCsrf, id1, id2, code1)
+        assertForm(cc2, "/security/clients/deny", codeCsrf, id2, id1, code2)
+    }
+
+    @Test fun securityExpiredPendingRequestIsNotShownAndCannotBeApproved() {
+        val enroll = json(client().postJson(
+            ManageApi.CLIENTS_ENROLL,
+            JSONObject().put("name", "Ephemeral Tool").put("scopes", JSONArray(listOf("diagnostics"))),
+        ))
+        val reqId = enroll.getString("request_id")
+        val code = enroll.getString("verification_code")
+        val admin = f.Browser().also { it.signInWithHa() }
+        assertTrue(admin.get("/security").text().contains(code))
+
+        // After enrollment expiry, Security omits the card and Approve fails with 404.
+        f.now += PendingEnrollments.ENROLL_TTL_MS + 1_000L
+        val afterExpiry = admin.get("/security").text()
+        assertFalse(afterExpiry.contains("""<section class="ask""""))
+        assertFalse(afterExpiry.contains(code))
+        assertEquals(404, admin.post("/security/clients/approve", mapOf("csrf" to admin.csrf(), "id" to reqId)).status)
+        assertTrue(f.clients.list(f.haBase).isEmpty())
+
+        // Direct ManagePages rendering also omits an already-expired request.
+        val direct = ManagePages(clock = { f.now }).security(
+            s = f.status,
+            v = ManagePages.Viewer("Alex", "csrf-1", homeAssistant = true),
+            sessions = emptyList(),
+            mine = "",
+            notice = null,
+            pendingClients = listOf(
+                PendingEnrollments.PublicRequest(
+                    id = "req-expired",
+                    name = "Too Late",
+                    scopes = setOf(ManageScope.DIAGNOSTICS),
+                    service = ClientStore.DEFAULT_SERVICE,
+                    ttlMs = ClientStore.DEFAULT_TTL_MS,
+                    verificationCode = "ZZZ-999",
+                    remote = "192.0.2.77",
+                    createdMs = f.now - 10 * 60_000L,
+                    expiresMs = f.now,
+                ),
+            ),
+        )
+        assertFalse("expired request not rendered", direct.contains("""<section class="ask""""))
+        assertFalse(direct.contains("ZZZ-999"))
     }
 }

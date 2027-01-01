@@ -18,7 +18,7 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import org.json.JSONObject
 
 /** hui-root.ts, _renderActionItems (frontend 20261125.1). Keys also identify HA's own dropdown items. */
-internal enum class HeaderAction(val icon: String, val key: String) {
+internal enum class HeaderAction(val icon: String, val key: String, val quickBarKey: String? = null) {
     BACK("arrow-left", "ui.common.back"),
     NOTIFICATIONS("bell", "ui.notification_drawer.title"),
     SIDEBAR("menu", "ui.sidebar.sidebar_toggle"),
@@ -29,6 +29,10 @@ internal enum class HeaderAction(val icon: String, val key: String) {
     AREA("sofa", "ui.panel.lovelace.menu.create_area"),
     PERSON("account", "ui.panel.lovelace.menu.add_person"),
     SEARCH("magnify", "ui.panel.lovelace.menu.search_home_assistant"),
+    // Mushroom's shortcuts go to the same dialog as Search, scoped by HA's quick-bar-mixin.ts.
+    QUICKBAR_ENTITY(SEARCH.icon, SEARCH.key, "e"),
+    QUICKBAR_COMMAND(SEARCH.icon, SEARCH.key, "c"),
+    QUICKBAR_DEVICE(SEARCH.icon, SEARCH.key, "d"),
     ASSIST("comment-processing-outline", "ui.panel.lovelace.menu.assist_tooltip"),
     REFRESH("refresh", "ui.common.refresh"),
     UNUSED("shape", "ui.panel.lovelace.unused_entities.title"),

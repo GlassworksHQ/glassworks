@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.device.PopUpStep
 import dev.glassworks.engine.vitro.device.VitroDump
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.ui.HaToast
+import dev.glassworks.engine.vitro.ui.HomeWelcomeBanner
 import dev.glassworks.engine.vitro.ui.SubviewToolbar
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -170,6 +171,10 @@ internal class A11ySurfaces(
     private fun chrome(v: VitroView, chrome: JSONObject) {
         val header = v.header.takeIf { it.isShown } ?: VitroDump.all(v).filterIsInstance<SubviewToolbar>().single { it.isShown }
         walk("header", header, interactive = header === v.header)
+        if (chrome.optBoolean("welcome")) {
+            val banner = VitroDump.all(v).filterIsInstance<HomeWelcomeBanner>().single { it.isShown }
+            check(banner.button in walk("welcome", banner)) { "${case.id}: Learn more isn't reachable" }
+        }
         when (chrome.optString("action")) {
             "overflow" -> {
                 val label = HaText.ui("ui.panel.lovelace.editor.menu.open")

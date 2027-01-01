@@ -18859,7 +18859,7 @@
    "config": {
     "type": "custom:mushroom-vacuum-card",
     "entity": "vacuum.vacuum_docked",
-    "icon_animation": true,
+    "collapsible_controls": true,
     "card_mod": {
      "style": "ha-card { background: rgba(255, 255, 255, 0.3); border: none; }"
     }
@@ -97847,7 +97847,7 @@
     "card": {
      "type": "custom:mushroom-vacuum-card",
      "entity": "vacuum.vacuum_docked",
-     "icon_animation": true,
+     "collapsible_controls": true,
      "card_mod": {
       "style": "ha-card { background: none; border: none; }"
      }
@@ -97862,7 +97862,7 @@
    "config": {
     "type": "custom:mushroom-vacuum-card",
     "entity": "vacuum.vacuum_docked",
-    "icon_animation": true,
+    "collapsible_controls": true,
     "card_mod": {
      "style": "ha-card { background: none; border: none; }"
     }
@@ -97890,7 +97890,7 @@
     "card": {
      "type": "custom:mushroom-vacuum-card",
      "entity": "vacuum.vacuum_docked",
-     "icon_animation": true
+     "collapsible_controls": true
     }
    },
    "size": 1,
@@ -97902,7 +97902,7 @@
    "config": {
     "type": "custom:mushroom-vacuum-card",
     "entity": "vacuum.vacuum_docked",
-    "icon_animation": true
+    "collapsible_controls": true
    },
    "size": 1,
    "grid": {
@@ -97964,7 +97964,7 @@
      {
       "type": "custom:mushroom-vacuum-card",
       "entity": "vacuum.vacuum_docked",
-      "icon_animation": true,
+      "collapsible_controls": true,
       "card_mod": {
        "style": "ha-card { background: none; border: none; }"
       }
@@ -98004,7 +98004,7 @@
      {
       "type": "custom:mushroom-vacuum-card",
       "entity": "vacuum.vacuum_docked",
-      "icon_animation": true
+      "collapsible_controls": true
      },
      {
       "type": "tile",
@@ -98069,7 +98069,7 @@
      {
       "type": "custom:mushroom-vacuum-card",
       "entity": "vacuum.vacuum_docked",
-      "icon_animation": true,
+      "collapsible_controls": true,
       "card_mod": {
        "style": "ha-card { background: none; border: none; }"
       }
@@ -98092,7 +98092,7 @@
      {
       "type": "custom:mushroom-vacuum-card",
       "entity": "vacuum.vacuum_docked",
-      "icon_animation": true
+      "collapsible_controls": true
      },
      {
       "type": "tile",
@@ -98138,7 +98138,7 @@
      {
       "type": "custom:mushroom-vacuum-card",
       "entity": "vacuum.vacuum_docked",
-      "icon_animation": true,
+      "collapsible_controls": true,
       "card_mod": {
        "style": "ha-card { background: none; border: none; }"
       }
@@ -98165,7 +98165,7 @@
      {
       "type": "custom:mushroom-vacuum-card",
       "entity": "vacuum.vacuum_docked",
-      "icon_animation": true
+      "collapsible_controls": true
      },
      {
       "type": "tile",
@@ -98234,7 +98234,7 @@
      {
       "type": "custom:mushroom-vacuum-card",
       "entity": "vacuum.vacuum_docked",
-      "icon_animation": true,
+      "collapsible_controls": true,
       "card_mod": {
        "style": "ha-card { background: none; border: none; }"
       }
@@ -98257,7 +98257,7 @@
      {
       "type": "custom:mushroom-vacuum-card",
       "entity": "vacuum.vacuum_docked",
-      "icon_animation": true
+      "collapsible_controls": true
      },
      {
       "type": "tile",
@@ -98299,7 +98299,7 @@
      {
       "type": "custom:mushroom-vacuum-card",
       "entity": "vacuum.vacuum_docked",
-      "icon_animation": true,
+      "collapsible_controls": true,
       "card_mod": {
        "style": "ha-card { background: none; border: none; }"
       }
@@ -98326,7 +98326,7 @@
      {
       "type": "custom:mushroom-vacuum-card",
       "entity": "vacuum.vacuum_docked",
-      "icon_animation": true
+      "collapsible_controls": true
      },
      {
       "type": "tile",
@@ -98399,7 +98399,7 @@
      {
       "type": "custom:mushroom-vacuum-card",
       "entity": "vacuum.vacuum_docked",
-      "icon_animation": true,
+      "collapsible_controls": true,
       "card_mod": {
        "style": "ha-card { background: none; border: none; }"
       }
@@ -98422,7 +98422,7 @@
      {
       "type": "custom:mushroom-vacuum-card",
       "entity": "vacuum.vacuum_docked",
-      "icon_animation": true
+      "collapsible_controls": true
      },
      {
       "type": "tile",

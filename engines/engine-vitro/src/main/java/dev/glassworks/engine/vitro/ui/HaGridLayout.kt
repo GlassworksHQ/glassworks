@@ -37,11 +37,11 @@ internal class HaGridLayout(
     context: Context,
     columns: Int,
     colGap: Float,
-    private val rowGap: Int,
+    private val rowGap: Float,
     private val stretch: Boolean,
 ) : ViewGroup(context), CullableContainer, ExactHeight, HandsOnOriginY {
     constructor(context: Context, columns: Int, colGap: Int, rowGap: Int, stretch: Boolean) :
-        this(context, columns, colGap.toFloat(), rowGap, stretch)
+        this(context, columns, colGap.toFloat(), rowGap.toFloat(), stretch)
 
     // A sections view can give this grid the same whole-pixel bounds with different fractional
     // edges, e.g. when the sidebar is toggled. Its tracks and the cells' fractions then change too.
@@ -389,16 +389,16 @@ internal class HaGridLayout(
             if (it.row < row && (it.row + it.span > row || j in unreported && maySetItsRow(j, items))) return
         }
         val above = items.filter { it.row < row }
-        val exact = HaCssGrid.rowsExact(row, above, rowGap)
-        val whole = HaCssGrid.rows(row, above, rowGap)
+        val exact = HaCssGrid.rowsExact(row, above, rowGap.toDouble())
+        val whole = HaCssGrid.rows(row, above, rowGap.toDouble())
         var top = 0.0
-        var wholeTop = 0
+        var wholeTop = 0.0
         for (r in 0 until row) {
             top += exact[r] + rowGap
             wholeTop += whole[r] + rowGap
         }
         val fy = ExactOrigin.ofY(this)
-        if (ExactOrigin.snap(fy, top) != wholeTop) return
+        if (ExactOrigin.snap(fy, top) != ExactOrigin.roundHalfUp(wholeTop)) return
         val f = ExactOrigin.fraction(fy + paddingTop + top)
         if (lp.originFractionY == f) return
         lp.originFractionY = f
@@ -493,7 +493,8 @@ internal class HaGridLayout(
             lp?.waitingSpec = null
             // A new exact width lays the cell out again, at the same whole width too (#2921 review): what's in it (a
             // horizontal stack's shares) reads it as it measures, which the natural-height cache below would skip.
-            if (lp != null && (waited || lp.exactWidthCss != exactCss)) {
+            val anew = lp != null && (waited || lp.exactWidthCss != exactCss)
+            if (lp != null && anew) {
                 lp.exactWidthCss = exactCss
                 ExactOrigin.relayout(child)
             }
@@ -511,8 +512,11 @@ internal class HaGridLayout(
                 whole = lp.naturalMainHeight
                 exact = lp.naturalExact
             } else {
-                if (lp != null && readsFractionInMeasure(child)) presetFractionY(child, lp, k, row, cells, items)
-                guard(child, "measure") { child.measure(ws, hs) }
+                val reads = readsFractionInMeasure(child)
+                if (lp != null && reads) presetFractionY(child, lp, k, row, cells, items)
+                // Measured in this pass already ([fractionOnly]), and its slot sets its height: the stretch pass below sees to a px of it (#4784).
+                val stands = only && fixed != null && stretch && !anew && !reads && child.measuredWidth == MeasureSpec.getSize(ws)
+                if (!stands) guard(child, "measure") { child.measure(ws, hs) }
                 val height = child.measuredHeight
                 whole = fixed ?: ExactHeight.mainOf(child, height)
                 exact = if (fixed != null) lp?.fixedExact?.takeIf { abs(it - fixed) < 1f }?.toDouble() ?: whole.toDouble() else ExactHeight.of(child, height)
@@ -534,20 +538,20 @@ internal class HaGridLayout(
             // height sets. From there down the rows are main's whole px, so a card made exact never unmasks another's.
             exactPrefix = rowCount
             for (k in unreported) if (maySetItsRow(k, items)) exactPrefix = minOf(exactPrefix, items[k].row)
-            var y = paddingTop
-            rowHeight = HaCssGrid.rows(rowCount, items, rowGap)
+            rowHeight = HaCssGrid.rows(rowCount, items, rowGap.toDouble())
             rowTop = IntArray(rowHeight.size)
+            var wholeAt = 0.0
             for (r in rowHeight.indices) {
-                rowTop[r] = y
-                y += rowHeight[r] + if (r < rowHeight.lastIndex) rowGap else 0
+                rowTop[r] = paddingTop + ExactOrigin.roundHalfUp(wholeAt)
+                wholeAt += rowHeight[r] + if (r < rowHeight.lastIndex) rowGap.toDouble() else 0.0
             }
-            exactRows = items.any { it.row < exactPrefix && it.exact != it.height.toDouble() }
+            var y = paddingTop + ExactOrigin.roundHalfUp(wholeAt)
+            exactRows = (rowCount > 1 && exactPrefix > 0 && rowGap != floor(rowGap)) ||
+                items.any { it.row < exactPrefix && it.exact != it.height.toDouble() }
             exactHeightPx = Float.NaN
             mainHeightPx = -1
             if (exactRows) {
-                // A card a fraction of a px tall in the exact rows: their heights from the exact ones, each edge its exact
-                // position rounded, from this grid's own exact top (a section placed at 74.4 px).
-                val exact = HaCssGrid.rowsExact(rowCount, items, rowGap)
+                val exact = HaCssGrid.rowsExact(rowCount, items, rowGap.toDouble())
                 rowExactHeight = exact
                 rowExact = DoubleArray(exact.size)
                 var at = 0.0
@@ -556,7 +560,7 @@ internal class HaGridLayout(
                     val top = ExactOrigin.snap(fy, at)
                     rowTop[r] = paddingTop + top
                     rowHeight[r] = ExactOrigin.snap(fy, at + exact[r]) - top
-                    at += exact[r] + if (r < exact.lastIndex) rowGap else 0
+                    at += exact[r] + if (r < exact.lastIndex) rowGap.toDouble() else 0.0
                 }
                 prefixEnd = at
                 if (exactPrefix == rowCount) {
@@ -630,7 +634,7 @@ internal class HaGridLayout(
             if (row + span > exactPrefix) return Float.NaN
             var h = 0.0
             for (r in row until row + span) h += rowExactHeight[r]
-            return (h + (span - 1).coerceAtLeast(0) * rowGap).toFloat()
+            return (h + (span - 1).coerceAtLeast(0) * rowGap.toDouble()).toFloat()
         }
         fun setCellExactHeight(child: View, lp: LayoutParams?, exactH: Float) {
             if (lp == null) return

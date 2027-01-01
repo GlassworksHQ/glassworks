@@ -216,6 +216,7 @@ if [ -n "$GWA_ONCE" ]; then
   ov_apply
   adb_harden
   adb_restore
+  optimize_request
   adb_request
   adb_dialog_close
   adb_list
@@ -237,6 +238,7 @@ adb_start
 LOOPS=${GWA_LOOPS:-}
 while true; do
   adb_harden
+  optimize_request
   adb_request
   adb_dialog_close
   adb_list

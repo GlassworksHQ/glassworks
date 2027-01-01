@@ -1,0 +1,70 @@
+{
+ "title": "State change: a Mushroom fan card with only its icon in a section, whose control comes as it's turned on: 3 columns by 1 row, then 6 by 2 (#5510)",
+ "expect": {
+  "fan.attic": "on",
+  "light.reading": "on"
+ },
+ "view_config": {
+  "type": "sections",
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "custom:mushroom-fan-card",
+      "entity": "fan.attic",
+      "show_percentage_control": true,
+      "collapsible_controls": true,
+      "primary_info": "none",
+      "secondary_info": "none"
+     },
+     {
+      "type": "tile",
+      "entity": "light.reading"
+     }
+    ]
+   }
+  ]
+ },
+ "before": {
+  "states": {
+   "fan.attic": {
+    "state": "off",
+    "last_changed": "-25m",
+    "attributes": {
+     "percentage": 0,
+     "percentage_step": 25,
+     "supported_features": 1,
+     "friendly_name": "Attic fan"
+    }
+   }
+  }
+ },
+ "fixture": {
+  "states": {
+   "fan.attic": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "percentage": 50,
+     "percentage_step": 25,
+     "supported_features": 1,
+     "friendly_name": "Attic fan"
+    }
+   },
+   "light.reading": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Reading lamp",
+     "brightness": 128,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

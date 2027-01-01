@@ -38,6 +38,7 @@ import dev.glassworks.pane.permissionsToAsk
 import dev.glassworks.pane.runningRelayPanes
 import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
+import dev.glassworks.platform.BuildCommit
 import dev.glassworks.platform.NetworkUp
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.HotspotAddress
@@ -99,7 +100,6 @@ import dev.glassworks.welcome.WelcomeShow
 import dev.glassworks.ui.SetupLight
 import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.provisioning.ImprovWifiStatus
-import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
 import dev.glassworks.web.WebContexts
 import org.json.JSONObject
@@ -140,6 +140,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** Black while the display is off, until the screensaver is there for who walks up ([dev.glassworks.screen.ScreenPolicy.onDarkPage]). */
     private val darkPage by lazy { dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake(ScreenReason.TOUCH) }, onBlack = {}) {} }
     private val showDarkPage: (Boolean) -> Unit = { darkPage.show(it, root) }
+    private val commandSink: (Intent) -> Unit = { applyIntent(it, fromNewIntent = true) }
     private var page: Page? = null
     private val handler = Handler(Looper.getMainLooper())
     private var pendingAndroidPermission: ((Boolean) -> Unit)? = null
@@ -210,7 +211,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (greeted) return
         greeted = true
         HaAuth.askGreeting { g ->
-            handler.post { if (!isDestroyed) setupOverlay?.greet(g?.name, SetupLight.of(g?.primary, g?.accent)) }
+            handler.post { if (!isDestroyed) setupOverlay?.greet(g?.name, SetupLight.forHome(g?.primary, g?.accent, g?.accentChosen)) }
         }
     }
 
@@ -589,6 +590,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         startLanguage()
         intent?.let { screenExtras(it, runtime.app::trustsExtras) }
         applyIntent(intent, fromNewIntent = false)
+        runtime.takePanelCommands { applyIntent(it, fromNewIntent = false) }
         // The frame's orientation, or the user's Screen → Rotation override. The S1's manifest already asks for
         // landscape, so Default makes no change there.
         val orientation = glassworks.frame.orientation
@@ -760,7 +762,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.screen.onIdleTimeout = ::returnAfterIdle
         glassworks.screen.onBlackout = { on -> if (on) root.hideKeyboard(); blackout.show(on, root) }
         glassworks.screen.onDarkPage = showDarkPage
-        glassworks.commandSink = { applyIntent(it, fromNewIntent = true) }
+        glassworks.commandSink = commandSink
         runtime.panelScreen.picture = pictureOfThis
         runtime.panelScreen.hands = remoteHands
         root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
@@ -844,9 +846,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (!prefs.isAutoUrl && route != loggedRoute) {
             loggedRoute = route
             when (route) {
-                is LocalRoute.ByAddress -> Log.i(TAG, "Dashboard through ${route.address}: Android can't resolve ${route.name} before 12")
-                is LocalRoute.NoAddressYet -> Log.i(TAG, "Dashboard at ${route.name} as set: Android can't resolve it before 12, and Home Assistant's address isn't known yet")
-                is LocalRoute.KeptForCertificate -> Log.i(TAG, "Dashboard at ${route.name} as set, though Android can't resolve it before 12: https, and its certificate is for the name")
+                is LocalRoute.ByAddress -> Log.i(TAG, "Dashboard through the discovered address: Android can't resolve .local before 12")
+                is LocalRoute.NoAddressYet -> Log.i(TAG, "Dashboard as set: Android can't resolve .local before 12, and Home Assistant's address isn't known yet")
+                is LocalRoute.KeptForCertificate -> Log.i(TAG, "Dashboard as set despite .local before Android 12: https, and its certificate is for the name")
                 is LocalRoute.AsSet -> Unit
             }
         }
@@ -1240,6 +1242,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (d.show || d.step == SetupFlow.DONE) setupHidForLogin = false
         if (d.show) {
             VitroSentinel.setupShown() // no dashboard on this start: its end isn't a Vitro failure
+            runtime.dashboardLoading = false
             glassworks.afterFirstFrame.reached("setup screen")
             if (welcomeDue && !wifiSetupLocked()) welcome()
             val screen = setup()
@@ -1525,12 +1528,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** The page on screen is one to keep, or (its sign-in page) isn't. */
     private fun nowShown(keep: Boolean) {
+        runtime.dashboardLoading = false
         pageShown = keep
         if (keep && !drawnSinceMoved) { drawnSinceMoved = true; handler.post { refreshSetup() } }
     }
 
     /** The full loading screen in [s], over everything the page shows: the next page change shows it too. */
     private fun showLoadingScreen(s: LoadingOverlay.State) {
+        runtime.dashboardLoading = true
         pageShown = false
         hideLoadingBar(null)
         // Keep the boot artwork out of the normal handoff. Failures and retries still update a visible screen.
@@ -1802,7 +1807,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                     HaDiscovery.Typed.NOT_THERE -> if (why == NoHome.NAME && dev.glassworks.pocket.setup.TypedAddress.run { candidates(raw).firstOrNull()?.let(::localName) == true } && !Platform.resolvesLocalNames) T("panel.find.no_local_names") else (why ?: NoHome.SILENT).text
                     HaDiscovery.Typed.NOT_ONE -> T("panel.find.not_one")
                 })
-                if (url != null) { insteadOfTheSetOne(url); onHaFound(url) }
+                if (url != null) { insteadOfTheSetOne(url); onHaFound() }
             }
         }
     }
@@ -1830,7 +1835,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             handler.post {
                 if (isFinishing || isDestroyed) return@post
                 val another = saved && !prefs.wouldUse(home.url)
-                if (another) { insteadOfTheSetOne(home.url); onHaFound(home.url) }
+                if (another) { insteadOfTheSetOne(home.url); onHaFound() }
                 refreshSetup()
                 then(if (saved) null else T("panel.find.not_saved"))
             }
@@ -1838,10 +1843,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     /** Discovery (or manual entry) found Home Assistant. */
-    private fun onHaFound(url: String) {
-        val setting = if (prefs.isAutoUrl) KioskPrefs.AUTO else LocalName.forLog(prefs.urlSetting)
-        Log.i(TAG, "Home Assistant at ${LocalName.forLog(url)} (dashboard setting: $setting)")
+    private fun onHaFound() {
         val loads = prefs.loadsFoundAddress && glassworks.screen.testDashboard == null
+        Log.i(TAG, "Home Assistant found (load dashboard: $loads)")
         if (loads && !engineHasAddress) moved()
         refreshSetup()
         if (loads) loadAtItsAddress()
@@ -1988,7 +1992,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 return
             }
         }
-        intent.getStringExtra("ha_discovered")?.let { if (fromNewIntent) onHaFound(it) }
+        if (fromNewIntent && intent.getStringExtra("ha_discovered") != null) onHaFound()
         if (intent.getBooleanExtra("open_settings", false)) glassworks.frame.openSystemSettings(this)
         // From the web installer: the panel's language (it recreates this activity if it changes).
         intent.getStringExtra("set_locale")?.let { tag ->
@@ -2445,6 +2449,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (!::root.isInitialized) return
         panelLanguage?.menuOpened()
         dev.glassworks.ui.Inter.warmSettings(applicationContext)
+        // Warm the background blueprint check while the user reads Overview.
+        blueprints.access()
         // Resolved once per opening: the model is made again on each refresh tick (#235 N4).
         deviceSettings = S1Settings.hasDeviceSettings(glassworks, this)
         toPocket = PocketMode.offer(this, ::useAsPocket)
@@ -2456,9 +2462,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         handler.postDelayed(settingsTick, 500)
     }
 
-    private fun settingsOverview() = HaAuth.manage?.let { m -> KioskSettingsOverlay.Overview(m::status, m.actions, m.log, m::onlyHere) {
-        dev.glassworks.platform.PanelAddress.now(this)?.let { "$it:${dev.glassworks.auth.OAuth.SIGNIN_PORT}" }
-    } }
+    private fun settingsOverview() = HaAuth.manage?.let { m ->
+        KioskSettingsOverlay.Overview(
+            m::status, m.actions, m.log, m::onlyHere,
+            address = { dev.glassworks.platform.PanelAddress.now(this)?.let { "$it:${dev.glassworks.auth.OAuth.SIGNIN_PORT}" } },
+            statusFor = (m as? dev.glassworks.manage.AppManage)?.let { it::status },
+        )
+    }
 
     /**
      * The panel's language (docs/i18n.md): the Android one, read again here since a new one recreates the activity,
@@ -2498,9 +2508,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         handler.post(::restartProcess)
     }
 
+    // The settings tick rebuilds the model. Read the asset once, on first opening.
+    private val settingsCommit by lazy { BuildCommit.read(this) }
+
     /** The menu's sections as they are now, the Manage page's too (#242): each pane's page reads its running pane (#212). */
     private fun settingsModel(): KioskSettingsOverlay.Model =
-        S1Settings.model(glassworks, prefs, panes, deviceSettings, fullScreen = ::pushConfig, blueprints = { id -> blueprints.item(id, ::openBlueprintLink) }, openWifiSetup = ::openWifiSetup, toPocket = toPocket, context = this)
+        S1Settings.model(glassworks, prefs, panes, deviceSettings, fullScreen = ::pushConfig, blueprints = { id -> blueprints.item(id, ::openBlueprintLink) },
+            openWifiSetup = ::openWifiSetup, toPocket = toPocket, context = this, commit = settingsCommit)
 
     /** The panes' Blueprints cards: the list, and what the panel's sign-in may do with them (checked off the main thread). */
     private val blueprints by lazy { PanelBlueprints.forPanel(this, glassworks, prefs) }
@@ -2591,10 +2605,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             Platform.backgroundStartOptions(),
         ).also { alarms.set(AlarmManager.RTC, System.currentTimeMillis() + inMs, it) }
-        val standby = setFor(5_000, RestartActivity.intent(this, activity.name, android.os.Process.myPid(), requestedOrientation))
+        val standby = setFor(5_000, RestartActivity.intent(this, activity, android.os.Process.myPid(), requestedOrientation))
         return {
             alarms.cancel(standby)
-            setFor(600, Intent(this, activity))
+            setFor(600, PanelLaunch.intent(this, activity))
         }
     }
 
@@ -2814,6 +2828,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
         override fun onPageStart(url: String) {
             if (deniedShown) return
+            runtime.dashboardLoading = true
             notDrawnAfterAll()
             handler.removeCallbacks(retryLoad)
             handler.removeCallbacks(hideLoading)
@@ -2997,8 +3012,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.screen.stayOn(ScreenReason.NOT_READY, false)
         glassworks.screen.stayReadable(ScreenReason.SETUP_NO_TOUCH, false)
         glassworks.screen.stayOn(ScreenReason.SETUP_HOTSPOT, false)
-        glassworks.commandSink = null
         // Only this activity's own: a recreated one may have given its already.
+        if (glassworks.commandSink === commandSink) glassworks.commandSink = null
         if (glassworks.screen.onDarkPage === showDarkPage) glassworks.screen.onDarkPage = null
         if (runtime.panelScreen.picture == pictureOfThis) runtime.panelScreen.picture = null
         if (runtime.panelScreen.hands === remoteHands) runtime.panelScreen.hands = null

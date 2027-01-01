@@ -1,0 +1,52 @@
+[
+  {
+    "id": "night",
+    "view": "home",
+    "dark": true,
+    "changes": {}
+  },
+  {
+    "id": "living",
+    "view": "living",
+    "dark": false,
+    "changes": {
+      "sensor.time": "16:42",
+      "switch.charger": "on",
+      "light.living": {
+        "state": "on",
+        "attributes": {
+          "brightness": 255
+        }
+      }
+    }
+  },
+  {
+    "id": "afternoon",
+    "view": "home",
+    "dark": false,
+    "changes": {
+      "sensor.time": "16:42"
+    }
+  },
+  {
+    "id": "bedroom",
+    "view": "bedroom",
+    "dark": true,
+    "changes": {
+      "light.bedroom": {
+        "state": "on",
+        "attributes": {
+          "brightness": 153
+        }
+      },
+      "cover.bedroom": {
+        "state": "open",
+        "attributes": {
+          "current_position": 100
+        }
+      },
+      "vacuum.pip": "paused",
+      "sensor.lights_on": "4"
+    }
+  }
+]

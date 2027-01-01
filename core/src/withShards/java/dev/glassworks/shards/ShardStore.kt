@@ -181,7 +181,7 @@ class ShardStore(
             val pkg = staged.pkg
             val id = pkg.manifest.id
             // Checked first: it may finish a removal that was waiting, and with it the pinned key.
-            val current = check(pkg)
+            check(pkg)
             val pinned = state.getString("$id.$KEY", null)?.let(ShardKey::parse)
             // A first install starts clean: no settings or secrets an earlier install, maybe under another key, left.
             if (pinned == null && !deletePrefs(id)) throw IOException("cannot clear what an earlier $id left")
@@ -212,8 +212,11 @@ class ShardStore(
             } else if (previous == null) {
                 e.remove("$id.$PREVIOUS")
             }
-            if (pinned == null) e.putString("$id.$KEY", pkg.publisher.toString())
-            if (current == null) e.putBoolean("$id.$ENABLED", enableNew)
+            // A replacement from the pinned publisher keeps the switch even if the old manifest was unreadable.
+            if (pinned == null) {
+                e.putString("$id.$KEY", pkg.publisher.toString())
+                e.putBoolean("$id.$ENABLED", enableNew)
+            }
             if (link != null) e.putString("$id.$LINK", link)
             if (!e.commit()) {
                 // SharedPreferences changed in memory even though the disk write failed: put it back before the new

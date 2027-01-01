@@ -136,9 +136,12 @@ and bounded facts from this attempt. Never build it from logs, exception message
 Two matching reads can precede a parser failure, so they do not prove that Kiln saved a backup for Undo.
 
 On the hosted installer, **Review for Gather** offers a private handoff in addition to the local copy.
-The owner reviews the fields before sending anything. The report and follow-ups expire 24 hours after
-the first receipt. Reopen it from **Your private Gather reports** in the same browser. Only the public
-receipt id appears in a bookmark. Clearing site storage removes local access. A temporary copy can be
+The owner reviews the fields before sending anything. The report and follow-ups expire a week after
+the first receipt. A late message from a maintainer can keep them longer, up to two weeks in total.
+Before promising a week or an email, Kiln asks Gather for `/kiln-reports/offers`. Without an answer, the report lives 24
+hours and Kiln says nothing about email. Gather sets every end itself. Reopen a report from **Your private Gather reports** in the
+same browser. Only the public receipt id appears in a bookmark. A contact that is an email address gets an email about
+a reply. Its button opens `/reports#open=…`, which shows the reply on any device after a press, once. Clearing site storage removes local access. A temporary copy can be
 checked in the original tab only. A verified original can be reopened from its exact browser backup
 after size, hash and eligibility checks. See [Gather’s inbox](../../../gather/README.md#kiln-inbox).
 
@@ -160,7 +163,8 @@ version or Generic Android major version when available. A stop can include the 
 Undo shares the same error details and uses separate counts for its steps, backup source, reset choice,
 skipped removal and verification. Kiln reports whether it restored the radio, skipped the step or
 couldn’t confirm the result. No backup name, date, digest or contents are sent.
-Gather groups matching results for four calendar weeks. Private support and anonymous counting have separate controls, endpoints and storage.
+Gather groups matching results by week, for four calendar weeks. By day it keeps only the number of results per frame and
+result, for 28 days. Private support and anonymous counting have separate controls, endpoints and storage.
 
 ## Commands
 

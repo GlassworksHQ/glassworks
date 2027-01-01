@@ -7,7 +7,7 @@
 # this service with `setprop ctl.start glassworks_update`.
 #
 # Other apps may be able to start init services too (SELinux is permissive on supported rooted frames), and to
-# set properties. So this script takes no input at all except the one fixed file, and checks:
+# set properties. The only other entry is the agent's root-only optimize ticket (below). For installs it checks:
 #   1. the kiosk's uid, from PackageManager and from its data dir owner (they must agree);
 #   2. $SRC and its directories are not symlinks, are owned by that uid (only the kiosk can write
 #      its private dir), and $SRC is a single-link regular file of sane size;
@@ -97,8 +97,8 @@ PROFILES=${GWU_PROFILES:-/data/misc/profiles}
 # profman: in the ART APEX (Android 11) or the runtime APEX (Android 10). Used on API 29-30 only: the baseline
 # profile's format (010) is ART's on Android 9 to 11 (12 reads 015), and the copy was verified on Android 10.
 PROFMAN_BINS=${GWU_PROFMAN:-/apex/com.android.art/bin/profman /apex/com.android.runtime/bin/profman}
-# How long profman may take, s (toybox's timeout; as Clarity's 60 s root step): past it, the broadcast instead.
-PROFMAN_TIMEOUT=60
+# Seconds per profile tool. A slow compile itself can run to completion.
+PROFILE_TIMEOUT=60
 SELF=$0                                   # this script, to run again for a newer update (as the loader ran it)
 
 # Only our own files: $SRC belongs to the app (it clears files/update/ itself), and a root rm
@@ -119,10 +119,26 @@ num() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; return 0; }
 uptime_s() { u_=0; read -r u_ x_ < /proc/uptime; echo "${u_%%.*}"; } 2>/dev/null   # monotonic, unlike date (0 off-device without /proc)
 
 # --- 5. the compile after an update (in the foreground; see the header) --------------------------
-cstatus() { setprop "$COMPILE_STATUS" "$(printf %s "$1" | cut -c 1-91)"; say "compile: $1"; }
+cstatus() {
+  # Keep the installed version and the origin even in a truncated failure or low-memory wait.
+  if [ "$manual" = 1 ]; then
+    detail_=${1#*: }
+    detail_=${detail_#"speed-profile, versionCode $v_, "}
+    set -- "${1%%:*}: manual, versionCode $v_, job $$, $detail_"
+  fi
+  setprop "$COMPILE_STATUS" "$(printf %s "$1" | cut -c 1-91)"; say "compile: $1"
+}
 # The app set "requested" for a newer update. Its ctl.start found this service still running, so init
 # ignored it: nothing else will take the update.
-requested() { case "$(getprop sys.glassworks.update.status)" in requested*) return 0 ;; esac; return 1; }
+requested() { [ -f "$SRC" ] && [ "$(getprop sys.glassworks.update.status)" = requested ]; }
+# FrameInstaller unpacks before waiting for this service. A job that races its check sees
+# the manifest, the live loader or the published staged version before it can start cmd.
+bundle_busy() {
+  [ -f "$DATA/files/frame/bundle-in/manifest" ] || [ "$(getprop init.svc.glassworks_bundle)" = running ] ||
+    [ -n "$(getprop sys.glassworks.bundle.staged)" ] || return 1
+  cstatus "skipped: frame update"
+  return 0
+}
 # Run this script again from the top for it: the same process, so init still tracks the service, with
 # the loader's GW_* environment. Never returns.
 again() { # <when>
@@ -154,6 +170,24 @@ bg_dex2oat() {
     done
   done
 }
+# Watch the actual child (no timeout wrapper left holding it) so every step yields to an APK.
+wait_step() { # pid, scratch file, profman|broadcast|cmd
+  elapsed_=0
+  while kill -0 "$1" 2>/dev/null; do
+    if requested; then
+      kill -9 "$1" 2>/dev/null; wait "$1" 2>/dev/null; rm -f "$2"
+      newer "while compiling ($3 stopped after $elapsed_ s)"
+    fi
+    if [ "$3" = cmd ]; then bg_dex2oat
+    elif [ "$elapsed_" -ge "$PROFILE_TIMEOUT" ]; then
+      kill -9 "$1" 2>/dev/null; wait "$1" 2>/dev/null
+      return 124
+    fi
+    sleep 1
+    elapsed_=$((elapsed_ + 1))
+  done
+  wait "$1"
+}
 # Something else installed over $v_ since the last check (an adb install, the script run by hand): its
 # code isn't this update's, so this job stops.
 replaced() {
@@ -181,31 +215,36 @@ profman_ref() {
   rm -f "$STAGE_DIR"/baseline-*.prof
   unzip -p "$pa_" assets/dexopt/baseline.prof > "$pt_" 2>/dev/null; pe_=$?
   if [ ! -s "$pt_" ]; then rm -f "$pt_"; pwhy_="no baseline profile in the APK (unzip exit $pe_)"; return 1; fi
-  # Bounded: a profman that hangs would hold the service, and the app's next update with it.
-  to_=""; command -v timeout >/dev/null 2>&1 && to_="timeout $PROFMAN_TIMEOUT"
-  $to_ "$pb_" --copy-and-update-profile-key --profile-file="$pt_" --reference-profile-file="$PROFILES/ref/$PKG/primary.prof" \
-    --apk="$pa_" --dex-location="$pa_" >/dev/null 2>&1; pe_=$?
+  "$pb_" --copy-and-update-profile-key --profile-file="$pt_" --reference-profile-file="$PROFILES/ref/$PKG/primary.prof" \
+    --apk="$pa_" --dex-location="$pa_" >/dev/null 2>&1 &
+  wait_step "$!" "$pt_" profman; pe_=$?
   rm -f "$pt_"
-  [ -n "$to_" ] && [ "$pe_" = 124 ] && { pwhy_="profman timed out after $PROFMAN_TIMEOUT s"; return 1; }
+  [ "$pe_" = 124 ] && { pwhy_="profman timed out after $PROFILE_TIMEOUT s"; return 1; }
   [ "$pe_" = 0 ] || { pwhy_="profman exit $pe_"; return 1; }
   [ -s "$PROFILES/ref/$PKG/primary.prof" ] || { pwhy_="profman left no reference profile"; return 1; }
   say "compile: profman ($pb_) wrote the reference profile from the APK's baseline profile"
 }
-compile_after_update() { # <versionCode> the update installed
+compile_app() { # <installed versionCode> [manual]
   v_=$1
+  manual=$2
   [ "${COMPILE_AFTER_UPDATE:-1}" = 0 ] && { cstatus "off: not on this frame (COMPILE_AFTER_UPDATE=0)"; return; }
   [ "$(getprop "$COMPILE_OFF")" = off ] && { cstatus "off: $COMPILE_OFF"; return; }
-  cstatus "waiting: versionCode $v_, the kiosk's first start"
-  nap "$COMPILE_DELAY" || newer "during the compile's wait"
+  if [ "$manual" = 1 ]; then
+    cstatus "waiting: checking memory"
+  else
+    cstatus "waiting: versionCode $v_, the kiosk's first start"
+    nap "$COMPILE_DELAY" || newer "during the compile's wait"
+  fi
   i_=0
   while :; do
+    bundle_busy && return
     [ "$(getprop "$COMPILE_OFF")" = off ] && { cstatus "off: $COMPILE_OFF"; return; }
     replaced "during the wait" && return   # (sets vc_: empty while PackageManager is away)
     m_=$(mem_mb)
     if [ -z "$vc_" ]; then why_="PackageManager isn't answering"   # a framework restart (#248)
     else
-      case "$(getprop sys.glassworks.update.status)" in
-        running*) why_="another update is running" ;;
+      case "$manual:$(getprop sys.glassworks.update.status)" in
+        :running*) why_="another update is running" ;;
         *) if num "$m_" && [ "$m_" -lt "$COMPILE_MIN_MB" ]; then why_="low memory, ${m_} MB available"; else break; fi ;;
       esac
     fi
@@ -217,33 +256,30 @@ compile_after_update() { # <versionCode> the update installed
   # The baseline profile in the APK, written where the compile reads it. profman first (API 29-30; see the
   # header). Else ProfileInstaller's broadcast, as the app's own first start does (which an install that
   # restarts the kiosk midway can lose); its receiver writes synchronously.
+  requested && newer "before preparing the profile"
+  o_=$STAGE_DIR/compile-$$.out
   if profman_ref; then
     how_=profman; chk_="--check-prof false"   # compile from profman's reference alone: no merge of the current
   else
     say "compile: no profman profile ($pwhy_); ProfileInstaller's broadcast instead"
     how_=ProfileInstaller; chk_=""
-    out_=$(am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n "$PKG/androidx.profileinstaller.ProfileInstallReceiver" 2>&1)
-    r_=$(echo "$out_" | sed -n 's/.*Broadcast completed: result=\([0-9-]*\).*/\1/p' | tail -n 1)
+    requested && newer "before the broadcast"
+    am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n "$PKG/androidx.profileinstaller.ProfileInstallReceiver" > "$o_" 2>&1 &
+    wait_step "$!" "$o_" broadcast
+    r_=$(sed -n 's/.*Broadcast completed: result=\([0-9-]*\).*/\1/p' "$o_" | tail -n 1)
+    rm -f "$o_"
     say "compile: ProfileInstaller result=${r_:-none}"
     [ -s "$PROFILES/cur/0/$PKG/primary.prof" ] || [ -s "$PROFILES/ref/$PKG/primary.prof" ] ||
       { cstatus "skipped: no profile (ProfileInstaller result=${r_:-none})"; return; }
   fi
   replaced "before compiling" && return
   requested && newer "before compiling"
+  bundle_busy && return
   cstatus "running: speed-profile, versionCode $v_, ${m_:-?} MB available, $how_"
-  t0_=$(uptime_s); o_=$STAGE_DIR/compile-$$.out; seen=" "
+  t0_=$(uptime_s); seen=" "
   # shellcheck disable=SC2086  # $chk_ is two words or none
   cmd package compile -m speed-profile -f $chk_ "$PKG" > "$o_" 2>&1 &
-  p_=$!
-  while kill -0 "$p_" 2>/dev/null; do
-    bg_dex2oat
-    if requested; then # installd's dex2oat may still finish; the newer update compiles again anyway
-      kill -9 "$p_" 2>/dev/null; wait "$p_" 2>/dev/null; rm -f "$o_"
-      newer "while compiling (cmd stopped after $(( $(uptime_s) - t0_ )) s)"
-    fi
-    sleep 1
-  done
-  wait "$p_"
+  wait_step "$!" "$o_" cmd
   out_=$(cat "$o_" 2>/dev/null); rm -f "$o_"
   t_=$(( $(uptime_s) - t0_ ))
   replaced "while compiling" && return
@@ -251,6 +287,20 @@ compile_after_update() { # <versionCode> the update installed
     *Success*) mb_=$(odex_mb); cstatus "ok: speed-profile, versionCode $v_, ${t_} s${mb_:+, odex $mb_ MB}, $how_" ;;
     *) cstatus "error: after ${t_} s: $(echo "$out_" | grep -v '^$' | tail -n 1 | cut -c 1-60)" ;;
   esac
+}
+
+optimize_installed() {
+  [ -n "$ticket_boot" ] && [ "$ticket_boot" = "$(cat "${GWU_BOOT_ID:-/proc/sys/kernel/random/boot_id}" 2>/dev/null)" ] || return 1
+  now=$(date +%s)
+  num "$ticket_uid" && num "$mtime" && num "$now" || return 1
+  age=$((now - mtime))
+  [ "$age" -ge 0 ] && [ "$age" -le 120 ] || return 1
+  line=$(pkg_line)
+  uid=$(field "$line" uid)
+  installed=$(field "$line" versionCode)
+  [ "$uid" = "$ticket_uid" ] && [ "$uid" -ge 10000 ] && num "$installed" || return 1
+  [ "$(stat -c %u "$DATA" 2>/dev/null)" = "$uid" ] || return 1
+  if ! requested; then compile_app "$installed" 1; fi
 }
 
 num "$RESTART_WAIT" || RESTART_WAIT=300
@@ -261,6 +311,17 @@ num "$COMPILE_TRIES" || COMPILE_TRIES=10
 num "$COMPILE_MIN_MB" || COMPILE_MIN_MB=300
 [ "$COMPILE_DELAY $COMPILE_RETRY $COMPILE_TRIES $COMPILE_MIN_MB" = "60 60 10 300" ] && [ -z "${GWU_MEMINFO}${GWU_CGROUPS}${GWU_PROFILES}${GWU_PROFMAN}" ] ||
   say "compile test knobs: delay $COMPILE_DELAY retry $COMPILE_RETRY tries $COMPILE_TRIES min $COMPILE_MIN_MB MB, meminfo ${GWU_MEMINFO:-default}, cgroups ${GWU_CGROUPS:-default}, profiles ${GWU_PROFILES:-default}, profman ${GWU_PROFMAN:-default}"
+# Both requests use this one init slot. Discard the ticket on an update, never let a bad or
+# expired ticket fall through to installing a leftover APK, and leave update.status alone.
+if [ -f "$STAGE_DIR/optimize" ]; then
+  read -r ticket_uid mtime ticket_boot < "$STAGE_DIR/optimize"
+  rm -f "$STAGE_DIR/optimize" || exit 1
+  if ! requested; then
+    optimize_installed || say "optimize: expired request or kiosk changed"
+    requested && again "after manual optimization"
+    exit 0
+  fi
+fi
 status "running: checking the request"
 
 # 1. the kiosk's uid
@@ -288,6 +349,14 @@ num "$size" && [ "$size" -gt 0 ] && [ "$size" -le "$MAX_BYTES" ] || fail "pendin
 chown root:root "${STAGE_DIR%/*}" "$STAGE_DIR" && chmod 700 "${STAGE_DIR%/*}" "$STAGE_DIR" || fail "cannot prepare $STAGE_DIR"
 rm -f "$STAGE"
 if [ -x "$VERIFY" ]; then
+  # An update can reach init before the agent's next pass. Consume a still-queued tap so the
+  # new app doesn't get a second compile when the agent wakes up after installation.
+  if [ -f "$DATA/files/optimize" ]; then
+    cancel=$STAGE_DIR/cancel-optimize
+    rm -f "$cancel"
+    "$VERIFY" --move "$DATA" files/optimize "$uid" 8 "$cancel" >/dev/null 2>&1
+    rm -f "$cancel"
+  fi
   out=$("$VERIFY" --copy "$DATA" files/update/pending.apk "$uid" "$size" "$STAGE" 2>&1 >/dev/null) ||
     fail "pending.apk: ${out#*_verify: }"
 else # a boot image without glassworks_verify
@@ -342,6 +411,6 @@ pidof "$PKG" >/dev/null 2>&1 || am start -n "$ACTIVITY" >/dev/null 2>&1
 
 # 5. compile the start path, after the status above, in the foreground: init kills this service's
 # process group when it exits, so a detached job wouldn't outlive it (see the header).
-compile_after_update "$after"
+compile_app "$after"
 requested && again "after the compile"   # asked for after the job's last check, or with the compile off
 exit 0

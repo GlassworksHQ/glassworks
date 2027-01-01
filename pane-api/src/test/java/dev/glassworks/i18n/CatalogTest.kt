@@ -40,6 +40,7 @@ class CatalogTest {
         assertEquals("de", T.language())
         assertEquals("Hallo Ana", T("demo.hello", "name" to "Ana"))
         assertEquals("1.200 Schritte", T("demo.steps", "n" to 1200))
+        assertEquals("1,200 steps", T.english("demo.steps", mapOf("n" to 1200)))
         Language.setProfile(null)
         assertEquals("Hello Ana", T("demo.hello", "name" to "Ana"))
     }

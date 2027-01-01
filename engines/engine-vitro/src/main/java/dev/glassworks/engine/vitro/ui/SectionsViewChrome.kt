@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -77,7 +76,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
         val sideViews = ArrayList<HaGridLayout>()
         // Built first, but numbered after the main grid in CardRouter.viewRoots.
         var cardOffset = view.sections.sumOf { it.cards.size }
-        SidebarColumn(context, ctx.span(0f, rowGap)).apply {
+        SidebarColumn(context, rowGap * dp).apply {
             val sectionCtx = VitroCardContext(ctx.session, ctx.scope.inGridSection())
             for ((i, sec) in sb.sections.withIndex()) {
                 // A sidebar section is one column wide, whatever its `column_span` (`hui-view-sidebar`'s flex column),
@@ -110,7 +109,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     // HA's Energy panel sets the maximum to 100% of the space available at each measure.
     val maxPx = if (drawnDashboard() == dev.glassworks.engine.vitro.model.EnergyPanel.PANEL) null
         else dim("ha-view-sections-column-max-width", 500f) * dp
-    val built = SectionsViewLayout(context, colGap * dp, ctx.span(0f, rowGap), maxPx, content, header, sidebar, tabbed, footer).apply {
+    val built = SectionsViewLayout(context, colGap * dp, rowGap * dp, maxPx, content, header, sidebar, tabbed, footer).apply {
         singleColumn = maxColumns <= 1
         // `.content` and `hui-view-sidebar`'s `padding-bottom: calc(var(--ha-space-14) + var(--ha-space-3))`: room for the pill.
         tabsPadPx = px(56f + 12f)
@@ -341,8 +340,10 @@ internal class ViewHeaderLayout(
  * `hui-view-sidebar`'s `.container`: its sections stacked, `--row-gap` apart (a hidden one takes no gap). Tells
  * [onShownChanged] when its `visibility` conditions show or hide it, so the sections give or take its column.
  */
-internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(context) {
+internal class SidebarColumn(context: Context, private val rowGap: Float) : LinearLayout(context), ExactHeight {
     var onShownChanged: (() -> Unit)? = null
+    override var exactHeightPx = Float.NaN
+        private set
 
     /** A section's params: they carry its exact-top fraction ([ExactOrigin.ofY]), which its rows round from (#3009). */
     class SectionParams : LinearLayout.LayoutParams, ExactOrigin.CarrierY {
@@ -358,8 +359,6 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
         // HA's sections are `overflow: visible`: a card that spills past its section (layout-card's tracks) draws on.
         clipChildren = false
         clipToPadding = false
-        showDividers = SHOW_DIVIDER_MIDDLE
-        dividerDrawable = GradientDrawable().apply { setSize(0, rowGapPx) }
     }
 
     override fun setVisibility(visibility: Int) {
@@ -391,27 +390,26 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
     // its sections' exact heights, which [onLayout] moves them by (#3007 review).
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val fy = ExactOrigin.ofY(this)
         ExactHeight.settleFractionsY(
-            this,
+            this, fy = fy, gap = rowGap,
             onLayOutAgain = { c -> if (c !in layOutAgainY) layOutAgainY += c },
             onRemeasure = { c -> (c.layoutParams as? SectionParams)?.remeasureY = true },
         ) {
             settlingY = true
-            try {
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            } finally {
-                settlingY = false
-            }
+            try { super.onMeasure(widthMeasureSpec, heightMeasureSpec) } finally { settlingY = false }
         }
-        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
-        val grow = ExactHeight.grownBy(this)
+        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) { exactHeightPx = Float.NaN; return }
+        val frac = ExactHeight.fractions(this, rowGap)
+        exactHeightPx = if (frac.isNaN()) Float.NaN else (measuredHeight + frac).toFloat()
+        val grow = ExactHeight.grownBy(this, fy, rowGap)
         if (grow != 0) setMeasuredDimension(measuredWidth, measuredHeight + grow)
     }
 
     // A section a fraction of a px tall (a heading's) moves the ones under it as GeckoView does (#3005).
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        ExactHeight.stack(this)
+        ExactHeight.stack(this, ExactOrigin.ofY(this), rowGap)
         for (i in layOutAgainY.indices) ExactOrigin.layOutReaders(layOutAgainY[i])
         layOutAgainY.clear()
     }
@@ -424,7 +422,7 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
 internal class SectionsViewLayout(
     context: Context,
     colGap: Float,
-    private val rowGap: Int,
+    private val rowGap: Float,
     private val columnMaxPx: Float?,
     val content: View,
     val header: View?,
@@ -433,6 +431,14 @@ internal class SectionsViewLayout(
     private val tabbable: Boolean = false,
     val footer: ViewFooterLayout? = null,
 ) : ViewGroup(context), BottomInsetTarget {
+    private class ChildParams : LayoutParams(WRAP_CONTENT, WRAP_CONTENT), ExactOrigin.CarrierY { override var originFractionY = 0f }
+    override fun generateDefaultLayoutParams(): LayoutParams = ChildParams()
+    private fun setFractionY(child: View, exactY: Double) {
+        val p = child.layoutParams as? ChildParams ?: return
+        val f = ExactOrigin.fraction(exactY)
+        if (p.originFractionY != f) { p.originFractionY = f; ExactOrigin.remeasureY(child) }
+    }
+    private fun exactHeight(v: View): Double = ExactHeight.of(v, v.measuredHeight).let { if (it.isNaN()) v.measuredHeight.toDouble() else it }
     /** Check a cached grid before its first frame. False asks the caller to build it again. */
     var prepareToShow: (() -> Boolean)? = null
 
@@ -463,7 +469,7 @@ internal class SectionsViewLayout(
     var tabsPadPx = 0
 
     /** Exposed for [InsetScrollView] D-pad scrolling below a sticky footer. */
-    internal val rowGapPx: Int get() = rowGap
+    internal val rowGapPx: Int get() = ExactOrigin.roundHalfUp(rowGap.toDouble())
 
     /** Tab switcher hosted inside this layout right before [footer] so the footer draws and receives taps on top. */
     internal var inlineTabs: SidebarTabsView? = null
@@ -639,23 +645,26 @@ internal class SectionsViewLayout(
         contentLeft = innerLeft
         val docked = sidebarShown() && !singleColumn && !tabsUsed()
         if (!docked) { contentBounds(start, span); if (sidebarShown()) sidebarBounds(start, span) }
-        var y = 0
+        val gapY = rowGap.toDouble()
+        var y = 0.0
         if (headerShown()) {
             header!!.measure(exactly(innerWidth), unspecified)
-            headerTop = rowGap
-            y = rowGap + header.measuredHeight
+            headerTop = ExactOrigin.roundHalfUp(gapY)
+            y = gapY + header.measuredHeight
         } else {
             header?.measure(exactly(innerWidth), unspecified)
         }
-        y += rowGap
-        bodyTop = y
+        y += gapY
+        bodyTop = ExactOrigin.roundHalfUp(y)
+        setFractionY(contentBox, y)
         if (tabsUsed()) {
             // One tab at a time, where the content starts, with room under it for the pill.
+            setFractionY(sideBox!!, y)
             contentBox.measure(exactly(innerWidth), unspecified)
-            sideBox!!.measure(exactly(innerWidth), unspecified)
+            sideBox.measure(exactly(innerWidth), unspecified)
             sideTop = bodyTop
             sideLeft = innerLeft
-            y += (if (sidebarTab) sideBox.measuredHeight else contentBox.measuredHeight) + tabsPadPx
+            y += (if (sidebarTab) exactHeight(sideBox) else exactHeight(contentBox)) + tabsPadPx
         } else if (docked) {
             // `[content-start] repeat(content columns, 1fr) [sidebar-start] 1fr`, the column gap between every two: the
             // content's columns and one more, whatever `--column-count` (a sidebar beside sections all hidden: one
@@ -671,22 +680,24 @@ internal class SectionsViewLayout(
             sideLeft = ExactOrigin.roundHalfUp(sideStart)
             contentBounds(contentStart, body)
             sidebarBounds(sideStart, side)
+            setFractionY(sideBox!!, y)
             contentBox.measure(exactly(ExactOrigin.roundHalfUp(contentStart + body) - contentLeft), unspecified)
-            sideBox!!.measure(exactly(ExactOrigin.roundHalfUp(sideStart + side) - sideLeft), unspecified)
+            sideBox.measure(exactly(ExactOrigin.roundHalfUp(sideStart + side) - sideLeft), unspecified)
             sideTop = bodyTop
-            y += max(contentBox.measuredHeight, sideBox.measuredHeight)
+            y += max(exactHeight(contentBox), exactHeight(sideBox))
         } else {
             contentBox.measure(exactly(innerWidth), unspecified)
-            y += contentBox.measuredHeight
+            y += exactHeight(contentBox)
             if (sidebarShown()) {
-                sideBox!!.measure(exactly(innerWidth), unspecified)
-                y += rowGap
-                sideTop = y
+                y += gapY
+                setFractionY(sideBox!!, y)
+                sideBox.measure(exactly(innerWidth), unspecified)
+                sideTop = ExactOrigin.roundHalfUp(y)
                 sideLeft = innerLeft
-                y += sideBox.measuredHeight
+                y += exactHeight(sideBox)
             }
         }
-        y += rowGap
+        y += gapY
         if (footerShown()) {
             footer!!.measure(exactly(innerWidth), unspecified)
             y += footer.measuredHeight
@@ -700,8 +711,8 @@ internal class SectionsViewLayout(
                 t.measure(exactly(0), exactly(0))
             }
         }
-        ownHeight = y
-        val height = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) max(y, MeasureSpec.getSize(heightMeasureSpec)) else y
+        ownHeight = ExactOrigin.roundHalfUp(y)
+        val height = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) max(ownHeight, MeasureSpec.getSize(heightMeasureSpec)) else ownHeight
         setMeasuredDimension(width, height)
     }
 
@@ -763,7 +774,7 @@ internal class SectionsViewLayout(
         }
         val viewportH = scroller?.height?.takeIf { it > 0 } ?: height
         val flowTop = footerTop(f, height)
-        val stickyTop = scrollY + viewportH - stickyGap(f, f.card, rowGap) - f.measuredHeight
+        val stickyTop = scrollY + viewportH - stickyGap(f, f.card, rowGapPx) - f.measuredHeight
         val renderedTop = min(flowTop, stickyTop).coerceAtLeast(0)
         f.translationY = (renderedTop - flowTop).toFloat()
     }
@@ -772,11 +783,11 @@ internal class SectionsViewLayout(
     fun footerLifted(): Lifted? {
         val f = footer?.takeIf { footerShown() } ?: return null
         val scroller = parent as? View ?: return null
-        val by = stickyGap(f, f.card, rowGap) - rowGap
+        val by = stickyGap(f, f.card, rowGapPx) - rowGapPx
         if (by <= 0) return null
         val at = IntArray(2).also(scroller::getLocationInWindow)
         val x = at[0] + left + f.left + f.card.left
-        val y = at[1] + scroller.height - rowGap - f.height + f.card.top
+        val y = at[1] + scroller.height - rowGapPx - f.height + f.card.top
         return Lifted(android.graphics.Rect(x, y, x + f.card.width, y + f.card.height), by)
     }
 

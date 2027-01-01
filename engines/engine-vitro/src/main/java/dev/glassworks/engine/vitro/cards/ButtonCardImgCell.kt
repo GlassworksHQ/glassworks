@@ -87,14 +87,35 @@ internal class ButtonCardImgCell(
     private fun iconBoxWidth(
         cellW: Int,
         padLR: Int = if (showingPicture) snapSides(picturePad(3, percentWidth(cellW).toFloat()), picturePad(1, percentWidth(cellW).toFloat())).let { it.first + it.second } else 0,
+        innerH: Int? = null,
     ): Int {
         val of = percentWidth(cellW) / ctx.dp
         val most = iconMaxWidth?.let { px(it.px(of, BASE_FONT_PX)) } ?: Int.MAX_VALUE
-        val desired = min(iconWidth?.takeIf { !it.isAuto }?.let { px(it.px(of, BASE_FONT_PX)) } ?: innerWidth(cellW), most)
+        val desired = min(iconWidth?.let { if (it.isAuto) autoWidth(cellW, innerH) else px(it.px(of, BASE_FONT_PX)) } ?: innerWidth(cellW), most)
         return ButtonCardImgFlex.rowShrinkWidth(
-            desired, innerWidth(cellW), padLR, fixedCard, showingPicture, iconWidth?.unit == "%", px(picture.naturalWidthCss),
+            desired, innerWidth(cellW), padLR, fixedCard, showingPicture, iconWidth?.unit == "%",
+            min(ownHeight(innerH)?.let(::widthAt) ?: px(picture.naturalWidthCss), widthAt(mostHeight(innerH))),
         )
     }
+
+    /** `width: auto`: an icon's is the cell's, a picture's comes from its height, else from the file and its `max-height`, and fits the cell. */
+    private fun autoWidth(cellW: Int, innerH: Int?): Int {
+        ownHeight(innerH)?.let { return widthAt(it) }
+        val file = if (showingPicture) px(picture.naturalWidthCss) else 0
+        return min(innerWidth(cellW), min(if (file > 0) file else Int.MAX_VALUE, if (showingPicture) widthAt(mostHeight(innerH)) else Int.MAX_VALUE))
+    }
+
+    /** The picture's own `height`, a % of it only where the cell's height [inner] is known. */
+    private fun ownHeight(inner: Int?): Int? = iconHeight?.takeIf { showingPicture && (it.unit != "%" || inner != null) }?.let { px(it.px((inner ?: 0) / ctx.dp, BASE_FONT_PX)) }
+
+    /** How wide the picture is at its shape when it's [high]: its width where nothing says one, and the least it shrinks to. */
+    private fun widthAt(high: Int): Int = if (high == Int.MAX_VALUE || picture.aspect <= 0f) Int.MAX_VALUE else (high / picture.aspect).roundToInt()
+
+    /**
+     * A picture [iw] wide, without its paddings: its own `height`, which stretches it (`object-fit: fill`), else its shape's. A % is of the
+     * cell's height [inner], and `auto` where that comes from the picture itself.
+     */
+    private fun pictureHeight(iw: Int, inner: Int?): Int = min(ownHeight(inner) ?: (iw * picture.aspect).roundToInt(), mostHeight(inner))
 
     /** The icon's or the picture's `max-height`, a % of it only where the cell's height [inner] is known. */
     private fun mostHeight(inner: Int?): Int =
@@ -113,8 +134,8 @@ internal class ButtonCardImgCell(
     override fun naturalHeight(width: Int): Int {
         val of = percentWidth(width).toFloat()
         val iw = iconBoxWidth(width)
+        if (showingPicture) return pictureHeight(iw, null) + snapSides(picturePad(0, of), picturePad(2, of)).let { it.first + it.second } + endPaddings
         val h = when {
-            showingPicture -> (iw * picture.aspect + picturePad(0, of) + picturePad(2, of)).roundToInt()
             iconHeight != null -> px(iconHeight!!.px(0f, BASE_FONT_PX))
             // A card of fixed height puts the icon out of the flow (`position: absolute`): it sizes nothing.
             fixedCard -> 0
@@ -132,6 +153,7 @@ internal class ButtonCardImgCell(
         val rawIw = iconWidth?.takeIf { !it.isAuto }?.let { geckoPaddingPx(it, inner / ctx.dp, ctx.dp) } ?: inner
         val iw = ButtonCardImgFlex.exactRowShrinkWidth(rawIw, inner, fixedCard, showingPicture)
         val h = when {
+            showingPicture && iconHeight?.unit?.let { it != "%" } == true -> geckoPaddingPx(iconHeight!!, 0f, ctx.dp) + picturePad(0, inner) + picturePad(2, inner)
             showingPicture -> if (iw.isNaN()) iw else {
                 val image = geckoPaddingPx(ButtonCardCss.Length(iw / ctx.dp * picture.aspect, "px"), 0f, ctx.dp)
                 image + picturePad(0, inner) + picturePad(2, inner)
@@ -152,15 +174,16 @@ internal class ButtonCardImgCell(
             val (left, right) = snapSides(picturePad(3, of), picturePad(1, of))
             val (top, bottom) = snapSides(picturePad(0, of), picturePad(2, of))
             picture.setPadding(left, top, right, bottom)
+            picture.stretched = ownHeight(innerH) != null
         }
-        val iw = iconBoxWidth(w, if (showingPicture) picture.paddingLeft + picture.paddingRight else 0)
+        val iw = iconBoxWidth(w, if (showingPicture) picture.paddingLeft + picture.paddingRight else 0, innerH)
         val outerWidth = if (showingPicture) iw + picture.paddingLeft + picture.paddingRight else iw
         val rawH = when {
-            showingPicture -> (iw * picture.aspect).roundToInt() + picture.paddingTop + picture.paddingBottom
+            showingPicture -> pictureHeight(iw, innerH) + picture.paddingTop + picture.paddingBottom
             iconHeight != null -> px(iconHeight!!.px(innerH / ctx.dp, BASE_FONT_PX))
             else -> innerH
         }
-        val ih = ButtonCardImgFlex.capHeight(rawH, innerH, iconMaxHeight, iconMaxHeightNone, showingPicture, ::px, ctx.dp, BASE_FONT_PX)
+        val ih = if (showingPicture) rawH else ButtonCardImgFlex.capHeight(rawH, innerH, iconMaxHeight, iconMaxHeightNone, ::px, ctx.dp, BASE_FONT_PX)
         for (i in 0 until childCount) {
             getChildAt(i).measure(MeasureSpec.makeMeasureSpec(outerWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ih.coerceAtLeast(0), MeasureSpec.EXACTLY))
         }
@@ -171,10 +194,13 @@ internal class ButtonCardImgCell(
         val w = right - left
         val h = bottom - top
         val pl = padPx(3); val pr = padPx(1); val pt = padPx(0); val pb = padPx(2)
+        // `ha-state-icon { margin: auto }` takes the free room before either alignment does, unless a card of fixed height has the icon
+        // out of the flow. A picture has no such margin.
+        val centered = !showingPicture && !fixedCard
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
-            val x = when (justify) {
+            val x = when (if (centered) "center" else justify) {
                 "flex-start", "start", "left" -> pl
                 "flex-end", "end", "right" -> w - pr - c.measuredWidth
                 // GeckoView halves the free room in app units and snaps the icon to the nearest device px, a half
@@ -184,7 +210,7 @@ internal class ButtonCardImgCell(
                 // px down (the card's `4%` padding), so the same rounding down the card isn't known to hold.
                 else -> pl + GeckoSnap.snap(GeckoSnap.au((w - pl - pr - c.measuredWidth).toFloat(), ctx.dp) / 2, ctx.dp)
             }
-            val y = when (alignItems) {
+            val y = when (if (centered) "center" else alignItems) {
                 "flex-start", "start" -> pt
                 "flex-end", "end" -> h - pb - c.measuredHeight
                 else -> pt + (h - pt - pb - c.measuredHeight) / 2

@@ -101,6 +101,10 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
 
     private fun rowHeight(b: Beside): Float = (besidePx - (b.top + b.bottom) * ctx.dp) / max(1, entries.size)
 
+    /** The legend's exact height in device px after its last measure ([dev.glassworks.engine.vitro.ui.ExactHeight]). */
+    internal var exactHeightPx: Float = 0f
+        private set
+
     private fun measureBeside(b: Beside, room: Int, height: Int) {
         val cap = min(200f * ctx.dp, room * 0.4f)
         val row = MeasureSpec.makeMeasureSpec(max(0f, rowHeight(b)).toInt(), MeasureSpec.EXACTLY)
@@ -112,6 +116,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
             li.measure(MeasureSpec.makeMeasureSpec(ceil(cap).toInt(), MeasureSpec.AT_MOST), row)
         }
         fit = entries.size
+        exactHeightPx = height.toFloat()
         setMeasuredDimension(Math.round(widest), height)
     }
 
@@ -393,7 +398,6 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
 
     /** An entry's height: 24 px, or 40 on a touch screen (`li:has(.legend-toggle)`). */
     private val entryH get() = Math.round((if (touch) 40f else 24f) * ctx.dp)
-    private val topPad get() = Math.round(12f * ctx.dp)
 
     /** The views in the flow: collapsed, the entries that fit and the chip; expanded, all of them and the chip. */
     private fun shown(): List<View> {
@@ -446,9 +450,11 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         }
         val rowList = rows(w)
         // Each row is as high as its tallest item (`align-items: center`): a row of only the chip is 24 px.
-        val natural = if (rowList.isEmpty()) (if (padWhenEmpty) topPad else 0) else topPad + rowList.sumOf { r -> r.maxOf { it.measuredHeight } } + Math.round((rowList.size - 1) * rowGap)
+        val exactNatural = if (rowList.isEmpty()) (if (padWhenEmpty) 12f * ctx.dp else 0f)
+            else 12f * ctx.dp + rowList.sumOf { r -> (if (touch && r.any { it !== chip }) 40.0 else 24.0) * ctx.dp }.toFloat() + (rowList.size - 1) * rowGap
+        exactHeightPx = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec).toFloat() else exactNatural
         // A fixed slot caps the legend (`max-height: 60%`): the rows past it are cut off, as HA's scroll out of view.
-        setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else natural)
+        setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else ExactOrigin.roundHalfUp(exactNatural.toDouble()))
     }
 
     /** How far the finger that's down is moved, so the space between two entries is half the one's and half the other's. */
@@ -483,21 +489,21 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
             }
         }
         beside?.let { return layOutBeside(it, r - l) }
-        var y = topPad.toFloat()
+        var y = 12.0 * ctx.dp
         val w = r - l
         // The `ul` wraps from the inline start: from the right in a right-to-left page (#3027). The rows are placed by hand,
         // which Android's own direction doesn't flip, so a page laid out right to left by Android reads so too (#3222 review).
         val rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)
-        val from = origin()
+        val from = origin().toDouble()
         for (row in rows(w)) {
             val total = row.sumOf { exactWidth(it).toDouble() }.toFloat() + gap * (row.size - 1)
-            val rowH = row.maxOf { it.measuredHeight }
+            val rowH = (if (touch && row.any { it !== chip }) 40.0 else 24.0) * ctx.dp
             var x = (w - total) / 2f
             for (c in if (rtl) row.asReversed() else row) {
-                val exact = from + y + (rowH - c.measuredHeight) / 2f
-                val top = ExactOrigin.roundHalfUp(exact.toDouble())
+                val exact = from + y + (rowH - c.measuredHeight) / 2.0
+                val top = ExactOrigin.roundHalfUp(exact)
                 c.layout(Math.round(x), top, Math.round(x) + c.measuredWidth, top + c.measuredHeight)
-                centerIn(c as ViewGroup, exact, top)
+                centerIn(c as ViewGroup, exact.toFloat(), top)
                 placeTexts(c, x)
                 x += exactWidth(c) + gap
             }

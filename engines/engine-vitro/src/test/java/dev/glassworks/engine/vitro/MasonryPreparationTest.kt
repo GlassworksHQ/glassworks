@@ -95,7 +95,7 @@ class MasonryPreparationTest {
         }
     }
 
-    private inner class Run(val dash: DashboardConfig, val store: EntityStore = EntityStore(), config: JSONObject = JSONObject()) {
+    private inner class Run(val dash: DashboardConfig, val store: EntityStore = EntityStore(), config: JSONObject = JSONObject(), islandBudget: Int? = null) {
         val owner = VitroView(activity, store, Color.BLACK)
         val calls = mutableListOf<String>()
         val work = Opening()
@@ -118,6 +118,7 @@ class MasonryPreparationTest {
         }
 
         init {
+            if (islandBudget != null) owner.islands.islandBudget = islandBudget
             owner.currentUserId = { user }
             owner.haOrigin = { FakeHaServer.BASE }
             owner.resourcesList = emptyList()
@@ -298,24 +299,27 @@ class MasonryPreparationTest {
         }
     }
 
-    private fun rows() = (0 until 60).joinToString { i ->
-        if (i % 4 == 1) heavy else simple
+    private fun rows(late: String = heavy) = (0 until 60).joinToString { i ->
+        if (i % 4 == 1) late else simple
     }
+
+    /** Vitro has no renderer for this type: a web card. */
+    private val web = """{"type":"custom:acme-card"}"""
 
     private fun Run.track(): MutableList<ProbeCard> {
         val made = mutableListOf<ProbeCard>()
         owner.testCards = { card, _ ->
             val key = dash.views[1].cards.indexOfFirst { it === card }
             check(key >= 0)
-            val dp = if (card.type == "history-graph") 239.25f else 147.6f
+            val dp = if (card.type != "markdown") 239.25f else 147.6f
             ProbeCard(key, dp * activity.resources.displayMetrics.density).also { made += it }
         }
         return made
     }
 
-    private fun compareLayouts(midBuild: Boolean = false) {
-        val dash = dashboard(rows())
-        val cold = Run(dash)
+    private fun compareLayouts(midBuild: Boolean = false, late: String = heavy) {
+        val dash = dashboard(rows(late))
+        val cold = Run(dash, islandBudget = 60)
         val expected = cold.track()
         cold.open()
         assertTrue("cold open: ${cold.calls}", expected.isNotEmpty())
@@ -323,7 +327,7 @@ class MasonryPreparationTest {
         cold.drain()
         cold.draw()
         val bounds = expected.associate { it.key to it.bounds() }
-        val run = Run(dash)
+        val run = Run(dash, islandBudget = 60)
         val made = run.track()
         if (midBuild) {
             idle()
@@ -375,6 +379,21 @@ class MasonryPreparationTest {
 
     @Test @Config(qualifiers = "w1024dp-h600dp-land-420dpi")
     fun firstDrawAndScrollingAtTwoAndFiveEighths() = compareLayouts()
+
+    @Test fun webCardsAtOne() = compareLayouts(late = web)
+    @Test fun webCardsAsAnIdleSliceSequenceRuns() = compareLayouts(midBuild = true, late = web)
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-213dpi")
+    fun webCardsAtOneAndAThird() = compareLayouts(late = web)
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-hdpi")
+    fun webCardsAtOneAndAHalf() = compareLayouts(late = web)
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-xhdpi")
+    fun webCardsAtTwo() = compareLayouts(late = web)
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-420dpi")
+    fun webCardsAtTwoAndFiveEighths() = compareLayouts(late = web)
 
     private fun timerBar(view: View): TileTimerProgress? = when (view) {
         is TileTimerProgress -> view
@@ -571,13 +590,22 @@ class MasonryPreparationTest {
         val excluded = listOf(
             """{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{},"show_empty":false}""",
             """{"type":"entity-filter","show_empty":false,"entities":["light.one"],"state_filter":["on"]}""",
+            // One of Home Assistant's own pages: the whole view opens there.
             """{"type":"iframe","url":"/local/example"}""",
             """{"type":"markdown","content":"Fixed","card_mod":{"style":":host { position: fixed; bottom: 16px; right: 16px; }"}}""",
-            """{"type":"custom:unknown-card"}""",
         )
         for (card in excluded) {
             val run = Run(dashboard("$simple,$card"))
             assertTrue(card, run.owner.idlePreparer.rankedCandidates(run.dash).isEmpty())
+        }
+    }
+
+    @Test fun aWebCardOrAnIframeAloneKeepsAPageCold() {
+        for (card in listOf("""{"type":"iframe","url":"https://example.com"}""", web)) {
+            for ((cards, expected) in listOf(card to emptyList(), "$simple,$card" to listOf(1))) {
+                val run = Run(dashboard(cards))
+                assertEquals(cards, expected, run.owner.idlePreparer.rankedCandidates(run.dash))
+            }
         }
     }
 }

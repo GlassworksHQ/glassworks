@@ -843,7 +843,11 @@ const drawsNothing = (card: Obj): boolean => isPopUp(card) || isOldStack(card);
 /** A Bubble card's sub-buttons, in groups or not. */
 function subButtons(card: Obj): Obj[] {
   const sub = card.sub_button;
-  const given = card.card_type === "sub-buttons" ? (isObj(sub) ? sub.bottom : []) : sub;
+  const given = card.card_type === "sub-buttons"
+    ? (isObj(sub) ? sub.bottom : [])
+    : card.card_type === "pop-up" && isObj(sub)
+      ? sub.main
+      : sub;
   const items: unknown[] = Array.isArray(given) ? given : isObj(given) ? [given.main, given.bottom].flatMap((s) => (Array.isArray(s) ? s : [])) : [];
   return items.flatMap((b) => (isObj(b) && Array.isArray(b.group) ? (b.group as unknown[]) : [b])).filter(isObj);
 }

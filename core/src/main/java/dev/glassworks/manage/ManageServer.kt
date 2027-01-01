@@ -984,7 +984,7 @@ class ManageServer(
             }
             path == "/log/diagnostics.txt" -> diagnostics()
             path == "/security" && req.query["edit"] == null -> securityResponse(200, status, viewer, s.id, notice(req.query["done"]), req.query["usb"], req.query["net"])
-            path == "/about" -> html(200, pages.about(status, viewer))
+            path == "/about" -> html(200, pages.about(status, viewer, host.optimization(), req.query[ManagePages.LIVE_PARAM] == "off"))
             path == ManageBackup.PATH -> backup.page(req, s.id, viewer)
             path == ManageBackup.DOWNLOAD -> backup.download(who(s))
             path == ManagePages.PANELS -> panels(status, viewer, s.id)
@@ -1357,6 +1357,15 @@ class ManageServer(
             "/action/reload" -> run("reload", "reload the dashboard", a::reloadDashboard)
             "/action/restart" -> run("restart", "restart the app", a::restartApp)
             "/action/update" -> run("update", "check for updates", a::checkForUpdates)
+            "/action/optimize" -> {
+                if (s.with == SignedInWith.HOME_ASSISTANT) {
+                    stillAdministrator(s, CheckFor.ACTION)?.let { problem ->
+                        return html(403, pages.overview(host.status(), viewer, a, null, host.update(), problem = problem))
+                    }
+                }
+                if (host.optimize()) event("${who(s)}: ${manageText("manage.about.optimize")}")
+                HttpResponse.seeOther("/about")
+            }
             "/action/reboot" -> {
                 if (!a.canReboot) return HttpResponse.seeOther("/")
                 if (s.with == SignedInWith.HOME_ASSISTANT) {

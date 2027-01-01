@@ -13,8 +13,13 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.drawnBaseline
+import dev.glassworks.engine.vitro.cards.tileLinePx
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -22,9 +27,14 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.LayerPool
+import dev.glassworks.engine.vitro.ui.TileLineSpec
+import dev.glassworks.engine.vitro.ui.TileRowMetrics
+import dev.glassworks.engine.vitro.ui.TileVerticalInput
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.dropBuiltViews
+import dev.glassworks.engine.vitro.ui.tileVerticalGeometry
 import java.time.Duration
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -66,8 +76,8 @@ class PopUpHostTest {
     private fun tile(name: String) = """{"type": "tile", "entity": "light.kitchen", "name": "$name"}"""
     private fun new(vararg cards: String, options: String = "") =
         """{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen", $options "cards": [${cards.joinToString()}]}"""
-    private fun old(vararg cards: String) =
-        """{"type": "vertical-stack", "cards": [{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen"}, ${cards.joinToString()}]}"""
+    private fun old(vararg cards: String, options: String = "") =
+        """{"type": "vertical-stack", "cards": [{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", $options "name": "Kitchen"}, ${cards.joinToString()}]}"""
 
     private fun dashboard(popUp: String, type: String = "masonry"): String {
         val cards = """${tile("On the dashboard")}, $popUp"""
@@ -102,6 +112,7 @@ class PopUpHostTest {
     }
 
     private fun sheet(): BubblePopUpSheet = vv.popUps.sheet!!
+    private fun sheetHash(): String = org.robolectric.util.ReflectionHelpers.getField<dev.glassworks.engine.vitro.model.BubblePopUp>(sheet(), "popUp").hash
 
     private fun tap(x: Float, y: Float) {
         for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(0, 0, a, x, y, 0).let { vv.dispatchTouchEvent(it); it.recycle() }
@@ -373,15 +384,31 @@ class PopUpHostTest {
             new(tile("Inside")) to true, old(tile("Inside")) to true, new(island) to true,
             new(tile("Inside"), options = """"popup_mode":"default","popup_style":"bubble","shadow_opacity":"0","close_on_click":false,
                 "auto_close":0,"background_update":false,"show_previous_button":false,"with_bottom_offset":false,""") to true,
+            new(tile("Inside"), options = """"auto_close":100,"open_action":{"action":"toggle"},"close_action":{"action":"perform-action","perform_action":"script.done"},""") to true,
+            new(tile("Inside"), options = """"auto_close":"60000","is_sidebar_hidden":true,"back_open":false,"width_mobile":"100%","slide_to_close_distance":400,""") to true,
+            new(tile("Inside"), options = """"auto_close":"0",""") to true,
+            new(tile("Inside"), options = """"auto_close":"",""") to true,
+            new(tile("Inside"), options = """"auto_close":false,""") to true,
             new(tile("Inside"), options = """"shadow_opacity":1,""") to false,
             new(tile("Inside"), options = """"close_on_click":true,""") to false,
             new(tile("Inside"), options = """"close_on_click":"false",""") to false,
-            new(tile("Inside"), options = """"auto_close":100,""") to false,
+            new(tile("Inside"), options = """"auto_close":-1,""") to false,
+            new(tile("Inside"), options = """"auto_close":true,""") to false,
+            new(tile("Inside"), options = """"auto_close":"soon",""") to false,
+            new(tile("Inside"), options = """"open_action":{"action":"fire-dom-event","browser_mod":{}},""") to false,
             new(tile("Inside"), options = """"popup_style":"classic",""") to false,
             new(tile("Inside"), options = """"popup_mode": "centered",""") to false,
-            // Sub-buttons at the header's end are drawn, along its bottom not: an empty list there is none.
+            // renderHeaderButton (cards/pop-up/create.js:198) clears sub_button.bottom after setConfig (src/index.js:68-82, 505) validates it.
             new(tile("Inside"), options = """"sub_button": {"main": [{"icon": "mdi:fan"}], "bottom": []},""") to true,
-            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"icon": "mdi:fan"}]},""") to false,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"icon": "mdi:fan", "name": "Fan"}]},""") to true,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"group": [{"icon": "mdi:fan", "name": "Fan"}]}]},""") to true,
+            new(tile("Inside"), options = """"sub_button": {"main_layout": "rows", "main": [{"icon": "mdi:fan"}], "bottom": [{"icon": "mdi:lamp"}]}, "rows": 2,""") to true,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": "not-a-list"},""") to false,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": {"icon": "mdi:fan"}},""") to false,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"name": {"states('light.a')": null}}]},""") to false,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"icon": {"mdi:fan": null}}]},""") to false,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"group": [{"name": {"bad": 1}}]}]},""") to false,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"group": [{"icon": {"bad": 1}}]}]},""") to false,
             new(tile("Inside"), options = """"button_type": "slider", "entity": "light.desk",""") to false,
             new("""{"type": "map", "entities": []}""") to false,
             new(List(20) { island }.joinToString()) to false,
@@ -952,5 +979,936 @@ class PopUpHostTest {
         assertTrue("active view budget recorded before drop", vv.viewCache.layerBudgets.isNotEmpty())
         vv.dropBuiltViews(keepIslands = false)
         assertTrue("dropBuiltViews clears layerBudgets", vv.viewCache.layerBudgets.isEmpty())
+    }
+
+    // ---- pop-up lifecycle: auto_close, close_on_click, open_action, close_action
+
+    private fun setupLifecycleSession(
+        isAdmin: Boolean = true,
+        services: MutableList<String> = ArrayList(),
+        navigations: MutableList<String> = ArrayList(),
+    ) {
+        dev.glassworks.engine.vitro.ui.OpenWindows.page(vv)
+        vv.useTestSession(
+            testSession(
+                store = store,
+                haBase = FakeHaServer.BASE,
+                accessToken = { FakeHaServer.TOKEN },
+                haConfig = { JSONObject().put("version", version) },
+                haUser = { JSONObject().put("id", "user-1").put("is_admin", isAdmin) },
+                callService = { domain, service, _, _ -> services += "$domain.$service" },
+                navigate = { path ->
+                    navigations += path
+                    val at = path.indexOf('#')
+                    if (at >= 0) follow(path.substring(at))
+                },
+                showToast = vv::showToast,
+            ),
+        )
+    }
+
+    private fun touchAt(action: Int, x: Float, y: Float, downTime: Long, eventTime: Long = downTime) {
+        val ev = MotionEvent.obtain(downTime, eventTime, action, x, y, 0)
+        vv.dispatchTouchEvent(ev)
+        ev.recycle()
+    }
+
+    private fun centerOf(v: View): Pair<Float, Float> {
+        val on = IntArray(2).also(v::getLocationInWindow)
+        val page = IntArray(2).also(vv::getLocationInWindow)
+        return (on[0] - page[0] + v.width / 2f) to (on[1] - page[1] + v.height / 2f)
+    }
+
+    @Test fun autoCloseClosesAfterDelayResetsOnTouchAndIgnoresZeroOrEmpty() {
+        for (disabled in listOf("0", "\"0\"", "\"\"", "false")) {
+            url = url.substringBefore('#')
+            show(dashboard(new(tile("Inside"), options = """"auto_close": $disabled,""")))
+            follow("#kitchen")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+            assertTrue("auto_close=$disabled stays open", vv.popUps.showing)
+            vv.popUps.close(); settle()
+        }
+
+        // Numeric string and positive number arm after open settle, reset on touch inside, then close.
+        for (raw in listOf("2000", "\"2000\"")) {
+            url = url.substringBefore('#')
+            show(dashboard(new(tile("Inside"), options = """"auto_close": $raw,""")))
+            follow("#kitchen")
+            assertTrue(vv.popUps.showing)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000))
+            assertTrue("still open before deadline", vv.popUps.showing)
+            val s = sheet().shell
+            val cx = (s.left + s.right) / 2f
+            val cy = (s.top + s.bottom) / 2f
+            touchAt(MotionEvent.ACTION_DOWN, cx, cy, 100L)
+            touchAt(MotionEvent.ACTION_UP, cx, cy, 100L, 120L)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1500))
+            assertTrue("touch inside reset auto_close", vv.popUps.showing)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+            assertFalse("closes after full reset window", vv.popUps.showing)
+            settle()
+        }
+    }
+
+    @Test fun autoCloseDefersDuringDragMoreInfoDialogAndEditTextFocusAndStopsOnDetach() {
+        dev.glassworks.engine.vitro.ui.OpenWindows.page(vv)
+        show(dashboard(new(tile("Inside"), options = """"auto_close": 2000,""")))
+        follow("#kitchen")
+        val s = sheet().shell
+        val cx = (s.left + s.right) / 2f
+        val cy = (s.top + s.bottom) / 2f
+
+        // 1. Finger held down (drag in progress): never cuts off the drag.
+        touchAt(MotionEvent.ACTION_DOWN, cx, cy, 10L)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2500))
+        assertTrue("held finger defers auto_close", vv.popUps.showing)
+        touchAt(MotionEvent.ACTION_UP, cx, cy, 10L, 2510L)
+
+        // 2. More Info over the pop-up defers auto_close.
+        vv.openMoreInfo("light.kitchen", null)
+        settle(100)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2500))
+        assertTrue("More Info defers auto_close", vv.popUps.showing)
+        vv.closeMoreInfo()
+        settle(100)
+        assertTrue("still open right after closing More Info", vv.popUps.showing)
+
+        // 3. Open menu / window over the pop-up defers auto_close.
+        var menuOpen = true
+        dev.glassworks.engine.vitro.ui.OpenWindows.add(
+            dev.glassworks.engine.vitro.ui.OpenWindows.Window(activity, sheet(), menu = true, showing = { menuOpen }, close = { menuOpen = false }),
+        )
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2500))
+        assertTrue("open menu defers auto_close", vv.popUps.showing)
+        menuOpen = false
+
+        // 4. Focused EditText with active typing inside the pop-up defers auto_close.
+        val input = android.widget.EditText(activity).apply { isFocusable = true; isFocusableInTouchMode = true }
+        sheet().shell.addView(input)
+        assertTrue(input.requestFocus())
+        input.setText("typing")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2500))
+        assertTrue("actively typed EditText defers auto_close", vv.popUps.showing)
+        input.clearFocus()
+        sheet().shell.removeView(input)
+
+        // 5. Detach cancels timers so nothing closes while detached; reattach resumes without re-opening.
+        val parent = vv.parent as ViewGroup
+        parent.removeView(vv)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5000))
+        assertTrue("timer stopped while detached", vv.popUps.showing)
+        parent.addView(vv)
+        settle(100)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2500))
+        assertFalse("resumed timer closes after reattach", vv.popUps.showing)
+        settle()
+    }
+
+    @Test fun openAndCloseActionsFireOncePerRealOpenCloseIncludingDirectHashAndNeverOnRebuildWakeReconnectReloadOrRestore() {
+        val services = ArrayList<String>()
+        setupLifecycleSession(services = services)
+        val pop = new(
+            tile("Inside"),
+            options = """"entity":"light.kitchen","open_action":{"action":"perform-action","perform_action":"script.opened"},"close_action":{"action":"perform-action","perform_action":"script.closed"},""",
+        )
+
+        // 1. Direct page open with #hash fires open_action once (matches Bubble create.js:167 -> completePopupOpen).
+        url = "https://ha.example/lovelace/a#kitchen"
+        show(dashboard(pop))
+        assertEquals(listOf("script.opened"), services)
+
+        // 2. View rebuild (theme change) rebuilds the sheet and does NOT fire open_action or close_action.
+        val beforeRebuild = sheet()
+        vv.setThemes(ThemeCatalog("rebuilt", themes = mapOf("rebuilt" to ThemeCatalog.ThemeDefinition(mapOf("primary-color" to "#123456")))))
+        settle()
+        assertNotSame("view rebuild replaced the sheet", beforeRebuild, sheet())
+        assertEquals("view rebuild must not re-fire", listOf("script.opened"), services)
+
+        // 3. Panel wake (activityShown false->true and detach/reattach) does NOT fire open_action or close_action.
+        vv.activityShown = false
+        vv.activityShown = true
+        val parent = vv.parent as ViewGroup
+        parent.removeView(vv)
+        parent.addView(vv)
+        settle()
+        assertEquals("panel wake must not re-fire", listOf("script.opened"), services)
+
+        // 4. Connection restored does NOT fire open_action or close_action.
+        vv.connectionRestored()
+        settle()
+        assertEquals("reconnect must not re-fire", listOf("script.opened"), services)
+
+        // 5. Dashboard config reload (including with a new view inserted before view "a") restores in place without firing.
+        val reloaded = """{"views": [{"path": "intro", "cards": [${tile("Intro")}]}, {"path": "a", "cards": [${tile("On the dashboard")}, $pop]}]}"""
+        show(reloaded, at = "a")
+        assertEquals("config reload / restore must not re-fire", listOf("script.opened"), services)
+
+        // 6. Real close fires close_action exactly once (second close while dismissing is a no-op).
+        assertTrue(vv.popUps.close())
+        assertFalse(vv.popUps.close())
+        settle()
+        assertEquals(listOf("script.opened", "script.closed"), services)
+
+        // 7. Switching directly from #kitchen to #bath suppresses #kitchen's close_action (!hasIncomingPopupNavigation).
+        services.clear()
+        val bath = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#bath","name":"Bath","open_action":{"action":"perform-action","perform_action":"script.bath_open"},"close_action":{"action":"perform-action","perform_action":"script.bath_close"},"cards":[${tile("Bath")}]}"""
+        url = "https://ha.example/lovelace/a"
+        show("""{"views":[{"path":"a","cards":[${tile("Home")}, $pop, $bath]}]}""")
+        follow("#kitchen")
+        assertEquals(listOf("script.opened"), services)
+        follow("#bath")
+        assertEquals("switching pop-ups skips outgoing close_action", listOf("script.opened", "script.bath_open"), services)
+        vv.popUps.close(); settle()
+        assertEquals(listOf("script.opened", "script.bath_open", "script.bath_close"), services)
+    }
+
+    @Test fun openActionLoopGuardPreventsCircularAndSelfPopUpNavigation() {
+        val navs = ArrayList<String>()
+        setupLifecycleSession(navigations = navs)
+        val selfPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#self","name":"Self","open_action":{"action":"navigate","navigation_path":"#self"},"cards":[${tile("Self")}]}"""
+        val aPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#a","name":"A","open_action":{"action":"navigate","navigation_path":"#b"},"cards":[${tile("A")}]}"""
+        val bPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#b","name":"B","open_action":{"action":"navigate","navigation_path":"#a"},"cards":[${tile("B")}]}"""
+        url = "https://ha.example/lovelace/a"
+        show("""{"views":[{"path":"a","cards":[${tile("Home")}, $selfPop, $aPop, $bPop]}]}""")
+
+        follow("#self")
+        assertTrue("self-navigating open_action stays open without looping", vv.popUps.showing)
+        assertEquals(listOf("/#self"), navs)
+        vv.popUps.close(); settle()
+
+        navs.clear()
+        follow("#a")
+        assertTrue("circular A->B->A stops at B without looping", vv.popUps.showing)
+        assertEquals(listOf("/#b", "/#a"), navs)
+        vv.popUps.close(); settle()
+    }
+
+    @Test fun openAndCloseActionsUseTheSharedTapPathForConfirmationAdminAndMissingEntity() {
+        val services = ArrayList<String>()
+        val navs = ArrayList<String>()
+        setupLifecycleSession(isAdmin = false, services = services, navigations = navs)
+
+        // 1. Confirmation blocks open_action until confirmed.
+        val confirmed = new(tile("Inside"), options = """"open_action":{"action":"perform-action","perform_action":"script.guarded","confirmation":{"text":"Run?"}},""")
+        show(dashboard(confirmed))
+        follow("#kitchen")
+        assertTrue("confirmation dialog must gate open_action", services.isEmpty())
+        assertTrue("confirmation dialog is open", dev.glassworks.engine.vitro.ui.OpenWindows.hasModalDialog(vv))
+        dev.glassworks.engine.vitro.ui.OpenWindows.leave(vv)
+        vv.popUps.close(); settle()
+
+        // 2. Non-admin check blocks Home panel admin fire-dom-event.
+        val adminOnly = new(tile("Inside"), options = """"open_action":{"action":"fire-dom-event","home_panel":{"type":"add_integration"}},""")
+        url = "https://ha.example/home/overview"
+        show(dashboard(adminOnly))
+        follow("#kitchen")
+        assertTrue("non-admin open_action blocked by shared path", navs.isEmpty())
+        vv.popUps.close(); settle()
+
+        // 3. Missing entity on toggle triggers HA's shared missing-entity toast and calls no service.
+        vv.toastsHost.clear()
+        val missingToggle = new(tile("Inside"), options = """"open_action":{"action":"toggle"},""")
+        url = "https://ha.example/lovelace/a"
+        show(dashboard(missingToggle))
+        follow("#kitchen")
+        assertTrue("toggle without entity calls no service", services.isEmpty())
+        assertTrue("shared tap path shows missing-entity toast", vv.toastsHost.activeToastView != null)
+        vv.popUps.close(); settle()
+    }
+
+    @Test fun standaloneCloseActionWaitsForExitSlidePlusFrameAndLegacyRunsAtOnce() {
+        val services = ArrayList<String>()
+        setupLifecycleSession(services = services)
+
+        // 1. Standalone pop-up: close_action does NOT fire synchronously on close(); it waits for the exit slide + 1 frame.
+        val standalone = new(tile("Inside"), options = """"close_action":{"action":"perform-action","perform_action":"script.standalone_closed"},""")
+        show(dashboard(standalone))
+        follow("#kitchen")
+        assertTrue(vv.popUps.close())
+        assertTrue("standalone close_action must wait for exit slide", services.isEmpty())
+        settle()
+        assertEquals(listOf("script.standalone_closed"), services)
+
+        // 2. Standalone pop-up reopened during exit slide suppresses close_action.
+        services.clear()
+        follow("#kitchen")
+        assertTrue(vv.popUps.close())
+        assertTrue("still waiting for exit slide", services.isEmpty())
+        follow("#kitchen")
+        assertTrue("reopened pop-up is showing", vv.popUps.showing)
+        assertTrue("reopening same pop-up during exit slide cancels close_action", services.isEmpty())
+        vv.popUps.close(); settle()
+        assertEquals(listOf("script.standalone_closed"), services)
+
+        // 3. Another pop-up taking over during exit slide suppresses outgoing close_action.
+        services.clear()
+        val bath = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#bath","name":"Bath","cards":[${tile("Bath")}]}"""
+        url = "https://ha.example/lovelace/a"
+        show("""{"views":[{"path":"a","cards":[${tile("Home")}, $standalone, $bath]}]}""")
+        follow("#kitchen")
+        assertTrue(vv.popUps.close())
+        follow("#bath")
+        assertTrue("another pop-up taking over during exit slide cancels close_action", services.isEmpty())
+        vv.popUps.close(); settle()
+
+        // 4. Legacy (old) pop-up runs close_action immediately on close() (helpers.js:2875).
+        services.clear()
+        val legacy = old(tile("Inside"), options = """"close_action":{"action":"perform-action","perform_action":"script.legacy_closed"},""")
+        url = "https://ha.example/lovelace/a"
+        show(dashboard(legacy))
+        follow("#kitchen")
+        assertTrue(vv.popUps.close())
+        assertEquals("legacy close_action runs synchronously on close()", listOf("script.legacy_closed"), services)
+        settle()
+        assertEquals("legacy close_action fires only once", listOf("script.legacy_closed"), services)
+    }
+
+    @Test fun rebuildOrDetachDuringEntranceSlideStillRunsOpenActionAndAutoCloseOnce() {
+        val services = ArrayList<String>()
+        setupLifecycleSession(services = services)
+        val pop = new(
+            tile("Inside"),
+            options = """"auto_close":1500,"open_action":{"action":"perform-action","perform_action":"script.opened"},""",
+        )
+
+        // 1. Rebuild mid-slide (before entrance animation finishes) must still run open_action once and arm auto_close.
+        show(dashboard(pop))
+        url = url.substringBefore('#') + "#kitchen"
+        vv.popUps.follow(vv.dashboard!!.views[0], url)
+        assertTrue("still mid-slide", sheet().opening)
+        assertTrue("open_action has not fired yet mid-slide", services.isEmpty())
+        vv.setThemes(ThemeCatalog("mid", themes = mapOf("mid" to ThemeCatalog.ThemeDefinition(mapOf("primary-color" to "#223344")))))
+        settle(100)
+        assertEquals("rebuild mid-slide still fires open_action once", listOf("script.opened"), services)
+        assertTrue("still open before auto_close", vv.popUps.showing)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1600))
+        assertFalse("rebuild mid-slide still arms auto_close", vv.popUps.showing)
+        settle()
+
+        // 2. Detach mid-slide then reattach must not fire while detached, and must fire once + arm auto_close on reattach.
+        services.clear()
+        url = url.substringBefore('#')
+        show(dashboard(pop))
+        url = url.substringBefore('#') + "#kitchen"
+        vv.popUps.follow(vv.dashboard!!.views[0], url)
+        assertTrue("still mid-slide", sheet().opening)
+        val parent = vv.parent as ViewGroup
+        parent.removeView(vv)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2000))
+        assertTrue("must not fire open_action while detached", services.isEmpty())
+        assertTrue("must not auto_close while detached", vv.popUps.showing)
+        parent.addView(vv)
+        settle(100)
+        assertEquals("reattach fires open_action once", listOf("script.opened"), services)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1600))
+        assertFalse("reattach arms auto_close", vv.popUps.showing)
+        settle()
+    }
+
+    @Test fun postedOpenActionLoopKeepsAddressAndPopUpInSyncAndTimerLoopRunsFullRounds() {
+        val navs = ArrayList<String>()
+        dev.glassworks.engine.vitro.ui.OpenWindows.page(vv)
+        vv.useTestSession(
+            testSession(
+                store = store,
+                haBase = FakeHaServer.BASE,
+                accessToken = { FakeHaServer.TOKEN },
+                haConfig = { JSONObject().put("version", version) },
+                navigate = { path ->
+                    navs += path
+                    val at = path.indexOf('#')
+                    if (at >= 0 && navs.size <= 10) {
+                        val hash = path.substring(at)
+                        // Simulate VitroEngine moving address and posting navigation on the next main-looper turn.
+                        vv.post {
+                            url = url.substringBefore('#') + hash
+                            vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
+                        }
+                    }
+                },
+            ),
+        )
+        val aPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#a","name":"A","open_action":{"action":"navigate","navigation_path":"#b"},"cards":[${tile("A")}]}"""
+        val bPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#b","name":"B","open_action":{"action":"navigate","navigation_path":"#a"},"cards":[${tile("B")}]}"""
+        url = "https://ha.example/lovelace/a"
+        show("""{"views":[{"path":"a","cards":[${tile("Home")}, $aPop, $bPop]}]}""")
+
+        follow("#a")
+        settle(800)
+        assertTrue("posted open_action loop stops at #b", vv.popUps.showing)
+        assertEquals("visible pop-up is #b", "#b", sheetHash())
+        assertEquals("page address agrees with visible pop-up #b", "https://ha.example/lovelace/a#b", url)
+        assertEquals("loop stopped after A->B->A attempt", listOf("/#b", "/#a"), navs)
+        vv.popUps.close(); settle()
+
+        // User-configured timer loop (auto_close + close_action) takes its full delay each round and touch/Back stay responsive.
+        navs.clear()
+        val ta = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#ta","name":"TA","auto_close":1500,"close_action":{"action":"navigate","navigation_path":"#tb"},"cards":[${tile("TA")}]}"""
+        val tb = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#tb","name":"TB","auto_close":1500,"close_action":{"action":"navigate","navigation_path":"#ta"},"cards":[${tile("TB")}]}"""
+        url = "https://ha.example/lovelace/a"
+        show("""{"views":[{"path":"a","cards":[${tile("Home")}, $ta, $tb]}]}""")
+        follow("#ta")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
+        assertEquals("round 1 stays on #ta for full auto_close", "#ta", sheetHash())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1200))
+        assertEquals("round 1 opens #tb after exit slide", "#tb", sheetHash())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        assertEquals("round 2 stays on #tb for full auto_close", "#tb", sheetHash())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1400))
+        assertEquals("round 2 returns to #ta after exit slide", "#ta", sheetHash())
+        // Touch inside resets the timer window so the person can always interrupt.
+        val s = sheet().shell
+        touchAt(MotionEvent.ACTION_DOWN, (s.left + s.right) / 2f, (s.top + s.bottom) / 2f, 100L)
+        touchAt(MotionEvent.ACTION_UP, (s.left + s.right) / 2f, (s.top + s.bottom) / 2f, 100L, 120L)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000))
+        assertEquals("touch kept #ta open", "#ta", sheetHash())
+        vv.popUps.reset()
+    }
+
+    @Test fun actionLoopGuardExpiresAfterWindowSoLaterUntouchedOpensWorkWhileSlowLoopStillStops() {
+        val navs = ArrayList<String>()
+        var hopDelayMs = 0L
+        dev.glassworks.engine.vitro.ui.OpenWindows.page(vv)
+        vv.useTestSession(
+            testSession(
+                store = store,
+                haBase = FakeHaServer.BASE,
+                accessToken = { FakeHaServer.TOKEN },
+                haConfig = { JSONObject().put("version", version) },
+                navigate = { path ->
+                    navs += path
+                    if (navs.size <= 10) {
+                        val at = path.indexOf('#')
+                        val nextUrl = if (at >= 0) url.substringBefore('#') + path.substring(at) else "https://ha.example$path"
+                        vv.postDelayed({
+                            url = nextUrl
+                            vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
+                        }, hopDelayMs)
+                    }
+                },
+            ),
+        )
+
+        // 1. #a navigates to a plain page via open_action; 10 s later without any touch, asking for #a opens natively.
+        val plainNavPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#a","name":"A","open_action":{"action":"navigate","navigation_path":"/lovelace/a"},"cards":[${tile("A")}]}"""
+        url = "https://ha.example/lovelace/a"
+        show("""{"views":[{"path":"a","cards":[${tile("Home")}, $plainNavPop]}]}""")
+        follow("#a")
+        settle(500)
+        assertFalse("plain-page navigation closed #a", vv.popUps.showing)
+        assertEquals(listOf("/lovelace/a"), navs)
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+        val view = vv.dashboard!!.views[vv.currentViewIndex]
+        url = "https://ha.example/lovelace/a#a"
+        assertTrue("after 10 s untouched, ask() accepts #a natively", vv.popUps.ask(view, url))
+        vv.popUps.shown(view, rebuilt = false)
+        assertTrue("#a opens natively again", vv.popUps.showing)
+        assertEquals("#a", sheetHash())
+        settle(500)
+        assertEquals("reopened #a ran its open_action again", listOf("/lovelace/a", "/lovelace/a"), navs)
+        vv.popUps.reset()
+
+        // 2. A->B->A loop still stops even when each hop takes 1 s (slow panel).
+        navs.clear()
+        hopDelayMs = 1_000L
+        val aPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#a","name":"A","open_action":{"action":"navigate","navigation_path":"#b"},"cards":[${tile("A")}]}"""
+        val bPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#b","name":"B","open_action":{"action":"navigate","navigation_path":"#a"},"cards":[${tile("B")}]}"""
+        url = "https://ha.example/lovelace/a"
+        show("""{"views":[{"path":"a","cards":[${tile("Home")}, $aPop, $bPop]}]}""")
+        follow("#a")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1100))
+        settle(400)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1100))
+        settle(400)
+        assertTrue("slow 1 s/hop A->B->A loop stops at #b", vv.popUps.showing)
+        assertEquals("visible pop-up stays #b", "#b", sheetHash())
+        assertEquals("address agrees with visible pop-up #b", "https://ha.example/lovelace/a#b", url)
+        assertEquals("loop stopped after A->B->A", listOf("/#b", "/#a"), navs)
+        vv.popUps.close(); settle()
+    }
+
+    @Test fun autoClosePausesWhileHiddenBehindWebFrontendActivityStoppedOrAsleepAndRestartsFullTimeOnReturn() {
+        val services = ArrayList<String>()
+        setupLifecycleSession(services = services)
+        val pop = new(
+            tile("Inside"),
+            options = """"auto_close":2000,"open_action":{"action":"perform-action","perform_action":"script.opened"},""",
+        )
+
+        // 1. Opening while hidden behind web frontend (dashboardShown = false) must not fire open_action or auto_close.
+        vv.dashboardShown = false
+        show(dashboard(pop))
+        follow("#kitchen")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5000))
+        assertTrue("hidden behind web frontend: open_action deferred", services.isEmpty())
+        assertTrue("hidden behind web frontend: stays open", vv.popUps.showing)
+        vv.dashboardShown = true
+        settle(100)
+        assertEquals("returning to dashboard fires open_action once", listOf("script.opened"), services)
+
+        // 2. Halfway through auto_close, hiding behind web frontend pauses; returning restarts full 2000 ms.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1200))
+        assertTrue(vv.popUps.showing)
+        vv.dashboardShown = false
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5000))
+        assertTrue("paused while hidden behind web frontend", vv.popUps.showing)
+        vv.dashboardShown = true
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1500))
+        assertTrue("restarted full 2000 ms on return from web frontend", vv.popUps.showing)
+
+        // 3. Activity stopped pauses; returning restarts full 2000 ms.
+        vv.activityShown = false
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5000))
+        assertTrue("paused while activity stopped", vv.popUps.showing)
+        vv.activityShown = true
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1500))
+        assertTrue("restarted full 2000 ms on activity resume", vv.popUps.showing)
+
+        // 4. Screen asleep (cover dark) pauses; waking restarts full 2000 ms, then closes after full delay.
+        vv.cover.setDark(true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5000))
+        assertTrue("paused while screen asleep", vv.popUps.showing)
+        vv.cover.setDark(false)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1500))
+        assertTrue("restarted full 2000 ms on screen wake", vv.popUps.showing)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
+        assertFalse("closes after full 2000 ms once visible", vv.popUps.showing)
+        assertEquals("open_action still fired only once", listOf("script.opened"), services)
+        settle()
+    }
+
+    @Test fun newDashboardWithSameViewIndexAndHashDoesNotInheritPopUpLifecycleFlags() {
+        val services = ArrayList<String>()
+        setupLifecycleSession(services = services)
+        val dashA = new(tile("Dash A"), options = """"open_action":{"action":"perform-action","perform_action":"script.opened_a"},""")
+        val dashB = new(tile("Dash B"), options = """"open_action":{"action":"perform-action","perform_action":"script.opened_b"},""")
+
+        url = "https://ha.example/lovelace/a#kitchen"
+        show(dashboard(dashA))
+        assertEquals(listOf("script.opened_a"), services)
+
+        // Switch to a different dashboard whose view 0 also has #kitchen: must not inherit openActionFired.
+        url = "https://ha.example/dashboard-two/a#kitchen"
+        show(dashboard(dashB))
+        assertEquals("new dashboard fires its own open_action", listOf("script.opened_a", "script.opened_b"), services)
+        vv.popUps.close(); settle()
+    }
+
+    @Test fun detachClearsTouchedAndIdleFocusedFieldAfterDoneDoesNotHoldPopUpOpenForever() {
+        dev.glassworks.engine.vitro.ui.OpenWindows.page(vv)
+        show(dashboard(new(tile("Inside"), options = """"auto_close":1500,""")))
+        follow("#kitchen")
+        val s = sheet().shell
+        val cx = (s.left + s.right) / 2f
+        val cy = (s.top + s.bottom) / 2f
+
+        // 1. Detaching while a finger is down (without ACTION_UP) must clear touched so auto_close works after reattach.
+        touchAt(MotionEvent.ACTION_DOWN, cx, cy, 10L)
+        val parent = vv.parent as ViewGroup
+        parent.removeView(vv)
+        parent.addView(vv)
+        settle(100)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1600))
+        assertFalse("touched was cleared on detach so auto_close can finish", vv.popUps.showing)
+        settle()
+
+        // 2. A focused EditText left idle (e.g. to-do input after pressing Done) must not hold the pop-up open forever.
+        url = url.substringBefore('#')
+        show(dashboard(new(tile("Inside"), options = """"auto_close":1500,""")))
+        follow("#kitchen")
+        val input = android.widget.EditText(activity).apply { isFocusable = true; isFocusableInTouchMode = true }
+        sheet().shell.addView(input)
+        assertTrue(input.requestFocus())
+        input.setText("Milk")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1600))
+        assertTrue("defers while text was actively edited", vv.popUps.showing)
+        // Done submits and leaves the focused field unchanged: auto_close finishes once idle.
+        input.setText("")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1600))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1600))
+        assertFalse("idle focused EditText after Done does not hold pop-up open forever", vv.popUps.showing)
+        settle()
+    }
+
+    @Test fun popUpHeaderGridLayoutsAndClearedBottomSubButtonsAtEveryPanelDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                val w = Math.round(960 * dp)
+                val h = Math.round(600 * dp)
+                fun layoutPopUp() {
+                    repeat(4) {
+                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                        vv.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                        vv.layout(0, 0, w, h)
+                    }
+                }
+
+                // 1. large-2-rows and large-sub-buttons-grid size both header and close button to large (56 dp) in masonry.
+                for (layout in listOf("large-2-rows", "large-sub-buttons-grid")) {
+                    url = url.substringBefore('#')
+                    val pop = new(
+                        tile("Inside"),
+                        options = """"card_layout":"$layout","sub_button":[{"entity":"light.kitchen","icon":"mdi:lamp"},{"entity":"light.desk","icon":"mdi:desk"}],""",
+                    )
+                    vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard(pop, "masonry"))), "a")
+                    layoutPopUp()
+                    url = url.substringBefore('#') + "#kitchen"
+                    vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
+                    layoutPopUp()
+                    val s = sheet()
+                    val expected56 = Math.round(56 * dp)
+                    assertEquals("dp=$dp $layout header height", expected56, s.header!!.measuredHeight)
+                    assertEquals("dp=$dp $layout close button width", expected56, s.closeButton.width)
+                    assertEquals("dp=$dp $layout close button height", expected56, s.closeButton.height)
+                    val subViews = s.header!!.subLayer!!.views.values.toList()
+                    assertEquals(2, subViews.size)
+                    val expectedSubH = Math.round((if (layout == "large-2-rows") 20f else 36f) * dp)
+                    for (sv in subViews) {
+                        assertEquals("dp=$dp $layout sub height", expectedSubH.toFloat(), sv.height.toFloat(), 1f)
+                        assertTrue("dp=$dp $layout sub inside header", sv.top >= 0 && sv.bottom <= s.header!!.measuredHeight)
+                    }
+                    vv.popUps.close(); layoutPopUp()
+                }
+
+                // 2. sub_button.bottom on a pop-up: never drawn in header, still counts for _hasHeaderContent and upgrades normal -> large.
+                url = url.substringBefore('#')
+                val bottomOnly = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#kitchen","card_layout":"normal","sub_button":{"bottom":[{"entity":"light.kitchen","icon":"mdi:lamp"}]},"cards":[${tile("Inside")}]}"""
+                vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard(bottomOnly, "masonry"))), "a")
+                layoutPopUp()
+                url = url.substringBefore('#') + "#kitchen"
+                vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
+                layoutPopUp()
+                val bs = sheet()
+                assertTrue("dp=$dp bottom-only pop-up keeps header (_hasHeaderContent)", bs.header != null)
+                assertNull("dp=$dp bottom sub-buttons are cleared before rendering header", bs.header!!.subLayer)
+                assertEquals("dp=$dp bottom upgrades header to large", Math.round(56 * dp), bs.header!!.measuredHeight)
+                assertEquals("dp=$dp bottom upgrades close button to large", Math.round(56 * dp), bs.closeButton.height)
+                vv.popUps.close(); layoutPopUp()
+            }
+        } finally {
+            metrics.density = saved
+        }
+    }
+
+    @Test fun popUpHeaderFollowsSectionRowSizeIgnoresMasonryRowsAndDropsMainLayout() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        try {
+            val fourMain = """{"entity":"light.kitchen","icon":"mdi:lamp"},{"entity":"light.desk","icon":"mdi:desk"},{"entity":"switch.fan","icon":"mdi:fan"},{"entity":"switch.pump","icon":"mdi:water-pump"}"""
+            val threeMain = """{"entity":"light.kitchen","icon":"mdi:lamp"},{"entity":"light.desk","icon":"mdi:desk"},{"entity":"switch.fan","icon":"mdi:fan"}"""
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                val w = Math.round(960 * dp)
+                val h = Math.round(600 * dp)
+                fun layoutPopUp() {
+                    repeat(4) {
+                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                        vv.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                        vv.layout(0, 0, w, h)
+                    }
+                }
+                fun openPop(pop: String, viewType: String): BubblePopUpSheet {
+                    url = url.substringBefore('#')
+                    vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard(pop, viewType))), "a")
+                    layoutPopUp()
+                    url = url.substringBefore('#') + "#kitchen"
+                    vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
+                    layoutPopUp()
+                    return sheet()
+                }
+                fun closePop() { vv.popUps.close(); layoutPopUp() }
+
+                // 1. Sections 64 px rows, 8 px gap: standalone pop-up inherits --row-size from hui-grid-section
+                // via getGridOptions() / grid_options.rows / layout_options.grid_rows (index.js:506,563).
+                vv.setThemes(
+                    ThemeCatalog(
+                        "tall",
+                        themes = mapOf("tall" to ThemeCatalog.ThemeDefinition(mapOf("ha-section-grid-row-height" to "64px", "ha-section-grid-row-gap" to "8px"))),
+                    ),
+                )
+                val expected64 = Math.round(64 * dp)
+                val expected136 = Math.round(136 * dp)
+                for (rowOpt in listOf(""""rows":2""", """"grid_options":{"rows":2}""", """"layout_options":{"grid_rows":2}""")) {
+                    val pop = new(tile("Inside"), options = """"card_layout":"large-2-rows",$rowOpt,"sub_button":{"main":[$fourMain]},""")
+                    val s = openPop(pop, "sections")
+                    assertEquals("dp=$dp $rowOpt header inherits section --row-size: 2 (136 dp)", expected136, s.header!!.measuredHeight)
+                    assertEquals("dp=$dp $rowOpt close button stays 1 row (64 dp)", expected64, s.closeButton.height)
+                    val subs = s.header!!.subLayer!!.views.values.toList()
+                    assertEquals(4, subs.size)
+                    // 4 buttons in repeat(2*2, ...) -> 4 rows x 1 column, 20 dp tall, 4 dp gap, inside 136 dp header.
+                    assertEquals("dp=$dp $rowOpt 4 rows of sub-buttons", 4, subs.map { it.top }.distinct().size)
+                    assertEquals("dp=$dp $rowOpt 1 column of sub-buttons", 1, subs.map { it.left }.distinct().size)
+                    for (sv in subs) {
+                        assertEquals("dp=$dp $rowOpt sub height 20 dp", Math.round(20f * dp).toFloat(), sv.height.toFloat(), 1f)
+                        assertTrue("dp=$dp $rowOpt sub inside 136 dp header", sv.top >= 0 && sv.bottom <= expected136)
+                    }
+                    closePop()
+                }
+
+                // 2. Sections 64 px rows: large-sub-buttons-grid + rows: 2 -> 136 dp header, 2 rows x 2 columns.
+                val gridPop = new(tile("Inside"), options = """"card_layout":"large-sub-buttons-grid","rows":2,"sub_button":{"main":[$threeMain]},""")
+                val gs = openPop(gridPop, "sections")
+                assertEquals("dp=$dp large-sub-buttons-grid header 136 dp", expected136, gs.header!!.measuredHeight)
+                assertEquals("dp=$dp large-sub-buttons-grid close button 64 dp", expected64, gs.closeButton.height)
+                val gSubs = gs.header!!.subLayer!!.views.values.toList()
+                assertEquals(3, gSubs.size)
+                assertEquals("dp=$dp large-sub-buttons-grid 2 rows", 2, gSubs.map { it.top }.distinct().size)
+                assertEquals("dp=$dp large-sub-buttons-grid 2 columns", 2, gSubs.map { it.left }.distinct().size)
+                closePop()
+
+                // 3. Sections 64 px rows: fractional rows: 1.5 -> 100 dp header, 3 rows x 2 columns in large-2-rows; plain large rows: 2 -> 136 dp.
+                val fracPop = new(tile("Inside"), options = """"card_layout":"large-2-rows","rows":1.5,"sub_button":{"main":[$fourMain]},""")
+                val fs = openPop(fracPop, "sections")
+                assertEquals("dp=$dp rows:1.5 header 100 dp", Math.round(100 * dp), fs.header!!.measuredHeight)
+                val fSubs = fs.header!!.subLayer!!.views.values.toList()
+                assertEquals("dp=$dp rows:1.5 3 rows", 3, fSubs.map { it.top }.distinct().size)
+                assertEquals("dp=$dp rows:1.5 2 columns", 2, fSubs.map { it.left }.distinct().size)
+                closePop()
+
+                val plainLarge = new(tile("Inside"), options = """"card_layout":"large","rows":2,""")
+                val pls = openPop(plainLarge, "sections")
+                assertEquals("dp=$dp plain large rows:2 header 136 dp", expected136, pls.header!!.measuredHeight)
+                assertEquals("dp=$dp plain large close button 64 dp", expected64, pls.closeButton.height)
+                closePop()
+
+                // 4. Sections 64 px rows where hui-grid-section sets no --row-size (string "2", grid_options auto, or legacy stack inner rows):
+                // header stays 1 row (64 dp) and 4 sub-buttons stay 2x2.
+                for (pop in listOf(
+                    new(tile("Inside"), options = """"card_layout":"large-2-rows","rows":"2","sub_button":{"main":[$fourMain]},"""),
+                    new(tile("Inside"), options = """"card_layout":"large-2-rows","rows":2,"grid_options":{"rows":"auto"},"sub_button":{"main":[$fourMain]},"""),
+                    old(tile("Inside"), options = """"card_layout":"large-2-rows","rows":2,"sub_button":{"main":[$fourMain]},"""),
+                )) {
+                    val s = openPop(pop, "sections")
+                    assertEquals("dp=$dp non-inherited stays 64 dp", expected64, s.header!!.measuredHeight)
+                    val subs = s.header!!.subLayer!!.views.values.toList()
+                    assertEquals("dp=$dp non-inherited 2 rows", 2, subs.map { it.top }.distinct().size)
+                    assertEquals("dp=$dp non-inherited 2 columns", 2, subs.map { it.left }.distinct().size)
+                    closePop()
+                }
+
+                // 5. Sections 48 px rows, 8 px gap: rows: 2 -> 104 dp header, 48 dp close button, 4 rows x 1 column.
+                vv.setThemes(
+                    ThemeCatalog(
+                        "compact",
+                        themes = mapOf("compact" to ThemeCatalog.ThemeDefinition(mapOf("ha-section-grid-row-height" to "48px", "ha-section-grid-row-gap" to "8px"))),
+                    ),
+                )
+                val compactPop = new(tile("Inside"), options = """"card_layout":"large-2-rows","rows":2,"sub_button":{"main":[$fourMain]},""")
+                val cs = openPop(compactPop, "sections")
+                assertEquals("dp=$dp 48px rows:2 header 104 dp", Math.round(104 * dp), cs.header!!.measuredHeight)
+                assertEquals("dp=$dp 48px close button 48 dp", Math.round(48 * dp), cs.closeButton.height)
+                val cSubs = cs.header!!.subLayer!!.views.values.toList()
+                assertEquals("dp=$dp 48px rows:2 4 rows", 4, cSubs.map { it.top }.distinct().size)
+                assertEquals("dp=$dp 48px rows:2 1 column", 1, cSubs.map { it.left }.distinct().size)
+                closePop()
+
+                // 6. Masonry (no hui-grid-section): applyRowSize skips pop-ups, so rows: 2 stays 56 dp (2x2);
+                // and renderHeaderButton drops main_layout and bottom.
+                vv.setThemes(ThemeCatalog("default", themes = emptyMap()))
+                val expected56 = Math.round(56 * dp)
+                for (rowOpt in listOf(""""rows":2""", """"grid_options":{"rows":2}""")) {
+                    val masonryRows = new(tile("Inside"), options = """"card_layout":"large-2-rows",$rowOpt,"sub_button":{"main":[$fourMain]},""")
+                    val mrs = openPop(masonryRows, "masonry")
+                    assertEquals("dp=$dp masonry $rowOpt stays 56 dp", expected56, mrs.header!!.measuredHeight)
+                    val mrSubs = mrs.header!!.subLayer!!.views.values.toList()
+                    assertEquals("dp=$dp masonry $rowOpt 2 rows", 2, mrSubs.map { it.top }.distinct().size)
+                    assertEquals("dp=$dp masonry $rowOpt 2 columns", 2, mrSubs.map { it.left }.distinct().size)
+                    closePop()
+                }
+
+                val mainLayoutPop = new(
+                    tile("Inside"),
+                    options = """"card_layout":"large-2-rows","sub_button":{"main_layout":"rows","main":[$threeMain],"bottom":[{"entity":"switch.pump","icon":"mdi:water-pump"}]},""",
+                )
+                val ms = openPop(mainLayoutPop, "masonry")
+                assertEquals("dp=$dp masonry header height 56 dp", expected56, ms.header!!.measuredHeight)
+                val mSubs = ms.header!!.subLayer!!.views.values.toList()
+                assertEquals("dp=$dp bottom dropped, 3 main buttons kept", 3, mSubs.size)
+                assertEquals("dp=$dp main_layout dropped -> 2 rows in grid", 2, mSubs.map { it.top }.distinct().size)
+                assertEquals("dp=$dp main_layout dropped -> 2 columns in grid", 2, mSubs.map { it.left }.distinct().size)
+                for (sv in mSubs) {
+                    assertEquals("dp=$dp large-2-rows sub height 20 dp", Math.round(20f * dp).toFloat(), sv.height.toFloat(), 1f)
+                    assertTrue("dp=$dp sub inside 56 dp header", sv.top >= 0 && sv.bottom <= expected56)
+                }
+                closePop()
+            }
+        } finally {
+            metrics.density = saved
+        }
+    }
+
+    /**
+     * `wide/bubble-pop-up-sections-48-grid`: a tile inside a standalone Bubble pop-up inherits `--row-height: 48px`
+     * from `.bubble-cards-container` (`pop-up/cards/styles.css:11`) and `hui-grid-section` (`hui-grid-section.ts:229`),
+     * so `ha-tile-container`'s `.content` centers icon and labels in 48 dp instead of 56 dp. Legacy pop-ups in masonry
+     * have neither grid and keep 56 dp.
+     */
+    @Test fun popUpTileInheritsRowHeightAtEveryPanelDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        val threeMain = """{"entity":"light.kitchen","icon":"mdi:lamp"},{"entity":"light.desk","icon":"mdi:desk"},{"entity":"switch.fan","icon":"mdi:fan"}"""
+        fun findTile(v: View): TileCardView? {
+            if (v is TileCardView) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) findTile(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        fun topIn(v: View, ancestor: View): Int = if (v === ancestor) 0 else v.top + topIn(v.parent as View, ancestor)
+        fun iconBadgeOf(t: TileCardView): View = TileCardView::class.java.getDeclaredField("iconBadge").apply { isAccessible = true }.get(t) as View
+        fun lineSpec(tv: TextView, linePx: Float): TileLineSpec {
+            val fm = tv.paint.fontMetrics
+            val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, linePx, tv.typeface)
+            return TileLineSpec(if (tv.visibility == View.GONE) 0.0 else linePx.toDouble(), above.toDouble(), tv.visibility == View.VISIBLE)
+        }
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                val w = Math.round(960 * dp)
+                val h = Math.round(600 * dp)
+                // VitroView caches resources.displayMetrics.density at construction, so build one per density.
+                val host = VitroView(activity, store, Color.BLACK).also { v ->
+                    v.holdFirstBuildForStatesMs = 0
+                    v.useTestSession(haBase = FakeHaServer.BASE, accessToken = { FakeHaServer.TOKEN }, haConfig = { JSONObject().put("version", version) })
+                    v.resourcesList = LovelaceResourceList(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), bubbleModules = false)
+                    v.onViewLink = { view -> v.popUps.ask(view, url); false }
+                    v.popUps.onAddress = { url = it }
+                    activity.setContentView(v)
+                }
+                fun layoutPopUp() {
+                    repeat(4) {
+                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                        host.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                        host.layout(0, 0, w, h)
+                    }
+                }
+                host.setThemes(
+                    ThemeCatalog(
+                        "compact",
+                        themes = mapOf("compact" to ThemeCatalog.ThemeDefinition(mapOf("ha-section-grid-row-height" to "48px", "ha-section-grid-row-gap" to "8px"))),
+                    ),
+                )
+                fun openTile(pop: String, viewType: String): TileCardView {
+                    url = url.substringBefore('#')
+                    host.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard(pop, viewType))), "a")
+                    layoutPopUp()
+                    url = url.substringBefore('#') + "#kitchen"
+                    host.popUps.follow(host.dashboard!!.views[host.currentViewIndex], url)
+                    layoutPopUp()
+                    return findTile(host.popUps.sheet!!)!!
+                }
+                fun closePop() {
+                    host.popUps.close()
+                    layoutPopUp()
+                }
+
+                // 1. Standalone pop-up in sections 48 px and in masonry 48 px: tile centers inside 48 dp.
+                val standalone = new(tile("Hall lamp"), options = """"card_layout":"large-sub-buttons-grid","sub_button":{"main":[$threeMain]},""")
+                for (vt in listOf("sections", "masonry")) {
+                    val t = openTile(standalone, vt)
+                    assertEquals("dp=$dp $vt standalone tile outer box 48 dp", Math.round(48 * dp), t.height)
+                    val ctx = t.cardContext
+                    val (pLine, sLine) = tileLinePx(ctx, t.infoStyle)
+                    val over = t.containerMarginPx.toDouble()
+                    val expected = tileVerticalGeometry(TileVerticalInput(
+                        cardFractionY = ExactOrigin.ofY(t),
+                        contentTopPx = over,
+                        allocatedRowHeightPx = 48.0 * dp - 2.0 * over,
+                        vertical = false, fixedInfo = false,
+                        primary = lineSpec(t.titleView, pLine),
+                        secondary = lineSpec(t.stateView, sLine),
+                        svgInsetPx = ExactOrigin.tileSvgInsetAu(ctx).toDouble() / GeckoSnap.perPx(dp),
+                        dp = dp,
+                        metrics = TileRowMetrics.ha(dp, vertical = false, fixedInfo = false).copy(minRowHeightPx = 48.0 * dp),
+                    ))
+                    assertEquals("dp=$dp $vt tile svg centered in 48 dp", expected.svgTop, topIn(iconBadgeOf(t), t))
+                    assertEquals("dp=$dp $vt tile title centered in 48 dp", expected.primaryBaseline, topIn(t.titleView, t) + t.titleView.drawnBaseline + Math.round(t.titleView.translationY))
+                    assertEquals("dp=$dp $vt tile state centered in 48 dp", expected.secondaryBaseline, topIn(t.stateView, t) + t.stateView.drawnBaseline + Math.round(t.stateView.translationY))
+                    closePop()
+                }
+
+                // 2. Legacy (old) pop-up in masonry: no hui-grid-section and no .bubble-cards-container -> keeps 56 dp.
+                val legacy = old(tile("Hall lamp"), options = """"card_layout":"large-sub-buttons-grid","sub_button":{"main":[$threeMain]},""")
+                val lt = openTile(legacy, "masonry")
+                assertEquals("dp=$dp legacy masonry tile keeps 56 dp", 56f * dp + 2f * lt.containerMarginPx, lt.exactHeightPx, 0.05f)
+                closePop()
+            }
+        } finally {
+            metrics.density = saved
+            activity.setContentView(vv)
+        }
+    }
+
+    /**
+     * `layout_options.grid_rows` applies only to direct grid cards (sections grid and standalone pop-up grid,
+     * `pop-up/cards/create.js:1014,1035`), never to a separator (which sets `--row-size: 0.8` explicitly,
+     * `tools/utils.js:1153`) and never to cards nested inside a stack in a section.
+     */
+    @Test fun bubbleLayoutOptionsGridRowsFollowsDirectGridScopeAndSkipsSeparators() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        fun allBubbles(v: View): List<BubbleCardView> =
+            (if (v is BubbleCardView) listOf(v) else emptyList()) +
+                ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { allBubbles(g.getChildAt(it)) } } ?: emptyList())
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                val w = Math.round(960 * dp)
+                val h = Math.round(600 * dp)
+                val host = VitroView(activity, store, Color.BLACK).also { v ->
+                    v.holdFirstBuildForStatesMs = 0
+                    v.useTestSession(haBase = FakeHaServer.BASE, accessToken = { FakeHaServer.TOKEN }, haConfig = { JSONObject().put("version", version) })
+                    v.resourcesList = LovelaceResourceList(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), bubbleModules = false)
+                    v.onViewLink = { view -> v.popUps.ask(view, url); false }
+                    v.popUps.onAddress = { url = it }
+                    activity.setContentView(v)
+                }
+                fun settleHost() {
+                    repeat(4) {
+                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                        host.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                        host.layout(0, 0, w, h)
+                    }
+                }
+
+                // 1-3. Sections view (56 px rows, 8 px gap): separator with grid_rows 1, button in vertical-stack with grid_rows 2, direct button with grid_rows 2.
+                val sepJson = """{"type":"custom:bubble-card","card_type":"separator","name":"Sep","layout_options":{"grid_rows":1}}"""
+                val stackJson = """{"type":"vertical-stack","cards":[{"type":"custom:bubble-card","card_type":"button","entity":"light.kitchen","name":"Stacked","card_layout":"large","layout_options":{"grid_rows":2}}]}"""
+                val directJson = """{"type":"custom:bubble-card","card_type":"button","entity":"light.desk","name":"Direct","card_layout":"large","layout_options":{"grid_rows":2}}"""
+                url = url.substringBefore('#')
+                host.setDashboard(LovelaceParser.parseDashboard(JSONObject(
+                    """{"views":[{"path":"a","type":"sections","sections":[{"type":"grid","cards":[$sepJson,$stackJson,$directJson]}]}]}""",
+                )), "a")
+                settleHost()
+                val bubbles = allBubbles(host)
+                assertEquals("dp=$dp 3 Bubble cards built in section", 3, bubbles.size)
+                assertEquals("dp=$dp separator keeps 0.8 rows (43.2 dp)", Math.round(43.2f * dp), bubbles[0].getChildAt(0).measuredHeight)
+                assertEquals("dp=$dp separator exactHeightPx 43.2 dp", 43.2f * dp, bubbles[0].exactHeightPx, 0.05f)
+                assertEquals("dp=$dp vertical-stack button ignores grid_rows (56 dp)", Math.round(56f * dp), bubbles[1].getChildAt(0).measuredHeight)
+                assertEquals("dp=$dp direct section button uses grid_rows: 2 (120 dp)", Math.round(120f * dp), bubbles[2].getChildAt(0).measuredHeight)
+
+                // 4. Standalone pop-up in a masonry view: direct button with layout_options.grid_rows: 2 (with or without card_layout) draws 120 dp.
+                val popBtnLarge = """{"type":"custom:bubble-card","card_type":"button","entity":"light.kitchen","name":"PopLarge","card_layout":"large","layout_options":{"grid_rows":2}}"""
+                val popBtnDefault = """{"type":"custom:bubble-card","card_type":"button","entity":"light.desk","name":"PopDefault","layout_options":{"grid_rows":2}}"""
+                val pop = new(popBtnLarge, popBtnDefault)
+                url = url.substringBefore('#')
+                host.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard(pop, "masonry"))), "a")
+                settleHost()
+                url = url.substringBefore('#') + "#kitchen"
+                host.popUps.follow(host.dashboard!!.views[host.currentViewIndex], url)
+                settleHost()
+                val popBubbles = allBubbles(host.popUps.sheet!!.scroller)
+                assertEquals("dp=$dp 2 Bubble cards inside standalone masonry pop-up", 2, popBubbles.size)
+                assertEquals("dp=$dp masonry standalone pop-up large button uses grid_rows: 2 (120 dp)", Math.round(120f * dp), popBubbles[0].getChildAt(0).measuredHeight)
+                assertEquals("dp=$dp masonry standalone pop-up default-layout button upgrades to large and uses grid_rows: 2 (120 dp)", Math.round(120f * dp), popBubbles[1].getChildAt(0).measuredHeight)
+                host.popUps.close()
+                settleHost()
+            }
+        } finally {
+            metrics.density = saved
+            activity.setContentView(vv)
+        }
     }
 }

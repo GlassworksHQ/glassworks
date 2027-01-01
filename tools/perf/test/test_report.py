@@ -349,6 +349,12 @@ class LogClock(unittest.TestCase):
         self.assertEqual(cpu["device_busy_pct"], 20.0)
         self.assertEqual(cpu["procs_pct_of_core"]["app"], 20.0)
 
+    def test_missing_proc_stat_at_either_end_leaves_cpu_unknown(self):
+        unreadable = {"total": P.parse_proc_stat_total(""), "procs": {"app": 10}}
+        known = {"total": (300, 2000), "procs": {"app": 60}}
+        for before, after in [(unreadable, known), (known, unreadable), (unreadable, unreadable)]:
+            self.assertIsNone(P.cpu_percent(before, after, ncpu=4))
+
 
 def frames(start, n, every):
     return [start + every * i for i in range(n)]
@@ -1572,6 +1578,22 @@ class Build(unittest.TestCase):
         self.assertEqual(self.rep["frame"]["id"], "test-frame")
         self.assertEqual(self.rep["frame"]["app"]["geckoview"], "159.0")
 
+    def test_missing_cpu_keeps_the_grade_and_memory(self):
+        for k in range(1, 4):
+            self.write(f"idle-all-on-{k}.json", dict(idle("all-on", k, 600_000, 0), cpu=None))
+        for label in ("ref-idle", "ref-panes-off", "ref-assist-on"):
+            self.write(f"idle-{label}-1.json", dict(idle(label, 1, 600_000, 0), cpu=None))
+        rep = R.build(self.dir)
+        self.assertEqual(rep["grade"], self.rep["grade"])
+        real = rep["real_use"]["idle"]
+        self.assertEqual(real["app_pss_kb"]["n"], 3)
+        for key in ("cpu_app_pct_of_core", "cpu_radio_pct_of_core", "cpu_device_busy_pct"):
+            self.assertIsNone(real[key])
+        self.assertIsNone(rep["ram"]["reference_idle"]["cpu_app_pct_of_core"])
+        for pane in rep["ram"]["panes"] + rep["real_use"]["panes"]:
+            self.assertIsNone(pane["cpu_pct_of_core"])
+        self.assertIn("app CPU n/a", R.markdown(rep))
+
     def test_animation_capacity(self):
         lad = self.rep["detail"]["synthetic"]["ladder"]["css-transform"]
         self.assertEqual(lad["held_60fps"]["median"], 4)   # 2 of 120 over budget is 1.7 %: still good
@@ -2444,8 +2466,9 @@ class FakeLog(unittest.TestCase):
             self.assertEqual(got, want and os.path.join(tmp, want, "budgets.json"), fid)
 
     def test_the_head_must_be_on_the_first_screen(self):
-        page = dict(Usable.page, usable=dict(Usable.page["usable"], first_screen_cards=8, head_cards=10))
-        self.assertIn("fewer than the 10 head cards", R.usable_on_screen(page, [99_520])[1])
+        for seen, needed in [(8, 10), (5, 6)]:
+            page = dict(Usable.page, usable=dict(Usable.page["usable"], first_screen_cards=seen, head_cards=needed))
+            self.assertIn(f"fewer than the {needed} head cards", R.usable_on_screen(page, [99_520])[1])
 
 
 def ram_idle(label, main_kb, cpu=1.0):
@@ -2935,6 +2958,21 @@ class Regrade(unittest.TestCase):
             self.write(f"refstart-{k}.json", run)
         with open(os.path.join(self.dir, "device.json")) as f:
             self.write("device.json", dict(json.load(f), measured_on="2026-11-19"))
+
+    def test_public_conditions_survive_regrading_without_changing_the_grade(self):
+        note = "The test computer was doing other work as well."
+        grade = R.build(self.dir)["grade"]
+        for args, count in [(("--conditions", note), 1), ((), 1), (("--conditions", ""), 0)]:
+            p = self.regrade(self.dir, *args)
+            self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+            with open(os.path.join(self.dir, "report.json")) as f:
+                rep = json.load(f)
+            self.assertEqual(rep["grade"], grade)
+            self.assertEqual(R.regrade_report(rep)["notes"]["text"].count(note), count)
+            with open(os.path.join(self.dir, "summary.json")) as f:
+                self.assertEqual(json.load(f)["notes"]["text"].count(note), count)
+            with open(os.path.join(self.dir, "report.md")) as f:
+                self.assertEqual(f.read().count(note), count)
 
     def test_a_v3_run_from_its_raw_files(self):
         self.v3_pages()

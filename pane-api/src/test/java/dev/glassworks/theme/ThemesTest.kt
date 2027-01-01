@@ -119,5 +119,72 @@ class CustomThemeTest {
         assertTrue(Themes.contrast(dark.palette.readable(dark.palette.a), dark.palette.ground) >= 3.0)
         assertTrue(Themes.contrast(light.palette.readable(light.palette.a), light.palette.ground) >= 3.0)
     }
+
+    @Test fun haLightsDerivesNeighborOnlyWhenAccentWasNotChosen() {
+        val stockBlue = 0xff009ac7.toInt()
+        val oldBlue = 0xff03a9f4.toInt()
+        val stockOrange = 0xffff9800.toInt()
+        val green = 0xff2e9e5b.toInt()
+        val violet = 0xff7c3aed.toInt()
+        val gray = 0xff8e8e93.toInt()
+
+        // Untouched HA (accentChosen = false): +35° OKLCH neighbor of primary, no orange.
+        val (uA, uB) = Themes.haLights(stockBlue, stockOrange, accentChosen = false)
+        assertEquals(stockBlue, uA)
+        assertEquals(0xff638bd8.toInt(), uB)
+
+        // Older HA stock blue (#03a9f4) with untouched stock orange: also derives +35° neighbor.
+        val (oA, oB) = Themes.haLights(oldBlue, stockOrange, accentChosen = false)
+        assertEquals(oldBlue, oA)
+        assertFalse("orange replaced", oB == stockOrange)
+
+        // User picked green primary only, accent untouched: +35° OKLCH neighbor (teal), no orange.
+        val (gA, gB) = Themes.haLights(green, stockOrange, accentChosen = false)
+        assertEquals(green, gA)
+        assertEquals(0xff009b92.toInt(), gB)
+
+        // Picked accent (green + violet): both kept verbatim.
+        assertEquals(green to violet, Themes.haLights(green, violet, accentChosen = true))
+
+        // Picked accent equal to primary: kept verbatim when explicitly chosen.
+        assertEquals(green to green, Themes.haLights(green, green, accentChosen = true))
+
+        // Picked stock orange explicitly: kept verbatim when explicitly chosen.
+        assertEquals(stockBlue to stockOrange, Themes.haLights(stockBlue, stockOrange, accentChosen = true))
+
+        // Upgrade with no flag (accentChosen = null):
+        // - stock orange -> derives same +35° neighbor as accentChosen = false (zero double flip on connect).
+        assertEquals(uA to uB, Themes.haLights(stockBlue, stockOrange, accentChosen = null))
+        // - picked green + violet -> keeps both verbatim (matches accentChosen = true, zero double flip).
+        assertEquals(green to violet, Themes.haLights(green, violet, accentChosen = null))
+        // - near-identical pair (ΔE_OK < 0.06) without flag -> derives +35° neighbor so the two lights aren't flat.
+        val nearGreen = 0xff30a05d.toInt()
+        val (nA, nB) = Themes.haLights(green, nearGreen, accentChosen = null)
+        assertEquals(green, nA)
+        assertEquals(gB, nB)
+        // - equal pair without flag -> derives +35° neighbor.
+        assertEquals(green to gB, Themes.haLights(green, green, accentChosen = null))
+
+        // Gray primary stays strictly achromatic (r == g == b) and never picks up a hue.
+        val (grA, grB) = Themes.haLights(gray, stockOrange, accentChosen = false)
+        assertEquals(gray, grA)
+        assertEquals((grB shr 16) and 0xff, (grB shr 8) and 0xff)
+        assertEquals((grB shr 8) and 0xff, grB and 0xff)
+        assertTrue("gray neighbor stays opaque", (grB ushr 24) == 0xff)
+
+        // Very dark and very pale primaries stay opaque and valid in-gamut sRGB colors.
+        for (p in listOf(0xff0a1024.toInt(), 0xffdbeafe.toInt(), 0xfffef08a.toInt(), 0xffef4444.toInt(), 0xff9333ea.toInt())) {
+            val (a, b) = Themes.haLights(p, stockOrange, accentChosen = false)
+            assertEquals(p, a)
+            assertEquals(0xff, b ushr 24)
+            assertFalse("derived differs from stock orange for ${Themes.hex(p)}", b == stockOrange)
+        }
+
+        // haPalette preserves ground and returns the same instance when unchanged.
+        val pickedPalette = Themes.Palette(green, violet, 0xff111111.toInt())
+        assertEquals(pickedPalette, Themes.haPalette(pickedPalette, accentChosen = true))
+        val stockPalette = Themes.Palette(stockBlue, stockOrange, 0xff111111.toInt())
+        assertEquals(Themes.Palette(stockBlue, uB, 0xff111111.toInt()), Themes.haPalette(stockPalette, accentChosen = false))
+    }
 }
 

@@ -55,7 +55,7 @@ internal fun rtlLeftOrigin(l: Layout, gravity: Int, letterSpacingPx: Float): Flo
     val left = gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.LEFT
     if (!left || l.lineCount != 1 || l.getParagraphDirection(0) != Layout.DIR_RIGHT_TO_LEFT) return 0f
     val extent = l.getLineMax(0)
-    return extent - extent.toInt() + letterSpacingPx / 2f
+    return extent - extent.toInt() + if (letterSpacingPx != 0f && LetterSpacing.trimsEdges) letterSpacingPx else letterSpacingPx / 2f
 }
 
 /** Keeps a cut right-to-left line at least as tall as the full text's fallback font ([ascent], [descent] px, #2292). */
