@@ -1,6 +1,6 @@
 // Keeps the manual RockUSB restore guide (docs/restore-rockusb.md), each frame's `words.help.undo` /
 // `words.help.undoCli`, and each frame's installer recipe + layout in sync. A wrong LBA or partition name
-// in the guide could brick a panel, so any drift fails here.
+// in the guide could brick a panel, so any drift fails here. The same for the Mirror 1.1's guide (docs/restore-mirror-1.1.md).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -11,6 +11,9 @@ import { X2I_LAYOUT, shellyX2i } from '@glassworks/shelly-wall-display-x2i-insta
 import { XL_LAYOUT, shellyXl } from '@glassworks/shelly-wall-display-xl-installer';
 import { LAYOUT as NS120_LAYOUT, nspanel } from '@glassworks/sonoff-nspanel-pro-120-installer';
 import { GEN2_LAYOUT, sonoffGen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer';
+import {
+  BOOT_A_LBA, BOOT_B_LBA, GLASSWORKS_ENV_MARKER, MIRROR11_GPT_NAMES, MIRROR11_PARTS, MISC_BCB_LBA, UBOOT_ENV_LBA, UBOOT_ENV_OFFSET, UBOOT_ENV_SIZE, VBMETA_A_LBA, mirror11,
+} from '@glassworks/lululemon-mirror-1.1-installer';
 import { REPO } from './contract/harness';
 
 const BLOB_PREFIX = 'https://github.com/GlassworksHQ/glassworks/blob/main/';
@@ -325,5 +328,89 @@ describe('manual restore guide and installer.json undo links', () => {
     expect(macHead, 'macOS head -c byte count').toEqual([n]);
     expect(linuxHead, 'Linux head -c byte count').toEqual([n]);
     expect(winHead, 'Windows PowerShell ReadBytes byte count').toEqual([n]);
+  });
+});
+
+describe('manual restore guide for the Mirror 1.1', () => {
+  const ID = 'lululemon-mirror-1.1';
+  const REL = 'docs/restore-mirror-1.1.md';
+  const MiB = 1024 * 1024;
+  const guide = readFileSync(join(REPO, REL), 'utf8');
+  /** `sdX<n>`, as Linux numbers the partitions of the table `mmc part` shows. */
+  const dev = (name: (typeof MIRROR11_GPT_NAMES)[number]) => `sdX${MIRROR11_GPT_NAMES.indexOf(name) + 1}`;
+  const commands = [...guide.matchAll(/^ *```sh\n([\s\S]*?)^ *```$/gm)].flatMap((m) => m[1]!.split('\n').map((l) => l.trim()).filter(Boolean));
+  /** What a `dd` reads or writes, in bytes from the start of `of`/`if`. */
+  const dd = (line: string) => {
+    const arg = (k: string) => new RegExp(`\\bdd\\b[^|]*\\s${k}=(\\S+)`).exec(line)?.[1];
+    const bs = { '1M': MiB, '4096': 4096 }[arg('bs') ?? ''];
+    if (!bs) throw new Error(`unknown block size: ${line}`);
+    const n = (k: string) => (arg(k) === undefined ? undefined : Number(arg(k)) * bs);
+    return { from: arg('if'), to: arg('of'), at: n('seek') ?? 0, skip: n('skip') ?? 0, bytes: n('count'), line };
+  };
+
+  it('words.help.undo points to it, and no command is offered in Kiln while nobody has tried it', () => {
+    const help = readInstaller(ID)?.words?.help;
+    expect(help?.undo).toBe(`${BLOB_PREFIX}${REL}`);
+    expect(help?.undoCli).toBeUndefined();
+  });
+
+  it('the table has the layout\'s partition numbers, starts and sizes', () => {
+    const rows = headingSection(guide, 'step-4-find-the-mirrors-disk').split('\n').filter((l) => l.startsWith('|')).slice(2)
+      .map((l) => l.slice(1, -1).split('|').map((c) => c.trim().replace(/`/g, '')));
+    const start = (lba: number) => `${lba} (0x${lba.toString(16)})`;
+    expect(rows.map((r) => r.slice(0, 4))).toEqual([
+      [dev('boot_a'), 'boot_a', start(BOOT_A_LBA), String(MIRROR11_PARTS.boot)],
+      [dev('boot_b'), 'boot_b', start(BOOT_B_LBA), String(MIRROR11_PARTS.boot_b)],
+      [dev('misc'), 'misc', start(MISC_BCB_LBA), String(MIRROR11_PARTS.misc)],
+      [dev('userdata'), 'userdata', 'not recorded', 'differs'],
+      [dev('vbmeta_a'), 'vbmeta_a', start(VBMETA_A_LBA), String(MIRROR11_PARTS.vbmeta_a)],
+      ['none', 'U-Boot environment', start(UBOOT_ENV_LBA), String(MIRROR11_PARTS.uboot_env)],
+    ]);
+    expect(guide).toContain(`${MIRROR11_GPT_NAMES.length} partitions`);
+    expect(guide).toContain(`\`0x${UBOOT_ENV_OFFSET.toString(16)}\``);
+  });
+
+  it('writes what Undo writes, where and in the order Undo does, and nothing else', () => {
+    expect(mirror11.backup.erasesStorage).toBe(true);
+    const parts = { uboot_env: { to: '/dev/sdX', at: UBOOT_ENV_OFFSET, bytes: UBOOT_ENV_SIZE }, boot_b: { to: `/dev/${dev('boot_b')}`, at: 0, bytes: undefined } };
+    const writes = commands.filter((l) => /\bof=\/dev\//.test(l)).map(dd);
+    expect(writes.map(({ from, to, at, bytes }) => ({ from, to, at, bytes }))).toEqual([
+      { from: '/dev/zero', to: `/dev/${dev('userdata')}`, at: 0, bytes: 4096 },
+      { from: '/dev/zero', to: `/dev/${dev('userdata')}`, at: 0, bytes: 4 * MiB },
+      ...mirror11.backup.restore.map((p) => ({ from: `${p}.img`, ...parts[p as keyof typeof parts] })),
+    ]);
+    for (const w of writes) expect(w.line).toContain('conv=fsync');
+    // no other way to write a disk, on the computer or at the U-Boot prompt
+    for (const l of commands) expect(l).toMatch(/^(sudo (dd|cmp) |sha256sum -c |stat -c |grep -a -c |lsblk )/);
+    expect(commands.filter((l) => />|\btee\b/.test(l))).toEqual([]);
+    const uboot = [...guide.matchAll(/^ *```text\n([\s\S]*?)^ *```$/gm)].flatMap((m) => m[1]!.split('\n').map((l) => l.trim()).filter(Boolean));
+    expect(uboot).toEqual(['mmc dev 2', 'mmc part', 'ums 0 mmc 2']);
+  });
+
+  it('reads every restored part back from the Mirror, not from the computer\'s memory, before the next write', () => {
+    const step = headingSection(guide, 'step-5-save-erase-and-restore').split('\n').map((l) => l.trim());
+    const reads = [
+      `sudo dd if=/dev/${dev('userdata')} bs=1M count=4 iflag=direct status=none | cmp -n ${4 * MiB} - /dev/zero`,
+      `sudo dd if=/dev/sdX bs=4096 skip=${UBOOT_ENV_OFFSET / 4096} count=1 iflag=direct status=none | cmp - uboot_env.img`,
+      `sudo dd if=/dev/${dev('boot_b')} bs=1M iflag=direct status=none | cmp - boot_b.img`,
+    ];
+    const writes = step.filter((l) => /\bof=\/dev\//.test(l)).slice(1);
+    expect(reads.map((r) => step[step.indexOf(r) - 1])).toEqual(writes);
+    // and what was there is kept, and the firmware compared, before the first write
+    const first = commands.findIndex((l) => /\bof=\/dev\//.test(l));
+    expect(commands.slice(0, first)).toEqual(expect.arrayContaining([
+      `sudo cmp vbmeta_a.img /dev/${dev('vbmeta_a')}`,
+      `sudo dd if=/dev/${dev('userdata')} of=before-userdata-start.img bs=1M count=4`,
+      `sudo dd if=/dev/sdX of=before-uboot_env.img bs=4096 skip=${UBOOT_ENV_OFFSET / 4096} count=1`,
+      `sudo dd if=/dev/${dev('boot_b')} of=before-boot_b.img bs=1M`,
+    ]));
+  });
+
+  it('has the backup\'s name and marker, and says of every command whether anyone ran it', () => {
+    expect(guide).toContain(`\`${mirror11.backup.idPrefix}-\``);
+    expect(guide).toContain(`grep -a -c '${GLASSWORKS_ENV_MARKER.split('=')[0]}=' uboot_env.img`);
+    const steps = guide.split(/^## /m).filter((s) => /^Step \d/.test(s));
+    expect(steps).toHaveLength(6);
+    for (const s of steps) expect(s, s.split('\n')[0]).toMatch(/`(verified|untested)`/);
   });
 });

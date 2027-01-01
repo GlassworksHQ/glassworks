@@ -51,6 +51,9 @@ class PrTypes(unittest.TestCase):
     def test_docs_markdown_runs_the_unit_tests_that_read_docs_and_the_site_only(self):
         # Docs/changelog PRs run only app-tests-others (+ app gate) and site: never Vitro's 6 runners or kiosk.
         self.assertEqual(running('docs/esphome.md'), {'app', 'app_others', 'site'})
+        # Kiln's restore-guide.test.ts holds these to the recipes' addresses
+        for guide in ('docs/restore-rockusb.md', 'docs/restore-mirror-1.1.md'):
+            self.assertIn('web', running(guide))
         self.assertEqual(running('CHANGELOG.md'), {'app', 'app_others', 'site'})
 
     def test_a_docs_image_runs_the_site_and_web_which_stages_one(self):
