@@ -84,11 +84,14 @@ import dev.glassworks.engine.vitro.ui.svgNeedsFrontend
 import dev.glassworks.engine.vitro.ui.onSubview
 import dev.glassworks.engine.vitro.ui.subviewBack
 import dev.glassworks.engine.vitro.ui.touchScreen
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.WebContexts
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val T = Catalog("vitro")
 
 private enum class PageVisit { LOAD, PUSH, REPLACE, WEB }
 
@@ -1066,7 +1069,7 @@ class VitroEngine(
             displayedDashboard = null
             firstPaintReported = false
             reportedConnection = null
-            vitroView.showStatus("Connecting to Home Assistant…")
+            vitroView.showStatus(T("vitro.connecting"))
             entities.reset()
             client?.close()
             val generation = retireClient()

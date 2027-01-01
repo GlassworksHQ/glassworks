@@ -35,7 +35,7 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
     private val armButtons = states.associateWith { st ->
         mushroomButton(BUTTON_ICONS.getValue(st), "Arm " + st.removePrefix("armed_").replace('_', ' ')) { requests?.pick(st) }
     }
-    private val disarmButton = if (row != null) mushroomButton("mdi:shield-off", "Disarm") { requests?.pick("disarmed") } else null
+    private val disarmButton = if (row != null) mushroomButton("mdi:shield-off", haUi("ui.card.alarm_control_panel.disarm", "Disarm")) { requests?.pick("disarmed") } else null
 
     init {
         row?.let { r ->
