@@ -17,11 +17,13 @@ import dev.glassworks.engine.vitro.data.HaDisplay
  * uses isn't followed. So an event entity counts as harmless only when its state says it's motion, or when it's one of
  * [OTHER_EVENTS]. Some integrations mark a doorbell with other entities ([DOORBELL_ENTITIES]).
  *
- * It can't see everything. A doorbell played through Generic Camera, Frigate or ONVIF may have nothing on its device that
- * says so, and HA leaves disabled entities out of its list, so a doorbell event somebody disabled is missed unless the
- * model tells.
+ * It can't see everything. A doorbell may have nothing on its device that says so, for example through Generic Camera,
+ * Frigate or ONVIF, or with a core integration that has no mark for one, such as Imou and Foscam. HA also leaves disabled
+ * entities out of its list, so a doorbell event somebody disabled is missed unless the model tells. Nobody can hold a
+ * conversation through Vitro's player with any of them: HA offers no talk for it, and the delayed player has no sound.
  *
- * Read in HA core 2026.11.3, 2026.12.4 and 2027.1.0b0, and in rroller/dahua for Dahua. Pairs are integration and `translation_key`, never a name.
+ * Read in HA core 2026.11.3, 2026.12.4 and 2027.1.0b0, and for Dahua and Eufy in rroller/dahua and
+ * fuatakgun/eufy_security. Pairs are integration and `translation_key`, never a name.
  */
 internal object CameraDoorbell {
     fun ruledOut(entityId: String, store: EntityStore): Boolean {
@@ -48,10 +50,11 @@ internal object CameraDoorbell {
     private const val MOTION = "motion"
 
     /**
-     * Integrations whose cameras never get the delay. DoorBird makes only door stations. EZVIZ and Hikvision have
-     * doorbells that HA tells from their cameras by nothing (ezviz/event.py drops their rings).
+     * Integrations whose cameras never get the delay. DoorBird makes only door stations. EZVIZ, Hikvision and Eufy have
+     * doorbells that nothing in HA's lists tells from their cameras (ezviz/event.py drops their rings; Eufy's ringing
+     * sensor has no translation key, and its model is only a number).
      */
-    private val UNMARKED = setOf("doorbird", "ezviz", "hikvision")
+    private val UNMARKED = setOf("doorbird", "eufy_security", "ezviz", "hikvision")
 
     /** Entities that only a doorbell or an intercom has, or that carry what one sent. */
     private val DOORBELL_ENTITIES = mapOf(

@@ -88,7 +88,7 @@ class CameraDoorbellTest {
     }
 
     @Test fun integrationsThatDontTellTheirDoorbellsApartNeverGetTheDelay() {
-        for (platform in listOf("doorbird", "ezviz", "hikvision")) {
+        for (platform in listOf("doorbird", "eufy_security", "ezviz", "hikvision")) {
             assertFalse(platform, beside(platform, "sensor.front", "battery"))
             assertFalse(platform, beside(platform, "event.front", "motion"))
         }
@@ -100,8 +100,8 @@ class CameraDoorbellTest {
             devices(device(model = model).put("manufacturer", maker))
             return ruledOut()
         }
-        for (doorbell in listOf("D100C", "D130", "D230", "D235", "Tapo D230")) assertFalse(doorbell, model(doorbell))
-        for (camera in listOf("C200", "C225", "C520WS", "TC70")) assertTrue(camera, model(camera))
+        for (doorbell in listOf("D130", "D230", "TD21", "Tapo D230")) assertFalse(doorbell, model(doorbell))
+        for (camera in listOf("C200", "C225", "C520WS", "TC65", "TC70")) assertTrue(camera, model(camera))
         assertTrue("another maker's D", model("D130", maker = "Clarity"))
     }
 

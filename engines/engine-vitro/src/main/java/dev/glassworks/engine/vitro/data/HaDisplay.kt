@@ -239,8 +239,8 @@ object HaDisplay {
 
     /**
      * Whether the maker's model names a doorbell or an intercom: in words, as Dahua's VTO (its door stations), or as one
-     * of TP-Link's Tapo doorbells. Those are D100C, D130, D230 and so on, where its cameras are C and TC; python-kasa's
-     * list of tested devices has no other D model (0.13.0, the one HA 2026.12 uses).
+     * of TP-Link's Tapo doorbells: D130, D230, TD21 and so on, where its cameras are C and TC. In python-kasa's list of
+     * tested devices (0.13.0, the one HA 2026.12 uses) the only other D model is D100C, a chime without a camera.
      */
     private fun isDoorbell(device: JSONObject): Boolean {
         val model = device.optString("model").replace(" ", "")
@@ -249,7 +249,7 @@ object HaDisplay {
     }
 
     private val DOORBELL_MODEL = Regex("doorbell|intercom|(?<![a-z])vto(?![a-z])", RegexOption.IGNORE_CASE)
-    private val TAPO_DOORBELL = Regex("^(tapo)?d[0-9]", RegexOption.IGNORE_CASE)
+    private val TAPO_DOORBELL = Regex("^(tapo)?t?d[0-9]", RegexOption.IGNORE_CASE)
 
     /** A device list's [device] by the name people see: `name_by_user`, else `name`. */
     internal fun deviceNameOf(device: JSONObject): String? =
