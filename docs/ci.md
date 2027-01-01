@@ -422,6 +422,15 @@ If a silent job has no such message, Gradle stood still too, and it was the runn
 watched, since a debugger's breakpoint is silent as well. `CI=1 ./gradlew … -PtestSilenceSeconds=20 -PtestLimitSeconds=70`
 tries it out.
 
+### A test process that crashes
+
+If a forked test JVM aborts (exit 134 / `SIGABRT`, #5708), HotSpot writes `hs_err_pid*.log` (and `replay_pid*.log` on a
+JIT compiler crash) in the module's directory (or `/tmp` if that directory isn't writable). On failure only, every Gradle
+unit-test job in `pr.yml` runs `.github/actions/jvm-crash-files` (`tools/ci/jvm_crash_files.py`): it strips the
+`Environment Variables:` section before printing the first 40 lines of each crash file and the last test class started
+(recorded by `TestHangWatch`) to the job log, and uploads the sanitized files as a 7-day artifact. Passing runs do no
+extra work.
+
 ## Reruns
 
 A checkout can hang: GitHub takes the request and never answers. On 2026-12-26 that was 5 of 693 within two hours, in four different jobs,

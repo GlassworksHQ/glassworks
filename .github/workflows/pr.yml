@@ -300,6 +300,11 @@ jobs:
         with:
           path: ~/.m2/repository/org/robolectric
           key: ${{ steps.robolectric-new.outputs.key }}
+      - name: JVM crash files
+        if: failure()
+        uses: ./.github/actions/jvm-crash-files
+        with:
+          name: jvm-crash-app-tests-kiosk
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
@@ -367,6 +372,11 @@ jobs:
         with:
           path: ~/.m2/repository/org/robolectric
           key: ${{ steps.robolectric-new.outputs.key }}
+      - name: JVM crash files
+        if: failure()
+        uses: ./.github/actions/jvm-crash-files
+        with:
+          name: jvm-crash-app-tests-others
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
@@ -591,6 +601,12 @@ jobs:
             ~/.cache/glassworks-perf/cards
           key: vitro-islands-${{ hashFiles('tools/vitro-parity/package-lock.json', 'tools/vitro-parity/cards.json') }}
 
+      - name: JVM crash files
+        if: failure()
+        uses: ./.github/actions/jvm-crash-files
+        with:
+          name: jvm-crash-app-tests-${{ matrix.shard }}
+
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
@@ -718,6 +734,12 @@ jobs:
       - name: The machine after a failed build
         if: failure()
         run: tools/ci/gradle-failure-facts.sh
+
+      - name: JVM crash files
+        if: failure()
+        uses: ./.github/actions/jvm-crash-files
+        with:
+          name: jvm-crash-app-apk
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
@@ -864,6 +886,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity >> "$GITHUB_STEP_SUMMARY"
+      - name: JVM crash files
+        if: failure()
+        uses: ./.github/actions/jvm-crash-files
+        with:
+          name: jvm-crash-vitro-parity-generated
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
@@ -1204,6 +1231,12 @@ jobs:
       - name: The reference shards and the shard templates build, and pass their tests and checks
         run: tools/shards/build-all.sh scanner guestwifi sleepsounds
 
+      - name: JVM crash files
+        if: failure()
+        uses: ./.github/actions/jvm-crash-files
+        with:
+          name: jvm-crash-libs-publish
+
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
@@ -1274,6 +1307,12 @@ jobs:
         run: ./gradlew --no-daemon publishToMavenLocal
       - name: The intercom shard builds, and its tests pass
         run: ./gradlew -p shards/intercom --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/intercom-shard.key" assemble testDebugUnitTest checkShard
+
+      - name: JVM crash files
+        if: failure()
+        uses: ./.github/actions/jvm-crash-files
+        with:
+          name: jvm-crash-intercom
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
@@ -1357,6 +1396,12 @@ jobs:
           report=libs/voice/build/test-results/testDebugUnitTest/TEST-dev.glassworks.voice.MicroWakeWordClipTest.xml
           [ -z "$failed" ] || { cat "$report"; exit 1; }
           grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: the test skipped"; exit 1; }
+
+      - name: JVM crash files
+        if: failure()
+        uses: ./.github/actions/jvm-crash-files
+        with:
+          name: jvm-crash-wake-word
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
@@ -2123,6 +2168,11 @@ jobs:
             engines/engine-vitro/build/reports/vitro-parity-device/
           retention-days: 7
           if-no-files-found: ignore
+      - name: JVM crash files
+        if: failure()
+        uses: ./.github/actions/jvm-crash-files
+        with:
+          name: jvm-crash-vitro-parity-${{ matrix.shard }}
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
@@ -2439,6 +2489,12 @@ jobs:
         if: failure()
         working-directory: ${{ runner.temp }}
         run: docker compose logs --no-color --tail 300 immich-server
+
+      - name: JVM crash files
+        if: failure()
+        uses: ./.github/actions/jvm-crash-files
+        with:
+          name: jvm-crash-immich-contract-${{ matrix.immich }}
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
@@ -2989,6 +3045,12 @@ jobs:
       - name: The machine after a failed build
         if: failure()
         run: tools/ci/gradle-failure-facts.sh
+
+      - name: JVM crash files
+        if: failure()
+        uses: ./.github/actions/jvm-crash-files
+        with:
+          name: jvm-crash-size-generic
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
