@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -144,6 +145,18 @@ class OnTheScreen(unittest.TestCase):
         self.assertTrue(U.visible(".photos.PhotoView", dump % "V"))
         self.assertFalse(U.visible(".photos.PhotoView", dump % "G"))
         self.assertFalse(U.visible(".photos.PhotoView", "    View Hierarchy:\n"))
+
+    def test_the_screensaver_has_time_to_draw_before_its_picture(self):
+        """Android lists a view as visible from the moment it's added: a picture right then can still show the dashboard."""
+        did = []
+
+        class Emu:
+            def shows(self, view): return did.append("looked") or did.count("looked") > 2
+            def shot(self, name): did.append(name)
+        with mock.patch.object(U.time, "sleep", lambda s: did.append(s)), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(U.screensaver(Emu(), ".photos.PhotoView"), [])
+        self.assertEqual(did[-1], "4-screensaver")
+        self.assertGreaterEqual(did[-2] if isinstance(did[-2], (int, float)) else 0, 3, did)
 
 
 class OnlyAnEmulator(unittest.TestCase):

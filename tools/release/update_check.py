@@ -404,6 +404,19 @@ def from_storage(drawn, asked, must):
     return [] if drawn or not must else ["  MISSING  the dashboard the old version stored: not drawn before Home Assistant's answer"]
 
 
+def screensaver(emu, view):
+    """Waits for the shard's screensaver and pictures it: what counts against the update when [view] never comes up."""
+    say(f"\nThe screensaver, {SETTINGS['screensaver_sec']} s with nobody there")
+    end = time.time() + SETTINGS["screensaver_sec"] + 45
+    while time.time() < end and not emu.shows(view):
+        time.sleep(5)
+    up = emu.shows(view)
+    time.sleep(5)  # A view counts as visible from the moment it's added, before it has drawn anything.
+    emu.shot("4-screensaver")
+    say(f"  {view} is {'on the screen' if up else 'not on the screen'}")
+    return [] if up else [f"  MISSING  {view}: the screensaver didn't come up"]
+
+
 def updated(emu, a, home, hold):
     """The whole way: [a].old set up, [a].new over it, one more start. [hold]: see [made_up_home]."""
     api, key = port(), base64.b64encode(os.urandom(32)).decode()
@@ -474,14 +487,7 @@ def updated(emu, a, home, hold):
     time.sleep(25)
     bad += compare("After one more start", new, look("3-new-started-again"), own_stops)
     if a.shard and a.saver_view:
-        say(f"\nThe screensaver, {SETTINGS['screensaver_sec']} s with nobody there")
-        end = time.time() + SETTINGS["screensaver_sec"] + 45
-        while time.time() < end and not emu.shows(a.saver_view):
-            time.sleep(5)
-        up = emu.shows(a.saver_view)
-        emu.shot("4-screensaver")
-        say(f"  {a.saver_view} is {'on the screen' if up else 'not on the screen'}")
-        bad += [] if up else [f"  MISSING  {a.saver_view}: the screensaver didn't come up"]
+        bad += screensaver(emu, a.saver_view)
     return bad + crashes(emu, "new")
 
 
