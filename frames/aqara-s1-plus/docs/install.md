@@ -73,7 +73,7 @@ To enter FEL mode: unplug the panel, **hold the board button down, plug in the U
 
 Open **[Kiln](https://kiln.glassworks.dev/aqara-s1-plus)** in Chrome or Edge. Everything runs locally in your browser: Kiln talks directly to your panel over USB and keeps your backup right in your browser until you download it.
 
-The left navigation rail tracks your progress through **Panel → Connect → Install → Set up → Done**. Each step has its own direct URL if you want to jump straight to a specific task later:
+The step bar across the top tracks your progress through **Panel → Connect → Install → Set up → Done**. Each step has its own direct URL if you want to jump straight to a specific task later:
 
 | URL path (on `kiln.glassworks.dev`) | Purpose |
 |---|---|
@@ -89,13 +89,13 @@ Legacy hash URLs from the original S1 installer (`#/resume`, `#/wifi`, `#/home-a
 
 ### 1 · Panel
 
-<img src="../../../docs/img/kiln/picker.webp" alt="Pick your panel: frame cards for the Aqara S1 Plus (Beta, selected), lululemon Studio Mirror (planned), Generic Android (planned) and Your panel. Under them, the links Undo an install and Finish setting up, and Continue." width="100%">
+<img src="../../../docs/img/kiln/picker.webp" alt="What are you setting up? Device list with Aqara S1 Plus selected beside its preview, requirements, way back summary, and Clarity grades (D web, A+ with Vitro). Along the bottom: Finish setting up, Undo install, Download APK, and Continue." width="100%">
 
 *Select **Aqara S1 Plus** and click **Continue**. Use the bottom links if you are undoing or resuming setup on a panel that already has Glassworks.*
 
 ### 2 · Connect
 
-<img src="../../../docs/img/kiln/connect.webp" alt="Connect: Hold the button. Plug it in. An animation of the panel's back cover coming off, with the steps take out the screws, remove the back cover, hold the button, plug in the USB cable. Then click Connect and pick USB Device (1f3a:efe8). Nothing is written yet." width="100%">
+<img src="../../../docs/img/kiln/connect.webp" alt="Let's put your panel in recovery mode. Numbered steps to remove the back cover, hold the recovery button, and plug in USB-C, with an interactive board diagram on the right, a Connect button for USB Device (1f3a:efe8), and Finish setting up below." width="100%">
 
 *Follow the animation (or click **Show me a photo** for the board view above).*
 
@@ -107,7 +107,7 @@ Kiln verifies that the chip is an Allwinner A133 with secure boot disabled befor
 
 ### 3 · Install
 
-<img src="../../../docs/img/kiln/install.webp" alt="Install: Keep it plugged in. A progress bar at 68 percent, writing the new software, under a minute left. Done so far: found your S1 Plus, started the installer in its memory, backed up and checked, prepared the new software. Your backup is safe in this browser." width="100%">
+<img src="../../../docs/img/kiln/install.webp" alt="Kiln's on it. Keep your panel plugged in. Progress at 68 percent, installing the new software and reading back every part, with the backup archive ready to download and the stack illustration on the right showing Your original set aside." width="100%">
 
 *Keep the USB cable connected and the browser tab open. Expand **Technical log** anytime to see partition sizes and SHA-256 hashes.*
 
@@ -138,13 +138,13 @@ After the reboot, the panel may take a few minutes to show up in the list. **I d
 
 ### 4 · Set up
 
-Next, Kiln installs the Glassworks app as the panel's home screen and walks you through **App**, **Wi-Fi**, **Home Assistant**, and **Radio**—you can step back to any of these sections from the left rail.
+Next, Kiln installs the Glassworks app as the panel's home screen and walks you through **App**, **Wi-Fi**, **Home Assistant**, and **Radio**—you can step back to any of these sections from the top step bar.
 
 **App:** Confirm your language, time zone, 12- or 24-hour clock format, and whether to include the optional open-source keyboard (Simple Keyboard, Apache-2.0) in place of Aqara's. All values default to your computer's current settings. Click **Install Glassworks** and wait about a minute.
 
 <table>
 <tr>
-<td width="50%"><img src="../../../docs/img/kiln/app.webp" alt="A few settings: Language American English (en-US), Time zone America/New York, 12-hour or 24-hour, On-screen keyboard checked. About a minute. Button: Install Glassworks."></td>
+<td width="50%"><img src="../../../docs/img/kiln/app.webp" alt="Language and time: Language American English (en-US), Time zone America/New York, 12-hour or 24-hour, On-screen keyboard checked. Takes about a minute. Button: Install Glassworks."></td>
 <td width="50%"><img src="../../../docs/img/kiln/app-installing.webp" alt="Installing Glassworks. Keep it plugged in. Steps: install Glassworks (Android installs it and optimises it for this panel), make it the panel's home screen, install the on-screen keyboard, apply your time zone, language and clock, first start."></td>
 </tr>
 <tr>
@@ -159,7 +159,7 @@ Your chosen time zone is preserved automatically across reboots (see [Time zone]
 
 <table>
 <tr>
-<td width="50%"><img src="../../../docs/img/kiln/wifi-new.webp" alt="Which Wi-Fi? Networks in range of the panel: Home Net (selected), Home Net 5G, Neighbours, Cafe Guest, Other. A password field. Links: Skip, do it on the panel. Button: Connect."></td>
+<td width="50%"><img src="../../../docs/img/kiln/wifi-new.webp" alt="Connect to Wi-Fi. Networks in range: Home Net (selected), Home Net 5G, Neighbours, Cafe Guest, Type a network name. A password field and buttons Connect and Do it on the panel."></td>
 <td width="50%"><img src="../../../docs/img/kiln/wifi-fail.webp" alt="Couldn't join Home Net. Sent to the panel over USB: done. The panel joins the network: failed. The panel could not join that network. Check the password, or that the network is in range. Button: Try again."></td>
 </tr>
 <tr>
@@ -204,7 +204,7 @@ You can skip Wi-Fi, Home Assistant, or Radio during Kiln setup (*Skip, do it on 
 
 ### 5 · Done
 
-<img src="../../../docs/img/kiln/done.webp" alt="Done. The panel is on Home Net. Home Assistant finds it by itself as an ESPHome device. A row: Original software, backed up. Keep it: it's also kept in this browser. s1-backup-20261112-101500.zip, 9 partitions, 52 MiB. Button: Download. Links: Undo, Back to Kiln." width="100%">
+<img src="../../../docs/img/kiln/done.webp" alt="One thing left: Save your backup with a Download button, plus checkmarks for Added to Home Assistant, Automatic updates, and Optimized. Buttons: Back to Kiln and Undo, beside a dashboard preview on the panel." width="100%">
 
 *Click **Download** and store your backup `.zip` somewhere safe.*
 
@@ -236,7 +236,7 @@ Never unplug the panel while Kiln is actively flashing. Once Kiln has stopped, u
 
 Open **Undo install** from Kiln’s home screen or **Undo** on the Done screen. Follow **Backup → Remove Glassworks → Recovery → Restore → Done**.
 
-<img src="../../../docs/img/kiln/undo.webp" alt="Restore original software. Two choices: Keep your settings (selected): restores Aqara's original software and apps while keeping your Wi-Fi and panel settings. Reset to Aqara factory settings: restores Aqara's original software and erases the panel so it starts like new. A row: Backup saved in this browser, with Download backup. Buttons: Back, Choose a backup file, Continue. Prefer the command line? frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup." width="100%">
+<img src="../../../docs/img/kiln/undo.webp" alt="Put your original software back. Two choices: Keep your settings (selected) and Reset to Aqara factory settings, with the saved browser backup, Choose file, Continue, Download backup, and Prefer the command line." width="100%">
 
 *Choose how you want to restore the panel, then confirm your browser backup or click **Choose file** to load your `.zip`.*
 
@@ -250,8 +250,8 @@ Open **Undo install** from Kiln’s home screen or **Undo** on the Done screen. 
 
 <table>
 <tr>
-<td width="50%"><img src="../../../docs/img/kiln/restore.webp" alt="Restoring original software. Nothing to do but wait: keep the panel plugged in and this tab open until it's done. Step 3 of 4, 45 percent: Find your S1 Plus, Start the temporary installer, Restore and verify your original software (now), Restart the panel. Kiln verifies every part after writing it."></td>
-<td width="50%"><img src="../../../docs/img/kiln/undo-done.webp" alt="Original software restored. Your panel is restarting with Aqara's original software and apps, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Aqara's Advanced settings. Button: Back to Kiln."></td>
+<td width="50%"><img src="../../../docs/img/kiln/restore.webp" alt="Restoring your original software. Progress at 45 percent: Find your S1 Plus, Start the temporary installer, Restore your original software and check every part (Now), Restart your panel, with the stack diagram on the right."></td>
+<td width="50%"><img src="../../../docs/img/kiln/undo-done.webp" alt="Your original software is back. Every part checked, with Back to Kiln and Install Glassworks again beside the restored stack diagram."></td>
 </tr>
 <tr>
 <td><em>Restoring and verifying original partitions.</em></td>
