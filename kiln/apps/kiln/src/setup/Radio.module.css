@@ -11,7 +11,7 @@
 }
 
 @media (hover: hover) {
-  .card:not([data-selected]):not([data-disabled]):hover {
+  .card:not([data-selected], [data-disabled]):hover {
     background: var(--track);
   }
 }
@@ -148,8 +148,8 @@
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 
-:global(.card) .half:hover:not([data-disabled]):not([data-state='checked']),
-.half:hover:not([data-disabled]):not([data-state='checked']) {
+:global(.card) .half:hover:not([data-disabled], [data-state='checked']),
+.half:hover:not([data-disabled], [data-state='checked']) {
   background: var(--track);
 }
 
