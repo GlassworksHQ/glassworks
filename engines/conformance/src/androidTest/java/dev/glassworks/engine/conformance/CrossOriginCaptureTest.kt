@@ -51,7 +51,7 @@ class CrossOriginCaptureTest : EngineHarness() {
         onMain { page.setCovered(true) }
         await("all three tracks ended in the original frame") { "/mic/ended" in ha.pages }
         // Wait past both stop timeouts. A missing acknowledgement mustn't go unnoticed here.
-        SystemClock.sleep(2_000)
+        SystemClock.sleep(REFUSAL_MS)
         onMain { page.setCovered(false) }
         assertEquals(loads, ha.pages.count { it == "/capture" })
     }

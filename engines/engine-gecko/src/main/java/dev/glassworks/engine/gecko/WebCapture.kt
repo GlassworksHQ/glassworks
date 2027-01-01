@@ -10,28 +10,31 @@ import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.os.PowerManager
+import java.util.WeakHashMap
 
-/** One Gecko page, on the main thread. Waking and a touch on the page are separate events. */
+/** One Gecko page, on the main thread. Reopening the page to requests never revives an ended track. */
 internal class WebCapture(
     private val main: Handler,
-    private val send: (Long) -> Unit,
+    private val send: (Long) -> Int,
     private val failed: () -> Unit,
 ) {
     enum class Cover { SAVER, BLACKOUT, SCREEN, ACTIVITY, INACTIVE, PANEL }
 
     private val covers = mutableSetOf<Cover>()
-    private var needsTouch = false
     private var granted = false
 
-    /** An Android prompt can outlive a whole sleep, wake and tap. */
+    /** An Android prompt can outlive a whole sleep and wake. */
     var generation = 0L
         private set
 
-    val allowed get() = !needsTouch && pending == null
+    val allowed get() = covers.isEmpty() && pending == null
 
+    private class Stop(val id: Long) {
+        var repliesDue = 0
+        var retried = false
+    }
     private var sequence = 0L
-    private var pending: Long? = null
-    private var retry = false
+    private var pending: Stop? = null
 
     /** A reply or timeout from the previous document must never reload the new one. */
     fun newDocument() {
@@ -41,24 +44,32 @@ internal class WebCapture(
     }
 
     fun stop() {
-        if (pending == null) sendStop(retrying = false)
+        if (pending != null) return
+        val stop = Stop(++sequence)
+        pending = stop
+        stop.repliesDue = send(stop.id)
+        main.postDelayed({ if (pending === stop && !stop.retried) retry(stop) }, 750)
     }
 
-    private fun sendStop(retrying: Boolean) {
-        val id = ++sequence
-        pending = id
-        retry = retrying
-        send(id)
-        // A disconnected port or a stalled frame may never reply. Give a cold event page time to start.
-        main.postDelayed({ answered(id, false) }, 750)
+    private fun retry(stop: Stop) {
+        // The first request may still be starting the event page. Either attempt can confirm the stop.
+        stop.retried = true
+        stop.repliesDue += send(stop.id)
+        main.postDelayed({ if (pending === stop) giveUp() }, 5_000)
     }
 
     fun answered(id: Long, stopped: Boolean) {
-        if (id != pending) return
+        val stop = pending ?: return
+        if (id != stop.id) return
+        if (stopped) {
+            pending = null
+        } else if (--stop.repliesDue == 0) {
+            if (stop.retried) giveUp() else retry(stop)
+        }
+    }
+
+    private fun giveUp() {
         pending = null
-        if (stopped) return
-        if (!retry) return sendStop(retrying = true)
-        needsTouch = true
         failed()
     }
 
@@ -66,15 +77,10 @@ internal class WebCapture(
         if (!hidden) {
             covers.remove(reason)
         } else if (covers.add(reason) && covers.size == 1) {
-            needsTouch = true
             generation++
             if (granted) stop()
             granted = false
         }
-    }
-
-    fun touch() {
-        if (covers.isEmpty()) needsTouch = false
     }
 
     fun grant() { granted = true }
@@ -84,14 +90,24 @@ internal class WebCapture(
  * Android can take over a second to report the display off to views during the lock animation.
  * The activity pauses as sleep begins. A permission dialog pauses it too, with the screen still on.
  */
-internal class CaptureVisibility(private val hidden: (Activity, Boolean) -> Unit) : Application.ActivityLifecycleCallbacks {
-    override fun onActivityPaused(activity: Activity) {
-        val power = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
-        if (!power.isInteractive) hidden(activity, true)
+internal class CaptureVisibility(private val changed: (Activity, Boolean) -> Unit) : Application.ActivityLifecycleCallbacks {
+    // The runtime can outlive all its sessions, including a release and a new load during sign-out.
+    private val hidden = WeakHashMap<Activity, Boolean>()
+
+    fun isHidden(activity: Activity) = hidden[activity] == true
+
+    private fun update(activity: Activity, covered: Boolean) {
+        hidden[activity] = covered
+        changed(activity, covered)
     }
 
-    override fun onActivityStopped(activity: Activity) = hidden(activity, true)
-    override fun onActivityResumed(activity: Activity) = hidden(activity, false)
+    override fun onActivityPaused(activity: Activity) {
+        val power = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (!power.isInteractive) update(activity, true)
+    }
+
+    override fun onActivityStopped(activity: Activity) = update(activity, true)
+    override fun onActivityResumed(activity: Activity) = update(activity, false)
     override fun onActivityCreated(activity: Activity, state: Bundle?) {}
     override fun onActivityStarted(activity: Activity) {}
     override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) {}

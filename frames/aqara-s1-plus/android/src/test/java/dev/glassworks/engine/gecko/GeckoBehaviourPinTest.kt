@@ -4,7 +4,11 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.PowerManager
+import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.net.ConnectivityManager
@@ -33,6 +37,7 @@ import dev.glassworks.MainActivity
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
+import dev.glassworks.frame.Input
 import dev.glassworks.web.WebContexts
 import org.mozilla.geckoview.GeckoView
 import java.util.concurrent.LinkedBlockingQueue
@@ -1074,9 +1079,11 @@ class GeckoBehaviourPinTest {
     private fun GeckoPinHarness.page() =
         MainActivity::class.java.getDeclaredField("page").apply { isAccessible = true }.get(activity) as Page
 
-    private fun Page.touchDown() {
-        val down = MotionEvent.obtain(1L, 1L, MotionEvent.ACTION_DOWN, 10f, 10f, 0)
-        try { view.dispatchTouchEvent(down) } finally { down.recycle() }
+    private fun GeckoPinHarness.askForMic(url: String = dash): String {
+        val media = Media()
+        val mic = mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
+        permission.onMediaPermissionRequest(session, url, null, arrayOf(mic), media)
+        return media.calls.single()
     }
 
     @Test fun aPageWithoutItsHelperGetsNoCaptureItCannotEnd() = harness().use { h ->
@@ -1108,26 +1115,110 @@ class GeckoBehaviourPinTest {
         }
     }
 
-    @Test fun coverEndsCaptureAndRequiresAnotherTouch() = harness().use { h ->
-        h.at(dash)
+    @Test fun everyCoverAndTheStopMustClearBeforeAnotherRequest() = harness().use { h ->
         val page = h.page()
-        val port = h.connect(dash)
-        val mic = h.mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
-        val media = Media()
-        fun ask() = h.permission.onMediaPermissionRequest(h.session, dash, null, arrayOf(mic), media)
-        ask()
-        page.setCovered(true)
-        h.answerStop(port, ok = true)
+        val port = h.coverRecording()
         page.setDark(true)
         page.setCovered(false)
-        page.touchDown()
-        ask()
+        assertEquals("reject", h.askForMic())
+        h.answerStop(port, ok = true)
+        assertEquals("reject", h.askForMic())
         page.setDark(false)
-        ask()
-        page.touchDown()
-        ask()
-        assertEquals(listOf("grant video=null audio=Mic", "reject", "reject", "grant video=null audio=Mic"), media.calls)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
         assertEquals(1, port.posted.count { it.optString("type") == "stopCapture" })
+    }
+
+    @Test fun wakingWithoutATouchscreenOrWithKeysOrTalkBackAllowsANewRequest() = harness().use { h ->
+        val input = MainActivity::class.java.getDeclaredField("input").apply { isAccessible = true }
+        val talkBack = shadowOf(h.activity.getSystemService(AccessibilityManager::class.java))
+        h.at(dash)
+        val port = h.connect(dash)
+        val page = h.page()
+        fun wake() {
+            page.setCovered(true)
+            h.answerStop(port, ok = true)
+            page.setCovered(false)
+        }
+        input.set(h.activity, Input.NONE)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        wake()
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        input.set(h.activity, Input.TOUCH)
+        wake()
+        page.view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+        page.view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        talkBack.setEnabled(true)
+        talkBack.setTouchExplorationEnabled(true)
+        try {
+            wake()
+            assertEquals("grant video=null audio=Mic", h.askForMic())
+        } finally {
+            talkBack.setTouchExplorationEnabled(false)
+            talkBack.setEnabled(false)
+        }
+    }
+
+    @Test fun aWarmedCardNeedsNoStopAndCanAskAsSoonAsItIsShown() = harness().use { h ->
+        h.at(dash)
+        val port = h.connect(dash)
+        h.page().setActive(false)
+        assertEquals("reject", h.askForMic())
+        h.page().setActive(true)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        assertFalse(port.posted.any { it.optString("type") == "stopCapture" })
+        assertFalse("s1.reload" in h.events)
+    }
+
+    @Test fun switchingTabsEndsTheConversationEvenIfTheTabReturnsBeforeTheReply() = harness().use { h ->
+        h.at(dash)
+        val port = h.connect(dash)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        h.page().setActive(false)
+        h.page().setActive(true)
+        assertEquals("reject", h.askForMic())
+        h.answerStop(port, ok = true)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+    }
+
+    @Test fun aDoorbellViewOpenedOnWakeCanAskOnLoad() = harness().use { h ->
+        h.page().setDark(true)
+        h.page().setDark(false)
+        val door = "$base/lovelace/door"
+        h.page().load(door)
+        h.at(door)
+        h.connect(door)
+        assertEquals("grant video=null audio=Mic", h.askForMic(door))
+    }
+
+    @Test fun anIslandDetachedDuringWakeReadsTheDisplayWhenItReturns() = harness().use { h ->
+        h.at(dash)
+        h.connect(dash)
+        val view = h.page().view
+        val parent = view.parent as ViewGroup
+        view.onScreenStateChanged(View.SCREEN_STATE_OFF)
+        parent.removeView(view)
+        assertEquals("reject", h.askForMic())
+        parent.addView(view)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+    }
+
+    @Test fun restartingWhileStoppedAndResumingDuringReleaseBothFollowTheActivity() = harness().use { h ->
+        val page = h.page()
+        h.controller.pause().stop()
+        page.restart()
+        h.idle()
+        h.at(dash)
+        h.connect(dash)
+        assertEquals("reject", h.askForMic())
+        // Retiring a home releases the session without closing its page handle.
+        page.javaClass.getDeclaredMethod("release").apply { isAccessible = true }.invoke(page)
+        h.controller.restart().start().resume()
+        page.load(dash)
+        h.idle()
+        h.at(dash)
+        h.connect(dash)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
     }
 
     private fun GeckoPinHarness.answerStop(port: GeckoShadows.FakePort, ok: Boolean) {
@@ -1138,8 +1229,7 @@ class GeckoBehaviourPinTest {
     private fun GeckoPinHarness.coverRecording(): GeckoShadows.FakePort {
         at(dash)
         val port = connect(dash)
-        val mic = mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
-        permission.onMediaPermissionRequest(session, dash, null, arrayOf(mic), Media())
+        assertEquals("grant video=null audio=Mic", askForMic())
         page().setCovered(true)
         return port
     }
@@ -1149,7 +1239,36 @@ class GeckoBehaviourPinTest {
         h.answerStop(port, ok = false)
         assertEquals(2, port.posted.count { it.optString("type") == "stopCapture" })
         h.answerStop(port, ok = true)
-        h.advance(2_000)
+        h.advance(6_000)
+        assertFalse("s1.reload" in h.events)
+    }
+
+    @Test fun theFirstAttemptCanStillSucceedWhileTheEventPageStartsSlowly() = harness().use { h ->
+        val port = h.coverRecording()
+        val first = port.posted.last { it.optString("type") == "stopCapture" }.getLong("request")
+        h.page().setCovered(false)
+        h.advance(4_000)
+        assertEquals(2, port.posted.count { it.optString("type") == "stopCapture" })
+        assertEquals("reject", h.askForMic())
+        h.answerStop(port, ok = false)
+        h.send(port, org.json.JSONObject().put("type", "captureStopped").put("request", first).put("ok", true), replies = 0)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        h.advance(3_000)
+        assertFalse("s1.reload" in h.events)
+    }
+
+    @Test fun aCachedPortCanBeLastAndTheRestoredDocumentCanStillAnswer() = harness().use { h ->
+        val restored = h.connect(dash)
+        val cached = h.connect("$base/map")
+        val child = h.connect(dash, topLevel = false)
+        h.at(dash)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        h.page().setCovered(true)
+        assertFalse(child.posted.any { it.optString("type") == "stopCapture" })
+        h.answerStop(cached, ok = false)
+        h.answerStop(restored, ok = true)
+        h.advance(6_000)
+        assertEquals(1, restored.posted.count { it.optString("type") == "stopCapture" })
         assertFalse("s1.reload" in h.events)
     }
 
@@ -1158,7 +1277,9 @@ class GeckoBehaviourPinTest {
         h.advance(800)
         assertEquals(2, port.posted.count { it.optString("type") == "stopCapture" })
         assertFalse("s1.reload" in h.events)
-        h.advance(800)
+        h.advance(4_800)
+        assertFalse("s1.reload" in h.events)
+        h.advance(200)
         assertEquals(1, h.events.count { it == "s1.reload" })
         assertTrue(h.errors("Glassworks").any { "capture stopped" in it })
     }
@@ -1167,20 +1288,22 @@ class GeckoBehaviourPinTest {
         val old = h.coverRecording()
         h.connect("$base/map")
         h.answerStop(old, ok = false)
-        h.advance(2_000)
+        h.advance(6_000)
         assertEquals(1, old.posted.count { it.optString("type") == "stopCapture" })
         assertFalse("s1.reload" in h.events)
     }
 
-    @Test fun coverInvalidatesEvenAnAndroidGrantDeliveredAfterTheNextTap() = harness().use { h ->
+    @Test fun coverInvalidatesEvenAnAndroidGrantDeliveredAfterWake() = harness().use { h ->
         val page = h.page()
         shadowOf(h.app).denyPermissions(Manifest.permission.RECORD_AUDIO)
         h.permissionDialogAnswered()
         val grant = Grant()
         h.permission.onAndroidPermissionsRequest(h.session, arrayOf(Manifest.permission.RECORD_AUDIO), grant)
         page.setCovered(true)
+        val covered = Grant()
+        h.permission.onAndroidPermissionsRequest(h.session, arrayOf(Manifest.permission.RECORD_AUDIO), covered)
+        assertEquals(listOf("reject"), covered.calls)
         page.setCovered(false)
-        page.touchDown()
         h.activity.onRequestPermissionsResult(2, arrayOf(Manifest.permission.RECORD_AUDIO), intArrayOf(PackageManager.PERMISSION_GRANTED))
         assertEquals(listOf("reject"), grant.calls)
     }

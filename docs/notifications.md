@@ -274,9 +274,26 @@ The list is kept in memory until the panel restarts. A screen without touch has 
 
 You do not need a dedicated doorbell plugin—your doorbell is already in Home Assistant, and a dashboard view handles the interface:
 
-1. Create a dedicated Home Assistant dashboard view for your front door with your camera card, an *Unlock* or *Open gate* button, and a *Done* button. A two-way camera card can use the panel’s microphone. When the screensaver or photos cover the dashboard or the screen goes dark, the panel stops sending sound and any video from its own camera. Tap the card’s talk button again after waking the screen.
+1. Create a dedicated Home Assistant dashboard view for your front door with your camera card, an *Unlock* or *Open gate* button, and a *Done* button.
 2. Import the **Doorbell on Glassworks panels** blueprint ([`panes/notifications/blueprints/doorbell-panels.yaml`](../panes/notifications/blueprints/doorbell-panels.yaml)) from **Settings → Panes → Notifications → Blueprints for Home Assistant → Add to Home Assistant** (see [Blueprints](blueprints.md)). Pick your doorbell trigger, camera, and door view, and list each panel's `notify` action (such as `esphome.aqara_s1_plus_a1b2c3_notify`, shown on each panel's Notifications settings page). When the doorbell rings, every listed panel chimes, displays the camera snapshot, opens the door view, and returns to its normal dashboard after the timeout.
 3. Wire your *Done* button to a script that clears the `doorbell` tag across all panels so dismissing it in one room clears the rest. A ready-to-copy clear script is included at the bottom of the blueprint file.
+
+### Talking through a doorbell card
+
+Web pages and embedded cards stop using the panel’s microphone and camera when the screensaver or photos appear, the screen goes dark or locks, or the settings menu, a full-screen shard or Vitro’s Assist dialog covers the dashboard. Switching tabs or scrolling a card well out of view also ends its capture.
+
+When the page comes back into view, the old recording stays stopped. A card that asks again automatically can start listening again without a tap, including a doorbell card that opens when the panel wakes. For other cards, tap the talk button again.
+
+Muting the Assist microphone also stops Vitro’s native *Talk* control. It **doesn’t mute web pages or web cards**.
+
+<details>
+<summary>How Glassworks stops web capture</summary>
+
+The built-in browser helper uses a privileged API in Gecko’s parent process. Only the helper’s own content script can request a stop for its tab. Web pages can’t call the API or select another tab.
+
+An Android permission prompt alone should leave a conversation running. We checked the prompt behavior only in unit tests.
+
+</details>
 
 ## Ask on the panels
 

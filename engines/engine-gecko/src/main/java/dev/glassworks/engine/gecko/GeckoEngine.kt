@@ -7,6 +7,7 @@ package dev.glassworks.engine.gecko
 import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.Application
 import android.content.Context
 import android.graphics.Color
 import android.os.Handler
@@ -101,6 +102,7 @@ class GeckoEngine(
             .build()
         return GeckoRuntime.create(app, rs).also { gecko ->
             runtime = gecko
+            (app as Application).registerActivityLifecycleCallbacks(visibility)
             WebContexts.attach(app) { old, hosts ->
                 val storage = gecko.storageController
                 sessions.filter { page -> page.browserId == old }.forEach { page -> page.release() }
@@ -350,7 +352,7 @@ class GeckoEngine(
             view.coverUntilFirstPaint(background)
             surfaceColor?.let { s.compositorController.setClearColor(it) }
             session = s
-            if (sessions.isEmpty()) activity.application.registerActivityLifecycleCallbacks(visibility)
+            capture.cover(WebCapture.Cover.ACTIVITY, visibility.isHidden(activity))
             sessions += this
         }
 
@@ -363,7 +365,7 @@ class GeckoEngine(
         /** Keep the handle for the panel's next load. Close even pooled islands of the retired home. */
         fun release() {
             capture.newDocument()
-            if (sessions.remove(this) && sessions.isEmpty()) activity.application.unregisterActivityLifecycleCallbacks(visibility)
+            sessions.remove(this)
             ports.clear()
             onceLoaded = null
             session?.let {
@@ -467,10 +469,13 @@ class GeckoEngine(
             if (owner === activity) capture.cover(WebCapture.Cover.ACTIVITY, hidden)
         }
 
-        private fun stopCapture(request: Long) {
-            val port = ports.lastOrNull { it.topLevel } ?: return // the timeout will retry
-            runCatching { port.post(JSONObject().put("type", "stopCapture").put("request", request)) }
-                .onFailure { Log.w(logTag, "Could not reach the page to end capture") }
+        private fun stopCapture(request: Long): Int {
+            // Back/forward cache can leave a frozen document's port last. The helper stops the current tab.
+            val message = JSONObject().put("type", "stopCapture").put("request", request)
+            return ports.toList().count { port ->
+                port.topLevel && runCatching { port.post(message) }
+                    .onFailure { Log.w(logTag, "Could not reach the page to end capture") }.isSuccess
+            }
         }
 
         /** True once [close] ran: the page has no session, and nothing makes one again. */
