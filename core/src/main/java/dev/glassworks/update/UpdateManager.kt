@@ -7,9 +7,7 @@ package dev.glassworks.update
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
-import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
@@ -20,9 +18,6 @@ import dev.glassworks.platform.PlatformApi
 import dev.glassworks.screen.ScreenReason
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -108,7 +103,8 @@ class UpdateManager(
     private var netCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var stopped = false
 
-    private val updateDir: File get() = File(ctx.filesDir, UpdateHelper.PENDING_DIR)
+    private val http = UpdateHttp.of(runtime.releases, runtime.build.versionName)
+    private val downloads = ApkDownload(ctx, http, File(ctx.filesDir, UpdateHelper.PENDING_DIR))
 
     fun start() {
         runtime.updates = this
@@ -380,26 +376,12 @@ class UpdateManager(
         class Failed(val reason: String, val retryAfterMs: Long? = null, val network: Boolean = false) : CheckResult()
     }
 
-    private fun fetchLatest(): CheckResult {
-        val c = open(Releases.LIST_URL)
-        try {
-            c.setRequestProperty("Accept", "application/vnd.github+json")
-            c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-            etag?.let { c.setRequestProperty("If-None-Match", it) }
-            val code = c.responseCode
-            GithubHttp.rateLimitWaitMs(code, { c.getHeaderField(it) }, System.currentTimeMillis())?.let {
-                return CheckResult.Failed("GitHub rate limit (HTTP $code)", it)
-            }
-            return when (code) {
-                // Picked again: the channel may have changed since.
-                HttpURLConnection.HTTP_NOT_MODIFIED -> CheckResult.Found(pick(cachedList))
-                HttpURLConnection.HTTP_NOT_FOUND -> { etag = null; cachedList = emptyList(); cachedFrameOffer = null; CheckResult.Found(null) } // no release yet
-                HttpURLConnection.HTTP_OK -> listed(readCapped(c.inputStream, MAX_JSON_BYTES).toString(Charsets.UTF_8), c.getHeaderField("ETag"))
-                else -> CheckResult.Failed("HTTP $code")
-            }
-        } finally {
-            c.disconnect()
-        }
+    private fun fetchLatest(): CheckResult = when (val answer = http.releases(etag)) {
+        // Picked again: the channel may have changed since.
+        UpdateHttp.Answer.Same -> CheckResult.Found(pick(cachedList))
+        UpdateHttp.Answer.None -> { etag = null; cachedList = emptyList(); cachedFrameOffer = null; CheckResult.Found(null) } // no release yet
+        is UpdateHttp.Answer.Listed -> listed(answer.body, answer.etag)
+        is UpdateHttp.Answer.Failed -> CheckResult.Failed(answer.reason, answer.retryAfterMs)
     }
 
     /**
@@ -484,42 +466,33 @@ class UpdateManager(
         if (root?.takeIf { agent.offers(AgentCapability.APP_UPDATES) } == null) {
             packageInstallerBlocker(ctx, hasRootBackend = root != null)?.let { return fail(a, it) }
         }
-        val o = a.offer
-        // A Google Play build's offer has no APK (#1499); it never gets here, as Install opens Play instead.
-        val apk = o.apk ?: return fail(a, "the release has no APK for this app")
-        val sha = o.sha256 ?: return fail(a, "the release has no .sha256 for this app")
-        val dir = updateDir
-        cleanup()
-        if (!dir.isDirectory && !dir.mkdirs()) return fail(a, "cannot create ${dir.path}")
-        val need = apk.size.coerceAtLeast(0) * 2 + FREE_SPACE_MARGIN
-        if (dir.usableSpace < need) return fail(a, "not enough storage (${dir.usableSpace / 1_048_576} MiB free)")
-
-        val shaText = get(sha.url).let { c ->
-            try {
-                checkOk(c)
-                readCapped(c.inputStream, Releases.MAX_SHA_BYTES).toString(Charsets.UTF_8)
-            } finally {
-                c.disconnect()
+        var lastPublish = 0L
+        val got = downloads.get(a.offer, object : ApkDownload.Progress {
+            override fun over() = expired(a)
+            override fun downloaded(fraction: Double) {
+                val t = SystemClock.elapsedRealtime()
+                if (model.onProgress(a, fraction) && t - lastPublish >= PROGRESS_PUBLISH_MS) {
+                    lastPublish = t
+                    onChange()
+                }
+            }
+            override fun complete() {
+                model.onProgress(a, 1.0)
+                onChange()
+            }
+            override fun verifying() {
+                model.onVerifying(a, SystemClock.elapsedRealtime())
+                onChange()
+            }
+        })
+        when (got) {
+            is ApkDownload.Result.Refused -> fail(a, got.reason)
+            ApkDownload.Result.Stopped -> Unit // failed or superseded
+            is ApkDownload.Result.Ready -> {
+                Log.i(TAG, "verified ${a.offer.apk?.name} (sha256 ${Releases.hex(got.sha256)})")
+                installVerified(a, got.apk)
             }
         }
-        val expected = Releases.parseSha256(shaText, apk.name) ?: return fail(a, "malformed ${sha.name}")
-        apk.digest?.let { gh ->
-            if (!gh.contentEquals(expected)) return fail(a, "${sha.name} disagrees with GitHub's digest of ${apk.name}")
-        }
-
-        val part = File(dir, "download.part")
-        val digest = download(a, part) ?: return // failed or superseded
-        if (!digest.contentEquals(expected)) {
-            return fail(a, "SHA-256 mismatch (got ${Releases.hex(digest).take(16)}…, release says ${Releases.hex(expected).take(16)}…)")
-        }
-        model.onVerifying(a, SystemClock.elapsedRealtime())
-        onChange()
-        apkRefusal(part, o.version)?.let { return fail(a, it) }
-
-        val pending = File(dir, UpdateHelper.PENDING_NAME)
-        if (!part.renameTo(pending)) return fail(a, "cannot move the APK into place")
-        Log.i(TAG, "verified ${apk.name} (sha256 ${Releases.hex(digest)})")
-        installVerified(a, pending)
     }
 
     /** The verified APK at [pending]: through the frame's root update service when its boot image has one, else PackageInstaller. */
@@ -530,76 +503,6 @@ class UpdateManager(
             installing = { model.onInstalling(a, SystemClock.elapsedRealtime(), it); onChange() },
             over = { expired(a) || stopped },
         )?.let { fail(a, it) }
-    }
-
-    /** Streams the APK into [part], reporting progress; returns its SHA-256, or null after a failure. */
-    private fun download(a: UpdateModel.Attempt, part: File): ByteArray? {
-        val apk = a.offer.apk ?: run { fail(a, "the release has no APK for this app"); return null }
-        val c = get(apk.url)
-        try {
-            checkOk(c)
-            val len = c.contentLength.toLong() // an Int is enough under MAX_APK_BYTES; contentLengthLong is API 24 (#198)
-            if (len > Releases.MAX_APK_BYTES) { fail(a, "download too large ($len bytes)"); return null }
-            if (apk.size > 0 && len > 0 && len != apk.size) { fail(a, "size $len differs from the release's ${apk.size}"); return null }
-            val total = if (len > 0) len else apk.size
-            val md = MessageDigest.getInstance("SHA-256")
-            var done = 0L
-            var lastPublish = 0L
-            c.inputStream.use { input ->
-                part.outputStream().use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        if (expired(a)) return null
-                        done += n
-                        if (done > Releases.MAX_APK_BYTES || (total > 0 && done > total)) { fail(a, "download larger than announced"); return null }
-                        md.update(buf, 0, n)
-                        out.write(buf, 0, n)
-                        val t = SystemClock.elapsedRealtime()
-                        if (total > 0 && model.onProgress(a, done.toDouble() / total) && t - lastPublish >= PROGRESS_PUBLISH_MS) {
-                            lastPublish = t
-                            onChange()
-                        }
-                    }
-                    out.fd.sync()
-                }
-            }
-            if (total > 0 && done != total) { fail(a, "download incomplete ($done of $total bytes)"); return null }
-            model.onProgress(a, 1.0)
-            onChange()
-            return md.digest()
-        } finally {
-            c.disconnect()
-        }
-    }
-
-    /** PackageManager facts about [apk] vs this app, through [ApkCheck]. */
-    @Suppress("DEPRECATION")
-    private fun apkRefusal(apk: File, expected: AppVersion): String? {
-        val pm = ctx.packageManager
-        // Both flags: on Android 9/10, getPackageArchiveInfo with only GET_SIGNING_CERTIFICATES leaves
-        // signingInfo null for a downloaded (not installed) APK, so a signed release looked unsigned
-        // (found on the panel with 0.4.0). GET_SIGNATURES still fills `signatures` there.
-        val flags = if (Platform.hasSigningInfo) {
-            PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
-        } else {
-            PackageManager.GET_SIGNATURES
-        }
-        val archive = pm.getPackageArchiveInfo(apk.path, flags)?.let(::facts)
-        val installed = facts(pm.getPackageInfo(ctx.packageName, flags))
-        return ApkCheck.refusal(archive, installed, expected)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun facts(p: PackageInfo): ApkFacts {
-        val modern = if (Platform.hasSigningInfo) p.signingInfo?.apkContentsSigners else null
-        val signers = ApkCheck.pickSigners(
-            modern?.map { it.toByteArray() },
-            p.signatures?.map { it.toByteArray() },
-        )
-        val code = if (Platform.hasLongVersionCode) p.longVersionCode else p.versionCode.toLong()
-        return ApkFacts(p.packageName.orEmpty(), p.versionName, code, signers)
     }
 
     // ------------------------------------------------------------------ PackageInstaller fallback
@@ -616,30 +519,18 @@ class UpdateManager(
             apk.delete()
             return fail(a, it)
         }
-        val pi = ctx.packageManager.packageInstaller
-        val id = pi.createSession(sessionParams(ctx.packageName, apk.length(), Platform))
-        try {
-            pi.openSession(id).use { s ->
-                s.openWrite("base.apk", 0, apk.length()).use { out ->
-                    apk.inputStream().use { it.copyTo(out, 64 * 1024) }
-                    s.fsync(out)
-                }
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or Platform.mutablePendingIntentFlag
-                val pending = PendingIntent.getBroadcast(ctx, id, Intent(ctx, runtime.components.updateReceiver), flags)
-                model.onInstalling(a, SystemClock.elapsedRealtime(), when {
-                    silentUpdates?.silent == true -> "Installing ${a.offer.version} without a tap"
-                    root == null -> "Installing ${a.offer.version}: confirm on the screen"
-                    else -> "Installing ${a.offer.version}: confirm on the panel's screen (no root update service in this boot image)"
-                })
-                onChange()
-                s.commit(pending.intentSender)
-            }
-            apk.delete() // the session holds its own copy
-
-        } catch (e: Exception) {
-            runCatching { pi.abandonSession(id) }
-            throw e
+        ApkDownload.commit(ctx, apk) { id ->
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or Platform.mutablePendingIntentFlag
+            val pending = PendingIntent.getBroadcast(ctx, id, Intent(ctx, runtime.components.updateReceiver), flags)
+            model.onInstalling(a, SystemClock.elapsedRealtime(), when {
+                silentUpdates?.silent == true -> "Installing ${a.offer.version} without a tap"
+                root == null -> "Installing ${a.offer.version}: confirm on the screen"
+                else -> "Installing ${a.offer.version}: confirm on the panel's screen (no root update service in this boot image)"
+            })
+            onChange()
+            pending.intentSender
         }
+        apk.delete() // the session holds its own copy
     }
 
     /** From [UpdateInstallReceiver]: Android asks for a tap before it installs (STATUS_PENDING_USER_ACTION). */
@@ -661,19 +552,12 @@ class UpdateManager(
 
     /** The frame update's downloads ([FrameInstaller.Net]), through the same HTTPS-only fetches as the app's. */
     private val frameNet: FrameInstaller.Net get() = object : FrameInstaller.Net {
-        override fun text(url: String, max: Int): String = get(url).let { c ->
-            try {
-                checkOk(c)
-                readCapped(c.inputStream, max).toString(Charsets.UTF_8)
-            } finally {
-                c.disconnect()
-            }
-        }
+        override fun text(url: String, max: Int): String = http.text(url, max)
 
         override fun download(url: String, to: File, size: Long, max: Long, progress: (Long) -> Boolean): ByteArray? {
-            val c = get(url)
+            val c = http.get(url)
             try {
-                checkOk(c)
+                http.checkOk(c)
                 val len = c.contentLength.toLong()
                 if (len > max || (size > 0 && len > 0 && len != size)) throw IOException("the download is $len bytes, the release says $size")
                 val md = MessageDigest.getInstance("SHA-256")
@@ -722,30 +606,7 @@ class UpdateManager(
         }
     }
 
-    private fun cleanup() {
-        updateDir.listFiles()?.forEach { it.delete() }
-    }
-
-    private fun open(url: String): HttpURLConnection {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 15_000
-        c.readTimeout = 30_000
-        c.instanceFollowRedirects = true // https -> https only (HttpURLConnection never switches protocol)
-        c.setRequestProperty("User-Agent", "${runtime.releases.id}/${runtime.build.versionName} (+https://github.com/${Releases.REPO})")
-        return c
-    }
-
-    /** A release download: HTTPS only, GitHub redirects to its CDN (also HTTPS). */
-    private fun get(url: String): HttpURLConnection {
-        if (!url.startsWith("https://")) throw IOException("refusing non-HTTPS download $url")
-        return open(url).apply { setRequestProperty("Accept", "application/octet-stream") }
-    }
-
-    private fun checkOk(c: HttpURLConnection) {
-        val code = c.responseCode
-        if (code != HttpURLConnection.HTTP_OK) throw IOException("HTTP $code for ${c.url.path.substringAfterLast('/')}")
-        if (c.url.protocol != "https") throw IOException("redirected to ${c.url.protocol}")
-    }
+    private fun cleanup() = downloads.cleanup()
 
     companion object {
         const val TAG = "Glassworks.Update"
@@ -806,7 +667,6 @@ class UpdateManager(
          * full page of [Releases.LIST_URL]'s 100 is about 1 MB: 4 MB leaves room for longer notes and more assets.
          */
         internal const val MAX_JSON_BYTES = 4 * 1024 * 1024
-        private const val FREE_SPACE_MARGIN = 32L * 1024 * 1024
         private const val PROGRESS_PUBLISH_MS = 1_000L
 
         /**
@@ -825,18 +685,6 @@ class UpdateManager(
             fun needNoUserAction(params: PackageInstaller.SessionParams) {
                 params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
-        }
-
-        private fun readCapped(input: InputStream, max: Int): ByteArray = input.use {
-            val out = java.io.ByteArrayOutputStream()
-            val buf = ByteArray(8 * 1024)
-            while (true) {
-                val n = it.read(buf)
-                if (n < 0) break
-                if (out.size() + n > max) throw IOException("response larger than $max bytes")
-                out.write(buf, 0, n)
-            }
-            out.toByteArray()
         }
     }
 }
