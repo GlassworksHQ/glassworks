@@ -86,7 +86,7 @@ export function previewFacts(
 /** No report lives longer, however late a reply moves its end. */
 const longest = 14 * lifetime;
 /** Gather takes the link in a mail for this long. */
-const linkLife = 3 * lifetime;
+const linkLife = week;
 
 export interface Ticket {
   key: string;
@@ -211,6 +211,7 @@ async function request(ticket: Ticket, signal: AbortSignal, data?: object, chunk
   if (
     r.id !== ticket.id ||
     r.frame !== ticket.frame ||
+    (r.messages !== undefined && !Array.isArray(r.messages)) ||
     !Array.isArray(r.items) || r.items.some(item => !known(item.kind)) ||
     (r.request && (!known(r.request.kind) || !/^[a-f0-9-]{36}$/.test(r.request.id))) ||
     !Number.isSafeInteger(r.expires) ||
@@ -234,8 +235,9 @@ export const nothing: Offers = { week: false, mail: false };
  */
 export async function readOffers(signal: AbortSignal): Promise<Offers> {
   try {
-    const { week: lives, mail } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
-    return { week: lives === true, mail: lives === true && mail === true };
+    const { week: lives, mail, answers } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
+    const mails = lives === true && mail === true;
+    return { week: lives === true, mail: mails, ...(mails && answers === true ? { answers } : {}) };
   } catch {
     return nothing;
   }
@@ -304,7 +306,7 @@ export async function sendOriginal(
   return r;
 }
 
-/** The link in a mail: the report it is about, its one-time secret, and this browser's own key once it was used here. */
+/** The link in a mail: the report it is about, its secret, and this browser's own key once it was used here. */
 export interface MailLink {
   id: string;
   token: string;
@@ -333,7 +335,7 @@ function sharedKeys(id: string, token: string): Pick<MailLink, 'key' | 'pending'
       if (!name?.startsWith(opened)) continue;
       const saved = readSaved(name);
       if (!saved || !digest(saved.key) || !(Number(saved.until) > Date.now())) localStorage.removeItem(name);
-      // A newer mail has a new link. Opening it ends the key the older one gave.
+      // A newer mail has a new link, and this browser keeps the key of the one it opened last.
       else if (saved.mark !== mark(token)) continue;
       else if (name === opened + id) found.key = saved.key;
       else if (name === opened + id + unsure) found.pending = saved.key;
@@ -382,7 +384,7 @@ export async function readShared(link: MailLink, signal: AbortSignal) {
 }
 
 /**
- * Uses the link up: from here on only this browser's new key reads the reply. The key is saved before Gather hears of it,
+ * Opens the reply with the link. From here on this browser reads with a key of its own. The key is saved before Gather hears of it,
  * so a lost answer costs nothing, even after a reload. One from an older mail stays until this one works.
  */
 export async function openLink(link: MailLink, signal: AbortSignal) {
@@ -402,6 +404,16 @@ export async function openLink(link: MailLink, signal: AbortSignal) {
       dropKey(link.id + unsure);
     }
     throw e;
+  }
+}
+
+/** In a browser that opened the link before. Gather may have forgotten its key while the link still works. */
+export async function readAgain(link: MailLink, signal: AbortSignal) {
+  try {
+    return await readShared(link, signal);
+  } catch (e) {
+    if (!(e instanceof HandoffError && e.status === 410)) throw e;
+    return openLink(link, signal);
   }
 }
 

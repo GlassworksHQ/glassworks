@@ -256,6 +256,11 @@ internal class LayerPool(context: Context) {
         }
     }
 
+    /** [cards] had a layer when their view was put away ([CardLayerBudget.park]). One that takes none now leaves it to the cards in it. */
+    fun backAgain(cards: List<View>) {
+        for (card in cards) if (again(card) && card.layerType != View.LAYER_TYPE_HARDWARE) restoreChildCardLayers(card)
+    }
+
     /** The layer budget [card] counts against, if [cacheCardAsLayer] looks after it (tests). */
     fun budgetOf(card: View): CardLayerBudget? = checkFor(card)?.budget
 

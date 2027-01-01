@@ -1114,6 +1114,9 @@ The frame catalog uses React and React DOM 19.3.0 and scheduler 0.28.0 (MIT, Cop
 Meta Platforms, Inc. and affiliates). See [React](https://github.com/facebook/react) and the
 [MIT license](LICENSES/MIT.txt).
 
+Gather's Worker reads emails with **postal-mime** 4.3.1: MIT-0, "Copyright (c) 2021-2025 Andris Reinman".
+https://github.com/postalsys/postal-mime. MIT-0 asks for no notice; this one is a courtesy.
+
 ## Gather development tools
 
 Gather uses [Miniflare 4.20260730.0](https://www.npmjs.com/package/miniflare/v/4.20260730.0)

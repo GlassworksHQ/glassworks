@@ -21,7 +21,7 @@ export type UndoPrimaryAction = 'continue' | 'choose-file' | 'wait';
 
 type KilnT = ReturnType<typeof useKilnT>;
 type TextFn = ReturnType<typeof useText>;
-export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recoveryNote' | 'recoverySteps' | 'usbAccessSteps' | 'recipe' | 'short'> & {
+export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'power' | 'recoveryNote' | 'recoverySteps' | 'restoresControllerFirmwareOnRemoval' | 'usbAccessSteps' | 'recipe' | 'short'> & {
   app?: KilnFrame['app'];
   the?: KilnFrame['the'];
   wayBack?: KilnFrame['wayBack'];
@@ -773,6 +773,10 @@ export function failureAdvice(
     fix = t('explain.wipeFailed.fix');
   } else if (f.loaderKept) {
     fix = tx(f.fix ?? '');
+  } else if (frame?.restoresControllerFirmwareOnRemoval && (fixKey === 'explain.fix.installed' || fixKey === 'explain.slowStart.fix'
+    || (fixKey === 'explain.disconnected.fix' && (happenedKey === 'explain.said.installed' || (s.flow === 'install' && f.at >= 3))))) {
+    // its first minutes, or a new radio role from set-up, may write the radio: nothing there says to unplug it or to use another port
+    fix = t('explain.fix.installedRadio');
   } else if (!isStorage) { // an erase that failed keeps its own fix
     if (isDenied) {
       const replacement = isSerialConnect
@@ -802,6 +806,10 @@ export function failureAdvice(
     const tk = madeKey(title);
     if (isSerialConnect && tk === 'explain.tips.clean.driver.title') {
       return [t('explain.tips.clean.serial.title'), t('explain.tips.clean.serial.body')];
+    }
+    // after an install the radio comes first: another cable or port only once it can't be written any more
+    if (frame?.restoresControllerFirmwareOnRemoval && s.flow === 'install' && f.at >= 3 && tk === 'explain.tips.clean.cable.title') {
+      return [t('ask.unseen.wait.radio.title'), `${t('ask.unseen.wait.radio')} ${t('ask.unseen.after')} ${tx(title)} ${tx(body)}`];
     }
     if (ownCableAdvice(frame) && tk === 'explain.tips.clean.cable.title') return [tx(title), t('explain.tips.clean.cable.own')];
     if (isBackupRefused) {

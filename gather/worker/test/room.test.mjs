@@ -3,21 +3,19 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { Miniflare } from 'miniflare';
 import { readFileSync } from 'node:fs';
-import { emptied } from './modules.mjs';
+import { emptied, modules } from './modules.mjs';
 
 const origin = 'http://127.0.0.1:8792';
 const kiln = 'http://127.0.0.1:5174';
 const config = JSON.parse(readFileSync('wrangler.json'));
 const options = {
-  modules: true,
+  modules: modules(config.main),
   r2Buckets: ['FILES'],
-  scriptPath: config.main,
   compatibilityDate: config.compatibility_date,
   bindings: { LOCAL_DEMO: '1' },
   durableObjects: Object.fromEntries(
     config.durable_objects.bindings.map((b) => [b.name, { className: b.class_name, useSQLite: true }]),
   ),
-  modulesRules: [{ type: 'ESModule', include: ['**/*.mjs'] }],
   modulesRoot: '../../',
 };
 let mf = new Miniflare(options);
@@ -559,14 +557,16 @@ test(
   { timeout: 10000 },
   async (t) => {
     const original = mf;
-    const source = readFileSync(config.main, 'utf8');
     // Accelerate the real Durable Object timers without adding test controls to the Worker.
     mf = new Miniflare({
       ...options,
-      script: source
-        .replace("import { idleMs, lengthen } from './idle.mjs';", 'const idleMs = 1800, lengthen = () => false;')
-        .replace('const refreshMs = 60_000', 'const refreshMs = 100')
-        .replace('18 * 60 * 60_000', '1100'),
+      modules: modules(config.main, {
+        'index.mjs': [
+          ["import { idleMs, lengthen } from './idle.mjs';", 'const idleMs = 1800, lengthen = () => false;'],
+          ['const refreshMs = 60_000', 'const refreshMs = 100'],
+          ['18 * 60 * 60_000', '1100'],
+        ],
+      }),
     });
     t.after(async () => {
       await mf.dispose();

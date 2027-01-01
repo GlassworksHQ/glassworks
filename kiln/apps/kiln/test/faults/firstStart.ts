@@ -6,6 +6,7 @@ import { tick } from '../contract/harness';
 import { registry } from '../../src/wizard/registry';
 import { Session, type SessionDeps } from '../../src/wizard/session';
 import { initial } from '../../src/wizard/state';
+import { noPanel } from '../closed-list';
 
 export const READS = /^(getprop |pm list packages$)/;
 
@@ -52,7 +53,7 @@ export function page(usb: Usb): Session {
       knownAdbCount: async () => (usb.count ? usb.count() : usb.on.length),
       requestAdb: async (_: unknown, o?: { after?: Promise<unknown>; authMs?: number }) => {
         if (usb.leftOpen) return new Promise(() => {});
-        if (!usb.pick) throw new DOMException('No device selected.', 'NotFoundError');
+        if (!usb.pick) throw noPanel();
         await o?.after?.catch(() => {});
         return opened(usb.pick, o?.authMs);
       },

@@ -13,7 +13,6 @@
         "body": "Ton panneau a redémarré dans son Rockchip Loader d’origine."
       },
       "adb": {
-        "title": "Un dernier clic et on y est",
         "body": "Ton panneau démarre son nouveau logiciel. Ne touche pas à l’écran pendant qu’il finit de démarrer."
       },
       "connect": {

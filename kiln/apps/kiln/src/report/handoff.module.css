@@ -23,6 +23,7 @@
 .request,
 .result,
 .reply,
+.mailed,
 .status {
   display: grid;
   min-width: 0;
@@ -35,6 +36,7 @@
 .request,
 .result,
 .reply,
+.mailed,
 .status,
 .item {
   background: var(--glass);
@@ -44,6 +46,9 @@
 }
 .request {
   border-color: color-mix(in srgb, var(--turn) 48%, var(--edge));
+}
+.mailed {
+  white-space: pre-wrap;
 }
 .reply {
   white-space: pre-wrap;

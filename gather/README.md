@@ -151,7 +151,7 @@ private report. Room credentials, observers and public issue forms have no acces
    separate permission. Gather checks the Android header, length and SHA-256 before making a complete
    file available. The file limit is 64 MiB. Interrupted transfers resume in 4 MiB parts. Unfinished
    uploads expire after 30 minutes without progress.
-4. The owner can delete a delivery early. Otherwise a report lives a week, at least three days after your last
+4. The owner can delete a delivery early. Otherwise a report lives a week, at least a week after your last
    message and two weeks at most. A boot image goes 24 hours after its upload. The Worker denies expired reads even
    before cleanup. Delete any downloaded copies after use. The service cannot recall them.
 
@@ -552,20 +552,92 @@ needs three more secrets. Without all three there is no email, Kiln doesn't offe
 
 Keep open and click tracking off for the domain: it would rewrite the links and tell a third party who opened what. A
 mail's look is in [`mail-look.mjs`](worker/src/mail-look.mjs) and its words are in
-[`mail-words.mjs`](worker/src/mail-words.mjs). Nothing from a report goes into a mail, and no address, link or mail goes
-into a log. Tests use a pretend Resend.
+[`mail-words.mjs`](worker/src/mail-words.mjs). A mail has our reply or question in it, whole, as
+plain text, and nothing else from the report. Its subject stays fixed. A session's mail never has any message in it. No
+address, link or mail goes into a log. Tests use a pretend Resend.
+
+Proton Mail recolors every mail in dark mode, and nothing in a mail turns that off. Light backgrounds and gradients get
+dark and dark text gets light, in rules that beat a style attribute or a class. So the parts that must keep their colors
+have an `id`, and their light colors come from CSS variables. Apps that know neither show the plain colors beside them.
 
 Each mail is one row, waiting or sent, with a keyed hash of its address. It is written before the mail goes out, so a
-restart neither forgets it nor sends another one. There are at most 5 mails about a report, 5 to an address and 50 in all
-per UTC day. When someone sees our last message, answers, stops the emails or changes the address, a waiting mail is
+restart neither forgets it nor sends another one. What we wrote is read when a mail really goes out.
+A retry has to be the same mail, so the row keeps that text until it is sent or given up. Each reply or
+question gets its own mail, five minutes after it, also when nobody opened the one before. Two within that time get one
+mail, with the newer one. There are at most 5 mails about a report, 5 to an address and 50 in all per UTC day.
+An answer by email starts the count for its report again, never the ones for the day. A message that had no mail left is
+`unmailed`, and the inbox says so. It still goes out once an answer makes room, unless they saw it in Kiln first. When someone sees our last message, answers, stops the emails or changes the address, a waiting mail is
 canceled. A row goes with its report, or when the UTC day of its last attempt is over if that's later. Each mail
 carries its row's random id as a Resend tag, and the webhook's events bring it back. So a bounce counts even if Resend's
-answer never reached us. A new link ends the older ones once it is opened, not before.
+answer never reached us.
+
+A mail's link opens the reply for a week from the first attempt to send it, as often as needed and in any browser. It
+needs a press of the button, so a mail filter that opens links doesn't count as someone who read the reply. Every browser
+reads with a key of its own (the last 50 for each link), which ends with the link. A newer mail ends no older link.
+The report stays for that week too, within its two weeks. Only a link someone asked for again doesn't keep it: that takes
+no more than the report's id.
+Changing the address ends them all, and so does deleting the report. Whoever has the mail can read the title, where the
+install stopped, our last message and what we asked. Never the note, contact, log lines, answers or files, and it changes
+nothing.
+
+#### Answers by email
+
+With one more setting, the owner can answer a mail from their mail app. `MAIL_REPLY_DOMAIN` is the domain whose incoming
+mail Cloudflare Email Routing hands to this Worker. Set it with `npx wrangler secret put MAIL_REPLY_DOMAIN`, so a
+deployment keeps it. Without it, mails say that nobody reads replies, and nothing that comes in is read.
+
+Each mail has a `Reply-To` of its own, `reply+<random>@…`. Only its hash is stored, except while a mail waits to be tried
+again: then the whole mail is, with that address in it. It works as long as the report is there
+and still has the address the mail went to. That can be longer than the button's week, because somebody whose answer is
+dropped would never know. Everything below is dropped without a word to the sender:
+
+- a sender other than that address, or one Cloudflare can't vouch for. `From` has to hold exactly one address, and
+  Cloudflare's result has to be about its domain (`header.from`). DMARC has to pass. For a domain without DMARC, a good DKIM
+  signature of that domain does. SPF alone never counts;
+- a mail whose first `Authentication-Results` may not be Cloudflare's: another server's name in it, anything above it that
+  Cloudflare doesn't put there, or a different result in Cloudflare's ARC field;
+- a mail whose headers two servers could read in two ways, such as with a bare CR in them;
+- automatic answers, mailing lists, bounces and our own mails;
+- a mail with nothing new in it, one that was taken before, and more than 20 for a report. After 200 in all on a UTC day,
+  the sender's server is told to try again later.
+
+[`mail-answer.mjs`](worker/src/mail-answer.mjs) decides and knows no mail service.
+[`mail-in.mjs`](worker/src/mail-in.mjs) reads what Cloudflare hands over: the first megabyte, and after that it only counts
+files. What is kept is plain text, up to 1,200 characters, without the quoted mail, the signature and what `redact()` takes
+out. Somebody who answers between our lines keeps the last few of each quoted part, so that the answers make sense. Files are
+counted, not kept. The answer is in the report's `messages`, the report shows as updated, and we can write
+again. Our next mail goes on in the same conversation, with the first one's subject. An answer never starts emails again
+that someone stopped.
+
+Nothing of a mail goes into a log, and Worker logs stay off (`observability` in `wrangler.json`). Cloudflare's own activity
+log keeps the sender, our address, the subject and the Message-ID for 31 days, so a subject of ours never says anything
+about a report.
+
+`route-answers.mjs` sets up the incoming mail of a subdomain. Without `--go` it only says what it would do. Start it in a
+private folder outside the repo, always the same one, with the API token in a file:
+
+```sh
+node /path/to/glassworks/gather/worker/route-answers.mjs --zone example.com --domain help.example.com < token-file
+# the same with --go does it, with --undo says what going back would change, and with --undo --go goes back
+```
+
+Cloudflare bounces mail to
+an address without a rule, so besides `reply@` the address our mails come from, `hi@`, goes to the Worker too, which drops it
+without a word. If turning it on changes the domain's own MX or SPF, the script puts those back at once, before anything else.
+Unless Cloudflare clearly refused, it keeps checking for a minute, because a change may still come. Every later run stops if the
+domain's own mail is at Cloudflare, has two SPF records, or isn't as the first run saved it. It never deletes a record it
+doesn't know. `--undo` puts the subdomain back as it was before the first run. The domain's own mail may have changed on
+purpose since, so it only says what is different there, and then doesn't end as done.
+
+Before it changes anything, it saves every DNS record as one more line of `dns-records.jsonl`, in the folder it is started in.
+It stops at a line it can't read. Plus addresses are one setting for the whole domain, so `--undo` leaves them on while a
+newer rule for another address may need them.
 
 Kiln says so when we can't email an address, also when its owner asked us never to. Someone who types another person's
 address can learn that. We accept it, because whoever waits for a reply needs an honest answer.
 
-Kiln asks a Gather what it offers first, so the two can be deployed in any order. Until both are there, reports live 24
+Kiln asks a Gather what it offers first, so the two can be deployed in any order. What people are told about emails is in
+Kiln and on the site, so those go first. Until both are there, reports live 24
 hours and there is no email.
 
 ## Not there yet

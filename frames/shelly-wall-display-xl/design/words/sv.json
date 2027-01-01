@@ -26,7 +26,6 @@
         "body": "Din panel är redo för nästa steg i Kilns tillfälliga installerare."
       },
       "adb": {
-        "title": "Ett sista klick så är vi inne",
         "body": "Din panel startar sin nya programvara. Låt skärmen vara tills den har startat färdigt."
       },
       "connect": {
@@ -37,9 +36,14 @@
     "time": {
       "total": "cirka 10 minuter"
     },
+    "power": {
+      "title": "För lite ström?",
+      "body": "Sätt panelen på dess strömsatta väggbas och låt USB-C vara anslutet. En USB-hubb med egen strömförsörjning (5 V / 3 A) fungerar också.",
+      "before": "Om panelen startar om eller skärmen blir mörk, sätt den på dess strömsatta väggbas och låt USB-C vara anslutet."
+    },
     "recoveryNote": {
       "title": "Använd en USB-C-till-USB-A-datakabel",
-      "body": "Undvik USB-C-till-USB-C-kablar. Om panelen startar om när skärmen tänds, använd en USB-hubb med egen strömförsörjning (5 V / 3 A) eller den strömsatta väggbasen med USB-C anslutet."
+      "body": "Undvik USB-C-till-USB-C-kablar. Om panelen startar om när skärmen tänds, sätt den på dess strömsatta väggbas och låt USB-C vara anslutet. En USB-hubb med egen strömförsörjning (5 V / 3 A) fungerar också."
     },
     "recoveryHelp": {
       "title": "Visade skärmen Shelly-logotypen eller en Android-robot (”No command”)?",
@@ -91,7 +95,7 @@
   },
   "picker": {
     "needs": [
-      "En USB-C till USB-A-datakabel (USB-C till USB-C-kablar kan bryta strömmen till panelen), helst via en strömförsörjd 5 V / 3 A USB-hubb",
+      "En USB-C till USB-A-datakabel (USB-C till USB-C-kablar kan bryta strömmen till panelen), och till den första starten dess strömsatta väggbas eller en USB-hubb med egen strömförsörjning (5 V / 3 A)",
       "Inget att öppna: den övre ramknappen startar installationsprogrammet"
     ],
     "wayBack": "Kiln sparar en säkerhetskopia av din panel innan något skrivs, och Ångra återställer originalprogramvaran."

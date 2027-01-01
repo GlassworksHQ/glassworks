@@ -14,7 +14,8 @@ import { AdbSetUp } from '../setup/adbSetUp';
 import type { SetupSteps, WifiSteps } from '../setup/channelSetup';
 import { explain, type FailureStop } from '../wizard/explain';
 import type { BootEvidence } from '../report/bootEvidence';
-import { AskBridge, flowUi } from '../wizard/flowUi';
+import { AskBridge, Declined, flowUi } from '../wizard/flowUi';
+import { NotAnswering } from '../setup/notAnswering';
 import { doneHa, initial, reduce, type Action, type FastStartState, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
 import { identifyFrame } from './detectFrame';
@@ -124,7 +125,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
       here: () => !this.closed && this.s.screen === 'setup',
       done: () => this.finish(),
       // only while set-up is on screen: the first reason stands, and a try that ends later changes no other screen
-      unreachable: (e) => { if (this.s.screen === 'setup') this.fail(3, e ?? new Error(t('standard.notResponding', { app: f.app })), true); },
+      unreachable: (e) => { if (this.s.screen === 'setup') this.fail(3, e ?? new NotAnswering(f.app, t('standard.notResponding', { app: f.app })), true); },
       // which Glassworks is on the device decides how a Thread router gets its network (read-only)
       app: async () => {
         const v = await kioskVersion(this.panel!, this.lid(), f.appId);
@@ -325,6 +326,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     } catch (e) {
       if (current()) {
         if (e instanceof OtherFrame) this.dispatch({ type: 'wrong-frame', detected: e.detected });
+        else if (e instanceof Declined) this.leaveForLater();
         else this.fail(3, e, true);
       }
       return false;
@@ -332,6 +334,9 @@ export class StandardSession implements SetupSteps, WifiSteps {
       if (this.asking === asking) this.asking = undefined;
     }
   }
+
+  /** The person goes on another time. Nothing failed, and nothing runs. */
+  protected leaveForLater(): void { this.setupPhase({ phase: 'later' }); }
 
   /** Dismisses the wrong-frame popup without switching frames. */
   dismissWrongFrame(): void {
@@ -482,7 +487,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
         this.dispatch({ type: 'wrong-frame', detected: e.detected });
         return;
       }
-      if (this.closed || this.s.screen !== 'setup') return; // connecting again said why, or the person left
+      if (this.closed || this.s.screen !== 'setup' || this.s.setup.phase === 'later') return; // connecting again said why, or the person left
       if (e instanceof Error && e.cause) this.ui.note(e.cause instanceof Error ? e.cause.message : String(e.cause));
       this.onAppInstallError(e);
       this.setupPhase({ phase: 'settings', update, ...apply, chosen: opts, error: (e as Error).message });

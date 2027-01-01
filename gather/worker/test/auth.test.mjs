@@ -11,12 +11,10 @@ let role = 'admin',
   id = 7,
   challenge;
 const options = {
-  modules: true,
+  modules: modules(config.main),
   ratelimits: { ENTRY_LIMIT: { namespace_id: '2001', simple: { limit: 60, period: 60 } } },
-  scriptPath: config.main,
   compatibilityDate: config.compatibility_date,
   modulesRoot: '../../',
-  modulesRules: [{ type: 'ESModule', include: ['**/*.mjs'] }],
   durableObjects: Object.fromEntries(
     config.durable_objects.bindings.map((b) => [b.name, { className: b.class_name, useSQLite: true }]),
   ),
@@ -91,11 +89,11 @@ test('only maintain or admin, never the legacy write permission', async () => {
 });
 test('signing out during a role check is final', async (t) => {
   const original = mf;
-  const { scriptPath, modulesRules, outboundService, ...rest } = options;
+  const { outboundService, ...rest } = options;
   let hold;
   mf = new Miniflare({
     ...rest,
-    modules: modules(scriptPath, { 'auth.mjs': [['const recheckMs = 60000', 'const recheckMs = 0']] }),
+    modules: modules(config.main, { 'auth.mjs': [['const recheckMs = 60000', 'const recheckMs = 0']] }),
     outboundService: async (req) => {
       if (hold && new URL(req.url).pathname.endsWith('/permission')) await hold;
       return outboundService(req);
@@ -120,10 +118,10 @@ test('signing out during a role check is final', async (t) => {
 });
 test('any maintainer can join a session, and GitHub revocation and logout end access', async (t) => {
   const original = mf;
-  const { scriptPath, modulesRules, ...rest } = options;
+  const rest = options;
   mf = new Miniflare({
     ...rest,
-    modules: modules(scriptPath, { 'auth.mjs': [['const recheckMs = 60000', 'const recheckMs = 0']] }),
+    modules: modules(config.main, { 'auth.mjs': [['const recheckMs = 60000', 'const recheckMs = 0']] }),
   });
   t.after(async () => {
     await mf.dispose();

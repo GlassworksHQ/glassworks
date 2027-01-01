@@ -163,6 +163,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
               <ContactField
                 audience="private"
                 mail={offers.mail}
+                answers={offers.answers}
                 value={contact}
                 error={contactError}
                 disabled={busy}

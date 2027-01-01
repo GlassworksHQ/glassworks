@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeApk, signedBy, withNewer } from '@glassworks/app-adb/fakes';
 import { describe, expect, it } from 'vitest';
-import { GENERIC, LEGACY, OwnFrameRefused, Refused, SILENT_LINES, handOff, installGeneric, parseScreenLock, planInstall, undoGeneric, undoSilentUpdates, type GenericPhase } from '../src';
+import { AdminKept, GENERIC, LEGACY, OwnFrameRefused, Refused, SILENT_LINES, handOff, installGeneric, parseScreenLock, planInstall, undoGeneric, undoSilentUpdates, type GenericPhase } from '../src';
 import { FakeAndroid, fakeGenericApk, type FakeAndroidOptions } from './fakes';
 
 const GOLDEN = join(__dirname, 'golden/generic-adb-commands.json');
@@ -428,6 +428,37 @@ describe('undo', () => {
     expect(p.installed).toBeUndefined();
     const at = (c: string) => p.cmds.indexOf(c);
     expect(at(`am start -n ${GENERIC.activity} --ez remove_admin true`)).toBeLessThan(at(`pm uninstall ${GENERIC.package}`));
+  });
+
+  it.each(['api23', 'api34'] as const)('an app that isn\'t running starts with the first request and drops its admin with the next (%s)', async (level) => {
+    const p = new FakeAndroid({ ...LEVELS[level]!, installed: 700, notRunning: true });
+    const hands: unknown[] = [];
+    expect((await undoGeneric(p, { sleep: noSleep, onHand: (h) => hands.push(h) })).removed).toEqual([p.app]);
+    expect(p.cmds.filter((c) => c.endsWith('remove_admin true'))).toHaveLength(2);
+    expect(hands).toEqual([]); // nobody has to do anything
+  });
+
+  it.each([[false, 'am start -n com.android.settings/.DeviceAdminSettings'], [true, 'am start -a android.settings.SECURITY_SETTINGS']])('an app that never drops it: opens Settings before the uninstall, and goes on once someone turned it off (without the list: %s)', async (noAdminList, page) => {
+    const p = new FakeAndroid({ ...LEVELS.api23!, installed: 700, adminByHand: 40, noAdminList });
+    const hands: [unknown, number][] = [];
+    expect((await undoGeneric(p, { sleep: noSleep, onHand: (h) => hands.push([h, p.cmds.length]) })).removed).toEqual([LEGACY]);
+    expect(hands.map(([h]) => h)).toEqual(['device-admin', undefined]);
+    expect(p.cmds.filter((c) => c.startsWith('pm uninstall'))).toHaveLength(1); // none that Android refuses
+    const [from, to] = [hands[0]![1], hands[1]![1]];
+    // while someone is at it, Kiln only looks: the app coming up again would cover the list
+    expect(p.cmds.slice(from, to).filter((c) => c !== 'dumpsys device_policy').at(-1)).toBe(page);
+    expect(p.cmds.slice(from, to).some((c) => c.includes(LEGACY.package))).toBe(false);
+  });
+
+  it('nobody turns it off: stops after ten minutes, with what to do first, and without trying the uninstall', async () => {
+    const p = new FakeAndroid({ ...LEVELS.api23!, installed: 700, adminByHand: 'never' });
+    let waited = 0;
+    const err = await undoGeneric(p, { sleep: async (ms) => { waited += ms; } }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AdminKept);
+    expect((err as Error).message).toBe('Turn Glassworks (legacy build) off under Device admin apps in the device\'s Settings, then run Undo again. Android doesn\'t remove it before that.');
+    expect(waited).toBe(30_000 + 10 * 60_000);
+    expect(p.installed).toBe(700);
+    expect(p.cmds.some((c) => c.startsWith('pm uninstall') || c.startsWith('am force-stop'))).toBe(false);
   });
 
   it('doesn\'t wait on the other build\'s admin', async () => {

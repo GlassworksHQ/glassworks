@@ -397,17 +397,45 @@ export async function applySettings(r: Steps, s: { locale?: string; timezone?: s
   await startApp(r, { locale: s.locale }, app);
 }
 
+/** Whether Android still lists the app's device admin: by its component (pkg/cls), since a bare package also matches one that starts with it. */
+const holdsAdmin = async (p: PanelShell, app: AppId) => (await p.run('dumpsys device_policy')).out.includes(`${app.package}/`);
+
 /**
- * Android refuses to uninstall (or disable) an active device admin, and adb's shell can't remove
- * one. So the app is asked to drop it (`remove_admin`), and this waits until it has. False if it
- * still holds it after 15 s.
+ * Android refuses to uninstall (or disable) an active device admin, and adb's shell can't remove one: Android 6's `dpm` has
+ * no command for it, and from 7 on it takes only a `testOnly` app's. So the app is asked to drop it (`remove_admin`, on an
+ * activity that only the shell may start), and this waits until it has. False if it still holds it after 30 s.
+ *
+ * It is asked again every 4 s: up to 1.3.0-beta.2 the app does nothing with the first one when that is what starts it.
  */
 export async function dropAdmin(p: PanelShell, sleep: (ms: number) => Promise<void>, app: AppId): Promise<boolean> {
-  await p.run(`am start -n ${app.activity} --ez remove_admin true`);
-  // the admin's component (pkg/cls): a bare package would also match another package that starts with it
-  for (let i = 0; i < 30; i++) {
-    if (!(await p.run('dumpsys device_policy')).out.includes(`${app.package}/`)) return true;
+  for (let i = 0; i < 60; i++) {
+    if (i % 8 === 0) await p.run(`am start -n ${app.activity} --ez remove_admin true`);
+    if (!(await holdsAdmin(p, app))) return true;
     await sleep(500);
+  }
+  return false;
+}
+
+/** Nobody turned the app's device admin off on the device, so Android keeps the app. */
+export class AdminKept extends Error {
+  override name = 'AdminKept';
+  constructor(name: string) { super(`Turn ${name} off under Device admin apps in the device's Settings, then run Undo again. Android doesn't remove it before that.`); }
+}
+
+/** How long Undo waits for someone to turn the device admin off. */
+const BY_HAND_MS = 10 * 60_000;
+
+/**
+ * For an app that can't drop its device admin itself, such as one that crashes when it starts: opens Settings' list of device
+ * admin apps on the device, and waits until someone has turned the app off there. False if nobody has after ten minutes.
+ * Android 6 to 16 all let adb open the list, but not the app's own page in it. Without the list, Settings' Security page.
+ */
+export async function adminByHand(p: PanelShell, sleep: (ms: number) => Promise<void>, app: AppId): Promise<boolean> {
+  const list = await p.run('am start -n com.android.settings/.DeviceAdminSettings');
+  if (list.code !== 0 || /Error|Exception/.test(list.out)) await p.run('am start -a android.settings.SECURITY_SETTINGS');
+  for (let ms = 0; ms < BY_HAND_MS; ms += 1000) {
+    if (!(await holdsAdmin(p, app))) return true;
+    await sleep(1000);
   }
   return false;
 }

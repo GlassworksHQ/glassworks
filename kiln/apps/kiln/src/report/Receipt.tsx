@@ -240,8 +240,9 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
 
   const ask = receipt?.request;
   // Gather mails about a reply nobody has seen. An open tab alone doesn't count: only someone who is using it.
-  const news = receipt && (receipt.reply?.at ?? ask?.at);
-  const mails = receipt?.mail === 'on' || receipt?.mail === 'sent';
+  const news = receipt && (ask?.at ?? receipt.reply?.at);
+  // Also when the last one failed: one about a later message may still go out.
+  const mails = ['on', 'sent', 'failed'].includes(receipt?.mail ?? '');
   useEffect(() => {
     if (!news || !mails) return;
     const op = new AbortController();
@@ -312,6 +313,8 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   }
   if (gone) return <p role="status">{t('handoff.gone')}</p>;
   const link = '/reports#' + ticket.id;
+  // In the order it was written. An answer by email can be newer than our last reply.
+  const talk: NonNullable<Receipt['messages']> = [...(receipt?.messages ?? []), ...(receipt?.reply ? [{ id: 'reply', from: 'team' as const, ...receipt.reply }] : [])].sort((a, b) => a.at - b.at);
   return (
     <div className={x.details}>
       {receipt && (
@@ -321,12 +324,14 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
             <span>{t('handoff.arrived', { when: clock(receipt.created) })}</span>
             <span>{receipt.opened ? t('handoff.opened', { when: clock(receipt.opened) }) : t('handoff.waiting')}</span>
           </div>
-          {receipt.reply && (
-            <div className={x.reply}>
-              <strong>{t('handoff.reply')}</strong>
-              <p>{receipt.reply.text}</p>
+          {talk.map(({ id, from, text, cut, files }) => (
+            <div key={id} className={from === 'owner' ? x.mailed : x.reply}>
+              <strong>{from === 'owner' ? t('handoff.mailed') : t('handoff.reply')}</strong>
+              {text && <p>{text}</p>}
+              {cut && <p className="small">{t('handoff.mailed.cut')}</p>}
+              {!!files && <p className="small">{t('handoff.mailed.files', { count: files })}</p>}
             </div>
-          )}
+          ))}
           {ask && (
             <Request
               key={ask.id}

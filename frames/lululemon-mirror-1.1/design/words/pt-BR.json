@@ -26,7 +26,6 @@
         "body": "Primeiro escolha USB download gadget para iniciar o assistente temporário do Kiln na memória, depois escolha Mirror v1.1 assim que ele terminar de iniciar (~50 segundos)."
       },
       "adb": {
-        "title": "Um último clique e entramos",
         "body": "Seu espelho está iniciando o software novo. Espere a tela inicial do Glassworks terminar e clique para conectar."
       },
       "connect": {

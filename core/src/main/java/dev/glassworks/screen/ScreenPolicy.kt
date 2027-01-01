@@ -470,13 +470,16 @@ class ScreenPolicy(
 
     val isAdmin: Boolean get() = started && dpm.isAdminActive(adminComponent)
 
+    /** Also before [start]: adb's request opens an app that isn't running, and its activity reads it before anything starts. */
     @Suppress("DEPRECATION")
-    fun removeAdmin() {
-        if (started && dpm.isDeviceOwnerApp(ctx.packageName)) {
-            runCatching { dpm.clearDeviceOwnerApp(ctx.packageName) }
+    fun removeAdmin(context: Context) {
+        val policy = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        val component = ComponentName(context, admin)
+        if (policy.isDeviceOwnerApp(context.packageName)) {
+            runCatching { policy.clearDeviceOwnerApp(context.packageName) }
                 .onFailure { Log.w(logTag, "clearDeviceOwnerApp failed", it) }
         }
-        if (isAdmin) dpm.removeActiveAdmin(adminComponent)
+        if (policy.isAdminActive(component)) policy.removeActiveAdmin(component)
     }
 
     /** Touch / page interaction / voice activity. [reason]: what brings a [dimmed] screen back. */

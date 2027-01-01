@@ -16,6 +16,12 @@ describe('a failure, in words', () => {
     [new Error('Couldn\'t verify the release checksum for 1.0.0 (the download proxy answered 404)'), 'Kiln couldn\'t download a file'],
     [new Error('The downloaded file didn\'t match the published release, so Kiln discarded it'), 'Kiln couldn\'t download a file'],
     [new Error('There\'s no Glassworks release to install yet'), 'Glassworks isn\'t available to download yet'],
+    // "install" has "stall" in it, and isn't a stalled transfer
+    [new Error('the installer files are missing'), 'Kiln couldn\'t download a file'],
+    [new Error('installing Glassworks failed: INSTALL_FAILED_INSUFFICIENT_STORAGE'), 'Kiln couldn\'t finish'],
+    [new Error('transferOut stalled'), 'Your panel disconnected'],
+    [new Error('The endpoint is stalled.'), 'Your panel disconnected'],
+    [new Error('Check the cable, then try again. The connection ended during the install, so Kiln couldn\'t tell whether the app is on the device.'), 'Your panel disconnected'],
     [new Error('something odd'), 'Kiln couldn\'t finish'],
   ])('%s', (e, title) => {
     const f = explain(e, 2, 'none');
