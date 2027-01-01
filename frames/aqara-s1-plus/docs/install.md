@@ -192,7 +192,7 @@ Your chosen time zone is preserved automatically across reboots (see [Time zone]
 | Not now | **Off** (default) | Leaves the radio idle. |
 | Connect new devices here, Zigbee | **Zigbee coordinator** | Hosts a Zigbee network over your LAN for ZHA or Zigbee2MQTT. |
 | Connect new devices here, Thread | **Thread border router** | Runs a Thread network for Home Assistant's OpenThread Border Router integration (must share Home Assistant's network). |
-| Join the network you have | **Zigbee router / Thread router (repeater)** | Joins and extends your existing Zigbee or Thread network. |
+| Join the network you have | **Zigbee repeater / Thread repeater** | Joins and extends your existing Zigbee or Thread network. |
 
 See [radio-guide.md](radio-guide.md) for detailed configuration steps for each role.
 
