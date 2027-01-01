@@ -397,6 +397,21 @@ class AfterQuestionTest {
         assertTrue(replies.takes(AfterQuestion.TAP))
     }
 
+    @Test fun aSavedChoiceDoesNotEnableOtherRulesBeforeTheSpeakerIsKnownAgain() {
+        ready(AfterQuestion.LENGTH, kind = other(KITCHEN, from = "sonos"))
+        prefs.replyWait = 3f
+        link.listener!!.available(false)
+        link.listener!!.available(true)
+        work.pass()
+        assertTrue(replies.takes(AfterQuestion.TAP))
+        assertTrue(replies.takes(AfterQuestion.LENGTH))
+        assertFalse(replies.takes(AfterQuestion.DONE))
+        link.answer(QUESTION, players(other(KITCHEN, from = "sonos")))
+        work.pass()
+        assertEquals(AfterQuestion.LENGTH, replies.after)
+        assertEquals(3f, prefs.replyWait)
+    }
+
     @Test fun rightAfterAPickTheListSaysWhetherTheSpeakerCanPlay() {
         prefs.replySpeaker = KITCHEN
         replies.start()

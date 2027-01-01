@@ -23,6 +23,8 @@ Instead of synthetic browser benchmarks, Clarity loads a pinned version of the r
 
 On small screens, Clarity groups the nine changing sensor readings on one card so they fit alongside the controls. Compare timings only when both reports list the same first-screen layout.
 
+The test cameras are ordinary one-way cameras, the kind you only watch: no doorbell and nobody to talk to. Since January 2027 each one also belongs to a device in the test home, with a maker and a model, as most real cameras do in Home Assistant. Before that they had no device. Vitro needs to know a camera's device before it may smooth its video with a short delay, which it never does for a doorbell. That makes the test cameras a favorable case: a camera Vitro can't be sure about keeps the normal timing, so your own may not get the smoother video. Vitro's camera results from before and after that change aren't directly comparable, and a result from the new test home says “test home 2”. Nothing else in the test home changed: the streams, cards and dashboards are the same.
+
 On each dashboard, Clarity tests the interactions you notice every day on a wall panel:
 
 - **Tapping controls** while live state updates are arriving

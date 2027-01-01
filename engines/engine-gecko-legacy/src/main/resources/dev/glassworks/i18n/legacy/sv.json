@@ -1,0 +1,14 @@
+{
+  "legacy.why": "Panelens webbläsarmotor får inga fler uppdateringar. Därför läser den bara in ditt Home Assistant, och bara när spärren är på.",
+  "legacy.failed": "Home Assistant kan inte läsas in: spärren startade inte.\n\n{why}\n\nStarta om appen. Rapportera det om felet är kvar.",
+  "legacy.no_dashboard": "Home Assistant kan inte läsas in: panelen startade utan någon adress till en instrumentpanel.\n\n{why}\n\nAnge den och starta sedan om appen.",
+  "legacy.elsewhere": "{host} är inte den Home Assistant-adress som panelen startade med, så sidan öppnades inte.\n\n{why}\n\nStarta om appen om instrumentpanelens adress har ändrats.",
+  "legacy.this_address": "Den här adressen",
+  "legacy.slow": "Home Assistant kan inte läsas in än: spärren har inte startat.\n\n{why}\n\nVäntar…",
+  "legacy.note.download": "Nedladdningar är avstängda på den här panelen.",
+  "legacy.note.page": "{host} är inte adressen till ditt Home Assistant, så sidan öppnades inte.",
+  "legacy.note.page_unknown": "Det är inte adressen till ditt Home Assistant, så sidan öppnades inte.",
+  "legacy.note.blocked": "Innehåll från {host} blockerades.",
+  "legacy.note.blocked_unknown": "Innehåll blockerades.",
+  "legacy.note.why": "Panelens webbläsarmotor får inga fler uppdateringar. Därför läser den bara in ditt Home Assistant."
+}

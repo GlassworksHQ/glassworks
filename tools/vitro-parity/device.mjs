@@ -872,6 +872,7 @@ async function main() {
         if (r.cardTapBars?.length > 1) console.warn(`  ${r.batch} ${r.engine}: the box was for another bar than the one under the tap, tapped again: ${JSON.stringify(r.cardTapBars)}`);
         // Gecko pressed the menu button again after its tap (HeaderOverflowTap.kt, #5681): said each time, to see how often.
         if (r.pressEnded) console.warn(`  ${r.batch} ${r.engine}: ${(views.get(r.batch)?.cases || []).join(', ')}: the menu button was ${r.pressEnded}, ended with a touch cancel`);
+        if (r.overflowRetaps) console.warn(`  ${r.batch} ${r.engine}: ${(views.get(r.batch)?.cases || []).join(', ')}: the overflow menu stayed closed, tapped ${r.overflowRetaps} more time(s)`);
         guard.drew(r.batch, r.engine, r.dump?.slots?.length ?? 0, views.get(r.batch)?.expectSlots);
         if (r.blank) {
           // A capture of one flat fill while the page held cards (DeviceParityRun): the screen is drawn once more.

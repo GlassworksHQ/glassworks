@@ -11,18 +11,35 @@ import livekit.org.webrtc.audio.JavaAudioDeviceModule
 import livekit.org.webrtc.audio.cameraAudioModule
 import java.util.concurrent.atomic.AtomicReference
 
+/** What the player brings to each of its peers. */
+internal class PeerSeat(val video: VideoOutput, val scheduler: StreamScheduler, val muted: Boolean, val onSound: (Boolean) -> Unit)
+
+/** What a [PlayerPool] lends a player: the decoders' EGL context, and peers on the pool's own factory and sound switch. */
+internal interface PlayerParts {
+    val egl: EglBase.Context
+    fun peer(seat: PeerSeat, config: WebRtcClientConfig, audio: Boolean, events: WebRtcPeer.Events, sendAudio: Boolean): PlayerPeer
+}
+
+/** Where a player gets its [PlayerParts]. Each successful [prepare] is given back with one [release]. */
+internal interface PlayerPool {
+    fun prepare(context: Context, done: (Result<PlayerParts>) -> Unit): StreamScheduler.Cancellable
+    fun release()
+}
+
 /**
- * libwebrtc's process-wide parts, shared by every player: the native library, one EGL context (the decoders draw into
- * textures of it, the renderers read them), and one [PeerConnectionFactory]. They stay [LINGER_MS] after the last
- * player gives them back, so a player that comes soon after (a view rebuilt, a dialog opened over the dashboard, a
- * camera shown again) doesn't make them again; [prewarm] makes them ahead of a player.
+ * libwebrtc initializes once per process. Each pool owns its factory, audio module, playout switch and EGL
+ * context. A silent camera cannot turn an intercom's speaker off, or inherit its microphone or timing.
+ * Each pool stays [LINGER_MS] after its last player closes.
  *
  * Decoding is [DefaultVideoDecoderFactory]: the device's hardware decoders through MediaCodec first (H.264, what
  * cameras send, and VP8/VP9 where the chip has them), then libwebrtc's own software VP8, VP9 and AV1, then the
  * platform's software H.264. No video is sent, so the encoder factory is software-only and never used.
  */
 internal object WebRtcRuntime {
-    class Handle(val factory: PeerConnectionFactory, val egl: EglBase.Context)
+    class Handle(val factory: PeerConnectionFactory, override val egl: EglBase.Context, val playout: Playout) : PlayerParts {
+        override fun peer(seat: PeerSeat, config: WebRtcClientConfig, audio: Boolean, events: WebRtcPeer.Events, sendAudio: Boolean): PlayerPeer =
+            LibWebRtcPeer(factory, config, audio, seat.video, events, seat.scheduler, playout, sendAudio, seat.muted, seat.onSound)
+    }
 
     /** How long the parts stay after the last player gave them back. */
     const val LINGER_MS = 30_000L
@@ -44,38 +61,45 @@ internal object WebRtcRuntime {
     @SuppressLint("StaticFieldLeak")
     private var app: Context? = null
 
-    private val parts = Lingering(LINGER_MS, ::make, ::dispose, Lingering.thread("ha-webrtc-linger"))
+    val standard = Pool(null)
+    // M150 has no Android per-receiver setter. Keep the adaptive upper bound and scope the floor to this factory.
+    val passive = Pool("WebRTC-ForcePlayoutDelay/min_ms:250,max_ms:40950/")
 
     @Synchronized
-    fun acquire(context: Context): Handle {
+    private fun initialize(context: Context) {
+        if (initialized) return
         val appContext = context.applicationContext ?: context
-        if (!initialized) {
-            PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(appContext).createInitializationOptions())
-            initialized = true
-        }
+        PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(appContext).createInitializationOptions())
         app = appContext
-        val p = parts.acquire()
-        return Handle(p.factory, p.egl.eglBaseContext)
+        initialized = true
     }
 
-    @Synchronized
-    fun release() = parts.release()
+    class Pool(val trials: String?) : PlayerPool {
+        val playout = Playout()
+        private val parts = Lingering(LINGER_MS, { make(trials) }, ::dispose, Lingering.thread("ha-webrtc-linger"))
+        private val setup = SharedPreparation<Handle>(SharedPreparation.worker("ha-webrtc-warm")) { release() }
 
-    private val setup = SharedPreparation<Handle>(SharedPreparation.worker("ha-webrtc-warm")) { release() }
+        fun acquire(context: Context): Handle {
+            initialize(context)
+            val p = parts.acquire()
+            return Handle(p.factory, p.egl.eglBaseContext, playout)
+        }
 
-    /** Even a cold start without prewarm builds off the signaling thread. A player takes its own
-     * reference while the warm one is still held. No waiter holds the lock used to make the factory. */
-    fun prepare(context: Context, done: (Result<Handle>) -> Unit): StreamScheduler.Cancellable =
-        setup.start({ acquire(context) }) { result -> done(result.map { acquire(context) }) }
+        override fun release() = parts.release()
 
-    fun prewarm(context: Context) {
-        if (!parts.alive) setup.start({ acquire(context) })
+        // The warm reference stays live until each waiter has taken its own, even across a quick close and reopen.
+        override fun prepare(context: Context, done: (Result<PlayerParts>) -> Unit): StreamScheduler.Cancellable =
+            setup.start({ acquire(context) }) { result -> done(result.map { acquire(context) }) }
+
+        fun prewarm(context: Context) {
+            if (!parts.alive) setup.start({ acquire(context) })
+        }
+
+        fun whenPreparing(done: () -> Unit): StreamScheduler.Cancellable? =
+            if (parts.alive) null else setup.watch { done() }
     }
 
-    fun whenPreparing(done: () -> Unit): StreamScheduler.Cancellable? =
-        if (parts.alive) null else setup.watch { done() }
-
-    private fun make(): Parts {
+    private fun make(trials: String?): Parts {
         val appContext = requireNotNull(app)
         // Kept local until all of it is made: a failure part-way (an exception, or a LinkageError from the native
         // library) releases what was made, and nothing is kept.
@@ -84,6 +108,7 @@ internal object WebRtcRuntime {
         try {
             adm = cameraAudio(appContext)
             val made = PeerConnectionFactory.builder()
+                .apply { if (trials != null) setFieldTrials(trials) }
                 .setAudioDeviceModule(adm)
                 .setVideoDecoderFactory(CachedVideoDecoderFactory(DefaultVideoDecoderFactory(eglBase.eglBaseContext)))
                 .setVideoEncoderFactory(SoftwareVideoEncoderFactory())
@@ -130,7 +155,7 @@ internal object WebRtcRuntime {
         }
     }
 
-    /** The device module is shared. Only one player may take the microphone, even with several cameras visible. */
+    /** The microphone belongs to the standard pool. Only one player may take the microphone, even with several cameras visible. */
     class Recorder(val events: MicrophoneEvents) {
         val meter = MicrophoneMeter(events::onLevel)
         fun claim(): Boolean = recorder.compareAndSet(null, this)
@@ -138,8 +163,6 @@ internal object WebRtcRuntime {
     }
 
     private val recorder = AtomicReference<Recorder?>()
-
-    val playout = Playout()
 
     private fun recordingError() {
         recorder.get()?.events?.onRecordingError()

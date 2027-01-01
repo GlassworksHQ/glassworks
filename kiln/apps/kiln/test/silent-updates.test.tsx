@@ -64,7 +64,7 @@ describe('the S1', () => {
   it('Done names another app that may take the screen, and says nothing of it when there is none', async () => {
     await s1('done-launchers');
     expect(screen.getByText('Another app may open over Glassworks')).toBeTruthy();
-    expect(screen.getByText('com.example.kiosk').closest('.note')?.textContent).toContain('Kiln left it untouched.');
+    expect(screen.getByText('com.example.kiosk').closest('.note')?.textContent).toContain('Kiln left this untouched.');
     cleanup();
     await s1('done');
     expect(screen.queryByText('Another app may open over Glassworks')).toBeNull();

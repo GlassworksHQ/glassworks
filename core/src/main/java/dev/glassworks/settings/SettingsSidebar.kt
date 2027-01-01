@@ -35,7 +35,7 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
     val foot = FrameLayout(context)
 
     private val g = Glass(context, SETTINGS_COLORS)
-    private val heading = g.text(18f, Glass.TX, Inter.MEDIUM)
+    private val heading = g.name(18f, Glass.TX, Inter.MEDIUM)
     private val frameName = g.text(13.5f, Glass.MU).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
     private val list = LinearLayout(context).apply { orientation = VERTICAL }
     private val scroll = FadeScrollView(context).apply {
@@ -165,7 +165,7 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
             else -> Glass.MU
         }
         // A long name ("Home Assistant & dashboard" in the S1's narrow sidebar) takes a second line.
-        val label = g.text(16f, color).apply {
+        val label = g.name(16f, color).apply {
             text = title
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END

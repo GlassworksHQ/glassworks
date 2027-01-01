@@ -38,5 +38,11 @@
   "wallbase.title": "Podstawa ścienna",
   "wallbase.detail": "To, co podłączono z tyłu",
   "wallbase.off_note": "Podstawa ścienna jest wyłączona. Panel zamyka jej port, a przekaźniki i przyciski podstawy są niedostępne w Home Assistant, dopóki jej nie włączysz.",
-  "wallbase.none.native": "Co daje podstawa ścienna"
+  "wallbase.none.native": "Co daje podstawa ścienna",
+  "wallbase.cloud.running": "działa",
+  "wallbase.cloud.stopped": "zatrzymany",
+  "wallbase.cloud.blocked": "zablokowany",
+  "wallbase.cloud.needed": "działa (potrzebuje go podstawa ścienna, backend LocalService)",
+  "wallbase.cloud.port_taken": "zatrzymany (backend UART podstawy ściennej używa {port})",
+  "wallbase.cloud.error": "błąd ({state})"
 }

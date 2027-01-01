@@ -14,6 +14,16 @@ import org.junit.Test
 class VideoRequestTest {
     private val ha = "http://homeassistant.local:8123"
 
+    @Test fun onlyBooleanFalseHidesVideoControls() {
+        fun parse(data: String) = VideoRequest.parse("/local/welcome.mp4", "Welcome", data, ha)
+        assertFalse(parse("""{"controls":false}""").controls)
+        assertTrue(parse("").controls)
+        assertTrue(parse("{}").controls)
+        for (value in listOf("true", "\"false\"", "0", "null", "[]", "{}")) {
+            assertTrue(value, parse("""{"controls":$value}""").controls)
+        }
+    }
+
     private fun refused(url: String, data: String = "", base: String? = ha): String = try {
         VideoRequest.parse(url, "", data, base)
         fail("took $url $data"); ""

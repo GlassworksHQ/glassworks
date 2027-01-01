@@ -10,6 +10,7 @@ frontend uses, against Clarity's fake Home Assistant, and checks the result on t
 | WebRTC | `camera.clarity_cam_1` (offers HLS and WebRTC) | An aiortc peer answers `camera/webrtc/offer` behind a TURN relay ([`perf/webrtc.py`](../perf/webrtc.py)), as go2rtc does in HA. It sends a tone too if the offer asks for sound |
 | HLS | `camera.clarity_hls_1` (offers HLS only) | `camera/stream`, then a live fMP4 playlist and segments, as HA's `stream` integration serves them |
 | WebRTC, like a Nest | `camera.vitro_e2e_doorbell` (offers WebRTC only) | The same peer, but it refuses an offer without audio, video and a data channel in that order, and it sends a tone (transport `doorbell`) |
+| | | Both WebRTC cameras say they can't talk, but the doorbell's device has a doorbell event. So the plain camera must get the passive (delayed) player and the doorbell the normal one |
 | MJPEG | `camera.vitro_e2e_mjpeg` (no stream feature) | `/api/camera_proxy_stream/<entity>`, multipart JPEG at 15 fps |
 
 All three carry the same 640×360 picture: ffmpeg's moving test pattern with a burnt-in counter
@@ -80,6 +81,9 @@ emulator 127.0.0.1:8090 ──adb reverse──▶ adb host 127.0.0.1:8090 ─�
 For each transport, the test opens a view of the test's dashboard that holds one live `picture-entity` card
 ([`home.py`](home.py)):
 
+0. **Landing** (WebRTC only). The app starts on the camera's view, twice; the second time it has Vitro's kept config.
+   The plain camera must get the passive player at once and the doorbell the normal one, and so must every player
+   they get later in the run.
 1. **Open.** The app starts on a view without a camera, and its threads become the baseline. Then it goes to the
    camera's view.
 2. **First frame.** The stream's first frame must arrive within the budget (10 s by default) and come from the

@@ -75,6 +75,21 @@ class Home(unittest.TestCase):
         self.assertTrue(st["attributes"]["entity_picture"].startswith(f"/api/camera_proxy/{home.MJPEG_CAMERA}?token="))
         self.assertEqual(home.CAMERA_PROFILES[home.MJPEG_CAMERA], "360p")
 
+    def test_only_the_doorbells_device_has_a_doorbell_event(self):
+        device = {e["ei"]: e["di"] for e in home.ENTITIES}
+        self.assertEqual(home.states()[home.RING]["attributes"]["device_class"], "doorbell")
+        self.assertEqual(device[home.RING], device[home.DOORBELL])
+        self.assertNotEqual(device[home.RING], device["camera.clarity_cam_1"])
+        self.assertEqual({d["id"] for d in home.DEVICES}, set(device.values()))
+
+    def test_the_wrong_player_fails(self):
+        def opened(passive):
+            return [{"event": "open", "id": 1, "entity": home.DOORBELL, "kind": "WEB_RTC", "passive": passive}]
+        e2e.check_player("doorbell", home.DOORBELL, opened("false"))
+        for wrong in ("true", None):
+            with self.assertRaises(e2e.Fail):
+                e2e.check_player("doorbell", home.DOORBELL, opened(wrong))
+
     def test_remove_and_restore_a_card(self):
         self.assertEqual(home.http_get("/vitro-camera-e2e/remove", {"view": ["hls"]})[0], 200)
         views = {v["path"]: v for v in home.lovelace(home.DASHBOARD)["views"]}

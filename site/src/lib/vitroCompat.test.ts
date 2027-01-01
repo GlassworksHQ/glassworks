@@ -1403,7 +1403,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     native(card);
     native({ ...card, sub_button: main });
     native({ ...card, sub_button: { bottom: main } });
-    island({ ...card, sub_button: { bottom: [{ sub_button_type: "slider", entity: "light.desk" }] } }, "sliders");
+    native({ ...card, sub_button: { bottom: [{ sub_button_type: "slider", entity: "light.desk" }] } });
     const footer = { ...card, footer_mode: true };
     frontend(footer, "footer");
     frontend({ type: "vertical-stack", cards: [footer] }, "footer");

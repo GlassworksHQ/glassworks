@@ -89,6 +89,7 @@ class ScrollLevel(unittest.TestCase):
         ("p95 just over 50 ms (three frames and the slack)", run(55.0, 50.51, jank=20), "fluid"),
         ("p95 at 67.17 ms: four frames and the slack, still fluid", run(40.0, 67.17, jank=40), "fluid"),
         ("30 fps, p95 four frames", run(30.0, 66.67, jank=60), "fluid"),
+        ("a stationary swipe among smooth swipes", dict(run(60.0, 16.67, jank=0), stationary_swipes=1), "slow"),
         ("29.9 fps", run(29.9, 50.0, jank=60), "slow"),
         ("p95 just over 67 ms", run(40.0, 67.18, jank=40), "slow"),
         ("not measured", {"n": 0}, None),

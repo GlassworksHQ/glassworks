@@ -33,6 +33,13 @@ object CameraStreamChoice {
         else -> true
     }
 
+    /**
+     * HA answered `two_way_audio: false`, literally. It only says HA offers no talk for the camera right now: false is
+     * also the default of an integration that doesn't declare it, and HA's answer while its two-way audio preview is off
+     * (core 2027.1.0b0 camera/entity.py). Whether it's a doorbell is [CameraDoorbell]'s to say.
+     */
+    internal fun offersNoTalk(result: Any?): Boolean = (result as? JSONObject)?.opt("two_way_audio") == false
+
     private val NONE = emptyList<PlannedStream>()
     private val MJPEG = listOf(PlannedStream(CameraStreamKind.MJPEG, true))
 

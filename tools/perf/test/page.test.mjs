@@ -103,7 +103,7 @@ test("each reference dashboard has at least everything the one below it has", ()
 
 // Execute the harness's view driver and positioning code with synthetic card rectangles.
 // Only the tasks themselves are stubs. The trace pins the order on main before the viewport fix.
-async function viewTrace(width, height, view, { touch = true, disappear = false } = {}) {
+async function viewTrace(width, height, view, { touch = true, disappear = false, accidentalDialog = false } = {}) {
   const source = readFileSync(new URL("../page/harness.js", import.meta.url), "utf8");
   const tasks = [];
   let y = 0;
@@ -145,7 +145,7 @@ async function viewTrace(width, height, view, { touch = true, disappear = false 
       assert.ok(group.includes(toggle) && group.every(env.inView));
       tasks.push("updates");
     },
-    input: () => tasks.push("tap"), swipe: () => tasks.push("swipe"), dialogs: (entities) => { if (entities.length) tasks.push("dialogs"); },
+    input: () => tasks.push("tap"), openDialog: () => accidentalDialog, swipe: () => tasks.push("swipe"), dialogs: (entities) => { if (entities.length) tasks.push("dialogs"); },
     camerasStart: () => { if (count) tasks.push("camera start"); }, camerasEnd: () => tasks.push("camera end"),
   };
   const functions = [
@@ -160,6 +160,10 @@ async function viewTrace(width, height, view, { touch = true, disappear = false 
   await env.openView({ view, taps: 10, ...(T.FALLBACK[view] ? { swipes: 0, dialogs: 0 } : touch ? {} : { swipes: 0 }) });
   return { tasks, hidden: videos.filter((v) => v.occluded).length };
 }
+
+test("an unintended dialog stops the view before timed More Info", async () => {
+  await assert.rejects(viewTrace(1024, 600, "light", { accidentalDialog: true }), /invalid swipe: unexpected dialog/);
+});
 
 test("protocol 1 keeps camera playback concurrent on the published layouts", async () => {
   for (const [frame, width, height] of [["S1", 960, 480], ["Shelly XL", 1280, 800], ["Mirror", 720, 1280], ["Pixel Tablet", 1280, 800]]) {
@@ -844,4 +848,47 @@ test("settleLoop: closes one open at the limit before it stops, and counts dialo
   // A show HA holds to the limit: not clean, its entity said.
   r = await run([{ pending: ["climate.clarity_0"], open: false, history: true }], 200);
   assert.deepEqual([r.clean, r.pending, r.closed], [false, ["climate.clarity_0"], 0]);
+});
+
+test("the rounded one-column start hits the gap at fractional pixel ratios", () => {
+  const columns = {}, column = { parentElement: columns, classList: { contains: (c) => c === "column" } };
+  const layout = { shadowRoot: { getElementById: () => columns,
+    elementFromPoint: (x) => x >= 4 && x < 8 ? column : null } };
+  for (const dpr of [1, 1.33, 1.5, 1.5625, 2, 2.625, 2.8125]) {
+    const x = S.swipeX(480, dpr);
+    assert.ok(S.swipeGutter({ elementFromPoint: () => layout }, layout, x / dpr, 408), dpr);
+  }
+});
+
+test("swipes start in the same masonry gap as Vitro and reject cards and overlays", () => {
+  for (const [width, dpr, expected] of [[360, 1, 6], [720, 1, 360], [960, 1.5, 482], [1024, 1, 343], [1280, 1, 640]]) {
+    assert.equal(S.swipeX(width, dpr), expected);
+  }
+  const columns = {}, column = { parentElement: columns, classList: { contains: (c) => c === "column" } };
+  let target = column;
+  const layout = { shadowRoot: { getElementById: () => columns, elementFromPoint: () => target } };
+  const doc = { elementFromPoint: () => layout };
+  assert.ok(S.swipeGutter(doc, layout, 343, 510));
+  target = { parentElement: column, localName: "hui-card" };
+  assert.equal(S.swipeGutter(doc, layout, 343, 510), false);
+  target = column;
+  assert.equal(S.swipeGutter({ elementFromPoint: () => ({}) }, layout, 343, 510), false);
+});
+
+test("a stationary swipe records zero and leaves the next swipe measurable", async () => {
+  const src = readFileSync(new URL("../page/harness.js", import.meta.url), "utf8");
+  const lines = [];
+  const noop = () => {};
+  const env = {
+    S: { ...S, swipeGutter: () => true }, C: { PHASES: { swipeWaitMs: 0 } }, V: { vsync: 16.67 },
+    scrollTo: noop, scrollY: 0, document: { documentElement: { scrollHeight: 1800 } }, performance,
+    innerHeight: 600, innerWidth: 1024, devicePixelRatio: 1, frames: {}, log: (o) => lines.push(o),
+    addEventListener: noop, removeEventListener: noop, currentView: noop, openDialog: noop, sleep: noop,
+  };
+  runInNewContext(src.match(/^  async function swipe\(i\) [^]*?^  }/m)[0], env);
+  await env.swipe(0);
+  env.scrollY = 1200; // A fling left the view at its end despite the reset.
+  await env.swipe(1);
+  assert.deepEqual(lines.filter((l) => l.t === "step").map((l) => [l.scrolled_px, l.hit_edge]),
+    [[0, false], [0, true]]);
 });

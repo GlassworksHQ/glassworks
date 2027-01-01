@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssRow
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,6 +30,8 @@ import java.util.TimeZone
 import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.roundToInt
+
+private val T = Catalog("vitro")
 
 /**
  * Helpers ported from HA frontend 20261125.1 `src/data/weather.ts`, `src/common/entity/compute_attribute_display.ts`,
@@ -480,7 +483,7 @@ internal object WeatherForecastHelpers {
                     ?.let { forecastRow.addView(it, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
             }
         }
-        forecastRow.contentDescription = "Forecast in $unit"
+        forecastRow.contentDescription = T("vitro.weather.forecast", "unit" to unit)
     }
 
     /** Only the high temperature inherits ha-card's color. Labels and lows use secondary text. */

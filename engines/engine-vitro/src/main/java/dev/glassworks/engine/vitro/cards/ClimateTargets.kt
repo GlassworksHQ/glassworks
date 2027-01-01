@@ -5,7 +5,10 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.i18n.Catalog
 import org.json.JSONObject
+
+private val T = Catalog("vitro")
 
 /** `ha-control-circular-slider`'s modes: from the start, to the end, or the whole ring. */
 internal enum class SliderMode { START, END, FULL }
@@ -52,8 +55,8 @@ internal data class ClimateTargets(val value: Double?, val low: Double?, val hig
         private const val TARGET_TEMPERATURE_RANGE = 2
 
         /** HA's names for the targets (`state_attributes.*.name`), which it gives the sliders and buttons. */
-        const val LOW_NAME = "Lower target temperature"
-        const val HIGH_NAME = "Upper target temperature"
+        val lowName get() = T("vitro.climate.low")
+        val highName get() = T("vitro.climate.high")
         const val VALUE_NAME = "Target temperature"
 
         fun of(attrs: Map<String, Any?>): ClimateTargets {

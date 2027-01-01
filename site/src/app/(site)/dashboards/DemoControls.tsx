@@ -134,23 +134,24 @@ export function DemoDetails({ id, states, change, close }: Panel & { id: string;
     dialog.showModal();
     return () => dialog.close();
   }, []);
+  // The name and state above are the sample home's, in English like its dashboard; what a press does is in the page's language.
   const verbs: Record<string, string> = {
-    cleaning: "Return to dock", docked: "Start cleaning", playing: "Pause music", paused: "Play music",
-    locked: "Unlock", unlocked: "Lock", heat: "Turn off", on: "Turn off", off: "Turn on",
-    open: "Close blind", closed: "Open blind",
+    cleaning: "dock", docked: "clean", playing: "pauseMusic", paused: "playMusic",
+    locked: "unlock", unlocked: "lock", heat: "turnOff", on: "turnOff", off: "turnOn",
+    open: "closeBlind", closed: "openBlind",
   };
   const brightness = entity.state === "on" ? Math.round(Number(entity.attributes.brightness ?? 255) / 2.55) : 0;
-  const label = id === "binary_sensor.patio_door" ? (entity.state === "on" ? "Close door" : "Open door")
-    : id.startsWith("vacuum.") && entity.state === "paused" ? "Start cleaning" : verbs[entity.state];
+  const verb = id === "binary_sensor.patio_door" ? (entity.state === "on" ? "closeDoor" : "openDoor")
+    : id.startsWith("vacuum.") && entity.state === "paused" ? "clean" : verbs[entity.state];
   return (
     <dialog ref={ref} aria-labelledby="device-name" className={s.details} onCancel={close}
       onClick={event => { if (event.target === event.currentTarget) close(); }}>
       <div>
         <div className={s.options}>
-          <strong id="device-name">{String(entity.attributes.friendly_name)} · {display(entity)}</strong>
+          <strong id="device-name" lang="en">{String(entity.attributes.friendly_name)} · {display(entity)}</strong>
           <button type="button" onClick={close} aria-label={t("gallery.demo.close")}>✕</button>
         </div>
-        {light && <label>Brightness · {brightness}%
+        {light && <label>{t("gallery.demo.brightness", { percent: brightness })}
           <input type="range" min="0" max="100" value={brightness} onChange={e => change(setBrightness(states, id, Number(e.target.value)))} />
         </label>}
         {id === "sensor.price" && <p>{states["sensor.price_range"].state} öre</p>}
@@ -158,7 +159,7 @@ export function DemoDetails({ id, states, change, close }: Panel & { id: string;
           <p>{[states["sensor.weather_summary"], states["sensor.weather_range"], states["sensor.sky_short"]]
             .filter(Boolean).map(sensor => sensor.state).join(" · ")}</p>
         )}
-        {label && <button type="button" onClick={() => { change(toggle(states, id)); close(); }}>{label}</button>}
+        {verb && <button type="button" onClick={() => { change(toggle(states, id)); close(); }}>{t(`gallery.demo.do.${verb}`)}</button>}
         <small>{t("gallery.demo.local")}</small>
       </div>
     </dialog>

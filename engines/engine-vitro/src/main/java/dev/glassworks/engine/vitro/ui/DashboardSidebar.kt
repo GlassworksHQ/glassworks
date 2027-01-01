@@ -56,7 +56,8 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     private var restoreFocus: View? = null
     private var identity: Pair<VitroSession, String>? = null
     internal val motion = SidebarMotion(owner, this)
-    private data class AppRowSig(val key: String, val label: String, val icon: String, val leaves: Boolean)
+    /** A [SidebarRow.live] one counts as the same whatever it says: it changes in place. */
+    private data class AppRowSig(val key: String, val label: String, val icon: String, val leaves: Boolean, val live: Any?)
 
     private data class ContentState(
         val panels: List<SidebarPanel>,
@@ -242,7 +243,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         val userId = user?.opt("id") as? String
         val avatarPic = feed?.avatarPicture(userId)
         val rows = appRows()
-        val appSig = if (rows.isEmpty()) emptyList() else rows.map { AppRowSig(it.key, it.label, it.icon, it.leaves) }
+        val appSig = if (rows.isEmpty()) emptyList() else rows.map { AppRowSig(it.key, it.label, it.icon, it.leaves, it.live) }
         return Snapshot(
             content = ContentState(
                 panels = panels(),

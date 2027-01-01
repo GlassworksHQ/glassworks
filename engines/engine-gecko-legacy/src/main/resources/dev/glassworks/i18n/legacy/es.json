@@ -1,0 +1,14 @@
+{
+  "legacy.why": "El motor de navegador de este panel ya no recibe actualizaciones, así que solo carga tu Home Assistant, y solo con su bloqueo activo.",
+  "legacy.failed": "Home Assistant no puede cargarse: el bloqueo no se ha iniciado.\n\n{why}\n\nReinicia la app. Si sigue igual, avísanos.",
+  "legacy.no_dashboard": "Home Assistant no puede cargarse: el panel se ha iniciado sin la dirección de un panel de control.\n\n{why}\n\nConfigúrala y reinicia la app.",
+  "legacy.elsewhere": "{host} no es la dirección de Home Assistant con la que se inició el panel, así que no se ha abierto.\n\n{why}\n\nSi la dirección del panel de control ha cambiado, reinicia la app.",
+  "legacy.this_address": "Esta dirección",
+  "legacy.slow": "Home Assistant todavía no puede cargarse: el bloqueo aún no se ha iniciado.\n\n{why}\n\nEsperando…",
+  "legacy.note.download": "Las descargas están desactivadas en este panel.",
+  "legacy.note.page": "{host} no es la dirección de tu Home Assistant, así que no se ha abierto.",
+  "legacy.note.page_unknown": "Esa no es la dirección de tu Home Assistant, así que no se ha abierto.",
+  "legacy.note.blocked": "Contenido de {host} bloqueado.",
+  "legacy.note.blocked_unknown": "Contenido bloqueado.",
+  "legacy.note.why": "El motor de navegador de este panel ya no recibe actualizaciones, así que solo carga tu Home Assistant."
+}

@@ -33,5 +33,6 @@
   "provisioning.hotspot.not_tethered": "Das Einrichtungs-WLAN ist gestartet, aber Android hat ihm keine Adresse zugewiesen, deshalb erreicht ein Handy das Panel nicht.",
   "provisioning.hotspot.wifi_off": "Das WLAN ist ausgeschaltet, und Glassworks kann es nicht automatisch einschalten. Schalte zuerst das WLAN ein.",
   "provisioning.hotspot.failed": "Das Einrichtungs-WLAN konnte nicht starten.",
-  "provisioning.improv.didnt_start": "Bluetooth ist nicht gestartet"
+  "provisioning.improv.didnt_start": "Bluetooth ist nicht gestartet",
+  "provisioning.improv.bluetooth_off": "Bluetooth ist aus und ließ sich nicht einschalten"
 }

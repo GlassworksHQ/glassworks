@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.runGuarded
@@ -219,6 +220,9 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         for (i in shown) {
             val item = layout.legendItem(fs, text)
             val id = mg.entities[i].entity
+            // main.js:378–385 binds the whole item, including the dot. Keep one TalkBack stop on the name.
+            item.hit.setGuardedClickListener { item.text.callOnClick() }
+            VitroAccess.notAControl(item.hit)
             item.text.setGuardedClickListener {
                 // TalkBack activates it with no touch on the card: the time it shows for starts here as well.
                 hover()

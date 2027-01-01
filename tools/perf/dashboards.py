@@ -29,6 +29,10 @@ CAMERA_STREAM_TYPES = {c: ["hls"] if ".clarity_hls_" in c else ["hls", "web_rtc"
 FALLBACK = TIERS["FALLBACK"]                # the HLS copy of a view -> the view
 PLAIN = TIERS.get("PLAIN", {})              # a view without its cameras -> the view (#205)
 VIEWS = ["start"] + TIERS["ORDER"] + list(FALLBACK)          # view index 0 is the start view
+# The test home's number, in every run's report and summary (docs/perf.md, "Protocol and rubric versions"). Raised when the
+# home changes in a way that moves some results, though the tasks and their limits stay. 1: a result that doesn't say;
+# its cameras had no device. 2: each camera is on a device, so Vitro may play it with its passive player.
+TEST_HOME = 2
 SEED = 89
 START = 1_794_500_000.0          # a fixed epoch for every last_changed (2026-11-13)
 # The fixed home's size: enough for the heavy dashboard's ~370 entities with room to spare, and a
@@ -162,6 +166,48 @@ def states():
                                       "min_temp": 7, "max_temp": 35, "target_temp_step": 0.5, "current_temperature": 20.5,
                                       "temperature": 21, "hvac_action": "heating", "supported_features": 385})
     return out
+
+
+# ---- HA's registries: each camera on a device of its own, nothing else in them
+
+def _device_id(cam):
+    return "c1a417" + f"{sorted(CAMERA_PROFILES).index(cam):026d}"       # 32 hex digits, as HA's
+
+
+def entity_registry():
+    """config/entity_registry/list_for_display: the cameras alone, as HA core 2026.11.0 lists an ONVIF camera
+    (onvif/camera.py, helpers/entity_registry.py). ONVIF names the entity "<device> <profile>"; HA keeps what follows the
+    device's name (`en`) and says that the name starts with it (`np`), so a camera is still called "Camera 720p". No
+    translation key, so no frontend asks for more words or icons. No doorbell and no event entity: these are plain
+    one-way cameras, and HA's answer for them (`two_way_audio: false`) says no more than that."""
+    return {"entity_categories": {"0": "config", "1": "diagnostic"},
+            "entities": [{"ei": cam, "pl": "onvif", "lb": [], "di": _device_id(cam), "np": "device", "en": profile}
+                         for cam, profile in CAMERA_PROFILES.items()]}
+
+
+def device_registry():
+    """config/device_registry/list: one device per camera, with the fields of core 2026.11.0's DeviceEntry.dict_repr and the
+    values onvif/entity.py sets (maker, model, name, firmware, address). Made up; ONVIF takes the serial number for
+    a camera that gives no MAC."""
+    out = []
+    for i, cam in enumerate(CAMERA_PROFILES):
+        entry = f"01JC1ARITYCAMERA{i:010d}"
+        out.append({
+            "area_id": None, "configuration_url": f"http://192.0.2.{10 + i}:80", "config_entries": [entry],
+            "config_entries_subentries": {entry: [None]}, "config_entry_id": entry, "config_subentry_id": None,
+            "connections": [], "created_at": START, "disabled_by": None, "entry_type": None, "hw_version": None,
+            "id": _device_id(cam), "identifiers": [["onvif", cam.split(".")[1]]], "labels": [],
+            "manufacturer": "Clarity", "model": "Network camera", "model_id": None, "modified_at": START,
+            "name_by_user": None, "name": "Camera", "next_name_part": None, "parent_device_id": None,
+            "primary_config_entry": entry, "serial_number": None, "sw_version": "1.0", "via_device_id": None})
+    return out
+
+
+# This home's own answers, before fakeha's.
+HANDLERS = {
+    "config/entity_registry/list_for_display": lambda c, m: c.result(m["id"], entity_registry()),
+    "config/device_registry/list": lambda c, m: c.result(m["id"], device_registry()),
+}
 
 
 def state_objects(sts):

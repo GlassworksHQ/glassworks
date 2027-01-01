@@ -46,7 +46,7 @@
       "**Apri il coperchio posteriore** e collega un **adattatore USB-TTL a 1,8 V** (115200 8N1) a `A53_UART` (TX, RX, GND).",
       "**Collega il cavo dati USB** dalla porta USB del Mirror a questo computer.",
       "**Fai clic su Connetti** e scegli la porta seriale USB-TTL.",
-      "**Accendi il Mirror**: Kiln invia Invio per interrompere l’avvio automatico e intercettare `u-boot=>`. (Se supera U-Boot, spegnilo e riaccendilo ancora una volta, oppure intercetta `u-boot=>` in un terminale e chiudilo prima di fare clic su Connetti.)"
+      "**Accendi il Mirror**: Kiln invia Invio per interrompere l’avvio automatico e intercettare `u-boot=>`. (Se supera U-Boot, spegnilo e riaccendilo ancora una volta, oppure intercetta `u-boot=>` in un terminale e chiudilo prima di collegarlo.)"
     ],
     "drivers": {
       "win": "Se USB download gadget non compare o non si apre quando Fastboot si collega, usa Zadig per assegnargli il driver WinUSB una volta sola. ADB usa il normale driver WinUSB di Android.",

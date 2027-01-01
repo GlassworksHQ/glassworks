@@ -13,6 +13,9 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("vitro")
 
 /**
  * `custom:mushroom-cover-card` with controls: the state and position under the name ("Open ⸱ 100%"), and the open /
@@ -55,9 +58,9 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
      * icons (sideways for an awning, curtain, door or gate).
      */
     private val buttons: List<Pair<Int, FrameLayout>> = if ("buttons_control" in coverControls) listOf(
-        COVER_OPEN to mushroomButton("mdi:arrow-up", "Open") { call("cover", "open_cover") },
-        COVER_STOP to mushroomButton("mdi:stop", "Stop") { call("cover", "stop_cover") },
-        COVER_CLOSE to mushroomButton("mdi:arrow-down", "Close") { call("cover", "close_cover") },
+        COVER_OPEN to mushroomButton("mdi:arrow-up", T("vitro.cover.open")) { call("cover", "open_cover") },
+        COVER_STOP to mushroomButton("mdi:stop", T("vitro.cover.stop")) { call("cover", "stop_cover") },
+        COVER_CLOSE to mushroomButton("mdi:arrow-down", T("vitro.cover.close")) { call("cover", "close_cover") },
     ) else emptyList()
     /**
      * Mushroom's `renderNextControlButton`: one button, with the icon of the control after the active one (the first

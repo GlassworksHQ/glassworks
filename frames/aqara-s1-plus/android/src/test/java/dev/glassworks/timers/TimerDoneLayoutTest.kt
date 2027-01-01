@@ -108,6 +108,35 @@ class TimerDoneLayoutTest {
 
     private fun screenPos(v: View): IntArray = IntArray(2).also { v.getLocationInWindow(it) }
 
+    /** How long ago missed timers ended, in every language, on the narrowest panels. */
+    @Test @Config(sdk = [34], qualifiers = "w320dp-h480dp-port-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun missedTimersFitInEveryLanguage() {
+        val wrong = ArrayList<String>()
+        for (language in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) for ((w, h) in listOf(320 to 480, 480 to 480)) for (count in 1..2) {
+            Language.setProfile(language)
+            TimerBoard.reset()
+            val root = Mockup.show(FrameLayout(Mockup.activity()))
+            val v = TimerDoneView(root.context).apply { touch = true; theme(Themes.DEFAULT) }
+            root.addView(v, FrameLayout.LayoutParams(-1, -1))
+            TimerBoard.finished("Pasta", id = "p", totalSeconds = 600, missedByMs = 131 * 60_000L)
+            if (count == 2) TimerBoard.finished("Tea", id = "t", totalSeconds = 300, missedByMs = 45 * 60_000L)
+            v.refresh()
+            idle()
+            Mockup.layout(root, w, h)
+            idle()
+            Mockup.layout(root, w, h)
+            val sub = field(v, "sub") as TextView
+            val stop = field(v, "stopButton")
+            val lines = sub.layout
+            val what = "$language, $count at ${w}x$h: “${sub.text}”"
+            if (language != "en" && "ago" in sub.text.split(" ")) wrong += "$what is English"
+            if (lines.lineCount > 2 || (0 until lines.lineCount).any { lines.getEllipsisCount(it) > 0 }) wrong += "$what is cut, or takes ${lines.lineCount} lines"
+            if (sub.left < 0 || sub.right > w || (0 until lines.lineCount).any { lines.getLineWidth(it) > sub.width + 1 }) wrong += "$what is too wide"
+            if (stop.bottom > h || sub.bottom > stop.top) wrong += "$what leaves no room for Stop"
+        }
+        assertEquals(wrong.joinToString("\n"), 0, wrong.size)
+    }
+
     @Test fun onlyVisibleQuietTimersCountAsShown() {
         val shown = mutableSetOf<String>()
         TimerBoard.onShown = { shown.addAll(it) }

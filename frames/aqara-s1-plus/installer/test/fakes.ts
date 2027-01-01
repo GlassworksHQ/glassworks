@@ -82,6 +82,7 @@ export class UndoPanel implements PanelShell {
   homeFollows = true;
   async run(cmd: string) {
     this.cmds.push(cmd);
+    if (cmd === 'getprop sys.boot_completed') return { out: '1\n', code: 0 };
     if (cmd.includes('--ez remove_admin true')) { this.adminRemoveAsked = true; return { out: '', code: 0 }; }
     if (cmd === 'dumpsys device_policy') {
       const active = !this.adminRemoveAsked || ++this.adminPolls < 3;

@@ -520,6 +520,57 @@ check "Off returns to stock before releasing the UART" eq "$T_app" ncp
 check "Off status" status_is "ok off"
 check "Off releases UART" test ! -e "$ZR_RUN/tty.mode"
 
+echo "--- a return to stock that failed: only a restart of the panel tries again (Kiln's Undo says so)"
+# As the panel's RAM is after a restart, and the supervisor's variables as its own scripts first set them.
+T_restart() {
+  eval "$(grep '^ZR_ACTIVE="" ZR_FAILED=""' "$T/glassworks_modes.sh")"
+  eval "$(grep '^ZR_RESTORE_SINCE="".*ZR_LAST_MODE=-$' "$T/glassworks_radio.sh")"
+  # shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
+  ZR_SHOWN="" ZR_CLEANUP=""
+  rm -rf "$ZR_RUN"; mkdir -p "$ZR_RUN"; rm -f "$T/state/sys.glassworks.radio.status"
+}
+# The 120 finds SONOFF's image on the panel; Gen 2 (GWR_NCP_SHA) has it with Glassworks' own.
+printf ncp > "$RBUNDLE/radio/ncp.gbl"
+for T_pin in "" "$(shasum -a 256 "$RBUNDLE/radio/ncp.gbl" | cut -d' ' -f1)"; do
+  ZR_NCP_PIN=$T_pin
+  mode zigbee_router; zr_check
+  check "router firmware on the radio" eq "$T_app" router
+  T_app=silent
+  mode off; zr_check
+  check "the return to stock fails" status_is "error off: unrecognized radio, no write"
+  T_app=router; : > "$T_flash"
+  mode off; zr_check; zr_check
+  check "Undo's second try (off again) asks the radio nothing" test ! -s "$T_flash"
+  check "...and the error stays" status_is "error off: unrecognized radio, no write"
+  T_restart; zr_check
+  check "a restart with the mode off puts stock back" eq "$T_app" ncp
+  zr_check
+  check "...and says so" status_is "ok off"
+  check "...with nothing left to do" test ! -e "$ZR_MARK"
+done
+# shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
+ZR_NCP_PIN=""
+
+echo "--- stock 3.x: SONOFF's own service doesn't come back, with its firmware on the radio (Kiln says restart)"
+(
+  T_gone="error off: SONOFF's Zigbee stack did not come back; restart the panel"
+  zr_find() { :; } # no zgateway and no guard, however long
+  # shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
+  ZR_RESTORE_WAIT=0
+  touch "$ZR_HOST_BIN"; : > "$ZR_RUN/vendor-stopped"; : > "$T_flash"
+  mode off; zr_check; zr_check
+  check "the error that says restart" status_is "$T_gone"
+  check "...comes without the nonstock marker" test ! -e "$ZR_MARK"
+  zr_check; zr_check
+  check "...and nothing is asked of the radio, then or later" test ! -s "$T_flash"
+  # With the marker, Off goes through the rollback first: this error can't hide one that is still to come.
+  : > "$ZR_MARK"; T_restart; : > "$ZR_RUN/vendor-stopped"
+  zr_check; zr_check
+  check "a rollback that is due doesn't end in it" eval '! status_is "$T_gone"'
+  check "...and keeps its marker" test -e "$ZR_MARK"
+) || exit 1
+rm -f "$ZR_MARK" "$ZR_HOST_BIN"; T_restart; : > "$T_flash"
+
 echo "--- Thread router waits for handoff, Leave forgets only router settings"
 # shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
 ZR_TUN=/dev/null

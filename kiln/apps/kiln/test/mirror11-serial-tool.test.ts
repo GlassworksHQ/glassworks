@@ -145,6 +145,30 @@ it('with no request waiting, the Clear button stays locked and nothing is writte
   expect(uboot.misc).toEqual(before);
 }, 60_000);
 
+// The tool only recognizes boot-recovery, so the by-hand guide has people look at the command bytes themselves.
+it('another request isn\'t recognized, but its bytes show where docs/restore-mirror-1.1.md says to look', async () => {
+  const guide = readFileSync(`${process.cwd()}/../../../docs/restore-mirror-1.1.md`, 'utf8');
+  expect(guide).toMatch(/find `md\.b 0x43000000 0x100` and the two lines under it that start with `43000000:` and `43000010:`/);
+  const shown = async (command: string) => {
+    const uboot = new Uboot();
+    uboot.misc.fill(0, 0, 0x400);
+    uboot.misc.set(enc.encode(command));
+    open(uboot);
+    click('btnConnect'); await free('btnCheckMisc');
+    click('btnCheckMisc');
+    await vi.waitFor(() => { expect($('miscPill').textContent).toBe('No boot-recovery BCB'); }, { timeout: 15_000 });
+    await free('btnCheckMisc');
+    const lines = term().split(/\r?\n/);
+    const at = lines.findIndex((l) => l.endsWith('md.b 0x43000000 0x100'));
+    expect(at).toBeGreaterThan(-1);
+    const two = lines.slice(at + 1, at + 3);
+    expect(two.map((l) => l.slice(0, 9))).toEqual(['43000000:', '43000010:']);
+    return two.flatMap((l) => l.slice(10).split(/ {2,}/)[0]!.split(' '));
+  };
+  expect(await shown('')).toEqual(Array.from({ length: 32 }, () => '00'));
+  expect((await shown('bootonce-bootloader')).some((b) => b !== '00')).toBe(true);
+}, 60_000);
+
 it('a request that is gone by the time Clear is clicked: it looks again and writes nothing', async () => {
   const uboot = new Uboot();
   open(uboot);

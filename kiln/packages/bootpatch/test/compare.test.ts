@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
-  compareBootImages, formatOsVersion, isWholeBootImage, patchBootImage, replaceBootRsceEntries, replaceBootRsceLogos,
+  bootKernelLine, compareBootImages, formatOsVersion, isWholeBootImage, patchBootImage, replaceBootRsceEntries, replaceBootRsceLogos,
   type MagiskBinaries,
 } from '../src/index';
 import { bootId, readBootImage, type IdKind } from '../src/bootimage';
@@ -394,5 +394,38 @@ describe('compareBootImages detects firmware mismatches and handles unreadable b
     // instead of keeping a healthy panel in recovery.
     expect(await compareBootImages(backup, new Uint8Array(64 << 10))).toMatchObject({ status: 'unreadable', which: 'backup' });
     expect(await compareBootImages(backup, v3)).toMatchObject({ status: 'unreadable', which: 'backup' });
+  });
+});
+
+describe('bootKernelLine', () => {
+  const LINE = 'Linux version 4.19.232 (build@host) (clang version 11.0.1 (https://example.com)) #66 SMP PREEMPT Wed Oct 15 09:55:57 UTC 2025';
+  const kernel = (...texts: string[]) => {
+    const k = pattern(8192, 80);
+    texts.forEach((text, i) => k.set(enc.encode(text), 1000 + i * 2000));
+    return k;
+  };
+  const image = (k: Uint8Array) => bootImage({
+    version: 2, pageSize: 2048, kernel: k, ramdisk: gzipStored(cpioNewc([{ name: 'init', mode: S_IFREG | 0o750, data: elf(0xb7, pattern(128, 9)) }])), dtb: pattern(512, 11),
+  } as Parameters<typeof bootImage>[0]);
+
+  it("reads what uname -r and uname -v say, the same from a stock image and the patched one made from it", async () => {
+    const stock = image(kernel(`${LINE}\n\0`));
+    expect(bootKernelLine(stock)).toEqual({ release: '4.19.232', build: '#66 SMP PREEMPT Wed Oct 15 09:55:57 UTC 2025' });
+    const { image: patched } = await patchBootImage({ boot: stock, magisk: arm64Magisk, overlay });
+    expect(bootKernelLine(patched)).toEqual(bootKernelLine(stock));
+  });
+
+  it('tells two builds of the same release apart', () => {
+    const other = image(kernel(`${LINE.replace('#66', '#67').replace('Oct 15', 'Nov 11')}\n`));
+    expect(bootKernelLine(other)?.build).toBe('#67 SMP PREEMPT Wed Nov 11 09:55:57 UTC 2025');
+  });
+
+  it("says nothing when it can't be sure: no line, one that never ends, two that differ, or no boot image", () => {
+    expect(bootKernelLine(image(kernel()))).toBeUndefined();
+    expect(bootKernelLine(image(kernel('Linux version ')))).toBeUndefined();
+    expect(bootKernelLine(image(kernel(LINE + 'x'.repeat(1500))))).toBeUndefined();
+    expect(bootKernelLine(image(kernel(`${LINE}\n`, `${LINE}\n`)))).toBeDefined();
+    expect(bootKernelLine(image(kernel(`${LINE}\n`, `${LINE.replace('#66', '#67')}\n`)))).toBeUndefined();
+    expect(bootKernelLine(new Uint8Array(4096))).toBeUndefined();
   });
 });

@@ -100,7 +100,7 @@ internal class ButtonCardImgCell(
 
     /** `width: auto`: an icon's is the cell's, a picture's comes from its height, else from the file and its `max-height`, and fits the cell. */
     private fun autoWidth(cellW: Int, innerH: Int?): Int {
-        ownHeight(innerH)?.let { return widthAt(it) }
+        ownHeight(innerH)?.let { return widthAt(min(it, mostHeight(innerH))) }
         val file = if (showingPicture) px(picture.naturalWidthCss) else 0
         return min(innerWidth(cellW), min(if (file > 0) file else Int.MAX_VALUE, if (showingPicture) widthAt(mostHeight(innerH)) else Int.MAX_VALUE))
     }

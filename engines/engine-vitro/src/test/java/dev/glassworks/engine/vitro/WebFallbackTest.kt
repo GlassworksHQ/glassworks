@@ -885,15 +885,16 @@ class WebFallbackTest {
 
     // ---- A Bubble card no island can draw (#939) ----
 
+    private val timedSlider = """{"entity": "light.lounge_lamp", "sub_button_type": "slider",
+        "visibility": [{"condition": "time", "after": "08:00:00"}]}"""
     private val bubbleSubButtons = """{"title": "Bubble", "path": "bubble", "cards": [
         {"type": "vertical-stack", "cards": [{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lounge_lamp",
-          "sub_button": {"bottom": [{"entity": "light.lounge_lamp", "sub_button_type": "slider"}]}}]}]}"""
+          "sub_button": {"bottom": [$timedSlider]}}]}]}"""
     private val bubblePlain = """{"title": "Plain", "path": "plain", "cards": [
         {"type": "custom:bubble-card", "card_type": "button", "entity": "light.lounge_lamp"}]}"""
 
     @Test fun aBubbleCardVitroCantDrawWithNoBubbleScriptShowsInHomeAssistantsFrontend() {
-        // The fake HA's resources don't load bubble-card.js: no island can draw the sub-button, and Vitro's own Bubble
-        // button would drop it.
+        // Vitro draws a slider but cannot apply its time condition. The fake HA doesn't load bubble-card.js for an island.
         server.dashboardConfig = views(living, bubbleSubButtons)
         val p = page()
         p.load("$base/wall-test/living")
@@ -1040,12 +1041,15 @@ class WebFallbackTest {
 
     @Test fun bubbleFallbackFollowsTheIslandsScriptsAndBubblesModules() {
         fun view(card: String) = LovelaceParser.parseView(0, JSONObject("""{"cards": [$card]}"""))
-        val sub = view("""{"type": "custom:bubble-card", "entity": "switch.fan", "sub_button": [{"entity": "switch.fan", "sub_button_type": "slider"}]}""")
+        fun withSubButton(sub: String) = view("""{"type": "custom:bubble-card", "entity": "light.lounge_lamp", "sub_button": [$sub]}""")
+        val slider = withSubButton("""{"entity": "light.lounge_lamp", "sub_button_type": "slider"}""")
+        val sub = withSubButton(timedSlider)
         val plain = view("""{"type": "custom:bubble-card", "entity": "switch.fan"}""")
         fun scripts(bubble: Boolean, modules: Boolean) = IslandScripts.of(LovelaceResourceList(
             if (bubble) listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js?hacstag=343", "module")) else emptyList(), modules,
         ))
-        assertNotNull(BubbleFallback.reason(sub, scripts(bubble = false, modules = false)))
+        assertNull("Vitro draws the slider", BubbleFallback.reason(slider, scripts(bubble = false, modules = false)))
+        assertNotNull("only Bubble checks the time", BubbleFallback.reason(sub, scripts(bubble = false, modules = false)))
         assertNull("the island draws it", BubbleFallback.reason(sub, scripts(bubble = true, modules = false)))
         assertNull("Vitro draws it as Bubble does", BubbleFallback.reason(plain, scripts(bubble = false, modules = false)))
         assertNotNull("modules only Bubble's script applies", BubbleFallback.reason(plain, scripts(bubble = false, modules = true)))

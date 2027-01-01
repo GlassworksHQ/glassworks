@@ -323,7 +323,7 @@ def shell(cmd):
         return "".join(f"{stamp(at)}  5151  5151 I ClarityClock: {msg}\n" for at, msg in state("clock_marks.json", []))
     if "/proc/timer_list" in cmd and "ClarityClock" in cmd:
         return clock_pairs(cmd) if ANDROID6 else ""
-    if cmd.startswith("cmd package resolve-activity") and os.environ.get("FAKE_NORMAL_TASK"):
+    if cmd.startswith("cmd package resolve-activity") and (os.environ.get("FAKE_NORMAL_TASK") or os.environ.get("FAKE_HOME_ABSENT")):
         return f"{PKG}/.Launcher\n"
     if cmd.startswith("dumpsys activity activities"):
         top = PKG if state("home_resumed.json") or os.environ.get("FAKE_NORMAL_TASK") else "other.home"
@@ -465,7 +465,9 @@ def shell(cmd):
                 "      arm: [status=verify] [reason=install]\n"
                 f"  [{PKG}]\n    path: /data/app/{PKG}-1/base.apk\n      arm: [status={status}] [reason={reason}]\n")
     if cmd.startswith("dumpsys package"):
-        return "    versionCode=403 minSdk=26 targetSdk=34\n    versionName=0.4.3\n    primaryCpuAbi=armeabi-v7a\n"
+        code = os.environ.get("FAKE_VERSION_CODE", "10300")
+        version = "1.3.0-beta.2" if code == "10252" else "1.3.0"
+        return f"    versionCode={code} minSdk=26 targetSdk=34\n    versionName={version}\n    primaryCpuAbi=armeabi-v7a\n"
     if cmd.startswith("pm path"):
         # Only the fake's own app is installed (run.sh tries the frame's app first, then the S1's).
         return f"package:/data/app/{PKG}-1/base.apk\n" if cmd.split()[-1] == PKG else ""
@@ -541,9 +543,9 @@ def shell(cmd):
         size = "1080x1920" if ANDROID6 else "1440x720"
         return f"WINDOW MANAGER DISPLAY CONTENTS (dumpsys window displays)\n  Display: mDisplayId=0\n    init={size} 240dpi cur={size} app={size}\n"
     if cmd.startswith("wm size"):
-        return "Physical size: 1440x720\n"
+        return "Physical size: 480x480\n" if os.environ.get("FAKE_SQUARE") else "Physical size: 1440x720\n"
     if cmd.startswith("wm density"):
-        return "Physical density: 240\n"
+        return "Physical density: 160\n" if os.environ.get("FAKE_SQUARE") else "Physical density: 240\n"
     if cmd == "dmesg":
         # The kernel's log, read-only: FAKE_LMK=kernel puts the low-memory killer's line for the page's process in it,
         # stamped (seconds since boot, the monotonic clock) when the page went; the name cut to its last 15 characters.
@@ -817,11 +819,15 @@ def refdash(nonce, url):
         before = state("taps.json", 0)
         save("asked.json", {"tap": taps})
         gw({"t": "input-ready", "x": 720, "y": 360, "taps": taps})
+        if os.environ.get("FAKE_EARLY_INPUT"):
+            taps = 1  # The input window closes before the runner finishes its batch.
         end = now() + 10
         while state("taps.json", 0) - before < taps and now() < end:
             C.sleep(0.1)
         gw({"t": "input", "stage": tier, "method": "vitro-frame" if vitro() else "event-timing", "taps": state("taps.json", 0) - before,
             "values": [16, 48], "inp_ms": 48})
+        if os.environ.get("FAKE_EARLY_INPUT"):
+            C.sleep(1.5)  # The view is still open, but another tap would hit a control.
         if os.environ.get("FAKE_TAP_DETAILS"):
             detail = json.dumps({"t": "by_tap", "nonce": nonce, "by_tap": [{"n": 1, "ms": 48}, {"n": 2, "ms": 16}]})
             line(PAGE_TAG, f"GWTAPS+ {nonce}:9 0/2 {detail[:20]}")
@@ -883,7 +889,7 @@ def refdash(nonce, url):
     for i in range(swipes):
         before = state("swipes.json", 0)
         save("asked.json", {"swipe": 1})
-        ready = {"t": "swipe-ready", "n": i, "x": 720, "y1": 612, "y2": 108, "ms": 300}
+        ready = {"t": "swipe-ready", "checked": True, "n": i, "x": 482, "y1": 612, "y2": 108, "ms": 300}
         if os.environ.get("FAKE_BAD_SWIPE"):
             ready = json.loads(os.environ["FAKE_BAD_SWIPE"])
         gw(ready)
@@ -891,8 +897,12 @@ def refdash(nonce, url):
         while state("swipes.json", 0) == before and now() < end:
             C.sleep(0.05)
         moved = state("swipes.json", 0) > before
+        if tier == "light":
+            mode = os.environ.get("FAKE_SWIPE_FAILURE")
+            if mode == "mixed" and i == 0 or mode == "always" or mode == "first" and "run=1" in url:
+                moved = False
         if not moved:
-            gw({"t": "step", "stage": "scroll", "n": i, "window_ms": 0, "scrolled_px": 0, "raf": {"n": 0}})
+            gw({"t": "step", "stage": "scroll", "n": i, "window_ms": 0, "scrolled_px": 0, "hit_edge": False, "raf": {"n": 0}})
             continue
         s0 = now()
         paint(s0, s0 + 0.5)   # the swipe and its fling
@@ -1055,7 +1065,8 @@ def restart_refdash(origin):
 def dashboard():
     """A cold start as on the S1: Displayed, then 0.6 s later GeckoView's own about:blank (the session
     is up from here), then the kiosk's own dashboard."""
-    if os.environ.get("FAKE_HOME_RELAUNCH") not in ("service", "service-then-home", "finished"):
+    if (os.environ.get("FAKE_LOST_STOP") != "and-proc"
+            and os.environ.get("FAKE_HOME_RELAUNCH") not in ("service", "service-then-home", "finished")):
         line("ActivityManager", f"Start proc 5555:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)
     if not os.environ.get("FAKE_NO_CHILD_START"):
         # The browser page's process, which the low-memory killer names (FAKE_LMK); FAKE_NO_CHILD_START: started
@@ -1152,6 +1163,9 @@ def take_commands(base):
             C.sleep(0.2)
             continue
         last = cmd["nonce"]
+        if os.environ.get("FAKE_SQUARE"):
+            with urllib.request.urlopen(base.rstrip("/") + "/clarity/config.json", timeout=5) as r:
+                save("served_head.json", json.load(r)["HEAD"])
         if os.environ.get("FAKE_CLOCK_STEP_S"):
             save("clock_stepped.json", True)
         q = {k: v for k, v in cmd.items() if k != "view"}
@@ -1208,7 +1222,8 @@ def logcat(fmt):
             refdash(nonce, url)
         if state("stopped.json"):
             save("stopped.json", None)
-            line("ActivityManager", f"Force stopping {PKG} appid=10083 user=0: from pid 777", pid=1918)
+            if not os.environ.get("FAKE_LOST_STOP"):
+                line("ActivityManager", f"Force stopping {PKG} appid=10083 user=0: from pid 777", pid=1918)
             relaunch = os.environ.get("FAKE_HOME_RELAUNCH")
             if relaunch == "finished":
                 line("ActivityManager", f"Start proc 5555:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)

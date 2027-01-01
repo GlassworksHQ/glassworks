@@ -44,6 +44,11 @@ class VideoController(
     private var pauseIfPicture = false
     private var claimed = false
     private var holding = false
+    private var waitingForPicture = false
+    /** Only until the first picture or audio-only confirmation, even if the texture is later lost. */
+    private var starting = false
+    private var deadlineId = 0
+    private var cancelStart: (() -> Unit)? = null
     private var cancelErrorClose: (() -> Unit)? = null
     private var cancelReport: (() -> Unit)? = null
     private var closed = false
@@ -93,7 +98,7 @@ class VideoController(
         override fun setSpeed(session: VideoSession, speed: Float) = whileOwn(session) { speed(speed) }
         override fun setVolume(session: VideoSession, volume: Float) = whileOwn(session) {
             val v = if (volume.isFinite()) volume.coerceIn(0f, 1f) else return@whileOwn
-            engine.setStreamGain(v) // before the sender hears it
+            if (!waitingForPicture) engine.setStreamGain(v) // before the sender hears it
             set(state.copy(volume = v))
         }
         override fun stop(session: VideoSession) = whileOwn(session) { closeNow() }
@@ -154,6 +159,7 @@ class VideoController(
     private fun start(item: VideoItem, by: VideoSession?, volume: Float, speed: Float) {
         if (closed) { by?.onClosed(); return }
         cancelError()
+        cancelDeadline()
         readyOnce = false
         pauseIfPicture = false
         // The item it replaces goes: its sender hears it stopped (a new item from the same sender carries on).
@@ -161,12 +167,15 @@ class VideoController(
         session = by
         if (before != null && before !== by) before.onClosed()
         val v = if (volume.isFinite()) volume.coerceIn(0f, 1f) else 1f
+        val generation = state.generation + 1
+        waitingForPicture = !item.controls
+        starting = waitingForPicture
+        if (starting) armDeadline()
         set(VideoState(
-            item = item, phase = Phase.LOADING, generation = state.generation + 1, hasVideo = !item.looksLikeAudio, volume = v,
+            item = item, phase = Phase.LOADING, generation = generation, hasVideo = !item.looksLikeAudio, volume = v,
         ))
         outputs.wake()
-        engine.load(item.url, item.startMs, item.headers, item.mimeType)
-        if (v != 1f) engine.setStreamGain(v) // load sets it back to 1
+        engine.load(item.url, item.startMs, item.headers, item.mimeType, if (waitingForPicture) 0f else v)
         if (speed != 1f) speed(speed)
     }
 
@@ -182,7 +191,8 @@ class VideoController(
     }
 
     private fun onEngine(s: VideoEngine.Snapshot) {
-        if (state.item == null || state.phase == Phase.ERROR) return
+        val item = state.item ?: return
+        if (state.phase == Phase.ERROR) return
         if (s.ended) { closeNow(); return }
         if (s.ready) {
             readyOnce = true
@@ -191,9 +201,21 @@ class VideoController(
                 if (s.hasVideo == true && s.playWhenReady) { engine.pause(); return }
             }
         }
+        // A filename is only a guess. Release sound when the tracks confirm audio alone or this
+        // play has an actual picture. Losing the output later mutes again without a new deadline.
+        val hasVideo = s.hasVideo ?: state.hasVideo
+        val audioOnly = !hasVideo && (s.hasVideo == false && s.ready || !waitingForPicture)
+        val wait = !item.controls && !audioOnly && s.pictureGeneration != state.generation
+        if (starting) {
+            starting = wait
+            if (!starting || !s.playWhenReady) cancelDeadline()
+            else if (cancelStart == null) armDeadline()
+        }
+        val gainChanged = wait != waitingForPicture
+        waitingForPicture = wait
         val phase = when {
             !s.playWhenReady -> Phase.PAUSED // also while loading: Pause during the spinner holds, and Play resumes
-            !readyOnce -> Phase.LOADING
+            !readyOnce || wait -> Phase.LOADING
             else -> Phase.PLAYING
         }
         set(state.copy(
@@ -201,15 +223,17 @@ class VideoController(
             durationMs = if (s.live) -1 else s.durationMs,
             live = s.live,
             seekable = s.seekable && !s.live,
-            hasVideo = s.hasVideo ?: state.hasVideo,
+            hasVideo = hasVideo,
             stalled = s.playWhenReady && s.buffering && readyOnce,
             videoWidth = if (s.width > 0) s.width else state.videoWidth,
             videoHeight = if (s.height > 0) s.height else state.videoHeight,
         ))
+        if (gainChanged) engine.setStreamGain(if (wait) 0f else state.volume)
     }
 
     private fun onFailed(message: String, detail: String, problem: VideoProblem? = null) {
         if (state.item == null) return
+        cancelDeadline()
         engine.stop()
         set(state.copy(phase = Phase.ERROR, stalled = false, error = message, errorDetail = detail, problem = problem))
         val gen = state.generation
@@ -219,6 +243,7 @@ class VideoController(
 
     private fun closeNow() {
         cancelError()
+        cancelDeadline()
         engine.stop()
         readyOnce = false
         val gone = session
@@ -226,6 +251,21 @@ class VideoController(
         set(VideoState(generation = state.generation))
         stopReports()
         gone?.onClosed()
+    }
+
+    private fun armDeadline() {
+        // A resume gets a fresh deadline within the same play. Ignore any older callback already queued.
+        val id = ++deadlineId
+        cancelStart = schedule(FIRST_PICTURE_MS) {
+            if (id == deadlineId && cancelStart != null) {
+                onFailed(VideoProblem.STOPPED.english, "FIRST_FRAME_TIMEOUT", VideoProblem.STOPPED)
+            }
+        }
+    }
+
+    private fun cancelDeadline() {
+        cancelStart?.invoke()
+        cancelStart = null
     }
 
     private fun cancelError() {
@@ -264,6 +304,7 @@ class VideoController(
     }
 
     companion object {
+        const val FIRST_PICTURE_MS = 15_000L
         const val ERROR_CLOSE_MS = 8_000L
         const val SKIP_MS = 10_000L
         /** How often a sender hears where playback is while it plays. */

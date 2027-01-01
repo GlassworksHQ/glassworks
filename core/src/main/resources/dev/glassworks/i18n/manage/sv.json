@@ -532,7 +532,7 @@
   "manage.security.clientCodeLabel": "Kod",
   "manage.security.clientDenied": "API-klientens begäran avslogs.",
   "manage.security.clientDeny": "Avslå",
-  "manage.security.clientExpires": "Giltighet: {date}",
+  "manage.security.clientExpires": "Går ut {date}",
   "manage.security.clientExpiresIn": "Begäran går ut om {min} min",
   "manage.security.clientExpiresSoon": "Begäran går ut om mindre än 1 min",
   "manage.security.clientHint": "Godkänn bara om du nyss bad om det här och koden är densamma där.",

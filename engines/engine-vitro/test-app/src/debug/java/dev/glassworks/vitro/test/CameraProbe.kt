@@ -23,7 +23,8 @@ import java.lang.reflect.Proxy
  * [CameraStreamFactories] provider, so each stream the stream choice opens reports its life to logcat, tag
  * `VitroCamE2E`, one `key=value` line per event:
  *
- *   open id=3 entity=camera.x kind=HLS live=1          the choice built a stream (live: streams not closed yet)
+ *   open id=3 entity=camera.x kind=HLS passive=false live=1   the choice built a stream (passive: with the passive
+ *                                                      factory; live: streams not closed yet)
  *   start id=3 | active id=3 value=false               its calls from the choice
  *   first_frame id=3 entity=camera.x kind=HLS since_start_ms=812 since_open_ms=830
  *   frames id=3 rendered=15 total=120                  once a second while pictures are drawn (Listener.onFrameRendered)
@@ -48,18 +49,31 @@ internal object CameraProbe {
             val current = CameraStreamFactories.provider(kind) ?: continue
             if (wrappers[kind] === current) continue
             val wrapper: (CameraStreamHost) -> CameraStreamFactory = { host ->
-                val inner = current(host)
-                object : CameraStreamFactory {
-                    override fun create(entityId: String, kind: CameraStreamKind): CameraStream? =
-                        inner.create(entityId, kind)?.let { Probed(it, entityId, kind).proxy }
-
-                    override fun prewarm() = inner.prewarm()
-                }
+                ProbedFactory(current(host), passive = false)
             }
             wrappers[kind] = wrapper
             CameraStreamFactories.register(kind, wrapper)
             Log.i(TAG, "wrap kind=$kind")
         }
+    }
+
+    /** Says everything the factory it wraps says: a member left out here is one the test never sees play. */
+    private class ProbedFactory(private val inner: CameraStreamFactory, private val passive: Boolean) : CameraStreamFactory {
+        override val passiveCamera: CameraStreamFactory by lazy {
+            inner.passiveCamera.let { if (it === inner) this else ProbedFactory(it, passive = true) }
+        }
+        override val supportsTalk get() = inner.supportsTalk
+
+        override fun create(entityId: String, kind: CameraStreamKind): CameraStream? =
+            inner.create(entityId, kind)?.let { Probed(it, entityId, kind, passive).proxy }
+
+        // The passive factory hands talk to the normal one.
+        override fun createForTalk(entityId: String): CameraStream? =
+            inner.createForTalk(entityId)?.let { Probed(it, entityId, CameraStreamKind.WEB_RTC, passive = false).proxy }
+
+        override fun prewarm() = inner.prewarm()
+
+        override fun whenPreparing(ready: () -> Unit) = inner.whenPreparing(ready)
     }
 
     /** Every interface [c] and its superclasses implement, and theirs. */
@@ -76,7 +90,9 @@ internal object CameraProbe {
         return out.toTypedArray()
     }
 
-    private class Probed(private val inner: CameraStream, private val entity: String, private val kind: CameraStreamKind) : InvocationHandler {
+    private class Probed(
+        private val inner: CameraStream, private val entity: String, private val kind: CameraStreamKind, passive: Boolean,
+    ) : InvocationHandler {
         private val id = ++ids
         private val openedAt = SystemClock.elapsedRealtime()
         private var total = 0
@@ -135,7 +151,7 @@ internal object CameraProbe {
 
         init {
             live++
-            Log.i(TAG, "open id=$id entity=$entity kind=$kind live=$live")
+            Log.i(TAG, "open id=$id entity=$entity kind=$kind passive=$passive live=$live")
             inner.listener = tee
         }
 

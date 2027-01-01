@@ -256,7 +256,32 @@ class OfficialUpdates(
         prefs.edit().putString("${e.id}.$ENTRY", text).apply()
     }
 
-    private fun forget(id: String) = prefs.edit().remove("$id.$ENTRY").apply()
+    private fun forget(id: String) = prefs.edit().remove("$id.$ENTRY").remove("$id.$NOTES").apply()
+
+    /** The kept release notes of [id], as the version they belong to and their text; null for none. */
+    private fun notes(id: String): Pair<String, String>? =
+        prefs.getString("$id.$NOTES", null)?.let { runCatching { JSONObject(it).run { getString("version") to getString("notes") } }.getOrNull() }
+
+    /**
+     * Keeps the notes of each offer in [now] whose release is listed: the list is gone after a restart, and the next
+     * check can be a day away. They go once their version is installed or a newer one is offered.
+     */
+    private fun keepNotes(now: Map<String, UpdateStateData>) {
+        for (i in installedOfficial()) {
+            val id = i.manifest.id
+            val s = now[id] ?: continue
+            val kept = notes(id)
+            val body = releases.firstOrNull { it.tag == OfficialCatalog.tag(id, s.latestVersion) }?.body?.take(MAX_NOTES)
+            if (newer(s.latestVersion, s.currentVersion) && body != null) {
+                if (kept != s.latestVersion to body) {
+                    val text = JSONObject().put("version", s.latestVersion).put("notes", body).toString()
+                    keep(i) { prefs.edit().putString("$id.$NOTES", text).apply() }
+                }
+            } else if (kept != null && (!newer(kept.first, s.currentVersion) || newer(s.latestVersion, kept.first))) {
+                prefs.edit().remove("$id.$NOTES").apply()
+            }
+        }
+    }
 
     /** Copies of [id] refused by this shard SDK on this Android; another one may take them. */
     private fun refused(id: String): Set<String> =
@@ -296,6 +321,7 @@ class OfficialUpdates(
         val changed = synchronized(this) {
             messages.keys.retainAll(store.ids())
             val now = states()
+            keepNotes(now)
             (now.mapValues { it.value.title } != shown.mapValues { it.value.title }).also { shown = now }
         }
         link?.let { if (changed) it.entitiesChanged() else it.publish() }
@@ -310,7 +336,7 @@ class OfficialUpdates(
             val e = updateOf(i, snap)
             val more = e?.let { newUses(it, i) }.orEmpty()
             val status = messages[m.id]?.takeIf { it.version == m.version }?.text ?: if (more.isEmpty()) "" else T("shards.update.moreAccess", "uses" to ShardLines.uses(more))
-            val release = e?.let { offer -> releases.firstOrNull { it.tag == offer.tag } }
+            val notes = e?.let { offer -> releases.firstOrNull { it.tag == offer.tag }?.body ?: notes(m.id)?.takeIf { it.first == offer.version }?.second }
             m.id to UpdateStateData(
                 missingState = false,
                 inProgress = m.id in installing,
@@ -320,7 +346,7 @@ class OfficialUpdates(
                 // Home Assistant reads a missing latest version as an update.
                 latestVersion = e?.version ?: m.version,
                 title = m.name,
-                releaseSummary = Releases.summary(release?.body.orEmpty(), status),
+                releaseSummary = Releases.summary(notes.orEmpty(), status),
                 releaseUrl = "https://github.com/" + Releases.REPO + "/releases/tag/" + OfficialCatalog.tag(m.id, e?.version ?: m.version),
             )
         }
@@ -338,6 +364,10 @@ class OfficialUpdates(
 
         private const val ENTRY = "entry"
         private const val REFUSED = "refused"
+        private const val NOTES = "notes"
+
+        /** How much of a release's notes is kept: far more than the summary Home Assistant gets is made from. */
+        private const val MAX_NOTES = 2048
         private const val PANEL_SEPARATOR = "@"
         private const val SPACE_MARGIN = 64L * 1024 * 1024
         private val SEMVER = Regex("^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$")

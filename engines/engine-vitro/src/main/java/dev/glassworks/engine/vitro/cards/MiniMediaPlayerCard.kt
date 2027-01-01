@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.cards
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.text.Layout
-import android.text.StaticLayout
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -38,9 +37,12 @@ import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.i18n.Catalog
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+private val T = Catalog("vitro")
 
 /**
  * Native `custom:mini-media-player`, ported from kalkih's mini-media-player 1.16.12 (src/main.ts, src/style.ts,
@@ -387,31 +389,31 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (controls != null) {
             for (k in controls.volume + controls.media) when (k) {
                 MmpControl.MUTE -> when (c.replaceMute) {
-                    "play", "play_pause" -> bind(k, if (p.isPlaying) "mdi:pause" else "mdi:play", if (p.isPlaying) "Pause" else "Play") { send(buttons[k]?.playback(player)) }
-                    "stop" -> bind(k, "mdi:stop", "Stop") { send(player?.stop()) }
-                    "play_stop" -> bind(k, if (p.isPlaying) "mdi:stop" else "mdi:play", if (p.isPlaying) "Stop" else "Play") { send(player?.playStop()) }
-                    "next" -> bind(k, "mdi:skip-next", "Next track") { send(player?.next()) }
-                    else -> bind(k, if (p.muted) "mdi:volume-off" else "mdi:volume-high", if (p.muted) "Unmute" else "Mute") { send(player?.toggleMute()) }
+                    "play", "play_pause" -> bind(k, if (p.isPlaying) "mdi:pause" else "mdi:play", playPauseLabel(p)) { send(buttons[k]?.playback(player)) }
+                    "stop" -> bind(k, "mdi:stop", stopLabel()) { send(player?.stop()) }
+                    "play_stop" -> bind(k, if (p.isPlaying) "mdi:stop" else "mdi:play", if (p.isPlaying) stopLabel() else playLabel()) { send(player?.playStop()) }
+                    "next" -> bind(k, "mdi:skip-next", haUi("ui.card.media_player.media_next_track", "Next track")) { send(player?.next()) }
+                    else -> bind(k, if (p.muted) "mdi:volume-off" else "mdi:volume-high", if (p.muted) T("vitro.media.unmute") else haUi("ui.card.media_player.volume_mute", "Mute")) { send(player?.toggleMute()) }
                 }
-                MmpControl.VOL_DOWN -> bind(k, "mdi:volume-minus", "Volume down") { send(player?.volumeDown()) }
-                MmpControl.VOL_UP -> bind(k, "mdi:volume-plus", "Volume up") { send(player?.volumeUp()) }
-                MmpControl.PREV -> bind(k, "mdi:skip-previous", "Previous track") { send(player?.prev()) }
-                MmpControl.NEXT -> bind(k, "mdi:skip-next", "Next track") { send(player?.next()) }
-                MmpControl.REWIND -> bind(k, "mdi:rewind", "Rewind") { send(player?.jump(-c.jumpAmount, ctx.now())) }
-                MmpControl.FAST_FORWARD -> bind(k, "mdi:fast-forward", "Fast forward") { send(player?.jump(c.jumpAmount, ctx.now())) }
-                MmpControl.PLAY -> bind(k, "mdi:play", "Play") { send(player?.play()) }
-                MmpControl.PAUSE -> bind(k, "mdi:pause", "Pause") { send(player?.pause()) }
-                MmpControl.PLAY_PAUSE -> bind(k, if (p.isPlaying) "mdi:pause" else "mdi:play", if (p.isPlaying) "Pause" else "Play") { send(buttons[k]?.playback(player)) }
+                MmpControl.VOL_DOWN -> bind(k, "mdi:volume-minus", haUi("ui.card.media_player.volume_down", "Volume down")) { send(player?.volumeDown()) }
+                MmpControl.VOL_UP -> bind(k, "mdi:volume-plus", haUi("ui.card.media_player.volume_up", "Volume up")) { send(player?.volumeUp()) }
+                MmpControl.PREV -> bind(k, "mdi:skip-previous", haUi("ui.card.media_player.media_previous_track", "Previous track")) { send(player?.prev()) }
+                MmpControl.NEXT -> bind(k, "mdi:skip-next", haUi("ui.card.media_player.media_next_track", "Next track")) { send(player?.next()) }
+                MmpControl.REWIND -> bind(k, "mdi:rewind", T("vitro.media.rewind")) { send(player?.jump(-c.jumpAmount, ctx.now())) }
+                MmpControl.FAST_FORWARD -> bind(k, "mdi:fast-forward", T("vitro.media.fast_forward")) { send(player?.jump(c.jumpAmount, ctx.now())) }
+                MmpControl.PLAY -> bind(k, "mdi:play", playLabel()) { send(player?.play()) }
+                MmpControl.PAUSE -> bind(k, "mdi:pause", pauseLabel()) { send(player?.pause()) }
+                MmpControl.PLAY_PAUSE -> bind(k, if (p.isPlaying) "mdi:pause" else "mdi:play", playPauseLabel(p)) { send(buttons[k]?.playback(player)) }
                 // mediaControls.js:225-232 and 258-260: with play_pause hidden, stop doubles as play.
                 MmpControl.STOP -> if (c.hide("play_pause")) {
-                    bind(k, if (p.isPlaying) "mdi:stop" else "mdi:play", if (p.isPlaying) "Stop" else "Play") { send(player?.playStop()) }
-                } else bind(k, "mdi:stop", "Stop") { send(player?.stop()) }
+                    bind(k, if (p.isPlaying) "mdi:stop" else "mdi:play", if (p.isPlaying) stopLabel() else playLabel()) { send(player?.playStop()) }
+                } else bind(k, "mdi:stop", stopLabel()) { send(player?.stop()) }
                 else -> {}
             }
-            if (controls.shuffle) bind(MmpControl.SHUFFLE, "mdi:shuffle", "Shuffle", if (p.shuffle) accent else text) { send(player?.toggleShuffle()) }
+            if (controls.shuffle) bind(MmpControl.SHUFFLE, "mdi:shuffle", haUi("ui.card.media_player.shuffle", "Shuffle"), if (p.shuffle) accent else text) { send(player?.toggleShuffle()) }
             if (controls.repeat) {
                 val icon = when (p.repeat) { "one" -> "mdi:repeat-once"; "all" -> "mdi:repeat"; else -> "mdi:repeat-off" }
-                bind(MmpControl.REPEAT, icon, "Repeat", if (p.repeat == "one" || p.repeat == "all") accent else text) { send(player?.toggleRepeat()) }
+                bind(MmpControl.REPEAT, icon, haUi("ui.card.media_player.repeat", "Repeat"), if (p.repeat == "one" || p.repeat == "all") accent else text) { send(player?.toggleRepeat()) }
             }
         }
         val sliderShown = controls?.volume?.contains(MmpControl.SLIDER) == true
@@ -419,7 +421,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (sliderShown) {
             slider.track = if (onArt) themeColor("mini-media-player-overlay-color") ?: Color.argb(0xBF, 255, 255, 255) else sliderTrack
             slider.indicator = if (onArt) accent else themeColor("primary-color") ?: ctx.theme.primaryColor
-            slider.bind(c.minVolume, c.maxVolume, c.volumeStep?.takeIf { it != 0.0 } ?: 1.0, p.vol * 100.0, p.muted, "Volume")
+            slider.bind(c.minVolume, c.maxVolume, c.volumeStep?.takeIf { it != 0.0 } ?: 1.0, p.vol * 100.0, p.muted, haUi("ui.card.media_player.volume", "Volume"))
         }
         val levelShown = controls?.volume?.contains(MmpControl.LEVEL) == true
         levelView.visibility = if (levelShown) VISIBLE else GONE
@@ -433,14 +435,14 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (MmpStrip.IDLE_PLAY in strip) {
             val b = button(MmpStrip.IDLE_PLAY) { send(buttons[MmpStrip.IDLE_PLAY]?.playback(player)) }
             b.setIcon(if (p.isPlaying) "mdi:pause" else "mdi:play", text)
-            b.contentDescription = if (p.isPlaying) "Pause" else "Play"
+            b.contentDescription = playPauseLabel(p)
             b.visibility = VISIBLE
         }
         if (MmpStrip.GROUP in strip) {
             val b = button(MmpStrip.GROUP) { more?.toggleGroup(); render(last) }
             val open = more?.groupOpen == true
             b.setIcon(c.groupIcon, if (open) accent else text)
-            b.contentDescription = "Speaker group"
+            b.contentDescription = T("vitro.media.group")
             // `?inactive=${!this.player.isGrouped}`: half opacity, but not while the list is open (`[color]`).
             b.alpha = if (p.group.size > 1 || open) 1f else 0.5f
             b.visibility = VISIBLE
@@ -449,13 +451,13 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             val b = button(MmpStrip.POWER) { send(player?.toggle()) }
             // `?color=${this.powerColor}`: the accent while active, with `hide.power_state: false`.
             b.setIcon("mdi:power", if (p.isActive && !c.hide("power_state")) accent else text)
-            b.contentDescription = "Power"
+            b.contentDescription = T("vitro.power")
             b.visibility = VISIBLE
         }
         sourceButton.visibility = if (MmpStrip.SOURCE in strip) VISIBLE else GONE
         if (MmpStrip.SOURCE in strip) {
             sourceButton.show(if (sourceIconOnly) null else p.source, text)
-            sourceButton.contentDescription = "Source: ${p.source}"
+            sourceButton.contentDescription = T("vitro.media.source", "source" to p.source.orEmpty())
         }
     }
 
@@ -512,13 +514,18 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     /** The share of the track under the finger while the bar is pressed, null otherwise. */
     private var seekPreview: Float? = null
 
+    private fun playLabel() = haUi("ui.card.media_player.media_play", "Play")
+    private fun pauseLabel() = haUi("ui.card.media_player.media_pause", "Pause")
+    private fun stopLabel() = haUi("ui.card.media_player.media_stop", "Stop")
+    private fun playPauseLabel(p: MmpPlayer) = if (p.isPlaying) pauseLabel() else playLabel()
+
     private fun updateProgress() {
         val p = player
         val shown = p != null && p.isActive && p.hasProgress
         progress.visibility = if (shown) VISIBLE else GONE
         // The bar gone (the player went off mid-drag), its gesture ends with no seek.
         if (!shown) progress.cancelSeek()
-        progress.contentDescription = "Track position"
+        progress.contentDescription = haUi("ui.card.media_player.track_position", "Track position")
         val runtime = shown && !c.hide("runtime")
         for (v in listOf(elapsedView, remainingView, durationView)) v.visibility = if (runtime) VISIBLE else GONE
         if (!shown || p == null) return
@@ -543,32 +550,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     // ---- measure and layout: every box from MmpLayout, in CSS px, placed on device px.
 
-    private val measurer = object : MmpLayout.Text {
-        private fun w(tv: TextView): Float = tv.paint.measureText(tv.text.toString()) / ctx.dp
-        override fun nameWidth() = if (nameView.visibility == VISIBLE) w(nameView) else 0f
-        // The line as one run, its separators included (a short line draws them: [MmpSeparatorSpan]).
-        // A short line measures as it draws, its separators' spans included, so the box its width makes holds it whole.
-        override fun mediaWidth() = if (mediaView.visibility != VISIBLE) 0f
-            else if (shownShort) Layout.getDesiredWidth(mediaView.text, mediaView.paint) / ctx.dp
-            else mediaView.paint.measureText(shownParts.orEmpty().joinToString(" - ")) / ctx.dp
-        override fun mediaHeight(width: Float, short: Boolean): Float {
-            if (mediaView.visibility != VISIBLE || mediaView.text.isEmpty()) return 0f
-            val line = fontCss * 1.6f
-            if (short) return line
-            val px = (width * ctx.dp).toInt().coerceAtLeast(1)
-            val plain = shownParts.orEmpty().joinToString(" - ")
-            breakWordLines(plain, mediaView.paint, width * ctx.dp, ctx.dp)?.let { return it.size * line }
-            val l = StaticLayout.Builder.obtain(plain, 0, plain.length, mediaView.paint, px)
-                .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
-                .setIncludePad(false).build()
-            return l.lineCount * line
-        }
-        override fun labelWidth() = w(labelView)
-        override fun levelWidth() = w(levelView)
-        // dropdown.js: the name, then the chevron (0.6 unit), inside the button's 8 px slot margins.
-        override fun sourceWidth(): Float = w(sourceButton.label) + unit * 0.6f + 16f
-        override fun moreHeight(width: Float): Float = more?.takeIf { it.visibility != GONE }?.heightCss(width) ?: 0f
-    }
+    private val measurer = MmpTextMeasure(ctx, unit, fontCss, nameView, mediaView, labelView, levelView, sourceButton, more, parts = { shownParts.orEmpty() }, short = { shownShort })
 
     /** [MmpLayout]'s own height, never rounded, in the cell's exact width: cover art is as tall as the card is wide (#3469). */
     override val exactHeightPx: Float

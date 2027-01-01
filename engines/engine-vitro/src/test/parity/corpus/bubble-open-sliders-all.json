@@ -1,0 +1,154 @@
+{
+ "title": "Bubble tap-to-open sub-button sliders across cards, inherited entities and bottom groups (#3544)",
+ "frames": [],
+ "dark": true,
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.desk",
+    "sub_button": {
+     "main": [
+      {
+       "sub_button_type": "slider",
+       "light_slider_type": "hue"
+      },
+      {
+       "sub_button_type": "slider",
+       "entity": "input_number.gain",
+       "show_state": true
+      }
+     ],
+     "bottom": [
+      {
+       "group": [
+        {
+         "sub_button_type": "slider",
+         "entity": "input_number.gain",
+         "show_name": true
+        },
+        {
+         "entity": "switch.lamp",
+         "icon": "mdi:lamp"
+        }
+       ],
+       "justify_content": "start"
+      },
+      {
+       "group": [
+        {
+         "entity": "switch.fan",
+         "icon": "mdi:fan"
+        }
+       ],
+       "justify_content": "end"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "entity": "light.desk",
+    "name": "Lighting",
+    "sub_button": [
+     {
+      "sub_button_type": "slider"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.tv",
+    "sub_button": [
+     {
+      "sub_button_type": "slider",
+      "entity": "input_number.gain"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "sub_button_type": "slider",
+       "entity": "input_number.gain",
+       "show_name": true,
+       "show_state": true
+      },
+      {
+       "entity": "switch.lamp",
+       "show_name": true
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "brightness": 160,
+     "hs_color": [
+      210,
+      70
+     ],
+     "rgb_color": [
+      77,
+      166,
+      255
+     ],
+     "supported_color_modes": [
+      "hs"
+     ],
+     "color_mode": "hs"
+    }
+   },
+   "input_number.gain": {
+    "state": "42",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Gain",
+     "min": 0,
+     "max": 100,
+     "step": 1
+    }
+   },
+   "switch.lamp": {
+    "state": "on",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Lamp"
+    }
+   },
+   "switch.fan": {
+    "state": "off",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "media_player.tv": {
+    "state": "playing",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "TV",
+     "media_title": "Evening News",
+     "volume_level": 0.4,
+     "supported_features": 4
+    }
+   }
+  }
+ }
+}
