@@ -121,6 +121,7 @@ class RadioDefinition(
 
     private val hasThread: Boolean get() = RadioMode.THREAD in supportedModes || RadioMode.THREAD_ROUTER in supportedModes
     /** The panel's name for the radio: Thread only where this frame offers a Thread role. */
+    /** Its name in setup, where nothing else says what the radio is. */
     private val radioHeading: String get() = if (hasThread) radioText("radio.heading") else radioText("radio.headingZigbee")
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
@@ -482,7 +483,7 @@ class RadioDefinition(
             SettingsItem.Group(radioText("radio.access"), listOfNotNull(allow, allowedNow)).keyed("Who may connect"),
         ) else listOfNotNull(allow, allowedNow) // nothing to drive without the controller: no picker or card
         return listOf(SettingsSection(
-            id, radioText("radio.title"), items, heading = radioHeading, master = master(),
+            id, radioText("radio.title"), items, master = master(),
             status = ::settingsStatus,
             // The radio thread's cached facts: this runs on the main thread whenever the menu draws, and
             // helperInstalled() can spawn getprop. Unknown until the radio's first refresh: not "can't run".

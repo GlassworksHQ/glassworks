@@ -54,6 +54,6 @@ class S1DeviceLoaderTest {
         loader.values["persist.glassworks.radio_mode"] = "thread_router"
         loader.values["persist.s1kiosk.radio_mode"] = "zigbee_tcp"
         val radio = page().items.filterIsInstance<SettingsItem.Link>().single { it.title == "Radio mode" }
-        assertEquals("Thread router (repeater)", radio.detail)
+        assertEquals("Thread repeater", radio.detail)
     }
 }

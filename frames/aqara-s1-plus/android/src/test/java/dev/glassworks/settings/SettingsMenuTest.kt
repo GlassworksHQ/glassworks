@@ -97,7 +97,7 @@ class SettingsMenuTest {
     fun theS1sSectionsInOrder() {
         assertEquals(listOf("dashboard", "screen", "appearance", "device", "voice", "sendspin", "radio", "security", "about"), menu().map { it.id })
         assertEquals(listOf("Home Assistant & dashboard", "Screen", "Appearance", "S1 Plus", "Voice", "Music", "Radio", "Security", "About"), menu().map { it.title })
-        assertEquals("Zigbee / Thread radio", menu().first { it.id == "radio" }.heading)
+        assertEquals("one name, in the sidebar and on its page", "Radio", menu().first { it.id == "radio" }.heading)
     }
 
     @Test
