@@ -8,7 +8,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { CLARITY, FRAMES, RENDERS, VITRO_CLARITY, installsAs, kilnRoute, offered, type FrameClarity } from '../frames/catalog';
 import { useDesigns, useInstaller } from '../i18n/frameNames';
 import { useKilnT } from '../i18n/kiln';
-import { ReportProblem } from '../report/ProblemDialog';
+import { ReportProblem } from '../report/ReportButtons';
 import { StatsChoice } from '../report/StatsChoice';
 import { browserLine } from '../report/problem';
 import { useBench } from '../report/progress';

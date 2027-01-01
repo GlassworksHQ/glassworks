@@ -1,24 +1,32 @@
 import { gatherService } from './gatherService';
 // An install report has its own credential. It is never a Gather room or a public issue.
 // Only the receipt id goes in a bookmark. The credential and original backup reference stay in this browser.
-import { INSTALLERS } from '@glassworks/frames/catalog';
+import { FRAMES, INSTALLERS } from '@glassworks/frames/catalog';
+import { idleMs } from '../../../../../gather/worker/src/idle.mjs';
 import { toHex } from '@glassworks/kiln-core';
 import { redact } from '../../../../../tools/remote-bench/policy.mjs';
 import { reviewedLog } from '../../../../../tools/remote-bench/log-excerpt.mjs';
 import {
+  atTime,
   cleanReportText,
   describeReport,
   digest,
   evidenceFor,
   hasAllowedReportMark,
   lifetime,
+  longest,
+  longestNote,
   mailAddress,
+  noFrame,
   normalizeContact,
   pieceSize,
+  renews,
   reportId,
+  shortTexts,
   validReport,
   week,
   type About,
+  type DeviceFacts,
   type Receipt,
   type Offers,
   type ReportFacts,
@@ -29,17 +37,38 @@ import { kilnText as t } from '../i18n/kiln';
 import type { StartupScreen } from '../wizard/diagnosis';
 import { sha256, type BootEvidence, type BootRef } from './bootEvidence';
 
-export { hasAllowedReportMark, mailAddress, normalizeContact };
-export type { SharedReply, Receipt, ReportFacts, FollowUp, RequestKind } from '../../../../../gather/worker/public/kiln-report.mjs';
+export { atTime, hasAllowedReportMark, mailAddress, normalizeContact, renews };
+export type { About, DeviceFacts, SharedReply, Receipt, ReportFacts, FollowUp, RequestKind } from '../../../../../gather/worker/public/kiln-report.mjs';
 
 export function reportFieldProblems(note = '', contact = ''): { note?: boolean; contact?: boolean } {
-  const cleanNote = note.trim() ? redact(note.trim()).slice(0, 600) : '';
+  const cleanNote = note.trim() ? redact(note.trim()).slice(0, longestNote) : '';
   const cleanContact = contact.trim() ? redact(contact.trim()).slice(0, 120) : '';
   return {
-    ...(cleanNote && !cleanReportText(cleanNote, 600, true, redact) ? { note: true } : {}),
+    ...(cleanNote && !cleanReportText(cleanNote, longestNote, true, redact) ? { note: true } : {}),
     ...(cleanContact && !cleanReportText(cleanContact, 120, false, redact) ? { contact: true } : {}),
   };
 }
+
+type ShortText = keyof typeof shortTexts;
+/** A short text as a report can have it: on one line, and without what looks private or doesn't belong there. */
+export function shortText(name: ShortText, value = ''): string | undefined {
+  const [length, never] = shortTexts[name];
+  const clean = (text: string) => redact(text).replace(never, ' ').replace(/\s+/g, ' ').trim().slice(0, length).trim();
+  // Again, because what was taken out can join two pieces into something private.
+  const text = clean(clean(value));
+  return text && cleanReportText(text, length, false, redact) ? text : undefined;
+}
+/** Only what there is: an empty field isn't sent. */
+function deviceFacts({ id, app, clarity, flow, stage, os, ...typed }: DeviceFacts): DeviceFacts | undefined {
+  const texts = Object.fromEntries((['model', 'android', 'abi', 'rom'] as const).map((name) => [name, shortText(name, typed[name])]));
+  const version = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(app ?? '') && app!.length <= 40 ? app : undefined;
+  if (os !== 'custom') delete texts.rom;
+  const known = Object.entries({ id, ...texts, app: version, clarity: clarity || undefined, flow, stage, os }).filter(([, value]) => value !== undefined);
+  return known.length ? Object.fromEntries(known) : undefined;
+}
+
+/** What a report can say besides the failure. */
+export interface More { where?: string; browser?: string; summary?: ReportFacts['summary']; device?: DeviceFacts }
 
 export function previewFacts(
   frame: string,
@@ -50,8 +79,9 @@ export function previewFacts(
   contact = '',
   excerpt = '',
   stop?: ReportFacts['stop'],
+  more: More = {},
 ) {
-  if (!Object.hasOwn(INSTALLERS, frame)) return;
+  if (!Object.hasOwn(INSTALLERS, frame) && frame !== noFrame) return;
   const assets = Object.values(INSTALLERS[frame]?.flows ?? {}).flatMap((f) =>
     f.steps.flatMap((s) => s.downloads ?? []),
   );
@@ -64,9 +94,14 @@ export function previewFacts(
   if (d.asset && (d.asset === 'manifest.json' || assets.includes(d.asset))) facts.asset = d.asset;
   if (screen && d.check === 'startup') facts.screen = screen;
   if (stop) facts.stop = stop;
+  const where = shortText('where', more.where), browser = shortText('browser', more.browser), device = more.device && deviceFacts(more.device);
+  if (where) facts.where = where;
+  if (browser) facts.browser = browser;
+  if (more.summary) facts.summary = more.summary;
+  if (device) facts.device = device;
   if (note.trim()) {
-    const cleanNote = redact(note.trim()).slice(0, 600);
-    if (!cleanReportText(cleanNote, 600, true, redact)) return;
+    const cleanNote = redact(note.trim()).slice(0, longestNote);
+    if (!cleanReportText(cleanNote, longestNote, true, redact)) return;
     facts.note = cleanNote;
   }
   if (contact.trim()) {
@@ -78,16 +113,21 @@ export function previewFacts(
     facts.excerpt = { reviewed: true, text: excerpt };
     if (!reviewedLog(facts.excerpt)) return;
   }
-  if (!validReport(facts, { [frame]: assets })) return;
+  const tested = FRAMES.filter((f) => f.kind === 'tested' && f.base === frame).map((f) => f.id);
+  if (!validReport(facts, { ...(frame !== noFrame && { [frame]: assets }) }, tested)) return;
   const report = describeReport({ ...facts, copy: 'none' }, en);
   if (copy !== 'none') report.body += '\n' + t(`diagnosis.copy.${copy}`);
   return { facts, ...report };
 }
 
-/** No report lives longer, however late a reply moves its end. */
-const longest = 14 * lifetime;
-/** Gather takes the link in a mail for this long. */
+/** Gather takes the link in a mail for this long, also when the report stays for longer. */
 const linkLife = week;
+/**
+ * How long this browser remembers a report whose end moves with what happens to it. We or an answer by email can have moved
+ * it since this browser last saw it, again and again, so that is far longer than one month. A report that is gone is
+ * forgotten as soon as somebody looks.
+ */
+const memory = 6 * idleMs;
 
 export interface Ticket {
   key: string;
@@ -107,7 +147,7 @@ export async function newTicket(facts: ReportFacts, source?: BootEvidence): Prom
     id,
     key,
     frame: facts.frame,
-    expires: Date.now() + week,
+    expires: Date.now() + idleMs,
     ...(facts.copy === 'verified' && source?.ref ? { original: source.ref } : {}),
   };
 }
@@ -115,7 +155,7 @@ export async function newTicket(facts: ReportFacts, source?: BootEvidence): Prom
 export const follow = (ticket: Ticket, r: Pick<Receipt, 'created' | 'expires'>): Ticket => ({
   ...ticket,
   expires: r.expires,
-  ...(extendable(r) ? { last: r.created + longest } : {}),
+  ...(renews(r) ? { last: r.expires + memory } : extendable(r) ? { last: r.created + longest } : {}),
 });
 /** Whether a reply can move this report's end. One that lives a day keeps it. */
 export const extendable = (r: Pick<Receipt, 'created' | 'expires'>) => r.expires - r.created > lifetime;
@@ -150,7 +190,7 @@ export function tickets(): Ticket[] {
           !t || !reportId(t.id) ||
           storageKey !== prefix + t.id ||
           !digest(t.key) ||
-          !Object.hasOwn(INSTALLERS, t.frame) ||
+          !(Object.hasOwn(INSTALLERS, t.frame) || t.frame === noFrame) ||
           !Number.isSafeInteger(t.expires) ||
           (t.last !== undefined && !Number.isSafeInteger(t.last)) ||
           lastDay(t) <= Date.now()
@@ -216,11 +256,21 @@ async function request(ticket: Ticket, signal: AbortSignal, data?: object, chunk
     !Array.isArray(r.items) || r.items.some(item => !known(item.kind)) ||
     (r.request && (!known(r.request.kind) || !/^[a-f0-9-]{36}$/.test(r.request.id))) ||
     !Number.isSafeInteger(r.expires) ||
-    r.expires - r.created < lifetime ||
-    r.expires - r.created > longest
+    r.expires - r.created < lifetime
   )
     throw new HandoffError(502);
   return r;
+}
+
+/** Forgets the reports in this list that are gone. An end that has passed here may have moved since, so Gather is asked. */
+export async function tidy(all: readonly Ticket[], signal: AbortSignal) {
+  for (const ticket of all.filter((t) => t.expires <= Date.now())) {
+    try {
+      remember(follow(ticket, await readReceipt(ticket, signal)));
+    } catch (e) {
+      if (e instanceof HandoffError && e.status === 410) forget(ticket.id);
+    }
+  }
 }
 
 export async function readReceipt(ticket: Ticket, signal: AbortSignal, action?: object) {
@@ -229,16 +279,17 @@ export async function readReceipt(ticket: Ticket, signal: AbortSignal, action?: 
   return result;
 }
 
-export const nothing: Offers = { week: false, mail: false };
+export type Promised = Pick<Offers, 'month' | 'mail' | 'answers'>;
+export const nothing: Promised = { month: false, mail: false };
 /**
  * What this Gather does, asked before anything is promised. No answer, or a Gather from before the question: a report
  * lives a day and there is no email. Nothing about the person or the report is in the question.
  */
-export async function readOffers(signal: AbortSignal): Promise<Offers> {
+export async function readOffers(signal: AbortSignal): Promise<Promised> {
   try {
-    const { week: lives, mail, answers } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
-    const mails = lives === true && mail === true;
-    return { week: lives === true, mail: mails, ...(mails && answers === true ? { answers } : {}) };
+    const { month, mail, answers } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
+    const mails = month === true && mail === true;
+    return { month: month === true, mail: mails, ...(mails && answers === true ? { answers } : {}) };
   } catch {
     return nothing;
   }
@@ -248,7 +299,7 @@ export async function readOffers(signal: AbortSignal): Promise<Offers> {
 export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportFacts, offers = nothing, language?: string) {
   const mail = offers.mail && mailAddress(facts.contact) && language;
   try {
-    return await readReceipt(ticket, signal, { op: 'create', facts, ...(offers.week ? { keep: 'week' } : {}), ...(mail ? { mail } : {}) });
+    return await readReceipt(ticket, signal, { op: 'create', facts, ...(offers.month ? { keep: 'month' } : {}), ...(mail ? { mail } : {}) });
   } catch (error) {
     // The receipt could have been committed before the connection dropped. Never open a second report on retry.
     if (signal.aborted || (error instanceof HandoffError && error.status < 500 && error.status !== 409)) throw error;
@@ -394,7 +445,8 @@ export async function openLink(link: MailLink, signal: AbortSignal) {
   try {
     const r = (await (await ask('link', key, signal, { token: link.token })).json()) as SharedReply;
     if (r.id !== link.id) throw new HandoffError(502);
-    keepKey(link.id, link, key, extendable(r) ? r.created + longest : r.expires);
+    // A link opens nothing after its week, however long the report stays.
+    keepKey(link.id, link, key, Date.now() + linkLife);
     link.key = key;
     delete link.pending;
     dropKey(link.id + unsure);

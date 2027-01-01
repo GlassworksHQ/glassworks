@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BootImageRefused } from '@glassworks/bootpatch/diagnostics';
 import { AssetError, StartupUnconfirmed, type InstallStop } from '@glassworks/kiln-core';
 import { wizardDiagnostic } from '../src/report/sessionDiagnostic';
+import { ReportProblem } from '../src/report/ReportButtons';
 import { diagnosisReport, type Diagnosis } from '../src/wizard/diagnosis';
 import { explain } from '../src/wizard/explain';
 import { Failure } from '../src/wizard/screens';
@@ -21,7 +22,8 @@ const advice = (failure: FailureState) => failureAdvice({ ...initial(), failure 
 function show(failure: FailureState) {
   const session = demoSession(demoFrame, 'connect');
   const state = { ...initial(), screen: 'error' as const, failure, log: ['private log text'] };
-  render(<Failure s={state} session={session} frame={demoFrame.frame} />);
+  // The page's own "Report a problem" is the Shell's.
+  render(<><Failure s={state} session={session} frame={demoFrame.frame} /><ReportProblem where={() => ''} browser={() => ''} /></>);
   return { session, state };
 }
 
@@ -48,7 +50,7 @@ describe('local diagnosis', () => {
     expect(diagnosisReport(demoFrame.frame.id, f.diagnosis!).body).not.toMatch(/restored and verified|after saving/);
   });
 
-  it('reports the precise guard, using only fixed facts, with separate consent to copy', () => {
+  it('reports the precise guard, using only fixed facts, and sends nothing by itself', () => {
     const f = stopped(tail, { check: 'bootInspect', loader: 'restored' });
     const copied = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: copied } });
@@ -56,18 +58,21 @@ describe('local diagnosis', () => {
     vi.stubGlobal('fetch', fetch);
     const { session, state } = show(f);
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Review check details' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Report a problem' })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     const dialog = within(screen.getByRole('dialog'));
     expect(copied).not.toHaveBeenCalled();
     const preview = diagnosisReport(session.standard.id, f.diagnosis!);
     expect(dialog.getByText(preview.title)).toBeTruthy();
-    expect(document.querySelector('.report-preview pre')?.textContent).toBe(preview.body);
+    const shown = document.querySelector('.report-preview pre')!.textContent;
+    expect(shown.startsWith(preview.body + '\n')).toBe(true);
+    expect(shown.slice(preview.body.length + 1)).toBe('Computer · Other system');
     expect(preview.body).toContain('v2 · 2048');
     expect(preview.body).toContain('before saving a backup');
     expect(preview.body).toContain('Two reads');
     expect(preview.body).not.toMatch(/private|\.zip|\.img|4\.10|SHA|firmware/);
     fireEvent.click(dialog.getByRole('button', { name: 'Copy report' }));
-    expect(copied).toHaveBeenCalledWith(preview.title + '\n\n' + preview.body);
+    expect(copied).toHaveBeenCalledWith(preview.title + '\n\n' + shown);
     expect(fetch).not.toHaveBeenCalled();
     expect(wizardDiagnostic(state)).toBeUndefined();
     session.close();
@@ -127,14 +132,14 @@ describe('local diagnosis', () => {
     expect(screen.getByText(/Give the panel a few minutes, then resume setup/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Home screen' }));
     expect(screen.getByText(/Allow USB access/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Review check details' }));
-    const dialog = screen.getByRole('dialog');
+    const report = () => { fireEvent.click(screen.getAllByRole('button', { name: 'Report a problem' })[0]!); fireEvent.click(screen.getByRole('button', { name: 'Preview' })); return screen.getByRole('dialog'); };
+    const dialog = report();
     expect(dialog.textContent).toContain('owner saw the home screen');
     expect(dialog.textContent).not.toContain('owner saw the startup logo');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    fireEvent.keyDown(dialog, { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: 'Home screen' }));
     expect(screen.getByText(/Optional. You can reconnect/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Review check details' })).toBeNull();
+    expect(report().textContent).not.toContain('owner saw');
     session.close();
   });
 });

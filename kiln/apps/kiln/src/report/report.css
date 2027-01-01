@@ -5,12 +5,16 @@
 .report-form legend { padding: 0 6px; font-size: 13px; color: var(--faint); }
 .report-form textarea { resize: vertical; min-height: 72px; font: inherit; font-size: 15px; line-height: 1.45; }
 .report-form .status { font-size: 13px; }
-.report-form .contact-note { color: var(--fg); } /* an email address in a public report: the same line, easier to see */
-.report-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.report-worked label { display: flex; align-items: center; gap: 10px; width: fit-content; font-size: 15px; cursor: pointer; }
+.report-worked input { flex: none; margin: 0; width: 18px; height: 18px; accent-color: var(--fg); }
+/* the whole report before it's sent: what Kiln says, then what the person wrote, each in a box of its own */
+.report-parts { display: grid; gap: 10px; }
+.report-parts pre { margin: 0; }
+.report-parts .said { margin: 0; padding: 12px 14px; background: var(--glass); border: 1px solid var(--edge); border-radius: 12px; font-size: 14.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
+.report-parts .said b { display: block; margin-bottom: 2px; font-size: 13px; font-weight: 500; color: var(--muted); }
 .report-preview { display: grid; gap: 8px; border: 1px solid var(--edge); border-radius: 12px; padding: 12px 14px; background: var(--well); }
 .report-title { font-weight: 500; overflow-wrap: anywhere; }
 .report-preview pre { margin: 0; max-height: 40dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 500 12.5px/1.5 var(--f-mono); color: var(--muted); }
-.report-next { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); font-size: 14.5px; line-height: 1.45; }
 .report-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 4px; }
 .sheet.report .report-foot .btn { margin-top: 0; }
 
@@ -19,7 +23,7 @@
 }
 .sheet.report:focus-visible { outline: none; } /* the sheet itself, when its content changes; its controls keep theirs */
 
-/* "Report a problem" (ProblemDialog.tsx): a quiet link under the rail, or under the card on a phone and on the picker. */
+/* "Report a problem" (ReportButtons.tsx): a quiet link under the rail, or under the card on a phone and on the picker. */
 .link.report-problem { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--muted); }
 .link.report-problem:hover { color: var(--fg); }
 .rail-report { padding: 12px 10px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -31,9 +35,6 @@
   .report-under.phone-only { display: flex; }
 }
 
-.report-diagnostic { display: flex; align-items: flex-start; gap: 9px; font-size: 15px; cursor: pointer; }
-.report-diagnostic input { flex: none; margin: 3px 0 0; width: 16px; height: 16px; accent-color: var(--ember-b); }
-.report-diagnostic .small { display: block; margin-top: 3px; }
 .manual-report { flex-basis: 100%; }
 .manual-report textarea { font: 13px/1.45 var(--f-mono); resize: vertical; }
 

@@ -13,6 +13,8 @@ import {
   normalizeContact,
   readReceipt,
   remember,
+  renews,
+  atTime,
   sendOriginal,
   tickets,
   type FollowUp,
@@ -151,6 +153,8 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   const polling = useRef(false);
   const [saved] = useState(() => tickets().some((item) => item.id === ticket.id));
   const end = useRef(ticket.expires);
+  /** The ticket as it is now: its end moves with what happens to the report. */
+  const latest = useRef(ticket);
   /** Someone asked for this receipt just now, so they see what it says. */
   const here = useRef(false);
   const [source] = useState(
@@ -170,7 +174,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
     async (task: (signal: AbortSignal) => Promise<Receipt | null>, quiet = false, contact?: (latest: Receipt, code: number) => 'contact' | 'meanwhile' | undefined) => {
       if (running.current && (quiet || !polling.current)) return;
       running.current?.abort();
-      if (lastDay(ticket) <= Date.now()) {
+      if (lastDay(latest.current) <= Date.now()) {
         remove();
         return;
       }
@@ -190,7 +194,8 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
           // A reply can move the end. Keep the key to the report as long as that.
           if (saved && updated.expires !== end.current) {
             end.current = updated.expires;
-            remember(follow(ticket, updated));
+            latest.current = follow(ticket, updated);
+            remember(latest.current);
           }
         } else remove();
         error(undefined);
@@ -226,12 +231,12 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   useEffect(() => {
     if (gone) return;
     if (!initial) void refresh();
-    const expires = setTimeout(remove, Math.max(0, lastDay(ticket) - Date.now()));
+    const stopExpiry = atTime(lastDay(ticket), remove);
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible' && !running.current) void refresh(true);
     }, 20_000);
     return () => {
-      clearTimeout(expires);
+      stopExpiry();
       clearInterval(timer);
       running.current?.abort();
       running.current = null;
@@ -321,7 +326,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
         <>
           <div className={x.status}>
             <strong>{receipt.title}</strong>
-            <span>{t('handoff.arrived', { when: clock(receipt.created) })}</span>
+            <span>{t('handoff.arrived', { when: clock(receipt.created) })}{receipt.reference && ` · ${t('handoff.reference', { reference: receipt.reference })}`}</span>
             <span>{receipt.opened ? t('handoff.opened', { when: clock(receipt.opened) }) : t('handoff.waiting')}</span>
           </div>
           {talk.map(({ id, from, text, cut, files }) => (
@@ -380,7 +385,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
             {receipt.note && <p className={x.note}>{receipt.note}</p>}
             <CopyReport title={receipt.title} body={receipt.body} />
           </details>
-          <p className="small">{extendable(receipt) ? t('handoff.expiresWeek', { when: clock(receipt.expires) }) : t('handoff.expires', { when: clock(receipt.expires) })}</p>
+          <p className="small">{renews(receipt) ? t('handoff.expiresMonth', { when: clock(receipt.expires) }) : extendable(receipt) ? t('handoff.expiresWeek', { when: clock(receipt.expires) }) : t('handoff.expires', { when: clock(receipt.expires) })}</p>
           {saved ? (
             <div className={x.links}>
               <a className="link" href={link} rel="noreferrer" target="_blank">

@@ -41,6 +41,7 @@ test('a problem from any step needs somebody’s own words, and no failure of ou
     'Kiln · 202612301942-c52a8e6',
   ]);
   assert.equal((await ok(c.create(told))).created, r.created, 'the same again is no new one');
+  assert.equal((await ok(team())).find((row) => row.id === r.id).subject, 'The button does nothing.');
   // Before a device is chosen there is no frame, and only a problem can come from there.
   const early = await ok(client().create({ ...problem, frame: 'kiln', where: 'Choose your panel' }));
   assert.deepEqual([early.title, early.frame], ['Kiln', 'kiln']);

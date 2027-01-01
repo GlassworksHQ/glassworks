@@ -12,7 +12,7 @@ import { kilnText as t, useKilnT } from '../../i18n/kiln';
 import { rich } from '../../i18n/rich';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import type { FileCheck, ImageSession, ImageState } from '../imageSession';
-import { ReportProblem } from '../../report/ProblemDialog';
+import { ReportProblem } from '../../report/ReportButtons';
 import { browserLine, whereLine } from '../../report/problem';
 import { TestOnly } from '../ReleaseApk';
 import { Foot } from '../../components/Nav';

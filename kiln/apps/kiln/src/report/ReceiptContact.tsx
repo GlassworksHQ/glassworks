@@ -4,7 +4,7 @@ import { useKilnT } from '../i18n/kiln';
 import { useLanguage } from '../i18n/I18n';
 import { mailAddress, type Receipt } from './handoff';
 import { useOffers } from './offers';
-import { ContactField } from './ReportDialog';
+import { ContactField } from './ContactField';
 import x from './handoff.module.css';
 
 /** What the receipt says about emails, for a contact that is an address. */
@@ -63,7 +63,6 @@ export function ReceiptContact({ receipt, busy, problem, edited, save }: {
         }}
       >
         <ContactField
-          audience="private"
           mail={mails}
           answers={offers.answers}
           value={value ?? ''}

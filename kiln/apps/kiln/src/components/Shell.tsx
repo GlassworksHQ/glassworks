@@ -17,7 +17,7 @@ import { useText } from '../i18n/I18n';
 import { kilnText, useKilnT } from '../i18n/kiln';
 import { useBench, type BenchDetails } from '../report/progress';
 import type { Diagnostic } from '../report/diagnostics';
-import { ReportProblem } from '../report/ProblemDialog';
+import { ReportProblem } from '../report/ReportButtons';
 import { StatsChoice } from '../report/StatsChoice';
 import { browserLine, whereLine } from '../report/problem';
 

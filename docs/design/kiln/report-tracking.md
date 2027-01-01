@@ -1,7 +1,11 @@
 # One report: private in Gather, tracked on GitHub
 
-Status: a plan, nothing here is built. A report goes to Gather. For a known failure, Gather also opens a short public
-issue with fixed facts and a reference, so we can work in public without showing anything private.
+Status: parts 1 and 2 are built, 3 and 4 aren't. A report goes to Gather. For a known failure, Gather also opens a short
+public issue with fixed facts and a reference, so we can work in public without showing anything private.
+
+**Decided since.** A report, like a live session, stays until nothing happened to it for a month (30 days). Reports without a
+specific code, good results and new devices get no issue by themselves. Gather may hold a second key of the reports bot. At
+most 10 new issues a day and 3 an hour. The opening starts turned off.
 
 ## What changes the first idea
 
@@ -47,14 +51,14 @@ Kiln: 202612301942-c52a8e6
 
 ### Reports
 1 so far, the last on January 1, 2027
-Private details: Gather report `K-7F3A9Q`
+Private details: Gather report `K-7F3R9Q`
 
 Opened automatically, with fixed facts only. Glassworks maintainers and coding agents they authorize can open the private
 details.
 ```
 
 Later, with more reports: `4 so far, the last on January 9, 2027` and `Private details: Gather reports K-9TR2MX, K-4HD8WC`.
-When the last one is gone: `The private details are gone. They're deleted after a week or two.`
+When the last one is gone: `The private details are gone. They're deleted after a month without activity.`
 
 Lines Kiln doesn't know are left out. Gather takes only ids from the request and writes every word from its own catalog.
 It never publishes the note, contact, log lines, raw error, number of tries, computer or a typed device name. An Android
@@ -138,8 +142,8 @@ About 55 files in four parts. Each can go live alone, in this order:
 - **The bot's key in a second place.** Use a second key of the same app, so either can be revoked alone.
 - **A public issue and a public comment can be put together.** Someone who writes "that's mine" links themselves. We never
   answer about a reference on GitHub, only in Gather.
-- **A full inbox.** Every report lands there now. At 1,024 it refuses more, so the limit needs to grow or good results need
-  a shorter life.
+- **A full inbox.** Every report lands there now and stays for a month. The limit is 4,096, which keeps the same room for each
+  day as 1,024 had with a week. The inbox says so from three quarters on.
 - **Too many kinds of issue.** There are 57 codes for 12 installers. Codes that are mostly the person's own setup
   (canceled picker, USB held by another program) should stay in the inbox.
 - **Counts can be pushed up** by anyone with patience. They are a hint, not a measure.

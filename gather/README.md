@@ -141,7 +141,7 @@ Open **Inbox**. The inbox uses the same GitHub role check as the
 workspace. The owner and maintainers, including coding agents authorized by maintainers, can review a
 private report. Room credentials, observers and public issue forms have no access.
 
-1. In Kiln the owner chooses **Review for Gather** and can add a note or contact. The server checks the
+1. In Kiln the owner chooses **Report a problem** or **Tell us how it goes** and can add a note or contact. The server checks the
    structured fields and rebuilds the summary from the same catalog as the preview. **Review log excerpt**
    filters up to 12 recent lines locally. The owner can remove individual lines, then explicitly include
    the remaining text. This defaults to off. The Worker rechecks the approved excerpt and shows it only

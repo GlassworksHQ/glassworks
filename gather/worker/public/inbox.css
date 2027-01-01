@@ -225,6 +225,9 @@
     cursor: pointer;
     margin-bottom: 10px;
   }
+  input.find:not([type='checkbox']) {
+    margin-bottom: 10px;
+  }
   .row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

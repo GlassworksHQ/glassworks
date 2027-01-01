@@ -49,13 +49,16 @@ does a month without activity. Links nobody used yet, a guest AI and observers a
 
 ## If you're installing with Kiln
 
-When an install stops, use **Review for Gather** to see a short report first. You can copy it or send it
-privately to maintainers and their authorized coding agents without a live session. You can leave an email
+Use **Report a problem** on any step, or **Tell us how it goes** after an install. Both open the same form. Say what
+happened, and select **Preview** to see the whole report first. If an install just stopped, Kiln adds what it knows
+about that. You can copy the report or send it privately to maintainers and their authorized coding agents without a live
+session. Each report has a reference such as `K-7F3R9Q`. You can mention it anywhere: it opens nothing. You can leave an email
 address, or a GitHub or Discord name. They can see what you leave. With an email address, Gather emails you
 our reply. Keep the field blank to check for replies from your receipt.
 You can decline a follow-up, check a saved copy locally, or review the precise file requested. A file never goes with the
-first report. The receipt link works in the same browser and site data must be kept. The report expires a
-week after delivery. A message from us keeps it for another week, up to two weeks in total. A boot image is deleted 24 hours after you
+first report. The receipt link works in the same browser and site data must be kept. The report is deleted after a month
+(30 days) without activity. Opening your receipt, answering us or a message from us starts the month again. Us reading it doesn't.
+Reports you sent before this change keep the end they were promised. A boot image is deleted 24 hours after you
 send it. Use **Delete report** to remove the report and everything in it earlier. Emails we already sent stay in your mailbox,
 and for up to 30 days at our email service.
 
@@ -75,7 +78,10 @@ your receipt. A report takes at most 20 answers by email. **Stop these emails** 
 **Review log excerpt** shows up to 12 filtered technical log lines on this computer. Nothing from the
 log is selected by default. Remove anything personal, then check **Include these lines with this private
 report** if you want to send the remaining lines. Removing another line clears that choice. The excerpt
-stays out of the public issue form, the clipboard summary and installation counts.
+stays out of GitHub's form, the clipboard summary and installation counts.
+
+**Post it publicly on GitHub instead** opens GitHub's own form with your report filled in, without your contact or the log
+excerpt. Nothing is posted until you submit it there. It needs a GitHub account.
 
 **Share anonymous install and Undo stats, including errors** is on by default and separate from support. Uncheck it on the device
 picker, Android landing page or installer to opt out in this browser. **What’s shared?** shows examples. Each

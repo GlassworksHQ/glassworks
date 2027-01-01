@@ -1,10 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
-import type { Offers } from '../../../../../gather/worker/public/kiln-report.mjs';
-import { nothing, readOffers } from './handoff';
+import { nothing, readOffers, type Promised } from './handoff';
 
 /** What Gather does for a report, for the words around it. Until it answers, nothing is promised. */
-export function useOffers(enabled = true): Offers {
+export function useOffers(enabled = true): Promised {
   const [offers, setOffers] = useState(nothing);
   useEffect(() => {
     if (!enabled) return;

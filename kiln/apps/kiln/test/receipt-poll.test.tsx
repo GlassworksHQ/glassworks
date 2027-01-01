@@ -2,6 +2,7 @@
 // The receipt asks Gather for news every 20 s. A click while such a poll is still on its way must not get lost.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import Reports from '../src/app/reports/page';
 import { ReceiptPanel } from '../src/report/Receipt';
 import { follow, remember, tickets, type Receipt, type Ticket } from '../src/report/handoff';
 
@@ -101,7 +102,43 @@ it('a report that lives a day ends with it, as before', () => {
   expect(tickets()).toHaveLength(0);
 });
 
-it.each([[1, true], [7, true], [14, true], [0.9, false], [14.1, false]])('takes a receipt that lives %s days: %s', async (days, ok) => {
+it('a report that lives a month without activity stays in this browser long after, as it may have been used elsewhere', async () => {
+  const month = 30 * day, moved = created + month + 3600_000;
+  const saved = follow(ticket, { created, expires: created + month });
+  remember(saved);
+  vi.stubGlobal('fetch', answers(moved));
+  render(<ReceiptPanel ticket={saved} initial={{ ...receipt, expires: created + month }} />);
+  // A browser runs a timer that is too long at once, and that would forget the report.
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(screen.getByText(/after a month without activity/)).toBeTruthy();
+  await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+  expect(tickets()[0]?.expires).toBe(moved);
+  cleanup();
+  // In the third week, and after answers by email that this browser never saw.
+  for (const days of [20, 40, 100, 200]) {
+    vi.setSystemTime(created + days * day);
+    expect(tickets(), String(days)).toHaveLength(1);
+  }
+  vi.setSystemTime(created + 220 * day);
+  expect(tickets()).toHaveLength(0);
+});
+
+it('the list forgets what is gone, and keeps what was used elsewhere', async () => {
+  const month = 30 * day;
+  const other: Ticket = { ...ticket, id: 'c'.repeat(32), key: 'd'.repeat(64) }, young: Ticket = { ...ticket, id: 'e'.repeat(32), key: 'f'.repeat(64) };
+  for (const t of [ticket, other]) remember(follow(t, { created, expires: created + month }));
+  remember(follow(young, { created, expires: created + 2 * month }));
+  vi.setSystemTime(created + 40 * day);
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) =>
+    new Headers(init.headers).get('authorization') === 'bearer ' + ticket.key ? new Response(null, { status: 410 }) : Response.json({ ...receipt, id: other.id, expires: created + 50 * day, request: undefined })));
+  render(<Reports />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(tickets().map((t) => t.id)).toEqual([young.id, other.id]);
+  expect(asked()).toHaveLength(2); // the one that can't be over isn't asked for
+  expect(document.querySelectorAll('a[href^="#"]')).toHaveLength(2);
+});
+
+it.each([[1, true], [7, true], [14, true], [30, true], [90, true], [0.9, false]])('takes a receipt that lives %s days: %s', async (days, ok) => {
   vi.stubGlobal('fetch', answers(created + days * day));
   render(<ReceiptPanel ticket={ticket} />);
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });

@@ -17,8 +17,8 @@ import { Shell } from '../../components/Shell';
 import { StackStage, UplightStageFrame, type LampSpec } from '../../components/UplightStage';
 import { onDeviceStageTruth } from '../../wizard/truth';
 import { FRAMES, RENDERS } from '../../frames/catalog';
-import { ReportButton } from '../../report/ReportDialog';
-import { onDevicePrefill } from '../../report/prefill';
+import { ReportResult } from '../../report/ReportButtons';
+import { onDeviceDevice } from '../../report/prefill';
 import { countApkDownload } from '../../report/installs';
 import { readFacts } from './facts';
 import { onDeviceDemo } from './demo';
@@ -93,7 +93,7 @@ function Device({ on, go, release }: P & { release?: Release }) {
     <dl className="kv">
       <dt>Android</dt><dd>{on.release ?? (on.app === 'generic' ? dev.onDevice.needs.generic.replace(/^Android /, '') : t('onDevice.facts.noVersion'))}</dd>
       {on.modelCode && <><dt>{t('onDevice.facts.model')}</dt><dd>{on.identified.model ? `${on.identified.model.name} (${on.modelCode})` : on.modelCode}</dd></>}
-      <dt>{t('onDevice.facts.tested')}</dt><dd>{t('onDevice.facts.notYet')} <ReportButton prefill={onDevicePrefill(on, 'device')} /></dd>
+      <dt>{t('onDevice.facts.tested')}</dt><dd>{t('onDevice.facts.notYet')} <ReportResult frame={dev.id} device={onDeviceDevice(on, 'device')} /></dd>
     </dl>
   );
   return (
@@ -181,7 +181,7 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
   const dl = download(r, guess.abi);
   // unsure always means the 64-bit build first (abiFor), so the fallback is always the 32-bit one
   const retry = !guess.sure && download(r, 'armeabi-v7a');
-  const report = <ReportButton prefill={onDevicePrefill(on, 'get', dl?.version)}>{t('onDevice.get.letUsKnow')}</ReportButton>;
+  const report = <ReportResult frame={dev.id} device={onDeviceDevice(on, 'get', dl?.version)}>{t('onDevice.get.letUsKnow')}</ReportResult>;
   const buildSwitch = on.app === 'either' && <button key="build" type="button" className="link" onClick={() => { setLegacy(!legacy); }}>{legacy ? t('onDevice.get.newer') : t('onDevice.get.older')}</button>;
 
   if (r.state === 'none') {

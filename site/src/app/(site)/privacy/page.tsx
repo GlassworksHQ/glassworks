@@ -209,11 +209,14 @@ export default function PrivacyPage() {
             <b>Private Kiln reports.</b> Gather receives the details you preview, including any note or contact you add.
             You can also choose to include up to 12 recent technical log lines. This is off by default. Kiln filters
             likely private details locally. Review the excerpt and remove anything personal before including it.
+            A report can come from any step in Kiln and can include what Kiln read of your device, such as its model and
+            Android version, and your browser&rsquo;s name and version. You see all of it first.
             No file goes with the initial report. You can decline a follow-up or separately approve a check result,
             checksum or original boot image. Kiln stores access to your receipt in this browser. Delete the report
-            from the receipt, or it expires a week after delivery. A message from us keeps it for another week, up to two
-            weeks in total. Your receipt shows the date. If Gather can&rsquo;t confirm the week when you send it, it&rsquo;s
-            one day. Replies go with it. A boot image is deleted 24 hours after you send it. Incomplete uploads
+            from the receipt, or it&rsquo;s deleted after a month (30 days) without activity. Opening your receipt,
+            answering us or a message from us starts the month again. Maintainers and their agents reading it
+            doesn&rsquo;t. Your receipt shows the date. If Gather can&rsquo;t confirm the month when you send it, it&rsquo;s
+            one day. Reports sent before this change keep the end they were promised, two weeks at most. Replies go with it. A boot image is deleted 24 hours after you send it. Incomplete uploads
             expire after 30 minutes without progress.
           </li>
           <li>
@@ -243,8 +246,9 @@ export default function PrivacyPage() {
             or room can&rsquo;t recall copies someone already downloaded.
           </li>
           <li>
-            <b>Public GitHub issues.</b> If you choose the public report form, the fields shown become public on GitHub.
-            To limit spam, Kiln&rsquo;s reporting service holds a hash of your IP address in memory for up to an hour.
+            <b>Public GitHub issues.</b> Kiln can also open GitHub&rsquo;s own form with your report filled in, without your
+            contact. What you submit there is public. A Kiln page that was opened before this change can still send its
+            public form through Kiln. To limit spam, that service holds a hash of your IP address in memory for up to an hour.
           </li>
         </ul>
       </section>

@@ -11,6 +11,8 @@ import { ImageFlow } from '../src/device/DevicePage';
 import { imageDemo } from '../src/device/imageDemo';
 import { UsbSession } from '../src/device/usbSession';
 import { StoppedInstall } from '../src/report/CheckDetails';
+import { ReportProblem } from '../src/report/ReportButtons';
+import { stopHere } from '../src/report/stopHere';
 import { forgetTries, noteStop, stopFor, stopsInRow } from '../src/report/tries';
 import { explain } from '../src/wizard/explain';
 import { registry } from '../src/wizard/registry';
@@ -47,7 +49,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); registry.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const card = () => screen.queryByRole('button', { name: 'See the report' });
-const link = () => screen.queryByRole('button', { name: 'Review for Gather' });
+/** "Report a problem", which is on every screen: here it's about the stop. */
+const link = () => screen.getAllByRole('button', { name: 'Report a problem' })[0]!;
 const choose = (name: string) => { fireEvent.click(screen.getByRole('button', { name })); };
 /** Until `done`, by the real clock: hashing takes its own time on a busy computer, whatever the simulated one says. */
 const until = async (done: () => boolean) => {
@@ -58,6 +61,7 @@ const until = async (done: () => boolean) => {
 /** Opens the report, sends it, and gives what was shown and what was sent. */
 async function send(open: HTMLElement) {
   await act(async () => { fireEvent.click(open); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Preview' })); });
   const shown = document.querySelector('.report-preview')!.textContent, before = reports.length;
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' })); await until(() => reports.length > before); });
   return { shown, facts: reports.at(-1)! };
@@ -74,18 +78,18 @@ async function neverStarts() {
 }
 
 describe('at the first start', () => {
-  it('the first stop offers it once the person said what they see; the second in a card, before and after that', async () => {
+  it('the report says what the person sees once they said it, and a second stop offers it in a card too', async () => {
     const { t, page } = await neverStarts();
     page();
-    expect([card(), link()]).toEqual([null, null]);
+    expect(card()).toBeNull();
+    expect(stopHere()?.screen).toBeUndefined();
     choose('Startup logo');
-    expect([!!card(), !!link()]).toEqual([false, true]);
+    expect([card(), stopHere()?.screen]).toEqual([null, 'logo']);
     noteStop(frame.id); // another try stopped
     page();
-    expect([!!card(), !!link()]).toEqual([true, false]);
+    expect(card()).not.toBeNull();
     for (const [answer, seen] of [['Home screen', 'home'], ['A message that it’s starting', 'starting'], ['Startup logo', 'logo'], ['Blank screen', 'blank']] as const) {
       choose(answer);
-      expect([!!card(), !!link()], answer).toEqual([true, false]);
       const { shown, facts } = await send(card()!);
       expect(facts).toMatchObject({ screen: seen, stop: { reason: 'startup' } });
       if (seen === 'starting') expect(shown).toContain('The owner saw a message that the panel is starting.');
@@ -98,7 +102,7 @@ describe('at the first start', () => {
     const { t, page } = await neverStarts();
     page();
     choose('Blank screen');
-    const { shown, facts } = await send(link()!);
+    const { shown, facts } = await send(link());
     const said: Record<string, (v: string | number) => string | undefined> = {
       reason: (v) => errors[v], step: (v) => places[v], try: (v) => `Try · ${tryRanges[Number(v) - 1]}`,
       system: (v) => `Computer · ${systems[v]}`, kiln: (v) => `Kiln · ${v}`,
@@ -121,19 +125,18 @@ describe('at the first start', () => {
     expect(stopFor(failure)).toBeUndefined();
     expect(stopsInRow(frame.id)).toBe(1);
     page();
-    const { shown, facts } = await send(link()!);
-    expect(shown).not.toMatch(/Startup unconfirmed|Try ·|Computer ·|Kiln · 2026/);
-    expect(screen.queryByText(/^The report is in English/)).toBeNull();
-    expect(facts).not.toHaveProperty('stop');
+    const { shown, facts } = await send(link());
+    expect(shown).not.toMatch(/Startup unconfirmed|Try ·/);
+    expect(facts.stop).toEqual({ system: 'other', kiln: '202612301942-c52a8e6' });
     t.s.close();
   });
 });
 
-it('a waiting reset offers neither, however often it stopped before', async () => {
+it('a waiting reset offers no card and is not in the report, however often it stopped before', async () => {
   const { t } = await neverStarts();
   noteStop(frame.id);
   render(<Failure s={{ ...initial(), screen: 'error', failure: explain(new PendingReset('ask-first', 'bootonce-bootloader', 'x'), 2, 'none') }} session={t.s} frame={frame} />);
-  expect([card(), link()]).toEqual([null, null]);
+  expect([card(), stopHere()]).toEqual([null, undefined]);
   t.s.close();
 });
 
@@ -159,8 +162,8 @@ describe('on the page of an Android device', () => {
     const s = await androidDemo('error', true);
     expect(s).toBeInstanceOf(UsbSession);
     expect(s.state.stopped).toEqual({ reason: 'apkRestricted', try: 1 });
-    render(<StoppedInstall frame={android.id} log={s.state.log} stopped={s.state.stopped} />);
-    const { shown, facts } = await send(link()!);
+    render(<><StoppedInstall frame={android.id} log={s.state.log} stopped={s.state.stopped} /><ReportProblem where={() => ''} browser={() => ''} /></>);
+    const { shown, facts } = await send(link());
     expect(shown).toContain(errors.apkRestricted);
     expect(facts.stop).toMatchObject({ reason: 'apkRestricted', try: 1 });
   });
@@ -175,22 +178,22 @@ describe('on the pages that write an image', () => {
     return { image, page };
   };
 
-  it('Glassworks\' own offers one of the two, with its stop', async () => {
+  it('Glassworks\' own is in the report, with its stop', async () => {
     const { image, page } = await show('flash-error');
     expect(image.state.stopped?.reason).toBeTruthy();
     page();
-    expect([!!card(), !!link()]).toEqual([false, true]);
+    expect([card(), stopHere()?.stopped]).toEqual([null, image.state.stopped]);
     noteStop(image.frame.id);
     page();
-    expect([!!card(), !!link()]).toEqual([true, false]);
+    expect(card()).not.toBeNull();
     expect((await send(card()!)).facts.stop).toMatchObject(image.state.stopped!);
   });
 
-  it('somebody else\'s image offers neither: its stops aren\'t ours', async () => {
+  it('somebody else\'s image has no card and no stop: its stops aren\'t ours', async () => {
     const { image, page } = await show('image-error');
     expect(image.state.stopped).toBeUndefined();
     noteStop(image.frame.id); noteStop(image.frame.id);
     page();
-    expect([card(), link()]).toEqual([null, null]);
+    expect([card(), stopHere()]).toEqual([null, undefined]);
   });
 });

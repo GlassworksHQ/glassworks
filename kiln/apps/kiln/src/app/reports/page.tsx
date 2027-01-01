@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Mark } from '../../components/Mark';
 import { useKilnT } from '../../i18n/kiln';
-import { takeLink, tickets, type MailLink, type Ticket } from '../../report/handoff';
+import { takeLink, tickets, tidy, type MailLink, type Ticket } from '../../report/handoff';
 import { ReceiptPanel } from '../../report/Receipt';
 import { SharedReply } from '../../report/SharedReply';
 import x from '../../report/handoff.module.css';
@@ -25,8 +25,14 @@ export default function Reports() {
       setId(location.hash.slice(1));
     };
     load();
+    const op = new AbortController();
+    const known = tickets();
+    void tidy(known, op.signal).then(() => {
+      if (!op.signal.aborted && known.some((item) => item.expires <= Date.now())) setHistory(tickets());
+    });
     window.addEventListener('hashchange', load);
     return () => {
+      op.abort();
       window.removeEventListener('hashchange', load);
     };
   }, []);

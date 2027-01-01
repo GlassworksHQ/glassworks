@@ -1,238 +1,309 @@
 // @vitest-environment jsdom
-// The device report sheet (src/report/ReportDialog.tsx): what Kiln read comes filled in and can be changed, the preview
-// is the issue exactly as sent, and GitHub's own form is the way on whenever Kiln can't send.
+// The one report form (src/report/ReportForm.tsx), from every place it opens: what Kiln knows is in it, the whole report is
+// shown before anything is sent, it goes to Gather alone, and GitHub's own form is the way on without Gather.
+import { createHash } from 'node:crypto';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
+vi.mock('../src/basePath', async (original) => ({ ...await original<object>(), KILN_BUILD: '202612301942-c52a8e6' }));
 
 import { identifyBrowser } from '@glassworks/generic-android-installer';
 import { BROWSERS } from '@glassworks/generic-android-installer/browsers';
-import { registry } from '../src/wizard/registry';
+import { referenceOf } from '../../../../gather/worker/public/kiln-report.mjs';
 import { Screens } from '../src/device/UsbPage';
-import { ReportButton, routeTransportFor, SendError, type ReportTransport } from '../src/report/ReportDialog';
-import { onDevicePrefill } from '../src/report/prefill';
 import { reportDemo } from '../src/report/demo';
-import { clean, FLOWS, githubUrl, issueOf, type ReportFields } from '../src/report/report';
+import { shortText, tickets } from '../src/report/handoff';
+import { onDeviceDevice } from '../src/report/prefill';
+import { frameHere, ReportProblem, ReportResult } from '../src/report/ReportButtons';
+import { stopHere } from '../src/report/stopHere';
+import { StoppedInstall } from '../src/report/CheckDetails';
+import { registry } from '../src/wizard/registry';
 import { androidDemo } from './android-frame';
 
-beforeAll(() => {
+interface Call { url: string; method: string; key: string; body?: { op: string; keep?: string; mail?: string; facts: Record<string, unknown> } }
+let calls: Call[] = [];
+let answer: (call: Call) => Response;
+let offers: object;
+const at = Date.now(), month = 30 * 24 * 3600_000;
+/** A receipt as Gather gives it. */
+const receipt = ({ key, body }: Call) => Response.json({
+  id: createHash('sha256').update(key).digest('hex').slice(0, 32), reference: 'K-7F3R9Q', frame: body?.facts.frame, check: body?.facts.check, copy: 'none', title: 'Kiln', body: 'As sent', items: [], created: at, expires: at + month,
+}, { status: 201 });
+const sent = () => calls.filter((c) => c.body?.op === 'create').map((c) => c.body!);
+
+beforeEach(() => {
+  calls = []; answer = receipt; offers = { week: true, month: true, every: true, mail: true };
+  localStorage.clear();
   Object.defineProperty(navigator, 'usb', { configurable: true, value: {} });
   Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
-  // the Done page's own sheet asks Kiln's route, which isn't here: it answers as a deployment without credentials
-  globalThis.fetch = (async () => new Response('{"error":"not-configured"}', { status: 503 })) as typeof fetch;
   window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as never;
   globalThis.ResizeObserver = class { observe() {} disconnect() {} } as never;
+  here('/');
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    if (!String(url).includes('/kiln-reports')) return new Response('{}', { status: 404 });
+    const call: Call = { url: String(url), method: init.method ?? 'GET', key: (new Headers(init.headers).get('authorization') ?? '').slice(7), body: init.body ? JSON.parse(String(init.body)) as Call['body'] : undefined };
+    if (call.url.endsWith('/offers')) return Response.json(offers);
+    calls.push(call);
+    return answer(call);
+  });
 });
-afterEach(() => { cleanup(); registry.clear(); history.replaceState(null, '', '/'); });
+afterEach(() => { cleanup(); registry.clear(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+function here(pathname: string, search = '', origin = 'https://kiln.glassworks.dev') {
+  vi.stubGlobal('location', { origin, search, pathname, hash: '', href: origin + pathname + search });
+}
 
-const until = async (f: () => boolean, ms = 10_000) => {
-  const end = Date.now() + ms;
-  while (!f() && Date.now() < end) await act(() => new Promise((r) => setTimeout(r, 20)));
-  expect(f()).toBe(true);
+const settle = async (done: () => unknown) => {
+  const end = Date.now() + 5000;
+  while (!done() && Date.now() < end) await act(() => new Promise((r) => { setTimeout(r, 5); }));
+  expect(done()).toBeTruthy();
 };
-const input = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
-const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const click = (name: string) => act(async () => { fireEvent.click(screen.getAllByRole('button', { name })[0]!); await new Promise((r) => { setTimeout(r, 0); }); });
+const field = (label: string | RegExp) => screen.getByLabelText<HTMLInputElement>(label);
+const type = (label: string | RegExp, value: string) => { fireEvent.change(field(label), { target: { value } }); };
+const sheet = () => screen.getByRole('dialog');
+const preview = () => document.querySelector('.report-parts');
+const body = () => document.querySelector('.report-preview pre')!.textContent.split('\n');
+const github = () => new URL((screen.queryByText('Post it publicly on GitHub instead') ?? screen.getByText('Open it on GitHub')).getAttribute('href')!);
+const send = async () => { await click('Send privately to Gather'); await settle(() => screen.queryByText('Private Gather receipt')); };
 
-function fake(o: { off?: boolean; fail?: SendError } = {}) {
-  const sent: { fields: ReportFields; token: string; honeypot: string }[] = [];
-  const t: ReportTransport = {
-    open: async () => (o.off ? 'off' : { token: 't0' }),
-    send: async (fields, token, honeypot) => {
-      sent.push({ fields: fields as ReportFields, token, honeypot });
-      if (o.fail) throw o.fail;
-      return { url: 'https://github.com/GlassworksHQ/glassworks/issues/88', number: 88 };
-    },
-  };
-  return { t, sent };
-}
+const problem = <ReportProblem where={() => 'Android device · Connect'} browser={() => 'Chrome 142 on macOS'} diagnostic="connection" />;
 
-/** Done for a device Kiln doesn't know. */
-async function done() {
-  const s = await androidDemo('done-untested', true);
-  const { rerender } = render(<Screens session={s} />);
-  await until(() => document.querySelector('h2')?.textContent === 'You’re all set');
-  return { s, rerender };
-}
-
-async function openFrom(prefill: Parameters<typeof ReportButton>[0]['prefill'], t: ReportTransport) {
-  render(<ReportButton prefill={prefill} transport={t} />);
-  fireEvent.click(screen.getByText('Tell us how it goes'));
-  await screen.findByText('Tell us how it went');
-}
-
-function fillPersonalPart() {
-  type('Stock or custom Android?', 'custom');
-  type('Which custom OS?', 'LineageOS 21, unofficial');
-  type('What worked', 'The dashboard, and @someone said it works at 192.168.1.5');
-  type('What didn\'t work', 'Nothing so far.');
-  type('Clarity grade, if you ran it', 'B');
-}
-
-describe('the report sheet', () => {
-  it('Done on an untested device opens it with what Kiln read filled in, and nothing device-unique', async () => {
-    await done();
-    fireEvent.click(screen.getByText('Tell us how it goes'));
-    await screen.findByText('Tell us how it went');
-    expect(input('Device model').value).toMatch(/Teclast/);
-    expect(input('Android version').value).toMatch(/^\d+(\.\d+)* \(API \d+\)$/);
-    expect(input('Processor architecture (ABI)').value).toMatch(/arm/);
-    expect((screen.getByLabelText('How you installed it') as HTMLSelectElement).value).toBe('usb');
-    expect((screen.getByLabelText('How far Kiln got') as HTMLSelectElement).value).toBe('done');
-    // stock or custom isn't something Kiln reads: the person says
-    expect((screen.getByLabelText('Stock or custom Android?') as HTMLSelectElement).value).toBe('');
-    const all = [...document.querySelectorAll('.report-form input, .report-form select, .report-form textarea')].map((e) => (e as HTMLInputElement).value).join(' ');
-    expect(all).not.toMatch(/\b(?:\d{1,3}\.){3}\d{1,3}\b|[0-9a-f]{2}(?::[0-9a-f]{2}){5}|serial/i);
+describe('"Report a problem"', () => {
+  it('asks only for what happened, shows all of it, and sends just that to Gather', async () => {
+    here('/android/connect');
+    render(problem);
+    await click('Report a problem');
+    expect(sheet().textContent).toContain('Your report is private');
+    expect(sheet().textContent).toContain('Kiln couldn’t connect to the device.');
+    await click('Preview');
+    expect(screen.getByRole('alert').textContent).toBe('Tell us what happened.');
+    expect(preview()).toBeNull();
+    type(/^What happened/, 'Connect never finished.\nThe panel is at 192.0.2.20.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    type('How can we reach you? (optional)', 'robin@example.com');
+    await click('Preview');
+    expect(calls).toEqual([]); // nothing left this page yet
+    expect(body()).toEqual([
+      'A problem in the owner’s own words.', 'Kiln couldn’t connect to the device.', 'In Kiln · Android device · Connect', 'Browser · Chrome 142 on macOS', 'Computer · Other system', 'Kiln · 202612301942-c52a8e6',
+    ]);
+    expect(preview()!.textContent).toContain('Connect never finished.\nThe panel is at [address].');
+    expect(preview()!.textContent).toContain('robin@example.com');
+    expect(sheet().textContent).toMatch(/only what’s shown above, and no files\. It deletes the report after a month without activity/);
+    await send();
+    expect(sent()).toEqual([{
+      op: 'create', keep: 'month', mail: 'en',
+      facts: {
+        frame: 'generic-android', check: 'problem', copy: 'none', summary: 'connection', where: 'Android device · Connect', browser: 'Chrome 142 on macOS',
+        note: 'Connect never finished.\nThe panel is at [address].', contact: 'robin@example.com', stop: { system: 'other', kiln: '202612301942-c52a8e6' },
+      },
+    }]);
+    expect(sheet().textContent).toMatch(/Reference K-7F3R9Q/);
+    expect(sheet().textContent).toMatch(/after a month without activity, so .* at the earliest/);
+    expect(tickets()).toHaveLength(1);
+    expect(calls.every((c) => c.url.startsWith('https://gather.glassworks.dev/kiln-reports/'))).toBe(true);
   });
 
-  it('every prefilled field can be changed', async () => {
-    await openFrom({ model: 'Teclast P20HD', android: '10 (API 29)', abi: 'arm64-v8a', flow: 'usb', step: 'done', appVersion: '0.2.0' }, fake().t);
-    for (const [label, v] of [['Device model', 'Teclast P20HD (2021)'], ['Android version', '11'], ['Processor architecture (ABI)', 'armeabi-v7a'], ['Glassworks version', '0.2.1']] as const) {
-      type(label, v);
-      expect(input(label).value).toBe(v);
-    }
-    type('How you installed it', 'sideload');
-    expect((screen.getByLabelText('How you installed it') as HTMLSelectElement).value).toBe('sideload');
+  it('can be changed after a look at it, and a close forgets it', async () => {
+    render(problem);
+    await click('Report a problem');
+    type(/^What happened/, 'It stopped.');
+    await click('Preview');
+    await click('Edit report');
+    expect(field(/^What happened/).value).toBe('It stopped.');
+    type(/^What happened/, 'It stopped twice.');
+    await click('Preview');
+    expect(preview()!.textContent).toContain('It stopped twice.');
+    await act(async () => { fireEvent.keyDown(sheet(), { key: 'Escape' }); });
+    await click('Report a problem');
+    expect(field(/^What happened/).value).toBe('');
   });
 
-  it('Preview asks for what\'s missing first, by field', async () => {
-    await openFrom({ model: 'Teclast P20HD', android: '10', flow: 'usb' }, fake().t);
-    fireEvent.click(screen.getByText('Preview'));
-    expect(screen.getByText('Choose stock or custom Android.')).toBeTruthy();
-    expect(screen.getByText('Share what worked, even if nothing did yet.')).toBeTruthy();
-    expect(screen.queryByText('This goes on GitHub, in public')).toBeNull();
+  it('knows the frame from the page, and has none before one is chosen', async () => {
+    expect(['/', '/reports', '/android/tablet', '/shelly-wall-display-xl', '/constructor'].map((p) => frameHere(p))).toEqual(['kiln', 'kiln', 'generic-android', 'shelly-wall-display-xl', 'kiln']);
+    render(<ReportProblem where={() => 'Choose your panel'} browser={() => ''} />);
+    await click('Report a problem');
+    type(/^What happened/, 'My panel isn’t here.');
+    await click('Preview');
+    await send();
+    expect(sent()[0]!.facts).toMatchObject({ frame: 'kiln', check: 'problem' });
+    expect(tickets()[0]!.frame).toBe('kiln');
   });
 
-  it('the preview is the issue exactly as sent, says it\'s public, and Send links what was made', async () => {
-    const { t, sent } = fake();
-    await openFrom({ model: 'Teclast P20HD', android: '10 (API 29)', abi: 'arm64-v8a', flow: 'usb', step: 'done', appVersion: '0.2.0' }, t);
-    fillPersonalPart();
-    fireEvent.click(screen.getByText('Preview'));
-    await screen.findByText('This goes on GitHub, in public');
-    expect(screen.getByText(/Anyone can read it there/)).toBeTruthy();
-    const shownTitle = document.querySelector('.report-title')!.textContent;
-    const shownBody = document.querySelector('.report-preview pre')!.textContent;
-    expect(shownBody).toContain('`@someone`'); // no ping
-    expect(shownBody).toContain('(removed)'); // no address
-    expect(shownBody).not.toContain('192.168.1.5');
-    fireEvent.click(screen.getByText('Send report'));
-    await screen.findByText('Thanks, it\'s on GitHub');
-    expect(sent).toHaveLength(1);
-    expect(sent[0]!.token).toBe('t0');
-    expect(sent[0]!.honeypot).toBe('');
-    // the route rebuilds the issue from these fields, with the same code: the same title and body
-    expect(issueOf(clean(sent[0]!.fields))).toEqual({ title: shownTitle, body: shownBody });
-    expect(screen.getByText('See it on GitHub').getAttribute('href')).toBe('https://github.com/GlassworksHQ/glassworks/issues/88');
-    expect(screen.getByText(/issue #88/)).toBeTruthy();
+  it('is about the stop on the screen, whichever button it was', async () => {
+    const log = ['adb: Connected', 'Read interrupted'];
+    const { rerender } = render(<><StoppedInstall frame="generic-android" log={log} stopped={{ reason: 'apkInstall', try: 1 }} device={{ model: 'Teclast P20HD' }} />{problem}</>);
+    await click('Report a problem');
+    expect(field(/^Anything to add/).value).toBe('');
+    await click('Review log excerpt');
+    fireEvent.click(screen.getByRole('checkbox'));
+    await click('Preview');
+    expect(body()).toEqual(['Kiln stopped during installation.', 'Device · Teclast P20HD', 'In Kiln · Android device · Connect', 'Browser · Chrome 142 on macOS', 'App installation', 'Try · 1 try', 'Computer · Other system', 'Kiln · 202612301942-c52a8e6']);
+    expect(preview()!.textContent).toContain('Read interrupted');
+    expect(sheet().textContent).toMatch(/with the log lines, and no files/);
+    await send();
+    expect(sent()[0]!.facts).toMatchObject({ check: 'installStopped', excerpt: { reviewed: true, text: 'adb: Connected\nRead interrupted' } });
+    // Once sent it opens its receipt, until the screen has another stop.
+    await act(async () => { fireEvent.keyDown(sheet(), { key: 'Escape' }); });
+    await click('Report a problem');
+    expect(sheet().textContent).toContain('Private Gather receipt');
+    rerender(problem);
+    expect(stopHere()).toBeUndefined();
   });
 
-  it('"Open it on GitHub instead" is the template, filled in with the same fields', async () => {
-    await openFrom({ model: 'Teclast P20HD', android: '10', flow: 'usb' }, fake().t);
-    fillPersonalPart();
-    const href = screen.getByText('Open it on GitHub instead').getAttribute('href')!;
-    const url = new URL(href);
-    expect(url.pathname).toBe('/GlassworksHQ/glassworks/issues/new');
-    expect(url.searchParams.get('template')).toBe('device-report.yml');
-    expect(url.searchParams.get('model')).toBe('Teclast P20HD');
-    expect(url.searchParams.get('flow')).toBe(FLOWS.usb);
-    expect(url.searchParams.get('custom_os')).toBe('LineageOS 21, unofficial');
-    expect(url.searchParams.get('worked')).not.toContain('192.168.1.5');
+  it('is on a step of every flow, and keeps what’s typed through a resize', async () => {
+    here('/android');
+    const s = await androidDemo('find', true);
+    render(<Screens session={s} />);
+    await settle(() => document.querySelector('h2'));
+    await click('Report a problem');
+    type(/^What happened/, 'It stopped at Connect.');
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(field(/^What happened/).value).toBe('It stopped at Connect.');
+    await click('Preview');
+    expect(body().find((l) => l.startsWith('In Kiln'))).toBe(`In Kiln · ${document.title.replace(/ · Kiln$/, '')} · Device`);
+    expect(body().join()).not.toMatch(/Mozilla|jsdom/); // never the raw user agent
+  });
+});
+
+describe('"Tell us how it goes"', () => {
+  const device = { model: 'Teclast P20HD', android: '10 (API 29)', abi: 'arm64-v8a', flow: 'usb', stage: 'done', app: '0.2.0' } as const;
+
+  it('asks whether it worked, shows what Kiln read to correct, and sends it', async () => {
+    render(<ReportResult frame="generic-android" device={device} />);
+    await click('Tell us how it goes');
+    await click('Preview');
+    expect(screen.getByRole('alert').textContent).toBe('Choose one.');
+    fireEvent.click(field('Yes'));
+    type('Device model', 'Teclast P20HD (2021)');
+    type('Stock or custom Android?', 'custom');
+    type('Which custom OS?', 'LineageOS 21 <b>');
+    type('Clarity grade, if you ran it', 'B');
+    await click('Preview');
+    expect(body().slice(0, 8)).toEqual(['The owner says it works.', 'Device · Teclast P20HD (2021)', 'System · Android 10 (API 29), custom, LineageOS 21 b', 'ABI · arm64-v8a', 'Glassworks · 0.2.0', 'Installed with · Kiln over USB from a computer', 'Got to · The install finished', 'Clarity · B']);
+    await send();
+    expect(sent()[0]!.facts).toMatchObject({ frame: 'generic-android', check: 'works', device: { ...device, model: 'Teclast P20HD (2021)', os: 'custom', rom: 'LineageOS 21 b', clarity: 'B' } });
+    expect(sent()[0]!.facts).not.toHaveProperty('note');
   });
 
-  it('says when GitHub\'s form gets less than was written, and only then', async () => {
-    await openFrom({ model: 'Teclast P20HD', android: '10', flow: 'usb' }, fake().t);
-    fillPersonalPart();
-    expect(screen.queryByText(/copy the full report/)).toBeNull();
-    type('What didn\'t work', 'x '.repeat(5000));
-    expect(screen.getByText('GitHub\'s form can\'t fit all your answers. You can copy the full report from the preview.')).toBeTruthy();
-    const href = screen.getByText('Open it on GitHub instead').getAttribute('href')!;
-    expect(href.length).toBeLessThanOrEqual(7500);
-    expect(new URL(href).searchParams.get('didnt')).toMatch(/^x x x/);
+  it('without everything working it’s a problem, and needs their words', async () => {
+    render(<ReportResult frame="generic-android" device={device} />);
+    await click('Tell us how it goes');
+    fireEvent.click(field('Not everything'));
+    await click('Preview');
+    expect(screen.getByRole('alert').textContent).toBe('Tell us what happened.');
+    type(/^What happened/, 'No sound.');
+    await click('Preview');
+    await send();
+    expect(sent()[0]!.facts).toMatchObject({ check: 'problem', note: 'No sound.', device });
   });
 
-  it('when Kiln can\'t send (no credentials: 503), the preview offers GitHub and a copy', async () => {
-    await openFrom({ model: 'Teclast P20HD', android: '10', flow: 'usb' }, fake({ off: true }).t);
-    fillPersonalPart();
-    fireEvent.click(screen.getByText('Preview'));
-    await screen.findByText(/can't send reports from here right now/);
-    expect(screen.queryByText('Send report')).toBeNull();
-    const gh = screen.getByText('Open it on GitHub');
-    expect(screen.getByRole('button', { name: 'Copy report' })).toBeTruthy();
-    expect(gh.className).toContain('ember');
-    expect(gh.getAttribute('href')).toContain('template=device-report.yml');
+  it('opens from Done with what Kiln read, and nothing device-unique', async () => {
+    here('/android/done');
+    const s = await androidDemo('done-untested', true);
+    render(<Screens session={s} />);
+    await settle(() => document.querySelector('h2')?.textContent === 'You’re all set');
+    await click('Tell us how it goes');
+    expect(field('Device model').value).toMatch(/Teclast/);
+    expect(field('Android version').value).toMatch(/^\d+(\.\d+)* \(API \d+\)$/);
+    fireEvent.click(field('Yes'));
+    await click('Preview');
+    expect(body().join('\n')).toMatch(/ABI · .*arm/);
+    expect(sheet().textContent).not.toMatch(/\b(?:\d{1,3}\.){3}\d{1,3}\b|[0-9a-f]{2}(?::[0-9a-f]{2}){5}|serial number:/i);
   });
 
-  it('on an error, it says so and offers GitHub\'s form, filled in', async () => {
-    await openFrom({ model: 'Teclast P20HD', android: '10', flow: 'usb' }, fake({ fail: new SendError('GitHub didn\'t take it just now.') }).t);
-    fillPersonalPart();
-    fireEvent.click(screen.getByText('Preview'));
-    fireEvent.click(await screen.findByText('Send report'));
-    await screen.findByText('Kiln couldn\'t send it');
-    expect(screen.getByText(/GitHub didn't take it just now/)).toBeTruthy();
-    const gh = screen.getByText('Open it on GitHub instead');
-    expect(screen.getByRole('button', { name: 'Copy report' })).toBeTruthy();
-    expect(gh.className).toContain('ember');
-    expect(new URL(gh.getAttribute('href')!).searchParams.get('model')).toBe('Teclast P20HD');
-  });
-
-  it('the route\'s problems go back to the form, by field', async () => {
-    await openFrom({ model: 'Teclast P20HD', android: '10', flow: 'usb' }, fake({ fail: new SendError('x', { model: 'Say which device it is.' }) }).t);
-    fillPersonalPart();
-    fireEvent.click(screen.getByText('Preview'));
-    fireEvent.click(await screen.findByText('Send report'));
-    await screen.findByText('Say which device it is.');
-    expect(screen.getByText('Tell us how it went')).toBeTruthy();
-  });
-
-  it('the device\'s own browser fills in what it read: the model, the version and bitness, and that flow', () => {
+  it('the device’s own browser says what it could read', () => {
     const on = identifyBrowser(BROWSERS[Object.keys(BROWSERS)[0] as keyof typeof BROWSERS]);
-    const p = onDevicePrefill({ ...on, release: '14', bits: 64, modelCode: 'SM-X200' }, 'get', '1.0.0');
-    expect(p).toMatchObject({ android: '14', abi: '64-bit', flow: 'browser', step: 'get', appVersion: '1.0.0' });
-    expect(p.model).toMatch(/SM-X200/);
+    const d = onDeviceDevice({ ...on, release: '14', bits: 64, modelCode: 'SM-X200' }, 'get', '1.0.0');
+    expect(d).toMatchObject({ android: '14', abi: '64-bit', flow: 'browser', stage: 'get', app: '1.0.0' });
+    expect(d.model).toMatch(/SM-X200/);
   });
 });
 
-describe('the page\'s transport', () => {
-  it('gives up on a route that stops answering: open falls back to GitHub, send says it couldn\'t reach', async () => {
-    const saved = globalThis.fetch;
-    // a fetch that never answers until it's aborted
-    globalThis.fetch = ((_: string, init: RequestInit) => new Promise((_r, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))) as typeof fetch;
-    try {
-      const t = routeTransportFor(50);
-      expect(await t.open()).toBe('off');
-      await expect(t.send({} as ReportFields, 't', '')).rejects.toThrow('Kiln couldn\'t reach its server.');
-    } finally { globalThis.fetch = saved; }
+describe('when it can’t be sent', () => {
+  const write = async () => { render(problem); await click('Report a problem'); type(/^What happened/, 'It stopped.'); type('How can we reach you? (optional)', 'robin@example.com'); await click('Preview'); };
+
+  it('keeps everything, says nothing was posted, and the next try is the same report', async () => {
+    answer = () => new Response('{}', { status: 503 });
+    await write();
+    await click('Send privately to Gather');
+    await settle(() => screen.queryByRole('alert'));
+    expect(screen.getByRole('alert').textContent).toMatch(/couldn’t confirm the delivery.*Nothing is posted publicly/);
+    expect(preview()!.textContent).toContain('It stopped.');
+    answer = receipt;
+    await send();
+    expect(new Set(calls.map((c) => c.key)).size).toBe(1);
   });
 
-  it('a body that stalls after its headers counts too', async () => {
-    const saved = globalThis.fetch;
-    globalThis.fetch = ((_: string, init: RequestInit) => Promise.resolve({
-      ok: true, status: 201,
-      json: () => new Promise((_r, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))),
-    } as unknown as Response)) as typeof fetch;
-    try {
-      expect(await routeTransportFor(50).open()).toBe('off');
-    } finally { globalThis.fetch = saved; }
+  it('a full inbox says to come back later', async () => {
+    answer = () => new Response('{}', { status: 429 });
+    await write();
+    await click('Send privately to Gather');
+    await settle(() => screen.queryByRole('alert'));
+    expect(screen.getByRole('alert').textContent).toBe('Gather is busy. Please try again later.');
+  });
+
+  it('a short name that’s taken gets a new key, once, without a word', async () => {
+    answer = (call) => (new Set(calls.map((c) => c.key)).size === 1 ? Response.json({ field: 'reference' }, { status: 409 }) : receipt(call));
+    await write();
+    await send();
+    const keys = [...new Set(calls.map((c) => c.key))];
+    expect(keys).toHaveLength(2);
+    expect(await referenceOf(keys[0]!)).not.toBe(await referenceOf(keys[1]!));
+    expect(tickets().map((t) => t.key)).toEqual([keys[1]]);
+  });
+
+  it('GitHub’s form has the same, without the contact', async () => {
+    await write();
+    const q = github().searchParams;
+    expect([q.get('template'), q.get('title'), q.get('browser')]).toEqual(['bug.yml', 'Kiln: Android device · Connect', 'Chrome 142 on macOS']);
+    expect(q.get('what')).toContain('It stopped.');
+    expect(decodeURIComponent(github().search)).not.toContain('robin');
+  });
+
+  it.each([['another origin', () => { here('/android', '', 'https://kiln.example'); }], ['a hosted demo', () => { here('/android', '?demo=find'); }]])('from %s there is no Gather: GitHub and a copy', async (_, go) => {
+    go();
+    await write();
+    expect(sheet().textContent).toContain('Kiln can\'t send reports from here right now');
+    expect(screen.queryByRole('button', { name: 'Send privately to Gather' })).toBeNull();
+    expect(screen.getByText('Open it on GitHub').className).toContain('ember');
+    expect(screen.getByRole('button', { name: 'Copy report' })).toBeTruthy();
+    expect(calls).toEqual([]);
+  });
+
+  it('says when GitHub’s form gets less than was written, and the copy has it all', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    here('/android', '', 'https://kiln.example');
+    render(problem);
+    await click('Report a problem');
+    type(/^What happened/, '漢'.repeat(3900) + ' THE END');
+    await click('Preview');
+    expect(sheet().textContent).toContain('GitHub\'s form can\'t fit all your answers.');
+    expect(github().href.length).toBeLessThanOrEqual(7500);
+    await click('Copy report');
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^Kiln[\s\S]*THE END$/));
   });
 });
 
-describe('its demo states', () => {
-  it('open only in a demo build, at the stage asked for', () => {
-    expect(reportDemo('?report=preview', false)).toBeUndefined();
-    expect(reportDemo('?demo=done-untested', true)).toBeUndefined();
-    expect(reportDemo('?report=nope', true)).toBeUndefined();
-    expect(reportDemo('?report=form', true)?.stage).toBe('form');
-    expect(reportDemo('?report=form', true)?.fill).toBeUndefined();
-    for (const s of ['preview', 'sent', 'error'] as const) expect(reportDemo(`?report=${s}`, true)?.stage).toBe(s);
-    expect(reportDemo('?report=off', true)?.stage).toBe('preview');
+describe('a demo', () => {
+  it('opens one form, at the stage asked for, and only in a demo build', async () => {
+    expect([reportDemo('report', '?report=preview', false), reportDemo('report', '?demo=find', true), reportDemo('report', '?report=nope', true), reportDemo('problem', '?report=form', true)]).toEqual([undefined, undefined, undefined, undefined]);
+    expect(reportDemo('report', '?report=form', true)).toEqual({ start: 'form' });
+    vi.stubEnv('NODE_ENV', 'development');
+    here('/android', '?problem=preview', 'http://127.0.0.1:5174');
+    const s = await androidDemo('find', true);
+    render(<Screens session={s} />);
+    await settle(() => preview());
+    expect(document.querySelectorAll('.sheet.report')).toHaveLength(1);
   });
+});
 
-  it('&report=sent opens the sheet on its thanks', async () => {
-    vi.stubEnv('NEXT_PUBLIC_KILN_DEMO', '1');
-    history.replaceState(null, '', '/android?demo=done-untested&report=sent');
-    render(<ReportButton prefill={{ model: 'Teclast P20HD', android: '10', flow: 'usb' }} />);
-    await screen.findByText('Thanks, it\'s on GitHub', undefined, { timeout: 3000 });
-    vi.unstubAllEnvs();
-  });
+it('a short text keeps what fits it, and nothing that looks private', () => {
+  expect(shortText('model', '  Galaxy\tTab A, SM-T580\u202e ')).toBe('Galaxy Tab A, SM-T580');
+  expect(shortText('model', '<script>x</script>')).toBe('script x /script');
+  expect(shortText('model', '00:11:22:33:44:55')).toBe('MAC-redacted');
+  expect(shortText('model', 'x'.repeat(200))).toHaveLength(100);
+  for (const empty of [undefined, '', '  ', '<>']) expect(shortText('android', empty)).toBeUndefined();
 });

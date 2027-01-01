@@ -6,8 +6,9 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Reports from '../src/app/reports/page';
 import { ReceiptPanel } from '../src/report/Receipt';
-import { ContactField } from '../src/report/ReportDialog';
+import { ContactField } from '../src/report/ContactField';
 import { StoppedInstall } from '../src/report/CheckDetails';
+import { ReportProblem } from '../src/report/ReportButtons';
 import { readOffers, remember, submit, type Receipt, type ReportFacts, type Ticket } from '../src/report/handoff';
 
 const created = Date.parse('2026-12-29T12:00:00Z'), day = 24 * 3600_000;
@@ -24,7 +25,7 @@ let calls: Call[] = [];
 let answer: (call: Call) => Response;
 /** What Gather says it does. Undefined: one from before that question. */
 let offers: object | undefined;
-const all = { week: true, mail: true }, none = { week: false, mail: false };
+const all = { week: true, month: true, mail: true }, none = { month: false, mail: false };
 /** A report's id, from the key that opens it. */
 const id = (key: string | null) => createHash('sha256').update(key!.replace('bearer ', '')).digest('hex').slice(0, 32);
 const posted = () => calls.filter((c) => c.method === 'POST').map((c) => c.body);
@@ -51,61 +52,62 @@ afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.res
 
 describe('before sending', () => {
   it('says who sees an address, and that we mail to it, only for a whole address', () => {
-    const { rerender } = render(<ContactField audience="private" mail value="" onChange={() => {}} />);
+    const { rerender } = render(<ContactField mail value="" onChange={() => {}} />);
     const says = () => document.querySelector('.small')!.textContent;
     expect(says()).toMatch(/Maintainers and their coding agents can see what you enter/);
     for (const name of ['robin', '@robin', 'robin@exam']) {
-      rerender(<ContactField audience="private" mail value={name} onChange={() => {}} />);
+      rerender(<ContactField mail value={name} onChange={() => {}} />);
       expect(says()).not.toMatch(/We’ll email you/);
     }
-    rerender(<ContactField audience="private" mail value="robin@example.com" onChange={() => {}} />);
+    rerender(<ContactField mail value="robin@example.com" onChange={() => {}} />);
     expect(says()).toMatch(/We’ll email our reply here. Anyone who can read this mailbox can read it..*coding agents can see your address.*30 days/);
     expect(says()).not.toMatch(/answer that email/);
-    rerender(<ContactField audience="private" mail answers value="robin@example.com" onChange={() => {}} />);
+    rerender(<ContactField mail answers value="robin@example.com" onChange={() => {}} />);
     expect(says()).toMatch(/If the email says so, you can just reply to it\. We keep your reply with the report, without attachments\. Our email service keeps your whole email, attachments too, for up to 30 days\.$/);
-    rerender(<ContactField audience="private" value="robin@example.com" onChange={() => {}} />); // no email service: who sees it, and no more
+    rerender(<ContactField value="robin@example.com" onChange={() => {}} />); // no email service: who sees it, and no more
     expect(says()).toBe('Maintainers and their coding agents can see what you enter here. Leave it blank to check for replies on your receipt.');
-    rerender(<ContactField value="robin@example.com" onChange={() => {}} />); // the public form promises nothing
-    expect(document.body.textContent).not.toMatch(/We’ll email/);
   });
 
   it.each([['robin@example.com', 'de'], ['robin on Discord', undefined], [undefined, undefined]])('asks for a mail to %s: %s', async (contact, mail) => {
     answer = () => Response.json(base);
     const facts = { frame: ticket.frame, check: 'installStopped', copy: 'none', ...(contact ? { contact } : {}) } as ReportFacts;
     await submit(ticket, new AbortController().signal, facts, all, 'de');
-    expect(posted()).toEqual([{ op: 'create', facts, keep: 'week', ...(mail ? { mail } : {}) }]);
+    expect(posted()).toEqual([{ op: 'create', facts, keep: 'month', ...(mail ? { mail } : {}) }]);
   });
 
   const dialog = async () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-    render(<StoppedInstall frame="generic-android" log={['adb: Connected']} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Review for Gather' }));
-    const before = screen.getByRole('dialog').textContent;
+    render(<><StoppedInstall frame="generic-android" log={['adb: Connected']} /><ReportProblem where={() => ''} browser={() => ''} /></>);
+    fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
+    const says = () => screen.getByRole('dialog').textContent!;
+    const look = () => { fireEvent.click(screen.getByRole('button', { name: 'Preview' })); const text = says(); fireEvent.click(screen.getByRole('button', { name: 'Edit report' })); return text; };
+    const before = says() + look();
     await settle();
     fireEvent.change(screen.getByRole('textbox', { name: 'How can we reach you? (optional)' }), { target: { value: 'robin@example.com' } });
-    const text = screen.getByRole('dialog').textContent;
+    const text = says() + look();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     answer = () => new Response('{}', { status: 503 });
     fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' }));
     await until(() => posted().length);
     return { before, text, sent: posted()[0] };
   };
 
-  it('promises a week and an email once Gather says so, and asks for what it said', async () => {
+  it('promises a month and an email once Gather says so, and asks for what it said', async () => {
     const { before, text, sent } = await dialog();
     expect(before).toMatch(/expires 24 hours after/);
     expect(before).not.toMatch(/we can tell you|We’ll email/);
-    expect(text).toMatch(/expires a week after delivery.*two weeks in total/);
+    expect(text).toMatch(/after a month without activity/);
     expect(text).toMatch(/We’ll email our reply here/);
-    expect(sent).toMatchObject({ op: 'create', keep: 'week', mail: 'en' });
+    expect(sent).toMatchObject({ op: 'create', keep: 'month', mail: 'en' });
   });
 
-  it.each([['an older Gather', undefined], ['an odd answer', { week: 'yes', mail: 1 }], ['no email service', { week: true, mail: false }]])('%s: only what holds is said and asked for', async (_name, says) => {
+  it.each([['a Gather from before the question', undefined], ['one that knows only a week', { week: true, mail: true }], ['an odd answer', { month: 'yes', mail: 1 }], ['no email service', { week: true, month: true, mail: false }]])('%s: only what holds is said and asked for', async (_name, says) => {
     offers = says;
     const { text, sent } = await dialog();
-    const week = _name === 'no email service';
-    expect(text).toMatch(week ? /expires a week after/ : /expires 24 hours after/);
+    const month = _name === 'no email service';
+    expect(text).toMatch(month ? /after a month without activity/ : /expires 24 hours after/);
     expect(text).not.toMatch(/email you|we can tell you|sent emails/);
-    expect(sent).toEqual({ op: 'create', facts: expect.objectContaining({ contact: 'robin@example.com' }) as unknown, ...(week ? { keep: 'week' } : {}) });
+    expect(sent).toEqual({ op: 'create', facts: expect.objectContaining({ contact: 'robin@example.com' }) as unknown, ...(month ? { keep: 'month' } : {}) });
   });
 
   it.each([

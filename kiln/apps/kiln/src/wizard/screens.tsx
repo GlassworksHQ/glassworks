@@ -23,7 +23,7 @@ import { Shards } from './Shards';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, undoRadioHeld, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
-import { CheckDetails, reportAvailability } from '../report/CheckDetails';
+import { reportAvailability, ReportStop, StoppedAgain, useStop } from '../report/CheckDetails';
 import type { StartupScreen } from './diagnosis';
 import { BackButton, Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
@@ -1636,6 +1636,8 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
   const maskromReport = f.startOver === 'maskrom' ? reportAvailability(session, s.flow) : undefined;
   const advice = failureAdvice(s, os, frame, t, tx, session.canUndo, maskromReport?.enabled);
   const reportFirst = !!maskromReport?.card && !f.wrote && advice.primaryAction === 'retry';
+  const stop = { session, failure: f, log: s.log, flow: s.flow, screen: startup ? answer : undefined };
+  useStop(stop, !!f.pendingReset);
   const recoveryHelp = f.connectHelp || f.startOver === 'android' ? frame?.recoveryHelp : undefined;
   // a weak cable or port stops a panel's Loader, and its first start too: the screen takes the most power
   const cableNote = (f.startOver || (startup && (answer === 'logo' || answer === 'blank'))) && frame?.recoveryNote?.scope === 'cable'
@@ -1741,7 +1743,7 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
       )}
       {!advice.connectNotFound && <DriverNote os={advice.driverOs} line={advice.driver} guide={driverGuide} />}
       {!f.backup?.diagnostic && saved}
-      {!f.pendingReset && advice.primaryAction !== 'review' && <CheckDetails again primary={reportFirst} session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} screen={startup ? answer : undefined} />}
+      {!f.pendingReset && advice.primaryAction !== 'review' && <StoppedAgain primary={reportFirst} {...stop} />}
       <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
         {advice.connectNotFound ? (
           <div className={x.notPickedActs}>
@@ -1766,7 +1768,7 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
             ) : advice.primaryAction === 'continue-restore' && restoreAnyway ? (
               <button type="button" className="btn ember" disabled={!!s.busy} onClick={restoreAnyway}>{t('failure.continueRestore')}</button>
             ) : advice.primaryAction === 'review' && f.diagnosis ? (
-              <CheckDetails session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} primary />
+              <ReportStop {...stop} />
             ) : advice.primaryAction === 'undo' ? (
               <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
             ) : advice.primaryAction === 'choose-backup' ? (
@@ -1783,14 +1785,12 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
             {advice.primaryAction === 'help' && advice.secondaryRetry && <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>}
             {advice.primaryAction !== 'help' && advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
             {advice.secondaryUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>}
-            {startup && answer && f.diagnosis && <CheckDetails session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} screen={answer} />}
             <span className={x.helpActions}>
               <Collapsible.Trigger className="link">{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
             </span>
           </Foot>
         )}
         <Collapsible.Content className="more">
-          {f.wrote && !f.pendingReset && advice.primaryAction !== 'review' && !startup && <CheckDetails session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} />}
           {advice.tips.length > 0 && <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>}
           {f.raw && <pre className="raw">{f.raw}</pre>}
           {help && !f.wrote && !f.pendingReset && session.canUndo && advice.primaryAction !== 'help' && advice.primaryAction !== 'undo' && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && advice.primaryAction !== 'continue-restore' && (
@@ -1818,8 +1818,7 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
       {f.backup?.diagnostic && saved}
       <div className={`${x.footRow} ${x.failureFootRow}`}>
         {!f.wrote && !f.loaderKept && !f.recoveryOpen && !f.bootCheckStop?.loaderKept && <BackButton go={{ href: '/' }} label={t('wrongFrame.chooseAnother')} />}
-        {!f.wrote && !f.pendingReset && advice.primaryAction !== 'review' && !startup && <CheckDetails session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} />}
-        <TroubleReport />
+        {(advice.primaryAction !== 'review' || !f.diagnosis) && <TroubleReport />}
       </div>
     </section>
   );
