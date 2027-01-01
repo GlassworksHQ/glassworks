@@ -16,7 +16,7 @@ package dev.glassworks.assist
  *
  * @param length how long the reply is
  * @param calledAt when Home Assistant was asked to play it
- * @param quietBefore the player's state was known then, and it wasn't playing
+ * @param stateBefore the player's state when the reply was sent, or null before its first report
  * @param answersFirst this player is known to answer before the sound is over, so a missing answer shows sooner
  * @param answeredEarly it did that lately, if only because somebody stopped the reply, so an answer doesn't show the end
  * @param after what the person picked for this speaker. With anything but a tap, [End.CHOSEN] says when that is reached
@@ -25,7 +25,7 @@ package dev.glassworks.assist
 internal class SpeakerReply(
     private val length: Long,
     private val calledAt: Long,
-    private val quietBefore: Boolean,
+    stateBefore: String?,
     private val answersFirst: Boolean,
     private val after: AfterQuestion = AfterQuestion.TAP,
     private val answeredEarly: Boolean = false,
@@ -49,8 +49,13 @@ internal class SpeakerReply(
     private var answeredAt: Long? = null
     private var failed = false
     private var lost = false
+    private var buffering = false
     private var playingAt: Long? = null
     private var stoppedAt: Long? = null
+
+    /** A new playing report can rule out a fallback even when the player never reported being quiet. */
+    val followPlayback = !busy(stateBefore)
+    private val quietBefore = stateBefore in AT_REST
 
     /** Nothing has happened that speaks against [End.QUIET]. */
     private var sure = quietBefore
@@ -75,7 +80,8 @@ internal class SpeakerReply(
 
     /** The player's state, as Home Assistant has it now. */
     fun state(value: String, at: Long) {
-        if (!quietBefore || lost) return // with music before, `playing` says nothing about the reply
+        if (!followPlayback || lost) return // with music before, `playing` says nothing about the reply
+        buffering = value == BUFFERING
         val started = playingAt
         when {
             value == PLAYING -> when {
@@ -130,7 +136,7 @@ internal class SpeakerReply(
         val stopped = stoppedAt
         val answered = answeredAt
         return when {
-            odd || played != null && stopped == null -> null // it still says that it plays
+            odd || buffering || played != null && stopped == null -> null // still loading or playing
             after == AfterQuestion.TAP -> null
             after == AfterQuestion.LENGTH -> (played ?: answered)?.let { maxOf(it + length, stopped ?: 0) }
             played != null -> stopped.takeIf { sure }
@@ -142,6 +148,8 @@ internal class SpeakerReply(
     companion object {
         const val PLAYING = "playing"
         const val BUFFERING = "buffering"
+
+        fun busy(state: String?) = state == PLAYING || state == BUFFERING
 
         /** The states of a player that is there and makes no sound. */
         val AT_REST = setOf("idle", "off", "standby", "on", "paused")

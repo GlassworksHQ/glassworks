@@ -196,6 +196,17 @@ class ReplyElsewhereTest {
         assertFalse(controller.answerByItself { false })
     }
 
+    @Test fun speakerCanVetoAutomaticListeningEvenDuringTheMuteCheck() {
+        reply()
+        done!!(ReplyEnd.UNSURE)
+        val before = requests().size
+        var quiet = true
+        controller.microphoneMuted = { quiet = false; false }
+        assertFalse(controller.answerByItself({ quiet }) { false })
+        assertEquals(before, requests().size)
+        assertTrue(controller.answerQuestion())
+    }
+
     @Test fun byItselfNeverWinsOverMuteALostConnectionOrTheEnd() {
         var muted = false
         controller.microphoneMuted = { muted }

@@ -672,12 +672,7 @@ class CoreSettings(
             options = {
                 val list = dashboards()
                 val cur = DashboardOptions.currentOption(prefs.urlSetting, prefs.settingBase, list)
-                // Home Assistant's select keeps the English words; the row names them in the panel's language.
-                DashboardOptions.pickerOptions(list, cur).map { it to when (it) {
-                    DashboardOptions.DEFAULT -> settingsText("settings.dashboard.default")
-                    DashboardOptions.CUSTOM -> settingsText("settings.dashboard.custom")
-                    else -> it
-                } }
+                DashboardOptions.pickerChoices(list, cur, settingsText("settings.dashboard.default"), settingsText("settings.dashboard.custom"))
             },
             perPanel = true,
         ) { option, done ->
