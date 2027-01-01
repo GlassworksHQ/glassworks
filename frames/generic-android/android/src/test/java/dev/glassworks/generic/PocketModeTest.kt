@@ -2023,6 +2023,7 @@ class PocketModeTest {
         assertEquals(listOf("$remote/lovelace/0?external_auth=1"), loads())
         pass(3_000)
         drawn()
+        awaitHomeChecked()
         leaveAndComeBack {}
         assertEquals("the working dashboard stays", 1, loads().size)
         ha.answers = { true }
@@ -2039,6 +2040,7 @@ class PocketModeTest {
         awaitStill("the fallback opens") { loads().firstOrNull() }
         pass(3_000)
         drawn()
+        awaitHomeChecked()
         val second = "https://second.example"
         val homes = KioskPrefs(app).homes!!
         assertEquals("$remote/lovelace/0?external_auth=1", loads().single())
@@ -2069,6 +2071,7 @@ class PocketModeTest {
         awaitStill("the local dashboard") { loads().firstOrNull() }
         pass(3_000)
         drawn()
+        awaitHomeChecked()
         val port = GeckoShadows.FakePort("$local/lovelace/0", true)
         GeckoShadows.messageDelegate!!.onConnect(port)
         network.set(null, { _: android.content.Context -> HomeNetwork(any = false) })
@@ -2120,6 +2123,7 @@ class PocketModeTest {
         awaitStill("the local dashboard") { loads().firstOrNull() }
         pass(3_000)
         drawn()
+        awaitHomeChecked()
         session.navigationDelegate!!.onLocationChange(session, "$local/lovelace/garden", emptyList(), false)
         val port = GeckoShadows.FakePort("$local/lovelace/garden", true)
         GeckoShadows.messageDelegate!!.onConnect(port)
@@ -3472,6 +3476,16 @@ class PocketModeTest {
     private fun <T> awaitStill(what: String, get: () -> T?): T {
         val end = System.nanoTime() + 10_000_000_000L
         while (true) { get()?.let { return it }; assertTrue(what, System.nanoTime() < end); Thread.sleep(10); shadowOf(Looper.getMainLooper()).idle() }
+    }
+
+    /**
+     * Once its first page is there, the app asks the home about itself and looks at its other addresses, on a thread of its
+     * own (`HaAuth.ensureHomeName`). If the page moves before that has its token, the app asks again from the new address, and
+     * then looks at the old one, at any moment. That request is the same as the one that looks for a better address for the
+     * dashboard. So a test that says who is asked, and when, waits here after [drawn]: from then on it's only for the dashboard.
+     */
+    private fun awaitHomeChecked() = awaitStill("the home said what it knows, and its other addresses were looked at") {
+        true.takeIf { HaAuth.heardFrom(KioskPrefs(app).homeId!!) && Thread.getAllStackTraces().keys.none { it.name == "ha-home-name" } }
     }
 
     /** The finder, over a home that can't be reached: "Open another home". */
