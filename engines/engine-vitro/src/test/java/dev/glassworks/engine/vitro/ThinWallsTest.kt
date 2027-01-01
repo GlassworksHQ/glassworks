@@ -20,6 +20,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -38,6 +39,9 @@ import java.util.zip.CRC32
 @Config(sdk = [34], application = Application::class)
 class ThinWallsTest {
     private val png = File("src/test/parity/fixtures/images/thin-walls.png").readBytes()
+    /** A test before this one may have left the pause after low memory on: it is the whole process's. */
+    @Before fun noPause() = PlanPng.resetForTests()
+
     private fun box(w: Int) = PictureBox(w, 0, true, 1440, filterPng = true)
     private fun read(w: Int, bytes: ByteArray = png) = checkNotNull(ImageBody.decodeBytes(bytes, box = box(w)))
 
