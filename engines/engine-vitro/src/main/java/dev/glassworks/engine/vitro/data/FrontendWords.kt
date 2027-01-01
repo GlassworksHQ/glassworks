@@ -37,6 +37,10 @@ internal class FrontendWords(
     /** The language asked for before the first paint: once is enough, what's missing comes after it. */
     @Volatile private var early: String? = null
 
+    /** Asked for before the first paint, and owed after it: a look at the start page, and one that the cache can't stand in for. */
+    @Volatile private var owesLook = false
+    @Volatile private var owesNow = false
+
     /** The connection this client started with ([HaWsTransport.generation]); -1 until there is one. */
     private val startGen = AtomicInteger(-1)
 
@@ -49,8 +53,9 @@ internal class FrontendWords(
 
     /**
      * The strings for the language in use now. [revalidate]: from HA's start page as it is now. [sameRelease]: on the connection
-     * this client started with, the cache will do if it's of the release this Home Assistant runs. [settled] hears whether Home
-     * Assistant gave them all; who waits for that waits for no paint.
+     * this client started with, the cache will do if it's of the release this Home Assistant runs. Not once Home Assistant has
+     * started or loaded an integration: the start page also names the modules of web cards ([HaResources]), and those may be new
+     * on the same release. [settled] hears whether Home Assistant gave them all; who waits for that waits for no paint.
      */
     fun ensure(revalidate: Boolean = false, sameRelease: Boolean = false, settled: ((Boolean) -> Unit)? = null) {
         val o = origin ?: return settled?.invoke(false) ?: Unit
@@ -58,7 +63,10 @@ internal class FrontendWords(
         val gen = transport.generation
         if (live()) startGen.compareAndSet(-1, gen)
         if (settled != null) return read(o, language, revalidate, settled)
-        if (deferral.deferStrings { if (live()) ensure(revalidate, sameRelease = true) }) {
+        if (revalidate) owesLook = true
+        if (revalidate && !sameRelease) owesNow = true
+        // A later ask takes this one's place until then: what it asked for stays owed.
+        if (deferral.deferStrings { if (live()) ensure(owesLook, sameRelease = !owesNow) }) {
             return HaFrontend.ensureCached(requester, o, language, missing = { readEarly(o, language) }, done = ::changed)
         }
         if (!sameRelease || gen != startGen.get()) return read(o, language, revalidate)

@@ -337,6 +337,50 @@ class FirstScreenReadyTest {
         }
     }
 
+    /** A pop-up opens over the finished view: a page that starts on its address isn't there to touch without it. */
+    @Test
+    fun aPageOnAPopUpsAddressIsReadyWithThePopUpOpen() {
+        val server = FakeHaServer()
+        val cards = heavyTileDashboard(60)
+        cards.getJSONArray("views").getJSONObject(0).getJSONArray("cards").put(
+            JSONObject().put("type", "custom:bubble-card").put("card_type", "pop-up").put("hash", "#kitchen").put("name", "Kitchen")
+                .put("cards", JSONArray().put(JSONObject().put("type", "tile").put("entity", "sensor.t_0"))),
+        )
+        server.dashboardConfig = cards
+        server.initialEntities = JSONObject().apply { for (i in 0 until 60) put("sensor.t_$i", JSONObject().put("s", "$i").put("a", JSONObject())) }
+        val url = "${FakeHaServer.BASE}/lovelace/0#kitchen"
+        val host = RecordingHost()
+        val engine = VitroEngine(
+            fallback = RecordingEngine(), enabled = { true },
+            settings = { dev.glassworks.engine.EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = url) },
+            tokenProvider = { _, done -> done(dev.glassworks.engine.vitro.data.HaToken.Ok(FakeHaServer.TOKEN)) },
+            socketFactory = server::connect,
+        ).also { it.warmStart = false }
+        try {
+            val page = engine.open(activity, host, Color.BLACK)
+            try {
+                activity.setContentView(page.view)
+                val vv = page.javaClass.getDeclaredField("vitroView").apply { isAccessible = true }.get(page) as VitroView
+                var now = 0L
+                vv.scheduler.sliceClock = { now += 25L; now }
+                vv.scheduler.postSlice = { task, _ -> queue.addLast(task); ({ queue.remove(task) }) }
+                page.load(url)
+                awaitCondition("sliced build started", tick = { idle() }) { vv.buildInProgress }
+                runNextChunk()
+                assertEquals("the view alone", 0, host.readyMessages().size)
+                assertFalse(vv.popUps.showing)
+                while (vv.buildInProgress && queue.isNotEmpty()) runNextChunk()
+                assertTrue("the pop-up is open", vv.popUps.showing)
+                assertEquals("and the page is ready", 1, host.readyMessages().size)
+            } finally {
+                page.close()
+            }
+        } finally {
+            engine.islandServer.stop()
+            server.shutdown()
+        }
+    }
+
     private fun RecordingHost.readyMessages() = portMessages.filter { it.optString("type") == "ready" }
 
     private fun findMasonryColumns(root: ViewGroup): List<LinearLayout> {

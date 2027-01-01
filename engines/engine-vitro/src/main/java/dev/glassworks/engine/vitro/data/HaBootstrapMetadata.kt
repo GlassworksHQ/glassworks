@@ -700,7 +700,7 @@ internal class HaBootstrapMetadata(
             if (!closed.get() && !displayCount.isLast(gen)) store.renotifyWordsIn()
         },
         loadedComponents = { gen -> initialComponents?.takeIf { it.first == gen }?.second },
-        onComponentsSettled = { if (!closed.get() && transport.isAuthenticated) words.ensure(revalidate = true, sameRelease = true) },
+        onComponentsSettled = { if (!closed.get() && transport.isAuthenticated) words.ensure(revalidate = true) },
         onComponentLoaded = core::componentLoaded,
     )
 
@@ -819,7 +819,7 @@ internal class HaBootstrapMetadata(
                 applyLocale { HaLocale.applyConfig(config) }
                 listener.onConfig(config)
             }
-            if (resources.onCoreConfig(config)) words.ensure(revalidate = true, sameRelease = true)
+            if (resources.onCoreConfig(config)) words.ensure(revalidate = true)
             generated.configChanged()
             defaultPanel.check()
             if (pathLock.locked { dashboardActive && retryOnStart == dashboardFetch && !core.dashboardsPending(drawnDashboard == requestedDashboardPath) }) {

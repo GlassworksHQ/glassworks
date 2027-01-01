@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * When the host's loading cover goes, for the native view on screen:
  * - **Early**, once its first screen is drawn and Home Assistant has answered for all its entities, while the cards below
- *   keep coming.
+ *   keep coming. Not on a pop-up's address: the pop-up comes with the whole view.
  * - **At the latest when the whole view is built**, with or without its states: they show as placeholders or as unavailable, as
  *   they do on a page that's open already. A view is always built: its waits for states and resources end by themselves.
  * - **After [LIMIT_MS] whatever happens**, should a build ever not end. The host says from this that a start got going.
@@ -75,6 +75,8 @@ internal class FirstScreenReady(
         if (!active()) return false
         if (view.currentViewBuilt) return true
         val index = view.currentViewIndex
+        // The address asks for a pop-up, which opens over the finished view: a tap meant for the page would land on it.
+        if (view.popUps.hashOn(index).isNotEmpty()) return false
         return view.firstScreenDrawn(index) && (!hasClient() || view.firstStatesIn(index))
     }
 

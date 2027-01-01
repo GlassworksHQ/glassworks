@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaToken
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,6 +138,64 @@ class FrontendStartupDeferralTest {
 
         upgraded.onFirstPaint()
         awaitCondition("GET / ran after first paint when ha_version changed") { asked.any { it == "$origin/" } }
+    }
+
+    /**
+     * An integration added to a running Home Assistant can bring modules for its start page (`add_extra_js_url`), and one that
+     * loads while it starts can too. The cached words are still of this release then, and say nothing about them.
+     */
+    @Test
+    fun anIntegrationThatLoadsHasTheStartPageReadAgainThoughTheReleaseIsTheSame() {
+        val clock = ManualClock()
+        fun client() = HaDashboardClient(
+            haBase = origin,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {},
+            scheduler = clock::schedule,
+            deferUntilFirstPaint = true,
+        ).also { clients += it }
+        fun startPageReads(): Int { HaFrontend.awaitIdle(); return asked.count { it == "$origin/" } }
+        fun loads(component: String) {
+            val waiting = clock.waiting()
+            server.pushEvent(
+                server.eventSubscriptionId("component_loaded")!!,
+                JSONObject().put("event_type", "component_loaded").put("data", JSONObject().put("component", component)),
+            )
+            awaitCondition("$component heard") { clock.waiting() > waiting }
+            clock.advance(500)
+        }
+
+        val first = client()
+        first.start("wall-test")
+        awaitCondition("first client connected") { server.commands("lovelace/config").isNotEmpty() }
+        first.onFirstPaint()
+        awaitCondition("words cached") { HaFrontend.cachedMatchesVersion(origin, "en", "2026.11.0") }
+        first.close()
+
+        // Running for longer than the one look a minute after the start.
+        asked.clear()
+        val running = client()
+        running.start("wall-test")
+        awaitCondition("second client connected") { server.commands("lovelace/config").size >= 2 }
+        running.onFirstPaint()
+        assertEquals("the cache is of this release", 0, startPageReads())
+        clock.advance(60_000)
+        assertEquals("the look a minute later", 1, startPageReads())
+        loads("acme_added")
+        assertEquals("the added integration's modules", 2, startPageReads())
+        running.close()
+
+        // Loaded before the first paint: read as soon as the page is there, not a minute later.
+        asked.clear()
+        val starting = client()
+        starting.start("wall-test")
+        awaitCondition("third client connected") { server.commands("lovelace/config").size >= 3 }
+        loads("acme_starting")
+        assertEquals("nothing before the first paint", 0, startPageReads())
+        starting.onFirstPaint()
+        assertEquals("right after it", 1, startPageReads())
     }
 
     @Test
