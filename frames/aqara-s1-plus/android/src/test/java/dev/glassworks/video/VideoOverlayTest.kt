@@ -169,6 +169,29 @@ class VideoOverlayTest {
         assertEquals(2, c.closed)
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun losingTheTextureReturnsTheDashboardUntilTheNextFrameEvenPausedOrStalled() {
+        val o = Mockup.show(VideoOverlay(Mockup.activity(), VideoHub()))
+        val blank = Bitmap.createBitmap(Mockup.W, Mockup.H, Bitmap.Config.ARGB_8888)
+        for (s in listOf(quiet, quiet.copy(phase = Phase.PAUSED), quiet.copy(stalled = true))) {
+            o.update(s)
+            Mockup.layout(o)
+            val texture = o.getChildAt(0) as VideoTexture
+            texture.rendered()
+            tap(o, 500f, 300f)
+            Mockup.idle()
+            Mockup.layout(o)
+            texture.lost()
+            assertFalse(o.back())
+            assertTrue(blank.sameAs(picture(o)))
+            o.refresh()
+            assertTrue(blank.sameAs(picture(o)))
+            texture.rendered()
+            assertTrue(o.back())
+            assertTrue(blank.sameAs(picture(o.getChildAt(1))))
+        }
+    }
+
     @Test fun goesThroughAnItemAndBack() {
         val hub = VideoHub()
         val c = Controls()

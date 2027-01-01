@@ -18,8 +18,8 @@ internal class FakeEngine : VideoEngine {
     @Volatile var headers: Map<String, String> = emptyMap()
     @Volatile var mimeType: String? = null
     var position = 0L
-    override fun load(url: String, startMs: Long, headers: Map<String, String>, mimeType: String?) {
-        this.headers = headers; this.mimeType = mimeType; stream = 1f
+    override fun load(url: String, startMs: Long, headers: Map<String, String>, mimeType: String?, initialGain: Float) {
+        this.headers = headers; this.mimeType = mimeType; stream = initialGain
         calls += "load $url $startMs"
     }
     override fun play() { calls += "play" }

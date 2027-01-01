@@ -76,7 +76,9 @@ data:
   data: '{"controls": false}'
 ```
 
-Tap the picture to bring up the controls, or use `stop_media` from Home Assistant on a frame without touch. Errors still appear. Audio-only links keep their usual pill.
+The clip stays silent until the first picture appears. If there's still no picture after 15 seconds, the panel stops the video and shows an error. Audio-only links play with their usual pill.
+
+Tap the picture to bring up the controls, or use `stop_media` from Home Assistant on a frame without touch.
 
 For a podcast with cover art:
 

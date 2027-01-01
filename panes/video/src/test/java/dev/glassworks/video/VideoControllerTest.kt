@@ -17,7 +17,88 @@ class VideoControllerTest {
     private val c = VideoController(engine, hub, out, main = { it() }, schedule = { ms, b -> timers += ms to b; { timers.removeAll { it.second === b } } })
 
     private val clip = VideoItem("https://cdn.example.com/clip.mp4", "Clip")
+    private val quiet = clip.copy(controls = false)
     private val ready = VideoEngine.Snapshot(playWhenReady = true, ready = true, durationMs = 60_000, seekable = true, hasVideo = true, width = 1920, height = 1080)
+
+    @Test fun endlessBufferingOfAQuietClipTimesOutOnceAndTheErrorCloses() {
+        c.play(quiet)
+        val deadline = timers.single()
+        assertEquals(15_000L, deadline.first)
+        repeat(3) { engine.report(VideoEngine.Snapshot(playWhenReady = true, buffering = true)) }
+        assertEquals(deadline, timers.single())
+        deadline.second()
+        assertEquals("stop", engine.calls.last())
+        assertEquals(Phase.ERROR, hub.state.phase)
+        assertTrue(!hub.state.displayError.isNullOrEmpty())
+        assertEquals(VideoController.ERROR_CLOSE_MS, timers.single().first)
+        timers.single().second()
+        assertEquals(Phase.IDLE, hub.state.phase)
+    }
+
+    @Test fun readyWithoutAPictureIsSilentAndStillHasADeadline() {
+        c.play(quiet)
+        assertEquals(0f, engine.stream, 0f)
+        engine.report(ready)
+        assertEquals(Phase.LOADING, hub.state.phase)
+        assertEquals(0f, engine.stream, 0f)
+        assertFalse("speaker true" in out.log)
+        assertFalse("hold true" in out.log)
+        timers.single().second()
+        assertEquals(Phase.ERROR, hub.state.phase)
+        assertEquals("stop", engine.calls.last())
+    }
+
+    @Test fun thePictureCanWinAtTheDeadlineAndLosingItDoesNotRestartTheClock() {
+        c.play(quiet)
+        val expire = timers.single().second
+        engine.report(ready)
+        val visible = ready.copy(pictureGeneration = hub.state.generation)
+        engine.report(visible)
+        assertTrue(timers.isEmpty())
+        expire() // Even a callback already in the queue is harmless.
+        assertEquals(Phase.PLAYING, hub.state.phase)
+        assertEquals(1f, engine.stream, 0f)
+        assertTrue(out.log.containsAll(listOf("speaker true", "hold true")))
+        for (lost in listOf(ready.copy(playWhenReady = false), ready.copy(ready = false, buffering = true))) {
+            engine.report(lost)
+            assertEquals(0f, engine.stream, 0f)
+            assertTrue(timers.isEmpty())
+            expire()
+            engine.report(lost.copy(pictureGeneration = visible.pictureGeneration))
+            assertEquals(if (lost.playWhenReady) Phase.PLAYING else Phase.PAUSED, hub.state.phase)
+            assertEquals(lost.buffering, hub.state.stalled)
+            assertEquals(1f, engine.stream, 0f)
+        }
+    }
+
+    @Test fun onlyTheCurrentGenerationCanStartOrExpireAndNormalPlaybackStillStartsRightAway() {
+        c.play(quiet)
+        val first = timers.single().second
+        c.play(quiet)
+        engine.report(ready.copy(pictureGeneration = 1))
+        first()
+        assertEquals(Phase.LOADING, hub.state.phase)
+        assertEquals(0f, engine.stream, 0f)
+        val second = timers.single().second
+        c.play(clip)
+        second()
+        assertTrue(timers.isEmpty())
+        engine.report(ready)
+        assertEquals(Phase.PLAYING, hub.state.phase)
+        assertEquals(1f, engine.stream, 0f)
+    }
+
+    @Test fun quietAudioStartsAsSoonAsTheTracksAreKnown() {
+        c.play(quiet)
+        assertEquals(0f, engine.stream, 0f)
+        engine.report(ready.copy(hasVideo = false))
+        assertFalse(hub.state.hasVideo)
+        assertEquals(Phase.PLAYING, hub.state.phase)
+        assertEquals(1f, engine.stream, 0f)
+        assertTrue(timers.isEmpty())
+        assertTrue("speaker true" in out.log)
+        assertFalse("hold true" in out.log)
+    }
 
     @Test fun playsAndHoldsTheScreenAndTheSpeaker() {
         c.play(clip)

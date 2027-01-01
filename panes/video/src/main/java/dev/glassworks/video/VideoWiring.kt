@@ -71,9 +71,13 @@ object VideoWiring {
         var mount: ((View, FrameLayout.LayoutParams) -> Unit)? = null
         var destroyed = false
         val layoutParams = FrameLayout.LayoutParams(-1, -1)
+        val shapeChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == VideoPrefs.KEY_FIT || key == null) real?.requestLayout()
+        }
 
         fun buildView(): VideoOverlay {
             val master = glassworks.volume(activity)
+            file.registerOnSharedPreferenceChangeListener(shapeChanged)
             return VideoOverlay(activity, hub).apply {
                 input = glassworks.frame.input
                 fit = { prefs.fit }
@@ -86,6 +90,7 @@ object VideoWiring {
                 artwork = Artwork::fetch
                 attachSurface = hub::surface
                 detachSurface = hub::detachSurface
+                onCoverageChanged = onShown
                 this.lights = lights
             }
         }
@@ -95,7 +100,6 @@ object VideoWiring {
             val existing = real
             if (existing != null) {
                 existing.update(s)
-                onShown(s.phase.shown)
                 return
             }
             if (!s.phase.shown) {
@@ -105,7 +109,6 @@ object VideoWiring {
             val created = buildView().also { real = it }
             mount?.invoke(created, layoutParams)
             created.update(s)
-            onShown(true)
         }
 
         val listener: (VideoState) -> Unit = { s -> host.post { applyState(s) } }
@@ -133,6 +136,7 @@ object VideoWiring {
                 destroyed = true
                 mount = null
                 hub.removeListener(listener)
+                file.unregisterOnSharedPreferenceChangeListener(shapeChanged)
                 real?.release()
             }
         }

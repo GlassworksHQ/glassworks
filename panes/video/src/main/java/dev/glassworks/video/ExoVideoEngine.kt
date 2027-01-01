@@ -52,6 +52,11 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
             (surface as? VideoTexture)?.rendered()
         }
 
+        override fun onSurfaceSizeChanged(width: Int, height: Int) {
+            // Media3 owns the SurfaceTextureListener and reports 0 x 0 when Android destroys the texture.
+            if (width == 0 && height == 0) (surface as? VideoTexture)?.lost()
+        }
+
         override fun onEvents(player: Player, events: Player.Events) = report(player)
 
         override fun onPlayerError(error: PlaybackException) {
@@ -94,17 +99,16 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
     }
 
     @androidx.annotation.OptIn(UnstableApi::class)
-    override fun load(url: String, startMs: Long, headers: Map<String, String>, mimeType: String?) {
+    override fun load(url: String, startMs: Long, headers: Map<String, String>, mimeType: String?, initialGain: Float) {
         val p = player()
         http?.setDefaultRequestProperties(headers)
         recoveries = 0
         liveSeen = false
-        stream = 1f
-        p.volume = volume()
-        p.setPlaybackSpeed(1f)
         // No start: the media's own default position, which for a live stream is its live edge (0 would be its oldest part).
         // A sender's HLS link may not end in .m3u8: its MIME type says what it is.
         val item = MediaItem.Builder().setUri(url).apply { mediaMime(mimeType)?.let(::setMimeType) }.build()
+        // Mute before switching a running player. Restore sound only after replacing the old item.
+        if (initialGain == 0f) p.volume = 0f
         // A type no module here plays (DASH, RTSP) throws while the source is made: report it, never crash the looper.
         try {
             if (startMs > 0) p.setMediaItem(item, startMs) else p.setMediaItem(item)
@@ -112,6 +116,9 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
             listener?.failed(VideoProblem.UNSUPPORTED, e.javaClass.simpleName)
             return
         }
+        stream = initialGain
+        p.volume = volume()
+        p.setPlaybackSpeed(1f)
         opens(p)
         p.playWhenReady = true
         p.prepare()
@@ -167,8 +174,11 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
 
     override fun attach(view: View?) {
         if (surface === view) return
+        val hadPicture = (surface as? VideoTexture)?.hasPicture == true
         surface = view
         player?.output(view)
+        // Replacing an activity's output needn't change its size, so there may be no size event.
+        if (hadPicture) player?.let(::report)
     }
 
     private fun ExoPlayer.output(view: View?) {
@@ -200,6 +210,7 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
             hasVideo = if (tracks.isEmpty) null else if (ready) tracks.isTypeSelected(C.TRACK_TYPE_VIDEO) else tracks.containsType(C.TRACK_TYPE_VIDEO),
             width = (size.width * size.pixelWidthHeightRatio).toInt(),
             height = size.height,
+            pictureGeneration = (surface as? VideoTexture)?.takeIf { it.hasPicture }?.generation,
         ))
     }
 

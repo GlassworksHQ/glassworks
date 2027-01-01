@@ -47,15 +47,19 @@ interface VideoVolume {
     fun mute(on: Boolean)
 }
 
-/** Media3 calls [rendered] for the output it actually drew into. */
-class VideoTexture(context: Context, private val firstFrame: (VideoTexture) -> Unit) : TextureView(context) {
+/** One play can outlive several Android surfaces. Each new one starts transparent. */
+class VideoTexture(context: Context, val generation: Int, private val changed: (VideoTexture) -> Unit) : TextureView(context) {
     init { alpha = 0f }
 
-    fun rendered() {
-        if (alpha == 0f) {
-            alpha = 1f
-            firstFrame(this)
-        }
+    val hasPicture get() = alpha == 1f
+
+    fun rendered() = picture(true)
+    fun lost() = picture(false)
+
+    private fun picture(visible: Boolean) {
+        if (visible == hasPicture) return
+        alpha = if (visible) 1f else 0f
+        changed(this)
     }
 }
 
@@ -98,6 +102,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
     var attachSurface: (View?) -> Unit = {}
     /** This layer goes: let go of its surface, unless a newer layer's surface took over. */
     var detachSurface: (View) -> Unit = {}
+    var onCoverageChanged: (Boolean) -> Unit = {}
     var now: () -> Long = SystemClock::uptimeMillis
         set(v) { field = v; halo.now = v }
 
@@ -109,7 +114,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
     private var surface: SurfaceView? = null
     private var texture: VideoTexture? = null
     private val quiet get() = texture != null
-    private val waiting get() = texture?.alpha == 0f
+    private val waiting get() = texture?.hasPicture == false
     private val controls = Controls(context)
 
     /** The audio halo, for a link with no picture. */
@@ -209,7 +214,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             val output = if (hideControls) texture ?: makeTexture() else surface ?: makeSurface()
             attachSurface(output)
         }
-        setBackgroundColor(if (mode == Mode.FULL && !waiting) Color.BLACK else Color.TRANSPARENT)
+        updateCoverage()
         relayout(force)
         controls.changed(before, s, newItem)
         controls.invalidate()
@@ -220,11 +225,20 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
     // A SurfaceView cuts a hole through the dashboard, even with a transparent background. A TextureView
     // can decode while transparent, then appear with its black bars in one draw. Give each play a fresh
     // output so Media3's first-frame event for the previous clip can't reveal this one.
-    private fun makeTexture() = VideoTexture(context) {
-        if (texture === it) setBackgroundColor(Color.BLACK)
+    private fun makeTexture() = VideoTexture(context, state.generation) {
+        if (texture === it) {
+            if (!it.hasPicture) controls.pictureLost()
+            updateCoverage()
+        }
     }.also {
         texture = it
         addView(it, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    private fun updateCoverage() {
+        val mode = mode(state)
+        setBackgroundColor(if (mode == Mode.FULL && !waiting) Color.BLACK else Color.TRANSPARENT)
+        onCoverageChanged(mode != Mode.NONE && !waiting)
     }
 
     private fun removeTexture() {
@@ -370,19 +384,27 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
 
         private val animate: Boolean get() = this@VideoOverlay.animate
 
+        fun pictureLost() {
+            resetControls(false)
+            stopTicking()
+        }
+
+        private fun resetControls(visible: Boolean) {
+            popover = Popover.NONE
+            scrubbing = false; volumeDrag = false
+            hits.clear()
+            feedback = null
+            tapToggled = false
+            lastTapSide = 0
+            show(visible, instant = true)
+        }
+
         fun changed(before: VideoState, s: VideoState, newItem: Boolean) {
             val t = now()
             // A new item: a new generation, or another item (a restarted pane can start its count where the last one was).
             if (s.phase.shown && newItem) {
                 startedAt = t
-                popover = Popover.NONE
-                // A drag on the last item's timeline or volume ends here: its fraction means nothing on this one.
-                scrubbing = false; volumeDrag = false
-                hits.clear()
-                feedback = null
-                tapToggled = false
-                lastTapSide = 0
-                show(s.item?.controls != false, instant = true)
+                resetControls(s.item?.controls != false)
                 lastTouch = t
             }
             if (s.phase == Phase.LOADING && before.phase != Phase.LOADING) loadingSince = t
