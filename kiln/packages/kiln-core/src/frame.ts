@@ -312,8 +312,9 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   };
   need(w, '', ['name', 'short', 'app', 'photoAlt', 'felPick']);
   const o = w as FrameWords;
-  for (const k of ['fastboot', 'connect'] satisfies AskKind[]) need(o.asks?.[k], `asks.${k}.`, ['title', 'body', 'pick']);
-  need(o.asks?.adb, 'asks.adb.', ['body', 'pick']);
+  const asks = (w as { asks?: Record<string, unknown> }).asks;
+  for (const k of ['fastboot', 'connect'] satisfies AskKind[]) need(asks?.[k], `asks.${k}.`, ['title', 'body', 'pick']);
+  need(asks?.adb, 'asks.adb.', ['body', 'pick']);
   if ('title' in o.asks.adb) throw new Error('installer.json words.asks.adb.title: Kiln says itself that the install isn\'t finished there');
   if (o.power !== undefined) need(o.power, 'power.', ['title', 'body', 'before']);
   need(o.drivers, 'drivers.', ['win', 'linux']);
