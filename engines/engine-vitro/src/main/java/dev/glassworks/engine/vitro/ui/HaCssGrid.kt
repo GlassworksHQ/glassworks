@@ -66,8 +66,9 @@ object HaCssGrid {
      * contributions are both their height (a block's are). Items one row tall size their row (its base size and growth
      * limit). Then, by span, the items that span several rows add what they lack: to the base sizes first, equally among
      * the rows still under their growth limit (a row nothing sizes has none), then past those limits, equally; then to
-     * the growth limits, equally among the rows that have none yet. A row nothing sized is its base size; every row ends
-     * at its growth limit, since the grid's height is its content.
+     * the growth limits, equally among the rows that have none yet. Every row such an item spans has a limit from then
+     * on, its base size where nothing was lacking: a taller item beside it grows the rows still without one. A row
+     * nothing sized is its base size; every row ends at its growth limit, since the grid's height is its content.
      */
     fun rows(count: Int, items: List<Item>, gap: Int): IntArray = rows(count, items, gap.toDouble())
 
@@ -115,8 +116,10 @@ object HaCssGrid {
             }
             // The growth limits: a row with none yet takes the share; past that, every row spanned.
             val plannedLimit = DoubleArray(count)
+            val spanned = BooleanArray(count)
             for (item in group) {
                 val tracks = item.row until item.row + item.span
+                for (t in tracks) spanned[t] = true
                 fun affected(t: Int) = if (limit[t] == inf) base[t] else limit[t]
                 val space = (if (exact) item.exact else item.height.toDouble()) - tracks.sumOf { t -> affected(t) } - gap * (item.span - 1)
                 if (space <= 0) continue
@@ -125,7 +128,8 @@ object HaCssGrid {
             }
             for (r in 0 until count) {
                 if (limit[r] == inf) {
-                    if (plannedLimit[r] > 0) limit[r] = base[r] + plannedLimit[r]
+                    // §11.5.1, step 3: with nothing planned too, the limit is the base size.
+                    if (spanned[r]) limit[r] = base[r] + plannedLimit[r]
                 } else {
                     limit[r] += plannedLimit[r]
                 }
