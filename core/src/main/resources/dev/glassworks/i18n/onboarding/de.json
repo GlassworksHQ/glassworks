@@ -221,7 +221,7 @@
   "onboarding.wifi.more.computer.text": "Schließe das Panel an und öffne Kiln.",
   "onboarding.wifi.more.cable": "Mit Kabel",
   "onboarding.wifi.more.cable.text": "Wenn dein Panel einen Netzwerkanschluss hat, stecke das Kabel ein. Die Einrichtung geht von selbst weiter.",
-  "onboarding.pin": "Die Einstellungen sind mit einer PIN gesperrt. Ändere das in den Einstellungen auf dem Panel oder schalte dort unter Sicherheit „Einrichtung über das Netzwerk erlauben“ ein.",
+  "onboarding.pin": "Die Einstellungen sind mit einer PIN gesperrt. Ändere das in den Einstellungen auf dem Panel oder schalte dort unter Sicherheit „Einrichtung über das Netzwerk zulassen“ ein.",
   "onboarding.signin.chosen": "Scanne diesen QR-Code mit deinem Handy, um dich bei der gewählten Instanz von Home Assistant anzumelden.",
   "onboarding.loading.other": "In deinem Netzwerk gibt es eine weitere Instanz von Home Assistant. Du kannst in den Einstellungen dieses Panels zu ihr wechseln.",
   "onboarding.offline.no_bluetooth": "{why}. Versuch es stattdessen mit Kiln an einem Computer. Wenn sonst nichts geht, gibt es im Menü des Panels unter {settings} auch eine WLAN-Seite, aber beim Öffnen vergisst das Panel seine gespeicherten Netzwerke.",

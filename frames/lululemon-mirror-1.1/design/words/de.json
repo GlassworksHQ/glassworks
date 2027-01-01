@@ -88,7 +88,7 @@
       "Ein serieller 1,8-V-USB-TTL-Adapter an A53_UART (hintere Abdeckung geöffnet) und ein USB-Datenkabel",
       "Die originalen boot0, boot_a, vbmeta_a und super bleiben unverändert; userdata wird einmal für den Software-Keymaster formatiert"
     ],
-    "wayBack": "Kiln sichert die Startsoftware deines Mirrors, bevor etwas geschrieben wird, und mit „Rückgängig“ spielst du sie wieder ein, damit er wieder sein eigenes System startet."
+    "wayBack": "Kiln sichert die Startsoftware deines Mirrors, bevor etwas geschrieben wird, und mit „Rückgängig machen“ spielst du sie wieder ein, damit er wieder sein eigenes System startet."
   },
   "frame": {
     "summary": "Nutzt die eingebaute Android-10-Platine weiter – kein Raspberry Pi nötig. Rückgängig machbare Kiln-Installation."
