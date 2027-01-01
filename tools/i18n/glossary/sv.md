@@ -17,7 +17,8 @@ until entity names are translated.
 | sign in / signed in | logga in / inloggad |  |
 | Manage page | hanteringssidan |  |
 | Settings → Devices & services | Inställningar → Enheter och tjänster | HA |
-| dashboard | instrumentpanel | HA |
+| dashboard | kontrollpanel (kontrollpanelen) | HA |
+| automation | automatisering (en automatisering) | HA; "Zigbee Home Automation" is a name |
 | entity / area | entitet / område | HA |
 | blueprint | ritning | HA |
 | backup | säkerhetskopia | HA |
