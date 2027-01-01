@@ -1725,6 +1725,8 @@ def cmd_coldstart(dev, a):
             entry["input"] = pl
         elif t == "camera":
             entry["camera"] = pl
+        elif t == "swipe-sheet":
+            entry.setdefault("swipe_sheets", []).append(pl)
         elif t == "dialog":
             # Protocol 3 (#211): one line per more-info dialog, after the swipes.
             entry.setdefault("dialogs", []).append(pl)

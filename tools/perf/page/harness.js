@@ -1089,7 +1089,12 @@
     });
     for (let i = 0; i < V.swipes; i++) {
       await swipe(i);
-      if (openDialog()) throw new Error("invalid swipe: unexpected dialog");
+      if (openDialog()) {
+        // HA took the swipe for a tap, so the round doesn't count (report.py invalid_swipe). Close the sheet and
+        // wait for its history entry to go, so neither is left for the next view, and say how that ended.
+        log({ t: "swipe-sheet", n: i, ...await settleDialogs([], C.DIALOG.settleMs) });
+        throw new Error("invalid swipe: unexpected dialog");
+      }
     }
     const fired = await dialogs(C.DIALOG.entities.slice(0, V.dialogs), V.tier);
     lastFired = fired;

@@ -912,6 +912,10 @@ def refdash(nonce, url):
             "raf": {"n": 30, "median_ms": 16.67, "p95_ms": 16.67, "jank_pct": 0, "frozen_pct": 0, "fps": 60},
             "raf_intervals": [16.7] * 30})
         C.sleep(0.2)
+        if i == 1 and os.environ.get("FAKE_SWIPE_SHEET"):
+            gw({"t": "swipe-sheet", "n": i, "closed": 1, "clean": True, "ms": 300})
+            gw({"t": "error", "message": "Error: invalid swipe: unexpected dialog"})
+            return
     # Protocol 3 (#211): HA's more-info dialogs, after the swipes (the runner sends dialogs=0 to the
     # HLS copies and a warm-up). Each opens in 10 ms, its 300 ms sheet runs at 60 fps and it settles
     # at 320 ms; the sensor's graph at 40 ms. FAKE_DIALOG_NEVER_OPENS=<view>: none opens there (HA

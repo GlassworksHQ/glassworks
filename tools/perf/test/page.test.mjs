@@ -103,7 +103,7 @@ test("each reference dashboard has at least everything the one below it has", ()
 
 // Execute the harness's view driver and positioning code with synthetic card rectangles.
 // Only the tasks themselves are stubs. The trace pins the order on main before the viewport fix.
-async function viewTrace(width, height, view, { touch = true, disappear = false, accidentalDialog = false } = {}) {
+async function viewTrace(width, height, view, { touch = true, disappear = false, sheet = null } = {}) {
   const source = readFileSync(new URL("../page/harness.js", import.meta.url), "utf8");
   const tasks = [];
   let y = 0;
@@ -135,8 +135,10 @@ async function viewTrace(width, height, view, { touch = true, disappear = false,
         y -= 2000;
       }
     },
-    performance, lastFired: [], dialogAsks: [], settleDialogs: () => ({ clean: true }),
-    startTicks: noop, unwatch: noop, log: noop, syncClock: noop, roomToFlick: noop, settleView: noop,
+    performance, lastFired: [], dialogAsks: [],
+    settleDialogs: () => sheet?.settle() ?? { clean: true },
+    startTicks: noop, unwatch: noop, syncClock: noop, roomToFlick: noop, settleView: noop,
+    log: (m) => { if (m.t === "swipe-sheet") sheet.note(m); },
     navigate: () => tasks.push("navigate"), trackCameras: () => { if (count) tasks.push("first picture"); },
     reportUsable: () => ({ interactive_ms: 0 }), watch: () => new Map(live.map((el, i) => [i, el])),
     toggleCard: () => toggle, stream: noop, within: noop,
@@ -145,7 +147,9 @@ async function viewTrace(width, height, view, { touch = true, disappear = false,
       assert.ok(group.includes(toggle) && group.every(env.inView));
       tasks.push("updates");
     },
-    input: () => tasks.push("tap"), openDialog: () => accidentalDialog, swipe: () => tasks.push("swipe"), dialogs: (entities) => { if (entities.length) tasks.push("dialogs"); },
+    input: () => tasks.push("tap"), openDialog: () => sheet?.open ?? false,
+    swipe: (i) => { sheet?.swipe(i); tasks.push("swipe"); },
+    dialogs: (entities) => { if (entities.length) tasks.push("dialogs"); },
     camerasStart: () => { if (count) tasks.push("camera start"); }, camerasEnd: () => tasks.push("camera end"),
   };
   const functions = [
@@ -161,8 +165,23 @@ async function viewTrace(width, height, view, { touch = true, disappear = false,
   return { tasks, hidden: videos.filter((v) => v.occluded).length };
 }
 
-test("an unintended dialog stops the view before timed More Info", async () => {
-  await assert.rejects(viewTrace(1024, 600, "light", { accidentalDialog: true }), /invalid swipe: unexpected dialog/);
+test("a sheet opened by a swipe is closed and noted, and stops the view before the next swipe and timed More Info", async () => {
+  for (const clean of [true, false]) {     // false: HA still holds it at the deadline
+    const did = [];
+    const sheet = {
+      open: false,
+      swipe(i) { did.push(`swipe ${i}`); this.open = i === 1; },
+      settle() {
+        if (!this.open) return { clean: true, closed: 0 };      // the check before the view opens
+        did.push("close");
+        this.open = !clean;
+        return { clean, closed: 1 };
+      },
+      note(m) { did.push([m.n, m.closed, m.clean].join()); },
+    };
+    await assert.rejects(viewTrace(1024, 600, "light", { sheet }), /invalid swipe: unexpected dialog/);
+    assert.deepEqual(did, ["swipe 0", "swipe 1", "close", `1,1,${clean}`]);
+  }
 });
 
 test("protocol 1 keeps camera playback concurrent on the published layouts", async () => {

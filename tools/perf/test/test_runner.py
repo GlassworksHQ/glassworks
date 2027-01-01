@@ -1641,6 +1641,16 @@ class LongLines(unittest.TestCase):
         self.assertEqual(c["bad_page_lines"], 4)                         # each page's
         self.assertEqual([e["lost_lines"] for e in c["tiers"].values()], [1, 1, 1, 1])
 
+    def test_a_sheet_opened_by_a_swipe_is_recorded_apart_from_timed_dialogs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p, c = refstart(tmp, FAKE_SWIPE_SHEET="1")
+            self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+            self.assertEqual(report.invalid_swipe(c, []), "light: invalid swipe (unexpected dialog)")
+            light = c["tiers"]["light"]
+            self.assertEqual([(x["n"], x["closed"], x["clean"]) for x in light["swipe_sheets"]], [(1, 1, True)])
+            self.assertEqual(len(light["swipes"]), 2)
+            self.assertNotIn("dialogs", light)
+
     def test_a_lost_scroll_step_is_counted_and_makes_it_provisional(self):
         """A swipe answered with no scroll step back would leave 5 of 6 swipes pooled, unremarked."""
         tmp = tempfile.mkdtemp()
