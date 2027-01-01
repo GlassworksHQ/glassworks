@@ -915,7 +915,7 @@
   "keep.outcome.same": "Mismo dispositivo",
   "keep.outcome.same.body": "Glassworks ha restaurado tu clave de conexión de Home Assistant, así que sigue siendo el mismo dispositivo.",
   "keep.outcome.notAdded": "No añadido aún",
-  "keep.outcome.notAdded.body": "Añade el dispositivo en Configuración → Dispositivos y servicios, en la sección Descubiertos.",
+  "keep.outcome.notAdded.body": "Añade el dispositivo en Configuración → Dispositivos y servicios, en la sección Descubierto.",
   "keep.outcome.confirm": "Confirma una vez",
   "keep.outcome.refused": "Glassworks no pudo restaurar la clave de conexión guardada.",
   "keep.outcome.unread": "Kiln no pudo leer la clave de conexión existente antes de reinstalar.",
