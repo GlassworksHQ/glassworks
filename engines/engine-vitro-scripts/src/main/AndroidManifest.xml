@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Runs scripts from people's dashboards (README.md). isolatedProcess: no permission, no file of the app's, no network.
+             It starts when a card first needs it, never by itself. -->
+        <service
+            android:name="dev.glassworks.scripts.ScriptService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":scripts" />
+    </application>
+</manifest>

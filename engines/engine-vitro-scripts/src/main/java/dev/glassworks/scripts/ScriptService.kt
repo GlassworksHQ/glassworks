@@ -1,0 +1,150 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.scripts
+
+import android.app.Service
+import android.content.Intent
+import android.os.Binder
+import android.os.IBinder
+import android.os.Parcel
+
+/**
+ * The engine in a process of its own that Android gives no rights (`isolatedProcess`): a user id of its own, none of the
+ * app's files or permissions, no network. It holds no token and no connection, and can only answer [ScriptProcess].
+ *
+ * Glassworks' app classes do nothing when a process starts, so this one runs none of the app.
+ */
+open class ScriptService : Service() {
+    /** The tests' own also tries what the process can reach. */
+    internal open fun binder() = ScriptBinder()
+
+    /** An engine for each [ScriptConnection], whose intents differ. */
+    override fun onBind(intent: Intent): IBinder = binder()
+
+    /** The app let go: nothing may outlive that, least of all a script that hangs. */
+    override fun onUnbind(intent: Intent): Boolean {
+        android.os.Process.killProcess(android.os.Process.myPid())
+        return false
+    }
+}
+
+/** The calls [ScriptProcess] makes, and the two it takes back while one is under way. */
+internal object Wire {
+    const val OPEN = IBinder.FIRST_CALL_TRANSACTION
+    const val SPACE = OPEN + 1
+    const val PUT = OPEN + 2
+    const val RUN = OPEN + 3
+    const val FORGET = OPEN + 4
+
+    /** Back to the app: one state, and a part of all of them. */
+    const val STATE = OPEN
+    const val PART = OPEN + 1
+
+    /** What one message carries, well under Android's 1 MB for everything a process has under way. */
+    const val MESSAGE = 200_000
+}
+
+internal open class ScriptBinder : Binder() {
+    private var engine: NativeEngine? = null
+    private var home: IBinder? = null
+
+    override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+        if (code !in Wire.OPEN..Wire.FORGET || reply == null) return super.onTransact(code, data, reply, flags)
+        synchronized(this) { answer(code, data, reply) }
+        return true
+    }
+
+    private fun answer(code: Int, data: Parcel, reply: Parcel) {
+        if (code == Wire.OPEN) {
+            home = data.readStrongBinder()
+            val memory = data.readLong()
+            engine?.close()
+            engine = null
+            engine = runCatching { NativeEngine(memory) { App(it) } }.getOrNull()
+            reply.writeInt(if (engine != null) 1 else 0)
+            return
+        }
+        // None, or spent: the app starts a new process.
+        val e = engine?.takeUnless { it.spent }
+        if (e == null) { reply.writeInt(GONE); return reply.writeInt(0) }
+        when (code) {
+            Wire.SPACE -> {
+                val name = data.createByteArray()
+                val source = data.createByteArray()
+                reply.writeInt(if (name != null && source != null && e.space(name, source)) 1 else 0)
+            }
+            Wire.PUT -> {
+                repeat(data.readInt()) { data.createByteArray()?.let { id -> e.put(id, data.createByteArray()) } }
+                reply.writeInt(if (e.spent) GONE else 1)
+            }
+            Wire.RUN -> run(e, data, reply)
+            Wire.FORGET -> {
+                val reader = data.readInt()
+                e.forget(reader)
+                // The space may keep something for it too.
+                e.call(data.createByteArray()!!, FORGET, reader, NOTHING, FORGET_MS, arrayOfNulls(2))
+                reply.writeInt(1)
+            }
+        }
+    }
+
+    private fun run(e: NativeEngine, data: Parcel, reply: Parcel) {
+        val done = ArrayList<Pair<Int, Array<ByteArray?>>>()
+        var size = 0
+        repeat(data.readInt()) {
+            val reader = data.readInt()
+            val space = data.createByteArray()!!
+            val args = data.createByteArray()!!
+            val ms = data.readInt()
+            if (e.spent || size > Wire.MESSAGE) return@repeat // the app asks again for those without an answer
+            val out = arrayOfNulls<ByteArray>(2)
+            done += e.call(space, RUN, reader, args, ms, out) to out
+            size += out.sumOf { it?.size ?: 0 }
+        }
+        reply.writeInt(if (e.spent) 1 else 0)
+        reply.writeInt(done.size)
+        for ((status, out) in done) { reply.writeInt(status); out.forEach(reply::writeByteArray) }
+    }
+
+    /** The states, asked of the app in the middle of a call. */
+    private inner class App(private val engine: NativeEngine) : EngineHome {
+        override fun state(id: ByteArray): ByteArray? = ask(Wire.STATE, { writeByteArray(id) }) { createByteArray() }
+
+        override fun all(): Boolean {
+            var from = 0
+            while (from >= 0) from = ask(Wire.PART, { writeInt(from) }) {
+                val next = readInt()
+                repeat(readInt()) { engine.put(createByteArray()!!, createByteArray()) }
+                next
+            }
+            return from == ALL_GIVEN
+        }
+
+        private fun <T> ask(code: Int, write: Parcel.() -> Unit, read: Parcel.() -> T): T {
+            val data = Parcel.obtain()
+            val reply = Parcel.obtain()
+            try {
+                data.write()
+                home!!.transact(code, data, reply, 0)
+                return reply.read()
+            } finally {
+                data.recycle()
+                reply.recycle()
+            }
+        }
+    }
+
+    internal companion object {
+        const val GONE = -1
+        private const val FORGET_MS = 50
+        private val RUN = "run".toByteArray()
+        private val FORGET = "forget".toByteArray()
+        private val NOTHING = "null".toByteArray()
+
+        /** [Wire.PART]'s next place once there is none, and where it can't give them. */
+        const val ALL_GIVEN = -1
+        const val CANNOT = -2
+    }
+}

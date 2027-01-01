@@ -161,6 +161,17 @@ carry it.
     Mark Olesen), Ooura FFT (Copyright Takuya Ooura, 1996-2001), spl_sqrt_floor (Wilco Dijkstra, public domain).
     Their notices, verbatim, are in `LICENSES/LicenseRef-libwebrtc-notices.txt`.
 
+### QuickJS (scripts in dashboards)
+
+[`engines/engine-vitro-scripts`](engines/engine-vitro-scripts/README.md) runs the JavaScript in people's dashboards. Its native
+library, `libscripts.so` (one per ABI), is QuickJS with a thin layer of our own.
+
+- **quickjs-ng** 0.19.0: `quickjs.c`, `libregexp.c`, `libunicode.c` and `dtoa.c`, compiled unchanged from
+  https://github.com/quickjs-ng/quickjs (tag `v0.19.0`), which `native/build.sh` downloads by hash. MIT,
+  Copyright (c) 2017-2026 Fabrice Bellard, Copyright (c) 2017-2024 Charlie Gordon, Copyright (c) 2023-2026 Ben Noordhuis,
+  Copyright (c) 2023-2026 Saúl Ibarra Corretgé.
+- **Unicode data** in `libunicode.c`: tables made from the Unicode Character Database. Unicode-3.0, Copyright © 1991-2025 Unicode, Inc.
+
 ### Libraries the app uses directly
 
 - **LiteRT** (formerly TensorFlow Lite) 1.4.1: `com.google.ai.edge.litert:litert:1.4.1`,

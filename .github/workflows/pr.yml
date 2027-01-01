@@ -131,6 +131,7 @@ jobs:
       raop: ${{ steps.pick.outputs.raop }}
       urlcast: ${{ steps.pick.outputs.urlcast }}
       avtransport: ${{ steps.pick.outputs.avtransport }}
+      script_engine: ${{ steps.pick.outputs.script_engine }}
       libs_api23: ${{ steps.pick.outputs.libs_api23 }}
       api23: ${{ steps.pick.outputs.api23 }}
       libs_publish: ${{ steps.pick.outputs.libs_publish }}
@@ -616,7 +617,7 @@ jobs:
   # beside the unit tests rather than after them, plus each library's interop check gated on its own library.
   app-apk:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false' || needs.changes.outputs.raop != 'false' || needs.changes.outputs.urlcast != 'false' || needs.changes.outputs.avtransport != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false' || needs.changes.outputs.raop != 'false' || needs.changes.outputs.urlcast != 'false' || needs.changes.outputs.avtransport != 'false' || needs.changes.outputs.script_engine != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -729,6 +730,14 @@ jobs:
           report=libs/avtransport/build/test-results/testDebugUnitTest/TEST-dev.glassworks.avtransport.ControlPointInteropTest.xml
           AVTRANSPORT_PYTHON="$RUNNER_TEMP/upnp-venv/bin/python" ./gradlew \
             :avtransport:testDebugUnitTest --tests dev.glassworks.avtransport.ControlPointInteropTest --rerun || { cat "$report"; exit 1; }
+
+      # Scripts from people's dashboards run in this C code (engines/engine-vitro-scripts): every allocation fails once, and
+      # broken scripts in bulk. 32-bit too, as most panels are: with the NDK, which makes a program this runner can start.
+      - name: The script engine under sanitizers, 64 and 32 bit
+        if: needs.changes.result != 'success' || needs.changes.outputs.script_engine != 'false'
+        run: |
+          sdkmanager --install "ndk;27.2.12479018"
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" engines/engine-vitro-scripts/native/check.sh
           grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: the test skipped"; exit 1; }
 
       - name: The machine after a failed build

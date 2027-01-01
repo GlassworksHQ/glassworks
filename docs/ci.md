@@ -72,6 +72,7 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | app-apk: AirPlay receiver interop (pyatv) | `libs/raop`, `libs/synced-audio`, `build-logic`, `!**/*.md` |
 | app-apk: FCast receiver interop (FUTO SDK) | `libs/urlcast`, `build-logic`, `!**/*.md` |
 | app-apk: DLNA renderer interop (async_upnp_client) | `libs/avtransport`, `build-logic`, `!**/*.md` |
+| app-apk: the script engine under sanitizers | `engines/engine-vitro-scripts/native`, `engines/engine-vitro-scripts/src/main/resources` |
 | libs-api23: lint at minSdk 23 | `libs`, `build-logic`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**` |
 | api23 and api23-generic-lint | `libs`, `core`, `pane-api`, `engines`, `panes`, `build-logic`, `frames/*/android`, `frames/*/panes`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `tools/legacy` |
 | libs-publish | `libs`, `build-logic`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `tools/release/check-lib-artifact.sh`, `tools/release/lib-consumer-check.sh`, `shards`, `packages/shard-cli`, `skills/glassworks-shard`, `tools/shards/build-all.sh` |
@@ -129,7 +130,7 @@ Android PR in a shared pool (see above).
 
 | Job | What | Runs |
 |---|---|---|
-| `conformance (API 23, 26, 29, 34)` | The core's conformance test (`core/src/androidTest`), and on API 23 and 34 the [engine contract](engine-contract.md) (`engines/conformance`) on the same emulator | push to `main` when Android code changes, nightly at 03:17 UTC (`pr.yml`'s time), by hand |
+| `conformance (API 23, 26, 29, 34)` | The core's conformance test (`core/src/androidTest`), from API 26 the script engine's process ([engine-vitro-scripts](../engines/engine-vitro-scripts/README.md)), and on API 23 and 34 the [engine contract](engine-contract.md) (`engines/conformance`) on the same emulator | push to `main` when Android code changes, nightly at 03:17 UTC (`pr.yml`'s time), by hand |
 | `libs-api23` | `esphome-api-android`, `improv` and `ha-webrtc` androidTest on Android 6 | the same |
 | `legacy-verify` | The generic app's legacy APK (the Mirror's) installed on Android 6: fails when its verifier rejects a Glassworks class (`tools/legacy/verify-api23.sh`, #435). Before a Mirror flash, run the script on the build you flash | the same |
 | `Vitro cameras on API 23, 29` (`vitro-camera`) | Vitro's camera end-to-end test ([tools/vitro-camera-e2e](../tools/vitro-camera-e2e/README.md)): a live camera card over each transport Vitro plays, against Clarity's fake Home Assistant on the runner, checked on screen | the same |

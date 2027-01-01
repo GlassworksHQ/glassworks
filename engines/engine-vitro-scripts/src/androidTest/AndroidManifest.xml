@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- On purpose: Glassworks has it too. The service below can't open a socket although its app may. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application>
+        <!-- ScriptService, with a few calls more that try what its process can reach. -->
+        <service
+            android:name="dev.glassworks.scripts.ReachService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":reach" />
+    </application>
+</manifest>
