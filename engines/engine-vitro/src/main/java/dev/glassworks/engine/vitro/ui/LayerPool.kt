@@ -110,7 +110,9 @@ internal class LayerPool(context: Context) {
         return true
     }
 
+    /** The still cards beside [card] take their own layers meanwhile: each frame would draw them anew else. */
     private fun releaseLayersCovering(card: View) {
+        val lifted = ArrayList<View>(1)
         var v: View? = card.parent as? View
         while (v != null && v !is VitroView) {
             if (v.layerType == View.LAYER_TYPE_HARDWARE) {
@@ -119,10 +121,12 @@ internal class LayerPool(context: Context) {
                     check.budget.release(v)
                     liftedAncestors.add(v)
                     restorableOnShow.remove(v)
+                    lifted += v
                 }
             }
             v = v.parent as? View
         }
+        lifted.forEach(::restoreChildCardLayers)
     }
 
     internal fun hasActiveMover(v: View): Boolean {
