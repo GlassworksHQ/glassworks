@@ -29,6 +29,7 @@ import dev.glassworks.pane.SettingsSection
 import dev.glassworks.screen.AmbientLight
 import dev.glassworks.screen.ProximityPresence
 import dev.glassworks.shelly_x2i.R
+import dev.glassworks.shellyxl.relay.BaseReport
 import dev.glassworks.shellyxl.relay.RelayDefinition
 import dev.glassworks.shellyxl.relay.SysfsRelayDriver
 import dev.glassworks.update.AppVersion
@@ -98,6 +99,7 @@ class ShellyX2iFrame(
                 offValue = SysfsRelayDriver.ACTIVE_HIGH_OFF,
             ),
             hasButtons = false,
+            baseReport = BaseReport(prop)::read,
         )
     }
 

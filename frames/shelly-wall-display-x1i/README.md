@@ -78,15 +78,23 @@ What works today on real hardware (verified through stock Shelly `2.8.7`, with S
 If Home Assistant stops answering, the relays fill the screen, one lamp each: tap a lamp to switch it. Name
 them on the relay page, or from Home Assistant with *Relay N name* (off until you enable them).
 
-On the panel or in Manage, open **Relay → Wall base** and choose **1 output** for the included base.
-The default is **2 outputs** so existing installations keep both controls. Choosing one hides relay 2
-and its name on the panel, in Manage and in Home Assistant. When you choose **1 output**, the app
-checks relay 2. If it's on or the app can't read its state, the app keeps both controls.
-Changing the setting never switches a load. Choose **2 outputs** to bring back the second control
-and its saved name.
+The panel finds its wall base by itself, so there's nothing to set. **Relay**, on the panel or in Manage, shows it as
+**Wall base**, and Home Assistant gets a switch for each relay the base has:
+
+| Wall base | Relay controls |
+|---|---|
+| One output (the included base) | Relay 1 |
+| Two outputs | Relay 1 and relay 2 |
+| Dimmer | None. Glassworks can't control the dimmer yet |
+| None (the panel runs on USB) | None |
+| Not detected | Relay 1 and relay 2, so a working control never disappears |
+
+Shelly's firmware measures the base once, when the panel starts, so restart the panel if you change the base while it
+runs on USB. A relay that is on, or can't be read, keeps its control until it's off. Glassworks never switches a relay
+because of the base it found. We've checked the one-output base on a real X1i; the other three come from Shelly's own app
+([how it works](research/wall-base.md)).
 
 The relays and the wired wall switch are verified on a powered wall base.
-[Automatic base detection](research/wall-base.md) is still unverified.
 
 ## Install
 
@@ -162,6 +170,7 @@ Engineering notes for the Wall Display X1i ([see all research notes](../../docs/
 - [hardware.md](research/hardware.md): Day-1 bring-up on real hardware, rear pinhole RockUSB Loader entry, unsigned
   legacy U-Boot read-wall lift, verified stock backup/restore, Stargate 2.7.1 analysis, and full hardware interface
   inventory
+- [wall-base.md](research/wall-base.md): how the X1i and X2i tell which power base is behind them
 
 ## Credits
 

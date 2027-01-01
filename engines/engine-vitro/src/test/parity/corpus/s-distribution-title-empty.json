@@ -1,0 +1,67 @@
+{
+ "title": "card:distribution: title = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "title",
+   "arm": "empty"
+  }
+ ],
+ "card": {
+  "type": "distribution",
+  "entities": [
+   "sensor.oven_power",
+   "sensor.heat_pump_power",
+   "sensor.office_power",
+   "sensor.dryer_power"
+  ],
+  "title": ""
+ },
+ "fixture": {
+  "states": {
+   "sensor.oven_power": {
+    "state": "1.25",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "kW",
+     "device_class": "power",
+     "friendly_name": "Oven"
+    }
+   },
+   "sensor.heat_pump_power": {
+    "state": "830",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Heat pump"
+    }
+   },
+   "sensor.office_power": {
+    "state": "215.4",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Office"
+    }
+   },
+   "sensor.dryer_power": {
+    "state": "0",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Dryer"
+    }
+   }
+  }
+ }
+}

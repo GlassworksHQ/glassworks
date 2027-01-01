@@ -1,6 +1,6 @@
 {
   "gestures.event": "Gest",
-  "gestures.intro": "Varje gest meddelar Home Assistant genom panelens händelse ”Gest”, så en automation kan göra vad som helst med den. Instrumentpanelen får också dina tryck, så välj platser där ett tryck inte gör något annat.",
+  "gestures.intro": "Varje gest meddelar Home Assistant genom panelens händelse ”Gest”, så en automatisering kan göra vad som helst med den. Kontrollpanelen får också dina tryck, så välj platser där ett tryck inte gör något annat.",
   "gestures.noTouch": "Den här panelen har ingen pekskärm, så det finns inga gester att använda.",
   "gestures.does.event": "Meddela bara Home Assistant",
   "gestures.does.next": "Nästa vy",
@@ -12,7 +12,7 @@
   "gestures.viewHint": "Dess sökväg, till exempel /lovelace/kitchen",
   "gestures.views": "Vyer att bläddra mellan",
   "gestures.viewsHint": "Deras sökvägar i ordning, till exempel /lovelace/kitchen",
-  "gestures.now": "Instrumentpanelen visar nu {path}",
+  "gestures.now": "Kontrollpanelen visar nu {path}",
   "gestures.sequence": "Hörnföljd",
   "gestures.sequenceHint": "Tryck på fyra hörn i din egen ordning. Det gömmer en vy, men låser den inte.",
   "gestures.corner": "Hörn {n, number}",

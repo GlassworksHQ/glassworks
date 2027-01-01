@@ -83,11 +83,12 @@ internal fun haCardHeader(ctx: VitroCardContext, title: String): View {
 
 /**
  * A line of a title's font on `--ha-line-height-condensed` with an icon of [icon] px in it, inline with `vertical-align: middle`: the icon's
- * middle sits half the x-height above the baseline, and one that's too tall for the line makes it taller. All in px.
+ * middle sits half the x-height above the baseline, and one that's too tall for the line makes it taller. All in px. [lineHeight]: another
+ * text's line, in its size.
  */
-internal class TitleIconLine(paint: android.graphics.Paint, icon: Float) {
+internal class TitleIconLine(paint: android.graphics.Paint, icon: Float, lineHeight: Float = 1.2f) {
     /** The line without the icon, and with it. */
-    val line = 1.2f * paint.textSize
+    val line = lineHeight * paint.textSize
     val height: Float
 
     /** How far down in it the icon starts, and the line the text has without the icon. */

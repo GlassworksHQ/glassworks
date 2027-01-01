@@ -77,6 +77,17 @@ class LayoutPlacementTest {
         assertArrayEquals(intArrayOf(56, 56), HaCssGrid.rows(2, listOf(HaCssGrid.Item(0, 2, 120)), 8))
     }
 
+    @Test fun rowsASpanningCardFilledKeepTheirHeightForATallerOne() {
+        // Heading, then 2 rows over 3 in one column and 3 over 2 in the other (Chromium 155 and Firefox 159). The 2-row
+        // cards leave their rows full, so each 3-row card gives all it lacks to the row they share.
+        val items = listOf(HaCssGrid.Item(0, 1, 26), HaCssGrid.Item(1, 2, 120), HaCssGrid.Item(1, 3, 184), HaCssGrid.Item(3, 3, 184), HaCssGrid.Item(4, 2, 120))
+        assertArrayEquals(intArrayOf(26, 56, 56, 56, 56, 56), HaCssGrid.rows(6, items, 8))
+        // The same where the cards have heights of their own.
+        assertArrayEquals(intArrayOf(40, 40, 104), HaCssGrid.rows(3, listOf(HaCssGrid.Item(0, 2, 88), HaCssGrid.Item(0, 3, 200)), 8))
+        // A row no 2-row card spans has no limit yet, and takes it all.
+        assertArrayEquals(intArrayOf(56, 56, 120, 56, 56), HaCssGrid.rows(5, listOf(HaCssGrid.Item(0, 2, 120), HaCssGrid.Item(3, 2, 120), HaCssGrid.Item(0, 5, 376)), 8))
+    }
+
     @Test fun stackInCardWeighsItsInnerStack() {
         // stack-in-card 0.2.0's getCardSize is its `${mode}-stack`'s. Vitro places HA's settled layout: once the stack
         // is on the page its cards have `hass`, so the Mushroom light inside has its state and its brightness bar, and

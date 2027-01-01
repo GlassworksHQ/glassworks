@@ -1,0 +1,81 @@
+{
+ "title": "card:distribution: sensor.oven_power becomes unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "sensor.dryer_power": "0",
+  "sensor.heat_pump_power": "830",
+  "sensor.office_power": "215.4",
+  "sensor.oven_power": "unavailable"
+ },
+ "transition": {
+  "states": {
+   "sensor.oven_power": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "kW",
+     "device_class": "power",
+     "friendly_name": "Oven"
+    }
+   }
+  },
+  "source": []
+ },
+ "card": {
+  "type": "distribution",
+  "entities": [
+   "sensor.oven_power",
+   "sensor.heat_pump_power",
+   "sensor.office_power",
+   "sensor.dryer_power"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.oven_power": {
+    "state": "1.25",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "kW",
+     "device_class": "power",
+     "friendly_name": "Oven"
+    }
+   },
+   "sensor.heat_pump_power": {
+    "state": "830",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Heat pump"
+    }
+   },
+   "sensor.office_power": {
+    "state": "215.4",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Office"
+    }
+   },
+   "sensor.dryer_power": {
+    "state": "0",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Dryer"
+    }
+   }
+  }
+ }
+}

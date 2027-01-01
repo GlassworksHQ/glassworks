@@ -600,6 +600,8 @@ def tier_run(tier, entry, presents_ms):
     proto, clarity = page_version(page)
     out = {"tier": tier, "css": page and page.get("css"), "dpr": page and page.get("dpr"),
            "protocol": proto, "clarity": clarity}
+    if entry.get("swipe_sheets"):
+        out["swipe_sheets"] = [{k: sheet[k] for k in ("n", "closed", "clean")} for sheet in entry["swipe_sheets"]]
     if entry.get("content_gone"):
         return lost(tier, out, entry["content_gone"])
     if entry.get("timed_out_s") and "invalid swipe:" in (entry.get("error") or ""):
@@ -2700,6 +2702,11 @@ def markdown(rep):
             if k:
                 out.append(f"{t}: scrolling from rAF only in {k} run(s): SurfaceFlinger's history didn't cover any of "
                            "those swipes, so frames the compositor dropped can't be seen (provisional).")
+            for run in ref.get("per_run", []):
+                for sheet in ((run.get("tiers") or {}).get(t) or {}).get("swipe_sheets", []):
+                    result = "closed" if sheet["clean"] else "still pending at the deadline"
+                    out.append(f"An unexpected More Info dialog was {result} after swipe {sheet['n'] + 1} "
+                               f"on {t} in run {run['run']}.")
             if s_["swipes_at_edge"]:
                 out.append(f"{t}: {s_['swipes_at_edge']} swipe(s) reached the end of the page and were left out.")
             if not k and s_["sf_swipes"] < s_["swipes_moved"]:

@@ -47,7 +47,7 @@
   "pane.ha.unknown": "Onbekend",
   "pane.ha.unavailable": "Niet beschikbaar",
   "pane.blueprints.not_admin": "Aangemeld als {user}, geen beheerder. Voeg ze toe vanaf een telefoon die als beheerder is aangemeld.",
-  "pane.blueprints.title": "Blauwdrukken voor Home Assistant",
+  "pane.blueprints.title": "Blueprints voor Home Assistant",
   "pane.blueprints.no_address": "Het paneel heeft nog geen Home Assistant-adres.",
   "pane.blueprints.checking": "De Home Assistant-aanmelding van het paneel controleren…",
   "pane.state.turned_off": "Uitgezet",

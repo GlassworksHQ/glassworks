@@ -113,6 +113,8 @@ internal class LiveCameraFeed(
     /** What the connection knows of its cameras: their capabilities, a WebRTC that failed to connect. */
     private val knowledge = CameraKnowledge.of(ctx.store)
     private val preparation = CameraPreparation(ctx, entityId, ::preparationChanged)
+    /** The player whose picture the card's [still] stands in for. */
+    val stillKind = CameraStillKind(ctx, preparation, still) { capabilities ?: knowledge.capabilities(entityId) }
 
     private fun preparationChanged() {
         cancelTimers()
@@ -715,6 +717,7 @@ internal class LiveCameraFeed(
         } else {
             releaseSlots()
         }
+        stillKind.choose(plan)
         val wanted = plan.associateBy { it.kind }
         // Cards keep their last MJPEG picture while a video slot warms up. More Info follows
         // ha-camera-stream's keyed repeat: only the selected streams remain, with the poster behind them.

@@ -35,16 +35,18 @@ object EnergyPowerGraph {
     fun watts(state: String, unit: String?, january: Boolean): Double? {
         val value = number(state) ?: return null
         if (january && unit == "BTU/h") return value * BTU_PER_HOUR_TO_WATTS
-        val prefix = if (unit != null && unit.length > 1) PREFIXES[unit[0]] else null
-        return if (prefix == null) value else value * prefix
+        return value * siPrefix(unit)
     }
+
+    /** `normalizeValueBySIPrefix`: what a number in [unit] is multiplied by to have none (1000 for kW), 1 for a unit without one (a meter's "m"). */
+    fun siPrefix(unit: String?): Double = unit?.takeIf { it.length > 1 }?.let { PREFIXES[it[0]] } ?: 1.0
 
     internal fun number(state: String): Double? = NUMBER.find(state)?.value?.toDoubleOrNull()
 
     /** What JavaScript's `parseFloat` reads at the start of a text. */
     private val NUMBER = Regex("^\\s*[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?")
 
-    /** `normalizeValueBySIPrefix`, both of Unicode's micro signs among them. */
+    /** Both of Unicode's micro signs are among them. */
     private val PREFIXES = mapOf('T' to 1e12, 'G' to 1e9, 'M' to 1e6, 'k' to 1e3, 'm' to 1e-3, '\u00B5' to 1e-6, '\u03BC' to 1e-6)
 
     /** `formatPowerShort`: watts without decimals, and more with three at most. */

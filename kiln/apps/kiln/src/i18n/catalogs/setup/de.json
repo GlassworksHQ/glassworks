@@ -132,7 +132,7 @@
   "radioPlan.threadRouter.dataset.title": "Gib ihm den Datensatz deines Thread-Netzwerks",
   "radioPlan.threadRouter.dataset.body": "Öffne in ESPHome das Gerät des Panels → Konfiguration und füge den Datensatz in „Thread dataset“ ein. Leerzeichen oder Zeilenumbrüche in der Kopie sind in Ordnung. Der Datensatz enthält den Netzwerkschlüssel: Füge ihn nur dort ein. Er wird nie wieder angezeigt.",
   "radioPlan.threadRouter.dataset.how.title": "Wo du den Datensatz kopierst",
-  "radioPlan.threadRouter.dataset.how.body": "Öffne in Home Assistant auf der Thread-Seite unter „Bevorzugtes Netzwerk“ die ⓘ Netzwerkinformationen und kopiere den Wert aus „Aktive Datensatz-TLVs“. Du siehst ihn nur als Administrator und nur für Netzwerke eines von Home Assistant verwalteten OpenThread Border Routers.",
+  "radioPlan.threadRouter.dataset.how.body": "Öffne in Home Assistant auf der Thread-Seite unter „Bevorzugtes Netzwerk“ die ⓘ Netzwerkinformationen und kopiere den Wert aus „Active Dataset TLVs“. Du siehst ihn nur als Administrator und nur für Netzwerke eines von Home Assistant verwalteten OpenThread Border Routers.",
   "radioPlan.threadRouter.dataset.how.link": "Thread-Seite öffnen",
   "radioPlan.addPanel.title": "Füge zuerst das Panel zu Home Assistant hinzu",
   "radioPlan.addPanel.body": "Nur Home Assistant kann den Funk erreichen, und das Panel erfährt dessen Adresse, wenn Home Assistant es hinzufügt. Falls du das noch nicht getan hast, öffne in Home Assistant Einstellungen → Geräte & Dienste und füge das Panel unter „Entdeckt“ (ESPHome) hinzu. So bleibt der Funk in deinem Netzwerk privat, bis Home Assistant sich verbindet.",

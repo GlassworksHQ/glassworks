@@ -1,0 +1,14 @@
+{
+ "title": "A distribution card without entities (#5712)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "distribution",
+  "title": "Power now",
+  "entities": []
+ },
+ "fixture": {
+  "states": {}
+ }
+}

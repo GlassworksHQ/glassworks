@@ -6,14 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.ui.HaGridSize
 
-// HA's map and distribution cards: HA's frontend draws them, and Vitro sizes them in HA's layouts.
-
-internal object DistributionCardSpec : CardSpec(
-    type = "distribution",
-    // As the map: HA's frontend draws it. hui-distribution-card's getGridOptions: 12 columns, rows for its content.
-    build = null,
-    gridMinimums = { HaGridSize(3, null) },
-)
+// HA's map card: HA's frontend draws it, and Vitro sizes it in HA's layouts.
 
 internal object MapCardSpec : CardSpec(
     type = "map",
