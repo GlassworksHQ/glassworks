@@ -66,7 +66,8 @@ On another device it shows only the reply, the panel model and where the install
 from. If the button no longer works, the report may be gone too. If it isn't, the page may be able to email you a new one, at most one an hour. You can also just
 reply to the email, from the address that received it, if the email says so. Your answer goes into the report, without
 attachments and up to 1,200 characters. Gather tries to take out the email you answer, your signature, serial numbers, network
-names and other private details, but it can miss some. An answer is dropped, without an email about it, if your email provider doesn't
+names and other private details, but it can miss some. Our email service keeps your whole email, with its attachments, for up to
+30 days, also if you delete the report. An answer is dropped, without an email about it, if your email provider doesn't
 confirm that it's from you. So check that it's on your receipt. A report takes at most 20 answers by email. **Stop these emails** at the bottom ends them, and so does **Stop emails** on the receipt.
 
 **Review log excerpt** shows up to 12 filtered technical log lines on this computer. Nothing from the

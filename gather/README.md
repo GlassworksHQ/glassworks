@@ -582,56 +582,63 @@ nothing.
 
 #### Answers by email
 
-With one more setting, the owner can answer a mail from their mail app. `MAIL_REPLY_DOMAIN` is the domain whose incoming
-mail Cloudflare Email Routing hands to this Worker. Set it with `npx wrangler secret put MAIL_REPLY_DOMAIN`, so a
-deployment keeps it. Without it, mails say that nobody reads replies, and nothing that comes in is read.
+The owner can answer a mail from their mail app when Resend also receives the mail of the domain. That takes two more
+secrets. Without both of them and the three above, mails say that nobody reads replies, and nothing that comes in is read.
+
+| Secret | What it is |
+| --- | --- |
+| `RESEND_READ_KEY` | A Resend key with **Full access**. Resend has no smaller right to read a received mail. It can do everything in that account, so give it to nothing else. Gather uses it for one request: `GET /emails/receiving/{id}`. |
+| `MAIL_REPLY_DOMAIN` | The domain in the addresses for answers, such as `help.example.com`. |
+
+To turn it on, from `gather/worker`:
+
+1. Deploy. Kiln and the site come first, as for everything about emails.
+2. At Resend, **Domains**: receiving is on for the domain, and its MX record shows as verified.
+3. At Resend, **Webhooks**: add `email.received` to the webhook from above. Its signing secret stays the same.
+4. `npx wrangler secret put RESEND_READ_KEY`
+5. `npx wrangler secret put MAIL_REPLY_DOMAIN`, last: this turns it on.
+6. `npm run preflight` says whether all the settings are there.
+7. Try it: send a private report with an address of your own, reply to it in Gather, and answer the email. The answer is in the
+   report within a minute. If it isn't, look at the event's answer under Webhooks. 200 without an answer in the report means
+   that Gather dropped it. 503 means that Gather couldn't read it, for example because of the key.
+
+To turn it off, `npx wrangler secret delete MAIL_REPLY_DOMAIN` first. New mails say again that nobody reads replies, and answers
+to older ones are dropped without a word. Then delete `RESEND_READ_KEY` there, and the key itself at Resend. Last, take
+`email.received` out of the webhook.
 
 Each mail has a `Reply-To` of its own, `reply+<random>@…`. Only its hash is stored, except while a mail waits to be tried
 again: then the whole mail is, with that address in it. It works as long as the report is there
 and still has the address the mail went to. That can be longer than the button's week, because somebody whose answer is
 dropped would never know. Everything below is dropped without a word to the sender:
 
-- a sender other than that address, or one Cloudflare can't vouch for. `From` has to hold exactly one address, and
-  Cloudflare's result has to be about its domain (`header.from`). DMARC has to pass. For a domain without DMARC, a good DKIM
-  signature of that domain does. SPF alone never counts;
-- a mail whose first `Authentication-Results` may not be Cloudflare's: another server's name in it, anything above it that
-  Cloudflare doesn't put there, or a different result in Cloudflare's ARC field;
-- a mail whose headers two servers could read in two ways, such as with a bare CR in them;
+- a mail to any other address. The webhook hears about all mail of the account, also of its other domains. Such an event ends
+  before anything is asked for, and nothing of it is counted or logged;
+- a sender other than the address our mail went to, or one Resend can't vouch for. DMARC and DKIM both have to pass in what
+  Resend's own server found out (`authentication`). DKIM only passes there for a signature of the domain in `From`. SPF alone
+  never counts, and nothing a mail says about itself does. So nobody can answer from a domain without DMARC. A check
+  that didn't work (`processing_failed`) is no proof either. Resend makes it once, when the mail arrives, so asking again
+  wouldn't help;
+- a mail with more than one address in `From`;
 - automatic answers, mailing lists, bounces and our own mails;
-- a mail with nothing new in it, one that was taken before, and more than 20 for a report. After 200 in all on a UTC day,
-  the sender's server is told to try again later.
+- a mail with nothing new in it, or more than 8 MB without its files;
+- one that was taken before, and more than 20 for a report.
 
 [`mail-answer.mjs`](worker/src/mail-answer.mjs) decides and knows no mail service.
-[`mail-in.mjs`](worker/src/mail-in.mjs) reads what Cloudflare hands over: the first megabyte, and after that it only counts
-files. What is kept is plain text, up to 1,200 characters, without the quoted mail, the signature and what `redact()` takes
-out. Somebody who answers between our lines keeps the last few of each quoted part, so that the answers make sense. Files are
-counted, not kept. The answer is in the report's `messages`, the report shows as updated, and we can write
+[`mail-in.mjs`](worker/src/mail-in.mjs) reads the mail from Resend: its text, or its HTML when it has no text. It never loads
+the original mail or a file. What is kept is plain text, up to 1,200 characters, without the quoted mail, the signature and
+what `redact()` takes out. Somebody who answers between our lines keeps the last few of each quoted part, so that the answers
+make sense. Files are counted, not kept. The answer is in the report's `messages`, the report shows as updated, and we can write
 again. Our next mail goes on in the same conversation, with the first one's subject. An answer never starts emails again
 that someone stopped.
 
-Nothing of a mail goes into a log, and Worker logs stay off (`observability` in `wrangler.json`). Cloudflare's own activity
-log keeps the sender, our address, the subject and the Message-ID for 31 days, so a subject of ours never says anything
-about a report.
+Resend can send an event twice, and a sender's server a mail. Both count once, by the Message-ID, or without one by all that is
+in the mail. When Resend or the inbox can't be reached, or there were 200 answers in all on a UTC day, Gather answers 503, and
+Resend sends the event again: after 5 seconds, 5 and 30 minutes, 2, 5, 10 and another 10 hours. That is about 27 hours, so a
+full day is always over by the last try. After that Resend gives up. The mail stays there for its 30 days, and **Replay** under
+Webhooks sends the event once more.
 
-`route-answers.mjs` sets up the incoming mail of a subdomain. Without `--go` it only says what it would do. Start it in a
-private folder outside the repo, always the same one, with the API token in a file:
-
-```sh
-node /path/to/glassworks/gather/worker/route-answers.mjs --zone example.com --domain help.example.com < token-file
-# the same with --go does it, with --undo says what going back would change, and with --undo --go goes back
-```
-
-Cloudflare bounces mail to
-an address without a rule, so besides `reply@` the address our mails come from, `hi@`, goes to the Worker too, which drops it
-without a word. If turning it on changes the domain's own MX or SPF, the script puts those back at once, before anything else.
-Unless Cloudflare clearly refused, it keeps checking for a minute, because a change may still come. Every later run stops if the
-domain's own mail is at Cloudflare, has two SPF records, or isn't as the first run saved it. It never deletes a record it
-doesn't know. `--undo` puts the subdomain back as it was before the first run. The domain's own mail may have changed on
-purpose since, so it only says what is different there, and then doesn't end as done.
-
-Before it changes anything, it saves every DNS record as one more line of `dns-records.jsonl`, in the folder it is started in.
-It stops at a line it can't read. Plus addresses are one setting for the whole domain, so `--undo` leaves them on while a
-newer rule for another address may need them.
+Nothing of a mail goes into a log, and Worker logs stay off (`observability` in `wrangler.json`). Resend keeps the whole mail,
+with its files, for 30 days, also when its report is deleted.
 
 Kiln says so when we can't email an address, also when its owner asked us never to. Someone who types another person's
 address can learn that. We accept it, because whoever waits for a reply needs an honest answer.

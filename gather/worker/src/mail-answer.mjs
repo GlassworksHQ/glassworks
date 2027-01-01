@@ -19,22 +19,18 @@ export function replyToken(env, address) {
 
 const domainOf = (address) => lowerAscii(address.slice(address.lastIndexOf('@') + 1));
 /**
- * Whether the sender is who From says, by what the server that took the mail found about this very domain. DMARC ties the
- * two together. For a domain without DMARC, a good DKIM signature of that domain, or of the one above it, does. SPF alone
- * is about another address, the envelope's, so it never counts.
+ * Whether the sender is who From says, by what the server that took the mail found out itself. Both have to pass: DMARC, and a
+ * signature of the domain in From. SPF alone is about another address, the envelope's. A domain without DMARC, a check that
+ * didn't work and any word that isn't known here are no proof.
  */
-export function isGenuine(from, { dmarc, from: about, dkim = [] }) {
-  const own = domainOf(from);
-  if (about !== own) return false;
-  return dmarc === 'pass' || (dmarc === 'none' && dkim.some((d) => d.includes('.') && (own === d || own.endsWith('.' + d))));
-}
+export const isGenuine = (auth) => auth?.dmarc === 'pass' && auth?.dkim === 'pass';
 
 /** An automatic answer, a mailing list or a bounce: nobody wrote it. `headers`: names in lower case, and their values. */
-export function isAutomatic(headers, envelopeFrom) {
+export function isAutomatic(headers) {
   const all = (name) => headers.filter(([key]) => key === name).map(([, value]) => value.trim().toLowerCase());
   return (
-    !envelopeFrom ||
-    /^(?:mailer-daemon|postmaster)@/i.test(envelopeFrom) ||
+    // Where a bounce of this mail would go. Nowhere, or to a server: it is one itself.
+    all('return-path').some((value) => /^<?\s*(?:>?$|(?:mailer-daemon|postmaster)@)/.test(value)) ||
     all('auto-submitted').some((value) => !/^no\b/.test(value)) ||
     all('precedence').some((value) => /^(?:bulk|junk|list|auto[_-]reply)\b/.test(value)) ||
     all('content-type').some((value) => value.startsWith('multipart/report')) ||
@@ -211,23 +207,18 @@ export const isFile = ({ name, type, id }) =>
   !(name === 'glassworks.png' || id === 'mark' || /^application\/(?:pgp-(?:keys|signature)|(?:x-)?pkcs7-signature)$/i.test(type ?? ''));
 
 /**
- * Puts a mail that came in into its report, or drops it. `mail`, as whoever received it read it:
- * `to` and `envelopeFrom` (the envelope's), `from` (the one address in From), `auth` ({ dmarc, from: the domain that is
- * about, dkim: the domains whose signature is good }), `headers`, `messageId`, `key`, the same when the same mail comes
- * again, and `read`, for its `text`, `html` and `files` (how many were added). Throws when it has to come again later.
+ * Puts a mail that came in for the address with this `token` into its report, or drops it. `mail`, as whoever received it
+ * read it: `from` (the one address in From), `auth` ({ dmarc, dkim }, what the receiving server found out), `headers`,
+ * `messageId`, `key`, the same when the same mail comes again, `text`, `html` and `files` (how many were added). Resolves to
+ * 'later' when it has to come again because the day is full.
  */
-export async function takeMail(env, box, mail) {
-  const { to, from, envelopeFrom, auth, headers, messageId, key, read } = mail;
-  const token = replyToken(env, to);
+export async function takeMail(env, box, token, { from, auth, headers, messageId, key, text, html, files }) {
   // Our own mails never come back in as an answer.
   const ours = [replyDomain(env), 'help.glassworks.dev'];
-  if (!token || !from || ours.includes(domainOf(from)) || !isGenuine(from, auth) || isAutomatic(headers, envelopeFrom)) return;
-  // Nothing a stranger wrote is worth the work of reading it.
-  if (!(await box.expectsAnswer(token, from))) return;
+  if (!from || ours.includes(domainOf(from)) || !isGenuine(auth) || isAutomatic(headers)) return;
   let answer;
   try {
-    const { files, ...parts } = await read();
-    answer = { ...keptText(newText(await textOf(parts))), files };
+    answer = { ...keptText(newText(await textOf({ text, html }))), files };
   } catch (error) {
     // It won't be any better next time.
     return console.warn('Mail not read', error?.name);
@@ -235,5 +226,5 @@ export async function takeMail(env, box, mail) {
   if (!answer.text && !answer.files) return;
   // Our next mail repeats it, so it must not hold anything but plain signs.
   if (/^<[!-;=?-~]{3,250}>$/.test(messageId ?? '')) answer.messageId = messageId;
-  if ((await box.takeAnswer(token, from, key, answer)) === 'later') throw Error('Too many answers today');
+  return box.takeAnswer(token, from, key, answer);
 }

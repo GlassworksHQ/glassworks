@@ -469,12 +469,11 @@ export class KilnInbox extends DurableObject {
     return r?.mail?.who === row?.who && r ? { row, r } : undefined;
   }
 
-  /** Whether an address for an answer leads to a report, and with `from`, whether that is who our mail went to. */
+  /** Whether an address for an answer leads to a report, and `from` is who our mail went to. */
   async expectsAnswer(token, from) {
     const hash = await answerHash(token),
-      person = from && (await who(this.env, from));
-    const found = this.#answered(hash);
-    return !!found && (!person || found.row.who === person);
+      person = await who(this.env, from);
+    return this.#answered(hash)?.row.who === person;
   }
 
   /**

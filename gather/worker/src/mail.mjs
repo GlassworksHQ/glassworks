@@ -1,4 +1,4 @@
-// Emails about a reply to a private report: who gets one, its links, and the one call to Resend.
+// Emails about a reply to a private report: who gets one, its links, and the call to Resend that sends it.
 // Nothing here logs an address, a link or a mail. Its words are fixed (mail-look.mjs, mail-words.mjs), but for our own reply
 // or question: never anything else from a report. Without all three secrets there is no email, and everything else works as before.
 import { languages } from './mail-words.mjs';
@@ -22,11 +22,12 @@ const pauses = [1, 5, 30, 120, 360].map((n) => n * minute);
 
 /** Without the webhook we'd never hear of a bounce or a complaint, so then nothing is sent either. */
 export const mailReady = (env) => !!env.RESEND_API_KEY && !!env.MAIL_KEY && !!env.RESEND_WEBHOOK_SECRET;
-/** The domain whose mail comes to this Worker (mail-in.mjs). Without one, nobody can answer by email and no mail says so. */
+/** The domain in the addresses for answers. Resend receives its mail. */
 export const replyDomain = (env) => (env.MAIL_REPLY_DOMAIN ?? '').toLowerCase();
+/** Without that domain and the key to read its mail (mail-in.mjs), nobody can answer by email and no mail says so. */
 export function replyReady(env) {
   const labels = replyDomain(env).split('.');
-  return mailReady(env) && labels.length > 1 && labels.every((label) => /^[a-z0-9-]+$/.test(label));
+  return mailReady(env) && !!env.RESEND_READ_KEY && labels.length > 1 && labels.every((label) => /^[a-z0-9-]+$/.test(label));
 }
 export const mailLanguage = (value) => typeof value === 'string' && languages.includes(value);
 
@@ -133,7 +134,7 @@ export async function sendMail(env, { address, language, key, said, ...links }) 
   }
 }
 
-/** A webhook's event when its signature over the raw body is ours and at most five minutes old, else undefined. */
+/** A webhook's event, { type, data }, when its signature over the raw body is ours and at most five minutes old, else undefined. */
 export async function signedEvent(env, headers, body, now = Date.now()) {
   const [id, at, signatures] = ['svix-id', 'svix-timestamp', 'svix-signature'].map((n) => headers.get(n) ?? '');
   const secret = /^whsec_([A-Za-z0-9+/=]+)$/.exec(env.RESEND_WEBHOOK_SECRET ?? '')?.[1];
@@ -145,7 +146,7 @@ export async function signedEvent(env, headers, body, now = Date.now()) {
   if (!signatures.split(' ').some((given) => same(given, want))) return;
   try {
     const { type, data } = JSON.parse(body);
-    return { type, mail: data?.tags?.mail };
+    return { type, data };
   } catch {
     /* not an event */
   }
