@@ -229,7 +229,7 @@ class KeptShadowsTest {
         BoxShadows.tiles.clear()
         withDensity(1.5f) {
             val ctx = testContext(activity, store, theme = theme(dark = true))
-            val chart = ChartView(ctx)
+            val chart = ChartView(ctx.context, ctx.dp)
             val root = FrameLayout(activity).apply { addView(chart, FrameLayout.LayoutParams(600, 360)) }
             activity.setContentView(root)
             lay(root, 600, 360)
