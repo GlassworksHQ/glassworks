@@ -17,7 +17,8 @@ import { useText } from '../i18n/I18n';
 import { kilnText, useKilnT } from '../i18n/kiln';
 import { useBench, type BenchDetails } from '../report/progress';
 import type { Diagnostic } from '../report/diagnostics';
-import { ReportProblem } from '../report/ProblemDialog';
+import { frameHere, ReportProblem } from '../report/ReportButtons';
+import { frameName } from '../report/handoff';
 import { StatsChoice } from '../report/StatsChoice';
 import { browserLine, whereLine } from '../report/problem';
 
@@ -220,7 +221,8 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
   // "Report a problem" on every step: under the rail, or on a phone under the card. Both stay mounted and the stylesheet
   // shows one (report.css), so an open sheet and what's typed in it live through a resize or a rotation across 760px.
   // Each reads where Kiln is as it opens.
-  const whereNow = () => whereLine(document.title, curName, !!error);
+  // In English, as all of Kiln's part of a report.
+  const whereNow = () => whereLine(frameName(frameHere()), name, !!error);
   const report = <ReportProblem diagnostic={diagnostic} where={whereNow} browser={() => browserLine()} />;
   const reportUnder = <ReportProblem diagnostic={diagnostic} where={whereNow} browser={() => browserLine()} demos={false} />;
   const nav = useMemo<NavValue>(() => {

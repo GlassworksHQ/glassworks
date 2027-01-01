@@ -625,11 +625,10 @@ export function ImageError({ f, s, d = f.frame }: P) {
       {f.recipe.community && <Whose r={f.recipe} />}
       {s.wifiOnFailed && s.connecting && <p className="status work" role="status">{tx(picking(d))}</p>}
       {s.wifiOnFailed && s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
-      {!restoreOnly && !s.undo && !f.recipe.community && <StoppedInstall again frame={f.frame.id} log={s.log} stopped={s.stopped} />}
+      {!restoreOnly && !s.undo && !f.recipe.community && <StoppedInstall frame={f.frame.id} log={s.log} stopped={s.stopped} />}
       {/* Back to the download, when the step that stopped can start over from it; Start over and the restore point are the rail's */}
       <Foot back={!s.wifiOnFailed && !f.inPlace && f.tryAgainLands() !== 'image' ? { run: () => f.retry() } : undefined} backLabel={t('image.error.backToDownload')}>
         <span className="links">
-          {!restoreOnly && !s.undo && !f.recipe.community && <StoppedInstall frame={f.frame.id} log={s.log} stopped={s.stopped} />}
           {s.flashFailed && !f.recipe.community && !f.inPlace && !s.noFill && <button type="button" className="btn ghost" onClick={() => f.retryWithoutFill()}>{t('image.error.noFill')}</button>}
           {s.wifiOnFailed && <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => void f.connectAdb()}>{t('image.error.connectAgain')}</button>}
         </span>

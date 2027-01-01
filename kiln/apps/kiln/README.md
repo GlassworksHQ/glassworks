@@ -67,7 +67,7 @@ address, redirects to its S1 page, and the S1 page maps the old `/#/…` links.
 | `/android/tablet` | Glassworks from the tablet's own browser, no computer (#403): the USB-debugging flow's on-device page (`src/device/onDevice`), at generic Android's `installer.json` `onDevice` route. Kiln reads what the browser lets it (`identifyBrowser` in `frames/generic-android/installer/src/browser.ts`): Android or not, tablet or phone, the Android version and the build that fits, the model from client hints or a GPU and screen fingerprint (Chrome's desktop site hides it). Then: Device, Get the app (the newest release's APK for its ABI through Refract, or "not out yet" before the first; Kiln picks the ABI, never the person: whatever the browser runs as, from its `navigator.platform` where it isn't frozen, else the bitness hint; where none says, the 64-bit build, with the other one under "App not installed"), Set up (what the app's own setup asks), and Finish with Kiln (USB debugging, with a link to About tablet; Android won't open Developer options from a link). On a computer it says to open it on the tablet. Demos: `?demo=pixel`, `galaxy`, `phone`, `unknown`, `nougat`, `old-chrome`, `lollipop`, `computer`, `get`, `get-unsure`, `get-32bit`, `get-legacy`, `get-either`, `get-none`, `get-error`, `get-loading`, `setup`, `kiln`, `kiln-galaxy`, `kiln-unknown` (`src/device/onDevice/demo.ts`) | shows Device, or "open it on the tablet" |
 | `refract.glassworks.dev/glassworks/<tag>/<name>` | Not a Kiln route: every release APK and its `.sha256` come from Refract ([`kiln/workers/refract`](../../workers/refract/README.md#glassworks-own-releases)), never through a Vercel function. Refract admits this repo's release lines from its `releases.json`, which `refractReleases()` in `src/app/api/release/lines.ts` writes from the frames' `installer.json` `releases` (`test/refract-releases.test.ts` keeps them in step): `aqara-s1-plus` (`vX.Y.Z` or `aqara-s1-plus-vX.Y.Z` with `s1-kiosk-X.Y.Z.apk`), `generic-android` and `generic-android-legacy` (`<line>-vX.Y.Z` with `glassworks-<line>-<abi>-X.Y.Z.apk`, one per ABI in `frames/generic-android/design/frame.json`). A download resumes with Range where a connection dropped and waits out Refract's rate limit (kiln-core `downloadWhole`); `NEXT_PUBLIC_KILN_PROXY` at build time points it at another Refract, such as a local `wrangler dev` | — |
 | `/api/release/<line>/latest` | The line's newest published release and the files of it Kiln downloads (through Refract), as JSON. Small: the only release route left on Vercel, or `{ "release": null }` before its first. Asks GitHub's REST API every page up to a short one (10 at most, else 502), with `RELEASE_GITHUB_TOKEN` when the Vercel project sets one (a fine-grained token with read-only access to public repositories, no other permission: 5,000 calls an hour of its own instead of 60 per shared address). Without it, or when GitHub refuses it, it asks unauthenticated. The CDN keeps each answer 10 minutes. Every page reads its APK from here when someone installs, the S1's included (`installer.json` `apk`, `src/wizard/assets.ts`), so a release needs no Kiln deploy | — |
-| `/api/report` | A device or problem report as a GitHub issue, opened by Kiln's bot, so people without a GitHub account can send one ([Device reports](#device-reports)). GET: a time token for the form just opened, or 503 when the deployment has no credentials. POST: the report's fields, checked and rebuilt into the issue | — |
+| `/api/report` | A device or problem report as a GitHub issue, opened by Kiln's bot, so people without a GitHub account can send one ([The old public route](#the-old-public-route)). GET: a time token for the form just opened, or 503 when the deployment has no credentials. POST: the report's fields, checked and rebuilt into the issue | — |
 
 The session is the truth and the address bar follows it (`src/wizard/routes.ts`, `useRouteSync.ts`).
 Moving forward through set-up adds a history entry, so Back (and the rail's set-up steps) go back to
@@ -135,11 +135,12 @@ or file a public issue. The preview uses fixed check descriptions, published fra
 and bounded facts from this attempt. Never build it from logs, exception messages or a backup listing.
 Two matching reads can precede a parser failure, so they do not prove that Kiln saved a backup for Undo.
 
-On the hosted installer, **Review for Gather** offers a private handoff in addition to the local copy.
-The owner reviews the fields before sending anything. The report and follow-ups expire a week after
-the first receipt. A message from a maintainer keeps them for another week, up to two weeks in total.
-Before promising a week or an email, Kiln asks Gather for `/kiln-reports/offers`. Without an answer, the report lives 24
-hours and Kiln says nothing about email. Gather sets every end itself. Reopen a report from **Your private Gather reports** in the
+On the hosted installer, **Report a problem** offers a private handoff in addition to the local copy.
+The owner reviews the fields before sending anything. The report and follow-ups go after a month without activity.
+This browser remembers the receipt for half a year longer than that, because a report can have been used elsewhere. It
+forgets one that is gone when that one is opened, or the list after the end this browser knows. One that never got an answer
+is asked about each time. Deploy Gather first: before promising a month or an email, Kiln asks Gather for `/kiln-reports/offers`. Without an answer, the report lives 24
+hours and Kiln says nothing about email. Gather sets every end itself. Reopen a report from **Your private reports** in the
 same browser. Only the public receipt id appears in a bookmark. A contact that is an email address gets an email with
 our reply or question in it. Its button opens `/reports#open=…`, which shows the reply on any device after a press, for up to a week. Clearing site storage removes local access. A temporary copy can be
 checked in the original tab only. A verified original can be reopened from its exact browser backup
@@ -147,7 +148,7 @@ after size, hash and eligibility checks. See [Gather’s inbox](../../../gather/
 
 On a stopped install, **Review log excerpt** offers up to 12 filtered technical log lines. Remove any
 personal details before checking **Include these lines with this private report**. The excerpt is off
-by default, expires with the report and never goes into the public issue form or install statistics.
+by default, expires with the report and never goes into GitHub's form or install statistics.
 
 The private form accepts an optional GitHub username, email address or Discord name. Leave it blank
 to follow replies from the receipt. Contact details stay out of the copied summary and anonymous counts.
@@ -205,43 +206,41 @@ Android's list), `undo-done`, `undo-pending` (undo again to finish) and `error` 
 on the Mirror: it has no touchscreen. They work in `next dev`,
 or in a build made with `NEXT_PUBLIC_KILN_DEMO=1`.
 
-## Problem reports
+## Reports
 
-**Report a problem** opens on the picker and every hosted step. **Report this** on a failed
-image download opens the same form with the public recipe name, file and failure category.
-A diagnostic summary is optional. Where available, the checkbox shows the exact sentence.
-Only a known code goes to the route, which reconstructs the sentence from
-[`diagnostics.ts`](src/report/diagnostics.ts). The technical log stays local.
+There is one report form (`src/report/ReportForm.tsx`), and it goes to Gather, privately. It opens from
 
-Both report types ask for an optional GitHub or Discord name, never an email address: the report is public. The line under
-the field gives the way to a reply by email: this screen's private report after a stop, which opens with what was written,
-otherwise hi@glassworks.dev. An address typed there stays, and **Preview** waits until it's gone (`hasEmail` in
-`src/report/report.ts`).
+- **Report a problem** on the picker and every hosted step, and **Report this** on a failed image download
+  (`src/report/ReportButtons.tsx`). On a screen that shows a stop, it's about that stop: the screen says what Kiln knows of it
+  while it's there (`useStop` in `src/report/CheckDetails.tsx`, `src/report/stopHere.ts`);
+- the card after a second stop in a row, and the button on a stop that only a change of ours can help;
+- **Tell us how it goes** on an Android device's Done and on the on-device page's Device and Get screens. It asks whether it
+  worked and shows what Kiln read, to correct (`src/report/prefill.ts`, a whitelist). Kiln can't tell stock from custom
+  Android, so the person picks.
 
-Both report types offer **Copy report** from the preview and after a failed send. Copy includes
-the full cleaned title and body, even when the GitHub form URL would cut off an answer.
-The panel's setup page previews and copies the report locally. When online, people can open
-the GitHub bug form in a new tab and paste the report into **What happened**. The link carries
-only the template name. The page never contacts the report route.
+**Preview** shows everything that will be sent, and nothing is sent before **Send private report**. Kiln's own part is
+made of ids: Gather rebuilds the same sentences from the same code ([`kiln-report.mjs`](../../../gather/worker/public/kiln-report.mjs)).
+Without a stop, the person has to say what happened, and the step's fixed summary goes along
+([`diagnostics.ts`](src/report/diagnostics.ts)). The technical log stays local unless they review an excerpt and include it.
+The receipt takes the form's place, with the report's reference. Every failed send keeps what was written, and trying again
+sends the same report.
 
-## Device reports
+**Post it publicly on GitHub instead** opens GitHub's own form in a new tab with the same content, without the contact or the log
+excerpt (`src/report/githubInstead.ts`). It holds as much as fits in an address GitHub opens (7,500 characters as encoded),
+and **Copy report** has all of it. Where there is no Gather (another origin, a hosted demo), that and the copy are the way.
 
-"Tell us how it goes" on an Android device's Done (tested or not), on the install's error screen, and on the on-device
-page's Device and Get screens opens a sheet (`src/report/ReportDialog.tsx`) with the fields of
-`.github/ISSUE_TEMPLATE/device-report.yml`. What Kiln read comes filled in, and every field can be changed: the model and
-its maker, Android and its API level, the ABIs (the bitness from the device's own browser), how it was installed, the
-Glassworks version from the release and how far Kiln got (`src/report/prefill.ts`, a whitelist). Kiln can't tell stock
-from custom Android, so the person picks. They add what worked, what didn't, and a Clarity grade if they ran it.
+The panel's setup page previews and copies a report locally. When online, people can open the GitHub bug form in a new tab
+and paste the report into **What happened**. The link carries only the template name.
 
-Before anything is sent the sheet shows the issue exactly as GitHub will have it, and says it's public. **Send it**
-posts the fields to `/api/report`, which opens the issue and the sheet links it. **Open it on GitHub instead** is
-always there: the template on GitHub with the same fields filled in, except how far Kiln got (the template has no
-field for it), and as much of each answer as fits in an address GitHub opens (7,500 characters as encoded; the sheet says
-so when it cuts one). It's also the way on when Kiln can't send (no
-credentials, an error, the rate limit, or a route that doesn't answer within 20 s). Nothing is sent unless the person
-presses Send, and nothing is kept.
+`&problem=form` and `preview`, or `&report=form` and `preview`, open the form in `next dev` or a build with
+`NEXT_PUBLIC_KILN_DEMO=1`, for example `/android?demo=done-untested&report=preview` (`src/report/demo.ts`).
 
-What the route does (`src/report/server.ts`, `src/report/report.ts`, shared with the sheet so the preview is what's sent):
+## The old public route
+
+`/api/report` opened a public issue from Kiln's earlier forms. Nothing in Kiln calls it anymore. It stays until no page from
+before that is open, and then goes with its key.
+
+What the route does (`src/report/server.ts`, `src/report/report.ts`):
 
 - Takes only the template's fields, as strings, each length-limited (`LIMITS`), and a request of at most about 27 KB (every field at its limit, in any script). It
   builds the title (`Tested: <model>`) and body itself, in the issue form's layout, with the template's label
@@ -260,17 +259,13 @@ What the route does (`src/report/server.ts`, `src/report/report.ts`, shared with
   every few minutes).
 - Logs nothing from a report, no address and no token: a failure logs GitHub's status alone.
 
-The sheet's demo states work on any screen that has it, in `next dev` or a build with `NEXT_PUBLIC_KILN_DEMO=1`:
-`&report=form`, `preview`, `sent`, `error` and `off` (no credentials), for example
-`/android?demo=done-untested&report=preview` or `/android/tablet?demo=unknown&report=form` (`src/report/demo.ts`).
-
 The Browser screen, which every install page shows first in a browser without WebUSB (Firefox, Safari), has a demo of
 its own that works the same way on any of them: `&browser=no-usb`, for example `/lululemon-mirror?browser=no-usb` or
 `/android?browser=no-usb` (`useBrowserChip` in `src/components/Shell.tsx`).
 
 ### Credentials
 
-Set one of these in the Vercel project (Production). With neither, `/api/report` answers 503 and the sheet offers
+Set one of these in the Vercel project (Production). With neither, `/api/report` answers 503 and an older page's sheet offers
 GitHub's form.
 
 | Variable | What |
@@ -297,7 +292,7 @@ To create the app (an org owner, once):
    not 503. Then send one report from a demo-free page and close the issue.
 
 To turn reports off, remove the variables and redeploy (a deployment keeps the variables it was built with), then
-check that `/api/report` answers 503: the sheet falls back to GitHub's form. To rotate the key, generate a new
+check that `/api/report` answers 503. To rotate the key, generate a new
 one on the app, update `REPORT_APP_PRIVATE_KEY`, redeploy, then delete the old key.
 
 ## Languages

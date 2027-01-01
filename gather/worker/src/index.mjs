@@ -8,7 +8,7 @@ import { handoff, mailRoutes } from './handoff.mjs';
 import { installStats } from './install-stats.mjs';
 export { InstallCounts } from './install-stats.mjs';
 import { audience, visible, page, append, fileName } from './history.mjs';
-import { idleMs, lengthen } from './idle.mjs';
+import { guestsEnd, idleMs, lengthen } from './idle.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { kilnDiagnostic, redact } from '../../../tools/remote-bench/policy.mjs';
 
@@ -35,7 +35,7 @@ export { KilnInbox } from './inbox.mjs';
 
 const refreshMs = 60_000;
 // The bucket's one-day orphan rule applies to every object, even a backup in
-// a room that lasts a week. Rotate live files ahead of it, with six hours to
+// a room that lasts a month. Rotate live files ahead of it, with six hours to
 // try again, without extending room activity.
 const renewMs = 18 * 60 * 60_000;
 const retryMs = 5 * 60_000;
@@ -330,7 +330,7 @@ export class Room extends DurableObject {
         const keys = { maintainer: id + random(20), owner: id + random(20) };
         const created = Date.now(),
           expires = created + idleMs;
-        await store.setAlarm(expires);
+        await this.schedule({ expires });
         await store.put('room', {
           keys,
           created,
@@ -360,7 +360,9 @@ export class Room extends DurableObject {
         return Response.json({ key: keys.maintainer }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
       }
       if (!room || room.expires <= Date.now()) return deny();
-      if (this.reconcile(room)) await this.commit(room);
+      if (this.dismissGuests(room)) await this.commit(room, true);
+      // Noticing that somebody is gone is no activity, and neither is a guest coming back.
+      if (this.reconcile(room)) await this.commit(room, true);
       const key = req.headers.get('X-Key');
       const slot =
         req.headers.get('X-Agent') === '1'
@@ -417,7 +419,9 @@ export class Room extends DurableObject {
         ...(role === 'maintainer' && signature({ login: req.headers.get('X-Login'), delegated: delegation })),
         admitted: role === 'owner' ? room.joined && !via : role !== 'observer',
       });
-      if (role === 'kiln' || role === 'agent') await this.commit(room);
+      // They get a new invitation to send, and that has its week again. An agent that only looks gets none (send).
+      if (role === 'maintainer' && !delegation && !room.joined && room.quiet) await this.extend(room, Date.now());
+      if (role === 'kiln' || role === 'agent') await this.commit(room, role === 'agent');
       else this.send(pair[1], room, role);
       if (role === 'maintainer' || (role === 'owner' && room.joined && !via)) this.presence(room, pair[1]);
       if (role === 'maintainer' && room.device?.live && this.terminal?.live())
@@ -624,7 +628,7 @@ export class Room extends DurableObject {
         title: listed ? 'Moved to ' + frame.name : 'No longer filed under a frame',
         from: from.name,
       });
-      // Filing is upkeep. Only people and panels using the session give it another week.
+      // Filing is upkeep. Only people and panels using the session give it another month.
       await this.commit(room, true);
       return this.file(room);
     });
@@ -1164,7 +1168,7 @@ export class Room extends DurableObject {
       seen[state.name] = Date.now();
       const names = Object.keys(seen);
       if (names.length > 60) Reflect.deleteProperty(seen, names[0]);
-      await this.commit(room);
+      await this.commit(room, true);
       this.presence(room);
       if (room.device?.live && this.terminal?.live()) tell(ws, { terminal: this.terminal.snapshot() });
       return;
@@ -1185,6 +1189,23 @@ export class Room extends DurableObject {
         tell(ws, { ended: true, reason: 'The session is no longer open to observers.' });
         shut(ws, 4000, 'Observers are off');
       }
+  }
+  // Links nobody used, a guest AI and observers don't stay as long as the session does: after a quiet week they're over.
+  // The owner's and the maintainers' own seats stay.
+  dismissGuests(room) {
+    if (room.quiet || guestsEnd(room) > Date.now()) return false;
+    room.quiet = true;
+    delete room.keys.invite;
+    if (room.observers) this.dismissObservers(room);
+    this.detach(room);
+    if (!room.joined) {
+      room.keys.owner = room.id + random(20);
+      for (const ws of this.ctx.getWebSockets('owner')) if (ws.readyState === 1) shut(ws, 4000, 'Invitation ended');
+    } else if (!room.connection) {
+      delete room.kiln;
+      offerKiln(room, room.id + random(20));
+    }
+    return true;
   }
   // An additional or replacement owner. A phone shares the seat. A replacement
   // link takes it, so a lost browser can never keep approving steps.
@@ -1357,7 +1378,8 @@ export class Room extends DurableObject {
     if (role === 'maintainer') {
       if (room.pairUntil > Date.now()) data.pairId = room.id;
       data.reauthorize = ws.deserializeAttachment().until;
-      if (!room.joined) data.invite = room.keys.owner;
+      // After a quiet week only a person gets a new one.
+      if (!room.joined && !(room.quiet && state.delegation)) data.invite = room.keys.owner;
       // This link makes whoever opens it the owner, private messages included. An agent never gets one.
       else if (room.keys.invite && !state.delegation) data.reinvite = room.keys.invite;
       if (room.keys.observer) data.observe = room.keys.observer;
@@ -1386,7 +1408,7 @@ export class Room extends DurableObject {
     return (this.windows[reader] ??= page(this.ctx.storage.sql, reader, room.seq + 1, 40, 26000).events);
   }
   // Deduplicate heartbeats and terminal bursts. Flush the last packet too, so
-  // a quiet room gets a full week from its last activity. Never retain a stale
+  // a quiet room gets a full month from its last activity. Never retain a stale
   // room object across the timer (it might have been ended in the meantime).
   async activity(room, saving = false, now = Date.now()) {
     // nosemgrep: rules_lgpl_javascript_eval_rule-eval-nodejs -- subtracts two numbers and evaluates nothing
@@ -1408,10 +1430,12 @@ export class Room extends DurableObject {
     await this.extend(room, now, saving);
   }
   schedule(room) {
-    return this.ctx.storage.setAlarm(Math.min(room.expires, ...(room.files ?? []).map(renewAt)));
+    const guests = room.quiet ? Infinity : guestsEnd(room);
+    return this.ctx.storage.setAlarm(Math.min(room.expires, guests, ...(room.files ?? []).map(renewAt)));
   }
   async extend(room, now, saving) {
     room.expires = now + idleMs;
+    delete room.quiet;
     await this.schedule(room);
     if (!saving) await this.ctx.storage.put('room', room);
     this.listed(room);
@@ -1472,7 +1496,7 @@ export class Room extends DurableObject {
           // Before consent a drop ends the attempt. Afterwards the thread may return.
           if (room.agent.stage === 'connected') Object.assign(room.agent, { offline: Date.now(), thinking: false });
           else this.detach(room);
-          await this.commit(room);
+          await this.commit(room, true);
         }
         return;
       }
@@ -1520,6 +1544,7 @@ export class Room extends DurableObject {
         await this.erase();
         return;
       }
+      if (this.dismissGuests(room)) await this.commit(room, true);
       const [file] = (room.files ?? []).filter((f) => renewAt(f) <= Date.now()).sort((a, b) => renewAt(a) - renewAt(b));
       if (file) {
         // Covers a process that stops during the copy. A copy that fails counts from its end.

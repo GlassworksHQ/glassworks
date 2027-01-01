@@ -13,6 +13,35 @@ const list = (value) => (Array.isArray(value) ? value : []).filter((item) => typ
 /** Resend's ids are UUIDs. Anything else could lead to another part of its API. */
 const isId = (id) => typeof id === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id);
 
+/** A body as text, or nothing when it is longer than `max`. */
+async function textOf(body, max) {
+  const parts = [];
+  let size = 0;
+  for await (const part of body ?? []) {
+    size += part.length;
+    if (size > max) return;
+    parts.push(part);
+  }
+  return new Blob(parts).text();
+}
+
+/**
+ * Why Resend doesn't give us a mail: 'key' when it refuses the key, and 'quota' when the account was over its quota as the mail
+ * came. Both can be a 403, and a deleted key is a 400 as well. Only the name of the error is looked at, and nothing of the
+ * answer is kept or logged. Anything else may be over soon.
+ */
+async function refusal(r) {
+  let name;
+  if (r.status === 400 || r.status === 403)
+    try {
+      ({ name } = JSON.parse(await textOf(r.body, 4096)));
+    } catch {
+      // No name is no name we know.
+    }
+  if (r.status === 403 && name === 'email_above_quota') return 'quota';
+  return r.status === 401 || r.status === 403 || (r.status === 400 && name === 'validation_error') ? 'key' : undefined;
+}
+
 const resendOrigins = new Set(['https://api.resend.com']);
 
 function requestMail(env, id) {
@@ -37,17 +66,12 @@ function requestMail(env, id) {
 async function received(env, id) {
   const r = await requestMail(env, id);
   if (!r.ok) {
-    await r.body?.cancel();
-    throw Error('Resend answers ' + r.status);
+    const why = await refusal(r);
+    if (!r.bodyUsed) await r.body?.cancel();
+    throw Object.assign(Error('Resend answers ' + r.status), { why });
   }
-  const parts = [];
-  let size = 0;
-  for await (const part of r.body) {
-    size += part.length;
-    if (size > maxMail) return;
-    parts.push(part);
-  }
-  return JSON.parse(await new Blob(parts).text());
+  const text = await textOf(r.body, maxMail);
+  return text === undefined ? undefined : JSON.parse(text);
 }
 
 /**
@@ -85,7 +109,7 @@ async function readable(mail) {
 
 /**
  * Resend's `email.received`, with its signature checked. Resolves to 'again' when Resend has to send it once more: when it
- * or the inbox can't be reached, the day is full, or the key was refused just now. Everything else is over, and nobody hears about it.
+ * or the inbox can't be reached, the day or Resend's quota is full, or the key was refused just now. Everything else is over, and nobody hears about it.
  */
 export async function mailIn(event, env, box) {
   // The account may have other domains, and other addresses of this one. Their mail is none of our business: nothing of it
@@ -99,13 +123,13 @@ export async function mailIn(event, env, box) {
       const wrote = await box.expectsAnswer(token, event.from);
       if (!wrote) continue;
       const mail = await received(env, event.email_id);
-      await box.keyWorks();
+      await box.keyWorks(event.email_id);
       return mail && (await takeMail(env, box, token, { ...(await readable(mail)), wrote })) === 'later' ? 'again' : undefined;
     }
   } catch (error) {
     // Never the message of an error we didn't write: it could hold a piece of the mail.
     console.warn('Answer not read yet', /^Resend answers \d+$/.test(error?.message) ? error.message : error?.name);
-    if (!/^Resend answers 40[13]$/.test(error?.message)) return 'again';
-    return box.keyRefused().catch(() => 'again');
+    if (error?.why === 'quota') await box.aboveQuota(event.email_id).catch(() => {});
+    return error?.why === 'key' ? box.keyRefused().catch(() => 'again') : 'again';
   }
 }

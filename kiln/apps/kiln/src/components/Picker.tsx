@@ -7,8 +7,8 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { CLARITY, FRAMES, RENDERS, VITRO_CLARITY, installsAs, kilnRoute, offered, type FrameClarity } from '../frames/catalog';
 import { useDesigns, useInstaller } from '../i18n/frameNames';
-import { useKilnT } from '../i18n/kiln';
-import { ReportProblem } from '../report/ProblemDialog';
+import { kilnText, useKilnT } from '../i18n/kiln';
+import { ReportProblem } from '../report/ReportButtons';
 import { StatsChoice } from '../report/StatsChoice';
 import { browserLine } from '../report/problem';
 import { useBench } from '../report/progress';
@@ -738,7 +738,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
             </div>
 
             <div className={p.utilityFoot}>
-              <ReportProblem where={() => t('picker.choose')} browser={() => browserLine()} />
+              <ReportProblem where={() => kilnText('picker.choose')} browser={() => browserLine()} />
               <AdbKeyControl />
               <StatsChoice />
             </div>

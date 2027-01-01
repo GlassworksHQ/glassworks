@@ -12,7 +12,7 @@ import { kilnText as t, useKilnT } from '../../i18n/kiln';
 import { rich } from '../../i18n/rich';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import type { FileCheck, ImageSession, ImageState } from '../imageSession';
-import { ReportProblem } from '../../report/ProblemDialog';
+import { ReportProblem } from '../../report/ReportButtons';
 import { browserLine, whereLine } from '../../report/problem';
 import { TestOnly } from '../ReleaseApk';
 import { Foot } from '../../components/Nav';
@@ -185,7 +185,7 @@ export function FileRow({ f, file }: { f: ImageSession; file: FileCheck }) {
         {failed && (
           <ReportProblem
             label={t('file.reportProblem')} demos={false}
-            where={() => whereLine(document.title, 'Download', true)} browser={() => browserLine()}
+            where={() => whereLine(f.frame.name, 'Download', true)} browser={() => browserLine()}
             what={downloadProblem(file, f.recipe.name)}
             diagnostic={file.state === 'bad' ? 'mismatch' : 'download'}
           />

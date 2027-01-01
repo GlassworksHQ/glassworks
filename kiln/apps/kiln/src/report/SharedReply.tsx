@@ -77,6 +77,7 @@ export function SharedReply({ link }: { link: MailLink }) {
               <p>{t('handoff.link.asked')}</p>
             </div>
           )}
+          {!reply.reply && !reply.asked && <p>{t('handoff.link.none')}</p>}
           <p className="small">{t('handoff.link.where')}</p>
           <p className="small">{t('handoff.until', { when: clock(reply.expires) })}</p>
         </div>

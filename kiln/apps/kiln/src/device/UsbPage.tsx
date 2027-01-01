@@ -47,9 +47,9 @@ import { registry } from '../wizard/registry';
 import { keptUsb } from './usbActivity';
 import { USB_DEMOS, usbDemo, type UsbDemo } from './usbDemo';
 import { ScreenLockBlock } from './ScreenLockBlock';
-import { ReportButton } from '../report/ReportDialog';
+import { ReportResult } from '../report/ReportButtons';
 import { StarOnGitHub } from '../components/StarOnGitHub';
-import { usbPrefill } from '../report/prefill';
+import { usbDevice } from '../report/prefill';
 import { OnDevicePage } from './onDevice/OnDevicePage';
 import { UsbSession, usbMode, usbOpen, type Device, type UsbState } from './usbSession';
 import { isBetaRelease, type ApkFrom } from '../release/apk';
@@ -604,12 +604,12 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
       {f ? (
         <div className="fc">
           <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">{t('usb.done.notMeasured')}</span>}</div>
-          <span className="kind">{t(`frame.kind.${f.kind}`)} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <span className="kind">{t(`frame.kind.${f.kind}`)} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportResult frame={dev.id} device={usbDevice(dev, s, 'done')} /></span>
         </div>
       ) : (
         <div className="fc">
           <b>{t('usb.done.untested')}</b>
-          <span className="small">{t('usb.done.untested.body')} <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <span className="small">{t('usb.done.untested.body')} <ReportResult frame={dev.id} device={usbDevice(dev, s, 'done')} /></span>
         </div>
       )}
       <SilentUpdates words={dev.silent(installed.silentUpdates, s.plan!.device.release || dev.androidName(s.plan!.device.sdk))} />
@@ -671,11 +671,9 @@ function Stopped({ s, session, base }: { s: UsbState; session: UsbSession; base?
       {itself && <Note tone="info" title={t('usb.older.title')} action={<Link className="btn ghost" href={itself}>{t('usb.older.go')}</Link>}>{t('usb.older.body')}</Note>}
       {repick && <ApkField s={s} session={session} />}
       {repick && blocked && s.apk && <Note tone="bad">{tx(blocked)}</Note>}
-      {s.flow === 'install' && <StoppedInstall again frame={session.frame.id} log={s.log} stopped={s.stopped} />}
+      {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} stopped={s.stopped} device={usbDevice(dev, s, 'stopped')} />}
       <Foot back={null}>
         <span className="links">
-          {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} stopped={s.stopped} />}
-          {s.flow === 'install' && <ReportButton prefill={usbPrefill(dev, s, 'stopped')}>{t('usb.stopped.tell')}</ReportButton>}
           {s.flow === 'install' && !s.release && !repick && <button type="button" className="btn ghost" onClick={() => setRepick(true)}>{t('usb.stopped.repick')}</button>}
         </span>
         <button type="button" className="btn ember" disabled={!!blocked} onClick={() => void session.connect()}>{t('common.tryAgain')}</button>
@@ -802,12 +800,12 @@ export function UsbOutcome({ session }: { session: UsbSession }) {
       {f ? (
         <div className="fc">
           <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">{t('usb.done.notMeasured')}</span>}</div>
-          <span className="kind">{t(`frame.kind.${f.kind}`)} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <span className="kind">{t(`frame.kind.${f.kind}`)} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportResult frame={dev.id} device={usbDevice(dev, s, 'done')} /></span>
         </div>
       ) : (
         <div className="fc">
           <b>{t('usb.done.untested')}</b>
-          <span className="small">{t('usb.done.untested.body')} <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <span className="small">{t('usb.done.untested.body')} <ReportResult frame={dev.id} device={usbDevice(dev, s, 'done')} /></span>
         </div>
       )}
       <ScreenLockBlock lock={installed.screenLock} words={dev.screenLock} />

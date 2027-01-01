@@ -172,6 +172,8 @@ async function create(body = { frame: selected }) {
 }
 // A title comes first, then the name somebody typed for the device. Both stay when the session moves to a frame.
 const called = (r) => r.title || r.typed || r.frame.name;
+const ending = (r) =>
+  'Ends ' + new Date(r.expires).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' unless somebody uses it';
 function render() {
   const owner = room.role === 'owner';
   if (room.role === 'maintainer') member();
@@ -201,7 +203,7 @@ function render() {
   show('room');
   el('status').replaceChildren(
     piece('span', '', 'dot' + (room.joined ? '' : ' pending')),
-    (room.joined ? 'Live' : 'Waiting for the owner') + ' · Ends after a week idle',
+    (room.joined ? 'Live' : 'Waiting for the owner') + ' · ' + ending(room),
   );
   el('end').hidden = el('report').hidden = watching;
   el('bell').hidden = !('Notification' in window);
@@ -2400,6 +2402,9 @@ function drawDetail() {
       ? 'Open the owner tab to try Kiln with a simulated panel. No real hardware is connected.'
       : 'Chat, guided checks and owner-controlled USB and serial connections.';
   const directory = el('directory');
+  // A month of sessions makes a long list, so the ones nobody used for a week fold away below it.
+  const quiet = piece('details');
+  quiet.open = !!directory.querySelector('details')?.open;
   directory.replaceChildren();
   for (const item of sessions.filter((s) => view !== 'pending' || s.pending)) {
     const row = piece('div', '', 'session');
@@ -2425,7 +2430,7 @@ function drawDetail() {
           item.files ? item.files + (item.files === 1 ? ' file' : ' files') : '',
         ]
           .filter(Boolean)
-          .concat('Ends after a week idle')
+          .concat(ending(item))
           .join(' · '),
       ),
     );
@@ -2450,7 +2455,12 @@ function drawDetail() {
     enter.append(icon('arrow'));
     foot.append(tags, move, enter);
     row.append(foot);
-    directory.append(row);
+    const old = !item.pending && item.expires - item.idle < Date.now() - 7 * 86400000;
+    (old ? quiet : directory).append(row);
+  }
+  if (quiet.childElementCount) {
+    quiet.prepend(piece('summary', 'Quiet for more than a week · ' + quiet.childElementCount));
+    directory.append(quiet);
   }
   const work = el('frameWork');
   work.replaceChildren();
@@ -2851,7 +2861,10 @@ async function moveSession(session, current, name) {
     await load();
     // The list is new, so the button that opened this is gone. Go to the same one on the moved card.
     el('sheet').close?.();
-    const card = [...el('directory').children].find((c) => c.querySelector('.enter')?.hash === '#' + session);
+    const card = [...el('directory').querySelectorAll('.session')].find((c) => c.querySelector('.enter')?.hash === '#' + session);
+    // Nothing in a folded list can have the focus.
+    const folded = card?.closest('details');
+    if (folded) folded.open = true;
     card?.querySelector('button').focus();
   };
   sheet(
@@ -2932,7 +2945,7 @@ el('end').onclick = () => {
         'p',
         'This deletes the conversation' +
           (count ? ' and ' + count + (count === 1 ? ' file' : ' files') : '') +
-          ' for everyone, right away. It can’t be undone. You can also just close this tab and come back within a week.',
+          ' for everyone, right away. It can’t be undone. You can also just close this tab and come back within a month.',
       ),
       ...(room.files?.some((f) => f.target)
         ? [
