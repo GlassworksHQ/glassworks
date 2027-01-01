@@ -345,9 +345,10 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
         val h = home() ?: return
         val now = previous?.url
         val title = title(label(where))
+        val example = if (where == Where.AT_HOME) "homeassistant.local:8123" else "https://home.example.com"
         val field = TypingField(context).apply {
             setText(now.orEmpty())
-            hint = if (where == Where.AT_HOME) "homeassistant.local:8123" else "https://home.example.com"
+            hint = example
             id = View.generateViewId() // TalkBack says the title as its label, and what's in it
             title.labelFor = id
             textSize = 16f
@@ -397,7 +398,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
             TypedAddress.serverHint(text)?.let { return say(it) }
             val urls = TypedAddress.candidates(text)
             when {
-                urls.isEmpty() -> return say(T("pocket.addresses.notAddress"))
+                urls.isEmpty() -> return say(T("pocket.setup.address.wrong", "example" to example))
                 where == Where.AWAY && urls.all { HomeFacts.onlyThere(TypedAddress.shown(it)) } -> return say(T("pocket.addresses.homeOnly"))
                 duplicate(urls.first()) -> return say(T("pocket.addresses.duplicate"))
                 now != null && now == urls.first() && (now == h.base || previous.address.checked) -> {

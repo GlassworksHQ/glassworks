@@ -36,6 +36,19 @@ class RecordingHost : PageHost {
     override fun onLocationChange(url: String?) = note(Event(LOCATION, url))
     override fun redirect(url: String): String? = null.also { note(Event(REDIRECT, url)) }
     override fun onContentGone(killed: Boolean) = note(Event(GONE, killed.toString()))
+
+    /** It tells people of files, as Pocket does. A panel doesn't. */
+    @Volatile var tellsOfFiles = false
+    override val onUnavailable: ((PageHost.Unavailable) -> Unit)?
+        get() = if (tellsOfFiles) { what -> note(Event(UNAVAILABLE, what.name)) } else null
+
+    /** Ends what has the whole screen. */
+    @Volatile var leaveFullScreen: (() -> Unit)? = null
+    override fun onFullScreen(leave: (() -> Unit)?) {
+        leaveFullScreen = leave
+        note(Event(FULL_SCREEN, (leave != null).toString()))
+    }
+
     /** Which pages may have the microphone and camera without a prompt (#847). None, unless a test says so. */
     @Volatile var trust: (String) -> Boolean = { false }
     override fun trusts(url: String): Boolean = trust(url)
@@ -64,6 +77,8 @@ class RecordingHost : PageHost {
         const val LOCATION = "location"
         const val REDIRECT = "redirect"
         const val GONE = "gone"
+        const val UNAVAILABLE = "unavailable"
+        const val FULL_SCREEN = "fullScreen"
         const val PERMISSIONS = "permissions"
         const val CONNECT = "connect"
         const val MESSAGE = "message"
