@@ -124,7 +124,14 @@ async function token() {
   if (Date.now() < t.until - 60_000) return t.access;
   if (t.viaPanel) return fromPanel();
   const mine = generation;
-  const j = await tokenCall({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: clientId });
+  let j;
+  try {
+    j = await tokenCall({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: clientId });
+  } catch (e) {
+    // Refused, it goes: asked again with it, Home Assistant counts one more failed sign-in from this address.
+    if (e.ended && stored()?.refresh === t.refresh) keep(KEY, null);
+    throw e;
+  }
   if (mine !== generation) return null;
   keep(KEY, JSON.stringify({ ...t, access: j.access_token, until: Date.now() + j.expires_in * 1000 }));
   return j.access_token;
@@ -364,8 +371,6 @@ async function quietToken(stale) {
   }
   if (stale()) return null;
   if (t) return t;
-  // Refused, it goes: asked again with it, Home Assistant counts one more failed sign-in from this address.
-  if (problem?.ended) keep(KEY, null);
   if (problem?.panel && signedOutBy(problem)) panelProblem(problem);
   // Home Assistant ended the tab's own, or the panel keeps none for this browser any more and the tab has dropped its copy ([fromPanel]).
   else if (signedOutBy(problem) || had && !problem && !stored()) start();

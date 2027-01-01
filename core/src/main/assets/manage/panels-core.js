@@ -526,8 +526,9 @@ export async function tokenRequest(ha, form, fetchFn = fetch, ms = TOKEN_MS) {
     throw Object.assign(new Error(e && e.name === 'AbortError' ? words.timeout : words.unavailable), { transient: true });
   }
   if (r.status >= 500) throw Object.assign(new Error(words.noResponse), { transient: true });
-  // `ended`: Home Assistant itself said this sign-in is no good (400 for a refresh token it doesn't know).
-  if (r.status < 200 || r.status >= 300 || !r.body) throw Object.assign(new Error(words.denied), { ended: [400, 401, 403].includes(r.status) });
+  // `ended`: Home Assistant itself said this sign-in is no good (400 for a refresh token it doesn't know), which it does with
+  // an `error`. The same status without one is something else's: a proxy on the way, or its ban of an address, which passes.
+  if (r.status < 200 || r.status >= 300 || !r.body) throw Object.assign(new Error(words.denied), { ended: [400, 401, 403].includes(r.status) && typeof r.body?.error === 'string' });
   return r.body;
 }
 

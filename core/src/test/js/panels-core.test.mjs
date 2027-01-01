@@ -660,6 +660,9 @@ test("a tab's own sign-in goes to its own panel to keep, with the form token (20
 test('a sign-in that is over is told apart from an answer that did not come', async () => {
   const problem = async (status) => tokenRequest('http://192.0.2.10:8123', {}, async () => ({ status, headers: new Map(), json: async () => ({ error: 'x' }) })).then(() => null, (e) => e);
   for (const status of [400, 401, 403]) assert.ok(signedOutBy(await problem(status)), String(status));
+  // A proxy on the way, or Home Assistant's ban of an address: no word of its own about the sign-in.
+  const page = async (status, body) => tokenRequest('http://192.0.2.10:8123', {}, async () => ({ status, headers: new Map(), json: async () => { if (!body) throw new SyntaxError('403: Forbidden'); return body; } })).catch((e) => e);
+  for (const status of [400, 401, 403]) for (const body of [null, {}]) assert.ok(!signedOutBy(await page(status, body)), status + ' from something else');
   for (const status of [302, 404, 429, 500, 503]) assert.ok(!signedOutBy(await problem(status)), status + ' says nothing about the sign-in');
   assert.ok(!signedOutBy(await tokenRequest('http://192.0.2.10:8123', {}, async () => { throw new TypeError('offline'); }).catch((e) => e)));
   assert.ok(signedOutBy({ panel: true, manageEnded: true }) && signedOutBy({ panel: true, stale: true }));

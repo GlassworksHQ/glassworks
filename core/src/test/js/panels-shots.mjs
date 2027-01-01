@@ -179,7 +179,7 @@ async function handle(req, res) {
       const verified = f.get('grant_type') !== 'authorization_code' ||
         createHash('sha256').update(f.get('code_verifier') || '').digest('base64url') === challenge;
       if (!verified) return send(res, 400, { error: 'invalid_request', error_description: 'PKCE verifier does not match' });
-      if (f.get('grant_type') === 'refresh_token' && renewStatus !== 200) return send(res, renewStatus, { error: 'unavailable' });
+      if (f.get('grant_type') === 'refresh_token' && renewStatus !== 200) return renewStatus === 403 ? send(res, 403, {}) : send(res, renewStatus, { error: 'unavailable' });
       return send(res, 200, { access_token: 'fake-access', refresh_token: 'fake-refresh', expires_in: 1800, token_type: 'Bearer' });
     }
     if (u.pathname === '/auth/revoke') return send(res, revokeOk ? 200 : 500, '');
@@ -1079,6 +1079,11 @@ async function exact(part) {
       renewStatus = 503;
       await js('window.gwMinute()');
       assert.equal(await js("document.querySelectorAll('.fcard').length"), 6, 'quiet');
+      // Nor does a proxy that turns the address away for a while, with a page of its own.
+      renewStatus = 403;
+      await js('window.gwMinute()');
+      assert.equal(await js("document.querySelectorAll('.fcard').length"), 6, 'quiet too');
+      assert.ok(await js("sessionStorage.getItem('gw-ha')"), 'and the sign-in is kept');
       renewStatus = 400;
       requests.length = 0;
       await js('window.gwMinute()');
@@ -1088,6 +1093,18 @@ async function exact(part) {
       await sleep(200);
       assert.deepEqual(requests.filter((x) => /auth.token|ha.keep/.test(x)), ['POST ' + HA + '/auth/token'], 'asked once: each refusal counts as a failed sign-in');
       assert.equal(await js("sessionStorage.getItem('gw-ha')"), null);
+      // The same when a person's click finds out.
+      renewStatus = 200;
+      await js("document.querySelector('#gw-list button').click()");
+      await until(listed, 'signed in once more');
+      await expire();
+      renewStatus = 400;
+      requests.length = 0;
+      await js("document.querySelector('[data-f=\"all:update\"]').click()");
+      await until("[...document.querySelectorAll('#gw-list button')].some((b) => b.textContent.startsWith('Continue with Home Assistant'))", 'Continue after a click');
+      await js('window.gwMinute()');
+      await sleep(200);
+      assert.deepEqual(requests.filter((x) => /auth.token/.test(x)), ['POST ' + HA + '/auth/token'], 'asked once after a click too');
     } finally {
       renewStatus = 200;
       staleCsrf = false;
