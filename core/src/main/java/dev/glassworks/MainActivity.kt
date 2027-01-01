@@ -178,6 +178,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** When the unlocked Wi-Fi setup screen was last touched, on the clock that runs while asleep too. */
     private var wifiSetupTouchedAt = 0L
     private var offlineSince = 0L
+    /** When Home Assistant last answered on the dashboard's connection, as of the last look; 0 if it never did. */
+    private var homeAnsweredAt = 0L
     private var authUnavailableSince = 0L
     private var lastSetupReasons: List<String> = emptyList()
     private var lastSetupStep: String? = null
@@ -202,6 +204,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         override fun showsImprovInline() = improvInline()
         override fun onImprovChanged() = refreshSetup()
         override fun onImprovIdentify() { setupOverlay?.flashImprov() }
+        override fun homeAnswers() = SetupState.decide(setupInputs()).homeAnswers
     }
 
     /** Setup greets whoever signed in, once per sign-in: their name, and their Home Assistant's own light (#1878). */
@@ -488,7 +491,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             setupOverlay?.tick() // the panes' steps follow their state
             if (resumed) requestRuntimePermissions() // a pane turned on since (from Home Assistant) asks once
             refreshOffline()
-            offlineRelays.tick(hasNetwork(), glassworks.screen.screenOn)
+            offlineRelays.tick(hasNetwork() || homeAnswers(), glassworks.screen.screenOn)
             syncSetupScreenStay()
             handler.postDelayed(this, SETUP_TICK_MS)
         }
@@ -1056,6 +1059,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             } }
         val present = (read as? dev.glassworks.auth.AuthRead.Present)?.auth
         val haBase = prefs.haBase
+        if (homeAnswers()) homeAnsweredAt = now
         val signedInNow = present?.isFor(haBase) == true
         val moved = present != null && !signedInNow
         if (moved != movedLogged) {
@@ -1066,6 +1070,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         return SetupInputs(
             online = w.online,
             offlineForMs = if (w.online) 0L else now - offlineSince,
+            homeAnsweredAgoMs = if (homeAnsweredAt == 0L) null else now - homeAnsweredAt,
             haKnown = haBase != null,
             haSeen = prefs.haSeen || SetupSignals.haSubscribed,
             apiKeySet = prefs.apiEncryption,
@@ -1150,7 +1155,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         refreshSetup()
         if (setupShowing) {
             offlineRelays.stepAside()
-            offlineRelays.tick(hasNetwork(), glassworks.screen.screenOn) // their button goes over setup now, not at the next tick
+            offlineRelays.tick(hasNetwork() || homeAnswers(), glassworks.screen.screenOn) // their button goes over setup now, not at the next tick
         }
     }
 
@@ -1217,6 +1222,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             syncImprovInline()
             return
         }
+        if (d.homeAnswers) ImprovController.homeAnswers() // else its own window would come over the dashboard
         // A PIN can be set from Manage while the welcome is up, even online.
         if (setupOverlay?.welcoming == true && wifiSetupLocked()) {
             setupOverlay?.hideNow()
@@ -1278,6 +1284,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         syncSetupScreenStay()
         syncImprovInline()
     }
+
+    /** The panel's Home Assistant answers on the dashboard's own connection, whatever Android says of a network. */
+    private fun homeAnswers() = FrontendUrls.sameOrigin(page?.homeAnswering, prefs.haBase)
 
     /** This process goes on with the end of setup, after the restart that end needed. */
     private var openingAfterRestart: SetupPrefs.Opening? = null
@@ -2940,6 +2949,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         .put("hideSidebar", prefs.hideSidebar)
         // content.js reads HA's localStorage only when asked: Vitro's islands need the copy, nothing else does.
         .put("pageStorage", runtime.engine.keepsPageStorage)
+        .put("watchConnection", true) // the page says when its connection comes and goes ([Page.homeAnswering])
 
     private fun stateJson() = JSONObject()
         .put("presence", glassworks.screen.near)
