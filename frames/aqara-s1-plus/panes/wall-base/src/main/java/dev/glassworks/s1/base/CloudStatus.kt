@@ -20,7 +20,9 @@ object CloudStatus {
     fun error(state: String): String = "$ERROR${state.ifBlank { UNKNOWN }})"
 
     /** [status] in the panel's language, with a capital like the rows beside it; a word of init's we don't know (`restarting`) stays in English. */
-    fun inWords(status: String): String = words(status).replaceFirstChar { it.titlecase(Locale.forLanguageTag(T.language())) }
+    fun inWords(status: String): String = words(status).replaceFirstChar { it.titlecase(locale) }
+
+    private val locale get() = Locale.forLanguageTag(T.language())
 
     private fun words(status: String): String = when {
         status == UNKNOWN -> T("wallbase.unknown")
@@ -29,7 +31,7 @@ object CloudStatus {
         status == BLOCKED -> T("wallbase.cloud.blocked")
         status == NEEDED -> T("wallbase.cloud.needed")
         status == PORT_TAKEN -> T("wallbase.cloud.port_taken", "port" to UartBaseLink.SERIAL_PATH)
-        status.startsWith(ERROR) -> T("wallbase.cloud.error", "state" to words(status.removePrefix(ERROR).removeSuffix(")")))
+        status.startsWith(ERROR) -> T("wallbase.cloud.error", "state" to words(status.removePrefix(ERROR).removeSuffix(")")).replaceFirstChar { it.lowercase(locale) })
         else -> status
     }
 

@@ -111,11 +111,12 @@ class DevicePageCloudTest {
     }
 
     @Test fun everyStatusHasWordsThatStartWithACapital() {
-        val all = with(CloudStatus) { listOf(RUNNING, STOPPED, BLOCKED, NEEDED, PORT_TAKEN, error("stopped")) }
+        val all = with(CloudStatus) { listOf(RUNNING, STOPPED, BLOCKED, NEEDED, PORT_TAKEN, error("stopped"), error("")) }
         try {
             Language.setProfile("en")
             assertEquals(all.map { it.replaceFirstChar(Char::uppercaseChar) }, all.map(CloudStatus::inWords))
             assertEquals("Error (stopped)", CloudStatus.inWords(CloudStatus.error("stopped")))
+            assertEquals("Error (unknown)", CloudStatus.inWords(CloudStatus.error("")))
             Language.setProfile("pl")
             for (s in all) assertNotEquals(s, CloudStatus.inWords(s))
             assertEquals("Błąd (zatrzymany)", CloudStatus.inWords(CloudStatus.error("stopped")))
