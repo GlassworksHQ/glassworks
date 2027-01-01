@@ -542,6 +542,43 @@ test('with a key that Resend refuses, answers come again for a day, and after th
   assert.equal(await notice(), null);
 });
 
+test('a mail above Resend’s quota comes again and says nothing about the key, but any other 403 does', async () => {
+  let log = '',
+    say;
+  const s = await setup({ hear: (...streams) => streams.forEach((stream) => stream.on('data', (data) => (log += data))), read: () => say?.() });
+  const notice = async () => JSON.parse((await s.team()).headers.get('X-Unread-Answers'));
+  const r = await s.asked();
+  const mail = { id: '<one@phone.example>', email: randomUUID() };
+  const quota = { statusCode: 403, name: 'email_above_quota', message: 'quiet words' };
+  say = () => Response.json(quota, { status: 403 });
+  // Also after more than the day that a refused key gets.
+  for (const wait of [0, 2 * day]) {
+    await s.later(wait);
+    assert.equal((await s.send(r.to, mail)).status, 503);
+    assert.equal(await notice(), null);
+  }
+  say = undefined;
+  assert.equal((await s.send(r.to, mail)).status, 200);
+  assert.deepEqual(answers(await r.see()), ['It works now.']);
+  assert.match(log, /Resend answers 403/);
+  assert.doesNotMatch(log, /quota|quiet words/);
+  // It takes that name in a short answer. Everything else is a refused key, as before.
+  for (const [name, answer] of Object.entries({
+    'another name': () => Response.json({ name: 'suspended_api_key' }, { status: 403 }),
+    'no JSON': () => new Response('email_above_quota', { status: 403 }),
+    'no answer': () => new Response(null, { status: 403 }),
+    'far too long': () => Response.json({ ...quota, message: 'x'.repeat(5000) }, { status: 403 }),
+    'the name with a 401': () => Response.json(quota, { status: 401 }),
+  })) {
+    say = answer;
+    assert.equal((await s.send(r.to, { id: '<two@phone.example>' })).status, 503, name);
+    assert.equal(typeof (await notice())?.since, 'number', name);
+    say = undefined;
+    await s.send(r.to, { id: '<' + randomUUID() + '@phone.example>' });
+    assert.equal(await notice(), null, name);
+  }
+});
+
 test('a key that works again in time leaves nothing behind', async () => {
   let refuse = true;
   const s = await setup({ read: () => (refuse ? new Response(null, { status: 401 }) : undefined) });

@@ -595,7 +595,10 @@ secrets. Without both of them and the three above, mails say that nobody reads r
 
 **Check the plan at Resend first.** Received mails count against the same quota as sent ones, for any address of the domain, also
 mail that Gather drops. On the free plan that is 100 mails a day in all. Junk could use them up, and then none of our own mails
-go out until the next UTC day.
+go out until the next UTC day. Resend also keeps the text of a mail that came above the quota from us (a 403 named
+[`email_above_quota`](https://resend.com/docs/api-reference/errors)). Gather then asks for the event again, and the inbox says
+nothing about the key. Resend doesn't say that the text can be read once the day is over. If it can't, replay the event after a
+bigger plan.
 
 To turn it on, from `gather/worker`:
 
