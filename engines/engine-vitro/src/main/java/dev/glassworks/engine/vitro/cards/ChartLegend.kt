@@ -475,12 +475,13 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     /**
      * What an [entry] takes in its row, px: the browser adds up its sides, its toggle and its name's and its value's own widths
      * uncut. With each rounded, the entries after it stood a px further on, and a centered row started too far out or in (#4767).
+     * An entry is never wider than the list: what doesn't fit in a very narrow one is cut off at its end, and its toggle stays.
      */
     private fun exactWidth(entry: View): Float {
         if (entry !is Entry) return entry.measuredWidth.toFloat()
         var px = (if (touch) 33f else 26f) * ctx.dp
         for (i in 1 until entry.childCount) px += textWidth(entry.getChildAt(i)) + if (i > 1) 4f * ctx.dp else 0f
-        return px
+        return min(px, width.toFloat())
     }
 
     /** The toggle and the texts of an [entry] where their own widths put them, in an entry that starts at [x]. */

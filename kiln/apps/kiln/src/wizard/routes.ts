@@ -98,6 +98,7 @@ export type Status = 'idle' | 'running' | 'finished';
  */
 export function status(s: WizardState): Status {
   if (s.busy || s.ask || s.screen === 'firing' || (s.screen === 'undo-remove' && s.undo.note?.kind === 'busy')) return 'running';
+  if (s.needsInstall) return 'idle';
   if (s.screen === 'setup' && (s.setup.phase === 'waiting' || (s.setup.phase === 'ha' && s.setup.signingIn))) return 'running';
   const join = s.screen === 'setup' && s.setup.phase === 'wifi' ? s.setup.joining?.step : undefined;
   if (join === 'sent' || join === 'join') return 'running';

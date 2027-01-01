@@ -169,6 +169,11 @@ export interface FrameCode {
    * `ro.build.display.id` as fallback). Never device-unique (no serial or MAC).
    */
   firmwareProps?: readonly string[];
+  /**
+   * Properties only a boot image of ours fills in, for its images from before the loader set `ro.glassworks.frame.id`: what
+   * shows that the install ran on a device that has one of those. Never one that stays once the original boot image is back.
+   */
+  olderInstallProps?: readonly string[];
   /** The recipe's setUp options from the person's settings. `confirm` asks the person; `onPhase` reports progress. */
   appOptions(s: AppSettings, confirm: (question: string) => boolean, onPhase: (p: AppPhase) => void): unknown;
   /** The Wi-Fi network the device is on, read-only. */

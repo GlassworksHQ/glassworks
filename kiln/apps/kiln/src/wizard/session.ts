@@ -16,6 +16,7 @@ import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { identifyFrame } from '../standard/detectFrame';
 import { UndoMeasurement } from '../report/undo';
+import { NeedsInstall, ownInstallRan } from '../standard/ownInstall';
 import { OtherFrame, PICK_AUTH_MS, StandardSession, usbSerial } from '../standard/session';
 import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
 import { nothingPicked as notPicked } from '../device/adbAsk';
@@ -560,6 +561,16 @@ export class Session extends StandardSession {
     return !this.sessionClosed();
   }
 
+  protected override installRan(p: PanelShell, going: () => boolean): Promise<boolean> {
+    return ownInstallRan(p, { id: this.d.frame.id, older: this.d.frame.olderInstallProps }, { sleep: this.sleep, going });
+  }
+
+  /** Nothing of an install that was being counted failed here. */
+  protected override stopForInstall(e: NeedsInstall): void {
+    this.measurement.later();
+    super.stopForInstall(e);
+  }
+
   private async waitForPanel(flow: InstallFlow<string, unknown, AppResult, LoaderDevice>) {
     if (this.sessionClosed()) return;
     // before anything shows: Try again after a first start that took too long, or a reload during it, asks. A device that
@@ -582,6 +593,11 @@ export class Session extends StandardSession {
       this.bootStage = undefined;
       w.open = this.sessionClosed() ? panel : undefined; // closed meanwhile: let go of below
       if (w.open) return;
+      // the person may have picked another one. One that doesn't answer now is looked at again before the app goes on
+      w.open = panel;
+      await this.mustHaveInstall(panel, () => !this.sessionClosed()).catch((e: unknown) => { if (e instanceof NeedsInstall) throw e; });
+      if (this.sessionClosed()) return;
+      w.open = undefined;
       this.panel = panel;
       this.measurement.connection = panel;
       if (this.result && !this.result.meta.checkpoint && others === 0) {
@@ -596,7 +612,8 @@ export class Session extends StandardSession {
         if (this.result && !this.result.meta.checkpoint && w?.others === 0) this.unread = this.result.meta;
         this.looking = w?.search;
         this.leaveForLater();
-      } else if (!this.sessionClosed()) this.fail(3, e, true);
+      } else if (e instanceof NeedsInstall && !this.sessionClosed()) this.stopForInstall(e);
+      else if (!this.sessionClosed()) this.fail(3, e, true);
     } finally {
       this.waiting = undefined;
       await letGo(w?.open);
