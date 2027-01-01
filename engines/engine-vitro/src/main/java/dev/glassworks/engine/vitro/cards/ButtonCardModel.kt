@@ -229,22 +229,25 @@ object ButtonCardTemplates {
 /** button-card's `[[[ … ]]]` values: JavaScript it runs with `states`, `entity`, `hass` and `variables`. */
 object ButtonCardJs {
     private val ACTION = Regex("""(?:icon_)?(?:tap|hold|double_tap|press|release)_action""")
-    private val TEMPLATE = Regex("""^(\[{3,})(.*?)(]{3,})$""", RegexOption.DOT_MATCHES_ALL)
+
+    /** How many brackets [s] begins and ends with, when it's three or more on both sides: a template's. Counted, for a pattern tries every split of a long row. */
+    private fun brackets(s: String): Pair<Int, Int>? {
+        val open = s.length - s.trimStart('[').length
+        val close = s.length - s.trimEnd(']').length
+        return (open to close).takeIf { open >= 3 && close >= 3 }
+    }
 
     /** True when [s] is a JavaScript template: `[[[` and `]]]` exactly, around anything (`_getTemplateOrValue`). */
-    fun isJs(s: String): Boolean {
-        val m = TEMPLATE.matchEntire(s.trim()) ?: return false
-        return m.groupValues[1].length == 3 && m.groupValues[3].length == 3
-    }
+    fun isJs(s: String): Boolean = brackets(s.trim()) == (3 to 3)
 
     /** The [paths] of [raw]'s templates only a browser can run: none when Vitro runs them all ([ButtonCardScripts]). */
     fun forBrowser(raw: JSONObject): List<String> = if (ScriptCards.on && ButtonCardPlaces.of(raw) != null) emptyList() else paths(raw)
 
     /** The JavaScript in [s], a template ([isJs]). */
-    fun source(s: String): String = TEMPLATE.matchEntire(s.trim())!!.groupValues[2]
+    fun source(s: String): String = s.trim().let { it.substring(3, it.length - 3) }
 
     /** Whether [s] has a template's brackets, whichever kind. */
-    fun bracketed(s: String): Boolean = TEMPLATE.matches(s.trim())
+    fun bracketed(s: String): Boolean = brackets(s.trim()) != null
 
     /**
      * A string as button-card shows it: `[[[[x]]]]` (as many brackets on each side, more than three) is an escape for
@@ -252,9 +255,8 @@ object ButtonCardJs {
      */
     fun literal(s: String): String {
         val trimmed = s.trim()
-        val m = TEMPLATE.matchEntire(trimmed) ?: return s
-        val open = m.groupValues[1].length
-        return if (open > 3 && open == m.groupValues[3].length) trimmed.substring(1, trimmed.length - 1) else s
+        val (open, close) = brackets(trimmed) ?: return s
+        return if (open > 3 && open == close) trimmed.substring(1, trimmed.length - 1) else s
     }
 
     /** [v] (a config value) as button-card reads it: a string is [literal], anything else as it is. */

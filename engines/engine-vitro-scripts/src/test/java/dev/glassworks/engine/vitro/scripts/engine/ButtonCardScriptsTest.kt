@@ -186,14 +186,26 @@ class ButtonCardScriptsTest {
         }
     }
 
-    /** Judging an answer goes through it, brackets and all. One that's too much for that is as any other Vitro can't show. */
-    @Test fun `an answer too deep to judge makes it a web card, not one that waits for good`() {
+    /** Every answer is judged on the one thread the scripts' answers come on. */
+    @Test fun `an answer with brackets by the ten thousand holds up no other card`() {
         put("light.a", "on")
-        for (color in listOf("'var(--a, '.repeat(9000) + 'red' + ')'.repeat(9000)", "'color-mix(in srgb, '.repeat(9000) + 'red' + ', red)'.repeat(9000)", "'calc('.repeat(20000) + '1' + ')'.repeat(20000)")) {
-            val config = config("""{"entity":"light.a","name":"Deep","styles":{"name":[{"color":"[[[ return $color ]]]"}]}}""")
-            FrameLayout(activity).also { activity.addContentView(it, ViewGroup.LayoutParams(300, 200)) }.addView(CustomButtonCardView(ctx, config))
-            until(color) { config.compat.route == CardRoute.ISLAND }
+        val many = listOf("'['.repeat(60000)", "'['.repeat(60000) + ')'.repeat(60000)", "'[[[' + ']'.repeat(60000) + 'x]]]'", "'[[[' + ']]] '.repeat(20000)")
+        for (answer in many) for (place in listOf(""""name":"[[[ return $answer ]]]"""", """"styles":{"name":[{"color":"[[[ return $answer ]]]"}]}""")) {
+            val from = System.nanoTime()
+            activity.addContentView(CustomButtonCardView(ctx, config("""{"entity":"light.a",$place}""")), ViewGroup.LayoutParams(300, 200))
+            card("""{"entity":"light.a","name":"[[[ return 'next' + entity.state ]]]"}""").shows("nexton")
+            assertTrue("$answer took ${(System.nanoTime() - from) / 1_000_000} ms", System.nanoTime() - from < 4_000_000_000L)
         }
+    }
+
+    /** Whatever goes wrong as an answer is judged, the card is told. It would wait for good. */
+    @Test fun `an answer that can't be judged makes it a web card`() {
+        put("light.a", "on")
+        val config = config("""{"entity":"light.a","custom_fields":{"n":"[[[ return entity.state ]]]"}}""")
+        val card = CustomButtonCardView(ctx, config)
+        config.raw.put("custom_fields", "gone")
+        FrameLayout(activity).also { activity.addContentView(it, ViewGroup.LayoutParams(300, 200)) }.addView(card)
+        until("it left") { config.compat.route == CardRoute.ISLAND }
     }
 
     @Test fun `icons and colors Vitro can't show make it a web card, others don't`() {
