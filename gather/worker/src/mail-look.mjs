@@ -61,7 +61,7 @@ export function look(kind, language, { open, stop, privacy }, { text, reason: wh
       kind === 'session'
         ? { ...all, ...all.session }
         : got
-          ? { ...all, title: all.got, body: all.gotBody, button: all.see, once: [got.idle && all.idle, all.rest, all.once].filter(Boolean).join(' '), why: all.notYou }
+          ? { ...all, title: all.got, body: all.gotBody, button: all.see, once: [all.opens, got.idle && all.idle].filter(Boolean).join(' '), why: all.notYou }
         : asked
           ? { ...all, title: all.question, body: all.asks, button: all.answer, once: all.where + ' ' + all.once }
           : { ...all, body: all.wrote, button: all.see, once: all.rest + ' ' + all.once };
@@ -101,7 +101,7 @@ export function look(kind, language, { open, stop, privacy }, { text, reason: wh
     markup`<tr><td align="center" style="font-size:0;line-height:0">${lamp}</td></tr><tr><td class="in" style="padding:34px 32px 40px">${name}\
 <h1 class="big" style="margin:${top.space}px 0 16px;${font(top.size, top.line, 300)}letter-spacing:-.03em;text-wrap:balance;color:${c.title}">${w.title}</h1>\
 <p style="margin:0 0 ${said ? 14 : 30}px;${font(said ? 16 : 18, 1.5)}text-wrap:pretty;color:${c.text}">${w.body}</p>${said ? markup`${quote}<div style="height:26px;line-height:26px;font-size:0">&nbsp;</div>` : ''}${button}\
-<p style="margin:32px 0 0;padding-top:22px;border-top:1px solid ${c.edge};${font(14.5, 1.55)}text-wrap:pretty;color:${c.small}">${answer ? markup`${byMail}<br>${w.once}` : markup`${w.once}<br>${byMail}`}</p></td></tr>`,
+<p style="margin:32px 0 0;padding-top:22px;border-top:1px solid ${c.edge};${font(14.5, 1.55)}text-wrap:pretty;color:${c.small}">${got ? markup`${byMail}<span style="display:block;padding-top:12px">${w.once}</span>` : answer ? markup`${byMail}<br>${w.once}` : markup`${w.once}<br>${byMail}`}</p></td></tr>`,
   )}</td>`;
   const quiet = 'color:inherit;text-decoration:underline';
   const foot = markup`<td id="foot" style="padding:20px 16px 0;${font(13, 1.55)}text-wrap:pretty;color:${c.foot}">${w.why}<br>${link(stop, w.stop, quiet)} &nbsp;·&nbsp; ${link(privacy, w.privacy, quiet)}</td>`;
@@ -121,7 +121,7 @@ export function look(kind, language, { open, stop, privacy }, { text, reason: wh
 ${body}</body></html>`;
   // What we wrote stands out as a quote.
   const middle = got ? [said, reason].filter(Boolean).join('\n') : said && [said, ...(reason ? ['', reason] : [])].join('\n').replace(/^/gm, '> ');
-  const plain = [w.title, middle ? w.body + '\n\n' + middle : w.body, `${w.button}: ${open}`, ...(answer ? [byMail, w.once] : [w.once, byMail]), w.why, `${w.stop}: ${stop}`, `${w.privacy}: ${privacy}`].join('\n\n');
+  const plain = [w.title, middle ? w.body + '\n\n' + middle : w.body, `${w.button}: ${open}`, ...(answer || got ? [byMail, w.once] : [w.once, byMail]), w.why, `${w.stop}: ${stop}`, `${w.privacy}: ${privacy}`].join('\n\n');
   const pictures = [{ content: marks[l.mark], filename: 'glassworks.png', content_type: 'image/png', content_id: 'mark' }];
   return { subject: w.title, html: pageHtml.toString(), text: plain, pictures };
 }

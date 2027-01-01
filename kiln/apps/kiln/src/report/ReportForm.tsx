@@ -11,7 +11,7 @@ import { useKilnT } from '../i18n/kiln';
 import type { StartupScreen } from '../wizard/diagnosis';
 import type { BootEvidence } from './bootEvidence';
 import { ContactField, Field } from './ContactField';
-import { CopyReport, ReportPreview } from './CopyReport';
+import { CopyReport, IssuePreview, ReportPreview } from './CopyReport';
 import { canReport } from './gatherService';
 import { githubFor } from './githubInstead';
 import {
@@ -281,7 +281,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
           {isPublic && (
             <section className="report-parts">
               <h4>{t('handoff.public.title')}</h4>
-              <ReportPreview title={isPublic.title} body={isPublic.body} />
+              <IssuePreview title={isPublic.title} body={isPublic.body} />
               <p className="small">{isPublic.automatic ? t('handoff.public.auto') : t('handoff.public.hand')}</p>
             </section>
           )}

@@ -288,7 +288,10 @@ test('the mail in every language has its words, and nothing in it is markup', ()
     const w = mailWords(language);
     const { subject, html, text } = look('report', language, links, { got: { device: 'Panel <b>', reference: 'K-7F3R9Q', idle: true } });
     assert.equal(subject, w.got);
-    for (const words of [w.got, w.gotBody, w.reference + ' K-7F3R9Q', w.idle, w.notYou, w.see, w.rest, w.once]) assert.ok(html.includes(words) && text.includes(words), language + ': ' + words);
+    assert.ok(w.opens.includes(w.see), language + ': it names the button as it is');
+    assert.ok(text.indexOf(w.noReply) < text.indexOf(w.opens) && text.indexOf(w.opens) < text.indexOf(w.idle), language);
+    assert.ok(!text.includes(w.once) && !text.includes(w.rest), 'nothing that seems to say the opposite');
+    for (const words of [w.got, w.gotBody, w.reference + ' K-7F3R9Q', w.opens, w.idle, w.notYou, w.see]) assert.ok(html.includes(words) && text.includes(words), language + ': ' + words);
     assert.ok(!html.includes('Panel <b>') && text.includes('Panel <b>\n' + w.reference));
     assert.ok(!look('report', language, links, { got: { device: 'x', reference: 'K-7F3R9Q' } }).text.includes(w.idle));
   }

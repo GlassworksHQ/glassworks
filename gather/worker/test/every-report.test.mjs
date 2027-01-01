@@ -1,12 +1,12 @@
 // Reports from every step of Kiln, and their short names.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { start } from './raw.mjs';
 import { inbox } from '../../maintainer.mjs';
 import { isReference, longestNote, referenceOf, summaries, validReport } from '../public/kiln-report.mjs';
 import { reportFiles } from '../src/local-catalog.mjs';
+import english from '../../../kiln/apps/kiln/src/i18n/catalogs/kiln/en.json' with { type: 'json' };
 
 const worker = await start();
 after(() => worker.mf.dispose());
@@ -66,7 +66,7 @@ test('how it went: what Kiln read of the device, and whether it’s a new one', 
   assert.deepEqual([r, known, own].map((x) => x.title), ['Generic Android', 'Google Pixel Tablet', 'Shelly Wall Display XL']);
   assert.deepEqual([r, known, own].map((x) => [row(x).works, row(x).unlisted]), [[true, true], [true, undefined], [true, undefined]]);
   for (const change of [
-    { id: 'nowhere' }, { id: 'aqara-s1-plus' }, { model: 'x'.repeat(101) }, { model: '<b>x</b>' }, { model: ' x' }, { model: 'a\nb' }, { android: '13!' }, { abi: 'arm64;' }, { app: 'v1' },
+    { id: 'nowhere' }, { id: 'aqara-s1-plus' }, { model: 'x'.repeat(101) }, { model: '<b>x</b>' }, { model: ' x' }, { model: 'a\nb' }, { android: '13!' }, { abi: 'arm64;' }, { app: 'v1' }, { app: '1.2' }, { app: '1.2.3-' }, { app: '1.2.3+a b' }, { app: '1.2.3-' + 'x'.repeat(40) },
     { app: '1.2.3 and more' }, { flow: 'constructor' }, { stage: 'nowhere' }, { os: 'other' }, { clarity: 'F' }, { serial: 'example' }, { model: '00:11:22:33:44:55' },
   ])
     assert.equal((await client().create({ frame: 'generic-android', check: 'works', device: { ...device, ...change } })).status, 400, JSON.stringify(change));
@@ -134,7 +134,6 @@ test('an agent reads a report by its short name', async (t) => {
 });
 
 test('the summaries are the ones in Kiln’s catalog', () => {
-  const english = JSON.parse(readFileSync(new URL('../../../kiln/apps/kiln/src/i18n/catalogs/kiln/en.json', import.meta.url)));
   const start = 'problem.diagnostic.';
   assert.deepEqual([...summaries].sort(), Object.keys(english).filter((key) => key.startsWith(start)).map((key) => key.slice(start.length)).sort());
 });

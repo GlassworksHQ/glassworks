@@ -2,7 +2,7 @@
 // No room link, frame publisher token, fingerprint or verification URL grants this access.
 import { agentGrant as getGrant, browserLogin, loginById as login, principal, withAgent } from './auth.mjs';
 import { readJson } from './handoff.mjs';
-import { digest } from '../public/kiln-report.mjs';
+import { digest, isReference } from '../public/kiln-report.mjs';
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
 const deny = () => json({ error: 'Maintainer authorization required' }, 401);
@@ -98,7 +98,8 @@ function permitted(path, method) {
       ['/workspace', '/seat', '/revisions', '/integrations', '/kiln-beta', '/kiln-stats', '/kiln-reports'].includes(
         path,
       ) ||
-      /^\/kiln-reports\/(?:[0-9a-f]{32}(?:\/boot)?|K-[0-9A-Z]{6})$/.test(path) ||
+      /^\/kiln-reports\/[0-9a-f]{32}(?:\/boot)?$/.test(path) ||
+      (path.startsWith('/kiln-reports/') && isReference(path.slice(14))) ||
       /^\/artifacts\/[a-f0-9-]{36}$/.test(path)
     );
   if (method === 'POST')

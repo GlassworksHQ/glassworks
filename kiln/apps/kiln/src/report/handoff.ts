@@ -13,6 +13,7 @@ import {
   digest,
   evidenceFor,
   hasAllowedReportMark,
+  isVersion,
   lifetime,
   longest,
   longestNote,
@@ -64,7 +65,7 @@ export function shortText(name: ShortText, value = ''): string | undefined {
 /** Only what there is: an empty field isn't sent. */
 function deviceFacts({ id, app, clarity, flow, stage, os, ...typed }: DeviceFacts): DeviceFacts | undefined {
   const texts = Object.fromEntries((['model', 'android', 'abi', 'rom'] as const).map((name) => [name, shortText(name, typed[name])]));
-  const version = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(app ?? '') && app!.length <= 40 ? app : undefined;
+  const version = isVersion(app) ? app : undefined;
   if (os !== 'custom') delete texts.rom;
   const known = Object.entries({ id, ...texts, app: version, clarity: clarity || undefined, flow, stage, os }).filter(([, value]) => value !== undefined);
   return known.length ? Object.fromEntries(known) : undefined;

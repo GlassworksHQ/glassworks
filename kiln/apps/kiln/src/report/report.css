@@ -34,6 +34,7 @@
   .sheet.report:has(.report-both) { width: min(960px, calc(100vw - 32px)); }
   .report-both { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
+.report-preview h5 { margin: 4px 0 2px; font-size: 13.5px; font-weight: 550; color: var(--fg); }
 .report-parts .said { margin: 0; padding: 12px 14px; background: var(--glass); border: 1px solid var(--edge); border-radius: 12px; font-size: 14.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
 .report-parts .said b { display: block; margin-bottom: 2px; font-size: 13px; font-weight: 500; color: var(--muted); }
 .report-preview { display: grid; gap: 8px; border: 1px solid var(--edge); border-radius: 12px; padding: 12px 14px; background: var(--well); }

@@ -187,12 +187,32 @@ it alone from then on. An issue that is closed as completed opens again as a new
 that. One closed in any other way never does. After a report is gone, only its reference, the issue's number and the day stay, until the issue
 is closed.
 
-To turn it on, from `gather/worker`, with Kiln and the site deployed first:
+To turn it on, deploy Gather first, then Kiln and the site. Until the last step here nothing changes for anyone. An owner of
+GlassworksHQ does this once:
 
-1. Make a second private key of the reports bot (**Glassworks Reports**, see [Kiln's README](../kiln/apps/kiln/README.md)), so each can be
-   revoked alone, and the label `kiln report` in the repository.
-2. `npx wrangler secret put REPORTS_APP_ID`, then `REPORTS_APP_INSTALLATION_ID` and `REPORTS_APP_PRIVATE_KEY` (the whole PEM).
-3. `npx wrangler secret put PUBLIC_ISSUES` with the value `on`, last.
+1. **Make the label.** Open <https://github.com/GlassworksHQ/glassworks/labels>, select **New label**, name it `kiln report` and select
+   **Create label**. Gather finds its own issues by it.
+2. **Open the bot.** <https://github.com/organizations/GlassworksHQ/settings/apps/glassworks-reports>. By hand: GlassworksHQ →
+   **Settings** → **Developer settings** → **GitHub Apps** → **Edit** next to the reports bot.
+3. **Check what it may do.** **Permissions & events** → **Repository permissions**: **Issues** is **Read and write**, **Metadata** is
+   **Read-only**, and everything else is **No access**. Change nothing if that's so.
+4. **Check where.** **Install App** → the gear next to GlassworksHQ. **Only select repositories** is on, with
+   `GlassworksHQ/glassworks` alone. The number at the end of this page's address is the installation ID.
+5. **Make the second key.** Back on **General**, note the **App ID** at the top. Under **Private keys**, select **Generate a private
+   key**. The browser downloads a `.pem` file. The key that is there already is Kiln's: leave it. Each can be deleted alone.
+6. **Give them to Gather**, from `gather/worker`. Each of the first two asks for its number. The third reads the file, so the key is never
+   on the screen or in the shell's history:
+
+   ```sh
+   npx wrangler secret put REPORTS_APP_ID
+   npx wrangler secret put REPORTS_APP_INSTALLATION_ID
+   npx wrangler secret put REPORTS_APP_PRIVATE_KEY < ~/Downloads/<the file>.pem
+   ```
+
+7. **Delete the `.pem` file.** If the key is ever needed again, make another one.
+8. **Turn it on:** `npx wrangler secret put PUBLIC_ISSUES`, with the value `on`.
+9. **Try it:** Kiln's preview of a stopped install has a part that everyone can see. A minute after such a report the issue is there. If
+   the inbox says **Not opened yet: GitHub didn't answer**, check the three secrets.
 
 `npx wrangler secret delete PUBLIC_ISSUES` turns it off at once. Reports still arrive, and issues that are there stay as they are.
 

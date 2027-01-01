@@ -250,11 +250,11 @@ describe('"Tell us how it goes"', () => {
     await settle(() => document.querySelector('h2')?.textContent === 'You’re all set');
     await click('Tell us how it goes');
     expect(field('Device model').value).toMatch(/Teclast/);
-    expect(field('Android version').value).toMatch(/^\d+(\.\d+)* \(API \d+\)$/);
+    expect(field('Android version').value).toMatch(/^[\d.]+ \(API \d+\)$/);
     fireEvent.click(field('Yes'));
     await click('Preview');
     expect(body().join('\n')).toMatch(/ABI · .*arm/);
-    expect(sheet().textContent).not.toMatch(/\b(?:\d{1,3}\.){3}\d{1,3}\b|[0-9a-f]{2}(?::[0-9a-f]{2}){5}|serial number:/i);
+    expect(sheet().textContent).not.toMatch(/\d+\.\d+\.\d+\.\d+|[0-9a-f]{2}:[0-9a-f]{2}:[0-9a-f]{2}|serial number:/i);
   });
 
   it('the device’s own browser says what it could read', () => {
@@ -356,8 +356,10 @@ describe('when it can’t be sent', () => {
     await click('Report a problem');
     type(/^What happened/, 'x'.repeat(601));
     await click('Preview');
+    const before = sent().length;
     await click('Send private report');
     await settle(() => screen.queryByRole('alert'));
+    expect(sent()).toHaveLength(before + 1); // what it can't hold isn't tried, or cut
     expect(preview()!.textContent).toContain('x'.repeat(601));
     expect(tickets()).toHaveLength(1);
   });
@@ -454,7 +456,12 @@ describe('what becomes public', () => {
     expect(sheet().textContent).not.toMatch(/private report/); // not all of it is
     expect(theirs).toContain('We also open this short issue on GitHub.');
     expect(theirs).not.toMatch(/stranger|4 tries|more tries|Computer/i);
-    const [title, text] = ['.report-title', 'pre'].map((s) => document.querySelectorAll(`.report-both ${s}`)[1]!.textContent);
+    const shown = document.querySelectorAll('.report-both .report-preview')[1]!;
+    const title = shown.querySelector('.report-title')!.textContent;
+    expect([...shown.querySelectorAll('h5')].map((h) => h.textContent)).toEqual(['What happened', 'Facts', 'Reports']);
+    expect(shown.textContent).not.toContain('###');
+    // Put back together it is the text, word for word.
+    const text = [...shown.querySelectorAll(':scope > div')].map((d) => [d.querySelector('h5') && '### ' + d.querySelector('h5')!.textContent, d.querySelector('pre')!.textContent].filter(Boolean).join('\n')).join('\n\n');
     await sendBoth();
     expect(sent()[0]).toMatchObject({ public: true });
     const reference = await referenceOf(calls[0]!.key);

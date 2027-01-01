@@ -137,31 +137,6 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
   assert.ok(el('panelArt').hidden);
 });
 
-test('sessions that were quiet for a week fold away, unless one waits for a review', async (t) => {
-  const { window: w } = new JSDOM(read('index.html'), { url: 'https://gather.glassworks.dev/', runScripts: 'outside-only' });
-  t.after(() => w.close());
-  const day = 86400000,
-    idle = 30 * day;
-  const session = (title, days, more) => ({ frame: 'example', title, key: crypto.randomUUID(), idle, expires: Date.now() + idle - days * day, ...more });
-  const data = {
-    frames: [{ id: 'example', name: 'Example panel', status: 'alpha' }],
-    rooms: [session('Yesterday', 1), session('To review', 20, { pending: true }), session('Long ago', 20)],
-    local: true,
-  };
-  w.fetch = async (url) => Response.json(url === '/workspace' ? data : []);
-  answerPaths(w);
-  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
-  w.eval(app());
-  await delay(0);
-  const list = w.document.getElementById('directory');
-  const names = (box) => [...box.children].filter((row) => row.className === 'session').map((row) => row.querySelector('strong').textContent);
-  const quiet = list.querySelector('details');
-  assert.deepEqual(names(list), ['Yesterday', 'To review']);
-  assert.deepEqual(names(quiet), ['Long ago']);
-  assert.equal(quiet.open, false);
-  assert.equal(quiet.querySelector('summary').textContent, 'Quiet for more than a week · 1');
-});
-
 test('a remembered owner seat answers an invitation, never a maintainer’s own link', async (t) => {
   const room = 'a'.repeat(24),
     seat = room + '1'.repeat(40),
@@ -922,6 +897,23 @@ test('a computer whose clock runs ahead doesn’t ask for the reports again and 
   await delay(400);
   assert.equal(state.calls.length, asked);
   assert.equal(el('kilnView').querySelector('h1').textContent, 'Panel 2');
+});
+
+test('sessions that were quiet for a week fold away, unless one waits for a review', async (t) => {
+  const state = server();
+  const day = 86400000,
+    idle = 30 * day;
+  const session = (title, days, more) => ({ frame: 'example', title, key: crypto.randomUUID(), idle, expires: Date.now() + idle - days * day, ...more });
+  state.rooms = [session('Yesterday', 1), session('To review', 20, { pending: true }), session('Long ago', 20)];
+  const { el } = visit(t, '', state);
+  await delay(20);
+  const list = el('directory');
+  const names = (box) => [...box.children].filter((row) => row.className === 'session').map((row) => row.querySelector('strong').textContent);
+  const quiet = list.querySelector('details');
+  assert.deepEqual(names(list), ['Yesterday', 'To review']);
+  assert.deepEqual(names(quiet), ['Long ago']);
+  assert.equal(quiet.open, false);
+  assert.equal(quiet.querySelector('summary').textContent, 'Quiet for more than a week · 1');
 });
 
 test('what an owner answered by email is in its report, and we can write again', async (t) => {

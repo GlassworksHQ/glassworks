@@ -20,6 +20,7 @@ export declare const stages: Record<'done' | 'stopped' | 'device' | 'get' | 'set
 export declare const grades: readonly string[];
 export declare const summaries: readonly string[];
 export declare const shortTexts: Record<'where' | 'browser' | 'model' | 'rom' | 'android' | 'abi', [length: number, never: RegExp]>;
+export declare function isVersion(value: unknown): value is string;
 export declare function isReference(value: unknown): value is string;
 export declare function referenceOf(key: string): Promise<string>;
 /** What Kiln read of a device, or its owner typed. */

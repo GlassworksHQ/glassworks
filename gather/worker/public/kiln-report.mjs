@@ -190,6 +190,13 @@ export const shortTexts = {
   android: [40, /[^\p{L}\p{N} ().]/gu],
   abi: [80, /[^A-Za-z0-9_, -]/g],
 };
+/** A version of Glassworks, such as 1.2.3 or 1.2.3-beta.1. */
+export function isVersion(value) {
+  if (typeof value !== 'string' || value.length > 40) return false;
+  const number = value.split(/[-+]/)[0];
+  const rest = value.slice(number.length);
+  return /^\d+\.\d+\.\d+$/.test(number) && (!rest || /^[-+][0-9A-Za-z.-]+$/.test(rest));
+}
 const validShort = (name, value) =>
   value === undefined || (validReportText(value, shortTexts[name][0], false) && value.trim() === value && value.replace(shortTexts[name][1], '') === value);
 function validDevice(device, devices) {
@@ -198,7 +205,7 @@ function validDevice(device, devices) {
   return (
     ['model', 'android', 'abi', 'rom'].every((name) => validShort(name, device[name])) &&
     (id === undefined || devices.includes(id)) &&
-    (app === undefined || (typeof app === 'string' && app.length <= 40 && /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(app))) &&
+    (app === undefined || isVersion(app)) &&
     (clarity === undefined || grades.includes(clarity)) &&
     listed(flows, flow) &&
     listed(stages, stage) &&

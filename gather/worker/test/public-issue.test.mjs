@@ -64,7 +64,8 @@ async function setup({ bindings = {}, hear, github } = {}) {
           return Response.json({ token: 'short-lived', expires_at: new Date(now() + hour).toISOString() }, { status: 201 });
         }
         assert.equal(auth, 'short-lived');
-        const [, number] = /^\/repos\/GlassworksHQ\/glassworks\/issues(?:\/(\d+))?$/.exec(pathname);
+        const [start, number, ...rest] = pathname.split('/issues').flatMap((part, n) => (n ? part.split('/').filter(Boolean) : part));
+        assert.ok(start === '/repos/GlassworksHQ/glassworks' && !rest.length && /^\d*$/.test(number ?? ''));
         const call = { method: req.method, number: Number(number) || undefined, data };
         calls.push(call);
         const said = await github?.(call, () => {

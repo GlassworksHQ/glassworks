@@ -17,7 +17,7 @@ export const nextTry = (now, tries) => now + (pauses[tries - 1] ?? look);
 export const issuesReady = (env) => env.PUBLIC_ISSUES === 'on' && !!env.REPORTS_APP_ID && !!env.REPORTS_APP_INSTALLATION_ID && !!env.REPORTS_APP_PRIVATE_KEY;
 
 const base64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const derLength = (n) => (n < 128 ? [n] : n < 256 ? [0x81, n] : [0x82, n >> 8, n & 255]);
+const derLength = (n) => (n < 128 ? [n] : n < 256 ? [0x81, n] : [0x82, Math.floor(n / 256), n % 256]);
 /** The key as Web Crypto takes it (PKCS #8). GitHub gives it in the older form for RSA alone (PKCS #1), which goes inside. */
 function keyBytes(pem) {
   const bytes = Uint8Array.from(atob(pem.replace(/\\n/g, '\n').replace(/-----[^-]+-----|\s/g, '')), (c) => c.charCodeAt(0));
@@ -27,8 +27,7 @@ function keyBytes(pem) {
   return Uint8Array.from([0x30, ...derLength(inside.length), ...inside]);
 }
 
-async function github(path, token, method = 'GET', data) {
-  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- GitHub's API only, paths from fixed parts and numbers
+async function github(token, path, method = 'GET', data) {
   const r = await fetch(api + path, {
     method,
     headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'glassworks-gather-reports', Authorization: 'Bearer ' + token, ...(data && { 'Content-Type': 'application/json' }) },
@@ -55,7 +54,7 @@ async function tokenFor(env) {
   // From a minute ago, for clocks that differ. GitHub takes ten minutes at most.
   const text = part({ alg: 'RS256', typ: 'JWT' }) + '.' + part({ iat: seconds - 60, exp: seconds + 480, iss: env.REPORTS_APP_ID });
   const jwt = text + '.' + base64url(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(text)));
-  const { token, expires_at: ends } = await github('/app/installations/' + encodeURIComponent(env.REPORTS_APP_INSTALLATION_ID) + '/access_tokens', jwt, 'POST', {
+  const { token, expires_at: ends } = await github(jwt, '/app/installations/' + encodeURIComponent(env.REPORTS_APP_INSTALLATION_ID) + '/access_tokens', 'POST', {
     repositories: [repository.split('/')[1]],
     permissions: { issues: 'write' },
   });
@@ -66,7 +65,7 @@ async function tokenFor(env) {
 const issues = '/repos/' + repository + '/issues';
 async function ask(env, path, method, data) {
   try {
-    return await github(issues + path, await tokenFor(env), method, data);
+    return await github(await tokenFor(env), issues + path, method, data);
   } catch (error) {
     if (error.status === 401) kept = undefined;
     throw error;

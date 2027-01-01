@@ -447,6 +447,38 @@ test('a guest AI or an observer that only comes back keeps neither itself nor th
   }
 });
 
+test('noticing after a restart that a guest AI is gone gives the session no more time', limit, async () => {
+  const store = mkdtempSync(join(tmpdir(), 'gather-gone-'));
+  const extra = { durableObjectsPersist: join(store, 'do'), r2Persist: join(store, 'r2') };
+  const quick = { 'index.mjs': [['const refreshMs = 60_000', 'const refreshMs = 100']] };
+  let s = await start(quick, extra);
+  try {
+    const r = await room(s);
+    const key = r.key.slice(0, 24) + randomBytes(20).toString('hex');
+    r.m.send({ op: 'pair' });
+    await r.m.until((d) => d.pairId);
+    const guest = await raw(s.port, key, { path: '/agent', origin: '' });
+    const { code } = await guest.until((d) => d.stage === 'review');
+    r.m.send({ op: 'acceptAgent', code });
+    await guest.until((d) => d.stage === 'consent');
+    r.o.send({ op: 'acceptAgent', code });
+    await guest.until((d) => d.stage === 'connected');
+    await sleep(200);
+    const { expires } = (await rooms(s))[0];
+    // The process ends with everybody connected, so nobody hears them go.
+    await s.mf.dispose();
+    s = await start(quick, extra);
+    await sleep(300);
+    const m = await raw(s.port, r.key);
+    const view = await m.until((d) => d.role === 'maintainer');
+    assert.equal(typeof view.agent.offline, 'number', 'it was noticed');
+    assert.equal(view.expires, expires);
+  } finally {
+    await s.mf.dispose();
+    rmSync(store, { recursive: true, force: true });
+  }
+});
+
 test('ending a session deletes its history even when the files cannot be deleted', limit, async () => {
   const s = await start({
     'index.mjs': [
