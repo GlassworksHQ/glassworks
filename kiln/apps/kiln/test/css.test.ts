@@ -57,3 +57,8 @@ it('small touch controls expand their hit area to at least 44px without growing 
   expect(readCss('../src/components/ReadingGuide.module.css')).toMatch(/\.qrToggle::after[\s\S]*?44px/);
   expect(readCss('../src/app/globals.css')).toMatch(/\.lang-pick\s*\{[^}]*min-height:\s*44px/);
 });
+
+it('Done card action buttons stretch consistently on phones', () => {
+  const installedCss = readFileSync(new URL('../src/wizard/Installed.module.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  expect(installedCss).toMatch(/\.more\s*>\s*:global\(\.btn\)\s*\{\s*width:\s*100%;?\s*\}/);
+});
