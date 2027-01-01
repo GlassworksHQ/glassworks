@@ -556,7 +556,7 @@
     return { ms: Math.round(now() - t0), clean: st.clean, closed, pending: o.pending, open: !!o.open, history: !!o.history };
   }
 
-  // Same physical x as VitroClarity.swipeX. HA puts 4 CSS px on either side of the
+  // Same physical x as ClaritySwipe.swipeX. HA puts 4 CSS px on either side of the
   // columns. Choose the outer gap for one column and an interior gap otherwise.
   function swipeX(width, dpr) {
     const x = width < 600 ? 4 : width >= 900 && width < 1200 ? 4 + (width - 8) / 3 : width / 2;

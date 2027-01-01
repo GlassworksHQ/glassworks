@@ -245,7 +245,7 @@ class VitroGodFileRatchetTest {
             "cards/CalendarCard.kt" to 1412, // lowered from 1481: its header moved to CalendarHeader.kt (#1860), its days to CalendarDays.kt
             "cards/CustomButtonCard.kt" to 1402, // lowered from 1440: its lock moved to ButtonCardLock.kt
             "cards/TileCard.kt" to 1410,
-            "clarity/VitroClarity.kt" to 1354,
+            "clarity/VitroClarity.kt" to 1341, // lowered from 1354: ClaritySwipe and ClarityHttp moved out
             "cards/EntityRowControls.kt" to 989, // lowered from 1026: what a script takes moved to ScriptServices.kt
             "cards/WebIslandCardView.kt" to 1258,
             "ui/VitroView.kt" to 1282, // raised from 1230: #1515 and #1520 (no native card renders unseen) took it to 1232

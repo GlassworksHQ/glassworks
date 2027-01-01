@@ -7,8 +7,10 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.view.View
+import dev.glassworks.engine.vitro.clarity.ClaritySwipe
 import dev.glassworks.engine.vitro.clarity.VitroClarity
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
@@ -31,11 +33,11 @@ class ClaritySwipeTest {
     @get:Rule val noFrontendFetch = NoHaFrontendFetch()
 
     @Test fun sameGapAsWeb() {
-        assertEquals(4, VitroClarity.swipeX(360, 1.0))
-        assertEquals(360, VitroClarity.swipeX(720, 1.0))
-        assertEquals(482, VitroClarity.swipeX(960, 1.5))
-        assertEquals(343, VitroClarity.swipeX(1024, 1.0))
-        assertEquals(640, VitroClarity.swipeX(1280, 1.0))
+        assertEquals(4, ClaritySwipe.swipeX(360, 1.0))
+        assertEquals(360, ClaritySwipe.swipeX(720, 1.0))
+        assertEquals(482, ClaritySwipe.swipeX(960, 1.5))
+        assertEquals(343, ClaritySwipe.swipeX(1024, 1.0))
+        assertEquals(640, ClaritySwipe.swipeX(1280, 1.0))
     }
 
     @Test fun allowsTheGutterAndRefusesCardsAndOverlays() {
@@ -58,7 +60,8 @@ class ClaritySwipeTest {
         view.getLocationOnScreen(loc)
         val y = loc[1] + view.height * 85 / 100
         assertEquals(1024, view.width)
-        harness.checkSwipeStart(loc[0] + VitroClarity.swipeX(view.width, 1.0), y)
+        val rendered = ReflectionHelpers.callInstanceMethod<Map<Int, Pair<CardConfig, View>>>(harness, "currentCards")
+        ClaritySwipe.checkSwipeStart(view, rendered.values, loc[0] + ClaritySwipe.swipeX(view.width, 1.0), y)
         // A stationary gesture on a checked start still leaves the next swipe measurable.
         ReflectionHelpers.setField(harness, "c", JSONObject("""{"PHASES":{"repositionStillMs":0,"swipeWaitMs":0,"swipeMs":300}}"""))
         fun swipe(i: Int) {
@@ -75,17 +78,16 @@ class ClaritySwipeTest {
         val steps = lines.map { JSONObject(it.removePrefix("GWPERF ")) }.filter { it.getString("t") == "step" }
         assertEquals(listOf(0 to false, 0 to true), steps.map { it.getInt("scrolled_px") to it.getBoolean("hit_edge") })
         // Use the center of a rendered tile. A fixed y can also fall in a horizontal gap.
-        val rendered = ReflectionHelpers.callInstanceMethod<Map<Int, Pair<*, View>>>(harness, "currentCards")
         val tile = rendered.values.first { it.second.isShown && it.second.height > 0 }.second
         val point = IntArray(2)
         tile.getLocationOnScreen(point)
         assertThrows(IllegalStateException::class.java) {
-            harness.checkSwipeStart(point[0] + tile.width / 2, point[1] + tile.height / 2)
+            ClaritySwipe.checkSwipeStart(view, rendered.values, point[0] + tile.width / 2, point[1] + tile.height / 2)
         }
         val button = View(activity).apply { isClickable = true }
         view.overlayLayer.visibility = View.VISIBLE
         view.overlayLayer.addView(button)
         button.layout(330, 0, 360, view.height)
-        assertThrows(IllegalStateException::class.java) { harness.checkSwipeStart(loc[0] + 343, y) }
+        assertThrows(IllegalStateException::class.java) { ClaritySwipe.checkSwipeStart(view, rendered.values, loc[0] + 343, y) }
     }
 }
