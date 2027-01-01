@@ -62,6 +62,28 @@ class LongWordsTest {
         assertEquals("both fit on their own line", full, name.textSize)
     }
 
+    /**
+     * The names keep their size as long as Android's own layout finds a place to break them, and only then: after a space or
+     * a slash, not after a hyphen. Android 9 hyphenates text on its own, Android 14 doesn't.
+     */
+    @Test @Config(sdk = [28, 34]) fun namesBreakWhereAndroidBreaksThem() {
+        for ((text, parts) in listOf(
+            "Einstellungs-PIN" to listOf("Einstellungs-PIN"), "Home-Network-5G" to listOf("Home-Network-5G"), "Mo\u2013Fr" to listOf("Mo\u2013Fr"),
+            "Plug-in settings" to listOf("Plug-in", "settings"), "Home Assistant" to listOf("Home", "Assistant"), "Living/Dining" to listOf("Living/", "Dining"),
+            "Bluetooth-Proxy einrichten" to listOf("Bluetooth-Proxy", "einrichten"),
+        )) {
+            val name = g.name(16.5f).apply { this.text = text }
+            val full = name.textSize
+            val widest = parts.maxOf { name.paint.measureText(it) }.toInt()
+            measure(name, widest + 2)
+            assertEquals(text, parts, lines(name))
+            assertEquals("$text keeps its size", full, name.textSize)
+            measure(name, (widest * 0.9f).toInt())
+            assertEquals("$text, a little narrower", parts, lines(name))
+            assertTrue("$text has smaller letters", name.textSize < full)
+        }
+    }
+
     @Test fun aRowThatIsTooNarrowStacksAndComesBack() {
         val parts = listOf("Aqara (para ZHA)", "Silicon Labs (para Zigbee2MQTT)").map { g.text(14.5f).apply { text = it } }
         val row = TightRow(app, 0).apply { parts.forEach { addView(it) } }
