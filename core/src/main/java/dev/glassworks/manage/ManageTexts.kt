@@ -195,13 +195,16 @@ internal fun panelWords(): JSONObject {
 }
 
 /** The words the page with the panel's screen draws with, in its script. */
+internal fun remoteSlow(): String =
+    manageText("manage.remote.slow", "back" to manageText("manage.remote.back"), "home" to manageText("manage.remote.home"), "wake" to manageText("manage.remote.wake"))
+
 internal fun remoteWords(): JSONObject = JSONObject().apply {
     put("start", manageText("manage.remote.start"))
     put("starting", manageText("manage.remote.starting"))
     put("stop", manageText("manage.remote.stop"))
     put("look", manageText("manage.remote.look"))
     put("looking", manageText("manage.remote.looking"))
-    put("slow", manageText("manage.remote.slow", "back" to manageText("manage.remote.back"), "home" to manageText("manage.remote.home"), "wake" to manageText("manage.remote.wake")))
+    put("slow", remoteSlow())
     put("back", manageText("manage.remote.back"))
     put("home", manageText("manage.remote.home"))
     put("wake", manageText("manage.remote.wake"))

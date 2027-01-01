@@ -115,6 +115,24 @@ class ManageRemoteTest {
         assertEquals(1, f.events.count { "looked at" in it })
     }
 
+    /** The page sends no touch on an old picture, but a slow network can hold one up on its way here. */
+    @Test fun aTouchThatArrivesLateDoesNotLand() {
+        start()
+        fun seen() = send(ManageRemote.PICTURE, mapOf("live" to "1")).also { assertEquals(200, it.status) }.headers.getValue(ManageRemote.SEEN_HEADER)
+        val first = seen()
+        f.monoMs += ManageRemote.FRESH_MS
+        assertEquals(200, send(ManageRemote.TOUCH, tap + (ManageRemote.SEEN to first)).status)
+        f.touches.clear()
+        f.monoMs += 1_000
+        val late = send(ManageRemote.TOUCH, tap + (ManageRemote.SEEN to first))
+        assertEquals(409, late.status)
+        assertTrue(late.problem().startsWith("The connection is too slow"))
+        assertTrue(f.touches.isEmpty())
+        assertEquals("a long drag takes its time", 200, send(ManageRemote.TOUCH, mapOf("g" to "0.5,0.25,0;0.5,0.5,5000", ManageRemote.SEEN to first)).status)
+        assertEquals("the next picture is fresh", 200, send(ManageRemote.TOUCH, tap + (ManageRemote.SEEN to seen())).status)
+        assertEquals("Back needs no picture", 200, send(ManageRemote.KEY, mapOf("k" to "back")).status)
+    }
+
     @Test fun onlyAGestureOnTheScreenIsOne() {
         start()
         for (g in listOf("", "0.5,0.5", "0.5,0.5,10", "1.2,0.5,0", "0.5,-0.1,0", "NaN,0.5,0", "0.5,0.5,0;0.5,0.5,-1", "0.5,0.5,0;0.5,0.5,90;0.5,0.5,80", "0.5,0.5,0;0.5,0.5,10001",

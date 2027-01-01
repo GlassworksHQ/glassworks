@@ -235,6 +235,26 @@ try {
   for (const go of waiting) go();
   await sleep(400);
   assert.equal(touches().length, sentBefore, 'the tap on the older picture was sent');
+  // The same for one that began on a picture that was nearly old, with a newer one there by the time it ended.
+  held = [];
+  await until(() => held.length === 1, 'a picture on its way');
+  await later(5000);
+  touchHeld = [];
+  await press();
+  await until(() => touchHeld.length === 1, 'a tap under way');
+  await mouse('mousePressed', 0.25, 0.25);
+  free();
+  await until(() => got.at(-1).startsWith('picture'), 'newer pictures');
+  await sleep(500);
+  await mouse('mouseReleased', 0.25, 0.25);
+  const begun = touches().length;
+  await later(4000);
+  const first = touchHeld;
+  touchHeld = null;
+  for (const go of first) go();
+  await sleep(400);
+  assert.equal(touches().length, begun, 'a tap that began on the older picture was sent');
+  await until('!' + old, 'live again');
   // Each picture is old by the time it's here: the page says why nothing can be touched, and what still works.
   held = [];
   await until(() => held.length === 1, 'a picture on a slow network');
@@ -245,6 +265,18 @@ try {
   await until("document.querySelector('.rmb p').textContent.startsWith('The connection is too slow')", 'why there is no touch');
   assert.ok(await js(old));
   await shot('06-too-slow');
+  // The next one is a little faster, and no use either: the page goes on saying the same, and Back works.
+  await until(() => held.length === 1, 'the next picture');
+  await js("window.said = 0; new MutationObserver(() => window.said++).observe(document.querySelector('.rmb p'), { childList: true, characterData: true, subtree: true })");
+  await later(5000);
+  for (const go of held.splice(0)) go();
+  await until(() => held.length === 1, 'the one after');
+  assert.ok(await js(old));
+  const keys = () => got.filter((g) => g === 'key back').length;
+  const pressed = keys();
+  await click('Back');
+  await until(() => keys() === pressed + 1, 'Back on a slow connection');
+  assert.equal(await js('window.said'), 0, 'said once');
   free();
   await until('!' + old, 'fast enough again');
   // Pictures stop coming: what stands there grows old, and takes no more touches.
@@ -253,7 +285,7 @@ try {
   for (let i = 0; i < 100 && !(await js(old)); i++) await sleep(100);
   assert.ok(await js(old), 'old after a while');
   await tapAt();
-  assert.equal(touches().length, sentBefore, 'a tap while nothing comes was sent');
+  assert.equal(touches().length, begun, 'a tap while nothing comes was sent');
   free();
   await until('!' + old, 'live again once they come');
   await click('Stop');

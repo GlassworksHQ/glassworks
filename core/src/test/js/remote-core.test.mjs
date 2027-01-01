@@ -56,6 +56,24 @@ test('pictures come quickly after a touch, then settle', () => {
   assert.ok(nextIn(1e9) < 20_000 / 3, 'well inside the time after which the panel takes the browser for gone');
 });
 
+test('a slow connection is slow until pictures come quickly again, not with every other one', () => {
+  let t = 1_000;
+  const f = feed(() => t);
+  const mine = f.restart();
+  /** A picture that takes [ms]: whether it's too slow then, and whether the screen can be touched. */
+  const comes = (ms) => { const asked = t; t += ms; f.shown(asked, mine); return [f.slow(), f.left() > 0]; };
+  assert.deepEqual(comes(5_500), [false, true]);
+  assert.deepEqual(comes(7_900), [true, false], 'nothing left to touch it by');
+  for (const ms of [8_100, 7_500, 6_100, 5_900, 4_100]) assert.deepEqual(comes(ms), [true, false], ms + ' ms: still');
+  f.lost();
+  assert.ok(f.slow());
+  assert.deepEqual(comes(4_000), [false, true]);
+  assert.deepEqual(comes(5_900), [false, true]);
+  comes(9_000);
+  f.restart();
+  assert.equal(f.slow(), false, 'a new control starts afresh');
+});
+
 test('a touch goes only to a picture of this control that came in time', () => {
   let t = 1_000;
   const f = feed(() => t);

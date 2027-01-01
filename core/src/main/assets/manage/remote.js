@@ -28,8 +28,8 @@ const live = feed();
 /** This control's number in [live]. */
 let session = 0;
 let stall = 0;
-/** The last picture was old by the time it got here: a slow network, and no touch until they come faster. */
-let slow = false;
+/** Which picture the page has, in the panel's words: each touch says which one it was made on (ManageRemote.SEEN). */
+let seen = '';
 
 const say = h('p', { role: 'status' });
 const img = h('img', { alt: words.screen, draggable: 'false', hidden: true });
@@ -56,7 +56,12 @@ function draw() {
   if (inStage ? !had.isConnected : root.contains(had) && had.hidden) (on ? wake : inStage || start.hidden ? look : start).focus({ preventScroll: true });
 }
 
+let said = '';
 function tell(text, tone = '') {
+  // Said already: said again with every picture, a screen reader would read it out each time.
+  const now = [text, tone, on].join('\n');
+  if (now === said) return;
+  said = now;
   say.className = tone === 'bad' ? 'bad' : '';
   say.replaceChildren(...(on || tone ? [h('i', { class: 'dot ' + (tone || 'ok') })] : []), text);
 }
@@ -70,7 +75,7 @@ async function post({ to, ...form }) {
   const t = setTimeout(() => c.abort(), 20_000);
   try {
     const r = await fetch('/remote/' + to, { method: 'POST', body: new URLSearchParams({ csrf, ...form }), redirect: 'error', signal: c.signal });
-    if ((r.headers.get('Content-Type') || '').startsWith('image/')) return { status: r.status, blob: await r.blob(), asleep: r.headers.get('X-Glassworks-Asleep') === '1' };
+    if ((r.headers.get('Content-Type') || '').startsWith('image/')) return { status: r.status, blob: await r.blob(), asleep: r.headers.get('X-Glassworks-Asleep') === '1', seen: r.headers.get('X-Glassworks-Seen') || '' };
     return { status: r.status, body: await r.json().catch(() => null) };
   } catch {
     return { status: 0, body: null };
@@ -108,7 +113,7 @@ function watch() {
   draw();
   const ms = live.left();
   if (ms) stall = setTimeout(watch, ms);
-  else tell(missed ? words.gone : slow ? words.slow : words.looking, 'work');
+  else tell(missed ? words.gone : live.slow() ? words.slow : words.looking, 'work');
 }
 
 /** Asks for the screen once; a second call while one is on its way waits for that one. */
@@ -134,7 +139,7 @@ function picture() {
       // Only what's on the page now can be touched: a picture that didn't load isn't.
       if (came && on) live.shown(asked, mine);
       else live.lost();
-      slow = came && on && !live.left();
+      seen = r.seen;
       watch();
       draw();
       if (on && !live.left()) return;
@@ -175,7 +180,6 @@ async function take() {
   touchedAt = Date.now();
   // The picture that's there is from before control: it says it's live once one of now is.
   session = live.restart();
-  slow = false;
   draw();
   tell(words.looking, 'work');
   follow();
@@ -201,11 +205,13 @@ const press = (k) => act({ to: 'key', k });
 
 /** One gesture at a time, in the order they were made: a quick double click is two taps, one after the other. */
 let queue = Promise.resolve();
-function play(g) {
-  // For as long as the picture it was made on may be touched, not whichever one is live once its turn comes.
-  const [mine, by] = [session, Date.now() + live.left()];
-  if (g) queue = queue.then(() => (on && mine === session && live.left() && Date.now() < by ? act({ to: 'touch', g }) : null));
+function play(g, under) {
+  // For as long as the picture it began on may be touched, not whichever one is live once it's made or its turn comes.
+  const [mine, by] = [session, Date.now() + under.left];
+  if (g) queue = queue.then(() => (on && mine === session && live.left() && Date.now() < by ? act({ to: 'touch', g, seen: under.seen }) : null));
 }
+/** The picture a gesture begins on: which one, and how long it may still be touched. */
+const beginsOn = () => ({ left: live.left(), seen });
 
 let path = null;
 const at = (e) => { const b = img.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
@@ -224,14 +230,14 @@ img.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   if (!live.left()) return;
   img.setPointerCapture(e.pointerId);
-  path = trail(at(e), e.timeStamp);
+  path = { ...trail(at(e), e.timeStamp), under: beginsOn() };
   ripple(at(e));
 });
 img.addEventListener('pointermove', (e) => { if (path && e.isPrimary) path.add(at(e), e.timeStamp); });
 img.addEventListener('pointerup', (e) => {
   if (!path || !e.isPrimary) return;
   path.add(at(e), e.timeStamp);
-  play(gesture(path.points));
+  play(gesture(path.points), path.under);
   path = null;
 });
 img.addEventListener('pointercancel', () => { path = null; });
@@ -243,13 +249,13 @@ img.addEventListener('wheel', (e) => {
   e.preventDefault();
   if (!live.left()) return;
   // A wheel turns in many small steps: they make one swipe.
-  wheel ??= { from: at(e), dx: 0, dy: 0 };
+  wheel ??= { from: at(e), dx: 0, dy: 0, under: beginsOn() };
   const b = img.getBoundingClientRect();
   const line = e.deltaMode === 1 ? 24 : e.deltaMode === 2 ? b.height : 1;
   wheel.dx += (e.deltaX * line) / b.width;
   wheel.dy += (e.deltaY * line) / b.height;
   clearTimeout(wheel.timer);
-  wheel.timer = setTimeout(() => { const w = wheel; wheel = null; play(wheelSwipe(w.from, w.dx, w.dy)); }, 90);
+  wheel.timer = setTimeout(() => { const w = wheel; wheel = null; play(wheelSwipe(w.from, w.dx, w.dy), w.under); }, 90);
 }, { passive: false });
 
 document.addEventListener('visibilitychange', () => {
