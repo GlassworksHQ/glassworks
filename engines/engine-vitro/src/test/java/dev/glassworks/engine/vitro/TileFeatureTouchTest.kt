@@ -56,7 +56,10 @@ class TileFeatureTouchTest {
     }
     private val language = HaLocale.current
 
-    @After fun restore() = HaLocale.set(language, notify = false)
+    @After fun restore() {
+        HaDisplay.reset()
+        HaLocale.set(language, notify = false)
+    }
 
     private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) List(v.childCount) { all(v.getChildAt(it)) }.flatten() else emptyList()
