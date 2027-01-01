@@ -170,5 +170,6 @@ export declare function validReport(facts: unknown, files: Record<string, readon
 export declare function describeReport(
   facts: ReportFacts,
   words: Record<string, string>,
+  name: string,
 ): { title: string; body: string };
 export declare function optionsFor(report: Receipt): RequestKind[];

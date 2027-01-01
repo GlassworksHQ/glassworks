@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Mark } from '../../components/Mark';
 import { useKilnT } from '../../i18n/kiln';
-import { takeLink, tickets, tidy, type MailLink, type Ticket } from '../../report/handoff';
+import { frameName, takeLink, tickets, tidy, type MailLink, type Ticket } from '../../report/handoff';
 import { ReceiptPanel } from '../../report/Receipt';
 import { SharedReply } from '../../report/SharedReply';
 import x from '../../report/handoff.module.css';
@@ -65,7 +65,7 @@ export default function Reports() {
             {!history.length && !id && <p>{t('handoff.empty')}</p>}
             {history.map((item) => (
               <a className={x.item} key={item.id} href={'#' + item.id}>
-                <b>{item.frame}</b>
+                <b>{frameName(item.frame)}</b>
                 <span>{item.expires > Date.now() ? t('handoff.until', { when: new Date(item.expires).toLocaleString() }) : t('handoff.refresh')}</span>
               </a>
             ))}

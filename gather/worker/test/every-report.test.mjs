@@ -33,9 +33,8 @@ test('a problem from any step needs somebody’s own words, and no failure of ou
   const r = await ok(c.create(told));
   assert.equal(r.note, problem.note);
   assert.deepEqual(r.body.split('\n'), [
-    'A problem in the owner’s own words.',
+    'A problem, reported from Aqara S1 Plus · Connect, stopped',
     'Kiln couldn’t connect to the device.',
-    'In Kiln · Aqara S1 Plus · Connect, stopped',
     'Browser · Chrome 142 on Windows',
     'Computer · Windows',
     'Kiln · 202612301942-c52a8e6',
@@ -52,19 +51,19 @@ test('a problem from any step needs somebody’s own words, and no failure of ou
 test('how it went: what Kiln read of the device, and whether it’s a new one', async () => {
   const r = await ok(client().create({ frame: 'generic-android', check: 'works', device }));
   assert.deepEqual(r.body.split('\n'), [
-    'The owner says it works.',
+    'It works, reported from the Done screen',
     'Device · Teclast P20HD',
     'System · Android 13 (API 33), custom, LineageOS 21, unofficial',
     'ABI · arm64-v8a,armeabi-v7a',
     'Glassworks · 0.2.0',
     'Installed with · Kiln over USB from a computer',
-    'Got to · The install finished',
     'Clarity · A+',
   ]);
   const known = await ok(client().create({ frame: 'generic-android', check: 'works', device: { ...device, id: 'google-pixel-tablet' } }));
   const own = await ok(client().create({ frame: 'shelly-wall-display-xl', check: 'works', device: { app: '0.2.0' } }));
   const rows = await ok(team());
   const row = (x) => rows.find(({ id }) => id === x.id);
+  assert.deepEqual([r, known, own].map((x) => x.title), ['Generic Android', 'Google Pixel Tablet', 'Shelly Wall Display XL']);
   assert.deepEqual([r, known, own].map((x) => [row(x).works, row(x).unlisted]), [[true, true], [true, undefined], [true, undefined]]);
   for (const change of [
     { id: 'nowhere' }, { id: 'aqara-s1-plus' }, { model: 'x'.repeat(101) }, { model: '<b>x</b>' }, { model: ' x' }, { model: 'a\nb' }, { android: '13!' }, { abi: 'arm64;' }, { app: 'v1' },

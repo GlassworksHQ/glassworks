@@ -139,7 +139,7 @@ On the hosted installer, **Report a problem** offers a private handoff in additi
 The owner reviews the fields before sending anything. The report and follow-ups go after a month without activity.
 This browser remembers the receipt for half a year longer than that, because a report can have been used elsewhere, and
 forgets one that is gone as soon as the list is opened. Deploy Gather first: before promising a month or an email, Kiln asks Gather for `/kiln-reports/offers`. Without an answer, the report lives 24
-hours and Kiln says nothing about email. Gather sets every end itself. Reopen a report from **Your private Gather reports** in the
+hours and Kiln says nothing about email. Gather sets every end itself. Reopen a report from **Your private reports** in the
 same browser. Only the public receipt id appears in a bookmark. A contact that is an email address gets an email with
 our reply or question in it. Its button opens `/reports#open=…`, which shows the reply on any device after a press, for up to a week. Clearing site storage removes local access. A temporary copy can be
 checked in the original tab only. A verified original can be reopened from its exact browser backup
@@ -217,7 +217,7 @@ There is one report form (`src/report/ReportForm.tsx`), and it goes to Gather, p
   worked and shows what Kiln read, to correct (`src/report/prefill.ts`, a whitelist). Kiln can't tell stock from custom
   Android, so the person picks.
 
-**Preview** shows everything that will be sent, and nothing is sent before **Send privately to Gather**. Kiln's own part is
+**Preview** shows everything that will be sent, and nothing is sent before **Send private report**. Kiln's own part is
 made of ids: Gather rebuilds the same sentences from the same code ([`kiln-report.mjs`](../../../gather/worker/public/kiln-report.mjs)).
 Without a stop, the person has to say what happened, and the step's fixed summary goes along
 ([`diagnostics.ts`](src/report/diagnostics.ts)). The technical log stays local unless they review an excerpt and include it.

@@ -5,11 +5,29 @@
 .report-form legend { padding: 0 6px; font-size: 13px; color: var(--faint); }
 .report-form textarea { resize: vertical; min-height: 72px; font: inherit; font-size: 15px; line-height: 1.45; }
 .report-form .status { font-size: 13px; }
+/* title and buttons stay in sight, what is between them scrolls */
+.sheet.report.fixed-foot { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.sheet.report.fixed-foot > * { flex: none; }
+.sheet.report.fixed-foot > :is(.sheet-scroll, .sheet-form) { flex: 0 1 auto; min-height: 0; }
+.sheet-form { display: flex; flex-direction: column; gap: 12px; }
+.sheet-scroll { --fade: 34px; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -8px; padding: 2px 8px; }
+.sheet-scroll > div { display: grid; gap: 12px; }
+.sheet-scroll[data-below] { mask-image: linear-gradient(to top, transparent, #000 var(--fade)); }
+.sheet-scroll[data-above] { mask-image: linear-gradient(to bottom, transparent, #000 var(--fade)); }
+.sheet-scroll[data-above][data-below] { mask-image: linear-gradient(to bottom, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
+.sheet.report.fixed-foot h3 { margin: 0; }
+.sheet.report.fixed-foot .report-foot { margin-top: 0; }
+.report-more { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+/* too low for a fixed part, as at a high zoom: then all of it scrolls */
+@media (max-height: 340px) {
+  .sheet.report.fixed-foot { overflow-y: auto; }
+  .sheet.report.fixed-foot > *, .sheet-form .sheet-scroll { flex: none; }
+}
 .report-worked label { display: flex; align-items: center; gap: 10px; width: fit-content; font-size: 15px; cursor: pointer; }
 .report-worked input { flex: none; margin: 0; width: 18px; height: 18px; accent-color: var(--fg); }
 /* the whole report before it's sent: what Kiln says, then what the person wrote, each in a box of its own */
 .report-parts { display: grid; gap: 10px; }
-.report-parts pre { margin: 0; }
+.report-parts pre { margin: 0; max-height: none; }
 .report-parts .said { margin: 0; padding: 12px 14px; background: var(--glass); border: 1px solid var(--edge); border-radius: 12px; font-size: 14.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
 .report-parts .said b { display: block; margin-bottom: 2px; font-size: 13px; font-weight: 500; color: var(--muted); }
 .report-preview { display: grid; gap: 8px; border: 1px solid var(--edge); border-radius: 12px; padding: 12px 14px; background: var(--well); }

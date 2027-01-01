@@ -67,6 +67,9 @@ function deviceFacts({ id, app, clarity, flow, stage, os, ...typed }: DeviceFact
   return known.length ? Object.fromEntries(known) : undefined;
 }
 
+/** What the device is called: the one we have tested, if it is one, or else what Kiln installs it as. */
+export const frameName = (frame: string, id?: string) => FRAMES.find((f) => f.id === (id ?? frame))?.name ?? t('diagnosis.product');
+
 /** What a report can say besides the failure. */
 export interface More { where?: string; browser?: string; summary?: ReportFacts['summary']; device?: DeviceFacts }
 
@@ -115,7 +118,7 @@ export function previewFacts(
   }
   const tested = FRAMES.filter((f) => f.kind === 'tested' && f.base === frame).map((f) => f.id);
   if (!validReport(facts, { ...(frame !== noFrame && { [frame]: assets }) }, tested)) return;
-  const report = describeReport({ ...facts, copy: 'none' }, en);
+  const report = describeReport({ ...facts, copy: 'none' }, en, frameName(frame, device?.id));
   if (copy !== 'none') report.body += '\n' + t(`diagnosis.copy.${copy}`);
   return { facts, ...report };
 }

@@ -37,6 +37,8 @@ export function ReceiptContact({ receipt, busy, problem, edited, save }: {
   // Emails that go out can always be stopped, even if the question about offers got no answer.
   const offers = useOffers();
   const mails = offers.mail || mail === 'on' || mail === 'sent';
+  // An address with no word about emails: there are none here right now, or they turned them off themselves.
+  const state = mail ?? (offers.asked && !offers.mail && mailAddress(contact) ? 'off' : undefined);
   // The control that was used is gone afterwards. What took its place gets the focus, and is read out.
   const form = useRef<HTMLFormElement>(null);
   const told = useRef<HTMLElement>(null);
@@ -96,7 +98,7 @@ export function ReceiptContact({ receipt, busy, problem, edited, save }: {
   if (!contact) return null;
   return (
     <div className={x.status}>
-      <strong ref={told} tabIndex={-1} role="status">{mail || mailAddress(contact) ? <MailState mail={mail} address={contact} /> : `${t('handoff.contact')} · ${contact}`}</strong>
+      <strong ref={told} tabIndex={-1} role="status">{state || (offers.asked && mailAddress(contact)) ? <MailState mail={state} address={contact} /> : `${t('handoff.contact')} · ${contact}`}</strong>
       <span>{t('handoff.mail.seen')}</span>
       {mails && (
         <div className={x.actions}>

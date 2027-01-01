@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { copy } from '../components/copy';
 import { useKilnT } from '../i18n/kiln';
 import { inspectEvidence, reopenOriginal, type BootEvidence } from './bootEvidence';
@@ -23,6 +23,7 @@ import {
 } from './handoff';
 import { CopyReport, ReportPreview } from './CopyReport';
 import { ReceiptContact } from './ReceiptContact';
+import { SheetScroll } from './SheetScroll';
 import x from './handoff.module.css';
 
 /** How soon "seen" may be said again after it didn't reach Gather. A mail waits longer than that. */
@@ -138,7 +139,8 @@ function Request({
   );
 }
 
-export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initial?: Receipt; local?: BootEvidence }) {
+/** `close`: in a sheet, what closes it. Then the receipt scrolls and its buttons stay below. */
+export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket; initial?: Receipt; local?: BootEvidence; close?: ReactNode }) {
   const t = useKilnT();
   const [receipt, setReceipt] = useState(initial);
   const [gone, setGone] = useState(false);
@@ -316,11 +318,11 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
     progress(undefined);
     void perform((signal) => readReceipt(ticket, signal, { op: 'cancel', request: ask.id }));
   }
-  if (gone) return <p role="status">{t('handoff.gone')}</p>;
+  if (gone) return <><p role="status">{t('handoff.gone')}</p>{close && <div className="report-foot">{close}</div>}</>;
   const link = '/reports#' + ticket.id;
   // In the order it was written. An answer by email can be newer than our last reply.
   const talk: NonNullable<Receipt['messages']> = [...(receipt?.messages ?? []), ...(receipt?.reply ? [{ id: 'reply', from: 'team' as const, ...receipt.reply }] : [])].sort((a, b) => a.at - b.at);
-  return (
+  const content = (
     <div className={x.details}>
       {receipt && (
         <>
@@ -411,53 +413,33 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
           {status === 'contact' ? t('handoff.contactFailed') : status === 'meanwhile' ? t('handoff.contactMeanwhile') : status === 422 ? t('handoff.changed') : t('handoff.error')}
         </p>
       )}
-      <div className={x.actions}>
-        <button
-          className="btn ghost"
-          disabled={busy}
-          onClick={() => {
-            void refresh();
-          }}
-        >
-          {t('handoff.refresh')}
-        </button>
-        {receipt && !confirm && (
-          <button
-            className="link"
-            disabled={busy}
-            onClick={() => {
-              setConfirm(true);
-            }}
-          >
-            {t('handoff.delete')}
-          </button>
-        )}
-      </div>
-      {confirm && (
-        <div className={x.request}>
-          <p>{t('handoff.confirm')}</p>
-          <div className={x.actions}>
-            <button
-              className="btn strong"
-              disabled={busy}
-              onClick={() => {
-                void perform((signal) => deleteReceipt(ticket, signal));
-              }}
-            >
-              {t('handoff.deleteNow')}
-            </button>
-            <button
-              className="link"
-              disabled={busy}
-              onClick={() => {
-                setConfirm(false);
-              }}
-            >
-              {t('handoff.keep')}
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
+  // The question takes the place of what asked it, so its answers are where the eye already is.
+  const buttons = confirm ? (
+    <div className={x.request}>
+      <p>{t('handoff.confirm')}</p>
+      <div className={x.actions}>
+        <button type="button" className="btn strong" disabled={busy} onClick={() => { void perform((signal) => deleteReceipt(ticket, signal)); }}>
+          {t('handoff.deleteNow')}
+        </button>
+        <button type="button" className="link" disabled={busy} onClick={() => { setConfirm(false); }}>
+          {t('handoff.keep')}
+        </button>
+      </div>
+    </div>
+  ) : (
+    <div className={close ? 'report-foot' : x.actions}>
+      <button type="button" className="btn ghost" disabled={busy} onClick={() => { void refresh(); }}>
+        {t('handoff.refresh')}
+      </button>
+      {receipt && (
+        <button type="button" className="link" disabled={busy} onClick={() => { setConfirm(true); }}>
+          {t('handoff.delete')}
+        </button>
+      )}
+      {close}
+    </div>
+  );
+  return close ? <><SheetScroll>{content}</SheetScroll>{buttons}</> : <div className={x.details}>{content}{buttons}</div>;
 }

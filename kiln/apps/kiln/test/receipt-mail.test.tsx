@@ -54,18 +54,18 @@ describe('before sending', () => {
   it('says who sees an address, and that we mail to it, only for a whole address', () => {
     const { rerender } = render(<ContactField mail value="" onChange={() => {}} />);
     const says = () => document.querySelector('.small')!.textContent;
-    expect(says()).toMatch(/Maintainers and their coding agents can see what you enter/);
+    expect(says()).toMatch(/With an email address, we can tell you/);
     for (const name of ['robin', '@robin', 'robin@exam']) {
       rerender(<ContactField mail value={name} onChange={() => {}} />);
       expect(says()).not.toMatch(/We’ll email you/);
     }
     rerender(<ContactField mail value="robin@example.com" onChange={() => {}} />);
-    expect(says()).toMatch(/We’ll email our reply here. Anyone who can read this mailbox can read it..*coding agents can see your address.*30 days/);
+    expect(says()).toMatch(/We’ll email our reply here. Anyone who can read this mailbox can read it\..*We delete it with the report.*30 days/);
     expect(says()).not.toMatch(/answer that email/);
     rerender(<ContactField mail answers value="robin@example.com" onChange={() => {}} />);
     expect(says()).toMatch(/If the email says so, you can just reply to it\. We keep your reply with the report, without attachments\. Our email service keeps your whole email, attachments too, for up to 30 days\.$/);
     rerender(<ContactField value="robin@example.com" onChange={() => {}} />); // no email service: who sees it, and no more
-    expect(says()).toBe('Maintainers and their coding agents can see what you enter here. Leave it blank to check for replies on your receipt.');
+    expect(says()).toBe('Leave it blank to check for replies on your receipt.');
   });
 
   it.each([['robin@example.com', 'de'], ['robin on Discord', undefined], [undefined, undefined]])('asks for a mail to %s: %s', async (contact, mail) => {
@@ -87,14 +87,14 @@ describe('before sending', () => {
     const text = says() + look();
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     answer = () => new Response('{}', { status: 503 });
-    fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send private report' }));
     await until(() => posted().length);
     return { before, text, sent: posted()[0] };
   };
 
   it('promises a month and an email once Gather says so, and asks for what it said', async () => {
     const { before, text, sent } = await dialog();
-    expect(before).toMatch(/expires 24 hours after/);
+    expect(before).toMatch(/deleted 24 hours after/);
     expect(before).not.toMatch(/we can tell you|We’ll email/);
     expect(text).toMatch(/after a month without activity/);
     expect(text).toMatch(/We’ll email our reply here/);
@@ -105,22 +105,22 @@ describe('before sending', () => {
     offers = says;
     const { text, sent } = await dialog();
     const month = _name === 'no email service';
-    expect(text).toMatch(month ? /after a month without activity/ : /expires 24 hours after/);
+    expect(text).toMatch(month ? /after a month without activity/ : /deleted 24 hours after/);
     expect(text).not.toMatch(/email you|we can tell you|sent emails/);
     expect(sent).toEqual({ op: 'create', facts: expect.objectContaining({ contact: 'robin@example.com' }) as unknown, ...(month ? { keep: 'month' } : {}) });
   });
 
   it.each([
-    ['a day and no email, from an earlier try', { expires: created + day }, [/deletes this report.*don’t extend/, /No emails to robin@example.com/]],
+    ['a day and no email, from an earlier try', { expires: created + day }, [/are deleted .*don’t extend/, /No emails to robin@example.com/]],
     ['a week, but no more emails', { mail: 'off' }, [/up to two weeks in total/, /can’t send emails right now/]],
     ['a week and an email', { mail: 'on' }, [/up to two weeks in total/, /We’ll email robin@example.com/]],
   ] as [string, Partial<Receipt>, RegExp[]][])('the receipt says what Gather kept, whatever was offered before: %s', async (_name, kept, says) => {
     await dialog();
     answer = ({ method, key }) => method === 'POST' ? new Response('{}', { status: 409 }) : Response.json({ ...base, id: id(key), frame: 'generic-android', contact: 'robin@example.com', ...kept });
-    fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' }));
-    await until(() => screen.getByRole('dialog').textContent!.includes('Private Gather receipt'));
+    fireEvent.click(screen.getByRole('button', { name: 'Send private report' }));
+    await until(() => screen.getByRole('dialog').textContent!.includes('We got your report'));
     const text = screen.getByRole('dialog').textContent;
-    expect(text).toContain('Private Gather receipt');
+    expect(text).toContain('We got your report');
     for (const words of says) expect(text).toMatch(words);
   });
 

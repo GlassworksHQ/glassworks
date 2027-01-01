@@ -8,6 +8,7 @@ import { ReportProblem } from '../src/report/ReportButtons';
 
 const log = ['10:12:34 Connected', 'File /Users/example/private', 'Device serial: sample', '10:12:35 Read interrupted'];
 const page = <><StoppedInstall frame="generic-android" log={log} /><ReportProblem where={() => ''} browser={() => ''} /></>;
+globalThis.ResizeObserver = class { observe() {} disconnect() {} } as never;
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -57,7 +58,7 @@ it('review is local, opt-in clears on removal or close and the public copy exclu
   expect(contact.placeholder).toMatch(/email.*GitHub.*Discord/);
   expect(contact.value).toBe('');
   expect(contact.maxLength).toBe(120);
-  expect(screen.getByText(/Maintainers and their coding agents can see what you enter here/)).toBeTruthy();
+  expect(screen.getByText(/Leave it blank to check for replies on your receipt/)).toBeTruthy();
   fireEvent.change(contact, { target: { value: 'owner@example.invalid' } });
   expect(screen.queryByText('Read interrupted')).toBeNull();
   click('Review log excerpt');
@@ -95,6 +96,7 @@ it('accepts ordinary writing characters and names the offending field when a cha
   render(page);
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
   click('Report a problem');
+  const deliver = async () => { await vi.waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send private report' }).disabled).toBe(false)); click('Send private report'); };
   const contact = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'How can we reach you? (optional)' });
   const note = () => document.querySelector<HTMLTextAreaElement>('.report-form textarea')!;
   const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
@@ -112,7 +114,7 @@ it('accepts ordinary writing characters and names the offending field when a cha
   type(note(), 'bad\u202enote');
   expect(badNote()).toBeTruthy();
   click('Preview');
-  expect(screen.queryByRole('button', { name: 'Send privately to Gather' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Send private report' })).toBeNull();
   type(note(), 'clean note');
   expect(badNote()).toBeNull();
   type(contact(), 'bad\u2066contact');
@@ -121,7 +123,7 @@ it('accepts ordinary writing characters and names the offending field when a cha
   // If Gather still refuses with 400 { field }, Kiln goes back to that field; editing it clears the error.
   type(contact(), 'owner@example.invalid');
   click('Preview');
-  click('Send privately to Gather');
+  await deliver();
   await vi.waitFor(() => expect(badContact()).toBeTruthy());
   type(contact(), 'owner-fixed@example.invalid');
   expect(badContact()).toBeNull();
@@ -130,7 +132,7 @@ it('accepts ordinary writing characters and names the offending field when a cha
   send.mockResolvedValueOnce(new Response('', { status: 400 }));
   type(note(), 'Step 1\t🤷‍♂️');
   click('Preview');
-  click('Send privately to Gather');
+  await deliver();
   await vi.waitFor(() => expect(badNote()).toBeTruthy());
   type(note(), 'Step 1');
   expect(badNote()).toBeNull();

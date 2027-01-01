@@ -164,13 +164,14 @@ export const flows = {
   other: 'Other',
 };
 export const systemKinds = { stock: 'stock', custom: 'custom' };
+/** Where in Kiln somebody was. */
 export const stages = {
-  done: 'The install finished',
-  stopped: 'The install stopped',
-  device: 'Kiln named the device',
-  get: 'Getting the app in the device’s browser',
-  setup: 'Opening Glassworks in the device’s browser',
-  kiln: 'Finishing with Kiln in the device’s browser',
+  done: 'the Done screen',
+  stopped: 'a stopped install',
+  device: 'the Device screen, in the device’s browser',
+  get: 'the Get the app screen, in the device’s browser',
+  setup: 'the Open Glassworks screen, in the device’s browser',
+  kiln: 'the Finish with Kiln screen, in the device’s browser',
 };
 export const grades = ['A+', 'A', 'B', 'C', 'D', 'E'];
 /** How far Kiln got, as its "diagnostic summary" says it: the ids of `problem.diagnostic.…` in Kiln's catalog. */
@@ -202,7 +203,7 @@ function validDevice(device, devices) {
     listed(systemKinds, os)
   );
 }
-function describeDevice({ model, android, os, rom, abi, app, flow, stage, clarity }) {
+function describeDevice({ model, android, os, rom, abi, app, flow, clarity }) {
   const system = [android && 'Android ' + android, os, rom].filter(Boolean).join(', ');
   return [
     model && 'Device · ' + model,
@@ -210,7 +211,6 @@ function describeDevice({ model, android, os, rom, abi, app, flow, stage, clarit
     abi && 'ABI · ' + abi,
     app && 'Glassworks · ' + app,
     flow && 'Installed with · ' + flows[flow],
-    stage && 'Got to · ' + stages[stage],
     clarity && 'Clarity · ' + clarity,
   ].filter(Boolean);
 }
@@ -284,11 +284,13 @@ export function validReport(data, files, devices = []) {
   );
 }
 
-// Rebuild the diagnosis from fixed catalog sentences. A reviewed log excerpt stays separate.
-export function describeReport(data, words) {
+// Rebuild the diagnosis from fixed catalog sentences. A reviewed log excerpt stays separate. `name`: of the device, from our list.
+export function describeReport(data, words, name) {
   const { frame, check, during, loader, header, asset, status, screen, copy } = data;
   const t = (id, args = {}) => words['diagnosis.' + id].replace(/\{(\w+)\}/g, (_, key) => String(args[key]));
-  const lines = [check === 'works' ? 'The owner says it works.' : check === 'problem' ? 'A problem in the owner’s own words.' : t('check.' + check)];
+  const from = data.where ?? stages[data.device?.stage];
+  const lines = [check === 'works' ? 'It works' : check === 'problem' ? 'A problem' : t('check.' + check)];
+  if (from && told.includes(check)) lines[0] += ', reported from ' + from;
   if (asset) lines.push(t('asset', { asset }));
   if (status) lines.push(t('http', { status }));
   if (bootCheck.includes(check) && ['bootInspect', 'bootPrepare'].includes(during)) {
@@ -301,10 +303,10 @@ export function describeReport(data, words) {
   if (copy !== 'none') lines.push(t('copy.' + copy));
   if (data.summary) lines.push(words['problem.diagnostic.' + data.summary]);
   if (data.device) lines.push(...describeDevice(data.device));
-  if (data.where) lines.push('In Kiln · ' + data.where);
+  if (from && !told.includes(check)) lines.push('Reported from · ' + from);
   if (data.browser) lines.push('Browser · ' + data.browser);
   if (data.stop) lines.push(...describeStop(data.stop));
-  return { title: frame === noFrame ? 'Kiln' : t('frame', { frame }), body: lines.join('\n') };
+  return { title: frame === noFrame ? 'Kiln' : name, body: lines.join('\n') };
 }
 
 /** Whether we can write again: there is no reply yet, or the owner answered it by email. */

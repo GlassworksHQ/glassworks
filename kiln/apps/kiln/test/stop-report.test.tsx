@@ -63,7 +63,7 @@ async function send(open: HTMLElement) {
   await act(async () => { fireEvent.click(open); });
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Preview' })); });
   const shown = document.querySelector('.report-preview')!.textContent, before = reports.length;
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' })); await until(() => reports.length > before); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send private report' })); await until(() => reports.length > before); });
   return { shown, facts: reports.at(-1)! };
 }
 

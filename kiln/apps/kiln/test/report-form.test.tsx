@@ -66,7 +66,7 @@ const sheet = () => screen.getByRole('dialog');
 const preview = () => document.querySelector('.report-parts');
 const body = () => document.querySelector('.report-preview pre')!.textContent.split('\n');
 const github = () => new URL((screen.queryByText('Post it publicly on GitHub instead') ?? screen.getByText('Open it on GitHub')).getAttribute('href')!);
-const send = async () => { await click('Send privately to Gather'); await settle(() => screen.queryByText('Private Gather receipt')); };
+const send = async () => { await click('Send private report'); await settle(() => screen.queryByText('We got your report')); };
 
 const problem = <ReportProblem where={() => 'Android device · Connect'} browser={() => 'Chrome 142 on macOS'} diagnostic="connection" />;
 
@@ -86,11 +86,11 @@ describe('"Report a problem"', () => {
     await click('Preview');
     expect(calls).toEqual([]); // nothing left this page yet
     expect(body()).toEqual([
-      'A problem in the owner’s own words.', 'Kiln couldn’t connect to the device.', 'In Kiln · Android device · Connect', 'Browser · Chrome 142 on macOS', 'Computer · Other system', 'Kiln · 202612301942-c52a8e6',
+      'A problem, reported from Android device · Connect', 'Kiln couldn’t connect to the device.', 'Browser · Chrome 142 on macOS', 'Computer · Other system', 'Kiln · 202612301942-c52a8e6',
     ]);
     expect(preview()!.textContent).toContain('Connect never finished.\nThe panel is at [address].');
     expect(preview()!.textContent).toContain('robin@example.com');
-    expect(sheet().textContent).toMatch(/only what’s shown above, and no files\. It deletes the report after a month without activity/);
+    expect(sheet().textContent).toMatch(/We get only what’s shown above, and no files\. The report is deleted after a month without activity/);
     await send();
     expect(sent()).toEqual([{
       op: 'create', keep: 'month', mail: 'en',
@@ -139,15 +139,15 @@ describe('"Report a problem"', () => {
     await click('Review log excerpt');
     fireEvent.click(screen.getByRole('checkbox'));
     await click('Preview');
-    expect(body()).toEqual(['Kiln stopped during installation.', 'Device · Teclast P20HD', 'In Kiln · Android device · Connect', 'Browser · Chrome 142 on macOS', 'App installation', 'Try · 1 try', 'Computer · Other system', 'Kiln · 202612301942-c52a8e6']);
+    expect(body()).toEqual(['Kiln stopped during installation.', 'Device · Teclast P20HD', 'Reported from · Android device · Connect', 'Browser · Chrome 142 on macOS', 'App installation', 'Try · 1 try', 'Computer · Other system', 'Kiln · 202612301942-c52a8e6']);
     expect(preview()!.textContent).toContain('Read interrupted');
-    expect(sheet().textContent).toMatch(/with the log lines, and no files/);
+    expect(sheet().textContent).toMatch(/We get only what’s shown above, and no files/);
     await send();
     expect(sent()[0]!.facts).toMatchObject({ check: 'installStopped', excerpt: { reviewed: true, text: 'adb: Connected\nRead interrupted' } });
     // Once sent it opens its receipt, until the screen has another stop.
     await act(async () => { fireEvent.keyDown(sheet(), { key: 'Escape' }); });
     await click('Report a problem');
-    expect(sheet().textContent).toContain('Private Gather receipt');
+    expect(sheet().textContent).toContain('We got your report');
     rerender(problem);
     expect(stopHere()).toBeUndefined();
   });
@@ -162,7 +162,7 @@ describe('"Report a problem"', () => {
     act(() => { window.dispatchEvent(new Event('resize')); });
     expect(field(/^What happened/).value).toBe('It stopped at Connect.');
     await click('Preview');
-    expect(body().find((l) => l.startsWith('In Kiln'))).toBe(`In Kiln · ${document.title.replace(/ · Kiln$/, '')} · Device`);
+    expect(body()[0]).toBe(`A problem, reported from ${document.title.replace(/ · Kiln$/, '')} · Device`);
     expect(body().join()).not.toMatch(/Mozilla|jsdom/); // never the raw user agent
   });
 });
@@ -181,7 +181,7 @@ describe('"Tell us how it goes"', () => {
     type('Which custom OS?', 'LineageOS 21 <b>');
     type('Clarity grade, if you ran it', 'B');
     await click('Preview');
-    expect(body().slice(0, 8)).toEqual(['The owner says it works.', 'Device · Teclast P20HD (2021)', 'System · Android 10 (API 29), custom, LineageOS 21 b', 'ABI · arm64-v8a', 'Glassworks · 0.2.0', 'Installed with · Kiln over USB from a computer', 'Got to · The install finished', 'Clarity · B']);
+    expect(body().slice(0, 7)).toEqual(['It works, reported from the Done screen', 'Device · Teclast P20HD (2021)', 'System · Android 10 (API 29), custom, LineageOS 21 b', 'ABI · arm64-v8a', 'Glassworks · 0.2.0', 'Installed with · Kiln over USB from a computer', 'Clarity · B']);
     await send();
     expect(sent()[0]!.facts).toMatchObject({ frame: 'generic-android', check: 'works', device: { ...device, model: 'Teclast P20HD (2021)', os: 'custom', rom: 'LineageOS 21 b', clarity: 'B' } });
     expect(sent()[0]!.facts).not.toHaveProperty('note');
@@ -227,9 +227,9 @@ describe('when it can’t be sent', () => {
   it('keeps everything, says nothing was posted, and the next try is the same report', async () => {
     answer = () => new Response('{}', { status: 503 });
     await write();
-    await click('Send privately to Gather');
+    await click('Send private report');
     await settle(() => screen.queryByRole('alert'));
-    expect(screen.getByRole('alert').textContent).toMatch(/couldn’t confirm the delivery.*Nothing is posted publicly/);
+    expect(screen.getByRole('alert').textContent).toMatch(/couldn’t confirm that your report arrived.*Nothing is posted publicly/);
     expect(preview()!.textContent).toContain('It stopped.');
     answer = receipt;
     await send();
@@ -239,9 +239,9 @@ describe('when it can’t be sent', () => {
   it('a full inbox says to come back later', async () => {
     answer = () => new Response('{}', { status: 429 });
     await write();
-    await click('Send privately to Gather');
+    await click('Send private report');
     await settle(() => screen.queryByRole('alert'));
-    expect(screen.getByRole('alert').textContent).toBe('Gather is busy. Please try again later.');
+    expect(screen.getByRole('alert').textContent).toBe('We can’t take reports right now. Please try again later.');
   });
 
   it('a short name that’s taken gets a new key, once, without a word', async () => {
@@ -266,7 +266,7 @@ describe('when it can’t be sent', () => {
     go();
     await write();
     expect(sheet().textContent).toContain('Kiln can\'t send reports from here right now');
-    expect(screen.queryByRole('button', { name: 'Send privately to Gather' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send private report' })).toBeNull();
     expect(screen.getByText('Open it on GitHub').className).toContain('ember');
     expect(screen.getByRole('button', { name: 'Copy report' })).toBeTruthy();
     expect(calls).toEqual([]);
@@ -283,8 +283,54 @@ describe('when it can’t be sent', () => {
     expect(sheet().textContent).toContain('GitHub\'s form can\'t fit all your answers.');
     expect(github().href.length).toBeLessThanOrEqual(7500);
     await click('Copy report');
-    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^Kiln[\s\S]*THE END$/));
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^Generic Android\n[\s\S]*THE END$/));
   });
+});
+
+it('waits with Send until it knows what it may promise, so an address is never sent without its mail', async () => {
+  let say: (r: Response) => void = () => {};
+  const before = fetch;
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => (url.endsWith('/offers') ? new Promise((r) => { say = r; }) : before(url, init)));
+  here('/android');
+  render(problem);
+  await click('Report a problem');
+  type(/^What happened/, 'It stopped.');
+  type('How can we reach you? (optional)', 'robin@example.com');
+  await click('Preview');
+  const button = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Send private report' });
+  expect(button().disabled).toBe(true);
+  await act(async () => { say(Response.json(offers)); await new Promise((r) => { setTimeout(r, 0); }); });
+  expect(button().disabled).toBe(false);
+  await send();
+  expect(sent()[0]).toMatchObject({ keep: 'month', mail: 'en' });
+});
+
+it('title and buttons stay outside what scrolls, on every page of it', async () => {
+  here('/android');
+  render(problem);
+  await click('Report a problem');
+  const fixed = (name: string) => { const b = screen.getByRole('button', { name }); return !b.closest('.sheet-scroll') && !!b.closest('.sheet.fixed-foot') && !screen.getByRole('heading', { level: 3 }).closest('.sheet-scroll'); };
+  expect(['Preview', 'Not now'].map(fixed)).toEqual([true, true]);
+  type(/^What happened/, 'It stopped.');
+  await click('Preview');
+  expect(['Send private report', 'Edit report'].map(fixed)).toEqual([true, true]);
+  await send();
+  expect(['Check for replies', 'Delete report', 'Close'].map(fixed)).toEqual([true, true, true]);
+  await click('Delete report');
+  expect(['Delete now', 'Keep report'].map(fixed)).toEqual([true, true]);
+});
+
+it('says once who reads it', async () => {
+  here('/android');
+  render(problem);
+  await click('Report a problem');
+  const who = () => sheet().textContent.match(/coding agents/g)?.length ?? 0;
+  expect(who()).toBe(1);
+  type(/^What happened/, 'It stopped.');
+  type('How can we reach you? (optional)', 'robin@example.com');
+  expect(who()).toBe(1);
+  await click('Preview');
+  expect(who()).toBe(0);
 });
 
 describe('a demo', () => {

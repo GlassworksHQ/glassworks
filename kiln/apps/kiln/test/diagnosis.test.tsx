@@ -13,6 +13,7 @@ import { englishKilnT, failureAdvice } from '../src/wizard/truth';
 import { demoSession } from '../src/wizard/demo';
 import { demoFrame } from './s1-frame';
 
+globalThis.ResizeObserver = class { observe() {} disconnect() {} } as never;
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const tail = new BootImageRefused('private error text', { kind: 'bootTail', version: 2, pageSize: 2048, region: 'afterBlocks' });

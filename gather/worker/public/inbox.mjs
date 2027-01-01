@@ -396,7 +396,7 @@ find.placeholder = 'Find a reference or device';
 find.setAttribute('aria-label', find.placeholder);
 find.oninput = () => {
   const words = find.value.trim().toLowerCase();
-  for (const row of box.querySelectorAll('.row')) row.parentElement.hidden = !row.textContent.toLowerCase().includes(words);
+  for (const row of box.querySelectorAll('.row')) row.parentElement.hidden = !(row.textContent + ' ' + row.dataset.frame).toLowerCase().includes(words);
 };
 function drawList() {
   const finding = document.activeElement === find;
@@ -408,8 +408,10 @@ function drawList() {
       b.dataset.id = row.id;
       b.onclick = () => void read(row.id);
       const summary = part('span', '', 'summary');
-      const about = [row.reference, row.unlisted && 'New device'].filter(Boolean).join(' · ');
-      summary.append(part('b', row.frame), part('small', row.subject), ...(about ? [part('small', about)] : []));
+      const about = [row.reference, row.works && 'It works', row.unlisted && 'New device'].filter(Boolean).join(' · ');
+      // Its id isn't shown, but somebody may look for it.
+      b.dataset.frame = row.frame;
+      summary.append(part('b', row.title ?? row.frame), part('small', row.subject), ...(about ? [part('small', about)] : []));
       b.append(part('span', flags[row.status], 'flag ' + row.status), part('time', date(row.created)), summary);
       const item = part('div');
       item.role = 'listitem';

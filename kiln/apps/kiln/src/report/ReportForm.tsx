@@ -34,6 +34,7 @@ import { kilnVersion } from './installs';
 import { LogReview } from './LogReview';
 import { useOffers } from './offers';
 import { ReceiptPanel } from './Receipt';
+import { SheetScroll } from './SheetScroll';
 import { clientSystem } from './system';
 import type { Stop } from './tries';
 import sheet from '../components/DialogSheet.module.css';
@@ -154,8 +155,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
   // What was pressed is gone with its page, so the next one's heading gets the focus and is read out.
   useEffect(() => {
     if (shown.current) {
-      title.current?.focus({ preventScroll: true });
-      title.current?.closest('.sheet')?.scrollTo?.(0, 0);
+      title.current?.focus();
     }
     shown.current = true;
   }, [stage, delivery?.confirmed]);
@@ -203,76 +203,80 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
     }
   }
 
-  const heading = (text: string, description: ReactNode) => (
-    <>
-      <Dialog.Title asChild><h3 ref={title} tabIndex={-1}>{text}</h3></Dialog.Title>
-      <Dialog.Description>{description}</Dialog.Description>
-    </>
-  );
+  const heading = (text: string) => <Dialog.Title asChild><h3 ref={title} tabIndex={-1}>{text}</h3></Dialog.Title>;
   const onGitHub = (className: string, text: string) => <a className={className} href={github.url} target="_blank" rel="noreferrer">{text}</a>;
 
   if (delivery?.confirmed)
     return (
       <>
-        {heading(t('handoff.receipt'), t('handoff.audience'))}
-        <ReceiptPanel ticket={delivery.ticket} initial={delivery.receipt} local={subject.source} />
-        <div className="report-foot"><Dialog.Close className="link">{t('common.close')}</Dialog.Close></div>
+        {heading(t('handoff.receipt'))}
+        <Dialog.Description>{t('handoff.receipt.next')}</Dialog.Description>
+        <ReceiptPanel ticket={delivery.ticket} initial={delivery.receipt} local={subject.source} close={<Dialog.Close className="link">{t('common.close')}</Dialog.Close>} />
       </>
     );
 
   if (stage === 'preview' && preview)
     return (
       <>
-        {heading(t('handoff.review'), enabled ? t('handoff.audience') : t('report.preview.off'))}
-        <p className="small">{t('handoff.english')}</p>
-        <div className="report-parts">
-          <ReportPreview title={preview.title} body={preview.body} />
-          {preview.facts.excerpt && <div className={x.logBox}><h4>{t('handoff.log.title')}</h4><pre className={x.logText}>{preview.facts.excerpt.text}</pre></div>}
-          {preview.facts.note && <p className="said"><b>{t('handoff.note')}</b>{preview.facts.note}</p>}
-          {preview.facts.contact && <p className="said"><b>{t('handoff.contact')}</b>{preview.facts.contact}</p>}
-        </div>
-        {enabled && (
-          <p className="small">
-            {offers.month
-              ? excerpt ? t('handoff.log.privacyMonth') : t('handoff.privacyMonth')
-              : excerpt ? t('handoff.log.privacy') : t('handoff.privacy')}
-          </p>
-        )}
+        {heading(t('handoff.review'))}
+        <SheetScroll>
+          <Dialog.Description>{enabled ? t('handoff.english') : t('report.preview.off')}</Dialog.Description>
+          <div className="report-parts">
+            <ReportPreview title={preview.title} body={preview.body} />
+            {preview.facts.excerpt && <div className={x.logBox}><h4>{t('handoff.log.title')}</h4><pre className={x.logText}>{preview.facts.excerpt.text}</pre></div>}
+            {preview.facts.note && <p className="said"><b>{t('handoff.note')}</b>{preview.facts.note}</p>}
+            {preview.facts.contact && <p className="said"><b>{t('handoff.contact')}</b>{preview.facts.contact}</p>}
+          </div>
+          {enabled && (
+            <p className="small">
+              {offers.month ? t('handoff.privacyMonth') : t('handoff.privacy')}
+            </p>
+          )}
+          {github.cut && (!enabled || status !== undefined) && <p className="small" role="note">{t('report.cutCopy')}</p>}
+          <div className="report-more">
+            <CopyReport title={preview.title} body={[preview.body, preview.facts.note].filter(Boolean).join('\n\n')} />
+            {enabled && onGitHub('link', t('report.githubInstead'))}
+          </div>
+        </SheetScroll>
+        {/* beside the button that was pressed, never out of sight */}
         {status !== undefined && <p role="alert" className="status err">{status === 429 ? t('handoff.later') : t('handoff.error')}</p>}
-        {github.cut && (!enabled || status !== undefined) && <p className="small" role="note">{t('report.cutCopy')}</p>}
         <div className="report-foot">
           {enabled
-            ? <button type="button" className="btn ember" disabled={busy} onClick={() => { void send(); }}>{busy ? t('handoff.sending') : t('handoff.send')}</button>
+            // what is promised above is what is asked for, so it waits for the answer to that
+            ? <button type="button" className="btn ember" disabled={busy || !offers.asked} onClick={() => { void send(); }}>{busy ? t('handoff.sending') : t('handoff.send')}</button>
             : onGitHub('btn ember', t('report.github'))}
           <BackButton go={{ run: () => { if (!busy) setStage('form'); } }} label={t('report.edit')} />
-          <CopyReport title={preview.title} body={[preview.body, preview.facts.note].filter(Boolean).join('\n\n')} />
-          {enabled && onGitHub('link', t('report.githubInstead'))}
         </div>
       </>
     );
 
   return (
     <>
-      {heading(subject.asks ? t('report.title') : t('problem.title'), subject.asks ? t('report.lede') : t('problem.description'))}
-      <form ref={form} className="report-form" noValidate onSubmit={(e) => { e.preventDefault(); review(); }}>
-        {subject.summary && <p className="small">{t(`problem.diagnostic.${subject.summary}`)}</p>}
-        {subject.asks && <Worked value={works} missing={tried && works === undefined} change={setWorks} />}
-        <Field label={problem ? t('problem.what') : t('report.note')} error={noteError}>{(id) => (
-          <textarea id={id} className="input" data-first={!subject.asks || undefined} rows={4} value={note} maxLength={4000} aria-invalid={!!noteError || undefined} placeholder={t('problem.placeholder')} onChange={(e) => {
-            setNote(e.target.value);
-            setRefused((r) => ({ ...r, note: undefined }));
-          }} />
-        )}</Field>
-        <p className="small">{t('handoff.noSecrets')}</p>
-        {subject.asks && <DeviceFields device={device} change={setDevice} busy={busy} />}
-        <ContactField mail={offers.mail} answers={offers.answers} value={contact} error={contactError} onChange={(e) => {
-          setContact(e.target.value);
-          setRefused((r) => ({ ...r, contact: undefined }));
-        }} />
-        {enabled && !!subject.log?.length && <LogReview log={subject.log} busy={busy} included={!!excerpt} change={setExcerpt} />}
+      {heading(subject.asks ? t('report.title') : t('problem.title'))}
+      <form ref={form} className="sheet-form" noValidate onSubmit={(e) => { e.preventDefault(); review(); }}>
+        <SheetScroll>
+          <Dialog.Description>{subject.asks ? t('report.lede') : t('problem.description')}</Dialog.Description>
+          <div className="report-form">
+            {subject.summary && <p className="small">{t(`problem.diagnostic.${subject.summary}`)}</p>}
+            {subject.asks && <Worked value={works} missing={tried && works === undefined} change={setWorks} />}
+            <Field label={problem ? t('problem.what') : t('report.note')} error={noteError}>{(id) => (
+              <textarea id={id} className="input" data-first={!subject.asks || undefined} rows={4} value={note} maxLength={4000} aria-invalid={!!noteError || undefined} placeholder={t('problem.placeholder')} onChange={(e) => {
+                setNote(e.target.value);
+                setRefused((r) => ({ ...r, note: undefined }));
+              }} />
+            )}</Field>
+            <p className="small">{t('handoff.noSecrets')}</p>
+            {subject.asks && <DeviceFields device={device} change={setDevice} busy={busy} />}
+            <ContactField mail={offers.mail} answers={offers.answers} value={contact} error={contactError} onChange={(e) => {
+              setContact(e.target.value);
+              setRefused((r) => ({ ...r, contact: undefined }));
+            }} />
+            {enabled && !!subject.log?.length && <LogReview log={subject.log} busy={busy} included={!!excerpt} change={setExcerpt} />}
+            <div className="report-more">{onGitHub('link', t('report.githubInstead'))}</div>
+          </div>
+        </SheetScroll>
         <div className="report-foot">
           <button type="submit" className="btn ember">{t('report.preview')}</button>
-          {onGitHub('link', t('report.githubInstead'))}
           <Dialog.Close className="link">{t('ask.notNow')}</Dialog.Close>
         </div>
       </form>
@@ -289,7 +293,7 @@ export function ReportTrigger({ subject, start, className, children }: { subject
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         {/* the person's part first: what Kiln read is already there */}
-        <Dialog.Content className={`sheet report ${sheet.sheet}`} onOpenAutoFocus={(e) => {
+        <Dialog.Content className={`sheet report fixed-foot ${sheet.sheet}`} onOpenAutoFocus={(e) => {
           const first = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[data-first]');
           if (first) { e.preventDefault(); first.focus(); }
         }}>

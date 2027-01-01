@@ -21,6 +21,7 @@ import {
   pieceSize,
   readable,
   shortTexts,
+  told,
   validAnswer,
   validReport,
   week,
@@ -59,6 +60,7 @@ const gain = 60 * 60_000;
 /** Browsers that can read with one link at a time. One more takes the place of the first. */
 const maxReaders = 50;
 /** The devices we have tested that Kiln installs with a frame of another kind, such as a tablet with Generic Android. */
+const names = new Map(frames.map((f) => [f.id, f.name]));
 const tested = new Map(frames.filter((f) => f.kind === 'tested').map((f) => [f.id, f.base]));
 const problem = (status, data) => (data === undefined ? { status } : { status, data });
 const clean = (s, length, multiline = true) => cleanReportText(s, length, multiline, redact);
@@ -93,7 +95,7 @@ function prepare(input) {
   // Generic Android is for any device. Which one it is says only what its owner typed, and a maintainer has to look.
   const unlisted = (check === 'works' && [...tested.values()].includes(frame) && !device?.id) || undefined;
   return {
-    report: { frame, check, copy, ...describeReport(normalized, reportWords), note, contact, excerpt: excerpt?.text, unlisted },
+    report: { frame, check, copy, ...describeReport(normalized, reportWords, names.get(device?.id ?? frame)), note, contact, excerpt: excerpt?.text, unlisted },
   };
 }
 
@@ -642,14 +644,14 @@ export class KilnInbox extends DurableObject {
     const summaries = [];
     // One after the other: all the texts together could be too much.
     for (const row of this.sql.exec('SELECT data FROM reports WHERE expires > ? AND data IS NOT NULL', Date.now())) {
-      const { id, frame, reference, unlisted, check, note, body, opened, request, created, expires, reply, items, messages = [] } = JSON.parse(row.data);
+      const { id, title, frame, reference, unlisted, check, note, body, opened, request, created, expires, reply, items, messages = [] } = JSON.parse(row.data);
       // Whatever the owner sent after our last message, in Kiln or by email.
       const ours = (request ?? reply)?.at ?? 0;
       const news = [...items, ...messages.filter((m) => m.from === 'owner')].some((m) => m.at > ours);
       const status = news ? 'updated' : request ? 'waiting' : reply ? 'replied' : opened ? 'opened' : 'new';
-      // Their own first line says more than that it is a problem.
-      const subject = check === 'problem' ? note.trim().split('\n')[0].slice(0, 120) : body.split('\n')[0];
-      summaries.push({ id, reference, frame, subject, works: check === 'works' || undefined, unlisted, created, expires, status });
+      // What somebody tells us in their own words says more than where they were.
+      const subject = told.includes(check) && note ? note.trim().split('\n')[0].slice(0, 120) : body.split('\n')[0];
+      summaries.push({ id, reference, title, frame, subject, works: check === 'works' || undefined, unlisted, created, expires, status });
     }
     // The newest first. Their ends say nothing about that now.
     summaries.sort((a, b) => b.created - a.created);
