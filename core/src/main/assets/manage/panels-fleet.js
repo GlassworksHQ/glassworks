@@ -7,7 +7,7 @@
 // checks it. As in panels-core.js, a request goes only to a panel that passed hello and answered with its settings
 // ([usable]), with this tab's Home Assistant token: each panel checks that with its own Home Assistant.
 
-import { accepts, copyKey, fill, retrying, timed, usable, words } from './panels-core.js';
+import { THEME, accepts, copyKey, fill, retrying, timed, usable, words } from './panels-core.js';
 
 /** How long a panel may take to say how it is, and to draw its screen (it gives itself 8 s, ManageFleet.PICTURE_MS). */
 export const HEALTH_MS = 15_000;
@@ -110,6 +110,24 @@ export function can(p, what) {
   return (p.health.actions || []).includes(what);
 }
 
+/** [p]'s version: as it last said how it's doing, which is asked every minute, else as its settings said it. */
+export const versionOf = (p) => p.health?.version || p.reach?.version;
+
+/**
+ * How long after an action a panel that answers has done it, in ms: it takes a moment to go, and by then it's back. What's
+ * still under way then says so itself ([verdict]'s notes while it installs).
+ */
+const DONE_IN = { reload: 5_000, update: 5_000, restart: 10_000, install: 15_000, 'install-frame': 30_000, reboot: 30_000 };
+
+/** When [action], asked for at [at], counts as done once the panel answers. */
+export const doneAfter = (action, at) => (DONE_IN[action] == null ? null : at + DONE_IN[action]);
+
+/**
+ * Whether what the last action said ("Restarting…", [said]) is over: [p] answered a question of after that time ([p]'s
+ * `asked`) about how it is, and installs nothing. What went wrong, or is a receipt (a backup), stays.
+ */
+export const isOver = (said, p) => !!said && said.after != null && !!p.health && p.asked >= said.after && !p.health.update?.installing && !p.health.frameUpdate?.installing;
+
 /** One POST to [p] as `{ ok: true }`, `{ ok: true, pending: true }` or `{ why }`. */
 async function send(p, access, path, form, fetchFn, ms, sleep, stop) {
   if (!usable(p)) return { why: fill(words.untrusted, { name: p.name }) };
@@ -165,7 +183,9 @@ export function matrix(panels) {
   const own = new Set();
   for (const panel of panels.filter(usable)) {
     for (const s of panel.settings.sections) {
-      for (const item of s.items) {
+      // The theme over the colors, as on the panel's own page: panels list it last, for copies.
+      const items = s.id === THEME.section ? [...s.items.filter((i) => i.key === THEME.key), ...s.items.filter((i) => i.key !== THEME.key)] : s.items;
+      for (const item of items) {
         const key = copyKey(s.id, item.key);
         const id = s.id + '\n' + key;
         if (item.kind === 'sign-in' || item.copy === false) { own.add(id); continue; }

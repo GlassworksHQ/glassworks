@@ -990,4 +990,22 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
     await show('wifi-new', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
     expect(screen.queryByText('Look up at your panel')).toBeNull();
   });
+
+  it('renders screen headings as h1#h and moves focus to h1 on screen transition', async () => {
+    const s = await show('connect');
+    const first = screen.getByRole('heading', { level: 1 });
+    expect(first.id).toBe('h');
+    expect(first.tagName).toBe('H1');
+
+    // Transition to a new screen with its own h1#h; focus should land on the new heading
+    const connectBtn = screen.getByRole('button', { name: 'Connect' });
+    connectBtn.focus();
+    await act(async () => {
+      await enterDemo(s, s1Demo, 'install');
+    });
+    const next = screen.getByRole('heading', { level: 1 });
+    expect(next.id).toBe('h');
+    expect(next.textContent).not.toBe(first.textContent);
+    expect(document.activeElement).toBe(next);
+  });
 });

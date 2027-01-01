@@ -5,6 +5,8 @@
 package dev.glassworks.pane
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,6 +60,13 @@ class SettingsChangeTest {
         assertNull(change(d, "60"))
         assertNull("the value set elsewhere stays pickable, as on the panel", change(d, "45"))
         assertEquals(listOf(60, 45), saved)
+    }
+
+    @Test fun aDurationTakesWhatItCanBeSetToElsewhere() {
+        val d = SettingsItem.Duration("Turn off when idle", { 120 }, listOf(30, 60, 0), { "After $it s" }, takes = 0..3600) { v, done -> saved += v; done(null) }
+        for (v in listOf("20", "3600")) assertNull(v, change(d, v))
+        for (v in listOf("3601", "-1", "20.5")) assertEquals(v, SettingsChange.PICK, change(d, v))
+        assertEquals(listOf(20, 3600), saved)
     }
 
     @Test fun aChoiceTakesAnOptionsId() {
@@ -132,5 +141,35 @@ class SettingsChangeTest {
         assertEquals(listOf("on", "Who may connect/IP addresses"), SettingsChange.changeable(s).map { it.first })
         assertTrue(SettingsChange.find(s, "Who may connect/IP addresses") === allow)
         assertNull(SettingsChange.find(s, "IP addresses"))
+    }
+
+    @Test fun aTypedValueCanHaveLimitsOfItsOwn() {
+        val t = SettingsItem.Text("Zoom", "Auto", SettingsItem.TextKind.DECIMAL, { "" }, problem = { v -> if (v.isEmpty() || v.toFloat() in 0.5f..3f) null else SettingsChange.outOfRange(0.5f, 3f) }) { v, d -> saved += v; d(null) }
+        for (v in listOf("50", "0.4")) {
+            assertEquals("Pick from 0.5 to 3.", change(t, v))
+            assertEquals("a preview says it too", "out_of_range", (SettingsChange.validate(t, v) as SettingsChange.Validation.Invalid).code)
+        }
+        for (v in listOf("", "0.5", "3")) assertNull(v, change(t, v))
+        assertEquals(listOf("", "0.5", "3"), saved)
+    }
+
+    /** A port can't be hit by sliding: it's typed, and takes what the slider takes. */
+    @Test fun aSliderWithTooManyStepsIsTyped() {
+        fun slider(min: Float, max: Float, step: Float) = SettingsItem.Slider("Port", { 8100f }, min, max, step, { SettingsChange.plain(it) }) { v, d -> saved += v; d(null) }
+        for ((min, max, step) in listOf(Triple(0f, 100f, 1f), Triple(10f, 600f, 10f), Triple(0f, 1f, 0f), Triple(0f, 200f, 1f))) assertFalse(slider(min, max, step).typed)
+        val port = slider(1024f, 65535f, 1f)
+        assertTrue(port.typed)
+        val field = SettingsChange.typed(port)
+        assertEquals(listOf("Port", "Pick from 1024 to 65535.", SettingsItem.TextKind.NUMBER, "8100"), listOf(field.title, field.hint, field.kind, field.value()))
+        for (v in listOf("80", "70000", "")) assertNotNull(v, change(field, v))
+        assertNull(change(field, "8101"))
+        assertEquals(listOf<Any>(8101f), saved)
+    }
+
+    /** 1.3 is 1.3 whoever set it: as another number, two panels with the same value would look different to a copy. */
+    @Test fun aValueOnItsStepIsTheNumberAsWritten() {
+        for (n in 0..25) assertEquals("${n / 10}.${n % 10}".toFloat(), SettingsChange.snap(n * 0.1f, 0f, 2.5f, 0.1f), 0f)
+        assertEquals(0.55f, SettingsChange.snap(0.56f, 0.5f, 3f, 0.05f), 0f)
+        assertEquals(100f, SettingsChange.snap(104f, 5f, 100f, 5f), 0f)
     }
 }

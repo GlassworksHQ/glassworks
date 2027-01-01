@@ -221,7 +221,7 @@ describe('on every frame with this pick', () => {
     s.store.dispatch({ type: 'progress', p: { overall: 1, phase: 'verify', phasePct: 1, title: '', sub: '' } });
     render(<Wizard session={s} frame={xl} base="/first-start" />);
     const card = document.querySelector('section.card')!;
-    expect(card.querySelector('h2')!.textContent).toBe('The new software is on the panel');
+    expect(card.querySelector('h1')!.textContent).toBe('The new software is on the panel');
     expect(card.textContent).toContain('Glassworks itself still has to be installed.');
     s.close();
   });

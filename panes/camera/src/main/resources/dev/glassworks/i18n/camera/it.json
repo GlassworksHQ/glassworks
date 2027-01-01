@@ -91,6 +91,8 @@
   "camera.use.presence": "Solo presenza",
   "camera.use.presenceDetail": "Riattiva lo schermo quando qualcuno si avvicina. Nessuna immagine lascia il pannello.",
   "camera.use.title": "Uso della fotocamera",
+  "camera.sensitivity": "Sensibilità",
+  "camera.sensitivityDetail": "Aumentala se il pannello non si accorge delle persone. Riducila se si riattiva quando non c’è nessuno.",
   "camera.setup.use.presence": "Notare le persone",
   "camera.setup.use.presenceDetail": "Accende lo schermo quando ti avvicini. Nessuna immagine lascia il pannello.",
   "camera.setup.use.camera": "Notare le persone e scattare foto",

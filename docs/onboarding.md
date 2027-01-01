@@ -64,14 +64,15 @@ manifest (permissions + `ImprovActivity`), and one ESPHome button in `PanelDevic
 
 **When it runs** (never permanently):
 - automatically if the panel has **no network 30 s after `KioskService` starts** (boot), unless
-  `improv_auto` is off;
+  `improv_auto` is off or Home Assistant answers on the dashboard all the same;
 - on demand: `adb shell am start -n sh.edm.s1kiosk/.improv.ImprovActivity --ez improv true`
   (`--ez improv false` stops), or the HA button **"Start Wi-Fi setup (Bluetooth)"**
   (`button.s1_panel_start_wi_fi_setup_bluetooth` on a panel added before #63, `glassworks_panel_…` on
   one added before #260, `aqara_s1_plus_…` on a new S1, [Names](esphome.md#names); config category);
 - for **10 minutes** (extended while connecting / after a failure), then advertising and the GATT
   server stop. After PROVISIONED it keeps advertising that state for 10 s, then stops (like ESPHome).
-- In auto mode, if a network appears by other means it reports PROVISIONED and stops.
+- In auto mode, if a network appears by other means it reports PROVISIONED and stops. On a panel that is already
+  set up nothing on screen says so: the dashboard is back at once (`ImprovDone.JoinPath.showsCard`).
 
 **Authorization** (physical action): the overlay's **Allow** button. Allowed for **2 minutes**
 (spec suggests ~1 min; 2 gives time to type a password on a phone), restarted after a failed connect.
@@ -771,7 +772,10 @@ session without a refresh token):
 - offline for 30 s (boot grace; a short Wi-Fi dropout doesn't trigger it), or offline at all on a panel
   that was never set up (no grace there: a fresh panel goes straight to the Wi-Fi step). On a screen
   without touch (the Mirror), no grace either unless Wi-Fi is joining or has a network to join: the
-  loading screen's offline text would point at a button nobody can press (#448);
+  loading screen's offline text would point at a button nobody can press (#448). On a set-up panel with touch, not while
+  Home Assistant still answers on the dashboard's own connection (`Page.homeAnswering`: Vitro's socket, or the
+  frontend's in the web engine), since Android doesn't report every network (some Ethernet, a bridge, `adb reverse`);
+  the 30 s start once that is lost too;
 - online but HA isn't known at all (no saved URL, nothing discovered);
 - HA never added the panel: no HA client connected within 2 min of startup *and* no `ha_seen`, no
   API key, not skipped (not after "Sign in on this panel instead" until the page shows Home Assistant: the person

@@ -91,6 +91,8 @@
   "camera.use.presence": "Bara närvaro",
   "camera.use.presenceDetail": "Väcker skärmen när någon kommer fram. Ingen bild lämnar panelen.",
   "camera.use.title": "Kameraanvändning",
+  "camera.sensitivity": "Känslighet",
+  "camera.sensitivityDetail": "Höj den om panelen missar personer. Sänk den om den vaknar när ingen är där.",
   "camera.setup.use.presence": "Märka personer",
   "camera.setup.use.presenceDetail": "Tänder skärmen när du kommer. Ingen bild lämnar panelen.",
   "camera.setup.use.camera": "Märka personer och ta bilder",

@@ -247,7 +247,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         var picture: String? = ctx.store[entityId]?.entityPicture
         // It comes first for a video slot: with every slot held by the cards behind, it takes one of theirs.
         val feed = LiveCameraFeed(ctx, entityId, { picture }, host = streamHost, cardType = "more-info",
-            foreground = true, still = image, fitMode = "contain",
+            foreground = true, still = image, fit = CameraFit("contain"),
             onVideoSize = { width, height -> frame.picture(width, height, video = true) }) { bmp ->
             frame.picture(bmp.width, bmp.height, video = false)
             image.setImageBitmap(bmp)

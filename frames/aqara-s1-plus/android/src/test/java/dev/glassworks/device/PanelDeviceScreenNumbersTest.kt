@@ -7,9 +7,11 @@ import android.os.Looper
 import android.os.PowerManager
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.DeviceIdentity
+import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.esphome.ProtoMessage
 import dev.glassworks.esphome.ProtoWriter
 import dev.glassworks.platform.AppBuild
+import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.copyKey
 import dev.glassworks.settings.S1Settings
@@ -30,6 +32,8 @@ import org.robolectric.shadows.ShadowPowerManager
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.KioskPrefs
 import dev.glassworks.s1.frame.AqaraS1Plus
+import dev.glassworks.s1.frame.Vi5300Presence
+import dev.glassworks.frame.Frame
 import dev.glassworks.screen.ScreenReason
 
 /**
@@ -42,7 +46,12 @@ class PanelDeviceScreenNumbersTest {
     private val app = RuntimeEnvironment.getApplication()
     private val prefs = KioskPrefs(app)
 
-    private val runtime = KioskApp.runtime(AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false))
+    /** The S1's own sensor, whose range can't be written while this is false. */
+    private var rangeTakes = true
+    private val s1 = object : Frame by AqaraS1Plus() {
+        override val presence = Vi5300Presence { _, _, _ -> rangeTakes }
+    }
+    private val runtime = KioskApp.runtime(s1, build = AppBuild("1.0.0", 10000, debug = false))
 
     private fun withDevice(block: PanelDevice.(set: (String, Float) -> Unit, state: (String) -> Float) -> Unit) {
         val device = PanelDevice(app, runtime, runtime::devicePanes)
@@ -120,11 +129,124 @@ class PanelDeviceScreenNumbersTest {
         assertEquals("dim", prefs.screenMode)
     }
 
-    /** 0 (never) changes the timeout only: an "always" screen stays on. */
-    @Test fun zeroLeavesTheScreenModeAlone() = withDevice { set, _ ->
+    /**
+     * One day with the Panel night mode blueprint (core/blueprints): it sets a panel whose timeout is
+     * the day's to the night's, and back. A panel that always stays on used to say 120 s, and slept by day from then on.
+     */
+    @Test fun aScreenThatStaysOnSaysZeroAndSleepsOnlyAtNightIfAsked() = withDevice { set, state ->
+        fun night(day: Float, night: Float = 20f) {
+            if (state("idle_timeout") == day) set("idle_timeout", night)
+            if (state("idle_timeout") == night) set("idle_timeout", day)
+        }
+        assertEquals("a new panel stays on", "always" to 0f, prefs.screenMode to state("idle_timeout"))
+        night(day = 120f)
+        assertEquals("left alone", "always" to 120, prefs.screenMode to prefs.idleOffSec)
+        set("idle_timeout", 20f)
+        assertEquals("presence", prefs.screenMode)
+        set("idle_timeout", 0f)
+        assertEquals("on again by day", 0f, state("idle_timeout"), 0f)
+        prefs.screenMode = "presence"; prefs.idleOffSec = 120
+        night(day = 120f)
+        assertEquals("one that sleeps goes on as it did", "presence" to 120f, prefs.screenMode to state("idle_timeout"))
+        prefs.screenMode = "dim"; prefs.idleOffSec = 0
+        night(day = 0f)
+        assertEquals("dim" to 0f, prefs.screenMode to state("idle_timeout"))
+    }
+
+    /** A scene made while the screen always stays on has a 0 for it. Putting that back isn't picking "never" for the other modes. */
+    @Test fun zeroWhileTheScreenAlwaysStaysOnKeepsTheTimeForLater() = withDevice { set, state ->
+        prefs.screenMode = "always"; prefs.idleOffSec = 300
+        set("idle_timeout", 0f)
+        assertEquals("always" to 0f, prefs.screenMode to state("idle_timeout"))
+        prefs.screenMode = "presence"
+        assertEquals("the screen still turns off once it may", 300f, state("idle_timeout"), 0f)
+        set("idle_timeout", 0f)
+        assertEquals("never, while it could", "presence" to 0f, prefs.screenMode to state("idle_timeout"))
+        assertEquals(0, prefs.idleOffSec)
+    }
+
+    /** A scene made while the screen never turned off, over one that always stays on: its two halves come in any order. */
+    @Test fun aSceneOfAScreenThatNeverTurnsOffKeepsItOn() = withDevice { set, state ->
+        val mode = entityList().single { it.objectId == "screen_mode" }
+        fun presence() = mode.command(ProtoMessage(ProtoWriter().fixed32(1, mode.key, true).string(2, "presence").toByteArray()))
+        for (timeFirst in listOf(true, false)) {
+            prefs.screenMode = "always"; prefs.idleOffSec = 300
+            if (timeFirst) { set("idle_timeout", 0f); presence() } else { presence(); set("idle_timeout", 0f) }
+            assertEquals("$timeFirst", "presence" to 0f, prefs.screenMode to state("idle_timeout"))
+        }
+        // Much later it's a choice of its own, and the time kept for it counts.
+        prefs.screenMode = "always"; prefs.idleOffSec = 300
+        set("idle_timeout", 0f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+        presence()
+        assertEquals("presence" to 300f, prefs.screenMode to state("idle_timeout"))
+    }
+
+    /** Less than a second is none: it doesn't take the screen out of "always". */
+    @Test fun aPartOfASecondIsZero() = withDevice { set, _ ->
+        prefs.screenMode = "always"; prefs.idleOffSec = 300
+        set("idle_timeout", 0.4f)
+        assertEquals("always" to 300, prefs.screenMode to prefs.idleOffSec)
+    }
+
+    @Test fun presenceRangeKeepsToTheStepsItsRowHas() = withDevice { set, state ->
+        runtime.screen.start(app)
+        for ((sent, kept) in listOf(1.27f to 1.3f, 1.3f to 1.3f, 0f to 0f, 2.5f to 2.5f, 0.04f to 0f)) {
+            set("presence_range", sent)
+            assertEquals("$sent", kept, state("presence_range"), 0f)
+        }
+    }
+
+    /** An automation may send any number in the range. */
+    @Test fun maxAutoBrightnessKeepsToTheStepsItsRowHas() = withDevice { set, state ->
+        for ((sent, kept) in listOf(33f to 35f, 20f to 20f, 5f to 5f, 6f to 5f, 100f to 100f)) {
+            set("max_brightness", sent)
+            assertEquals("$sent", kept, state("max_brightness"), 0f)
+        }
+    }
+
+    /** What [block] writes to the Log. */
+    private fun logged(block: () -> Unit): List<String> {
+        val lines = java.util.Collections.synchronizedList(ArrayList<String>())
+        val sink = EspHomeLog.sink
+        EspHomeLog.sink = EspHomeLog.Sink { _, _, msg, _ -> lines += msg }
+        try { block() } finally { EspHomeLog.sink = sink }
+        return lines
+    }
+
+    /** Its number used to stay, though the sensor never had it. */
+    @Test fun aRangeTheSensorRefusesIsNotKept() = withDevice { set, state ->
+        runtime.screen.start(app)
+        prefs.presenceRangeM = 1f
+        rangeTakes = false
+        assertEquals(listOf("Presence range from Home Assistant not taken: ${Vi5300Presence.NOT_WRITTEN}"), logged { set("presence_range", 2f) })
+        assertEquals(1f, state("presence_range"), 0f)
+        rangeTakes = true
+        set("presence_range", 2f)
+        assertEquals(2f, state("presence_range"), 0f)
+    }
+
+    @Test fun zoomOutsideItsLimitsIsNotSent() = withDevice { set, state ->
+        // Its number goes from 0, for automatic, to 3: only what's between 0 and 0.5 is left to refuse.
+        fun refused(z: Float) = logged { set("zoom", z) }.any { it.startsWith("Zoom from Home Assistant not taken") }
+        assertEquals(listOf(true, false, false), listOf(0.3f, 1.5f, 0f).map(::refused))
+        val row = S1Settings.model(runtime, prefs, emptyList(), deviceSettings = false, fullScreen = {}, context = app)
+            .sections.single { it.id == "dashboard" }.items.filterIsInstance<SettingsItem.Text>().single { it.title == "Zoom" }
+        for ((typed, why) in listOf("50" to "Pick from 0.5 to 3.", "0.01" to "Pick from 0.5 to 3.", "1.25" to null, "" to null)) {
+            SettingsChange.change(row, typed) { assertEquals("typed on the panel, in Manage or through the API: $typed", why, it) }
+        }
+        for ((saved, used) in listOf(50f to 3f, 0.01f to 0.5f, -1f to 0f, 1.25f to 1.25f, 0f to 0f)) {
+            prefs.zoom = saved
+            assertEquals("saved before it had limits: $saved", used, prefs.zoom, 0f)
+            assertEquals(used, state("zoom"), 0f)
+        }
+    }
+
+    /** 0 (never) changes nothing on an "always" screen, which shows it already. */
+    @Test fun zeroLeavesTheScreenModeAlone() = withDevice { set, state ->
         prefs.screenMode = "always"
         set("idle_timeout", 0f)
-        assertEquals(0, prefs.idleOffSec)
+        assertEquals(0f, state("idle_timeout"), 0f)
         assertEquals("always", prefs.screenMode)
     }
 
@@ -155,9 +277,32 @@ class PanelDeviceScreenNumbersTest {
         assertEquals(0.05f, prefs.maxBrightness, 1e-6f)
     }
 
+    private fun slider(key: String) = S1Settings.model(runtime, prefs, emptyList(), deviceSettings = false, fullScreen = {}, context = app)
+        .sections.single { it.id == "screen" }.items.filterIsInstance<SettingsItem.Slider>().singleOrNull { it.copyKey == key }
+
+    /** The Screen page's *Max auto brightness*: Home Assistant's number, on its scale, whoever sets it, and at once. */
+    @Test fun maxAutoBrightnessIsThePanelsOwnBothWays() = withDevice { set, state ->
+        val sensors = app.getSystemService(SensorManager::class.java)
+        val light = ShadowSensor.newInstance(Sensor.TYPE_LIGHT)
+        shadowOf(sensors).addSensor(light)
+        runtime.screen.start(app)
+        shadowOf(sensors).sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(light).setValues(floatArrayOf(1000f)).setTimestamp(0).build())
+        shadowOf(Looper.getMainLooper()).idle()
+        val row = checkNotNull(slider("max_brightness"))
+        assertEquals(listOf(5f, 100f, 5f, 100f), listOf(row.min, row.max, row.step, row.value()))
+        set("max_brightness", 20f)
+        assertEquals("20 %", row.shown(row.value()))
+        row.save(35f) {}
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(35f, state("max_brightness"), 0f)
+        assertEquals("on the screen at once, as from Home Assistant", 0.35f, runtime.screen.brightness, 1e-4f)
+        assertTrue(row.visible())
+        prefs.autoBrightness = false
+        assertFalse("nothing for it to limit", row.visible())
+    }
+
     /** The Screen page's *Dim to*, whose changes the panel and Manage save. */
-    private fun dimRow() = S1Settings.model(runtime, prefs, emptyList(), deviceSettings = false, fullScreen = {}, context = app)
-        .sections.single { it.id == "screen" }.items.filterIsInstance<SettingsItem.Slider>().single { it.copyKey == "dim_brightness" }
+    private fun dimRow() = checkNotNull(slider("dim_brightness"))
 
     /** #5399: one level, whoever sets it, and only that: a panel that isn't on Dim stays as it is. */
     @Test fun dimToIsThePanelsOwnBothWaysAndLastsBeyondARestart() {

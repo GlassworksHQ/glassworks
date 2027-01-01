@@ -222,35 +222,49 @@ class AssistPane(
         TextEntity(
             "reply_speaker", name = "Play replies on", icon = "mdi:speaker-wireless", category = EntityCategory.CONFIG,
             disabledByDefault = true, maxLength = 255,
-            get = { prefs.replySpeaker }, set = { playRepliesOn(it) },
+            get = { prefs.replySpeaker },
+            set = {
+                if (!playRepliesOn(it)) EspHomeLog.w("Play replies on: Home Assistant's value isn't a media player's entity ID, like media_player.kitchen. Nothing changed")
+            },
         ),
         // Only for a speaker nobody has tested. For any other, setting them changes nothing.
         SelectEntity(
             "reply_after_question", name = "After a question", icon = "mdi:comment-question-outline", category = EntityCategory.CONFIG,
             disabledByDefault = true, options = AFTER.map { it.name },
-            get = { AFTER.single { it.does == replies.after }.name }, set = { o -> AFTER.firstOrNull { it.name == o }?.let { afterQuestion(it.does) } },
+            get = { AFTER.single { it.does == replies.after }.name }, set = { o ->
+                if (AFTER.firstOrNull { it.name == o }?.let { afterQuestion(it.does) } != true) {
+                    EspHomeLog.w("After a question: the speaker that says the replies doesn't take what Home Assistant set. Nothing changed")
+                }
+            },
         ),
         NumberEntity(
             "reply_extra_wait", name = "Extra wait after a reply", icon = "mdi:timer-sand", disabledByDefault = true,
             min = 0f, max = AfterQuestion.MAX_WAIT_S, step = 0.1f, unit = "s",
-            get = { prefs.replyWait }, set = { extraWait(it) },
+            get = { prefs.replyWait },
+            set = { if (!extraWait(it)) EspHomeLog.w("Extra wait after a reply: the panel doesn't listen by itself after a question now. Nothing changed") },
         ),
     )
 
-    /** What the panel does after a question on the picked speaker. Changes nothing where that can't be picked. */
-    internal fun afterQuestion(what: AfterQuestion) {
-        if (what != prefs.replyAfter && replies.takes(what)) prefs.replyAfter = what
+    /** What the panel does after a question on the picked speaker. False, and nothing changes, where that can't be picked. */
+    internal fun afterQuestion(what: AfterQuestion): Boolean {
+        if (!replies.takes(what)) return false
+        if (what != prefs.replyAfter) prefs.replyAfter = what
+        return true
     }
 
-    /** How long the panel waits before it listens by itself. Changes nothing where it doesn't. */
-    internal fun extraWait(seconds: Float) {
-        if (replies.after != AfterQuestion.TAP && replies.takes(replies.after)) prefs.replyWait = seconds
+    /** How long the panel waits before it listens by itself. False, and nothing changes, where it doesn't. */
+    internal fun extraWait(seconds: Float): Boolean {
+        if (replies.after == AfterQuestion.TAP || !replies.takes(replies.after)) return false
+        prefs.replyWait = seconds
+        return true
     }
 
-    /** Has the media player [entityId] say the replies, or this panel for an empty one. Anything else changes nothing. */
-    fun playRepliesOn(entityId: String) {
+    /** Has the media player [entityId] say the replies, or this panel for an empty one. False, and nothing changes, for anything else. */
+    fun playRepliesOn(entityId: String): Boolean {
         val id = entityId.trim()
-        if (id != prefs.replySpeaker && (id.isEmpty() || MEDIA_PLAYER.matches(id))) prefs.replySpeaker = id
+        if (id.isNotEmpty() && !MEDIA_PLAYER.matches(id)) return false
+        if (id != prefs.replySpeaker) prefs.replySpeaker = id
+        return true
     }
 
     /** A sound file's address (#3590), as `custom_wake_word_url` is a wake word's: setting it downloads the sound, clearing it brings the chime back. It reads the address of the sound in use. */

@@ -22,6 +22,7 @@ import { LastRun } from './LastRun';
 import { Mark } from './Mark';
 import p from './Picker.module.css';
 import { useBrowserChip } from './Shell';
+import { useTell } from './WrongPanel';
 
 /** The first installer page's old links (/#/wifi, …) belong to the frame it was for (installer.json `legacy.hashLinks`). */
 const OLD_LINKS_FRAME = Object.values(INSTALLERS).find((i) => i.legacy?.hashLinks)?.route;
@@ -153,6 +154,7 @@ function matchesSearch(
     base ? stripBrand(base) : '',
     f.aka ?? '',
     f.summary,
+    INSTALLERS[f.id]?.picker?.tell ?? '', // its model names, as printed on it
     FRAMES.find((x) => x.id === f.id)?.summary ?? '', // its English too: people type what they read elsewhere
     f.status !== 'stable' ? t(`frame.stage.${f.status}`) : '',
     f.tested ? testedLine(t, f.tested) : '',
@@ -241,6 +243,7 @@ function DevicePill({
 export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] }) {
   const t = useKilnT();
   const designs = useDesigns(frames);
+  const tell = useTell();
   useBench('Choose a device', 'Ready');
   const chip = useBrowserChip();
   const router = useRouter();
@@ -299,6 +302,13 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
     const old = fromHash(location.hash);
     if (old && OLD_LINKS_FRAME) router.replace(OLD_LINKS_FRAME + ROUTES[old]);
   }, [router]);
+
+  // The error screen sends a person here with the panel theirs looks like (wrongChip.ts pickerHref): marked, not opened.
+  useEffect(() => {
+    const marked = new URLSearchParams(location.search).get('panel');
+    if (marked && installable.some((f) => f.id === marked)) setPicked(marked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival: a later choice stays
+  }, []);
 
   // Pre-decode device renders on full desktop connections only; on phones or Save-Data, warm only the active/hovered device.
   useEffect(() => {
@@ -614,6 +624,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
                       {design.name}
                       {design.status !== 'stable' && <small className={p.stageTag}>{t(`frame.stage.${design.status}`)}</small>}
                     </h2>
+                    {tell(design.id) && <p className={p.tell}>{tell(design.id)}</p>}
                     <button
                       ref={needBtnRef}
                       type="button"

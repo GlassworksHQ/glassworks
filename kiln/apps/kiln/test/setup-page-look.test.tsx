@@ -121,7 +121,7 @@ describe('the rail is the panel\'s own steps (#453)', () => {
     panel.channelDead = true;
     for (let i = 0; i < 2; i++) { // lost, and lost again after Try again
       await act(() => lan.click('again', () => (i ? lan.retry() : lan.radio())));
-      expect(c.querySelector('main h2')!.textContent).toBe('Lost connection to the panel');
+      expect(c.querySelector('main h1')!.textContent).toBe('Lost connection to the panel');
       expect(counter(c)).toBe('4 of 5');
       expect(steps(c)).toEqual(['Pair with the panel done', 'Wi-Fi done', 'Home Assistant done', 'Radio bad', 'Done todo']);
       expect(plates(c)).toEqual(['ps-ghost', 'ps-outline', 'ps-outline']);

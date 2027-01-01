@@ -142,7 +142,7 @@ object CameraVideoBudget {
     /** Cameras waiting for a main player's slot, longest first. */
     private var waiters = LinkedHashMap<Any, () -> Unit>()
 
-    /** Cameras that would load a second player side by side if a slot were spare. */
+    /** Cameras that take a slot only when one is spare: for a second player side by side, or to try a failed video again. */
     private val extraWaiters = LinkedHashMap<Any, () -> Unit>()
 
     val inUse: Int get() = holders.size
@@ -164,6 +164,8 @@ object CameraVideoBudget {
      *   slot granted last among main players that aren't: its holder's [onPreempt] runs (it must close its player and
      *   must not call [release] or [acquire]), and that holder waits first in line, its [onFree] kept. With none to
      *   take, it waits.
+     *   With [freeOnly] (a timed try of a video that failed) it takes only a free slot, and waits behind the others: no
+     *   camera gives a slot up for it, now or while it waits.
      * - An extra ([extra] true) takes a free slot only while no camera waits for a main player, and gives it up when
      *   one asks ([onYield], which must close the player and must not call [release]).
      * - An extra already held and asked for as a main player becomes a main holder; a main player already held and
@@ -176,6 +178,7 @@ object CameraVideoBudget {
         onYield: (() -> Unit)? = null,
         foreground: Boolean = false,
         onPreempt: (() -> Unit)? = null,
+        freeOnly: Boolean = false,
         onFree: () -> Unit,
     ): Boolean {
         holders[owner]?.let { held ->
@@ -203,7 +206,7 @@ object CameraVideoBudget {
             grant(owner, Holder(extra, onYield, foreground, if (extra) null else onPreempt, onFree))
             return true
         }
-        if (!extra) {
+        if (!extra && !freeOnly) {
             val yielding = holders.entries.firstOrNull { it.value.parked } ?: holders.entries.firstOrNull { it.value.extra }
             if (yielding != null) {
                 holders.remove(yielding.key)

@@ -97,6 +97,7 @@
     "usbConnectStep": "**Conecte um cabo de dados micro-USB** deste computador ao conector interno na parte inferior da placa (mantenha a caixa de alimentação traseira desconectada) e **aguarde o painel iniciar**."
   },
   "picker": {
+    "tell": "Alto, e o nome do modelo começa com NSPanel120.",
     "needs": [
       "Um cabo de dados micro-USB para USB-A (o único conector USB fica dentro do gabinete)",
       "Uma chave Phillips pequena e uma espátula de plástico para a tampa traseira",

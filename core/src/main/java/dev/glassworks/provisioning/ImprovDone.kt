@@ -63,6 +63,12 @@ object ImprovDone {
 
         private fun forget() { via = null; ssid = null; joining = false }
 
+        /**
+         * Whether the end of the session is news to whoever looks at the panel: somebody sent Wi-Fi, or the panel isn't
+         * set up yet. On one that is [setUp], a network that just came back isn't: its dashboard is.
+         */
+        fun showsCard(setUp: Boolean): Boolean = via != null || !setUp
+
         /** The done card for the session as it is; [url]: where setup goes on (Improv over BLE gives one). */
         fun card(url: String?): Card = via?.let { card(it, ssid, url) } ?: card(Via.OTHER, null, url)
     }

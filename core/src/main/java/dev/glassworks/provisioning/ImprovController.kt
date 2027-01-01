@@ -31,6 +31,7 @@ import dev.glassworks.glassworks
 import dev.glassworks.screen.ScreenReason
 import dev.glassworks.setup.ImprovFacts
 import dev.glassworks.setup.InstallerWifi
+import dev.glassworks.setup.SetupState
 import dev.glassworks.setup.WifiStep
 import dev.glassworks.setup.WifiWords
 import java.lang.ref.WeakReference
@@ -42,7 +43,8 @@ private val T = Catalog("provisioning")
  *
  * Runs only for a limited window ([WINDOW_MS]):
  *  - automatically when the panel has had no network [BOOT_GRACE_MS] after KioskService started
- *    (boot), unless `improv_auto` is off or a test's dashboard is up (ScreenPolicy.testDashboard, #5003);
+ *    (boot), unless `improv_auto` is off, a test's dashboard is up (ScreenPolicy.testDashboard, #5003) or Home
+ *    Assistant answers on the dashboard all the same ([InlineHost.homeAnswers]);
  *  - on demand: `--ez improv true` (ImprovActivity / KioskService intent) or the ESPHome button.
  * Starts in AUTHORIZATION_REQUIRED; tapping "Allow" on the on-screen card (or, optionally, a
  * proximity approach) authorizes for 2 minutes. On a screen that takes no tap it starts authorized for 5 minutes
@@ -98,6 +100,8 @@ object ImprovController {
         fun onImprovChanged()
         /** Identify was requested over BLE while shown inline. */
         fun onImprovIdentify() {}
+        /** The panel needs no Wi-Fi setup: Home Assistant answers on the dashboard, though Android reports no network. */
+        fun homeAnswers(): Boolean = false
     }
 
     var inlineHost: InlineHost? = null
@@ -111,6 +115,7 @@ object ImprovController {
             if (!initialized || s == null) return ImprovFacts(startError = startError?.let(::startWords) ?: if (didntStart) T("provisioning.improv.didnt_start") else null, bluetoothOff = bluetoothOff, expired = expired)
             return ImprovFacts(
                 running = true,
+                byItself = onlyByItself,
                 advertising = advertising,
                 clients = clients.size,
                 state = s.state,
@@ -281,11 +286,15 @@ object ImprovController {
     /** Whether a person, Home Assistant or adb asked for the session, at its start or while it ran. */
     private var asked = false
 
+    /** The session only started by itself, and no join is under way. */
+    private val onlyByItself: Boolean
+        get() = !asked && session?.state.let { it == ImprovState.AUTHORIZATION_REQUIRED || it == ImprovState.AUTHORIZED }
+
     /** A test's dashboard is up from now on (#5003): a session that only started by itself ends, but not a join under way. */
-    fun testDashboardStarted() {
-        val state = session?.state ?: return
-        if (!asked && (state == ImprovState.AUTHORIZATION_REQUIRED || state == ImprovState.AUTHORIZED)) stop("test-dashboard")
-    }
+    fun testDashboardStarted() { if (onlyByItself) stop("test-dashboard") }
+
+    /** Home Assistant answers on the dashboard, with no network that Android knows: the same. */
+    fun homeAnswers() { if (onlyByItself) stop("home-assistant-answers") }
 
     fun start(why: String, isAuto: Boolean, quietly: Boolean = false) {
         if (!initialized) return
@@ -675,6 +684,10 @@ object ImprovController {
                 Log.i(TAG, "no network ${BOOT_GRACE_MS / 1000}s after start, but a settings PIN is set: not starting Improv automatically")
                 return@Runnable
             }
+            if (runCatching { inlineHost?.homeAnswers() == true }.getOrDefault(false)) {
+                Log.i(TAG, "no network ${BOOT_GRACE_MS / 1000}s after start, but Home Assistant answers on the dashboard: not starting Improv")
+                return@Runnable
+            }
             Log.i(TAG, "no network ${BOOT_GRACE_MS / 1000}s after start: starting Improv")
             start("no network after boot", isAuto = true, quietly = active && quiet) // one that only listens goes on doing that
         } else {
@@ -795,6 +808,8 @@ object ImprovController {
                 busy = true,
             )
             ImprovState.PROVISIONED -> {
+                // Phones nearby still hear it for [STOP_DELAY_MS].
+                if (!joinPath.showsCard(setUp = SetupState.setUpBefore(prefs.haBase != null, prefs.haSeen, prefs.apiEncryption, prefs.haSetupSkipped))) return overlay.hide()
                 val c = joinPath.card(provisionedUrl)
                 ImprovOverlay.Model(
                     label = c.label, title = c.title, body = c.body,

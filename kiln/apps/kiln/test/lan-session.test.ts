@@ -33,7 +33,7 @@ describe('the panel\'s setup page', () => {
     await lan.saveHa('http://192.0.2.20:8123');
     expect(lan.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
     await lan.applyRadio('off');
-    await vi.waitFor(() => expect(lan.state.view).toEqual({ at: 'done' }));
+    await vi.waitFor(() => expect(lan.state.view).toEqual({ at: 'done', signIn: true }));
     expect(panel.calls.at(-1)).toBe('POST /setup/done');
     expect(panel.asked).toEqual(['state', 'state', 'set_ha', 'state', 'set_radio']);
   });
@@ -219,7 +219,7 @@ describe('the panel\'s setup page', () => {
     expect(panel.paired).toBe(true);
     panel.doneFails = false;
     await lan.retry();
-    expect(lan.state.view).toEqual({ at: 'done' });
+    expect(lan.state.view).toEqual({ at: 'done', signIn: true });
     expect(panel.paired).toBe(false);
     expect(panel.calls.filter(c => c === 'POST /setup/done')).toHaveLength(3);
   });
@@ -239,7 +239,7 @@ describe('the panel\'s setup page', () => {
     };
     await lan.click('finish', () => lan.finish());
     expect(attempts).toBe(2);
-    expect(lan.state.view).toEqual({ at: 'done' });
+    expect(lan.state.view).toEqual({ at: 'done', signIn: true });
     expect(lan.state.busy).toBeUndefined();
   });
 
@@ -281,14 +281,14 @@ describe('the panel\'s setup page', () => {
       expect(signals.map((s) => s?.aborted)).toEqual([true, true]); // neither goes on behind the page
       await done;
       await lan.retry();
-      expect(lan.state.view).toEqual({ at: 'done' });
+      expect(lan.state.view).toEqual({ at: 'done', signIn: true });
     });
 
     it('a first one that stalls is asked again, and an answer in time isn\'t aborted later', async () => {
       const { lan, signals, done } = await finishing(['request']);
       await vi.advanceTimersByTimeAsync(DONE_MS);
       await done;
-      expect(lan.state.view).toEqual({ at: 'done' });
+      expect(lan.state.view).toEqual({ at: 'done', signIn: true });
       await vi.advanceTimersByTimeAsync(DONE_MS * 2);
       expect(signals.map((s) => s?.aborted)).toEqual([true, false]);
       expect(vi.getTimerCount()).toBe(0);
@@ -312,7 +312,7 @@ describe('the panel\'s setup page', () => {
     answer();
     await skipping;
     expect(lan.state.busy).toBeUndefined();
-    expect(lan.state.view).toEqual({ at: 'done' });
+    expect(lan.state.view).toEqual({ at: 'done', signIn: true });
   });
 
   for (const [what, answer] of [
@@ -330,7 +330,7 @@ describe('the panel\'s setup page', () => {
       expect(panel.calls.filter(c => c === 'POST /setup/done')).toHaveLength(1);
       panel.doneAnswer = undefined;
       await lan.retry();
-      expect(lan.state.view).toEqual({ at: 'done' });
+      expect(lan.state.view).toEqual({ at: 'done', signIn: true });
     });
   }
 
@@ -344,7 +344,7 @@ describe('the panel\'s setup page', () => {
       await lan.showCode();
       await lan.enterCode(CODE);
       await lan.saveHa('http://192.0.2.20:8123');
-      await vi.waitFor(() => expect(lan.state.view).toEqual({ at: 'done' }));
+      await vi.waitFor(() => expect(lan.state.view).toEqual({ at: 'done', signIn: true }));
       expect(lan.state.rail).toEqual(['pair', 'wifi', 'ha', 'done']);
     });
 
@@ -415,8 +415,9 @@ describe('the panel\'s setup page', () => {
       const lan = new LanSession({ ...panel, navigate: (p) => went.push(p), openTab });
       await lan.start();
       lan.signIn('http://192.0.2.20:8123');
-      expect(lan.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha', signingIn: true, note: expect.stringMatching(/return here automatically/) } });
+      expect(lan.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha', signingIn: true, note: 'Sending the address to the panel…' } });
       await vi.waitFor(() => expect(went).toEqual([SIGN_IN_HERE]));
+      expect(lan.state.view).toMatchObject({ setup: { note: expect.stringMatching(/return here automatically/) } });
       expect(panel.asked.indexOf('set_ha')).toBeGreaterThan(-1);
       expect(panel.st.ha.url).toBe('http://192.0.2.20:8123');
       expect(openTab).not.toHaveBeenCalled();

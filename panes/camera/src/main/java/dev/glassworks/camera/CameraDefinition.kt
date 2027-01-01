@@ -18,6 +18,7 @@ import dev.glassworks.pane.SetupStep
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * The camera pane ([CameraPane]) for the whole process. It [requires] a camera: on a frame without one
@@ -86,6 +87,7 @@ class CameraDefinition(
                         problem = { CameraPage.status(read()).second == CameraPage.Tone.PROBLEM },
                     ),
                     use,
+                    sensitivity(),
                     SettingsItem.Tiles(3) { CameraPage.tiles(read(), time) },
                     SettingsItem.Group(cameraText("camera.privacy.group"), listOf(
                         SettingsItem.Switch(PRIVACY_TITLE, CameraPage.PRIVACY_DETAIL, { prefs.privacy }) { on, done -> prefs.privacy = on; done(null) }.keyed("Camera privacy"),
@@ -141,6 +143,12 @@ class CameraDefinition(
         prefs.use = use
         done(null)
     }.keyed(USE_COPY_KEY)
+
+    /** How little movement counts as someone there: Home Assistant's *Camera sensitivity*. Under privacy nothing is looked at. */
+    private fun sensitivity() = SettingsItem.Slider(
+        cameraText("camera.sensitivity"), { prefs.sensitivity.toFloat() }, CameraPrefs.SENSITIVITY.first.toFloat(), CameraPrefs.SENSITIVITY.last.toFloat(), 1f,
+        { it.roundToInt().toString() }, detail = cameraText("camera.sensitivityDetail"), visible = { !prefs.privacy },
+    ) { v, done -> prefs.sensitivity = v.roundToInt(); done(null) }.keyed("sensitivity")
 
     /** The two cards, as a native view: taps set the use at once, as Home Assistant's select does. */
     private fun usePickerItem(p: CameraUsePickers) = SettingsItem.Native(USE_KEY, USE_TITLE, twin = { listOf(useChoice()) }) { host ->

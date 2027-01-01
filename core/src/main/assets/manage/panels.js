@@ -8,7 +8,7 @@
 // signed in, and copies settings from one panel to another. No panel sees another's requests. The token goes
 // only to a device Home Assistant lists as a Glassworks panel that answers as one first (readPanel).
 
-import { words, fill, panelKeep, authorizeUrl, base64url, copyRows, panelAccess, panelForget, panelsFrom, pkceChallenge, plan, readPanel, revokeAt, storedFor, tokenRequest, usable } from './panels-core.js';
+import { words, fill, panelKeep, authorizeUrl, base64url, copyOver, current, panelAccess, panelForget, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, signedOutBy, storedFor, tokenRequest, usable } from './panels-core.js';
 import { readHealth } from './panels-fleet.js';
 import { countText, h, head, pressing, redraw } from './panels-bits.js';
 import { cards } from './panels-cards.js';
@@ -66,7 +66,7 @@ function drawTabs() {
   const on = has.some(([id]) => id === want) ? want : 'panels';
   root.dataset.tab = on;
   tabs.hidden = has.length < 2;
-  redraw(tabs, ...has.map(([id, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === on), 'data-f': 'tab:' + id, onclick: () => { keep('gw-tab', id); drawTabs(); if (id === 'settings') check(); } }, label)));
+  redraw(tabs, ...has.map(([id, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === on), 'data-f': 'tab:' + id, onclick: () => { if (id !== 'panels') view.fold(); keep('gw-tab', id); drawTabs(); if (id === 'settings') check(); } }, label)));
 }
 
 /** Every panel found, with what it answered: { ...panel, reach, settings }. */
@@ -124,7 +124,14 @@ async function token() {
   if (Date.now() < t.until - 60_000) return t.access;
   if (t.viaPanel) return fromPanel();
   const mine = generation;
-  const j = await tokenCall({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: clientId });
+  let j;
+  try {
+    j = await tokenCall({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: clientId });
+  } catch (e) {
+    // Refused, it goes: asked again with it, Home Assistant counts one more failed sign-in from this address.
+    if (e.ended && stored()?.refresh === t.refresh) keep(KEY, null);
+    throw e;
+  }
   if (mine !== generation) return null;
   keep(KEY, JSON.stringify({ ...t, access: j.access_token, until: Date.now() + j.expires_in * 1000 }));
   return j.access_token;
@@ -347,6 +354,29 @@ async function askToken() {
   return t;
 }
 
+/** The page says it's out of date ([panelProblem]): only loading it again helps. */
+let outdated = false;
+
+/** A token for a check nobody clicked for, or null. A sign-in that's over says so at once; an outage stays quiet. */
+async function quietToken(stale) {
+  // It says to reload already: said again, it would take the keyboard's focus off the button.
+  if (outdated) return null;
+  const had = !!stored();
+  let t = null;
+  let problem = null;
+  try {
+    t = await token();
+  } catch (e) {
+    problem = e;
+  }
+  if (stale()) return null;
+  if (t) return t;
+  if (problem?.panel && signedOutBy(problem)) panelProblem(problem);
+  // Home Assistant ended the tab's own, or the panel keeps none for this browser any more and the tab has dropped its copy ([fromPanel]).
+  else if (signedOutBy(problem) || had && !problem && !stored()) start();
+  return null;
+}
+
 /** How often each panel was asked anew, by address: a slower answer from before a newer question is dropped. */
 const asks = new Map();
 
@@ -356,10 +386,7 @@ async function again(p) {
   const ask = (asks.get(p.origin) || 0) + 1;
   asks.set(p.origin, ask);
   const stale = () => mine !== generation;
-  let t = null;
-  try {
-    t = await token();
-  } catch { /* the next thing a person does says what's wrong */ }
+  const t = await quietToken(stale);
   if (!t || stale()) return;
   const got = await readAll(p, t, stale);
   if (stale() || asks.get(p.origin) !== ask) return;
@@ -377,10 +404,16 @@ const otherSettings = (before, now) => !applying && copying.includes(now.origin)
 /** [p] with its settings and its health; one that doesn't answer as a panel gets no token for either ([usable]). */
 async function readAll(p, t, stale) {
   const got = await readPanel(p, t, undefined, undefined, undefined, undefined, stale);
-  return { ...got, health: undefined, old: undefined, silent: undefined, ...(await readHealth(got, t, undefined, undefined, undefined, stale)) };
+  return { ...got, health: undefined, old: undefined, silent: undefined, ...(await healthOf(got, t, stale)) };
 }
 
-const ctx = { panels: () => panels, access: askToken, again, open, signOut, tone: TONE, head: top, stale: () => { const mine = generation; return () => mine !== generation; } };
+/** How [p] is doing ([readHealth]), and when it was `asked`. */
+async function healthOf(p, t, stale) {
+  const asked = Date.now();
+  return { ...(await readHealth(p, t, undefined, undefined, undefined, stale)), asked };
+}
+
+const ctx = { panels: () => panels, access: askToken, again, find: () => start(), open, signOut, tone: TONE, head: top, stale: () => { const mine = generation; return () => mine !== generation; } };
 const view = cards({ ...ctx, card: listCard });
 const several = settings({ ...ctx, card: settingsCard });
 const many = { ...several, draw: () => { several.draw(); drawTabs(); } };
@@ -406,22 +439,21 @@ document.addEventListener('visibilitychange', () => {
 });
 
 async function checkAll() {
-  if (document.hidden || applying || view.busy() || many.busy() || !panels.length || !stored()) return;
+  // Only what shows can be under someone's hand: a question left open on another part holds nothing up.
+  const busy = root.dataset.tab === 'settings' ? many.busy() : root.dataset.tab === 'panels' && view.busy();
+  if (document.hidden || applying || busy || !panels.length || !stored()) return;
   // The first round is still coming in.
   if (panels.some((p) => p.reach.state === 'asking')) return;
   const mine = generation;
   const asked = panels;
   const stale = () => mine !== generation;
-  let t = null;
-  try {
-    t = await token();
-  } catch { /* an outage shows when a person asks for something */ }
+  const t = await quietToken(stale);
   if (!t || stale()) return;
   // One that's up only says how it is; one that doesn't, or wasn't up, is asked from the start: it may be gone, or back.
   // While the settings show, each is asked for them too: someone may have changed one at the panel.
   const whole = root.dataset.tab === 'settings';
   const now = await Promise.all(asked.map(async (p) => {
-    const h = usable(p) && !whole ? await readHealth(p, t, undefined, undefined, undefined, stale) : {};
+    const h = usable(p) && !whole ? await healthOf(p, t, stale) : {};
     return h.health || h.old ? { ...p, ...h } : readAll(p, t, stale);
   }));
   if (stale()) return;
@@ -436,7 +468,11 @@ async function checkAll() {
 // ------------------------------------------------------------------ copying settings
 
 function options(selected, skip) {
-  return panels.filter((p) => usable(p) && p !== skip).map((p) => h('option', { value: p.origin, selected: p === selected }, p.name + (p.area ? ' · ' + p.area : '')));
+  const up = panels.filter(usable);
+  const called = (p) => p.name + (p.area ? ' · ' + p.area : '');
+  // Two that are called the same are told apart by their addresses.
+  const twice = (p) => up.filter((x) => called(x) === called(p)).length > 1;
+  return up.filter((p) => p.origin !== skip?.origin).map((p) => h('option', { value: p.origin, selected: p.origin === selected.origin }, called(p) + (twice(p) ? ' · ' + p.host : '')));
 }
 
 const copyAgain = () => {
@@ -451,6 +487,7 @@ function copyHead(...right) {
   copyCard.classList.toggle('shut', !copyOpen);
   return head(words.copy, ...right, h('button', { class: 'pill sm', type: 'button', 'aria-expanded': String(copyOpen), 'data-f': 'copy', onclick: (e) => {
     copyOpen = !copyOpen;
+    if (copyOpen) looked.add(copying.join('\n'));
     copyCard.classList.toggle('shut', !copyOpen);
     e.target.setAttribute('aria-expanded', String(copyOpen));
     e.target.textContent = copyOpen ? words.fold : words.unfold;
@@ -459,10 +496,14 @@ function copyHead(...right) {
 
 /** The addresses of the panels the copy card shows; none while it shows a copy's result. */
 let copying = [];
+/** What's checked in the copy card ([picks]), by the two panels' addresses: a redraw leaves it as the person did. */
+const picked = new Map();
+/** The pairs someone has seen in it: until then there's nothing to remember, and every difference is checked when it opens. */
+const looked = new Set();
 
 function drawCopy(fromP, toP, result) {
   // A panel that isn't usable now (a picker tampered with, or one that stopped answering as a panel): say why, send nothing.
-  const bad = [fromP, toP].find((p) => p && !usable(p));
+  const bad = [fromP, toP].map((p) => current(panels, p)).find((p) => p && !usable(p));
   if (bad) {
     copyCard.hidden = false;
     return copyCard.replaceChildren(copyHead(), h('div', { class: 'row static note' },
@@ -474,22 +515,26 @@ function drawCopy(fromP, toP, result) {
     return;
   }
   copyCard.hidden = false;
-  fromP = fromP || up[0];
-  toP = toP && toP !== fromP ? toP : up.find((p) => p !== fromP);
+  [fromP, toP] = pair(panels, fromP, toP);
   copying = result ? [] : [fromP.origin, toP.origin];
+  const both = fromP.origin + '\n' + toP.origin;
   const pick = (name, now, skip) => h('select', { class: 'fld', name, onchange: (e) => {
     const p = panels.find((x) => x.origin === e.target.value);
     drawCopy(name === 'from' ? p : fromP, name === 'to' ? p : toP);
   } }, options(now, skip));
-  const { rows, same } = plan(fromP.settings, toP.settings);
-  const send = rows.filter((r) => r.state === 'send');
-  const grey = { missing: fill(words.unsupported, { name: toP.name }), cant: fill(words.cant, { name: toP.name }), skip: words.skip, own: words.own };
+  const { rows, same, kept } = plan(fromP.settings, toP.settings);
+  // A copy's result only lists what was there to send: what didn't come up after all is said as it is.
+  const send = rows.filter((r) => r.state === 'send' || r.state === 'with' && !result);
+  if (copyOpen) looked.add(both);
+  const checks = result ? null : picks(looked.has(both) ? picked.get(both) : undefined, send);
+  if (checks) picked.set(both, checks);
+  const grey = { missing: fill(words.unsupported, { name: toP.name }), with: fill(words.unsupported, { name: toP.name }), cant: fill(words.cant, { name: toP.name }), skip: words.skip, own: words.own };
   const lines = rows.map((r) => {
     const done = result && result.get(r.section + '\n' + r.key);
-    if (r.state !== 'send') return h('div', { class: 'row static quiet cp' }, h('div', {}, h('b', {}, r.label), h('span', {}, grey[r.state])));
-    const now = done ? (done.state === 'done' ? words.copied : done.state === 'pending' ? words.pending : done.state === 'ask' ? words.asks : done.why) : r.to + ' → ' + r.from;
+    if (!send.includes(r)) return h('div', { class: 'row static quiet cp' }, h('div', {}, h('b', {}, r.label), h('span', {}, grey[r.state])));
+    const now = done ? (done.state === 'done' ? words.copied : done.state === 'pending' ? words.pending : done.state === 'ask' ? words.asks : done.why) : r.state === 'with' ? fill(words.withOthers, { then: r.from }) : r.to + ' → ' + r.from;
     return h('label', { class: 'row cp' + (done && done.state === 'failed' ? ' bad' : '') },
-      h('input', { type: 'checkbox', name: 'c', value: r.section + '\n' + r.key, checked: !result, disabled: !!result }),
+      h('input', { type: 'checkbox', name: 'c', value: r.section + '\n' + r.key, checked: !!checks?.get(r.section + '\n' + r.key).on, disabled: !!result, onchange: (e) => { checks.get(e.target.value).on = e.target.checked; } }),
       h('div', {}, h('b', {}, r.label), h('span', {}, now)));
   });
   const asked = result ? send.filter((r) => (result.get(r.section + '\n' + r.key) || {}).state === 'ask') : [];
@@ -502,8 +547,11 @@ function drawCopy(fromP, toP, result) {
     h('button', { class: 'pill danger', type: 'button', onclick: () => apply(fromP, toP, asked, result) }, words.confirm)) : null;
   const form = h('form', { onsubmit: (e) => {
     e.preventDefault();
-    const picked = new Set(new FormData(e.target).getAll('c'));
-    apply(fromP, toP, send.filter((r) => picked.has(r.section + '\n' + r.key)), null);
+    // Only ever to the panel the card names: another one in the pickers (a browser that put its own choice back) is drawn first.
+    const at = (name) => panels.find((p) => p.origin === copyCard.querySelector('select[name=' + name + ']').value);
+    if (at('from')?.origin !== fromP.origin || at('to')?.origin !== toP.origin) return drawCopy(at('from'), at('to'));
+    const now = new Set(new FormData(e.target).getAll('c'));
+    apply(fromP, toP, send.filter((r) => now.has(r.section + '\n' + r.key)), null, kept);
   } }, ...lines, asks, foot);
   copyCard.replaceChildren(
     copyHead(h('span', {}, words.copyHint)),
@@ -525,10 +573,10 @@ function copied(result, toP) {
 }
 
 /**
- * Sends [rows] to [toP], one at a time, then reads its settings again. [asked]: the last run's answers, when the
+ * Sends [rows] to [toP], one at a time, and what they bring up ([copyOver]; [kept]: what matched). [asked]: the last run's answers, when the
  * person agreed to its questions: each row goes again with its question's one-shot id.
  */
-async function apply(fromP, toP, rows, asked) {
+async function apply(fromP, toP, rows, asked, kept) {
   if (applying) return;
   // Signed out (or started again) during the copy: stop sending, and draw nothing from it (CodeRabbit on #488).
   const mine = generation;
@@ -552,11 +600,12 @@ async function apply(fromP, toP, rows, asked) {
     if (stale()) return;
     if (!access) return problem && (problem.panel || problem.transient) ? panelProblem(problem) : start();
     const answers = asked ? new Map(rows.map((r) => [r.section + '\n' + r.key, asked.get(r.section + '\n' + r.key).ask.id])) : null;
-    const fresh = await copyRows(toP, access, rows, answers, undefined, undefined, undefined, stale);
+    const over = await copyOver(fromP.settings, toP, access, rows, { kept, answers, read: (p) => readAll(p, access, stale), stop: stale });
+    const fresh = over.result;
     // Change them too: the first run's other rows (a restart it asked for, what it copied) stay in the result (CodeRabbit on #488).
     const result = asked ? new Map([...asked, ...fresh]) : fresh;
     if (stale()) return;
-    const now = await readAll(toP, access, stale);
+    const now = over.p === toP ? await readAll(toP, access, stale) : over.p;
     if (stale()) return;
     panels = panels.map((p) => (p.origin === toP.origin ? now : p));
     drawList(stored()?.user || '');
@@ -575,6 +624,7 @@ async function apply(fromP, toP, rows, asked) {
 function panelProblem(e) {
   // It takes the screen over: a slow panel's late answer from the last discovery can't draw the list back (CodeRabbit on #534).
   generation++;
+  outdated = !!e.stale;
   copyCard.hidden = true;
   copyHeld.drop();
   return say(listCard, words.heading, e.message, e.manageEnded
@@ -586,8 +636,11 @@ function panelProblem(e) {
 
 async function start() {
   const mine = ++generation;
+  outdated = false;
   copyCard.hidden = true;
   copyHeld.drop();
+  picked.clear();
+  looked.clear();
   if (!ha) return;
   dropOthers();
   // This panel no longer keeps the sign-in (the app restarted, say): a token the tab has from it goes too, fresh or not.
@@ -676,7 +729,7 @@ async function start() {
     if (stale()) return;
     panels[i] = got;
     drawList(me.name);
-    const health = await readHealth(got, access, undefined, undefined, undefined, stale);
+    const health = await healthOf(got, access, stale);
     if (stale()) return;
     panels[i] = { ...panels[i], ...health };
     drawList(me.name);

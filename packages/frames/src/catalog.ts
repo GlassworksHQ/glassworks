@@ -218,8 +218,11 @@ export interface Installer {
   wayBack?: WayBack;
   /** The device has a touchscreen. Without one (false), set-up never offers "do it on the panel". */
   touch?: boolean;
-  /** The picker's What you'll need bar for this frame: optional short row label, what to have at hand, and its way back. */
-  picker?: { label?: string; needs: string[]; wayBack: string };
+  /**
+   * The picker's What you'll need bar for this frame: optional short row label, what to have at hand, and its way back.
+   * `tell`: how to tell it from the maker's others, under its name and where Kiln finds another panel than the chosen one.
+   */
+  picker?: { label?: string; tell?: string; needs: string[]; wayBack: string };
   /** An install from the device's own browser, at `route` under the frame's, its page's title `title`. */
   onDevice?: { route: string; title: string; lines: { generic: string; legacy: string } };
   /**
@@ -279,6 +282,19 @@ export const BACKUP_PREFIXES: Readonly<Record<string, string>> = {
   'shelly-xl-backup': shellyXl.name,
   'nspanel-pro-120-backup': nspanelPro120.name,
   'sonoff-gen2-backup': nspanelProGen2.name,
+};
+
+/**
+ * The chips each Rockchip frame's installer takes in its Loader (its layout's `chips`; registry.test.ts holds the two
+ * together). For words only, which other panel a refused one may be: the check itself reads the layout.
+ */
+export const LOADER_CHIPS: Readonly<Record<string, readonly string[]>> = {
+  [dahuaVth5341g.id]: ['PX30', '3326'],
+  [shellyX1i.id]: ['3326'],
+  [shellyX2i.id]: ['3326'],
+  [shellyXl.id]: ['3566', '3568'],
+  [nspanelPro120.id]: ['3326'],
+  [nspanelProGen2.id]: ['3326'],
 };
 
 /** The frame.json `abis` of each frame, for `{abi}` in its release assets. */
