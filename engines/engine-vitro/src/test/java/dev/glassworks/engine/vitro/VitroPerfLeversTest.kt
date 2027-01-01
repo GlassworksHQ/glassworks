@@ -350,8 +350,8 @@ class VitroPerfLeversTest {
             val (camera, stacked) = all(vv).filterIsInstance<PictureCardView>().partition { inColumn(it) === it }
             assertEquals(1, camera.size)
             assertEquals(1, stacked.size)
-            assertEquals("$type: a small card has no layer", View.LAYER_TYPE_NONE, inColumn(tile).layerType)
             assertFalse("$type: the tile is small", LayerPool.isBigCard(tile.width, tile.height, 1280, 800))
+            assertEquals("$type: a small card uses leftover BIG budget", View.LAYER_TYPE_HARDWARE, inColumn(tile).layerType)
             assertEquals("$type: a big card has its layer", View.LAYER_TYPE_HARDWARE, inColumn(markdown).layerType)
             assertTrue("$type: the camera is big", LayerPool.isBigCard(camera[0].width, camera[0].height, 1280, 800))
             assertEquals("$type: a live camera has none", View.LAYER_TYPE_NONE, camera[0].layerType)
@@ -1322,5 +1322,39 @@ class VitroPerfLeversTest {
         } finally {
             dev.glassworks.engine.vitro.cards.AnimatorScale.reader = prevScale
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun bigCardsOutrankAndEvictSmallCardLayersWhenBigBudgetFills() {
+        assertEquals(1, LayerPool.cardLayerRank(LayerPool.CardLayers.BIG, baseRank = 0, big = true, preferLayer = false))
+        assertEquals(0, LayerPool.cardLayerRank(LayerPool.CardLayers.BIG, baseRank = 0, big = false, preferLayer = false))
+        assertEquals(1, LayerPool.cardLayerRank(LayerPool.CardLayers.BIG, baseRank = 0, big = false, preferLayer = true))
+        assertEquals(3, LayerPool.cardLayerRank(LayerPool.CardLayers.BIG, baseRank = 1, big = true, preferLayer = false))
+        assertEquals(0, LayerPool.cardLayerRank(LayerPool.CardLayers.ALL, baseRank = 0, big = true, preferLayer = false))
+
+        val store = EntityStore()
+        val vv = vitroView(store, """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+        vv.layout(0, 0, 1280, 800)
+        // Budget fits one big card (350x350 -> 512x512 = 1 MB) and nothing else once the big card arrives.
+        val budget = LayerPool.CardLayerBudget(LayerPool.layerBytes(350, 350))
+        val small = View(activity)
+        val big = View(activity)
+        val tileCfg = LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.kitchen"}"""))
+        val mdCfg = LovelaceParser.parseCard(JSONObject("""{"type": "markdown", "content": "Big"}"""))
+        vv.cacheCardAsLayer(small, tileCfg, ctx(store), place = 0, layers = budget)
+        vv.cacheCardAsLayer(big, mdCfg, ctx(store), place = 1, layers = budget)
+
+        // Small card lays out first and claims spare budget.
+        small.layout(0, 0, 200, 60)
+        assertFalse(LayerPool.isBigCard(small.width, small.height, 1280, 800))
+        assertEquals("small card uses spare budget", View.LAYER_TYPE_HARDWARE, small.layerType)
+
+        // Big card lays out second (even with a later place) and evicts the lower-ranked small card.
+        big.layout(0, 0, 350, 350)
+        assertTrue(LayerPool.isBigCard(big.width, big.height, 1280, 800))
+        assertEquals("big card claims its layer", View.LAYER_TYPE_HARDWARE, big.layerType)
+        assertEquals("small card is evicted for the big card", View.LAYER_TYPE_NONE, small.layerType)
     }
 }

@@ -399,9 +399,9 @@ internal class LayerPool(context: Context) {
             return gone.takeIf { room >= share.bytes }
         }
 
-        /** What a claim freed and didn't take goes to the first cards it fits, each by its own rule ([LayerPool.again]). */
+        /** What a claim freed and didn't take goes to the highest-ranked, earliest cards it fits, each by its own rule ([LayerPool.again]). */
         private fun offerRest() {
-            for ((card, share) in waiting.entries.sortedBy { it.value.place }.map { it.toPair() }) {
+            for ((card, share) in waiting.entries.sortedWith(compareBy({ -it.value.rank }, { it.value.place ?: Int.MAX_VALUE })).map { it.toPair() }) {
                 if (share.bytes <= limit - usedBytes) (card.getTag(R.id.vitro_layer_check) as? LayerCheck)?.pool?.again(card)
             }
         }
@@ -525,6 +525,14 @@ internal class LayerPool(context: Context) {
 
         fun isBigCard(w: Int, h: Int, rootW: Int, rootH: Int): Boolean =
             rootW > 0 && rootH > 0 && w.toLong() * h >= BIG_CARD_SHARE * rootW.toLong() * rootH
+
+        /**
+         * Budget priority for a card layer: in [CardLayers.BIG], big cards and [preferLayer] cards sit on the odd rung
+         * above small cards at the same [baseRank], so leftover [BIG_LAYER_BUDGET_BYTES] caches visible tiles/sensors
+         * without evicting big cards when the budget fills.
+         */
+        fun cardLayerRank(mode: CardLayers, baseRank: Int, big: Boolean, preferLayer: Boolean): Int =
+            if (mode == CardLayers.BIG) baseRank * 2 + if (big || preferLayer) 1 else 0 else baseRank
 
         /**
          * A card layer's GPU memory: RGBA 8888 at the size Skia allocates it, each side rounded up as its approximate fit

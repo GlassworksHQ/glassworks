@@ -90,15 +90,16 @@ internal fun VitroView.cacheCardAsLayer(
     if (playsLiveVideo(card) || keepsMoving(card, context)) return
     val budget = layers ?: CardLayerBudget(layerPool.budgetBytes())
     val want = { v: View, w: Int, h: Int ->
+        val big = isBigCard(w, h, width, height)
         val wants = when {
             !scrolls() || islandsIn(v).isNotEmpty() || LayerPool.hasLiveSurface(v) || layerPool.hasLayeredAncestor(v) -> false
             // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
             spillsPastCard(v) || movesInside(v) || layerPool.hasActiveMover(v) -> false
-            else -> layerPool.cardLayers == CardLayers.ALL || (preferLayer && layers != null) || isBigCard(w, h, width, height)
+            else -> layerPool.cardLayers == CardLayers.ALL || (layers != null && w > 0 && h > 0) || big
         }
         // One that's refused waits for room; one that wants none gives its share back.
         if (!wants) budget.release(v)
-        if (wants && budget.claim(v, w, h, rank, place)) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE
+        if (wants && budget.claim(v, w, h, LayerPool.cardLayerRank(layerPool.cardLayers, rank, big, preferLayer), place)) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE
     }
     layerPool.watch(cardView, budget, want)
     if (layerPool.cardLayers == CardLayers.ALL) cardView.setLayerType(want(cardView, 0, 0), null)
