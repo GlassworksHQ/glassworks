@@ -259,7 +259,7 @@ class DashboardShelfAwayTest {
         vv.session!!.watchViewEntity(here, "sensor.one_more")
         idle(500)
         await("one more is followed on the shelf") { client()!!.coversEntity("sensor.one_more") }
-        (2..MAX_RUNTIME_ENTITIES).forEach { vv.session!!.watchViewEntity(here, "sensor.more_$it") }
+        for (i in 2..MAX_RUNTIME_ENTITIES) vv.session!!.watchViewEntity(here, "sensor.more_$i")
         vv.session!!.watchViewEntity(here, "sensor.too_many")
         idle(500)
         assertTrue("the last place", "sensor.more_$MAX_RUNTIME_ENTITIES" in held.runtimeEntities)
