@@ -738,7 +738,7 @@
   "audit.partial.line": "ligne {line}",
   "audit.partial.how": "Comment vérifier le tableau de bord final",
   "audit.lead.all": "{cards, plural, one {Vitro affiche ta carte lui-même.} other {Vitro affiche lui-même les {cards} cartes.}}",
-  "audit.lead.some": "{cards, plural, one {Vitro affiche lui-même {vitro} carte sur {cards}. Les autres fonctionnent aussi.} other {Vitro affiche lui-même {vitro} de tes {cards} cartes. Les autres fonctionnent aussi.}}",
+  "audit.lead.some": "{cards, plural, one {Vitro affiche lui-même {vitro} carte sur {cards}. Toute autre carte fonctionne aussi.} other {Vitro affiche lui-même {vitro} de tes {cards} cartes. Les autres fonctionnent aussi.}}",
   "audit.lead.none": "Tes cartes fonctionnent quand même, mais Vitro n’en affiche aucune lui-même.",
   "audit.browser.count": "{count, plural, one {{count} carte fonctionne dans une petite vue web sur la page, ce qui utilise plus de mémoire.} other {{count} cartes fonctionnent dans de petites vues web sur la page, ce qui utilise plus de mémoire.}}",
   "audit.page.count": "{count, plural, one {{count} vue s’ouvre dans la page de Home Assistant, qui affiche toutes ses cartes.} other {{count} vues s’ouvrent dans la page de Home Assistant, qui affiche toutes leurs cartes.}}",

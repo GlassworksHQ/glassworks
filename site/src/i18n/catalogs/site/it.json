@@ -738,7 +738,7 @@
   "audit.partial.line": "riga {line}",
   "audit.partial.how": "Come controllare la plancia finita",
   "audit.lead.all": "{cards, plural, one {Vitro disegna da solo la tua scheda.} other {Vitro disegna da solo tutte le {cards} schede.}}",
-  "audit.lead.some": "{cards, plural, one {Vitro disegna da solo {vitro} scheda su {cards}. Anche le altre funzionano.} other {Vitro disegna da solo {vitro} delle tue {cards} schede. Anche le altre funzionano.}}",
+  "audit.lead.some": "{cards, plural, one {Vitro disegna da solo {vitro} scheda su {cards}. Anche qualsiasi altra scheda funziona.} other {Vitro disegna da solo {vitro} delle tue {cards} schede. Anche le altre funzionano.}}",
   "audit.lead.none": "Le tue schede funzionano comunque, ma Vitro non ne disegna nessuna da solo.",
   "audit.browser.count": "{count, plural, one {{count} scheda funziona in una piccola vista web nella pagina, che usa più memoria.} other {{count} schede funzionano in piccole viste web nella pagina, che usano più memoria.}}",
   "audit.page.count": "{count, plural, one {{count} vista si apre nella pagina di Home Assistant, che ne disegna tutte le schede.} other {{count} viste si aprono nella pagina di Home Assistant, che ne disegna tutte le schede.}}",

@@ -130,7 +130,7 @@
   "radioPlan.threadRouter.old.lead": "Panelen är nu en Thread-router (repeater). Glassworks {version} kan inte själv hämta ditt Thread-nätverk från Home Assistant; nyare versioner kan det. Tills den uppdateras visar Mer hjälp hur du ger den nätverket för hand.",
   "radioPlan.threadRouter.old.leadNoVersion": "Panelen är nu en Thread-router (repeater). Glassworks på den här panelen kan inte själv hämta ditt Thread-nätverk från Home Assistant; nyare versioner kan det. Tills den uppdateras visar Mer hjälp hur du ger den nätverket för hand.",
   "radioPlan.threadRouter.dataset.title": "Ge den datasetet för ditt Thread-nätverk",
-  "radioPlan.threadRouter.dataset.body": "Öppna panelens enhet → Configuration i ESPHome och klistra in datasetet i ”Thread dataset”. Mellanslag eller radbrytningar i kopian gör inget. Datasetet innehåller nätverksnyckeln: klistra bara in det där. Det visas aldrig igen.",
+  "radioPlan.threadRouter.dataset.body": "Öppna panelens enhet → Konfiguration i ESPHome och klistra in datasetet i ”Thread dataset”. Mellanslag eller radbrytningar i kopian gör inget. Datasetet innehåller nätverksnyckeln: klistra bara in det där. Det visas aldrig igen.",
   "radioPlan.threadRouter.dataset.how.title": "Var du kopierar datasetet",
   "radioPlan.threadRouter.dataset.how.body": "Öppna ⓘ Nätverksinformation under ”Föredraget nätverk” på Thread-sidan i Home Assistant och kopiera ”TLV:er för aktivt datamängd”. Home Assistant visar det för administratörer, för ett nätverk från en OpenThread Border Router som den hanterar.",
   "radioPlan.threadRouter.dataset.how.link": "Öppna Thread-sidan",

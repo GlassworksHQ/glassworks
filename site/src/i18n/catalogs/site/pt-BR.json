@@ -738,7 +738,7 @@
   "audit.partial.line": "linha {line}",
   "audit.partial.how": "Como verificar o dashboard pronto",
   "audit.lead.all": "{cards, plural, one {O próprio Vitro desenha seu cartão.} other {O próprio Vitro desenha todos os {cards} cartões.}}",
-  "audit.lead.some": "{cards, plural, one {O próprio Vitro desenha {vitro} de {cards} cartão. Os outros também funcionam.} other {O próprio Vitro desenha {vitro} dos seus {cards} cartões. Os outros também funcionam.}}",
+  "audit.lead.some": "{cards, plural, one {O próprio Vitro desenha {vitro} de {cards} cartão. Qualquer outro cartão também funciona.} other {O próprio Vitro desenha {vitro} dos seus {cards} cartões. Os outros também funcionam.}}",
   "audit.lead.none": "Seus cartões continuam funcionando, mas o Vitro não desenha nenhum deles.",
   "audit.browser.count": "{count, plural, one {{count} cartão funciona em uma pequena janela do navegador dentro da página, que usa mais memória.} other {{count} cartões funcionam em pequenas janelas do navegador dentro da página, que usam mais memória.}}",
   "audit.page.count": "{count, plural, one {{count} visualização abre na página do Home Assistant, que desenha todos os cartões dela.} other {{count} visualizações abrem na página do Home Assistant, que desenha todos os cartões delas.}}",

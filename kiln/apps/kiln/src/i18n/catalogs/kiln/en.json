@@ -401,7 +401,7 @@
   "done.keptNewer.title": "{app} {version} was already here",
   "done.keptNewer.body": "That's newer than the version Kiln installs, so Kiln kept it, with your settings.",
   "done.launchers.title": "Another app may open over {app}",
-  "done.launchers.body": "{apps} can open on its own when your panel starts. Kiln left it untouched. If it takes over the screen, uninstall it or turn off its auto-start.",
+  "done.launchers.body": "Can open when your panel starts: {apps}. Kiln left this untouched. If an app takes over the screen, uninstall it or turn off its auto-start.",
   "done.backToKiln": "Back to Kiln",
   "undo.title": "Put your original software back",
   "undo.lede": "Choose how you'd like to go back and which backup to use. Nothing changes on {the} yet.",
