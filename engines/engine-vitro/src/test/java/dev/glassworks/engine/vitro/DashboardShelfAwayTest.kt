@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.ui.CardGate
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.LayerPool
+import dev.glassworks.engine.vitro.ui.ViewBuildTag
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.shelf
@@ -234,6 +235,25 @@ class DashboardShelfAwayTest {
         go("dash-filter")
         assertSame("from the shelf", tree, vv.viewCache[0])
         check(tree)
+    }
+
+    /** Another tab names them, so they take none of the places for what cards ask for beside the config: after the shelf too. */
+    @Test fun whatTheConfigNamesTakesNoPlaceOfWhatCardsAskFor() {
+        val zones = (1..MAX_RUNTIME_ENTITIES).map { "zone.z$it" }
+        server.dashboardConfigs = server.dashboardConfigs + ("dash-a" to JSONObject().put("views", JSONArray()
+            .put(JSONObject("""{"title":"Main","path":"main","cards":[{"type":"tile","entity":"light.a"}]}"""))
+            .put(JSONObject().put("title", "Zones").put("path", "zones").put("cards", JSONArray().put(JSONObject().put("type", "entities").put("entities", JSONArray(zones)))))))
+        go("dash-a")
+        val here = ViewBuildTag(emptyList(), 0, vv.walkGen(), 0)
+        zones.forEach { vv.session!!.watchViewEntity(here, it) }
+        idle(500)
+        val tree = vv.viewCache[0]
+        go("dash-b")
+        go("dash-a")
+        assertSame("from the shelf", tree, vv.viewCache[0])
+        vv.session!!.watchViewEntity(here, "sensor.one_more")
+        idle(500)
+        await("one more is followed") { client()!!.coversEntity("sensor.one_more") }
     }
 
     /** Nobody would see that it uses a microphone or a camera, and nothing counts its memory. */

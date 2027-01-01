@@ -217,15 +217,16 @@ internal class DashboardEntities(
     ) {
         reset()
         deferNextConfig = false
+        dashboardEntitiesFor = dashboard
+        dashboardEntities = CardRouter.dashboardEntities(dashboard, MAX_DASHBOARD_ENTITIES)
         if (restoredRuntime.isNotEmpty()) {
-            runtimeEntities += restoredRuntime
+            // As [watchRuntime]: what the config names takes none of the places.
+            restoredRuntime.filterTo(runtimeEntities) { dashboardEntities?.contains(it) != true }
             runtimeByView[view.index] = restoredRuntime.toMutableSet()
         }
         selectedIndex = view.index
         selectedFollowsAll = walked || CardRouter.followsAllEntities(view)
         selectedRefs = if (selectedFollowsAll) emptySet() else CardRouter.referencedEntities(view)
-        dashboardEntitiesFor = dashboard
-        dashboardEntities = CardRouter.dashboardEntities(dashboard, MAX_DASHBOARD_ENTITIES)
         subscribeSelected(additive = true)
         syncAwaitingFromClient()
     }
