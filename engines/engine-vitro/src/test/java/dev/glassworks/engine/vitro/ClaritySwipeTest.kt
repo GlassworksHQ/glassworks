@@ -61,10 +61,19 @@ class ClaritySwipeTest {
         harness.checkSwipeStart(loc[0] + VitroClarity.swipeX(view.width, 1.0), y)
         // A stationary gesture on a checked start still leaves the next swipe measurable.
         ReflectionHelpers.setField(harness, "c", JSONObject("""{"PHASES":{"repositionStillMs":0,"swipeWaitMs":0,"swipeMs":300}}"""))
-        repeat(2) { i ->
+        fun swipe(i: Int) {
             ReflectionHelpers.callInstanceMethod<Unit>(harness, "swipe", ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType!!, i))
         }
-        assertEquals(2, lines.count { it.contains("\"scrolled_px\":0") })
+        swipe(0)
+        // No room below the start: a stationary gesture is an edge sample.
+        val scroll = view.currentScroll()!!
+        val content = scroll.getChildAt(0)
+        val bottom = content.bottom
+        content.layout(content.left, content.top, content.right, content.top + scroll.height)
+        swipe(1)
+        content.layout(content.left, content.top, content.right, bottom)
+        val steps = lines.map { JSONObject(it.removePrefix("GWPERF ")) }.filter { it.getString("t") == "step" }
+        assertEquals(listOf(0 to false, 0 to true), steps.map { it.getInt("scrolled_px") to it.getBoolean("hit_edge") })
         // Use the center of a rendered tile. A fixed y can also fall in a horizontal gap.
         val rendered = ReflectionHelpers.callInstanceMethod<Map<Int, Pair<*, View>>>(harness, "currentCards")
         val tile = rendered.values.first { it.second.isShown && it.second.height > 0 }.second

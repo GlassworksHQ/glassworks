@@ -485,22 +485,25 @@ def live_check_failed(check, step=None):
     return None, False
 
 
+def eligible_swipes(swipes):
+    """Exclude the bottom edge before counting stalls or deciding whether a round is valid."""
+    return [s for s in swipes if not s.get("hit_edge")]
+
+
 def scroll_frames(swipes):
     """One run's scrolling: every swipe's frames pooled, the worse of SurfaceFlinger and rAF.
     SurfaceFlinger is used swipe by swipe: a swipe whose history didn't reach back before its window
     (evicted) gives rAF only, the others still give both. If no swipe has SurfaceFlinger's data, the
     run rests on rAF only (`raf_only`), which misses frames the compositor drops; the grade is then
     provisional."""
-    stationary = sum(sw.get("scrolled_px") == 0 for sw in swipes)
-    moved_all = [sw for sw in swipes if sw.get("scrolled_px")]
-    if not moved_all:
-        return {"error": "the page didn't scroll" if swipes else "no swipes"}
-    # A swipe that reached the end of the page stops early, so its window is mostly the gesture's
-    # slow start (smoke6 and s1v4, protocol 1: light's 380 px of scrolling ended every swipe at about
-    # 380 ms). It isn't the same flick as the others: left out, and counted.
-    moved = [sw for sw in moved_all if not sw.get("hit_edge")]
-    if not moved and not stationary:
-        return {"error": "every swipe reached the end of the page"}
+    eligible = eligible_swipes(swipes)
+    edges = len(swipes) - len(eligible)
+    if not eligible:
+        return {"error": "every swipe reached the end of the page" if edges else "no swipes", "swipes_at_edge": edges}
+    stationary = sum(sw.get("scrolled_px") == 0 for sw in eligible)
+    moved = [sw for sw in eligible if sw.get("scrolled_px")]
+    if not moved:
+        return {"error": "the page didn't scroll", "swipes_at_edge": edges}
     raf, sf, sf_swipes, period = [], [], 0, None
     for sw in moved:
         f = step_frames(sw, True)
@@ -532,7 +535,7 @@ def scroll_frames(swipes):
         chosen = dict(chosen, stationary_swipes=stationary)
     firsts = [sw["first_scroll_ms"] for sw in moved if sw.get("first_scroll_ms") is not None]
     return {"frames": chosen, "source": source, "limited_by": limited, "sf_valid": sf_swipes == len(moved),
-            "sf_swipes": sf_swipes, "raf_only": not sf_swipes, "swipes_at_edge": len(moved_all) - len(moved),
+            "sf_swipes": sf_swipes, "raf_only": not sf_swipes, "swipes_at_edge": edges,
             # The live updates run while it scrolls, so the scroll level is scroll during updates.
             # None for pages from before the swipes counted them.
             "swipes_during_updates": (sum(1 for sw in moved if sw["changes_during"] > 0)
@@ -688,6 +691,8 @@ def tier_run(tier, entry, presents_ms):
     sc = scroll_frames(entry.get("swipes") or [])
     if "error" in sc:
         out.update(scroll=None, scroll_error=sc["error"])
+        if sc["swipes_at_edge"]:
+            out["swipes_at_edge"] = sc["swipes_at_edge"]
     else:
         out.update(scroll=sc["frames"], scroll_source=sc["source"], scroll_limited_by=sc["limited_by"],
                    sf_valid=sc["sf_valid"], sf_swipes=sc["sf_swipes"], raf_only=sc["raf_only"],
@@ -824,7 +829,7 @@ def invalid_swipe(c, service_times):
             end = entry.get("swipe_audit_end") or entry.get("done_at") or max(t for _, t in swipes)
             if any(start <= t <= end for t in service_times):
                 return f"{tier}: invalid swipe (unexpected service call)"
-        steps = entry.get("swipes") or []
+        steps = eligible_swipes(entry.get("swipes") or [])
         if steps and all(s.get("scrolled_px") == 0 for s in steps):
             return f"{tier}: invalid swipe (no movement on all {len(steps)} swipes)"
     return None
@@ -986,7 +991,7 @@ def reference_summary(all_runs):
             "scroll_raf_only": [bool(x.get("raf_only")) for x in rs if x.get("scroll")],
             "sf_swipes": sum(x.get("sf_swipes") or 0 for x in rs if x.get("scroll")),
             "swipes_moved": sum(x.get("swipes_moved") or 0 for x in rs if x.get("scroll")),
-            "swipes_at_edge": sum(x.get("swipes_at_edge") or 0 for x in rs if x.get("scroll")),
+            "swipes_at_edge": sum(x.get("swipes_at_edge") or 0 for x in rs),
             "updates": {k: P.spread([f.get(k) for f in up]) for k in ("p95_ms", "jank_pct", "frozen_pct", "fps", "n")},
             "updates_bands": [G.frame_band(f) for f in up],
             "updates_band": median_band(G.frame_band(f) for f in up),

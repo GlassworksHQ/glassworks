@@ -965,6 +965,7 @@ VITRO_START_RE = re.compile(r"Starting Vitro \d")
 # another dashboard. cmd_synthetic exits LOCKDOWN_EXIT then, and run.sh skips that part (detail, not graded).
 LOCKDOWN_RE = re.compile(r"Lockdown: refused page from")
 LOCKDOWN_EXIT = 4
+UPDATE_REQUIRED_EXIT = 5  # run.sh stops all remaining rounds, then restores the dashboard and hold
 # Android's PowerManagerService, on any device: the screen is going off. With the screen off Gecko
 # runs no animation frames and slows its timers, so nothing timed then is the panel's (smoke10: the
 # kiosk's 20 s night idle timeout held light's view switch back 22 s and stopped heavy).
@@ -1187,7 +1188,12 @@ def cmd_coldstart(dev, a):
     # The HLS fallback views (#202; detail, not graded) come after the graded ones, in a fixed order.
     fallback = [t for t in a.fallback.split(",") if t] if ref else []
     slots = (["warmup"] if ref and a.warmup_tier else []) + tiers + fallback
-    start_excluded = prepare_home(dev)
+    try:
+        start_excluded = prepare_home(dev)
+    except SystemExit as exc:
+        # Keep the attempt in sequence for regrade.py, even before logcat or a force-stop.
+        write_json(os.path.join(a.out, f"{a.cmd}-{a.run}.json"), {"run": a.run, "error": str(exc)})
+        raise
     if start_excluded:
         print(f"warning: cold start not graded ({start_excluded})", file=sys.stderr)
     lc = dev.logcat()
@@ -1673,6 +1679,10 @@ def cmd_coldstart(dev, a):
                     page_lines.bad += 1
                     res["bad_page_lines"] = page_lines.bad
         elif t in ("input-ready", "swipe-ready") and (t == "swipe-ready" or a.taps):
+            if t == "swipe-ready" and dev.engine == "vitro" and pl.get("checked") is not True:
+                res["error"] = "invalid swipe: Vitro did not check the start point"
+                res["needs_update"] = True
+                return True
             cmd, n = gesture(pl, size, max_taps=tap_cap(a.taps))
             if cmd and t == "swipe-ready":
                 entry["swipes_asked"] = entry.get("swipes_asked", 0) + 1
@@ -2012,6 +2022,8 @@ def cmd_coldstart(dev, a):
         res["error"] = (f"the device's wall clock moved {res['logcat_clock']['drift_ms']:+.1f} ms during the run "
                         "(Android 6's logcat stamps lines with it): its timings aren't trusted")
     write_json(os.path.join(a.out, f"{a.cmd}-{a.run}.json"), res)
+    if res.get("needs_update"):
+        sys.exit(UPDATE_REQUIRED_EXIT)
     if res["error"]:
         sys.exit(f"{a.cmd} {a.run}: {res['error']}")
 

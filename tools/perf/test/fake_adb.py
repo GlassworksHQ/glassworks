@@ -323,7 +323,7 @@ def shell(cmd):
         return "".join(f"{stamp(at)}  5151  5151 I ClarityClock: {msg}\n" for at, msg in state("clock_marks.json", []))
     if "/proc/timer_list" in cmd and "ClarityClock" in cmd:
         return clock_pairs(cmd) if ANDROID6 else ""
-    if cmd.startswith("cmd package resolve-activity") and os.environ.get("FAKE_NORMAL_TASK"):
+    if cmd.startswith("cmd package resolve-activity") and (os.environ.get("FAKE_NORMAL_TASK") or os.environ.get("FAKE_HOME_ABSENT")):
         return f"{PKG}/.Launcher\n"
     if cmd.startswith("dumpsys activity activities"):
         top = PKG if state("home_resumed.json") or os.environ.get("FAKE_NORMAL_TASK") else "other.home"
@@ -543,9 +543,9 @@ def shell(cmd):
         size = "1080x1920" if ANDROID6 else "1440x720"
         return f"WINDOW MANAGER DISPLAY CONTENTS (dumpsys window displays)\n  Display: mDisplayId=0\n    init={size} 240dpi cur={size} app={size}\n"
     if cmd.startswith("wm size"):
-        return "Physical size: 1440x720\n"
+        return "Physical size: 480x480\n" if os.environ.get("FAKE_SQUARE") else "Physical size: 1440x720\n"
     if cmd.startswith("wm density"):
-        return "Physical density: 240\n"
+        return "Physical density: 160\n" if os.environ.get("FAKE_SQUARE") else "Physical density: 240\n"
     if cmd == "dmesg":
         # The kernel's log, read-only: FAKE_LMK=kernel puts the low-memory killer's line for the page's process in it,
         # stamped (seconds since boot, the monotonic clock) when the page went; the name cut to its last 15 characters.
@@ -898,7 +898,7 @@ def refdash(nonce, url):
             if mode == "mixed" and i == 0 or mode == "always" or mode == "first" and "run=1" in url:
                 moved = False
         if not moved:
-            gw({"t": "step", "stage": "scroll", "n": i, "window_ms": 0, "scrolled_px": 0, "raf": {"n": 0}})
+            gw({"t": "step", "stage": "scroll", "n": i, "window_ms": 0, "scrolled_px": 0, "hit_edge": False, "raf": {"n": 0}})
             continue
         s0 = now()
         paint(s0, s0 + 0.5)   # the swipe and its fling
@@ -1158,6 +1158,9 @@ def take_commands(base):
             C.sleep(0.2)
             continue
         last = cmd["nonce"]
+        if os.environ.get("FAKE_SQUARE"):
+            with urllib.request.urlopen(base.rstrip("/") + "/clarity/config.json", timeout=5) as r:
+                save("served_head.json", json.load(r)["HEAD"])
         if os.environ.get("FAKE_CLOCK_STEP_S"):
             save("clock_stepped.json", True)
         q = {k: v for k, v in cmd.items() if k != "view"}

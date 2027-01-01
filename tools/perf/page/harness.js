@@ -840,14 +840,15 @@
     frames.on = false;
     removeEventListener("pointerdown", onDown, true);
     removeEventListener("scroll", onScroll);
+    const hit_edge = y0 >= max - 1 || scrollY >= max - 1;
     if (first === null) {
-      log({ t: "step", stage: "scroll", n: i, window_ms: 0, scrolled_px: 0, raf: { n: 0 } });
+      log({ t: "step", stage: "scroll", n: i, window_ms: 0, scrolled_px: 0, hit_edge, raf: { n: 0 } });
       return;  // Finish the other swipes. The report scores mixed movement as slow.
     }
     const windowMs = Math.min(cap, last - first + V.vsync);
     const stamps = frames.list.filter((t) => t <= first + windowMs);
     log({ t: "step", stage: "scroll", n: i, window_ms: Math.round(windowMs), scrolled_px: Math.round(Math.abs(scrollY - y0)),
-          hit_edge: scrollY >= max - 1, changes_during: live.applied - appliedAt,
+          hit_edge, changes_during: live.applied - appliedAt,
           first_scroll_ms: downAt === null ? null : Math.round(first - downAt), raf: S.frameStats(S.intervals(stamps), V.vsync),
           raf_intervals: S.intervals(stamps).map((x) => r1(x)) });
     await sleep(300);

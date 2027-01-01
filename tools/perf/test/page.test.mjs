@@ -877,6 +877,8 @@ test("a stationary swipe records zero and leaves the next swipe measurable", asy
   };
   runInNewContext(src.match(/^  async function swipe\(i\) [^]*?^  }/m)[0], env);
   await env.swipe(0);
+  env.scrollY = 1200; // A fling left the view at its end despite the reset.
   await env.swipe(1);
-  assert.deepEqual(lines.filter((l) => l.t === "step").map((l) => l.scrolled_px), [0, 0]);
+  assert.deepEqual(lines.filter((l) => l.t === "step").map((l) => [l.scrolled_px, l.hit_edge]),
+    [[0, false], [0, true]]);
 });

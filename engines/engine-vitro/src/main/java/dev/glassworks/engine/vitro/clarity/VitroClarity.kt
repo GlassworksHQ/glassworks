@@ -954,17 +954,18 @@ class VitroClarity internal constructor(
             scrollWatch = null
             listOf(first(), last(), view.currentScroll()?.scrollY?.toDouble(), live.applied.toDouble())
         }
+        val yNow = y ?: g.y0.toDouble()
+        val hitEdge = g.y0 >= g.max - 1 || yNow >= g.max - 1
         if (f0 == null) {
             line(JSONObject().put("t", "step").put("stage", "scroll").put("n", i).put("window_ms", 0).put("scrolled_px", 0)
-                .put("raf", JSONObject().put("n", 0)))
+                .put("hit_edge", hitEdge).put("raf", JSONObject().put("n", 0)))
             return  // Finish the other swipes. The report scores mixed movement as slow.
         }
         val windowMs = minOf(cap, l0!! - f0 + v.vsync)
         val stamps = framesIn(f0, f0 + windowMs)
         val iv = ClarityStats.intervals(stamps)
-        val yNow = y ?: g.y0.toDouble()
         line(JSONObject().put("t", "step").put("stage", "scroll").put("n", i).put("window_ms", windowMs.roundToInt())
-            .put("scrolled_px", (abs(yNow - g.y0) / density()).roundToInt()).put("hit_edge", yNow >= g.max - 1)
+            .put("scrolled_px", (abs(yNow - g.y0) / density()).roundToInt()).put("hit_edge", hitEdge)
             .put("changes_during", applied!!.toInt() - appliedAt())
             .put("first_scroll_ms", down()?.let { (f0 - it).roundToInt() } ?: JSONObject.NULL)
             .put("raf", ClarityStats.frameStats(iv, v.vsync)).put("raf_intervals", JSONArray(iv.map { ClarityStats.round1(it) })))

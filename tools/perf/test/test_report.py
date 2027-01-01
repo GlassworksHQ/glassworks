@@ -1869,6 +1869,23 @@ class Build(unittest.TestCase):
         self.assertEqual((r["sf_swipes"], r["swipes_moved"], r["raf_only"], r["sf_valid"]), (2, 3, False, False))
         self.assertEqual(r["scroll_source"], "surfaceflinger")
 
+    def test_zero_distance_at_the_edge_is_counted_but_never_penalized(self):
+        run = refstart(1, 100)
+        steps = run["tiers"]["light"]["swipes"]
+        edge = {"t": "step", "stage": "scroll", "window_ms": 0, "scrolled_px": 0, "hit_edge": True, "raf": {"n": 0}}
+        steps[0] = edge
+        tier = R.reference_run(run)["tiers"]["light"]
+        self.assertEqual((tier["swipes_at_edge"], tier["swipes_moved"]), (1, 2))
+        self.assertNotIn("stationary_swipes", tier["scroll"])
+        self.assertEqual(G.scroll_level(tier["scroll"]), "premium")
+        steps[:] = [edge] * 3
+        ref = R.reference_summary([R.reference_run(run)])
+        self.assertEqual(ref["graded_runs"], 1)
+        self.assertEqual(ref["tiers"]["light"]["swipes_at_edge"], 3)
+        self.assertIsNone(ref["tiers"]["light"]["scroll_level"])
+        steps[1] = dict(edge, hit_edge=False)
+        self.assertIn("no movement", R.invalid_swipe(run, []))
+
     def test_a_swipe_that_reached_the_end_of_the_page_is_left_out(self):
         """smoke6 and s1v4 (protocol 1): light's page could scroll 380 px, so every swipe ended at the
         edge after about 380 ms, mostly the gesture's slow start. Such a swipe isn't the same flick."""

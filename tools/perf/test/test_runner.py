@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shlex
+import signal
 import shutil
 import socket
 import subprocess
@@ -689,6 +690,15 @@ class ProfileCompile(unittest.TestCase):
     then cmd package compile), before the restart the view opens from, with the state before and after recorded.
     --no-compile measures it as installed, and says so."""
 
+    def test_compact_profile_serves_the_layout_recorded_in_device_json(self):
+        tmp = tempfile.mkdtemp()
+        p, out, _ = profile_sh(tmp, "--no-compile", FAKE_SQUARE="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        with open(os.path.join(out, "device.json")) as f:
+            self.assertEqual(json.load(f)["head"], "compact")
+        with open(os.path.join(tmp, "state", "served_head.json")) as f:
+            self.assertEqual(json.load(f)["sensorTiles"], 0)
+
     def test_compiled_before_the_view(self):
         p, out, commands = profile_sh(tempfile.mkdtemp(), FAKE_UNCOMPILED="1")
         self.assertEqual(p.returncode, 0, p.stderr[-3000:])
@@ -868,6 +878,23 @@ class HomeRelaunch(unittest.TestCase):
         dev.sh.side_effect = ["dev.kiosk/.Launcher", "", "", "no resumed activity"]
         with mock.patch.object(perfrun.C, "now", side_effect=[0, 6]), self.assertRaisesRegex(SystemExit, "isn't in front"):
             perfrun.prepare_home(dev)
+
+    def test_refused_home_leaves_a_regradable_failed_round(self):
+        import test_report
+        b = test_report.Build()
+        b.setUp()
+        self.addCleanup(shutil.rmtree, b.dir)
+        os.remove(os.path.join(b.dir, "refstart-2.json"))
+        proc, record = refstart(b.dir, run=2, FAKE_HOME_ABSENT="1")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(record["run"], 2)
+        self.assertIn("isn't in front after Home", record["error"])
+        with open(os.path.join(b.dir, "state", "commands.log")) as f:
+            self.assertNotIn("force-stop", f.read())
+        again = subprocess.run([sys.executable, os.path.join(HERE, "..", "regrade.py"), b.dir, "--dry-run"],
+                               capture_output=True, text=True, timeout=30)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertIn("2 of 3 required rounds", again.stdout)
 
     def test_normal_task_excludes_only_the_cold_start(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1483,6 +1510,34 @@ class SurfaceFlingerCheckInRunSh(unittest.TestCase):
         self.assertIn("SurfaceFlinger check failed", p.stderr)
         self.assert_dashboard_restored(state)
 
+    @unittest.skipUnless(hasattr(os, "killpg"), "Ctrl-C to a POSIX process group")
+    def test_interrupted_display_check_restores_the_dashboard_in_a_full_run(self):
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp, FAKE_SF_BLANK="1", FAKE_HA_URL=f"http://127.0.0.1:{port(76)}")
+        cmd = [RUN, "--frame", "test-frame", "--out", os.path.join(tmp, "out"), "--port", port(76)]
+        with subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                              text=True, start_new_session=True) as proc:
+            try:
+                # The check page has opened and the fake has begun answering display reads.
+                deadline = time.monotonic() + 60
+                log = os.path.join(state, "commands.log")
+                while time.monotonic() < deadline and proc.poll() is None:
+                    if os.path.exists(log):
+                        with open(log) as f:
+                            _, opened, remaining = f.read().partition("/sfcheck.html")
+                        if opened and "dumpsys SurfaceFlinger" in remaining:
+                            break
+                    time.sleep(0.05)
+                else:
+                    self.fail("the display check did not start")
+                os.killpg(proc.pid, signal.SIGINT)
+                _, err = proc.communicate(timeout=45)
+                self.assertNotEqual(proc.returncode, 0, err[-1200:])
+            finally:
+                if proc.poll() is None:
+                    os.killpg(proc.pid, signal.SIGKILL)
+        self.assert_dashboard_restored(state)
+
     def test_documented_vitro_check_uses_the_fallback(self):
         with open(os.path.join(HERE, "../../../docs/perf.md")) as f:
             example = next((line for line in f if line.startswith("tools/perf/run.sh ") and
@@ -1517,6 +1572,7 @@ class SurfaceFlingerCheckInRunSh(unittest.TestCase):
         p, out, state = self.run_sh(FAKE_SF_HISTORY="3", GW_PERF_TIME_SCALE="1")
         self.assertEqual(p.returncode, 2, p.stderr[-2000:])
         self.assertIn("the SurfaceFlinger check failed, before the run", p.stderr)
+        self.assert_dashboard_restored(state)
         self.assertEqual([f for f in os.listdir(out) if f.startswith(("synthetic-", "refstart-"))], [])
 
     def test_a_set_way(self):
@@ -3245,13 +3301,30 @@ class SwipePolicy(unittest.TestCase):
         return vitro_run(tempfile.mkdtemp(), "--engine", engine, "--skip-synthetic", "--skip-real-use",
                          FAKE_VITRO="true" if engine == "vitro" else "false", FAKE_VITRO_CAMERAS="web_rtc", **extra)
 
-    def test_beta_is_rejected_before_holding_or_restarting_either_engine(self):
+    def test_pre_beta_two_is_rejected_before_holding_or_restarting_either_engine(self):
         for engine in ("web", "vitro"):
             with self.subTest(engine=engine):
-                proc, _, _, commands, _ = self.run_engine(engine, FAKE_VERSION_CODE="10252")
+                proc, _, _, commands, _ = self.run_engine(engine, FAKE_VERSION_CODE="10251")
                 self.assertEqual(proc.returncode, 2)
                 self.assertEqual(proc.stderr.strip(), "This app is too old for this Clarity version, update Glassworks to 1.3.0 or newer")
                 self.assertFalse(any("am start" in c or "force-stop" in c or "compile" in c for c in commands))
+
+    def test_unchecked_vitro_stops_at_the_first_swipe_and_restores_everything(self):
+        legacy = {"t": "swipe-ready", "n": 0, "x": 720, "y1": 612, "y2": 108, "ms": 300}
+        proc, state, out, commands, _ = vitro_run(
+            tempfile.mkdtemp(), "--engine", "vitro", "--runs", "3", "--skip-synthetic", "--skip-real-use",
+            "--sf-poll", "0", FAKE_VITRO="false", FAKE_VERSION_CODE="10252", FAKE_BAD_SWIPE=json.dumps(legacy))
+        self.assertEqual(proc.returncode, 2, proc.stderr[-1200:])
+        self.assertEqual(proc.stderr.count("This app is too old for this Clarity version, update Glassworks to 1.3.0 or newer"), 1)
+        self.assertEqual(len([c for c in commands if c.startswith("view ")]), 1)
+        self.assertFalse(any("input swipe" in c for c in commands))
+        self.assertTrue(os.path.isfile(os.path.join(out, "refstart-1.json")))
+        self.assertFalse(os.path.exists(os.path.join(out, "refstart-2.json")))
+        with open(os.path.join(state, "test_dashes_set.json")) as f:
+            self.assertEqual(json.load(f)[-1], "")
+        with open(os.path.join(state, "settings.json")) as f:
+            self.assertEqual(json.load(f)["vitro"], "false")
+        self.assertTrue(any("--ez test_hold false" in c for c in commands))
 
     def test_mixed_swipes_cost_the_view_without_a_retry(self):
         self.check_policy("mixed", 1, 1)
@@ -3265,7 +3338,7 @@ class SwipePolicy(unittest.TestCase):
     def check_policy(self, mode, attempted, valid):
         for engine in ("web", "vitro"):
             with self.subTest(engine=engine):
-                proc, _, out, _, rep = self.run_engine(engine, FAKE_SWIPE_FAILURE=mode)
+                proc, _, out, _, rep = self.run_engine(engine, FAKE_SWIPE_FAILURE=mode, FAKE_VERSION_CODE="10252")
                 self.assertEqual(proc.returncode, 0, proc.stderr[-1200:])
                 ref = rep["graded"]["reference"]
                 self.assertEqual((rep["runs_attempted"], ref["graded_runs"]), (attempted, valid))

@@ -49,7 +49,7 @@
 #   on this computer's LAN address (the one the camera video uses, webrtc.media_address), on that address only and
 #   only for the run, and the panel reaches it over the network.
 #
-# Graded runs need Glassworks 1.3.0 or newer. At most one replacement round for an invalid swipe.
+# Graded runs need version code 10252 or newer and checked swipes. At most one replacement for an invalid swipe.
 # Usage: tools/perf/run.sh --frame aqara-s1-plus [--name "Aqara S1 Plus"] [--serial S] [--runs 3] [--out DIR]
 #          [--package P] [--activity A]   # the app (default: the frame's, from its frame data; else sh.edm.s1kiosk);
 #                                         # its activity is read from the device unless given
@@ -191,18 +191,19 @@ fi
 # GW_PERF_TIME_SCALE (clock.py) is for the off-device tests: refused on a real device here, before
 # anything else on it is touched. Without it, this asks the device nothing.
 python3 "$HERE/clock.py" --check || exit 2
-# The first release with checked swipes is 1.3.0 (AppVersionCode.kt). Refuse before
-# launching the app, taking the hold, changing engines or preparing any fixtures.
+update_required() {
+  echo "This app is too old for this Clarity version, update Glassworks to 1.3.0 or newer" >&2
+  exit 2
+}
+# Builds from main can have beta.2's version code. The web harness comes from this runner.
+# Vitro's own harness must confirm its first swipe before the runner injects it.
 if [ "$REF" = 1 ] && [ -z "$IDLE_ONLY" ]; then
   code=$(sh_dev dumpsys package "$PACKAGE" | awk '/^[[:space:]]*versionCode=[0-9]+/ && !seen++ { sub(/.*versionCode=/,""); print $1 }')
   if ! [[ "$code" =~ ^[0-9]+$ ]]; then
     echo "Clarity could not read the installed Glassworks version." >&2
     exit 2
   fi
-  if [ "$code" -lt 10300 ]; then
-    echo "This app is too old for this Clarity version, update Glassworks to 1.3.0 or newer" >&2
-    exit 2
-  fi
+  [ "$code" -ge 10252 ] || update_required
 fi
 # The activity that takes the kiosk's extras (perfrun.py Device.resolve_activity): read once from the
 # device, unless --activity names it. The S1's is .MainActivity, the generic app's dev.glassworks.MainActivity.
@@ -516,8 +517,8 @@ if [ "$SYNTH" = 1 ] || [ "$REF" = 1 ] || [ -n "$PANE_RAM" ]; then
   fi
   if [ "$SF_POLL" = auto ]; then
     log "checking how far back SurfaceFlinger's history reaches (perfrun.py sfcheck)"
-    # A standalone check ends on its one-off page, even if the check fails after opening it.
-    [ "$SF_CHECK_ONLY" = 1 ] && DASHBOARD_OK=0
+    # Failure or an interrupt can leave the one-off page up even in a full run.
+    DASHBOARD_OK=0
     SF_POLL=$(run sfcheck --url "$HA_URL/clarity/page/sfcheck.html") || {
       echo "the SurfaceFlinger check failed, before the run: see $OUT/sfcheck.json (run.sh --sf-poll to read a set way)" >&2
       exit 2
@@ -612,6 +613,8 @@ if [ "$REF" = 1 ]; then
       run idle --label ref-idle --run "$k" --url "$HA_URL/clarity-ref/typical" \
         --settle "$IDLE_SETTLE" --window "$IDLE_WINDOW"
     else
+      # perfrun.py UPDATE_REQUIRED_EXIT: another attempt would use the same old harness.
+      [ "$?" -ne 5 ] || update_required
       log "graded run $k failed; see refstart-$k.json"
     fi
     sleep "$RUN_GAP"
