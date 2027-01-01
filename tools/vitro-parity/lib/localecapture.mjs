@@ -91,6 +91,9 @@ export function captureTable(tag) {
     out.unitNarrow[unit] = byCat;
   }
   out.listUnitNarrow = new Intl.ListFormat(tag, { type: 'unit', style: 'narrow' }).format(['{0}', '{1}']);
+  // A timer's own name ("1 hour, 5 minutes, 30 seconds", formatDurationLong): style "long", for two parts and for three.
+  const long = new Intl.ListFormat(tag, { type: 'unit', style: 'long' });
+  out.listUnitLong = [long.format(['{0}', '{1}']), long.format(['{0}', '{1}', '{2}'])];
   if ('DurationFormat' in Intl) {
     const rules = new Intl.PluralRules(tag);
     const amount = (n, unit) => out.unitNarrow[unit][letter[rules.select(Math.abs(n))]].replace('{0}', new Intl.NumberFormat(tag).format(n));
@@ -104,6 +107,12 @@ export function captureTable(tag) {
       const want = new Intl.DurationFormat(tag, { style: 'narrow', [`${always}Display`]: 'always' }).format(d);
       const fields = Object.entries(d).filter(([k, v]) => k === always || v !== 0).map(([k, v]) => amount(v, k.replace(/s$/, '')));
       const got = fields.length === 1 ? fields[0] : out.listUnitNarrow.replace('{0}', fields[0]).replace('{1}', fields[1]);
+      if (got !== want) throw new Error(`${tag}: DurationFormat ${JSON.stringify(d)} is "${want}", the parts make "${got}"`);
+    }
+    for (const d of [{ hours: 0, minutes: 5, seconds: 0 }, { hours: 1, minutes: 0, seconds: 1 }, { hours: 2, minutes: 15, seconds: 30 }]) {
+      const want = new Intl.DurationFormat(tag, { style: 'long' }).format(d);
+      const fields = Object.entries(d).filter(([, v]) => v !== 0).map(([k, v]) => out.unit[k.replace(/s$/, '')][letter[rules.select(v)]].replace('{0}', new Intl.NumberFormat(tag).format(v)));
+      const got = fields.length === 1 ? fields[0] : fields.reduce((text, f, i) => text.replace(`{${i}}`, f), out.listUnitLong[fields.length - 2]);
       if (got !== want) throw new Error(`${tag}: DurationFormat ${JSON.stringify(d)} is "${want}", the parts make "${got}"`);
     }
   }

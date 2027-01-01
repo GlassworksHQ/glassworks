@@ -155,48 +155,16 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     /** The entries that fit in two rows with the chip after them, as the last measure found. */
     private var fit = 0
 
-    // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
-    private val chipLabel = cssText(ctx, ctx.fixedTextSize(CHIP_TEXT), ctx.primaryInk, 500).apply {
-        // The page's paragraph in a right-to-left language, as HA's chip label takes it (#3027).
-        (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
-        ownFontLineHeight() // `line-height: 1.25rem`
-    }
-    private val chipIcon = MdiIconView(ctx.context)
-
     /**
-     * The `legend-more` item: an `li` (24 px high, 2 px sides) holding HA's filled assist chip: 8 px, the label in
-     * 12.25 px medium, 4 px, an 18 px chevron, 8 px, on the primary text color at 15 % (a pill).
+     * The `legend-more` item: an `li` (24 px high, 2 px sides) holding HA's filled assist chip ([LegendChip]).
      */
+    private val pill = LegendChip(ctx) {
+        expanded = !expanded
+        onExpandedChange?.invoke(expanded)
+    }
+    private val chipLabel get() = pill.label
     private val chip: View = android.widget.FrameLayout(ctx.context).apply {
         setPadding(ctx.px(2f), 0, ctx.px(2f), 0)
-        // A flex row: its chevron on the left in a right-to-left page (#3027).
-        val pill = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(Math.round(8f * ctx.dp), 0, Math.round(8f * ctx.dp), 0)
-            // The default comes from --rgb-primary-text-color at the root, before a card sets its text.
-            fun fill() = ctx.componentInk("ha-assist-chip-filled-container-color")
-                ?: CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.15f)
-            val pillFill = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = 12f * ctx.dp
-                setColor(fill())
-            }
-            background = pillFill
-            ctx.onColors(this) {
-                chipLabel.setTextColor(ctx.primaryInk)
-                chipIcon.tintColor = ctx.primaryInk
-                pillFill.setColor(fill())
-            }
-            isClickable = true
-            setGuardedClickListener {
-                expanded = !expanded
-                onExpandedChange?.invoke(expanded)
-            }
-        }
-        pill.addView(chipLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        pill.addView(chipIcon, LinearLayout.LayoutParams(Math.round(18f * ctx.dp), Math.round(18f * ctx.dp)).apply { marginStart = Math.round(4f * ctx.dp) })
         addView(pill, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
@@ -374,25 +342,15 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     }
 
     /** The chip's label (`expand_legend` / `collapse_legend`, in the user's language, #3027) for the state and [fit]. */
-    private fun chipText(fitNow: Int): String =
-        if (expanded) dev.glassworks.engine.vitro.data.HaText.ui("ui.components.history_charts.collapse_legend")
-        else "${dev.glassworks.engine.vitro.data.HaText.ui("ui.components.history_charts.expand_legend")} (${entries.size - fitNow})"
+    private fun chipText(fitNow: Int): String = LegendChip.text(expanded, entries.size - fitNow)
 
-    private fun updateChip() {
-        val text = chipText(fit)
-        if (chipLabel.text.toString() != text) chipLabel.text = text
-        chipIcon.setIcon(if (expanded) "mdi:chevron-up" else "mdi:chevron-down", ctx.primaryInk)
-    }
+    private fun updateChip() = pill.show(chipText(fit), expanded)
 
     /**
-     * The chip's width with [text] as its label: 2 + 8 + label + 4 + 18 + 8 + 2 px, each part rounded as the chip's
-     * views round it (the label to its TextView's whole pixels), so the width the fit counts on is the width the
-     * chip measures and a chip the fit puts in row two stays there.
+     * The chip's width with [text] as its label and its `li`'s 2 px sides, rounded as its views are, so the width the fit counts on
+     * is the width the chip measures and a chip the fit puts in row two stays there.
      */
-    internal fun chipWidth(text: String): Float {
-        val label = ceil(chipLabel.paint.measureText(text).toDouble()).toInt() + chipLabel.paddingLeft + chipLabel.paddingRight
-        return (2 * ctx.px(2f) + 2 * Math.round(8f * ctx.dp) + label + Math.round(4f * ctx.dp) + Math.round(18f * ctx.dp)).toFloat()
-    }
+    internal fun chipWidth(text: String): Float = (2 * ctx.px(2f) + pill.widthWith(text)).toFloat()
 
     private val itemH get() = Math.round(24f * ctx.dp)
 
@@ -515,24 +473,31 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     private fun textWidth(v: View): Float = if (v is TextView) min(CssFlex.width(v), v.measuredWidth.toFloat()) else v.measuredWidth.toFloat()
 
     /**
-     * What an [entry] takes in its row, px: the browser adds up its name's and its value's own widths, and with
-     * each rounded up the entries after it stood a px further on, and a centered row started too far out.
+     * What an [entry] takes in its row, px: the browser adds up its sides, its toggle and its name's and its value's own widths
+     * uncut. With each rounded, the entries after it stood a px further on, and a centered row started too far out or in (#4767).
      */
     private fun exactWidth(entry: View): Float {
-        if (entry !is ViewGroup) return entry.measuredWidth.toFloat()
-        return entry.measuredWidth - (0 until entry.childCount).sumOf { entry.getChildAt(it).let { v -> (v.measuredWidth - textWidth(v)).toDouble() } }.toFloat()
+        if (entry !is Entry) return entry.measuredWidth.toFloat()
+        var px = (if (touch) 33f else 26f) * ctx.dp
+        for (i in 1 until entry.childCount) px += textWidth(entry.getChildAt(i)) + if (i > 1) 4f * ctx.dp else 0f
+        return px
     }
 
-    /** The texts of an [entry] where their own widths put them, in an entry that starts at [x]. */
+    /** The toggle and the texts of an [entry] where their own widths put them, in an entry that starts at [x]. */
     private fun placeTexts(entry: ViewGroup, x: Float) {
-        if (entry.childCount == 0) return
+        if (entry !is Entry) return
         val rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)
-        val views = (0 until entry.childCount).map(entry::getChildAt).sortedBy { it.left }
-        var at = x + views[0].left
-        for ((i, v) in views.withIndex()) {
+        // From the entry's start: its side (2 px, or the toggle's own 11 on touch), the 18 px toggle, the name and the value, 4 px apart.
+        var at = (if (touch) 11f else 2f) * ctx.dp
+        val whole = exactWidth(entry)
+        for (i in 0 until entry.childCount) {
+            val v = entry.getChildAt(i)
+            val w = if (v is TextView) textWidth(v) else 18f * ctx.dp
+            val left = x + if (rtl) whole - at - w else at
             // A text hugs the start of its view, which is up to a px wider: the right in a right-to-left page.
-            if (v is TextView) v.translationX = at - (entry.left + v.left) - if (rtl) v.measuredWidth - textWidth(v) else 0f
-            at += textWidth(v) + ((views.getOrNull(i + 1)?.left ?: 0) - v.right)
+            if (v is TextView) v.translationX = left - (entry.left + v.left) - if (rtl) v.measuredWidth - w else 0f
+            else v.offsetLeftAndRight(Math.round(left) - entry.left - v.left)
+            at += w + 4f * ctx.dp
         }
     }
 

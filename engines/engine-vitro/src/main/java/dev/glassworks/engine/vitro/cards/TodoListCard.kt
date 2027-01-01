@@ -795,5 +795,5 @@ internal object TodoListCardSpec : CardSpec(
     build = { TodoListCardView(ctx, card) },
     masonry = MasonrySize.Static { (if (titled()) 2 else 0) + 3 },
     fullHeight = true,
-    configError = { inDomain("todo", message = "Specify an entity from within the todo domain") },
+    configError = { inDomain("todo") },
 )

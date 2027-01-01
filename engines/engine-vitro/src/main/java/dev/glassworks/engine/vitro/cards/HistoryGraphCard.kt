@@ -70,7 +70,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     private var history: HistoryResult? = null
     /** The graph thread's own copies of the stream's history and the statistics, which each answer merges. */
     private var workerStates: HistoryResult? = null
-    private var workerStats: HistoryResult? = null
+    private var workerStats: HistoryStatistics? = null
     @Volatile private var generation = 0
 
     /**
@@ -387,15 +387,18 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                 val states = stateSnapshot()
                 val unit = temperatureUnit()
                 val at = ctx.now()
+                var outdated = false
                 GraphWork.run(ctx.main, {
                     if (first) s.restart()
                     val combined = s.process(ev, at)
                     val computed = HaHistory.compute({ states[it] }, combined, entityIds, unit, splitDeviceClasses = splitDeviceClasses)
                     workerStates = computed
-                    HaHistory.merge(computed, workerStats)
+                    if (workerStats?.outdated(states) == true) { workerStats = null; outdated = true }
+                    HaHistory.merge(computed, workerStats?.lines)
                 }) { merged ->
                     if (stream !== s) return@run
                     history = merged
+                    if (outdated) askStatistics(gen)
                     if (!awaitingStats) {
                         refresh()
                     } else if (!statsWaitPosted) {
@@ -439,6 +442,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
             .put("types", JSONArray(listOf("mean", "state")))
         // Nothing drawn yet: the first history waits for these.
         if (history == null) awaitingStats = true
+        val asked = stateSnapshot()
         ctx.callWs(stats) { ok, result, _ ->
             ctx.main.post {
                 if (gen != generation) return@post
@@ -451,7 +455,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                     // A newer subscription's statistics replace these: drop them unread.
                     if (gen != generation) return@run null
                     val lts = HaHistory.statisticsToHistory({ states[it] }, result, entityIds, splitDeviceClasses)
-                    workerStats = lts
+                    workerStats = HistoryStatistics(lts, asked)
                     workerStates?.let { HaHistory.merge(it, lts) }
                 }) { merged -> if (gen == generation) statsArrived(merged) }
             }

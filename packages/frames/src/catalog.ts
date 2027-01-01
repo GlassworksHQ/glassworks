@@ -51,6 +51,7 @@ import shellyXlVitroClarity from '../../../frames/shelly-wall-display-xl/clarity
 import shellyXl from '../../../frames/shelly-wall-display-xl/design/frame.json';
 import shellyXlInstaller from '../../../frames/shelly-wall-display-xl/design/installer.json';
 import shellyXlRender from '../../../frames/shelly-wall-display-xl/design/render.webp';
+import nspanelPro120VitroClarity from '../../../frames/sonoff-nspanel-pro-120/clarity/vitro/clarity.json';
 import nspanelPro120 from '../../../frames/sonoff-nspanel-pro-120/design/frame.json';
 import nspanelPro120Installer from '../../../frames/sonoff-nspanel-pro-120/design/installer.json';
 import nspanelPro120Render from '../../../frames/sonoff-nspanel-pro-120/design/render.webp';
@@ -158,6 +159,7 @@ const VITRO_SUMMARIES: readonly (readonly [string, unknown])[] = [
   [mirror.id, mirrorVitroClarity],
   [shellyX2i.id, shellyX2iVitroClarity],
   [shellyXl.id, shellyXlVitroClarity],
+  [nspanelPro120.id, nspanelPro120VitroClarity],
 ];
 
 /** Frames with a Vitro Clarity result, shown or not; kiln/apps/kiln/test/frame-designs.test.ts keeps it true. */

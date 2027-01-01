@@ -17456,6 +17456,105 @@
     "src/panels/lovelace/cards/hui-discovered-devices-card.ts:142 {config}"
    ]
   },
+  "card:distribution": {
+   "source": "frontend",
+   "type": "DistributionCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/hui-distribution-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "entities": {
+     "kind": "array",
+     "required": true,
+     "reads": [
+      "src/panels/lovelace/cards/hui-distribution-card.ts:187",
+      "src/panels/lovelace/cards/hui-distribution-card.ts:194"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-distribution-card.ts:187 length",
+        "src/panels/lovelace/cards/hui-distribution-card.ts:187 truthiness",
+        "src/panels/lovelace/cards/hui-distribution-card.ts:194 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-distribution-card.ts:187 truthiness",
+        "src/panels/lovelace/cards/hui-distribution-card.ts:194 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/cards/hui-distribution-card.ts:187 length"
+       ]
+      }
+     ]
+    },
+    "expand_legend": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/hui-distribution-card.ts:184"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-distribution-card.ts:184 default"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/hui-distribution-card.ts:184 default",
+        "src/panels/lovelace/editor/config-elements/hui-distribution-card-editor.ts:65 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/hui-distribution-card.ts:184 default",
+        "src/panels/lovelace/editor/config-elements/hui-distribution-card-editor.ts:65 editor-option"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/hui-distribution-card.ts:487",
+      "src/panels/lovelace/cards/hui-distribution-card.ts:539"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/hui-distribution-card.ts:487 read",
+        "src/panels/lovelace/cards/hui-distribution-card.ts:539 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-distribution-card.ts:487 read",
+        "src/panels/lovelace/cards/hui-distribution-card.ts:539 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-distribution-card.ts:487 read",
+        "src/panels/lovelace/cards/hui-distribution-card.ts:539 read"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "card:empty-state": {
    "source": "frontend",
    "type": "EmptyStateCardConfig",
@@ -18042,14 +18141,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-devices-detail-graph-card.ts:128 => config",
     "src/panels/lovelace/cards/energy/hui-energy-devices-detail-graph-card.ts:334 {config}"
@@ -18430,14 +18528,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-gas-graph-card.ts:148 => config"
    ]
@@ -18980,14 +19077,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-solar-graph-card.ts:121 => config"
    ]
@@ -19318,14 +19414,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-usage-graph-card.ts:162 => config"
    ]
@@ -19429,14 +19524,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-water-graph-card.ts:128 => config"
    ]
@@ -25584,14 +25678,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-power-sources-graph-card.ts:106 => config"
    ]
@@ -28037,6 +28130,107 @@
     "image_entity": [
      "src/panels/lovelace/common/handle-action.ts:114"
     ]
+   }
+  },
+  "card:timer-list": {
+   "source": "frontend",
+   "type": "TimerListCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/hui-timer-list-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "entity": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/hui-timer-list-card.ts:76",
+      "src/panels/lovelace/cards/hui-timer-list-card.ts:113"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:76 read",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:76 truthiness",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:113 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:76 read",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:76 truthiness",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:113 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:76 read",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:76 truthiness",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:113 read"
+       ]
+      }
+     ]
+    },
+    "hide_create": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/hui-timer-list-card.ts:114"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:114 default"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:114 default",
+        "src/panels/lovelace/editor/config-elements/hui-timer-list-card-editor.ts:25 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:114 default",
+        "src/panels/lovelace/editor/config-elements/hui-timer-list-card-editor.ts:25 editor-option"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/hui-timer-list-card.ts:72",
+      "src/panels/lovelace/cards/hui-timer-list-card.ts:111"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:72 truthiness",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:111 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:72 truthiness",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:111 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:72 truthiness",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:111 read"
+       ]
+      }
+     ]
+    }
    }
   },
   "card:todo-list": {

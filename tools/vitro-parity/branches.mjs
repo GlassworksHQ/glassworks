@@ -119,14 +119,14 @@ const commitOf = (dir) => execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], 
 const FE = "src/panels/lovelace";
 /** Built-in HA frontend cards extracted from home-assistant/frontend. */
 const BUILTIN_CARDS = [
-  "alarm-panel", "alert", "area", "button", "calendar", "clock", "conditional", "date", "discovered-devices",
+  "alarm-panel", "alert", "area", "button", "calendar", "clock", "conditional", "date", "discovered-devices", "distribution",
   "empty-state", "energy-carbon-consumed-gauge", "energy-compare", "energy-date-selection", "energy-devices-detail-graph", "energy-devices-graph",
   "energy-distribution", "energy-gas-graph", "energy-grid-balance", "energy-grid-neutrality-gauge", "energy-sankey", "energy-self-sufficiency-gauge",
   "energy-solar-consumed-gauge", "energy-solar-graph", "energy-sources-table", "energy-usage-graph", "energy-water-graph", "entities", "entity", "entity-button", "entity-filter", "gas-flow-sankey", "gas-sankey", "gauge", "glance", "grid",
   "heading", "history-graph", "home-summary", "horizontal-stack", "humidifier", "iframe", "light", "logbook",
   "markdown", "media-control", "picture", "picture-elements", "picture-entity", "picture-glance",
   "plant-status", "power-sankey", "power-sources-graph", "repairs", "section", "sensor", "shopping-list", "shortcut", "starting", "statistic",
-  "statistics-graph", "thermostat", "tile", "todo-list", "toggle-group", "updates", "vertical-stack", "water-flow-sankey", "water-sankey",
+  "statistics-graph", "thermostat", "tile", "timer-list", "todo-list", "toggle-group", "updates", "vertical-stack", "water-flow-sankey", "water-sankey",
   "weather-forecast",
 ];
 /** Mushroom cards extracted from piitaya/lovelace-mushroom (without the `custom:mushroom-` prefix or `-card` suffix). */

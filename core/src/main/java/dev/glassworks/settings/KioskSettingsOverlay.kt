@@ -1142,6 +1142,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             (now(prefix + i.title) as? SettingsItem.Link)?.detail ?: i.detail
         }
         is SettingsItem.Note -> g.text(14.5f, MU).apply { text = i.text(); setLineSpacing(0f, 1.25f); setPadding(0, px(14f), 0, px(14f)) }
+            .also { v -> live += { val n = i.text(); if (v.text.toString() != n) v.text = n } }
         is SettingsItem.Info -> infoRow(i)
         is SettingsItem.Choice -> if (i === (over() as? LampThemes)?.choice) variants() else if (isSegment(i)) segment(i) else follow(row(i.title, choiceName(i), chevron = true, dim = false) { sheet.choice(i) { build() } }) { choiceName(i) }
         is SettingsItem.SignIn -> follow(row(i.title, i.shown(i.isSet()), chevron = true, dim = false) { if (i.digits != null) choosePin(i) else sheet.signIn(i) { build() } }) { i.shown(i.isSet()) }

@@ -1,4 +1,4 @@
-// Emails about a reply to a private report: who gets one, its links, and the one call to Resend.
+// Emails about a reply to a private report: who gets one, its links, and the call to Resend that sends it.
 // Nothing here logs an address, a link or a mail. Its words are fixed (mail-look.mjs, mail-words.mjs), but for our own reply
 // or question: never anything else from a report. Without all three secrets there is no email, and everything else works as before.
 import { languages } from './mail-words.mjs';
@@ -22,11 +22,12 @@ const pauses = [1, 5, 30, 120, 360].map((n) => n * minute);
 
 /** Without the webhook we'd never hear of a bounce or a complaint, so then nothing is sent either. */
 export const mailReady = (env) => !!env.RESEND_API_KEY && !!env.MAIL_KEY && !!env.RESEND_WEBHOOK_SECRET;
-/** The domain whose mail comes to this Worker (mail-in.mjs). Without one, nobody can answer by email and no mail says so. */
+/** The domain in the addresses for answers. Resend receives its mail. */
 export const replyDomain = (env) => (env.MAIL_REPLY_DOMAIN ?? '').toLowerCase();
+/** Without that domain and the key to read its mail (mail-in.mjs), nobody can answer by email and no mail says so. */
 export function replyReady(env) {
   const labels = replyDomain(env).split('.');
-  return mailReady(env) && labels.length > 1 && labels.every((label) => /^[a-z0-9-]+$/.test(label));
+  return mailReady(env) && !!env.RESEND_READ_KEY && labels.length > 1 && labels.every((label) => /^[a-z0-9-]+$/.test(label));
 }
 export const mailLanguage = (value) => typeof value === 'string' && languages.includes(value);
 
@@ -64,16 +65,49 @@ function same(a, b) {
   return left.length === right.length && crypto.subtle.timingSafeEqual(left, right);
 }
 
+/** A domain's records of one type. Only the domain is asked for, never an address, and nothing of it is logged or stored. */
+async function records(type, name, ask) {
+  const url = 'https://cloudflare-dns.com/dns-query?type=' + type + '&name=' + encodeURIComponent(name);
+  const r = await ask(url, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(2000) });
+  if (!r.ok) throw Error('DNS ' + r.status);
+  const { Status: status, Answer: answers = [] } = await r.json();
+  const number = { MX: 15, TXT: 16 }[type];
+  return { status, data: answers.filter((a) => a.type === number).map((a) => String(a.data).trim()) };
+}
+
 /** Whether a domain says it takes no mail, or doesn't exist. Any doubt is a no: only a bounce can tell then. */
 export async function noMail(address, ask = fetch) {
-  const name = address.split('@')[1];
   try {
-    const url = 'https://cloudflare-dns.com/dns-query?type=MX&name=' + encodeURIComponent(name);
-    const r = await ask(url, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(2000) });
-    if (!r.ok) return false;
-    const { Status: status, Answer: answers = [] } = await r.json();
-    const mx = answers.filter((a) => a.type === 15).map((a) => String(a.data).trim());
+    const { status, data: mx } = await records('MX', address.split('@')[1], ask);
     return status === 3 || (mx.length > 0 && mx.every((data) => /^\d+ \.$/.test(data)));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether an answer from this address can prove its sender (isGenuine in mail-answer.mjs). That takes a DMARC record of its
+ * domain or, when there is none, of the organization's domain above it (RFC 7489, 6.6.3). Any doubt is a no: nobody should
+ * be invited to write something that is dropped.
+ *
+ * Which domain is the organization's takes the Public Suffix List, and this has none. So it is the last two labels, such as
+ * example.com for mail.example.com. Never below a country (.uk), and never when the first of the two has three letters or
+ * fewer (uk.com): those may be endings that many share, and some of them have a DMARC record that counts for nobody else.
+ */
+export async function canProve(address, ask = fetch) {
+  const labels = lowerAscii(address.split('@')[1]).split('.');
+  const [name, ending] = labels.slice(-2);
+  const policies = async (domain) => {
+    const { status, data } = await records('TXT', '_dmarc.' + domain, ask);
+    if (status !== 0 && status !== 3) throw Error('DNS status ' + status);
+    // A long record comes in pieces, each in quotes.
+    return data.map((text) => text.replace(/^"|"$/g, '').replace(/"\s+"/g, '')).filter((text) => /^v=DMARC1\s*(?:;|$)/.test(text));
+  };
+  try {
+    let found = await policies(labels.join('.'));
+    if (!found.length && labels.length > 2 && name.length > 3 && ending.length > 2) found = await policies(name + '.' + ending);
+    // With two records none counts.
+    return found.length === 1 && /;\s*p\s*=\s*(?:none|quarantine|reject)\s*(?:;|$)/i.test(found[0]);
   } catch {
     return false;
   }
@@ -133,7 +167,7 @@ export async function sendMail(env, { address, language, key, said, ...links }) 
   }
 }
 
-/** A webhook's event when its signature over the raw body is ours and at most five minutes old, else undefined. */
+/** A webhook's event, { type, data }, when its signature over the raw body is ours and at most five minutes old, else undefined. */
 export async function signedEvent(env, headers, body, now = Date.now()) {
   const [id, at, signatures] = ['svix-id', 'svix-timestamp', 'svix-signature'].map((n) => headers.get(n) ?? '');
   const secret = /^whsec_([A-Za-z0-9+/=]+)$/.exec(env.RESEND_WEBHOOK_SECRET ?? '')?.[1];
@@ -145,7 +179,7 @@ export async function signedEvent(env, headers, body, now = Date.now()) {
   if (!signatures.split(' ').some((given) => same(given, want))) return;
   try {
     const { type, data } = JSON.parse(body);
-    return { type, mail: data?.tags?.mail };
+    return { type, data };
   } catch {
     /* not an event */
   }

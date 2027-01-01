@@ -4,5 +4,3 @@
 /.env*
 /public/bench/
 /public/frames/
-# what route-answers.mjs saves: every DNS record of a zone
-dns-records.jsonl

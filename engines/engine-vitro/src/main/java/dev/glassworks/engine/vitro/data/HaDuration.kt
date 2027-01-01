@@ -22,6 +22,16 @@ object HaDuration {
     /** `Math.round`: a half goes up. Adding 0.5 first would move a whole number too large for the sum. */
     private fun jsRound(v: Double): Double = floor(v).let { if (v - it >= 0.5) it + 1 else it }
 
+    /**
+     * `formatDurationLong` of whole [seconds] as `normalizeTimerDuration` splits them: "1 hour, 5 minutes, 30 seconds", without the
+     * parts that are 0 (`Intl.DurationFormat`, style "long"). Nothing for 0.
+     */
+    fun long(seconds: Long, locale: FrontendLocale = HaLocale.current): String {
+        val data = HaIntl.of(locale.language)
+        val parts = listOf(seconds / 3600 to "hour", seconds % 3600 / 60 to "minute", seconds % 60 to "second")
+        return data.listUnitLong(parts.filter { it.first > 0 }.map { (n, unit) -> data.unitAmount(n, unit) })
+    }
+
     /** Null when HA falls back to the sensor's numeric value and unit. */
     fun format(state: String, unit: String, precision: Int?, locale: FrontendLocale = HaLocale.current): String? {
         if (unit !in UNITS) return null

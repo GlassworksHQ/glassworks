@@ -1,0 +1,38 @@
+{
+ "title": "A distribution card whose entities are all at zero (#5712)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "distribution",
+  "title": "Power now",
+  "entities": [
+   "sensor.dryer_power",
+   "sensor.fan_power"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.dryer_power": {
+    "state": "0",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Dryer"
+    }
+   },
+   "sensor.fan_power": {
+    "state": "-3",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}

@@ -5,6 +5,7 @@
 import { redact } from '../../../tools/remote-bench/policy.mjs';
 import { cleanReportText, longestText } from '../public/kiln-report.mjs';
 import { lowerAscii, replyDomain, replyReady } from './mail.mjs';
+import { languages, mailWords } from './mail-words.mjs';
 
 /** More than anyone types. The rest is a long history below it. */
 const maxRead = 200_000;
@@ -19,22 +20,21 @@ export function replyToken(env, address) {
 
 const domainOf = (address) => lowerAscii(address.slice(address.lastIndexOf('@') + 1));
 /**
- * Whether the sender is who From says, by what the server that took the mail found about this very domain. DMARC ties the
- * two together. For a domain without DMARC, a good DKIM signature of that domain, or of the one above it, does. SPF alone
- * is about another address, the envelope's, so it never counts.
+ * Whether the sender is who From says, by what the server that took the mail found out itself. Both have to pass: DMARC, and a
+ * signature of the domain in From. SPF alone is about another address, the envelope's. A check that didn't work and any word
+ * that isn't known here are no proof.
+ *
+ * `gray` for DMARC isn't either, although it is also what a domain without DMARC gets. It can mean that the mail has more than
+ * one From as well, and Resend's list of headers has only one value for each name, so nobody here could tell.
  */
-export function isGenuine(from, { dmarc, from: about, dkim = [] }) {
-  const own = domainOf(from);
-  if (about !== own) return false;
-  return dmarc === 'pass' || (dmarc === 'none' && dkim.some((d) => d.includes('.') && (own === d || own.endsWith('.' + d))));
-}
+export const isGenuine = (auth) => auth?.dmarc === 'pass' && auth?.dkim === 'pass';
 
 /** An automatic answer, a mailing list or a bounce: nobody wrote it. `headers`: names in lower case, and their values. */
-export function isAutomatic(headers, envelopeFrom) {
+export function isAutomatic(headers) {
   const all = (name) => headers.filter(([key]) => key === name).map(([, value]) => value.trim().toLowerCase());
   return (
-    !envelopeFrom ||
-    /^(?:mailer-daemon|postmaster)@/i.test(envelopeFrom) ||
+    // Where a bounce of this mail would go. Nowhere, or to a server: it is one itself.
+    all('return-path').some((value) => /^<?\s*(?:>?$|(?:mailer-daemon|postmaster)@)/.test(value)) ||
     all('auto-submitted').some((value) => !/^no\b/.test(value)) ||
     all('precedence').some((value) => /^(?:bulk|junk|list|auto[_-]reply)\b/.test(value)) ||
     all('content-type').some((value) => value.startsWith('multipart/report')) ||
@@ -120,6 +120,16 @@ function nextLine(lines, i) {
   while (++i < lines.length) if (!blank(lines[i])) return lines[i];
 }
 
+/** A line that a mail app draws above a copy, maybe with "Original Message" in it. */
+const isRule = (line) => line.length <= maxLine && /^\s*(?:[_=-]{5,}|-{2,}[^-]{3,40}-{2,})\s*$/.test(line);
+/** "Glassworks wrote:", as mail apps say it in the languages of our mails. */
+const wroteLine = (text) => {
+  const line = text.replace(/<[^<>]*>/g, '').replace(/["\s]+/g, ' ').trim();
+  return /glassworks (?:wrote|a écrit|escribió|ha scritto|escreveu|pisze|napisał\S{0,5}) ?[:：]$/i.test(line) || /(?:schrieb|schreef|skrev) glassworks ?[:：]$/i.test(line);
+};
+const hasTime = (text) => /\b\d{1,2}[:.h]\d{2}\b/.test(text);
+const hasDate = (text) => /\b(?:\d{4}|\d{1,2}[./-]\d{1,2}[./-]\d{2})\b/.test(text);
+
 /** Where "On … Glassworks <…> wrote:" above our quoted mail begins, when the line at `end` is its last, else -1. */
 function attribution(lines, end) {
   if (!/[:：]$/.test(lines[end] ?? '') || lines[end].length > 400) return -1;
@@ -127,22 +137,22 @@ function attribution(lines, end) {
   let text = '';
   for (let i = end; i >= Math.max(0, end - 3) && lines[i].length <= maxLine && !blank(lines[i]) && !isQuote(lines[i]); i--) {
     text = lines[i] + ' ' + text;
-    const mine = text.toLowerCase().includes('@help.glassworks.dev');
-    // Our sender's name and a date. Without our address, only right above a quote: people write the name too.
-    if ((mine || (quoted && isQuote(quoted))) && /glassworks/i.test(text) && text.split(/\s+/).some((word) => /\d/.test(word) && !word.includes('@'))) return i;
+    const mine = text.toLowerCase().includes('@help.glassworks.dev') && /glassworks/i.test(text) && text.split(/\s+/).some((word) => /\d/.test(word) && !word.includes('@'));
+    // Without our address, it has to look just like a mail app's own line, and be right above a quote: people write our name too.
+    if (mine || (quoted && isQuote(quoted) && hasTime(text) && hasDate(text) && wroteLine(text))) return i;
   }
   return -1;
 }
 
 /** Where a copy of our mail begins that has no ">" before its lines, as Outlook writes it, else -1. */
 function copied(lines) {
-  // Outlook's names of fields, maybe in bold.
+  // Outlook's names of fields, in the languages of our mails, Danish and Japanese, maybe in bold.
   const label = (i) => ((lines[i]?.length ?? Infinity) <= maxLine ? lines[i].replace(/^[\s*]+/, '') : '');
   for (let i = 0; i < lines.length; i++) {
-    const head = /^(?:from|von|de|da|van|od|från)[*\s]*:/i.test(label(i)) && /glassworks/i.test(lines[i]);
+    const head = /^(?:from|von|de|da|van|od|från|fra|差出人)[*\s]*:/i.test(label(i)) && /glassworks/i.test(lines[i]);
     if (head && [1, 2, 3, 4].filter((n) => /^[\p{L} -]{2,20}[*\s]*:/u.test(label(i + n))).length >= 2) {
       let start = i;
-      while (start && (blank(lines[start - 1]) || (lines[start - 1].length <= maxLine && /^\s*(?:[_=-]{5,}|-{2,}[^-]{3,40}-{2,})\s*$/.test(lines[start - 1])))) start--;
+      while (start && (blank(lines[start - 1]) || isRule(lines[start - 1]))) start--;
       return start;
     }
     const start = attribution(lines, i);
@@ -152,12 +162,47 @@ function copied(lines) {
   return -1;
 }
 
+/** A line without what a mail app changes in it: spaces, line breaks, marks of a quote and of bold text. */
+const bare = (line) => line.toLowerCase().replace(/[\s>*_|]+/g, '');
+/** The fixed words of our mails. Some of them share a line. */
+const fixedWords = languages
+  .map((language) => mailWords(language))
+  .flatMap((w) => [...Object.values(w), w.where + w.once, w.rest + w.once])
+  .filter((words) => typeof words === 'string')
+  .map(bare)
+  .join('\n');
+const ownLink = /\.glassworks\.dev\/(?:reports#open=|mail\/stop\?t=|privacy)/i;
+
+/** Whether a quote is from our mail: at least half of its lines are in what we wrote. A few words of it prove nothing. */
+function isOurs(lines, known) {
+  let ours = 0,
+    others = 0;
+  for (const line of lines) {
+    const words = bare(line);
+    if (!words) continue;
+    if (ownLink.test(line)) ours++;
+    else if (!known.includes(words)) others++;
+    else if (words.length >= 20) ours++;
+  }
+  return ours > 0 && ours >= others;
+}
+
+const linesOf = (text) => text.slice(0, maxRead).replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').split('\n').map((line) => line.trimEnd());
+
+/** All of an answer, when nothing in it is new: better our own words again than none of theirs. */
+export function wholeText(text) {
+  const lines = linesOf(text);
+  return lines.some((line) => bare(line)) ? lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() : '';
+}
+
 /**
- * Only what is new in an answer. Goes what is certain: a copy of our mail at the end or the start, with the line that
- * introduces it, and a signature. Somebody who answers between our lines keeps the last few of each quoted part.
+ * Only what is new in an answer. Goes what is certain: a signature, and our own mail, with the line that introduces it. That
+ * is a quote below such a line, or one that says what we `wrote`. Any other quote is theirs, such as an error they copied,
+ * and stays whole. Somebody who answers between our lines keeps the last few of each part of ours.
  */
-export function newText(text) {
-  let lines = text.slice(0, maxRead).replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').split('\n').map((line) => line.trimEnd());
+export function newText(text, wrote = []) {
+  const known = [fixedWords, ...wrote.map(bare)].join('\n');
+  let lines = linesOf(text);
   const cut = copied(lines);
   if (cut >= 0) lines = lines.slice(0, cut);
   lines = withoutSignature(lines);
@@ -167,22 +212,28 @@ export function newText(text) {
     const quote = isQuote(line);
     if (blank(line) && parts.at(-1)?.quote !== false) continue;
     if (parts.at(-1)?.quote !== quote) {
+      let introduced = false;
       if (quote && parts.length) {
-        const own = parts.at(-1).lines;
-        const kept = withoutEnd(own);
+        let kept = withoutEnd(parts.at(-1).lines);
         const start = attribution([...kept, line], kept.length - 1);
-        parts.at(-1).lines = start >= 0 ? withoutEnd(kept.slice(0, start)) : kept;
-        if (!parts.at(-1).lines.length) parts.pop();
+        introduced = start >= 0;
+        if (introduced) {
+          kept = withoutEnd(kept.slice(0, start));
+          if (kept.length && isRule(kept.at(-1))) kept = withoutEnd(kept.slice(0, -1));
+        }
+        parts.at(-1).lines = kept;
+        if (!kept.length) parts.pop();
       }
-      parts.push({ quote, lines: [] });
+      parts.push({ quote, ours: introduced, lines: [] });
     }
     parts.at(-1).lines.push(line);
     if (i === lines.length - 1) parts.at(-1).lines = withoutEnd(parts.at(-1).lines);
   }
-  while (parts.at(-1)?.quote) parts.pop();
-  if (parts[0]?.quote && parts.length === 2) parts.shift();
-  const out = parts.map(({ quote, lines: own }) => {
-    if (!quote) return own.join('\n');
+  for (const part of parts) part.ours ||= part.quote && isOurs(part.lines, known);
+  while (parts.at(-1)?.ours) parts.pop();
+  if (parts[0]?.ours && !parts.slice(1).some((part) => part.ours)) parts.shift();
+  const out = parts.map(({ ours, lines: own }) => {
+    if (!ours) return own.join('\n');
     const words = own.filter((line) => line.replace(/[>\s]/g, ''));
     return (words.length > 3 ? '> …\n' : '') + words.slice(-3).join('\n');
   });
@@ -211,23 +262,20 @@ export const isFile = ({ name, type, id }) =>
   !(name === 'glassworks.png' || id === 'mark' || /^application\/(?:pgp-(?:keys|signature)|(?:x-)?pkcs7-signature)$/i.test(type ?? ''));
 
 /**
- * Puts a mail that came in into its report, or drops it. `mail`, as whoever received it read it:
- * `to` and `envelopeFrom` (the envelope's), `from` (the one address in From), `auth` ({ dmarc, from: the domain that is
- * about, dkim: the domains whose signature is good }), `headers`, `messageId`, `key`, the same when the same mail comes
- * again, and `read`, for its `text`, `html` and `files` (how many were added). Throws when it has to come again later.
+ * Puts a mail that came in for the address with this `token` into its report, or drops it. `mail`, as whoever received it
+ * read it: `from` (the one address in From), `auth` ({ dmarc, dkim }, what the receiving server found out), `headers`,
+ * `messageId`, `key`, the same when the same mail comes again, `text`, `html`, `files` (how many were added) and `wrote`, what
+ * we may have written in the mail it answers. Resolves to 'later' when it has to come again because the day is full.
  */
-export async function takeMail(env, box, mail) {
-  const { to, from, envelopeFrom, auth, headers, messageId, key, read } = mail;
-  const token = replyToken(env, to);
+export async function takeMail(env, box, token, { from, auth, headers, messageId, key, text, html, files, wrote }) {
   // Our own mails never come back in as an answer.
   const ours = [replyDomain(env), 'help.glassworks.dev'];
-  if (!token || !from || ours.includes(domainOf(from)) || !isGenuine(from, auth) || isAutomatic(headers, envelopeFrom)) return;
-  // Nothing a stranger wrote is worth the work of reading it.
-  if (!(await box.expectsAnswer(token, from))) return;
+  if (!from || ours.includes(domainOf(from)) || !isGenuine(auth) || isAutomatic(headers)) return;
   let answer;
   try {
-    const { files, ...parts } = await read();
-    answer = { ...keptText(newText(await textOf(parts))), files };
+    const all = await textOf({ text, html });
+    // With only our mail and a file, the file is the answer.
+    answer = { ...keptText(newText(all, wrote) || (files ? '' : wholeText(all))), files };
   } catch (error) {
     // It won't be any better next time.
     return console.warn('Mail not read', error?.name);
@@ -235,5 +283,5 @@ export async function takeMail(env, box, mail) {
   if (!answer.text && !answer.files) return;
   // Our next mail repeats it, so it must not hold anything but plain signs.
   if (/^<[!-;=?-~]{3,250}>$/.test(messageId ?? '')) answer.messageId = messageId;
-  if ((await box.takeAnswer(token, from, key, answer)) === 'later') throw Error('Too many answers today');
+  return box.takeAnswer(token, from, key, answer);
 }

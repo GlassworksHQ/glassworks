@@ -1,0 +1,149 @@
+{
+ "title": "A distribution card with more entities than two rows of its legend hold (#5712)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "distribution",
+  "title": "Loads",
+  "entities": [
+   "sensor.load_0",
+   "sensor.load_1",
+   "sensor.load_2",
+   "sensor.load_3",
+   "sensor.load_4",
+   "sensor.load_5",
+   "sensor.load_6",
+   "sensor.load_7",
+   "sensor.load_8",
+   "sensor.load_9",
+   "sensor.load_10",
+   "sensor.load_11"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.load_0": {
+    "state": "40",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Living room lamps"
+    }
+   },
+   "sensor.load_1": {
+    "state": "77",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Kitchen appliances"
+    }
+   },
+   "sensor.load_2": {
+    "state": "114",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Washing machine"
+    }
+   },
+   "sensor.load_3": {
+    "state": "151",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Dishwasher"
+    }
+   },
+   "sensor.load_4": {
+    "state": "188",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Upstairs landing"
+    }
+   },
+   "sensor.load_5": {
+    "state": "225",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Network cabinet"
+    }
+   },
+   "sensor.load_6": {
+    "state": "262",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Home office desk"
+    }
+   },
+   "sensor.load_7": {
+    "state": "299",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Garage freezer"
+    }
+   },
+   "sensor.load_8": {
+    "state": "336",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Garden pump"
+    }
+   },
+   "sensor.load_9": {
+    "state": "373",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Workshop heater"
+    }
+   },
+   "sensor.load_10": {
+    "state": "410",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Guest room heater"
+    }
+   },
+   "sensor.load_11": {
+    "state": "447",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Aquarium"
+    }
+   }
+  }
+ }
+}

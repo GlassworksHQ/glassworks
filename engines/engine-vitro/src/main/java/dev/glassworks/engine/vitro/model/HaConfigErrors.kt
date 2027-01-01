@@ -74,6 +74,9 @@ object HaConfigErrors {
         fun inDomain(vararg domains: String, message: String): String? =
             if (!truthy("entity") || domainOf("entity") !in domains) message else null
 
+        /** [inDomain] for one domain, in the words Home Assistant's cards share. */
+        fun inDomain(domain: String): String? = inDomain(domain, message = "Specify an entity from within the $domain domain")
+
         val SENSOR_DOMAINS: Set<String> get() = HaConfigErrors.SENSOR_DOMAINS
         val BUBBLE_ENTITY_TYPES: Set<String> get() = HaConfigErrors.BUBBLE_ENTITY_TYPES
         fun hasImage(raw: JSONObject, truthy: (String) -> Boolean): Boolean = HaConfigErrors.hasImage(raw, truthy)
@@ -83,6 +86,7 @@ object HaConfigErrors {
             HaConfigErrors.processConfigEntities(entities, checkEntityId)
         fun entityFilterError(raw: JSONObject): String? = HaConfigErrors.entityFilterError(raw)
         fun logbookError(raw: JSONObject): String? = HaConfigErrors.logbookError(raw)
+        fun distributionError(raw: JSONObject): String? = HaConfigErrors.distributionError(raw)
     }
 
     /** hui-picture-elements-card's and hui-picture-glance-card's image check. */
@@ -133,6 +137,14 @@ object HaConfigErrors {
         return processConfigEntities(e)
     }
 
+    /** [processConfigEntities] for an `entities` that's set, which has to be a list. */
+    private fun entitiesError(entities: Any): String? =
+        if (entities is JSONArray) processConfigEntities(entities) else "Entities need to be an array"
+
+    /** hui-distribution-card's `setConfig`: no `entities`, or an empty list, is its hint to add some. */
+    private fun distributionError(raw: JSONObject): String? = raw.opt("entities")
+        ?.takeUnless { it == JSONObject.NULL || it == false || it == "" || it == 0 || lengthOf(it) == 0 }?.let(::entitiesError)
+
     /** hui-logbook-card's `validateTarget`: no entities (an empty list) and no target is an error. */
     private fun logbookError(raw: JSONObject): String? {
         val message = "The provided target in the logbook card has no entities. Targets can include entities, devices, " +
@@ -145,7 +157,7 @@ object HaConfigErrors {
             return message
         }
         if (entities != null && entities != false && entities != "") {
-            return if (entities is JSONArray) processConfigEntities(entities) else "Entities need to be an array"
+            return entitiesError(entities)
         }
         // `config.target?.entity_id` when it's truthy: a null or empty one leaves the target to its other keys.
         if (target is JSONObject && target.opt("entity_id").let { it != null && it != JSONObject.NULL && it != "" && it != false }) {

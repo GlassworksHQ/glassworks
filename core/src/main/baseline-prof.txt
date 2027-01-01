@@ -45,6 +45,18 @@ HSPLdev/glassworks/dock/**;->**(**)**
 Ldev/glassworks/dock/**;
 HSPLdev/glassworks/brand/**;->**(**)**
 Ldev/glassworks/brand/**;
+HSPLdev/glassworks/i18n/**;->**(**)**
+Ldev/glassworks/i18n/**;
+HSPLdev/glassworks/page/**;->**(**)**
+Ldev/glassworks/page/**;
+HSPLdev/glassworks/relays/**;->**(**)**
+Ldev/glassworks/relays/**;
+
+# The shards: their host reads what's installed and starts it with the app (core's shards, libs/shard-sdk, libs/shard-format)
+HSPLdev/glassworks/shards/**;->**(**)**
+Ldev/glassworks/shards/**;
+HSPLdev/glassworks/shard/**;->**(**)**
+Ldev/glassworks/shard/**;
 
 # The libraries the core starts: the ESPHome API server, the websocket client and the synced player Sendspin plays
 # through (libs/esphome-api, libs/sendspin, libs/synced-audio)

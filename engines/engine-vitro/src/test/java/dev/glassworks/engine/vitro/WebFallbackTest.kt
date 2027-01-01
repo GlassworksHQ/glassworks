@@ -1119,7 +1119,7 @@ class WebFallbackTest {
     @Test fun aBuiltInCardNestedInAStackOrAutoEntitiesCounts() {
         fun reason(card: String) = WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject("""{"cards": [$card]}""")))
         assertEquals("the built-in `map` card", reason("""{"type": "vertical-stack", "cards": [{"type": "tile"}, {"type": "map"}]}"""))
-        assertEquals("the built-in `distribution` card", reason("""{"type": "conditional", "conditions": [], "card": {"type": "distribution"}}"""))
+        assertEquals("the built-in `recovery-mode` card", reason("""{"type": "conditional", "conditions": [], "card": {"type": "recovery-mode"}}"""))
         assertEquals("the built-in `map` card", reason("""{"type": "custom:auto-entities", "card": {"type": "map"}, "filter": {"include": [{"domain": "person"}]}}"""))
         assertEquals("the built-in `map` card", reason("""{"type": "custom:layout-card", "layout_type": "masonry", "cards": [{"type": "map"}]}"""))
         assertNull("a custom card goes to its island", reason("""{"type": "custom:acme-card"}"""))
@@ -1953,7 +1953,7 @@ class WebFallbackTest {
         "energy-solar-consumed-gauge", "energy-self-sufficiency-gauge", "energy-solar-graph", "energy-sources-table",
         "energy-usage-graph", "energy-sankey", "water-sankey", "water-flow-sankey", "power-sources-graph", "power-sankey",
         // From 2026.12 on.
-        "gas-sankey", "gas-flow-sankey",
+        "gas-sankey", "gas-flow-sankey", "timer-list",
         // From 2027.1 on.
         "energy-heat-graph", "energy-resource-graph", "heat-sankey", "energy-resource-sankey", "energy-resource-flow-sankey",
         "gas-devices-graph", "gas-devices-detail-graph", "water-devices-graph", "water-devices-detail-graph", "heat-devices-graph", "heat-devices-detail-graph",
@@ -2014,7 +2014,8 @@ class WebFallbackTest {
         "energy-heat-graph", "energy-resource-graph", "heat-sankey", "energy-resource-sankey", "energy-resource-flow-sankey",
         "gas-devices-graph", "gas-devices-detail-graph", "water-devices-graph", "water-devices-detail-graph", "heat-devices-graph", "heat-devices-detail-graph" -> """{"type": "$type", "resource": "heat"}"""
         "empty-state" -> """{"type": "$type", "title": "Welcome"}"""
-        "toggle-group" -> """{"type": "$type", "entities": ["light.lounge_lamp"]}"""
+        "timer-list" -> """{"type": "$type", "entity": "timer_list.kitchen"}"""
+        "toggle-group", "distribution" -> """{"type": "$type", "entities": ["light.lounge_lamp"]}"""
         "iframe" -> """{"type": "$type", "url": "https://example.com/"}"""
         "date", "shortcut", "section" -> """{"type": "$type"}"""
         "shopping-list" -> """{"type": "$type"}"""

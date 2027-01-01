@@ -159,6 +159,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A section inside a sections view's sidebar draws its `background` (`hui-view-sidebar.ts` uses `renderSectionContainer`). */
     SECTION_SIDEBAR_BACKGROUND(2026, 11),
 
+    /** A distribution card's collapsed legend shows what fits in two rows, or three in a narrow card. Before, its first ten entries, or six on a phone. */
+    DISTRIBUTION_LEGEND_ROWS(2026, 11),
+
     /** Tapping the selected dashboard tab no longer scrolls to the top. */
     KEEP_SELECTED_TAB_SCROLL(2026, 11),
 
@@ -264,6 +267,12 @@ enum class HaChange(val year: Int, val month: Int) {
      * doesn't stream.
      */
     CAMERA_STREAM_STATE(2026, 12),
+
+    /** The timer list card and its domain. Before, Home Assistant shows its error card. */
+    TIMER_LIST(2026, 12),
+
+    /** A distribution card starts with its whole legend where `expand_legend` says so. Before, it has no such option. */
+    DISTRIBUTION_EXPAND_LEGEND(2026, 12),
 
     /** The History panel's zoom bar is seen only while the charts are zoomed or it's held; before, always. */
     HISTORY_ZOOM_BAR_HIDES(2026, 12),

@@ -143,9 +143,12 @@ describe('frame designs', () => {
     }
   });
 
-  it('shows the Dahua’s Vitro result while its web grade is pending', () => {
-    expect(CLARITY['dahua-vth5341g']).toBeUndefined();
-    expect(VITRO_CLARITY['dahua-vth5341g']).toMatchObject({ state: 'graded', grade: 'A', provisional: false });
+  it.each([
+    ['dahua-vth5341g', 'A'],
+    ['sonoff-nspanel-pro-120', 'C'],
+  ])('shows the Vitro result for %s while its web grade is pending', (id, grade) => {
+    expect(CLARITY[id]).toBeUndefined();
+    expect(VITRO_CLARITY[id]).toMatchObject({ state: 'graded', grade, provisional: false });
   });
 
   it('knows which frames have a Vitro Clarity result, and shows it only where frame.json publishes it', () => {

@@ -38,7 +38,9 @@
     "statistic",
     "date",
     "plant-status",
+    "distribution",
     "toggle-group",
+    "timer-list",
     "shortcut",
     "alert",
     "home-summary",
@@ -98,11 +100,9 @@
     ]
   },
   "haOnlyCoreTypes": [
-    "distribution",
     "error",
     "map",
-    "recovery-mode",
-    "timer-list"
+    "recovery-mode"
   ],
   "nativeHacsTypes": [
     "custom:mushroom-entity-card",
@@ -2574,6 +2574,29 @@
           }
         ],
         "why": "a row's or glance entity's icon takes HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default"
+      },
+      "distributionEntity": {
+        "anyOf": [
+          {
+            "entity": [
+              "*"
+            ]
+          },
+          {
+            "keys": {
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "name": "@name",
+              "color": "@cssColor"
+            },
+            "required": [
+              "entity"
+            ]
+          }
+        ]
       },
       "glanceEntity": {
         "anyOf": [
@@ -11255,6 +11278,21 @@
           "name": "@name"
         }
       },
+      "distribution": {
+        "keys": {
+          "title": "text",
+          "entities": {
+            "list": "@distributionEntity"
+          },
+          "expand_legend": {
+            "values": [
+              true,
+              false
+            ],
+            "note": "Read from 2026.12 on (HaChange.DISTRIBUTION_EXPAND_LEGEND); before, neither HA's card nor Vitro's has the option"
+          }
+        }
+      },
       "toggle-group": {
         "keys": {
           "title": "text",
@@ -11267,6 +11305,18 @@
           },
           "color": "@cssColor",
           "vertical": "@displayFlag"
+        }
+      },
+      "timer-list": {
+        "keys": {
+          "entity": "any",
+          "title": "text",
+          "hide_create": {
+            "values": [
+              true,
+              false
+            ]
+          }
         }
       },
       "updates": {
@@ -15768,6 +15818,23 @@
         "view_layout",
         "visibility"
       ],
+      "distribution": [
+        "card_mod",
+        "disabled",
+        "entities",
+        "entity_id",
+        "expand_legend",
+        "grid_options",
+        "index",
+        "layout_options",
+        "style",
+        "theme",
+        "title",
+        "type",
+        "view_index",
+        "view_layout",
+        "visibility"
+      ],
       "empty-state": [
         "buttons",
         "card_mod",
@@ -16244,6 +16311,23 @@
         "time_format",
         "type",
         "vertical",
+        "view_index",
+        "view_layout",
+        "visibility"
+      ],
+      "timer-list": [
+        "card_mod",
+        "disabled",
+        "entity",
+        "entity_id",
+        "grid_options",
+        "hide_create",
+        "index",
+        "layout_options",
+        "style",
+        "theme",
+        "title",
+        "type",
         "view_index",
         "view_layout",
         "visibility"
