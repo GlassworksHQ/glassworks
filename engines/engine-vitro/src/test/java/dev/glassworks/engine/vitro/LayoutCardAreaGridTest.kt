@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.HaCssGrid
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.HostViewport
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -272,6 +273,58 @@ class LayoutCardAreaGridTest {
         assertArrayEquals(intArrayOf(214, 74, 192, 28), relRect(boxes[1], view))
         assertArrayEquals(intArrayOf(4, 124, 192, 28), relRect(boxes[2], view)) // stretched to 40 - 12 = 28
     }
+
+    /** Fixed and `auto` rows mixed, with spanning cards: Chromium 155 and Firefox 159's rows, with an 8 px gap. */
+    @Test fun autoRowsBesideFixedOnesGrowAsBrowsersGrowThem() {
+        fun rows(tracks: String, vararg items: Triple<Int, Int, Int>) = LayoutCardAreaGrid.parseRowTracks(tracks, 14f).let { t ->
+            LayoutCardAreaGrid.sizeRows(t.size, t, items.map { (row, span, h) -> HaCssGrid.Item(row, span, h) }, 8.0, 1f)
+        }
+        // A taller card grows the row nothing filled yet, not the two a shorter card beside it did.
+        assertArrayEquals(doubleArrayOf(40.0, 56.0, 56.0, 56.0), rows("40px auto auto auto", Triple(0, 1, 30), Triple(1, 2, 120), Triple(1, 3, 184)), 0.01)
+        // A row one card sized keeps its height while another can grow.
+        assertArrayEquals(doubleArrayOf(48.0, 119.0, 19.0), rows("auto 119px auto", Triple(0, 3, 202), Triple(0, 1, 48), Triple(0, 3, 57)), 0.01)
+        assertArrayEquals(doubleArrayOf(40.0, 145.0, 88.0), rows("40px auto auto", Triple(2, 1, 88), Triple(1, 2, 241), Triple(0, 1, 227)), 0.01)
+        assertArrayEquals(doubleArrayOf(0.0, 102.0, 163.0), rows("auto 102px auto", Triple(0, 3, 281), Triple(0, 2, 25), Triple(1, 1, 127)), 0.01)
+        // Two cards of one span count together: the taller share, not their sum.
+        assertArrayEquals(doubleArrayOf(102.0, 141.0, 135.5), rows("102px auto auto", Triple(0, 3, 190), Triple(0, 2, 251), Triple(1, 2, 279)), 0.51)
+    }
+
+    private fun aShortCardKeepsItsHeightBesideATallerOne() {
+        val c = ctx()
+        val d = c.context.resources.displayMetrics.density
+        val boxes = LinkedHashMap<String, StubBox>()
+        val cfg = LovelaceParser.parseCard(
+            JSONObject(
+                """{"type": "custom:layout-card", "layout_type": "custom:grid-layout",
+                    "layout": {"margin": 0, "padding": 0, "grid-template-columns": "1fr 1fr", "grid-gap": "8px",
+                        "grid-template-rows": "40px auto auto auto", "grid-template-areas": "\"head head\"\n\"short tall\"\n\"short tall\"\n\". tall\""},
+                    "cards": [{"type": "tile", "entity": "light.head", "view_layout": {"grid-area": "head"}},
+                        {"type": "tile", "entity": "light.short", "view_layout": {"grid-area": "short"}},
+                        {"type": "tile", "entity": "light.tall", "view_layout": {"grid-area": "tall"}}]}""",
+            ),
+        )
+        val view = LayoutCardView(c, cfg, { card ->
+            // Each with its card margin, 4 px above and 8 below: 120 and 184.
+            val h = when (card.entity) { "light.short" -> 108; "light.tall" -> 172; else -> 20 }
+            StubBox(c.context, (h * d).roundToInt()).also { boxes[card.entity!!] = it }
+        }, widthDp = 410)
+        layOut(view, (410 * d).roundToInt())
+        fun near(what: String, css: Int, px: Int) = assertTrue("$what at $d: $px px for $css CSS px", kotlin.math.abs(px - css * d) <= 1.01f)
+        near("the header", 28, boxes.getValue("light.head").height)
+        near("the short card", 108, boxes.getValue("light.short").height)
+        near("the tall card", 172, boxes.getValue("light.tall").height)
+        near("the grid", 232, view.measuredHeight)
+    }
+
+    @Test fun aShortCardBesideATallerOneUnderAFixedRow() = aShortCardKeepsItsHeightBesideATallerOne()
+
+    @Test @Config(qualifiers = "213dpi") fun aShortCardBesideATallerOneUnderAFixedRowAt1_33() = aShortCardKeepsItsHeightBesideATallerOne()
+
+    @Test @Config(qualifiers = "hdpi") fun aShortCardBesideATallerOneUnderAFixedRowAt1_5() = aShortCardKeepsItsHeightBesideATallerOne()
+
+    @Test @Config(qualifiers = "xhdpi") fun aShortCardBesideATallerOneUnderAFixedRowAt2() = aShortCardKeepsItsHeightBesideATallerOne()
+
+    @Test @Config(qualifiers = "420dpi") fun aShortCardBesideATallerOneUnderAFixedRowAt2_625() = aShortCardKeepsItsHeightBesideATallerOne()
 
     @Test fun mediaQuerySwitchesAreasWithoutRebuildingCards() {
         val c = ctx()

@@ -119,7 +119,7 @@ const commitOf = (dir) => execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], 
 const FE = "src/panels/lovelace";
 /** Built-in HA frontend cards extracted from home-assistant/frontend. */
 const BUILTIN_CARDS = [
-  "alarm-panel", "alert", "area", "button", "calendar", "clock", "conditional", "date", "discovered-devices",
+  "alarm-panel", "alert", "area", "button", "calendar", "clock", "conditional", "date", "discovered-devices", "distribution",
   "empty-state", "energy-carbon-consumed-gauge", "energy-compare", "energy-date-selection", "energy-devices-detail-graph", "energy-devices-graph",
   "energy-distribution", "energy-gas-graph", "energy-grid-balance", "energy-grid-neutrality-gauge", "energy-sankey", "energy-self-sufficiency-gauge",
   "energy-solar-consumed-gauge", "energy-solar-graph", "energy-sources-table", "energy-usage-graph", "energy-water-graph", "entities", "entity", "entity-button", "entity-filter", "gas-flow-sankey", "gas-sankey", "gauge", "glance", "grid",

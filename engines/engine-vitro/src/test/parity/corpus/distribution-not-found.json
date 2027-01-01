@@ -1,0 +1,15 @@
+{
+ "title": "A distribution card whose one entity does not exist (#5712)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "distribution",
+  "entities": [
+   "sensor.missing_power"
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

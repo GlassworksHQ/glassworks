@@ -18,7 +18,7 @@ until entity names are translated.
 | Settings → Devices & services | Instellingen → Apparaten en diensten | HA |
 | dashboard | dashboard | HA |
 | entity / area | entiteit / ruimte | HA |
-| blueprint | blauwdruk | HA |
+| blueprint | blueprint (de blueprint) | HA |
 | backup | back-up | HA |
 | update | update (de update), bijwerken | HA |
 | restart | herstarten |  |

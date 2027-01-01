@@ -12,6 +12,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.frame.Capability
 import dev.glassworks.pane.PaneContext
+import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.shellyx1i.ShellyX1iApp
 import dev.glassworks.shellyxl.relay.RelayPane
@@ -120,6 +121,30 @@ class ShellyX1iFrameTest {
             setOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK, "relay_1_name", "relay_2_name"),
             section.covers,
         )
+    }
+
+    /** What the firmware says about the base decides the relays; the host has no relay nodes, which count as "can't be read". */
+    @Test fun theWallBaseComesFromTheFirmware() {
+        val ctx = PaneContext(
+            app, { error("no prefs") },
+            DeviceIdentity("x1i", "X1i", "02:00:00:00:00:01", "x", "x", "Shelly", "Wall Display X1i", 0),
+            publishStates = {}, emit = {}, entitiesChanged = {}, sendEvent = { _, _ -> },
+            build = AppBuild("0.1.0", 1, debug = true),
+        )
+        val device = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
+        fun row(number: String): String {
+            val frame = ShellyX1iFrame(app, prop = { if (it == "ro.hardware.power.board.mv") number else "" })
+            val page = frame.paneDefinitions(app).single().settings(frame.panes(ctx, device).single()).single()
+            return page.items.filterIsInstance<SettingsItem.Info>().first { it.title() == "Wall base" }.detail()
+        }
+        try {
+            assertEquals(
+                listOf("One output", "Two outputs", "Dimmer", "None", "Not detected"),
+                listOf("166", "300", "400", "3300", "").map(::row),
+            )
+        } finally {
+            device.shutdownNow()
+        }
     }
 
     @Test fun defaultVitroEnabledRespectsExplicitChoice() {

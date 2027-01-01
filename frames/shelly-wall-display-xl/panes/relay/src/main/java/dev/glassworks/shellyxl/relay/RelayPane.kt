@@ -23,8 +23,8 @@ private val T = Catalog("relay")
  * The relay pane: the panel's mains relay, its wall switch input, its four bezel buttons and their LEDs, as Home
  * Assistant entities, with optional local linking that works even when Home Assistant is unreachable.
  *
- * - **Relay** (`relay_1`, and optional `relay_2` on dual-relay bases): switch(es). Read at start and every [pollMs];
- *   starting, stopping or restarting never writes them.
+ * - **Relay** (`relay_1`, and optional `relay_2` on dual-relay bases): switch(es), as many as the [WallBase] has on a
+ *   panel whose base can be changed. Read at start and every [pollMs]; starting, stopping or restarting never writes them.
  * - **Wall switch** (`switch_input_1`): a binary sensor, unknown until the switch first changes. When
  *   [RelayConfig.switchLinked] is on, each state change also toggles `relay_1` locally.
  * - **Button 1** to **Button 4** (`button_1` … `button_4`): event entities, `press` and `long_press`.
@@ -46,6 +46,8 @@ class RelayPane(
     private val config: RelayConfig = MemoryRelayConfig(),
     private val buttonCount: Int = RelayKeys.BUTTONS.size,
     private val relay2: RelayDriver? = null,
+    /** What the panel says about its base ([BaseReport.read]). Asked only with a [relay2]. */
+    private val baseReport: () -> String? = { "" },
 ) : Pane, LocalRelays {
     override val id = "relay"
 
@@ -88,17 +90,59 @@ class RelayPane(
     /** The bezel LED [n] (`1..buttonCount`) as last read: true lit, false off, null unknown. */
     fun ledOn(n: Int): Boolean? = synchronized(lock) { ledStates.getOrNull(n - 1) }
 
-    // Keep existing installations dual until the person chooses a base. Never rename relay 1 in HA.
-    internal val wallBase: WallBase get() = config.wallBase ?: WallBase.TWO
-    private val hasSecond: Boolean get() = relay2 != null && wallBase == WallBase.TWO
+    /** The relays that have a control: in the lists, on the page and in Home Assistant. Never rename relay 1 there. */
+    private data class Controls(val first: Boolean, val second: Boolean)
+
+    /** What the panel said about its base. Null while it hasn't, which [settleBaseLocked] asks about again for a while. */
+    private var report: String? = if (relay2 == null) "" else baseReport()
+    private var reportWaits = REPORT_WAITS
+
+    /** The base the panel found, or null when it couldn't tell. */
+    @Volatile internal var wallBase: WallBase? = WallBase.of(report)
+        private set
+
+    @Volatile private var controls = wantedControls()
+    private val hasFirst: Boolean get() = controls.first
+    private val hasSecond: Boolean get() = controls.second
+
+    /** A relay the base doesn't have still has its control, as [wantedControls] says. */
+    internal val holdsControl: Boolean
+        get() = wallBase?.takeIf { relay2 != null }?.let { controls != Controls(it.outputs > 0, it.outputs > 1) } ?: false
+
+    /**
+     * The controls for the base. An unknown one keeps both. A relay that is on, or can't be read, never loses its
+     * control: a base read wrong must not leave a load running with nothing to turn it off.
+     */
+    private fun wantedControls(): Controls {
+        val second = relay2 ?: return Controls(first = true, second = false)
+        val outputs = wallBase?.outputs ?: return Controls(first = true, second = true)
+        return Controls(first = outputs > 0 || relay.read() != false, second = outputs > 1 || second.read() != false)
+    }
+
+    /**
+     * On each [refresh]: takes a late [report], and leaves out a control that was kept only while its relay was on.
+     * It never adds one. True when the controls changed.
+     */
+    private fun settleBaseLocked(): Boolean {
+        if (report == null && reportWaits > 0) {
+            reportWaits--
+            report = baseReport()
+            wallBase = WallBase.of(report)
+        }
+        if (!holdsControl) return false
+        val before = controls
+        val wanted = wantedControls()
+        controls = Controls(before.first && wanted.first, before.second && wanted.second)
+        return controls != before
+    }
 
     private val allRelays = listOfNotNull(
         LocalRelay(1, on = { relayOn }, set = ::setRelay, name = { names[1] }),
         relay2?.let { LocalRelay(2, on = { relay2On }, set = ::setRelay2, name = { names[2] }) },
     )
 
-    private val firstOnly = allRelays.take(1)
-    override val localRelays: List<LocalRelay> get() = if (hasSecond) allRelays else firstOnly
+    override val localRelays: List<LocalRelay>
+        get() = controls.let { c -> allRelays.filter { if (it.number == 1) c.first else c.second } }
 
     val relayEntity = if (relay2 != null) {
         SwitchEntity(
@@ -151,37 +195,10 @@ class RelayPane(
     private val secondName = relay2Entity?.let { names.entity(2, it) }
 
     override fun entities(): List<ApiEntity> {
-        val dual = hasSecond
-        return listOfNotNull(relayEntity, relay2Entity?.takeIf { dual }, switchEntity) +
-            buttonEntities + ledEntities + listOf(switchLinkEntity) + buttonModeEntities +
-            listOfNotNull(firstName, secondName?.takeIf { dual })
-    }
-
-    /** Check the latch on the device thread, under the same lock as commands already on their way. */
-    internal fun selectBase(base: WallBase, done: (String?) -> Unit) {
-        val task = Runnable { done(changeBase(base)) }
-        if (poll == null) task.run() else poll.execute(task)
-    }
-
-    private fun changeBase(base: WallBase): String? {
-        val driver = relay2 ?: return null
-        val problem = synchronized(lock) {
-            if (wallBase == base) {
-                if (config.wallBase == null) config.wallBase = base
-                return null
-            }
-            val state = driver.read()
-            if (base == WallBase.ONE && state != false) {
-                relay2On = state
-                if (state == true) T("relay.base.live") else T("relay.base.unknown")
-            } else {
-                relay2On = state.takeIf { base == WallBase.TWO }
-                config.wallBase = base
-                null
-            }
-        }
-        if (problem == null) ctx.entitiesChanged() else ctx.publishStates()
-        return problem
+        val (first, second) = controls
+        return listOfNotNull(relayEntity.takeIf { first }, relay2Entity?.takeIf { second }, switchEntity) +
+            buttonEntities + ledEntities + listOfNotNull(switchLinkEntity.takeIf { first }) + buttonModeEntities +
+            listOfNotNull(firstName.takeIf { first }, secondName?.takeIf { second })
     }
 
     /** Reads the relay and LEDs (never writes them), then listens to the wall switch and the buttons. */
@@ -225,7 +242,10 @@ class RelayPane(
 
     /** Writes relay 1 and mirrors the resulting state to any bezel button in [ButtonMode.RELAY]. */
     fun setRelay(on: Boolean) {
-        synchronized(lock) { writeRelayLocked(on) }
+        synchronized(lock) {
+            if (!hasFirst) return // As in setRelay2.
+            writeRelayLocked(on)
+        }
         ctx.publishStates()
     }
 
@@ -246,6 +266,7 @@ class RelayPane(
     }
 
     private fun toggleRelayLocked(): Boolean {
+        if (!hasFirst) return false
         val current = relayOn ?: relay.read() ?: return false
         writeRelayLocked(!current)
         return true
@@ -287,8 +308,10 @@ class RelayPane(
 
     /** Reads the relay(s) and LEDs again and tells Home Assistant when any changed. */
     fun refresh(syncRelayLeds: Boolean = false) {
+        var relisted = false
         val changed = synchronized(lock) {
-            val nowRelay = relay.read()
+            relisted = settleBaseLocked()
+            val nowRelay = if (hasFirst) relay.read() else null
             val nowRelay2 = if (hasSecond) relay2?.read() else null
             val nowLeds = leds.map { it.read() }
             var any = false
@@ -314,7 +337,7 @@ class RelayPane(
             showRelayOnBorrowedLedLocked()
             any || ledStates.getOrNull(0) != own
         }
-        if (changed) ctx.publishStates()
+        if (relisted) ctx.entitiesChanged() else if (changed) ctx.publishStates()
     }
 
     private fun writeRelayLocked(on: Boolean) {
@@ -344,7 +367,7 @@ class RelayPane(
             if (closed == switchClosed) return
             switchClosed = closed
         }
-        if (config.switchLinked) {
+        if (config.switchLinked && hasFirst) {
             toggleRelay()
         } else {
             ctx.publishStates()
@@ -395,6 +418,9 @@ class RelayPane(
 
         /** How often the relay and LED nodes are read again, for a change nobody told the pane about. */
         const val POLL_MS = 5_000L
+
+        /** How many of those reads also ask for a base the panel hasn't told yet, as just after a restart: two minutes. */
+        private const val REPORT_WAITS = 24
 
         private const val TAG = "Glassworks.Relay"
     }

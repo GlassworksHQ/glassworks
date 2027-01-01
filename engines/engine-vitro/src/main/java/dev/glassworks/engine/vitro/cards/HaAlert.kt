@@ -29,7 +29,7 @@ import kotlin.math.ceil
  * `ha-alert` (error by default): 8 px around, its type's color at 12 % over it (4 px corners), the type's 24 px icon in
  * that color, and its 14 px text 8 px from the icon on GeckoView's normal lines, broken inside a word too wide for one.
  */
-internal class HaAlert(private val ctx: VitroCardContext, private val type: String = "error") : MirrorLinearLayout(ctx.context) {
+internal class HaAlert(private val ctx: VitroCardContext, private val type: String = "error", weight: Int = Inter.REGULAR) : MirrorLinearLayout(ctx.context) {
     // `ha-alert`'s icon (`color:`) and tint (`::after { background-color: }`) for its type: info, warning, error, success.
     private val severityColor get() = when (type) {
         "info" -> ctx.liveColor("info-color")
@@ -60,7 +60,7 @@ internal class HaAlert(private val ctx: VitroCardContext, private val type: Stri
     private val text = GeckoWrapText(ctx.context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, words * ctx.theme.fontScale)
         setTextColor(ctx.cardInk)
-        pageFont(ctx, Inter.REGULAR)
+        pageFont(ctx, weight)
         includeFontPadding = false
         // `.main-content { overflow-wrap: anywhere; word-break: break-word }`: a word wider than the line (a URL, a
         // path, an error code at a narrow card) breaks inside, never cut with an "…".

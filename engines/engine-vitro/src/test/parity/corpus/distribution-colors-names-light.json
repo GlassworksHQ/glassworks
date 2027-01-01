@@ -1,0 +1,63 @@
+{
+ "title": "A distribution card in light: colors of its own, a name, and no title (#5712)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "dark": false,
+ "card": {
+  "type": "distribution",
+  "entities": [
+   {
+    "entity": "sensor.oven_power",
+    "name": "Baking",
+    "color": "deep-orange"
+   },
+   {
+    "entity": "sensor.heat_pump_power",
+    "color": "#4269d0"
+   },
+   {
+    "entity": "sensor.office_power",
+    "name": {
+     "type": "entity"
+    },
+    "color": "teal"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.oven_power": {
+    "state": "1.25",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "kW",
+     "device_class": "power",
+     "friendly_name": "Oven"
+    }
+   },
+   "sensor.heat_pump_power": {
+    "state": "830",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Heat pump"
+    }
+   },
+   "sensor.office_power": {
+    "state": "215.4",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Office"
+    }
+   }
+  }
+ }
+}

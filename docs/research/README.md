@@ -393,6 +393,7 @@ This page is the index of every note. Notes about one device live with its frame
 | File | What's in it |
 |---|---|
 | [hardware.md](../../frames/shelly-wall-display-x1i/research/hardware.md) | Day-1 bench bring-up on the RK3326-based Shelly Wall Display X1i (`SAWD-6A1XX10EU0`, codename `Cally`): rear pinhole RockUSB Loader (`2207:330d`), unsigned dual-copy legacy `LOADER` U-Boot with 32 MiB read wall lifted by `@glassworks/rockusb`, verified full stock backup + restore, Stargate 2.7.1 Device Owner guard, and hardware interface inventory (active-high `/sys/class/strelay/relay1..2`, inverted proximity, `event5` `KEY_F11`/`KEY_F12`, `/dev/ttyS5`, upright 720×720 RSCE splash, FBE `/data`) (verified, 2026-12-20) |
+| [wall-base.md](../../frames/shelly-wall-display-x1i/research/wall-base.md) | How the X1i and X2i tell which power base is behind them: the read-only property Shelly's firmware sets at boot (verified for the one-output base on both), the values for two outputs, a dimmer and no base (read in Shelly's app, untested), and whether an app may read it on Android 11 |
 
 ### Shelly Wall Display X2i ([`frames/shelly-wall-display-x2i/`](../../frames/shelly-wall-display-x2i/README.md#research-notes))
 

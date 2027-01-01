@@ -1,0 +1,555 @@
+{
+ "case": "distribution-legend-expanded",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "192b71141afbd8c84ebd507047806e7ea27378aa333ea14136ba76e74a4aa740",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.4",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 226
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 209.05,
+   "type": "hui-distribution-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Living room lamps",
+   "x": 33,
+   "y": 45,
+   "w": 98.42,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "40 W",
+   "x": 139.42,
+   "y": 45,
+   "w": 27.09,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Kitchen appliances",
+   "x": 194.52,
+   "y": 45,
+   "w": 101,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "77 W",
+   "x": 303.52,
+   "y": 45,
+   "w": 27.09,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Washing machine",
+   "x": 33,
+   "y": 76.19,
+   "w": 94.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "114 W",
+   "x": 135.84,
+   "y": 76.19,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Dishwasher",
+   "x": 197.69,
+   "y": 76.19,
+   "w": 62.34,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "151 W",
+   "x": 268.03,
+   "y": 76.19,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Upstairs landing",
+   "x": 329.88,
+   "y": 76.19,
+   "w": 86.38,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "188 W",
+   "x": 424.25,
+   "y": 76.19,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Network cabinet",
+   "x": 33,
+   "y": 107.38,
+   "w": 87.17,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "225 W",
+   "x": 128.17,
+   "y": 107.38,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Home office desk",
+   "x": 190.02,
+   "y": 107.38,
+   "w": 93.34,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "262 W",
+   "x": 291.36,
+   "y": 107.38,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garage freezer",
+   "x": 353.2,
+   "y": 107.38,
+   "w": 78.22,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "299 W",
+   "x": 439.42,
+   "y": 107.38,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garden pump",
+   "x": 33,
+   "y": 138.56,
+   "w": 71.97,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "336 W",
+   "x": 112.97,
+   "y": 138.56,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Workshop heater",
+   "x": 174.81,
+   "y": 138.56,
+   "w": 90.64,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "373 W",
+   "x": 273.45,
+   "y": 138.56,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Guest room heater",
+   "x": 335.3,
+   "y": 138.56,
+   "w": 99.19,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "410 W",
+   "x": 442.48,
+   "y": 138.56,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Aquarium",
+   "x": 33,
+   "y": 172.3,
+   "w": 51.91,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "447 W",
+   "x": 92.91,
+   "y": 172.3,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Less",
+   "x": 146.75,
+   "y": 172.3,
+   "w": 25.86,
+   "h": 14,
+   "size": 12.25,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.load_0": {
+   "s": "40",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Living room lamps"
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  },
+  "sensor.load_1": {
+   "s": "77",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Kitchen appliances"
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  },
+  "sensor.load_10": {
+   "s": "410",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Guest room heater"
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  },
+  "sensor.load_11": {
+   "s": "447",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Aquarium"
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  },
+  "sensor.load_2": {
+   "s": "114",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Washing machine"
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  },
+  "sensor.load_3": {
+   "s": "151",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Dishwasher"
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  },
+  "sensor.load_4": {
+   "s": "188",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Upstairs landing"
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  },
+  "sensor.load_5": {
+   "s": "225",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Network cabinet"
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  },
+  "sensor.load_6": {
+   "s": "262",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Home office desk"
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  },
+  "sensor.load_7": {
+   "s": "299",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Garage freezer"
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  },
+  "sensor.load_8": {
+   "s": "336",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Garden pump"
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  },
+  "sensor.load_9": {
+   "s": "373",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Workshop heater"
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "power": {
+      "default": "mdi:flash"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

@@ -16,7 +16,6 @@ import dev.glassworks.engine.vitro.ui.OwnHeight
 import dev.glassworks.engine.vitro.ui.HaCssGrid
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
-import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
@@ -357,8 +356,7 @@ internal class LayoutCardAreaGrid(
         }
 
         /**
-         * Sizes [totalRows] rows combining fixed rows ([RowTrack.fixedDp]) with `auto` rows (CSS Grid §11.5).
-         * When all rows are `auto`, delegates directly to [HaCssGrid.rowsExact].
+         * Sizes [totalRows] rows, fixed ones ([RowTrack.fixedDp]) and `auto` ones, as [HaCssGrid.rowsExact] does a section's.
          */
         internal fun sizeRows(
             totalRows: Int,
@@ -367,28 +365,8 @@ internal class LayoutCardAreaGrid(
             rowGapPx: Double,
             dp: Float,
         ): DoubleArray {
-            if (rowSpecs.none { it.fixedDp != null }) {
-                return HaCssGrid.rowsExact(totalRows, items, rowGapPx, exact = true)
-            }
-            val fixed = BooleanArray(totalRows) { r -> rowSpecs.getOrNull(r)?.fixedDp != null }
-            val heights = DoubleArray(totalRows) { r -> rowSpecs.getOrNull(r)?.fixedDp?.let { it * dp.toDouble() } ?: 0.0 }
-            for (item in items) {
-                if (item.span == 1 && item.row < totalRows && !fixed[item.row]) {
-                    heights[item.row] = max(heights[item.row], item.exact)
-                }
-            }
-            for (item in items.filter { it.span > 1 && it.row + it.span <= totalRows }.sortedBy { it.span }) {
-                val spanned = item.row until item.row + item.span
-                val autoRows = spanned.filter { !fixed[it] }
-                if (autoRows.isEmpty()) continue
-                val current = spanned.sumOf { heights[it] } + rowGapPx * (item.span - 1)
-                val lack = item.exact - current
-                if (lack > 1e-9) {
-                    val share = lack / autoRows.size
-                    for (r in autoRows) heights[r] += share
-                }
-            }
-            return heights
+            val fixed = DoubleArray(totalRows) { r -> rowSpecs.getOrNull(r)?.fixedDp?.let { it * dp.toDouble() } ?: Double.NaN }
+            return HaCssGrid.rowsExact(totalRows, items, rowGapPx, fixed = fixed)
         }
     }
 }

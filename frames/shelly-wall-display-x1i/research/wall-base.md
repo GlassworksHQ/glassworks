@@ -1,15 +1,80 @@
 ---
 topic: hardware
-evidence: read
+evidence: verified
 ---
 
-# Can the X1i and X2i identify the wall base?
+# How the X1i and X2i tell which wall base they have
 
-**Status (2026-12-31, read).** Unproven. The panel model identifies the display. No source below
-establishes a unique, read-only signal for either relay base. Keep the manual choice until a known
-base can be identified positively. Silence must never remove a working control.
+**Status (2027-01-01).** The panel's firmware says it, in the read-only property `ro.hardware.power.board.mv`.
+**Verified** on both models for the one-output base. The values for two outputs, a dimmer and no base are **read** in
+Shelly's own app and **untested**: no such base has been on a panel of ours.
 
-## What the sources establish
+## The signal
+
+Shelly's app 2.8.6 reads the property when it starts, and nothing else, to decide which base it has (**read**,
+2027-01-01):
+
+| `ro.hardware.power.board.mv` | Base | Confidence |
+|---|---|---|
+| 250 to 349 | Two outputs | read, untested |
+| 350 to 449 | Dimmer | read, untested |
+| 1000 and up | No base | read, untested |
+| Any other number | One output | verified at 166 and 167 |
+| Missing | Shelly: one output. Glassworks: not detected | read, untested |
+
+Real panels, read over adb on 2027-01-01, each on USB power with its one-output base attached (**verified**):
+
+```sh
+adb shell getprop ro.hardware.power.board.mv       # X1i: 166, X2i: 167; the same after 60 s
+adb shell getprop -Z ro.hardware.power.board.mv    # u:object_r:vendor_default_prop:s0
+```
+
+- **It's set once per boot.** Android's `init` refuses a second value for any `ro.*` property, so a base changed while
+  the panel runs on USB shows only after a restart. That's why there's no refresh button, and the page says to restart
+  where that helps.
+- **The Shelly Wall Display XL doesn't have it.** Its base is fixed, and nothing changes there.
+
+## Can the app read it?
+
+Probably on these panels, but not proven yet from an app.
+
+- **The policy says no** (**read**, AOSP `android-11.0.0_r48`, the release both panels run). `property_contexts` labels
+  `ro.hardware.` as `vendor_default_prop`, and on a device that launched with the separated vendor properties
+  `private/domain.te` grants it to `{domain -coredomain -appdomain}`: no app, privileged or not. `private/app.te` adds
+  `dontaudit appdomain vendor_default_prop:file read`, so a refusal leaves no line in the log. Android 13, 14 and 15
+  have the same rules.
+- **The policy isn't enforced** (**verified**): `getenforce` says `Permissive` on both, on Shelly's stock firmware
+  ([X1i](hardware.md), [X2i](../../shelly-wall-display-x2i/research/hardware.md)), and the property file is `0444`. Then
+  an app's read goes through. Shelly could change that in any update.
+
+So Glassworks reads the property itself, and when that comes back empty takes the number from the frame agent
+([docs/frame-agent.md](../../../docs/frame-agent.md)), on a frame that publishes it. The diagnostics download in
+Manage lists both, as the app sees them: a number after `ro.hardware.power.board.mv` there settles this question.
+
+The app is the launcher and can start before the number is there, so while there is none it asks again for two minutes.
+
+## What Glassworks does with it
+
+`WallBase.of` in the shared relay pane turns the number into a base, and the base decides which relays have a control:
+[README](../README.md#status).
+
+- **Not detected keeps both relays.** Shelly takes a missing value for one output. We don't: silence must never remove a
+  working control. Anything that isn't a plain number from 0 to 5000 counts as missing, because no base can measure that.
+- **A relay that is on keeps its control**, and so does one that can't be read, until it reads off. With the one-output
+  base nothing is wired behind relay 2, and "on" is only the state of its driver. But three of the four ranges are
+  untested, and a base read wrong must not leave a load running with nothing to turn it off.
+- **Nothing is switched.** The detection reads. It never writes a relay.
+
+There's no setting for it. A choice existed for a day on `main` (#5710) and was never in a release.
+
+## Still to check on a real panel
+
+1. That the app reads the number itself (the diagnostics download, above).
+2. The two-output base, the dimmer base, and a panel with no base.
+
+## Earlier sources and dead ends
+
+What we had on 2026-12-31, before the property was found.
 
 - Shelly documents the supplied single output on the [X1i](https://kb.shelly.cloud/knowledge-base/shelly-wall-display-x1i)
   and [X2i](https://kb.shelly.cloud/knowledge-base/shelly-wall-display-x2i) and the optional
@@ -48,58 +113,5 @@ modulo 256. [StesCommand](https://github.com/RapierXbox/ShellyElevate/blob/4e15d
 calls 30 hex GET_VERSION and assigns different codes to latch writes. This describes the client's
 intent. The board and firmware on the other end are unconfirmed. Do not transmit the frame.
 
-## Smallest passive check (untested)
-
-With the maintainer's go-ahead on an already running panel, compare USB alone, a known single
-and a known dual base separately, on the same display and software version. Use only existing
-safe setups. Leave wiring, load state, drivers and the stock app as found.
-
-On an already stock panel supporting [Shelly.GetStatus](https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/Shelly/#shellygetstatus),
-use the existing authorized connection to read just the switch keys. Example with a fictional address
-for a panel that permits a local read, filtering the response before it reaches the terminal:
-
-```sh
-curl -fsS --max-time 5 http://192.0.2.10/rpc/Shelly.GetStatus |
-    jq -ce 'keys | map(select(test("^switch:[01]$")))'
-```
-
-One key or two describes what stock exposes. Only a repeatable difference between the labeled
-setups would show that stock distinguishes them. Identical results, an empty list, an error or
-denied access establish nothing about the hardware. Don't re-enable Stargate for this.
-
-For a passive serial check in an authorized local shell, sample the kernel's UART counters twice.
-This never opens the port, steals a reply, changes line settings or sends any bytes. Check that
-the driver lists ttyS starting at 0 first.
-
-```sh
-grep '/dev/ttyS ' /proc/tty/drivers
-for sample in 1 2; do
-    grep '^5:' /proc/tty/driver/serial | grep -Eo '(rx|tx):[0-9]+'
-    if [ "$sample" = 1 ]; then sleep 5; fi
-done
-```
-
-RX growth indicates received traffic only. TX and RX growth together suggest an exchange,
-possibly unrelated or echoed. TX alone means no reception observed in that interval. Static
-counters, absent rows, a different driver or denied access are inconclusive. No listener can
-assume a request-only device announces itself. Glassworks does not issue the stock requests.
-Record only setup labels, switch keys and counter deltas. No changes need undoing. No panel check ran here.
-
-## What would settle it
-
-Use the maintainer's own offline Stargate.apk for each display. In JADX follow writes to
-`DeviceSettings.relayCount` and callers of `Constants.getRelayFile`, including the path that
-publishes `switch:1`. Find references to `POWER_PCB_HAS_OWN_MEMORY`, `UART_ENABLED`, `UART_FILE_MAP`,
-`vCally`, `vJenna`, `/dev/ttyS5`, `57600`, `STES`, `GET_VERSION`, `READ_VPORT` and `READ_LRELAY`.
-Trace the success, timeout and cached-preference branches back to the actual byte, GPIO,
-property or user selection. Look for the same branches in native calls if the Java path ends
-at JNI. A file-name-only search of decompiled sources keeps secrets out of logs.
-
-```sh
-rg -l 'relayCount|getRelayFile|POWER_PCB_HAS_OWN_MEMORY|UART_(FILE_MAP|ENABLED)|ttyS5|57600|STES|GET_VERSION|READ_VPORT|READ_LRELAY|switch:1' sources
-```
-
-Require a repeatable positive discriminator for each supported base, including a check against USB
-and stale cached values. A missing response, malformed frame, echo, or unknown revision stays
-unknown. A future detector can supply the same WallBase value when the manual preference is unset,
-label its source on the page, and use the same live-output check and entity refresh as a manual change.
+Two plans were never run, because the property made them unnecessary: comparing the `switch:N` keys of stock's
+`Shelly.GetStatus` between bases, and watching the kernel's UART counters for a reply on ttyS5.

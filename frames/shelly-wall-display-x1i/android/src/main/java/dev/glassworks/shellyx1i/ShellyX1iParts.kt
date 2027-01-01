@@ -11,6 +11,7 @@ import dev.glassworks.manage.AppManage
 import dev.glassworks.manage.LogSource
 import dev.glassworks.panel.PanelParts
 import dev.glassworks.shellyx1i.frame.ShellyX1iFrame
+import dev.glassworks.shellyxl.relay.BaseReport
 import java.io.File
 
 class ShellyX1iParts : PanelParts(X1I_MANAGE) {
@@ -33,6 +34,7 @@ class ShellyX1iParts : PanelParts(X1I_MANAGE) {
                     "ro.adb.secure", "service.adb.tcp.port",
                     "sys.glassworks.portal.status", "sys.glassworks.hotspot_name.status",
                     "sys.glassworks.timezone.status", "sys.glassworks.update.version",
+                    BaseReport.PROPERTY, BaseReport.STATUS,
                 )) appendLine("  $k = ${AppManage.prop(k)}")
             },
             logSource = { tag -> if (tag == "Glassworks.Relay") LogSource.RELAY else null },

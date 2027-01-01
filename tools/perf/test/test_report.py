@@ -2344,6 +2344,17 @@ class Build(unittest.TestCase):
         with open(os.path.join(d, name), "w") as f:
             json.dump(obj, f)
 
+    def test_swipe_sheet_is_noted_in_the_report_even_when_the_view_stops(self):
+        run = refstart(1, 100)
+        entry = run["tiers"]["light"]
+        entry["swipe_sheets"] = [{"n": 1, "closed": 1, "clean": False}]
+        entry["error"] = "Error: invalid swipe: unexpected dialog"
+        rep = dict(self.rep, graded=dict(self.rep["graded"]))
+        ref = rep["graded"]["reference"]
+        rep["graded"]["reference"] = dict(ref, per_run=[R.reference_run(run)])
+        self.assertIn("More Info dialog was still pending at the deadline after swipe 2 on light in run 1.",
+                      R.markdown(rep))
+
     def test_markdown_renders(self):
         md = R.markdown(self.rep)
         self.assertIn("**test-frame: Clarity B, a good wall panel for typical dashboards, with a camera.", md)

@@ -370,8 +370,19 @@ animation test page (detail, not graded) and goes on.
 touchscreen. The API 23 emulator was set up without one (`hw.screen=no-touch`, which Android reports as
 `-touch`), with the Mirror's legacy build of the app (0.2.0). There (2026-11-18) the taps reached the page:
 the first two views counted all their taps by the page's own `pointerdown`, and Event Timing measured them. But
-no swipe scrolled the page, on any view, while the same `input swipe` scrolled Android's own Settings list. So
-on a frame without a touchscreen, the legacy engine takes injected taps but doesn't scroll for injected swipes.
+no swipe scrolled the page, on any view, while the same `input swipe` scrolled Android's own Settings list. That
+was put down to the missing touchscreen. The likelier cause is the next paragraph's.
+
+**Injected swipes before Android 10.** Until Android 9, `input swipe` gives every event of the swipe a new down
+time (`Input.java`, `injectMotionEvent`: `MotionEvent.obtain(when, when, …)`). GeckoView ignores a move or a lift whose
+down time isn't the touch's (`PanZoomController.handleMotionEvent`), so the page sees a finger that comes down and
+stays there until the next touch, which ends it as a tap or a long press. Nothing scrolls. `input tap` works, since both of its
+events have the same time. A finger's touches have one down time on every Android and scroll as they should,
+and Android's own views, Vitro among them, don't look at it. Checked on an Android 8.1 emulator with 1.2.0 and
+1.3.0-beta.2 (2027-01-01): `input swipe` moved a long page 0 times of 3, the same swipe with one down time and raw
+touchscreen events 3 of 3 each. So with the web engine on Android 9 and
+older, the runner swipes with `tools/perf/swipe/swipe.dex`: `input swipe` with one down time. It is copied to
+`/data/local/tmp` for the run and removed after.
 
 **A frame without touch isn't graded on scrolling** (rubric 2, the maintainer, 2026-11-23). Nobody can scroll a
 Mirror, so the scroll task doesn't apply to it. A frame says it has no touch in its frame data:
@@ -2532,10 +2543,25 @@ Each engine's folder holds:
 
 The engines a frame's app carries are in its `frame.json` (`engines`, [frames/README.md](../frames/README.md#engines)): which
 one is the default, which is in beta, and whether glassworks.dev may show its grade yet. The S1 Plus, Shelly Wall Display XL and X2i,
-Pixel Tablet, Dahua VTH5341G and original lululemon Studio Mirror publish [Vitro results](../frames/README.md#engines).
-The Dahua has a Vitro result only. Its web grade is pending. The Mirror's
+Pixel Tablet, Dahua VTH5341G, SONOFF NSPanel Pro 120 and original lululemon Studio Mirror publish [Vitro results](../frames/README.md#engines).
+The Dahua and NSPanel Pro 120 have Vitro results only. The Dahua's web grade is pending, and the NSPanel's couldn't be finished (below). The Mirror's
 [Vitro B is provisional](../frames/lululemon-mirror/clarity/vitro/report.md). A frame can keep a result
 off the site until it's ready by setting `published: false`.
+
+The [NSPanel Pro 120 scored C on Vitro](../frames/sonoff-nspanel-pro-120/clarity/vitro/report.md) with 1.3.0-beta.2.
+The typical dashboard with one camera showed 422, 423 and 423 of 450 frames. The dashboard ran over USB
+and the video used a local Wi-Fi relay. We repeated the entire second round after a missed swipe on the heavy dashboard.
+One other swipe missed in the third round. Excluding that whole heavy view gave the same grade and task ratings
+as counting only the swipes that moved the page. Android opened the app outside the Home task, so restart times
+didn't count. The report records CPU sample times in seconds from each round's first sample.
+
+The NSPanel Pro 120's browser has no grade. In the first check none of six swipes moved the light dashboard. That was
+the test's swipe, not the browser: until Android 9, `input swipe` gives every event of a swipe a new down time, and
+GeckoView ignores those moves. With one down time, as a finger has, all six moved. A grade needs
+three rounds, and two later sessions (2027-01-01) each stopped after their first. In the second, reading the
+panel's log right after the round took almost 30 seconds, the limit we set for any adb command on that panel. The first
+stopped at the same point, without a record of the command. All 24 swipes moved in both rounds. The second session left out the two dashboards that repeat the cameras over HLS, which are never graded. In its
+round the panel didn't answer 13% of the test computer's pings, so that round wouldn't have counted either.
 
 **Grading a run again** under the rules now in `rubric.json` (a new rubric, or the version starting
 again): `tools/perf/regrade.py <run-dir>` rewrites its report.json, report.md and summary (clarity.json in a
