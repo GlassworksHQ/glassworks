@@ -219,6 +219,31 @@ export function plan(from, to) {
   return { rows, same };
 }
 
+/**
+ * Which of [rows] (from [plan], `send`) are checked, as a Map of `section\nkey` to `{ value, on }`. [was]: the Map from the
+ * last time these two panels showed, or null the first time: then every difference is checked. Later a row stays as the person
+ * left it, and one that's new, or would send another value than they saw, comes unchecked.
+ */
+export function picks(was, rows) {
+  return new Map(rows.map((r) => {
+    const id = r.section + '\n' + r.key;
+    const value = r.value ?? r.from;
+    const old = was?.get(id);
+    return [id, old && old.value === value ? old : { value, on: !was }];
+  }));
+}
+
+/** [p] as [panels] has it now, by its address: every check replaces the ones in the list. */
+export const current = (panels, p) => p && (panels.find((x) => x.origin === p.origin) ?? p);
+
+/** The two panels a copy is between, as [panels] has them now: [from] and [to], or others that are up. Never the same one twice. */
+export function pair(panels, from, to) {
+  const up = panels.filter(usable);
+  const a = current(panels, from) ?? up[0];
+  const b = current(panels, to);
+  return [a, b && b.origin !== a?.origin ? b : up.find((p) => p.origin !== a?.origin)];
+}
+
 /** A panel's answer to a change, as the page says it: done, still applying, asks first, or why not. */
 export function outcome(status, body) {
   if (status === 200) return { state: 'done', restart: !!(body && body.restart) };
@@ -398,9 +423,16 @@ export async function tokenRequest(ha, form, fetchFn = fetch, ms = TOKEN_MS) {
     throw Object.assign(new Error(e && e.name === 'AbortError' ? words.timeout : words.unavailable), { transient: true });
   }
   if (r.status >= 500) throw Object.assign(new Error(words.noResponse), { transient: true });
-  if (r.status < 200 || r.status >= 300 || !r.body) throw new Error(words.denied);
+  // `ended`: Home Assistant itself said this sign-in is no good (400 for a refresh token it doesn't know).
+  if (r.status < 200 || r.status >= 300 || !r.body) throw Object.assign(new Error(words.denied), { ended: [400, 401, 403].includes(r.status) });
   return r.body;
 }
+
+/**
+ * Whether [problem], from asking for a token nobody clicked for, says the sign-in is over, rather than that something didn't
+ * answer: then the page says so at once. An outage stays quiet; the next thing a person does says what's wrong.
+ */
+export const signedOutBy = (problem) => !!(problem && (problem.manageEnded || problem.stale || problem.ended));
 
 /** How long a token exchange or refresh may take. */
 export const TOKEN_MS = 15_000;

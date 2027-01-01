@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { words } from '../../main/assets/manage/panels-core.js';
-import { ASKS, backupOf, can, drawn, fileName, headline, identify, installShard, level, looksFirst, matrix, needs, options, picture, readHealth, run, same, search, shards, spread, takers, tally, verdict, zip } from '../../main/assets/manage/panels-fleet.js';
+import { ASKS, backupOf, can, doneAfter, drawn, fileName, headline, identify, installShard, isOver, level, looksFirst, matrix, needs, options, picture, readHealth, run, same, search, shards, spread, takers, tally, verdict, versionOf, zip } from '../../main/assets/manage/panels-fleet.js';
 
 const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
 for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
@@ -252,4 +252,24 @@ test('the zip has the parts and sums a zip reader checks', () => {
   const index = v.getUint32(end + 16, true);
   assert.equal(v.getUint32(index, true), 0x02014b50);
   assert.equal(index + v.getUint32(end + 12, true), end);
+});
+
+test("a panel's version is the one it said last", () => {
+  const p = panel('A', [], { reach: { state: 'up', version: '1.2.0' } });
+  assert.equal(versionOf({ ...p, health: health({ version: '1.3.0' }) }), '1.3.0');
+  assert.equal(versionOf({ ...p, health: undefined, old: true }), '1.2.0', 'an older one has no health');
+  assert.equal(versionOf({ ...p, health: health({ version: undefined }) }), '1.2.0');
+});
+
+test('"Restarting…" is over once the panel answers after it, and not before', () => {
+  const said = { tone: 'ok', text: 'Restarting', after: doneAfter('restart', 1_000) };
+  const p = (asked, more = {}) => panel('A', [], { health: health(more), asked });
+  assert.ok(!isOver(said, p(3_000)), 'it had not gone yet');
+  assert.ok(isOver(said, p(16_000)));
+  assert.ok(!isOver(said, { ...p(16_000), health: undefined }), 'no answer');
+  assert.ok(!isOver(said, p(16_000, { update: { version: '1.3.0', installing: true } })), 'still at it');
+  assert.ok(!isOver(said, p(16_000, { frameUpdate: { version: '1.1.0', installing: true } })));
+  assert.equal(doneAfter('backup', 1_000), null);
+  assert.ok(!isOver({ tone: 'ok', text: 'Backed up.', after: null }, p(99_000)), 'a receipt stays');
+  assert.ok(!isOver({ tone: 'bad', text: 'No.' }, p(99_000)) && !isOver(null, p(99_000)));
 });

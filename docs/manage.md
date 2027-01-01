@@ -151,7 +151,7 @@ The file stays in the panel's memory until you click **Done** or **Cancel**, for
 
 It's off until then, and stays on until someone turns it off in the same place.
 
-Then click **Take control** on the Remote page. Click to tap, hold to hold, and drag or scroll to swipe. **Back**, **Dashboard** and **Wake the screen** do what they say.
+Then click **Take control** on the Remote page. The picture stays dim until a live one arrives, and again if they stop coming. Touches only go out while it's live. Click to tap, hold to hold, and drag or scroll to swipe. **Back**, **Dashboard** and **Wake the screen** do what they say.
 
 **On the Overview** you see a drawing of the panel. With the same yes at the panel, **Show it live** puts its real screen there, only to look at, for up to two minutes at a time. It also stops when you switch to another tab or leave the page, when someone presses **Stop** at the panel, and when someone takes control on the Remote page. While the panel's screen is dark, or shows its settings, a QR code or an entity's details, the drawing stays. The panel says *"Alex is watching this panel"* the whole time. Watching neither wakes its screen nor keeps it on, and the pictures aren't kept anywhere.
 
@@ -280,7 +280,7 @@ Each panel's own things (its Home Assistant address, its dashboard, its relays) 
 
 **The Shards tab** lists the official shards and which panels have them. Pick one, choose the panels, and click **Install**: each panel downloads it from GitHub, verifies it against Glassworks' hardcoded signing key and SHA-256 (from the bundled catalog or the cached `glassworks.dev` official index), and restarts its app to start it. A shard from a file or a link stays on each panel's own **Shards** page (not exposed over the fleet API).
 
-**Copy settings**, at the bottom of the Settings tab, makes one panel like another: pick a source and a destination to see every setting that differs (*current value → new value*), then copy only the ones you leave checked. Hardware-specific or unsupported options, credentials, and each panel's Home Assistant URL are never copied.
+**Copy settings**, at the bottom of the Settings tab, makes one panel like another: pick a source and a destination to see every setting that differs (*current value → new value*), then copy only the ones you leave checked. What you uncheck stays unchecked while the page is open. A difference that turns up later, or a value that changes meanwhile, comes unchecked. Hardware-specific or unsupported options, credentials, and each panel's Home Assistant URL are never copied.
 
 Panels on an older Glassworks still list, open and copy. Update them to get the rest.
 

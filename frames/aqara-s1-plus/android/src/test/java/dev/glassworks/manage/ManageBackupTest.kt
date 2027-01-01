@@ -280,6 +280,27 @@ class ManageBackupTest {
         assertEquals(60, idle)
     }
 
+    /** Two tabs, a file each: the later one is the one that waits. Cancel on the earlier review leaves it alone. */
+    @Test fun cancelOnAnOlderReviewKeepsTheNewerFile() {
+        idle = 300
+        val first = download()
+        idle = 120
+        val second = download()
+        idle = 60
+        upload(first)
+        val older = form(page())
+        upload(second)
+        val newer = form(page())
+        assertEquals(303, b.post(ManageBackup.CANCEL, older).status)
+        assertTrue("the newer review is still there", "After 1 min → After 2 min" in page())
+        assertEquals(ManageBackup.PATH, b.post(ManageBackup.RESTORE, newer).headers["Location"])
+        assertEquals("and restores", 120, idle)
+        b.post(ManageBackup.CANCEL, newer)
+        assertTrue("its own token from before the restore cancels nothing either", "class=\"bkr\"" in page())
+        b.post(ManageBackup.CANCEL, form(page()))
+        assertFalse("class=\"bkr\"" in page())
+    }
+
     @Test fun anOldBackupContainingAssistLookIsIgnoredWithoutError() {
         val file = JSONObject(download())
         val arr = file.getJSONArray("settings")

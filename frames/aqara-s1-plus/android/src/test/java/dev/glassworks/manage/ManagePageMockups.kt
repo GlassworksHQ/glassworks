@@ -73,6 +73,36 @@ class ManagePageMockups {
         }
     }
 
+    /** What an action says afterward, an update under way, a saved password's sheet, and the phone's menu in German. */
+    @Test
+    fun noticesAndSheets() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", System.getProperty("s1.mockupDir") != null)
+        val f = ManageFixture()
+        val b = f.Browser().also { it.signInWithHa() }
+        save("30-failed", b.get("/?done=failed"))
+        save("31-reboot", b.get("/?done=reboot"))
+        f.update = PanelUpdate("1.3.0", installing = true)
+        save("32-installing", b.get("/"))
+        f.update = null
+        val camera = SettingsSection("camera", "Camera", listOf(SettingsItem.SignIn("Stream sign-in", { true }, { "viewer" }) { _, d -> d(null) }))
+        f.statusFn = { f.status.copy(sections = f.status.sections + camera) }
+        save("33-password", b.get("/camera?edit=Stream+sign-in"))
+        f.statusFn = null
+        for (language in listOf("de", "fr", "es")) {
+            dev.glassworks.i18n.Language.setProfile(language)
+            try {
+                if (language == "de") save("34-menu-de", b.get("/"))
+                save("30-failed-$language", b.get("/?done=failed"))
+                save("31-reboot-$language", b.get("/?done=reboot"))
+                f.statusFn = { f.status.copy(sections = f.status.sections + camera) }
+                save("33-password-$language", b.get("/camera?edit=Stream+sign-in"))
+                f.statusFn = null
+            } finally {
+                dev.glassworks.i18n.Language.reset()
+            }
+        }
+    }
+
     /** An MCP client's sign-in ([ManageOAuth]), and the MCP Server's page with Add to Home Assistant and Create a token. */
     @Test
     fun mcpSignIn() {

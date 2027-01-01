@@ -34,6 +34,8 @@ let picture = null;
 let asleep = false;
 let control = false;
 let touchProblem = null;
+/** While a list, each picture waits in it until the test lets it go. */
+let held = null;
 const server = http.createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
   const send = (status, body, type = 'application/json', more = {}) => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...more }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
@@ -49,6 +51,7 @@ const server = http.createServer(async (req, res) => {
   got.push([what, f.get('g') ?? f.get('k') ?? f.get('live') ?? ''].join(' ').trim());
   if (what === 'start') { control = true; return send(200, { ok: true }); }
   if (what === 'stop') { control = false; return send(200, { ok: true }); }
+  if (what === 'picture' && held) await new Promise((ok) => held.push(ok));
   if (what === 'picture' && (!f.get('live') || control)) return send(200, picture, 'image/jpeg', { 'X-Glassworks-Asleep': asleep ? '1' : '0' });
   if (!control) return send(410, { problem: 'Remote control has ended. Take control again to go on.', ended: true });
   if (what === 'touch' && touchProblem) return send(409, { problem: touchProblem });
@@ -177,6 +180,51 @@ try {
   await until("document.querySelector('.rms').classList.contains('on')", 'control once more');
   await call('Page.navigate', { url: 'about:blank' });
   await until(() => !control, 'leaving the page stops it');
+  // The picture from before control stands there until the first live one: a tap on it goes nowhere, by finger or wheel.
+  const old = "document.querySelector('.rms').classList.contains('old')";
+  const tapAt = async () => { await mouse('mousePressed', 0.25, 0.25); await mouse('mouseReleased', 0.25, 0.25); await call('Input.dispatchMouseEvent', { type: 'mouseWheel', ...(await place(0.5, 0.5)), deltaX: 0, deltaY: 90 }); await sleep(250); };
+  const free = () => { const now = held; held = null; for (const go of now) go(); };
+  await call('Page.navigate', { url: PAGE });
+  await until("document.querySelectorAll('#gw-remote button').length > 2", 'the page before a slow start');
+  await click('Look now');
+  await until("document.querySelector('.rms img')?.naturalWidth === 1280", 'the picture from before');
+  held = [];
+  await click('Take control');
+  await until("document.querySelector('.rms').classList.contains('on')", 'control, no live picture yet');
+  const had = touches().length;
+  await until(() => held.length === 1, 'the first live picture asked for');
+  await tapAt();
+  assert.equal(touches().length, had, 'a tap on the old picture was sent');
+  assert.ok(await js(old), 'and it looks like one');
+  assert.equal(await status(), 'Getting the picture…');
+  await shot('05-not-live-yet');
+  // Ended and taken again meanwhile: the first control's late picture doesn't count for the second.
+  await click('Stop');
+  await until(() => !control, 'Stop before a picture came');
+  const late = held;
+  held = [];
+  await click('Take control');
+  await until(() => held.length === 1, 'the second control asks for its own');
+  for (const go of late) go();
+  await sleep(300);
+  assert.ok(await js(old), "the first control's picture is not live");
+  free();
+  await until('!' + old, 'the live picture');
+  await until("document.querySelector('.rmb p').textContent.startsWith(\"You're in control\")", 'in control');
+  await mouse('mousePressed', 0.25, 0.25);
+  await mouse('mouseReleased', 0.25, 0.25);
+  await until(() => touches().length === had + 1, 'a tap on the live picture');
+  // Pictures stop coming: what stands there grows old, and takes no more touches.
+  held = [];
+  await until(() => held.length === 1, 'a picture that does not come');
+  for (let i = 0; i < 100 && !(await js(old)); i++) await sleep(100);
+  assert.ok(await js(old), 'old after a while');
+  await tapAt();
+  assert.equal(touches().length, had + 1, 'a tap while nothing comes was sent');
+  free();
+  await until('!' + old, 'live again once they come');
+  await click('Stop');
+  await until(() => !control, 'Stop');
   await look(390, 'light');
   await call('Page.navigate', { url: PAGE });
   await until("document.querySelectorAll('#gw-remote button').length > 2", 'the page on a phone');

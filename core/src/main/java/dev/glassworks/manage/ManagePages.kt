@@ -58,6 +58,11 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
     /** [host]: the panel's address this browser uses, with its port. */
     class Viewer(val who: String, val csrf: String, val homeAssistant: Boolean = true, val host: String = "")
 
+    /** What an action did, over the page it came back to. [again]: with a link to the Overview as it is then, without this. */
+    class Notice(val text: String, val tone: Tone = Tone.OK, val again: Boolean = false) {
+        enum class Tone(val dot: String) { OK("ok"), WORKING("work"), FAILED("bad") }
+    }
+
     // ------------------------------------------------------------------ sign in
 
     /**
@@ -147,9 +152,12 @@ ${foot(viewer)}"""
     }
 
     /** The page: the nav, the phone's header, [main], and [overlay] over it all (a dialog). */
-    private fun frame(s: PanelStatus, current: String, title: String, viewer: Viewer, main: String, notice: String? = null, overlay: String = "", head: String = "", css: String = ""): String {
+    private fun frame(s: PanelStatus, current: String, title: String, viewer: Viewer, main: String, notice: Notice? = null, overlay: String = "", head: String = "", css: String = ""): String {
         val n = nav(s, current, viewer)
-        val note = notice?.let { """<div class="notice" role="status"><i class="dot ok"></i>${esc(it)}</div>""" }.orEmpty()
+        val note = notice?.let {
+            SHEET.fill("notice", "role" to if (it.tone == Notice.Tone.FAILED) "alert" else "status", "tone" to it.tone.dot, "text" to it.text,
+                "again_html" to if (it.again) SHEET.fill("again", "label" to manageText("manage.change.again")) else "")
+        }.orEmpty()
         // Under a dialog the page is inert: Tab stays in the dialog, as in the panel's sheet.
         val inert = if (overlay.isEmpty()) "" else " inert"
         val body = """<aside class="side"$inert>$n</aside>
@@ -174,7 +182,7 @@ ${foot(viewer)}"""
     // ------------------------------------------------------------------ pages
 
     /** The Overview ([ManageOverview]). [update]: what the update service knows, or null. [screen]: whether [v] may see the panel's. */
-    internal fun overview(s: PanelStatus, v: Viewer, actions: PanelActions, notice: String?, update: PanelUpdate? = null,
+    internal fun overview(s: PanelStatus, v: Viewer, actions: PanelActions, notice: Notice?, update: PanelUpdate? = null,
                           screen: ManageOverview.Screen = ManageOverview.Screen.DRAWN, problem: String? = null): String {
         val (more, first) = OverviewAction.entries.partition { it == OverviewAction.UPDATE }
         val err = problem?.let { SHEET.fill("problem", "text" to it) }.orEmpty()
@@ -198,7 +206,7 @@ ${foot(viewer)}"""
      */
     fun section(s: PanelStatus, v: Viewer, path: String, title: String, state: PaneState?, sec: SettingsSection?,
                 links: List<Pair<String, String>> = emptyList(), dialog: Dialog? = null, problem: String? = null, restart: Boolean = false,
-                notice: String? = null, problemSee: String? = null, paused: Boolean = false, lead: String = "", cards: String = ""): String {
+                notice: Notice? = null, problemSee: String? = null, paused: Boolean = false, lead: String = "", cards: String = ""): String {
         val heading = sec?.heading ?: title
         val why = sec?.let { runCatching { it.unavailable() }.getOrNull() }
         val master = sec?.master?.takeIf { why == null }?.let { m -> toggle(v, sec.id, SettingsChange.MASTER, m, heading) }.orEmpty()
@@ -520,7 +528,8 @@ ${foot(viewer)}"""
                         """<input class="fld" name="user" value="${esc(safe { item.user() })}" placeholder="${esc(manageText("manage.edit.user"))}" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus aria-label="${esc(manageText("manage.edit.user"))}">"""
                     sheet(item.title, "",
                         """<div class="flds">$user""" +
-                            """<input class="fld" type="password" name="password" value="" placeholder="${if (set) esc(manageText("manage.edit.newPassword")) else esc(manageText("manage.edit.password"))}" autocomplete="new-password"${if (item.askUser) "" else " autofocus"} aria-label="${esc(manageText("manage.edit.password"))}"></div>""",
+                            """<input class="fld" type="password" name="password" value="" placeholder="${if (set) esc(manageText("manage.edit.newPassword")) else esc(manageText("manage.edit.password"))}" autocomplete="new-password"${if (item.askUser) "" else " autofocus"} aria-label="${esc(manageText("manage.edit.password"))}"${if (set) " aria-describedby=\"dlg-k\"" else ""}></div>""" +
+                            if (set) SHEET.fill("keep", "text" to manageText("manage.edit.keepPassword")) else "",
                         manageText("manage.edit.save"), d.problem, more = if (set) """<button class="pill" type="submit" name="clear" value="1">${esc(manageText("manage.edit.clear"))}</button>""" else "")
                 }
                 is SettingsItem.Choice -> item.group?.let { group -> sheet(item.title, "", select(item, group), manageText("manage.edit.save"), d.problem) }
@@ -637,7 +646,7 @@ ${foot(viewer)}"""
      * a settings page ([section]).
      */
     fun security(
-        s: PanelStatus, v: Viewer, sessions: List<Session>, mine: String, notice: String?, more: String = "",
+        s: PanelStatus, v: Viewer, sessions: List<Session>, mine: String, notice: Notice?, more: String = "",
         dialog: Dialog? = null, problem: String? = null,
         clients: List<ManageClient> = emptyList(),
         pendingClients: List<PendingEnrollments.PublicRequest> = emptyList(),
@@ -921,7 +930,8 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         val body = when {
             !v.homeAssistant -> REMOTE.fill("why", "text" to manageText("manage.remote.admin"))
             !shown -> REMOTE.fill("why", "text" to manageText("manage.screen.none"))
-            else -> REMOTE.fill("screen", "csrf" to v.csrf, "allowed" to if (allowed) "1" else "", "words" to remoteWords().toString(), "script" to manageText("manage.remote.script")) +
+            else -> REMOTE.fill("screen", "csrf" to v.csrf, "allowed" to if (allowed) "1" else "", "words" to remoteWords().toString(), "script" to manageText("manage.remote.script"),
+                "path" to ManageRemote.PATH, "loading" to manageText("manage.remote.loading"), "reload" to manageText("manage.panels.reload")) +
                 if (allowed) "" else REMOTE.fill("allow", "title" to manageText("manage.remote.off"), "text" to manageText("manage.remote.offText"),
                     "href" to "/$SECURITY", "label" to manageText("manage.nav.security"))
         }
@@ -1152,7 +1162,7 @@ input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font
 .ask .two{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ask .two form{margin:0}.ask .two .no-ha{flex:1 1 100%;margin:0 0 4px}.ask .two .left{color:var(--muted);font-size:14px;margin-left:auto}.ask .pill{min-width:112px;text-align:center}
 @media (max-width:900px){.side{display:none}.main{margin:0;padding:18px 16px 40px}
 .top{display:flex;align-items:center;gap:12px;padding:16px 16px 10px;font-size:17px;font-weight:500;position:relative;z-index:5}.top .m{width:26px;height:26px}.top>span{flex:1}
-.menu>summary{list-style:none;cursor:pointer;width:28px;height:22px;display:flex;flex-direction:column;justify-content:center;gap:6px}.menu>summary::-webkit-details-marker{display:none}
+.drop .ni,.drop details.off summary,.drop .who button{min-height:44px}.menu>summary{list-style:none;cursor:pointer;box-sizing:content-box;width:28px;height:22px;padding:11px 8px;margin:-11px -8px;display:flex;flex-direction:column;justify-content:center;gap:6px}.menu>summary::-webkit-details-marker{display:none}
 .drop .brand{display:none}.menu>summary>span{display:block;height:2px;border-radius:2px;background:var(--fg)}
 .menu .drop{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--bg);border-bottom:1px solid var(--edge);padding:16px;max-height:80vh;overflow:auto;font-weight:400}
 .lg{display:flex;width:max-content;margin:6px 0 0}
@@ -1179,12 +1189,12 @@ input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font
 .tms{display:flex;flex-direction:column;gap:10px;margin-top:16px}.tm{display:flex;align-items:center;gap:16px;color:var(--muted);font-size:16.5px}.tm span{flex:1}
 .tm input{padding:9px 14px;border-radius:12px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:20px}
 .dlg h2{font-size:27px;font-weight:300;letter-spacing:-.02em;line-height:1.15;margin:0 0 10px}.dlg>p{color:var(--muted);margin:0 0 20px;font-size:16px}
-.code{position:relative;display:flex;gap:14px;width:max-content;max-width:100%}.code span{width:62px;height:72px;border-radius:14px;background:var(--glass);border:1px solid var(--edge)}
-.code input{position:absolute;inset:0;width:100%;border:0;background:transparent;color:var(--fg);font:30px/72px ui-monospace,"SF Mono",Menlo,monospace;
-padding:0 0 0 calc(31px - .5ch);letter-spacing:calc(76px - 1ch);caret-color:var(--sky);outline:none}
+.code{--w:442px;--gap:14px;--step:calc((var(--w) + var(--gap))/6);position:relative;display:flex;gap:var(--gap);width:var(--w);max-width:100%;overflow:hidden;overflow:clip}.code span{flex:1;height:72px;border-radius:14px;background:var(--glass);border:1px solid var(--edge)}
+.code input{position:absolute;inset:0 auto 0 0;width:calc(100% + var(--step));border:0;background:transparent;color:var(--fg);font:30px/72px ui-monospace,"SF Mono",Menlo,monospace;
+padding:0 0 0 calc((var(--step) - var(--gap))/2 - .5ch);letter-spacing:calc(var(--step) - 1ch);caret-color:var(--sky);outline:none}
 .code:focus-within span{border-color:var(--ink-sky)}
 .main p.err,.dlg p.err{position:relative;padding-left:19px;color:var(--fg);font-size:15px;margin:14px 0 0}.main p.err{margin:10px 0}.err::before{content:"";position:absolute;left:0;top:.45em;width:8px;height:8px;border-radius:50%;background:var(--rose)}
 .dbtns{display:flex;flex:none;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:22px}
-@media (max-width:600px){.code{gap:8px}.code span{width:42px;height:56px}.code input{font-size:22px;line-height:56px;padding-left:calc(21px - .5ch);letter-spacing:calc(50px - 1ch)}.dlg{padding:24px 20px 20px}.dlg h2{font-size:25px}.dbtns .pill{flex:1 1 auto;padding:14px 18px;text-align:center}.scrim.low{place-items:end stretch;padding:28px 0 0}.low .dlg{max-width:none;max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);border-width:1px 0 0;border-radius:${Tokens.R_DIALOG}px ${Tokens.R_DIALOG}px 0 0;padding-bottom:max(24px,env(safe-area-inset-bottom))}}"""
+@media (max-width:600px){.code{--gap:8px;--w:min(292px,100vw - 74px)}.code span{height:56px}.code input{font-size:22px;line-height:56px}.dlg{padding:24px 20px 20px}.dlg h2{font-size:25px}.dbtns .pill{flex:1 1 auto;padding:14px 18px;text-align:center}.scrim.low{place-items:end stretch;padding:28px 0 0}.low .dlg{max-width:none;max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);border-width:1px 0 0;border-radius:${Tokens.R_DIALOG}px ${Tokens.R_DIALOG}px 0 0;padding-bottom:max(24px,env(safe-area-inset-bottom))}}"""
     }
 }

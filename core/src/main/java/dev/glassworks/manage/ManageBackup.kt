@@ -111,7 +111,11 @@ class ManageBackup(
         return null
     }
 
-    fun cancel(session: String): HttpResponse { forget(session); return HttpResponse.seeOther(PATH) }
+    /** Cancel on a review: the file it shows goes, never one uploaded since in another tab. */
+    fun cancel(req: HttpRequest, session: String): HttpResponse {
+        synchronized(waiting) { if (waiting[session]?.token == req.form["t"]) waiting.remove(session) }
+        return HttpResponse.seeOther(PATH)
+    }
 
     /** Makes the changes the form picked (`r<id>`), in the file's order: a pane's on/off comes before its settings. */
     fun restore(req: HttpRequest, session: String, who: String): HttpResponse {

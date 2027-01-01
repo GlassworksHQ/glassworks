@@ -58,5 +58,28 @@ export function wheelSwipe(from, dx, dy) {
   return gesture(points);
 }
 
+/**
+ * How old the picture may be, from when it was asked for, for a touch to still go out: what's under the finger may be
+ * something else by then. Pictures come at most 2 s apart ([nextIn]), and a slow panel takes a few seconds for one.
+ */
+export const STALE_MS = 8_000;
+
+/**
+ * Whether the picture on the page is live: one of this session of control that came in time. `restart` when control begins
+ * or the page comes back, `shown(asked)` once a picture asked for at [asked] is on the page, `lost` when one didn't come.
+ * Another session's late picture doesn't count: [session] is given with each, as `restart` returned it.
+ */
+export function feed(now = Date.now) {
+  let session = 0;
+  let at = null;
+  return {
+    restart() { at = null; return ++session; },
+    shown(asked, mine) { if (mine === session) at = asked; },
+    lost() { at = null; },
+    /** How long the picture stays live, in ms; 0 when it isn't. A clock set back says nothing about its age. */
+    left() { const age = at === null ? -1 : now() - at; return age >= 0 && age < STALE_MS ? STALE_MS - age : 0; },
+  };
+}
+
 /** How long to wait for the next picture, [ms] after the last touch: quick while something is happening. */
 export const nextIn = (ms) => (ms < 6_000 ? 150 : ms < 30_000 ? 800 : 2_000);

@@ -66,6 +66,7 @@ internal fun panelWords(): JSONObject {
         put("manage", manageText("manage.panels.manage"))
         put("signOut", manageText("manage.panels.signOut"))
         put("empty", manageText("manage.panels.empty"))
+        put("checkAgain", manageText("manage.panels.checkAgain"))
         put("copy", manageText("manage.panels.copy"))
         put("skip", manageText("manage.panels.skip"))
         put("own", manageText("manage.panels.own"))
