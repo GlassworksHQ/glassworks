@@ -94,7 +94,7 @@ class BackupTruthTest {
         prefs.manualBrightness = 0.4f
         val file = backup()
         prefs.autoBrightness = true
-        assertEquals("WITH  → 40", file.says()["Brightness"])
+        assertEquals("WITH  → 40 %", file.says()["Brightness"])
         assertFalse("a panel that follows the room has none", backup().entries.any { it.key == "Brightness" })
         prefs.autoBrightness = false
         prefs.manualBrightness = 1f

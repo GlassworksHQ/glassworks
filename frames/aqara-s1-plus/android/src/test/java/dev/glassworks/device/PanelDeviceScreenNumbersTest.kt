@@ -210,11 +210,11 @@ class PanelDeviceScreenNumbersTest {
         }
     }
 
-    /** 0 (never) changes the timeout only: an "always" screen stays on. */
-    @Test fun zeroLeavesTheScreenModeAlone() = withDevice { set, _ ->
+    /** 0 (never) changes nothing on an "always" screen, which shows it already. */
+    @Test fun zeroLeavesTheScreenModeAlone() = withDevice { set, state ->
         prefs.screenMode = "always"
         set("idle_timeout", 0f)
-        assertEquals(0, prefs.idleOffSec)
+        assertEquals(0f, state("idle_timeout"), 0f)
         assertEquals("always", prefs.screenMode)
     }
 

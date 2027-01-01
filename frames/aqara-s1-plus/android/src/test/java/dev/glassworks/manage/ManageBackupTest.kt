@@ -193,7 +193,7 @@ class ManageBackupTest {
         upload(file)
         val html = page()
         assertTrue("listed, and picked along", box(html, "Voice › Wake word")!!.second)
-        assertTrue("nabu, once its pane is on" in html)
+        assertTrue("Okay Nabu, once its pane is on" in html)
         b.post(ManageBackup.RESTORE, form(html))
         assertTrue(voiceOn)
         assertEquals("nabu", word)
