@@ -39,6 +39,7 @@ class DeviceFixture(internal val spec: JSONObject) {
         val (w, h) = when (spec.optJSONArray("device_viewports")?.optString(0)) {
             "narrow" -> 720 to 1280
             "phone" -> 480 to 1280
+            "phone-tall" -> 480 to 2400
             "small" -> 320 to 640
             "wide" -> 1080 to 720
             else -> base.width to base.height
