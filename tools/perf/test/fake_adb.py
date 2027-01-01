@@ -323,8 +323,10 @@ def shell(cmd):
         return "".join(f"{stamp(at)}  5151  5151 I ClarityClock: {msg}\n" for at, msg in state("clock_marks.json", []))
     if "/proc/timer_list" in cmd and "ClarityClock" in cmd:
         return clock_pairs(cmd) if ANDROID6 else ""
+    if cmd.startswith("cmd package resolve-activity") and os.environ.get("FAKE_NORMAL_TASK"):
+        return f"{PKG}/.Launcher\n"
     if cmd.startswith("dumpsys activity activities"):
-        top = PKG if state("home_resumed.json") else "other.home"
+        top = PKG if state("home_resumed.json") or os.environ.get("FAKE_NORMAL_TASK") else "other.home"
         return f"mResumedActivity: ActivityRecord{{abc u0 {top}/.Launcher t1}}\n"
     if cmd == "dumpsys activity recents":
         if os.environ.get("FAKE_NO_TASK"):

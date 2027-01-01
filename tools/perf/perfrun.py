@@ -1107,7 +1107,7 @@ def watch_threads():
 
 
 def resumed_home(text, package):
-    """A launcher alias can also open in an ordinary task. Match the resumed task to the home stack."""
+    """True for a resumed home task, False for a resumed kiosk outside it, None if the kiosk isn't resumed."""
     homes = set()
     resumed = None
     in_home = False
@@ -1123,11 +1123,11 @@ def resumed_home(text, package):
             m = re.search(rf"\s{re.escape(package)}/\S+ t(\d+)\b", line)
             if m:
                 resumed = m[1]
-    return resumed in homes
+    return None if resumed is None else resumed in homes
 
 
 def prepare_home(dev):
-    """Never send HOME to a device where it would take us away from the kiosk."""
+    """Send HOME only to a kiosk that owns it. Return a reason to exclude just the cold start, if any."""
     home = dev.sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
     if not any(line.strip().startswith(dev.package + "/") for line in home.splitlines()):
         return
@@ -1135,10 +1135,13 @@ def prepare_home(dev):
     dev.sh("input keyevent KEYCODE_HOME")
     end = C.now() + 5
     while True:
-        if resumed_home(dev.sh("dumpsys activity activities"), dev.package):
+        home_task = resumed_home(dev.sh("dumpsys activity activities"), dev.package)
+        if home_task:
             return
         if C.now() >= end:
-            sys.exit("the kiosk owns HOME but did not resume as the home task; skipping the cold start")
+            if home_task is None:
+                sys.exit("the kiosk owns HOME but isn't in front after Home; skipping the cold start")
+            return "the kiosk resumed outside the home task"
         C.sleep(0.5)
 
 
@@ -1182,7 +1185,9 @@ def cmd_coldstart(dev, a):
     # The HLS fallback views (#202; detail, not graded) come after the graded ones, in a fixed order.
     fallback = [t for t in a.fallback.split(",") if t] if ref else []
     slots = (["warmup"] if ref and a.warmup_tier else []) + tiers + fallback
-    prepare_home(dev)
+    start_excluded = prepare_home(dev)
+    if start_excluded:
+        print(f"warning: cold start not graded ({start_excluded})", file=sys.stderr)
     lc = dev.logcat()
     lines = queue.Queue()
     threading.Thread(target=lambda: [lines.put(l) for l in lc.stdout], daemon=True).start()
@@ -1285,6 +1290,8 @@ def cmd_coldstart(dev, a):
            "page_start_mono": None, "page_stop_mono": None, "tiers": {}, "order": tiers, "warmup": None,
            "between": [], "bad_page_lines": 0, "protocol_restart": ref, "memory": [], "error": None,
            "fallback": {}}
+    if start_excluded:
+        res["start_excluded"] = start_excluded
     page_lines = P.PageLines()
     # Details have their own prefix and loss counter. Even an older runner ignores a partial tap trace.
     tap_lines = P.PageLines("GWTAPS")

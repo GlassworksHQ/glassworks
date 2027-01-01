@@ -187,7 +187,9 @@ tools/perf/run.sh --frame lululemon-mirror --serial <mirror-address>:5555 --pack
   swipes: only the taps go.
 - **Restarts** first check which app handles Home. If the kiosk does, the runner wakes the screen,
   sends Home once and checks that the kiosk is resumed in the home task. A regular task can leave
-  Settings in front after a force-stop. If the home task cannot be confirmed, the cold start stops there.
+  Settings in front after a force-stop. If the kiosk stays in front in a regular task, Clarity warns
+  and keeps the raw restart time as `ungraded_start_ms`. The dashboard tests still count. If another
+  app is in front, the runner stops before force-stopping the kiosk.
   Restarts then send the system `KEYCODE_WAKEUP` key (the kiosk's wake intent would start the app)
   and force-stop the app. A kiosk that is the device's home app, like the S1's, is started again by
   the system at once (0.2 s on the S1). Otherwise the runner starts it with `am start -W` after 3 s.

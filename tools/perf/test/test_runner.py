@@ -866,8 +866,26 @@ class HomeRelaunch(unittest.TestCase):
     def test_unconfirmed_home_stops_before_force_stop(self):
         dev = mock.Mock(package="dev.kiosk")
         dev.sh.side_effect = ["dev.kiosk/.Launcher", "", "", "no resumed activity"]
-        with mock.patch.object(perfrun.C, "now", side_effect=[0, 6]), self.assertRaisesRegex(SystemExit, "home task"):
+        with mock.patch.object(perfrun.C, "now", side_effect=[0, 6]), self.assertRaisesRegex(SystemExit, "isn't in front"):
             perfrun.prepare_home(dev)
+
+    def test_normal_task_excludes_only_the_cold_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p, c = refstart(tmp, FAKE_NORMAL_TASK="1")
+            self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+            self.assertIn("cold start not graded", p.stderr)
+            with open(os.path.join(tmp, "state", "commands.log")) as f:
+                commands = f.read()
+            self.assertEqual(commands.count("input keyevent KEYCODE_HOME"), 1)
+            self.assertLess(commands.index("input keyevent KEYCODE_HOME"), commands.index("am force-stop"))
+            run = report.reference_run(c)
+            self.assertIsNone(run["start_ms"])
+            self.assertGreater(run["ungraded_start_ms"], 0)
+            self.assertIn("outside the home task", run["start_error"])
+            ref = report.reference_summary([run])
+            self.assertEqual(ref["graded_runs"], 1)
+            self.assertFalse(ref["start_ms"])
+            self.assertEqual(sorted(ref["tiers"]), ["heavy", "light", "typical", "typical-nocam"])
 
     def test_modern_home_task_uses_its_type(self):
         tasks = """RootTask #16: type=home

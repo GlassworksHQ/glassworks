@@ -838,6 +838,9 @@ def reference_run(c):
         start_error = f"the engine's first page was {c['engine_uri']}, not about:blank"
     else:
         start = round((engine - proc) * 1000)
+    if c.get("start_excluded"):
+        base["ungraded_start_ms"] = start
+        start, start_error = None, c["start_excluded"]
     tiers = {t: tier_run(t, e, c.get("presents_mono_ms") or []) for t, e in (c.get("tiers") or {}).items()}
     for t, r in tiers.items():
         if r.get("camera_run") is not None:
