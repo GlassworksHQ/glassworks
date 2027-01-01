@@ -159,7 +159,7 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
         val choice = SettingsItem.Choice(
             assistText("assist.after.title"), { r.after.id },
             {
-                AfterQuestion.entries.filter { it != AfterQuestion.DONE || r.showsEnd }.map {
+                AfterQuestion.entries.filter { r.takes(it) }.map {
                     it.id to when (it) {
                         AfterQuestion.TAP -> assistText("assist.after.tap")
                         AfterQuestion.DONE -> assistText("assist.after.done")
