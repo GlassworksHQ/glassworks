@@ -745,7 +745,7 @@ function server({ signedIn = true, agents = [], login = 'robin' } = {}) {
     if (!state.signedIn) return new Response(null, { status: 401 });
     if (url === '/workspace')
       return Response.json({ frames: [{ id: 'example', name: 'Example panel', status: 'alpha' }], rooms: state.rooms, login });
-    if (url === '/kiln-reports') return Response.json(state.rows);
+    if (url === '/kiln-reports') return Response.json(state.rows, { headers: state.unread ? { 'X-Unread-Answers': JSON.stringify(state.unread) } : {} });
     if (url === '/kiln-stats') return Response.json({ rows: [], weeks: [], from: 0, names: {} });
     if (url === '/maintainer-access') {
       if (body?.op === 'authorize') state.agents = [...state.agents, body.id];
@@ -851,7 +851,7 @@ test('what an owner answered by email is in its report, and we can write again',
 test('the inbox says that owners can answer by email only where they can', async (t) => {
   for (const [answers, says] of [
     [undefined, ['A reply closes further requests. Leave out personal details.', 'If they left an email address, your reply is also emailed there.']],
-    [true, ['A reply closes further requests until the owner answers. Leave out personal details.', 'If they left an email address, your reply is also emailed there, and they can answer by email.']],
+    [true, ['A reply closes further requests until the owner answers. Leave out personal details.', 'If they left an email address, your reply is also emailed there. Most of them can answer that email.']],
   ]) {
     const state = server();
     if (answers) state.rows[0].answers = answers;
@@ -863,6 +863,32 @@ test('the inbox says that owners can answer by email only where they can', async
     const form = [...el('kilnView').querySelectorAll('.block')].find((b) => b.querySelector('textarea'));
     assert.deepEqual([...form.querySelectorAll('small')].map((s) => s.textContent), says);
     assert.ok(state.calls.slice(before).every(([url]) => url.startsWith('/kiln-reports')), 'nothing else is asked for');
+  }
+});
+
+test('the inbox says above its list when answers by email can’t be read', async (t) => {
+  const since = Date.UTC(2027, 0, 2, 12),
+    last = Date.UTC(2027, 0, 5, 12);
+  const now = /^Gather can’t read answers by email since .*Jan 2, 2027.*: Resend refuses its key\. Set a new RESEND_READ_KEY\./;
+  const before = /(?:1 answer by email wasn’t|3 answers by email weren’t) read, the last one on .*Jan 5, 2027.*\. Resend keeps them for 30 days: replay their events there, under Webhooks\.$/;
+  for (const [unread, says, not] of [
+    [undefined, undefined],
+    [{ since, lost: 0, last: null }, now, before],
+    [{ since, lost: 3, last }, now],
+    [{ since, lost: 3, last }, before],
+    [{ since: null, lost: 1, last }, before, now],
+  ]) {
+    const state = server();
+    state.unread = unread;
+    const { el } = visit(t, 'inbox', state);
+    await delay(20);
+    const notice = el('kilnList').querySelector('.unread');
+    assert.equal(!!notice, !!says);
+    if (!says) continue;
+    assert.equal(el('kilnList').firstChild, notice);
+    assert.match(notice.textContent, says);
+    if (not) assert.doesNotMatch(notice.textContent, not);
+    assert.equal(el('kilnList').querySelectorAll('.row').length, 4);
   }
 });
 

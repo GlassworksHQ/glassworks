@@ -18,8 +18,5 @@
   "devDependencies": {
     "miniflare": "4.20260730.0",
     "wrangler": "4.116.0"
-  },
-  "dependencies": {
-    "postal-mime": "4.3.1"
   }
 }

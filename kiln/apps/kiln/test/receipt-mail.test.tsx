@@ -62,7 +62,7 @@ describe('before sending', () => {
     expect(says()).toMatch(/We’ll email our reply here. Anyone who can read this mailbox can read it..*coding agents can see your address.*30 days/);
     expect(says()).not.toMatch(/answer that email/);
     rerender(<ContactField audience="private" mail answers value="robin@example.com" onChange={() => {}} />);
-    expect(says()).toMatch(/You can answer that email too\. We keep your answer with the report, without attachments\.$/);
+    expect(says()).toMatch(/If the email says so, you can just reply to it\. We keep your reply with the report, without attachments\. Our email service keeps your whole email, attachments too, for up to 30 days\.$/);
     rerender(<ContactField audience="private" value="robin@example.com" onChange={() => {}} />); // no email service: who sees it, and no more
     expect(says()).toBe('Maintainers and their coding agents can see what you enter here. Leave it blank to check for replies on your receipt.');
     rerender(<ContactField value="robin@example.com" onChange={() => {}} />); // the public form promises nothing

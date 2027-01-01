@@ -600,7 +600,7 @@
   "handoff.until": "Går ut {when}",
   "handoff.contactHint": "En e-postadress, eller ditt namn på GitHub eller Discord",
   "handoff.contactMail": "Vi mejlar vårt svar hit. Den som kan läsa den här inkorgen kan läsa det. Projektansvariga och deras kodagenter ser din adress. Vi raderar den med rapporten. Vår e-posttjänst sparar skickade mejl i upp till 30 dagar.",
-  "handoff.contactAnswer": "Du kan också svara på det mejlet. Vi sparar ditt svar med rapporten, utan bilagor.",
+  "handoff.contactAnswer": "Om det står i mejlet kan du bara svara på det. Vi sparar ditt svar med rapporten, utan bilagor. Vår e-posttjänst sparar hela ditt mejl, även bilagorna, i upp till 30 dagar.",
   "handoff.expiresWeek": "Gather tar bort den här rapporten och dess svar {when}. Ett meddelande från oss kan förlänga dem, till högst två veckor totalt.",
   "handoff.fileGone": "Raderad 24 timmar efter att du skickade den",
   "handoff.mail.on": "Vi mejlar {address} när det finns ett svar",

@@ -211,8 +211,11 @@ async function stopChoice(req) {
   if (form?.get('stop') === '1' || form?.get('List-Unsubscribe') === 'One-Click') return 'stop';
 }
 
-/** An answer by email. */
-export const mailReceived = (message, env) => (env.KILN_INBOX ? mailIn(message, env, inbox(env)) : undefined);
+/**
+ * The longest event that is read. One about a mail lists all its recipients and files. What is longer is no answer of ours
+ * and no bounce. It gets a yes all the same: Resend turns a webhook off that keeps saying no, and the bounces with it.
+ */
+const maxEvent = 256 * 1024;
 
 /** "Stop these emails". A page with a button, because mail filters open links. Mail apps' own button posts at once. */
 export async function mailRoutes(req, env, url) {
@@ -220,11 +223,14 @@ export async function mailRoutes(req, env, url) {
   const box = inbox(env);
   if (url.pathname === '/mail/events') {
     const length = Number(req.headers.get('Content-Length'));
-    if (req.method !== 'POST' || !(length > 0 && length <= 65536)) return json(400);
+    if (req.method !== 'POST' || !(length > 0)) return json(400);
+    if (length > maxEvent) return json(200, {});
     const event = await signedEvent(env, req.headers, await req.text());
     if (!event) return json(401);
+    // Anything but a 200 makes Resend send it again.
+    if (event.type === 'email.received') return json((await mailIn(event.data, env, box)) === 'again' ? 503 : 200, {});
     const state = { 'email.bounced': 'refused', 'email.suppressed': 'refused', 'email.complained': 'refused', 'email.failed': 'failed' };
-    if (Object.hasOwn(state, event.type) && typeof event.mail === 'string') await box.mailEvent(event.mail, state[event.type]);
+    if (Object.hasOwn(state, event.type) && typeof event.data?.tags?.mail === 'string') await box.mailEvent(event.data.tags.mail, state[event.type]);
     return json(200, {});
   }
   if (url.pathname !== '/mail/stop' || !['GET', 'POST'].includes(req.method)) return json(404);
@@ -295,7 +301,11 @@ export async function handoff(req, env, url, isLocal) {
       return json(403);
     if (!(await principal(req, env))) return json(401);
     const box = inbox(env);
-    if (url.pathname === '/kiln-reports' && req.method === 'GET') return receipt(await box.list());
+    if (url.pathname === '/kiln-reports' && req.method === 'GET') {
+      const { unread, ...list } = await box.list();
+      // Beside the list, which is only the reports for everyone who reads it.
+      return receipt(list, unread && { 'X-Unread-Answers': JSON.stringify(unread) });
+    }
     const match = /^\/kiln-reports\/([a-f0-9]{32})(\/boot)?$/.exec(url.pathname);
     if (!match) return json(404);
     const id = match[1];
