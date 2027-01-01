@@ -681,7 +681,7 @@
   "vitro.grades.title": "Hur står sig din enhet?",
   "vitro.grades.lede": "På {frame} gick Clarity-betyget från {web} till {vitro}. Välj en enhet för att se alla resultat för tryck, rullning, kameror och minne.",
   "vitro.try.title": "Testa Vitro Beta.",
-  "vitro.try.lede": "Väggpaneler startar med webbläsaren och Glassworks Pocket med Vitro. Instrumentpanelen ligger kvar i Home Assistant, så du kan byta när du vill.",
+  "vitro.try.lede": "De flesta väggpaneler startar med webbläsaren. Glassworks Pocket och 1 GB-paneler som Shelly Wall Display X1i startar med Vitro. Instrumentpanelen ligger kvar i Home Assistant, så du kan byta när du vill.",
   "vitro.try.guide": "Konfigurationsguide →",
   "vitro.try.install": "Installera på Android",
   "vitro.try.1": "Kolla dina kort",

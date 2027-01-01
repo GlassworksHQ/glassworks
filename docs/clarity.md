@@ -51,7 +51,7 @@ Every supported device page on [glassworks.dev/frames](https://www.glassworks.de
 - **What holds it back:** A plain-English line naming the exact task that kept the device from earning the next letter up.
 - **Per-page breakdown:** How the panel performed on light, typical (with and without a camera), and heavy dashboards.
 - **Memory and headroom:** Idle CPU, app memory usage, and the RAM impact of optional panes like Assist voice or Sendspin music, so you know how much headroom you have left.
-- **Provisional or pending labels:** If a missing measurement could change the letter, or the test ran over a noisy link, Clarity marks the grade **provisional** and explains why. When something wasn't measured but couldn't change the letter either way, the grade stays final and the card still says what's missing and why it doesn't matter, for example when a large dashboard already falls short of an A on another task. Devices that haven't been benchmarked yet show **Measurements pending**.
+- **Provisional or pending labels:** If a missing measurement could change the letter, or the test ran over a noisy link, Clarity marks the grade **provisional** and explains why. When something wasn't measured but couldn't change the letter either way, the grade stays final and the card still says what's missing and why it doesn't matter, for example when a large dashboard already falls short of an A on another task. Devices that haven't been benchmarked yet show **Not measured yet**.
 
 ## Run Clarity yourself
 

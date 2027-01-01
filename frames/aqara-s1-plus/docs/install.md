@@ -163,7 +163,7 @@ Your chosen time zone is preserved automatically across reboots (see [Time zone]
 <td width="50%"><img src="../../../docs/img/kiln/wifi-fail.webp" alt="Couldn't join Home Net. Step 2 of 3: Send it to the panel over USB (Done), The panel joins the network (Stopped), Check it's connected. The panel could not join that network. Check the password, or that the network is in range. Buttons: Try again and Do it on the panel."></td>
 </tr>
 <tr>
-<td><em>Select your network, or choose <b>Other…</b> for a hidden SSID.</em></td>
+<td><em>Select your network, or choose <b>Type a network name…</b> for a hidden SSID.</em></td>
 <td><em>If joining fails, double-check the password or signal strength and click <b>Try again</b>.</em></td>
 </tr>
 </table>
