@@ -1060,7 +1060,7 @@ class VitroClarity internal constructor(
         if (cam == null) interact() else cameraWindow(cam, liveScrollAt, ::interact)
         for (i in 0 until v.swipes) {
             swipe(i)
-            check(!onMain { view.moreInfoOpen }) { "invalid swipe: unexpected dialog" }
+            if (onMain { view.moreInfoOpen }) error("invalid swipe: unexpected dialog")
         }
         stopTicks() // Dialogs request their own frames through awaitFrames.
         val fired = dialogs(v.dialogs, v.tier)

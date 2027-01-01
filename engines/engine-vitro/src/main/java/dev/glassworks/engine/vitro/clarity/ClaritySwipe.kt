@@ -82,11 +82,10 @@ internal class ClaritySwipe private constructor(
                 if (v.isClickable || v.isLongClickable) return true
                 return v is android.view.ViewGroup && (0 until v.childCount).any { tappableAt(v.getChildAt(it)) }
             }
-            check(!view.moreInfoOpen && !view.sidebar.open && scroll != null && scroll.isShown &&
+            val inGutter = !view.moreInfoOpen && !view.sidebar.open && scroll != null && scroll.isShown &&
                 rectOf(scroll).contains(x, y) && !tappableAt(view) && cards.any { rendered(it.second) } &&
-                cards.none { (_, card) -> card.isShown && rectOf(card).contains(x, y) }) {
-                "invalid swipe: start outside the dashboard gutter"
-            }
+                cards.none { (_, card) -> card.isShown && rectOf(card).contains(x, y) }
+            if (!inGutter) error("invalid swipe: start outside the dashboard gutter")
         }
 
         /** stats.js swipeX: the same masonry gap in both engines, in physical pixels. */
