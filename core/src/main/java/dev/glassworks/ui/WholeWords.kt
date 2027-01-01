@@ -5,11 +5,11 @@
 package dev.glassworks.ui
 
 import android.content.Context
-import android.os.Build
 import android.text.Layout
 import android.text.TextPaint
 import android.util.TypedValue
 import android.widget.TextView
+import dev.glassworks.platform.Platform
 
 /**
  * A short name, such as a page's on its tile. A word wider than its line gets smaller letters rather than broken in two
@@ -80,14 +80,10 @@ class WholeWords(context: Context) : TextView(context) {
     }
 
     /**
-     * Where a line of [t] may end. Android's layout has ICU's rules (Android 6's java.text too), but none after a hyphen
-     * unless it hyphenates: it would make "Einstellungs-PI" and "N" of a PIN that doesn't fit.
+     * Where a line of [t] may end. Android's layout has Unicode's rules ([Platform.lineBreaks]), but no break after a
+     * hyphen unless it hyphenates: it would make "Einstellungs-PI" and "N" of a PIN that doesn't fit.
      */
-    private fun breaks(t: String): List<Int> {
-        val next: () -> Int = if (Build.VERSION.SDK_INT >= 24) android.icu.text.BreakIterator.getLineInstance(textLocale).also { it.setText(t) }::next
-        else java.text.BreakIterator.getLineInstance(textLocale).also { it.setText(t) }::next
-        return generateSequence { next().takeIf { it != java.text.BreakIterator.DONE } }.filter { it == t.length || t[it - 1] !in HYPHENS }.toList()
-    }
+    private fun breaks(t: String): List<Int> = Platform.lineBreaks(t).filter { it == t.length || t[it - 1] !in HYPHENS }
 
     private companion object {
         const val LEAST = 0.7f
