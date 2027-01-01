@@ -781,6 +781,17 @@
   gap: 10px;
 }
 
+.turnText b { color: var(--fg); font-weight: 500; }
+
+/* Help in the sheet when the browser's list doesn't have the panel */
+.unseenBox { display: grid; gap: 12px; }
+.unseenActs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 20px; }
+.unseen { padding: 2px 0 6px; }
+.unseen b { color: var(--fg); font-weight: 500; }
+.unseen .step { gap: 8px; }
+.unseen .startupAnswers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.unseen .startupAnswers button { margin: 0; justify-self: stretch; padding: 7px 10px; font-size: 13.5px; }
+
 .turnEyebrow {
   display: inline-flex;
   align-items: center;

@@ -2,6 +2,7 @@
 // the one most likely fix. Prefer the failed check to a guess based on an error's wording.
 import { BackupRefused, BootMismatchError, BootUnreadableError, LoaderStopped, PendingReset, StorageNotErased, WipeFailed, WipeRefused, WritesRefused, type InstallStop } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
+import { nothingPicked } from '../device/adbAsk';
 import { KeyBlocked } from '../device/usbKey';
 import { diagnose, diagnosisAdvice } from './diagnosis';
 import type { Changed, Failure } from './state';
@@ -181,7 +182,7 @@ export function explain(
       : undefined;
   const rule = unconfirmedLoader
     ? { title: t('diagnosis.loader.title'), fix: t('explain.fix.undo') }
-    : installed && named('NotFoundError')(e)
+    : installed && nothingPicked(e)
       ? { title: t('explain.nothingPicked.title'), fix: t('explain.nothingPicked.fix') }
       : precise ?? rules().find((r) => r.test(e, raw));
   const fallbackTitle = diagnosis?.check === 'layout' ? t('diagnosis.layout.title')
@@ -230,7 +231,7 @@ export function explain(
     fix,
     wrote: changed,
     tips: changed ? writtenTips() : precise && diagnosis?.check !== 'bootMismatch' ? [] : cleanTips(),
-    raw: rule && named('NotFoundError')(e) ? '' : raw,
+    raw: rule && (named('NotFoundError')(e) || (installed && nothingPicked(e))) ? '' : raw,
     at,
     ...(connectHelp ? { connectHelp: true } : {}),
     ...(e instanceof LoaderStopped ? { startOver: e.why === 'android' ? 'android' as const : e.possibleMaskrom ? 'maskrom' as const : 'again' as const } : {}),

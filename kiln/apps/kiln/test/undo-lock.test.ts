@@ -17,6 +17,7 @@ import { frame as s1PlusUi } from './s1-frame';
 import { demoBootImage } from '../src/wizard/demo';
 import { Session } from '../src/wizard/session';
 import { initial } from '../src/wizard/state';
+import { noPanel } from './closed-list';
 
 async function setup() {
   const parts = { boot: demoBootImage(), vbmeta: new Uint8Array(4096), bootloader: new Uint8Array(4096) };
@@ -172,7 +173,7 @@ describe('giving the apps back', () => {
         knownFastboot: async () => undefined,
         requestFastboot: () => new Promise(() => {}),
         knownAdb: async () => undefined,
-        requestAdb: () => Promise.reject(new DOMException('No device selected.', 'NotFoundError')),
+        requestAdb: () => Promise.reject(noPanel()),
       },
     }, initial('undo'));
     await s.openUndo();

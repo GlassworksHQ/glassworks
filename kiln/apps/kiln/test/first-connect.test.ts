@@ -8,6 +8,7 @@ import { Store } from '../src/wizard/session';
 import { initial } from '../src/wizard/state';
 import { device, installed, page, READS } from './faults/firstStart';
 import { kilnFrame as frame } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
+import { noPanel } from './closed-list';
 
 const A = 'serial-of-a', B = 'serial-of-b';
 
@@ -154,7 +155,7 @@ describe('the first connection after an install', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(a.asked.length + a.open).toBeLessThanOrEqual(1);
     expect(t.panel).toBeUndefined();
-    close(new DOMException('No device selected.', 'NotFoundError'));
+    close(noPanel());
     await vi.advanceTimersByTimeAsync(3000);
     expect(t.panel).toBe(a);
   });

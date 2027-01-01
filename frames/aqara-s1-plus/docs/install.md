@@ -134,6 +134,8 @@ Because WebUSB requires a user click whenever a device reconnects under a new US
 
 If you accidentally close the browser prompt without picking a device, just click the button again.
 
+After the reboot, the panel may take a few minutes to show up in the list. **I don’t see my panel** has what to check, and **Finish later** lets you come back to Kiln's `/aqara-s1-plus/set-up` page in the same browser. Glassworks itself goes on in that step, so the panel isn't ready until then.
+
 ### 4 · Set up
 
 Next, Kiln installs the Glassworks app as the panel's home screen and walks you through **App**, **Wi-Fi**, **Home Assistant**, and **Radio**—you can step back to any of these sections from the left rail.

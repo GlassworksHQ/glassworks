@@ -16,6 +16,8 @@ import { identifyFrame } from '../standard/detectFrame';
 import { UndoMeasurement } from '../report/undo';
 import { OtherFrame, PICK_AUTH_MS, StandardSession, usbSerial } from '../standard/session';
 import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
+import { nothingPicked as notPicked } from '../device/adbAsk';
+import { FinishLater } from './flowUi';
 import { appFailure, connectStep, failureFacts, InstallMeasurement, type WizardBootStage } from '../report/installs';
 import { tieStop } from '../report/tries';
 import { backupReason } from './backupReason';
@@ -61,7 +63,6 @@ export interface SessionDeps {
 }
 
 
-const notPicked = (e: unknown) => e instanceof DOMException && e.name === 'NotFoundError';
 const HEX64 = /^[0-9a-f]{64}$/;
 const HEX32 = /^[0-9a-f]{32}$/;
 
@@ -176,7 +177,7 @@ export class Session extends StandardSession {
         const last = this.s.wrote ? 'written' : this.s.backupSavedThisRun ? 'backup' : 'connected';
         this.measurement.progress(this.s.progress.phase, last, connectStep(this.s, undefined, this.bootStage));
       } else if (screen === 'setup') {
-        if (this.s.setup.phase === 'waiting') {
+        if (this.s.setup.phase === 'waiting' || this.s.setup.phase === 'later') {
           this.measurement.progress('startup', this.s.wrote ? 'written' : 'connected');
         } else if (this.s.setup.phase === 'settings') {
           const steps = this.s.setup.installing ?? [];
@@ -524,8 +525,16 @@ export class Session extends StandardSession {
    * device, and the person's pick, while they last. Never both at a device: closing one connection closes the other.
    */
   private waiting?: { others: number; ask?: true; picked?: { serial?: string }; open?: PanelShell; search?: Promise<unknown>; pick?: Promise<unknown> };
+  /** Kiln's last look at a device when the person left the rest for later: it ends before set-up opens one. */
+  private looking?: Promise<unknown>;
   /** The USB serial of the panel Kiln restarted into its loader over adb (`held`'s rules: never shown, saved or sent). */
   private restarted?: string;
+
+  override async connectPanel(refused?: PanelShell, ask = false): Promise<boolean> {
+    await this.looking?.catch(() => {});
+    this.looking = undefined;
+    return super.connectPanel(refused, ask);
+  }
 
   private async waitForPanel(flow: InstallFlow<string, unknown, AppResult, LoaderDevice>) {
     if (this.sessionClosed()) return;
@@ -556,7 +565,11 @@ export class Session extends StandardSession {
       }
       this.setupPhase({ phase: 'settings', update: false });
     } catch (e) {
-      if (!this.sessionClosed()) this.fail(3, e, true);
+      if (e instanceof FinishLater && !this.sessionClosed()) {
+        this.bootStage = undefined;
+        this.looking = w?.search;
+        this.setupPhase({ phase: 'later' });
+      } else if (!this.sessionClosed()) this.fail(3, e, true);
     } finally {
       this.waiting = undefined;
       await letGo(w?.open);
@@ -590,7 +603,7 @@ export class Session extends StandardSession {
       const serial = usbSerial(p), before = picked ? picked.serial : this.held?.serial;
       sure = frame?.id === this.d.frame.id && (picked || w.others === 0) && (serial && before ? serial === before
         : !picked && (await this.knownAdbCount(1)) === 1);
-      if (this.closed || w.pick) sure = false; // the person's pick may be this very device: let go of it first
+      if (this.closed || w.pick || this.waiting !== w) sure = false; // the person's pick may be this very device: let go of it first
       else if (!sure) { w.ask = true; w.picked = undefined; }
       if (sure) w.open = p;
     } finally {

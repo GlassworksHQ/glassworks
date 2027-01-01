@@ -16,6 +16,7 @@ import { ImageFlow } from '../src/device/DevicePage';
 import { AppSession } from '../src/device/appSession';
 import { AUTH_MS, FIRST_START_AUTH_MS, READ_MS, mirrorFrame } from './mirror-frame';
 import { withAppStreams } from '../src/wizard/demo';
+import { noPanel } from './closed-list';
 
 beforeAll(() => {
   Object.defineProperty(navigator, 'usb', { configurable: true, value: {} });
@@ -249,7 +250,7 @@ describe('connecting while the Mirror is still starting', () => {
 
   it('a closed list is not retried', async () => {
     const reopen = vi.fn();
-    const { f, mirror } = setup({ request: async () => { throw Object.assign(new Error('No device selected.'), { name: 'NotFoundError' }); }, reopen });
+    const { f, mirror } = setup({ request: async () => { throw noPanel(); }, reopen });
     await flashed(f, mirror);
     await f.connectAdb();
     expect(reopen).not.toHaveBeenCalled();

@@ -47,6 +47,7 @@ import {
   type World,
   type Write,
 } from './harness';
+import { noPanel } from '../closed-list';
 
 const BASE = '/lululemon-mirror-1.1';
 const enc = new TextEncoder();
@@ -241,7 +242,7 @@ function world(k: Knobs): World {
         knownAdb: adb,
         requestAdb: async () => {
           const p = await adb();
-          if (!p) throw new DOMException('No device selected.', 'NotFoundError');
+          if (!p) throw noPanel();
           return p;
         },
       },

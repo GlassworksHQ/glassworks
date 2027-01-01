@@ -95,7 +95,7 @@ function RemovalResult({ note }: { note: NonNullable<WizardState['undo']['remova
  * While WebUSB's device picker is open (`s.busy === 'connect'` or `loaderRestart.phase === 'busy'`),
  * switches to the dedicated Waiting view showing the browser's device list mockup.
  */
-export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecovery?: (show: boolean) => void }) {
+export function Connect({ s, session, frame, base, onShowRecovery }: P & { base?: string; onShowRecovery?: (show: boolean) => void }) {
   const t = useKilnT();
   const tx = useText();
   const methods = frame.recoveryMethods;
@@ -353,6 +353,7 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
         </div>
       )}
 
+      {!undo && base && <InstalledAlready session={session} base={base} />}
       <LastRun />
 
       <div className={x.connectFoot}>
@@ -466,12 +467,55 @@ export function SamePanelScreen({ ask, session, base }: { ask: 'other' | 'unsure
   );
 }
 
+/** How long the browser's list may take to have the panel before the sheet offers help by itself. */
+const UNSEEN_MS = 2 * 60_000;
+
+/**
+ * What to do when the browser's list doesn't have the panel after an install. In this order: what the panel shows, time,
+ * the cable and the power, another program. It never says to unplug the panel, and while a radio the frame agent writes by
+ * itself may still be written (KilnFrame restoresControllerFirmwareOnRemoval), it says to leave it plugged in first.
+ */
+function Unseen({ app, frame }: { app: string; frame?: Partial<Pick<KilnFrame, 'recoveryNote' | 'restoresControllerFirmwareOnRemoval'>> }) {
+  const t = useKilnT();
+  const [answer, setAnswer] = useState<StartupScreen>();
+  const cable = frame?.recoveryNote?.scope === 'cable' ? frame.recoveryNote : undefined;
+  const steps = [
+    <StartupQuestion key="see" answer={answer} choose={setAnswer} says={(a) => (a === 'starting' ? t('ask.unseen.starting', { app }) : t(`ask.unseen.${a}`))} />,
+    <p key="wait"><b>{t('ask.unseen.wait.title')}</b> {t(frame?.restoresControllerFirmwareOnRemoval ? 'ask.unseen.wait.radio' : 'ask.unseen.wait')}</p>,
+    <p key="cable"><b>{cable ? cable.title.replace(/[^.!?)]$/, '$&.') : t('explain.tips.clean.cable.title')}</b> {cable ? cable.body : t('explain.tips.clean.cable.body')} {t('ask.unseen.power')}</p>,
+    <p key="other"><b>{t('explain.tips.clean.otherProgram.title')}</b> {t('explain.tips.clean.otherProgram.body')}</p>,
+  ];
+  return (
+    <ol className={`${x.stepList} ${x.unseen}`} aria-label={t('failure.whatToDo')}>
+      {steps.map((step, i) => <li key={step.key}><span className={x.stepNum} aria-hidden="true">{i + 1}</span>{step}</li>)}
+    </ol>
+  );
+}
+
+/** What the "your turn" sheet calls itself. The pick after an install isn't the end of it, whatever the frame's words say. */
+export const askTitle = (t: T, kind: AskKind, copy: AskCopy, the: string) => (kind === 'adb' ? t('ask.unfinished.title', { the }) : copy.title);
+
 /** 3 · Your turn: a sheet over the step when the browser needs a click. */
-export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardState; session: StandardSession; asks: Partial<Record<AskKind, AskCopy>>; the?: string }) {
+export function YourTurn({ s, session, asks, the = 'the panel', frame }: { s: WizardState; session: StandardSession; asks: Partial<Record<AskKind, AskCopy>>; the?: string; frame?: KilnFrame }) {
   const t = useKilnT();
   const tx = useText();
   const ask = s.ask;
   const copy = ask && asks[ask.kind];
+  const app = session.standard.app;
+  // the help for a panel the list doesn't have: open once the person asks, an empty list, or two minutes
+  const canHelp = !!frame && (ask?.kind === 'adb' || (ask?.kind === 'connect' && s.setup.phase === 'waiting' && !!s.setup.appNext));
+  const [chosen, setChosen] = useState<boolean>();
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    setChosen(undefined);
+    setLate(false);
+    if (!canHelp) return undefined;
+    const timer = setTimeout(() => { setLate(true); }, UNSEEN_MS);
+    return () => { clearTimeout(timer); };
+  }, [canHelp]);
+  const empty = !!ask?.notPicked;
+  useEffect(() => { if (empty) setChosen(undefined); }, [empty]);
+  const help = canHelp && (chosen ?? (late || empty));
   // before the app is on it, a panel whose own home screen is off already shows Android's "is starting", for as long as that takes
   const appNext = ask?.kind === 'adb' || (ask?.kind === 'connect' && s.setup.phase === 'waiting' && s.setup.appNext);
   return (
@@ -481,18 +525,28 @@ export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardSta
         <Dialog.Content className={`sheet confirmation ${x.turnSheet}`} onEscapeKeyDown={(e) => { e.preventDefault(); }} onPointerDownOutside={(e) => { e.preventDefault(); }}>
           {copy && <>
             <span className={x.turnEyebrow}><i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />{t('wizard.yourTurn')}</span>
-            <Dialog.Title asChild><h3>{copy.title}</h3></Dialog.Title>
+            <Dialog.Title asChild><h3>{askTitle(t, ask.kind, copy, the)}</h3></Dialog.Title>
             <Dialog.Description asChild>
               <div className={x.turnText}>
-                <p>{copy.body}{ask.kind === 'connect' ? '' : ` ${t('ask.modeChanged')}`}</p>
-                {ask.kind === 'adb' && <p>{t('explain.said.installed')} {t('ask.waits', { the })}</p>}
-                {appNext && <p>{t('ask.stillStarting', { the })}</p>}
+                {/* with the help open, only what it doesn't say itself: the sheet stays short enough for a laptop */}
+                {!help && <p>{copy.body}{ask.kind === 'connect' ? '' : ` ${t('ask.modeChanged')}`}</p>}
+                {ask.kind === 'adb' && <p>{t('explain.said.installed')} <b>{t('ask.unfinished.body', { app })}</b> {t('ask.waits', { the })}</p>}
+                {appNext && !help && <p>{t('ask.stillStarting', { the })}</p>}
               </div>
             </Dialog.Description>
             <div className="confirm-pick"><span>{t('ask.pickDevice')}</span><code>{copy.pick}</code></div>
-            <button type="button" className="btn ember pulsing" disabled={ask.busy} onClick={() => void session.asks.click()}>{t('ask.choose', { the })}</button>
+            <button type="button" className="btn ember pulsing" disabled={ask.busy} onClick={() => void session.asks.click()}>{upperFirst(t('ask.choose', { the }))}</button>
             {ask.busy && <p className="status work" role="status">{t('ask.selecting', { the })}</p>}
-            {ask.error && <p className="status err" role="alert">{tx(ask.error)}{ask.kind === 'adb' && ask.notPicked ? ` ${t('ask.notListed')}` : ''}</p>}
+            {ask.error && <p className="status err" role="alert">{tx(ask.error)}{canHelp && ask.notPicked ? ` ${t('ask.notListed')}` : ''}</p>}
+            {canHelp && (
+              <Collapsible.Root open={help} onOpenChange={setChosen} className={x.unseenBox}>
+                <div className={x.unseenActs}>
+                  <Collapsible.Trigger className={x.quietLink}>{t('ask.unseen.open')}</Collapsible.Trigger>
+                  {help && ask.kind === 'adb' && !ask.busy && <button type="button" className={x.quietLink} onClick={() => session.asks.finishLater()}>{t('ask.later')}</button>}
+                </div>
+                <Collapsible.Content><Unseen app={app} frame={frame} /></Collapsible.Content>
+              </Collapsible.Root>
+            )}
             {/* set-up's connect only: after a reload with the device off, the person isn't stuck in the sheet */}
             {ask.kind === 'connect' && !ask.busy && session.asks.declinable() && <button type="button" className="link" onClick={() => session.asks.decline()}>{t('ask.notNow')}</button>}
           </>}
@@ -805,13 +859,46 @@ export function Waiting({ setup, ask, the = 'the panel' }: { setup: Extract<Setu
   );
 }
 
+/** The rest left for later (the sheet's Finish later): what is still to do, and the way back to it. Nothing runs. */
+function Later({ session, frame, base }: SP & { base?: string }) {
+  const t = useKilnT();
+  const path = `${base ?? ''}${ROUTES['set-up']}`;
+  const [at, setAt] = useState(path);
+  useEffect(() => { setAt(`${window.location.host}${withBase(path)}`); }, [path]);
+  const steps = [
+    frame.connect.body,
+    rich(t, 'later.open', { link: <Link className="link" href={path}>{at}</Link> }),
+    rich(t, 'later.pick', { pick: <code>{frame.connect.pick}</code> }, { app: frame.app }),
+  ];
+  return (
+    <section className="card" aria-labelledby="h">
+      <h2 id="h">{t('later.title')}</h2>
+      <p className="lede">{t('explain.said.installed')} {t('ask.unfinished.body', { app: frame.app })}</p>
+      <ol className={x.stepList} aria-label={t('failure.whatToDo')}>
+        {steps.map((step, i) => <li key={i}><span className={x.stepNum} aria-hidden="true">{i + 1}</span><span>{step}</span></li>)}
+      </ol>
+      <Foot back={null}>
+        <button type="button" className="btn ember" onClick={() => { void session.click('resume', () => session.route('resume')); }}>{t('picker.finishSetUp')}</button>
+      </Foot>
+    </section>
+  );
+}
+
+/** For someone who comes back to a panel that is installed already: the way to its set-up, before the steps into recovery mode. */
+function InstalledAlready({ session, base }: { session: StandardSession; base: string }) {
+  const t = useKilnT();
+  const search = session.simulated && typeof location !== 'undefined' ? location.search : '';
+  return <p className="small">{rich(t, 'connect.installedAlready', { finish: <Link className="link" href={`${base}${ROUTES['set-up']}${search}`}>{t('picker.finishSetUp')}</Link> })}</p>;
+}
+
 /** A pane's icon from the pane catalog (packages/frame-card: each pane's icon.svg). */
 const paneIcon = (id: string) => paneById(id)?.icon;
 
 /** The set-up step, one phase at a time. */
-export function SetUp(p: SP) {
+export function SetUp(p: SP & { base?: string }) {
   const setup = p.s.setup;
   switch (setup.phase) {
+    case 'later': return <Later {...p} />;
     case 'waiting': return <Waiting setup={setup} ask={p.s.ask?.kind} the={p.frame.the} />;
     case 'settings': return <Settings {...p} setup={setup} />;
     case 'wifi': return <Wifi busy={!!p.s.busy} steps={p.session} setup={setup} />;
@@ -1431,9 +1518,10 @@ export function UndoRemove({ s, session, frame }: P) {
   );
 }
 
-function StartupQuestion({ answer, choose }: { answer?: StartupScreen; choose: (answer?: StartupScreen) => void }) {
+/** `says`: what to do for each answer, where it isn't set-up's Resume button that goes on. */
+function StartupQuestion({ answer, choose, says }: { answer?: StartupScreen; choose: (answer?: StartupScreen) => void; says?: (answer: StartupScreen) => string }) {
   const t = useKilnT();
-  const help = answer === 'home' ? t('diagnosis.startup.homeHelp')
+  const help = says ? answer && says(answer) : answer === 'home' ? t('diagnosis.startup.homeHelp')
     : answer === 'starting' ? t('diagnosis.startup.startingHelp')
     : answer === 'logo' ? t('diagnosis.startup.logoHelp')
     : answer === 'blank' ? t('diagnosis.startup.blankHelp') : t('diagnosis.startup.skip');
@@ -1454,7 +1542,7 @@ function StartupQuestion({ answer, choose }: { answer?: StartupScreen; choose: (
 }
 
 /** 9 · When something fails: state first, lamp off, rose 8 px status dot, fix, safe way back, details one click away. */
-export function Failure({ s, session, help, frame }: { s: WizardState; session: StandardSession; help?: KilnFrame['help']; frame?: Partial<TruthFrame> }) {
+export function Failure({ s, session, help, frame, base }: { s: WizardState; session: StandardSession; help?: KilnFrame['help']; frame?: Partial<TruthFrame>; base?: string }) {
   const t = useKilnT();
   const st = useSetupT();
   const tx = useText();
@@ -1550,6 +1638,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
               <Note tone="ok" role="status">{advice.happened}</Note>
             </div>
           )}
+          {f.startOver === 'android' && s.flow === 'install' && base && <InstalledAlready session={session} base={base} />}
           {startup ? <StartupQuestion answer={answer} choose={setAnswer} /> : (
             <div className={`fix ${x.fixBlock}`} role="group" aria-labelledby="fix-h">
               <b id="fix-h">{t('failure.fix')}</b>

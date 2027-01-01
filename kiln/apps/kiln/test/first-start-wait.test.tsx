@@ -44,7 +44,7 @@ describe('while Kiln waits for the pick', () => {
     await pass(25_000);
     expect(t.s.store.state.ask?.kind).toBe('adb');
     page(t);
-    expect(screen.getByRole('dialog').textContent).toContain('The new software is already on your panel. Take your time: Kiln waits until you pick the panel.');
+    expect(screen.getByRole('dialog').textContent).toContain('The new software is already on your panel. Glassworks itself still has to be installed. Take your time: Kiln waits until you pick the panel.');
     expect(screen.getByRole('dialog').textContent).toContain('Does its screen still say it’s starting? That’s fine. Pick the panel, and Kiln goes on.');
     // a screen reader reads all of it when the sheet opens
     const read = document.getElementById(screen.getByRole('dialog').getAttribute('aria-describedby')!)!.textContent;

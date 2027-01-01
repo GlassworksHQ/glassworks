@@ -1,14 +1,14 @@
 // kiln-core's FlowUi, as wizard actions. The engine calls these; the reducer turns them into screens.
 import { AdbAuthTimeout, AdbBusy } from '@glassworks/adb';
 import { LoaderStopped, type AskKind, type FlowUi } from '@glassworks/kiln-core';
+import { nothingPicked, wentAway } from '../device/adbAsk';
 import { kilnText as t } from '../i18n/kiln';
 import type { Action } from './state';
 
-const notPicked = (e: unknown) => e instanceof DOMException && e.name === 'NotFoundError';
-
 /** What the sheet says when a pick failed. */
 function askError(e: unknown): string {
-  if (notPicked(e)) return t('ask.notPicked');
+  if (nothingPicked(e)) return t('ask.notPicked');
+  if (wentAway(e)) return t('ask.dropped');
   if (e instanceof LoaderStopped && e.why === 'android') return t('ask.inAndroid');
   if (e instanceof AdbBusy) return t('explain.otherProgram.fix');
   if (e instanceof AdbAuthTimeout) return t('ask.notAllowed');
@@ -55,6 +55,19 @@ export class AskBridge {
     return true;
   }
 
+  /**
+   * Finish later, on the first pick after an install (kind `adb`) only: everything is written and read back by then, and
+   * the panel keeps it. The ask ends with `FinishLater`. Not while the browser's list is open.
+   */
+  finishLater(): boolean {
+    const p = this.pending;
+    if (!p || p.kind !== 'adb' || this.picking === p) return false;
+    this.pending = undefined;
+    this.dispatch({ type: 'ask-end' });
+    p.reject(new FinishLater());
+    return true;
+  }
+
   /** Whether the open ask can be declined (decline). */
   declinable(): boolean { return this.pending?.kind === 'connect' && this.picking !== this.pending; }
 
@@ -73,7 +86,7 @@ export class AskBridge {
       },
       (e: unknown) => {
         if (this.pending !== p) return; // a stale picker, from an ask that was called off
-        this.dispatch({ type: 'ask-error', error: askError(e), notPicked: notPicked(e) });
+        this.dispatch({ type: 'ask-error', error: askError(e), notPicked: nothingPicked(e) });
       },
     );
   }
@@ -82,6 +95,11 @@ export class AskBridge {
 /** The person said Not now to a connect ask (AskBridge.decline). */
 export class Declined extends Error {
   constructor() { super(t('ask.declined')); this.name = 'Declined'; }
+}
+
+/** The person leaves the rest of an install for later (AskBridge.finishLater): not a failure. */
+export class FinishLater extends Error {
+  constructor() { super('set-up goes on later'); this.name = 'FinishLater'; }
 }
 
 const stamp = () => new Date().toTimeString().slice(0, 8);

@@ -8,6 +8,7 @@ import { frame as s1PlusUi } from './s1-frame';
 import { demoBootImage } from '../src/wizard/demo';
 import { Session } from '../src/wizard/session';
 import { initial, undoDone } from '../src/wizard/state';
+import { noPanel } from './closed-list';
 
 const restorable = () => ({ boot: demoBootImage(), vbmeta: new Uint8Array(4096), bootloader: new Uint8Array(4096) });
 
@@ -66,7 +67,7 @@ describe('Undo, as it came from Aqara', () => {
   });
 
   it('goes on without Android when no panel is picked, changing nothing', async () => {
-    const { session, panel, requestAdb } = await setup(undefined, async () => { throw new DOMException('No device selected.', 'NotFoundError'); });
+    const { session, panel, requestAdb } = await setup(undefined, async () => { throw noPanel(); });
     await session.undoContinue();
     await session.undoRemove();
     expect(panel.run).not.toHaveBeenCalled();
@@ -142,7 +143,7 @@ describe('Undo, as it came from Aqara', () => {
   });
 
   it('checks the backup even when no panel is picked on Remove: a refused one never sends the panel to recovery mode', async () => {
-    const { session, panel } = await setup({ boot: demoBootImage() }, async () => { throw new DOMException('No device selected.', 'NotFoundError'); });
+    const { session, panel } = await setup({ boot: demoBootImage() }, async () => { throw noPanel(); });
     session.store.dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
     await session.undoRemove();
     expect(panel.run).not.toHaveBeenCalled();
@@ -151,7 +152,7 @@ describe('Undo, as it came from Aqara', () => {
   });
 
   it('another backup after going on without Android resets tried, and checks that one', async () => {
-    const { session } = await setup(undefined, async () => { throw new DOMException('No device selected.', 'NotFoundError'); });
+    const { session } = await setup(undefined, async () => { throw noPanel(); });
     await session.undoContinue();
     await session.undoRemove();
     expect(session.store.state.undo).toMatchObject({ tried: true });
@@ -201,7 +202,7 @@ describe('switching between the two choices', () => {
   });
 
   it('only tried with the reset: switching back to "keep your settings" still goes to Remove Glassworks', async () => {
-    const { session, requestAdb } = await setup(undefined, async () => { throw new DOMException('No device selected.', 'NotFoundError'); });
+    const { session, requestAdb } = await setup(undefined, async () => { throw noPanel(); });
     await session.undoContinue();
     await session.undoRemove();
     await session.openUndo();
