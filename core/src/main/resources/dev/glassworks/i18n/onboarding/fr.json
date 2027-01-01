@@ -24,7 +24,7 @@
   "onboarding.wifi.connecting": "Connexion à {network}",
   "onboarding.wifi.online": "Tu es en ligne",
   "onboarding.wifi.use_another": "Utiliser un autre réseau",
-  "onboarding.wifi.choose": "Choisis un réseau",
+  "onboarding.wifi.choose": "Choisir un réseau",
   "onboarding.wifi.join_failed": "Connexion à {network} impossible. {detail}",
   "onboarding.improv.label.off": "Configuration par Bluetooth · désactivée",
   "onboarding.improv.label.timed_out": "Configuration par Bluetooth · délai expiré",

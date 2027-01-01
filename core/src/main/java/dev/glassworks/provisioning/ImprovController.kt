@@ -5,6 +5,7 @@
 package dev.glassworks.provisioning
 
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.i18n.Language
 import dev.glassworks.platform.Platform
 import android.content.ComponentName
 import dev.glassworks.improv.*
@@ -107,7 +108,7 @@ object ImprovController {
         get() {
             val s = session
             // A start that failed without the adapter's own reason is said in the panel's words, when shown.
-            if (!initialized || s == null) return ImprovFacts(startError = startError ?: if (didntStart) T("provisioning.improv.didnt_start") else null, expired = expired)
+            if (!initialized || s == null) return ImprovFacts(startError = startError?.let(::startWords) ?: if (didntStart) T("provisioning.improv.didnt_start") else null, expired = expired)
             return ImprovFacts(
                 running = true,
                 advertising = advertising,
@@ -142,6 +143,9 @@ object ImprovController {
     private val clients = HashSet<String>()
     /** Why the last start failed / advertising stopped by itself; cleared by the next start. */
     private var startError: String? = null
+
+    /** The adapter's own reason is English, and mostly for the log: in another language the screen only says it didn't start. */
+    private fun startWords(reason: String): String = if (Language.current == "en") reason else T("provisioning.improv.didnt_start")
     /** The last start failed with no reason of the adapter's: the setup screen says "Bluetooth didn't start". */
     private var didntStart = false
     /** The last Bluetooth setup window closed on its timeout (cleared on next start or explicit stop). */
