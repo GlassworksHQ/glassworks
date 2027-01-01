@@ -9,9 +9,11 @@ import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.TimerListCardView
 import dev.glassworks.engine.vitro.cards.TimerListCreateDialog
@@ -146,6 +148,149 @@ class TimerListCardTest {
         pass(600)
         card.shownRows[0].end.performClick()
         assertEquals(2, calls.size)
+    }
+
+    /** [card] alone in a wide page, [width] px wide with room on both sides of it. */
+    private fun page(card: View, width: Int) = FrameLayout(activity).also { page ->
+        (card.parent as? ViewGroup)?.removeView(card)
+        page.addView(card, FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = 300 })
+        activity.setContentView(page)
+        idle()
+        page.lay()
+    }
+
+    private fun View.lay() {
+        measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(700, MeasureSpec.EXACTLY))
+        layout(0, 0, 960, 700)
+    }
+
+    private fun ViewGroup.boxOf(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { offsetDescendantRectToMyCoords(v, it) }
+
+    private fun View.tap(x: Float, y: Float) {
+        val at = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val e = MotionEvent.obtain(at, at, action, x, y, 0)
+            dispatchTouchEvent(e)
+            e.recycle()
+        }
+        idle()
+    }
+
+    /** At 110 px the tap is on Pause where it's past the card's edge, which the card itself never hears of. */
+    @Test fun theSecondTapOfADoubleTapDoesNotHitTheTimerThatMovedUp() {
+        for ((button, width) in listOf("add_time" to 400, "pause_timer" to 400, "pause_timer" to 110)) {
+            val label = "$button at $width px"
+            calls.clear()
+            entity()
+            val card = card()
+            val page = page(card, width)
+            card.gets(timers(timer("One", "active", left = 10), timer("Two", "active", left = 20)))
+            page.lay()
+            val at = page.boxOf(card.shownRows[0].let { if (button == "add_time") it.addMinute else it.pause })
+            val x = if (width == 110) at.right - 2f else at.exactCenterX()
+            if (width == 110) assertTrue("$label: past the card", x > card.right)
+            page.tap(x, at.exactCenterY())
+            card.gets(if (button == "add_time") change("updated", timer("One", "active", left = 70)) else change("paused", timer("One", "paused", left = 10)))
+            page.lay()
+            assertEquals("$label: another one is under the finger", "Two", card.shownRows[0].name.text.toString())
+            page.tap(x, at.exactCenterY())
+            assertEquals("$label: $calls", 1, calls.size)
+            pass(600)
+            page.tap(x, at.exactCenterY())
+            assertEquals(label, listOf("One", "Two"), calls.map { it.substringAfter("timer_id\":\"").substringBefore('"') })
+            assertTrue(label, calls.all { button in it })
+        }
+    }
+
+    @Test fun twoQuickTapsOnOneTimerAddTwoMinutes() {
+        entity()
+        val card = card()
+        val page = page(card, 400)
+        card.gets(timers(timer("One", "active", left = 10), timer("Two", "active", left = 200)))
+        page.lay()
+        val at = page.boxOf(card.shownRows[0].addMinute)
+        repeat(2) { page.tap(at.exactCenterX(), at.exactCenterY()) }
+        assertEquals(2, calls.count { "add_time" in it && "One" in it })
+    }
+
+    /** 100 px: Cancel lies past the card's edge altogether, and Pause is half out. */
+    @Test fun aTapPastTheEdgeHitsTheButtonThatIsThere() {
+        entity()
+        val original = HaLocale.current
+        for (language in listOf("en", "he")) try {
+            HaLocale.set(original.copy(language = language), notify = false)
+            val card = card()
+            val page = page(card, 100)
+            card.gets(timers(timer("Pasta", "active", left = 3720)))
+            page.lay()
+            val row = card.shownRows[0]
+            val end = page.boxOf(row.end)
+            assertTrue("$language: out of the card", if (language == "he") end.right <= card.left + 17 else end.left >= card.right - 17)
+            for ((button, action) in listOf(row.addMinute to "add_time", row.pause to "pause_timer", row.end to "cancel_timer")) {
+                val at = page.boxOf(button)
+                for (x in listOf(at.left + 2f, at.exactCenterX(), at.right - 2f)) {
+                    calls.clear()
+                    page.tap(x, at.exactCenterY())
+                    assertEquals("$language: $action at $x", listOf("timer_list.$action"), calls.map { it.substringBefore(' ') })
+                    pass(600)
+                }
+            }
+            calls.clear()
+            page.tap(if (language == "he") card.right - 6f else card.left + 6f, end.exactCenterY())
+            page.tap(if (language == "he") end.left - 6f else end.right + 6f, end.exactCenterY())
+            assertEquals("$language: nothing beside them", emptyList<String>(), calls)
+        } finally {
+            HaLocale.set(original, notify = false)
+        }
+    }
+
+    @Test fun aCardHiddenByItsVisibilityRestsAndCatchesUp() {
+        entity()
+        val card = card()
+        val page = page(card, 400)
+        card.gets(timers(timer("Pasta", "active", left = 90)))
+        assertTrue(card.ticking)
+        var left = 90
+        for (hidden in listOf(card, page)) {
+            hidden.visibility = View.GONE
+            idle()
+            val before = card.seconds to card.draws
+            assertFalse(card.ticking)
+            pass(5000)
+            assertEquals("it rests", before, card.seconds to card.draws)
+            card.gets(change("updated", timer("Pasta", "active", left = (left - 5).toLong())))
+            assertFalse("news doesn't start it", card.ticking)
+            pass(5000)
+            hidden.visibility = View.VISIBLE
+            idle()
+            left -= 10
+            assertEquals("1:%02d".format(left - 60).takeIf { left >= 60 } ?: "0:$left", card.shownRows[0].time.text.toString())
+            assertTrue("and goes on", card.ticking)
+        }
+    }
+
+    /** Home Assistant ties a subscription to the entity as it was: reloaded, it's another one. */
+    @Test fun anEntityReloadedWhileTheCardIsOutOfSightIsSubscribedToAgain() {
+        for (away in listOf<TimerListCardView.(Boolean) -> Unit>({ setCulled(it) }, { setViewHidden(it) })) {
+            asks.clear()
+            entity()
+            val card = card()
+            card.gets(timers(timer("Pasta", "active")))
+            card.away(true)
+            entity(state = "unavailable")
+            idle()
+            entity()
+            idle()
+            assertEquals(listOf(true, false), asks.map { it.ended })
+            card.away(false)
+            idle()
+            assertEquals("once", 2, asks.size)
+            card.gets(timers(timer("Tea", "active")))
+            assertEquals(listOf("1:00 Tea"), card.lines)
+            entity(state = "2")
+            idle()
+            assertEquals("another number of timers is no reload", 2, asks.size)
+        }
     }
 
     @Test fun onlyWhatTheEntityTakesIsOffered() {
@@ -299,6 +444,19 @@ class TimerListCardTest {
         done!!(true, null, null)
         pass(1000)
         assertFalse(TimerListCreateDialog.lastShown?.isShowing == true)
+    }
+
+    @Test fun startDoesNothingOnceTheDialogIsClosing() {
+        entity()
+        card().createButton!!.performClick()
+        idle()
+        val dialog = TimerListCreateDialog.lastView!!
+        dialog.cancel.performClick()
+        assertTrue("it's still fading out", TimerListCreateDialog.lastShown!!.isShowing)
+        dialog.start.performClick()
+        assertEquals(0, sent.size)
+        pass(1000)
+        assertEquals(0, sent.size)
     }
 
     @Test fun addTimerWithoutANameOrAChangeSendsFiveMinutes() {

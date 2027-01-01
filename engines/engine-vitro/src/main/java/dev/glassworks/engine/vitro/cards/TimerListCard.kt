@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.cards
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Rect
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
@@ -25,13 +24,14 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.A11yRole
-import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.PausableTimer
+import dev.glassworks.engine.vitro.ui.RowSpill
+import dev.glassworks.engine.vitro.ui.SpillTouch
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssRow
@@ -39,6 +39,7 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -94,7 +95,12 @@ class TimerListCardView(ctx: VitroCardContext, private val config: CardConfig) :
     /** Counts the subscriptions: what an ended one still brings is dropped. */
     private var turn = 0
     private val tick = PausableTimer(ctx.main) { guarded("tick") { countDown() } }
-    private val repeats = TodoRepeatTaps(0)
+
+    /** Every button's: a tap moves its timer in the list, or takes it away, and the next one comes up under the finger. */
+    private val repeats = TodoRepeatTaps(ctx.px(TAP_SLOP))
+
+    /** The entity went away since the card subscribed. Set on the store's thread. */
+    private val wentAway = AtomicBoolean()
 
     override val exactHeightPx: Float
         get() = paddingTop + paddingBottom + column.exactHeightPx
@@ -115,18 +121,28 @@ class TimerListCardView(ctx: VitroCardContext, private val config: CardConfig) :
             if (!showEntityNotFound(entityId, s)) render()
             subscribe()
         }
+        // [observe] tells a card that's out of sight only the last state, so one that went and came back meanwhile is noticed here.
+        renewing {
+            ctx.store.subscribe(entityId) { s ->
+                if (s == null || s.state == "unavailable") wentAway.set(true)
+                else if (wentAway.get()) ctx.main.post { guardedCallback("timers") { subscribe() } }
+            }
+        }
     }
 
     private val unavailable get() = state?.state == "unavailable"
 
     /**
      * `_updateSubscription`: Home Assistant takes no subscription to an unavailable entity, and drops the one it has as the entity goes
-     * away, without a word. One it refused is asked for again when the entity changes.
+     * away, without a word: the one that comes back needs a new one. One it refused is asked for again when the entity changes.
      */
     private fun subscribe() {
-        val wanted = isAttachedToWindow && failure == null && state != null && !unavailable
-        if (wanted == (unsubscribe != null)) return
-        if (!wanted) return end()
+        // Before the state is read: one that goes away from here on is noticed the next time.
+        val again = wentAway.getAndSet(false)
+        val now = ctx.store[entityId]
+        val wanted = isAttachedToWindow && failure == null && now != null && now.state != "unavailable"
+        if (unsubscribe != null && (!wanted || again)) end()
+        if (!wanted || unsubscribe != null) return
         val mine = ++turn
         fun here(run: () -> Unit) = ctx.main.post { if (mine == turn) guardedCallback("timers", run) }
         val request = JSONObject().put("type", "timer_list/item/subscribe").put("entity_id", entityId)
@@ -165,6 +181,12 @@ class TimerListCardView(ctx: VitroCardContext, private val config: CardConfig) :
         tick.setPaused(paused)
     }
 
+    /** Hidden by its `visibility`, or with what holds it: it rests, and shows the time that is as it comes back. */
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (!isShown) tick.cancel() else if (!tick.isScheduled && failure == null) render()
+    }
+
     override fun onCardFailed() {
         super.onCardFailed()
         end()
@@ -185,7 +207,7 @@ class TimerListCardView(ctx: VitroCardContext, private val config: CardConfig) :
     }
 
     private fun waitForNext(shown: List<ListedTimer>, now: Long) {
-        val next = if (isAttachedToWindow) ListedTimer.nextChange(shown, now) else null
+        val next = if (isAttachedToWindow && isShown) ListedTimer.nextChange(shown, now) else null
         if (next == null) tick.cancel() else tick.schedule(next)
     }
 
@@ -229,29 +251,8 @@ class TimerListCardView(ctx: VitroCardContext, private val config: CardConfig) :
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
-            repeats.down(ev.rawX, ev.rawY)
-            toButton = towardsButton(ev.x, ev.y)
-        }
-        val by = toButton
-        ev.offsetLocation(by, 0f)
-        return super.dispatchTouchEvent(ev).also { ev.offsetLocation(-by, 0f) }
-    }
-
-    /** How far the finger that's down is moved ([towardsButton]). */
-    private var toButton = 0f
-
-    /** Android gives a view no touch outside what holds it: one on a button that runs past its row's end goes to the button's part in the row. */
-    private fun towardsButton(x: Float, y: Float): Float {
-        for (row in rows.values) {
-            val line = row.line
-            if (line.over == 0) continue
-            val box = Rect(0, 0, line.width, line.height).also { offsetDescendantRectToMyCoords(line, it) }
-            if (y < box.top || y >= box.bottom) continue
-            if (x >= box.right && x < box.right + line.over) return box.right - 1 - x
-            if (x < box.left && x >= box.left - line.over) return box.left - x
-        }
-        return 0f
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) repeats.down(ev.rawX, ev.rawY)
+        return super.dispatchTouchEvent(ev)
     }
 
     private fun call(action: String, timer: ListedTimer, duration: JSONObject? = null) {
@@ -269,24 +270,29 @@ class TimerListCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val name: TextView = words(nameCss).apply { ellipsize = TextUtils.TruncateAt.END }
         val addMinute = HaButton(ctx, accent = false, small = true).apply {
             setLabel(HaText.ui("ui.components.timer-list.add_minute_short"))
-            setGuardedClickListener { call("add_time", timer, JSONObject().put("minutes", 1)) }
+            setGuardedClickListener { if (!repeats.toggle(timer.id)) call("add_time", timer, JSONObject().put("minutes", 1)) }
         }
-        val pause = iconButton { call(if (timer.status == ListedTimer.Status.PAUSED) "unpause_timer" else "pause_timer", timer) }
+        val pause = iconButton {
+            if (!repeats.toggle(timer.id)) call(if (timer.status == ListedTimer.Status.PAUSED) "unpause_timer" else "pause_timer", timer)
+        }
 
-        // The row goes at once, and the next one comes up under the finger: the second tap of a double tap would end that one too.
-        val end = iconButton { if (!repeats.delete()) call(if (timer.status == ListedTimer.Status.FINISHED) "remove_timer" else "cancel_timer", timer) }
+        // Both are told of each tap. Here the same timer's second tap is one too many as well.
+        val end = iconButton {
+            val moved = repeats.toggle(timer.id)
+            if (!repeats.delete() && !moved) call(if (timer.status == ListedTimer.Status.FINISHED) "remove_timer" else "cancel_timer", timer)
+        }
         val bar = TimerBar(ctx)
         val line = Line()
 
         /**
          * `.row`: the name has what the buttons leave, down to nothing, and is cut to that. The buttons give nothing up, and the time
-         * neither: in a card too narrow for them they lie over it and run past the card's edge.
+         * neither: in a card too narrow for them they lie over it and run past the card's edge, where they take their taps too.
          */
-        inner class Line : ViewGroup(ctx.context) {
+        inner class Line : ViewGroup(ctx.context), SpillTouch.Told {
             /** How far down the name's line starts, and how high the two lines are, px. */
             var below = 0f
             var words = 0f
-            private val spill = CardSpill(this)
+            private val spill = RowSpill(this)
             private val buttons get() = listOf(addMinute, pause, end).filter { it.visibility == VISIBLE }
 
             /** How far the last button is past the line's end, px. */
@@ -305,9 +311,22 @@ class TimerListCardView(ctx: VitroCardContext, private val config: CardConfig) :
                 name.measure(MeasureSpec.makeMeasureSpec(left, MeasureSpec.EXACTLY), free)
                 time.measure(MeasureSpec.makeMeasureSpec(max(left, timeNeeds()), MeasureSpec.EXACTLY), free)
                 over = max(0, taken - width)
-                if (over > 0) spill.spill() else spill.unspill()
+                spill.set(over > 0)
                 setMeasuredDimension(width, MeasureSpec.getSize(heightMeasureSpec))
             }
+
+            override fun onAttachedToWindow() {
+                super.onAttachedToWindow()
+                spill.attached()
+            }
+
+            override fun onDetachedFromWindow() {
+                spill.detached()
+                super.onDetachedFromWindow()
+            }
+
+            /** One past the card's edge never comes through the card. */
+            override fun spillTouched(down: MotionEvent) = repeats.down(down.rawX, down.rawY)
 
             fun timeNeeds() = ceil(CssFlex.width(time)).toInt()
 
@@ -407,6 +426,9 @@ class TimerListCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
         /** `--ha-progress-bar-track-height`. */
         const val BAR = 4f
+
+        /** How far apart the taps of one double tap are, dp, as on the to-do list. */
+        const val TAP_SLOP = 32f
     }
 }
 

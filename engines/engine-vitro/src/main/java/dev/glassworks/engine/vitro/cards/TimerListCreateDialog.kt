@@ -83,7 +83,7 @@ internal object TimerListCreateDialog {
         internal var changed = false
             private set
 
-        /** It's closing: an answer that comes now has nothing to change. */
+        /** It's closing: a tap sends nothing any more, and an answer that comes now has nothing to change. */
         internal var gone = false
 
         internal val field = TimerDurationField(ctx)
@@ -133,9 +133,10 @@ internal object TimerListCreateDialog {
 
         /** `createTimerListTimer`: one timer, as typed. */
         private fun submit() {
+            if (gone || submitting) return
             // HA's field says what was typed as the tap takes its focus. A tap here takes none.
             field.commit()
-            if (submitting || seconds() <= 0) return
+            if (seconds() <= 0) return
             submitting = true
             error.visibility = GONE
             refresh()
