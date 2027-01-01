@@ -1,6 +1,7 @@
 // Shared installs by day: what the Worker counts and forgets over weeks, and what the page makes of it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { start } from './raw.mjs';
 import { installs } from '../public/install-trends.mjs';
@@ -214,7 +215,7 @@ function page(t, { rows, since = 0, weeks = [], totals = [{ ...done, count: 9 }]
     chart,
     bars: () => [...chart().querySelectorAll('button')],
     labels: () => [...chart().querySelectorAll('button')].map((bar) => bar.getAttribute('aria-label')),
-    parts: () => [...chart().querySelectorAll('.stack')].map((x) => Number(x.style.getPropertyValue('--part'))),
+    parts: () => [...chart().querySelectorAll('.pile')].map((x) => Number(x.style.getPropertyValue('--part'))),
     line: () => main.querySelector('.readout').textContent,
     note: () => chart().closest('.panel').lastChild.textContent,
     choose: (name, value) => {
@@ -251,6 +252,20 @@ test('a full month has 28 days, a date under every seventh and today marked', (t
   assert.equal(ui.note(), 'The last 28 days, in UTC. The totals start on Jan 10.');
   assert.match(ui.main.textContent, /By day there are only the frame and the result/);
   assert.doesNotMatch(ui.main.textContent, /weekly aggregates|By week/);
+});
+
+test('the days’ styles can’t reach the reports and Agent access, which share the style sheet', (t) => {
+  const ui = page(t, { since: from + day, rows: [on(today, 'success', 1)] });
+  const layout = ui.main.querySelectorAll('.readout, .days, .days button, .days button > *, .days > *, .axis');
+  const classes = new Set([...layout].flatMap((x) => [...x.classList]));
+  for (const name of ['days', 'pile', 'on', 'uncounted', 'ceiling', 'axis', 'readout']) assert.ok(classes.has(name), name);
+  for (const file of ['inbox.mjs', 'access.mjs', 'index.html']) {
+    const source = readFileSync('public/' + file, 'utf8');
+    const named = file.endsWith('.html') ? /class="([^"]*)"/g : /'([a-z][\w -]*)'/g;
+    const used = new Set([...source.matchAll(named)].flatMap(([, text]) => text.split(' ')));
+    assert.ok(used.size > 10, file);
+    assert.deepEqual([...classes].filter((name) => used.has(name)), [], file);
+  }
 });
 
 test('one busy day leaves the quiet ones visible, and every number exact', (t) => {

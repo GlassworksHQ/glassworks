@@ -583,7 +583,7 @@
     outline: 2px solid currentColor;
     outline-offset: -1px;
   }
-  .stack {
+  .pile {
     display: flex;
     flex-direction: column-reverse;
     gap: 2px;
@@ -591,11 +591,11 @@
     height: calc(100% * var(--part));
     min-height: calc(5px * var(--kinds) - 2px);
   }
-  .stack i {
+  .pile i {
     flex: 0 1 0;
     min-height: 3px;
   }
-  .stack i:last-child {
+  .pile i:last-child {
     border-radius: 3px 3px 0 0;
   }
   .uncounted,

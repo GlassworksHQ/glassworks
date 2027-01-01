@@ -223,15 +223,15 @@ function daily({ from, since, rows }, totalsFrom) {
     bar.type = 'button';
     bar.setAttribute('aria-label', slot.label);
     if (slot.all) {
-      const stack = part('span', '', 'stack');
-      stack.style.setProperty('--part', String(slot.all / ceiling));
-      stack.style.setProperty('--kinds', String(slot.counts.length));
+      const pile = part('span', '', 'pile');
+      pile.style.setProperty('--part', String(slot.all / ceiling));
+      pile.style.setProperty('--kinds', String(slot.counts.length));
       for (const [result, count] of slot.counts) {
         const piece = part('i', '', result);
         piece.style.flexGrow = String(count);
-        stack.append(piece);
+        pile.append(piece);
       }
-      bar.append(stack);
+      bar.append(pile);
     }
     return bar;
   });
