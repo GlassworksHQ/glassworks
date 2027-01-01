@@ -138,6 +138,30 @@ describe('the one-time USB setup on Windows', () => {
     }
   });
 
+  it('on Linux, Connect shows each frame\'s own udev note folded below Connect (never on macOS or Chromebook)', async () => {
+    const linuxUa = OTHERS[1][1];
+    for (const demo of [s1Demo, { frame: xlFrame, sim: xlSim }, { frame: mirror11Frame, sim: mirror11Sim }]) {
+      as(linuxUa);
+      const s = await show(demo, 'connect');
+      const toggle = screen.getByRole('button', { name: 'One-time USB setup on Linux' });
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(before(screen.getByRole('button', { name: 'Connect' }), toggle)).toBe(true);
+      fireEvent.click(toggle);
+      expect(document.body.textContent).toContain(demo.frame.drivers.linux);
+      expect(screen.getByRole('link', { name: 'Setup guide' }).getAttribute('href')).toBe(demo.frame.help.drivers);
+      s.close();
+      cleanup();
+    }
+
+    for (const ua of [OTHERS[0][1], OTHERS[2][1]]) {
+      as(ua);
+      const s = await show(s1Demo, 'connect');
+      expect(screen.queryByRole('button', { name: 'One-time USB setup on Linux' })).toBeNull();
+      s.close();
+      cleanup();
+    }
+  });
+
   it('Undo\'s restart into recovery by itself: one folded line, then the step once the steps by hand are open', async () => {
     as(WINDOWS);
     const s = await show(s1Demo, 'undo-in-recovery');

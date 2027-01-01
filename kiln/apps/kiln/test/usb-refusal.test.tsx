@@ -173,7 +173,6 @@ describe('Connect failure help on wizard frames (#4666)', () => {
 
   it.each([
     ['a Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/154.0'],
-    ['Linux', 'Mozilla/5.0 (X11; Linux x86_64) Chrome/154.0'],
     ['a Chromebook', 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) Chrome/154.0'],
     ['Android', 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/154.0 Mobile Safari/537.36'],
   ])('%s sees nothing of it on Connect', async (_name, ua) => {

@@ -321,6 +321,7 @@ export function Connect({ s, session, frame, base, onShowRecovery }: P & { base?
           Below the button, which has no room to spare on a laptop, unless it's a step on the screen: above, or in the
           steps by hand below once they are open. Not where a serial port is picked first: WinUSB would take it away. */}
       {os === 'win' && !uart && (!winUsb || (autoRecovery && !manualOpen)) && <DriverNote os={os} line={frame.drivers.winHelp ?? frame.drivers.win} guide={frame.help.drivers} folded />}
+      {os === 'linux' && <DriverNote os={os} line={frame.drivers.linux} guide={frame.help.drivers} folded />}
 
       {autoRecovery && (
         <Collapsible.Root open={manualOpen} onOpenChange={setManualOpen} className={x.manualFallback}>
