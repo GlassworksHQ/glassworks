@@ -65,7 +65,7 @@
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/README.md",
-      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/README.md",
+      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/docs/restore-mirror-1.1.md",
       "pendingReset": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/research/undo.md#clear-a-waiting-request",
       "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/research/hardware.md",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/README.md"
