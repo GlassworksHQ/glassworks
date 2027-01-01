@@ -17,7 +17,6 @@ import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.isBidiControl
-import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -528,7 +527,7 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
             return NativeCut.keep(shown, cutPaint(), box)
         }
         if (android == GeckoTextCut.WHOLE) {
-            return if (abs(lineWidth - box) < NativeCut.FIT_EDGE_PX) NativeCut.keep(shown, cutPaint(), box) else android
+            return if (NativeCut.nearFit(lineWidth, box, paint)) NativeCut.keep(shown, cutPaint(), box) else android
         }
         if (android <= 0 || android > shown.length || visibleChars(shown, android) <= 1 ||
             NativeCut.atSpaceEdge(shown, android) || NativeCut.ellipsisSpaced(paint)) {
@@ -669,8 +668,8 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
         val whole = (if (cutFromRight) own(inner) else inner)?.getTransformation(text, this) ?: text
         if (box != null) {
             val w = Layout.getDesiredWidth(whole, paint)
-            // Within a px of the box, whether it fits is NativeCut's (Gecko's) call, as [keepFor] makes it.
-            if (abs(w - box) < NativeCut.FIT_EDGE_PX) {
+            // Include the outer space Android can trim, as [keepFor] does on the first measure.
+            if (NativeCut.nearFit(w, box, paint)) {
                 if (NativeCut.keep(whole, cutPaint(), box, w) != GeckoTextCut.WHOLE) return false
             } else if (ceil(w.toDouble()) > box) return false
         }
@@ -765,7 +764,10 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
         // Keep a fitting RTL cut at its real right edge. Android otherwise lays it out at 2^20 px,
         // losing precision in the glyph positions. Android wraps at the view's integer width, even
         // when the marker fits the wider fractional CSS box. Keep such cuts on an unbounded line.
-        val fits = !rtl.isNullOrEmpty() && !rtlEllipsis && limit != null &&
+        // A spaced, right-aligned LTR cut would also sit at the far end of that unbounded line.
+        val alignedCut = paint.letterSpacing != 0f && keep in 0 until shown.length &&
+            Gravity.getAbsoluteGravity(gravity, layoutDirection) and Gravity.HORIZONTAL_GRAVITY_MASK != Gravity.LEFT
+        val fits = (!rtl.isNullOrEmpty() || alignedCut) && !rtlEllipsis && limit != null &&
             Layout.getDesiredWidth(transformationMethod?.getTransformation(text, this) ?: text, paint) <=
                 limit - compoundPaddingLeft - compoundPaddingRight
         val pads = compoundPaddingLeft + compoundPaddingRight

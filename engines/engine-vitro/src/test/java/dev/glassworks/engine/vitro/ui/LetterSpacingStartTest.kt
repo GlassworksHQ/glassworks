@@ -9,14 +9,23 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
+import android.text.style.ImageSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View.MeasureSpec
 import android.view.ViewGroup.LayoutParams
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.LetterSpacingSpan
+import dev.glassworks.engine.vitro.cards.MdWrapText
+import dev.glassworks.engine.vitro.cards.WholeWordText
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.theme.CssTextShadow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,7 +52,7 @@ class LetterSpacingStartTest {
         }
     }
 
-    private fun TextView.render(value: String, space: Int, box: Int, align: Int): Bitmap {
+    private fun TextView.render(value: CharSequence, space: Int, box: Int, align: Int): Bitmap {
         layoutParams = LayoutParams(box, LayoutParams.WRAP_CONTENT)
         gravity = align or Gravity.TOP
         includeFontPadding = false
@@ -60,6 +69,95 @@ class LetterSpacingStartTest {
     private fun Bitmap.edge(rtl: Boolean = false, rows: IntRange = 0 until height): Int {
         val cols = if (rtl) width - 1 downTo 0 else 0 until width
         return cols.first { x -> rows.any { y -> Color.alpha(getPixel(x, y)) > 96 } }
+    }
+
+    @Test fun blurredShadowStillExtendsPastTheTextBox() = densities { page, dp ->
+        val line = CastingText(page)
+        line.render("H", 12, (48 * dp).roundToInt(), Gravity.LEFT)
+        TextCast.set(line, CssTextShadow(-8f, 0f, 4f, Color.RED), dp)
+        val room = (16 * dp).roundToInt()
+        val image = Bitmap.createBitmap(line.width + room, line.height, Bitmap.Config.ARGB_8888)
+        line.draw(Canvas(image).apply { translate(room.toFloat(), 0f) })
+        assertTrue("shadow at $dp", image.edge() < room - 2 * dp)
+    }
+
+    private fun Bitmap.redColumns() = (0 until width).filter { x ->
+        (0 until height).any { y -> getPixel(x, y).let { Color.alpha(it) > 96 && Color.green(it) == 0 } }
+    }
+
+    @Test fun anInlineImageKeepsItsBoxBeforeSpacedLetters() = densities { page, dp ->
+        val line = MdWrapText(page)
+        val box = (144 * dp).roundToInt()
+        val size = (15 * dp).roundToInt()
+        val image = ColorDrawable(Color.RED).apply { setBounds(0, 0, size, size) }
+        val words = SpannableString("\ufffcH").apply {
+            setSpan(ImageSpan(image), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        val plain = line.render(words, 0, box, Gravity.LEFT)
+        val spaced = line.render(words, 12, box, Gravity.LEFT)
+        assertEquals("image at $dp", plain.redColumns(), spaced.redColumns())
+        assertEquals("letter at $dp", plain.edge(true), spaced.edge(true))
+    }
+
+    @Test fun onlyTheInlineSpanCarriesSpacing() = densities { page, dp ->
+        val line = MdWrapText(page)
+        val box = (144 * dp).roundToInt()
+        val words = SpannableString("HHH").apply {
+            setSpan(ForegroundColorSpan(Color.RED), 1, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        val plain = line.render(words, 0, box, Gravity.LEFT)
+        words.setSpan(LetterSpacingSpan(0.6f, null), 1, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val spaced = line.render(words, 0, box, Gravity.LEFT)
+        assertEquals("inline at $dp", plain.redColumns(), spaced.redColumns())
+        assertEquals(plain.edge(), spaced.edge())
+        assertEquals(plain.edge(true) + 12.0 * dp, spaced.edge(true).toDouble(), 1.0)
+    }
+
+    @Test fun anOverwideWordDrawnByAReplacementStillCarriesSpacing() = densities { page, dp ->
+        val line = WholeWordText(page)
+        val box = (48 * dp).roundToInt()
+        val plain = line.render("H", 0, box, Gravity.LEFT)
+        val word = "HHHHHH"
+        line.showText(word)
+        val spaced = line.render(word, 12, box, Gravity.LEFT)
+        assertEquals("word at $dp", plain.edge(), spaced.edge())
+    }
+
+    @Test fun changingDirectionDoesNotClipInkAcrossALineBreak() = densities { page, dp ->
+        val line = CastingText(page)
+        val box = (144 * dp).roundToInt()
+        line.setLineSpacing(-10 * dp, 1f)
+        val words = SpannableString("g\nא").apply {
+            setSpan(ForegroundColorSpan(Color.RED), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        fun Bitmap.lowestRed() = (0 until height).last { y ->
+            (0 until width).any { x -> getPixel(x, y).let { Color.alpha(it) > 96 && Color.green(it) == 0 } }
+        }
+        val plain = line.render(words, 0, box, Gravity.START)
+        val spaced = line.render(words, 12, box, Gravity.START)
+        assertEquals("descender at $dp", plain.lowestRed(), spaced.lowestRed())
+    }
+
+    @Test fun theFullAdvanceDecidesWhetherARightAlignedLineFits() = densities { page, dp ->
+        val line = GeckoCutText(page).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        val word = "HHHH"
+        for (width in listOf(101, 140, 101)) {
+            val box = (width * dp).roundToInt()
+            val image = line.render(word, 12, box, Gravity.RIGHT)
+            val keep = GeckoTextCut.keep(word, line.paint, box.toFloat(), dp)
+            val expected = if (width == 140) word else word.take(keep) + "…"
+            assertEquals("fit at $dp/$width", expected, line.layout.text.toString())
+            assertTrue("first letter at $dp/$width", image.edge() > 0)
+        }
+    }
+
+    @Test fun clampWithoutAPrefixDrawsTheMarkerAtItsPlainOrigin() = densities { page, dp ->
+        val box = (25 * dp).roundToInt()
+        val line = GeckoWrapText(page).apply { clampLines = 1 }
+        val plain = line.render("…", 0, box, Gravity.LEFT)
+        val clamp = line.render("W W", 12, box, Gravity.LEFT)
+        assertEquals("…", line.layout.text.toString())
+        assertEquals("marker at $dp", plain.edge(), clamp.edge())
     }
 
     /** GeckoView centers the full advance, including one trailing space per glyph. */

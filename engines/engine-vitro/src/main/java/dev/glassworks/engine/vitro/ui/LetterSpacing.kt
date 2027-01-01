@@ -8,8 +8,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.text.Layout
 import android.text.Spanned
+import android.text.TextDirectionHeuristics
+import android.text.style.MetricAffectingSpan
 import android.view.Gravity
 import android.widget.TextView
+import dev.glassworks.engine.vitro.R
+import dev.glassworks.engine.vitro.cards.LetterSpacingSpan
 
 /**
  * Minikin LayoutCore adds half the spacing at either edge. Since Android 15, TextLine's TEXT_RUN_FLAG_*_EDGE
@@ -23,10 +27,8 @@ internal object LetterSpacing {
 
     /** Minikin excludes connected scripts such as Arabic. A run without edge flags reveals whether
      * the leading letter actually carries spacing. The first excluded script starts at U+0600. */
-    fun applies(lines: Layout, line: Int): Boolean {
-        val text = lines.text
-        var start = lines.getLineStart(line)
-        val end = lines.getLineEnd(line)
+    fun applies(text: CharSequence, from: Int, end: Int): Boolean {
+        var start = from
         while (start < end && (text[start] == '\u200e' || text[start] == '\u200f')) start++
         if (start == end || text[start] < '\u0600') return true
         val cp = Character.codePointAt(text, start)
@@ -36,19 +38,26 @@ internal object LetterSpacing {
             plain.getRunAdvance(text, start, to, start, to, false, to)
     }
 
-    /** Distance to move the letters towards their start. GeckoView 159 puts all the spacing after each
-     * cluster (nsTextFrame.cpp, model 0) and aligns that whole advance, including the last space.
-     * A trimmed line lacks one space in its advance, or half a space if the other end is an unspaced marker.
-     */
-    fun shift(spacing: Float, rtl: Boolean, aligned: Float, marker: Boolean): Float {
-        val towardStart = if (rtl) spacing else -spacing
-        if (!trimsEdges) return towardStart / 2f
-        return towardStart * aligned * if (marker) 0.5f else 1f
+    /** A uniform line: GeckoView 159 (nsTextFrame.cpp, model 0) puts the entire space after
+     * each cluster, then aligns the whole advance. Minikin either splits or trims the outer space. */
+    fun shift(spacing: Float, rtl: Boolean, aligned: Float): Float =
+        (if (rtl) spacing else -spacing) * if (trimsEdges) aligned else 0.5f
+
+    /** A whole string drawn directly with Canvas.drawText at a physical left edge. */
+    fun leftOffset(paint: Paint, text: String): Float {
+        if (paint.letterSpacing == 0f || !applies(text, 0, text.length)) return 0f
+        val rtl = TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length)
+        return shift(paint.letterSpacing * paint.textSize * paint.textScaleX, rtl, if (rtl) 1f else 0f)
     }
 }
 
+private inline fun <reified T> CharSequence?.hasSpan(): Boolean =
+    this is Spanned && nextSpanTransition(-1, length, T::class.java) < length
+
+internal fun CharSequence?.hasInlineSpacing(): Boolean = hasSpan<LetterSpacingSpan>()
+
 /** The fraction of a change in line width that moves its start: 0 at start, 1 at end. */
-private fun TextView.alignmentFraction(lines: Layout, line: Int, rtl: Boolean): Float =
+internal fun TextView.alignmentFraction(lines: Layout, line: Int, rtl: Boolean): Float =
     when (lines.getParagraphAlignment(line)) {
         Layout.Alignment.ALIGN_NORMAL -> 0f
         Layout.Alignment.ALIGN_OPPOSITE -> 1f
@@ -59,78 +68,32 @@ private fun TextView.alignmentFraction(lines: Layout, line: Int, rtl: Boolean): 
         }
     }
 
-/** A cut's unspaced LRM/RLM gets the outer edge flag itself. The next run still has both halves. */
-private fun Layout.startsWithUnspacedMark(line: Int): Boolean {
-    val s = text as? Spanned ?: return false
-    val i = getLineStart(line)
-    return i < s.length && (s[i] == '\u200e' || s[i] == '\u200f') &&
-        s.getSpans(i, i + 1, ZeroSpacingRun::class.java).isNotEmpty()
-}
-
-private fun Layout.markerAt(end: Int): GeckoMarkerRun? {
-    val s = text as? Spanned ?: return null
-    if (end <= 0 || s[end - 1] != '…') return null
-    return s.getSpans(end - 1, end, GeckoMarkerRun::class.java).firstOrNull()
-}
-
 /** Single lines already shifted by [GeckoTextCentre] or [rtlLeftOrigin]. */
 private fun TextView.hasExactOrigin(lines: Layout): Boolean = when (this) {
     is GeckoCutText -> centreExactly && GeckoTextCentre.isHorizontallyCentred(gravity, layoutDirection) ||
         rtlEllipsis && lines.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT && gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.LEFT
-    is GeckoWrapText -> centerLines && lines.getParagraphAlignment(0) == Layout.Alignment.ALIGN_CENTER
+    is GeckoWrapText -> hasExactCentre
     else -> false
 }
 
 /** Draw within the caller's existing clip. Only the ink moves, never the layout, the box, or the cut. */
 internal fun TextView.drawCssLayout(canvas: Canvas, lines: Layout) {
     val spacing = paint.letterSpacing * paint.textSize * paint.textScaleX
-    if (spacing == 0f || lines.lineCount == 0) return lines.draw(canvas)
-    val last = lines.lineCount - 1
-    var first = 0
-    while (first <= last) {
-        val rtl = lines.getParagraphDirection(first) == Layout.DIR_RIGHT_TO_LEFT
-        val end = lines.getLineVisibleEnd(first)
-        val applies = LetterSpacing.applies(lines, first)
-        val marker = if (applies) lines.markerAt(end) else null
-        if (last == 0 && marker == null && hasExactOrigin(lines)) return lines.draw(canvas)
-        val aligned = if (LetterSpacing.trimsEdges) alignmentFraction(lines, first, rtl) else 0f
-        val dx = when {
-            !applies -> 0f
-            marker != null && LetterSpacing.trimsEdges && lines.startsWithUnspacedMark(first) -> if (rtl) spacing / 2f else -spacing / 2f
-            else -> LetterSpacing.shift(spacing, rtl, aligned, marker != null)
-        }
-        // Draw consecutive lines together unless the direction, alignment or marker changes the shift.
-        var through = first
-        if (marker == null) {
-            while (through < last && lines.getParagraphDirection(through + 1) == lines.getParagraphDirection(first) &&
-                (!LetterSpacing.trimsEdges || alignmentFraction(lines, through + 1, rtl) == aligned) &&
-                LetterSpacing.applies(lines, through + 1) == applies &&
-                lines.markerAt(lines.getLineVisibleEnd(through + 1)) == null) through++
-        }
+    if (lines.lineCount == 0 || spacing == 0f && !lines.text.hasInlineSpacing()) return lines.draw(canvas)
+    if (lines.lineCount == 1 && hasExactOrigin(lines) && !lines.text.hasSpan<GeckoMarkerRun>()) return lines.draw(canvas)
+    if (lines.lineCount == 1 && (lines.text !is Spanned || !LetterSpacing.trimsEdges && !lines.text.hasSpan<MetricAffectingSpan>())) {
+        if (!LetterSpacing.applies(lines.text, 0, lines.text.length)) return lines.draw(canvas)
+        val rtl = lines.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT
+        val dx = LetterSpacing.shift(spacing, rtl, if (LetterSpacing.trimsEdges) alignmentFraction(lines, 0, rtl) else 0f)
         val save = canvas.save()
-        if (first != 0 || through != last) {
-            val bounds = canvas.clipBounds
-            if (first != 0) bounds.top = lines.getLineTop(first)
-            if (through != last) bounds.bottom = lines.getLineBottom(through)
-            canvas.clipRect(bounds)
-        }
         canvas.translate(dx, 0f)
-        if (marker == null) lines.draw(canvas) else {
-            // The prefix has spacing on its marker side, but the marker itself has none. Keep the full
-            // gap before the dots, including when spacing is negative and the two runs overlap.
-            // On API 35 measuring up to end - 1 trims the prefix's last half-space. Measure
-            // the whole line instead and take off the unspaced marker's fractional advance.
-            val edge = lines.getPrimaryHorizontal(if (rtl || LetterSpacing.trimsEdges) end else end - 1)
-            val ink = marker.drawPrefix { lines.draw(canvas) }
-            val dots = GeckoTextCut.ELLIPSIS
-            val x = when {
-                rtl -> edge - spacing / 2f
-                LetterSpacing.trimsEdges -> edge + spacing / 2f - ink.getRunAdvance(dots, 0, 1, 0, 1, false, 1)
-                else -> edge + spacing / 2f
-            }
-            canvas.drawText(dots, x, (lines.getLineBaseline(first) + ink.baselineShift).toFloat(), ink)
-        }
+        lines.draw(canvas)
         canvas.restoreToCount(save)
-        first = through + 1
+        return
     }
+    val old = getTag(R.id.vitro_spaced_layout) as? SpacedLines
+    val plan = if (old != null && old.matches(this, lines)) old else SpacedLines(this, lines).also {
+        setTag(R.id.vitro_spaced_layout, it)
+    }
+    plan.drawLines(canvas)
 }
