@@ -210,6 +210,13 @@ def test_dashboard_ok(url):
 
 
 def shell(cmd):
+    if cmd.startswith("CLASSPATH=") and " app_process /system/bin Swipe " in cmd:
+        # perfrun.steady_swipe's program, which scrolls GeckoView on any Android: one the fake has only once it's pushed.
+        if re.match(r"CLASSPATH=(\S+)", cmd).group(1) not in state("pushed.json", []):
+            return "Error: Could not find or load main class Swipe\n"
+        cmd = "input swipe " + cmd.split(" Swipe ")[1]
+    elif cmd.startswith("input swipe") and int(os.environ.get("FAKE_SDK", "29")) < 29 and not os.environ.get("FAKE_VITRO"):
+        return ""     # GeckoView drops its moves and its lift: each has a down time of its own before Android 10
     td = re.search(r"--es test_dashboard '([^']*)'", cmd) if cmd.startswith("am start") else None
     # FAKE_REF_URL_FAILS: a per-state --pane-ram intent (the test dashboard with pane extras) isn't taken.
     if td and (os.environ.get("FAKE_RESTORE_FAILS") and not td.group(1)
@@ -1305,6 +1312,11 @@ def main():
         serial = "adb-FAKE0001-x1._adb-tls-connect._tcp" if os.environ.get("FAKE_ADB_WIFI") else "FAKE0001"
         how = "" if os.environ.get("FAKE_ADB_WIFI") else " usb:1-1"
         print(f"List of devices attached\n{serial} device{how} product:fake model:Fake device:fake transport_id:1")
+    elif args[:1] == ["push"]:
+        if os.environ.get("FAKE_PUSH_FAILS"):
+            print("adb: error: failed to copy: No space left on device", file=sys.stderr)
+            sys.exit(1)
+        save("pushed.json", state("pushed.json", []) + [args[2]])
     elif args[:1] == ["logcat"]:
         logcat(args[args.index("-v") + 1] if "-v" in args else "brief")
     elif args[:1] == ["shell"]:

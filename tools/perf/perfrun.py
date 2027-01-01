@@ -28,7 +28,8 @@ What it touches on the device:
              own page has finished, the test hold again before each view, and
              each reference dashboard in turn (opened by the fake Home Assistant; the saved URL is not changed),
              `input tap` on its toggle when --taps > 0, and `input swipe` where the page asks (only
-             on our page, only for the run's nonce).
+             on our page, only for the run's nonce). With the web engine before Android 10, the swipes are
+             swipe/swipe.dex's (steady_swipe), pushed to /data/local/tmp and removed after.
   idle       The test hold before the sample; otherwise read-only.
   compile    Before the graded runs and profile.sh's view (not with --no-compile), as an update compiles the app
              (frame-agent/glassworks_update.sh): the ProfileInstaller broadcast to the app (its baseline profile), then
@@ -919,13 +920,40 @@ def screen_size(dev):
     return P.current_size(dev.sh("dumpsys window displays")) or P.wm_size(dev.sh("wm size"))
 
 
+# `input swipe` keeps one down time through a swipe since Android 10 (API 29). Before, each event has a new one, and
+# GeckoView ignores every move and the lift (PanZoomController.handleMotionEvent): the page sees a finger that
+# comes down and stays. A finger's own touches have one down time on every Android, and Android's own views don't look.
+ONE_DOWN_TIME_API = 29
+SWIPE_DEX = "/data/local/tmp/glassworks-swipe.dex"
+
+
+def steady_swipe(dev, out):
+    """The command to swipe with where `input swipe` doesn't scroll GeckoView (ONE_DOWN_TIME_API), its program pushed;
+    None where `input swipe` does. The Android version is the run's device.json's: nothing more is asked of the device."""
+    if dev.engine != "web":
+        return None
+    try:
+        with open(os.path.join(out, "device.json")) as f:
+            api = json.load(f).get("api")
+    except FileNotFoundError:
+        api = None        # refstart on its own, without run.sh's device step
+    if (api or int(dev.sh("getprop ro.build.version.sdk").strip() or ONE_DOWN_TIME_API)) >= ONE_DOWN_TIME_API:
+        return None
+    dex = os.path.join(os.path.dirname(os.path.abspath(__file__)), "swipe", "swipe.dex")
+    r = subprocess.run(dev.adb + ["push", dex, SWIPE_DEX], capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        sys.exit("the swipes' program couldn't be copied to the panel, and this Android's `input swipe` doesn't scroll "
+                 "GeckoView: " + (r.stderr or r.stdout).strip()[-200:])
+    return f"CLASSPATH={SWIPE_DEX} app_process /system/bin Swipe"
+
+
 def _whole(v, lo, hi):
     return type(v) is int and lo <= v <= hi
 
 
-def gesture(pl, size, max_taps=MAX_TAPS):
+def gesture(pl, size, max_taps=MAX_TAPS, swipe=None):
     """A page's tap or swipe request, checked before anything reaches `adb shell`: whole pixels on
-    the screen, a sane count and duration. Returns (command, count) or (None, why)."""
+    the screen, a sane count and duration. Returns (command, count) or (None, why). `swipe`: steady_swipe's."""
     if not size:
         return None, "the screen size is unknown"
     w, h = size
@@ -943,7 +971,7 @@ def gesture(pl, size, max_taps=MAX_TAPS):
         return None, f"a swipe of {ms!r} ms is not {GESTURE_MS[0]} to {GESTURE_MS[1]} ms"
     if pl.get("checked") is not True:
         return None, "invalid swipe: this harness did not check the start point"
-    return f"input swipe {x} {y1} {x} {y2} {ms}", 1
+    return f"{swipe or 'input swipe'} {x} {y1} {x} {y2} {ms}", 1
 
 
 def tap_cap(taps):
@@ -1193,6 +1221,7 @@ def cmd_coldstart(dev, a):
     slots = (["warmup"] if ref and a.warmup_tier else []) + tiers + fallback
     try:
         start_excluded = prepare_home(dev)
+        swipe = steady_swipe(dev, a.out) if ref and touch else None
     except SystemExit as exc:
         # Keep the attempt in sequence for regrade.py, even before logcat or a force-stop.
         write_json(os.path.join(a.out, f"{a.cmd}-{a.run}.json"), {"run": a.run, "error": str(exc)})
@@ -1350,7 +1379,7 @@ def cmd_coldstart(dev, a):
         rec_["flushes"] += flush
         rec_["eos"] += eos
 
-    def send(nonce, cmd, n, gap):
+    def send(nonce, kind, cmd, n, gap):
         """Taps or a swipe for the page that asked, and only while it is still the current page."""
         for i in range(n):
             cur = st["current"]
@@ -1363,7 +1392,7 @@ def cmd_coldstart(dev, a):
             # When each gesture went over adb and how long `input` took on the panel, on this
             # computer's clock (fakeha.jsonl's): #202, smoke 5's heavy stalled during the taps. Real
             # seconds even on the tests' scaled clock, as fakeha.jsonl's are (CodeRabbit on #274).
-            res.setdefault("gestures_sent", []).append([cur[0], round(t0, 3), cmd.split()[1],
+            res.setdefault("gestures_sent", []).append([cur[0], round(t0, 3), kind,
                                                          round(time.time() - t0, 3)])
             if i + 1 < n:
                 C.sleep(gap)
@@ -1706,7 +1735,7 @@ def cmd_coldstart(dev, a):
                 res["error"] = "invalid swipe: Vitro did not check the start point"
                 res["needs_update"] = True
                 return True
-            cmd, n = gesture(pl, size, max_taps=tap_cap(a.taps))
+            cmd, n = gesture(pl, size, max_taps=tap_cap(a.taps), swipe=swipe)
             if cmd and t == "swipe-ready":
                 entry["swipes_asked"] = entry.get("swipes_asked", 0) + 1
             if cmd is None:
@@ -1718,7 +1747,7 @@ def cmd_coldstart(dev, a):
                 entry["error"] = f"bad {t} line: {n}"
                 print(f"  {tier}: {entry['error']}", file=sys.stderr)
             else:
-                th = threading.Thread(target=send, args=(st["current"][1], cmd, n, 0.6), daemon=True)
+                th = threading.Thread(target=send, args=(st["current"][1], "tap" if t == "input-ready" else "swipe", cmd, n, 0.6), daemon=True)
                 th.start()
                 st["gestures"].append(th)
         elif t == "input":
@@ -2048,6 +2077,8 @@ def cmd_coldstart(dev, a):
         # windows no longer line up with SurfaceFlinger's frames. The run fails, as one with the screen off does.
         res["error"] = (f"the device's wall clock moved {res['logcat_clock']['drift_ms']:+.1f} ms during the run "
                         "(Android 6's logcat stamps lines with it): its timings aren't trusted")
+    if swipe:
+        dev.sh(f"rm -f {SWIPE_DEX}")
     write_json(os.path.join(a.out, f"{a.cmd}-{a.run}.json"), res)
     if res.get("needs_update"):
         sys.exit(UPDATE_REQUIRED_EXIT)

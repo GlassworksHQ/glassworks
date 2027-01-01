@@ -370,8 +370,19 @@ animation test page (detail, not graded) and goes on.
 touchscreen. The API 23 emulator was set up without one (`hw.screen=no-touch`, which Android reports as
 `-touch`), with the Mirror's legacy build of the app (0.2.0). There (2026-11-18) the taps reached the page:
 the first two views counted all their taps by the page's own `pointerdown`, and Event Timing measured them. But
-no swipe scrolled the page, on any view, while the same `input swipe` scrolled Android's own Settings list. So
-on a frame without a touchscreen, the legacy engine takes injected taps but doesn't scroll for injected swipes.
+no swipe scrolled the page, on any view, while the same `input swipe` scrolled Android's own Settings list. That
+was put down to the missing touchscreen. The likelier cause is the next paragraph's.
+
+**Injected swipes before Android 10.** Until Android 9, `input swipe` gives every event of the swipe a new down
+time (`Input.java`, `injectMotionEvent`: `MotionEvent.obtain(when, when, …)`). GeckoView ignores a move or a lift whose
+down time isn't the touch's (`PanZoomController.handleMotionEvent`), so the page sees a finger that comes down and
+stays there until the next touch, which ends it as a tap or a long press. Nothing scrolls. `input tap` works, since both of its
+events have the same time. A finger's touches have one down time on every Android and scroll as they should,
+and Android's own views, Vitro among them, don't look at it. Checked on an Android 8.1 emulator with 1.2.0 and
+1.3.0-beta.2 (2027-01-01): `input swipe` moved a long page 0 times of 3, the same swipe with one down time and raw
+touchscreen events 3 of 3 each. So with the web engine on Android 9 and
+older, the runner swipes with `tools/perf/swipe/swipe.dex`: `input swipe` with one down time. It is copied to
+`/data/local/tmp` for the run and removed after.
 
 **A frame without touch isn't graded on scrolling** (rubric 2, the maintainer, 2026-11-23). Nobody can scroll a
 Mirror, so the scroll task doesn't apply to it. A frame says it has no touch in its frame data:

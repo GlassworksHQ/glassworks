@@ -1816,6 +1816,47 @@ class Gestures(unittest.TestCase):
         self.assertNotIn("input swipe", log)
 
 
+class SwipesBeforeAndroid10(unittest.TestCase):
+    """GeckoView ignores `input swipe`'s moves before Android 10: each has a down time of its own."""
+
+    def run_on(self, sdk, **env):
+        tmp = tempfile.mkdtemp()
+        p, c = refstart(tmp, FAKE_SDK=sdk, FAKE_SWIPES="1", **env)
+        with open(os.path.join(tmp, "state", "commands.log")) as f:
+            return p, c, f.read().splitlines()
+
+    def test_the_browser_gets_swipes_with_one_down_time(self):
+        p, c, log = self.run_on("27")
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        sent = [x for x in log if " Swipe " in x]
+        self.assertEqual(sent[0], f"shell CLASSPATH={perfrun.SWIPE_DEX} app_process /system/bin Swipe 482 612 482 108 300")
+        self.assertEqual([e["lost_scroll_steps"] for e in c["tiers"].values()], [0] * 4)
+        self.assertEqual([g[2] for g in c["gestures_sent"]], ["swipe"] * 4)
+        self.assertFalse([x for x in log if x.startswith("shell input swipe")])
+        pushed = [x for x in log if x.startswith("push ")]
+        self.assertEqual(len(pushed), 1)
+        self.assertTrue(os.path.isfile(pushed[0].split()[1]))
+        self.assertGreater(log.index(f"shell rm -f {perfrun.SWIPE_DEX}"), log.index(sent[-1]))
+
+    def test_android_10_and_vitro_keep_androids_own(self):
+        for api, engine in ((29, "web"), (30, "web"), (37, "web"), (27, "vitro")):
+            with self.subTest(api=api, engine=engine), tempfile.TemporaryDirectory() as out:
+                with open(os.path.join(out, "device.json"), "w") as f:
+                    json.dump({"api": api}, f)
+                dev = mock.Mock(engine=engine, adb=["false"])
+                self.assertIsNone(perfrun.steady_swipe(dev, out))
+                dev.sh.assert_not_called()             # not one command more than before
+
+    def test_a_program_that_cant_be_copied_stops_the_run(self):
+        tmp = tempfile.mkdtemp()
+        with FakeHA() as ha:
+            env, _ = fake_env(tmp, FAKE_HA_URL=ha.url, FAKE_SDK="27", FAKE_PUSH_FAILS="1")
+            p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "perfrun.py"), "refstart", "--out", tmp, "--run", "1",
+                                "--url", ha.url], env=env, capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("No space left on device", p.stderr)
+
+
 class OwnPageWait(unittest.TestCase):
     """The A fix's time rule, pinned directly: 2 s after the own page stopped, with no new load."""
 
@@ -1878,6 +1919,19 @@ class Restart(unittest.TestCase):
                 self.assertGreater(c["restart_page"]["mono"], c["engine_mono"])
                 self.assertNotIn("restart_done_missing", c)
                 self.assertEqual(c["own_page_state"], "reference")
+                # Its line doesn't stand in for the force-stop's (#5710), which is still to come: the restart is timed.
+                self.assertNotIn("start_excluded", c)
+                self.assertIsNotNone(c["stop_mono"])
+
+    def test_previous_document_cannot_open_the_views_when_the_force_stop_line_is_lost(self):
+        """Without the stop's line the start view's own line ends the restart (#5710): only this restart's may. The old
+        page's would open the views RESTART_DONE_WAIT_S later, over a restart that takes longer."""
+        with tempfile.TemporaryDirectory() as tmp:
+            p, c = refstart(tmp, FAKE_STALE_READY="13.237", FAKE_LOST_STOP="stop", FAKE_RESTART_SLOW="14")
+            self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+            self.assertEqual(c["start_excluded"], "no force-stop marker in logcat")
+            self.assertNotIn("restart_done_missing", c)
+            self.assertNotEqual(c["restart_page"]["restart"], "deadbeefdeadbeef")
 
     def test_the_views_wait_for_the_restart_page_not_its_load_event(self):
         """HA's load event comes seconds before the start view is usable (on the S1, 10 s restarts).
