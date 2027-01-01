@@ -3,7 +3,7 @@
   "wallbase.via.service": "via Aqaras tjänst",
   "wallbase.status.none": "Ingen bas ansluten",
   "wallbase.tile.firmware.detail": "Från basen",
-  "wallbase.protection.no_overload": "Ingen överbelastning",
+  "wallbase.protection.no_overload": "Normal last",
   "wallbase.protection.cut": "Strömmen bruten av säkerhetsskäl",
   "wallbase.protection.restart": "Behöver startas om",
   "wallbase.protection.recovered": "Återställd",

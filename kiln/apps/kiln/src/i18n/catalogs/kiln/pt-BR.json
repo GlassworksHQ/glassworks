@@ -1947,7 +1947,7 @@
   "guide.install.firstBoot": "Depois escolha {pick} no aviso do navegador para instalar o Glassworks.",
   "guide.setup.lede": "Assim que o Glassworks iniciar, o Kiln guia você pela configuração com o cabo USB conectado (ou depois por Wi-Fi).",
   "guide.setup.wifi": "Conecte-se ao seu Wi-Fi residencial pelo Kiln ou pela tela do painel.",
-  "guide.setup.ha": "Informe o endereço do Home Assistant, faça login e escolha um painel.",
+  "guide.setup.ha": "Informe o endereço do Home Assistant, faça login e escolha um dashboard.",
   "guide.undo.backupBody": "O Kiln procura o backup salvo no Chrome ou Edge do computador usado na instalação. Em outro computador, deixe o arquivo .zip de backup pronto.",
   "guide.undo.readGuide": "Ler o guia para desfazer →",
   "guide.undo.link": "Guia para desfazer",

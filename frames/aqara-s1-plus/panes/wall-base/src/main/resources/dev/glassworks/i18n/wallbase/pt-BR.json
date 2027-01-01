@@ -3,7 +3,7 @@
   "wallbase.via.service": "por meio do serviço Aqara",
   "wallbase.status.none": "Nenhuma base conectada",
   "wallbase.tile.firmware.detail": "Da base",
-  "wallbase.protection.no_overload": "Nenhuma sobrecarga",
+  "wallbase.protection.no_overload": "Sem sobrecarga",
   "wallbase.protection.cut": "Energia interrompida por segurança",
   "wallbase.protection.restart": "Precisa de uma reinicialização",
   "wallbase.protection.recovered": "Recuperado",

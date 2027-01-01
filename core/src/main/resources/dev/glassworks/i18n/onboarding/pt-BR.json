@@ -4,7 +4,7 @@
   "onboarding.preview.close": "Pré-visualização · Fechar",
   "onboarding.continue": "Continuar",
   "onboarding.skip": "Fazer depois",
-  "onboarding.dashboard.save_failed": "Não deu para salvar sua escolha de painel. Tente de novo.",
+  "onboarding.dashboard.save_failed": "Não deu para salvar sua escolha de dashboard. Tente de novo.",
   "onboarding.dashboard.signin_required": "Entre primeiro no Home Assistant.",
   "onboarding.dashboard.select": "Escolha um dashboard na lista.",
   "onboarding.dashboard.select_engine": "Escolha Navegador ou Vitro.",

@@ -35,7 +35,7 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
     val foot = FrameLayout(context)
 
     private val g = Glass(context, SETTINGS_COLORS)
-    private val heading = g.text(18f, Glass.TX, Inter.MEDIUM)
+    private val heading = g.name(18f, Glass.TX, Inter.MEDIUM)
     private val frameName = g.text(13.5f, Glass.MU).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
     private val list = LinearLayout(context).apply { orientation = VERTICAL }
     private val scroll = FadeScrollView(context).apply {

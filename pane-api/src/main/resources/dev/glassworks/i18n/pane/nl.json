@@ -41,7 +41,7 @@
   "pane.sign_in.set": "Ingesteld",
   "pane.sign_in.not_set": "Niet ingesteld",
   "pane.ha.title": "In Home Assistant",
-  "pane.ha.not_added": "Nog niet in Home Assistant. Voeg het toe via Instellingen → Apparaten & diensten.",
+  "pane.ha.not_added": "Nog niet in Home Assistant. Voeg het toe via Instellingen → Apparaten en diensten.",
   "pane.ha.not_connected": "Home Assistant is niet verbonden. Dit zijn de laatst bekende statussen.",
   "pane.ha.not_running": "Het Home Assistant-apparaat van het paneel draait nog niet. De status verschijnt hier zodra het draait.",
   "pane.ha.unknown": "Onbekend",

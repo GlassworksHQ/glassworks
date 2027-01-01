@@ -236,7 +236,7 @@ class OverviewPage(context: Context, lights: UplightStore? = null) : FrameLayout
         val short = shape.beside && shape.stage < 300f
         setPadding(0, g.px(if (short) 7f else 6f), 0, g.px(if (short) 7f else 6f))
         val label = g.text(13f, Glass.MU).apply { text = t.label; setSingleLine() }
-        val value = g.text(16f, Glass.TX).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        val value = g.name(16f, Glass.TX).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
         val detail = g.text(13f, Glass.MU).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; if (short) { gravity = Gravity.END; setPadding(0, 0, g.px(2f), 0) } }
         if (short) addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
