@@ -536,6 +536,8 @@ def parse_pid_jiffies(text):
 
 def cpu_percent(before, after, ncpu):
     """Per-process and whole-device CPU over a window, in % of one core and % of the device."""
+    if before["total"] is None or after["total"] is None:
+        return None
     busy0, tot0 = before["total"]
     busy1, tot1 = after["total"]
     dt = tot1 - tot0

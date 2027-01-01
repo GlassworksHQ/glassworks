@@ -508,11 +508,16 @@ measured on Vitro (this build's cameras don't report to Clarity …)`).
 that window's layer (`perflib.window_layers`: `<package>/<activity>#0` on Android 10). A layer's history length
 is SurfaceFlinger's own, the same for both layers on the same Android.
 
-The SurfaceFlinger check before the run (`--sf-poll auto`, the default) doesn't work on Vitro yet. It is meant to
-open its page in Vitro's GeckoView fallback and read the SurfaceView, but Vitro takes the page's address for a
-dashboard (`LovelaceModel.isDashboardUrl` sends only Home Assistant's own panels to the fallback) and tries to draw
-it natively, so the check finds no frames and stops the run. Until Vitro sends that page to its fallback, give
-Vitro runs the reading the check would pick: `--sf-poll 0` on the S1, and `--sf-poll 0.3` on the Pixel Tablet.
+Leave `--sf-poll auto` on for Vitro. Before the run, Vitro opens `sfcheck.html` in its GeckoView
+fallback. The runner reads that page's SurfaceView to choose how often to sample the app's window
+during the graded views. To try just the display and network checks on an S1 Plus, run
+
+```sh
+tools/perf/run.sh --frame aqara-s1-plus --engine vitro --sf-check-only
+```
+
+With `--sf-check-only`, the runner restores your dashboard even if the display check fails.
+If it fails, `sfcheck.json` explains what went wrong.
 
 **The clock.** Vitro's lines are timed on the device's monotonic clock (`clock: "monotonic"`, ms after
 `origin_mono_ms`). That's the same clock logcat and SurfaceFlinger use, so `perflib.page_to_mono_ms` ties them

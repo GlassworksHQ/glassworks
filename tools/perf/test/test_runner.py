@@ -1453,6 +1453,15 @@ class SurfaceFlingerCheckInRunSh(unittest.TestCase):
                            env=env, capture_output=True, text=True, timeout=300)
         return p, out, state
 
+    def assert_dashboard_restored(self, state):
+        with open(os.path.join(state, "commands.log")) as f:
+            commands = f.read().splitlines()
+        opened = next(i for i, cmd in enumerate(commands) if "/sfcheck.html" in cmd)
+        am = [cmd for cmd in commands[opened + 1:] if cmd.startswith("shell am ")]
+        self.assertEqual(am[:2], ["shell am force-stop sh.edm.s1kiosk",
+                                  "shell am start -n sh.edm.s1kiosk/.MainActivity"])
+        self.assertTrue(am[-1].endswith("--ez test_hold false"))
+
     def test_check_only(self):
         p, out, state = self.run_sh("--sf-check-only")
         self.assertEqual(p.returncode, 0, p.stderr[-2000:])
@@ -1466,6 +1475,43 @@ class SurfaceFlingerCheckInRunSh(unittest.TestCase):
             log = f.read()
         self.assertNotIn("lanprobe", log)
         self.assertNotIn("nc ", log)                                     # no LAN probe for the check alone
+        self.assert_dashboard_restored(state)
+
+    def test_check_only_failure_restores_the_dashboard(self):
+        p, _, state = self.run_sh("--sf-check-only", FAKE_SF_UNNAMED="1")
+        self.assertEqual(p.returncode, 2, p.stderr[-2000:])
+        self.assertIn("SurfaceFlinger check failed", p.stderr)
+        self.assert_dashboard_restored(state)
+
+    def test_documented_vitro_check_uses_the_fallback(self):
+        with open(os.path.join(HERE, "../../../docs/perf.md")) as f:
+            example = next((line for line in f if line.startswith("tools/perf/run.sh ") and
+                            "--engine vitro" in line and "--sf-check-only" in line), None)
+        self.assertIsNotNone(example, "Missing Vitro display check example")
+        p, out, state = self.run_sh(*shlex.split(example)[1:], FAKE_SF_WRAPPED="1", FAKE_VITRO="true")
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        with open(os.path.join(out, "device.json")) as f:
+            self.assertEqual(json.load(f)["engine"], "vitro")
+        self.assertIn("checks done (--sf-check-only)", p.stderr)
+        self.assert_dashboard_restored(state)
+
+    def test_unreadable_last_cpu_zone_keeps_the_other_readings(self):
+        p, out, _ = self.run_sh("--sf-check-only", FAKE_THERMAL="partial")
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        self.assertIn("CPU 42 °C", p.stderr)
+        self.assertEqual(report.read_thermal(os.path.join(out, "thermal.tsv")),
+                         [{"phase": "start", "zones": {"cpu0": 42.0, "gpu": 55.0}}])
+
+    def test_no_readable_cpu_temperature_skips_the_cooldown(self):
+        p, _, _ = self.run_sh("--sf-check-only", FAKE_THERMAL="unavailable")
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        self.assertIn("CPU temperature unavailable", p.stderr)
+
+    def test_adb_failure_while_waiting_to_cool_stops_the_run(self):
+        p, _, _ = self.run_sh("--sf-check-only", FAKE_THERMAL="disconnect")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("device offline", p.stderr)
+        self.assertNotIn("checks done", p.stderr)
 
     def test_a_short_history_stops_the_run_before_it_starts(self):
         p, out, state = self.run_sh(FAKE_SF_HISTORY="3", GW_PERF_TIME_SCALE="1")
