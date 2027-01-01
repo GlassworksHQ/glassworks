@@ -114,6 +114,22 @@
       "drawn": false
     },
     {
+      "css": "1px 1px #000,\u00a00 0 4px #000",
+      "drawn": false
+    },
+    {
+      "css": "1px 1px #000\u00a0, 0 0 4px #000",
+      "drawn": false
+    },
+    {
+      "css": "7em 0 #000, 1px 1px #000",
+      "drawn": true
+    },
+    {
+      "css": "8em 0 #000, 1px 1px #000",
+      "drawn": false
+    },
+    {
       "css": "1px black",
       "drawn": false
     },

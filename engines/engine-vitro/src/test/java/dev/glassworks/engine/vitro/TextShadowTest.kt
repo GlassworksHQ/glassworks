@@ -309,6 +309,76 @@ class TextShadowTest {
         }
     }
 
+    /** A sharp shadow with an alpha has it under a link's line and a list's bullet too, alone and in a list. */
+    @Test
+    fun aSeeThroughShadowIsAsSeeThroughUnderLinesAndBullets() {
+        for (css in listOf("0 60px rgba(255, 0, 0, 0.25)", "0 60px rgba(255, 0, 0, 0.25), 90px 0 2px #0f0", "90px 0 2px #0f0, 0 60px rgba(255, 0, 0, 0.25)")) {
+            for (content in listOf("[nnnn](/lovelace/0)", "- &nbsp;")) {
+                val c = config(JSONObject().put("type", "markdown").put("text_only", true).put("content", content), "ha-card { color: #00f; --primary-color: #00f; text-shadow: $css; }")
+                val card = show(MarkdownCardView(testContext(activity, store), c), c)
+                val red = drawn(card, 200).let { it.solid(card.height until it.height, 0) }.filter { Color.red(it) > 200 && Color.green(it) < 40 }.map(Color::alpha)
+                assertTrue("$css, $content: ${red.size}", red.size > 10)
+                assertEquals("$css, $content", 64f, red.max().toFloat(), 3f)
+            }
+        }
+    }
+
+    /** A text that fails while a shadow is drawn leaves its paint and the canvas as they were. */
+    @Test
+    fun aFailedPassLeavesNothingBehind() {
+        var failAt = -1
+        var draws = 0
+        val view = object : CastingText(activity) {
+            override fun onDraw(canvas: Canvas) { if (draws++ == failAt) error("drawn badly") else super.onDraw(canvas) }
+        }
+        view.apply { text = "HHHH"; alpha = 0.5f }
+        activity.setContentView(FrameLayout(activity).apply { addView(view) })
+        ShadowLooper.idleMainLooper()
+        TextCast.set(view, CssTextShadow.read("0 0 4px #000, 1px 1px #f00, 0 0 8px #0f0", 14f), 1f)
+        fun paint() = view.paint.run { listOf(shadowLayerRadius, shadowLayerDx, shadowLayerColor, colorFilter) }
+        val before = paint()
+        // Each of the two drawn by themselves, then the text with the top one.
+        for (at in 0..2) {
+            failAt = at
+            draws = 0
+            val canvas = Canvas(Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888))
+            val saves = canvas.saveCount
+            assertEquals("$at", "drawn badly", runCatching { view.draw(canvas) }.exceptionOrNull()?.message)
+            assertEquals("$at: the canvas", saves, canvas.saveCount)
+            assertEquals("$at: the paint", before, paint())
+            assertEquals("$at: no pass", false, TextCast.casting)
+        }
+    }
+
+    /** `overflow: hidden` with no padding, as the weather card's strip has it: the box cuts each shadow, the top blurred one too. */
+    @Test
+    fun aBoxThatCutsItsTextCutsEveryShadowAlike() {
+        for (css in listOf("0 0 12px #f00", "0 0 12px #f00, 0 0 12px #f00", "9px 9px #f00, 0 0 12px #f00", "0 0 12px #f00, -9px -9px #f00")) {
+            val view = GeckoCutText(activity).apply { text = "60%"; setTextColor(Color.BLUE); maxLines = 1 }
+            val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+            activity.setContentView(FrameLayout(activity).apply { clipChildren = false; addView(view, FrameLayout.LayoutParams(wrap, wrap)) })
+            ShadowLooper.idleMainLooper()
+            TextCast.set(view, CssTextShadow.read(css, 14f), 1f)
+            val bitmap = Bitmap.createBitmap(view.width + 80, view.height + 80, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap).apply { translate(40f, 40f) })
+            val box = android.graphics.Rect(40, 40, 40 + view.width, 40 + view.height)
+            val inked = (0 until bitmap.height).flatMap { y -> (0 until bitmap.width).filter { x -> Color.alpha(bitmap.getPixel(x, y)) > 0 }.map { x -> x to y } }
+            val (inside, past) = inked.partition { (x, y) -> box.contains(x, y) }
+            assertTrue("$css: ${inside.size}", inside.size > 50)
+            assertEquals("$css: past the box", 0, past.size)
+        }
+    }
+
+    /** What the checkers take is drawn in every text size: an `em` too far in a larger one stops at the most, and takes no other with it. */
+    @Test
+    fun aLargerTextKeepsTheWholeList() {
+        val css = "7em 0 2em #f00, 1px 1px #000"
+        val under = CssTextShadow(1f, 1f, 0f, Color.BLACK)
+        assertEquals(CssTextShadow(98f, 0f, 28f, Color.RED, under), CssTextShadow.read(css, 14f))
+        assertEquals(CssTextShadow(100f, 0f, 56f, Color.RED, under), CssTextShadow.read(css, 28f))
+        assertNull("the checkers' answer, whatever the size", CssTextShadow.read("8em 0 #f00, 1px 1px #000", 10f))
+    }
+
     private fun mod(css: String) = ThemeResolver.cardStyleForLayout(JSONObject().put("card_mod", JSONObject().put("style", "ha-card { $css }")), emptyMap())
 
     /** The hourly strip scrolls, so it still cuts at its edges; a see-through row fades each text with its shadow as one. All of it goes with the shadow. */

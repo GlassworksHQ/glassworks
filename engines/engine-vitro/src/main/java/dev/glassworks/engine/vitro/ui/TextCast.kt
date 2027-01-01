@@ -176,7 +176,8 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
     fun shape(paint: Paint) {
         paint.clearShadowLayer()
         val now = pass?.shadow ?: own ?: return
-        if (casting) paint.color = ink(now.color)
+        // A sharp one in its own alpha: no filter gives it back here, as one does for letters ([ink]).
+        pass?.let { paint.color = if (it.sharp) now.color else ink(now.color) }
         if (now.blur > 0f && shapes) blur(paint, now, now.color)
     }
 
@@ -220,31 +221,42 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
             view.scrollX - reach, view.scrollY - tall, view.scrollX + view.width + reach, view.scrollY + view.height + tall,
             Math.round(opacity * 255),
         )
-        // Android would let the letters that are cut off out by the blur's reach.
-        if (view is CastingText && view.cutsItself) cut(canvas, view, 0)
-        if (passes.isNotEmpty()) {
-            val paint = (view as? TextView)?.paint
-            val filter = paint?.colorFilter
+        try {
+            // `overflow: hidden` cuts every shadow where it cuts the text. Android would let what is cut off out by the blur's
+            // reach, and a sharp shadow's own cut moves with it.
+            if (view is GeckoCutText) cut(canvas, view, view.inkPast) else if (view is CastingText && view.cutsItself) cut(canvas, view, 0)
+            if (passes.isNotEmpty()) drawPasses(canvas, (view as? TextView)?.paint, text)
+            text()
+        } finally {
+            canvas.restoreToCount(save)
+        }
+    }
+
+    /** Each shadow drawn by itself. Whatever happens, [paint] is then as it was. */
+    private fun drawPasses(canvas: Canvas, paint: Paint?, text: () -> Unit) {
+        val filter = paint?.colorFilter
+        try {
             for (p in passes) {
                 val under = canvas.save()
-                // `overflow: hidden` cuts the shadow where it cuts the text, not where the text's own cut has moved to.
-                if (view is GeckoCutText) cut(canvas, view, view.inkPast)
-                if (p.sharp) canvas.translate(p.shadow.dx * dp, p.shadow.dy * dp)
-                paint?.let {
-                    if (p.sharp) it.clearShadowLayer() else blur(it, p.shadow, asLetters(p.shadow.color, it.textSize))
-                    color(it, p.filter ?: filter, canvas)
+                try {
+                    if (p.sharp) canvas.translate(p.shadow.dx * dp, p.shadow.dy * dp)
+                    paint?.let {
+                        if (p.sharp) it.clearShadowLayer() else blur(it, p.shadow, asLetters(p.shadow.color, it.textSize))
+                        color(it, p.filter ?: filter, canvas)
+                    }
+                    pass = p
+                    text()
+                } finally {
+                    pass = null
+                    canvas.restoreToCount(under)
                 }
-                pass = p
-                try { text() } finally { pass = null }
-                canvas.restoreToCount(under)
             }
+        } finally {
             paint?.let {
                 if (own == null) it.clearShadowLayer() else blur(it, own, asLetters(own.color, it.textSize))
                 color(it, filter, canvas)
             }
         }
-        text()
-        canvas.restoreToCount(save)
     }
 
     private fun cut(canvas: Canvas, view: TextView, past: Int) = canvas.clipRect(

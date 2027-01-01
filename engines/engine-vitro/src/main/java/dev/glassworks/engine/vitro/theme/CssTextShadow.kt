@@ -20,7 +20,10 @@ data class CssTextShadow(val dx: Float, val dy: Float, val blur: Float, val colo
         val NONE = CssTextShadow(0f, 0f, 0f, Color.TRANSPARENT)
 
         private val LENGTH = Regex("""([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|em|rem)?""")
-        /** The most a shadow is moved or blurred, CSS px: past it, it's no shadow to read a text by. */
+        /**
+         * The most a shadow is moved or blurred, CSS px: past it, it's no shadow to read a text by. An `em` counts as the
+         * checkers read it, of the card's usual 14 px. In a larger text one past it is drawn at it, and the others stay.
+         */
         private const val MOST = 100f
         /** The most of them in a list: an outline takes four or eight, and each is the text drawn once more. */
         private const val MOST_SHADOWS = 8
@@ -33,6 +36,8 @@ data class CssTextShadow(val dx: Float, val dy: Float, val blur: Float, val colo
         fun read(css: String, emPx: Float): CssTextShadow? {
             val value = css.lowercase(Locale.ROOT).replace(SPACES, " ").trim(' ')
             if (value == "none" || value == "initial") return NONE
+            // A non-breaking space is none in CSS, but one to what reads the color.
+            if (value.any { it > '\u007f' }) return null
             val list = splitCss(value, ',')
             if (list.size > MOST_SHADOWS) return null
             val seen = list.map { one(it, emPx) ?: return null }.filter { it != NONE }
@@ -41,14 +46,15 @@ data class CssTextShadow(val dx: Float, val dy: Float, val blur: Float, val colo
 
         private fun one(value: String, emPx: Float): CssTextShadow? {
             val words = splitCss(value, ' ').filter { it.isNotEmpty() }
-            val lengths = words.map { length(it, emPx) }
+            val lengths = words.map { length(it, CssLength.HA_ROOT_FONT_PX) }
             val first = lengths.indexOfFirst { it != null }
             val count = lengths.count { it != null }
             // Two or three lengths side by side, and a color before or after them.
             if (first < 0 || count !in 2..3 || words.size != count + 1 || lengths.subList(first, first + count).any { it == null }) return null
             val color = CssColors.parse(words[lengths.indexOf(null)]) ?: return null
-            val (dx, dy, blur) = lengths.filterNotNull() + 0f
-            if (abs(dx) > MOST || abs(dy) > MOST || blur !in 0f..MOST) return null
+            val sizes = lengths.filterNotNull()
+            if (sizes.any { abs(it) > MOST } || sizes.size == 3 && sizes[2] < 0f) return null
+            val (dx, dy, blur) = words.mapNotNull { length(it, emPx)?.coerceIn(-MOST, MOST) } + 0f
             return if (color ushr 24 == 0) NONE else CssTextShadow(dx, dy, blur, color)
         }
 

@@ -2748,13 +2748,13 @@ def draws_text_shadow(card_type: str, value: str, own: bool) -> bool:
     if value in ("none", "initial") or "__tpl__" in value or "var(" in value:
         return True
     value = re.sub(r"[ \t\r\n\f]+", " ", value).strip(" ")
-    shadows = list(css_parts(value, ","))
-    # A comma at the end is one shadow short, which css_parts doesn't list.
-    return 0 < len(shadows) <= 8 and shadows[-1][1] == "" and all(draws_one_text_shadow(shadow) for shadow, _ in shadows)
+    shadows = _split_top_level(value, ",")
+    return len(shadows) <= 8 and all(draws_one_text_shadow(shadow) for shadow in shadows)
 
 
 def draws_one_text_shadow(value: str) -> bool:
-    words = [word for word, _ in css_parts(value, " ") if word]
+    # Not css_parts, which takes a non-breaking space off: it's no space in CSS.
+    words = [word for word in _split_top_level(value, " ") if word]
     sizes = []
     for word in words:
         m = TEXT_SHADOW_LENGTH.fullmatch(word)
