@@ -1031,7 +1031,7 @@ class VitroEngine(
 
             currentDashboardPath = dashPath
             if (origin == currentOrigin && client != null) {
-                if (shelf.tryRestore(origin, dashPath, viewPath, pageUrl, visit != PageVisit.LOAD, rereading != null || rebuildNextConfig)) return
+                if (shelf.tryRestore(origin, dashPath, viewPath, pageUrl, rereading != null || rebuildNextConfig)) return
                 client?.fetchDashboard(dashPath)
                 return
             }

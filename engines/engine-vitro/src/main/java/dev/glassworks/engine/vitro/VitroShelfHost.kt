@@ -93,8 +93,7 @@ internal class VitroShelfHost(
     }
 
     fun tryRestore(
-        origin: String, dashPath: String?, viewPath: String?, pageUrl: String,
-        freshVisit: Boolean, editable: Boolean,
+        origin: String, dashPath: String?, viewPath: String?, pageUrl: String, editable: Boolean,
     ): Boolean {
         val c = client() ?: return false
         if (!c.accessKnown() || !c.mayOpen(dashPath) || !c.isPanel(dashPath)) {
@@ -109,12 +108,12 @@ internal class VitroShelfHost(
         ) return false
         val outgoing = displayedDashboard()
         val shelveOut = configConfirmed && !editable && outgoing != null && outgoing != (origin to dashPath)
-        shelf.completeRestore(entry, freshVisit) {
+        shelf.completeRestore(entry) {
             vitroView.popUps.reset()
             OpenWindows.leave(vitroView)
             if (shelveOut) shelveOutgoing(outgoing, incomingBudget(entry.config, viewPath))
-            vitroView.dropBuiltViews(keepIslands = false, keepShelf = true)
             vitroView.viewCache.forgetViewState()
+            vitroView.dropBuiltViews(keepIslands = false, keepShelf = true)
             setDisplayedDashboard(origin to dashPath)
             setLastNativeUrl(pageUrl)
             configConfirmed = true

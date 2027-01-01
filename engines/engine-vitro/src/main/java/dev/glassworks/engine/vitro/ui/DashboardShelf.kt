@@ -177,7 +177,7 @@ internal class DashboardShelf(private val owner: VitroView) {
         return e
     }
 
-    fun completeRestore(e: Entry, freshVisit: Boolean, beforeSwap: () -> Unit) {
+    fun completeRestore(e: Entry, beforeSwap: () -> Unit) {
         VitroThreads.assertMain("DashboardShelf.completeRestore")
         val t0 = SystemClock.elapsedRealtime()
         held = null
@@ -202,7 +202,8 @@ internal class DashboardShelf(private val owner: VitroView) {
         m.scripts?.let { owner.viewCache.builtScripts[idx] = it }
         if (m.iconWeb.isNotEmpty()) owner.viewCache.builtIconWeb[idx] = m.iconWeb
         m.report?.let { owner.viewCache.builtReports[idx] = it }
-        if (freshVisit) owner.keptViews.startAtTop(idx, owner.viewCache.viewKey(viewCfg))
+        // As when it was built anew: coming from another dashboard, a view starts at its top ([ViewCache.forgetViewState]).
+        owner.keptViews.startAtTop(idx, owner.viewCache.viewKey(viewCfg))
         owner.onViewLink?.invoke(viewCfg)
 
         val theme = owner.resolveViewTheme(viewCfg)
