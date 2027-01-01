@@ -262,7 +262,8 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         super.onPausedChanged(paused)
         if (pulsing && paused == (pulse != null)) updatePulse()
         tick.setPaused(paused)
-        if (!paused && isAttachedToWindow && failure == null) {
+        // Back from the shelf, its time is as a card built now has it. Scrolled back into view, [tick] does when it's due.
+        if (!paused && ctx.scope.gate?.isShelved == true && isAttachedToWindow && failure == null) {
             render(ctx.store[entityId])
             scheduleTick()
         }

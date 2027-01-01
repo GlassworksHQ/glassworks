@@ -935,7 +935,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         override fun onPausedChanged(paused: Boolean) {
             pauseAnimations(paused)
             lastChangedTick.setPaused(paused)
-            if (!paused && isAttachedToWindow && shows("show_last_changed") && failure == null && rendered) {
+            if (!paused && ctx.scope.gate?.isShelved == true && isAttachedToWindow && shows("show_last_changed") && failure == null && rendered) {
                 if (guardedCallback("tick") { render(entityId?.let { ctx.store[it] }) }) lastChangedTick.schedule(60_000L)
             }
         }
