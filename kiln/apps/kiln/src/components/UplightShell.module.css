@@ -217,6 +217,7 @@
 }
 
 .phoneStepBtn {
+  position: relative;
   display: none;
   align-items: center;
   gap: 6px;
@@ -229,6 +230,16 @@
   font-size: 13px;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.phoneStepBtn::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max(100%, 44px);
+  height: max(100%, 44px);
 }
 
 .phoneStepBtn:hover {
@@ -1217,7 +1228,7 @@
   }
 
   .page .top :global(.lang-pick) {
-    padding: 4px 8px;
+    padding-inline: 8px;
     font-size: 12.5px;
   }
 }

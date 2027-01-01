@@ -71,6 +71,9 @@ code { font: 500 0.82em var(--f-mono); background: var(--well); padding: 2px 6px
 .lang-pick { font-size: 14px; color: var(--muted); border: 1px solid transparent; border-radius: 999px; padding: 5px 10px; background: transparent; cursor: pointer; field-sizing: content; }
 .lang-pick:hover { color: var(--fg); background: var(--glass); border-color: var(--edge); }
 .lang-pick option { background: var(--bg); color: var(--fg); }
+@media (max-width: 860px) {
+  .lang-pick { min-height: 44px; padding-block: 10px; margin-block: -6px; }
+}
 
 /* ---- Uplight lamp: shared ground for Kiln screens (light: 2px line, no glow; dark: warm ember wash + bright pale core) ---- */
 .uplight-lamp {
