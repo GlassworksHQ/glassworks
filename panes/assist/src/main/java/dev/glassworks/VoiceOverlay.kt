@@ -50,7 +50,9 @@ import kotlin.math.sin
  * bitmaps are released when hidden so idle memory is zero. Its views are made when it first shows ([build]).
  * Main thread only.
  */
-class VoiceOverlay(context: Context) : FrameLayout(context) {
+class VoiceOverlay(context: Context) : FrameLayout(context), OverDashboard {
+    override val overDashboard: Boolean get() = visibility == VISIBLE
+
 
     /** Stops the current run (streaming and playback); also enables "Tap anywhere to cancel". */
     var onCancel: (() -> Unit)? = null

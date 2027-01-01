@@ -178,8 +178,9 @@ class SetupOverlay(
     var onImprovAction: ((WifiStep.Action) -> Unit)? = null
     /** The setup hotspot's button (Set up from a phone / Allow / Close it / Try again). */
     var onHotspotAction: ((dev.glassworks.setup.HotspotStep.Action) -> Unit)? = null
-    /** "Use as an app instead" on the first step, while nobody has signed in. Null: this is a panel and nothing else. */
+    /** "Use as an app instead" on the first step, for as long as [mayUseAsApp] says so: asked at each draw, as somebody may set the panel up from a phone. */
     var onUseAsApp: (() -> Unit)? = null
+    var mayUseAsApp: () -> Boolean = { false }
     /** Panes applied with Continue. */
     var onPanesDone: (() -> Unit)? = null
     /** A pane's step was answered on the screen ([SetupHost.next]). */
@@ -1770,7 +1771,7 @@ class SetupOverlay(
     }
 
     /** The way back for whoever tapped "Wall panel" and meant the app. */
-    private fun asApp(m: Model) { onUseAsApp?.takeIf { !m.signedIn && !m.preview }?.let { use -> plain.shows(T("onboarding.use_as_app")) { use() } } }
+    private fun asApp(m: Model) { onUseAsApp?.takeIf { !m.signedIn && !m.preview && mayUseAsApp() }?.let { use -> plain.shows(T("onboarding.use_as_app")) { use() } } }
 
     /** The join there was when "Use another network" was tapped: only a newer one ends that. */
     private var changedFrom: InstallerWifi? = null

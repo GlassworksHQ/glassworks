@@ -260,6 +260,8 @@
   "settings.screen.paneProximity": "Uses the {pane} pane and the proximity sensor",
   "settings.screen.wakeBlocked": "Screen can't wake itself",
   "settings.screen.wakeBlockedDetail": "This device won't let {product} turn the screen on while its notifications are off, so the screen won't wake when someone's near, or for Home Assistant, voice, or notifications. To fix it, allow notifications in Android's settings: Apps → {product} → Notifications.",
+  "settings.screen.notificationsOff": "Notifications are off",
+  "settings.screen.notificationsOffDetail": "Android doesn't show {product}'s own notification, the one that opens these settings. To allow it, go to Android's settings: Apps → {product} → Notifications.",
   "settings.about.star": "Enjoying Glassworks?",
   "settings.about.starDetail": "Star it on GitHub to help others find it.",
   "settings.shardSetting.addEntity": "Add an entity",

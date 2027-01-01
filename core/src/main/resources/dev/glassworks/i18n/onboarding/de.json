@@ -28,6 +28,7 @@
   "onboarding.permissions.title": "Danach fragt dich Android gleich",
   "onboarding.permissions.microphone": "Das Mikrofon, damit du mit deinem Zuhause sprechen kannst.",
   "onboarding.permissions.notifications": "Benachrichtigungen, damit der Bildschirm immer von selbst angehen kann.",
+  "onboarding.permissions.notifications.own": "Benachrichtigungen, für die, mit der du die Panel-Einstellungen öffnest.",
   "onboarding.permissions.camera": "Die Kamera, für das, was du für sie ausgewählt hast.",
   "onboarding.permissions.nearby": "Geräte in der Nähe, für Bluetooth.",
   "onboarding.permissions.other": "Was deine Auswahl hier sonst noch braucht.",

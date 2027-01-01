@@ -386,9 +386,22 @@ class SetupFlowTest {
         }
     }
 
+    /** The address may take its time. Whoever has signed in by then is through. */
+    @Test fun aSlowAddressDoesntHoldUpASignIn() {
+        open()
+        type(three)
+        asking = CountDownLatch(1)
+        engine.host.onFirstPaint()
+        until("the page itself") { !covered }
+        logIn(three)
+        until("signed in") { exchanged[three] == 1 }
+        see("Hi, Alex")
+        asking.countDown()
+    }
+
     /** Only an answer that isn't Home Assistant's counts: what the app can't ask, the browser may still have got. */
     @Test fun noAnswerSaysNothingOfThePageThatIsThere() {
-        for (e in listOf(IOException("gone"), untrusted)) {
+        for (e in listOf(IOException("gone"), untrusted, java.net.SocketException("Connection reset"), java.io.EOFException(), java.net.ProtocolException("unexpected end of stream"), SSLHandshakeException("closed"))) {
             open()
             type(three)
             wrong = e

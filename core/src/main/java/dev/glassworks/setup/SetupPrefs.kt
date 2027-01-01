@@ -50,6 +50,16 @@ class SetupPrefs(context: Context) {
         get() = sp.getBoolean("explains_permissions", false)
         set(v) { sp.edit().putBoolean("explains_permissions", v).commit() }
 
+    /** What was put off once, and when ([PermissionAsks.later]). */
+    var laterPermissions: Map<String, Long>
+        get() = sp.getStringSet("later_permissions", null).orEmpty().mapNotNull { e -> e.substringAfterLast(' ').toLongOrNull()?.let { e.substringBeforeLast(' ') to it } }.toMap()
+        set(v) { sp.edit().putStringSet("later_permissions", v.map { "${it.key} ${it.value}" }.toSet()).commit() }
+
+    /** Somebody has signed in here ([dev.glassworks.pocket.FirstRun.mayStartOver]). */
+    var signedInOnce: Boolean
+        get() = sp.getBoolean("signed_in_once", false)
+        set(v) { sp.edit().putBoolean("signed_in_once", v).commit() }
+
     /** What somebody said no to ([PermissionAsks.refused]). */
     var refusedPermissions: Set<String>
         get() = sp.getStringSet("refused_permissions", null)?.toSet().orEmpty()

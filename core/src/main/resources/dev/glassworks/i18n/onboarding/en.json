@@ -28,6 +28,7 @@
   "onboarding.permissions.title": "Android asks you about this next",
   "onboarding.permissions.microphone": "The microphone, so you can talk to your home.",
   "onboarding.permissions.notifications": "Notifications, so the screen can always turn on by itself.",
+  "onboarding.permissions.notifications.own": "Notifications, for the one that opens this panel's settings.",
   "onboarding.permissions.camera": "The camera, for what you chose it to do.",
   "onboarding.permissions.nearby": "Devices nearby, for Bluetooth.",
   "onboarding.permissions.other": "What else your choices here need.",

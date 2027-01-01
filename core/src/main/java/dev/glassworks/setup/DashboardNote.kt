@@ -12,10 +12,12 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.KioskPrefs
 import dev.glassworks.settings.SettingsMenu
 import dev.glassworks.theme.Themes
+import dev.glassworks.ui.FlowRow
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.OverlayLook
@@ -47,19 +49,23 @@ abstract class DashboardNote(context: Context) : FrameLayout(context) {
         elevation = 8 * g.dp
         setPadding(g.px(20f), g.px(18f), g.px(20f), g.px(14f))
         addView(title)
-        addView(body, LinearLayout.LayoutParams(-2, -2).apply { topMargin = g.px(6f) })
-        addView(LinearLayout(context).apply {
-            addView(go, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = g.px(8f) })
-            addView(aside, LinearLayout.LayoutParams(-2, -2))
-        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = g.px(12f) })
+        // On a low screen the words scroll, and the buttons stay.
+        addView(ScrollView(context).apply {
+            isVerticalFadingEdgeEnabled = true
+            overScrollMode = OVER_SCROLL_NEVER
+            addView(body)
+        }, LinearLayout.LayoutParams(-1, -2, 1f).apply { topMargin = g.px(6f) })
+        addView(FlowRow(context, g.px(8f), g.px(4f)).apply { addView(go); addView(aside) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = g.px(12f) })
     }
 
     init {
-        // Over the dashboard and the panes' layers, under setup and the menu, as the corner hint.
-        elevation = 19 * g.dp
+        // Over the dashboard, under all that may come up over it: a screensaver (6 dp), a shard's full screen (7 dp) and its
+        // call (8 dp), and the panes' layers. What has the screen hides it too, within a tick ([DashboardNotes.sync]).
+        elevation = LAYER_DP * g.dp
         addView(card, LayoutParams(-2, -2, Gravity.LEFT or Gravity.TOP).apply {
             leftMargin = g.px(SettingsMenu.CORNER_DP) + g.px(4f) // the corner stays free for its taps
             topMargin = g.px(16f)
+            bottomMargin = g.px(16f)
             rightMargin = g.px(16f)
         })
         applyTheme()
@@ -132,5 +138,8 @@ abstract class DashboardNote(context: Context) : FrameLayout(context) {
 
     fun hide() { visibility = View.GONE }
 
-    private companion object { const val MAX_DP = 380f }
+    companion object {
+        private const val MAX_DP = 380f
+        const val LAYER_DP = 5f
+    }
 }

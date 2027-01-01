@@ -28,6 +28,7 @@
   "onboarding.permissions.title": "Ora Android ti chiederà questo",
   "onboarding.permissions.microphone": "Il microfono, per poter parlare con la tua casa.",
   "onboarding.permissions.notifications": "Le notifiche, perché lo schermo possa sempre accendersi da solo.",
+  "onboarding.permissions.notifications.own": "Le notifiche, per quella che apre le impostazioni del pannello.",
   "onboarding.permissions.camera": "La fotocamera, per quello che hai scelto di farle fare.",
   "onboarding.permissions.nearby": "I dispositivi nelle vicinanze, per il Bluetooth.",
   "onboarding.permissions.other": "Ciò che serve alle altre cose che hai scelto.",

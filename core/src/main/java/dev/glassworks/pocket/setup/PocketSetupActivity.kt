@@ -878,8 +878,9 @@ class PocketSetupActivity : Activity() {
 
     /**
      * A page came up, and the browser doesn't say what it is: a proxy's "502 Bad Gateway", or nothing at all, counts as one
-     * too. So the address is asked as it was when it was found, without a word of anybody's sign-in. An answer that isn't Home
-     * Assistant's ends here with why, and the way to try again; no answer in time says nothing of the page that's there.
+     * too. So the address is asked as it was when it was found, without a word of anybody's sign-in. An HTTP answer that isn't
+     * Home Assistant's ends here with why, and the way to try again. No answer, or one that broke off, says nothing of the page
+     * that's there. On a thread of its own: a sign-in that's being finished doesn't wait for it.
      */
     private fun lookAtLogin() {
         val url = home?.url ?: return
@@ -887,10 +888,14 @@ class PocketSetupActivity : Activity() {
         loginSeen = false
         fun goesOn() { if (page === of && loginSeen == false) { loginSeen = true; revealLogin() } }
         later(LOGIN_ASKED_MS) { goesOn() }
-        ask({ NoHome.at(url, http(LOGIN_ANSWER_MS)) }) { why ->
-            if (page !== of || loginFailed || finishing) return@ask
-            if (why == NoHome.OTHER || why == NoHome.UNAVAILABLE) loginProblem(why.text) else goesOn()
-        }
+        Thread({
+            var status = 0
+            val why = NoHome.at(url, http(LOGIN_ANSWER_MS)) { status = it }
+            answers.post {
+                if (isDestroyed || page !== of || loginFailed || finishing) return@post
+                if (why != null && status > 0) loginProblem(why.text) else goesOn()
+            }
+        }, "pocket-login-page").apply { isDaemon = true }.start()
     }
 
     /** Once it's the page itself: Vitro has a word of its own over one the browser still opens, with a way back that isn't this screen's. */

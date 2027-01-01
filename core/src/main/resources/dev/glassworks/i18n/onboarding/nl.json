@@ -28,6 +28,7 @@
   "onboarding.permissions.title": "Android vraagt je hier zo om",
   "onboarding.permissions.microphone": "De microfoon, zodat je met je huis kunt praten.",
   "onboarding.permissions.notifications": "Meldingen, zodat het scherm altijd vanzelf aan kan gaan.",
+  "onboarding.permissions.notifications.own": "Meldingen, voor de melding die de paneelinstellingen opent.",
   "onboarding.permissions.camera": "De camera, voor wat je ervoor hebt gekozen.",
   "onboarding.permissions.nearby": "Apparaten in de buurt, voor Bluetooth.",
   "onboarding.permissions.other": "Wat je andere keuzes hier nodig hebben.",

@@ -128,6 +128,9 @@ interface PanelExtensions {
         /** The screensaver is on screen now. */
         val screensaverShowing: Boolean get() = false
 
+        /** The dashboard is for something of a shard's now: the screensaver, a full screen, or a card that can't wait (a call). */
+        val hasDashboard: Boolean get() = screensaverShowing
+
         /** A button in the dashboard view over the screensaver is here, in the window's px. */
         fun takesTapOverIdle(x: Float, y: Float): Boolean = false
 

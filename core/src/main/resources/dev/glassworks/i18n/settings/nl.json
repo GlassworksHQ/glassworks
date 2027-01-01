@@ -260,6 +260,8 @@
   "settings.screen.paneProximity": "Gebruikt de module {pane} en de nabijheidssensor",
   "settings.screen.wakeBlocked": "Scherm gaat niet vanzelf aan",
   "settings.screen.wakeBlockedDetail": "Op dit apparaat mag {product} het scherm alleen inschakelen als meldingen zijn toegestaan. Anders blijft het uit als iemand in de buurt komt, bij opdrachten van Home Assistant, bij spraakopdrachten en bij meldingen. Sta meldingen toe in de Android-instellingen via Apps → {product} → Meldingen.",
+  "settings.screen.notificationsOff": "Meldingen staan uit",
+  "settings.screen.notificationsOffDetail": "Android toont de melding van {product} die deze instellingen opent niet. Sta die toe in de Android-instellingen via Apps → {product} → Meldingen.",
   "settings.about.star": "Vind je Glassworks fijn?",
   "settings.about.starDetail": "Geef het een ster op GitHub, zodat anderen het makkelijker vinden.",
   "settings.shardSetting.addEntity": "Entiteit toevoegen",

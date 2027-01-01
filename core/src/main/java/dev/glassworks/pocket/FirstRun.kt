@@ -143,15 +143,17 @@ object FirstRun {
     fun mayStartOver(context: Context): Boolean {
         if (!offered(context) || !facts(context).let { it.either && !it.prepared }) return false
         val kiosk = KioskPrefs(context)
-        return !kiosk.hasAuth && !showedDashboard(kiosk) && !kiosk.lanSetupOver && !kiosk.apiEncryption
+        return !kiosk.hasAuth && !SetupPrefs(context).signedInOnce && !showedDashboard(kiosk) && !kiosk.lanSetupOver && !kiosk.apiEncryption
     }
 
     /**
      * Pocket was picked on a wall panel, with no Home Assistant to go there with ([PocketMode.fromPanel]) or nobody signed in to
-     * it ([PocketMode.startOver]): its setup comes up next. As [pickPocket], for one that was settled.
+     * it ([PocketMode.startOver]): its setup comes up next. As [pickPocket], for one that was settled. An address nobody typed or
+     * picked goes, however the panel came by it: on the network, or from Home Assistant itself over ESPHome.
      */
     internal fun startPocket(context: Context) {
-        if (onlyFound(context)) KioskPrefs(context).setHaUrl("", "")
+        val kiosk = KioskPrefs(context)
+        if (kiosk.isAutoUrl && !kiosk.haUrlChosen && kiosk.haUrlSource in listOf(HaDiscovery.SOURCE_MDNS, HaDiscovery.SOURCE_ESPHOME)) kiosk.setHaUrl("", "")
         SetupPrefs(context).firstRun = POCKET
     }
 

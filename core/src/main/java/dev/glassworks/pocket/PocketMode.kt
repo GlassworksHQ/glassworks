@@ -100,6 +100,7 @@ object PocketMode {
 
     /** "Use as an app instead", in the wall panel's own setup ([FirstRun.mayStartOver]): Pocket's comes up from the next start. */
     fun startOver(context: Context, runtime: GlassworksRuntime) {
+        runtime.discovery?.stopForGood() // first: what it's asking just now isn't stored anymore
         FirstRun.startPocket(context)
         stopService(context, runtime)
         Log.i(TAG, "Mode: Glassworks Pocket's setup instead of the wall panel's, from the next start")

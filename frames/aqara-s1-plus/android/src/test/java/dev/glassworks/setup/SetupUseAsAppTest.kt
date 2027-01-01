@@ -29,6 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 class SetupUseAsAppTest {
     @get:Rule val lightInPlace = LightInPlace()
     private val words = "Use as an app instead"
+    private var may = true
 
     @Before fun ready() = Mockup.interFromSources()
     @After fun reset() = Language.setProfile(null)
@@ -43,6 +44,7 @@ class SetupUseAsAppTest {
         val a = Mockup.activity()
         val s = SetupOverlay(a, TestFrames.tablet(a), emptyList())
         s.onUseAsApp = use
+        s.mayUseAsApp = { use != null && may }
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
         s.render(m)
         Mockup.idle()
@@ -64,6 +66,11 @@ class SetupUseAsAppTest {
         fun no(why: String, s: SetupOverlay) = assertFalse(why, words in SetupEyes.texts(s))
         no("a panel and nothing else", screen(w, h, model(), use = null))
         no("signed in", screen(w, h, model(signedIn = true)) {})
+        val s = screen(w, h, model()) {}
+        may = false
+        s.render(model())
+        no("somebody has set it up from a phone meanwhile", s)
+        may = true
         no("a preview", screen(w, h, model(preview = true)) {})
     }
 
@@ -71,10 +78,13 @@ class SetupUseAsAppTest {
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square() = on(480, 480)
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun phone() = on(720, 1600)
 
-    /** What Android is asked for once setup is over, on the dashboard: each with its reason, and room for a finger. */
+    /** What Android is asked for once setup is over, on the dashboard: each with its reason, and the buttons always there. */
     private fun note(w: Int, h: Int) {
-        for (language in listOf("en", "de")) {
+        val four = listOf(android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.CAMERA, "android.permission.BLUETOOTH_SCAN", android.Manifest.permission.POST_NOTIFICATIONS)
+        for ((language, letters) in listOf("en" to 1f, "de" to 1f, "de" to 1.3f, "de" to 2f)) for (many in listOf(1, 4)) {
             Language.setProfile(language)
+            org.robolectric.RuntimeEnvironment.setFontScale(letters)
+            val at = "$language $letters, $many"
             val a = Mockup.activity()
             val all = android.widget.FrameLayout(a).apply { setBackgroundColor(0xFF111111.toInt()) }
             val note = PermissionNote(a)
@@ -82,24 +92,38 @@ class SetupUseAsAppTest {
             a.setContentView(all)
             val asks = ArrayList<List<String>>()
             note.onAsk = { asks += it }
-            val both = listOf(android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.POST_NOTIFICATIONS)
-            note.show(both)
+            note.show(four.take(many))
             Mockup.layout(all, w, h)
-            if (Mockup.dir != null) Mockup.save("permissions-${w}x$h-$language", all, w, h)
+            if (Mockup.dir != null) Mockup.save("permissions-$many-${w}x$h-$language-$letters", all, w, h)
+            val T = dev.glassworks.i18n.Catalog("onboarding")
+            val reasons = PermissionNote.reasons(four.take(many))
+            assertEquals(many, reasons.split('\n').size)
             for (t in SetupEyes.shown(all)) {
-                assertTrue("$language: '${t.text}' is on the screen", SetupEyes.whole(all, t))
-                assertTrue("$language: '${t.text}' fits", t.layout.height + t.paddingTop + t.paddingBottom <= t.height + 1)
+                assertTrue("$at: '${t.text}' fits", t.layout.height + t.paddingTop + t.paddingBottom <= t.height + 1)
+                if (t.text.toString() != reasons) assertTrue("$at: '${t.text}' is on the screen", SetupEyes.whole(all, t))
             }
-            val lines = PermissionNote.reasons(both).split('\n')
-            assertEquals(2, lines.size)
-            SetupEyes.tap(all, dev.glassworks.i18n.Catalog("onboarding")("onboarding.continue"))
-            assertEquals(listOf(both), asks)
+            // What doesn't fit is a scroll away.
+            val scroll = SetupEyes.scroll(all)
+            assertTrue("$at: room to read in", scroll.height >= minOf(scroll.getChildAt(0).height, (40 * a.resources.displayMetrics.density).toInt()))
+            scroll.scrollTo(0, 10_000)
+            assertEquals("$at: to the last line", scroll.getChildAt(0).height, scroll.scrollY + scroll.height)
+            SetupEyes.tap(all, T("onboarding.continue"))
+            assertEquals(listOf(four.take(many)), asks)
             note.show(emptyList())
             assertFalse(note.isShowing)
         }
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun theReasonsOnATablet() = note(1280, 800)
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun theReasonsOnASquare() = note(480, 480)
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun theReasonsOnAPhone() = note(720, 1600)
+    @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun theReasonsOnALowScreen() = note(1280, 720)
+
+    /** Only where the screen needs them for that is it what they're for. */
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun notificationsAreForWhatTheyDoHere() {
+        val it = listOf(android.Manifest.permission.POST_NOTIFICATIONS)
+        assertEquals("Notifications, so the screen can always turn on by itself.", PermissionNote.reasons(it, wakeNeedsNotifications = true))
+        assertEquals("Notifications, for the one that opens this panel's settings.", PermissionNote.reasons(it))
+    }
 }

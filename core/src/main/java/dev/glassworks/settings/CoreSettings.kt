@@ -58,6 +58,8 @@ class CoreSettings(
      * that ([dev.glassworks.frame.Frame.wakeNeedsNotifications]). The Screen page says so, and how to allow them.
      */
     private val wakeBlocked: () -> Boolean = { false },
+    /** Its notifications are off where Android asks for them (13 and newer): the Screen page says where to allow them. */
+    private val notificationsOff: () -> Boolean = { false },
     /** The master volume, for the Sound page; null leaves the page out. */
     private val volume: MasterVolume? = null,
     /** The Lovelace dashboards known for the panel's Home Assistant, for the Dashboard picker. */
@@ -493,11 +495,19 @@ class CoreSettings(
      * Notifications off on a device that won't let an app without them turn the screen on (#1930): amber, first on the
      * Screen page, since nothing below can wake it until they're allowed. None while they're on.
      */
-    private fun wakeBlockedNote(): SettingsItem.Info? = if (!wakeBlocked()) null else SettingsItem.Info(
-        title = { WAKE_BLOCKED_TITLE },
-        detail = { wakeBlockedDetail(product) },
-        fixable = { true },
-    )
+    private fun wakeBlockedNote(): SettingsItem.Info? = when {
+        wakeBlocked() -> SettingsItem.Info(
+            title = { WAKE_BLOCKED_TITLE },
+            detail = { wakeBlockedDetail(product) },
+            fixable = { true },
+        )
+        // Nothing but the app's own notification is missing: no more than a word on the way back.
+        notificationsOff() -> SettingsItem.Info(
+            title = { settingsText("settings.screen.notificationsOff") },
+            detail = { settingsText("settings.screen.notificationsOffDetail", "product" to product) },
+        )
+        else -> null
+    }
 
     /**
      * The PIN ([PinLock]), and what it's for. Without touch there is no menu to open, so it only guards signing in to

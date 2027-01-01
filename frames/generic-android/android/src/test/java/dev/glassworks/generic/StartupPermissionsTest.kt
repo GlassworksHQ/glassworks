@@ -81,6 +81,73 @@ class StartupPermissionsTest {
         if (just) SetupPrefs(app).explainsPermissions = true
     })
 
+    /** Home Assistant says Hello, or is only known, and never adds the panel: setup isn't over, and isn't there either. */
+    @Test fun theCardAlsoComesWhereHomeAssistantNeverAddsThePanel() {
+        fun notAdded() = GeckoPinHarness(prefs = {
+            it.urlSetting = "$HA/lovelace/0"
+            it.deviceStepsMigrated = true
+            SetupPrefs(app).run { thisDeviceMigrated = true; thisDeviceAnswered = true; dashboardAnswered = true; extrasAnswered = true; explainsPermissions = true }
+            dev.glassworks.welcome.WelcomeSeen.seen(app)
+        })
+        // Pocket became a wall panel, and nobody adds the ESPHome device; Home Assistant's discovery said Hello.
+        hello(true)
+        try {
+            notAdded().use { h -> h.dashboard(); assertEquals("Hello alone", "Continue", h.said()?.get(2)) }
+        } finally { hello(false) }
+        // The power went at "Add it in Home Assistant": the dashboard is back before setup is.
+        notAdded().use { h -> h.dashboard(); assertEquals("after the power came back", "Continue", h.said()?.get(2)) }
+    }
+
+    private fun hello(said: Boolean) = dev.glassworks.setup.SetupSignals::class.java.getDeclaredField("haHello").apply { isAccessible = true }.setBoolean(dev.glassworks.setup.SetupSignals, said)
+
+    private class Busy(context: android.content.Context) : View(context), dev.glassworks.IdleInterruption, dev.glassworks.OverDashboard {
+        override var interruptsIdle = false
+        override var overDashboard = false
+    }
+
+    private fun field(name: String) = dev.glassworks.MainActivity::class.java.getDeclaredField(name).apply { isAccessible = true }
+
+    /** A call, a timer, the voice overlay or the screensaver has the dashboard: the card waits, and is there again after. */
+    @Test fun theCardStepsAsideForWhatCannotWait() = panel(just = true).use { h ->
+        h.dashboard()
+        assertTrue("it lies under them all", h.note()!!.elevation < 6 * h.activity.resources.displayMetrics.density)
+        val busy = Busy(h.activity)
+        @Suppress("UNCHECKED_CAST") val panes = field("overlays").get(h.activity) as List<dev.glassworks.PaneOverlay>
+        field("overlays").set(h.activity, panes + object : dev.glassworks.PaneOverlay {
+            override val view = busy
+            override val layoutParams = android.widget.FrameLayout.LayoutParams(1, 1)
+        })
+        val real = field("extensionLayer").get(h.activity) as dev.glassworks.PanelExtensions.Layer?
+        var shard = false
+        if (real != null) field("extensionLayer").set(h.activity, object : dev.glassworks.PanelExtensions.Layer by real { override val hasDashboard get() = shard })
+        val what = mutableMapOf<String, (Boolean) -> Unit>("a timer that rings" to { busy.interruptsIdle = it }, "the voice overlay" to { busy.overDashboard = it })
+        if (real != null) what["a shard's call"] = { shard = it }
+        for ((name, now) in what) {
+            now(true); h.advance(2_500)
+            assertNull(name, h.note())
+            now(false); h.advance(2_500)
+            assertEquals("after $name", "Continue", h.said()?.get(2))
+        }
+        if (real != null) field("extensionLayer").set(h.activity, real)
+    }
+
+    /** The app's own layer for its shards says so for a shard's full screen, as it does for the screensaver and a call. */
+    @Test fun theCardIsNotOverAShardsFullScreen() = panel(just = true).use { h ->
+        h.dashboard()
+        val layer = field("extensionLayer").get(h.activity) as dev.glassworks.PanelExtensions.Layer
+        assertFalse(layer.hasDashboard)
+        // Of the app that has the layer: its one full screen.
+        val of = layer.javaClass.declaredFields.single { it.name == "this$0" }.apply { isAccessible = true }.get(layer)!!
+        val screens = generateSequence<Class<*>>(of.javaClass) { it.superclass }.flatMap { it.declaredFields.toList() }.single { it.name == "fullScreens" }.apply { isAccessible = true }.get(of)!!
+        val frame = screens.javaClass.getDeclaredField("frame").apply { isAccessible = true }
+        frame.set(screens, android.widget.FrameLayout(h.activity))
+        h.advance(2_500)
+        assertNull("it has the screen", h.note())
+        frame.set(screens, null)
+        h.advance(2_500)
+        assertEquals("Continue", h.said()?.get(2))
+    }
+
     private fun GeckoPinHarness.dashboard() {
         signIn(HA)
         send(connect("$HA/lovelace/0"), JSONObject().put("type", "ready").put("why", "test"), replies = 0)
@@ -109,12 +176,13 @@ class StartupPermissionsTest {
             h.advance(2_500)
             assertNull("not before the dashboard is there", h.request())
             h.dashboard()
-            assertEquals(listOf("Android asks you about this next", "The microphone, so you can talk to your home.\nNotifications, so the screen can always turn on by itself.", "Continue", "Not now"), h.said())
+            assertEquals(listOf("Android asks you about this next", "The microphone, so you can talk to your home.\nNotifications, for the one that opens this panel's settings.", "Continue", "Not now"), h.said())
             assertNull("only once somebody has read it", h.request())
             h.tap("Continue")
             assertEquals(listOf(Manifest.permission.RECORD_AUDIO, notifications), h.request())
             assertNull(h.note())
             h.permissionDialogAnswered()
+            shadowOf(app.packageManager).setShouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO, true) // a real no
             h.activity.onRequestPermissionsResult(1, arrayOf(Manifest.permission.RECORD_AUDIO, notifications), intArrayOf(PackageManager.PERMISSION_DENIED, PackageManager.PERMISSION_GRANTED))
             shadowOf(app).grantPermissions(notifications)
             h.advance(4_500)
@@ -124,7 +192,7 @@ class StartupPermissionsTest {
         panel().use { h -> h.dashboard(); assertNull("a no lasts over a restart", h.request()); assertNull(h.note()) }
     }
 
-    @Test fun notNowIsANoWithoutAndroidsQuestion() {
+    @Test fun notNowClosesItWithoutAndroidsQuestion() {
         panel(just = true).use { h ->
             h.dashboard()
             assertEquals("The microphone, so you can talk to your home.", h.said()!![1])
@@ -219,6 +287,7 @@ class StartupPermissionsTest {
     /** The person says no: Android's dialog closes with a refusal. */
     private fun refuse(h: GeckoPinHarness, permission: String) {
         h.permissionDialogAnswered()
+        shadowOf(app.packageManager).setShouldShowRequestPermissionRationale(permission, true)
         h.activity.onRequestPermissionsResult(1, arrayOf(permission), intArrayOf(PackageManager.PERMISSION_DENIED))
     }
 

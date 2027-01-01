@@ -78,7 +78,9 @@ class VideoTexture(context: Context, val generation: Int, private val changed: (
  * Everything is drawn here, on the main thread, from [update]'s state and the theme picked on the Appearance page.
  */
 @SuppressLint("ViewConstructor")
-class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(context) {
+class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(context), dev.glassworks.OverDashboard {
+    override val overDashboard: Boolean get() = mode(state) == Mode.FULL
+
     var input: Input = Input.TOUCH
         set(v) { field = v; halo.input = v }
     var theme: () -> Themes.Pick = { KioskPrefs(context).overlayPick }

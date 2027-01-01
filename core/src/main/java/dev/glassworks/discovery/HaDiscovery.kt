@@ -101,6 +101,15 @@ class HaDiscovery(
         if (!exec.isShutdown) runCatching { exec.execute { startBrowse() } }
     }
 
+    private val storing = Any()
+    private var storesNothing = false
+
+    /** [stop], and nothing is stored from here on, whatever it was asking just now: what was found is about to be forgotten. */
+    fun stopForGood() {
+        synchronized(storing) { storesNothing = true }
+        stop()
+    }
+
     fun stop() {
         if (exec.isShutdown) return
         exec.execute { stopBrowse() }
@@ -194,7 +203,8 @@ class HaDiscovery(
     }
 
     /** False when nothing changed but, at most, the id. */
-    private fun store(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = {}): Boolean {
+    private fun store(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = {}): Boolean = synchronized(storing) {
+        if (storesNothing) return false
         val changed = prefs.haUrl != url || prefs.haUrlSource != source
         if (changed || prefs.haUrlId != id) prefs.setHaUrl(url, source, id, chosen || url == prefs.haUrl && prefs.haUrlChosen, also)
         if (other?.service?.id == id || other?.url == url) other = null
