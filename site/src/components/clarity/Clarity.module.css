@@ -215,11 +215,14 @@
   margin-top: 4px;
 }
 
+/* the dot and the words flow as one line of text, so a long page name ("Typical without a camera") wraps like a sentence
+   on a phone; the dot hangs in the padding (its 8px and its margin), so a wrapped line starts under the words */
 .level {
   font-size: 14px;
+  padding-left: 16px;
+  text-indent: -16px;
 }
 
-/* the dot and the words flow as one line of text, so a long page name ("Typical without a camera") wraps like a sentence on a phone */
 .level::before {
   content: "";
   display: inline-block;
@@ -231,14 +234,16 @@
   vertical-align: 1px;
 }
 
+/* the gap to the level is this and a space, where a narrow line breaks; the level itself stays on one line */
 .levelName {
+  margin-right: 4px;
   color: var(--muted);
 }
 
 .levelValue {
-  margin-left: 8px;
   color: var(--ti);
   font-weight: 500;
+  white-space: nowrap;
 }
 
 /* Reserve the wider label in both states so expanding the report never
@@ -773,6 +778,24 @@
   .engine {
     gap: 14px;
     padding: 14px;
+  }
+
+  /* all three tabs fit: closer together and, on the narrowest phones, the long first one on two lines */
+  .tabs {
+    gap: 2px;
+  }
+
+  .tab {
+    padding: 10px 6px;
+    text-align: left;
+  }
+
+  .tab:first-child {
+    white-space: normal;
+  }
+
+  .tab:not(:first-child) {
+    flex-shrink: 0;
   }
 
   .engine .seal {
