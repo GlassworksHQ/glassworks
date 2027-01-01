@@ -121,6 +121,19 @@ const sha = async (bytes) =>
   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (n) => n.toString(16).padStart(2, '0')).join('');
 
 /**
+ * The same when the same mail comes again: its Message-ID, or else who wrote it when, and what is in it. Servers on the way
+ * add fields of their own, each time other ones, and that also moves where a long mail is cut.
+ */
+async function keyOf(headers, bytes) {
+  const own = (name) => headers.find(([key]) => key === name)?.[1] ?? '';
+  const text = (value) => new TextEncoder().encode(value);
+  if (own('message-id')) return sha(text(own('message-id')));
+  const body = new TextDecoder('latin1').decode(bytes.subarray(0, maxHeader)).search(/\n\r?\n/);
+  const start = text(['from', 'date', 'subject'].map(own).join('\n'));
+  return sha(await new Blob([start, bytes.subarray(body, body + maxParsed - maxHeader)]).arrayBuffer());
+}
+
+/**
  * The Worker's `email` handler. A mail it just finishes is gone, and its sender hears nothing. Only when the inbox can't be
  * reached, or the day is full, does it fail: Cloudflare then tells the sender's server to try again later.
  */
@@ -140,7 +153,7 @@ export async function mailIn(message, env, box) {
     auth: cloudflareResult(headers),
     headers,
     messageId,
-    key: await sha(messageId ? new TextEncoder().encode(messageId) : bytes),
+    key: await keyOf(headers, bytes),
     read: async () => {
       const { text, html, attachments } = await new PostalMime({ maxNestingDepth: 20 }).parse(bytes);
       const files = attachments.filter((a) => isFile({ name: a.filename, type: a.mimeType, id: a.contentId?.replace(/[<>]/g, '') }));

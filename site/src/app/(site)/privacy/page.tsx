@@ -229,8 +229,10 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>Answering those emails.</b> If an email says you can reply to it, your answer goes into your report. Maintainers
-            and coding agents they authorize can read it, and it&rsquo;s deleted with the report. We keep only the new text, up
-            to 1,200 characters, and take out private details we recognize. We don&rsquo;t keep attachments. Cloudflare
+            and coding agents they authorize can read it, and it&rsquo;s deleted with the report. We keep up to
+            1,200 characters of it and no attachments. We try to cut the email you answer, your signature and private
+            details, but we can miss some, so leave out what we shouldn&rsquo;t see. If you write between our lines, a few
+            of them stay with your answer. Cloudflare
             receives these emails for us. It doesn&rsquo;t store their text, but its activity log keeps your address, our
             address, the subject and the message&rsquo;s ID for 31 days.
           </li>

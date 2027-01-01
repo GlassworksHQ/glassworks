@@ -343,8 +343,18 @@ test('the same mail twice is one answer, also when both come at once', async () 
   const mail = { id: '<same@phone.example>' };
   await Promise.all([send(r.to, mail), send(r.to, mail), send(r.to, mail)]);
   await send(r.to, mail);
-  for (let n = 0; n < 2; n++) await send(r.to, { id: '', text: 'Without an id' });
-  assert.deepEqual(answers(await r.see()), ['It works now.', 'Without an id']);
+  // Without a Message-ID too, when it takes another way, and also when it is so long that only its beginning is read.
+  const date = ['Date: Fri, 01 Jan 2027 10:00:00 +0000'];
+  const good = 'dmarc=pass header.from=example.com';
+  const way = (n) => [`Received: from server${'x'.repeat(n)} by cloudflare-email.net; x`, `Authentication-Results: mx.cloudflare.net; ${good}`, `Received: from ${n} by mail.example.com; x`];
+  const long = ['Content-Type: multipart/mixed; boundary=x', '', '--x', 'Content-Type: text/plain', '', 'A long one', '--x', 'Content-Type: image/jpeg', 'Content-Disposition: attachment; filename=a.jpg', '', ('y'.repeat(76) + '\r\n').repeat(20_000), '--x--'];
+  for (const n of [1, 50, 900]) await send(r.to, { id: '', headers: date, top: way(n), text: 'Without an id' });
+  for (const n of [1, 50, 900]) await send(r.to, { id: '', headers: date, top: way(n), body: long });
+  assert.deepEqual(answers(await r.see()), ['It works now.', 'Without an id', 'A long one']);
+  // Another one is another one: in its text, or written at another time.
+  await send(r.to, { id: '', headers: date, top: way(1), text: 'Without an id 2' });
+  await send(r.to, { id: '', headers: ['Date: Fri, 01 Jan 2027 10:05:00 +0000'], top: way(1), text: 'Without an id' });
+  assert.deepEqual(answers(await r.see()).slice(3), ['Without an id 2', 'Without an id']);
 });
 
 test('no more than the limits, and a full day comes again later', async () => {
@@ -538,6 +548,20 @@ test('what is private or hidden in an answer isn’t kept', async () => {
   await send(r.to, { text: 'word '.repeat(600) });
   const long = (await r.see()).messages[1];
   assert.ok(long.cut && long.text.length <= longestText && long.text.endsWith('word…'));
+});
+
+test('a tab hides nothing private', () => {
+  for (const [text, kept] of [
+    ['It stopped.\npass\tword=hunter2\nThen it was blue.', 'It stopped.\n[redacted]\nThen it was blue.'],
+    ['SSID\tHomeNet and pass\tword=hunter2', 'SSID [redacted]'],
+    ['pass\tword\n=hunter2', '[redacted]'],
+    ['SSID\tHomeNet', 'SSID [redacted]'],
+    // Nothing private in it: the tab stays.
+    ['Step\t80%', 'Step\t80%'],
+  ]) {
+    assert.equal(keptText(text).text, kept);
+    assert.doesNotMatch(keptText(text).text, /hunter2|HomeNet/);
+  }
 });
 
 test('signs that ordinary writing needs stay, and a mail’s own control characters do nothing', async () => {

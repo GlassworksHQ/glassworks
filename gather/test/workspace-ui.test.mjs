@@ -832,7 +832,11 @@ test('what an owner answered by email is in its report, and we can write again',
   row.unmailed = true;
   el('kilnList').querySelector('button').click();
   await delay(20);
-  assert.match(says(), /Your last message wasn’t emailed\. A report gets five emails until its owner answers one\./);
+  assert.match(says(), /Your last message wasn’t emailed\. A report gets five emails\. They can still read it in Kiln\./);
+  row.answers = true;
+  el('kilnList').querySelector('button').click();
+  await delay(20);
+  assert.match(says(), /Your last message wasn’t emailed\. A report gets five emails until its owner answers by email\. They can still/);
   assert.doesNotMatch(says(), /Emailed about a reply/);
   delete row.unmailed;
   // Once we have answered, it is their turn again.

@@ -194,8 +194,12 @@ const ordinary = new Set(['\t', '\n', '\u061c', '\u200c', '\u200d', '\u200e', '\
 /** The text as a report may hold it: no control or direction characters, private details and our links taken out. */
 export function keptText(text) {
   let clean = redact(text.replace(/[\p{Cc}\p{Cf}]/gu, (c) => (ordinary.has(c) ? c : '')));
-  // Marks and tabs that hid something from that go too.
-  if (!cleanReportText(clean, Infinity, true, redact)) clean = redact(clean.replace(/[\u061c\u200c-\u200f]/g, '').replaceAll('\t', ' '));
+  // Marks and tabs that hid something from that go too. What a tab cut in two can't be told from the rest of its line.
+  if (!cleanReportText(clean, Infinity, true, redact)) {
+    const hides = (part) => part.includes('\t') && redact(part.replaceAll('\t', '')) !== part.replaceAll('\t', '');
+    const lines = clean.replace(/[\u061c\u200c-\u200f]/g, '').split('\n').map((line) => (hides(line) ? '[redacted]' : line)).join('\n');
+    clean = hides(lines) ? '[redacted]' : redact(lines.replaceAll('\t', ' '));
+  }
   if (clean.length <= longestText) return { text: clean };
   const end = clean.slice(0, longestText - 1);
   const space = Math.max(end.lastIndexOf(' '), end.lastIndexOf('\n'));

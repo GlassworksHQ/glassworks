@@ -586,7 +586,8 @@ With one more setting, the owner can answer a mail from their mail app. `MAIL_RE
 mail Cloudflare Email Routing hands to this Worker. Set it with `npx wrangler secret put MAIL_REPLY_DOMAIN`, so a
 deployment keeps it. Without it, mails say that nobody reads replies, and nothing that comes in is read.
 
-Each mail has a `Reply-To` of its own, `reply+<random>@…`. Only its hash is stored. It works as long as the report is there
+Each mail has a `Reply-To` of its own, `reply+<random>@…`. Only its hash is stored, except while a mail waits to be tried
+again: then the whole mail is, with that address in it. It works as long as the report is there
 and still has the address the mail went to. That can be longer than the button's week, because somebody whose answer is
 dropped would never know. Everything below is dropped without a word to the sender:
 

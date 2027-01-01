@@ -293,8 +293,8 @@ const mails = {
   off: 'Email isn’t set up here, so they get none.',
 };
 
-const unmailed =
-  'Your last message wasn’t emailed. A report gets five emails until its owner answers one. They can still read it in Kiln.';
+const unmailed = (r) =>
+  `Your last message wasn’t emailed. A report gets five emails${r.answers ? ' until its owner answers by email' : ''}. They can still read it in Kiln.`;
 
 function display(r) {
   clearTimeout(expireTimer);
@@ -319,7 +319,7 @@ function display(r) {
   if (r.excerpt) source.append(part('h3', 'Reviewed log excerpt'), part('pre', r.excerpt));
   if (r.note) source.append(part('h3', 'Owner’s note'), part('p', r.note, 'body'));
   if (r.contact) source.append(part('h3', 'Contact'), part('p', r.contact, 'body'));
-  const mailed = r.unmailed ? unmailed : Object.hasOwn(mails, r.mail ?? '') && mails[r.mail];
+  const mailed = r.unmailed ? unmailed(r) : Object.hasOwn(mails, r.mail ?? '') && mails[r.mail];
   if (mailed) source.append(part('p', mailed));
   facts.append(source);
   for (const item of [...r.items, ...(r.messages ?? [])].sort((a, b) => a.at - b.at)) {
