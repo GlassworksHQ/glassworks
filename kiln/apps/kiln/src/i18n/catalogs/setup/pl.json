@@ -65,7 +65,7 @@
   "setup.droppedAddress": "Sprawdź adres powyżej i spróbuj ponownie. Połączenie zostało przerwane, a panel używa teraz adresu {address}.",
   "setup.droppedNoAddress": "Sprawdź adres powyżej i spróbuj ponownie. Połączenie zostało przerwane, a panel nie ma jeszcze adresu.",
   "setup.noAnswer": "Sprawdź połączenie i spróbuj ponownie. Panel nie odpowiedział, więc nie wiemy, co zapisał.",
-  "setup.otherDashboard": "Sprawdź pulpit i spróbuj ponownie. W międzyczasie wybrano inny.",
+  "setup.otherDashboard": "Sprawdź dashboard i spróbuj ponownie. W międzyczasie wybrano inny.",
   "wifi.lan.joinNote": "Panel przełącza się teraz na {ssid}. Ta strona nie może za nim podążyć do innej sieci, więc kontynuuj na ekranie panelu i połącz to urządzenie z powrotem ze swoim zwykłym Wi-Fi.",
   "wifi.lan.stillOnHotspot": "Panel nadal ma włączone Wi-Fi konfiguracyjne, więc nie dołączył do {ssid}. Sprawdź sieć i hasło, a potem spróbuj ponownie.",
   "ha.error.serverAddress": "Wpisz tylko {address}. Po zalogowaniu wybierz dashboard. Serwery wymagające ścieżki nie są obsługiwane.",

@@ -1947,7 +1947,7 @@
   "guide.install.firstBoot": "Następnie wybierz {pick} w oknie przeglądarki, aby zainstalować Glassworks.",
   "guide.setup.lede": "Po uruchomieniu Glassworks Kiln przeprowadzi Cię przez konfigurację przy podłączonym kablu USB (lub później przez Wi-Fi).",
   "guide.setup.wifi": "Połącz się z domową siecią Wi-Fi z poziomu Kiln lub ekranu panelu.",
-  "guide.setup.ha": "Wpisz adres Home Assistant, zaloguj się i wybierz pulpit.",
+  "guide.setup.ha": "Wpisz adres Home Assistant, zaloguj się i wybierz dashboard.",
   "guide.undo.backupBody": "Kiln szuka kopii zapisanej w Chrome lub Edge na komputerze użytym do instalacji. Na innym komputerze przygotuj plik .zip z kopią.",
   "guide.undo.readGuide": "Przeczytaj przewodnik przywracania →",
   "guide.undo.link": "Przewodnik przywracania",

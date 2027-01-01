@@ -9,9 +9,13 @@ import android.os.Looper
 import android.util.Log
 import dev.glassworks.engine.gecko.PageGuard
 import dev.glassworks.engine.gecko.ensureRunning
+import dev.glassworks.i18n.Catalog
+import dev.glassworks.i18n.Language
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.WebExtension
+
+private val T = Catalog("legacy")
 
 /**
  * The legacy engine's [PageGuard]: [LockdownPolicy] for pages, frames, new windows and downloads, and the
@@ -66,6 +70,7 @@ internal class Lockdown(
     )
 
     override fun attach(runtime: GeckoRuntime) {
+        Language.addListener(::sendWords)
         // Started again if Gecko had it installed but stopped (#1890): its background script then connects as usual.
         ensureRunning(runtime.webExtensionController, LOCATION, ID, logTag).accept({ started ->
             started?.extension?.setMessageDelegate(object : WebExtension.MessageDelegate {
@@ -74,6 +79,7 @@ internal class Lockdown(
                     p.setDelegate(object : WebExtension.PortDelegate {
                         override fun onDisconnect(p2: WebExtension.Port) { if (port === p2) port = null }
                     })
+                    sendWords()
                     sendOrigin()
                     if (ready.open()) Log.i(logTag, "Lockdown on: pages load only the dashboard's origin")
                 }
@@ -110,7 +116,8 @@ internal class Lockdown(
     }
 
     override fun refusedAppLoad(url: String): String =
-        if (policy.origin == null) NO_DASHBOARD else ELSEWHERE.replace("{host}", Origin.host(url, policy.origin).ifEmpty { "This address" })
+        if (policy.origin == null) NO_DASHBOARD
+        else T("legacy.elsewhere", "host" to Origin.host(url, policy.origin).ifEmpty { T("legacy.this_address") }, "why" to T("legacy.why"))
 
     override fun allows(kind: PageGuard.Load, url: String): Boolean {
         if (policy.allows(kind, url)) return true
@@ -124,6 +131,9 @@ internal class Lockdown(
         send(JSONObject().put("type", "origin").put("origin", it).apply { policy.local?.let { l -> put("local", l) } })
     }
 
+    /** What the extension's note and a blocked frame say, in the panel's language. It puts the address where `{host}` is. */
+    private fun sendWords() = send(JSONObject().put("type", "words").put("words", JSONObject(words())))
+
     private fun send(message: JSONObject) {
         runCatching { port?.postMessage(message) }.onFailure { Log.w(logTag, "Lockdown: the extension didn't take a message", it) }
     }
@@ -135,13 +145,18 @@ internal class Lockdown(
         const val NATIVE_APP = "glassworks_lockdown"
         const val READY_TIMEOUT_MS = 20_000L
 
-        private const val WHY = "This panel's browser engine is frozen, so it only loads your Home Assistant, and only " +
-            "with its lockdown on."
-        const val FAILED = "Home Assistant can't load: the lockdown didn't start.\n\n$WHY\n\nRestart the app. If this stays, report it."
-        const val NO_DASHBOARD = "Home Assistant can't load: the panel started without a dashboard address.\n\n$WHY\n\n" +
-            "Restart the app after setting it."
-        const val ELSEWHERE = "{host} isn't the Home Assistant address the panel started with, so it didn't open.\n\n$WHY\n\n" +
-            "If the dashboard's address changed, restart the app."
-        const val SLOW = "Home Assistant can't load yet: the lockdown hasn't started.\n\n$WHY\n\nWaiting for it…"
+        /** background.js's `words`, by the names it has for them. */
+        internal fun words(): Map<String, String> {
+            val host = "host" to "{host}"
+            return mapOf(
+                "download" to T("legacy.note.download"), "page" to T("legacy.note.page", host), "pageUnknown" to T("legacy.note.page_unknown"),
+                "blocked" to T("legacy.note.blocked", host), "blockedUnknown" to T("legacy.note.blocked_unknown"), "why" to T("legacy.note.why"),
+            )
+        }
+
+        // What the screen says when nothing loads, in the panel's language when it's asked for.
+        val FAILED get() = T("legacy.failed", "why" to T("legacy.why"))
+        val NO_DASHBOARD get() = T("legacy.no_dashboard", "why" to T("legacy.why"))
+        val SLOW get() = T("legacy.slow", "why" to T("legacy.why"))
     }
 }
