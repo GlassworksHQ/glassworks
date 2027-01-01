@@ -359,12 +359,13 @@ class KeptShadowsTest {
         cardBlock.layout(0, 0, 300, 60)
         root.draw(canvas)
         val afterFirst = BoxShadows.made
-        invalidated.clear()
         cardBlock.layout(0, 0, 300, 76)
         root.draw(canvas)
         assertEquals("standalone BubbleCard builds no tile mid-resize", afterFirst, BoxShadows.made)
-        assertFalse("standalone BubbleCard not yet settled", card in invalidated)
-        ShadowLooper.idleMainLooper(BoxShadows.SETTLED_MS + 20, TimeUnit.MILLISECONDS)
+        invalidated.clear()
+        ShadowLooper.idleMainLooper(BoxShadows.SETTLED_MS - 20, TimeUnit.MILLISECONDS)
+        assertFalse("standalone BubbleCard not yet settled before SETTLED_MS", card in invalidated)
+        ShadowLooper.idleMainLooper(40, TimeUnit.MILLISECONDS)
         assertTrue("standalone BubbleCard invalidated after SETTLED_MS", card in invalidated)
         root.draw(canvas)
         assertEquals("standalone BubbleCard caches settled tile on redraw", afterFirst + 1, BoxShadows.made)
@@ -388,12 +389,13 @@ class KeptShadowsTest {
         headerBlock.layout(0, 0, 300, 60)
         popUpHeader.castShadow!!.invoke(canvas)
         val afterHeaderFirst = BoxShadows.made
-        shellInvalidates = 0
         headerBlock.layout(0, 0, 300, 78)
         popUpHeader.castShadow!!.invoke(canvas)
         assertEquals("pop-up header builds no tile mid-resize", afterHeaderFirst, BoxShadows.made)
+        shellInvalidates = 0
+        ShadowLooper.idleMainLooper(BoxShadows.SETTLED_MS - 20, TimeUnit.MILLISECONDS)
         assertEquals("pop-up shell not invalidated before SETTLED_MS", 0, shellInvalidates)
-        ShadowLooper.idleMainLooper(BoxShadows.SETTLED_MS + 20, TimeUnit.MILLISECONDS)
+        ShadowLooper.idleMainLooper(40, TimeUnit.MILLISECONDS)
         assertTrue("pop-up shell invalidated after SETTLED_MS", shellInvalidates > 0)
         popUpHeader.castShadow!!.invoke(canvas)
         assertEquals("pop-up header caches settled tile on redraw", afterHeaderFirst + 1, BoxShadows.made)
