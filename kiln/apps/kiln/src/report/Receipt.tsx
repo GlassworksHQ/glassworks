@@ -279,7 +279,7 @@ export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket
     };
   }, [news, mails, ticket]);
 
-  async function saveContact(contact: string | undefined, mail?: string) {
+  async function saveContact(contact: string | undefined, mail?: string, confirm?: boolean) {
     let done = false;
     const wrong = (latest: Receipt, code: number) => {
       const mails = !!latest.mail && latest.mail !== 'stopped';
@@ -291,7 +291,7 @@ export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket
     setBadContact(false);
     await perform(async (signal) => {
       try {
-        const updated = await readReceipt(ticket, signal, { op: 'contact', ...(contact ? { contact } : {}), ...(mail ? { mail, confirm: true } : {}) });
+        const updated = await readReceipt(ticket, signal, { op: 'contact', ...(contact ? { contact } : {}), ...(mail ? { mail, ...(confirm ? { confirm } : {}) } : {}) });
         done = true;
         return updated;
       } catch (e) {

@@ -518,6 +518,34 @@ describe('what becomes public', () => {
   it('a report that needs another short name than it showed has none', async () => {
     answer = (call) => (new Set(calls.map((c) => c.key)).size === 1 ? Response.json({ field: 'reference' }, { status: 409 }) : receipt(call));
     await open(stop(), /^Anything to add/);
+  it('tells an older Gather all of a stopped install too, in front of the note, or sends nothing', async () => {
+    offers = { week: true, mail: true };
+    const known = ['frame', 'check', 'during', 'loader', 'copy', 'note', 'contact', 'excerpt', 'stop'];
+    answer = (call) => (call.method === 'GET' ? new Response('{}', { status: 410 }) : Object.keys(call.body?.facts).every((k) => known.includes(k)) ? whole(call, 24 * 3600_000) : new Response('{}', { status: 400 }));
+    const stop = (log: string[]) => <><StoppedInstall frame="generic-android" log={log} stopped={{ reason: 'apkInstall', try: 1 }} device={{ model: 'Example Tablet', android: '13' }} />{problem}</>;
+    render(stop(['a']));
+    await click('Report a problem');
+    type(/^Anything to add/, 'It stopped.');
+    await click('Preview');
+    const shown = body();
+    await click('Send private report');
+    await settle(() => screen.queryByText('We got your report'));
+    const facts = calls.at(-1)?.body?.facts;
+    expect(facts?.note).toBe('Browser · Chrome 142 on macOS\nDevice · Example Tablet\nReported from · Generic Android · Connect\nSystem · Android 13\n\nIt stopped.');
+    const said = [...describeReport(facts as unknown as ReportFacts, en, 'Generic Android').body.split('\n'), ...String(facts?.note).split('\n')];
+    for (const line of shown) expect(said).toContain(line);
+    cleanup();
+    render(stop(['b']));
+    await click('Report a problem');
+    type(/^Anything to add/, 'x'.repeat(590));
+    await click('Preview');
+    const before = sent().length;
+    await click('Send private report');
+    await settle(() => screen.queryByRole('alert'));
+    expect(sent()).toHaveLength(before + 1);
+    expect(tickets()).toHaveLength(1);
+  });
+
     await sendBoth();
     expect(sent().map((b) => 'public' in b)).toEqual([true, false]);
   });

@@ -336,9 +336,13 @@ const olderNote = 600;
  */
 function forOlder({ where, browser, summary, device, ...facts }: ReportFacts): ReportFacts | undefined {
   const told = facts.check === 'problem' || facts.check === 'works';
-  const more = textOf({ ...facts, where, browser, summary, device, check: facts.check, copy: 'none', stop: undefined });
-  const note = told ? [noStop + more, facts.note].filter(Boolean).join('\n\n') : facts.note;
-  if (facts.frame === noFrame || (note?.length ?? 0) > olderNote) return;
+  const plain = { ...facts, copy: 'none' as const, stop: undefined };
+  const all = textOf({ ...plain, where, browser, summary, device });
+  // What it says of a failure by itself isn't said twice.
+  const own = textOf(plain).split('\n');
+  const more = told ? noStop + all : all.split('\n').filter((line) => !own.includes(line)).join('\n');
+  const note = [more, facts.note].filter(Boolean).join('\n\n');
+  if (facts.frame === noFrame || note.length > olderNote) return;
   return { ...facts, ...(told ? { check: 'installStopped' as const } : {}), ...(note ? { note } : {}) };
 }
 

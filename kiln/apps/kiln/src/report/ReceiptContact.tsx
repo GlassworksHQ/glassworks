@@ -27,8 +27,8 @@ export function ReceiptContact({ receipt, busy, problem, edited, save }: {
   problem: boolean;
   /** It is being corrected, so what was wrong with it no longer counts. */
   edited: () => void;
-  /** `language`: also mail to it, in that language. Resolves to whether the receipt shows what is saved now. */
-  save: (contact: string | undefined, language?: string) => Promise<boolean>;
+  /** `language`: also mail to it, in that language. `confirm`: and tell it that the report is here, if Gather does that. Resolves to whether the receipt shows what is saved now. */
+  save: (contact: string | undefined, language?: string, confirm?: boolean) => Promise<boolean>;
 }) {
   const t = useKilnT();
   const { lang } = useLanguage();
@@ -51,7 +51,7 @@ export function ReceiptContact({ receipt, busy, problem, edited, save }: {
   }, [moves]);
   const send = async () => {
     const entered = (value ?? '').trim();
-    if (await save(entered || undefined, mails && mailAddress(entered) ? lang : undefined)) setValue(undefined);
+    if (await save(entered || undefined, mails && mailAddress(entered) ? lang : undefined, offers.mail)) setValue(undefined);
     next();
   };
   if (mails && (value !== undefined || !contact))
@@ -66,6 +66,7 @@ export function ReceiptContact({ receipt, busy, problem, edited, save }: {
       >
         <ContactField
           mail={mails}
+          confirms={offers.mail}
           value={value ?? ''}
           error={problem ? t('handoff.badContact') : undefined}
           disabled={busy}

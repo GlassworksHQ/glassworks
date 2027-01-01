@@ -232,6 +232,26 @@ describe('the receipt', () => {
     for (const name of ['Change', 'Save', 'Stop emails']) expect(screen.queryByRole('button', { name })).toBeNull();
   });
 
+  it('an older Gather takes a changed address too, and nobody is told of a confirmation it doesn’t send', async () => {
+    for (offers of [undefined, { week: true, mail: true }]) {
+      calls = [];
+      await show({ contact: 'robin@example.com', mail: 'on' });
+      await press('Change');
+      const says = () => document.querySelector('.field .small')?.textContent;
+      expect(says()).toBe('We’ll email our reply here. Your address is never public, and we delete it with the report.');
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
+      expect(says()).toMatch(/^With an email address, you’ll get an email when we reply\./);
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'kim@example.com' } });
+      const before = answer;
+      // It refuses what it doesn't know.
+      answer = (call) => (call.body && 'confirm' in call.body ? new Response('{}', { status: 409 }) : before(call));
+      await press('Save');
+      expect(posted()).toEqual([{ op: 'contact', contact: 'kim@example.com', mail: 'en' }]);
+      expect(screen.getByText(/We’ll email you at kim@example.com/)).toBeTruthy();
+      cleanup();
+    }
+  });
+
   it('can stop emails that go out, whatever became of the question about offers', async () => {
     offers = undefined;
     await show({ contact: 'robin@example.com', mail: 'sent' });
