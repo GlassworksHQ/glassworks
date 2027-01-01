@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONArray
 import org.json.JSONObject
@@ -73,12 +74,17 @@ class LiveStillFitTest {
     private var answers = true
 
     @Before
-    fun setUp() = CameraVideoBudget.reset()
+    fun setUp() {
+        CameraVideoBudget.reset()
+        // HA's lists are in and say nothing of a doorbell.
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", "light.hall").put("pl", "demo"))))
+    }
 
     @After
     fun tearDown() {
         LiveCameraFeed.stopAllForTests()
         CameraVideoBudget.reset()
+        HaDisplay.reset()
     }
 
     private fun idle() = ShadowLooper.idleMainLooper()

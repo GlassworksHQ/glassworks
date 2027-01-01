@@ -161,7 +161,14 @@ class LiveCameraFeedTest {
     private val prepared = mutableListOf<() -> Unit>()
 
     @Before
-    fun setUp() = CameraVideoBudget.reset()
+    fun setUp() {
+        CameraVideoBudget.reset()
+        listsWithoutTheCamera()
+    }
+
+    /** HA's lists are in and don't have the camera, as for one from YAML: an ordinary camera. */
+    private fun listsWithoutTheCamera() =
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", "light.hall").put("pl", "demo"))))
 
     @After
     fun tearDown() {
@@ -1697,6 +1704,65 @@ class LiveCameraFeedTest {
             .put(JSONObject().put("ei", "camera.porch").put("pl", "ring").put("di", "porch"))
             .put(JSONObject().put("ei", "event.porch_ding").put("pl", "ring").put("di", "porch").put("tk", "ding"))))
         check("a doorbell", careful = true)
+        for (platform in listOf("eufy_security", "ezviz", "hikvision")) {
+            HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", "camera.porch").put("pl", platform).put("di", "porch"))))
+            check("$platform doesn't tell its doorbells apart", careful = true)
+        }
+        HaDisplay.reset()
+        check("HA's lists never came", careful = true)
+    }
+
+    @Test
+    fun aTryWaitsForHomeAssistantsListsAndGoesByTheLastOnes() {
+        val s = store()
+        fun down(): LiveCameraFeed = feed(context(s)).also { droppedToMjpeg(it, mjpegPlays = true) }
+        fun listsChanged(told: Boolean = true, lists: () -> Unit) {
+            lists()
+            if (told) s.renotifyAll()
+            idle()
+        }
+        // The lists come after the pause and show an ordinary camera: it's tried at once.
+        HaDisplay.reset()
+        val late = down()
+        ms(CameraVideoRetry.FIRST_MS + 5_000)
+        assertEquals("the lists aren't in", listOf(MJPEG), late.runningKinds)
+        listsChanged { registry() }
+        assertEquals(listOf(MJPEG, WEB_RTC), late.runningKinds)
+        late.stop()
+        // They show a doorbell, also when nobody says they changed: only the longest pause, counted from the failure.
+        for (told in listOf(true, false)) {
+            registry()
+            val bell = down()
+            ms(CameraVideoRetry.FIRST_MS - 1_000)
+            listsChanged(told) { registry("chime") }
+            ms(CameraVideoRetry.MAX_MS - CameraVideoRetry.FIRST_MS)
+            assertEquals("a doorbell after all", listOf(MJPEG), bell.runningKinds)
+            ms(1_000)
+            assertEquals(listOf(MJPEG, WEB_RTC), bell.runningKinds)
+            bell.stop()
+        }
+    }
+
+    private fun storeWithGarden() = store().apply { putLocal(EntityState("camera.garden", "streaming", mapOf("supported_features" to 2))) }
+
+    /** Another camera than [feed]'s. */
+    private fun garden(ctx: VitroCardContext) = LiveCameraFeed(ctx, "camera.garden", { null }, host = FrameLayout(activity)) {}
+
+    @Test
+    fun aCameraInLineThatTurnsOutToBeADoorbellDoesntTakeItsTurn() {
+        val ctx = context(storeWithGarden())
+        val first = garden(ctx)
+        droppedToMjpeg(first, mjpegPlays = true)
+        val bell = feed(ctx)
+        droppedToMjpeg(bell, mjpegPlays = true)
+        ms(CameraVideoRetry.FIRST_MS)
+        assertTrue("the first tries", WEB_RTC in first.runningKinds)
+        assertEquals("in line", listOf(MJPEG), bell.runningKinds)
+        registry("chime")
+        ms(CameraVideoRetry.TURN_MS)
+        assertEquals(listOf(MJPEG), bell.runningKinds)
+        ms(CameraVideoRetry.MAX_MS - CameraVideoRetry.FIRST_MS - CameraVideoRetry.TURN_MS)
+        assertEquals("its own turn", listOf(MJPEG, WEB_RTC), bell.runningKinds)
     }
 
     @Test

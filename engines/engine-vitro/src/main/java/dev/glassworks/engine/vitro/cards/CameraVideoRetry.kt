@@ -18,8 +18,9 @@ import android.os.SystemClock
  *   followed by a try as soon as the camera shows.
  * - **One camera at a time.** A try can take a decoder and a stream at Home Assistant, so cameras that failed together
  *   take turns. One that hasn't played after [TURN_MS] goes on trying, but no longer holds up the next.
- * - **Cameras that can talk, and doorbells, keep the longest pause** ([careful]): opening their video can wake them, or
- *   take the one call they can hold.
+ * - **Cameras that can talk, and what may be a doorbell, keep the longest pause** ([careful]): opening their video can
+ *   wake them, or take the one call they can hold. It's asked again right before a try: Home Assistant's lists may have
+ *   come meanwhile.
  *
  * Main thread only.
  */
@@ -31,8 +32,11 @@ internal class CameraVideoRetry(
 ) {
     private var pause = FIRST_MS
 
-    /** When the next try is due ([SystemClock.elapsedRealtime]), or -1: none waits. */
-    private var dueAt = -1L
+    /** When the video failed for which a try waits ([SystemClock.elapsedRealtime]), or -1: none waits. */
+    private var failedAt = -1L
+
+    /** That try's pause, for a camera that isn't [careful]. */
+    private var wait = FIRST_MS
 
     /** Since when video has played, or -1. */
     private var playsSince = -1L
@@ -41,12 +45,15 @@ internal class CameraVideoRetry(
     var trying = false
         private set
 
-    private val due = Runnable { if (dueAt >= 0 && mayTry()) takeTurn() }
+    private val due = Runnable { if (failedAt >= 0 && mayTry()) if (remaining() > 0) arm() else takeTurn() }
     private val turnOver = Runnable { leaveTurn() }
     private val start = Runnable {
         if (turn !== this) return@Runnable
-        if (dueAt < 0 || !mayTry()) return@Runnable leaveTurn()
-        dueAt = -1L
+        if (failedAt < 0 || !mayTry() || remaining() > 0) {
+            leaveTurn()
+            return@Runnable arm()
+        }
+        failedAt = -1L
         trying = true
         main.postDelayed(turnOver, TURN_MS)
         tryNow()
@@ -55,11 +62,12 @@ internal class CameraVideoRetry(
     /** The camera's video failed and MJPEG plays for it. Called as often as it's true: one try waits at a time. */
     fun failed() {
         endTry()
-        if (dueAt < 0) {
+        if (failedAt < 0) {
             val now = SystemClock.elapsedRealtime()
             if (playsSince >= 0 && now - playsSince >= STEADY_MS) pause = FIRST_MS
             playsSince = -1L
-            dueAt = now + if (careful()) MAX_MS else pause
+            failedAt = now
+            wait = pause
             pause = (pause * 2).coerceAtMost(MAX_MS)
         }
         arm()
@@ -74,12 +82,12 @@ internal class CameraVideoRetry(
     /** No try is needed now: the camera waits for a decoder instead. */
     fun cancel() {
         endTry()
-        dueAt = -1L
+        failedAt = -1L
         disarm()
     }
 
-    /** The camera can be seen again, or no longer: a try waits for it. */
-    fun seenChanged() {
+    /** The camera can be seen again or no longer, or Home Assistant's lists changed: a try goes by it. */
+    fun changed() {
         if (mayTry()) arm() else disarm()
     }
 
@@ -96,10 +104,13 @@ internal class CameraVideoRetry(
         playsSince = -1L
     }
 
+    /** How long the try that waits has to, ms. */
+    private fun remaining() = failedAt + (if (careful()) MAX_MS else wait) - SystemClock.elapsedRealtime()
+
     private fun arm() {
-        if (dueAt < 0 || !mayTry() || turn === this || this in line) return
+        if (failedAt < 0 || !mayTry() || turn === this || this in line) return
         main.removeCallbacks(due)
-        main.postDelayed(due, (dueAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+        main.postDelayed(due, remaining().coerceAtLeast(0L))
     }
 
     private fun disarm() {

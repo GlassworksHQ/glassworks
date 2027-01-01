@@ -38,22 +38,16 @@ internal object CameraDoorbell {
         return parts.none { it in devices.doorbells } && parts.all { part -> entities.ofDevice(part).all { harmless(it, entities.all[it], store) } }
     }
 
-    /** Something on the camera's device says it's a doorbell or an intercom. Not known says no, unlike [ruledOut]. */
-    fun marked(entityId: String, store: EntityStore): Boolean {
-        val entities = HaDisplay.entries
-        val devices = HaDisplay.deviceRegistry
-        val camera = entities.all[entityId] ?: return false
-        if (camera.platform == "doorbird") return true
-        val device = camera.deviceId?.takeIf { it in devices.ids } ?: return false
-        val main = devices.parents[device] ?: device
-        val parts = devices.parents.filterValues { it == main }.keys + main
-        return parts.any { part ->
-            part in devices.doorbells || entities.ofDevice(part).any { id ->
-                val entry = entities.all[id]
-                (id.startsWith("event.") && store[id]?.deviceClass == "doorbell") ||
-                    entry?.translationKey?.let { it in DOORBELL_ENTITIES[entry.platform].orEmpty() } == true
-            }
-        }
+    /**
+     * The camera may be a doorbell or an intercom: its integration doesn't tell them apart ([UNMARKED]), its device isn't
+     * [ruledOut], or Home Assistant's lists aren't in yet. Once they are, a camera they don't have (one from YAML without a
+     * unique id) is an ordinary one, unlike for [ruledOut], and so is one without a device.
+     */
+    fun suspected(entityId: String, store: EntityStore): Boolean {
+        val entities = HaDisplay.entries.all
+        if (entities.isEmpty()) return true
+        val camera = entities[entityId] ?: return false
+        return camera.platform in UNMARKED || camera.deviceId != null && !ruledOut(entityId, store)
     }
 
     private fun harmless(id: String, entry: HaDisplay.Entry?, store: EntityStore): Boolean {
@@ -68,9 +62,9 @@ internal object CameraDoorbell {
     private const val MOTION = "motion"
 
     /**
-     * Integrations whose cameras never get the delay. DoorBird makes only door stations. EZVIZ, Hikvision and Eufy have
-     * doorbells that nothing in HA's lists tells from their cameras (ezviz/event.py drops their rings; Eufy's ringing
-     * sensor has no translation key, and its model is only a number).
+     * Integrations whose cameras never get the delay, nor a quick new try of their video. DoorBird makes only door
+     * stations. EZVIZ, Hikvision and Eufy have doorbells that nothing in HA's lists tells from their cameras
+     * (ezviz/event.py drops their rings; Eufy's ringing sensor has no translation key, and its model is only a number).
      */
     private val UNMARKED = setOf("doorbird", "eufy_security", "ezviz", "hikvision")
 

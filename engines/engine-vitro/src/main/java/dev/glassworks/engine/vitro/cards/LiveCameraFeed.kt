@@ -236,7 +236,7 @@ internal class LiveCameraFeed(
 
     /** On MJPEG because its video failed: when to try the video again. */
     private val videoRetry = CameraVideoRetry(ctx.main, mayTry = { running && active && renders },
-        careful = { knowledge.twoWayAudio(entityId) == true || CameraDoorbell.marked(entityId, ctx.store) }) { retryFailed() }
+        careful = { knowledge.twoWayAudio(entityId) == true || CameraDoorbell.suspected(entityId, ctx.store) }) { retryFailed() }
 
     /** No video slot was free: MJPEG plays until [CameraVideoBudget] calls back. */
     private var capped = false
@@ -314,7 +314,7 @@ internal class LiveCameraFeed(
         running = true
         live += this
         unwatchConnection = CameraStatus.watch(ctx, entityId) { if (running && onStreamStatus != null) scheduleRecompute() }
-        unwatchDevice = ctx.store.subscribe(EntityStore.DISPLAY_KEY) { ctx.main.post { if (running && slots[CameraStreamKind.WEB_RTC]?.passive == true) recompute() } }
+        unwatchDevice = ctx.store.subscribe(EntityStore.DISPLAY_KEY) { ctx.main.post { videoRetry.changed(); if (running && slots[CameraStreamKind.WEB_RTC]?.passive == true) recompute() } }
         CameraPlayerWatch.once { kind -> for (feed in live.toList()) feed.playersChanged(kind) }
         val defer = offScreenAway > 0
         active = !defer
@@ -377,7 +377,7 @@ internal class LiveCameraFeed(
             if (guard(kind) { slot.stream.setRendering(draw) } == null) { closeSlot(kind); failed(kind) }
         }
         updateStill()
-        videoRetry.seenChanged()
+        videoRetry.changed()
     }
 
     /** The card is [away] px out of sight, 0 for on screen, in a window of [screen] px: [setOnScreen], and it may rest or wake ([CameraRest]). */
