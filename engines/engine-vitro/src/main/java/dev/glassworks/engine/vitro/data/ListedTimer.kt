@@ -67,7 +67,7 @@ internal data class ListedTimer(
         private fun number(o: JSONObject, key: String): Double = o.optDouble(key, 0.0).takeIf { it.isFinite() } ?: 0.0
         private fun time(o: JSONObject, key: String): Long? = if (o.isNull(key)) null else EntityStore.parseIsoEpochSeconds(o.optString(key))?.let { (it * 1000).toLong() }
 
-        private fun list(a: JSONArray?): List<ListedTimer> = 
+        private fun list(a: JSONArray?): List<ListedTimer> =
             (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it)?.let(::of) }.distinctBy { it.id } // A row is its timer's by the id.
 
         /** `applyTimerListMessage`: the whole list, or a change to one timer in it. */

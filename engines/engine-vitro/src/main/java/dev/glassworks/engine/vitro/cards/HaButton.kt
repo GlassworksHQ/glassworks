@@ -399,12 +399,6 @@ internal class HaButton(
     private var startIcon: MdiIconView? = null
     private var startSpinner: HaSpinner? = null
 
-    /**
-     * The label [slotCss] and the slot's gap from the start. Set back as the label's params, not changed in place: a
-     * margin start only becomes the left (or right) margin FrameLayout lays out by when the params are resolved, which
-     * a laid-out view does again only on setLayoutParams. Changed in place, the Talk pill kept the icon's 28 px after
-     * turning to the 16 px spinner (#2880).
-     */
     /** For a button wider than what's in it (`width: 100%`): its icon and its label stand in the middle together. */
     internal var centersContent = false
 
@@ -417,6 +411,12 @@ internal class HaButton(
         label.offsetLeftAndRight(by)
     }
 
+    /**
+     * The label [slotCss] and the slot's gap from the start. Set back as the label's params, not changed in place: a
+     * margin start only becomes the left (or right) margin FrameLayout lays out by when the params are resolved, which
+     * a laid-out view does again only on setLayoutParams. Changed in place, the Talk pill kept the icon's 28 px after
+     * turning to the 16 px spinner (#2880).
+     */
     private fun labelAfterSlot(slotCss: Float) {
         label.layoutParams = (label.layoutParams as LayoutParams).apply {
             marginStart = ctx.px(slotCss + START_GAP)
