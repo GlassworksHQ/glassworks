@@ -2,7 +2,7 @@
 // data. Every change goes through `reduce`; the rail, the stack, the plain log and the chip are
 // derived from it by the selectors below, so a screen never keeps its own copy.
 import type { DetectedFrame } from '@glassworks/frames/catalog';
-import { LOADER_KEPT, LOADER_PUT_BACK, type AskKind, type BackupMeta, type PartState, type PendingResetKind, type Phase, type Progress } from '@glassworks/kiln-core';
+import { LOADER_KEPT, LOADER_PUT_BACK, type AskKind, type BackupMeta, type Heard, type PartState, type PendingResetKind, type Phase, type Progress, type SerialStopWhy } from '@glassworks/kiln-core';
 import { validHaUrl, type SetupState } from '@glassworks/setup-channel';
 import type { Go } from '../components/Nav';
 import { kilnText as t } from '../i18n/kiln';
@@ -103,6 +103,8 @@ export interface Failure {
   connectHelp?: boolean;
   /** Show the frame’s recovery steps. Android is a wrong pick, MaskROM is a hint from an unanswered chip query. */
   startOver?: 'android' | 'maskrom' | 'again';
+  /** The wait at the serial console stopped (kiln-core serial.ts): the frame's note on its adapter goes along. */
+  serial?: SerialStopWhy;
   /** Set when Keep or Install stopped for a waiting bootloader command in `misc` (no write, no restart). */
   pendingReset?: { kind: PendingResetKind; command: string };
   /** True when a flash temporary loader stayed on the panel because boot may not start. */
@@ -290,6 +292,8 @@ export interface WizardState extends Partial<SetupOffers> {
   /** `notPicked`: the browser's list closed with nothing picked, so the panel may not have been in it yet */
   ask?: { kind: AskKind; busy: boolean; error?: string; notPicked?: boolean };
   progress: { overall: number; phase: Phase; title: string; sub: string; started: number };
+  /** Set while the device has to be switched on so Kiln can catch it, with what Kiln hears of it (kiln-core serial.ts). */
+  heard?: Heard;
   /** a write was flashed and verified: from here on, a failure has changed the panel */
   wrote: boolean;
   /**
@@ -352,6 +356,7 @@ export type Action =
   | { type: 'go'; screen: Screen; flow?: Flow }
   | { type: 'start'; flow: Flow; now: number }
   | { type: 'progress'; p: Progress }
+  | { type: 'heard'; heard?: Heard }
   | { type: 'log'; line: string }
   | { type: 'partition'; part: string; state: PartState; info: Omit<Part, 'state'> }
   | { type: 'ask'; kind: AskKind }
@@ -401,12 +406,12 @@ export function reduce(s: WizardState, a: Action): WizardState {
       // `wrote` and `touched` are this attempt's. Leaving the Error screen (Try again, Undo) starts the
       // next attempt clean; `changed` keeps the panel's history.
       const left = s.screen === 'error' ? { wrote: false, touched: false, putBack: false, loaderKept: false } : {};
-      return { ...s, ...left, screen: a.screen, flow: a.flow ?? s.flow, ask: undefined, loaderRestart: undefined, needsInstall: undefined };
+      return { ...s, ...left, screen: a.screen, flow: a.flow ?? s.flow, ask: undefined, heard: undefined, loaderRestart: undefined, needsInstall: undefined };
     }
     case 'recovery-method': return { ...s, recoveryMethod: a.id };
     case 'start':
       return {
-        ...s, flow: a.flow, screen: 'firing', ask: undefined, loaderRestart: undefined, wrote: false, touched: false, putBack: false, loaderKept: false, changedAtStart: s.changed,
+        ...s, flow: a.flow, screen: 'firing', ask: undefined, heard: undefined, loaderRestart: undefined, wrote: false, touched: false, putBack: false, loaderKept: false, changedAtStart: s.changed,
         log: [], parts: [], failure: undefined, backupSavedThisRun: false,
         // an install changes what undo would give back: a give-back before it no longer counts
         ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false, tried: false, ...(s.undo.resetWaiting ? { resetWaiting: true as const } : {}) } } : {}),
@@ -419,6 +424,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       const touched = s.touched || a.p.phase === 'flash' || a.p.phase === 'verify';
       return { ...s, touched, changed: touched ? 'written' : s.changed, progress: { ...s.progress, overall, phase: a.p.phase, title: a.p.title, sub: a.p.sub } };
     }
+    case 'heard':
+      return s.heard === a.heard ? s : { ...s, heard: a.heard };
     case 'log': {
       const log = [...s.log, a.line].slice(-LOG_LIMIT);
       // the temporary loader went back on, verified: this attempt left the panel as it found it, and it restarted into Android
@@ -472,6 +479,7 @@ export function reduce(s: WizardState, a: Action): WizardState {
         ...s,
         screen: 'error',
         ask: undefined,
+        heard: undefined,
         failure: a.failure,
         ...(a.failure.pendingReset ? { undo: { ...s.undo, resetWaiting: true } } : {}),
       };

@@ -141,8 +141,14 @@ describe('Uplight wizard Connect states', () => {
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('Checking your panel');
     expect(document.body.textContent).not.toMatch(/Found your/i);
     expect(document.body.textContent).not.toMatch(/copying/i);
-    expect(document.body.textContent).toContain('Turn the mirror on now');
     expect(screen.getByRole('button', { name: 'Technical log' })).toBeTruthy();
+    // at the serial console Kiln waits for the person, and the page says so in its heading; once it's caught, no more of that
+    expect(document.body.textContent).not.toContain('Turn the mirror on now');
+    await act(async () => { m.store.dispatch({ type: 'heard', heard: 'nothing' }); });
+    expect(screen.getByRole('heading', { name: 'Turn the mirror on now' })).toBeTruthy();
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(/^Turn the mirror on now\. If it's already on, switch it off/);
+    await act(async () => { m.store.dispatch({ type: 'heard', heard: undefined }); });
+    expect(screen.getByRole('heading', { name: 'Checking your panel' })).toBeTruthy();
     cleanup();
 
     // Mirror 1.1 retry with recorded prior change (bypasses Found handoff -> regular Firing) STILL shows power-on note
@@ -151,7 +157,9 @@ describe('Uplight wizard Connect states', () => {
       mRetry.store.dispatch({ type: 'start', flow: 'install', now: Date.now() });
       mRetry.store.dispatch({ type: 'changed', by: 'written' });
       mRetry.store.dispatch({ type: 'progress', p: { overall: 0.005, phase: 'boot', phasePct: 0, title: 'Catching U-Boot', sub: 'Waiting for UART prompt' } });
+      mRetry.store.dispatch({ type: 'heard', heard: 'nothing' });
     });
+    expect(document.body.textContent).not.toContain('Nothing written yet');
     expect(document.body.textContent).toContain('Turn the mirror on now');
     expect(document.body.textContent).not.toContain('Kiln handles the rest');
     cleanup();
@@ -163,6 +171,7 @@ describe('Uplight wizard Connect states', () => {
       mUndo.store.dispatch({ type: 'progress', p: { overall: 0.005, phase: 'boot', phasePct: 0, title: 'Catching U-Boot', sub: '' } });
     });
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('Checking your panel');
+    await act(async () => { mUndo.store.dispatch({ type: 'heard', heard: 'nothing' }); });
     expect(document.body.textContent).toContain('Turn the mirror on now');
     expect(document.body.textContent).not.toContain('Checking every part');
     cleanup();

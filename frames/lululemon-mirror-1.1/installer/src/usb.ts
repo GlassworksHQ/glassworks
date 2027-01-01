@@ -9,7 +9,8 @@
 import { Panel, loadOrCreateAdbKey, type PanelShell } from '@glassworks/adb';
 import { isMagiskPatched } from '@glassworks/bootpatch';
 import { Fastboot } from '@glassworks/fastboot';
-import { Assets, StorageNotErased, WritesRefused, toHex, type FrameUsb, type InstallerLink } from '@glassworks/kiln-core';
+import { Assets, SerialStopped, StorageNotErased, WritesRefused, stopWhy, toHex, type FrameUsb, type Heard, type InstallerLink } from '@glassworks/kiln-core';
+import { BootEar } from './bootEar';
 import {
   BOOT_A_LBA,
   DTBO_A_LBA,
@@ -35,6 +36,8 @@ interface SerialPortLike {
   readable: ReadableStream<Uint8Array> | null;
   writable: WritableStream<Uint8Array> | null;
   close(): Promise<void>;
+  addEventListener?(type: 'disconnect', on: () => void): void;
+  removeEventListener?(type: 'disconnect', on: () => void): void;
 }
 interface NavigatorWithSerial {
   serial?: {
@@ -66,29 +69,70 @@ function hasFastbootInterface(d: USBDevice): boolean {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/** How long Kiln waits for the person to switch the Mirror on, through as many starts as it takes. */
+const CATCH_MS = 10 * 60_000;
+/** A Mirror that already waits at U-Boot answers well within this, before the page asks anyone to switch it on. */
+const PROBE_MS = 600;
+const ENTER_EVERY_MS = 150;
+const ENTER_GAP_MS = 50;
+/** Every Enter U-Boot took after the one that stopped it answers with a prompt of its own: they end before the first command. */
+const SETTLE_MS = 200;
+
+const nextTask = () => new Promise<void>((resolve) => {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => { port1.close(); resolve(); };
+  port2.postMessage(0);
+});
+
+/** The few ms between two letters. A hidden tab's timers fire once a second at best, and a command has hundreds of letters. */
+async function pace(ms: number): Promise<void> {
+  if (typeof document === 'undefined' || !document.hidden) return sleep(ms);
+  const end = performance.now() + ms;
+  while (performance.now() < end) await nextTask();
+}
+
+const HEARS: Record<Heard, string> = {
+  nothing: 'nothing yet', unreadable: 'unreadable bytes', talking: 'the Mirror is starting',
+  started: 'the Mirror started past U-Boot', passed: 'the Mirror started past U-Boot again, although Kiln sent Enter',
+};
+
 export class WebSerialUbootLoader implements Mirror11Loader {
   log: (line: string) => void = () => {};
+  heard?: (h: Heard | undefined) => void;
   private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
   private rxBuf = '';
   private reading = false;
+  /** Counts what arrives, and wakes whoever waits for it: unlike a timer, that isn't slowed down in a hidden tab. */
+  private arrived = 0;
+  private wake?: () => void;
+  private ear?: BootEar;
+  private gone = false;
+  private closing?: Promise<void>;
+  private readonly onGone = () => { this.gone = true; this.wake?.(); };
   private cachedVbmeta: VbmetaInfo | null = null;
   private cachedBootHeader: BootHeaderInfo | null = null;
   private cachedLbas: { bootA: number; dtboA: number; vbmetaA: number } | null = null;
 
   constructor(private readonly port: SerialPortLike) {}
 
-  static async request(): Promise<WebSerialUbootLoader> {
+  /** `beforeOpen`: an earlier connection that is still closing, maybe of the same port. The browser's list comes first, inside the click. */
+  static async request(beforeOpen?: () => Promise<void>): Promise<WebSerialUbootLoader> {
     const serial = (navigator as unknown as NavigatorWithSerial).serial;
     if (!serial) throw new Error('This browser has no WebSerial support (use desktop Chrome or Edge).');
     const port = await serial.requestPort();
+    await beforeOpen?.();
     const loader = new WebSerialUbootLoader(port);
     await loader.open();
     return loader;
   }
 
   private async open(): Promise<void> {
-    await this.port.open({ baudRate: 115200, dataBits: 8, stopBits: 1, parity: 'none' });
+    try {
+      await this.port.open({ baudRate: 115200, dataBits: 8, stopBits: 1, parity: 'none' });
+    } catch (e) {
+      throw new SerialStopped('held', { cause: e });
+    }
     try {
       try { await this.port.setSignals?.({ dataTerminalReady: false, requestToSend: false }); } catch {}
       if (!this.port.readable || !this.port.writable) throw new Error('Serial port streams unavailable');
@@ -98,28 +142,32 @@ export class WebSerialUbootLoader implements Mirror11Loader {
       await this.close();
       throw e;
     }
+    this.port.addEventListener?.('disconnect', this.onGone);
     const dec = new TextDecoder();
     void (async () => {
       while (this.reading) {
-        if (!this.port.readable) {
-          await sleep(50);
-          continue;
-        }
+        // after an error the browser gives a new stream at once; none means that the adapter is gone
+        if (!this.port.readable) { this.onGone(); return; }
         const reader = this.port.readable.getReader();
         this.reader = reader;
         try {
           while (this.reading) {
             const { value, done } = await reader.read();
             if (done) break;
-            if (value) this.rxBuf += dec.decode(value, { stream: true });
+            if (!value) continue;
+            this.ear?.add(value, Date.now());
+            this.rxBuf += dec.decode(value, { stream: true });
+            this.arrived++;
+            this.wake?.();
           }
-        } catch {
-          // Recover from transient power-up Buffer overrun / FramingError glitches by re-acquiring port.readable.
-          await sleep(50);
+        } catch (e) {
+          // Power-up glitches (buffer overrun, framing error) end the stream: read on from a new one, without a timer's wait.
+          this.ear?.error((e as { name?: string } | null)?.name, Date.now());
         } finally {
           try { reader.releaseLock(); } catch {}
           if (this.reader === reader) this.reader = null;
         }
+        await nextTask();
       }
     })();
   }
@@ -128,42 +176,89 @@ export class WebSerialUbootLoader implements Mirror11Loader {
     if (!this.writer) throw new Error('Serial port is closed');
     const bytes = new TextEncoder().encode(text);
     for (let i = 0; i < bytes.length; i++) {
-      await this.writer.write(bytes.subarray(i, i + 1));
-      if (paceMs > 0) await sleep(paceMs);
+      try { await this.writer.write(bytes.subarray(i, i + 1)); } catch (e) {
+        this.check();
+        throw new SerialStopped('gone', { cause: e });
+      }
+      if (paceMs > 0) await pace(paceMs);
     }
+  }
+
+  /** Throws once the port is closed or the adapter is gone: nothing more will arrive. */
+  private check(): void {
+    if (this.closing) throw new Error('Serial port is closed');
+    if (this.gone) throw new SerialStopped('gone');
+  }
+
+  /** Until something arrives after the `seen`th time, or `ms` are over. */
+  private async more(seen: number, ms: number): Promise<void> {
+    if (this.arrived === seen && !this.gone && !this.closing) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, ms);
+        this.wake = () => { clearTimeout(timer); resolve(); };
+      });
+      this.wake = undefined;
+    }
+    this.check();
   }
 
   private async waitPrompt(prompt: string, timeoutMs: number): Promise<string> {
     const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
+    for (;;) {
+      const seen = this.arrived;
       if (!prompt || this.rxBuf.includes(prompt)) {
         const out = this.rxBuf;
         this.rxBuf = '';
         return out;
       }
-      await sleep(30);
+      const left = deadline - Date.now();
+      if (left <= 0) break;
+      await this.more(seen, left);
     }
     throw new Error(`Timed out after ${timeoutMs} ms waiting for "${prompt}". Make sure the Mirror is powered on and at u-boot=>.`);
   }
 
+  /**
+   * Waits at the serial console until the Mirror is at `u-boot=>`, through as many starts as it takes, and says meanwhile
+   * what it hears. U-Boot stops for any key that came in by the end of its 2 seconds, also one from before they began. So
+   * everything that arrives is answered with Enter, which a hidden tab's slow timers can't delay; the timer is for a
+   * Mirror that already waits silently. Only Enter is ever sent here.
+   */
   private async ensurePrompt(): Promise<void> {
     this.rxBuf = '';
-    await this.writePaced('\r', 0);
+    const ear = this.ear = new BootEar();
+    const from = Date.now();
+    let entered = -Infinity;
+    let said: Heard | undefined;
     try {
-      await this.waitPrompt('u-boot=>', 1200);
-      return;
-    } catch {}
-    this.log('Waiting for u-boot=> (power on the Mirror now if not already at U-Boot)…');
-    const deadline = Date.now() + 45_000;
-    while (Date.now() < deadline) {
-      await this.writePaced('\r', 0);
-      if (this.rxBuf.includes('u-boot=>')) {
-        this.rxBuf = '';
-        return;
+      while (!this.rxBuf.includes('u-boot=>')) {
+        const now = Date.now();
+        ear.tick(now);
+        if (now - from >= CATCH_MS) throw new SerialStopped(stopWhy(ear.heard));
+        if (now - from >= PROBE_MS && ear.heard !== said) {
+          said = ear.heard;
+          this.log(`Waiting for u-boot=> (switch the Mirror on). Serial console: ${HEARS[said]} (${ear.bytes} bytes, ${ear.starts} starts)`);
+          this.heard?.(said);
+        }
+        if (this.rxBuf.length > 4096) this.rxBuf = this.rxBuf.slice(-64);
+        const seen = this.arrived;
+        if (now - entered >= ENTER_GAP_MS) {
+          entered = now;
+          await this.writePaced('\r', 0);
+        }
+        await this.more(seen, ENTER_EVERY_MS);
       }
-      await sleep(150);
+      const settled = Date.now() + 10 * SETTLE_MS;
+      for (let seen = -1; seen !== this.arrived && Date.now() < settled;) {
+        seen = this.arrived;
+        await this.more(seen, SETTLE_MS);
+      }
+      this.rxBuf = '';
+      if (said) this.log(`Caught u-boot=> (${ear.starts} starts)`);
+    } finally {
+      this.ear = undefined;
+      if (said) this.heard?.(undefined);
     }
-    throw new Error('Could not catch u-boot=> prompt within 45 seconds. Check 1.8 V TX/RX/GND wiring and power-cycle the Mirror.');
   }
 
   private async cmd(line: string, timeoutMs = 20_000, wait = 'u-boot=>'): Promise<string> {
@@ -279,8 +374,14 @@ export class WebSerialUbootLoader implements Mirror11Loader {
     }
   }
 
-  async close(): Promise<void> {
+  close(): Promise<void> {
+    return this.closing ??= this.letGo();
+  }
+
+  private async letGo(): Promise<void> {
     this.reading = false;
+    queueMicrotask(() => this.wake?.()); // `closing` is set by then
+    this.port.removeEventListener?.('disconnect', this.onGone);
     try { await this.reader?.cancel(); } catch {}
     try { this.reader?.releaseLock(); } catch {}
     try { this.writer?.releaseLock(); } catch {}
@@ -500,7 +601,7 @@ export class Mirror11AdbInstallerLink implements InstallerLink {
 /** Browser `FrameUsb` for Mirror 1.1: WebSerial loader + WebUSB ADB installer link. */
 export function webMirror11(): FrameUsb {
   return {
-    requestLoader: () => WebSerialUbootLoader.request(),
+    requestLoader: (beforeOpen) => WebSerialUbootLoader.request(beforeOpen),
     async knownInstaller() {
       const devs = await Panel.known();
       if (!devs.length) return undefined;

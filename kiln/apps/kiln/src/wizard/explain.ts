@@ -1,6 +1,6 @@
 // What a failure means for the person at the panel: what happened, whether anything was written, and
 // the one most likely fix. Prefer the failed check to a guess based on an error's wording.
-import { BackupRefused, BootMismatchError, BootUnreadableError, LoaderStopped, PendingReset, StorageNotErased, WipeFailed, WipeRefused, WritesRefused, type InstallStop } from '@glassworks/kiln-core';
+import { BackupRefused, BootMismatchError, BootUnreadableError, LoaderStopped, PendingReset, SerialStopped, StorageNotErased, WipeFailed, WipeRefused, WritesRefused, type InstallStop } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
 import { nothingPicked, wentAway } from '../device/adbAsk';
 import { KeyBlocked } from '../device/usbKey';
@@ -57,6 +57,10 @@ const rules = (): Rule[] => [
   { test: (e) => e instanceof LoaderStopped && e.why === 'android', title: t('explain.inAndroid.title'), fix: t('explain.inAndroid.fix') },
   { test: (e) => e instanceof LoaderStopped && e.possibleMaskrom, title: t('explain.maskrom.title'), fix: t('explain.maskrom.fix') },
   { test: (e) => e instanceof LoaderStopped, title: t('explain.loaderStopped.title'), fix: t('explain.loaderStopped.fix') },
+  // the wait at a serial console, before anything is read or written (kiln-core serial.ts)
+  ...(['nothing', 'unreadable', 'started', 'passed', 'gone'] as const).map((why) => (
+    { test: (e: unknown) => e instanceof SerialStopped && e.why === why, title: t(`explain.serial.${why}.title`), fix: t(`explain.serial.${why}.fix`) })),
+  { test: (e) => e instanceof SerialStopped, title: t('explain.serial.held.title'), fix: t('explain.denied.fixSerial') },
   // undo's factory reset (kiln-core wipe.ts), first: their messages carry the device's own words, which other rules match
   { test: (e) => e instanceof WipeRefused, title: t('explain.wipeRefused.title'), fix: t('explain.wipeRefused.fix') },
   { test: (e) => e instanceof WipeFailed, title: t('explain.wipeFailed.title'), fix: t('explain.wipeFailed.fix') },
@@ -106,6 +110,11 @@ const cleanTips = (): [string, string][] => [
   [t('explain.tips.clean.cable.title'), t('explain.tips.clean.cable.body')],
   [t('explain.tips.clean.otherProgram.title'), t('explain.tips.clean.otherProgram.body')],
   [t('explain.tips.clean.driver.title'), t('explain.tips.clean.driver.body')],
+];
+
+const serialTips = (): [string, string][] => [
+  [t('explain.tips.clean.cable.title'), t('explain.tips.clean.cable.body')],
+  [t('explain.tips.clean.serial.title'), t('explain.tips.clean.serial.body')],
 ];
 
 /**
@@ -221,7 +230,7 @@ export function explain(
     ? t('explain.bootInterrupted.fix')
     : keptNeedsReconnect
       ? t('explain.fix.loaderKeptReconnect')
-      : (before && e instanceof BackupRefused) || bootCheckStop || e instanceof WipeRefused || e instanceof WipeFailed || e instanceof StorageNotErased || e instanceof WritesRefused
+      : (before && e instanceof BackupRefused) || bootCheckStop || e instanceof WipeRefused || e instanceof WipeFailed || e instanceof StorageNotErased || e instanceof WritesRefused || e instanceof SerialStopped
         ? ruleFix
         : before && named('NotFoundError')(e) && !wentAway(e) && at === pickAt
           ? t('explain.fix.thenUndo', { fix: ruleFix }, ['fix'])
@@ -230,7 +239,7 @@ export function explain(
             : rule?.fix ?? (installed ? t('explain.fix.installed') : t('explain.fix.startAgain'));
   // "before writing anything" is about this try: not a title once an earlier one wrote, or may have
   const earlierToo = e instanceof WritesRefused && (before || unsure);
-  const connectHelp = !precise && !unconfirmedLoader && !installed && ((named('NotFoundError')(e) && !wentAway(e)) || usbRefusal(e) !== undefined);
+  const connectHelp = !precise && !unconfirmedLoader && !installed && ((named('NotFoundError')(e) && !wentAway(e)) || usbRefusal(e) !== undefined || (e instanceof SerialStopped && e.why === 'held'));
   return {
     ...(diagnosis && { diagnosis }),
     title: bootCheckStop?.interrupted ? t('explain.bootInterrupted.title') : earlierToo ? t('explain.writesStopped.title') : rule?.title ?? fallbackTitle,
@@ -238,11 +247,12 @@ export function explain(
     happened: said,
     fix,
     wrote: changed,
-    tips: changed ? writtenTips() : precise && diagnosis?.check !== 'bootMismatch' ? [] : cleanTips(),
+    tips: changed ? writtenTips() : precise && diagnosis?.check !== 'bootMismatch' ? [] : e instanceof SerialStopped ? serialTips() : cleanTips(),
     raw: rule && (named('NotFoundError')(e) || (installed && nothingPicked(e))) ? '' : raw,
     at,
     ...(connectHelp ? { connectHelp: true } : {}),
     ...(e instanceof LoaderStopped ? { startOver: e.why === 'android' ? 'android' as const : e.possibleMaskrom ? 'maskrom' as const : 'again' as const } : {}),
+    ...(e instanceof SerialStopped ? { serial: e.why } : {}),
     ...(loaderKept ? { loaderKept: true } : {}),
     ...(recoveryOpen ? { recoveryOpen: true } : {}),
     ...(bootCheckStop ? { bootCheckStop } : {}),

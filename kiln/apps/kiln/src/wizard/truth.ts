@@ -716,7 +716,7 @@ export function failureAdvice(
     && frame.wayBack.depths.includes('factory'),
   );
   const isSerialConnect = Boolean(frame?.recovery?.uart && f.at === pickAt);
-  const serialRefused = isSerialConnect && (isDenied || isClaimed);
+  const serialRefused = isSerialConnect && (isDenied || isClaimed || f.serial === 'held');
 
   const bTruth = backupTruth(s, frame?.recipe ? { recipe: frame.recipe } : undefined);
   // A backup taken after an earlier install can't undo it: checkRestorable refuses it, so it never counts as the way back.
@@ -856,7 +856,7 @@ export function failureAdvice(
     primaryAction = 'help';
   } else if (copyFull) {
     primaryAction = 'undo';
-  } else if (copyRefused || writesRefused) {
+  } else if (copyRefused || writesRefused || f.serial) { // Undo would wait at the same wires
     primaryAction = 'retry';
     secondaryUndo = Boolean((f.wrote || f.loaderKept) && s.flow === 'install' && canUndo);
   } else if (s.flow === 'install' && !f.wrote && !s.touched && !s.wrote && f.diagnosis && needsReview(f.diagnosis)) {

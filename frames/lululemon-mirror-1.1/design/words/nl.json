@@ -35,10 +35,10 @@
       "body": "De A53_UART-header op het NXP i.MX8M Mini-bord werkt strikt met 1,8 V-logica. Verbind TX, RX en GND met een 1,8 V USB-TTL-adapter, naast een USB-datakabel naar deze computer."
     },
     "recoverySteps": [
-      "**Open de achterkap** en sluit een **1,8 V USB-TTL-adapter** (115200 8N1) aan op `A53_UART` (TX, RX, GND).",
+      "**Zet de Mirror uit en open de achterkap.** Sluit een **1,8 V USB-TTL-adapter** aan op `A53_UART`: RX van de adapter op TX van het bord, TX op RX en GND op GND. Laat het vierkante contact vrij.",
       "**Sluit de USB-datakabel aan** van de USB-poort van de Mirror op deze computer.",
-      "**Klik op Verbinden** en kies je seriële USB-TTL-poort.",
-      "**Zet de Mirror aan**: Kiln stuurt Enter om de autoboot te onderbreken en `u-boot=>` op te vangen. (Start hij voorbij U-Boot, zet hem dan nog eens uit en aan, of vang `u-boot=>` op in een terminal en sluit die voordat je verbinding maakt.)"
+      "**Klik op Verbinden** en kies je seriële USB-TTL-poort, geen Bluetooth-poort.",
+      "**Zet de Mirror aan zodra Kiln dat zegt.** Kiln houdt hem tegen bij het opstarten. Start hij op zonder te stoppen, zet hem dan uit, wacht 5 seconden en zet hem weer aan."
     ],
     "drivers": {
       "win": "Als USB download gadget niet verschijnt of niet opent wanneer Fastboot verbindt, gebruik dan Zadig om eenmalig het WinUSB-stuurprogramma toe te wijzen. ADB gebruikt het standaard Android WinUSB-stuurprogramma.",

@@ -9,9 +9,11 @@ import {
   ProxyError,
   readFirmwareVersion,
   Refused,
+  SerialStopped,
   StartupUnconfirmed,
   WrongImage,
   type LoaderStopWhy,
+  type SerialStopWhy,
 } from '@glassworks/kiln-core';
 import {
   abandonReasons,
@@ -97,6 +99,16 @@ const LOADER_STOPS: Record<LoaderStopWhy, string> = {
   lost: 'usbLost',
 };
 
+/** The reasons the statistics have already; the error's own sentence tells the causes apart. */
+const SERIAL_STOPS: Record<SerialStopWhy, string> = {
+  nothing: 'usbSilent',
+  unreadable: 'usbGarbled',
+  started: 'usbSilent',
+  passed: 'usbSilent',
+  held: 'usbClaimed',
+  gone: 'usbLost',
+};
+
 const MASKROM_STOPS: Record<Exclude<LoaderStopWhy, 'android'>, string> = {
   silent: 'maskromSilent',
   garbled: 'maskromGarbled',
@@ -117,6 +129,7 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   if (error instanceof LoaderStopped) {
     return failureReason(error.maskromHint && error.why !== 'android' ? MASKROM_STOPS[error.why] : LOADER_STOPS[error.why]);
   }
+  if (error instanceof SerialStopped) return SERIAL_STOPS[error.why];
   if (error instanceof KeyBlocked) return 'browserKey';
   if (error instanceof UsbDisconnectedError) return 'usbLost';
   if (error instanceof AssetError) return failureReason(error.check);
