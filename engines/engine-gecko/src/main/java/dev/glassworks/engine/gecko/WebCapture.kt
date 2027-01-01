@@ -48,7 +48,7 @@ internal class WebCapture(
     }
 
     fun stop() {
-        if (pending != null || !hasHelper()) return
+        if (pending != null) return
         val stop = Stop(++sequence)
         pending = stop
         stop.repliesDue = send(stop.id)
@@ -82,7 +82,8 @@ internal class WebCapture(
             covers.remove(reason)
         } else if (covers.add(reason) && covers.size == 1) {
             // Gecko's revoke also cancels getUserMedia while it waits for Android to enumerate devices.
-            if (granted || prompts.isNotEmpty()) stop()
+            // Once granted, a lost port must still trigger the reload fallback.
+            if (granted || (prompts.isNotEmpty() && hasHelper())) stop()
             prompts.clear()
             granted = false
         }

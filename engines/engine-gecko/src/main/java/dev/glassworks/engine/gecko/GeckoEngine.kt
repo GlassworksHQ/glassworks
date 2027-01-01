@@ -9,6 +9,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
@@ -79,9 +80,6 @@ class GeckoEngine(
 
     private var runtime: GeckoRuntime? = null
     private val sessions = mutableSetOf<GeckoPage>()
-    // Gecko continues enumeration even after AndroidPermission is rejected. The next successful
-    // Android request for that device allows MediaPermission again, whichever window received it.
-    private val deniedDevices = mutableSetOf<String>()
     private val visibility = CaptureVisibility { activity, hidden ->
         for (page in sessions) page.activityHidden(activity, hidden)
     }
@@ -526,28 +524,21 @@ class GeckoEngine(
             ) {
                 val requested = permissions.orEmpty().toList()
                 if (!here(session)) return callback.reject()
-                val devices = requested.filter { it == Manifest.permission.RECORD_AUDIO || it == Manifest.permission.CAMERA }
-                if (devices.isEmpty()) {
+                if (Manifest.permission.RECORD_AUDIO !in requested && Manifest.permission.CAMERA !in requested) {
                     host.onAndroidPermissions(requested) { ok -> if (ok && here(session)) callback.grant() else callback.reject() }
                     return
                 }
                 // Gecko asks its most recent window, which can be an inactive card. Only the later
                 // MediaPermission names the requester. Until then any visible page may need a revoke.
-                val prompt = WebCapture.Prompt()
                 val candidates = sessions.map { it.capture }.filter { it.allowed }
+                if (candidates.isEmpty()) return callback.reject()
+                val prompt = WebCapture.Prompt()
                 candidates.forEach { it.beginPrompt(prompt) }
-                fun answer(ok: Boolean) {
+                host.onAndroidPermissions(requested) { ok ->
                     var stillVisible = false
                     for (page in candidates) if (page.finishPrompt(prompt)) stillVisible = true
-                    if (ok && stillVisible && here(session)) {
-                        deniedDevices.removeAll(devices)
-                        callback.grant()
-                    } else {
-                        deniedDevices.addAll(devices)
-                        callback.reject()
-                    }
+                    if (ok && stillVisible && here(session)) callback.grant() else callback.reject()
                 }
-                if (candidates.isEmpty()) answer(false) else host.onAndroidPermissions(requested, ::answer)
             }
 
             // Gecko sends the top-level page as uri (the frame that asks, for storage access) and the frame that asks as
@@ -582,8 +573,11 @@ class GeckoEngine(
                 }
                 // Without the built-in helper we have no way to revoke a grant on cover.
                 if (!hasHelper()) return callback.reject()
-                if (!audio.isNullOrEmpty() && Manifest.permission.RECORD_AUDIO in deniedDevices) return callback.reject()
-                if (!video.isNullOrEmpty() && Manifest.permission.CAMERA in deniedDevices) return callback.reject()
+                // Gecko caches Android grants per window and can continue after a refusal.
+                // Check each device here, even when Gecko skipped the Android step.
+                fun missing(permission: String) = activity.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
+                if (!audio.isNullOrEmpty() && missing(Manifest.permission.RECORD_AUDIO)) return callback.reject()
+                if (!video.isNullOrEmpty() && missing(Manifest.permission.CAMERA)) return callback.reject()
                 val mic = audio?.firstOrNull { it.source == MediaSource.SOURCE_MICROPHONE } ?: audio?.firstOrNull()
                 val cam = video?.firstOrNull { it.source == MediaSource.SOURCE_CAMERA } ?: video?.firstOrNull()
                 Log.i(logTag, "Granting media for ${forLog(uri)}: audio=${mic?.name} video=${cam?.name}")

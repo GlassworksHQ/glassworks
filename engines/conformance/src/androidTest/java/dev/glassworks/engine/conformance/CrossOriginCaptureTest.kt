@@ -4,6 +4,9 @@
 
 package dev.glassworks.engine.conformance
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,6 +33,12 @@ class CrossOriginCaptureTest : EngineHarness() {
             return
         }
         await("cross-origin frame loaded", FIRST_LOAD_MS) { "/mic/ready" in ha.pages }
+        // The microphone is synthetic, but the engine still checks Android's grant at MediaPermission.
+        val mic = Manifest.permission.RECORD_AUDIO
+        ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("pm grant ${context.packageName} $mic"),
+        ).use { it.readBytes() }
+        assertEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission(mic))
         // The script runs before the first composite can deliver a tap to this frame.
         await("a tap reached the frame") {
             if ("/mic/tapped" in ha.pages) return@await true
