@@ -43,7 +43,7 @@ export interface Rubric {
   };
 }
 
-export interface FrameRun { timed_out?: boolean; lost?: boolean; p95_ms?: number | null; jank_pct?: number | null; frozen_pct?: number | null; fps?: number | null; n?: number | null }
+export interface FrameRun { stationary_swipes?: number; timed_out?: boolean; lost?: boolean; p95_ms?: number | null; jank_pct?: number | null; frozen_pct?: number | null; fps?: number | null; n?: number | null }
 
 /** One run's live updates: change to screen, and the frames that had a change to draw. */
 export interface UpdateRun { timed_out?: boolean; lost?: boolean; latency_n?: number | null; latency_median_ms?: number | null; latency_p95_ms?: number | null; numbers_p95_ms?: number | null; switches_p95_ms?: number | null; frames?: FrameRun | null }
@@ -69,6 +69,8 @@ export interface PageSummary {
 }
 
 export interface Summary {
+  /** Earlier summaries always used the standard first screen. */
+  head?: "standard" | "compact";
   clarity?: number | null;
   measured_on?: string | null;
   protocol_version?: number | null;
@@ -153,7 +155,7 @@ export function failedRun(run: { timed_out?: boolean; lost?: boolean } | null | 
 /** One run's scroll level: the first of rubric.json's scroll_levels whose rule holds, or
  * `below` (measured, below fluid); null when it wasn't measured. */
 export function scrollLevel(st: FrameRun | null | undefined, rubric: Rubric): string | null {
-  if (failedRun(st)) return rubric.grade.below;     // the view didn't finish, or its page was lost: measured, failed
+  if (failedRun(st) || st?.stationary_swipes) return rubric.grade.below;
   if (!st || !st.n) return null;
   for (const lv of rubric.grade.scroll_levels) {
     if (lv.frames_band) {
@@ -411,6 +413,8 @@ export function gradeSummary(summary: Summary, rubric: Rubric): Grade {
   const [tiers, start] = summaryInputs(summary, rubric);
   // A summary says touch: false only for a frame without a touchscreen (summary.py); without it, touch.
   const g = gradeBands(tiers, start, rubric, summary.touch !== false);
+  // The site shows the two engines' meanings side by side. Keep a different workload visible.
+  if (summary.head === "compact") g.meaning += " (compact first screen, compare timings only with compact)";
   // Missing measurements only when they could change the letter (gradeBands); a gap always.
   g.provisional = !!g.provisional || (summary.gaps || []).length > 0;
   g.limits = nextLimits(g, rubric);

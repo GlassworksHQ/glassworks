@@ -26,7 +26,7 @@ From the raw files, it stops, writing nothing, unless they are refstart-1 to ref
 and still hold the other raw files that report.json was built from (netcheck.json, transport.json, plan.json,
 testdash.jsonl). A run that testdash.jsonl says was left out needs no file.
 
-  tools/perf/regrade.py <run-dir> [--allow-provisional] [--dry-run]
+  tools/perf/regrade.py <run-dir> [--allow-provisional] [--conditions TEXT] [--dry-run]
 
 Prints the new headline and what changed in the letter. --dry-run writes nothing.
 """
@@ -36,6 +36,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import notes as N  # noqa: E402
 import report as R  # noqa: E402
 import summary as S  # noqa: E402
 
@@ -85,8 +86,15 @@ def regrade(run_dir):
         # testdash.jsonl is there, but not all of it: the new report would leave out what the stored one says.
         if (old or {}).get("test_dashboard") and dashboard and dashboard != old["test_dashboard"]:
             lost.append("some of testdash.jsonl (report.json has other runs in test_dashboard)")
-        # Without plan.json the runs attempted are the files there: only fewer than the report counted is a loss.
-        if ((old or {}).get("runs_attempted") or 0) > len(refstarts) and not os.path.exists(os.path.join(run_dir, "plan.json")):
+        # The file count alone cannot distinguish a replacement from an extra required round.
+        plan_path = os.path.join(run_dir, "plan.json")
+        requested = (old or {}).get("runs_requested")
+        plan = R.read_json(plan_path) if os.path.exists(plan_path) else {}
+        if requested and plan.get("runs") != requested:
+            lost.append(f"plan.json (report.json has runs_requested {requested})")
+        elif (old or {}).get("checked_swipes") and not plan.get("checked_swipes"):
+            lost.append("plan.json (report.json requires checked_swipes)")
+        elif ((old or {}).get("runs_attempted") or 0) > len(refstarts) and not os.path.exists(plan_path):
             lost.append(f"plan.json (report.json has runs_attempted {old['runs_attempted']})")
         if lost:
             sys.exit(f"{run_dir}: raw files the report.json was built from are gone: {', '.join(lost)}. Nothing written. "
@@ -114,8 +122,15 @@ def main():
     ap.add_argument("run_dir")
     ap.add_argument("--allow-provisional", action="store_true", help="write the summary even when it's incomplete, marked")
     ap.add_argument("--dry-run", action="store_true", help="say what the grade would be; write nothing")
+    ap.add_argument("--conditions", help="public test conditions for the report and site notes (omit to keep, empty to clear)")
     a = ap.parse_args()
     rep, old, how = regrade(a.run_dir)
+    conditions = (old or {}).get("conditions") if a.conditions is None else a.conditions.strip()
+    if conditions:
+        rep["conditions"] = conditions
+    else:
+        rep.pop("conditions", None)
+    rep["notes"] = N.notes(rep)
     published = os.path.join(a.run_dir, "clarity.json")
     summary_path = published if os.path.exists(published) else os.path.join(a.run_dir, "summary.json")
     earlier = R.read_json(summary_path) if os.path.exists(summary_path) else {}

@@ -51,6 +51,8 @@ def fixture(variant):
             run["tiers"]["typical"]["swipes"] = [T.swipe(40.0, i, T.late(60, 45, 66.67)) for i in range(3)]
             run["tiers"]["typical-nocam"]["swipes"] = [T.swipe(70.0, i, T.late(60, 45, 66.67)) for i in range(3)]
             run["tiers"]["light"]["page"]["usable"]["first_screen_cards"] = 5     # light's open not measured
+        elif variant == "mixed-scroll":
+            run["tiers"]["light"]["swipes"][0].update(scrolled_px=0, hit_edge=False)
         elif variant == "capped":
             run["proc_mono"], run["engine_mono"] = 20.0, 26.0
         elif variant == "zoom":
@@ -87,7 +89,7 @@ def fixture(variant):
 
 
 VARIANTS = ["B", "A", "premium", "E", "capped", "zoom", "raf-only", "even", "missing-run", "pre-v10", "no-touch", "no-swipes",
-            "lost-one", "lost-all"]
+            "lost-one", "lost-all", "mixed-scroll"]
 
 
 def ts_grades(summaries):
@@ -107,6 +109,20 @@ class Export(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.reps = {v: fixture(v) for v in VARIANTS}
+
+    def test_the_site_identifies_a_different_head_without_changing_the_letter(self):
+        rep = self.reps["B"]
+        summaries = [S.summarise(rep)]  # before the runner recorded the layout
+        for head in ("standard", "compact"):
+            frame = dict(rep["frame"], device=dict(rep["frame"]["device"], head=head))
+            result = dict(rep, frame=frame)
+            self.assertIn("First screen: " + head, R.markdown(result))
+            summaries.append(S.summarise(result))
+            self.assertEqual(summaries[-1]["head"], head)
+        for grades in (list(map(G.grade_summary, summaries)), ts_grades(summaries)):
+            old, normal, small = grades
+            self.assertEqual(old, normal)
+            self.assertEqual(small, dict(normal, meaning=normal["meaning"] + " (compact first screen, compare timings only with compact)"))
 
     def test_round_trips_from_a_fixture_report(self):
         d = tempfile.mkdtemp()
@@ -256,6 +272,8 @@ class Parity(unittest.TestCase):
         self.assertEqual(letters["premium"], "A")        # heavy good, not premium
         self.assertEqual(letters["B"], "B")
         self.assertEqual(letters["E"], "E")
+        self.assertEqual(self.ts["mixed-scroll"]["bands"]["light"]["scroll"], G.BELOW)
+        self.assertEqual(self.sums["mixed-scroll"]["runs"]["graded"], 3)
         self.assertEqual(letters["capped"], "C")
         self.assertIsNone(letters["zoom"])
         self.assertTrue(self.reps["raf-only"]["grade"]["provisional"])

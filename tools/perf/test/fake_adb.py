@@ -323,6 +323,11 @@ def shell(cmd):
         return "".join(f"{stamp(at)}  5151  5151 I ClarityClock: {msg}\n" for at, msg in state("clock_marks.json", []))
     if "/proc/timer_list" in cmd and "ClarityClock" in cmd:
         return clock_pairs(cmd) if ANDROID6 else ""
+    if cmd.startswith("cmd package resolve-activity") and (os.environ.get("FAKE_NORMAL_TASK") or os.environ.get("FAKE_HOME_ABSENT")):
+        return f"{PKG}/.Launcher\n"
+    if cmd.startswith("dumpsys activity activities"):
+        top = PKG if state("home_resumed.json") or os.environ.get("FAKE_NORMAL_TASK") else "other.home"
+        return f"mResumedActivity: ActivityRecord{{abc u0 {top}/.Launcher t1}}\n"
     if cmd == "dumpsys activity recents":
         if os.environ.get("FAKE_NO_TASK"):
             return "ACTIVITY MANAGER RECENT TASKS (dumpsys activity recents)\n"
@@ -460,7 +465,9 @@ def shell(cmd):
                 "      arm: [status=verify] [reason=install]\n"
                 f"  [{PKG}]\n    path: /data/app/{PKG}-1/base.apk\n      arm: [status={status}] [reason={reason}]\n")
     if cmd.startswith("dumpsys package"):
-        return "    versionCode=403 minSdk=26 targetSdk=34\n    versionName=0.4.3\n    primaryCpuAbi=armeabi-v7a\n"
+        code = os.environ.get("FAKE_VERSION_CODE", "10300")
+        version = "1.3.0-beta.2" if code == "10252" else "1.3.0"
+        return f"    versionCode={code} minSdk=26 targetSdk=34\n    versionName={version}\n    primaryCpuAbi=armeabi-v7a\n"
     if cmd.startswith("pm path"):
         # Only the fake's own app is installed (run.sh tries the frame's app first, then the S1's).
         return f"package:/data/app/{PKG}-1/base.apk\n" if cmd.split()[-1] == PKG else ""
@@ -509,6 +516,20 @@ def shell(cmd):
                 return "garbled\n"
         return "4\n"
     if "thermal_zone" in cmd:
+        thermal = os.environ.get("FAKE_THERMAL")
+        if thermal == "disconnect":
+            reads = state("thermal_reads.json", 0)
+            if reads >= 2:  # device.json and thermal.tsv succeeded, then the cable came out
+                sys.exit("adb: device offline")
+            save("thermal_reads.json", reads + 1)
+        if thermal == "unavailable":
+            return "cpu0 \ngpu 55000\n"
+        if thermal == "partial":
+            # A final cat of an unreadable temp fails. Echoing the type and temp gives a type alone.
+            if "case" in cmd:
+                print("42000")
+                sys.exit(1)
+            return "cpu0 42000\ngpu 55000\ncpu1 \n"
         if "case" in cmd:
             return "45000\n"
         return "cpu_thermal_zone=45000 gpu_thermal_zone=44000\n" if "=" in cmd else "cpu_thermal_zone 45000\ngpu_thermal_zone 44000\n"
@@ -522,9 +543,9 @@ def shell(cmd):
         size = "1080x1920" if ANDROID6 else "1440x720"
         return f"WINDOW MANAGER DISPLAY CONTENTS (dumpsys window displays)\n  Display: mDisplayId=0\n    init={size} 240dpi cur={size} app={size}\n"
     if cmd.startswith("wm size"):
-        return "Physical size: 1440x720\n"
+        return "Physical size: 480x480\n" if os.environ.get("FAKE_SQUARE") else "Physical size: 1440x720\n"
     if cmd.startswith("wm density"):
-        return "Physical density: 240\n"
+        return "Physical density: 160\n" if os.environ.get("FAKE_SQUARE") else "Physical density: 240\n"
     if cmd == "dmesg":
         # The kernel's log, read-only: FAKE_LMK=kernel puts the low-memory killer's line for the page's process in it,
         # stamped (seconds since boot, the monotonic clock) when the page went; the name cut to its last 15 characters.
@@ -562,7 +583,7 @@ def shell(cmd):
             save("dash_refusals.json", int(os.environ.get("FAKE_HOLD_LOST_REFUSES", "0")))
         save("stopped.json", True)
         save("session_up.json", False)
-        if os.environ.get("FAKE_HOME_RELAUNCH"):
+        if os.environ.get("FAKE_HOME_RELAUNCH") == "1":
             save("cold.json", True)
         return ""
     return ""
@@ -864,7 +885,7 @@ def refdash(nonce, url):
     for i in range(swipes):
         before = state("swipes.json", 0)
         save("asked.json", {"swipe": 1})
-        ready = {"t": "swipe-ready", "n": i, "x": 720, "y1": 612, "y2": 108, "ms": 300}
+        ready = {"t": "swipe-ready", "checked": True, "n": i, "x": 482, "y1": 612, "y2": 108, "ms": 300}
         if os.environ.get("FAKE_BAD_SWIPE"):
             ready = json.loads(os.environ["FAKE_BAD_SWIPE"])
         gw(ready)
@@ -872,8 +893,12 @@ def refdash(nonce, url):
         while state("swipes.json", 0) == before and now() < end:
             C.sleep(0.05)
         moved = state("swipes.json", 0) > before
+        if tier == "light":
+            mode = os.environ.get("FAKE_SWIPE_FAILURE")
+            if mode == "mixed" and i == 0 or mode == "always" or mode == "first" and "run=1" in url:
+                moved = False
         if not moved:
-            gw({"t": "step", "stage": "scroll", "n": i, "window_ms": 0, "scrolled_px": 0, "raf": {"n": 0}})
+            gw({"t": "step", "stage": "scroll", "n": i, "window_ms": 0, "scrolled_px": 0, "hit_edge": False, "raf": {"n": 0}})
             continue
         s0 = now()
         paint(s0, s0 + 0.5)   # the swipe and its fling
@@ -1036,7 +1061,8 @@ def restart_refdash(origin):
 def dashboard():
     """A cold start as on the S1: Displayed, then 0.6 s later GeckoView's own about:blank (the session
     is up from here), then the kiosk's own dashboard."""
-    line("ActivityManager", f"Start proc 5555:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)
+    if os.environ.get("FAKE_HOME_RELAUNCH") not in ("service", "service-then-home", "finished"):
+        line("ActivityManager", f"Start proc 5555:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)
     if not os.environ.get("FAKE_NO_CHILD_START"):
         # The browser page's process, which the low-memory killer names (FAKE_LMK); FAKE_NO_CHILD_START: started
         # before the runner read logcat, so no line for it.
@@ -1132,6 +1158,9 @@ def take_commands(base):
             C.sleep(0.2)
             continue
         last = cmd["nonce"]
+        if os.environ.get("FAKE_SQUARE"):
+            with urllib.request.urlopen(base.rstrip("/") + "/clarity/config.json", timeout=5) as r:
+                save("served_head.json", json.load(r)["HEAD"])
         if os.environ.get("FAKE_CLOCK_STEP_S"):
             save("clock_stepped.json", True)
         q = {k: v for k, v in cmd.items() if k != "view"}
@@ -1189,6 +1218,19 @@ def logcat(fmt):
         if state("stopped.json"):
             save("stopped.json", None)
             line("ActivityManager", f"Force stopping {PKG} appid=10083 user=0: from pid 777", pid=1918)
+            relaunch = os.environ.get("FAKE_HOME_RELAUNCH")
+            if relaunch == "finished":
+                line("ActivityManager", f"Start proc 5555:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)
+                line("ActivityManager", f"START u0 {{cmp={PKG}/.Launcher}} from uid 1000", pid=1918)
+                line("ActivityManager", f"Force finishing activity {PKG}/.Launcher", pid=1918)
+            if relaunch in ("service", "service-then-home"):
+                line("ActivityManager", f"Start proc 5555:{PKG}/u0a83 for service {{{PKG}/.SyncService}}", pid=1918)
+                if relaunch == "service-then-home":
+                    C.sleep(0.5)
+                    line("ActivityTaskManager", f"START u0 {{cmp={PKG}/.Launcher}} from uid 1000", pid=1918)
+                    save("home_resumed.json", True)
+                    C.sleep(3)
+                    dashboard()
         if state("stop_ignored.json"):
             save("stop_ignored.json", None)
             line("ActivityManager", f"Ignoring request to force stop protected package {PKG} u0", pid=1918)

@@ -21,6 +21,8 @@ Because a live WebRTC camera feed is the heaviest load most dashboards carry—a
 
 Instead of synthetic browser benchmarks, Clarity loads a pinned version of the real Home Assistant frontend on standardized **light**, **typical**, and **heavy** reference dashboards served from a local test server. Every device receives the same cards, live entity updates, and camera stream over a wired USB connection or quiet local network—note that wireless ADB or LAN camera streaming over a noisy Wi-Fi link can still affect measurements and mark a result **provisional**.
 
+On small screens, Clarity groups the nine changing sensor readings on one card so they fit alongside the controls. Compare timings only when both reports list the same first-screen layout.
+
 On each dashboard, Clarity tests the interactions you notice every day on a wall panel:
 
 - **Tapping controls** while live state updates are arriving

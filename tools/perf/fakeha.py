@@ -1355,6 +1355,7 @@ def main():
     ap.add_argument("--port", type=int, default=8089)
     ap.add_argument("--log", help="append every websocket command to this file (JSON lines)")
     ap.add_argument("--no-harness", action="store_true", help="serve HA's index.html without Clarity's harness")
+    ap.add_argument("--head", choices=("standard", "compact"), default="standard", help="reference dashboard first screen")
     ap.add_argument("--turn-port", type=int, help="the WebRTC relay's port (default: --port + 1)")
     ap.add_argument("--webrtc-transport", default="adb", choices=webrtc.TRANSPORTS,
                     help="adb (the test's); lan-turn and lan-udp are diagnostics for a panel on this network")
@@ -1364,6 +1365,7 @@ def main():
     a = ap.parse_args()
     if a.bind in ("", "0.0.0.0", "::"):
         ap.error("--bind takes one address, never every address")
+    D.COMPACT = a.head == "compact"
     srv = serve(a.port, a.log, not a.no_harness, a.turn_port, a.webrtc_transport, bind=a.bind)
     w = Handler.hub.webrtc
     # The run's directory keeps this log: a LAN address isn't written in it (run.sh --ha-transport lan).

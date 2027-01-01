@@ -349,6 +349,12 @@ class LogClock(unittest.TestCase):
         self.assertEqual(cpu["device_busy_pct"], 20.0)
         self.assertEqual(cpu["procs_pct_of_core"]["app"], 20.0)
 
+    def test_missing_proc_stat_at_either_end_leaves_cpu_unknown(self):
+        unreadable = {"total": P.parse_proc_stat_total(""), "procs": {"app": 10}}
+        known = {"total": (300, 2000), "procs": {"app": 60}}
+        for before, after in [(unreadable, known), (known, unreadable), (unreadable, unreadable)]:
+            self.assertIsNone(P.cpu_percent(before, after, ncpu=4))
+
 
 def frames(start, n, every):
     return [start + every * i for i in range(n)]
@@ -1572,6 +1578,22 @@ class Build(unittest.TestCase):
         self.assertEqual(self.rep["frame"]["id"], "test-frame")
         self.assertEqual(self.rep["frame"]["app"]["geckoview"], "159.0")
 
+    def test_missing_cpu_keeps_the_grade_and_memory(self):
+        for k in range(1, 4):
+            self.write(f"idle-all-on-{k}.json", dict(idle("all-on", k, 600_000, 0), cpu=None))
+        for label in ("ref-idle", "ref-panes-off", "ref-assist-on"):
+            self.write(f"idle-{label}-1.json", dict(idle(label, 1, 600_000, 0), cpu=None))
+        rep = R.build(self.dir)
+        self.assertEqual(rep["grade"], self.rep["grade"])
+        real = rep["real_use"]["idle"]
+        self.assertEqual(real["app_pss_kb"]["n"], 3)
+        for key in ("cpu_app_pct_of_core", "cpu_radio_pct_of_core", "cpu_device_busy_pct"):
+            self.assertIsNone(real[key])
+        self.assertIsNone(rep["ram"]["reference_idle"]["cpu_app_pct_of_core"])
+        for pane in rep["ram"]["panes"] + rep["real_use"]["panes"]:
+            self.assertIsNone(pane["cpu_pct_of_core"])
+        self.assertIn("app CPU n/a", R.markdown(rep))
+
     def test_animation_capacity(self):
         lad = self.rep["detail"]["synthetic"]["ladder"]["css-transform"]
         self.assertEqual(lad["held_60fps"]["median"], 4)   # 2 of 120 over budget is 1.7 %: still good
@@ -1761,6 +1783,149 @@ class Build(unittest.TestCase):
         self.assertEqual(g["viewport"]["state"], "unknown")
         self.assertTrue(g["provisional"])
 
+    def test_timeout_after_a_stationary_swipe_counts_as_a_failure(self):
+        self.check_failed_swipe({"timed_out_s": 180}, "timed_out")
+
+    def test_page_loss_after_a_stationary_swipe_counts_as_a_failure(self):
+        self.check_failed_swipe({"content_gone": {"cause": "crashed", "after_s": 30}}, "lost")
+
+    def check_failed_swipe(self, failure, flag):
+        run = refstart(1, 100)
+        entry = run["tiers"]["heavy"]
+        entry.update(failure, swipes=[{"scrolled_px": 0, "hit_edge": False}])
+        for conflict in ("none", "dialog", "service"):
+            with self.subTest(conflict=conflict):
+                if conflict == "dialog":
+                    entry["error"] = "invalid swipe: unexpected dialog"
+                elif conflict == "service":
+                    entry.pop("error", None)
+                    run["gestures_sent"] = [["heavy", 20, "swipe", 2]]
+                    write_fake_log(self.dir, [{"t": 21, "type": "call_service", "msg": {}}])
+                self.write("refstart-1.json", run)
+                rep = R.build(self.dir)
+                ref = rep["graded"]["reference"]
+                self.assertEqual(ref["graded_runs"], 3)
+                self.assertTrue(ref["per_run"][0]["tiers"]["heavy"]["scroll"][flag])
+                self.assertEqual(ref["tiers"]["heavy"]["scroll_levels"][0], G.BELOW)
+                self.assertIsNone(R.swipe_replacement(self.dir, 3))
+        # An independent invalid gesture elsewhere still cannot earn a retry of the failed page.
+        run["tiers"]["light"]["error"] = "invalid swipe: unexpected dialog"
+        self.write("refstart-1.json", run)
+        self.assertIsNone(R.swipe_replacement(self.dir, 3))
+
+    def test_unknown_legacy_zero_is_neither_a_stall_nor_an_edge(self):
+        run = refstart(1, 100)
+        steps = run["tiers"]["light"]["swipes"]
+        steps[0] = {"scrolled_px": 0}
+        tier = R.reference_run(run)["tiers"]["light"]
+        self.assertEqual(G.scroll_level(tier["scroll"]), "premium")
+        self.assertEqual(tier["swipes_at_edge"], 0)
+        steps[:] = [{"scrolled_px": 0}]
+        self.assertIsNone(R.invalid_swipe(run, []))
+        self.assertEqual(R.reference_run(run)["tiers"]["light"]["scroll_error"], "the page didn't scroll")
+
+    def test_strict_round_count_is_persisted_only_for_checked_runs(self):
+        os.remove(os.path.join(self.dir, "refstart-2.json"))
+        for checked in [False, True]:
+            self.write("plan.json", {"runs": 3, **({"checked_swipes": True} if checked else {})})
+            rep = R.build(self.dir)
+            self.assertEqual(rep["grade"]["grade"] is None, checked)
+            self.assertEqual(R.regrade_report(rep)["grade"], rep["grade"])
+
+    def test_late_toggle_calls_match_only_taps_already_sent_in_this_view(self):
+        run = refstart(1, 100)
+        run["gestures_sent"] = [["light", 10, "tap", 1], ["light", 20, "swipe", 2],
+                                ["light", 21, "tap", 1], ["heavy", 8, "tap", 1]]
+        run["tiers"]["light"]["done_at"] = 40
+        self.write("refstart-1.json", run)
+        def call(at, target="light.living_room", service="turn_on"):
+            return {"type": "call_service", "t": at, "msg": {
+                "domain": "light", "service": service, "service_data": {"entity_id": target}}}
+        for times, invalid in [
+            ([call(11), call(23)], False),
+            ([call(20.5, ["light.living_room"], "turn_off"), call(23)], False),
+            ([call(11), call(23), call(24)], True),
+            ([call(11), call(20.5)], True),  # the second tap has not been sent
+            ([call(23, "light.clarity_5")], True),
+            ([call(23, service="other")], True),
+        ]:
+            with self.subTest(times=times):
+                write_fake_log(self.dir, times)
+                self.assertEqual(R.swipe_replacement(self.dir, 3), 1 if invalid else None)
+                self.assertEqual(R.build(self.dir)["graded"]["reference"]["graded_runs"], 2 if invalid else 3)
+
+    def test_a_mixed_view_counts_as_slow_even_if_all_moving_swipes_were_fast(self):
+        run = refstart(1, 100)
+        run["tiers"]["light"]["swipes"][0].update(scrolled_px=0, hit_edge=False)
+        self.write("refstart-1.json", run)
+        rep = R.build(self.dir)
+        ref = rep["graded"]["reference"]
+        self.assertEqual(ref["graded_runs"], 3)
+        self.assertEqual(ref["tiers"]["light"]["scroll_levels"][0], G.BELOW)
+        self.assertEqual(ref["tiers"]["light"]["scroll_runs"][0]["stationary_swipes"], 1)
+        self.assertIn("1 stationary swipe", R.markdown(rep))
+        self.assertIsNone(R.swipe_replacement(self.dir, 3))
+
+    def test_an_entirely_stationary_view_or_a_dialog_invalidates_the_whole_round(self):
+        self.write("plan.json", {"runs": 3, "checked_swipes": True})
+        for kind in ("stationary", "dialog"):
+            run = refstart(1, 100)
+            entry = run["tiers"]["light"]
+            if kind == "stationary":
+                for swipe_record in entry["swipes"]:
+                    swipe_record.update(scrolled_px=0, hit_edge=False)
+            else:
+                entry["error"] = "Error: invalid swipe: unexpected dialog"
+            self.write("refstart-1.json", run)
+            ref = R.build(self.dir)["graded"]["reference"]
+            self.assertEqual(ref["graded_runs"], 2)
+            self.assertIn("swipe", ref["errors"][0])
+            self.assertEqual(ref["tiers"]["heavy"]["inp_ms"]["n"], 2)
+            self.assertEqual(R.swipe_replacement(self.dir, 3), 1)
+            self.assertIsNone(R.build(self.dir)["grade"]["grade"])
+
+    def test_replacement_retains_invalid_attempt_and_requested_count_on_regrade(self):
+        self.write("plan.json", {"runs": 3, "checked_swipes": True})
+        bad = refstart(2, 100)
+        bad["tiers"]["light"]["error"] = "invalid swipe: unexpected dialog"
+        self.write("refstart-2.json", bad)
+        self.assertEqual(R.swipe_replacement(self.dir, 3), 2)
+        self.write("refstart-4.json", refstart(4, 150))
+        rep = R.build(self.dir)
+        self.assertEqual(rep["runs_attempted"], 4)
+        self.assertEqual(rep["runs_requested"], 3)
+        self.assertFalse(rep["grade"]["provisional"])
+        self.assertEqual(rep["grade"]["grade"], "B")
+        self.assertEqual(R.regrade_report(rep)["grade"], rep["grade"])
+        self.assertIsNone(R.swipe_replacement(self.dir, 3))
+        self.assertIn("unexpected dialog", R.markdown(rep))
+        bad["run"] = 4
+        self.write("refstart-4.json", bad)
+        rep = R.build(self.dir)
+        self.assertIsNone(rep["grade"]["grade"])
+        self.assertIsNone(R.regrade_report(rep)["grade"]["grade"])
+        self.assertIn("not graded", R.markdown(rep).lower())
+        self.assertIn("2 of 3", rep["grade"]["refused"])
+        self.assertIsNone(G.grade_summary(S.summarise(rep, allow_provisional=True))["grade"])
+        self.assertIsNone(R.swipe_replacement(self.dir, 3))
+
+    def test_a_swipe_service_call_invalidates_only_its_round(self):
+        run = refstart(2, 180)
+        run["gestures_sent"] = [["light", 10, "tap", 1], ["light", 20, "swipe", 2]]
+        run["tiers"]["light"]["done_at"] = 40
+        self.write("refstart-2.json", run)
+        with open(os.path.join(self.dir, "fakeha.jsonl"), "a") as log:
+            for t in (11, 45):
+                log.write("\n" + json.dumps({"type": "call_service", "t": t, "msg": {}}))
+        self.assertEqual(R.build(self.dir)["graded"]["reference"]["graded_runs"], 3)
+        with open(os.path.join(self.dir, "fakeha.jsonl"), "a") as log:
+            log.write("\n" + json.dumps({"type": "call_service", "t": 23, "msg": {}}))
+        ref = R.build(self.dir)["graded"]["reference"]
+        self.assertEqual(ref["graded_runs"], 2)
+        self.assertIn("service", ref["per_run"][1]["error"])
+        self.assertEqual(R.swipe_replacement(self.dir, 3), 2)
+        self.assertIsNone(ref["per_run"][2]["error"])
+
     def test_a_page_that_did_not_scroll_is_not_measured(self):
         run = refstart(1, 100)
         run["tiers"]["typical"]["swipes"] = [swipe(40.0, i, late(60, 0), moved=False) for i in range(3)]
@@ -1775,6 +1940,23 @@ class Build(unittest.TestCase):
         r = R.reference_run(run)["tiers"]["heavy"]
         self.assertEqual((r["sf_swipes"], r["swipes_moved"], r["raf_only"], r["sf_valid"]), (2, 3, False, False))
         self.assertEqual(r["scroll_source"], "surfaceflinger")
+
+    def test_zero_distance_at_the_edge_is_counted_but_never_penalized(self):
+        run = refstart(1, 100)
+        steps = run["tiers"]["light"]["swipes"]
+        edge = {"t": "step", "stage": "scroll", "window_ms": 0, "scrolled_px": 0, "hit_edge": True, "raf": {"n": 0}}
+        steps[0] = edge
+        tier = R.reference_run(run)["tiers"]["light"]
+        self.assertEqual((tier["swipes_at_edge"], tier["swipes_moved"]), (1, 2))
+        self.assertNotIn("stationary_swipes", tier["scroll"])
+        self.assertEqual(G.scroll_level(tier["scroll"]), "premium")
+        steps[:] = [edge] * 3
+        ref = R.reference_summary([R.reference_run(run)])
+        self.assertEqual(ref["graded_runs"], 1)
+        self.assertEqual(ref["tiers"]["light"]["swipes_at_edge"], 3)
+        self.assertIsNone(ref["tiers"]["light"]["scroll_level"])
+        steps[1] = dict(edge, hit_edge=False)
+        self.assertIn("no movement", R.invalid_swipe(run, []))
 
     def test_a_swipe_that_reached_the_end_of_the_page_is_left_out(self):
         """smoke6 and s1v4 (protocol 1): light's page could scroll 380 px, so every swipe ended at the
@@ -1831,7 +2013,7 @@ class Build(unittest.TestCase):
 
     def test_a_task_measured_in_fewer_runs_is_provisional(self):
         run = refstart(2, 100)
-        run["tiers"]["typical"]["swipes"] = [swipe(40.0, i, late(60, 0), moved=False) for i in range(3)]
+        run["tiers"]["typical"]["swipes"] = []  # missing measurement, distinct from a recorded stationary swipe
         self.write("refstart-2.json", run)
         g = R.build(self.dir)["grade"]
         self.assertIn("typical: measured in fewer runs than attempted (scroll 2 of 3)", g["provisional_reasons"])
@@ -2444,8 +2626,9 @@ class FakeLog(unittest.TestCase):
             self.assertEqual(got, want and os.path.join(tmp, want, "budgets.json"), fid)
 
     def test_the_head_must_be_on_the_first_screen(self):
-        page = dict(Usable.page, usable=dict(Usable.page["usable"], first_screen_cards=8, head_cards=10))
-        self.assertIn("fewer than the 10 head cards", R.usable_on_screen(page, [99_520])[1])
+        for seen, needed in [(8, 10), (5, 6)]:
+            page = dict(Usable.page, usable=dict(Usable.page["usable"], first_screen_cards=seen, head_cards=needed))
+            self.assertIn(f"fewer than the {needed} head cards", R.usable_on_screen(page, [99_520])[1])
 
 
 def ram_idle(label, main_kb, cpu=1.0):
@@ -2936,6 +3119,21 @@ class Regrade(unittest.TestCase):
         with open(os.path.join(self.dir, "device.json")) as f:
             self.write("device.json", dict(json.load(f), measured_on="2026-11-19"))
 
+    def test_public_conditions_survive_regrading_without_changing_the_grade(self):
+        note = "The test computer was doing other work as well."
+        grade = R.build(self.dir)["grade"]
+        for args, count in [(("--conditions", note), 1), ((), 1), (("--conditions", ""), 0)]:
+            p = self.regrade(self.dir, *args)
+            self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+            with open(os.path.join(self.dir, "report.json")) as f:
+                rep = json.load(f)
+            self.assertEqual(rep["grade"], grade)
+            self.assertEqual(R.regrade_report(rep)["notes"]["text"].count(note), count)
+            with open(os.path.join(self.dir, "summary.json")) as f:
+                self.assertEqual(json.load(f)["notes"]["text"].count(note), count)
+            with open(os.path.join(self.dir, "report.md")) as f:
+                self.assertEqual(f.read().count(note), count)
+
     def test_a_v3_run_from_its_raw_files(self):
         self.v3_pages()
         p = self.regrade(self.dir)
@@ -3115,6 +3313,24 @@ class Regrade(unittest.TestCase):
         with open(os.path.join(d, "clarity.json")) as f:
             again = json.load(f)
         self.assertEqual((again["complete"], G.grade_summary(again)["status"]), (False, "re-measure"))
+
+    def test_checked_run_cannot_silently_revert_to_legacy_coverage(self):
+        self.write("plan.json", {"runs": 3, "checked_swipes": True})
+        self.assertEqual(self.regrade(self.dir).returncode, 0)
+        self.write("plan.json", {"runs": 3})
+        self.assertIn("requires checked_swipes", self.regrade(self.dir).stderr)
+
+    def test_replacement_needs_the_original_plan_when_rebuilding(self):
+        self.write("plan.json", {"runs": 3, "attempted": 4, "checked_swipes": True})
+        bad = refstart(1, 100)
+        bad["tiers"]["light"]["error"] = "invalid swipe: unexpected dialog"
+        self.write("refstart-1.json", bad)
+        self.write("refstart-4.json", refstart(4, 100))
+        self.assertEqual(self.regrade(self.dir).returncode, 0)
+        os.remove(os.path.join(self.dir, "plan.json"))
+        again = self.regrade(self.dir)
+        self.assertNotEqual(again.returncode, 0)
+        self.assertIn("plan.json (report.json has runs_requested 3)", again.stderr)
 
     def test_raw_files_that_lost_a_run_dont_overwrite_the_report(self):
         """CodeRabbit on #656: with a refstart file gone, a rebuild would drop that graded run from the report."""
