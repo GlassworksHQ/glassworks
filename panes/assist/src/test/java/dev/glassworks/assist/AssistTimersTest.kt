@@ -7,6 +7,7 @@ package dev.glassworks.assist
 import android.app.Application
 import dev.glassworks.esphome.TimerEventType
 import dev.glassworks.pane.PanelEvent
+import dev.glassworks.pane.PanelTimer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,6 +54,21 @@ class AssistTimersTest {
         assertTrue(running.isEmpty())
         timers.tea(0, false, TimerEventType.FINISHED)
         assertEquals(1, finishes.size)
+    }
+
+    @Test fun aFailedWriteKeepsTheFileFromBefore() {
+        val store = TimerStore(file, { boot.toString() }, { wall })
+        fun tea(id: String) = Countdown(PanelTimer(id, "Tea", 60, 60, true, elapsed + 60_000))
+        store.save(elapsed, listOf(tea("before")), listOf("old"))
+        val kept = file.readText()
+        // AtomicFile writes beside the file first: a folder of that name stops it.
+        val beside = File("${file.path}.new").apply { mkdirs() }
+        store.save(elapsed, listOf(tea("after")), emptyList())
+        assertEquals(kept, file.readText())
+        assertEquals(listOf("before"), store.read(elapsed)!!.timers.map { it.timer.id })
+        beside.delete()
+        store.save(elapsed, listOf(tea("after")), emptyList())
+        assertEquals(listOf("after"), store.read(elapsed)!!.timers.map { it.timer.id })
     }
 
     @Test fun homeAssistantInsideTheGraceRingsImmediatelyWithTheUsualTextAndOnlyOnce() {

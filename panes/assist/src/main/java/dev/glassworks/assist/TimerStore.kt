@@ -110,12 +110,14 @@ internal class TimerStore(file: File, private val boot: () -> String?, private v
             val data = JSONObject().put("boot", thisBoot).put("savedAt", time).put("offset", time - now)
                 .put("timers", items).put("ended", JSONArray(ended))
             val output = record.startWrite()
+            var written = false
             try {
                 output.write(data.toString().toByteArray(Charsets.UTF_8))
                 record.finishWrite(output)
-            } catch (e: Exception) {
-                record.failWrite(output)
-                throw e
+                written = true
+            } finally {
+                // The file from before stays.
+                if (!written) record.failWrite(output)
             }
         }.onFailure { EspHomeLog.w("Could not save timers") }
     }
