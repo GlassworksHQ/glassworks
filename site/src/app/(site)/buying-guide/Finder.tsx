@@ -182,6 +182,7 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
           const y = cloudRect.top - wrapRect.top + pos.y - 75;
           btn.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
           btn.style.setProperty("--inv", (1 / Math.max(0.45, scale)).toFixed(2));
+          btn.style.setProperty("--hit", Math.max(1, 44 / Math.max(1, pos.r * 2)).toFixed(3));
           btn.style.opacity = "1";
         }
       }
@@ -195,6 +196,7 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
         const x = r.left - wrapRect.left + r.width / 2 - 75;
         const y = r.top - wrapRect.top + r.height / 2 - 75;
         btn.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+        btn.style.setProperty("--hit", Math.max(1, 44 / Math.max(1, r.width)).toFixed(3));
         btn.style.opacity = "1";
       }
     }
@@ -210,6 +212,7 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
         const y = r.top - wrapRect.top + r.height / 2 - 75;
         btn.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
         btn.style.setProperty("--inv", (1 / Math.max(0.24, scale)).toFixed(2));
+        btn.style.setProperty("--hit", Math.max(1, 44 / Math.max(1, r.width)).toFixed(3));
         btn.style.opacity = "1";
       }
     }

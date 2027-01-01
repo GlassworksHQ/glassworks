@@ -16,4 +16,13 @@ describe("site layout CSS guards", () => {
     expect(css).toMatch(/\.md\s+td\s*>\s*code[\s\S]*?white-space:\s*nowrap/);
     expect(css).toMatch(/\.md\s+td\s*>\s*code[\s\S]*?overflow-wrap:\s*normal/);
   });
+
+  it("expands touch hit areas to 44 px on buying-guide orbs and /frames comparison links without growing drawn controls", () => {
+    const finderCss = read("../app/(site)/buying-guide/finder.module.css");
+    const finderTsx = read("../app/(site)/buying-guide/Finder.tsx");
+    const framesCss = read("../app/(site)/frames/frames.module.css");
+    expect(finderCss).toMatch(/\.orb::after\s*\{[^}]*var\(--hit/);
+    expect(finderTsx).toMatch(/setProperty\("--hit",\s*Math\.max\(1,\s*44\s*\//);
+    expect(framesCss).toMatch(/\.table\s+a::after\s*\{[^}]*max\(100%,\s*44px\)/);
+  });
 });
