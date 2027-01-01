@@ -338,26 +338,23 @@ class LiveCameraFeedTest {
     }
 
     @Test
-    fun aLetterboxedPictureKeepsTheStillInItsBandsAndAFullOneHidesIt() {
+    fun aPlayingPictureHidesTheStillLetterboxedOrNot() {
         val host = FrameLayout(activity)
         val still = View(activity)
         val f = LiveCameraFeed(context(store()), "camera.porch", { null }, host = host, still = still) {}
         f.start()
         idle()
-        // A 16:9 video in a square card, `contain` (the video's default): bands above and below it.
         lay(host, 400, 400)
+        assertEquals("nothing plays yet: the still shows", View.VISIBLE, still.visibility)
+        // A 16:9 video in a square card, `contain` (the video's default): bands above and below it. HA's still is the
+        // `<video>`'s `poster`, which the browser drops once the video plays: the card's background shows there.
         live(WEB_RTC).frame(1280, 720)
         lay(host, 400, 400)
-        assertEquals("letterboxed: HA's poster shows in the bands, so the still stays", View.VISIBLE, still.visibility)
-        // The card takes the video's shape (no aspect_ratio): the picture fills it, and the still goes.
+        assertEquals("letterboxed: the card's background shows in the bands", View.INVISIBLE, still.visibility)
         lay(host, 400, 225)
-        assertEquals(View.INVISIBLE, still.visibility)
-        // Within the fit's snap of the video's shape (a card rounded to whole pixels) counts as filled too.
-        lay(host, 400, 226)
-        assertEquals(View.INVISIBLE, still.visibility)
-        // A new picture size that no longer fits the card's shape brings the still back at once.
+        assertEquals("the card in the video's shape", View.INVISIBLE, still.visibility)
         live(WEB_RTC).resize(640, 640)
-        assertEquals(View.VISIBLE, still.visibility)
+        assertEquals("a new picture size", View.INVISIBLE, still.visibility)
         f.stop()
     }
 

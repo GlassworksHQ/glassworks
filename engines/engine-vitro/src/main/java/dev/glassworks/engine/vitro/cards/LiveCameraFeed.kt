@@ -68,11 +68,11 @@ import dev.glassworks.engine.vitro.ui.whileShown
  *   its slot goes to a camera on screen that waits for one.
  * - A player that keeps nothing worth keeping while paused ([CameraStream.closeWhenHidden]: WebRTC) is closed when
  *   the camera hides, and opened again when it shows.
- * - The card's [still] is hidden while a stream's picture covers it (HA's poster stays under the `<video>`): it isn't
- *   drawn under every video frame. Only where the picture fills its whole frame ([CameraFitFrame.coversFrame]): a
- *   letterboxed video (`contain` in a card of another shape) keeps the still in its bands, as HA's poster shows
- *   there. It shows again at once whenever nothing plays over it: the stream stops, fails, falls back, pauses, or
- *   stops drawing off screen; then the next picture drawn on screen hides it again.
+ * - The card's [still] is hidden while a stream's picture shows: it isn't drawn under every video frame. HA's is the
+ *   `<video>`'s `poster`, which the browser drops once the video plays, so the bands of a letterboxed video
+ *   (`contain` in a card of another shape) show the card's background. The still shows again at once whenever
+ *   nothing plays over it: the stream stops, fails, falls back, pauses, or stops drawing off screen; then the next
+ *   picture drawn on screen hides it again.
  */
 internal class LiveCameraFeed(
     private val ctx: VitroCardContext,
@@ -787,8 +787,6 @@ internal class LiveCameraFeed(
         }
         val frame = CameraFitFrame(requireNotNull(target).context, CameraFitFrame.fitFor(fitMode, kind))
         val slot = CameraSlot(created, frame, passive)
-        // A letterboxed picture leaves the still showing in its bands: it's hidden only once the picture fills the frame.
-        frame.onCoverChanged = { if (slots[kind] === slot) updateStill() }
         slots[kind] = slot
         val ok = guard(kind) {
             frame.addView(created.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -925,7 +923,6 @@ internal class LiveCameraFeed(
             onMicrophone?.invoke(null)
         }
         slot.drawing = false
-        slot.frame.onCoverChanged = null
         // The still first, so no frame passes with neither the player's picture nor the still.
         updateStill()
         slot.stream.listener = null
