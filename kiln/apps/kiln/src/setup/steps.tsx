@@ -5,7 +5,7 @@ import { DEFAULT_PANEL } from '@glassworks/frames/words';
 import { validHaUrl } from '@glassworks/setup-channel';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as RadioGroup from '@radix-ui/react-radio-group';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { Network, RadioStep, Setup } from '../wizard/state';
 import { Dashboard } from './Dashboard';
 import type { SetupSteps, WifiSteps } from './channelSetup';
@@ -30,6 +30,28 @@ function Lock() {
   return <svg className="lock" viewBox="0 0 24 24" aria-label={t('wifi.secure')}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
 }
 
+/** A network's password, hidden until somebody asks to see it. Shown, it stays away from the browser's spelling check, which can send it out. */
+function Password({ value, onChange, problem, hint }: { value: string; onChange: (value: string) => void; problem?: string; hint?: string }) {
+  const t = useSetupT();
+  const id = useId();
+  const [show, setShow] = useState(false);
+  const below = problem ?? hint;
+  return (
+    <div className="field">
+      <span><label htmlFor={id}>{t('wifi.password')}</label></span>
+      <div className="pw">
+        <input id={id} className="input" type={show ? 'text' : 'password'} value={value} onChange={(e) => { onChange(e.target.value); }} autoComplete="off"
+          autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!problem} aria-describedby={below ? `${id}-b` : undefined} />
+        <button type="button" className="link eye" aria-label={show ? t('wifi.password.hide') : t('wifi.password.show')} onClick={() => { setShow(!show); }}>{show ? t('wifi.hide') : t('wifi.show')}</button>
+      </div>
+      {below && <p id={`${id}-b`} className={problem ? 'status err' : 'small'} role={problem ? 'alert' : undefined}>{below}</p>}
+    </div>
+  );
+}
+
+/** The shortest password a WPA network can have (core's WifiNetwork.tooShort). */
+const SHORTEST = 8;
+
 /**
  * Wi-Fi: which network, the password, connect. The list is what the panel can see. Kiln's wizard sends it
  * over USB (Improv Serial); the panel's own page over its setup channel, reached on the panel's setup hotspot
@@ -43,6 +65,9 @@ export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; 
   const [pick, setPick] = useState('');
   const [other, setOther] = useState('');
   const [psk, setPsk] = useState('');
+  // what Connect still needs: it goes as soon as somebody types or picks again
+  const [missing, setMissing] = useState<'name' | 'password' | 'short'>();
+  const nameId = useId();
   // a pick that a rescan no longer lists goes too: Connect must not send a network the panel can't see,
   // nor the dropped network's password to the one that replaces it
   useEffect(() => {
@@ -51,11 +76,19 @@ export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; 
     if (!pick || (pick !== '\u0000other' && !nets.some((n) => n.ssid === pick))) {
       setPick(nets[0]?.ssid ?? '\u0000other');
       setPsk('');
+      setMissing(undefined);
     }
   }, [setup.networks, pick]);
   const isOther = pick === '\u0000other';
   const chosen = nets.find((n) => n.ssid === pick);
   const secure = isOther || !!chosen?.secure;
+  const connect = () => {
+    const ssid = isOther ? other : pick;
+    // A network from the list says that it has a password. One typed by hand may be open, or hidden and of any kind.
+    const lacks = !ssid ? 'name' as const : isOther || !secure ? undefined : !psk ? 'password' as const : psk.length < SHORTEST ? 'short' as const : undefined;
+    setMissing(lacks);
+    if (!lacks) void steps.click('join', () => steps.joinWifi(ssid, secure ? psk : ''));
+  };
   const j = setup.joining;
 
   // On the panel's own page the join closes the setup Wi-Fi, and this page's connection with it, within moments: no
@@ -73,7 +106,7 @@ export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; 
   }
   if (j) {
     const order = ['sent', 'join', 'ok'] as const;
-    const at = j.step === 'err' ? 1 : order.indexOf(j.step);
+    const at = j.step === 'err' ? (j.unsent ? 0 : 1) : order.indexOf(j.step);
     return (
       <section className="card" aria-labelledby="h">
         <h2 id="h">{j.step === 'ok' ? t('wifi.join.connected', { ssid: j.ssid }) : j.step === 'err' ? t('wifi.join.failed', { ssid: j.ssid }) : t('wifi.join.joining', { ssid: j.ssid })}</h2>
@@ -116,7 +149,7 @@ export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; 
         <p className="status err" role="alert">{tx(setup.status)} {steps.touch !== false ? t('wifi.unreachable.onPanel', { the }) : t('wifi.unreachable.tryAgain')}</p>
       ) : (
         <>
-          <RadioGroup.Root className="list" value={pick} onValueChange={setPick} aria-label={t('wifi.networks')}>
+          <RadioGroup.Root className="list" value={pick} onValueChange={(value) => { setPick(value); setPsk(''); setMissing(undefined); }} aria-label={t('wifi.networks')}>
             {nets.map((n) => (
               <RadioGroup.Item key={n.ssid} value={n.ssid} className="opt" title={`${n.rssi} dBm`}>
                 <span className="rd" /><span className="t">{n.ssid}</span>{n.secure && <Lock />}<Signal rssi={n.rssi} />
@@ -125,8 +158,16 @@ export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; 
             <RadioGroup.Item value={'\u0000other'} className="opt"><span className="rd" /><span className="t">{t('wifi.other')}</span></RadioGroup.Item>
           </RadioGroup.Root>
           <p className="small">{tx(setup.status)}</p>
-          {isOther && <label className="field"><span>{t('wifi.otherName')}</span><input className="input" value={other} onChange={(e) => setOther(e.target.value)} autoComplete="off" /></label>}
-          {secure && <label className="field"><span>{t('wifi.password')}</span><input className="input" type="password" value={psk} onChange={(e) => setPsk(e.target.value)} autoComplete="off" /></label>}
+          {isOther && (
+            <div className="field">
+              <span><label htmlFor={nameId}>{t('wifi.otherName')}</label></span>
+              <input id={nameId} className="input" value={other} onChange={(e) => { setOther(e.target.value); setMissing(undefined); }} autoComplete="off"
+                aria-invalid={missing === 'name'} aria-describedby={missing === 'name' ? `${nameId}-b` : undefined} />
+              {missing === 'name' && <p id={`${nameId}-b`} className="status err" role="alert">{t('wifi.error.noNetwork')}</p>}
+            </div>
+          )}
+          {secure && <Password key={pick} value={psk} onChange={(value) => { setPsk(value); setMissing(undefined); }} hint={isOther ? t('wifi.password.optional') : undefined}
+            problem={missing === 'password' ? t('wifi.password.needed') : missing === 'short' ? t('wifi.password.short') : undefined} />}
         </>
       )}
       <Foot>
@@ -137,7 +178,7 @@ export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; 
         ) : <span />}
         {setup.unreachable
           ? <button type="button" className="btn ember" disabled={busy} onClick={() => void steps.click('wifi', () => steps.wifi())}>{t('common.tryAgain')}</button>
-          : <button type="button" className="btn ember" disabled={!setup.networks || busy} onClick={() => void steps.click('join', () => steps.joinWifi(isOther ? other : pick, secure ? psk : ''))}>{t('wifi.connect')}</button>}
+          : <button type="button" className="btn ember" disabled={!setup.networks || busy} onClick={connect}>{t('wifi.connect')}</button>}
       </Foot>
     </section>
   );

@@ -21,7 +21,7 @@ const NAV = { uplight: true };
  * three on the last; done lights the top plate.
  */
 function stackLooks(v: LanView, at: number, steps: number): Looks {
-  if (v.at === 'done') return ['lit', 'outline', 'outline'];
+  if (v.at === 'done' && !v.signIn) return ['lit', 'outline', 'outline'];
   const set = Math.floor((3 * at) / (steps - 1));
   return [0, 1, 2].map((i): PlateLook => (2 - i < set ? 'outline' : 'ghost')) as [PlateLook, PlateLook, PlateLook];
 }
@@ -77,6 +77,14 @@ function Screen({ lan, v, busy }: { lan: LanSession; v: LanView; busy: boolean }
         </section>
       );
     case 'done':
+      if (v.signIn) {
+        return (
+          <section className="card" aria-labelledby="h">
+            <h2 id="h">{lan.touch === false ? t('lan.done.signInPhone.title') : t('lan.done.signIn.title')}</h2>
+            <p className="lede">{t('lan.done.signIn.body')}</p>
+          </section>
+        );
+      }
       return (
         <section className="card" aria-labelledby="h">
           <h2 id="h">{t('lan.done.title')}</h2>
@@ -109,7 +117,8 @@ export function LanPage({ lan }: { lan: LanSession }) {
   // On a step the rail doesn't list, the rail is out of date (the panel showed a radio step after all): list them all
   const rail = st.rail.includes(step) ? st.rail : FULL_RAIL;
   const at = rail.indexOf(step);
-  const chip = v.at === 'done' ? ['ok', t('lan.top.setUp')] : v.at === 'setup' ? ['ok', t('lan.top.paired')]
+  const finished = v.at === 'done' && !v.signIn;
+  const chip = v.at === 'done' && v.signIn ? ['work', t('lan.top.notSignedIn')] : v.at === 'done' ? ['ok', t('lan.top.setUp')] : v.at === 'setup' ? ['ok', t('lan.top.paired')]
     : v.at === 'lost' ? ['bad', t('lan.report.lost')] : v.at === 'connecting' ? ['work', t('lan.report.connecting')] : ['work', t('lan.top.notPaired')];
   const looks = stackLooks(v, at, rail.length);
   // As in Kiln (Shell.tsx): a new step under a press took the pressed button with it, so focus goes to the new heading,
@@ -133,12 +142,12 @@ export function LanPage({ lan }: { lan: LanSession }) {
         <nav aria-label={t('lan.rail.label')}>
           <ol className="steps">
             {rail.map((step, i) => {
-              const mark = v.at === 'done' || i < at ? 'done' : i > at ? 'todo' : v.at === 'lost' ? 'bad' : 'now';
+              const mark = finished || i < at ? 'done' : i > at ? 'todo' : v.at === 'lost' ? 'bad' : 'now';
               return <li key={step} className={mark} aria-current={mark === 'now' || mark === 'bad' ? 'step' : undefined}>{t(`lan.rail.${step}`)}</li>;
             })}
           </ol>
         </nav>
-        <span className="narrow small">{v.at === 'done' ? t('lan.top.done') : t('lan.top.stepOf', { at: at + 1, count: rail.length })}</span>
+        <span className="narrow small">{finished ? t('lan.top.done') : t('lan.top.stepOf', { at: at + 1, count: rail.length })}</span>
         <span className={`chip ${chip[0]}`}><span className="dot" />{chip[1]}</span>
       </header>
       <div className="body">

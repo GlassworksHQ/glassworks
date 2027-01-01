@@ -13,7 +13,8 @@ export type LanView =
   | { at: 'connecting' }
   | { at: 'pair'; open: boolean; shown: boolean; error?: string; note?: string }
   | { at: 'setup'; setup: Setup }
-  | { at: 'done' }
+  /** `signIn`: nobody has signed the panel in yet, which is what's left. */
+  | { at: 'done'; signIn?: boolean }
   /** `again`: what Try again does (the start, or ending the session once more). */
   | { at: 'lost'; error: string; again?: 'start' | 'done' };
 
@@ -298,7 +299,7 @@ export class LanSession implements SetupSteps, WifiSteps {
       try { return await Promise.race([ask(stop.signal), late]); } finally { clearTimeout(timer); }
     };
     const confirmed = await end().catch(end).catch(() => false);
-    if (confirmed) this.set({ view: { at: 'done' } });
+    if (confirmed) this.set({ view: this.steps.last?.ha.signedIn === false ? { at: 'done', signIn: true } : { at: 'done' } });
     else this.lose(new Error(t('lan.error.notClosed')), 'done');
   }
 }

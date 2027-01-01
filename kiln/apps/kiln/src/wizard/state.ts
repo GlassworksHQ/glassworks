@@ -50,7 +50,7 @@ export type Setup =
       status: string;
       hint?: string;
       unreachable?: boolean;
-      joining?: { ssid: string; step: 'sent' | 'join' | 'ok' | 'err'; error?: string };
+      joining?: { ssid: string; step: 'sent' | 'join' | 'ok' | 'err'; error?: string; /** it never left this page */ unsent?: boolean };
       /** `lan`: on the panel's own page, over its setup channel (issue 197). Kiln's wizard sends it over USB. */
       over?: 'lan';
       /** Once sent on the panel's own page: what happens next, as this page can't see the outcome. */
