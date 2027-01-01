@@ -1389,27 +1389,52 @@ object HaAuth {
      * A fallback can delay retries but cannot sign the home out or put the dashboard into [homeRefused].
      * If another home opens while the refresh runs, it never gets this home's token.
      */
-    fun accessToken(force: Boolean, done: (Access) -> Unit) = accessToken(force, home(), done)
+    fun accessToken(force: Boolean, done: (Access) -> Unit) = accessToken(force, home(), null, false, preconnect = false, done)
 
-    /** The use of a token has its own network decision, also when the token came from the cache. */
-    private fun forUse(token: String, expiresIn: Long, epoch: Long, base: String, owner: String?, net: HomeNetwork?): Access {
-        if (owner == null) return Access.Ok(token, expiresIn, epoch, base)
-        val context = app ?: return ANOTHER_HOME
-        val on = net ?: return ANOTHER_HOME
-        val connection = HomeConnection(context, base, on) {
+    /** [accessToken] for the dashboard WebSocket: may pre-open TCP/TLS in parallel with a cold `/auth/token` refresh. */
+    fun accessToken(force: Boolean, preconnect: Boolean, done: (Access) -> Unit) =
+        accessToken(force, home(), null, false, preconnect = preconnect, done)
+
+    /** Builds the approved [HomeConnection] for [base] on [net] (null on wall panels without Pocket homes). */
+    private fun homeConnection(base: String, epoch: Long, owner: String?, net: HomeNetwork?): HomeConnection? {
+        if (owner == null) return null
+        val context = app ?: return null
+        val on = net ?: return null
+        return HomeConnection(context, base, on) {
             val homes = prefs.homes
             val h = homes?.get(owner)
             h != null && stillHome(owner) && cache.generation() == epoch && HomeReach.isIts(homes, h, base) &&
                 HomeReach.mayCarry(h, base, HomeReach.seen(h, on), homes.reach(h))
         }
+    }
+
+    /** The use of a token has its own network decision, also when the token came from the cache. */
+    private fun forUse(
+        token: String,
+        expiresIn: Long,
+        epoch: Long,
+        base: String,
+        owner: String?,
+        net: HomeNetwork?,
+        preconnected: HomeConnection? = null,
+    ): Access {
+        if (owner == null) return Access.Ok(token, expiresIn, epoch, base)
+        val connection = preconnected ?: homeConnection(base, epoch, owner, net) ?: return ANOTHER_HOME
         return Access.Ok(token, expiresIn, epoch, base, connection)
     }
 
     /** [accessToken] for the page of [home] ([KioskPrefs.homeId] as it opened): never another home's token. */
     internal fun accessToken(force: Boolean, asked: String?, done: (Access) -> Unit) =
-        accessToken(force, asked, null, false, done)
+        accessToken(force, asked, null, false, preconnect = false, done)
 
-    private fun accessToken(force: Boolean, asked: String?, denial: PanelDenial?, fromManifest: Boolean, done: (Access) -> Unit) {
+    private fun accessToken(
+        force: Boolean,
+        asked: String?,
+        denial: PanelDenial?,
+        fromManifest: Boolean,
+        preconnect: Boolean = false,
+        done: (Access) -> Unit,
+    ) {
         val requested = signInGeneration
         val joined = synchronized(homeLock) {
             val active = inFlight
@@ -1483,6 +1508,12 @@ object HaAuth {
             val activeFlight = flight
             if (at != null || signIn == null || activeFlight == null) { done(at ?: ANOTHER_HOME); return@onAuthThread }
             dev.glassworks.OpeningTime.mark("refresh")
+            // Open the dashboard WebSocket's TCP/TLS connection in parallel with the cold `/auth/token` POST on Pocket
+            // (real HTTP only, sending zero application bytes until auth succeeds and checkSocket passes).
+            val preConnection = if (preconnect && home != null && http is UrlConnectionPoster) {
+                homeConnection(signIn.haBase, epoch, home, net)?.also { it.startPreconnect() }
+            } else null
+            var preHandedOff = false
             var waiters: List<(Access) -> Unit> = listOf(done)
             val refresh = try {
                 if (home == null) HomeTokens.Refresh(signIn, tokens.refresh(signIn)) else {
@@ -1501,7 +1532,10 @@ object HaAuth {
                     ArrayList(activeFlight.waiters)
                 }
             }
-            fun replyAll(answer: Access) { for (cb in waiters) cb(answer) }
+            fun replyAll(answer: Access) {
+                if (!preHandedOff) preConnection?.closePreconnected()
+                for (cb in waiters) cb(answer)
+            }
             dev.glassworks.OpeningTime.mark("refreshed")
             if (refresh == null) {
                 val failure = synchronized(homeLock) {
@@ -1543,7 +1577,10 @@ object HaAuth {
                         !kept -> Access.Failed("sign_in_changed", signedOut = false, signIn = epoch)
                         // The phone went somewhere else while Home Assistant answered.
                         home != null && (!stillOn(net) || prefs.homes?.get(home)?.let { mayCarry(it, signIn.haBase) } != true) -> Access.Failed("not_at_home", signedOut = false, signIn = epoch)
-                        else -> forUse(r.accessToken, r.expiresIn, epoch, signIn.haBase, home, net)
+                        else -> {
+                            preHandedOff = preConnection != null
+                            forUse(r.accessToken, r.expiresIn, epoch, signIn.haBase, home, net, preConnection)
+                        }
                     })
                 }
                 is TokenResult.Error -> {

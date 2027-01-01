@@ -53,7 +53,7 @@ sealed class HaToken {
 
         /** The panel's own sign-in ([HaAuth]), for a [dev.glassworks.engine.vitro.VitroEngine]'s token provider. */
         val panel: (force: Boolean, done: (HaToken) -> Unit) -> Unit = { force, done ->
-            HaAuth.accessToken(force) { a -> done(of(a)) }
+            HaAuth.accessToken(force, preconnect = true) { a -> done(of(a)) }
         }
     }
 }

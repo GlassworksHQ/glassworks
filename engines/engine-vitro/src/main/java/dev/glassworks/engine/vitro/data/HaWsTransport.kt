@@ -14,9 +14,15 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportE
 import dev.glassworks.net.HappyEyeballs
 import dev.glassworks.net.SocketConnector
 import dev.glassworks.platform.HttpsTrust
+import dev.glassworks.pocket.HomeConnection
 import dev.glassworks.sendspin.WsClient
 import org.json.JSONObject
 import java.io.IOException
+import java.net.InetAddress
+import java.net.Socket
+import java.net.URI
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -215,8 +221,11 @@ internal class HaWsTransport(
                     fresh = true
                     if (token == rejected) throw NoSignIn("the refreshed token is the refused one")
                 }
-                if (closed.get()) return
                 val connection = (given as? HaToken.Ok)?.connection
+                if (closed.get()) {
+                    connection?.closePreconnected()
+                    return
+                }
                 connection?.checkSocket(wsUrl)
                 ws = if (connection == null) connect(wsUrl)
                 else connectLongLived(wsUrl, HaDashboardClient.UPGRADE_TIMEOUT_MS, connection)
@@ -646,8 +655,37 @@ internal class HaWsTransport(
 
         /** [HaDashboardClient.connectLongLived]. */
         fun connectLongLived(url: String, upgradeTimeoutMs: Int, connector: SocketConnector = HappyEyeballs()): HaSocket {
+            val pre = claimPreconnected(url, upgradeTimeoutMs, connector)
+            if (pre != null) {
+                try {
+                    return upgradeLongLived(url, upgradeTimeoutMs, connector, pre)
+                } catch (e: IOException) {
+                    pre.close()
+                    if (e is java.net.SocketTimeoutException) throw e
+                    // Fall back once to a fresh TCP/TLS dial if the preconnected socket was closed idle by the peer.
+                }
+            }
+            return upgradeLongLived(url, upgradeTimeoutMs, connector, pre = null)
+        }
+
+        private fun claimPreconnected(url: String, upgradeTimeoutMs: Int, connector: SocketConnector): HomeConnection.Preconnected? {
+            val hc = connector as? HomeConnection ?: return null
+            val uri = runCatching { URI(url) }.getOrNull() ?: return null
+            val secure = uri.scheme == "wss"
+            if (!secure && uri.scheme != "ws") return null
+            val host = uri.host?.removeSurrounding("[", "]") ?: return null
+            val port = if (uri.port > 0) uri.port else if (secure) 443 else 80
+            return hc.takePreconnected(host, port, secure, minOf(8_000, upgradeTimeoutMs))
+        }
+
+        private fun upgradeLongLived(
+            url: String,
+            upgradeTimeoutMs: Int,
+            connector: SocketConnector,
+            pre: HomeConnection.Preconnected?,
+        ): HaSocket {
             val lock = Any()
-            var tcp: java.net.Socket? = null
+            var tcp: Socket? = pre?.plain
             var expired = false
             var finished = false
             val timer = Thread({
@@ -662,9 +700,10 @@ internal class HaWsTransport(
                 } catch (_: InterruptedException) {
                 }
             }, "vitro-ha-upgrade-timeout").apply { isDaemon = true; start() }
+            val tlsFactory = pre?.tls?.let(::singleUseTlsFactory) ?: HttpsTrust.sockets
             val ws = try {
-                WsClient.connect(url, connectTimeoutMs = 8_000, readTimeoutMs = 0, tls = HttpsTrust.sockets) { host, port, timeoutMs ->
-                    val s = connector.connect(host, port, timeoutMs)
+                WsClient.connect(url, connectTimeoutMs = 8_000, readTimeoutMs = 0, tls = tlsFactory) { host, port, timeoutMs ->
+                    val s = pre?.plain ?: connector.connect(host, port, timeoutMs)
                     synchronized(lock) {
                         tcp = s
                         if (expired) { runCatching { s.close() }; throw java.net.SocketTimeoutException("upgrade took too long") }
@@ -696,6 +735,21 @@ internal class HaWsTransport(
                 }
                 override fun close() = ws.abort()
                 override val isClosed: Boolean get() = ws.closed
+            }
+        }
+
+        private fun singleUseTlsFactory(preTls: SSLSocket): SSLSocketFactory {
+            val base = HttpsTrust.sockets ?: SSLSocketFactory.getDefault() as SSLSocketFactory
+            return object : SSLSocketFactory() {
+                override fun getDefaultCipherSuites(): Array<String> = base.defaultCipherSuites
+                override fun getSupportedCipherSuites(): Array<String> = base.supportedCipherSuites
+                override fun createSocket(s: Socket?, host: String?, port: Int, autoClose: Boolean): Socket = preTls
+                override fun createSocket(host: String?, port: Int): Socket = base.createSocket(host, port)
+                override fun createSocket(host: String?, port: Int, localHost: InetAddress?, localPort: Int): Socket =
+                    base.createSocket(host, port, localHost, localPort)
+                override fun createSocket(host: InetAddress?, port: Int): Socket = base.createSocket(host, port)
+                override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int): Socket =
+                    base.createSocket(address, port, localAddress, localPort)
             }
         }
     }
