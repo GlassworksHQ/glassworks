@@ -68,11 +68,17 @@ internal class DashboardShelf(private val owner: VitroView) {
 
         /** One of its cards asks for [id], beyond the config. It asks once, so it's followed now and when it's back. True when that's new. */
         fun follow(id: String): Boolean {
-            if (followsAll || id in entities || runtimeEntities.size >= MAX_RUNTIME_ENTITIES || !CoreRules.isCoreEntityId(id)) return false
+            if (followsAll || id in entities || !CoreRules.isCoreEntityId(id) || !hasPlaceFor(id)) return false
             entities = entities + id
             runtimeEntities = runtimeEntities + id
             return true
         }
+
+        /** What the config names, in every view, takes none of the places: as on screen (`DashboardEntities.watchRuntime`). Only read once they may be full. */
+        private val named by lazy(LazyThreadSafetyMode.NONE) { CardRouter.dashboardEntities(config, MAX_DASHBOARD_ENTITIES).orEmpty() }
+
+        private fun hasPlaceFor(id: String) = runtimeEntities.size < MAX_RUNTIME_ENTITIES || id in named ||
+            runtimeEntities.count { it !in named } < MAX_RUNTIME_ENTITIES
     }
 
     internal var held: Entry? = null
