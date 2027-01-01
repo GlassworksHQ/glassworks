@@ -313,14 +313,19 @@ function modeDetail(t: ReturnType<typeof useSetupT>, mode: ActiveRadioMode): str
   }
 }
 
-function initialRadioPick(mode: string): { card: RadioCardKind; protocol?: RadioProtocol } {
-  switch (mode) {
-    case 'zigbee_router': return { card: 'join', protocol: 'zigbee' };
-    case 'thread_router': return { card: 'join', protocol: 'thread' };
-    case 'zigbee_tcp': return { card: 'connect', protocol: 'zigbee' };
-    case 'thread': return { card: 'connect', protocol: 'thread' };
-    default: return { card: 'off' };
+type RadioPick = { card?: RadioCardKind; protocol?: RadioProtocol };
+
+/**
+ * The cards' answer for the mode the panel is in. Empty when they have none (a mode this page doesn't know, or one the
+ * panel no longer offers): nothing is chosen then, as any choice would change what the radio does.
+ */
+function panelPick(mode: string, offeredIds: ReadonlySet<string>): RadioPick {
+  if (mode === 'off') return { card: 'off' };
+  for (const { id, modes } of RADIO_CARDS) {
+    const protocol = (['zigbee', 'thread'] as const).find((p) => modes?.[p] === mode);
+    if (protocol && offeredIds.has(mode)) return { card: id, protocol };
   }
+  return {};
 }
 
 function offeredProtocols(spec: RadioCardSpec, offeredIds: ReadonlySet<string>): RadioProtocol[] {
@@ -336,84 +341,84 @@ export function Radio({ busy, steps, setup }: StepProps<'radio'>) {
   const t = useSetupT();
   const tx = useText();
   const pickHintId = useId();
+  const ids = useId();
   const offeredIds = new Set(setup.radio.options.map((o) => o.id));
   const cards = RADIO_CARDS.filter((c) => c.id === 'off' || offeredProtocols(c, offeredIds).length > 0);
-  const [pick, setPick] = useState<{ card: RadioCardKind; protocol?: RadioProtocol }>(() => {
-    const start = initialRadioPick(setup.radio.mode);
-    const match = cards.find((c) => c.id === start.card);
-    if (!match || !match.modes) return { card: 'off' };
-    const protos = offeredProtocols(match, offeredIds);
-    if (start.protocol && protos.includes(start.protocol)) return start;
-    return protos.length === 1 ? { card: match.id, protocol: protos[0] } : { card: 'off' };
-  });
+  const now = panelPick(setup.radio.mode, offeredIds);
+  const [pick, setPick] = useState(now);
 
-  const activeCard = cards.find((c) => c.id === pick.card) ?? cards.find((c) => c.id === 'off') ?? cards[0];
-  const activeProtos = activeCard ? offeredProtocols(activeCard, offeredIds) : [];
-  const selectedProtocol = pick.protocol && activeProtos.includes(pick.protocol)
-    ? pick.protocol
-    : (activeProtos.length === 1 ? activeProtos[0] : undefined);
-  const resolvedMode = activeCard?.id === 'off'
-    ? 'off'
-    : (activeCard?.modes && selectedProtocol ? activeCard.modes[selectedProtocol] : undefined);
-  const needsProtocol = activeCard?.id !== 'off' && resolvedMode === undefined;
+  const activeCard = cards.find((c) => c.id === pick.card);
+  const resolvedMode = activeCard?.id === 'off' ? 'off' : pick.protocol && activeCard?.modes?.[pick.protocol];
+  const needsProtocol = !!activeCard && !resolvedMode;
 
   const chooseCard = (next: string) => {
     const spec = cards.find((c) => c.id === next);
     if (!spec) return;
-    if (spec.id === 'off') { setPick({ card: 'off' }); return; }
+    // Back on the card of the panel's own mode: its half is chosen again. Else two protocols wait for a pick, and one is the answer.
+    if (spec.id === now.card) { setPick(now); return; }
     const protos = offeredProtocols(spec, offeredIds);
-    // Single offered protocol resolves immediately; two offered protocols wait for an explicit Zigbee/Thread pick.
     setPick({ card: spec.id, protocol: protos.length === 1 ? protos[0] : undefined });
   };
 
-  const urgentNote = setup.error ? undefined : (!setup.radio.helper || setup.busy ? setup.note : undefined);
+  const said = setup.error ?? (!setup.radio.helper || setup.busy ? setup.note : undefined);
+  // A way on that changes nothing. Continue is one while the panel's own mode is chosen and works, so Skip shows only when it isn't.
+  const canSkip = !!setup.error || !now.card || (!setup.radio.helper && now.card !== 'off');
 
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('radio.title')}</h2>
       <p className="lede">{t('radio.lede')}</p>
-      <RadioGroup.Root className={r.choices} value={activeCard?.id ?? 'off'} onValueChange={chooseCard} aria-label={t('radio.label')} disabled={setup.busy}>
+      <RadioGroup.Root className={r.choices} value={activeCard?.id ?? ''} onValueChange={chooseCard} aria-label={t('radio.label')} disabled={setup.busy}>
         {cards.map((c) => {
           const selected = activeCard?.id === c.id;
           const disabled = !setup.radio.helper && c.id !== 'off';
           const protos = offeredProtocols(c, offeredIds);
           const single = protos.length === 1 ? protos[0] : undefined;
-          const pickedMode = selected && c.modes && selectedProtocol ? c.modes[selectedProtocol] : undefined;
+          const pickedMode = selected && pick.protocol ? c.modes?.[pick.protocol] : undefined;
+          const id = `${ids}${c.id}`;
           const [title, about] = cardCopy(t, c.id);
           return (
-            <div key={c.id} className={r.card} data-selected={selected ? '' : undefined} data-disabled={disabled ? '' : undefined}>
-              <RadioGroup.Item value={c.id} className={r.cardBtn} disabled={disabled}>
+            <div key={c.id} className={r.card} data-selected={selected ? '' : undefined} data-disabled={disabled || setup.busy ? '' : undefined}>
+              <RadioGroup.Item
+                value={c.id}
+                className={r.cardBtn}
+                disabled={disabled}
+                aria-labelledby={`${id}-name`}
+                aria-describedby={single && pickedMode ? `${id}-about ${id}-means` : `${id}-about`}
+              >
                 <RadioChoiceIcon kind={c.id} />
                 <span className={r.copy}>
-                  <span className={r.name}>{title}</span>
-                  <span className={r.detail}>{about}</span>
+                  <span id={`${id}-name`} className={r.name}>{title}</span>
+                  <span id={`${id}-about`} className={r.detail}>{about}</span>
                 </span>
                 <RadioCheck />
               </RadioGroup.Item>
               {selected && c.modes && (
                 <div className={r.sub}>
                   {single ? (
-                    <p className={r.only}>
-                      <b>{t(`radio.protocol.${single}`)}</b>
-                      {pickedMode ? ` — ${modeDetail(t, pickedMode)}` : ''}
+                    <p id={`${id}-means`} className={r.only}>
+                      {pickedMode
+                        ? rich(t, 'radio.only', { protocol: <b>{t(`radio.protocol.${single}`)}</b> }, { detail: modeDetail(t, pickedMode) })
+                        : <b>{t(`radio.protocol.${single}`)}</b>}
                     </p>
                   ) : (
                     <>
                       <RadioGroup.Root
                         className={r.halves}
-                        value={selectedProtocol ?? ''}
+                        value={pick.protocol ?? ''}
                         onValueChange={(v) => setPick({ card: c.id, protocol: v as RadioProtocol })}
                         aria-label={t('radio.protocol.label')}
+                        aria-describedby={needsProtocol ? pickHintId : undefined}
                         disabled={setup.busy || disabled}
                       >
                         {protos.map((proto) => (
-                          <RadioGroup.Item key={proto} value={proto} className={r.half} disabled={setup.busy || disabled}>
+                          <RadioGroup.Item key={proto} value={proto} className={r.half} aria-describedby={pick.protocol === proto ? `${id}-means` : undefined}>
                             <span className={r.dot} aria-hidden="true"><RadioGroup.Indicator /></span>
                             <span>{t(`radio.protocol.${proto}`)}</span>
                           </RadioGroup.Item>
                         ))}
                       </RadioGroup.Root>
-                      {pickedMode && <p className={r.subHint}>{modeDetail(t, pickedMode)}</p>}
+                      {pickedMode && <p id={`${id}-means`} className={r.subHint}>{modeDetail(t, pickedMode)}</p>}
                     </>
                   )}
                 </div>
@@ -422,13 +427,10 @@ export function Radio({ busy, steps, setup }: StepProps<'radio'>) {
           );
         })}
       </RadioGroup.Root>
-      {(setup.error || urgentNote) && (
-        <p className={setup.error ? 'status err' : 'status'} role={setup.error ? 'alert' : 'status'}>{tx(setup.error ?? urgentNote)}</p>
-      )}
+      {/* always there, so a screen reader hears what comes into it; empty it takes no room */}
+      <p className={`status ${setup.error ? 'err ' : ''}${r.said}`} role="status">{said && tx(said)}</p>
       <Foot>
-        {setup.error
-          ? <button type="button" className="btn ghost" disabled={setup.busy || busy} onClick={() => void steps.click('finish', () => steps.finish())}>{t('radio.skip')}</button>
-          : <span />}
+        {canSkip && <button type="button" className="btn ghost" disabled={setup.busy || busy} onClick={() => void steps.click('finish', () => steps.finish())}>{t('radio.skip')}</button>}
         {needsProtocol && <span id={pickHintId} className="small foot-why">{t('radio.pickProtocol')}</span>}
         <button
           type="button"

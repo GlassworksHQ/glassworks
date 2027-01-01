@@ -7,12 +7,13 @@
   border-radius: 17px;
   border: 1px solid var(--edge);
   background: var(--glass);
-  overflow: hidden;
   transition: background 0.15s, border-color 0.15s;
 }
 
-.card:not([data-selected]):not([data-disabled]):hover {
-  background: var(--track);
+@media (hover: hover) {
+  .card:not([data-selected]):not([data-disabled]):hover {
+    background: var(--track);
+  }
 }
 
 .card[data-selected] {
@@ -35,10 +36,10 @@
   width: 100%;
   padding: 14px 16px;
   border: 0;
-  border-radius: 0;
+  border-radius: 16px;
   background: transparent;
   box-shadow: none;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -47,6 +48,11 @@
   background: transparent;
   border-color: transparent;
   box-shadow: none;
+}
+
+/* The ring stays inside the card: outside the button it would run over the card's edge and the Zigbee | Thread row. */
+.cardBtn:focus-visible {
+  outline-offset: -4px;
 }
 
 .cardBtn[data-disabled] {
@@ -68,6 +74,7 @@
   display: grid;
   gap: 2px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .name {
@@ -110,13 +117,15 @@
 .sub {
   display: grid;
   gap: 10px;
-  padding: 12px 16px 14px 54px;
+  padding-block: 12px 14px;
+  padding-inline: 54px 16px;
   border-top: 1px solid var(--edge);
 }
 
 .halves {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* side by side, or one under the other when enlarged text needs it */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
   gap: 8px;
 }
 
@@ -134,7 +143,7 @@
   color: var(--fg);
   font-size: 14.5px;
   font-weight: 450;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
@@ -153,8 +162,8 @@
   font-weight: 500;
 }
 
+/* its card is dimmed already */
 .half[data-disabled] {
-  opacity: 0.45;
   cursor: default;
 }
 
@@ -201,6 +210,40 @@
 .only b {
   font-weight: 500;
   color: var(--fg);
+}
+
+.said:empty {
+  position: absolute;
+}
+
+/* High contrast takes the fills away, so the chosen ones get the system's own. */
+@media (forced-colors: active) {
+  .card[data-selected] {
+    border-color: Highlight;
+    outline: 1px solid Highlight;
+  }
+
+  :global(.card) .choices .card .sub .halves button.half[role='radio'][data-state='checked'][aria-checked='true'],
+  .half[data-state='checked'] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  :global(.card) .choices .card .sub .halves button.half[role='radio'][aria-checked='true'] > span.dot[aria-hidden='true'],
+  .half[data-state='checked'] > .dot {
+    border-color: HighlightText;
+  }
+
+  .dot > span {
+    background: HighlightText;
+  }
+
+  .card[data-disabled] {
+    opacity: 1;
+    border-color: GrayText;
+  }
 }
 
 @media (max-width: 560px) {

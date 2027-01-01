@@ -3,7 +3,7 @@
 // Tests exact mode mapping for all five modes, missing-mode degradation, active-mode restoration,
 // no silent guess / no premature writes before pressing the button, nested named radio groups,
 // and that RadioNext still receives the right plan for each active mode.
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RadioOption, SetupState } from '@glassworks/setup-channel';
 import { Radio } from '../src/setup/steps';
@@ -141,7 +141,7 @@ describe('Radio step: three cards with Zigbee | Thread inside', () => {
 
     // No nested two-part picker when only Zigbee is offered; plain text names it and Continue is ready.
     expect(screen.queryByRole('radiogroup', { name: 'Zigbee or Thread' })).toBeNull();
-    expect(screen.getByText(/For ZHA or Zigbee2MQTT/)).toBeTruthy();
+    expect(screen.getByText(/For ZHA or Zigbee2MQTT/).textContent).toBe('Zigbee: For ZHA or Zigbee2MQTT. Makes this panel a Zigbee coordinator.');
     const go = screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement;
     expect(go.disabled).toBe(false);
     fireEvent.click(go);
@@ -149,13 +149,101 @@ describe('Radio step: three cards with Zigbee | Thread inside', () => {
   });
 
   it('disables the active cards when the root helper is missing, leaving Not now available', () => {
-    const { applied } = mountRadio({ helper: false }, { note: "Only Off is available until the panel's system software is updated with Kiln." });
-    expect(screen.getByText(/Only Off is available/)).toBeTruthy();
+    const { applied } = mountRadio({ helper: false }, { note: "Only “Not now” works until the panel's system software is updated with Kiln." });
+    expect(screen.getByText(/Only “Not now” works/)).toBeTruthy();
     expect((screen.getByRole('radio', { name: /Join the network you have/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('radio', { name: /Connect new devices here/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('radio', { name: /Not now/ }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
     expect(applied).toEqual(['off']);
+  });
+
+  const radio = (name: RegExp | string) => screen.getByRole('radio', { name }) as HTMLButtonElement;
+  const checked = (name: RegExp | string) => radio(name).getAttribute('aria-checked') === 'true';
+  const button = (name: string) => screen.queryByRole('button', { name }) as HTMLButtonElement | null;
+  const described = (el: Element) => (el.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent).join(' ');
+  /** An arrow key as a browser sends it: Radix moves the focus a moment later, while the key is still down. */
+  const arrow = async (key: string) => {
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key });
+      await new Promise((done) => setTimeout(done, 5));
+      fireEvent.keyUp(document.activeElement!, { key });
+    });
+  };
+
+  it('arrow keys in Zigbee | Thread stay there, and on the cards they move the cards', async () => {
+    const { applied } = mountRadio({ mode: 'thread_router' });
+    act(() => radio('Thread').focus());
+    for (const [key, now] of [['ArrowRight', 'Zigbee'], ['ArrowDown', 'Thread'], ['ArrowLeft', 'Zigbee'], ['ArrowUp', 'Thread']] as const) {
+      await arrow(key);
+      expect(document.activeElement, key).toBe(radio(now));
+      expect(checked(now), key).toBe(true);
+      expect(checked('Join the network you have'), key).toBe(true);
+    }
+    act(() => radio('Join the network you have').focus());
+    await arrow('ArrowDown');
+    expect(document.activeElement).toBe(radio('Connect new devices here'));
+    expect(checked('Connect new devices here')).toBe(true);
+    expect(checked('Zigbee') || checked('Thread')).toBe(false);
+    expect(applied).toEqual([]);
+  });
+
+  it('a screen reader gets a short name, then what it means, and what Continue waits for', () => {
+    mountRadio();
+    const join = radio('Join the network you have'); // the whole name, not with the line under it
+    expect(described(join)).toBe('Devices near this panel get a better signal.');
+    fireEvent.click(join);
+    const inner = screen.getByRole('radiogroup', { name: 'Zigbee or Thread' });
+    expect(described(inner)).toBe('Choose Zigbee or Thread to continue.');
+    fireEvent.click(radio('Thread'));
+    expect(described(radio('Thread'))).toBe('Makes this panel a Thread repeater.');
+    expect(inner.hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it("back on the card of the panel's own mode, its half is chosen again, whatever was tried meanwhile", () => {
+    const { applied } = mountRadio({ mode: 'zigbee_router' });
+    fireEvent.click(radio('Thread'));
+    fireEvent.click(radio('Connect new devices here'));
+    expect(checked('Zigbee') || checked('Thread')).toBe(false);
+    fireEvent.click(radio('Not now'));
+    fireEvent.click(radio('Join the network you have'));
+    expect(checked('Zigbee')).toBe(true);
+    fireEvent.click(button('Continue')!);
+    expect(applied).toEqual(['zigbee_router']);
+  });
+
+  it.each([
+    ['a mode this page does not know', { mode: 'wisun', options: [...ALL_OPTIONS, { id: 'wisun', label: 'Wi-SUN', detail: 'New' }] }],
+    ['a mode the panel no longer offers', { mode: 'zigbee_router', options: ALL_OPTIONS.filter((o) => o.id !== 'zigbee_router') }],
+  ])('%s: nothing is chosen for them, and Skip leaves the radio as it is', (_what, state) => {
+    const { applied, finished } = mountRadio(state);
+    expect(screen.getAllByRole('radio').filter((x) => x.getAttribute('aria-checked') === 'true')).toEqual([]);
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(button('Continue')!.disabled).toBe(true);
+    fireEvent.click(button('Skip for now')!);
+    expect(finished).toHaveBeenCalledOnce();
+    expect(applied).toEqual([]);
+    fireEvent.click(radio('Not now'));
+    fireEvent.click(button('Finish')!);
+    expect(applied).toEqual(['off']);
+  });
+
+  it('no role offered, or none at all: Not now is the way on', () => {
+    for (const options of [ALL_OPTIONS.slice(0, 1), []]) {
+      const { applied } = mountRadio({ options });
+      expect(screen.getAllByRole('radio')).toEqual([radio('Not now')]);
+      fireEvent.click(button('Finish')!);
+      expect(applied).toEqual(['off']);
+      cleanup();
+    }
+  });
+
+  it('without the helper a panel with a role set can go on without switching it off', () => {
+    const { applied, finished } = mountRadio({ mode: 'thread', helper: false });
+    expect(checked('Connect new devices here')).toBe(true);
+    fireEvent.click(button('Skip for now')!);
+    expect(finished).toHaveBeenCalledOnce();
+    expect(applied).toEqual([]);
   });
 
   it('radioPlan still produces a follow-up plan for all four active modes and none for off', () => {
