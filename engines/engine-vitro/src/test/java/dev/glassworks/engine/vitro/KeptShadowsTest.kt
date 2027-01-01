@@ -272,7 +272,7 @@ class KeptShadowsTest {
                 addView(box)
             }
             var settles = 0
-            val cast = frame.shadowOf(box, corner, dp)!!
+            val cast = frame.shadowOf(box, corner, dp) { settles++ }!!
             val bmp = Bitmap.createBitmap(500, 320, Bitmap.Config.ARGB_8888)
             val canvas = CountingCanvas(bmp)
             fun frameAt(w: Int, h: Int) {
@@ -285,6 +285,7 @@ class KeptShadowsTest {
             val before = BoxShadows.made
             frameAt(300, 60)
             assertEquals("$label: initial rest frame builds 1 tile", 1, BoxShadows.made - before)
+            assertEquals("$label: initial frame schedules no settle", 0, settles)
 
             // Animate height frame-by-frame (16 ms apart) across 8 frames: must NOT make a tile per frame.
             for (h in listOf(62, 65, 68, 72, 76, 80, 84, 88)) {
@@ -293,9 +294,11 @@ class KeptShadowsTest {
                 assertTrue("$label: shadow still visible during resize at h=$h", Color.red(bmp.getPixel(210, 60 + h + 2)) < 250)
             }
             assertEquals("$label: zero new tiles built during resize animation", 1, BoxShadows.made - before)
+            assertEquals("$label: settle callback debounced while animating", 0, settles)
 
-            // Wait SETTLED_MS so size settles, then redraw: builds 1 tile for final settled size and reuses it.
+            // Wait SETTLED_MS so size settles: settle callback must fire once to trigger the final redraw.
             ShadowLooper.idleMainLooper(BoxShadows.SETTLED_MS + 20, TimeUnit.MILLISECONDS)
+            assertEquals("$label: settle callback fired once after SETTLED_MS", 1, settles)
             frameAt(300, 88)
             assertEquals("$label: settled size builds 1 tile", 2, BoxShadows.made - before)
             canvas.reset()
@@ -305,7 +308,8 @@ class KeptShadowsTest {
 
             // When box is already >= 2*corner+1 in both dimensions (e.g. a pop-up or large card),
             // resizing stretches the existing cached tile with 0 new tiles and 0 blurs.
-            val largeCast = frame.shadowOf(box, corner, dp)!!
+            var largeSettles = 0
+            val largeCast = frame.shadowOf(box, corner, dp) { largeSettles++ }!!
             fun largeFrameAt(w: Int, h: Int) {
                 box.layout(60, 60, 60 + w, 60 + h)
                 bmp.eraseColor(Color.WHITE)
@@ -321,14 +325,108 @@ class KeptShadowsTest {
             }
             assertEquals("$label: large resize builds 0 extra tiles", 1, BoxShadows.made - largeStart)
             assertEquals("$label: large resize uses 0 blur drawPath", 0, canvas.drawPaths)
-            assertTrue(host.childCount == 1 && settles >= 0)
+            ShadowLooper.idleMainLooper(BoxShadows.SETTLED_MS + 20, TimeUnit.MILLISECONDS)
+            assertEquals("$label: large resize schedules no settle", 0, largeSettles)
+            assertEquals(1, host.childCount)
+        }
+    }
+
+    /**
+     * After a resize settles (SETTLED_MS), the real host view is invalidated so it redraws and caches the settled tile:
+     * standalone BubbleCardView, pop-up header's shell parent, and a resized MmpButton (even across a brief detach/reattach).
+     */
+    @Test
+    fun settleRedrawInvalidatesBubbleCardPopUpShellAndResizedMmpButton() {
+        BoxShadows.tiles.clear()
+        val invalidated = ArrayList<View>()
+        val root = object : FrameLayout(activity) {
+            override fun onDescendantInvalidated(child: View, target: View) {
+                invalidated += target
+                super.onDescendantInvalidated(child, target)
+            }
+        }
+        activity.setContentView(root)
+        val bmp = Bitmap.createBitmap(420, 220, Bitmap.Config.ARGB_8888)
+        val canvas = CountingCanvas(bmp)
+
+        // 1. Standalone BubbleCardView invalidates itself once SETTLED_MS elapses after a block resize.
+        val bubbleCtx = ctxAt(1.5f, dark = true, vars = mapOf("bubble-box-shadow" to "0 2px 6px rgba(0,0,0,0.4)"))
+        val card = BubbleCardView(bubbleCtx, LovelaceParser.parseCard(JSONObject("""{"type":"custom:bubble-card","card_type":"button","entity":"switch.fan"}""")))
+        root.addView(card, FrameLayout.LayoutParams(300, 120))
+        lay(root, 400, 200)
+        val cardBlock = card.getChildAt(0)
+        cardBlock.layout(0, 0, 300, 60)
+        card.castShadow!!.invoke(canvas)
+        val afterFirst = BoxShadows.made
+        invalidated.clear()
+        cardBlock.layout(0, 0, 300, 76)
+        card.castShadow!!.invoke(canvas)
+        assertEquals("standalone BubbleCard builds no tile mid-resize", afterFirst, BoxShadows.made)
+        assertFalse("standalone BubbleCard not yet settled", card in invalidated)
+        ShadowLooper.idleMainLooper(BoxShadows.SETTLED_MS + 20, TimeUnit.MILLISECONDS)
+        assertTrue("standalone BubbleCard invalidated after SETTLED_MS", card in invalidated)
+        card.castShadow!!.invoke(canvas)
+        assertEquals("standalone BubbleCard caches settled tile on redraw", afterFirst + 1, BoxShadows.made)
+
+        // 2. Pop-up header BubbleCardView invalidates its shell parent (not itself), since shell draws header.castShadow.
+        var shellInvalidates = 0
+        val shell = object : FrameLayout(activity) {
+            override fun invalidate() {
+                shellInvalidates++
+                super.invalidate()
+            }
+        }
+        val popUpHeader = BubbleCardView(
+            bubbleCtx,
+            LovelaceParser.parseCard(JSONObject("""{"type":"custom:bubble-card","card_type":"pop-up","hash":"#den","name":"Den","entity":"switch.fan"}""")),
+        )
+        shell.addView(popUpHeader, FrameLayout.LayoutParams(300, 120))
+        root.addView(shell, FrameLayout.LayoutParams(340, 160))
+        lay(root, 400, 200)
+        val headerBlock = popUpHeader.getChildAt(0)
+        headerBlock.layout(0, 0, 300, 60)
+        popUpHeader.castShadow!!.invoke(canvas)
+        val afterHeaderFirst = BoxShadows.made
+        shellInvalidates = 0
+        headerBlock.layout(0, 0, 300, 78)
+        popUpHeader.castShadow!!.invoke(canvas)
+        assertEquals("pop-up header builds no tile mid-resize", afterHeaderFirst, BoxShadows.made)
+        assertEquals("pop-up shell not invalidated before SETTLED_MS", 0, shellInvalidates)
+        ShadowLooper.idleMainLooper(BoxShadows.SETTLED_MS + 20, TimeUnit.MILLISECONDS)
+        assertTrue("pop-up shell invalidated after SETTLED_MS", shellInvalidates > 0)
+        popUpHeader.castShadow!!.invoke(canvas)
+        assertEquals("pop-up header caches settled tile on redraw", afterHeaderFirst + 1, BoxShadows.made)
+
+        // 3. Resized MmpButton invalidates itself after SETTLED_MS, even if detached and reattached within 100 ms.
+        withDensity(1.5f) {
+            val mmpCtx = testContext(activity, store, theme = theme(dark = true))
+            val btn = MmpButton(mmpCtx, unit = 40f, font = 14f, raised = true)
+            btn.colors(MmpColors(Color.WHITE, Color.CYAN, Color.DKGRAY, over = false), active = false)
+            root.addView(btn, FrameLayout.LayoutParams(100, 28))
+            lay(btn, 100, 28)
+            btn.draw(canvas)
+            val afterBtnFirst = BoxShadows.made
+            invalidated.clear()
+            // Resize below 2 * (ceil(6) + 14) + 1 = 41 px so h is unclamped and enters settle.
+            lay(btn, 100, 34)
+            btn.draw(canvas)
+            assertEquals("MmpButton builds no tile mid-resize", afterBtnFirst, BoxShadows.made)
+            // Briefly detach and reattach within SETTLED_MS: settle redraw must still fire.
+            root.removeView(btn)
+            root.addView(btn, FrameLayout.LayoutParams(100, 34))
+            lay(btn, 100, 34)
+            invalidated.clear()
+            ShadowLooper.idleMainLooper(BoxShadows.SETTLED_MS + 20, TimeUnit.MILLISECONDS)
+            assertTrue("MmpButton invalidated after SETTLED_MS despite brief detach/reattach", btn in invalidated)
+            btn.draw(canvas)
+            assertEquals("MmpButton caches settled tile on redraw", afterBtnFirst + 1, BoxShadows.made)
         }
     }
 
     /**
      * Pixel comparison before (in-place blur) vs after (cached tile) across densities 1, 1.33, 1.5, 2 and 2.625,
-     * light and dark themes, rounded corners, and see-through backgrounds.
-     * Asserts interior stays clear and spatial edge shift is strictly < 2 device px.
+     * light and dark theme colors (via `currentColor`), rounded corners, and see-through backgrounds.
+     * Asserts interior stays clear, sides and corners stay within tolerance, and spatial edge shift is strictly < 2 device px.
      */
     @Test
     fun cachedShadowsMatchPerFrameBlurAcrossDensitiesLightDarkAndSeeThrough() {
@@ -337,6 +435,7 @@ class KeptShadowsTest {
         var worstBubbleChannel = 0
         var worstBubbleShiftPx = 0
         var worstMmpChannel = 0
+        var worstMmpSideChannel = 0
         var worstMmpShiftPx = 0
 
         fun edgeDistance(bmp: Bitmap, startX: Int, startY: Int, dx: Int, dy: Int, maxDist: Int, threshold: Int): Int {
@@ -357,165 +456,182 @@ class KeptShadowsTest {
             return sum / (sigma * Math.sqrt(2.0 * Math.PI))
         }
 
+        data class BubbleCase(val label: String, val dark: Boolean, val css: String, val rCss: Float)
+        val bubbleCases = listOf(
+            BubbleCase("bubble-small-light", false, "0 2px 6px rgba(0,0,0,0.4)", 25f),
+            BubbleCase("bubble-small-dark", true, "0 2px 6px currentColor", 25f),
+            BubbleCase("bubble-wide-light", false, "0 14px 38px rgba(0,0,0,0.34)", 16f),
+            BubbleCase("bubble-wide-dark", true, "0 14px 38px rgba(120,180,255,0.4)", 16f),
+        )
         val failures = ArrayList<String>()
         for (dp in densities) {
-            for (dark in listOf(false, true)) {
-                // --- 1. BubbleFrame (small & wide shadows, rounded corners, transparent background) ---
-                for ((kind, css, rCss) in listOf(
-                    Triple("bubble-small", "0 2px 6px rgba(0,0,0,0.4)", 25f),
-                    Triple("bubble-wide", "0 14px 38px rgba(0,0,0,0.34)", 16f),
-                )) {
-                    BoxShadows.tiles.clear()
-                    val t = theme(dark, vars = mapOf("bubble-box-shadow" to css))
-                    val layers = BoxShadows.parse(css, t.primaryTextColor, em = Float.NaN)!!
-                    val pad = ceil((if (kind == "bubble-wide") 76f else 20f) * dp).toInt()
-                    val w = (220f * dp).roundToInt()
-                    val h = (64f * dp).roundToInt()
-                    val corner = rCss * dp
-                    val bmpW = w + 2 * pad
-                    val bmpH = h + 2 * pad
+            // --- 1. BubbleFrame: theme-dependent colors (light dark-ink vs dark light-ink) + wide shadow ---
+            for ((label, isDark, shadowCss, radiusCss) in bubbleCases) {
+                val wide = label.startsWith("bubble-wide")
+                BoxShadows.tiles.clear()
+                val t = theme(isDark, vars = mapOf("bubble-box-shadow" to shadowCss))
+                val layers = BoxShadows.parse(shadowCss, t.primaryTextColor, em = Float.NaN)!!
+                val pad = ceil((if (wide) 76f else 20f) * dp).toInt()
+                val w = (220f * dp).roundToInt()
+                val h = (64f * dp).roundToInt()
+                val corner = radiusCss * dp
+                val bmpW = w + 2 * pad
+                val bmpH = h + 2 * pad
 
-                    // Before: uncached in-place BoxShadows (radiusPx = POSITIVE_INFINITY).
-                    val beforeBmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
-                    val at = RectF(pad.toFloat(), pad.toFloat(), (pad + w).toFloat(), (pad + h).toFloat())
-                    val radii = FloatArray(8) { min(corner, min(at.width(), at.height()) / 2f) }
-                    BoxShadows(layers, dp).draw(Canvas(beforeBmp), at, radii)
+                // Before: uncached in-place BoxShadows (radiusPx = POSITIVE_INFINITY).
+                val beforeBmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+                val at = RectF(pad.toFloat(), pad.toFloat(), (pad + w).toFloat(), (pad + h).toFloat())
+                val radii = FloatArray(8) { min(corner, min(at.width(), at.height()) / 2f) }
+                BoxShadows(layers, dp).draw(Canvas(beforeBmp), at, radii)
 
-                    // After: BubbleFrame.shadowOf (see-through box).
-                    val afterBmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
-                    val box = View(activity).apply { layout(pad, pad, pad + w, pad + h) }
-                    BubbleFrame.of("button", t).shadowOf(box, corner, dp)!!.invoke(Canvas(afterBmp))
+                // After: BubbleFrame.shadowOf (see-through box).
+                val afterBmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+                val box = View(activity).apply { layout(pad, pad, pad + w, pad + h) }
+                BubbleFrame.of("button", t).shadowOf(box, corner, dp)!!.invoke(Canvas(afterBmp))
 
-                    // Interior must stay completely clear for see-through backgrounds.
-                    assertEquals("$kind dp=$dp dark=$dark interior clear", 0, Color.alpha(afterBmp.getPixel(pad + w / 2, pad + h / 2)))
+                // Interior must stay completely clear for see-through backgrounds.
+                assertEquals("$label dp=$dp interior clear", 0, Color.alpha(afterBmp.getPixel(pad + w / 2, pad + h / 2)))
 
-                    var maxDiff = 0
-                    for (y in 0 until bmpH) {
-                        for (x in 0 until bmpW) {
-                            val a = beforeBmp.getPixel(x, y)
-                            val b = afterBmp.getPixel(x, y)
-                            val d = maxOf(
-                                abs(Color.alpha(a) - Color.alpha(b)),
-                                abs(Color.red(a) - Color.red(b)),
-                                abs(Color.green(a) - Color.green(b)),
-                                abs(Color.blue(a) - Color.blue(b)),
-                            )
-                            if (d > maxDiff) maxDiff = d
-                        }
+                var maxDiff = 0
+                for (y in 0 until bmpH) {
+                    for (x in 0 until bmpW) {
+                        val a = beforeBmp.getPixel(x, y)
+                        val b = afterBmp.getPixel(x, y)
+                        val d = maxOf(
+                            abs(Color.alpha(a) - Color.alpha(b)),
+                            abs(Color.red(a) - Color.red(b)),
+                            abs(Color.green(a) - Color.green(b)),
+                            abs(Color.blue(a) - Color.blue(b)),
+                        )
+                        if (d > maxDiff) maxDiff = d
                     }
-                    worstBubbleChannel = maxOf(worstBubbleChannel, maxDiff)
+                }
+                worstBubbleChannel = maxOf(worstBubbleChannel, maxDiff)
 
-                    // Check spatial shift on bottom and right edges (must be < 2 device px).
-                    val probeAlpha = (Color.alpha(beforeBmp.getPixel(pad + w / 2, pad + h + 1)) / 2).coerceAtLeast(8)
-                    val maxDist = pad - 1
-                    val bBefore = edgeDistance(beforeBmp, pad + w / 2, pad + h, 0, 1, maxDist, probeAlpha)
-                    val bAfter = edgeDistance(afterBmp, pad + w / 2, pad + h, 0, 1, maxDist, probeAlpha)
-                    val rBefore = edgeDistance(beforeBmp, pad + w, pad + h / 2, 1, 0, maxDist, probeAlpha)
-                    val rAfter = edgeDistance(afterBmp, pad + w, pad + h / 2, 1, 0, maxDist, probeAlpha)
-                    val shift = maxOf(abs(bBefore - bAfter), abs(rBefore - rAfter))
-                    worstBubbleShiftPx = maxOf(worstBubbleShiftPx, shift)
+                val probeAlpha = (Color.alpha(beforeBmp.getPixel(pad + w / 2, pad + h + 1)) / 2).coerceAtLeast(8)
+                val maxDist = pad - 1
+                val bBefore = edgeDistance(beforeBmp, pad + w / 2, pad + h, 0, 1, maxDist, probeAlpha)
+                val bAfter = edgeDistance(afterBmp, pad + w / 2, pad + h, 0, 1, maxDist, probeAlpha)
+                val rBefore = edgeDistance(beforeBmp, pad + w, pad + h / 2, 1, 0, maxDist, probeAlpha)
+                val rAfter = edgeDistance(afterBmp, pad + w, pad + h / 2, 1, 0, maxDist, probeAlpha)
+                val shift = maxOf(abs(bBefore - bAfter), abs(rBefore - rAfter))
+                worstBubbleShiftPx = maxOf(worstBubbleShiftPx, shift)
 
-                    val channelCap = if (kind == "bubble-small") 6 else 14
-                    var cssShift = 0
-                    if (kind == "bubble-wide") {
-                        // Wide shadows use softwareSigma so the cached bitmap matches true CSS/HWUI Gaussian blur
-                        // (Skia's raw software box blur on beforeBmp is up to ~9% narrower than CSS/HWUI).
-                        val sigma = 38.0 * dp / 2.0
-                        val dyPx = 14.0 * dp
-                        val alphaScale = 0.34
-                        fun cssDist(threshold: Int): Int {
-                            for (d in 0..maxDist) {
-                                val a = (alphaScale * gaussianPast(d + 0.5 - dyPx, sigma) * 255.0).roundToInt()
-                                if (a < threshold) return d
-                            }
-                            return maxDist
+                val channelCap = if (wide) 14 else 6
+                var cssShift = 0
+                if (wide) {
+                    val sigma = 38.0 * dp / 2.0
+                    val dyPx = 14.0 * dp
+                    val alphaScale = Color.alpha(layers.single().color) / 255.0
+                    fun cssDist(threshold: Int): Int {
+                        for (d in 0..maxDist) {
+                            val a = (alphaScale * gaussianPast(d + 0.5 - dyPx, sigma) * 255.0).roundToInt()
+                            if (a < threshold) return d
                         }
-                        cssShift = abs(cssDist(probeAlpha) - bAfter)
-                        if (cssShift >= 2) failures += "$kind dp=$dp dark=$dark cssEdgeShift=${cssShift}px >= 2px"
-                    } else if (shift >= 2) {
-                        failures += "$kind dp=$dp dark=$dark edgeShift=${shift}px >= 2px"
+                        return maxDist
                     }
-                    if (maxDiff > channelCap) failures += "$kind dp=$dp dark=$dark maxChannelDiff=$maxDiff > $channelCap"
-                    report.append("$kind dp=$dp dark=$dark chDiff=$maxDiff/255 swShift=${shift}px cssShift=${cssShift}px\n")
+                    cssShift = abs(cssDist(probeAlpha) - bAfter)
+                    if (cssShift >= 2) failures += "$label dp=$dp cssEdgeShift=${cssShift}px >= 2px"
+                } else if (shift >= 2) {
+                    failures += "$label dp=$dp edgeShift=${shift}px >= 2px"
+                }
+                if (maxDiff > channelCap) failures += "$label dp=$dp maxChannelDiff=$maxDiff > $channelCap"
+                report.append("$label dp=$dp chDiff=$maxDiff/255 swShift=${shift}px cssShift=${cssShift}px\n")
+            }
+
+            // --- 2. MmpButton (raised, 4dp rounded corners, transparent fill; ELEVATION is fixed black across themes) ---
+            withDensity(dp) {
+                BoxShadows.tiles.clear()
+                val ctx = testContext(activity, store, theme = theme(dark = true))
+                val pad = ceil(16f * dp).toInt()
+                val w = (120f * dp).roundToInt()
+                val h = (38f * dp).roundToInt()
+                val bmpW = w + 2 * pad
+                val bmpH = h + 2 * pad
+
+                val elevation = listOf(
+                    BoxShadow(0f, 3f, 1f, -2f, Color.argb(51, 0, 0, 0)),
+                    BoxShadow(0f, 2f, 2f, 0f, Color.argb(36, 0, 0, 0)),
+                    BoxShadow(0f, 1f, 5f, 0f, Color.argb(31, 0, 0, 0)),
+                )
+                val beforeBmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+                val r = 4f * dp
+                BoxShadows(elevation, dp).draw(
+                    Canvas(beforeBmp),
+                    RectF(pad.toFloat(), pad.toFloat(), (pad + w).toFloat(), (pad + h).toFloat()),
+                    FloatArray(8) { r },
+                )
+
+                val btn = MmpButton(ctx, unit = 40f, font = 14f, raised = true)
+                btn.colors(MmpColors(Color.TRANSPARENT, Color.TRANSPARENT, Color.TRANSPARENT, over = false), active = false)
+                lay(btn, w, h)
+                val afterBmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+                Canvas(afterBmp).apply {
+                    translate(pad.toFloat(), pad.toFloat())
+                    btn.draw(this)
                 }
 
-                // --- 2. MmpButton (raised, 4dp rounded corners, transparent & translucent backgrounds) ---
-                withDensity(dp) {
-                    BoxShadows.tiles.clear()
-                    val ctx = testContext(activity, store, theme = theme(dark))
-                    val pad = ceil(16f * dp).toInt()
-                    val w = (120f * dp).roundToInt()
-                    val h = (38f * dp).roundToInt()
-                    val bmpW = w + 2 * pad
-                    val bmpH = h + 2 * pad
+                // Interior must stay clear for see-through button fill.
+                assertEquals("mmp dp=$dp interior clear", 0, Color.alpha(afterBmp.getPixel(pad + w / 2, pad + h / 2)))
 
-                    // Reference in-place ELEVATION shadow (same layers as MmpButton).
-                    val elevation = listOf(
-                        BoxShadow(0f, 3f, 1f, -2f, Color.argb(51, 0, 0, 0)),
-                        BoxShadow(0f, 2f, 2f, 0f, Color.argb(36, 0, 0, 0)),
-                        BoxShadow(0f, 1f, 5f, 0f, Color.argb(31, 0, 0, 0)),
-                    )
-                    val beforeBmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
-                    val r = 4f * dp
-                    BoxShadows(elevation, dp).draw(
-                        Canvas(beforeBmp),
-                        RectF(pad.toFloat(), pad.toFloat(), (pad + w).toFloat(), (pad + h).toFloat()),
-                        FloatArray(8) { r },
-                    )
-
-                    // Actual MmpButton with transparent fill so only shadow is compared.
-                    val btn = MmpButton(ctx, unit = 40f, font = 14f, raised = true)
-                    btn.colors(MmpColors(Color.TRANSPARENT, Color.TRANSPARENT, Color.TRANSPARENT, over = false), active = false)
-                    lay(btn, w, h)
-                    val afterBmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
-                    Canvas(afterBmp).apply {
-                        translate(pad.toFloat(), pad.toFloat())
-                        btn.draw(this)
-                    }
-
-                    // Interior must stay clear for see-through button fill.
-                    assertEquals("mmp dp=$dp dark=$dark interior clear", 0, Color.alpha(afterBmp.getPixel(pad + w / 2, pad + h / 2)))
-
-                    var maxDiff = 0
-                    var worstX = 0
-                    var worstY = 0
-                    var worstA = 0
-                    var worstB = 0
-                    for (y in 0 until bmpH) {
-                        for (x in 0 until bmpW) {
-                            val a = beforeBmp.getPixel(x, y)
-                            val b = afterBmp.getPixel(x, y)
-                            val d = maxOf(
-                                abs(Color.alpha(a) - Color.alpha(b)),
-                                abs(Color.red(a) - Color.red(b)),
-                                abs(Color.green(a) - Color.green(b)),
-                                abs(Color.blue(a) - Color.blue(b)),
-                            )
-                            if (d > maxDiff) {
-                                maxDiff = d
-                                worstX = x
-                                worstY = y
-                                worstA = a
-                                worstB = b
-                            }
+                var maxDiff = 0
+                var maxSideDiff = 0
+                var worstX = 0
+                var worstY = 0
+                var worstA = 0
+                var worstB = 0
+                val cornerBand = ceil(r).toInt() + 2
+                for (y in 0 until bmpH) {
+                    for (x in 0 until bmpW) {
+                        val a = beforeBmp.getPixel(x, y)
+                        val b = afterBmp.getPixel(x, y)
+                        val d = maxOf(
+                            abs(Color.alpha(a) - Color.alpha(b)),
+                            abs(Color.red(a) - Color.red(b)),
+                            abs(Color.green(a) - Color.green(b)),
+                            abs(Color.blue(a) - Color.blue(b)),
+                        )
+                        if (d > maxDiff) {
+                            maxDiff = d
+                            worstX = x
+                            worstY = y
+                            worstA = a
+                            worstB = b
                         }
+                        val onHorizontalSide = x in (pad + cornerBand) until (pad + w - cornerBand)
+                        val onVerticalSide = y in (pad + cornerBand) until (pad + h - cornerBand)
+                        if ((onHorizontalSide || onVerticalSide) && d > maxSideDiff) maxSideDiff = d
                     }
-                    worstMmpChannel = maxOf(worstMmpChannel, maxDiff)
-                    val probeAlpha = (Color.alpha(beforeBmp.getPixel(pad + w / 2, pad + h + 1)) / 2).coerceAtLeast(6)
-                    val bBefore = edgeDistance(beforeBmp, pad + w / 2, pad + h, 0, 1, pad - 1, probeAlpha)
-                    val bAfter = edgeDistance(afterBmp, pad + w / 2, pad + h, 0, 1, pad - 1, probeAlpha)
-                    val shift = abs(bBefore - bAfter)
-                    worstMmpShiftPx = maxOf(worstMmpShiftPx, shift)
-
-                    report.append(
-                        "mmp dp=$dp dark=$dark chDiff=$maxDiff/255 at ($worstX,$worstY) box=[$pad,$pad..${pad + w},${pad + h}] " +
-                            "a=${Integer.toHexString(worstA)} b=${Integer.toHexString(worstB)} shift=${shift}px\n",
-                    )
-                    if (shift >= 2) failures += "mmp dp=$dp dark=$dark edgeShift=${shift}px >= 2px"
                 }
+                worstMmpChannel = maxOf(worstMmpChannel, maxDiff)
+                worstMmpSideChannel = maxOf(worstMmpSideChannel, maxSideDiff)
+
+                // Check spatial edge shift on all four sides.
+                val bottomProbe = (Color.alpha(beforeBmp.getPixel(pad + w / 2, pad + h + 1)) / 2).coerceAtLeast(6)
+                val sideProbe = (Color.alpha(beforeBmp.getPixel(pad + w + 1, pad + h / 2)) / 2).coerceAtLeast(6)
+                val topProbe = (Color.alpha(beforeBmp.getPixel(pad + w / 2, pad - 1)) / 2).coerceAtLeast(6)
+                val shift = maxOf(
+                    abs(edgeDistance(beforeBmp, pad + w / 2, pad + h, 0, 1, pad - 1, bottomProbe) - edgeDistance(afterBmp, pad + w / 2, pad + h, 0, 1, pad - 1, bottomProbe)),
+                    abs(edgeDistance(beforeBmp, pad + w / 2, pad - 1, 0, -1, pad - 1, topProbe) - edgeDistance(afterBmp, pad + w / 2, pad - 1, 0, -1, pad - 1, topProbe)),
+                    abs(edgeDistance(beforeBmp, pad + w, pad + h / 2, 1, 0, pad - 1, sideProbe) - edgeDistance(afterBmp, pad + w, pad + h / 2, 1, 0, pad - 1, sideProbe)),
+                    abs(edgeDistance(beforeBmp, pad - 1, pad + h / 2, -1, 0, pad - 1, sideProbe) - edgeDistance(afterBmp, pad - 1, pad + h / 2, -1, 0, pad - 1, sideProbe)),
+                )
+                worstMmpShiftPx = maxOf(worstMmpShiftPx, shift)
+
+                report.append(
+                    "mmp dp=$dp chDiff=$maxDiff/255 sideDiff=$maxSideDiff/255 at ($worstX,$worstY) box=[$pad,$pad..${pad + w},${pad + h}] " +
+                        "a=${Integer.toHexString(worstA)} b=${Integer.toHexString(worstB)} shift=${shift}px\n",
+                )
+                // Sides must match tightly (<= 2/255); corners allow Skia's small-radius blur rounding (<= 12/255, matching BoxShadowsTest).
+                if (maxSideDiff > 2) failures += "mmp dp=$dp maxSideDiff=$maxSideDiff > 2"
+                if (maxDiff > 12) failures += "mmp dp=$dp maxChannelDiff=$maxDiff > 12"
+                if (shift >= 2) failures += "mmp dp=$dp edgeShift=${shift}px >= 2px"
             }
         }
-        println("KeptShadows pixel parity (bubble maxCh=$worstBubbleChannel/255 shift=${worstBubbleShiftPx}px; mmp maxCh=$worstMmpChannel/255 shift=${worstMmpShiftPx}px):\n$report")
+        println(
+            "KeptShadows pixel parity (bubble maxCh=$worstBubbleChannel/255 shift=${worstBubbleShiftPx}px; " +
+                "mmp maxCh=$worstMmpChannel/255 sideCh=$worstMmpSideChannel/255 shift=${worstMmpShiftPx}px):\n$report",
+        )
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
@@ -636,75 +752,5 @@ class KeptShadowsTest {
         box.layout(40, 40, 300, 88)
         drawBubble("0 2px 6px rgba(0,0,0,0.4)", 24f, 1.5f)
         assertEquals("unclamped height change builds tile", 5, BoxShadows.made - start)
-    }
-
-    /** Host CPU per-frame draw cost benchmark (printed for before/after comparison). */
-    @Test
-    fun hostDrawTimingComparison() {
-        fun measureUs(warmup: Int = 20, rounds: Int = 100, draw: () -> Unit): Pair<Double, Double> {
-            repeat(warmup) { draw() }
-            val times = LongArray(rounds)
-            for (i in 0 until rounds) {
-                val t0 = System.nanoTime()
-                draw()
-                times[i] = System.nanoTime() - t0
-            }
-            times.sort()
-            val medianUs = times[rounds / 2] / 1000.0
-            val meanUs = times.average() / 1000.0
-            return medianUs to meanUs
-        }
-
-        val sb = StringBuilder("KeptShadows host draw timings (median / mean us/frame):\n")
-        for (dp in listOf(1f, 1.5f, 2f)) {
-            for ((kind, css) in listOf("bubble-small" to "0 2px 6px rgba(0,0,0,0.4)", "bubble-wide" to "0 14px 38px rgba(0,0,0,0.34)")) {
-                BoxShadows.tiles.clear()
-                val pad = ceil(60f * dp).toInt()
-                val w = (260f * dp).roundToInt()
-                val h = (56f * dp).roundToInt()
-                val bmp = Bitmap.createBitmap(w + 2 * pad, h + 2 * pad, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bmp)
-                val frame = BubbleFrame.of("button", theme(dark = true, vars = mapOf("bubble-box-shadow" to css)))
-                val boxes = List(8) { View(activity).apply { layout(pad, pad, pad + w, pad + h) } }
-                val casts = boxes.map { frame.shadowOf(it, 25f * dp, dp)!! }
-                val (med1, mean1) = measureUs { casts[0](canvas) }
-                val (med8, mean8) = measureUs { for (c in casts) c(canvas) }
-                sb.append("  %s dp=%.2f: 1-card=%.1f/%.1f us, 8-cards=%.1f/%.1f us\n".format(kind, dp, med1, mean1, med8, mean8))
-            }
-
-            withDensity(dp) {
-                BoxShadows.tiles.clear()
-                val ctx = testContext(activity, store, theme = theme(dark = true))
-                val pad = ceil(16f * dp).toInt()
-                val w = (120f * dp).roundToInt()
-                val h = (38f * dp).roundToInt()
-                val bmp = Bitmap.createBitmap(w + 2 * pad, h + 2 * pad, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bmp)
-                val buttons = List(6) {
-                    MmpButton(ctx, unit = 40f, font = 14f, raised = true).apply {
-                        show("Btn $it", wraps = false)
-                        colors(MmpColors(Color.WHITE, Color.CYAN, Color.DKGRAY, over = false), active = false)
-                        lay(this, w, h)
-                    }
-                }
-                val (med1, mean1) = measureUs {
-                    canvas.save()
-                    canvas.translate(pad.toFloat(), pad.toFloat())
-                    buttons[0].draw(canvas)
-                    canvas.restore()
-                }
-                val (med6, mean6) = measureUs {
-                    for (b in buttons) {
-                        canvas.save()
-                        canvas.translate(pad.toFloat(), pad.toFloat())
-                        b.draw(canvas)
-                        canvas.restore()
-                    }
-                }
-                sb.append("  mmp-raised dp=%.2f: 1-btn=%.1f/%.1f us, 6-btns=%.1f/%.1f us\n".format(dp, med1, mean1, med6, mean6))
-            }
-        }
-        println(sb.toString())
-        assertTrue(sb.isNotEmpty())
     }
 }
