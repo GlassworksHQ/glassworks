@@ -132,6 +132,8 @@ internal class VitroShelfHost(
     fun evictInaccessible() {
         val c = client()?.takeIf { it.accessKnown() } ?: return
         val admin = vitroView.isAdminForBuild()
+        // Gone from the panels: an integration can register it again with another config, and no `lovelace_updated` says so.
+        if (displayedDashboard()?.let { c.isPanel(it.second) } == false) configConfirmed = false
         shelf.evictIf { e -> !c.mayOpen(e.key.dashboardPath) || !c.isPanel(e.key.dashboardPath) || e.stamp.isAdmin != admin }
     }
 

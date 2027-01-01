@@ -28,6 +28,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -209,5 +210,134 @@ class DashboardShelfReturnTest {
         ready++; await("reloaded") { host.messages("ready").size >= ready }
         shelved(); page.onSignedOut()
         assertNull("signed out", vv.shelf.held)
+    }
+
+    private fun names() = vv.dashboard!!.views[0].cards.map { it.raw.optString("entity") }
+
+    /** Settings, which HA's own page shows: nothing is read for a dashboard meanwhile. */
+    private fun toHomeAssistantsPage() {
+        page.load("$base/config/dashboard")
+        await("HA's page is in front") { !vv.dashboardShown }
+        ready = host.messages("ready").size
+    }
+
+    private fun panelsChange(change: () -> Unit) {
+        val asked = server.commands("get_panels").size
+        change()
+        server.pushPanelsUpdated()
+        await("the panels are read again") { server.commands("get_panels").size > asked }
+        repeat(10) { idle(); Thread.sleep(10) }
+    }
+
+    private fun edit(path: String, entity: String) {
+        server.dashboardConfigs = server.dashboardConfigs + (path to dash("""{"type":"tile","entity":"$entity"}"""))
+    }
+
+    private fun edited(path: String) {
+        server.pushEvent(
+            server.eventSubscriptionId("lovelace_updated")!!,
+            JSONObject().put("event_type", "lovelace_updated").put("data", JSONObject().put("url_path", path)),
+        )
+        repeat(10) { idle(); Thread.sleep(10) }
+    }
+
+    /** HA is updated and restarts within the two minutes: its connection goes with it, and the shelf with that. */
+    @Test fun aHomeAssistantUpdatedMeanwhileDrawsItAnew() {
+        go("dash-a/main")
+        val tree = vv.viewCache[0]
+        go("dash-b/main")
+        assertNotNull(vv.shelf.held)
+        server.haConfig = JSONObject(server.haConfig.toString()).put("version", "2026.12.0")
+        server.dropConnection()
+        server.awaitReconnect("connected to the new release", tick = { idle(100) }) { vv.themeCatalog.haVersion == "2026.12.0" }
+        assertNull("nothing the old release drew is kept", vv.shelf.held)
+        ready = host.messages("ready").size
+        go("dash-a/main")
+        assertNotSame(tree, vv.viewCache[0])
+    }
+
+    /** Also with the connection left out of it: the themes the shelf compares say which release sent them. */
+    @Test fun aViewOfAnotherReleaseIsNotTakenFromTheShelf() {
+        go("dash-a/main")
+        go("dash-b/main")
+        val kept = vv.shelf.held!!
+        assertSame(kept, vv.shelf.peekValid(kept.key, "main", kept.stamp.userId))
+        VitroView::class.java.getDeclaredField("themeCatalog").apply { isAccessible = true }.set(vv, vv.themeCatalog.copy(haVersion = "2024.1.0"))
+        assertNull(vv.shelf.peekValid(kept.key, "main", kept.stamp.userId))
+        assertNull(vv.shelf.held)
+    }
+
+    /** HA's page is in front, so an edit reads nothing. The dashboard from the shelf is there at once, and read then. */
+    @Test fun aReadSkippedBehindHomeAssistantsPageIsMadeUpOnTheShelvedDashboard() {
+        go("dash-a/main")
+        val tree = vv.viewCache[0]
+        go("dash-b/main")
+        toHomeAssistantsPage()
+        edited("dash-tall")
+        val reads = server.commands("lovelace/config").size
+        go("dash-a/main")
+        assertSame("from the shelf", tree, vv.viewCache[0])
+        await("read again") { server.commands("lovelace/config").size == reads + 1 }
+        assertEquals("dash-a", server.commands("lovelace/config").last().getString("url_path"))
+        repeat(10) { idle(); Thread.sleep(10) }
+        assertSame("the same config builds nothing", tree, vv.viewCache[0])
+    }
+
+    @Test fun aDashboardEditedBehindHomeAssistantsPageComesBackAsEdited() {
+        go("dash-a/main")
+        go("dash-b/main")
+        toHomeAssistantsPage()
+        edit("dash-a", "light.b"); edited("dash-a")
+        edit("dash-b", "light.a"); edited("dash-b")
+        go("dash-a/main")
+        assertEquals(listOf("light.b"), names())
+        go("dash-b/main")
+        assertEquals(listOf("light.a"), names())
+    }
+
+    @Test fun aConnectionLostBehindHomeAssistantsPageReadsTheDashboardAgain() {
+        go("dash-a/main")
+        go("dash-b/main")
+        toHomeAssistantsPage()
+        val before = server.commands("subscribe_events").size
+        server.dropConnection()
+        edit("dash-a", "light.b")
+        edit("dash-b", "light.a")
+        server.awaitReconnect("connected again", tick = { idle(100) }) { server.commands("subscribe_events").size > before }
+        repeat(10) { idle(); Thread.sleep(10) }
+        ready = host.messages("ready").size
+        go("dash-a/main")
+        assertEquals(listOf("light.b"), names())
+        go("dash-b/main")
+        assertEquals(listOf("light.a"), names())
+    }
+
+    /** An integration registers its dashboard again, with another config and no `lovelace_updated`. */
+    @Test fun aDashboardGoneForAMomentBehindHomeAssistantsPageIsReadAgain() {
+        go("dash-a/main")
+        go("dash-b/main")
+        toHomeAssistantsPage()
+        panelsChange { server.deletedDashboards = setOf("dash-a", "dash-b") }
+        edit("dash-a", "light.b")
+        edit("dash-b", "light.a")
+        panelsChange { server.deletedDashboards = emptySet() }
+        go("dash-a/main")
+        await("dash-a as it is now") { names() == listOf("light.b") }
+        go("dash-b/main")
+        await("dash-b as it is now") { names() == listOf("light.a") }
+    }
+
+    /** The one last shown before HA's page goes for a moment; the one on the shelf doesn't. */
+    @Test fun theDashboardLastShownIsReadAgainAfterTheShelvedOne() {
+        go("dash-a/main")
+        go("dash-b/main")
+        toHomeAssistantsPage()
+        panelsChange { server.deletedDashboards = setOf("dash-b") }
+        edit("dash-b", "light.a")
+        panelsChange { server.deletedDashboards = emptySet() }
+        go("dash-a/main")
+        repeat(10) { idle(); Thread.sleep(10) }
+        go("dash-b/main")
+        await("dash-b as it is now") { names() == listOf("light.a") }
     }
 }
