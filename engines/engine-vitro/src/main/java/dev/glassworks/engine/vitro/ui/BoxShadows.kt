@@ -177,9 +177,10 @@ internal class BoxShadows(
         }
     }
 
-    /** The size a tile was last asked for ([draw]), and when the box changed it. */
+    /** The size and corner radius a tile was last asked for ([draw]), and when the box changed them. */
     private var lastW = 0
     private var lastH = 0
+    private var lastRadius = -1f
     private var changedAt = -SETTLED_MS
 
     /**
@@ -285,15 +286,17 @@ internal class BoxShadows(
         }
         // At a fraction of a px an unfiltered copy would be moved to whole ones.
         if (!kept || live && !blurred || live && !soft && !filter && !(whole(box.left) && whole(box.top) && whole(box.right) && whole(box.bottom))) return paintIn(canvas, box, radii, parts)
-        val corner = ceil(radii.max()).toInt() + reach
+        val maxRadius = radii.max()
+        val corner = ceil(maxRadius).toInt() + reach
         val w = min(box.width().roundToInt().coerceAtLeast(1), 2 * corner + 1)
         val h = min(box.height().roundToInt().coerceAtLeast(1), 2 * corner + 1)
         val now = SystemClock.uptimeMillis()
-        val changed = lastW != 0 && (w != lastW || h != lastH)
+        val changed = lastW != 0 && (w != lastW || h != lastH || maxRadius != lastRadius)
         if (changed) changedAt = now
         lastW = w
         lastH = h
-        if (live && !soft && !small && settle != null && now - changedAt < SETTLED_MS) {
+        lastRadius = maxRadius
+        if (live && !soft && settle != null && now - changedAt < SETTLED_MS) {
             if (changed) settle()
             return paintIn(canvas, box, radii, parts)
         }
@@ -579,6 +582,12 @@ internal class BoxShadows(
 
         /** The shadows cards have now, for the next card with the same one. The cards hold them. */
         internal val tiles = HashMap<TileKey, WeakReference<Tile>>()
+
+        /** Drops every cached shadow tile on low memory; live views rebuild on their next draw. */
+        internal fun lowMemory() {
+            for (ref in tiles.values) ref.get()?.drop()
+            tiles.clear()
+        }
 
         /**
          * Whether [bytes] more fit, once the tiles drawn longest ago are dropped. Never one drawn within [RESTED_MS]: a view with

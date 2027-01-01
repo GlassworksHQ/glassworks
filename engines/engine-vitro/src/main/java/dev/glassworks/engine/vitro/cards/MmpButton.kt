@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.platform.Platform
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -99,7 +100,13 @@ internal class MmpButton(private val ctx: VitroCardContext, private val unit: Fl
     /** From its edge to its content, CSS px: the slot's 8 px margin, and Send's own `padding: 0 .4em`. */
     private val side = 8f + if (raised) 0f else 0.4f * font
     private var fill = Color.TRANSPARENT
-    private val shadow = if (raised) BoxShadows(ELEVATION, ctx.dp) else null
+    // Android 8.1 and older keep these blurred shadows off on hardware canvases (#4418).
+    private val shadow = if (raised) BoxShadows(ELEVATION, ctx.dp, if (Platform.hasHardwareShapeShadows) RADIUS * ctx.dp else Float.POSITIVE_INFINITY) else null
+    private val settleShadow = Runnable { invalidate() }
+    private val settle: () -> Unit = {
+        removeCallbacks(settleShadow)
+        postDelayed(settleShadow, BoxShadows.SETTLED_MS)
+    }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val box = RectF()
     private val picturePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -249,9 +256,14 @@ internal class MmpButton(private val ctx: VitroCardContext, private val unit: Fl
         loadCover(ctx, this, url) { cover = it; invalidate() }
     }
 
+    override fun onDetachedFromWindow() {
+        removeCallbacks(settleShadow)
+        super.onDetachedFromWindow()
+    }
+
     override fun draw(canvas: Canvas) {
         // `box-shadow` is outside the box, over the card.
-        shadow?.draw(canvas, box, radii)
+        shadow?.draw(canvas, box, radii, settle = settle)
         super.draw(canvas)
     }
 

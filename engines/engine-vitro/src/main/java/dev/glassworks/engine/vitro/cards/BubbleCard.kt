@@ -104,7 +104,9 @@ class BubbleCardView internal constructor(
 
     /** Adds [v], the card's block, [css] px tall, its corners [corner] px. */
     internal fun addBlock(v: View, css: Float, corner: Float, clearsShadow: Boolean = false) {
-        castShadow = if (clearsShadow) null else frame.shadowOf(v, corner, ctx.dp)?.also { contentSpills = true }
+        castShadow = if (clearsShadow) null else frame.shadowOf(v, corner, ctx.dp) {
+            (if (inPopUp) parent as? View else this)?.invalidate()
+        }?.also { contentSpills = true }
         block = v
         blockCss = css
         addView(v, LayoutParams(MATCH_PARENT, (css * ctx.dp).roundToInt()))
