@@ -65,7 +65,7 @@ export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; 
       <section className="card" aria-labelledby="h">
         {/* One polite region from "Sending…" on, so a screen reader hears the change to the last word (CodeRabbit on PR 470). */}
         <div role="status" aria-live="polite">
-          <h2 id="h">{j.step === 'sent' ? t('wifi.lan.sending', { the }) : t('wifi.lan.sent', { the })}</h2>
+          <h1 id="h">{j.step === 'sent' ? t('wifi.lan.sending', { the }) : t('wifi.lan.sent', { the })}</h1>
           {setup.joinNote && <p className="lede">{tx(setup.joinNote)}</p>}
         </div>
       </section>
@@ -76,7 +76,7 @@ export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; 
     const at = j.step === 'err' ? 1 : order.indexOf(j.step);
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{j.step === 'ok' ? t('wifi.join.connected', { ssid: j.ssid }) : j.step === 'err' ? t('wifi.join.failed', { ssid: j.ssid }) : t('wifi.join.joining', { ssid: j.ssid })}</h2>
+        <h1 id="h">{j.step === 'ok' ? t('wifi.join.connected', { ssid: j.ssid }) : j.step === 'err' ? t('wifi.join.failed', { ssid: j.ssid }) : t('wifi.join.joining', { ssid: j.ssid })}</h1>
         <Progress label={t('wifi.join.label', { ssid: j.ssid })} rows={rowsAt([
           { id: 'sent', label: setup.over === 'lan' ? t('wifi.join.send', { the }) : t('wifi.join.sendUsb', { the }) },
           { id: 'join', label: cap(t('wifi.join.joins', { the })), note: t('wifi.join.joinsNote') },
@@ -97,7 +97,7 @@ export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; 
     const { ssid, ip } = setup.on;
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{ssid ? t('wifi.join.connected', { ssid }) : t('wifi.on.title')}</h2>
+        <h1 id="h">{ssid ? t('wifi.join.connected', { ssid }) : t('wifi.on.title')}</h1>
         <p className="lede">{cap(t('wifi.on.body', { the, ip }))}</p>
         <Foot>
           <button type="button" className="btn ghost" disabled={busy} onClick={() => void steps.click('wifi-scan', () => steps.scanWifi())}>{t('wifi.on.another')}</button>
@@ -108,7 +108,7 @@ export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; 
   }
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('wifi.title')}</h2>
+      <h1 id="h">{t('wifi.title')}</h1>
       {setup.hint && <p className="lede">{tx(setup.hint)}</p>}
       {setup.networks === undefined && !setup.unreachable ? (
         <><p className="status" role="status">{tx(setup.status)}</p><div className="bar wait"><i /></div></>
@@ -165,7 +165,7 @@ export function HomeAssistant({ busy, steps, setup }: StepProps<'ha'>) {
   const dashboard = pickedDashboard && dashboards?.includes(pickedDashboard) ? pickedDashboard : currentDashboard;
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{setup.ha.signedIn ? t('ha.signedIn.title') : t('ha.title')}</h2>
+      <h1 id="h">{setup.ha.signedIn ? t('ha.signedIn.title') : t('ha.title')}</h1>
       {setup.ha.signedIn
         ? host && <p className="lede">{t('ha.signedIn.lede', { host })}</p>
         : <p className="lede">{setup.ha.discovered ? t('ha.found', { host: new URL(setup.ha.discovered).host }) : t('ha.notFound')}</p>}
@@ -222,7 +222,7 @@ export function Panes({ busy, steps, setup, icons }: StepProps<'panes'> & { icon
   const tx = useText();
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('panes.title')}</h2>
+      <h1 id="h">{t('panes.title')}</h1>
       <p className="lede">{t('panes.lede')}</p>
       <ul className="panes" aria-label={t('panes.label')}>
         {setup.panes.map((p) => (
@@ -267,7 +267,7 @@ export function Radio({ busy, steps, setup }: StepProps<'radio'>) {
   const said = roles(t);
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('radio.title')}</h2>
+      <h1 id="h">{t('radio.title')}</h1>
       <p className="lede">{t('radio.lede')}</p>
       <RadioGroup.Root className="list" value={mode} onValueChange={setMode} aria-label={t('radio.label')} disabled={setup.busy}>
         {setup.radio.options.map((o) => (
@@ -326,7 +326,7 @@ export function RadioNext({ busy, steps, setup }: StepProps<'radio-next'>) {
   const list = { listStyle: 'none', margin: 0, padding: 0 } as const;
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{tx(plan.title)}</h2>
+      <h1 id="h">{tx(plan.title)}</h1>
       <p className="lede">{tx(plan.lead)}</p>
       <ol className="next" style={list}>{plan.steps.map((st) => <PlanStep key={st.title} st={st} />)}</ol>
       {plan.more && (

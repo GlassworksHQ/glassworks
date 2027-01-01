@@ -51,7 +51,7 @@ const until = async (f: () => boolean, ms = 10_000) => {
   expect(f()).toBe(true);
 };
 const embers = () => [...document.querySelectorAll('.btn.ember')].map((b) => b.textContent);
-const heading = () => document.querySelector('h2')?.textContent ?? '';
+const heading = () => document.querySelector('h1')?.textContent ?? '';
 const rail = () => [...document.querySelectorAll('.steps > li')].map((li) => `${li.textContent}:${li.className}`);
 
 async function show(name: AndroidDemo, ready: string | RegExp) {

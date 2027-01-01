@@ -226,7 +226,7 @@ describe('the release\'s APK for the device\'s ABI (issue 700)', () => {
     expect(s.state.screen).toBe('done');
     expect(s.state.plan?.abi).toBe('armeabi-v7a');
     render(<Screens session={s} />);
-    expect(document.querySelector('h2')?.textContent).toBe('You’re all set');
+    expect(document.querySelector('h1')?.textContent).toBe('You’re all set');
     expect(s.state.log.join('\n')).toMatch(/armeabi-v7a build/);
   });
 });

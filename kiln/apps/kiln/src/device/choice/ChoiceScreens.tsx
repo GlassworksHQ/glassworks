@@ -127,7 +127,7 @@ export function Choose({ f, s, d = f.frame }: P) {
   return (
     <section className="card" aria-labelledby="h">
       <TestOnly f={f.frame} />
-      <h2 id="h">{t('choice.title', { the: f.frame.the })}</h2>
+      <h1 id="h">{t('choice.title', { the: f.frame.the })}</h1>
       <p className="lede">{s.open ? t('choice.lede') : t('picker.lede')}</p>
       {from && (
         <p className={`small ${c.from}`} role="status">
@@ -220,7 +220,7 @@ export function Download({ f, s }: P) {
   return (
     <section className="card" aria-labelledby="h">
       <Whose r={r} />
-      <h2 id="h">{idle ? t('download.title', { name: r.name, the: f.frame.the }) : t('download.downloading', { name: r.name })}</h2>
+      <h1 id="h">{idle ? t('download.title', { name: r.name, the: f.frame.the }) : t('download.downloading', { name: r.name })}</h1>
       <p className="lede">{t('download.lede')}</p>
       {s.files.map((x) => <FileRow key={x.name} f={f} file={x} />)}
       {r.steps.some((x) => x.do === 'wifi') && <WifiFields f={f} s={s} r={r} />}
@@ -270,7 +270,7 @@ export function ConfirmCommunity({ f, s, reversible, vendor = f.frame.words['com
   return (
     <section className="card" aria-labelledby="h">
       <Whose r={r} />
-      <h2 id="h">{t('confirm.community.title', { the: f.frame.the })}</h2>
+      <h1 id="h">{t('confirm.community.title', { the: f.frame.the })}</h1>
       <ol className="join">{s.fastboot!.checks.map((x) => <li key={x.what} className="done">{t('image.check', { what: tx(x.what), found: tx(x.found) })}</li>)}</ol>
       <p className="lede">
         {`${t('confirm.community.lede', { the: f.frame.the })} ${vendor}`}

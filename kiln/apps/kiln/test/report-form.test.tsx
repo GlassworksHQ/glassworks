@@ -52,7 +52,7 @@ function fake(o: { off?: boolean; fail?: SendError } = {}) {
 async function done() {
   const s = await androidDemo('done-untested', true);
   const { rerender } = render(<Screens session={s} />);
-  await until(() => document.querySelector('h2')?.textContent === 'You’re all set');
+  await until(() => document.querySelector('h1')?.textContent === 'You’re all set');
   return { s, rerender };
 }
 

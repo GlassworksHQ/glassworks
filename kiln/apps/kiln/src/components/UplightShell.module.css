@@ -529,8 +529,10 @@
   border: 0;
 }
 
+.col > :global(.card) > h1,
 .col > :global(.card) > h2,
 .col :global(.uHeading),
+.col :global(.outcome) h1,
 .col :global(.outcome) h2 {
   font-size: clamp(32px, 3.6vw, 44px);
   font-weight: 500;
@@ -1141,8 +1143,10 @@
     overflow: visible;
   }
 
+  .col > :global(.card) > h1,
   .col > :global(.card) > h2,
   .col :global(.uHeading),
+  .col :global(.outcome) h1,
   .col :global(.outcome) h2 {
     font-size: clamp(25px, 6.5vw, 31px);
     overflow-wrap: break-word;

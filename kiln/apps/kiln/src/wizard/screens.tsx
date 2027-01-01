@@ -174,7 +174,7 @@ export function Connect({ s, session, frame, base, onShowRecovery }: P & { base?
           <i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />
           {restartBusy ? t('connect.adbLoader.busyTitle') : t('connect.waiting.eyebrow')}
         </p>
-        <h2 id="h">{isSerial ? t('connect.waiting.title.serial') : t('connect.waiting.title')}</h2>
+        <h1 id="h">{isSerial ? t('connect.waiting.title.serial') : t('connect.waiting.title')}</h1>
         <p className="lede">
           {undo
             ? (wipes ? t('connect.undo.wipes') : t('connect.undo.keep'))
@@ -276,7 +276,7 @@ export function Connect({ s, session, frame, base, onShowRecovery }: P & { base?
 
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('connect.title')}</h2>
+      <h1 id="h">{t('connect.title')}</h1>
       <p className="lede">{undo
         ? (wipes ? t('connect.undo.wipes') : t('connect.undo.keep'))
         : frame.recipe.fel.checkpoint ? t('connect.install.checkpoint')
@@ -421,7 +421,7 @@ export function WrongFrameScreen({
         <i className={`${x.dot} ${x.dotBad}`} aria-hidden="true" />
         {t('wrongFrame.title')}
       </p>
-      <h2 id="h">{t('wrongFrame.heading', { name: detected.name })}</h2>
+      <h1 id="h">{t('wrongFrame.heading', { name: detected.name })}</h1>
       <p className="lede">{t('wrongFrame.lede', { expected: expectedName })}</p>
       <div className={x.uCard}>
         <div className={x.uCardBody}>
@@ -452,7 +452,7 @@ export function SamePanelScreen({ ask, session, base }: { ask: 'other' | 'unsure
   return (
     <section className="card" aria-labelledby="h" role="alert">
       <p className={x.eyebrow}><i className={`${x.dot} ${x.dotWarn}`} aria-hidden="true" />{t('wizard.yourTurn')}</p>
-      <h2 id="h">{ask === 'other' ? t('samePanel.other.title') : t('samePanel.unsure.title')}</h2>
+      <h1 id="h">{ask === 'other' ? t('samePanel.other.title') : t('samePanel.unsure.title')}</h1>
       <p className="lede">{ask === 'other' ? t('samePanel.other.body') : t('samePanel.unsure.body')}</p>
       <div className={x.connectActs}>
         {ask === 'other'
@@ -667,7 +667,7 @@ export function Firing({ s, session, frame }: P) {
           <i className={x.dot} aria-hidden="true" />
           {t('connect.found.eyebrow')}
         </p>
-        <h2 id="h">{heading}</h2>
+        <h1 id="h">{heading}</h1>
         <p className="lede">{t('connect.found.lede')}</p>
         <div className={x.foundRow} role="status">
           <i className={x.foundSpin} aria-hidden="true" />
@@ -716,7 +716,7 @@ export function Firing({ s, session, frame }: P) {
 
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{undo ? undoHeading : (end ? upperFirst(t('wizard.lock', { the })) : t('firing.keepPluggedIn'))}</h2>
+      <h1 id="h">{undo ? undoHeading : (end ? upperFirst(t('wizard.lock', { the })) : t('firing.keepPluggedIn'))}</h1>
       <p className="lede">
         {end
           ? (undo ? t('undo.restoring.restarting') : t('ask.unfinished.body', { app: frame.app }))
@@ -812,7 +812,7 @@ function Installing({ frame, setup }: { frame: Pick<StandardFrame, 'app'>; setup
   const says = [rows[at]?.text(t, frame.app), sub, note].filter(Boolean).join('. ').replace(/\.\./g, '.');
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{setup.apply ? t('app.settings.title') : setup.update ? t('app.updating', { app: frame.app }) : t('app.installing', { app: frame.app })}</h2>
+      <h1 id="h">{setup.apply ? t('app.settings.title') : setup.update ? t('app.updating', { app: frame.app }) : t('app.installing', { app: frame.app })}</h1>
       <Hands the="the panel">{t('app.hands')}</Hands>
       <Progress live={false} label={setup.apply ? t('app.settings.title') : t('app.installing', { app: frame.app })}
         rows={rows.map((r, i): ProgressRow => ({ id: r.id, label: r.text(t, frame.app), state: i < at ? 'done' : i === at ? 'now' : 'next', ...(i === at && sub ? { note: sub } : {}) }))} />
@@ -851,7 +851,7 @@ function Settings({ s, session, frame, setup }: SP & { setup: Extract<Setup, { p
   if (setup.installing) return <Installing frame={frame} setup={setup} />;
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{setup.update && !setup.apply ? t('app.update.title', { app: frame.app }) : t('app.settings.title')}</h2>
+      <h1 id="h">{setup.update && !setup.apply ? t('app.update.title', { app: frame.app }) : t('app.settings.title')}</h1>
       <p className="lede">{setup.update && !setup.apply ? t('app.update.lede') : t('app.settings.lede')}</p>
       <div className={x.uCard}>
         <div className="fields">
@@ -895,7 +895,7 @@ export function Waiting({ setup, ask, the = 'the panel', power }: { setup: Extra
   if (ask) {
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{t('waiting.pick', { the })}</h2>
+        <h1 id="h">{t('waiting.pick', { the })}</h1>
         <p className="lede">{ask === 'adb' ? `${t('explain.said.installed')} ` : ''}{t('ask.waits', { the })}</p>
       </section>
     );
@@ -903,7 +903,7 @@ export function Waiting({ setup, ask, the = 'the panel', power }: { setup: Extra
   const connecting = /^Connecting\b/.test(setup.note);
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{connecting ? t('waiting.connecting') : t('waiting.starting')}</h2>
+      <h1 id="h">{connecting ? t('waiting.connecting') : t('waiting.starting')}</h1>
       <Wait what={tx(setup.note)} typical={setup.typical} note={t('waiting.note')} />
       {!connecting && power && <p className="small">{power}</p>}
     </section>
@@ -927,7 +927,7 @@ function Later({ s, session, frame, setup, base, radio }: SP & { setup: Extract<
   ];
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('later.title')}</h2>
+      <h1 id="h">{t('later.title')}</h1>
       <p className="lede">{setup.written ? `${t('explain.said.installed')} ${t('ask.unfinished.body', { app: frame.app })}` : t('later.lede')}</p>
       <ol className={x.stepList} aria-label={t('failure.whatToDo')}>
         {steps.map((step, i) => <li key={i}><span className={x.stepNum} aria-hidden="true">{i + 1}</span><span>{step}</span></li>)}
@@ -1085,7 +1085,7 @@ export function Done({ s, session, frame, children, proveOriginal = true, radioS
         <i className={x.dot} aria-hidden="true" />
         {t('undo.done.eyebrow')}
       </p>
-      <h2 id="h">{doneTitle(d, proveOriginal, t, tx)}</h2>
+      <h1 id="h">{doneTitle(d, proveOriginal, t, tx)}</h1>
       {d.body && <p className="lede">{tx(d.body)}</p>}
       {d.removal && <RemovalResult note={d.removal} />}
       {d.radioWarning && (
@@ -1191,7 +1191,7 @@ export function Undo({ s, session, frame }: P) {
   return (
     <section className="card" aria-labelledby="h">
       <p className={x.eyebrow}>{eyebrowText}</p>
-      <h2 id="h">{uTruth.canProveOriginal ? t('undo.title') : t('undo.title.neutral')}</h2>
+      <h1 id="h">{uTruth.canProveOriginal ? t('undo.title') : t('undo.title.neutral')}</h1>
       <p className="lede">{ledeText}</p>
       {s.changed && (
         <Note tone="info">{s.changed === 'unknown' ? t('connect.changed.unknown') : t('connect.changed.earlier')}</Note>
@@ -1459,7 +1459,7 @@ export function UndoRemove({ s, session, frame }: P) {
           <i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />
           {t('undo.remove.eyebrow')}
         </p>
-        <h2 id="h">{words.giving}</h2>
+        <h1 id="h">{words.giving}</h1>
         <Wait what={tx(u.note?.sub || words.giving)} note={t('undo.remove.keep', { the })} />
       </section>
     );
@@ -1474,7 +1474,7 @@ export function UndoRemove({ s, session, frame }: P) {
   return (
     <section className="card" aria-labelledby="h">
       <p className={x.eyebrow}>{t('undo.remove.eyebrow')}</p>
-      <h2 id="h">{t('undo.remove.title', { app: frame.app })}</h2>
+      <h1 id="h">{t('undo.remove.title', { app: frame.app })}</h1>
       <p className="lede">{canGoOn ? t('undo.remove.canGoOn') : words.lede}</p>
       {interruptedHint && (
         <Note tone="info" title={t('undo.remove.interruptedTitle')}>
@@ -1673,7 +1673,7 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
         <i className={`${x.dot} ${x.dotBad}`} aria-hidden="true" />
         {advice.connectNotFound ? t('failure.eyebrow.notPicked') : s.flow === 'undo' ? t('image.undo.error.title') : t('failure.eyebrow.stopped')}
       </p>
-      <h2 id="h">{advice.title}</h2>
+      <h1 id="h">{advice.title}</h1>
       {advice.connectNotFound && f.happened ? (
         <>
           <p className="lede" role="status">{advice.happened}</p>
@@ -1842,7 +1842,7 @@ export function Browser({ children }: { children?: ReactNode } = {}) {
         <i className={`${x.dot} ${x.dotBad}`} aria-hidden="true" />
         {secure ? t('shell.browser.useChrome') : t('shell.browser.needsHttps')}
       </p>
-      <h2 id="h">{secure ? t('browser.title') : t('browser.https.title')}</h2>
+      <h1 id="h">{secure ? t('browser.title') : t('browser.https.title')}</h1>
       <p className="lede">{secure ? t('browser.body') : t('browser.https.body')}</p>
       {children && <div className="foot"><span /><div className="foot-main">{children}</div></div>}
     </section>

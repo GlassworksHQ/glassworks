@@ -38,7 +38,7 @@ export function Outcome({ children, stopped = false, eyebrow }: { children: Reac
             {label}
           </p>
         )}
-        <h2 id="h">{children}</h2>
+        <h1 id="h">{children}</h1>
       </>
     );
   }
@@ -57,7 +57,7 @@ export function Outcome({ children, stopped = false, eyebrow }: { children: Reac
         ))}
         <path className={s.symbol} pathLength="1" d={stopped ? 'M48 19v13m0 9v.5' : 'm32 30 12 8 20-15'} stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      <h2 id="h">{children}</h2>
+      <h1 id="h">{children}</h1>
       {!stopped && <span className={s.trail} aria-hidden="true" />}
     </div>
   );

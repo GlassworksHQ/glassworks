@@ -43,9 +43,9 @@
 
 /* a step stands on the ground, with no box around it; glass only around what you set */
 .main > .card { flex: 1; display: flex; flex-direction: column; gap: 18px; padding: 0; border: 0; border-radius: 0; background: none; backdrop-filter: none; }
-.main > .card h2 { margin: 0; font-size: clamp(32px, 3.6vw, 44px); font-weight: 500; line-height: 1.1; letter-spacing: -0.026em; text-wrap: balance; }
-.main h2:focus { outline: none; }
-.main > .card > [role="status"]:has(h2) { display: grid; gap: inherit; }
+.main > .card h1, .main > .card h2 { margin: 0; font-size: clamp(32px, 3.6vw, 44px); font-weight: 500; line-height: 1.1; letter-spacing: -0.026em; text-wrap: balance; }
+.main h1:focus, .main h2:focus { outline: none; }
+.main > .card > [role="status"]:has(h1, h2) { display: grid; gap: inherit; }
 .main .lede { max-width: 30em; font-size: 17px; line-height: 1.45; text-wrap: pretty; }
 .main :is(.input, .select) { min-height: 46px; padding: 10px 14px; border-radius: 13px; background: var(--glass); }
 .main .digits { font-size: 22px; letter-spacing: 0.16em; font-variant-numeric: tabular-nums; }
@@ -121,7 +121,7 @@ button.link:hover { color: var(--fg); }
   .code i:nth-child(4) { margin-left: 7px; }
   .main { min-height: 0; padding: 0; }
   .main > .card { gap: 16px; }
-  .main > .card h2 { font-size: clamp(25px, 6.8vw, 31px); }
+  .main > .card h1, .main > .card h2 { font-size: clamp(25px, 6.8vw, 31px); }
   .main .lede { font-size: 16px; }
   .main > .card > .foot { position: static; margin: 4px 0 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
   .foot-main, .foot:not(:has(> .foot-main)) { flex-direction: column; align-items: stretch; width: 100%; }

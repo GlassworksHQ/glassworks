@@ -33,7 +33,7 @@ function Pair({ lan, v, busy }: { lan: LanSession; v: Extract<LanView, { at: 'pa
   if (!v.open) {
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{t('lan.pair.off.title')}</h2>
+        <h1 id="h">{t('lan.pair.off.title')}</h1>
         <p className="lede">{rich(t, 'lan.pair.off.body', { allow: <b>{t('lan.pair.off.allow')}</b> })}</p>
         {v.error && <p className="small">{tx(v.error)}</p>}
         <div className="foot"><button type="button" className="btn ember" disabled={busy} onClick={() => void lan.click('check', () => lan.start())}>{t('lan.pair.off.check')}</button></div>
@@ -42,7 +42,7 @@ function Pair({ lan, v, busy }: { lan: LanSession; v: Extract<LanView, { at: 'pa
   }
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('lan.pair.title')}</h2>
+      <h1 id="h">{t('lan.pair.title')}</h1>
       <p className="lede">{v.note ? tx(v.note) : v.shown ? t('lan.pair.body') : t('lan.pair.before')}</p>
       {v.shown && (
         <label className="field"><span>{t('lan.pair.code')}</span>
@@ -66,12 +66,12 @@ function Screen({ lan, v, busy }: { lan: LanSession; v: LanView; busy: boolean }
   const tx = useText();
   switch (v.at) {
     case 'connecting':
-      return <section className="card" aria-labelledby="h"><h2 id="h">{t('lan.connecting')}</h2><div className="bar wait"><i /></div></section>;
+      return <section className="card" aria-labelledby="h"><h1 id="h">{t('lan.connecting')}</h1><div className="bar wait"><i /></div></section>;
     case 'pair': return <Pair lan={lan} v={v} busy={busy} />;
     case 'lost':
       return (
         <section className="card" aria-labelledby="h">
-          <h2 id="h">{v.again === 'done' ? t('lan.lost.almostDone') : t('lan.lost.title')}</h2>
+          <h1 id="h">{v.again === 'done' ? t('lan.lost.almostDone') : t('lan.lost.title')}</h1>
           <p className="status err" role="alert">{tx(v.error)}</p>
           <div className="foot"><button type="button" className="btn ember" disabled={busy} onClick={() => void lan.click('retry', () => lan.retry())}>{t('common.tryAgain')}</button></div>
         </section>
@@ -79,7 +79,7 @@ function Screen({ lan, v, busy }: { lan: LanSession; v: LanView; busy: boolean }
     case 'done':
       return (
         <section className="card" aria-labelledby="h">
-          <h2 id="h">{t('lan.done.title')}</h2>
+          <h1 id="h">{t('lan.done.title')}</h1>
           <p className="lede">{t('lan.done.body')}</p>
           <StarOnGitHub />
         </section>
@@ -93,7 +93,7 @@ function Screen({ lan, v, busy }: { lan: LanSession; v: LanView; busy: boolean }
         case 'radio': return <Radio key={`${s.radio.mode} ${lan.fresh}`} busy={busy} steps={lan} setup={s} />;
         case 'radio-next': return <RadioNext busy={busy} steps={lan} setup={s} />;
         default:
-          return <section className="card" aria-labelledby="h"><h2 id="h">{t('lan.connecting')}</h2><div className="bar wait"><i /></div></section>;
+          return <section className="card" aria-labelledby="h"><h1 id="h">{t('lan.connecting')}</h1><div className="bar wait"><i /></div></section>;
       }
     }
   }
@@ -117,7 +117,7 @@ export function LanPage({ lan }: { lan: LanSession }) {
   const main = useRef<HTMLElement>(null);
   const said = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
-    const h = main.current?.querySelector('h2');
+    const h = main.current?.querySelector<HTMLHeadingElement>('h1, h2');
     if (!h || h.textContent === said.current) return;
     const first = said.current === undefined;
     said.current = h.textContent;

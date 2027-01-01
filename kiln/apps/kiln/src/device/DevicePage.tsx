@@ -389,7 +389,7 @@ function Off({ f }: { f: DeviceFrame }) {
   const t = useKilnT();
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{cap(t('device.off.title', { the: f.the }))}</h2>
+      <h1 id="h">{cap(t('device.off.title', { the: f.the }))}</h1>
       <p className="lede">{t('device.off.lede')}</p>
       <Foot back={null}>
         <a className="btn ghost" href={`https://github.com/GlassworksHQ/glassworks/tree/main/frames/${f.id}`}>{cap(t('device.off.github', { the: f.the }))}</a>
@@ -436,10 +436,10 @@ function Pick({ s, session, f }: { s: AppState; session: AppSession; f: DeviceFr
     <section className="card" aria-labelledby="h">
       <TestOnly f={f} />
       {s.release ? <>
-        <h2 id="h">{t('image.title', { the: f.the })}</h2>
+        <h1 id="h">{t('image.title', { the: f.the })}</h1>
         <p className="lede">{f.words['app.pick.release']}</p>
       </> : <>
-        <h2 id="h">{t('app.pick.test', { the: f.the })}</h2>
+        <h1 id="h">{t('app.pick.test', { the: f.the })}</h1>
         <p className="lede">{f.words['app.pick.local']}</p>
       </>}
       <Inputs s={s} session={session} />
@@ -463,7 +463,7 @@ function Checks({ s, session, f }: { s: AppState; session: AppSession; f: Device
   return (
     <section className="card" aria-labelledby="h">
       <TestOnly f={f} />
-      <h2 id="h">{r.ok ? t('app.checks.ready', { short: f.short }) : t('app.checks.cant')}</h2>
+      <h1 id="h">{r.ok ? t('app.checks.ready', { short: f.short }) : t('app.checks.cant')}</h1>
       <ol className="join">
         {r.checks.map((c) => (
           <li key={c.what} className={c.ok ? 'done' : 'fail'}>
@@ -498,7 +498,7 @@ function Working({ s, f }: { s: AppState; f: DeviceFrame }) {
   // no step here waits on the person: a frame without touch can't answer one (a real run, 2026-11-19)
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{s.flow === 'undo' ? t('app.working.removing') : t('firing.title')}</h2>
+      <h1 id="h">{s.flow === 'undo' ? t('app.working.removing') : t('firing.title')}</h1>
       <p className="lede">{s.flow === 'undo' ? t('app.working.keepUndo', { the: f.the }) : t('app.working.keep', { the: f.the })}</p>
       <ol className="join">
         {rows.map((r, i) => <li key={r.id} className={i < at ? 'done' : i === at ? 'cur' : ''}>{r.text}</li>)}
@@ -553,7 +553,7 @@ function Failed({ s, session }: { s: AppState; session: AppSession }) {
   const t = useKilnT();
   return (
     <section className="card err" aria-labelledby="h">
-      <h2 id="h">{s.flow === 'undo' ? t('app.failed.undo') : t('app.failed.install')}</h2>
+      <h1 id="h">{s.flow === 'undo' ? t('app.failed.undo') : t('app.failed.install')}</h1>
       <p className="lede">{t('app.failed.lede')}</p>
       <pre className="raw">{s.error}</pre>
       {s.flow === 'install' && <StoppedInstall again frame={session.frame.id} log={s.log} stopped={s.stopped} />}

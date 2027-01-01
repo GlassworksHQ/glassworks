@@ -53,7 +53,7 @@ describe('Report a problem', () => {
   it('is on a step of every flow, and opens with where Kiln is and the browser filled in', async () => {
     const s = await androidDemo('find', true);
     render(<Screens session={s} />);
-    await until(() => !!document.querySelector('h2'));
+    await until(() => !!document.querySelector('h1'));
     // On Uplight, a single Report a problem button stays mounted in the utility footer across desktop and phone.
     const reportBtn = screen.getByRole('button', { name: 'Report a problem' });
     expect(reportBtn).toBeTruthy();
@@ -139,7 +139,7 @@ describe('a demo', () => {
     try {
       const s = await androidDemo('find', true);
       render(<Screens session={s} />);
-      await until(() => !!document.querySelector('h2'));
+      await until(() => !!document.querySelector('h1'));
       await screen.findByRole('heading', { name: 'Report a problem' });
       expect(document.querySelectorAll('.sheet.report')).toHaveLength(1);
       expect(input('Your GitHub or Discord name (optional)').maxLength).toBe(120);
@@ -158,7 +158,7 @@ describe('across the phone breakpoint', () => {
     try {
       const s = await androidDemo('find', true);
       render(<Screens session={s} />);
-      await until(() => !!document.querySelector('h2'));
+      await until(() => !!document.querySelector('h1'));
       fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
       await screen.findByRole('heading', { name: 'Report a problem' });
       type('What happened', 'It stopped at Connect.');

@@ -102,7 +102,7 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(await b.connect()).toBe('stopped');
     expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'boot', reason, last: 'connected', step: 'read', try: 1, system: 'other', detail: expect.stringContaining('USB 2207:') }]);
     render(<Wizard session={b.session} frame={kilnFrame} base="/shelly-wall-display-xl" />);
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Unplug your panel, then start again');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Unplug your panel, then start again');
     const steps = screen.getByRole('list', { name: 'Recovery mode steps' });
     expect([...steps.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
       expect.stringContaining('Power the panel off'), expect.stringContaining('Hold the top end of the upper bezel button'),
@@ -121,7 +121,7 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(await b.connect()).toBe('stopped');
     expect(counted).toEqual([{ frame: kilnFrame.id, result: 'failure', phase: 'boot', reason: 'maskromSilent', last: 'connected', step: 'read', try: 1, system: 'other', detail: expect.stringContaining('USB 2207:') }]);
     render(<Wizard session={b.session} frame={kilnFrame} base="/shelly-wall-display-xl" />);
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Disconnect all power, including USB');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Disconnect all power, including USB');
     const steps = screen.getByRole('list', { name: 'Recovery mode steps' });
     expect(steps.textContent).toMatch(/Power the panel off.*upper bezel button.*USB-C to USB-A.*2 seconds/);
     expect(document.body.textContent).toContain('powered 5 V / 3 A USB hub');
@@ -172,7 +172,7 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(b.at.panel.transfers).toEqual([]);
     expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'connect', reason: 'stillAndroid', last: 'connected', step: 'pick', try: 1, system: 'other', detail: expect.stringContaining('USB 2207:') }]);
     render(<Wizard session={b.session} frame={kilnFrame} base="/shelly-wall-display-xl" />);
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Put your panel in recovery mode first');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Put your panel in recovery mode first');
     expect(screen.getByRole('list', { name: 'Recovery mode steps' }).textContent).toContain('Hold the top end of the upper bezel button');
     expect(document.body.textContent).toContain('No command');
     b.plug();

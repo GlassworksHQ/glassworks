@@ -219,7 +219,7 @@ export function InPlaceStart({ f, s, m, ms, d = f.frame }: P) {
   return (
     <section className="card" aria-labelledby="h">
       <TestOnly f={f.frame} />
-      <h2 id="h">{t('image.inPlace.title', { the: d.the })}</h2>
+      <h1 id="h">{t('image.inPlace.title', { the: d.the })}</h1>
       <p className="lede">{w?.['inPlace.stage.lede']}</p>
       {s.changed && <Note tone="info">{t('image.changed', { the: d.the })}</Note>}
       {road.length > 0 && (
@@ -257,7 +257,7 @@ export function ImageImage({ f, s, m, ms, d = f.frame }: P) {
   return (
     <section className="card" aria-labelledby="h">
       <TestOnly f={f.frame} />
-      <h2 id="h">{t('image.title', { the: d.the })}</h2>
+      <h1 id="h">{t('image.title', { the: d.the })}</h1>
       <p className="lede">{d.words['image.lede']}</p>
       {s.changed && <Note tone="info">{t('image.changed', { the: d.the })}</Note>}
       {s.files.map((x) => <FileRow key={x.name} f={f} file={x} />)}
@@ -328,7 +328,7 @@ export function ImageFastboot({ f, s, d = f.frame }: P) {
   return (
     <section className="card" aria-labelledby="h">
       {f.recipe.community && <Whose r={f.recipe} />}
-      <h2 id="h">{again ? t('image.fastboot.again') : t('image.fastboot.title', { the: d.the })}</h2>
+      <h1 id="h">{again ? t('image.fastboot.again') : t('image.fastboot.title', { the: d.the })}</h1>
       {/* by hand first: most people install over the vendor's software, which Kiln can't reach over adb (the maintainer, 2026-11-19) */}
       {again ? <>
         {s.leftHotspot && <Note tone="ok" title={t('image.received.title', { the: d.the })}>{t('image.fastboot.backToWifi')}</Note>}
@@ -397,7 +397,7 @@ export function ImageConfirm(p: P) {
   if (f.inPlace) {
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{t('image.confirm.helper')}</h2>
+        <h1 id="h">{t('image.confirm.helper')}</h1>
         <Checked d={d} checks={r.checks} />
         <p className="lede">{d.imageFlow.inPlace?.words['inPlace.confirm.lede']}</p>
         <InPlaceNotice words={inPlaceWordsOf(d)} />
@@ -410,7 +410,7 @@ export function ImageConfirm(p: P) {
   }
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{d.words['confirm.title']}</h2>
+      <h1 id="h">{d.words['confirm.title']}</h1>
       <Checked d={d} checks={r.checks} />
       <Note tone="turn" title={t('image.confirm.before')}>{d.words['confirm.lede']}{rev ? ` ${rev}.` : ''}</Note>
       <label className="check"><input type="checkbox" checked={s.understood} onChange={(e) => f.understand(e.target.checked)} />{` ${d.words['confirm.understand']}`}</label>
@@ -501,7 +501,7 @@ export function ImageWorking({ f, s, d = f.frame }: P) {
   return (
     <section className="card" aria-labelledby="h">
       {f.recipe.community && <Whose r={f.recipe} />}
-      <h2 id="h">{title}</h2>
+      <h1 id="h">{title}</h1>
       {starting
         ? <Wait what={t('image.working.waitFirstStart')} typical={word(d, 'time.first-start')} note={t('image.working.waitNote', { the: d.the })} />
         : <Hands the={d.the} />}
@@ -521,7 +521,7 @@ export function ImageAdb({ f, s, m, ms, d = f.frame }: P) {
     <section className="card" aria-labelledby="h">
       {r.community && <Whose r={r} />}
       {!s.connecting && <span className="turn-label"><span className="pulse" />{t('wizard.yourTurn')}</span>}
-      <h2 id="h">{waiting ? cap(t('image.firstStart.title', { the: d.the })) : t('image.row.connect', { the: d.the })}</h2>
+      <h1 id="h">{waiting ? cap(t('image.firstStart.title', { the: d.the })) : t('image.row.connect', { the: d.the })}</h1>
       {!waiting && (r.community
         ? <p className="lede">{t('image.adb.community')}</p>
         : <p className="lede">{frameRich(d.words['adb.firstStart'])}</p>)}
@@ -700,7 +700,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
     const failed = u.at === 'restart-error';
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{failed ? t('image.undo.startup.failed') : t('image.undo.startup.check')}</h2>
+        <h1 id="h">{failed ? t('image.undo.startup.failed') : t('image.undo.startup.check')}</h1>
         <p className="lede">{cap(t('image.undo.startup.written', { the: d.the }))} {failed ? t('image.undo.startup.retry') : t('image.undo.done.lede', { the: d.the })}</p>
         <p className="small">{t('image.undo.done.checked')} {cap(changed ? t('image.undo.changed.unreadable', { the: d.the }) : t('image.undo.done.unreadable', { the: d.the }))}</p>
         {kind}
@@ -763,7 +763,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
     const rows = rowsAt([{ id: 'check', label: t('image.undo.row.check') }, { id: 'write', label: changed ? t('image.undo.working.progress') : t('image.undo.row.write'), x: u.x ?? 0 }, { id: 'restart', label: t('image.row.restart', { the: d.the }) }], 1);
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{changed ? t('image.undo.working.progress') : t('image.undo.working.title')}</h2>
+        <h1 id="h">{changed ? t('image.undo.working.progress') : t('image.undo.working.title')}</h1>
         <Hands the={d.the} />
         {kind}
         {notKept}
@@ -775,7 +775,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
   if (u.at === 'fastboot') {
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{t('image.fastboot.title', { the: d.the })}</h2>
+        <h1 id="h">{t('image.fastboot.title', { the: d.the })}</h1>
         {kind}
         {/* beside what it is about: the button waits for it, and the steps are long */}
         {changed && <label className="check"><input type="checkbox" checked={!!u.understood} disabled={s.connecting} onChange={(e) => { f.understandRestore(e.target.checked); }} />{' '}{t('image.undo.changed.understand')}</label>}
@@ -802,7 +802,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
   const usb = u.options ? u.options.some((x) => x.kind !== 'changed') && !(u.fitAll && !u.source) : !!u.source && !changed;
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('image.restoreOriginal')}</h2>
+      <h1 id="h">{t('image.restoreOriginal')}</h1>
       {!changed && <p className="lede">{words?.['inPlace.wayBack']}</p>}
       {u.switched && <Note tone="turn" title={t('image.undo.switched.title')}>{t('image.undo.switched.body')}</Note>}
       {u.source && kind}
@@ -951,7 +951,7 @@ export function ImageResume({ f, s, d = f.frame }: P) {
   const restore = f.inPlace && (s.resumed === 'flashed' || f.written() === 'system');
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('image.resume.title')}</h2>
+      <h1 id="h">{t('image.resume.title')}</h1>
       <p className="lede">{t('image.resume.lede', { name: f.recipe.name })}</p>
       <Progress rows={rowsAt([...done, ...(next ? [next] : [])].map((x) => ({ id: x, label: x })), done.length, 'turn')} label={t('image.resume.progress')} />
       <Note tone={s.resumed === 'received' && f.written() === 'system' ? 'turn' : 'info'} title={tx(now.t)} icon={<ClockGlyph />}>{tx(now.d)}</Note>

@@ -204,7 +204,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
   const main = useRef<HTMLElement>(null);
   const heading = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
-    const h = main.current?.querySelector('h2');
+    const h = main.current?.querySelector<HTMLHeadingElement>('h1, h2');
     const text = h?.textContent ?? '';
     if (!h || text === heading.current) return;
     const first = heading.current === undefined;
