@@ -165,7 +165,7 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
             else -> Glass.MU
         }
         // A long name ("Home Assistant & dashboard" in the S1's narrow sidebar) takes a second line.
-        val label = g.text(16f, color).apply {
+        val label = g.name(16f, color).apply {
             text = title
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END

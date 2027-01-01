@@ -7,8 +7,11 @@ package dev.glassworks.ui
 import android.app.Application
 import android.view.View
 import android.view.View.MeasureSpec
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.manage.SettingsNav
+import dev.glassworks.settings.SettingsSidebar
 import dev.glassworks.testing.RepoFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -84,4 +87,18 @@ class LongWordsTest {
         assertEquals(LinearLayout.VERTICAL, row.orientation)
         assertEquals("the field has the whole width", row.width, field.width)
     }
+
+    @Test fun theSidebarKeepsItsWordsWhole() {
+        val page = SettingsNav.Item("appearance", "Erscheinungsbild")
+        val bar = SettingsSidebar(app).apply { bind(SettingsNav(listOf(page), emptyList(), emptyList(), emptyList()), null, overview = false, frame = "S1 Plus") }
+        fun row() = texts(bar).single { it.text.toString() == page.title }
+        measure(bar, 2000)
+        // The row's own padding stays as it is; take away a fifth of the word's room.
+        val word = row().paint.measureText(page.title)
+        measure(bar, (2000 - row().width + word * 0.8f).toInt())
+        assertEquals(listOf(page.title), lines(row()))
+    }
+
+    private fun texts(v: View): List<TextView> =
+        if (v is ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else listOfNotNull(v as? TextView)
 }
