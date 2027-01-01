@@ -340,6 +340,8 @@ export interface WizardState extends Partial<SetupOffers> {
   wrongFrame?: DetectedFrame;
   /** The device that came back may not be the one set-up started on: `other`, it isn't; `unsure`, only the person can tell. */
   samePanel?: 'other' | 'unsure';
+  /** Nothing shows that the frame's own install ran on the connected device, so set-up stopped. `app`: our app is on it. */
+  needsInstall?: { app: boolean };
   /** Progress/result of Connect's optional WebUSB ADB reboot into Loader. */
   loaderRestart?: LoaderRestartState;
   /** True when the frame's release line has no stable release yet and Kiln will install its newest beta (issue 4902). */
@@ -371,6 +373,7 @@ export type Action =
   | { type: 'offered'; steps: SetupOffers }
   | { type: 'wrong-frame'; detected?: DetectedFrame }
   | { type: 'same-panel'; ask?: 'other' | 'unsure' }
+  | { type: 'needs-install'; app: boolean }
   | { type: 'loader-restart'; state?: LoaderRestartState }
   | { type: 'release-beta'; beta: boolean };
 
@@ -398,7 +401,7 @@ export function reduce(s: WizardState, a: Action): WizardState {
       // `wrote` and `touched` are this attempt's. Leaving the Error screen (Try again, Undo) starts the
       // next attempt clean; `changed` keeps the panel's history.
       const left = s.screen === 'error' ? { wrote: false, touched: false, putBack: false, loaderKept: false } : {};
-      return { ...s, ...left, screen: a.screen, flow: a.flow ?? s.flow, ask: undefined, loaderRestart: undefined };
+      return { ...s, ...left, screen: a.screen, flow: a.flow ?? s.flow, ask: undefined, loaderRestart: undefined, needsInstall: undefined };
     }
     case 'recovery-method': return { ...s, recoveryMethod: a.id };
     case 'start':
@@ -494,6 +497,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       return { ...s, wrongFrame: a.detected, ask: undefined };
     case 'same-panel':
       return { ...s, samePanel: a.ask, ask: undefined };
+    case 'needs-install':
+      return { ...s, needsInstall: { app: a.app }, ask: undefined };
     case 'loader-restart':
       return { ...s, loaderRestart: a.state };
     case 'release-beta':
@@ -516,6 +521,7 @@ export type RailMark = 'done' | 'now' | 'turn' | 'bad' | 'todo';
 /** The rail's step for a screen; the picker (step 0 of an install) is its own page. */
 export function railIndex(s: WizardState): number {
   if (s.screen === 'error') return s.failure?.at ?? 1;
+  if (s.needsInstall) return 1; // the install is still to come
   const at: Record<Flow, Partial<Record<Screen, number>>> = {
     install: { connect: 1, firing: 2, setup: 3, done: 4 },
     undo: { undo: 0, 'undo-remove': 1, connect: 2, firing: 3, done: 4 },
@@ -559,7 +565,7 @@ export function rail(s: WizardState, steps: readonly SetUpStep[] = SET_UP): Rail
   return STEPS[s.flow].map((name, i) => ({
     name,
     mark: all || i < now ? 'done' : i > now ? 'todo' : s.screen === 'error' ? 'bad' : s.ask ? 'turn' : 'now',
-    ...(s.flow === 'install' && s.screen === 'setup' && i === now ? { sub: setUpSub(s.setup, setUpSteps(s, steps), s.dashboard) } : {}),
+    ...(s.flow === 'install' && s.screen === 'setup' && !s.needsInstall && i === now ? { sub: setUpSub(s.setup, setUpSteps(s, steps), s.dashboard) } : {}),
   }));
 }
 
@@ -680,7 +686,7 @@ export const busyWriting = (s: WizardState) =>
 export const installingApp = (s: WizardState) => s.screen === 'setup' && s.setup.phase === 'settings' && !!s.setup.installing;
 
 /** An install wrote the system, and the panel is still to be picked for the app: nothing runs, but it isn't finished. */
-export const waitingForPick = (s: WizardState) => s.ask?.kind === 'adb' || (s.screen === 'setup' && s.setup.phase === 'waiting' && !!s.setup.appNext && s.wrote);
+export const waitingForPick = (s: WizardState) => !s.needsInstall && (s.ask?.kind === 'adb' || (s.screen === 'setup' && s.setup.phase === 'waiting' && !!s.setup.appNext && s.wrote));
 
 /** Undo's depths for a frame, in the order Undo offers them (installer.json `wayBack.depths`). */
 export const undoDepths = (frame: Pick<KilnFrame, 'wayBack'>): readonly UndoDepth[] => frame.wayBack?.depths ?? ['factory', 'keep'];
