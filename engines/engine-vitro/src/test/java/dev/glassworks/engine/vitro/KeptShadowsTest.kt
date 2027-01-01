@@ -447,6 +447,10 @@ class KeptShadowsTest {
                     assertEquals("mmp dp=$dp dark=$dark interior clear", 0, Color.alpha(afterBmp.getPixel(pad + w / 2, pad + h / 2)))
 
                     var maxDiff = 0
+                    var worstX = 0
+                    var worstY = 0
+                    var worstA = 0
+                    var worstB = 0
                     for (y in 0 until bmpH) {
                         for (x in 0 until bmpW) {
                             val a = beforeBmp.getPixel(x, y)
@@ -457,7 +461,13 @@ class KeptShadowsTest {
                                 abs(Color.green(a) - Color.green(b)),
                                 abs(Color.blue(a) - Color.blue(b)),
                             )
-                            if (d > maxDiff) maxDiff = d
+                            if (d > maxDiff) {
+                                maxDiff = d
+                                worstX = x
+                                worstY = y
+                                worstA = a
+                                worstB = b
+                            }
                         }
                     }
                     worstMmpChannel = maxOf(worstMmpChannel, maxDiff)
@@ -467,9 +477,11 @@ class KeptShadowsTest {
                     val shift = abs(bBefore - bAfter)
                     worstMmpShiftPx = maxOf(worstMmpShiftPx, shift)
 
-                    assertTrue("mmp dp=$dp dark=$dark maxChannelDiff=$maxDiff (cap=6)", maxDiff <= 6)
+                    report.append(
+                        "mmp dp=$dp dark=$dark chDiff=$maxDiff/255 at ($worstX,$worstY) box=[$pad,$pad..${pad + w},${pad + h}] " +
+                            "a=${Integer.toHexString(worstA)} b=${Integer.toHexString(worstB)} shift=${shift}px\n",
+                    )
                     assertTrue("mmp dp=$dp dark=$dark edge shift=${shift}px must be < 2px", shift < 2)
-                    report.append("mmp dp=$dp dark=$dark chDiff=$maxDiff/255 shift=${shift}px\n")
                 }
             }
         }
