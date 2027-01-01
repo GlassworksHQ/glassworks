@@ -103,6 +103,8 @@ export interface Failure {
   connectHelp?: boolean;
   /** Show the frame’s recovery steps. Android is a wrong pick, MaskROM is a hint from an unanswered chip query. */
   startOver?: 'android' | 'maskrom' | 'again';
+  /** The chip a panel in its Loader named, when it isn't the chosen frame's and nothing was written (wrongChip.ts). */
+  otherChip?: string;
   /** Set when Keep or Install stopped for a waiting bootloader command in `misc` (no write, no restart). */
   pendingReset?: { kind: PendingResetKind; command: string };
   /** True when a flash temporary loader stayed on the panel because boot may not start. */

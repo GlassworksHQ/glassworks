@@ -388,6 +388,18 @@
   text-wrap: pretty;
 }
 
+.tell {
+  text-align: center;
+  margin: 6px auto 0;
+  max-width: 34em;
+  text-wrap: pretty;
+}
+
+/* On a short window the specs give way, so what you'll need (mains off, above all) stays in view */
+@media (min-width: 861px) and (max-height: 930px) {
+  .infoCenter:has(.tell) + .detailsBody .summary { display: none; }
+}
+
 .metaNote {
   text-align: center;
   color: var(--muted);
@@ -699,6 +711,11 @@
 
   .infoTitle {
     font-size: 19px;
+  }
+
+  .tell {
+    font-size: 14px;
+    margin-top: 4px;
   }
 
   .needToggle {

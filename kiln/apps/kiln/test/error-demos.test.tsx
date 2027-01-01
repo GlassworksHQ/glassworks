@@ -46,6 +46,8 @@ const TITLES: [Demo, string][] = [
   ['error-loader-copy', 'Kiln couldn’t save a copy of your panel’s startup software'],
   ['error-secure-boot', 'This panel only runs signed software'],
   ['error-not-this-panel', 'Kiln doesn\'t recognize this panel'],
+  ['error-wrong-chip', 'Check which panel you have'],
+  ['error-wrong-chip-known', 'Check which panel you have'],
   ['error-usb-unreliable', 'The two boot image reads didn’t match'],
   ['error-splash-logo', 'A startup logo is missing'],
   ['error-backup-verify', 'Kiln couldn’t verify the saved backup'],

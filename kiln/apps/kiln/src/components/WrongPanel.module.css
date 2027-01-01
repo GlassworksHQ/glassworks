@@ -1,0 +1,24 @@
+.panels {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.panels > li {
+  display: grid;
+  gap: 3px;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+
+.panels b {
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.panels span {
+  color: var(--muted);
+  text-wrap: pretty;
+}

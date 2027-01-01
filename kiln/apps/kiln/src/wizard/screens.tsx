@@ -35,6 +35,8 @@ import { useSetupT } from '../i18n/setup';
 import { rich } from '../i18n/rich';
 import { upperFirst } from '../i18n/made';
 import { Installed } from './Installed';
+import { PanelsToCompare } from '../components/WrongPanel';
+import { pickerHref } from './wrongChip';
 import {
   backupHint,
   canProveOriginal,
@@ -1754,6 +1756,7 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
               ))}
             </ol>
           )}
+          {advice.wrongPanel && <PanelsToCompare ids={advice.wrongPanel.compare} />}
           {helpNote && <Note tone="info" title={helpNote.title}>{helpNote.body}</Note>}
         </>
       ) : (
@@ -1796,6 +1799,10 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
               <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('failure.chooseAnotherBackup')}</button>
             ) : advice.primaryAction === 'choose-undo' ? (
               <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('failure.chooseRestoreOption')}</button>
+            ) : advice.primaryAction === 'choose-panel' ? (
+              <Link className="btn ember" href={pickerHref(advice.wrongPanel?.looksLike?.id)}>
+                {advice.wrongPanel?.looksLike ? t('wrongPanel.chooseIt', { name: advice.wrongPanel.looksLike.name }) : t('wrongPanel.choose')}
+              </Link>
             ) : advice.primaryAction === 'by-hand' ? (
               <button type="button" className="btn ember" onClick={showByHand}>{t('failure.byHand')}</button>
             ) : (
@@ -1816,10 +1823,11 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
           {f.wrote && !f.pendingReset && advice.primaryAction !== 'review' && !startup && <CheckDetails session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} />}
           {advice.tips.length > 0 && <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>}
           {f.raw && <pre className="raw">{f.raw}</pre>}
-          {help && !f.wrote && !f.pendingReset && session.canUndo && advice.primaryAction !== 'help' && advice.primaryAction !== 'undo' && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && advice.primaryAction !== 'continue-restore' && (
+          {help && !f.wrote && !f.pendingReset && session.canUndo && advice.primaryAction !== 'help' && advice.primaryAction !== 'choose-panel' && advice.primaryAction !== 'undo' && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && advice.primaryAction !== 'continue-restore' && (
             <button type="button" className={`link ${x.moreUndo}`} onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
           )}
-          {help?.undoCli && !f.pendingReset && <p className="small" ref={byHandRef} tabIndex={-1}>{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
+          {/* its addresses are the chosen panel's: never beside another one */}
+          {help?.undoCli && !f.pendingReset && !advice.wrongPanel && <p className="small" ref={byHandRef} tabIndex={-1}>{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
           <TechLog s={s} />
         </Collapsible.Content>
       </Collapsible.Root>

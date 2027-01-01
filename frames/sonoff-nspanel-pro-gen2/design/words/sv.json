@@ -74,6 +74,7 @@
     }
   },
   "picker": {
+    "tell": "Kvadratisk, och modellnamnet slutar på ”Relay”. Utan ”Relay” är det den första NSPanel Pro, som Kiln inte kan installera på än.",
     "needs": [
       "En USB-C-datakabel (ansluts till den interna porten när kortet är lite vinklat)",
       "En liten krysskruvmejsel för att ta bort bakstyckets 4 skruvar och lossa de 4 övre skruvarna på kretskortet",

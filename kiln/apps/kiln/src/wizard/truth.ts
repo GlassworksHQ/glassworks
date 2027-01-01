@@ -13,10 +13,11 @@ import type { useKilnT } from '../i18n/kiln';
 import type { useText } from '../i18n/I18n';
 import type { DoneState, WizardState } from './state';
 import { needsReview } from './diagnosis';
+import { wrongPanel, type WrongPanel } from './wrongChip';
 
 export type ClientOs = 'win' | 'linux' | 'cros' | 'mac' | 'other';
 export type BackupStatus = 'none' | 'loader-only' | 'in-progress' | 'saved';
-export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'continue-restore' | 'choose-undo' | 'by-hand' | 'review' | 'finish-factory' | 'help';
+export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'continue-restore' | 'choose-undo' | 'by-hand' | 'review' | 'finish-factory' | 'help' | 'choose-panel';
 export type UndoPrimaryAction = 'continue' | 'choose-file' | 'wait';
 
 type KilnT = ReturnType<typeof useKilnT>;
@@ -26,6 +27,7 @@ export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'reco
   the?: KilnFrame['the'];
   wayBack?: KilnFrame['wayBack'];
   undo?: KilnFrame['undo'];
+  id?: KilnFrame['id'];
 };
 
 const EN_KEY_BY_TEXT = new Map<string, string>(
@@ -611,6 +613,8 @@ export interface FailureAdvice {
   announceBody: string;
   /** The frame's steps into recovery mode, when the panel has to go there again; `title`: which of its ways. */
   startOver?: { title?: string; steps: readonly string[] };
+  /** The panel in the Loader isn't the chosen one: which it may be, and what to compare. */
+  wrongPanel?: WrongPanel;
   driver?: string;
   driverOs: 'win' | 'linux' | 'other';
   notFoundSteps: NotFoundSteps;
@@ -801,6 +805,11 @@ export function failureAdvice(
     }
   }
 
+  const wrong = f.otherChip ? wrongPanel(frame?.id, f.otherChip) : undefined;
+  // one other panel has that chip, or the maker has no other to compare with
+  if (wrong?.looksLike) fix = t('wrongPanel.looksLikeFix');
+  else if (wrong && !wrong.compare.length) fix = t('explain.unknownPanel.fix');
+
   // Tips in "More help": replace WinUSB tip for serial ports and saved-backup tips when no backup exists or was refused.
   const tips: [string, string][] = f.tips.map(([title, body]) => {
     const tk = madeKey(title);
@@ -842,6 +851,9 @@ export function failureAdvice(
   if (pendingReset) {
     primaryAction = canFinishFactory ? 'finish-factory' : 'help';
     secondaryRetry = pendingReset.kind === 'clear-first';
+  } else if (wrong) {
+    primaryAction = 'choose-panel';
+    secondaryRetry = true;
   } else if (f.bootCheckStop?.interrupted) {
     primaryAction = 'continue-restore';
     secondaryChooseBackup = true;
@@ -884,11 +896,12 @@ export function failureAdvice(
     secondaryRetry,
     secondaryChooseBackup,
     secondaryByHand,
-    title: loaderCopyRefused ? t('failure.loaderCopy.title') : tx(f.title),
+    title: loaderCopyRefused ? t('failure.loaderCopy.title') : wrong?.looksLike ? t('wrongPanel.looksLike', { name: wrong.looksLike.name }) : tx(f.title),
     happened,
     fix,
     announceBody,
     ...(startOver ? { startOver } : {}),
+    ...(wrong ? { wrongPanel: wrong } : {}),
     driver,
     driverOs,
     notFoundSteps,

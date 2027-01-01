@@ -188,7 +188,7 @@ so its Updates line says each update asks for a tap). What is left in Home Assis
 `done-no-wifi` and `done-older-app` (it doesn't say). Whether Android optimized the app: `done-fast-checking`, `-yes`, `-no`, `-memory`,
 `-again` and `-unknown` (a real install has no such line on an Android version or processor type nobody measured). `done-all` has every warning at once. The error screen has one name per failure Kiln tells apart
 (`src/wizard/explain.ts`): `error` (it disconnected), `error-written` (after a verified write), `error-no-recovery`,
-`error-secure-boot`, `error-not-this-panel`, `error-usb-unreliable`, `error-download`, `error-release`, `error-no-release`, `error-not-started`, `error-adb-held`,
+`error-secure-boot`, `error-not-this-panel`, `error-wrong-chip`, `error-wrong-chip-known` (on a Wall Display X1i or X2i), `error-usb-unreliable`, `error-download`, `error-release`, `error-no-release`, `error-not-started`, `error-adb-held`,
 `error-loader-put-back` (unexpected boot data), `error-splash-logo`, `error-backup-verify`, `error-loader-unconfirmed`,
 `error-backup-refused`, `error-nothing-picked`, `error-earlier` (an earlier try may have written), `error-unknown` and
 `error-unknown-written`. The Mirror's test page has its own. The choice and Lemon Glass Panes: `?demo=image-choose` (the page's first screen), `image-choose-open`, `image-choose-panes`, `image-link`
