@@ -48,6 +48,7 @@
 .main > .card > [role="status"]:has(h1, h2) { display: grid; gap: inherit; }
 .main .lede { max-width: 30em; font-size: 17px; line-height: 1.45; text-wrap: pretty; }
 .main :is(.input, .select) { min-height: 46px; padding: 10px 14px; border-radius: 13px; background: var(--glass); }
+.main .pw .input { padding-right: 92px; } /* clear of Show and Hide (globals.css), which the line above would undo */
 .main .digits { font-size: 22px; letter-spacing: 0.16em; font-variant-numeric: tabular-nums; }
 .main .list { border-radius: 16px; background: var(--glass); }
 .main .opt { padding: 13px 16px; }

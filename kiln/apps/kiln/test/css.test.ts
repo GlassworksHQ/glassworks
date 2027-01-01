@@ -67,6 +67,13 @@ it('the report form and "Report a problem" have a finger\'s 44px on a phone', ()
   expect(read('../src/components/AdbKeyDialog.module.css')).toMatch(/max-width: 860px\) \{\s*\.trigger \{ min-height: 44px; \}/);
 });
 
+it('Show and Hide in a password field are as tall as the field, and clear of what is typed', () => {
+  expect(rules('.pw .eye')).toEqual([expect.objectContaining({ position: 'absolute', top: '0', bottom: '0', right: '0' })]);
+  expect(Number.parseInt(rules('.pw .input')[0]!['padding-right']!)).toBeGreaterThanOrEqual(90);
+  // the set-up page gives its fields a padding of its own
+  expect(readFileSync(new URL('../lan/lan.css', import.meta.url), 'utf8')).toMatch(/\.main \.pw \.input \{ padding-right: 92px; \}/);
+});
+
 it('Done card action buttons stretch consistently on phones', () => {
   const installedCss = readFileSync(new URL('../src/wizard/Installed.module.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   expect(installedCss).toMatch(/\.more\s*>\s*:global\(\.btn\)\s*\{\s*width:\s*100%;?\s*\}/);

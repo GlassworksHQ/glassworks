@@ -539,8 +539,9 @@ details > summary, .disclose { cursor: pointer; }
 .opt-tag { font: 500 10.5px/1 var(--f-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); border: 1px solid var(--edge); border-radius: 999px; padding: 3px 7px; }
 .wifi .input { background: var(--glass); }
 .pw { position: relative; display: block; }
-.pw .input { padding-right: 60px; }
-.pw .eye { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 13px; }
+/* room for the longest word, German "Verbergen"; the button is as tall as the field, for a finger */
+.pw .input { padding-right: 92px; }
+.pw .eye { position: absolute; top: 0; bottom: 0; right: 0; padding: 0 14px; font-size: 13px; }
 @media (max-width: 760px) { .route { grid-template-columns: auto minmax(0, 1fr); } .route .btn { grid-column: 1 / -1; } }
 
 
