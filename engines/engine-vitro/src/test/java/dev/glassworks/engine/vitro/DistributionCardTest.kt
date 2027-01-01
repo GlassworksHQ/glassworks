@@ -22,6 +22,8 @@ import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.PanelScrollView
+import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.viewport
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -234,6 +236,28 @@ class DistributionCardTest {
         put("sensor.pump", "500", "Heat pump")
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
         assertTrue(card.isLayoutRequested)
+    }
+
+    /** `ha-card` clips nothing: a name that can't get narrower runs past its card, in a stack on a page too. */
+    @Test fun aNameTooLongForItsCardRunsPastTheEdge() {
+        put("sensor.oven", "1.5", "The oven downstairs", unit = "kW")
+        val activity = org.robolectric.Robolectric.setupActivity(android.app.Activity::class.java)
+        val view = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(haConfig = { JSONObject().put("version", "2026.12.4") })
+            setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "panel", "cards": [{"type": "horizontal-stack", "cards": [
+                {"type": "distribution", "entities": ["sensor.oven"]}, {"type": "distribution", "entities": ["sensor.oven"]}]}]}]}""")), null)
+        }
+        activity.setContentView(view)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        view.size(150)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        view.size(150)
+        val card = view.each().filterIsInstance<DistributionCardView>().first()
+        assertTrue("the legend runs over", card.legend.overflows)
+        val chain = generateSequence<View>(card.legend) { it.parent as? View }.takeWhile { it !is PanelScrollView }.toList()
+        val clipping = chain.filterIsInstance<ViewGroup>().filter { it.clipChildren || it.clipToOutline || it.layerType == View.LAYER_TYPE_HARDWARE }
+        assertEquals("what still clips", emptyList<String>(), clipping.map { "${it.javaClass.simpleName} children=${it.clipChildren} outline=${it.clipToOutline} layer=${it.layerType}" })
     }
 
     private fun at(dp: Float): Context {
