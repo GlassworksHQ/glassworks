@@ -18,14 +18,12 @@ export function Field({ label, error, children }: { label: string; error?: strin
 }
 
 /** How to reach the person: an email address, for the reply, or a name on GitHub or Discord. Only maintainers see it. */
-export function ContactField({ value, onChange, error, mail = false, answers = false, disabled }: {
+export function ContactField({ value, onChange, error, mail = false, disabled }: {
   value: string;
   onChange: (e: { target: { value: string } }) => void;
   error?: string;
   /** Gather sends emails about a reply. Without that, no word about them. */
   mail?: boolean;
-  /** And they can be answered by email. */
-  answers?: boolean;
   disabled?: boolean;
 }) {
   const id = useId();
@@ -36,8 +34,10 @@ export function ContactField({ value, onChange, error, mail = false, answers = f
       <span><label htmlFor={id}>{t('report.contact.label')}</label></span>
       <input id={id} className="input" value={value} onChange={onChange} disabled={disabled} maxLength={CONTACT_MAX} placeholder={t('handoff.contactHint')} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
       <span id={`${id}-why`} className="small">
-        {!mail ? t('handoff.contactSeen') : mailAddress(value) ? t('handoff.contactMail') + (answers ? ' ' + t('handoff.contactAnswer') : '') : t('handoff.contactWhy')}
+        {!mail ? t('handoff.contactSeen') : mailAddress(value) ? t('handoff.contactMail') : t('handoff.contactWhy')}
       </span>
+      {/* in a new tab, so nothing typed is lost */}
+      {mail && mailAddress(value) && <a className="link contact-privacy" href="https://www.glassworks.dev/privacy#report-emails" target="_blank" rel="noreferrer">{t('handoff.contactPrivacy')}</a>}
       {error && <span className="status err" role="alert">{error}</span>}
     </div>
   );

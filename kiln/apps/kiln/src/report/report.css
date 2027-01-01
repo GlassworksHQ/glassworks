@@ -40,6 +40,8 @@
 .report-preview { display: grid; gap: 8px; border: 1px solid var(--edge); border-radius: 12px; padding: 12px 14px; background: var(--well); }
 .report-title { font-weight: 500; overflow-wrap: anywhere; }
 .report-preview pre { margin: 0; max-height: 40dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 500 12.5px/1.5 var(--f-mono); color: var(--muted); }
+.report-preview code { font: inherit; white-space: nowrap; color: var(--fg); }
+.link.contact-privacy { justify-self: start; align-self: flex-start; font-size: 13px; color: var(--muted); }
 .report-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 4px; }
 .sheet.report .report-foot .btn { margin-top: 0; }
 

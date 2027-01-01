@@ -12,6 +12,7 @@ import { drafts } from '../src/report/ReportForm';
 import { ReportProblem } from '../src/report/ReportButtons';
 import en from '../src/i18n/catalogs/kiln/en.json';
 import { describeReport } from '../../../../gather/worker/public/kiln-report.mjs';
+import privacy from '../../../../site/src/app/(site)/privacy/page.tsx?raw';
 import { readOffers, remember, submit, type Receipt, type ReportFacts, type Ticket } from '../src/report/handoff';
 
 const created = Date.parse('2026-12-29T12:00:00Z'), day = 24 * 3600_000;
@@ -64,12 +65,15 @@ describe('before sending', () => {
       expect(says()).not.toMatch(/We’ll email you/);
     }
     rerender(<ContactField mail value="robin@example.com" onChange={() => {}} />);
-    expect(says()).toMatch(/We’ll email you here when we have your report and when we reply. Anyone who can read this mailbox can read that\..*We delete your address with the report.*30 days/);
-    expect(says()).not.toMatch(/answer that email/);
-    rerender(<ContactField mail answers value="robin@example.com" onChange={() => {}} />);
-    expect(says()).toMatch(/If the email says so, you can just reply to it\. We keep your reply with the report, without attachments\. Our email service keeps your whole email, attachments too, for up to 30 days\.$/);
+    expect(says()).toMatch(/We’ll email you here when we have your report and when we reply\. Your address is never public, and we delete it with the report\.$/);
+    // The rest is on the privacy page, in a tab of its own: what was typed stays here.
+    const more = screen.getByRole('link', { name: 'More about privacy' });
+    expect([more.getAttribute('href'), more.getAttribute('target')]).toEqual(['https://www.glassworks.dev/privacy#report-emails', '_blank']);
+    const page = privacy.replace(/\s+/g, ' ');
+    for (const words of ['<li id="report-emails">', 'Anyone who can read the mailbox can read what we wrote', 'Resend sends these emails for us and keeps each one, with your address, for up to 30 days', 'of it and no attachments', 'keeps each one whole, with its attachments']) expect(page).toContain(words);
     rerender(<ContactField value="robin@example.com" onChange={() => {}} />); // no email service: who sees it, and no more
     expect(says()).toBe('Leave it blank to check for replies on your receipt.');
+    expect(screen.queryByRole('link')).toBeNull();
   });
 
   it.each([['robin@example.com', 'de'], ['robin on Discord', undefined], [undefined, undefined]])('asks for a mail to %s: %s', async (contact, mail) => {

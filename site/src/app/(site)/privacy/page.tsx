@@ -223,7 +223,7 @@ export default function PrivacyPage() {
             one day. Reports sent before this change keep the end they were promised, two weeks at most. Replies go with it. A boot image is deleted 24 hours after you send it. Incomplete uploads
             expire after 30 minutes without progress.
           </li>
-          <li>
+          <li id="report-emails">
             <b>Emails about your report.</b> Optional. If you leave an email address with a private Kiln report, Gather emails you
             once when the report arrives, with the device&rsquo;s name and the report&rsquo;s reference and nothing you wrote, and
             when we reply or ask something, at most five times until you answer one by email. A message you&rsquo;ve already seen in
@@ -231,7 +231,8 @@ export default function PrivacyPage() {
             mailbox can read what we wrote, and your phone may show its first words in a notification. Nothing else from your
             report is in the email. Its button works for up to a week, on any device. It also shows the panel model, where
             the install stopped and what we asked, but never your note, contact, log lines, answers or files. We don&rsquo;t track whether you open or click it.
-            We delete the address with the report. A fingerprint of it, from which it can&rsquo;t be read, stays with the
+            We delete the address with the report. Resend sends these emails for us and keeps each one, with your address, for up
+            to 30 days. A fingerprint of it, from which it can&rsquo;t be read, stays with the
             record of each email until the report is deleted and that day is over. You can stop the emails from the receipt or from any
             email. If you ask us never to email you again, we keep such a fingerprint for a year.
           </li>

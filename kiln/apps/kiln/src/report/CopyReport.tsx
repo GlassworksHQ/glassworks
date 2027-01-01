@@ -14,7 +14,10 @@ export function ReportPreview({ title, body }: Preview) {
   );
 }
 
-/** The same for a text that GitHub shows as Markdown: its headings as headings. Every other word is as it will be posted. */
+/** What is between backticks, as code. */
+const withCode = (text: string) => text.split('`').map((part, n) => (n % 2 ? <code key={n}>{part}</code> : part));
+
+/** The same for a text that GitHub shows as Markdown: its headings as headings, its code as code. Every word is as it will be posted. */
 export function IssuePreview({ title, body }: Preview) {
   const t = useSetupT();
   return (
@@ -26,7 +29,7 @@ export function IssuePreview({ title, body }: Preview) {
         return (
           <div key={part}>
             {heading && <h5>{first.slice(4)}</h5>}
-            <pre>{(heading ? rest : [first, ...rest]).join('\n')}</pre>
+            <pre>{withCode((heading ? rest : [first, ...rest]).join('\n'))}</pre>
           </div>
         );
       })}

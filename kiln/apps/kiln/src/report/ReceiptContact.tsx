@@ -66,7 +66,6 @@ export function ReceiptContact({ receipt, busy, problem, edited, save }: {
       >
         <ContactField
           mail={mails}
-          answers={offers.answers}
           value={value ?? ''}
           error={problem ? t('handoff.badContact') : undefined}
           disabled={busy}

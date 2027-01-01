@@ -331,7 +331,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
             )}</Field>
             <p className="small">{t('handoff.noSecrets')}</p>
             {subject.asks && <DeviceFields device={device} change={setDevice} busy={busy} />}
-            <ContactField mail={offers.mail} answers={offers.answers} value={contact} error={contactError} onChange={(e) => {
+            <ContactField mail={offers.mail} value={contact} error={contactError} onChange={(e) => {
               setContact(e.target.value);
               setRefused((r) => ({ ...r, contact: undefined }));
             }} />

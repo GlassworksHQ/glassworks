@@ -301,7 +301,7 @@ export async function readReceipt(ticket: Ticket, signal: AbortSignal, action?: 
   return result;
 }
 
-export type Promised = Pick<Offers, 'month' | 'every' | 'issues' | 'mail' | 'answers'>;
+export type Promised = Pick<Offers, 'month' | 'every' | 'issues' | 'mail'>;
 export const nothing: Promised = { month: false, mail: false };
 /**
  * What this Gather does, asked before anything is promised. No answer, or a Gather from before the question: a report
@@ -309,10 +309,10 @@ export const nothing: Promised = { month: false, mail: false };
  */
 export async function readOffers(signal: AbortSignal): Promise<Promised> {
   try {
-    const { month, every, mail, answers, confirms, issues } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
+    const { month, every, mail, confirms, issues } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
     // The words about emails say that there is one when the report came, too.
     const mails = month === true && mail === true && confirms === true;
-    return { month: month === true, ...(every === true ? { every } : {}), ...(issues === true && every === true && !IS_BETA_BUILD ? { issues } : {}), mail: mails, ...(mails && answers === true ? { answers } : {}) };
+    return { month: month === true, ...(every === true ? { every } : {}), ...(issues === true && every === true && !IS_BETA_BUILD ? { issues } : {}), mail: mails };
   } catch {
     return nothing;
   }

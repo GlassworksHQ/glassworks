@@ -110,6 +110,7 @@ describe('"Report a problem"', () => {
       },
     }]);
     expect(sheet().textContent).toMatch(/Reference K-7F3R9Q/);
+    expect(sheet().textContent).toContain('Waiting for a maintainer to read your report.');
     expect(sheet().textContent).toMatch(/after a month without activity, so .* at the earliest/);
     expect(tickets()).toHaveLength(1);
     expect(calls.every((c) => c.url.startsWith('https://gather.glassworks.dev/kiln-reports/'))).toBe(true);
@@ -471,10 +472,13 @@ describe('what becomes public', () => {
     expect(sheet().textContent).not.toMatch(/private report/); // not all of it is
     expect(theirs).toContain('We also open this short issue on GitHub.');
     expect(theirs).not.toMatch(/stranger|4 tries|more tries|Computer/i);
-    const shown = document.querySelectorAll('.report-both .report-preview')[1]!;
+    const shown = document.querySelectorAll('.report-both .report-preview')[1]!.cloneNode(true) as Element;
     const title = shown.querySelector('.report-title')!.textContent;
     expect([...shown.querySelectorAll('h5')].map((h) => h.textContent)).toEqual(['What happened', 'Facts', 'Reports']);
     expect(shown.textContent).not.toContain('###');
+    expect([...shown.querySelectorAll('code')].map((c) => c.textContent)).toEqual(['usbSilent', expect.stringMatching(/^K-/)]);
+    expect(shown.textContent).not.toContain('`');
+    shown.querySelectorAll('code').forEach((c) => { c.replaceWith('`' + c.textContent + '`'); });
     // Put back together it is the text, word for word.
     const text = [...shown.querySelectorAll(':scope > div')].map((d) => [d.querySelector('h5') && '### ' + d.querySelector('h5')!.textContent, d.querySelector('pre')!.textContent].filter(Boolean).join('\n')).join('\n\n');
     await sendBoth();
