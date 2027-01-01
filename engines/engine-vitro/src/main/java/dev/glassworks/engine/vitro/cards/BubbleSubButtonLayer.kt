@@ -484,7 +484,8 @@ internal class BubbleSubButtonView(
     private fun fitNumber() {
         if (slider?.dragging == false && numberRoom != measuredNumberRoom) requestLayout()
     }
-    private val numberRoom get() = (slider?.number?.textWidth ?: 0f) + if (withInfo && hasText) 16f else 0f
+    // types/slider/index.js:333-336 always moves nameContainer into sliderInfoWrapper, keeping margin-inline-end: 16px even when empty (styles.css:694).
+    private val numberRoom get() = (slider?.number?.textWidth ?: 0f) + if (withInfo) 16f else 0f
 
     /** Its `max-content` width. */
     fun naturalWidth(): Float {

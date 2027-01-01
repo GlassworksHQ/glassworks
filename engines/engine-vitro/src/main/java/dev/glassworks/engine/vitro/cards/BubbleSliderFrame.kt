@@ -136,7 +136,9 @@ internal class BubbleSliderFrame(
             val isLight = s?.domain == "light" && !raw.optBoolean("use_accent_color", false)
             val lightClass = if (inlineSub) lightHost else isLight
             val color = look.background(BubbleStyles.RANGE_FILL, inline = on || (lightClass && !inPopUp)) ?: base.first
-            val opacity = look.number(BubbleStyles.RANGE_FILL, "opacity", inline = !inPopUp && (lightClass || (on && isLight))) ?: base.second
+            // `.bubble-sub-button-slider .bubble-range-fill.slider-use-light-color` has 3 classes (`sub-button/styles.css:550`),
+            // beating a pop-up's 2-class confined `.bubble-range-fill:not(...)` rule for opacity while on.
+            val opacity = look.number(BubbleStyles.RANGE_FILL, "opacity", inline = (inlineSub && on && isLight) || (!inPopUp && (lightClass || (on && isLight)))) ?: base.second
             color to opacity
         }
         track.tint(fillLook)

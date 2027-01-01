@@ -808,4 +808,33 @@ class BubbleSubSliderTest {
         win.dismiss()
         ShadowLooper.idleMainLooper()
     }
+
+    /** Defect B: `types/slider/index.js:333-336` always moves `nameContainer` into `sliderInfoWrapper`, so an empty `nameContainer` still keeps its `margin-inline-end: 16px` (`styles.css:694`) in both bottom groups (`fill_width: false`) and the main row. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun inlineSliderWithButtonInfoAndNoTextKeepsNameContainerMarginWidth() {
+        store.putLocal(EntityState("input_number.desk", "40", mapOf("friendly_name" to "Desk", "min" to 0, "max" to 100, "step" to 1)))
+        store.putLocal(EntityState("input_number.wide", "123456.78", mapOf("friendly_name" to "Wide", "min" to 0, "max" to 999999, "step" to 0.01, "unit_of_measurement" to "kWh")))
+        store.putLocal(EntityState("switch.lamp", "off", mapOf("friendly_name" to "Lamp")))
+
+        // 1. Bottom group with fill_width: false and no name/state text.
+        val bottomCfg = JSONObject("""{"type":"custom:bubble-card","card_type":"button","rows":2,"entity":"switch.lamp","sub_button":{"bottom":[{"group":[{"sub_button_type":"slider","entity":"input_number.desk","always_visible":true,"show_button_info":true,"show_name":false,"icon":"mdi:tune","fill_width":false}],"justify_content":"start"}]}}""")
+        val bottomCard = BubbleCardView(testCtx(), LovelaceParser.parseCard(bottomCfg))
+        activity.setContentView(bottomCard)
+        layout(bottomCard, (324 * dp).roundToInt(), (120 * dp).roundToInt())
+        val bottomSub = bottomCard.subLayer!!.views.values.single()
+        val bottomNumW = ParityViews.all(bottomSub).filterIsInstance<BubbleSliderFrame>().single().number.textWidth
+        // 24 (2*12 padding) + 20 (icon-without-state) + 16 (empty nameContainer margin-inline-end) + number width.
+        assertEquals("bottom fill_width:false inline slider keeps 16px nameContainer margin", 60f + bottomNumW, bottomSub.width / dp, 1.5f)
+
+        // 2. Main row with fill_width: false, no name/state text, and a value wide enough to exceed the 96px min-width.
+        val mainCfg = JSONObject("""{"type":"custom:bubble-card","card_type":"button","entity":"switch.lamp","sub_button":[{"sub_button_type":"slider","entity":"input_number.wide","always_visible":true,"show_button_info":true,"show_name":false,"icon":"mdi:tune","fill_width":false}]}""")
+        val mainCard = BubbleCardView(testCtx(), LovelaceParser.parseCard(mainCfg))
+        activity.setContentView(mainCard)
+        layout(mainCard, (324 * dp).roundToInt(), (50 * dp).roundToInt())
+        val mainSub = mainCard.subLayer!!.atEnd.single()
+        val mainNumW = ParityViews.all(mainSub).filterIsInstance<BubbleSliderFrame>().single().number.textWidth
+        assertTrue("test setup expects wide number ($mainNumW) so content exceeds 96dp min-width", 60f + mainNumW > 96f)
+        assertEquals("main-row inline slider keeps 16px nameContainer margin", 60f + mainNumW, mainSub.width / dp, 1.5f)
+    }
 }
