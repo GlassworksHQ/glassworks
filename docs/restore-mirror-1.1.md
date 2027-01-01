@@ -51,15 +51,15 @@ Go on only if all of this is true:
 2. The sizes are exactly those in the table in [Step 4](#step-4-find-the-mirrors-disk).
 3. The last command prints `0`. Anything else means the backup was made with Glassworks already installed.
 
-`"bootWasPatched": false` in `backup.json` isn't enough on this Mirror: it describes `boot_a`, which Glassworks never changes.
+**These checks can't see everything.** Kiln also refuses a backup whose `boot_b` or `boot` is already patched, and you can't tell that here. So don't use a backup made after any install or Undo attempt, even one that stopped partway. `"bootWasPatched": false` in `backup.json` doesn't settle it: on this Mirror it describes `boot_a`, which Glassworks never changes.
 
 ## Step 2: Look for a waiting request
 
-If `misc` holds a request for recovery, the Mirror's own system follows it and waits there. Follow [Clear a waiting request](../frames/lululemon-mirror-1.1/research/undo.md#clear-a-waiting-request) until the page says *No boot-recovery BCB* or *BCB cleared & verified*, then click **Disconnect**. (Clearing these bytes by hand is `verified`. The page's own buttons are `untested` on a real Mirror.)
+If `misc` holds a request for recovery, the Mirror's own system follows it and waits there. Follow [Clear a waiting request](../frames/lululemon-mirror-1.1/research/undo.md#clear-a-waiting-request) until the page says *No boot-recovery BCB* or *BCB cleared & verified*, but don't click **Disconnect** yet. (Clearing these bytes by hand is `verified`. The page's own buttons are `untested` on a real Mirror.)
 
-The page only knows `boot-recovery`. If Kiln named another request, stop and [open an issue](https://github.com/GlassworksHQ/glassworks/issues).
+The page only recognizes `boot-recovery`, so look for any other request yourself. If you cleared one, click **Inspect misc BCB (Read-Only)** again first. In the page's terminal, find `md.b 0x43000000 0x100` and the two lines under it that start with `43000000:` and `43000010:`. All 32 values in them must be `00`. If not, stop and [open an issue](https://github.com/GlassworksHQ/glassworks/issues).
 
-The Mirror now waits at `u-boot=>`. **Don't unplug or start it until Step 6.** A start can bring the request back.
+Then click **Disconnect**. The Mirror now waits at `u-boot=>`. **Don't unplug or start it until Step 6.** A start can bring the request back.
 
 ## Step 3: Show the Mirror's storage to the computer
 
@@ -88,10 +88,16 @@ There is no 32 MiB read limit here, unlike on the [Rockchip panels](restore-rock
 On the computer (`untested`):
 
 ```sh
-lsblk -o NAME,SIZE,START,PARTLABEL,MOUNTPOINTS
+lsblk -o NAME,SIZE,PARTLABEL,MOUNTPOINTS
 ```
 
-Find the disk of about 14.6 GiB (15.7 GB) with 12 partitions and the names below. **`sdX` on this page stands for its name: replace it every time.** Check the number, name, and start of each of these:
+Find the disk of about 14.6 GiB (15.7 GB) with 12 partitions and the names below. **`sdX` on this page stands for its name: replace it every time.** Then show where its partitions start:
+
+```sh
+grep . /sys/class/block/sdX*/start
+```
+
+Check the number, name, and start of each of these:
 
 | Partition | Name | Start (512-byte sectors) | Size in bytes | File |
 |---|---|---:|---:|---|
@@ -118,38 +124,43 @@ sudo cmp vbmeta_a.img /dev/sdX11
 
 Run one command at a time, in this order. Each check must print nothing. All of it is `untested` from a computer: nobody has written to a Mirror through `ums`.
 
-1. **Keep what is there now.** These files can hold personal data, so don't share them.
+`test -b` and `nocreat` keep a write from landing in an ordinary file when the disk is gone. **If a write shows an error, or prints nothing at all, it didn't happen:** go to [If it stops partway](#if-it-stops-partway).
+
+1. **Keep what is there now.** These files can hold personal data, so don't share them. The sizes at the end must be `4194304`, `4096`, and `67108864`.
 
    ```sh
-   sudo dd if=/dev/sdX9 of=before-userdata-start.img bs=1M count=4
-   sudo dd if=/dev/sdX of=before-uboot_env.img bs=4096 skip=1024 count=1
-   sudo dd if=/dev/sdX4 of=before-boot_b.img bs=1M
+   sudo dd if=/dev/sdX9 of=before-userdata-start.img bs=1M count=4 conv=excl
+   sudo dd if=/dev/sdX of=before-uboot_env.img bs=4096 skip=1024 count=1 conv=excl
+   sudo dd if=/dev/sdX4 of=before-boot_b.img bs=1M conv=excl
+   stat -c '%n %s' before-userdata-start.img before-uboot_env.img before-boot_b.img
    ```
+
+   If it says `File exists`, you saved that one on an earlier try: **keep that file and go on.** It holds what was there before the first write. Only if a size is wrong and you haven't written anything yet, delete that file and save it again.
 
 2. **Erase the first 4 KiB of `userdata`.** This is the first write.
 
    ```sh
-   sudo dd if=/dev/zero of=/dev/sdX9 bs=4096 count=1 conv=fsync
+   test -b /dev/sdX9 && sudo dd if=/dev/zero of=/dev/sdX9 bs=4096 count=1 conv=fsync,nocreat
    ```
 
 3. **Erase the first 4 MiB of `userdata`, and check it.**
 
    ```sh
-   sudo dd if=/dev/zero of=/dev/sdX9 bs=1M count=4 conv=fsync
+   test -b /dev/sdX9 && sudo dd if=/dev/zero of=/dev/sdX9 bs=1M count=4 conv=fsync,nocreat
    sudo dd if=/dev/sdX9 bs=1M count=4 iflag=direct status=none | cmp -n 4194304 - /dev/zero
    ```
 
 4. **Restore the U-Boot environment, and check it.** This one goes to the whole disk, `sdX` without a number. `seek=1024` puts it at `0x400000`.
 
    ```sh
-   sudo dd if=uboot_env.img of=/dev/sdX bs=4096 seek=1024 count=1 conv=fsync
+   test -b /dev/sdX && sudo dd if=uboot_env.img of=/dev/sdX bs=4096 seek=1024 count=1 conv=fsync,nocreat
    sudo dd if=/dev/sdX bs=4096 skip=1024 count=1 iflag=direct status=none | cmp - uboot_env.img
    ```
 
 5. **Restore `boot_b`, and check it.**
 
    ```sh
-   sudo dd if=boot_b.img of=/dev/sdX4 bs=1M conv=fsync
+   test -b /dev/sdX4 && sudo dd if=boot_b.img of=/dev/sdX4 bs=1M conv=fsync,nocreat
    sudo dd if=/dev/sdX4 bs=1M iflag=direct status=none | cmp - boot_b.img
    ```
 
@@ -165,9 +176,13 @@ Only after every check in Step 5 printed nothing (`untested`):
 
 ## If it stops partway
 
-**Don't unplug or start the Mirror.** Run the failed command again, then go on from there. Writing the same thing twice does no harm. If it keeps failing, leave the Mirror at `u-boot=>` and [open an issue](https://github.com/GlassworksHQ/glassworks/issues) without serial numbers, addresses, or Wi-Fi names.
+**Don't unplug or start the Mirror.**
 
-If the Mirror lost power, start again at Step 2. What it shows in the meantime, from [the research notes](../frames/lululemon-mirror-1.1/research/undo.md#how-we-got-here) (simulated, `untested` on a real Mirror):
+**If the USB disk disappeared,** press Ctrl+C in the serial terminal and run `ums 0 mmc 2` again. Then **repeat all of Step 4 before any write**: the Mirror can come back under another name, and the old name can now be another disk.
+
+Then run the failed command again and go on from there. Writing the same thing twice does no harm. If it keeps failing, leave the Mirror at `u-boot=>` and [open an issue](https://github.com/GlassworksHQ/glassworks/issues) without serial numbers, addresses, or Wi-Fi names.
+
+If the Mirror lost power, start again at Step 2 and keep the three `before-` files you already have. What it shows in the meantime, from [the research notes](../frames/lululemon-mirror-1.1/research/undo.md#how-we-got-here) (simulated, `untested` on a real Mirror):
 
 | Stopped after | What the Mirror starts |
 |---|---|

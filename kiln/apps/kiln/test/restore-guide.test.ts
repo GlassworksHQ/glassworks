@@ -379,9 +379,13 @@ describe('manual restore guide for the Mirror 1.1', () => {
       { from: '/dev/zero', to: `/dev/${dev('userdata')}`, at: 0, bytes: 4 * MiB },
       ...mirror11.backup.restore.map((p) => ({ from: `${p}.img`, ...parts[p as keyof typeof parts] })),
     ]);
-    for (const w of writes) expect(w.line).toContain('conv=fsync');
+    // never an ordinary file in /dev when the disk is gone: the read-back would then compare that file and pass
+    for (const w of writes) {
+      expect(w.line.startsWith(`test -b ${w.to} && sudo dd `), w.line).toBe(true);
+      expect(w.line.endsWith(' conv=fsync,nocreat'), w.line).toBe(true);
+    }
     // no other way to write a disk, on the computer or at the U-Boot prompt
-    for (const l of commands) expect(l).toMatch(/^(sudo (dd|cmp) |sha256sum -c |stat -c |grep -a -c |lsblk )/);
+    for (const l of commands) expect(l).toMatch(/^((test -b \/dev\/sdX\d* && )?sudo dd |sudo cmp |sha256sum -c |stat -c |grep -a -c |lsblk |grep \. \/sys\/class\/block\/sdX\*\/start$)/);
     expect(commands.filter((l) => />|\btee\b/.test(l))).toEqual([]);
     const uboot = [...guide.matchAll(/^ *```text\n([\s\S]*?)^ *```$/gm)].flatMap((m) => m[1]!.split('\n').map((l) => l.trim()).filter(Boolean));
     expect(uboot).toEqual(['mmc dev 2', 'mmc part', 'ums 0 mmc 2']);
@@ -400,10 +404,19 @@ describe('manual restore guide for the Mirror 1.1', () => {
     const first = commands.findIndex((l) => /\bof=\/dev\//.test(l));
     expect(commands.slice(0, first)).toEqual(expect.arrayContaining([
       `sudo cmp vbmeta_a.img /dev/${dev('vbmeta_a')}`,
-      `sudo dd if=/dev/${dev('userdata')} of=before-userdata-start.img bs=1M count=4`,
-      `sudo dd if=/dev/sdX of=before-uboot_env.img bs=4096 skip=${UBOOT_ENV_OFFSET / 4096} count=1`,
-      `sudo dd if=/dev/${dev('boot_b')} of=before-boot_b.img bs=1M`,
+      `sudo dd if=/dev/${dev('userdata')} of=before-userdata-start.img bs=1M count=4 conv=excl`,
+      `sudo dd if=/dev/sdX of=before-uboot_env.img bs=4096 skip=${UBOOT_ENV_OFFSET / 4096} count=1 conv=excl`,
+      `sudo dd if=/dev/${dev('boot_b')} of=before-boot_b.img bs=1M conv=excl`,
     ]));
+    // a second run, after a power cut, must not replace what was there with what the first run left
+    for (const l of commands.filter((c) => c.includes(' of=before-'))) expect(l).toMatch(/ conv=excl$/);
+    expect(guide).toContain(`\`${4 * MiB}\`, \`${UBOOT_ENV_SIZE}\`, and \`${MIRROR11_PARTS.boot_b}\``);
+  });
+
+  it('after the USB disk went away: all of Step 4 again before a write, and the saved files stay', () => {
+    const partway = headingSection(guide, 'if-it-stops-partway');
+    expect(partway).toMatch(/USB disk disappeared.*`ums 0 mmc 2`.*repeat all of Step 4 before any write/s);
+    expect(partway).toMatch(/lost power.*keep the three `before-` files/);
   });
 
   it('has the backup\'s name and marker, and says of every command whether anyone ran it', () => {
