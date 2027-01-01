@@ -98,6 +98,7 @@
     "usbConnectStep": "**Podłącz kabel danych micro-USB** z tego komputera do wewnętrznego gniazda na dole płytki (zostaw tylny moduł zasilania odłączony) i **poczekaj, aż panel się uruchomi**."
   },
   "picker": {
+    "tell": "Wysoki, a nazwa modelu zaczyna się od NSPanel120.",
     "needs": [
       "Kabel danych micro-USB–USB-A (jedyne gniazdo USB jest w obudowie)",
       "Mały śrubokręt krzyżakowy i plastikowy podważak do tylnej pokrywy",

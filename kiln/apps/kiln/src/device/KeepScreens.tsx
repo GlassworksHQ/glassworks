@@ -52,7 +52,7 @@ function Connect({ f, s, d = f.frame }: P) {
   const reading = at !== undefined && !s.connecting;
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('keep.title', { the: d.the })}</h2>
+      <h1 id="h">{t('keep.title', { the: d.the })}</h1>
       <p className="lede">{t('keep.lede', { the: d.the })}</p>
       {reading ? (
         <ol className="join" aria-live="polite">
@@ -86,7 +86,7 @@ function Restarted({ f, s, d = f.frame }: P) {
   const k = s.key as Extract<KeyStep, { state: 'held' } | { state: 'none' } | { state: 'unreachable' }>;
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{cap(t('keep.restarting', { the: d.the }))}</h2>
+      <h1 id="h">{cap(t('keep.restarting', { the: d.the }))}</h1>
       <p className="lede">
         {tx(connectAndPick(d))}
         {k.state === 'none' ? ` ${t('keep.notAdded')}` : k.state === 'unreachable' ? ` ${t('keep.asksOnce')}` : ''}
@@ -111,7 +111,7 @@ function Unreachable({ f, s, d = f.frame }: P) {
   const old = k.why === 'old-app';
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{old ? t('keep.old.title') : t('keep.unreachable.title', { short: d.short })}</h2>
+      <h1 id="h">{old ? t('keep.old.title') : t('keep.unreachable.title', { short: d.short })}</h1>
       <p className="lede">{t('keep.unreachable.lede')}</p>
       <p className="small">{old ? t('keep.old.body', { app: k.app ?? '' }) : t('keep.unreachable.body')}</p>
       <HaAsksOnce d={d} />

@@ -55,6 +55,34 @@ Glassworks on the **Dahua VTH5341G-W** (`DHI-VTH5341G-W`): a 10-inch `1024 × 60
 4. Kiln backs up `gpt`, `uboot`, `misc`, `resource`, `boot`, and `recovery`, patches only `boot` with Magisk v31.1 + `glassworks_agent` + a `1024 × 600` splash, and provisions Glassworks while masking all 22 stock Dahua/VTH/Lamy apps in RAM via a reversible Magisk module.
 5. **Undo & future updates** reboot into stock U-Boot Loader over ADB (`svc power reboot loader`) with no tools or cover removal required, and restore stock `boot.img`.
 
+### One-time setup for your computer
+
+In MaskROM and RockUSB Loader mode, the panel's screen stays dark and Chrome lists it as `Rockchip MaskROM / Loader (2207:330d)`. On a Mac there is nothing extra to set up. Windows and Linux need a one-time setup before Chrome or Edge can open it:
+
+| Operating system | One-time preparation |
+|---|---|
+| **macOS** | None. If you have `adb` installed, run `adb kill-server` first so nothing else holds the USB connection. |
+| **Windows** | Follow the [Zadig steps below](#windows-winusb-driver-with-zadig) once the panel is in MaskROM mode (screen dark). |
+| **Linux** | Save the udev rules below to `/etc/udev/rules.d/51-dahua-vth5341g.rules`, run `sudo udevadm control --reload`, and stop `adb` if it is running (`adb kill-server`). Then power-cycle the panel back into MaskROM mode (`TP1`–`TP2`) and reconnect it. |
+
+```
+SUBSYSTEM=="usb", ATTR{idVendor}=="2207", ATTR{idProduct}=="330d", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="2207", ATTR{idProduct}=="0006", MODE="0660", TAG+="uaccess"
+```
+
+#### Windows: WinUSB driver with Zadig
+
+Chrome and Edge on Windows can only talk to Rockchip MaskROM and RockUSB Loader through Microsoft's **WinUSB** driver. Before opening Zadig, make sure the panel is actually in MaskROM mode (**screen completely dark** after bridging `TP1`–`TP2` during PoE/12 V power-on and removing the bridge)—otherwise Zadig will not list `2207:330d`.
+
+1. Download and open **[Zadig](https://zadig.akeo.ie/)**.
+2. In the top menu, click **Options** and check **List All Devices**.
+3. Open the large device dropdown at the top and select the panel. Look at the **USB ID** boxes right below the dropdown to confirm you picked the right device: it must read **`2207`** and **`330D`** (the device name in the dropdown varies depending on existing drivers—for example `Rockusb Device`, `Class for rockusb devices`, or `Unknown Device`).
+4. To the right of the green arrow, make sure the target driver is set to **WinUSB** (use the up/down arrows next to the box if another driver is selected).
+5. Click **Install Driver** (or **Replace Driver** if a Rockchip driver is already installed) and wait for Zadig to finish.
+6. Close Zadig, unplug PoE/12 V power and Micro-USB, put the panel back in MaskROM mode (`TP1`–`TP2` for ~2 seconds, then remove the bridge), and click **Connect** in Kiln.
+
+Replacing Rockchip's driver with WinUSB stops `RKDevTool` from seeing the panel until you roll the driver back in Device Manager.
+
 ## Research notes
 
 - [Hardware bring-up & MaskROM notes](research/hardware.md)

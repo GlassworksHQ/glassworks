@@ -44,6 +44,22 @@ internal object ManageStage {
         return stage("", s.lit, s.level, HTML.fill("big", "off" to off(!s.lit), "long" to " long", "text" to s.word, "label" to s.label))
     }
 
+    /**
+     * The value a tap on − ([LOWER]) or + ([HIGHER]) gives [s], from what the panel has now: the page it was tapped on may be
+     * from before someone else set it. Null for anything else.
+     */
+    fun stepped(s: SettingsItem.Slider, step: String): String? {
+        val by = (s.max - s.min) / LITTLE
+        return when (step) {
+            LOWER -> sent(at(s, s.value() - by))
+            HIGHER -> sent(at(s, s.value() + by))
+            else -> null
+        }
+    }
+
+    /** [v] on [s]'s own steps, and between its ends. */
+    private fun at(s: SettingsItem.Slider, v: Float): Float = (s.min + ((v - s.min) / s.step).roundToInt() * s.step).coerceIn(s.min, s.max)
+
     /** A number, and the ways to set it: ten heights on the light, a little lower and a little higher. [fields]: what a form sends besides the value, or null while something else sets it. [id]: the place of its two buttons, where the page opens after one was pressed. */
     fun dial(over: LampDial, fields: String?, id: String): String {
         val s = over.slider
@@ -51,12 +67,10 @@ internal object ManageStage {
         val number = HTML.fill("big", "off" to off(!over.lit()), "long" to "", "text" to whole(now), "label" to over.label())
         val level = (now / s.max).coerceIn(0f, 1f)
         if (fields == null) return stage(" dial", over.lit(), level, number)
-        fun at(v: Float): Float = (s.min + ((v - s.min) / s.step).roundToInt() * s.step).coerceIn(s.min, s.max)
-        val by = (s.max - s.min) / LITTLE
-        val steps = (1..HEIGHTS).map { at(s.max * it / HEIGHTS) }.distinct().joinToString("") { v ->
+        val steps = (1..HEIGHTS).map { at(s, s.max * it / HEIGHTS) }.distinct().joinToString("") { v ->
             HTML.fill("step", "value" to sent(v), "number" to whole(v), "shown" to s.shown(v))
         }
-        val turn = HTML.fill("turn", "id" to id, "title" to "${s.title}, ${s.shown(now)}", "fields_html" to fields, "lower" to sent(at(now - by)), "higher" to sent(at(now + by)),
+        val turn = HTML.fill("turn", "id" to id, "title" to "${s.title}, ${s.shown(now)}", "fields_html" to fields, "step" to STEP, "lower" to LOWER, "higher" to HIGHER,
             "lower_label" to settingsText("settings.stage.lower"), "higher_label" to settingsText("settings.stage.higher"),
             "least_html" to if (now <= s.min) " disabled" else "", "most_html" to if (now >= s.max) " disabled" else "")
         return stage(" dial", over.lit(), level, turn + number + HTML.fill("steps", "title" to s.title, "fields_html" to fields, "steps_html" to steps))
@@ -69,6 +83,10 @@ internal object ManageStage {
     private fun whole(v: Float) = String.format(Locale.ROOT, "%d", v.roundToInt())
     private fun sent(v: Float) = if (v == v.roundToInt().toFloat()) whole(v) else v.toString()
 
+    /** The form field of the two buttons, and what each sends in it. */
+    const val STEP = "step"
+    const val LOWER = "lower"
+    const val HIGHER = "higher"
     private const val HEIGHTS = 10
     /** A tap on − or + moves it by one part of this many. */
     private const val LITTLE = 20

@@ -91,6 +91,7 @@
     "usbConnectStep": "**Sluit een micro-USB-datakabel** vanaf deze computer aan op de interne aansluiting onderaan de printplaat (laat de achterste voedingsdoos losgekoppeld) en **wacht tot het paneel is opgestart**."
   },
   "picker": {
+    "tell": "Hoog, en de modelnaam begint met NSPanel120.",
     "needs": [
       "Een micro-USB-naar-USB-A-datakabel (de enige USB-aansluiting zit in de behuizing)",
       "Een kleine kruiskopschroevendraaier en een plastic spudger voor de achterkap",

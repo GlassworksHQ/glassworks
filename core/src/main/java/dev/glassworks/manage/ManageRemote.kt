@@ -51,7 +51,7 @@ class ManageRemote(
     fun handle(req: HttpRequest, session: String, who: String): ManageFleet.Answer = when (req.path) {
         PICTURE -> picture(req, session, who)
         START -> if (req.form[WATCH] == "1") watching(session, who) else start(session, who)
-        TOUCH -> held(session) { touch(req.form["g"].orEmpty()) }
+        TOUCH -> held(session) { touch(req.form["g"].orEmpty(), req.form[SEEN]?.toLongOrNull()) }
         KEY -> held(session) { key(req.form["k"].orEmpty()) }
         STOP -> { stop(session, req.form[WATCH]); ok() }
         else -> no(404, manageText("manage.error.notFound"))
@@ -165,7 +165,9 @@ class ManageRemote(
         if (!mine && (watches || req.form["live"] == "1")) return ended()
         // Asked again once it's drawn: Stop at the panel, or Security, may have come while it was, and then it doesn't go out.
         if (watches) return fleet.picture(PanelScreen.SMALL, null, awake = true).takeIf { still() } ?: ended()
-        return fleet.picture(PanelScreen.FULL, if (mine) null else who)
+        // When this one was asked for, by the panel's clock: a touch says which picture it was made on ([touch]).
+        val seen = monoMs().toString()
+        return fleet.picture(PanelScreen.FULL, if (mine) null else who).let { ManageFleet.Answer(it.status, it.json, it.bytes, it.type, it.headers + (SEEN_HEADER to seen)) }
     }
 
     private fun held(session: String, act: () -> ManageFleet.Answer): ManageFleet.Answer {
@@ -177,8 +179,13 @@ class ManageRemote(
         return act()
     }
 
-    private fun touch(g: String): ManageFleet.Answer {
+    /**
+     * [seen]: the picture it was made on. The page sends none on an old one, but a slow network can hold a touch up on its way,
+     * and by then something else may be there.
+     */
+    private fun touch(g: String, seen: Long?): ManageFleet.Answer {
         val gesture = Gesture.read(g) ?: return no(400, manageText("manage.remote.badTouch"))
+        if (seen != null && monoMs() - seen > FRESH_MS + gesture.points.last().atMs) return no(409, remoteSlow())
         return wait { done -> host.screen!!.touch(gesture, done) }
     }
 
@@ -247,6 +254,13 @@ class ManageRemote(
         /** The form field that says it's about watching, and how long that lasts each time it's asked for. */
         const val WATCH = "watch"
         const val WATCH_MS = 2 * 60_000L
+
+        /** The form field and the header that say which picture a touch was made on: when it was asked for. */
+        const val SEEN = "seen"
+        const val SEEN_HEADER = "X-Glassworks-Seen"
+
+        /** How old that picture may be for a touch to land: what the page allows (remote-core.js' STALE_MS), and the way here. */
+        const val FRESH_MS = 10_000L
 
         /** How long the panel may take over one gesture: the gesture itself, and then some. */
         private const val TOUCH_MS = Gesture.MAX_MS + 5_000L

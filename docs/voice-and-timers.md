@@ -25,8 +25,8 @@ The pane handles `last_used`. For `preferred` or a named pipeline, an immediate 
 
 You need an Assist pipeline configured in Home Assistant (*Settings → Voice assistants*).
 
-1. **Enable the Voice pane.** Turn Voice on during first-boot setup, in the panel's settings menu (**Settings → Panes → Assist**), on the [Manage page](manage.md), or by enabling and toggling the **Voice** switch on the panel's device page in Home Assistant.
-2. **Choose your pipeline and wake word.** Open the panel's ESPHome device page in Home Assistant and pick your **Assist pipeline** and **Wake word**. You can also pick the wake word from the panel's own Assist settings page.
+1. **Enable the Voice pane.** Turn Voice on during first-boot setup, in the panel's settings menu (**Settings → Panes → Voice**), on the [Manage page](manage.md), or by enabling and toggling the **Voice** switch on the panel's device page in Home Assistant.
+2. **Choose your pipeline and wake word.** Open the panel's ESPHome device page in Home Assistant and pick your **Assist pipeline** and **Wake word**. You can also pick the wake word from the panel's own Voice settings page.
 3. **Wait a moment for the first model download.** The first time you select a wake word, the panel downloads the official microWakeWord model from GitHub and verifies its SHA-256 checksum automatically.
 
 ### Supported wake words
@@ -47,12 +47,12 @@ You can use two wake words at once, for example "Okay Nabu" for quick local comm
 1. Open the panel's device page in Home Assistant.
 2. Pick your second word under **Wake word 2** and its assistant under **Assistant 2**.
 
-The panel answers each word with its own assistant, and a follow-up question stays with the assistant that asked it. The panel's Assist page and the Manage page show both words.
+The panel answers each word with its own assistant, and a follow-up question stays with the assistant that asked it. The panel's Voice page and the Manage page show both words.
 
 - **You pick the second word in Home Assistant,** and the first one there too while you use two. Home Assistant doesn't take a second word from the panel, so a pick on the panel would get the wrong assistant.
 - **Tapping to talk uses the first assistant.**
 - **Your own wake word can be either of the two.** If you remove it or replace it with another phrase while it is the second one, the panel goes on with the first, and you pick a second again in Home Assistant.
-- **Wake word threshold is for the first word.** The second uses its model's own. If you use only one word and picked it under **Wake word 2**, the panel can't always tell, and then the threshold is for that word. The Assist page says so when the slider has no effect.
+- **Wake word threshold is for the first word.** The second uses its model's own. If you use only one word and picked it under **Wake word 2**, the panel can't always tell, and then the threshold is for that word. The Voice page says so when the slider has no effect.
 - **Removed the panel from Home Assistant and added it again?** If the wake word selects then say **No wake word** while the panel still listens, pick your words there again, **Wake word** first. If you start with **Wake word 2**, the same word can show up under **Wake word** too, and the first assistant answers it. Change **Wake word**, and it's right again.
 - **The second check of wake words (below), if you use it, needs both words to be ones Home Assistant can check.** With your own word as one of them, it is off for both.
 - **Some panels listen for one word for now:** the Aqara S1 Plus, SONOFF NSPanel Pro 120 and NSPanel Pro (Gen 2), Dahua VTH5341G-W, and Shelly Wall Display X1i and X2i. We want to [measure what a second one costs](research/two-wake-words.md) on them first. Home Assistant shows the second select there too, but it goes back to **No wake word** while **Wake word** is set.
@@ -79,7 +79,7 @@ To find out what woke the panel, open **Settings → Apps → Voice Support → 
 You can add one more microWakeWord model of your own, for example a German word or one you trained yourself. It is the same kind of model ESPHome's `micro_wake_word` loads from a URL, so a model you already use on an ESPHome voice satellite works here too.
 
 1. **Host the model.** You need its manifest (a small `.json` file) and the `.tflite` file it names, next to each other on a web server the panel can reach. Home Assistant works: put both in `/config/www/` and use `http://homeassistant.local:8123/local/hey_computer.json`. The manifest has to be a microWakeWord version 2 one (`"version": 2`), with the word under `wake_word`, the file under `model`, and `probability_cutoff` and `sliding_window_size` under `micro`. The panel takes the cutoff and the window from the manifest.
-2. **Add it on the Manage page.** Open **Voice**, then **Custom wake word**, and paste the manifest's address under **Manifest address**. The page shows each step as it happens (reading the manifest, downloading the model with a progress bar, checking it) and, once it is on the panel, the word, its cutoff and window, and the model's SHA-256. If something goes wrong it says why, and **Add it again** tries once more. The same field is on the panel under **Settings → Panes → Assist**.
+2. **Add it on the Manage page.** Open **Voice**, then **Custom wake word**, and paste the manifest's address under **Manifest address**. The page shows each step as it happens (reading the manifest, downloading the model with a progress bar, checking it) and, once it is on the panel, the word, its cutoff and window, and the model's SHA-256. If something goes wrong it says why, and **Add it again** tries once more. The same field is on the panel under **Settings → Panes → Voice**.
 3. **Pick it.** The word now appears in Home Assistant's **Wake word** select next to the four official ones, and under **Wake word** on the Manage page. Home Assistant reads the list again by itself when the panel connects, so give it a few seconds.
 
 Things to know:
@@ -96,7 +96,7 @@ Things to know:
 The panel plays a chime when it hears the wake word and another when a timer finishes. You can replace either with a sound of your own, for example the one your ESPHome voice satellites already use.
 
 1. **Host the file** on a web server the panel can reach. Home Assistant works: put it in `/config/www/` and use `http://homeassistant.local:8123/local/my_wake_beep.wav`.
-2. **Paste the address** on the [Manage page](manage.md) under **Voice**, then **Sounds**: **Your own wake sound** or **Your own timer sound**. The same fields are on the panel under **Settings → Panes → Assist**.
+2. **Paste the address** on the [Manage page](manage.md) under **Voice**, then **Sounds**: **Your own wake sound** or **Your own timer sound**. The same fields are on the panel under **Settings → Panes → Voice**.
 
 Things to know:
 
@@ -112,7 +112,7 @@ Things to know:
 You can ask the panel and hear the answer from any speaker in Home Assistant: a Sonos, a HomePod, a player in Music Assistant, or another Glassworks panel. The difference comes after a question. With another Glassworks panel, this one can listen for your answer by itself. With any other speaker, you tap the panel or say the wake word, or [set it to listen by itself](#answering-hands-free).
 
 1. **Let the panel use the speaker.** In Home Assistant, open **Settings → Devices & services → ESPHome**, choose the panel's options, and turn on **Allow the device to perform Home Assistant actions**. This covers every action, not only speakers.
-2. **Tap Find** on the panel under **Settings → Panes → Assist**, or on the [Manage page](manage.md) under **Voice**. It's next to **Find speakers**.
+2. **Tap Find** on the panel under **Settings → Panes → Voice**, or on the [Manage page](manage.md) under **Voice**. It's next to **Find speakers**.
 3. **Pick the speaker** under **Play replies on**. **This panel** goes back.
 
 Things to know:
@@ -177,7 +177,7 @@ Start a pasta timer in the kitchen, walk into the living room, and it's there to
 > [!NOTE]
 > **Feature status:** Experimental. It has run in a test Home Assistant with simulated panels, but not on real ones yet.
 
-1. Open **Settings → Panes → Assist** on a panel or the [Manage page](manage.md) and add **Timers in every room** from **Blueprints for Home Assistant**.
+1. Open **Settings → Panes → Voice** on a panel or the [Manage page](manage.md) and add **Timers in every room** from **Blueprints for Home Assistant**.
 2. Create one automation from it. Pick your panels, and add each panel's full notify action, like `esphome.aqara_s1_plus_a1b2c3_notify`. You'll find it in the panel's settings under **Panes → Notifications → Action**. The order doesn't matter. If one is missing or doesn't fit any of the panels, Home Assistant shows a notification that says which. An action with a typo in the panel's name shows up under **Settings → Repairs** instead.
 3. Add your presence sensors, if you have any. A sensor counts for the panel it belongs to and for every panel in the same area. Occupancy and presence sensors work best: a motion sensor adds a room that rings, but never quiets one, because someone sitting still looks like nobody to it.
 4. Pick the language for the few words the automation shows.
@@ -226,11 +226,11 @@ Home Assistant creates the standard Assist entities on your panel's device page 
 | **Wake word threshold** (`number`, 0.10–0.99) | No | Sets detection sensitivity for the active wake word, or the first of two. [A word picked only under **Wake word 2**](#two-wake-words-each-with-its-own-assistant) may use its model's own threshold instead. Lower values make the panel more sensitive; switching wake words resets this to the new model's default cutoff. |
 | **Custom wake word URL** (`text`) | No | The address of your own [microWakeWord manifest](#adding-your-own-wake-word). Setting it downloads and adds the word; clearing it removes the word. |
 
-To enable any disabled entity, open the panel's device page in Home Assistant, expand the hidden entities list, select the entity, and turn on **Enabled**. All of these settings can also be adjusted directly in **Settings → Panes → Assist** on the panel or on the [Manage page](manage.md).
+To enable any disabled entity, open the panel's device page in Home Assistant, expand the hidden entities list, select the entity, and turn on **Enabled**. All of these settings can also be adjusted directly in **Settings → Panes → Voice** on the panel or on the [Manage page](manage.md).
 
 ## Troubleshooting
 
-If the panel is not responding to your wake word, check the **Voice status** sensor in Home Assistant or open **Settings → Panes → Assist** on the panel (or the Manage page). When something goes wrong, the Assist page displays the exact reason along with a **Try again** button for retryable errors.
+If the panel is not responding to your wake word, check the **Voice status** sensor in Home Assistant or open **Settings → Panes → Voice** on the panel (or the Manage page). When something goes wrong, the Assist page displays the exact reason along with a **Try again** button for retryable errors.
 
 | Voice status | Likely cause and fix |
 |---|---|

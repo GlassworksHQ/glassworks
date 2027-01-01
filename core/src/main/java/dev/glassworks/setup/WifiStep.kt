@@ -20,6 +20,8 @@ private val T = Catalog("onboarding")
 data class ImprovFacts(
     /** A provisioning window is open (a session exists), including while Bluetooth is turning on. */
     val running: Boolean = false,
+    /** It only runs because it started by itself: nobody asked for it, or allowed anything yet. */
+    val byItself: Boolean = false,
     /** The advertisement is up: Home Assistant can discover the panel now. */
     val advertising: Boolean = false,
     /** BLE centrals connected to the Improv service (HA, a Bluetooth proxy, improv-wifi.com). */

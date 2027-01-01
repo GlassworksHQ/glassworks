@@ -1,10 +1,32 @@
 .trigger {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: 13.5px;
   color: var(--muted);
 }
+
+.trigger::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+}
+
+/* On a row of its own under others, the next row would cover part of that area. */
+@media (max-width: 860px) {
+  .trigger { min-height: 44px; }
+}
+
+/* The area above reaches past the link. Whatever stands beside it keeps its own taps: Start over, Restore the original
+   system and Report a problem sit 8px away on a phone. */
+:has(> .trigger) { isolation: isolate; }
+:has(~ .trigger),
+.trigger ~ * { position: relative; z-index: 1; }
 
 .trigger:hover {
   color: var(--fg);

@@ -1526,6 +1526,23 @@ class VitroEngineTest {
         assertEquals(1, host.pageStarts.size)
     }
 
+    /** What keeps Wi-Fi setup off a dashboard that works, where Android reports no network: the socket as it is now. */
+    @Test
+    fun thePageSaysWhichHomeAssistantAnswersOnlyWhileItsSocketIsUp() {
+        val page = openPage(vitro())
+        assertEquals(null, page.homeAnswering)
+        page.load("$base/wall-test/living")
+        awaitMain("the dashboard is on screen") { host.messages("ready").isNotEmpty() }
+        assertEquals(base, page.homeAnswering)
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitMain("the loss is heard") { page.homeAnswering == null }
+        server.refuseConnections = false
+        server.awaitReconnect("reconnected", timeoutMs = 20_000, tick = ::idle) { page.homeAnswering == base }
+        page.close()
+        assertEquals(null, page.homeAnswering)
+    }
+
     /** The connection goes while the first view waits for its states, then [then] runs before the view is drawn without them (#5400). */
     private fun lostBeforeTheFirstPaint(changes: MutableList<Boolean>, then: () -> Unit): Page {
         val listening = object : PageHost by host {

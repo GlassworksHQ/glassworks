@@ -81,6 +81,7 @@
     }
   },
   "picker": {
+    "tell": "Quadrato, e il nome del modello termina con «Relay». Senza «Relay» è il primo NSPanel Pro, su cui Kiln non può ancora installare.",
     "needs": [
       "Un cavo dati USB-C (si collega alla porta interna quando la scheda è leggermente inclinata)",
       "Un piccolo cacciavite a croce per togliere le 4 viti della piastra posteriore e allentare le 4 viti superiori della scheda",

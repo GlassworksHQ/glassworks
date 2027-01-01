@@ -39,6 +39,23 @@ describe("docs render header extraction", () => {
     expect(rendered.html).toContain("Install with Kiln");
   });
 
+  it("keeps a table's text columns readable beside code on one line, and lets long code wrap", async () => {
+    const text = "Opens the Wi-Fi step for a panel that is already set up.";
+    const command = "adb shell settings put global policy_control immersive.full=dev.example.app";
+    const md = ["| Address | What it does | Notes |", "|---|---|---|", `| \`/set-up/wifi\` | ${text} | ${text.repeat(4)} |`, `| \`${command}\` | Yes | |`].join("\n");
+    const { html } = await render(md, identity);
+    expect(html).toContain(`<td class="md-cell-text">${text}</td>`);
+    expect(html).toContain('<td class="md-cell-long">');
+    expect(html).toContain("<td><code>/set-up/wifi</code></td>");
+    expect(html).toContain(`<code class="md-code-long">${command}</code>`);
+    expect(html).toContain("<td>Yes</td>");
+
+    const css = fs.readFileSync(path.join(REPO, "site/src/components/docs/prose.css"), "utf8");
+    expect(css).toMatch(/\.md \.md-cell-text \{\s*min-width: 12em;/);
+    expect(css).toMatch(/\.md \.md-cell-long \{\s*min-width: 20em;/);
+    expect(css).toContain("code:not(.md-code-long)");
+  });
+
   it("keeps the opening paragraph as lead when a top [!TIP] callout precedes it", async () => {
     const src = fs.readFileSync(path.join(REPO, "docs/getting-started.md"), "utf8");
     const rendered = await render(src, identity);

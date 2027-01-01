@@ -5,8 +5,14 @@ evidence: verified
 
 # Vitro's live numbers: can they share a frame, and what does that save?
 
-**Status (2026-12-23): working.** A sensor's new number waits up to 250 ms for others and they are drawn in one frame. With
-ten changes a second that takes 36 to 39% off the app's CPU on two panels. Whatever switches still shows at once.
+**Status (2026-12-23): working.** A sensor's new number waits up to 200 ms for others and they are drawn in one frame. With
+ten changes a second, 250 ms took 36 to 39% off the app's CPU on two panels. Whatever switches still shows at once.
+
+**200 ms instead of 250 ms (2027-01-01).** A sensor that reports five times a second sends its next number after 200 ms. With
+250 ms each of those came too early and had to wait; with 200 ms it's drawn as it comes. On a Shelly Wall Display XL, 95% of
+Clarity's numbers then showed within 73 to 88 ms instead of 183 to 299 ms (Sopsy, #5727, three dashboards, three runs each).
+The cost is up to five of these frames a second instead of four. The CPU tables below are from the 250 ms version; 200 ms
+hasn't been measured that way.
 
 Device: Aqara S1 Plus (Android 10) and Shelly Wall Display XL (Android 11). Tools: `simpleperf`, `dumpsys meminfo`,
 `/proc/stat`, Android's frame metrics, Clarity's fake Home Assistant.
@@ -72,7 +78,7 @@ of one core.
 
 `StateDraws` (`engines/engine-vitro`, `ui/`) is the one place that decides, and its comment is the full list.
 
-| Waits, at most 250 ms after it came | Never waits |
+| Waits, at most 200 ms after it came | Never waits |
 |---|---|
 | A sensor's new number on a tile, an entities row, a glance cell, or an entity or sensor card | Any other state: a light, a lock, an alarm, a door, a text |
 | The same sensor's attributes, with the number unchanged | `unavailable` and `unknown`, in either direction |
@@ -82,7 +88,7 @@ of one core.
 | | Conditions, `visibility`, templates, history and More Info, which hear every state from the store |
 | | Anything for 5 s after a touch, a key or a service call, or while a finger is down |
 | | Anything while More Info or a pop-up is open, and a card's first draw |
-| | The first number after a quiet 250 ms, and those within 50 ms of it |
+| | The first number after a quiet 200 ms, and those within 50 ms of it |
 
 **A number that decides an icon or a color** on one of the cards that wait is drawn in the same render as that icon and
 color, so neither is ever ahead of the other. Where a number decides more than that (a gauge's severity, a condition), the

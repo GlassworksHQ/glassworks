@@ -91,6 +91,8 @@
   "camera.use.presence": "Presence only",
   "camera.use.presenceDetail": "Wakes the screen when someone walks up. No image leaves the panel.",
   "camera.use.title": "Camera use",
+  "camera.sensitivity": "Sensitivity",
+  "camera.sensitivityDetail": "Raise it if the panel misses people. Lower it if it wakes when nobody's there.",
   "camera.setup.use.presence": "Notice people",
   "camera.setup.use.presenceDetail": "Turns the screen on when you walk up. No picture leaves the panel.",
   "camera.setup.use.camera": "Notice people and take pictures",

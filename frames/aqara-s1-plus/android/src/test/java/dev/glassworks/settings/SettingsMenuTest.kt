@@ -135,7 +135,7 @@ class SettingsMenuTest {
         assertEquals(listOf("action ${CoreSettings.SETUP_OVER_NETWORK}", "action ${CoreSettings.REMOTE}", "action ${FactoryReset.TITLE}"), m["security"])
         assertEquals(
             listOf(
-                "Sleep mode", "Presence range", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE,
+                "Sleep mode", "Presence range", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.MAX_AUTO_TITLE, CoreSettings.ROTATION_TITLE,
                 "info", // what the screen and its sensors read now
             ),
             m["screen"],
@@ -210,12 +210,12 @@ class SettingsMenuTest {
         for (s in menu().filter { it.id == "dashboard" || it.id == "screen" }) for (i in s.items) when (i) {
             is SettingsItem.Text -> typed[i.title]?.let { v -> i.save(v) { problems += it } }
             is SettingsItem.Switch -> i.save(i.title == CoreSettings.AUTO_BRIGHTNESS_TITLE) { problems += it }
-            is SettingsItem.Slider -> i.save(2.1f) { problems += it }
+            is SettingsItem.Slider -> i.save(if (i.title == CoreSettings.MAX_AUTO_TITLE) 40f else 2.1f) { problems += it }
             is SettingsItem.Duration -> i.save(300) { problems += it }
             is SettingsItem.Choice -> if (i.title == "Sleep mode") i.save("off") { problems += it }
             else -> {}
         }
-        assertEquals(List(10) { null }, problems)
+        assertEquals(List(11) { null }, problems)
         assertEquals(KioskPrefs.AUTO, prefs.urlSetting) // blank = auto
         assertEquals(1.5f, prefs.zoom)
         assertEquals("ha.local", prefs.extraSecureHosts)
@@ -224,6 +224,7 @@ class SettingsMenuTest {
         assertEquals(300, prefs.idleOffSec)
         assertFalse(prefs.returnToDashboardOnIdle)
         assertEquals(2.1f, prefs.presenceRangeM)
+        assertEquals(0.4f, prefs.maxBrightness)
         assertTrue(prefs.autoBrightness)
     }
 
@@ -234,7 +235,7 @@ class SettingsMenuTest {
         KioskPrefs(app).screenMode = "presence"
         val screen = menu().first { it.id == "screen" }.items
         assertTrue(screen.none { it is SettingsItem.Text })
-        val range = screen.filterIsInstance<SettingsItem.Slider>().single()
+        val range = screen.filterIsInstance<SettingsItem.Slider>().first()
         assertEquals(0f, range.min); assertEquals(CoreSettings.RANGE_MAX_M, range.max); assertEquals(0.1f, range.step)
         assertEquals("Sensor's current setting", range.shown(0f))
         assertEquals("Up to 2.1 m", range.shown(2.1f))
@@ -276,7 +277,7 @@ class SettingsMenuTest {
         val prefs = KioskPrefs(app)
         prefs.presenceRangeM = 0f
         val items = screen()
-        assertEquals("Sensor's current setting", items.filterIsInstance<SettingsItem.Slider>().single().shown(0f))
+        assertEquals("Sensor's current setting", items.filterIsInstance<SettingsItem.Slider>().first().shown(0f))
         prefs.screenMode = "presence"
         assertTrue("the range is its own row, and says it", screen().filterIsInstance<SettingsItem.Info>().none { it.title() == CoreSettings.WAKE_TITLE })
     }
@@ -307,7 +308,7 @@ class SettingsMenuTest {
         val radio = radioDefinition(app, FixedReadout(off))
         val screen = MenuFixture.model(app, radio, live = CoreSettings.Live(presenceRange = { "no permission" })).sections.first { it.id == "screen" }
         var why: String? = null
-        screen.items.filterIsInstance<SettingsItem.Slider>().single().save(2f) { why = it }
+        screen.items.filterIsInstance<SettingsItem.Slider>().first().save(2f) { why = it }
         assertEquals("no permission", why)
         assertEquals(1.2f, prefs.presenceRangeM)
     }

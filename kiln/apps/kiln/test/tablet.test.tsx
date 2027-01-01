@@ -25,7 +25,7 @@ beforeAll(() => {
 afterEach(cleanup);
 
 const on = (n: keyof typeof BROWSERS) => identifyBrowser(BROWSERS[n]);
-const heading = () => document.querySelector('h2')?.textContent ?? '';
+const heading = () => document.querySelector('h1')?.textContent ?? '';
 const embers = () => [...document.querySelectorAll('.btn.ember')].map((b) => b.textContent);
 const rel = (line: Line, version = '1.0.0'): Extract<Release, { state: 'out' }> => ({
   state: 'out', tag: `${line}-v${version}`, version, assets: ['arm64-v8a', 'armeabi-v7a'].map((a) => `glassworks-${line}-${a}-${version}.apk`),

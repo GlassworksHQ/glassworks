@@ -29,9 +29,9 @@ export function drop(key) {
   write(seats);
 }
 export function list() {
-  // The server is the authority. A room lasts a week after anyone's last activity, so it can outlast
+  // The server is the authority. A room lasts a month after anyone's last activity, so it can outlast
   // the owner's last visit by more than that.
-  const oldest = Date.now() - 60 * 86400000;
+  const oldest = Date.now() - 180 * 86400000;
   return Object.values(read())
     .filter((s) => /^[a-f0-9]{64}$/.test(s?.key) && s.at > oldest)
     .sort((a, b) => b.at - a.at);

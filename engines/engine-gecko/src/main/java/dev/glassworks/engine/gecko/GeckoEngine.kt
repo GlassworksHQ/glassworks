@@ -285,6 +285,10 @@ class GeckoEngine(
             private set
         private val ports = mutableSetOf<Port>()
 
+        /** The port of the Home Assistant page whose frontend says it's connected (content.js `dashboardConnection`). */
+        private var connected: Port? = null
+        override val homeAnswering: String? get() = connected?.takeIf { it in ports }?.url
+
         /** Runs once, when Gecko says that a page has loaded or failed: it has done by then what it was asked before. */
         private var onceLoaded: (() -> Unit)? = null
 
@@ -684,6 +688,7 @@ class GeckoEngine(
                     override fun onPortMessage(message: Any, port: WebExtension.Port) {
                         if (session !== source || p !in ports) return
                         if (message !is JSONObject) return
+                        if (p.topLevel && message.optString("type") == "dashboardConnection") connected = p.takeIf { message.optBoolean("connected") }
                         if (p.topLevel && message.optString("type") == "captureStopped") {
                             capture.answered(message.optLong("request"), message.optBoolean("ok"))
                         } else host.onPortMessage(p, message)

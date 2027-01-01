@@ -78,6 +78,7 @@
     }
   },
   "picker": {
+    "tell": "Cuadrado, y el nombre del modelo termina en «Relay». Sin «Relay», es el primer NSPanel Pro, en el que Kiln todavía no puede instalar.",
     "needs": [
       "Un cable de datos USB-C (se conecta al puerto interno con la placa un poco inclinada)",
       "Un destornillador Phillips pequeño para quitar los 4 tornillos de la placa trasera y aflojar los 4 tornillos superiores de la placa electrónica",

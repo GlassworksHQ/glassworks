@@ -95,6 +95,7 @@
     "usbConnectStep": "**Conecta un cable de datos micro-USB** desde este ordenador al conector interno en la parte inferior de la placa (mantén desconectada la caja de alimentación trasera) y **espera a que el panel arranque**."
   },
   "picker": {
+    "tell": "Alto, y el nombre del modelo empieza por NSPanel120.",
     "needs": [
       "Un cable de datos micro-USB a USB-A (el único conector USB está dentro de la carcasa)",
       "Un destornillador Phillips pequeño y una palanca de plástico para la tapa trasera",

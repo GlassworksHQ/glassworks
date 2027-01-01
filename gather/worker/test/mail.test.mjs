@@ -323,6 +323,32 @@ test('a link works until its week is over, then nobody reads with it, and the re
   assert.equal((await browser().open(link)).status, 410);
 });
 
+test('a link still ends after its week when the report goes on for a month, and a new one works', async () => {
+  const { browser, reply, again, mails, later, now } = await setup({ own: true });
+  const r = await browser().create({ contact: 'month@example.com' }, { keep: 'month' });
+  await later(20 * day);
+  await reply(r.id);
+  await later(5 * minute);
+  const first = tokenOf(mails[0]),
+    phone = browser();
+  const shown = await ok(phone.open(first));
+  assert.ok(shown.expires < now() + 7 * day, 'it shows the end of the link, which is sooner');
+  await later(7 * day);
+  assert.equal((await phone.shared()).status, 410);
+  assert.equal((await phone.open(first)).status, 410);
+  // Reading through the link kept nothing longer, and the report is there for three more weeks.
+  await later(14 * day);
+  assert.equal((await again(r.id)).status, 202);
+  await later(minute);
+  assert.equal(mails.length, 2);
+  await ok(phone.open(tokenOf(mails[1])));
+  // The new link doesn't outlast the report, and asking for it with an id gave the report no more time.
+  await later(5 * day);
+  await ok(phone.shared());
+  await later(5 * day);
+  assert.equal((await phone.shared()).status, 410);
+});
+
 test('a link’s browsers end with it, and only the last fifty are kept', async () => {
   const { asking, browser, mails, later, peek } = await setup({ own: true, inbox: [['maxReaders = 50', 'maxReaders = 3']] });
   const r = await asking('many@example.com');
@@ -701,7 +727,7 @@ test('without the secrets reports work as before, and the receipt says there is 
     const { browser, team, reply, mails, origin } = await setup({ bindings: { [missing]: '' } });
     const { id, mail } = await browser().create({ contact: 'sam@example.com' });
     assert.equal(mail, 'off');
-    assert.deepEqual(await ok(fetch(origin + '/kiln-reports/offers', { headers: { origin: kiln } })), { week: true, mail: false });
+    assert.deepEqual(await ok(fetch(origin + '/kiln-reports/offers', { headers: { origin: kiln } })), { week: true, month: true, every: true, confirms: true, mail: false });
     await reply(id);
     await delay(300);
     assert.equal(mails.length, 0);
@@ -737,7 +763,7 @@ test('only Resend’s own signed events count, and only in time', async () => {
 
 test('Kiln can ask what it may promise, and only Kiln', async () => {
   const at = main.origin + '/kiln-reports/offers';
-  assert.deepEqual(await ok(fetch(at, { headers: { origin: kiln } })), { week: true, mail: true });
+  assert.deepEqual(await ok(fetch(at, { headers: { origin: kiln } })), { week: true, month: true, every: true, confirms: true, mail: true });
   assert.equal((await fetch(at)).status, 403);
   assert.equal((await fetch(at, { headers: { origin: 'https://example.com' } })).status, 403);
 });
@@ -1208,13 +1234,13 @@ test('whatever is put into a mail comes out as text, in every place it has', () 
   const words = mailWords('en');
   const answered = { answer: 'reply+x@help.glassworks.dev' };
   const session = { title: 2, body: 2, button: 1, once: 1, noReply: 1, why: 1, stop: 1, privacy: 1 };
-  const reply = { title: 2, wrote: 1, see: 1, rest: 1, once: 1, noReply: 1, why: 1, stop: 1, privacy: 1 };
+  const reply = { title: 2, wrote: 1, see: 1, opens: 1, noReply: 1, why: 1, stop: 1, privacy: 1 };
   const asked = { question: 2, asks: 1, answer: 1, where: 1, once: 1, noReply: 1, why: 1, stop: 1, privacy: 1 };
   const check = (name, { html }, times) => {
     assert.ok(!html.includes('<img src=x'), name);
     assert.equal(html.split(harmless).length - 1, times, name);
   };
-  for (const [kind, places, said] of [['session', session], ['report', reply, { text: 'x' }], ['report', asked, { text: 'x', asked: true }], ['report', { answerMail: 1, once: 1, rest: 1 }, { text: 'x', ...answered }]])
+  for (const [kind, places, said] of [['session', session], ['report', reply, { text: 'x' }], ['report', asked, { text: 'x', asked: true }], ['report', { answerMail: 1, opens: 1 }, { text: 'x', ...answered }]])
     for (const [name, times] of Object.entries(places)) {
       const own = kind === 'session' && Object.hasOwn(words.session, name) ? words.session : words;
       const before = own[name];

@@ -158,6 +158,8 @@
   "settings.rotation.portrait": "Portrait",
   "settings.rotation.portraitFlipped": "Portrait (flipped)",
   "settings.screen.auto": "Auto brightness",
+  "settings.screen.maxAuto": "Max auto brightness",
+  "settings.screen.maxAutoHint": "The brightest the screen gets while it follows the room's light",
   "settings.screen.brightness": "Brightness",
   "settings.screen.byRoom": "Set by the room",
   "settings.screen.enablePane": "Turn on the {title} pane to use it",

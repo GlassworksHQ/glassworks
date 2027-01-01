@@ -167,7 +167,7 @@ const bare = (line) => line.toLowerCase().replace(/[\s>*_|]+/g, '');
 /** The fixed words of our mails. Some of them share a line. */
 const fixedWords = languages
   .map((language) => mailWords(language))
-  .flatMap((w) => [...Object.values(w), w.where + w.once, w.rest + w.once])
+  .flatMap((w) => [...Object.values(w), w.where + w.once, w.opens + w.idle])
   .filter((words) => typeof words === 'string')
   .map(bare)
   .join('\n');

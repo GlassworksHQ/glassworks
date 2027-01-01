@@ -1,7 +1,7 @@
 // Local only. The progress bar is for people watching the job, not evidence of which check failed.
 // Neither the support connection nor the public issue form reads this record.
 import { BootImageRefused, type BootRefusal } from '@glassworks/bootpatch/diagnostics';
-import { INSTALLERS } from '@glassworks/frames/catalog';
+import { FRAMES, INSTALLERS } from '@glassworks/frames/catalog';
 import { AssetError, StartupUnconfirmed, type InstallStop } from '@glassworks/kiln-core';
 import en from '../i18n/catalogs/kiln/en.json';
 import { kilnText as t } from '../i18n/kiln';
@@ -92,7 +92,7 @@ function checkText(check: Check) {
 
 /** The preview and clipboard use the same English text, like Kiln's other reports. */
 export function diagnosisReport(frame: string, d: Diagnosis, screen?: StartupScreen) {
-  const title = Object.hasOwn(INSTALLERS, frame) ? t('diagnosis.frame', { frame }) : t('diagnosis.product');
+  const title = (Object.hasOwn(INSTALLERS, frame) && FRAMES.find((f) => f.id === frame)?.name) || t('diagnosis.product');
   const lines = [checkText(d.check)];
   if (d.check === 'assetDownload' || d.check === 'assetMismatch') {
     // Match the public recipe, never a URL, response text or name from a file picker.

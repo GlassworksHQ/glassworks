@@ -47,9 +47,9 @@ import { registry } from '../wizard/registry';
 import { keptUsb } from './usbActivity';
 import { USB_DEMOS, usbDemo, type UsbDemo } from './usbDemo';
 import { ScreenLockBlock } from './ScreenLockBlock';
-import { ReportButton } from '../report/ReportDialog';
+import { ReportResult } from '../report/ReportButtons';
 import { StarOnGitHub } from '../components/StarOnGitHub';
-import { usbPrefill } from '../report/prefill';
+import { usbDevice } from '../report/prefill';
 import { OnDevicePage } from './onDevice/OnDevicePage';
 import { UsbSession, usbMode, usbOpen, type Device, type UsbState } from './usbSession';
 import { isBetaRelease, type ApkFrom } from '../release/apk';
@@ -143,7 +143,7 @@ function Off() {
   const dev = useDevice();
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{dev.off.title}</h2>
+      <h1 id="h">{dev.off.title}</h1>
       <p className="lede">{t('usb.off.lede')}</p>
       <Foot back={null}>
         <a className="btn ghost" href={dev.off.follow}>{t('usb.off.follow')}</a>
@@ -200,7 +200,7 @@ function Find({ s, session, base }: { s: UsbState; session: UsbSession; base?: s
   const apk = onDeviceHref(dev, base);
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{s.flow === 'undo' ? t('usb.find.undoTitle', { the: dev.the }) : t('usb.find.title', { the: dev.the })}</h2>
+      <h1 id="h">{s.flow === 'undo' ? t('usb.find.undoTitle', { the: dev.the }) : t('usb.find.title', { the: dev.the })}</h1>
       <p className="lede">{dev.prepared ? dev.prepared.intro : s.flow === 'undo' ? t('usb.find.undoLede', { the: dev.the }) : t('usb.find.cable', { the: dev.the })}</p>
       {!uplight && <UsbGuide />}
       <ApkField s={s} session={session} />
@@ -235,7 +235,7 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
   const blocked = session.blocked();
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{dev.prepared ? t('usb.named.checkSelected') : t('usb.named.title', { who })}</h2>
+      <h1 id="h">{dev.prepared ? t('usb.named.checkSelected') : t('usb.named.title', { who })}</h1>
       {dev.prepared ? <p className="lede">{dev.prepared.confirm}</p> : <p className="lede">{lede} {s.flow === 'undo' ? t('usb.named.nextRemove') : t('usb.named.nextInstall')}</p>}
       <div className={f ? 'split' : undefined}>
         {f && (
@@ -265,7 +265,7 @@ function Brand({ s, session }: { s: UsbState; session: UsbSession }) {
   const blocked = session.blocked();
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('usb.brand.title')}</h2>
+      <h1 id="h">{t('usb.brand.title')}</h1>
       <p className="lede">{s.identified?.why ? brandWhy(t, s.identified.why) : t('usb.brand.lede')}</p>
       <RadioGroup.Root className="brands" value={s.brand ?? ''} onValueChange={(v) => session.pickBrand(v)} aria-labelledby="h">
         {dev.brands.map((b) => (
@@ -299,7 +299,7 @@ function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
   const own = useUsbSteps();
   if (dev.prepared) return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{s.flow === 'undo' ? t('usb.prepared.undoTitle') : t('usb.prepared.title')}</h2>
+      <h1 id="h">{s.flow === 'undo' ? t('usb.prepared.undoTitle') : t('usb.prepared.title')}</h1>
       <p className="lede">{dev.prepared.confirm}</p>
       {s.flow === 'undo' && <p className="small">{t('usb.prepared.undoNote')}</p>}
       {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
@@ -315,7 +315,7 @@ function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
   const first = st.debugging[0];
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('usb.debug.title')}</h2>
+      <h1 id="h">{t('usb.debug.title')}</h1>
       <p className="lede">{t('usb.debug.lede', { the: dev.the })}</p>
       <ol className="num">
         <li><b>{t('usb.debug.open')}</b> <Path path={st.unlock.path} />
@@ -351,11 +351,11 @@ function Allow({ s, session }: { s: UsbState; session: UsbSession }) {
   return (
     <section className="card" aria-labelledby="h">
       {dev.prepared ? <>
-        <h2 id="h">{t('usb.allow.paired')}</h2>
+        <h1 id="h">{t('usb.allow.paired')}</h1>
         <p className="lede">{dev.prepared.confirm}</p>
       </> : <>
         <span className="turn-label"><span className="pulse" />{t('wizard.yourTurn')}</span>
-        <h2 id="h">{t('usb.allow.title', { the: dev.the })}</h2>
+        <h1 id="h">{t('usb.allow.title', { the: dev.the })}</h1>
         <p className="lede">{cap(t('usb.allow.lede', { the: dev.the }))}</p>
         <div className="tab" aria-hidden="true">
           <div className="scr">
@@ -463,7 +463,7 @@ function Working({ s }: { s: UsbState }) {
     return (
       <section className="card turn" aria-labelledby="h">
         <span className="turn-label"><span className="pulse" />{t('wizard.yourTurn')}</span>
-        <h2 id="h">{t('usb.admin.title', { the: dev.the })}</h2>
+        <h1 id="h">{t('usb.admin.title', { the: dev.the })}</h1>
         <p className="lede" role="status">{t('usb.admin.lede')}</p>
         <p className="small">{t('usb.admin.find')}</p>
         <StillWaiting s={s} />
@@ -475,7 +475,7 @@ function Working({ s }: { s: UsbState }) {
   if (s.flow === 'undo') {
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{t('app.working.removing')}</h2>
+        <h1 id="h">{t('app.working.removing')}</h1>
         <p className="lede">{t('usb.working.undoLede')}</p>
         <Hands the={dev.the} />
         <div className="bar wait"><i /></div>
@@ -496,10 +496,10 @@ function Working({ s }: { s: UsbState }) {
     <section className={`card${pick ? ' turn' : ''}`} aria-labelledby="h">
       {pick ? <>
         <span className="turn-label"><span className="pulse" />{t('wizard.yourTurn')}</span>
-        <h2 id="h">{t('usb.home.title', { the: dev.the })}</h2>
+        <h1 id="h">{t('usb.home.title', { the: dev.the })}</h1>
         <p className="lede">{rich(t, 'usb.home.lede', { pick: <b className="fg">{pick}</b>, always: <b className="fg">{t('usb.home.always')}</b> })}</p>
       </> : <>
-        <h2 id="h">{t('firing.title')}</h2>
+        <h1 id="h">{t('firing.title')}</h1>
         <Hands the={dev.the} />
         <Progress label={t('firing.title')} rows={ROWS.map((r, i): ProgressRow => ({
           id: r.id,
@@ -604,12 +604,12 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
       {f ? (
         <div className="fc">
           <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">{t('usb.done.notMeasured')}</span>}</div>
-          <span className="kind">{t(`frame.kind.${f.kind}`)} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <span className="kind">{t(`frame.kind.${f.kind}`)} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportResult frame={dev.id} device={usbDevice(dev, s, 'done')} /></span>
         </div>
       ) : (
         <div className="fc">
           <b>{t('usb.done.untested')}</b>
-          <span className="small">{t('usb.done.untested.body')} <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <span className="small">{t('usb.done.untested.body')} <ReportResult frame={dev.id} device={usbDevice(dev, s, 'done')} /></span>
         </div>
       )}
       <SilentUpdates words={dev.silent(installed.silentUpdates, s.plan!.device.release || dev.androidName(s.plan!.device.sdk))} />
@@ -641,7 +641,7 @@ function Failed({ s, session, popupOpen, base }: { s: UsbState; session: UsbSess
     const article = /^[aeiou]/i.test(s.own.name) ? 'an' : 'a';
     return (
       <section className="card err" aria-labelledby="h">
-        <h2 id="h">{t('usb.own.title', { article, name: s.own.name })}</h2>
+        <h1 id="h">{t('usb.own.title', { article, name: s.own.name })}</h1>
         <p className="lede">{t('usb.own.lede')}</p>
         <Foot back={null}>
           <Link className={popupOpen ? 'btn ghost' : 'btn ember'} href={s.own.route}>{t('usb.own.go', { name: s.own.name })}</Link>
@@ -671,11 +671,9 @@ function Stopped({ s, session, base }: { s: UsbState; session: UsbSession; base?
       {itself && <Note tone="info" title={t('usb.older.title')} action={<Link className="btn ghost" href={itself}>{t('usb.older.go')}</Link>}>{t('usb.older.body')}</Note>}
       {repick && <ApkField s={s} session={session} />}
       {repick && blocked && s.apk && <Note tone="bad">{tx(blocked)}</Note>}
-      {s.flow === 'install' && <StoppedInstall again frame={session.frame.id} log={s.log} stopped={s.stopped} />}
+      {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} stopped={s.stopped} device={usbDevice(dev, s, 'stopped')} />}
       <Foot back={null}>
         <span className="links">
-          {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} stopped={s.stopped} />}
-          {s.flow === 'install' && <ReportButton prefill={usbPrefill(dev, s, 'stopped')}>{t('usb.stopped.tell')}</ReportButton>}
           {s.flow === 'install' && !s.release && !repick && <button type="button" className="btn ghost" onClick={() => setRepick(true)}>{t('usb.stopped.repick')}</button>}
         </span>
         <button type="button" className="btn ember" disabled={!!blocked} onClick={() => void session.connect()}>{t('common.tryAgain')}</button>
@@ -802,12 +800,12 @@ export function UsbOutcome({ session }: { session: UsbSession }) {
       {f ? (
         <div className="fc">
           <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">{t('usb.done.notMeasured')}</span>}</div>
-          <span className="kind">{t(`frame.kind.${f.kind}`)} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <span className="kind">{t(`frame.kind.${f.kind}`)} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportResult frame={dev.id} device={usbDevice(dev, s, 'done')} /></span>
         </div>
       ) : (
         <div className="fc">
           <b>{t('usb.done.untested')}</b>
-          <span className="small">{t('usb.done.untested.body')} <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <span className="small">{t('usb.done.untested.body')} <ReportResult frame={dev.id} device={usbDevice(dev, s, 'done')} /></span>
         </div>
       )}
       <ScreenLockBlock lock={installed.screenLock} words={dev.screenLock} />

@@ -30,8 +30,9 @@ blueprint:
       name: The panels' Idle timeout (optional)
       description: >-
         One per panel: number.<panel>_idle_timeout. The screen turns off after this long with nobody
-        near and no touch. Only a panel's duration numbers are offered. Leave out a panel that should show
-        its screensaver all night, and set its Screen mode to always.
+        near and no touch. Only a panel's duration numbers are offered. A panel whose screen always stays on is
+        left alone, unless you set the time by day to 0. Leave out a panel that should show its screensaver
+        all night, and set its Screen mode to always.
       default: []
       selector:
         entity:
@@ -90,7 +91,9 @@ blueprint:
           unit_of_measurement: s
     day_idle:
       name: By day, turn off after
-      description: The idle timeout the rest of the time. 120 s is the panel's own default.
+      description: >-
+        The idle timeout the rest of the time. 0 keeps the screen on by day. Only a panel whose Idle timeout is
+        this now turns off sooner at night, and a panel whose screen always stays on shows 0.
       default: 120
       selector:
         number:

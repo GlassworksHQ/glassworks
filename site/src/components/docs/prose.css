@@ -121,6 +121,11 @@
   overflow-wrap: anywhere;
 }
 
+.md :is(td, th) > code:not(.md-code-long) {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
 .md pre {
   position: relative;
   background: color-mix(in srgb, var(--bg-2) 80%, transparent) !important;
@@ -197,6 +202,15 @@
   border-bottom: 1px solid var(--edge);
   vertical-align: top;
   color: color-mix(in srgb, var(--fg) 88%, var(--muted));
+}
+
+/* a cell of text keeps a readable width beside code on one line: the table scrolls sideways instead (render.ts) */
+.md .md-cell-text {
+  min-width: 12em;
+}
+
+.md .md-cell-long {
+  min-width: 20em;
 }
 
 .md tr:last-child td {
