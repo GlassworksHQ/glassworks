@@ -187,6 +187,13 @@ describe('undo', () => {
     expect(p.files.get(HIDDEN_HOMES)).toBe('com.android.launcher3\n'); // the image's launcher stays hidden: no chooser
   });
 
+  it('an app that isn\'t running only starts with the first request, so it is asked again', async () => {
+    const p = new FakeMirror({ installed: 600, kiosk: 'app', notRunning: true });
+    p.admins.add(GLASSWORKS.admin!);
+    expect(await undoMirror(p, { sleep: noSleep })).toMatchObject({ removed: true });
+    expect(p.cmds.filter((c) => c.endsWith('remove_admin true'))).toHaveLength(2);
+  });
+
   it('fails loudly when Glassworks keeps its device admin, and keeps the record', async () => {
     const p = new FakeMirror({ installed: 600, keepsAdmin: true });
     p.files.set(PREVIOUS_HOME, `${MIRROR_KIOSK}\n`);

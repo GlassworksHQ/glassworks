@@ -4,7 +4,8 @@
 import { digest, knownKeys, pieceSize, reportId } from '../public/kiln-report.mjs';
 import { principal } from './auth.mjs';
 import { kilnOrigin } from './kiln.mjs';
-import { mailLanguage, mailReady, signedEvent } from './mail.mjs';
+import { mailLanguage, mailReady, replyReady, signedEvent } from './mail.mjs';
+import { mailIn } from './mail-in.mjs';
 import { languages, mailWords } from './mail-words.mjs';
 import { assemble } from './transfer.mjs';
 
@@ -210,6 +211,9 @@ async function stopChoice(req) {
   if (form?.get('stop') === '1' || form?.get('List-Unsubscribe') === 'One-Click') return 'stop';
 }
 
+/** An answer by email. */
+export const mailReceived = (message, env) => (env.KILN_INBOX ? mailIn(message, env, inbox(env)) : undefined);
+
 /** "Stop these emails". A page with a button, because mail filters open links. Mail apps' own button posts at once. */
 export async function mailRoutes(req, env, url) {
   if (!env.KILN_INBOX) return json(404);
@@ -273,7 +277,7 @@ export async function handoff(req, env, url, isLocal) {
   try {
     // What Kiln may promise before anything is sent. A Gather from before this doesn't answer it.
     if (url.pathname === '/kiln-reports/offers' && req.method === 'GET')
-      return fromKiln ? json(200, { week: true, mail: mailReady(env) }, cors) : json(403);
+      return fromKiln ? json(200, { week: true, mail: mailReady(env), ...(replyReady(env) && { answers: true }) }, cors) : json(403);
     if (url.pathname.startsWith('/kiln-reports/link')) {
       if (!fromKiln) return json(403);
       return await linked(req, env, url.pathname, cors, isLocal);

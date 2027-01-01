@@ -89,7 +89,7 @@ On Shelly Wall Display XL, Undo brings back the Shelly launcher and keeps your W
 
 ### Generic Android tablets and phones
 
-- **With Kiln:** Plug the tablet in over USB and choose **Undo** in Kiln. Kiln tries to deactivate device admin and removes both the standard and legacy APKs if installed. Uninstall the Google Play version separately in Android.
+- **With Kiln:** Plug the tablet in over USB and choose **Undo** in Kiln. Kiln has Glassworks give up its device admin, then removes both the standard and legacy APKs if installed. If the app can't do that, Kiln opens **Device admin apps** on the tablet, tells you what to tap, and goes on by itself. Uninstall the Google Play version separately in Android.
 - **Directly on the device:** Search Android's Settings for **Device admin apps** and turn off Glassworks first (Android blocks uninstalling an active device admin). If you set Glassworks as the device owner, release device owner over adb first as described in [Device owner](../frames/generic-android/README.md#device-owner). Once deactivated, uninstall Glassworks like any normal Android app.
 
 ### lululemon Studio Mirror

@@ -1,6 +1,6 @@
 // The Inbox tab: private Kiln reports, with the list beside the open one, and the shared install counts.
 import { part } from './uplight.mjs';
-import { digest, maxBoot, optionsFor, reportId } from './kiln-report.mjs';
+import { digest, maxBoot, open as canWrite, optionsFor, reportId } from './kiln-report.mjs';
 import { installs } from './install-trends.mjs';
 
 const root = document.getElementById('inbox');
@@ -235,8 +235,13 @@ function replyBox(report) {
   if (report.reply) {
     const box = block('Your reply');
     box.append(part('p', report.reply.text, 'body'), part('small', date(report.reply.at)));
-    return box;
+    if (!canWrite(report)) return [box];
+    return [box, replyForm(report)];
   }
+  return [replyForm(report)];
+}
+
+function replyForm(report) {
   const box = block('Reply privately');
   const label = part('label', 'Message for the owner');
   const input = part('textarea');
@@ -251,9 +256,9 @@ function replyBox(report) {
       'small',
       report.request
         ? 'A reply closes the pending request. It cannot interrupt an upload.'
-        : 'A reply closes further requests. Leave out personal details.',
+        : `A reply closes further requests${report.answers ? ' until the owner answers' : ''}. Leave out personal details.`,
     ),
-    part('small', 'If they left an email address, your reply is also emailed there.'),
+    part('small', `If they left an email address, your reply is also emailed there${report.answers ? ', and they can answer by email' : ''}.`),
   );
   box.append(
     button(
@@ -268,6 +273,16 @@ function replyBox(report) {
   return box;
 }
 
+// One part of the conversation by email: what the owner answered, or a reply of ours from before that.
+function message({ from, text, cut, files, at }) {
+  const box = block(from === 'owner' ? 'Owner’s answer by email' : 'Our reply before');
+  if (text) box.append(part('p', text, 'body'));
+  if (cut) box.append(part('p', 'Only the beginning was kept.'));
+  if (files) box.append(part('p', files === 1 ? '1 attachment wasn’t kept.' : files + ' attachments weren’t kept.'));
+  box.append(part('small', date(at)));
+  return box;
+}
+
 // They see the same on their receipt. A reply is there for them either way.
 const mails = {
   on: 'Gather emails them a reply or question they haven’t seen.',
@@ -278,12 +293,15 @@ const mails = {
   off: 'Email isn’t set up here, so they get none.',
 };
 
+const unmailed = (r) =>
+  `Your last message wasn’t emailed. A report gets five emails${r.answers ? ' until its owner answers by email' : ''}. They can still read it in Kiln.`;
+
 function display(r) {
   clearTimeout(expireTimer);
   current = shown = r.id;
   generation++;
   status.textContent = '';
-  if (r.reply) drafts.delete(r.id);
+  if (!canWrite(r)) drafts.delete(r.id);
   // An expired report leaves the page too, also while another tab is open.
   expireTimer = setTimeout(
     () => {
@@ -301,9 +319,14 @@ function display(r) {
   if (r.excerpt) source.append(part('h3', 'Reviewed log excerpt'), part('pre', r.excerpt));
   if (r.note) source.append(part('h3', 'Owner’s note'), part('p', r.note, 'body'));
   if (r.contact) source.append(part('h3', 'Contact'), part('p', r.contact, 'body'));
-  if (Object.hasOwn(mails, r.mail ?? '')) source.append(part('p', mails[r.mail]));
+  const mailed = r.unmailed ? unmailed(r) : Object.hasOwn(mails, r.mail ?? '') && mails[r.mail];
+  if (mailed) source.append(part('p', mailed));
   facts.append(source);
-  for (const item of r.items) {
+  for (const item of [...r.items, ...(r.messages ?? [])].sort((a, b) => a.at - b.at)) {
+    if (item.from) {
+      facts.append(message(item));
+      continue;
+    }
     const box = block(questions[item.kind][0]);
     if (item.declined) box.append(part('p', 'The owner declined this request.'));
     else if (item.gone) box.append(part('p', 'Shared, then deleted 24 hours after the upload.'));
@@ -317,7 +340,7 @@ function display(r) {
     box.append(part('small', date(item.at)));
     facts.append(box);
   }
-  if (!r.reply) facts.append(requestChoices(r));
+  if (canWrite(r)) facts.append(requestChoices(r));
   const visibility = block('Access and expiry');
   visibility.append(
     part(
@@ -326,7 +349,7 @@ function display(r) {
     ),
     part('p', 'Deleted ' + date(r.expires) + '. Downloaded copies cannot be recalled.'),
   );
-  aside.append(replyBox(r), visibility);
+  aside.append(...replyBox(r), visibility);
   columns.append(facts, aside);
   const back = part('button', '← All reports', 'link back');
   back.type = 'button';

@@ -46,6 +46,8 @@ export const kilnSim: UsbSim = {
       : { ip: '192.0.2.10', picksAfter: 3 };
     if (name === 'vendor') Object.assign(o, { refuseSetHome: true, refuseGrant: ['android.permission.WRITE_SECURE_SETTINGS'], picksAfter: undefined });
     if (name === 'undo-done' || name === 'undo-done-mixed') o.installed = 600;
+    // an older device whose app can't drop its device admin: someone turns it off in Settings, or nobody does
+    if (name === 'undo-admin' || name === 'undo-admin-kept') Object.assign(o, NEXUS_7, { installed: 600, adminByHand: 'never' });
     if (name === 'undo-done-play' || name === 'undo-done-mixed') o.play = true;
     // issue 422's Done block: Android 9 (a tap each), and a build that keeps "Install unknown apps" off
     if (name === 'done-old') Object.assign(o, { release: '9', sdk: 28 });
@@ -58,7 +60,7 @@ export const kilnSim: UsbSim = {
     if (name === 'done-32bit') Object.assign(o, SAMSUNG_32BIT);
     if (name === 'done-legacy' || name === 'error-legacy') Object.assign(o, NEXUS_7);
     if (name === 'error') o.installFails = 'Failure [INSTALL_FAILED_USER_RESTRICTED: Install canceled by user]';
-    const device = new Held(o, name === 'installing' ? /^cmd package set-home-activity / : /^$/, fast ? 0 : 60);
+    const device = new Held(o, name === 'installing' ? /^cmd package set-home-activity / : /^$/, fast || name === 'undo-admin-kept' ? 0 : 60); // undo-admin-kept looks 600 times before it stops
     const abi = name === 'own-frame' || name === 'done-32bit' || device.app === LEGACY ? 'armeabi-v7a' : 'arm64-v8a';
     return {
       device, apk: fakeGenericApk({ app: device.app, abis: [abi] }), apkName: `glassworks-generic-android-${abi}-test.apk`,

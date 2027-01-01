@@ -13,11 +13,11 @@
 // 6. Hand over to setup over the LAN (#34): the app's setup channel gives its address, Kiln links its page.
 // 7. Read whether the device has a PIN, pattern or password (#522), for Done's advice. Read-only.
 import type { PanelShell } from '@glassworks/adb';
-import { ConnectionEnded, OtherKey, Steps, answer, answerLines, apkInfo, apkPermissions, ReadTimeout, compileInBackground, dropAdmin, firstLine, isDowngrade, isInstalled, kioskVersion, limitReads, mustAnswer, overlayAllowed, startApp, type ApkInfo, type FastStartJob, type StepFn } from '@glassworks/app-adb';
+import { AdminKept, ConnectionEnded, OtherKey, Steps, adminByHand, answer, answerLines, apkInfo, apkPermissions, ReadTimeout, compileInBackground, dropAdmin, firstLine, isDowngrade, isInstalled, kioskVersion, limitReads, mustAnswer, overlayAllowed, startApp, type ApkInfo, type FastStartJob, type StepFn } from '@glassworks/app-adb';
 import { parsePreferredHome } from '@glassworks/lululemon-mirror-installer';
 import { SETUP_SOCKET, SetupChannel, type SetupState } from '@glassworks/setup-channel';
 import { APPS, MIN_API, androidName, appFor, type GenericApp } from './app';
-import { OwnFrameRefused, Refused, type UsbUndoLeft, type UsbUndoResult } from '@glassworks/kiln-core';
+import { OwnFrameRefused, Refused, type UsbHand, type UsbUndoLeft, type UsbUndoResult } from '@glassworks/kiln-core';
 import { OWN_FRAMES, identifyAdb, ownFrame, type Identified } from './devices';
 
 /** What adb reads off the device before anything changes. */
@@ -630,7 +630,7 @@ async function keepLastHome(p: PanelShell): Promise<void> {
  *
  * A read that times out before an app is removed stops Undo: nothing that follows may rest on it.
  */
-export async function undoGeneric(shell: PanelShell, o: { onStep?: StepFn; sleep?: (ms: number) => Promise<void>; allowDisabledVendorLauncher?: boolean; moreToRestore?: boolean } = {}): Promise<UsbUndoResult> {
+export async function undoGeneric(shell: PanelShell, o: { onStep?: StepFn; sleep?: (ms: number) => Promise<void>; allowDisabledVendorLauncher?: boolean; moreToRestore?: boolean; onHand?: (what?: UsbHand) => void } = {}): Promise<UsbUndoResult> {
   const found: Found = { removed: [] };
   try { return await undoWith(limitReads(shell), o, found); } catch (e) { throw whereUndoStopped(e, found.removed.length ? 'removed' : found.there ? 'there' : 'unknown'); }
 }
@@ -688,12 +688,21 @@ async function undoWith(p: PanelShell, o: NonNullable<Parameters<typeof undoGene
     found.there = true;
     if (!removed.length && !o.allowDisabledVendorLauncher) await keepLastHome(p);
     r.step(`Removing ${app.name}`);
-    r.detail(await dropAdmin(mustAnswer(p), o.sleep ?? defaultSleep, app) ? 'device admin removed' : 'device admin still active: removing the app may fail');
+    if (!(await dropAdmin(mustAnswer(p), o.sleep ?? defaultSleep, app))) {
+      // before the uninstall, which Android would refuse
+      r.detail(`waiting for someone to turn ${app.name} off under Device admin apps on the device`);
+      o.onHand?.('device-admin');
+      try {
+        if (!(await adminByHand(mustAnswer(p), o.sleep ?? defaultSleep, app))) throw new AdminKept(app.name);
+      } finally { o.onHand?.(); }
+    }
+    r.detail('device admin removed');
     await r.try(`am force-stop ${app.package}`);
     const { out, code } = await p.run(`pm uninstall ${app.package}`);
     // no exit code: Android may have done it, or not
     if (code < 0) throw new Error(`Check the cable, then run Undo again. The connection ended while ${app.name} was being removed, so Kiln couldn't tell whether it's gone.`);
-    if (!/Success/.test(out)) throw new Error(`${app.name} could not be removed: ${firstLine(out) || 'no answer'}. Open Settings → Security → Device admin apps, turn ${app.name} off, then try again.`);
+    if (out.includes('DELETE_FAILED_DEVICE_POLICY_MANAGER')) throw new AdminKept(app.name);
+    if (!/Success/.test(out)) throw new Error(`Uninstall ${app.name} in the device's Settings, under Apps, then run Undo again. Android didn't remove it for Kiln: ${firstLine(out) || 'no answer'}.`);
     removed.push(app);
   }
   if (!removed.length) r.step('Neither the standard nor the legacy Glassworks APK was found.');

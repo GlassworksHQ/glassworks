@@ -251,6 +251,23 @@ describe('the screens', () => {
     expect(rail().map((r) => r.split(':')[0])).toEqual(['Device', 'Connect', 'Undo', 'Done']);
   });
 
+  it('undo, an app that keeps its device admin: says what to tap on the tablet, then why, and goes on by itself', async () => {
+    const s = await show('undo-admin', 'Deactivate Glassworks on the tablet');
+    expect(document.querySelector('.lede')!.textContent).toBe('In the list on its screen, tap Glassworks, then Deactivate. Kiln goes on by itself after that.');
+    expect(document.querySelector('.lede')!.getAttribute('role')).toBe('status');
+    expect(document.body.textContent).toContain('Android doesn’t remove an app that may turn the screen off until someone deactivates it there.');
+    expect(rail()[2]).toBe('Undo:turn');
+    expect(embers()).toEqual([]); // nothing to click in Kiln
+    expect(s.state.log.join('\n')).toContain('waiting for someone to turn Glassworks (legacy build) off');
+  });
+
+  it('undo, nobody turns the device admin off: stops with what to do first', async () => {
+    const s = await show('undo-admin-kept', 'Undo didn\'t finish');
+    expect(document.body.textContent).toContain('Deactivate Glassworks under “Device admin apps” in Android’s Settings on the tablet, then click Try again. Android doesn’t remove it before that.');
+    expect(s.state.hand).toBeUndefined();
+    expect(embers()).toEqual(['Try again']);
+  });
+
   it('an S1 with debugging on: refused before anything is written, and sent to its own page', async () => {
     const s = await show('own-frame', 'This is an Aqara S1 Plus');
     expect(screen.getByText('Switch to Aqara S1 Plus').getAttribute('href')).toBe('/aqara-s1-plus');

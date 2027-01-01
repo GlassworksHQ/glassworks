@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Miniflare, Response } from 'miniflare';
 import { kilnRoutes } from '../src/kiln.mjs';
+import { modules } from './modules.mjs';
 
 const gather = 'https://gather.glassworks.dev';
 const kiln = 'https://kiln.glassworks.dev';
@@ -12,11 +13,9 @@ const localGather = 'http://127.0.0.1:8792';
 const localKiln = 'http://127.0.0.1:5174';
 const config = JSON.parse(readFileSync('wrangler.json'));
 const base = {
-  modules: true,
-  scriptPath: config.main,
+  modules: modules(config.main),
   compatibilityDate: config.compatibility_date,
   modulesRoot: '../../',
-  modulesRules: [{ type: 'ESModule', include: ['**/*.mjs'] }],
   durableObjects: Object.fromEntries(
     config.durable_objects.bindings.map((b) => [b.name, { className: b.class_name, useSQLite: true }]),
   ),

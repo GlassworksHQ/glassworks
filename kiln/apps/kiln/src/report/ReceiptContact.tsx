@@ -35,7 +35,8 @@ export function ReceiptContact({ receipt, busy, problem, edited, save }: {
   const [value, setValue] = useState<string>();
   const { contact, mail } = receipt;
   // Emails that go out can always be stopped, even if the question about offers got no answer.
-  const mails = useOffers().mail || mail === 'on' || mail === 'sent';
+  const offers = useOffers();
+  const mails = offers.mail || mail === 'on' || mail === 'sent';
   // The control that was used is gone afterwards. What took its place gets the focus, and is read out.
   const form = useRef<HTMLFormElement>(null);
   const told = useRef<HTMLElement>(null);
@@ -64,6 +65,7 @@ export function ReceiptContact({ receipt, busy, problem, edited, save }: {
         <ContactField
           audience="private"
           mail={mails}
+          answers={offers.answers}
           value={value ?? ''}
           error={problem ? t('handoff.badContact') : undefined}
           disabled={busy}

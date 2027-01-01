@@ -801,6 +801,71 @@ test('maintainers get three tabs and a count of the reports that wait for them, 
   assert.deepEqual([open(), path(), state.calls.length], [['start'], '/', before]);
 });
 
+test('what an owner answered by email is in its report, and we can write again', async (t) => {
+  const state = server();
+  const row = state.rows[0];
+  const { answer } = state;
+  const hour = 3_600_000;
+  const at = row.created;
+  const said = '<img src=x onerror=alert(1)>\nSecond line, see https://example.com';
+  Object.assign(row, { frame: 'Panel 1', status: 'updated', contact: 'robin@example.com', mail: 'sent', reply: { text: 'Second reply', at: at + 3 * hour },
+    messages: [{ id: 'a', from: 'owner', text: said, at: at + hour, files: 2 }, { id: 'b', from: 'team', text: 'First reply', at: at }, { id: 'c', from: 'owner', text: 'Long…', cut: true, files: 1, at: at + 4 * hour }] });
+  state.answer = (url, init) => answer(url, init);
+  const { el, w } = visit(t, 'inbox', state);
+  await delay(20);
+  el('kilnList').querySelector('button').click();
+  await delay(20);
+  const view = el('kilnView');
+  const blocks = () => [...view.querySelectorAll('.block')].map((b) => b.querySelector('h2')?.textContent);
+  // In the order they were written. Ours is where it always is, and the field for a new one is back.
+  const order = blocks().filter((name) => /answer by email|reply/i.test(name ?? ''));
+  assert.deepEqual(order, ['Our reply before', 'Owner’s answer by email', 'Owner’s answer by email', 'Your reply', 'Reply privately']);
+  const [first, last] = [...view.querySelectorAll('.block')].filter((b) => b.textContent.startsWith('Owner’s answer'));
+  assert.equal(first.querySelector('.body').textContent, said);
+  assert.equal(view.querySelectorAll('img, a').length, 0, 'text only');
+  assert.match(first.textContent, /2 attachments weren’t kept\./);
+  assert.match(last.textContent, /Only the beginning was kept\.1 attachment wasn’t kept\./);
+  assert.ok(view.querySelector('textarea'));
+  // What the inbox says about emails: a message that had none left comes before how the last one went.
+  const says = () => view.querySelector('.block').textContent;
+  assert.match(says(), /Emailed about a reply\./);
+  row.unmailed = true;
+  el('kilnList').querySelector('button').click();
+  await delay(20);
+  assert.match(says(), /Your last message wasn’t emailed\. A report gets five emails\. They can still read it in Kiln\./);
+  row.answers = true;
+  el('kilnList').querySelector('button').click();
+  await delay(20);
+  assert.match(says(), /Your last message wasn’t emailed\. A report gets five emails until its owner answers by email\. They can still/);
+  assert.doesNotMatch(says(), /Emailed about a reply/);
+  delete row.unmailed;
+  // Once we have answered, it is their turn again.
+  row.messages.push({ id: 'd', from: 'team', text: 'Second reply', at: at + 3 * hour });
+  row.reply = { text: 'Third reply', at: at + 5 * hour };
+  el('kilnList').querySelector('button').click();
+  await delay(20);
+  assert.equal(view.querySelector('textarea'), null);
+  assert.ok(w);
+});
+
+test('the inbox says that owners can answer by email only where they can', async (t) => {
+  for (const [answers, says] of [
+    [undefined, ['A reply closes further requests. Leave out personal details.', 'If they left an email address, your reply is also emailed there.']],
+    [true, ['A reply closes further requests until the owner answers. Leave out personal details.', 'If they left an email address, your reply is also emailed there, and they can answer by email.']],
+  ]) {
+    const state = server();
+    if (answers) state.rows[0].answers = answers;
+    const { el } = visit(t, 'inbox', state);
+    await delay(20);
+    const before = state.calls.length;
+    el('kilnList').querySelector('button').click();
+    await delay(20);
+    const form = [...el('kilnView').querySelectorAll('.block')].find((b) => b.querySelector('textarea'));
+    assert.deepEqual([...form.querySelectorAll('small')].map((s) => s.textContent), says);
+    assert.ok(state.calls.slice(before).every(([url]) => url.startsWith('/kiln-reports')), 'nothing else is asked for');
+  }
+});
+
 test('the count beside Inbox is the same on every tab, wherever somebody comes in', async (t) => {
   // What the front page needs and what the tab needs can arrive in either order.
   const places = ['', 'inbox', 'inbox#installs', 'access', 'access#' + hex('a')];

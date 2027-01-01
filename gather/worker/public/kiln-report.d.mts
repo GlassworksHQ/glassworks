@@ -5,6 +5,8 @@ export declare const lifetime: number;
 export declare const week: number;
 export declare const readable: number;
 export declare const longest: number;
+export declare const longestText: number;
+export declare function open(report: Pick<Receipt, 'reply' | 'messages'>): boolean;
 export declare function digest(value: unknown): value is string;
 export declare function reportId(value: unknown): value is string;
 export declare function hasAllowedReportMark(value: unknown): boolean;
@@ -52,6 +54,17 @@ export interface Outcome {
   /** The boot image is deleted before the report. */
   gone?: true;
 }
+export interface Message {
+  id: string;
+  from: 'owner' | 'team';
+  at: number;
+  /** Missing when only files came. */
+  text?: string;
+  /** Only the beginning was kept. */
+  cut?: true;
+  /** How many attachments weren't kept. */
+  files?: number;
+}
 export interface Receipt {
   id: string;
   frame: string;
@@ -67,9 +80,14 @@ export interface Receipt {
   opened?: number;
   request?: FollowUp;
   items: Outcome[];
+  /** Our last reply. */
   reply?: { text: string; at: number };
+  /** What the owner answered by email, and our replies before the last one, oldest first. */
+  messages?: Message[];
   /** Whether Gather mails about replies: `off` has no mail service, `stopped` was stopped, `refused` can't be mailed. */
   mail?: 'on' | 'sent' | 'failed' | 'refused' | 'stopped' | 'off';
+  /** Our last message wasn't emailed, because the report had all its emails. */
+  unmailed?: true;
   upload?: { id: string; offset: number; size: number };
 }
 /** What this Gather can do for a report, asked before Kiln promises any of it. */
@@ -78,6 +96,8 @@ export interface Offers {
   week: boolean;
   /** Emails about a reply go out. */
   mail: boolean;
+  /** They can be answered by email. */
+  answers?: boolean;
 }
 /** What the link in a mail shows, on any device. */
 export interface SharedReply {

@@ -60,6 +60,12 @@ export interface FakeAndroidOptions {
   /** `appops set … default` answers 0 but the op stays allowed */
   keepInstallOpOn?: boolean;
   refuseAdmin?: boolean;
+  /** the app isn't running: up to 1.3.0-beta.2, the `remove_admin` that starts it does nothing */
+  notRunning?: boolean;
+  /** the app never drops its admin (it crashes when it starts). Someone turns it off in Settings after this many more looks; `never`: nobody does */
+  adminByHand?: number | 'never';
+  /** Settings has no list of device admin apps that adb can open */
+  noAdminList?: boolean;
   /** the other build's device admin is active, left over from it (its package starts with this one's) */
   otherAdmin?: boolean;
   /** `cmd package set-home-activity` fails, as on a vendor build that locks its launcher */
@@ -106,6 +112,9 @@ export class FakeAndroid implements PanelShell {
   installOp: 'allow' | 'default' = 'default';
   private installOpReads = 0;
   admins = new Set<string>();
+  private running: boolean;
+  /** Settings shows its list of device admin apps, and how often Kiln has looked since */
+  private adminLooks?: number;
   /** The activity on the screen. */
   front?: string;
   /** the home app Android opens; RESOLVER while it would ask */
@@ -119,6 +128,7 @@ export class FakeAndroid implements PanelShell {
   constructor(readonly o: FakeAndroidOptions = {}) {
     this.app = (o.sdk ?? 34) >= 26 ? GENERIC : LEGACY;
     this.installed = o.installed;
+    this.running = !o.notRunning;
     if (o.installed) { this.home = this.app.home; if (this.app.admin) this.admins.add(this.app.admin); }
     if (o.otherAdmin) this.admins.add((this.app === GENERIC ? LEGACY : GENERIC).admin!);
     if (o.installOpAllowed) this.installOp = 'allow';
@@ -187,10 +197,17 @@ export class FakeAndroid implements PanelShell {
     }
     if (cmd === 'dumpsys lock_settings') return ok(lockSettingsDump(sdk, o.lock === 'pin', o.secondUser === undefined ? undefined : o.secondUser === 'pin'));
     if (cmd === 'am get-current-user') return o.noCurrentUser ? { out: 'Unknown command: get-current-user\n', code: 1 } : ok(o.secondUser ? '10\n' : '0\n');
+    if (cmd === `am force-stop ${PKG}`) { this.running = false; return ok(); }
+    if (cmd === 'am start -n com.android.settings/.DeviceAdminSettings' && o.noAdminList) {
+      return { out: 'Starting: Intent { cmp=com.android.settings/.DeviceAdminSettings }\nError type 3\nError: Activity class {com.android.settings/com.android.settings.DeviceAdminSettings} does not exist.\n', code: 0 };
+    }
+    if (/^am start (-n com\.android\.settings\/\.DeviceAdminSettings|-a android\.settings\.SECURITY_SETTINGS)$/.test(cmd)) { this.adminLooks = 0; return ok('Starting: Intent { }\n'); }
+    if (cmd === 'dumpsys device_policy' && this.adminLooks !== undefined && typeof o.adminByHand === 'number' && this.adminLooks++ >= o.adminByHand) this.admins.delete(this.app.admin!);
     if (cmd === 'dumpsys device_policy') return ok(`Current Device Policy Manager state:\n  Enabled Device Admins (User 0, provisioningState: 0):\n${[...this.admins].map((a) => `    ${a}:\n      uid=10123\n`).join('')}`);
     if ((m = /^am start -n (\S+)/.exec(cmd)) && m[1] === this.app.activity) {
       this.front = this.app.activity;
-      if (cmd.endsWith('--ez remove_admin true') && this.app.admin) this.admins.delete(this.app.admin);
+      if (cmd.endsWith('--ez remove_admin true') && this.app.admin && this.running && o.adminByHand === undefined) this.admins.delete(this.app.admin);
+      this.running = true;
       return ok(`Starting: Intent { cmp=${this.app.activity} (has extras) }\n`);
     }
     if (cmd === `cmd package set-home-activity ${this.app.home}`) {

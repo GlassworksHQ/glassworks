@@ -375,6 +375,7 @@ This page is the index of every note. Notes about one device live with its frame
 
 | Note | Question |
 |---|---|
+| [device-admin-undo.md](../../frames/generic-android/research/device-admin-undo.md) | Why Undo couldn't uninstall the app while its device admin was on, and who can turn it off: the app itself when it's asked twice, or someone in Settings; adb's `dpm` can't (verified on Android 6.0 and 8.0 emulators, 2027-01-01; read in AOSP for 6 to 16) |
 | [kiln-install.md](../../frames/generic-android/research/kiln-install.md) | Which adb commands install Glassworks, grant it what it needs and set the home screen on Android 6, 7 and 8+, and what tells Kiln a device's brand before USB debugging is on (read, untested on a device, #403) |
 | [screen-lock.md](../../frames/generic-android/research/screen-lock.md) | Which adb command tells Kiln, without root, that a device has a PIN, pattern or password: `dumpsys lock_settings` (verified on Android 8.0, 11 and 15 emulators, 2026-11-18, #522) |
 
