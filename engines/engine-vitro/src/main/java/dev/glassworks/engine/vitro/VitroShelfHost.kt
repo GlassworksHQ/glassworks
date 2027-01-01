@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.dropBuiltViews
 import dev.glassworks.engine.vitro.ui.isAdminForBuild
 import dev.glassworks.engine.vitro.ui.leaveForFrontend
+import dev.glassworks.engine.vitro.ui.shelf
 
 /** Coordinates [VitroEngine]'s route, client access, and walk-generation state with [VitroView.shelf]. */
 internal class VitroShelfHost(

@@ -43,6 +43,9 @@ internal class KeptViews(private val owner: VitroView) {
     /** The view the panel returns to by itself, if it's on this dashboard. */
     var home: () -> Int? = { null }
 
+    /** The dashboard left last, for a moment longer. */
+    val shelf = DashboardShelf(owner)
+
     /** When each view left the screen, [SystemClock.uptimeMillis]. */
     private val left = HashMap<Int, Long>()
     private var current = -1
@@ -99,7 +102,7 @@ internal class KeptViews(private val owner: VitroView) {
         val runningLow = level in ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW until ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
         if (!runningLow && level < ComponentCallbacks2.TRIM_MEMORY_MODERATE) return
         low = true
-        owner.shelf.clear()
+        shelf.clear()
         owner.idlePreparer.onLowMemory()
         owner.backdropController.glass.lowMemory()
         owner.shell.dropLayer()
@@ -110,7 +113,7 @@ internal class KeptViews(private val owner: VitroView) {
     /** The page is gone for good: nothing waits for it, and nothing starts to. */
     fun stop() {
         stopped = true
-        owner.shelf.stopTimers()
+        shelf.stopTimers()
         owner.idlePreparer.stop()
         owner.mainHandler.removeCallbacks(look)
         owner.mainHandler.removeCallbacks(takeApart)

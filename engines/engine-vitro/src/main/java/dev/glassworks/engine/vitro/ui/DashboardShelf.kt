@@ -25,6 +25,9 @@ import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 
+/** [KeptViews] holds it, as what else is kept of views nobody looks at. */
+internal val VitroView.shelf: DashboardShelf get() = keptViews.shelf
+
 internal data class ShelfKey(val origin: String, val dashboardPath: String?)
 
 /**
