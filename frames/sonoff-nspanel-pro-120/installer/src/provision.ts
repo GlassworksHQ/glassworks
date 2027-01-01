@@ -323,8 +323,8 @@ export async function unprovision(
   const installed = (await inspect(p, sleep)).installed;
   const steps = new Steps(p, onStep);
   // Restore the EFR32MG21 back to SONOFF's Zigbee NCP before handing HOME back to eWeLink or removing Glassworks.
-  await restoreRadioOff(p, steps, sleep, { timeoutMs: radioMs, pollMs: radioPollMs, stoppedFor: RADIO_STOPPED, app: pkg });
-  onStep('', undefined, 'controller-restored');
+  const radio = await restoreRadioOff(p, steps, sleep, { timeoutMs: radioMs, pollMs: radioPollMs, stoppedFor: RADIO_STOPPED, app: pkg });
+  onStep('', undefined, `controller-${radio}`);
   if (!installed) {
     await read(p, `rm -f ${HOME_HOLD}`);
     const back = await locationBack(p);

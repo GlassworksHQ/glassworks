@@ -1904,6 +1904,8 @@
   "undo.radioReinstall.body": "Installe à nouveau Glassworks, puis annule encore l’installation. Kiln en a besoin pour restaurer le micrologiciel d’origine de la radio.",
   "undo.radioFlash.title": "La radio a d’abord besoin de son micrologiciel d’origine",
   "undo.radioFlash.body": "Dans Home Assistant, choisis l’image d’origine sous « Radio firmware image » et appuie sur « Flash radio firmware ». Annule ensuite à nouveau l’installation.",
+  "undo.radioNoImage.title": "Le panneau n’a pas de copie du micrologiciel d’origine de la radio",
+  "undo.radioNoImage.body": "Réinitialise le panneau aux paramètres d’usine pour continuer. Le logiciel d’origine revient et les réglages de ton panneau sont effacés, mais la radio garde son micrologiciel actuel.",
   "explain.said.bootStopRemoved": "Kiln a supprimé {app}, puis s’est arrêté avant de modifier le logiciel système de ton panneau. Ton panneau peut rester sur « {app} démarre » jusqu’à la fin de la restauration ou une nouvelle installation de {app}.",
   "explain.said.bootStopDisabled": "Kiln a désactivé {app}, puis s’est arrêté avant de modifier le logiciel système de ton panneau. Ton panneau peut rester sur « {app} démarre » jusqu’à la fin de la restauration ou une nouvelle installation de {app}.",
   "explain.said.bootStopRemovedLoaderKept": "Kiln a supprimé {app}, puis s’est arrêté avant de modifier le logiciel système de ton panneau. Le mode récupération reste ouvert, donc l’écran reste noir jusqu’à la fin de la restauration.",

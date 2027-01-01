@@ -1904,6 +1904,8 @@
   "undo.radioReinstall.body": "Installiere Glassworks noch einmal und mache die Installation dann wieder rückgängig. Kiln braucht es, um die ursprüngliche Firmware des Funkchips wiederherzustellen.",
   "undo.radioFlash.title": "Der Funkchip braucht zuerst seine ursprüngliche Firmware",
   "undo.radioFlash.body": "Wähle in Home Assistant unter „Radio firmware image“ das ursprüngliche Image aus und drücke „Flash radio firmware“. Mache die Installation dann noch einmal rückgängig.",
+  "undo.radioNoImage.title": "Das Panel hat keine Kopie der ursprünglichen Firmware des Funkchips",
+  "undo.radioNoImage.body": "Wechsle zum Zurücksetzen auf Werkseinstellungen, um weiterzumachen. Das stellt die ursprüngliche Software wieder her und löscht die Einstellungen deines Panels, aber der Funkchip behält seine jetzige Firmware.",
   "explain.said.bootStopRemoved": "Kiln hat {app} entfernt und vor dem Ändern der Systemsoftware deines Panels angehalten. Dein Panel bleibt möglicherweise bei „{app} wird gestartet“, bis du das Rückgängigmachen abschließt oder {app} neu installierst.",
   "explain.said.bootStopDisabled": "Kiln hat {app} ausgeschaltet und vor dem Ändern der Systemsoftware deines Panels angehalten. Dein Panel bleibt möglicherweise bei „{app} wird gestartet“, bis du das Rückgängigmachen abschließt oder {app} neu installierst.",
   "explain.said.bootStopRemovedLoaderKept": "Kiln hat {app} entfernt und vor dem Ändern der Systemsoftware deines Panels angehalten. Der Wiederherstellungsmodus bleibt offen, daher bleibt der Bildschirm dunkel, bis das Rückgängigmachen fertig ist.",

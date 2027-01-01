@@ -199,7 +199,9 @@ describe('Gen 2 provision & unprovision', () => {
         if (cmd === 'getprop sys.glassworks.radio.status' || cmd === 'getprop ro.glassworks.frame.id' || cmd === 'getprop init.svc.glassworks_agent') return { out: '', code: 0 };
         return cmd === `pm list packages -e ${PKG}` ? { out: there ? `package:${PKG}\n` : '', code: 0 } : run(cmd);
       };
-      expect(await unprovision(panel, () => {}, async () => {}, 25, 5_000, 10).then((r) => r.app, (e: { advice: string }) => e.advice)).toBe(there ? 'reinstall' : 'removed');
+      let radio: string | undefined;
+      expect(await unprovision(panel, (_s, _d, completed) => { radio ??= completed; }, async () => {}, 25, 5_000, 10).then((r) => r.app, (e: { advice: string }) => e.advice)).toBe(there ? 'reinstall' : 'removed');
+      expect(radio).toBe(there ? undefined : 'controller-unconfirmed');
     }
   });
 

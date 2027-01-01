@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
 import { FakeKeySocket } from '@glassworks/app-adb/fakes';
 import { IMPROV_SOCKET, PacketReader, PacketType, Rpc, frame, parseResult, strings, type ByteStream } from '../src/improv';
-import { AGENT_GAVE_UP, BOOT_WRITER_DONE, KeyMismatchError, bootWriterAllowsRestart, provision, unprovision } from '../src/provision';
+import { AGENT_GAVE_UP, BOOT_WRITER_RESTART_SAFE, BOOT_WRITER_WHOLE, KeyMismatchError, bootWriterAllowsRestart, provision, unprovision } from '../src/provision';
 import {
   SWITCH_SCRIPT, describeSwitch, describeSwitched, isKeyMismatch, parseWifiList, parseWifiOwner, xmlUnescape, type SwitchPlan,
 } from '../src/switch';
@@ -933,24 +933,34 @@ describe('undo keeps the panel on its Wi-Fi', () => {
 
   describe('the boot writer and a restart', () => {
     const writer = readFileSync(new URL('../../tools/root/glassworks_bootwriter.sh', import.meta.url), 'utf8');
-    const states = [...new Set([...writer.matchAll(/\b(?:pub|wait_) ([a-z-]+) "/g)].map((m) => m[1]!))];
     const ask = (state: string, record?: string, code = 0) => bootWriterAllowsRestart(async (cmd) => (cmd.startsWith('getprop ') ? { out: `${state}\n`, code: 0 } : { out: record ?? '', code }));
+    /** Every code the script ends a run with, and the state it says with it. */
+    const ends = [...writer.matchAll(/\b(fail|refuse|wait_ waiting|pub error) .*?"(GW_BW_[A-Z_]+)/g)]
+      .map(([, how, code]) => ({ state: how === 'refuse' ? 'refused' : how === 'wait_ waiting' ? 'waiting' : 'error', code: code! }));
+    /** Boot may be torn or unknown, or couldn't be read: a restart may not come up again. */
+    const HOLD = ['GW_BW_RECOVER', 'GW_BW_UNEXPECTED_BOOT', 'GW_BW_BOOT_CHANGED', 'GW_BW_BACKUP_MISMATCH', 'GW_BW_EXPORT_MISMATCH', 'GW_BW_UNREADABLE', 'GW_BW_READ', 'GW_BW_SIZE'];
 
-    it('knows every word of the script: it may still write after these', () => {
-      expect(states.filter((x) => !BOOT_WRITER_DONE.includes(x)).sort()).toEqual(['checking', 'error', 'need-magisk', 'restarting']);
+    it('every code the script ends with has its place: a new one fails here until somebody looked at what boot holds then', () => {
+      expect(ends.length).toBeGreaterThan(40);
+      expect([...new Set(ends.map((e) => e.code))].sort()).toEqual([...BOOT_WRITER_RESTART_SAFE, ...HOLD].sort());
     });
 
-    it.each(['checking', 'need-magisk', 'restarting', 'something-new'])('holds while it may write: %s', async (state) => {
-      expect(await ask(state)).toBe(false);
+    it('a restart is allowed after the harmless ones only', async () => {
+      for (const { state, code } of ends) {
+        expect(await ask(state, `${state} 1767225600 something in English\n${code} an argument\n`), code).toBe(!HOLD.includes(code));
+      }
+      for (const code of ['GW_BW_SOMETHING_NEW', 'GW_BW_IMAGE_CHANGED']) expect(await ask('error', `error 1767225600 x\n${code}\n`), code).toBe(false);
     });
 
-    it('holds for the one error that says never to restart, and for a record it cannot read', async () => {
-      const codes = [...new Set([...writer.matchAll(/"(GW_BW_[A-Z_]+)/g)].map((m) => m[1]!))];
-      expect(codes).toContain('GW_BW_RECOVER');
-      expect(writer).toMatch(/do not restart; recover with FEL" "GW_BW_RECOVER"/);
-      for (const code of codes) expect(await ask('error', `error 1767225600 something in English\n${code}\n`), code).toBe(code !== 'GW_BW_RECOVER');
-      expect(await ask('error', 'error 1767225600 x\nGW_BW_NOT_BOOTED s1 2\n')).toBe(true);
-      for (const [record, exit] of [['', 1], ['', 0], ['error 1767225600 an older writer without a code\n', 0], ['ok 1767225600 x\nGW_BW_LOADER_OK off\n', 0], ['error 1 x\nnonsense\n', 0], ['error 1 x\nGW_BW_PATCH\n', 1]] as const) {
+    it('knows every state of the script: it may still write in any it does not name', async () => {
+      const states = [...new Set([...writer.matchAll(/\b(?:pub|wait_) ([a-z-]+) "/g)].map((m) => m[1]!))];
+      expect(states.filter((x) => !BOOT_WRITER_WHOLE.includes(x)).sort()).toEqual(['checking', 'error', 'need-magisk', 'refused', 'restarting', 'waiting']);
+      for (const state of BOOT_WRITER_WHOLE) expect(await ask(state)).toBe(true);
+      for (const state of ['checking', 'need-magisk', 'restarting', 'something-new']) expect(await ask(state, `${state} 1 x\nGW_BW_PAD\n`), state).toBe(false);
+    });
+
+    it('a record it cannot read, or about another state, holds', async () => {
+      for (const [record, exit] of [['', 1], ['', 0], ['error 1767225600 an older writer without a code\n', 0], ['ok 1767225600 x\nGW_BW_PAD\n', 0], ['error 1 x\nnonsense\n', 0], ['error 1 x\nGW_BW_PAD\n', 1]] as const) {
         expect(await ask('error', record, exit), record).toBe(false);
       }
     });
@@ -967,7 +977,9 @@ describe('undo keeps the panel on its Wi-Fi', () => {
       const baseRun = p.run.bind(p);
       p.run = async (cmd, signal) => (cmd === 'getprop persist.glassworks.radio_mode' ? { out: 'off\n', code: 0 }
         : cmd === 'pm list packages -e sh.edm.s1kiosk' ? { out: enabled, code: 0 } : baseRun(cmd, signal));
-      expect(await unprovision(p, () => {}, noSleep, 5_000, 10, 5_000).then((r) => r.app, (e: { advice: string }) => e.advice)).toBe(outcome);
+      const said: (string | undefined)[] = [];
+      expect(await unprovision(p, (_s, _d, completed) => { said.push(completed); }, noSleep, 5_000, 10, 5_000).then((r) => r.app, (e: { advice: string }) => e.advice)).toBe(outcome);
+      expect(said.filter(Boolean)).toEqual(outcome === 'disabled' ? ['controller-unconfirmed'] : []);
     });
 
   it('aborts Undo before removing Glassworks if S1 stock radio firmware rollback fails', async () => {

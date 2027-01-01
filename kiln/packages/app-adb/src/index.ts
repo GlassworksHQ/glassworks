@@ -461,8 +461,8 @@ async function agentMayRun(p: PanelShell): Promise<boolean> {
 /**
  * What helps when Undo's radio step stops. The rule: the agent writes the radio's firmware by itself, also right after a
  * start, so nothing here may advise a restart or a look at the cable unless it is known not to be writing, nor about to.
- * `restart` and `reinstall` are for an agent that isn't there or has stopped for good, `flash` for one that runs and was
- * asked nothing; every other stop says to leave the panel on.
+ * `restart` and `reinstall` are for an agent that isn't there or has stopped for good, `flash` and `noImage` for one that runs
+ * and was asked nothing; every other stop says to leave the panel on.
  */
 const RADIO_ADVICE = {
   restart: 'Restart your panel, then try Undo again. Glassworks is still installed, and Undo checks the radio again first.',
@@ -470,6 +470,8 @@ const RADIO_ADVICE = {
   wait: 'Leave your panel on and plugged in, then try Undo again in a few minutes. Glassworks may still be putting the original radio firmware back.',
   reinstall: "Install Glassworks again, then try Undo again. Kiln needs it running to put the original radio firmware back.",
   flash: 'In Home Assistant, choose the original image under "Radio firmware image" and press "Flash radio firmware". Then try Undo again.',
+  // the image is the maker's, on a part of the system that neither Glassworks nor a factory reset writes
+  noImage: 'Use a factory reset to go on. It brings the original software back and erases the panel\'s settings, but the radio keeps its current firmware: the panel has no copy of the original one.',
 } as const;
 
 export class RadioStop extends Error {
@@ -500,14 +502,15 @@ const GAVE_UP_MS = 5_000;
  * vendor app, switch `persist.glassworks.radio_mode` back to `off` and wait for `sys.glassworks.radio.status` to
  * report `ok off` (which restores stock radio firmware or releases the radio stack). When `stockFirmware` is set and
  * non-stock radio firmware was flashed, also request a `stock` firmware restore and wait for `ok stock`. No-op
- * (read-only `getprop`s only) when already `off` and on stock firmware.
+ * (read-only `getprop`s only) when already `off` and on stock firmware. `unconfirmed`: Undo may go on, but nothing said that
+ * the radio has its original firmware.
  */
 export async function restoreRadioOff(
   p: PanelShell,
   r: Steps,
   sleep: (ms: number) => Promise<void>,
   opts: RestoreRadioOptions = {},
-): Promise<void> {
+): Promise<'restored' | 'unconfirmed'> {
   const timeoutMs = opts.timeoutMs ?? RADIO_OFF_MS;
   const pollMs = opts.pollMs ?? RADIO_POLL_MS;
   const cmdTimeoutMs = opts.cmdTimeoutMs ?? RADIO_CMD_MS;
@@ -566,7 +569,7 @@ export async function restoreRadioOff(
   // say it: its service is `disabled`, so that stays empty until the first start, on a Glassworks boot image too.
   const ours = async () => await prop('ro.glassworks.frame.id') !== '';
   const booted = !silent || await up();
-  if (booted && untouched() && !(silent && stockFirmware && await ours())) return;
+  if (booted && untouched() && !(silent && stockFirmware && await ours())) return 'restored';
 
   begun = true;
   r.step('Radio firmware');
@@ -576,14 +579,15 @@ export async function restoreRadioOff(
   if (silent && !await until(Math.min(NO_AGENT_MS, timeoutMs), async () => await ours() || await agent() !== '')) {
     // No Glassworks in this boot image, so no agent comes and nothing writes the radio. The mode may be one from before.
     await look();
-    if (untouched()) return;
-    // Undo turns the app off only once the radio is back, so without the app, "off" is from an Undo that got that far.
-    if (mode === 'off' && opts.app && await gone(opts.app)) return;
+    if (untouched()) return 'restored';
+    // Most likely from an Undo that got as far as the app, which it takes off only once the radio is back. But Undo also sets
+    // "off" before that, and an app can be removed by hand: so go on, and say that the radio isn't confirmed.
+    if (mode === 'off' && opts.app && await gone(opts.app)) return 'unconfirmed';
     throw new RadioStop('reinstall', `Glassworks isn't in the panel's boot software, so Kiln couldn't confirm the radio's original firmware (mode ${mode || 'unset'})`);
   }
   if (!await until(timeoutMs, async () => { state = await agent(); return state === 'running'; })) {
     if (silent) await look();
-    if (untouched()) return; // nothing was ever asked of this radio
+    if (untouched()) return 'restored'; // nothing was ever asked of this radio
     // never started, or stopped: a restart starts it, and until then nothing runs. Anything else: init is starting it again.
     throw state === '' || state === 'stopped' ? await restart(notRunning('up')) : new RadioStop('booting', notRunning('up'));
   }
@@ -600,7 +604,7 @@ export async function restoreRadioOff(
       throw new RadioStop('wait', `The frame agent is still writing radio firmware (${fw})`);
     }
   }
-  if (!needsModeOff() && !needsStockFw()) return;
+  if (!needsModeOff() && !needsStockFw()) return 'restored';
   const flashes = needsStockFw();
 
   if (needsModeOff()) await switchOff();
@@ -615,7 +619,7 @@ export async function restoreRadioOff(
       return match !== null;
     });
     match = match as RegExpExecArray | null;
-    if (!match?.[1]) throw new RadioStop('flash', `Non-stock radio firmware is installed (${fw}), but no stock rollback target was found`);
+    if (!match?.[1]) throw new RadioStop('noImage', `Non-stock radio firmware is installed (${fw}), but no stock rollback target was found`);
     const sha = match[1];
     const pkg = stockFirmware.appPackage;
     if (!/^[a-zA-Z0-9_.]+$/.test(pkg)) throw new Error(`bad package ${pkg}`);
@@ -684,6 +688,7 @@ export async function restoreRadioOff(
   if (!restored) {
     throw new RadioStop('wait', `Timed out waiting for stock radio firmware to restore (last status: ${last || 'none'})`);
   }
+  return 'restored';
 }
 
 export { ManifestError, apkCertificates, apkHome, apkInfo, apkPermissions, apkPackage, axmlAttribute, axmlTree, zipEntry, zipNames, type ApkInfo, type AxmlElement, type AxmlValue } from './apk';

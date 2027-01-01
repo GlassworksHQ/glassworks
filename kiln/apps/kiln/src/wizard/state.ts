@@ -161,7 +161,7 @@ export interface UndoState {
   /** The give-back over adb finished: the device is on its own apps again. Belongs to the panel; stays across backup picks. */
   appsBack: boolean;
   /** The controller step finished on this panel, even if app removal stopped afterward. */
-  controllerRestored?: boolean;
+  controllerRestored?: boolean; // false: removal went on, but nothing confirmed the controller
   /**
    * The radio may be written until `until` (ms since 1970), as far as Kiln knows: see RADIO_HOLD_MS. `wait`: the page says to
    * leave the panel on, so nothing on it may lead to recovery mode.
@@ -715,7 +715,7 @@ export function removalNote(r: GiveBackResult, frame: KilnFrame): NonNullable<Un
 /** Only a deliberate skip or an already pending reset tells us the radio step was skipped. */
 export function undoRadio(u: UndoState, frame: KilnFrame): DoneState['radioWarning'] | 'restored' {
   if (!frame.restoresControllerFirmwareOnRemoval) return undefined;
-  if (u.appsBack || u.controllerRestored) return 'restored';
+  if (u.controllerRestored ?? u.appsBack) return 'restored';
   return u.skipped || u.resetWaiting ? 'skipped' : 'unconfirmed';
 }
 
@@ -723,13 +723,14 @@ export function undoDone(u: UndoState, frame: KilnFrame): DoneState {
   const skipped = u.skipped && !u.appsBack;
   const body = frame.undo[skipped ? 'factory' : undoDepth(u, frame)].restored;
   const radio = undoRadio(u, frame);
+  const leftOver = u.appsBack && u.left?.length && undoDepth(u, frame) === 'keep' ? { left: u.left } : {};
   if (radio && radio !== 'restored') {
-    return { title: t('undo.done.bootOnly'), body, radioWarning: radio };
+    return { title: t('undo.done.bootOnly'), body, radioWarning: radio, ...leftOver };
   }
   if (u.appsBack && u.removal) {
     return { title: t('undo.restored.title'), body: t('undo.result.restarting'), removal: u.removal };
   }
-  return { title: t('undo.restored.title'), body, ...(u.appsBack && u.left?.length && undoDepth(u, frame) === 'keep' ? { left: u.left } : {}), ...(skipped && frame.launcherOffIfSkipped ? { launcherOff: frame.launcherOffIfSkipped } : {}) };
+  return { title: t('undo.restored.title'), body, ...leftOver, ...(skipped && frame.launcherOffIfSkipped ? { launcherOff: frame.launcherOffIfSkipped } : {}) };
 }
 
 /** Whether Undo's Continue goes on to recovery mode: the give-back is behind it, as far as this depth needs. */

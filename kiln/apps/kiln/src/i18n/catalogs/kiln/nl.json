@@ -1904,6 +1904,8 @@
   "undo.radioReinstall.body": "Installeer Glassworks opnieuw en maak de installatie daarna weer ongedaan. Kiln heeft het nodig om de oorspronkelijke firmware van de radio te herstellen.",
   "undo.radioFlash.title": "De radio heeft eerst de oorspronkelijke firmware nodig",
   "undo.radioFlash.body": "Kies in Home Assistant onder “Radio firmware image” de oorspronkelijke image en druk op “Flash radio firmware”. Maak de installatie daarna nog een keer ongedaan.",
+  "undo.radioNoImage.title": "Het paneel heeft geen kopie van de oorspronkelijke firmware van de radio",
+  "undo.radioNoImage.body": "Gebruik een fabrieksreset om door te gaan. Die zet de oorspronkelijke software terug en wist de instellingen van je paneel, maar de radio houdt de huidige firmware.",
   "explain.said.bootStopRemoved": "Kiln heeft {app} verwijderd en is gestopt voordat de systeemsoftware van je paneel werd gewijzigd. Je paneel kan op \"{app} wordt gestart\" blijven staan totdat je ongedaan maken afrondt of {app} opnieuw installeert.",
   "explain.said.bootStopDisabled": "Kiln heeft {app} uitgeschakeld en is gestopt voordat de systeemsoftware van je paneel werd gewijzigd. Je paneel kan op \"{app} wordt gestart\" blijven staan totdat je ongedaan maken afrondt of {app} opnieuw installeert.",
   "explain.said.bootStopRemovedLoaderKept": "Kiln heeft {app} verwijderd en is gestopt voordat de systeemsoftware van je paneel werd gewijzigd. De herstelmodus blijft open, dus het scherm blijft donker totdat ongedaan maken klaar is.",

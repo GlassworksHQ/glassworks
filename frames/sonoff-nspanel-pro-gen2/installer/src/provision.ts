@@ -106,8 +106,8 @@ export async function unprovision(
 ): Promise<GiveBackResult> {
   const r = new Steps(p, on);
   // Restore the EFR32MG24 back to Zigbee NCP before removing Glassworks or handing HOME back to eWeLink.
-  await restoreRadioOff(p, r, sleep, { timeoutMs: radioMs, pollMs: radioPollMs, stoppedFor: RADIO_STOPPED, app: GEN2_APP.package });
-  on('Glassworks', undefined, 'controller-restored');
+  const radio = await restoreRadioOff(p, r, sleep, { timeoutMs: radioMs, pollMs: radioPollMs, stoppedFor: RADIO_STOPPED, app: GEN2_APP.package });
+  on('Glassworks', undefined, `controller-${radio}`);
   if (!(await dropAdmin(p, sleep, GEN2_APP))) return { app: 'running', launcher: 'not-tried', adminRetained: true, note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
   // A retry after an earlier partial Undo finds the package already uninstalled. A lost connection throws instead.
   const removed = /Success/.test(await r.try(`pm uninstall ${GEN2_APP.package}`)) || !(await isInstalled(p, GEN2_APP.package));

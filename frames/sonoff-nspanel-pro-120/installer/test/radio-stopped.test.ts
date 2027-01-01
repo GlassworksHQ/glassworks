@@ -50,11 +50,12 @@ describe('a second Undo, with the original boot software back', () => {
     p.home = STOCK_HOME;
     const run = p.run.bind(p);
     p.run = async (cmd: string) => (cmd === `pm list packages -e ${app.package}` ? { out: installed ? `package:${app.package}\n` : '', code: 0 } : run(cmd));
-    return unprovision(p, () => {}, async () => {}, 5_000, 10).then((r) => r.app, (e: RadioStop) => e.advice ?? e.message);
+    let radio: string | undefined;
+    return unprovision(p, (_s, _d, completed) => { radio ??= completed; }, async () => {}, 5_000, 10).then((r) => `${r.app}, ${radio}`, (e: RadioStop) => e.advice ?? e.message);
   };
 
   it('finishes when the first one got as far as removing Glassworks', async () => {
-    expect(await second('off', false)).toBe('removed');
+    expect(await second('off', false)).toBe('removed, controller-unconfirmed');
   });
 
   it('is refused before the radio is looked at, on software that takes any computer over adb', async () => {

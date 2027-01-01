@@ -12,7 +12,9 @@ const APP = 'dev.example.app';
 const STOCK = { appPackage: APP, gaveUp: [GAVE_UP, 'unknown mode'] };
 
 interface Says {
-  mode?: string; status?: string; fw?: string; targets?: string; booted?: string; agent?: string; writer?: string;
+  mode?: string; status?: string; fw?: string; targets?: string;
+  /** The panel won't take the request over adb. */
+  refuses?: string; booted?: string; agent?: string; writer?: string;
   /** What the boot image's loader set: empty on the original boot image. */
   frame?: string;
   /** `pm list packages -e`: Glassworks there and on, unless this says otherwise. */
@@ -30,6 +32,7 @@ async function undo(timeline: Record<number, Says>, opts: RestoreRadioOptions = 
     cmds.push(cmd);
     const x = now();
     if (x.lost) throw new Error(x.lost);
+    if (x.refuses && cmd.startsWith('su -c ')) return { out: 'su: not allowed', code: 1 };
     if (cmd === 'setprop persist.glassworks.radio_mode off') set = 'off';
     if (cmd === `pm list packages -e ${APP}`) {
       if (x.app === 'fails') return { out: 'cmd: Can\'t find service: package', code: 20 };
@@ -42,9 +45,10 @@ async function undo(timeline: Record<number, Says>, opts: RestoreRadioOptions = 
     } as Record<string, string | undefined>)[cmd] ?? '';
     return { out: `${out}\n`, code: 0 };
   } } as unknown as PanelShell;
-  const error = await restoreRadioOff(shell, new Steps(shell, () => {}), async (d) => { ms += d; }, opts).then(() => undefined, (e: Error) => e);
+  let radio: string | undefined;
+  const error = await restoreRadioOff(shell, new Steps(shell, () => {}), async (d) => { ms += d; }, opts).then((x) => { radio = x; return undefined; }, (e: Error) => e);
   const stop = error instanceof RadioStop ? error : undefined;
-  return { error, advice: stop?.advice, mayWrite: stop?.mayWrite, seconds: ms / 1000, writes: cmds.filter((c) => !/^(getprop|pm list) /.test(c)) };
+  return { error, radio, advice: stop?.advice, mayWrite: stop?.mayWrite, seconds: ms / 1000, writes: cmds.filter((c) => !/^(getprop|pm list) /.test(c)) };
 }
 const OFF = 'setprop persist.glassworks.radio_mode off';
 
@@ -107,7 +111,7 @@ describe('Try again right after the restart, before the agent runs', () => {
 
   it('waits for Android and the agent, then for the firmware the agent puts back by itself', async () => {
     const r = await undo({ 0: starting, 34: { booted: '1' }, 36: { agent: 'running' }, 60: { status: 'applying off: uploading ncp, keep power connected' }, 95: { status: 'ok off' } });
-    expect(r).toMatchObject({ error: undefined, seconds: 95, writes: [OFF] });
+    expect(r).toMatchObject({ error: undefined, radio: 'restored', seconds: 95, writes: [OFF] });
   });
 
   it('Android is up, and the agent starts a moment later', async () => {
@@ -169,8 +173,8 @@ describe('the boot software is the original again', () => {
     expect(r.error?.message).toContain('Install Glassworks again, then try Undo again.');
   });
 
-  it('with "off" left over: nothing to do when an earlier Undo also took the app, which it does only once the radio is back', async () => {
-    expect(await undo({ 0: { ...stock, mode: 'off', app: 'gone' } })).toMatchObject({ error: undefined, seconds: 5, writes: [] });
+  it('with "off" left over and the app gone, Undo goes on, but nothing confirms the radio', async () => {
+    expect(await undo({ 0: { ...stock, mode: 'off', app: 'gone' } })).toMatchObject({ error: undefined, radio: 'unconfirmed', seconds: 5, writes: [] });
   });
 
   it.each(['there', 'fails'] as const)('with "off" left over and the app %s: the radio step may have been skipped, so Glassworks is needed again', async (app) => {
@@ -207,16 +211,23 @@ describe('an agent that flashes on request', () => {
     expect(await undo({ 0: { mode: 'zigbee_new', status: 'error zigbee_new: unknown mode', fw: '' } }, opts)).toMatchObject({ advice: 'restart', seconds: 5, writes: [OFF] });
   });
 
+  it('that cannot be handed the request: the same image from Home Assistant', async () => {
+    const r = await undo({ 0: { mode: 'off', status: 'ok off', fw: 'ok other-rcp: APP 4.5.0', refuses: '1' } }, opts);
+    expect(r).toMatchObject({ advice: 'flash', mayWrite: false });
+    expect(r.error?.message).toMatch(/In Home Assistant, choose the original image.*Then try Undo again\.$/);
+  });
+
   it('names its images a moment after the firmware: waited for, then asked', async () => {
     const r = await undo({ 0: { mode: 'off', status: '', fw: '', targets: '' }, 1: { status: 'applying off', fw: 'ok other-rcp: APP 4.5.0' }, 3: { targets: 'stock:abcdef123456:0024' }, 40: { fw: 'ok stock: APP 0024', status: 'ok off' } }, opts);
     expect(r.error).toBeUndefined();
     expect(requested(r.writes)).toBe(true);
   });
 
-  it('with no original image on the panel after all: by hand in Home Assistant, and nothing is being written', async () => {
+  it('with no original image on the panel after all: a factory reset goes on without the radio, and nothing is being written', async () => {
     const r = await undo({ 0: { mode: 'off', status: 'ok off', fw: 'ok other-rcp: APP 4.5.0', targets: 'other-rcp:112233445566:4.5.0' } }, opts);
-    expect(r).toMatchObject({ advice: 'flash', mayWrite: false, seconds: 15, writes: [] });
-    expect(r.error?.message).toMatch(/In Home Assistant, choose the original image.*Then try Undo again\.$/);
+    expect(r).toMatchObject({ advice: 'noImage', mayWrite: false, seconds: 15, writes: [] });
+    expect(r.error?.message).toMatch(/Use a factory reset to go on\..*the radio keeps its current firmware/);
+    expect(r.error?.message).not.toMatch(/Home Assistant/); // it has that image from the same place
   });
 
   it("that hasn't said which firmware the radio has is not taken for one with the original", async () => {

@@ -1904,6 +1904,8 @@
   "undo.radioReinstall.body": "Zainstaluj Glassworks ponownie, a potem jeszcze raz cofnij instalację. Kiln potrzebuje go, aby przywrócić oryginalne oprogramowanie radia.",
   "undo.radioFlash.title": "Radio najpierw potrzebuje oryginalnego oprogramowania",
   "undo.radioFlash.body": "W Home Assistant wybierz oryginalny obraz w polu „Radio firmware image” i naciśnij „Flash radio firmware”. Potem jeszcze raz cofnij instalację.",
+  "undo.radioNoImage.title": "Panel nie ma kopii oryginalnego oprogramowania radia",
+  "undo.radioNoImage.body": "Użyj resetu fabrycznego, aby przejść dalej. Przywróci oryginalne oprogramowanie i usunie ustawienia panelu, ale radio zachowa obecne oprogramowanie.",
   "explain.said.bootStopRemoved": "Kiln usunął {app} i zatrzymał się przed zmianą oprogramowania systemowego panelu. Panel może pozostać na ekranie „{app} się uruchamia”, dopóki nie dokończysz cofania lub nie zainstalujesz {app} ponownie.",
   "explain.said.bootStopDisabled": "Kiln wyłączył {app} i zatrzymał się przed zmianą oprogramowania systemowego panelu. Panel może pozostać na ekranie „{app} się uruchamia”, dopóki nie dokończysz cofania lub nie zainstalujesz {app} ponownie.",
   "explain.said.bootStopRemovedLoaderKept": "Kiln usunął {app} i zatrzymał się przed zmianą oprogramowania systemowego panelu. Tryb odzyskiwania pozostaje otwarty, więc ekran pozostanie ciemny do zakończenia cofania.",

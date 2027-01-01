@@ -1904,6 +1904,8 @@
   "undo.radioReinstall.body": "Installa di nuovo Glassworks, poi annulla ancora l’installazione. Kiln ne ha bisogno per ripristinare il firmware originale della radio.",
   "undo.radioFlash.title": "La radio ha prima bisogno del suo firmware originale",
   "undo.radioFlash.body": "In Home Assistant scegli l’immagine originale in “Radio firmware image” e premi “Flash radio firmware”. Poi annulla di nuovo l’installazione.",
+  "undo.radioNoImage.title": "Il pannello non ha una copia del firmware originale della radio",
+  "undo.radioNoImage.body": "Usa il reset di fabbrica per continuare. Ripristina il software originale e cancella le impostazioni del pannello, ma la radio mantiene il firmware attuale.",
   "explain.said.bootStopRemoved": "Kiln ha rimosso {app} e si è fermato prima di modificare il software di sistema del pannello. Il pannello potrebbe restare su «{app} si sta avviando» finché non completi il ripristino o reinstalli {app}.",
   "explain.said.bootStopDisabled": "Kiln ha disattivato {app} e si è fermato prima di modificare il software di sistema del pannello. Il pannello potrebbe restare su «{app} si sta avviando» finché non completi il ripristino o reinstalli {app}.",
   "explain.said.bootStopRemovedLoaderKept": "Kiln ha rimosso {app} e si è fermato prima di modificare il software di sistema del pannello. La modalità di ripristino resta aperta, quindi lo schermo rimane spento finché non completi il ripristino.",

@@ -2279,7 +2279,8 @@ export class Session extends StandardSession {
       started = true;
       this.dispatch({ type: 'undo', patch: { giveBackStarted: true, controllerRestored: undefined } });
       const r = await this.d.frame.giveBack(panel, (s, d, completed) => {
-        if (completed === 'controller-restored') this.dispatch({ type: 'undo', patch: { controllerRestored: true, radioHold: undefined } });
+        // either way no agent writes any more
+        if (completed) this.dispatch({ type: 'undo', patch: { controllerRestored: completed === 'controller-restored', radioHold: undefined } });
         busy(s || d || '');
       });
       if (this.s.undo.radioHold) this.dispatch({ type: 'undo', patch: { radioHold: undefined } }); // every give-back does the radio first
@@ -2310,7 +2311,7 @@ export class Session extends StandardSession {
       if (e instanceof RadioStop) this.holdRadio(e, depth);
       // While the radio may be written, neither depth goes on: recovery mode starts with the panel unplugged.
       if (e instanceof RadioStop && (depth !== 'factory' || e.mayWrite)) {
-        this.dispatch({ type: 'undo', patch: { ...(e.mayWrite ? { tried: false, skipped: false } : {}), note: radioNote(e.advice) } });
+        this.dispatch({ type: 'undo', patch: { ...(e.mayWrite ? { tried: false, skipped: false } : e.advice === 'noImage' ? { tried: true } : {}), note: radioNote(e.advice) } });
         return;
       }
       // Nor does a panel that just didn't answer, or wasn't in the list: that says nothing new about its radio.
@@ -2346,6 +2347,7 @@ function radioNote(advice: RadioStop['advice']): NonNullable<WizardState['undo']
     case 'restart': return { kind: 'err', title: t('undo.radioRestart.title'), sub: t('undo.radioRestart.body') };
     case 'booting': return { kind: 'err', title: t('undo.radioBooting.title'), sub: t('undo.radioBooting.body') };
     case 'reinstall': return { kind: 'err', title: t('undo.radioReinstall.title'), sub: t('undo.radioReinstall.body') };
+    case 'noImage': return { kind: 'err', title: t('undo.radioNoImage.title'), sub: t('undo.radioNoImage.body') };
     case 'flash': return { kind: 'err', title: t('undo.radioFlash.title'), sub: t('undo.radioFlash.body') };
     case 'wait': return { kind: 'err', title: t('undo.radioWait.title'), sub: t('undo.radioWait.body') };
   }

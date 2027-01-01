@@ -1904,6 +1904,8 @@
   "undo.radioReinstall.body": "Installera Glassworks igen och ångra sedan installationen på nytt. Kiln behöver det för att återställa radions ursprungliga fasta programvara.",
   "undo.radioFlash.title": "Radion behöver först sin ursprungliga fasta programvara",
   "undo.radioFlash.body": "Välj originalavbildningen under ”Radio firmware image” i Home Assistant och tryck på ”Flash radio firmware”. Ångra sedan installationen igen.",
+  "undo.radioNoImage.title": "Panelen har ingen kopia av radions ursprungliga fasta programvara",
+  "undo.radioNoImage.body": "Använd en fabriksåterställning för att fortsätta. Den återställer den ursprungliga programvaran och raderar panelens inställningar, men radion behåller sin nuvarande fasta programvara.",
   "explain.said.bootStopRemoved": "Kiln tog bort {app} och stannade innan panelens systemprogramvara ändrades. Panelen kan stanna på ”{app} startar” tills du slutför återställningen eller installerar {app} igen.",
   "explain.said.bootStopDisabled": "Kiln stängde av {app} och stannade innan panelens systemprogramvara ändrades. Panelen kan stanna på ”{app} startar” tills du slutför återställningen eller installerar {app} igen.",
   "explain.said.bootStopRemovedLoaderKept": "Kiln tog bort {app} och stannade innan panelens systemprogramvara ändrades. Återställningsläget är fortfarande öppet, så skärmen förblir mörk tills du slutför återställningen.",

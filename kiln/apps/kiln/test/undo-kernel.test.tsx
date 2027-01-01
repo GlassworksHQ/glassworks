@@ -282,6 +282,7 @@ describe('a radio that is not back on its original firmware', () => {
   const normal: Setup = { saved: [{ day: '2026-12-01', build: A, firmware: '4.5' }], runs: A, version: '4.5' };
   const TEXTS = {
     restart: ['Your panel needs a restart', 'Restart your panel, then try Undo again. Glassworks is still installed, and Undo checks the radio again first.'],
+    noImage: ['The panel has no copy of its original radio firmware', 'Use a factory reset to go on. It brings the original software back and erases your panel’s settings, but the radio keeps its current firmware.'],
     flash: ['The radio needs its original firmware first', 'In Home Assistant, choose the original image under “Radio firmware image” and press “Flash radio firmware”. Then try Undo again.'],
     booting: ['Your panel is still starting', 'Leave your panel on and plugged in until it has finished starting, then try Undo again.'],
     wait: ['Leave your panel on', 'Leave your panel on and plugged in, then try Undo again in a few minutes. Glassworks may still be putting the original radio firmware back.'],

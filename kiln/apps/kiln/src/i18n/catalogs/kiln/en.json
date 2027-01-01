@@ -1943,6 +1943,8 @@
   "undo.radioReinstall.body": "Install Glassworks again, then try Undo again. Kiln needs it running to put the original radio firmware back.",
   "undo.radioFlash.title": "The radio needs its original firmware first",
   "undo.radioFlash.body": "In Home Assistant, choose the original image under “Radio firmware image” and press “Flash radio firmware”. Then try Undo again.",
+  "undo.radioNoImage.title": "The panel has no copy of its original radio firmware",
+  "undo.radioNoImage.body": "Use a factory reset to go on. It brings the original software back and erases your panel’s settings, but the radio keeps its current firmware.",
   "explain.said.bootStopRemoved": "Kiln removed {app}, then stopped before changing your panel's system software. Your panel may stay on \"{app} is starting\" until you finish Undo or install {app} again.",
   "explain.said.bootStopDisabled": "Kiln turned off {app}, then stopped before changing your panel's system software. Your panel may stay on \"{app} is starting\" until you finish Undo or install {app} again.",
   "explain.said.bootStopRemovedLoaderKept": "Kiln removed {app}, then stopped before changing your panel's system software. Recovery mode is still open, so its screen stays dark until you finish Undo.",

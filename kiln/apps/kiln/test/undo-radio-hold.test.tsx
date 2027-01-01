@@ -11,7 +11,7 @@ import { Refused, backupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { demoBootImage } from '../src/wizard/demo';
 import { registry } from '../src/wizard/registry';
 import { Session } from '../src/wizard/session';
-import { RADIO_HOLD_MS, initial } from '../src/wizard/state';
+import { RADIO_HOLD_MS, initial, undoDone } from '../src/wizard/state';
 import { Wizard } from '../src/wizard/Wizard';
 import { frame as s1PlusUi } from './s1-frame';
 
@@ -176,6 +176,32 @@ describe('a restart Kiln asked for', () => {
     expect(s.store.state.undo.radioHold).toBeUndefined();
     await act(() => s.undoContinue());
     expect(at()).toBe('connect');
+    s.close();
+  });
+});
+
+describe('a radio that stays as it is', () => {
+  it('no original image on the panel: the factory reset the page names is there, and goes on', async () => {
+    const { s, remove, at } = await open([new RadioStop('noImage', 'no stock rollback target was found')]);
+    await remove();
+    expect(screen.getByText(/^Use a factory reset to go on\./)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Use factory reset' })); });
+    await vi.waitFor(() => expect(at()).toBe('connect'));
+    expect(undoDone(s.store.state.undo, s1PlusUi).radioWarning).toBe('unconfirmed');
+    s.close();
+  });
+
+  it.each([['controller-restored', undefined], ['controller-unconfirmed', 'unconfirmed']] as const)('Done after %s warns: %s', async (completed, warning) => {
+    const { s, giveBack, remove, at } = await open([]);
+    giveBack.mockImplementationOnce((async (_p: unknown, on: (s: string, d?: string, c?: string) => void) => {
+      on('Removing', undefined, completed);
+      return { app: 'removed', note: 'Glassworks is removed.', left: [{ what: 'network-check', why: 'unconfirmed' }] };
+    }) as never);
+    await remove();
+    expect(at()).toBe('connect');
+    const done = undoDone(s.store.state.undo, s1PlusUi);
+    expect(done.radioWarning).toBe(warning);
+    expect(done.left).toHaveLength(1); // what else is left stays on the page
     s.close();
   });
 });
