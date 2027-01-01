@@ -406,7 +406,17 @@ export interface RestoreRadioOptions {
   /** Restart `glassworks_agent` after setting `persist.glassworks.radio_mode off` (for agents that read mode only at start). */
   restartAgent?: boolean;
   /** Also check `sys.glassworks.radio.fw` and flash `stock` via `files/radio/fw-request` if non-stock firmware is loaded. */
-  stockFirmware?: { appPackage: string; fwTimeoutMs?: number };
+  stockFirmware?: {
+    appPackage: string;
+    fwTimeoutMs?: number;
+    /** The last word of an agent that gave up, in any mode: it runs, but takes no request until it starts again. */
+    gaveUp?: string;
+  };
+  /**
+   * The reasons after which this frame's agent holds still with the mode off, until the mode changes or it starts again.
+   * Undo then says to restart the panel. Name only those: an agent may be writing firmware again after any other error.
+   */
+  stoppedFor?: readonly string[];
   timeoutMs?: number;
   pollMs?: number;
   cmdTimeoutMs?: number;
@@ -416,6 +426,20 @@ const isRadioStatusOff = (status: string): boolean => status === 'ok off' || sta
 
 const isStockFwStatus = (fw: string): boolean =>
   fw === '' || /^(?:idle|ok) stock\b/.test(fw) || /\b(?:restored|rolled back to) stock\b/.test(fw);
+
+/**
+ * The radio is still on other firmware, and the frame agent has stopped trying: only a fresh start of it tries again. So
+ * the way on is a restart of the panel, which `status` alone doesn't say.
+ */
+export class RadioNeedsRestart extends Error {
+  constructor(readonly status: string) {
+    super(`Restart your panel, then try Undo again. Glassworks is still installed and will try to put the original radio firmware back. (${status})`);
+    this.name = 'RadioNeedsRestart';
+  }
+}
+
+/** Long enough for an agent that only just started (it checks the radio every 3 s) to replace an old status. */
+const RADIO_STALE_MS = 15_000;
 
 /**
  * Undo pre-flight for frames with an on-board radio: before removing Glassworks or handing the screen back to the
@@ -469,6 +493,8 @@ export async function restoreRadioOff(
   // When explicit stock-firmware flashing is enabled, fw-request stops all radio services and restarts the agent with
   // persist.glassworks.radio_mode already set to off (also clearing any FW_HOLD state from an interrupted flash).
   if (needsStockFw && opts.stockFirmware) {
+    const { gaveUp } = opts.stockFirmware;
+    if (gaveUp && status.startsWith('error ') && status.endsWith(`: ${gaveUp}`)) throw new RadioNeedsRestart(status);
     const targets = (await runCmd('getprop sys.glassworks.radio.fw_targets')).out.trim();
     const match = /(?:^|\s)stock:([0-9a-f]{12,64}):\S+/.exec(targets);
     if (!match?.[1]) {
@@ -530,6 +556,10 @@ export async function restoreRadioOff(
       break;
     }
     // Ignore a stale error from before this Undo attempt until the agent publishes a new status.
+    const stopped = opts.stoppedFor?.some((why) => last === `error off: ${why}`);
+    if (stopped && (sawStatusChange || (mode === 'off' && waited >= Math.min(RADIO_STALE_MS, timeoutMs / 2)))) {
+      throw new RadioNeedsRestart(last);
+    }
     if (last.startsWith('error ') && sawStatusChange) {
       throw new Error(`Radio firmware did not return to stock (${last}). Keep power connected and retry Undo.`);
     }

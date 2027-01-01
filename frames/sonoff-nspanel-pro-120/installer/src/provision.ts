@@ -283,6 +283,20 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
 }
 
 /**
+ * The reasons after which the agent leaves the radio alone until its mode changes or it starts again: what zr_switch leaves
+ * in ZR_FAILED on the way back to SONOFF's firmware (tools/root/glassworks_modes.sh). A test holds the list to the script.
+ */
+export const RADIO_STOPPED: readonly string[] = [
+  'incorrect SONOFF rollback snapshot',
+  'SONOFF cube service did not stop, no write',
+  'unrecognized radio, no write',
+  'could not record recovery state',
+  'could not confirm Gecko 2.x bootloader, no write',
+  'switch failed, previous radio firmware running',
+  'recovery failed, keep power connected and check Gecko',
+];
+
+/**
  * Undo's "keep its settings": restores stock Zigbee NCP firmware if another radio role was active, puts eWeLink back
  * as the home screen, drops Glassworks' admin, and removes the app. The stock boot and loader go back after this, from
  * the backup.
@@ -298,7 +312,7 @@ export async function unprovision(
   const installed = (await inspect(p, sleep)).installed;
   const steps = new Steps(p, onStep);
   // Restore the EFR32MG21 back to SONOFF's Zigbee NCP before handing HOME back to eWeLink or removing Glassworks.
-  await restoreRadioOff(p, steps, sleep, { timeoutMs: radioMs, pollMs: radioPollMs });
+  await restoreRadioOff(p, steps, sleep, { timeoutMs: radioMs, pollMs: radioPollMs, stoppedFor: RADIO_STOPPED });
   if (!installed) {
     await read(p, `rm -f ${HOME_HOLD}`);
     const back = await locationBack(p);

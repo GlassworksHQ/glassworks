@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
 import { FakeKeySocket } from '@glassworks/app-adb/fakes';
 import { IMPROV_SOCKET, PacketReader, PacketType, Rpc, frame, parseResult, strings, type ByteStream } from '../src/improv';
-import { KeyMismatchError, provision, unprovision } from '../src/provision';
+import { AGENT_GAVE_UP, KeyMismatchError, provision, unprovision } from '../src/provision';
 import {
   SWITCH_SCRIPT, describeSwitch, describeSwitched, isKeyMismatch, parseWifiList, parseWifiOwner, xmlUnescape, type SwitchPlan,
 } from '../src/switch';
@@ -904,6 +904,21 @@ describe('undo keeps the panel on its Wi-Fi', () => {
     expect(signals.length).toBeGreaterThan(0);
     expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
     expect(p.cmds).not.toContain('setprop ctl.restart glassworks_agent');
+  });
+
+  it('says to restart the panel when the agent gave up, which takes no request then', async () => {
+    const agent = readFileSync(new URL('../../tools/radio/glassworks_agent.sh', import.meta.url), 'utf8');
+    expect(agent).toContain(`status error "${AGENT_GAVE_UP}"; exec sleep 2147483647`);
+    const p = new UndoWifiPanel();
+    const props: Record<string, string> = {
+      'init.svc.glassworks_agent': 'running', 'persist.glassworks.radio_mode': 'thread',
+      'sys.glassworks.radio.status': `error thread: ${AGENT_GAVE_UP}`, 'sys.glassworks.radio.fw': 'ok silabs-rcp-4.5: APP 4.5.0',
+      'sys.glassworks.radio.fw_targets': 'stock:abcdef123456:0024',
+    };
+    const baseRun = p.run.bind(p);
+    p.run = async (cmd, signal) => (cmd.startsWith('getprop ') ? { out: `${props[cmd.slice(8)] ?? ''}\n`, code: 0 } : baseRun(cmd, signal));
+    await expect(unprovision(p, () => {}, noSleep, 5_000, 10, 5_000)).rejects.toThrow('Restart your panel, then try Undo again.');
+    expect(p.cmds.some((c) => c.includes('fw-request') || c.startsWith('pm uninstall'))).toBe(false);
   });
 
   it('aborts Undo before removing Glassworks if S1 stock radio firmware rollback fails', async () => {

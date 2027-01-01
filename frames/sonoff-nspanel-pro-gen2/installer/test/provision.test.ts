@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fakeApk, signedBy, withNewer } from '@glassworks/app-adb/fakes';
 import { describe, expect, it } from 'vitest';
 import { HOME, HOME_HOLD, PKG, VENDOR_APPS } from '../src/app';
@@ -179,6 +180,21 @@ describe('Gen 2 provision & unprovision', () => {
     await expect(unprovision(panel, () => {}, async () => {}, 25, 5_000, 10)).rejects.toThrow('Radio firmware did not return to stock');
     expect(panel.installed.has(PKG)).toBe(true);
     expect(panel.disabled.has(VENDOR_APPS[0])).toBe(true);
+  });
+
+  it('unprovision says to restart the panel once the agent has stopped trying', async () => {
+    const panel = new FakeGen2Android({
+      radioMode: 'thread', radioStatus: 'ok thread', radioRestorePolls: 1, radioRestoreError: 'error off: recovery failed, keep power connected and check Gecko',
+    });
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    await expect(unprovision(panel, () => {}, async () => {}, 25, 5_000, 10)).rejects.toThrow('Restart your panel, then try Undo again.');
+    expect(panel.installed.has(PKG)).toBe(true);
+  });
+
+  it("the reasons are the NSPanel Pro 120's, whose radio script this panel runs", () => {
+    const list = (file: string) => /RADIO_STOPPED: readonly string\[\] = (\[[^;]+\]);/.exec(readFileSync(new URL(file, import.meta.url), 'utf8'))?.[1];
+    expect(list('../src/provision.ts')).toBeDefined();
+    expect(list('../src/provision.ts')).toBe(list('../../../sonoff-nspanel-pro-120/installer/src/provision.ts'));
   });
 
   it('unprovision aborts when radio needs restore but frame agent is not running', async () => {

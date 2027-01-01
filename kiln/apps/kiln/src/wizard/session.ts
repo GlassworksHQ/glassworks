@@ -6,10 +6,11 @@ import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
   APP_STORAGE, STORAGE_COPY, StorageNotErased,
   BackupIntegrityError, BackupRefused, BootMismatchError, BootUnreadableError, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, LoaderNotStarted, StaleInterruptedRecordError, WipeFailed, WipeRefused, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
-  backupId, compareBackupsNewestFirst, isBackupIdTaken, isInterruptedRestore, namedBackupZip, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, restoreFromBackup,
-  type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InstallStop, type InterruptedRestoreRecord, type LoaderDevice, type Recipe,
+  backupId, compareBackupsNewestFirst, isBackupIdTaken, isInterruptedRestore, namedBackupZip, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, readKernelLine, restoreFromBackup, sameKernelLine,
+  type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InstallStop, type InterruptedRestoreRecord, type KernelLine, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
+import { RadioNeedsRestart } from '@glassworks/app-adb';
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { identifyFrame } from '../standard/detectFrame';
@@ -1094,7 +1095,7 @@ export class Session extends StandardSession {
       if (prevMismatch) {
         this.dispatch({
           type: 'undo',
-          patch: { firmwareMismatch: { panel: prevMismatch.panel, backup: prevMismatch.backup } },
+          patch: { firmwareMismatch: { ...prevMismatch, matchingId: undefined } },
         });
       }
     });
@@ -2174,6 +2175,76 @@ export class Session extends StandardSession {
   }
 
   /**
+   * Whether the confirmed backup is from the software the panel runs, as far as Android can say while Glassworks is still
+   * on it: the version saved with the backup, then the kernel its `boot` holds (only where the recipe has `kernelLine`).
+   * False when it stopped with a question or another backup to take, and nothing changed. A kernel that can't be compared
+   * is only asked about when the backup has no version either. Recovery mode compares again before the first write.
+   */
+  private async backupFitsPanel(panel: PanelShell, files: ReadonlyMap<string, Uint8Array>): Promise<boolean> {
+    const plan = this.d.recipe.backup;
+    const { kernelLine } = plan;
+    const boot = plan.restoreBoot ?? 'boot';
+    const backupFw = this.confirmedUndo?.firmware;
+    if (!backupFw && !kernelLine) return true;
+    // Read all firmwareProps + fallback; stop only when NONE of the panel's properties match backupFw.
+    const versions = await readAllFirmwareVersions(panel, this.d.frame.firmwareProps, { perPropMs: 2_000 });
+    const panelFw = versions.at(0);
+    const otherVersion = Boolean(backupFw && panelFw && !versions.includes(backupFw));
+    const running = kernelLine && await readKernelLine(panel);
+    const saved = running && lineIn(kernelLine, files.get(boot));
+    const otherKernel = Boolean(running && saved && !sameKernelLine(running, saved));
+    if (!otherVersion && !otherKernel) {
+      if (!kernelLine || backupFw || saved) return true;
+      this.dispatch({ type: 'undo', patch: {
+        firmwareMismatch: { unknown: true },
+        note: { kind: 'err', title: t('explain.bootUnreadable.title'), sub: t('undo.fwMismatch.unknownBody') },
+      } });
+      return false;
+    }
+    // Only the title: neither kernel goes into the report.
+    this.undoStats.fail(t('undo.fwMismatch.title'), { ...this.undoContext(), firmware: panelFw }, 'backupVerify');
+    const matching = await this.savedBackupFor(versions, running && kernelLine ? (bytes) => {
+      const line = lineIn(kernelLine, bytes);
+      return line && sameKernelLine(line, running);
+    } : undefined, boot);
+    let sub: string;
+    if (otherVersion && backupFw && panelFw) {
+      const args = { backup: backupFw, panel: panelFw };
+      sub = matching ? t('undo.fwMismatch.matchBody', args) : t('undo.fwMismatch.body', args);
+    } else sub = matching ? t('undo.fwMismatch.kernelMatchBody', { date: matching.id }) : t('undo.fwMismatch.kernelBody');
+    this.dispatch({ type: 'undo', patch: {
+      firmwareMismatch: {
+        ...(otherVersion ? { panel: panelFw, backup: backupFw } : { kernel: true }), ...(matching ? { matchingId: matching.id } : {}),
+      },
+      note: { kind: 'err', title: t('undo.fwMismatch.title'), sub },
+    } });
+    return false;
+  }
+
+  /**
+   * The newest saved backup that fits the panel: its version is one of `versions`, and, with `sameKernel`, its boot image
+   * (read one at a time) doesn't hold another kernel. Without a saved version, the kernel has to be the same.
+   */
+  private async savedBackupFor(versions: readonly string[], sameKernel: ((boot: Uint8Array | undefined) => boolean | undefined) | undefined, boot: string): Promise<BackupMeta | undefined> {
+    const plan = this.d.recipe.backup;
+    const badIds = new Set((this.s.undo.browserBackups ?? []).filter((o) => o.problem === 'damaged' || o.problem === 'refused').map((o) => o.id));
+    const readPart = this.readGroupPart(this.browserGroups);
+    for (const [at, { primary }] of this.browserGroups.entries()) {
+      if (badIds.has(primary.id)) continue;
+      const fw = primary.firmware;
+      if (fw ? !versions.includes(fw) : !sameKernel) continue;
+      if (sameKernel) {
+        const same = sameKernel(await readPart(primary, boot));
+        if (fw ? same === false : !same) continue;
+      }
+      const older = this.browserGroups.slice(at + 1).filter((g) => !badIds.has(g.primary.id)).map((g) => g.primary);
+      if (!plan.preferEarlier || !this.d.backups.file || !older.length) return primary;
+      return (await plan.preferEarlier({ candidate: primary, older, readPart })).at(0) ?? primary;
+    }
+    return undefined;
+  }
+
+  /**
    * Giving the panel back to its own apps removes or disables Glassworks, so it only happens for a
    * backup undo can restore (kiln-core's checkRestorable, the check the restore itself runs). A backup
    * that can't be restored stops here, with nothing on the panel changed, at either depth.
@@ -2189,53 +2260,7 @@ export class Session extends StandardSession {
       panel = await picked;
       this.undoConnection = panel;
       if (!(await this.checkUndoBackup(files))) return;
-      const backupFw = this.confirmedUndo?.firmware;
-      if (backupFw && !ignoreFirmwareMismatch) {
-        // Read all firmwareProps + fallback; stop only when NONE of the panel's properties match backupFw.
-        const panelVersions = await readAllFirmwareVersions(panel, this.d.frame.firmwareProps, { perPropMs: 2_000 });
-        const panelFw = panelVersions.at(0);
-        if (panelFw && !panelVersions.includes(backupFw)) {
-          this.undoStats.fail(t('undo.fwMismatch.title'), { ...this.undoContext(), firmware: panelFw }, 'backupVerify');
-          const badIds = new Set(
-            (this.s.undo.browserBackups ?? [])
-              .filter((o) => o.problem === 'damaged' || o.problem === 'refused')
-              .map((o) => o.id),
-          );
-          const matchIdx = this.browserGroups.findIndex(
-            (g) => !badIds.has(g.primary.id) && g.primary.firmware && panelVersions.includes(g.primary.firmware),
-          );
-          let matching = matchIdx >= 0 ? this.browserGroups.at(matchIdx)?.primary : undefined;
-          if (matching && this.d.recipe.backup.preferEarlier && this.d.backups.file) {
-            const older = this.browserGroups
-              .slice(matchIdx + 1)
-              .filter((g) => !badIds.has(g.primary.id))
-              .map((g) => g.primary);
-            if (older.length > 0) {
-              const preferred = await this.d.recipe.backup.preferEarlier({
-                candidate: matching,
-                older,
-                readPart: this.readGroupPart(this.browserGroups),
-              });
-              const earlierMatch = preferred.at(0);
-              if (earlierMatch) matching = earlierMatch;
-            }
-          }
-          this.dispatch({
-            type: 'undo',
-            patch: {
-              firmwareMismatch: { panel: panelFw, backup: backupFw, ...(matching ? { matchingId: matching.id } : {}) },
-              note: {
-                kind: 'err',
-                title: t('undo.fwMismatch.title'),
-                sub: matching
-                  ? t('undo.fwMismatch.matchBody', { backup: backupFw, panel: panelFw })
-                  : t('undo.fwMismatch.body', { backup: backupFw, panel: panelFw }),
-              },
-            },
-          });
-          return;
-        }
-      }
+      if (!ignoreFirmwareMismatch && !(await this.backupFitsPanel(panel, files))) return;
       this.dispatch({ type: 'undo', patch: { firmwareMismatch: undefined } });
       this.dispatch({ type: 'changed', by: 'apps' }); // before it starts: a give-back that stops partway has changed the panel too
       started = true;
@@ -2268,6 +2293,10 @@ export class Session extends StandardSession {
         this.dispatch({ type: 'undo', patch: { note: { ...note, sub: t('undo.result.retry', { status: note.sub }, ['status']) } } });
         return;
       }
+      if (e instanceof RadioNeedsRestart && depth !== 'factory') {
+        this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: t('undo.radioRestart.title'), sub: t('undo.radioRestart.body') } } });
+        return;
+      }
       // the reason is ours when nothing was picked, else the engine's (which stays English)
       const msg = notPicked(e) ? t('undo.noPanelPicked') : (e as Error).message;
       const sent = /[.!?]$/.test(msg.trim()) ? msg.trim() : `${msg.trim()}.`;
@@ -2287,6 +2316,11 @@ export class Session extends StandardSession {
       await (panel as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
     }
   }
+}
+
+/** The kernel line of a saved boot image, or undefined when it has none that can be read. */
+function lineIn(read: (boot: Uint8Array) => KernelLine | undefined, boot: Uint8Array | undefined): KernelLine | undefined {
+  try { return boot && read(boot); } catch { return undefined; }
 }
 
 function saveBlob(name: string, blob: Blob) {

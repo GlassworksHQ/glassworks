@@ -1270,6 +1270,7 @@ export function Undo({ s, session, frame }: P) {
 export function UndoRemove({ s, session, frame }: P) {
   const t = useKilnT();
   const tx = useText();
+  const { lang } = useLanguage();
   const u = s.undo;
   const depth = undoDepth(u, frame);
   const words = frame.undo.giveBack;
@@ -1283,6 +1284,9 @@ export function UndoRemove({ s, session, frame }: P) {
   const interruptedHint = Boolean(u.interruptedHint && !canGoOn && !u.firmwareMismatch && (!stopped || !u.giveBackStarted));
   const [fwAnywayOpen, setFwAnywayOpen] = useState(false);
   useEffect(() => { if (!u.firmwareMismatch) setFwAnywayOpen(false); }, [u.firmwareMismatch]);
+  // Named by its date in the page's language, which the session's text can't know.
+  const fits = u.firmwareMismatch?.kernel ? u.browserBackups?.find((b) => b.id === u.firmwareMismatch?.matchingId) : undefined;
+  const fitsFrom = fits && formatBackupDate(fits, lang);
   if (giving) {
     return (
       <section className="card" aria-labelledby="h">
@@ -1314,11 +1318,11 @@ export function UndoRemove({ s, session, frame }: P) {
       )}
       {u.note && (
         <Note tone={canGoOn ? 'turn' : u.note.kind === 'err' ? 'bad' : 'info'} title={tx(u.note.title)}>
-          {tx(u.note.sub)}
+          {fitsFrom ? t('undo.fwMismatch.kernelMatchBody', { date: fitsFrom }) : tx(u.note.sub)}
           {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{tx(u.note.link.text)}</a></>}
         </Note>
       )}
-      {!canGoOn && !interruptedHint && !(stopped && u.tried) && (!u.firmwareMismatch || fwAnywayOpen) && (
+      {!canGoOn && !interruptedHint && !(stopped && u.tried) && (!u.firmwareMismatch || u.firmwareMismatch.unknown || fwAnywayOpen) && (
         <div className={x.waitingAsk}>
           <BrowserAsk listed={frame.asks.connect.pick} short={frame.short} the={the}>
             {rich(t, 'undo.remove.ask', { pick: <code>{frame.asks.connect.pick}</code> }, { the })}
@@ -1331,7 +1335,16 @@ export function UndoRemove({ s, session, frame }: P) {
           : t('undo.remove.skip', { the, app: frame.app })}</p>
       )}
       <div className={x.undoActs}>
-        {u.firmwareMismatch ? (
+        {u.firmwareMismatch?.unknown ? (
+          <>
+            <button type="button" className="btn ember" disabled={busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove({ ignoreFirmwareMismatch: true })); }}>
+              {t('common.continue')}
+            </button>
+            <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.openUndo(); }}>
+              {t('failure.chooseAnotherBackup')}
+            </button>
+          </>
+        ) : u.firmwareMismatch ? (
           <>
             {(() => {
               const matchingId = u.firmwareMismatch.matchingId;
@@ -1396,7 +1409,7 @@ export function UndoRemove({ s, session, frame }: P) {
           </>
         )}
       </div>
-      {u.firmwareMismatch && (
+      {u.firmwareMismatch && !u.firmwareMismatch.unknown && (
         <Collapsible.Root open={fwAnywayOpen} onOpenChange={setFwAnywayOpen} className={x.restoreAnyway}>
           <Collapsible.Trigger className={x.quietLink} disabled={busy}>{t('undo.fwMismatch.anywayToggle')}</Collapsible.Trigger>
           <Collapsible.Content className={x.restoreAnywayBox}>

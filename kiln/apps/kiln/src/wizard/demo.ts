@@ -24,7 +24,7 @@ import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'done-not-added', 'done-sign-in', 'done-no-wifi', 'done-older-app', 'done-all', 'done-fast-checking', 'done-fast-yes', 'done-fast-no', 'done-fast-memory', 'done-fast-again', 'done-fast-unknown', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-maskrom', 'error-maskrom-again', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-writes-refused', 'error-writes-stopped', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
+  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'done-not-added', 'done-sign-in', 'done-no-wifi', 'done-older-app', 'done-all', 'done-fast-checking', 'done-fast-yes', 'done-fast-no', 'done-fast-memory', 'done-fast-again', 'done-fast-unknown', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-kernel-other', 'undo-kernel-match', 'undo-kernel-unknown', 'undo-radio-restart', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-maskrom', 'error-maskrom-again', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-writes-refused', 'error-writes-stopped', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-not-started-again', 'error-adb-held',
   'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
@@ -319,7 +319,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
       return { part, size: 4096, sha256: `${s.toString(16).padStart(2, '0')}${idx.toString(16).padStart(2, '0')}`.repeat(16) };
     }),
   });
-  const demoBackups: BackupMeta[] = which === 'undo-many'
+  const demoBackups: BackupMeta[] = which === 'undo-many' || which === 'undo-kernel-match'
     ? [
         makeDemoMeta('20261220-164500', '2026-12-20T16:45:00Z', '4.6.20', 3),
         makeDemoMeta('20261128-113000', '2026-11-28T11:30:00Z', '4.5.80', 2),
@@ -633,6 +633,40 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
           firmwareMismatch: { panel: '4.6.20', backup: '4.5.80', matchingId: `${plan.idPrefix}-20261220-164500` },
           note: { kind: 'err', title: t('undo.fwMismatch.title'), sub: t('undo.fwMismatch.matchBody', { backup: '4.5.80', panel: '4.6.20' }) },
         },
+      });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    case 'undo-kernel-other': // step 2: the backup holds another kernel than the panel runs, and no saved one fits
+    case 'undo-kernel-match': { // ...and a saved one does
+      await session.openUndo();
+      const fits = which === 'undo-kernel-match' ? session.store.state.undo.browserBackups?.at(0)?.id : undefined;
+      dispatch({
+        type: 'undo',
+        patch: {
+          depth: 'keep',
+          firmwareMismatch: { kernel: true, ...(fits ? { matchingId: fits } : {}) },
+          note: { kind: 'err', title: t('undo.fwMismatch.title'), sub: fits ? t('undo.fwMismatch.kernelMatchBody', { date: fits }) : t('undo.fwMismatch.kernelBody') },
+        },
+      });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    }
+    case 'undo-kernel-unknown': // step 2: nothing says whether the backup fits, so Kiln asks first
+      await session.openUndo();
+      dispatch({
+        type: 'undo',
+        patch: {
+          depth: 'keep', firmwareMismatch: { unknown: true },
+          note: { kind: 'err', title: t('explain.bootUnreadable.title'), sub: t('undo.fwMismatch.unknownBody') },
+        },
+      });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    case 'undo-radio-restart': // step 2: the agent stopped trying to put the radio's firmware back
+      await session.openUndo();
+      dispatch({
+        type: 'undo',
+        patch: { depth: 'keep', giveBackStarted: true, tried: true, note: { kind: 'err', title: t('undo.radioRestart.title'), sub: t('undo.radioRestart.body') } },
       });
       dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
       return;

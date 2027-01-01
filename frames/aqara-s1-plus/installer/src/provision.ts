@@ -360,6 +360,9 @@ async function keyLimitBack(p: PanelShell): Promise<boolean> {
   }
 }
 
+/** What the agent says before it sleeps for good (tools/radio/glassworks_agent.sh): only a restart of the panel helps then. */
+export const AGENT_GAVE_UP = 'giving up after repeated failures';
+
 /**
  * install.sh --undo: Aqara's apps, launcher, DND, keyboard and radio/cloud services back, and Glassworks
  * removed or disabled. The kiosk is a device admin, and Android refuses to disable or uninstall an active admin,
@@ -380,7 +383,7 @@ export async function unprovision(
   // Restore radio mode to off (restarting glassworks_agent) and flash Aqara stock RCP firmware if non-stock was loaded.
   await restoreRadioOff(p, r, sleep, {
     restartAgent: true,
-    stockFirmware: { appPackage: PKG, fwTimeoutMs: radioFwMs },
+    stockFirmware: { appPackage: PKG, fwTimeoutMs: radioFwMs, gaveUp: AGENT_GAVE_UP },
     timeoutMs: radioMs,
     pollMs: radioPollMs,
   });

@@ -242,6 +242,33 @@ export async function readAllFirmwareVersions(
   return values;
 }
 
+/** What `uname -r` and `uname -v` say of a kernel (bootpatch's `bootKernelLine` reads the same out of a boot image). */
+export interface KernelLine { release: string; build: string }
+
+/**
+ * The kernel the panel runs, over adb. Only `-r` and `-v`: `uname -a` adds the hostname, which holds the Wi-Fi MAC on some
+ * panels. Compared in memory, never logged, saved or sent. Each command is tried twice; undefined when either says nothing.
+ */
+export async function readKernelLine(
+  panel: Pick<PanelShell, 'run'>, o?: { signal?: AbortSignal; perCommandMs?: number },
+): Promise<KernelLine | undefined> {
+  const ask = async (cmd: string): Promise<string | undefined> => {
+    for (let attempt = 0; attempt < 2 && !o?.signal?.aborted; attempt++) {
+      try {
+        const r = await panel.run(cmd, propSignal(o?.perCommandMs ?? 2_000, o?.signal));
+        const said = r.code === 0 ? r.out.trim() : '';
+        if (said) return said;
+      } catch { /* failed or timed out: once more */ }
+    }
+    return undefined;
+  };
+  const release = await ask('uname -r');
+  const build = release && await ask('uname -v');
+  return release && build ? { release, build } : undefined;
+}
+
+export const sameKernelLine = (a: KernelLine, b: KernelLine): boolean => a.release === b.release && a.build === b.build;
+
 /** Same format as `shasum -a 256 *.img` (fel-install.sh), so the CLI's --undo accepts the unzipped backup. */
 export function sha256sums(files: { part: string; sha256: string }[]): string {
   return [...files].sort((a, b) => (a.part < b.part ? -1 : 1)).map((f) => `${f.sha256}  ${f.part}.img\n`).join('');

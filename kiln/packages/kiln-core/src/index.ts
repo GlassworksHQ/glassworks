@@ -4,7 +4,7 @@ export { MAX_RETRY_AFTER_MS, REFRACT, downloadWhole, releaseFileUrl, resumableBo
 export {
   BackupIntegrityError, BackupStore, STORAGE_COPY, backupContentKey, backupFile, backupId, backupZip, compareBackupsNewestFirst,
   isBackupIdTaken, namedBackupZip, parseBackupDate, readAllFirmwareVersions, readBackupZip, readFirmwareVersion,
-  readNamedBackupZip, sha256sums, toHex, verifyStoredFile, type BackupFile, type BackupMeta, type NamedPart,
+  readKernelLine, readNamedBackupZip, sameKernelLine, sha256sums, toHex, verifyStoredFile, type BackupFile, type BackupMeta, type KernelLine, type NamedPart,
 } from './backup';
 export {
   APP_STORAGE, BackupRefused, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_KEPT, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, SessionClosedError, StaleInterruptedRecordError, StartupUnconfirmed, checkRestorable, fmtSize, restoreFromBackup,
