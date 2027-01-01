@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
@@ -272,7 +273,7 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
             setPadding(px(16), 0, px(16), px(16))
         }
         lateinit var row: Row
-        fun show(on: Boolean) { moving(); more.visibility = if (on) View.VISIBLE else View.GONE; row.turned = on }
+        fun show(on: Boolean) { moving(); more.visibility = if (on) View.VISIBLE else View.GONE; row.turned = on; if (on) inView(more) }
         row = Row(label, ink, Sign.DOWN) { show(more.visibility != View.VISIBLE) }
         more.addView(ui.text(13.5f, c.mu).apply { text = why; setLineSpacing(px(3).toFloat(), 1f) })
         more.addView(LinearLayout(context).apply {
@@ -289,6 +290,17 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
         addView(row)
         addView(more)
     }
+
+    /** What opened under a row comes up where its buttons can be seen; of one taller than the window, its first words. */
+    private fun inView(opened: View) = opened.addOnLayoutChangeListener(object : OnLayoutChangeListener {
+        override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, oldL: Int, oldT: Int, oldR: Int, oldB: Int) {
+            v.removeOnLayoutChangeListener(this)
+            post {
+                val window = (body.parent as View).height
+                if (v.isShown) v.requestRectangleOnScreen(Rect(0, 0, v.width, minOf(v.height, window)))
+            }
+        }
+    })
 
     private fun moving() {
         if (Motion.animatorsOn(context) && isLaidOut) TransitionManager.beginDelayedTransition(body, AutoTransition().setDuration(180).setOrdering(AutoTransition.ORDERING_TOGETHER))

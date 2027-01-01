@@ -1154,8 +1154,11 @@ class PocketActivity : Activity() {
             anotherOpens = prefs.homes?.run { current?.let { signedInBeside(it.id) } } != null,
             updates = updates,
         )
-        menu.open(PocketSettings(this, now, OverlayLook(prefs.haColors?.let { Themes.haPalette(it, prefs.haAccentChosen) } ?: NIGHT), settingsActions), from)
+        menu.open(PocketSettings(this, now, settingsLook(), settingsActions), from)
     }
+
+    /** The dashboard's own colors, as the settings have them and what opens from them. */
+    private fun settingsLook() = OverlayLook(prefs.haColors?.let { Themes.haPalette(it, prefs.haAccentChosen) } ?: NIGHT)
 
     private val settingsActions = object : PocketSettings.Actions {
         override fun back() { menu.back() }
@@ -1180,7 +1183,7 @@ class PocketActivity : Activity() {
         override fun signOut() = HaAuth.signOut("pocket-settings")
         override fun openHome(id: String) = changeHome { choose(id) }
         override fun addHome() = this@PocketActivity.addHome()
-        override fun addresses() = showAddresses()
+        override fun addresses() = showAddresses(settingsLook())
         override fun removeHome() = changeHome { if (prefs.homeId?.let(HaAuth::removeHome) == false) toast(T("pocket.homes.notRemoved")) }
     }
 
@@ -1223,7 +1226,8 @@ class PocketActivity : Activity() {
 
     /** [view] over everything ([finderFrame]), until [closeFinder]. */
     private fun showOver(view: View, look: OverlayLook) {
-        val frame = InsetFrame(this).apply { setBackgroundColor(look.colors.bg); addView(view, FrameLayout.LayoutParams(-1, -1)) }
+        // Android's bars lie over the frame from Android 15, and their signs are light here: under them it stays dark.
+        val frame = InsetFrame(this).apply { setBackgroundColor(if (look.light) BACKGROUND else look.colors.bg); addView(view, FrameLayout.LayoutParams(-1, -1)) }
         finderFrame = frame
         addContentView(frame, FrameLayout.LayoutParams(-1, -1))
         frame.requestApplyInsets()
@@ -1262,14 +1266,13 @@ class PocketActivity : Activity() {
         page?.load(login)
     }
 
-    private fun showAddresses() {
+    private fun showAddresses(look: OverlayLook = OverlayLook(NIGHT)) {
         val id = prefs.homeId ?: return
         if (pageShown) stopChecks() // the order and eligible addresses can change while this is open
         swipe.stop()
         closeFinder()
         menu.finish()
         HaAuth.askAgain(id) // someone may have just set one there
-        val look = OverlayLook(NIGHT)
         val view = HomeAddresses(this, look, { prefs.homes?.get(id) }, object : HomeAddresses.Actions {
             override fun check(where: Where, urls: List<String>, done: (HaAuth.Checked) -> Unit) = HaAuth.checkAddress(id, where, urls, done)
             override fun signInThere(previous: HomeRoute?, route: HomeRoute) = this@PocketActivity.signInThere(previous, route)
