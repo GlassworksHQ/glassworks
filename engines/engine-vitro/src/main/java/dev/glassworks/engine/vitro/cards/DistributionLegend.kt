@@ -60,7 +60,7 @@ internal class DistributionLegend(
 
     /** `_expandLegend`. */
     var expanded = false
-        set(v) { if (field != v) { field = v; requestLayout() } }
+        set(v) { if (field != v) { field = v; if (v) bind(items.size); requestLayout() } }
 
     /** How many entries the collapsed list shows, as last measured. */
     internal var fit = 0
@@ -203,19 +203,32 @@ internal class DistributionLegend(
     /** Each entry at its widest since the list had another width, or other entities: values change, and the chip doesn't flicker. */
     private var widest = FloatArray(0)
     private var widestFor = -1
+    private var measuredFor = -1
 
+    /** The entries as last given, and how many of them were measured to fit, none before the first measure. */
+    private var entries: List<Entry> = emptyList()
+    private var measured = false
+
+    /** An entry past the fit waits with what it says until it's seen or the list has another width: nothing is laid out for it. */
     fun show(entries: List<Entry>) {
-        // A report that changes nothing here lays nothing out.
-        if (entries.size == items.size && entries.indices.all { entries[it] == items[it].entry }) return
         val same = entries.size == items.size
+        this.entries = entries
         while (items.size > entries.size) removeView(items.removeAt(items.size - 1))
-        for ((i, e) in entries.withIndex()) {
-            val first = i >= items.size
-            if (first) items += Item().also { addView(it, i) }
-            items[i].bind(e, first)
-        }
+        while (items.size < entries.size) items.size.let { i -> items += Item().also { addView(it, i); it.bind(entries[i], first = true) } }
+        val changed = bind(if (same && measured && !expanded) fit else entries.size)
         if (!same) widestFor = -1
-        requestLayout()
+        if (changed || !same) requestLayout()
+    }
+
+    /** Gives the first [count] entries what they say now. Whether any said something else. */
+    private fun bind(count: Int): Boolean {
+        var changed = false
+        for (i in 0 until min(count, items.size)) {
+            if (items[i].entry == entries[i]) continue
+            items[i].bind(entries[i], first = false)
+            changed = true
+        }
+        return changed
     }
 
     /** Whether an entry shown runs past the list's edge, as last measured. */
@@ -256,8 +269,16 @@ internal class DistributionLegend(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
+        if (width != measuredFor) bind(items.size)
+        measuredFor = width
+        measured = true
         for (i in items) i.fitInto(width.toFloat())
         measureFit(width.toFloat())
+        // More of them fit than before.
+        if (bind(if (expanded) items.size else fit)) {
+            for (i in items) i.fitInto(width.toFloat())
+            measureFit(width.toFloat())
+        }
         chip.show(LegendChip.text(expanded, hiddenBy(fit)), expanded)
         chip.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(ExactOrigin.roundHalfUp(24.0 * ctx.dp), MeasureSpec.EXACTLY))
         val out = ArrayList<Row>()

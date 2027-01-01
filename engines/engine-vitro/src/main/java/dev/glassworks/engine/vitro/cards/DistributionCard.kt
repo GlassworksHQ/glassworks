@@ -71,6 +71,15 @@ class DistributionCardView(ctx: VitroCardContext, private val config: CardConfig
     /** What the entities' domains or device classes are mixed up in, as HA says it, while its warning is in the card's place. */
     private var mixed: String? = null
 
+    /** What [draw] last drew: the entities' states, whether Home Assistant has none of them, and its names and words. */
+    private var drawn: List<EntityState?> = emptyList()
+    private var drawnMissing = false
+    private var drawnWords = -1
+
+    /** How many times the card was drawn from its states (tests). */
+    internal var draws = 0
+        private set
+
     override val exactHeightPx: Float
         get() = paddingTop + paddingBottom + column.exactHeightPx
 
@@ -105,7 +114,7 @@ class DistributionCardView(ctx: VitroCardContext, private val config: CardConfig
             track()
             ctx.onColors(bar) {
                 track()
-                render()
+                draw()
             }
             items.map { it.id }.filter { it.isNotEmpty() }.distinct().forEach { id ->
                 observe(id, { StateDraws.mayWait(config) }) { if (!building) render() }
@@ -146,13 +155,26 @@ class DistributionCardView(ctx: VitroCardContext, private val config: CardConfig
 
     private fun toggle(id: String) {
         if (!off.remove(id)) off += id
-        render()
+        draw()
     }
 
+    /** Each entity that reports asks for this: of twelve that report at once, the first draws them all. */
     private fun render() {
-        val states = items.map { ctx.store[it.id] }
-        // Gone once Home Assistant has said so of each, as it says so for the card's one entity elsewhere.
-        val missing = states.all { it == null } && items.all { it.id.isEmpty() || ctx.store.isMissing(it.id) }
+        val now = items.map { ctx.store[it.id] }
+        val same = drawn.size == now.size && now.indices.all { now[it] === drawn[it] }
+        if (!same || drawnWords != ctx.store.displayGeneration || drawnMissing != missing(now)) draw(now)
+    }
+
+    /** Gone once Home Assistant has said so of each, as it says so for the card's one entity elsewhere. */
+    private fun missing(states: List<EntityState?>) =
+        states.all { it == null } && items.all { it.id.isEmpty() || ctx.store.isMissing(it.id) }
+
+    private fun draw(states: List<EntityState?> = items.map { ctx.store[it.id] }) {
+        draws++
+        drawn = states
+        drawnWords = ctx.store.displayGeneration
+        val missing = missing(states)
+        drawnMissing = missing
         val mixed = if (missing) null else mixedUp(items.zip(states).mapNotNull { (item, s) -> if (s == null) null else item.id.substringBefore('.') to s })
         if (mixed != this.mixed) {
             // Another warning, or none any more.
