@@ -2476,10 +2476,18 @@ Each engine's folder holds:
 
 The engines a frame's app carries are in its `frame.json` (`engines`, [frames/README.md](../frames/README.md#engines)): which
 one is the default, which is in beta, and whether glassworks.dev may show its grade yet. The S1 Plus, Shelly Wall Display XL and X2i,
-Pixel Tablet, Dahua VTH5341G and original lululemon Studio Mirror publish [Vitro results](../frames/README.md#engines).
-The Dahua has a Vitro result only. Its web grade is pending. The Mirror's
+Pixel Tablet, Dahua VTH5341G, SONOFF NSPanel Pro 120 and original lululemon Studio Mirror publish [Vitro results](../frames/README.md#engines).
+The Dahua and NSPanel Pro 120 have Vitro results only. Their web grades are pending. The Mirror's
 [Vitro B is provisional](../frames/lululemon-mirror/clarity/vitro/report.md). A frame can keep a result
 off the site until it's ready by setting `published: false`.
+
+The [NSPanel Pro 120 scored C on Vitro](../frames/sonoff-nspanel-pro-120/clarity/vitro/report.md) with 1.3.0-beta.2.
+The typical dashboard with one camera showed 422, 423 and 423 of 450 frames. The dashboard ran over USB
+and the video used a local Wi-Fi relay. We repeated the entire second round after a missed swipe on the heavy dashboard.
+One other swipe missed in the third round. Excluding that whole heavy view gave the same grade and task ratings
+as counting only the swipes that moved the page. Android opened the app outside the Home task, so restart times
+didn't count. In the browser check, none of the six swipes moved the light dashboard. We stopped before grading it.
+The report records CPU sample times in seconds from each round's first sample.
 
 **Grading a run again** under the rules now in `rubric.json` (a new rubric, or the version starting
 again): `tools/perf/regrade.py <run-dir>` rewrites its report.json, report.md and summary (clarity.json in a

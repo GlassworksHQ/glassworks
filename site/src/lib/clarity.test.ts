@@ -52,6 +52,7 @@ describe("Vitro's grade", () => {
       ["shelly-wall-display-xl", "D", "A+"],
       ["shelly-wall-display-x2i", "D", "A+"],
       ["dahua-vth5341g", "none", "A"],
+      ["sonoff-nspanel-pro-120", "none", "C"],
       ["google-pixel-tablet", "B", "A+"],
       ["lululemon-mirror", "E", "B"],
     ];

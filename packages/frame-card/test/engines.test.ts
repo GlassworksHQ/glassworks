@@ -20,7 +20,7 @@ describe('engines', () => {
   // Vitro ships in 1.1: its grade is published on the frames with a committed Vitro result, and stays
   // off the site on every other frame until one is measured and published.
   const vitroMeasured = (id: string) => existsSync(join(FRAMES, id, 'clarity', 'vitro', 'clarity.json'));
-  const VITRO_PUBLISHED = ['aqara-s1-plus', 'dahua-vth5341g', 'google-pixel-tablet', 'lululemon-mirror', 'shelly-wall-display-x2i', 'shelly-wall-display-xl'];
+  const VITRO_PUBLISHED = ['aqara-s1-plus', 'dahua-vth5341g', 'google-pixel-tablet', 'lululemon-mirror', 'shelly-wall-display-x2i', 'shelly-wall-display-xl', 'sonoff-nspanel-pro-120'];
 
   it.each(ids)('%s: Vitro is in beta, and its Clarity grade is published only with a committed Vitro result', (id) => {
     const f = read(id);
