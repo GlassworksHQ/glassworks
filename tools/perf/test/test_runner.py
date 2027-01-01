@@ -2739,17 +2739,33 @@ class SignInStays(unittest.TestCase):
         self.assertEqual(r["graded"]["reference"]["errors"], [])
         self.assertEqual(r["real_use"]["errors"], [])                   # its own dashboard after
 
-    def test_a_kiosk_without_the_test_dashboard_is_refused_before_the_graded_part(self):
+    def refused_dashboard(self, *extra):
         tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
         env, state = fake_env(tmp, FAKE_NO_TEST_DASHBOARD="1", FAKE_HA_URL=f"http://127.0.0.1:{port(79)}")
         p = subprocess.run([RUN, "--frame", "test-frame", "--runs", "1", "--out", os.path.join(tmp, "out"), "--port", port(79),
-                            "--skip-synthetic", "--skip-real-use"], env=env, capture_output=True, text=True, timeout=120)
+                            "--skip-synthetic", "--skip-real-use", *extra], env=env, capture_output=True, text=True, timeout=120)
         self.assertEqual(p.returncode, 2, p.stderr[-2000:])
         self.assertIn("didn't take Clarity's test dashboard", p.stderr)
         with open(os.path.join(state, "commands.log")) as f:
             commands = f.read().splitlines()
-        self.assertEqual([c for c in commands if c.startswith(("view ", "shell am force-stop"))], [])
+        self.assertEqual([c for c in commands if c.startswith("view ")], [])
         self.assertEqual([c for c in commands if "--es url" in c], [])
+        return commands
+
+    def test_a_kiosk_without_the_test_dashboard_is_refused_before_the_graded_part(self):
+        commands = self.refused_dashboard("--sf-poll", "0")
+        self.assertEqual([c for c in commands if c.startswith("shell am force-stop")], [])
+
+    def test_refusal_after_the_display_check_restores_the_dashboard_once(self):
+        commands = self.refused_dashboard()
+        check = next(i for i, cmd in enumerate(commands) if "/sfcheck.html" in cmd)
+        stops = [i for i, cmd in enumerate(commands) if cmd.startswith("shell am force-stop")]
+        self.assertEqual(len(stops), 1)
+        self.assertGreater(stops[0], check)
+        self.assertEqual(commands[stops[0]], "shell am force-stop sh.edm.s1kiosk")
+        after = [cmd for cmd in commands[stops[0] + 1:] if cmd.startswith("shell am ")]
+        self.assertEqual(after[0], "shell am start -n sh.edm.s1kiosk/.MainActivity")
 
 
 def lan_address():
