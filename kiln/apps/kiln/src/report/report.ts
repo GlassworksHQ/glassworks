@@ -55,7 +55,7 @@ export interface ReportFields {
   didnt: string;
   clarity: string;
   appVersion: string;
-  /** Optional: how to reach the person, in their own words, so we can follow up. Public, and never checked. */
+  /** Optional: a public name to reach the person by (GitHub, Discord), so we can follow up. Never an email address. */
   contact: string;
 }
 
@@ -67,16 +67,55 @@ export const EMPTY: ReportFields = { model: '', android: '', osKind: '', customO
 /** The longest contact a report takes. */
 export const CONTACT_MAX = 120;
 
+/** Without characters nobody sees, which could hide what a text holds. */
+const visible = (s: string) => s.replace(/\p{Cf}/gu, '');
 /**
- * How to reach the person, as typed, cleaned: one line, with its backticks as apostrophes so it stays in its code block.
- * Free-form (a GitHub username, an email, a Discord name…) and not scrubbed: the person chose to share it, and the
- * field says it's public.
+ * The person's public name, as typed, cleaned: one line, with its backticks as apostrophes so it stays in its code block.
+ * Free-form (a GitHub username, a Discord name…) and not scrubbed: the field says it's public. An email address in it
+ * stops the report instead (hasEmail), so nobody waits for a reply to an address that was quietly dropped.
  */
-export const cleanContact = (s: string): string => line(s).replace(/`/g, '\'');
+export const cleanContact = (s: string): string => line(visible(s)).replace(/`/g, '\'');
+
+/**
+ * An email address, in the forms people type: robin@example.com, robin@example dot com; robin (at) example.com and
+ * robin @ example.com, with a short ending so "Discord @ robin.smith" stays a name; robin at example dot com. Names
+ * pass: @name, a name with # and a number, Discord @robin.smith, https://example.com/@robin.smith, "robin at github.com".
+ */
+export function hasEmail(contact: string): boolean {
+  // line collapses whitespace. Keep the spelling of "at" because it decides which endings count.
+  const text = line(visible(contact).normalize('NFKC'));
+  // Look ahead so a second address can start inside the first match, as in "robin at at example dot com".
+  const start = /(?=([\p{L}\p{N}_.+!#$%&=?^{|}~-]( ?@ |@| at | ?[([{] ?(?:at|@) ?[)\]}] ?)[\p{L}\p{N}_-]+))/giu;
+  const nextLabel = /(\.| dot | ?[([{] ?(?:dot|\.) ?[)\]}] ?)([\p{L}\p{N}_-]+)/iuy;
+  for (const match of text.matchAll(start)) {
+    // Read one complete label at a time, without trying shorter splits of the same domain.
+    const [, prefix = '', at = ''] = match;
+    nextLabel.lastIndex = match.index + prefix.length;
+    const spelling = at.toLowerCase();
+    for (let part = nextLabel.exec(text); part; part = nextLabel.exec(text)) {
+      if (spelling === '@') return true;
+      const [, dot = '', label = ''] = part;
+      if (spelling === ' at ') {
+        if (dot.toLowerCase() === ' dot ') return true;
+        break;
+      }
+      if (/^\p{L}{2,4}$/u.test(label)) return true;
+    }
+  }
+  return false;
+}
+
+/** Where a reply by email is always possible. */
+export const MAIL = 'hi@glassworks.dev';
+/**
+ * What an email address in a public contact gets, from the form and from the route. An older open page shows the
+ * route's words as they are, at the field, with everything the person wrote still there.
+ */
+export const CONTACT_EMAIL = `This is public, so for a reply by email, write to ${MAIL} instead. Here, a name is enough, or leave it blank.`;
 
 /**
  * The contact under a report, as typed, in a fenced code block: GitHub neither links, mails nor notifies anything in it
- * (an @name, an email or a URL), and cleanContact has turned backticks into apostrophes, so it can't close the fence.
+ * (an @name or a URL), and cleanContact has turned backticks into apostrophes, so it can't close the fence.
  */
 export const contactBlock = (contact: string) =>
   contact ? `\nThey left the following contact info on Kiln:\n\n\`\`\`\n${contact}\n\`\`\`\n` : '';
@@ -180,6 +219,9 @@ export function clean(f: ReportFields): ReportFields {
   };
 }
 
+/** A one-line field with something it can't hold. */
+export const CHARACTERS = 'Use only letters, numbers, and simple punctuation.';
+
 export type Problems = Partial<Record<keyof ReportFields, string>>;
 
 /** What's wrong with the fields (already cleaned), in Kiln's words, by field; empty when they can be sent. */
@@ -193,9 +235,10 @@ export function problems(f: ReportFields): Problems {
   if (!f.worked) p.worked = 'Share what worked, even if nothing did yet.';
   if (!f.didnt) p.didnt = 'Share what didn\'t work, or write "Nothing so far".';
   if (f.clarity && !(GRADES as readonly string[]).includes(f.clarity)) p.clarity = 'Choose a grade from A+ to E, or leave it blank.';
+  if (hasEmail(f.contact)) p.contact = CONTACT_EMAIL;
   for (const k of Object.keys(LIMITS) as (keyof ReportFields)[]) {
     if (f[k].length > LIMITS[k]) p[k] = `Keep this under ${LIMITS[k]} characters.`;
-    else if (ONE_LINE[k] && !ONE_LINE[k].test(f[k])) p[k] ??= k === 'appVersion' ? 'Use a version number like 0.2.0.' : 'Use only letters, numbers, and simple punctuation.';
+    else if (ONE_LINE[k] && !ONE_LINE[k].test(f[k])) p[k] ??= k === 'appVersion' ? 'Use a version number like 0.2.0.' : CHARACTERS;
   }
   return p;
 }

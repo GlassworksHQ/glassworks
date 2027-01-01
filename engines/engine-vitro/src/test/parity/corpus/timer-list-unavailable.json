@@ -1,0 +1,23 @@
+{
+ "title": "A timer list card whose list is unavailable (#5712)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "timer-list",
+  "entity": "timer_list.kitchen",
+  "title": "Kitchen"
+ },
+ "fixture": {
+  "states": {
+   "timer_list.kitchen": {
+    "state": "unavailable",
+    "last_changed": "-4m",
+    "attributes": {
+     "friendly_name": "Kitchen timers",
+     "supported_features": 63
+    }
+   }
+  }
+ }
+}

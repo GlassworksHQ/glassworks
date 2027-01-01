@@ -1,0 +1,26 @@
+{
+ "title": "A timer list card without timers (#5712)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "timer-list",
+  "entity": "timer_list.kitchen"
+ },
+ "fixture": {
+  "states": {
+   "timer_list.kitchen": {
+    "state": "0",
+    "last_changed": "-4m",
+    "attributes": {
+     "friendly_name": "Kitchen timers",
+     "supported_features": 63
+    }
+   }
+  },
+  "timer_list": {
+   "timer_list.kitchen": []
+  }
+ }
+}

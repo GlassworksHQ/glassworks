@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { translator } from '@glassworks/i18n';
 import '../src/i18n/kiln';
 import { problemText } from '../src/report/ReportDialog';
-import { EMPTY, LIMITS, problems, type ReportFields } from '../src/report/report';
+import { CONTACT_EMAIL, EMPTY, LIMITS, problems, type ReportFields } from '../src/report/report';
 
 const read = (lang: string): Record<string, string> => JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/kiln/${lang}.json`, 'utf8'));
 const de = translator('de', read('de'), read('en')).t;
@@ -26,6 +26,9 @@ describe('report problems', () => {
       }
     }
     expect(seen).toBeGreaterThan(20);
+    const en = read('en');
+    expect(CONTACT_EMAIL).toBe(`${en['report.contact.email']!.replace('{email}', 'hi@glassworks.dev')} ${en['report.contact.nameOnly']!}`);
+    expect(problemText(de, 'contact', CONTACT_EMAIL)).toMatch(/^Das ist öffentlich, also schreib lieber an hi@glassworks\.dev, .*Hier reicht ein Name/);
   });
 
   it("shows a route's own words as they came", () => {

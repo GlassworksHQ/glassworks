@@ -863,6 +863,21 @@
   gap: 4px;
 }
 
+.undoBackupInfo :global(.small) b,
+.undoNoteHint b {
+  font-weight: 500;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.undoBackupHint {
+  margin-top: 2px;
+}
+
+.undoNoteHint {
+  margin-top: 6px;
+}
+
 .undoBackupHead {
   display: flex;
   align-items: center;

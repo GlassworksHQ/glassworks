@@ -239,6 +239,39 @@ class DashboardShelfAwayTest {
 
     /** Another tab names them, so they take none of the places for what cards ask for beside the config: after the shelf too. */
     @Test fun whatTheConfigNamesTakesNoPlaceOfWhatCardsAskFor() {
+        val here = askForWhatAnotherTabNames()
+        val tree = vv.viewCache[0]
+        go("dash-b")
+        go("dash-a")
+        assertSame("from the shelf", tree, vv.viewCache[0])
+        vv.session!!.watchViewEntity(here, "sensor.one_more")
+        idle(500)
+        await("one more is followed") { client()!!.coversEntity("sensor.one_more") }
+    }
+
+    /** The same while it's on the shelf: an answer can come just after it's left. */
+    @Test fun whatTheConfigNamesTakesNoPlaceOnTheShelfEither() {
+        val here = askForWhatAnotherTabNames()
+        val tree = vv.viewCache[0]
+        go("dash-b")
+        val held = vv.shelf.held!!
+        assertEquals("all asked for", MAX_RUNTIME_ENTITIES, held.runtimeEntities.size)
+        vv.session!!.watchViewEntity(here, "sensor.one_more")
+        idle(500)
+        await("one more is followed on the shelf") { client()!!.coversEntity("sensor.one_more") }
+        for (i in 2..MAX_RUNTIME_ENTITIES) vv.session!!.watchViewEntity(here, "sensor.more_$i")
+        vv.session!!.watchViewEntity(here, "sensor.too_many")
+        idle(500)
+        assertTrue("the last place", "sensor.more_$MAX_RUNTIME_ENTITIES" in held.runtimeEntities)
+        assertFalse("none is left", "sensor.too_many" in held.runtimeEntities)
+        go("dash-a")
+        assertSame("from the shelf", tree, vv.viewCache[0])
+        idle(500)
+        assertTrue("still followed", client()!!.coversEntity("sensor.one_more"))
+    }
+
+    /** The view on screen asks for [MAX_RUNTIME_ENTITIES] zones, which another tab of its dashboard names. */
+    private fun askForWhatAnotherTabNames(): ViewBuildTag {
         val zones = (1..MAX_RUNTIME_ENTITIES).map { "zone.z$it" }
         server.dashboardConfigs = server.dashboardConfigs + ("dash-a" to JSONObject().put("views", JSONArray()
             .put(JSONObject("""{"title":"Main","path":"main","cards":[{"type":"tile","entity":"light.a"}]}"""))
@@ -247,13 +280,7 @@ class DashboardShelfAwayTest {
         val here = ViewBuildTag(emptyList(), 0, vv.walkGen(), 0)
         zones.forEach { vv.session!!.watchViewEntity(here, it) }
         idle(500)
-        val tree = vv.viewCache[0]
-        go("dash-b")
-        go("dash-a")
-        assertSame("from the shelf", tree, vv.viewCache[0])
-        vv.session!!.watchViewEntity(here, "sensor.one_more")
-        idle(500)
-        await("one more is followed") { client()!!.coversEntity("sensor.one_more") }
+        return here
     }
 
     /** Nobody would see that it uses a microphone or a camera, and nothing counts its memory. */

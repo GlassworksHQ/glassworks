@@ -301,7 +301,9 @@ _SERVICES = {
     "input_select": ["select_option", "select_next", "select_previous"], "select": ["select_option"],
     "number": ["set_value"], "button": ["press"], "input_button": ["press"], "scene": ["turn_on"],
     "script": ["turn_on", "turn_off", "toggle"], "automation": ["turn_on", "turn_off", "toggle", "trigger"],
-    "todo": ["add_item", "update_item", "remove_item"], "valve": ["open_valve", "close_valve", "set_valve_position"],
+    "todo": ["add_item", "update_item", "remove_item"],
+    "timer_list": ["create_timer", "pause_timer", "unpause_timer", "cancel_timer", "remove_timer", "finish_timer", "add_time", "subtract_time"],
+    "valve": ["open_valve", "close_valve", "set_valve_position"],
     "siren": ["turn_on", "turn_off", "toggle"], "remote": ["turn_on", "turn_off", "toggle"],
     "lawn_mower": ["start_mowing", "pause", "dock"], "update": ["install", "skip"], "weather": ["get_forecasts"],
     "calendar": ["get_events", "create_event"], "homeassistant": ["turn_on", "turn_off", "toggle"],
@@ -1085,6 +1087,14 @@ def _todo(c, m):
     _sub(c, m, {"items": resolve(items)})
 
 
+def _timer_list(c, m):
+    """timer_list/item/subscribe: the case's `timer_list` timers of the entity, as HA's first message has them."""
+    timers = ((fixture().get("timer_list") or {}).get(m.get("entity_id")))
+    if timers is None:
+        return c.result(m["id"], None, success=False, error={"code": "not_found", "message": "Entity not found"})
+    _sub(c, m, {"type": "timers", "timers": resolve(timers)})
+
+
 def _browse_media(c, m):
     """media_player/browse_media: the case's `media` folders of the player, by content id ("" is the root). A folder
     given as a string is what Home Assistant answers when the player can't open it."""
@@ -1327,6 +1337,7 @@ HANDLERS = {
     # in its new shape with the entity's messages (none in the corpus).
     "update/release_notes": lambda c, m: c.result(m["id"], _release_notes(m)),
     "todo/item/subscribe": _todo,
+    "timer_list/item/subscribe": _timer_list,
     "media_player/browse_media": _browse_media,
     # The sidebar's notification count: a case's `notifications` (notification_id -> HA's notification), sent as HA's
     # first event (`type: current`), else none (#2999).

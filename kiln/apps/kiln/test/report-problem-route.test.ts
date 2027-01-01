@@ -2,7 +2,7 @@
 // device report is, filed with the bug template's labels; and the contact either report may carry.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { clean, EMPTY, issueOf, MAX_BYTES, problems, type ReportFields } from '../src/report/report';
+import { clean, CONTACT_EMAIL, EMPTY, githubUrl, hasEmail, issueOf, MAX_BYTES, problems, type ReportFields } from '../src/report/report';
 import { browserLine, cleanProblem, EMPTY_PROBLEM, PROBLEM_LIMITS, problemGithubForm, problemIssueOf, problemProblems, whereLine, type ProblemFields } from '../src/report/problem';
 import { credentials, handlePost, HONEYPOT, RateLimit, timeToken, type ReportEnv } from '../src/report/server';
 
@@ -133,7 +133,7 @@ describe('a problem report', () => {
 describe('the contact', () => {
   const FIELDS: ReportFields = { ...EMPTY, model: 'Lenovo Tab M10', android: '10', osKind: 'stock', flow: 'usb', worked: 'All of it.', didnt: 'Nothing so far.' };
 
-  it.each([['octocat', 'octocat'], ['  name@example.com ', 'name@example.com'], ['Discord: octo#1234', 'Discord: octo#1234'], ['https://github.com/octocat', 'https://github.com/octocat'], ['a\nb', 'a b'], ['`x`', '\'x\''], ['', '']])('%s is kept as %s, free-form and unscrubbed', (typed, kept) => {
+  it.each([['octocat', 'octocat'], ['  octo.cat  ', 'octo.cat'], ['Discord: octo#1234', 'Discord: octo#1234'], ['https://github.com/octocat', 'https://github.com/octocat'], ['a\nb', 'a b'], ['`x`', '\'x\''], ['', '']])('%s is kept as %s, free-form and unscrubbed', (typed, kept) => {
     expect(clean({ ...FIELDS, contact: typed }).contact).toBe(kept);
     expect(cleanProblem({ ...PROBLEM, contact: typed }).contact).toBe(kept);
     expect(problems(clean({ ...FIELDS, contact: typed }))).toEqual({});
@@ -146,8 +146,8 @@ describe('the contact', () => {
   });
 
   it('goes in a code block, so GitHub neither links, mails nor notifies anything in it', () => {
-    const { body } = issueOf(clean({ ...FIELDS, contact: 'i am @alex on Discord <b>hi</b> name@example.com ```x```' }));
-    expect(body).toContain("They left the following contact info on Kiln:\n\n```\ni am @alex on Discord <b>hi</b> name@example.com '''x'''\n```\n");
+    const { body } = issueOf(clean({ ...FIELDS, contact: 'i am @alex on Discord <b>hi</b> ```x```' }));
+    expect(body).toContain("They left the following contact info on Kiln:\n\n```\ni am @alex on Discord <b>hi</b> '''x'''\n```\n");
     expect(body.match(/```/g)).toHaveLength(2);
   });
 
@@ -156,6 +156,54 @@ describe('the contact', () => {
     expect(body.endsWith('---\n\n_Sent from Kiln, without a GitHub account._\n\nThey left the following contact info on Kiln:\n\n```\nGitHub: @octocat\n```\n')).toBe(true);
     expect(issueOf(clean(FIELDS)).body).not.toContain('contact info');
     expect(issueOf(clean(FIELDS)).body.endsWith('_Sent from Kiln, without a GitHub account._\n')).toBe(true);
+  });
+});
+
+describe('an email address in a public contact', () => {
+  const DEVICE: ReportFields = { ...EMPTY, model: 'Lenovo Tab M10', android: '10', osKind: 'stock', flow: 'usb', worked: 'All of it.', didnt: 'Nothing so far.' };
+  const ADDRESSES = [
+    'robin@example.com', '  Robin <robin.b+kiln@mail.example.co.uk>', 'mailto:robin@example.com', 'mail: robin@example.com, or @robin', 'robin\u200b@example.com',
+    'robin＠example．com', 'jörg@exämple.de', 'robin @ example.com', 'robin@ example.com', 'robin(at)example.com', 'robin [at] example [dot] com', 'robin (@) example.com',
+    'robin at at example dot com', 'robin {at}@example.com', 'robin at (at) example.com',
+    'robin@example.technology', 'robin ( @ ) mail [.] example DOT info', 'robin @ example.co.uk', 'robin AT example DOT 123',
+    'robin@example dot com', 'robin@example(dot)com', 'Robin at example dot com', 'robin at mail dot example dot com',
+  ];
+  const NAMES = [
+    '', 'octocat', '@name', 'user#1234', 'Discord: octo#1234', '@robin.smith', 'Discord @robin.smith', 'Discord:@robin.smith', 'Discord @ robin.smith', 'octo.cat', 'octocat on GitHub, @octo.cat on Discord',
+    'robin at example (dot) com', 'robin @ example.com2', 'robin [at] example.company', 'robin @ example.c', 'robin @example.com',
+    'robin at github.com', 'find me at github.com/octocat', 'https://github.com/octocat', 'https://example.com/@robin.smith', '@robin:example.org', 'Robin @ GitHub', 'robin@home', 'at dot', 'Jörg (Discord)',
+  ];
+
+  it.each(ADDRESSES)('%s is one', (contact) => { expect(hasEmail(contact)).toBe(true); });
+  it.each(NAMES)('"%s" is a name', (contact) => { expect(hasEmail(contact)).toBe(false); });
+
+  it.each(ADDRESSES)('the route refuses a report with %s, of both kinds, and opens nothing', async (contact) => {
+    const d = deps();
+    for (const body of [{ kind: 'problem', fields: { ...PROBLEM, contact } }, { kind: 'device', fields: { ...DEVICE, contact } }, { fields: { ...DEVICE, contact } }]) {
+      const res = await handlePost(post({ ...body, token: token() }), d);
+      expect(res.status).toBe(422);
+      const said = await res.text();
+      expect(JSON.parse(said)).toEqual({ error: 'invalid', problems: { contact: CONTACT_EMAIL } });
+      expect(said).not.toMatch(/robin|jörg/i);
+    }
+    expect(d.gh.calls).toHaveLength(0);
+    // none of them counted against the address: once it's a name, the report goes through
+    expect((await handlePost(post({ kind: 'problem', fields: { ...PROBLEM, contact: '@robin' }, token: token() }), d)).status).toBe(201);
+    expect(d.gh.calls).toHaveLength(1);
+  });
+
+  it('never reaches GitHub\'s own form, from the contact or from an answer', () => {
+    const urls = [
+      githubUrl({ ...DEVICE, contact: 'robin@example.com', worked: 'Write to robin@example.com', didnt: 'robin@example.com' }),
+      problemGithubForm({ ...PROBLEM, contact: 'robin@example.com', what: 'Write to robin@example.com', steps: 'robin@example.com' }).url,
+    ];
+    for (const url of urls) expect(decodeURIComponent(url)).not.toMatch(/robin|example\.com/);
+  });
+
+  it('is found quickly in the longest request', () => {
+    const t = performance.now();
+    for (const s of ['a@'.repeat(15_000), 'a at a dot '.repeat(2_500) + '!', 'a@a.'.repeat(7_000), 'a (at) a dot '.repeat(2_000), '(['.repeat(15_000), 'a '.repeat(15_000)]) hasEmail(s);
+    expect(performance.now() - t).toBeLessThan(2_000);
   });
 });
 

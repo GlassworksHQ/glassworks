@@ -502,14 +502,15 @@ internal class LayerPool(context: Context) {
 
         /**
          * [v] or a card inside it (a stack, a grid) lets its content spill past its edges, as HA's `ha-card` does
-         * ([CardSurface.contentSpills]): a hardware layer is the card's size and would cut what spills.
+         * ([CardSurface.contentSpills]): a hardware layer is the card's size and would cut what spills. So does the shadow of a card
+         * that [v] draws for it, where that goes on past [v]'s edge ([CardShadows]).
          */
         fun spillsPastCard(v: View): Boolean =
             // Its shadow too, drawn by itself or, with an elevation, by Android.
             (v as? CardSurface)?.let { it.paintsPastEdges || !cardLayerWanted(0f, it.elevation) } == true ||
                 // layout-card's grid and columns are `overflow: visible` boxes: a `1fr` track at its card's min-content, or
                 // a column wider than the card, paints past it (HA: layout-card at 150 px holding a 254 px tile).
-                v is SpillsPastEdges ||
+                v is SpillsPastEdges || (v.background as? CardShadows.Sheet)?.pastEdge == true ||
                 (v is android.view.ViewGroup && (0 until v.childCount).any { spillsPastCard(v.getChildAt(it)) })
 
         /**

@@ -1,0 +1,132 @@
+{
+ "case": "timer-list-unavailable",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d0d802591867fab24941aaa934da3e249f546515179fda3774b441b4f142069f",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.4",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 234
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 217.19,
+   "type": "hui-timer-list-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Kitchen",
+   "x": 17,
+   "y": 21,
+   "w": 78.44,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Add timer",
+   "x": 229.27,
+   "y": 101.8,
+   "w": 61.47,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(122, 122, 122)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Unavailable",
+   "x": 214.14,
+   "y": 164.8,
+   "w": 71.7,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "timer_list.kitchen": {
+   "s": "unavailable",
+   "a": {
+    "friendly_name": "Kitchen timers",
+    "supported_features": 63
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "timer_list"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "timer_list": {
+     "_": {
+      "default": "mdi:timer-outline"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

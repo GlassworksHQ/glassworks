@@ -110,6 +110,26 @@ class EnergyReleaseChangeTest {
         assertEquals("and no more", 2, reads)
     }
 
+    /** Every energy card draws from what's handed out: the table's currency, the home's name in the distribution and the flows. */
+    @Test fun anotherCurrencyOrHomeNameIsHandedOutAgainWithoutAsking() {
+        fun says(currency: String, name: String, zone: String = "UTC") {
+            config = JSONObject().put("version", "2026.12.4").put("currency", currency).put("location_name", name).put("time_zone", zone)
+            watchers.toList().forEach { it(config) }
+            main.idle()
+        }
+        says("USD", "Home")
+        val got = ArrayList<EnergyData>()
+        session.energyCollection("energy_one").read(got)
+        val before = got.size
+        says("EUR", "Home")
+        assertEquals(before + 1, got.size)
+        says("EUR", "Villa Nova")
+        assertEquals(before + 2, got.size)
+        says("EUR", "Villa Nova", zone = "Europe/Berlin")
+        assertEquals("nothing they write", before + 2, got.size)
+        assertEquals("nothing is asked", 1, reads)
+    }
+
     @Test fun settingsReadBeforeDecemberIsKnownAreNotReadTwice() {
         val got = ArrayList<EnergyData>()
         session.energyCollection("energy_one").read(got)

@@ -7,6 +7,7 @@
 // checked image by the frame's builder and finishes over adb with this browser's key; a community image goes on as its
 // release has it. A device that runs Glassworks already can go through `keep` first (issue 580): Kiln reads Home
 // Assistant's ESPHome key from the running app over adb and gives it back at the first start.
+import { BACKUP_PREFIXES } from '@glassworks/frames/catalog';
 import { UndoMeasurement } from '../report/undo';
 import { AdbAuthTimeout, AdbBusy, pemToPkcs8, type PanelShell } from '@glassworks/adb';
 import { apiKeyFingerprint, apiKeySocketUp, kioskVersion, q, readApiKey } from '@glassworks/app-adb';
@@ -16,6 +17,7 @@ import { imageFailure, InstallMeasurement } from '../report/installs';
 import type { Stop } from '../report/tries';
 import { cap as capText } from '../i18n/made';
 import { pickedNothing } from './say';
+import { backupError } from '../wizard/backupReason';
 import { hostOs, usbRefusal, usbRefusalText } from '../wizard/explain';
 import {
   ProxyError, RestoreRefused, WrongImage, adbKeyStep, cap, checkInPlace, checkRestorePoint, defaultImage, deviceFileState, fileStateAmong, imageFromLink, parseSparseWrites, plan, readNamedBackupZip, recordRestoreFiles, sha256Hex, sourceFile, systemKeyStep, wifiStep,
@@ -1937,7 +1939,7 @@ export class ImageSession {
     this.set({ undo: { at: 'start', checking: true } });
     this.undoStats.progress('backup', 'none', { source: 'file' });
     try {
-      const { files } = await readNamedBackupZip(file);
+      const { files } = await readNamedBackupZip(file, this.recipe.id, BACKUP_PREFIXES);
       const picked = await this.readRestore(files);
       if (picked.origin === 'damaged') throw new Error(t('image.restorePoint.damaged'));
       if (picked.origin === 'unknown') throw new Error(t('image.restorePoint.unknown', { the: this.d.frame.the }));
@@ -1953,7 +1955,7 @@ export class ImageSession {
       if (turn !== this.undoTurn) return;
       [this.undoOptions, this.undoFiles, this.undoKey, this.undoPoint, this.undoHere, this.undoSeen, this.undoBad] = [...before];
       this.undoStats.fail(e, this.undoErrorContext(undefined, name), 'backupVerify');
-      const error = (e as Error).message;
+      const error = backupError((e as Error).message);
       if (was || !this.undoLook) { this.set({ undo: { ...was, at: 'start', error } }); return; }
       // this browser's own were still being read, and that look stopped counting when this zip was picked
       await this.undoLook();

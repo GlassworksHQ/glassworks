@@ -12,8 +12,9 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.span
+import dev.glassworks.engine.vitro.ui.cssRow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -121,8 +122,7 @@ internal fun withMembersSection(
 ): MoreInfoBinding {
     val section = MoreInfoMembersView(ctx, entityId, follows)
     showing(section)
-    body.addView(section, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-        topMargin = ctx.px(16f)
+    body.addView(section, ctx.cssRow(LinearLayout.LayoutParams.MATCH_PARENT, top = 16f).apply {
         val side = (ctx.px(24f) - body.paddingLeft).coerceAtLeast(0)
         marginStart = side
         marginEnd = side
@@ -149,13 +149,14 @@ internal fun withMembersSection(
 /**
  * The members section's view: hui-section's grid (`hui-grid-section.ts`) of one-row tiles, 16 px under the control
  * (`more-info-content`'s `hui-section { margin-top: var(--ha-space-4) }`), `--ha-section-grid-row-gap` apart and
- * `--ha-section-grid-row-height` tall. Its tiles are made again only when their configs change: HA memoizes the section's
+ * `--ha-section-grid-row-height` tall, each edge rounded from the grid's top ([CssColumn]): rounded one by one, a tile and its
+ * gap are 85 px at 1.33x instead of 85.3, and a large group's last members stand several px high. Its tiles are made again only when their configs change: HA memoizes the section's
  * config on the member list and the light's main control. Each tile follows its own member's state; the section also
  * follows the listed members (a member whose state arrives, or whose features change), until it leaves the window.
  */
 internal class MoreInfoMembersView(
     private val ctx: VitroCardContext, private val entityId: String, private val follows: MoreInfoFollows,
-) : LinearLayout(ctx.context) {
+) : CssColumn(ctx.context) {
     private var shown: String? = null
 
     /** The listed members' subscriptions, by entity id. */
@@ -168,10 +169,7 @@ internal class MoreInfoMembersView(
             bind(ctx.store[entityId])
         }
 
-    init {
-        orientation = VERTICAL
-        visibility = GONE
-    }
+    init { visibility = GONE }
 
     /** The tiles for [s], the group's state now. */
     fun bind(s: EntityState?) {
@@ -184,13 +182,11 @@ internal class MoreInfoMembersView(
         removeAllViews()
         visibility = if (tiles.isEmpty()) GONE else VISIBLE
         val vars = ctx.theme.vars
-        val gap = ctx.span(0f, ThemeResolver.parseDimensionDp(vars["ha-section-grid-row-gap"], 8f))
-        val row = ctx.px(ThemeResolver.parseDimensionDp(vars["ha-section-grid-row-height"], 56f))
+        val gap = ThemeResolver.parseDimensionDp(vars["ha-section-grid-row-gap"], 8f)
+        val row = ThemeResolver.parseDimensionDp(vars["ha-section-grid-row-height"], 56f)
         val gridCtx = VitroCardContext(ctx.session, ctx.scope.forChild(ctx.scope.cardVars, "grid"))
         tiles.forEachIndexed { i, raw ->
-            addView(TileCardView(gridCtx, CardConfig(type = "tile", raw = raw)), LayoutParams(LayoutParams.MATCH_PARENT, row).apply {
-                if (i > 0) topMargin = gap
-            })
+            addView(TileCardView(gridCtx, CardConfig(type = "tile", raw = raw)), ctx.cssRow(LayoutParams.MATCH_PARENT, row, top = if (i > 0) gap else 0f))
         }
     }
 

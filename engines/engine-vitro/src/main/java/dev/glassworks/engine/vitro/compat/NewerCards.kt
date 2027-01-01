@@ -36,7 +36,7 @@ internal object NewerCards {
     private val newTypes = listOf(
         "energy-heat-graph", "energy-resource-graph", "heat-sankey", "energy-resource-sankey", "energy-resource-flow-sankey",
         "gas-devices-graph", "gas-devices-detail-graph", "water-devices-graph", "water-devices-detail-graph", "heat-devices-graph", "heat-devices-detail-graph",
-    ).associateWith { HaChange.ENERGY_RESOURCES }
+    ).associateWith { HaChange.ENERGY_RESOURCES } + ("timer-list" to HaChange.TIMER_LIST)
     private val newFeatures = mapOf("time-set" to HaChange.TILE_TIME_SET, "timer-progress" to HaChange.TILE_TIMER_PROGRESS)
 
     fun decision(view: ViewConfig, haConfig: JSONObject?, energy: EnergyResources? = null): WebFallback.Decision? {

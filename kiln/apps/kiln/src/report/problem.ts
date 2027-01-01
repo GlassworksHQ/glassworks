@@ -3,7 +3,7 @@
 // (./report.ts): the privacy pass, the escaping, the time token, the honeypot and the rate limit. As there, the route
 // rebuilds the title and body from these fields alone, so what the preview shows is what GitHub gets.
 import { DIAGNOSTICS, isDiagnostic, type Diagnostic } from './diagnostics';
-import { PROBLEM_TEMPLATE, cleanContact, contactBlock, encoded, escapeMarkdown, fit, FORM_URL_MAX, LIMITS as DEVICE_LIMITS, oneLine, REPO, textBlock } from './report';
+import { PROBLEM_TEMPLATE, cleanContact, contactBlock, CONTACT_EMAIL, hasEmail, encoded, escapeMarkdown, fit, FORM_URL_MAX, LIMITS as DEVICE_LIMITS, oneLine, REPO, textBlock } from './report';
 
 /** A report's kind: a device report (the default) or a problem report from any step. */
 export type ReportKind = 'device' | 'problem';
@@ -23,7 +23,7 @@ interface Answers {
   where: string;
   /** The browser and OS by name and major version ("Chrome 142 on macOS"), never the whole user agent. */
   browser: string;
-  /** Optional: how to reach the person, in their own words, for a follow-up. Public, and never checked. */
+  /** Optional: a public name to reach the person by, for a follow-up. Never an email address (report.ts hasEmail). */
   contact: string;
 }
 
@@ -57,6 +57,7 @@ export type ProblemProblems = Partial<Record<keyof ProblemFields, string>>;
 export function problemProblems(f: ProblemFields): ProblemProblems {
   const p: ProblemProblems = {};
   if (!f.what) p.what = 'Tell us what happened.';
+  if (hasEmail(f.contact)) p.contact = CONTACT_EMAIL;
   for (const k of Object.keys(PROBLEM_LIMITS) as (keyof Answers)[]) {
     if (f[k].length > PROBLEM_LIMITS[k]) p[k] = `Keep this under ${PROBLEM_LIMITS[k]} characters.`;
   }
