@@ -679,8 +679,13 @@ internal class HaBootstrapMetadata(
         }
     }
 
+    /**
+     * Asks HA for the icon and state translations the [entityIds] need (their domains, and the integrations of the
+     * ones with a translation key), the way HA's frontend loads them, and re-renders once they've all arrived. Also
+     * for an entity subscription's first snapshot ([HaEntitySync]), under the client's [storeWriteLock].
+     */
     fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen ->
-        requests.load(gen, entityIds, deferIcons = deferral.deferIcons(entityIds))
+        deferral.loadIcons(entityIds, { wait -> requests.load(gen, entityIds, deferIcons = wait) }, requests::flushDeferredIcons)
     }
 
     fun noteVisibleView(view: ViewConfig) = deferral.noteVisibleView(view) { displayBatch { requests.flushDeferredIcons() } }

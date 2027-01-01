@@ -53,6 +53,16 @@ internal class StartupDeferral(private val enabled: Boolean) {
         !StartupDisplayNeeds.needsIconsNow(entityIds)
     }
 
+    /**
+     * Loads what [entityIds] lack by [load], told whether their icons wait for the first paint. That can come, or a visible card
+     * can need them, while [load] puts them aside: whoever sends what waits has been by already, so they go now ([flushIcons]).
+     */
+    fun loadIcons(entityIds: Collection<String>, load: (wait: Boolean) -> Unit, flushIcons: () -> Unit) {
+        val wait = deferIcons(entityIds)
+        load(wait)
+        if (wait && !deferIcons(entityIds)) flushIcons()
+    }
+
     /** Queues the device-registry read for connection [gen] until first paint or until a visible card needs devices. */
     fun holdDevices(gen: Int, send: () -> Unit): Boolean {
         val runNow = synchronized(lock) {
