@@ -135,11 +135,12 @@ internal fun BubbleCardView.buildSeparator(ctx: VitroCardContext) {
     val blockView: View = if (subs == null) row else withSubButtons(
         row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT), subs!!,
         subTop = if (pinned) 0f else null, ownEnd = end, subEnd = end,
-        least = inset, sliderTop = null,
+        least = inset,
     ).also {
-        // cards/separator/create.js defines icon/name/line without iconContainer/nameContainer, so setCardElementsHidden
-        // (components/sub-button/types/slider/index.js:184-199) hides only subButtonContainer when a tap-to-open slider opens.
+        // cards/separator/create.js defines icon/name/line without iconContainer/nameContainer or .bubble-wrapper.fixed-top,
+        // so setCardElementsHidden hides only subButtonContainer and a main slider stays vertically centered (styles.css:462).
         subLayer?.row = null
+        subLayer?.sliderTop = null
     }
     val wrapped: View = if (containerBg == null && containerBorder == null) {
         blockView

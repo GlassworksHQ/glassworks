@@ -57,19 +57,18 @@ internal class BubbleSubButtonLayer(
     private val wire: BubbleSubButtonView.Wire,
     /** The card's layout puts the ones at its end in a grid, [Grid.rowSize] rows of the card tall (`--row-size`), each [Grid.rowHeight] with [Grid.rowGap] apart. */
     grid: Grid, templates: BubbleTemplates,
-    /** Whether the card uses Bubble's `large` layout (including `setLayout` auto-upgrade on standalone `sub-buttons`). */
-    val large: Boolean,
-    /** Where a main-row tap-to-open slider starts from the top, CSS px; null: centered (`styles.css:462`). */
-    val sliderTop: Float? = top,
 ) : ViewGroup(ctx.context), FollowsViewport {
-    class Grid(val kind: BubbleSubButtons.Grid?, val rowSize: Float, val rowHeight: Float, val rowGap: Float)
+    class Grid(val kind: BubbleSubButtons.Grid?, val rowSize: Float, val rowHeight: Float, val rowGap: Float, val large: Boolean = kind != null)
 
     var row: View? = null
+    /** Where a main-row tap-to-open slider starts from the top, CSS px; null: centered (`styles.css:462`). */
+    var sliderTop: Float? = top
     /** Additional card views hidden while a main-row tap-to-open slider is open (e.g. media-player transport buttons). */
     var extraHidden: () -> List<View> = { emptyList() }
     /** Called before a tap-to-open sub-button slider opens (e.g. to close a media-player volume slider). */
     var onOpenSlider: (() -> Unit)? = null
     val rowHeight = grid.rowHeight
+    val large = grid.large
     var openSlider: BubbleSubSlider? = null
 
     val views: Map<BubbleSubButtons.Button, BubbleSubButtonView> = subs.all.associateWith { b ->

@@ -39,6 +39,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
@@ -478,6 +479,7 @@ class BubbleSubSliderTest {
 
     /** Finding 1: inline slider with `show_button_info` always uses row-reverse `[icon][name][value]` (`styles.css:684`), ignoring `content_layout`, so `shortReason` skips inline sliders. */
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun inlineSliderWithButtonInfoIgnoresContentLayoutAndAllowsTwoRowsAtEveryPanelDensity() {
         val metrics = activity.resources.displayMetrics
         val saved = metrics.density
@@ -745,6 +747,7 @@ class BubbleSubSliderTest {
 
     /** Finding 9: an open sub-slider follows its group when a sibling's label changes width or a sibling hides, without requesting layout when unchanged. */
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun openSubSliderFollowsGroupWhenSiblingHidesOrLabelChangesWidth() {
         store.putLocal(EntityState("input_number.desk", "40", mapOf("friendly_name" to "Desk", "min" to 0, "max" to 100, "step" to 1)))
         store.putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
@@ -761,6 +764,7 @@ class BubbleSubSliderTest {
         assertTrue(sliderAnchor.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
         ShadowLooper.idleMainLooper()
         val win = requireNotNull(shadowOf(activity.application).latestPopupWindow)
+        layout(card, wPx, hPx)
         fun overlaySpan(): Int {
             layout(win.contentView, (600 * dp).roundToInt(), (700 * dp).roundToInt())
             val s = win.slider()
