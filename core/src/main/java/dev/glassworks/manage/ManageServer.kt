@@ -1162,7 +1162,9 @@ class ManageServer(
         }
         // Then, for an offline code session on an action that needs someone at the panel, the code it shows.
         if (atPanel) codeGate(req, s, viewer, id, key, page, item as SettingsItem.Action, confirmed)?.let { return it }
-        val problem = apply(item, raw)
+        // − and + say which way, never a value: where that leads is read on the panel, where it's then set.
+        val step = req.form[ManageStage.STEP]?.takeIf { item is SettingsItem.Slider && "value" !in req.form }
+        val problem = if (step == null) apply(item, raw) else onMain { done -> SettingsChange.change(item, ManageStage.stepped(item as SettingsItem.Slider, step).orEmpty(), done) }
         val did = if (item is SettingsItem.Action) "ran" else "changed"
         if (problem == PENDING) {
             event("${who(s)} $did $what (still applying)")
