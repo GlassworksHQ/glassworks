@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { BuiltOn, stepCredits } from '../components/Credit';
 import { StarOnGitHub } from '../components/StarOnGitHub';
 import { LastRun } from '../components/LastRun';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { AppPhase, AskCopy, AskKind, BackupMeta, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import type { StandardFrame } from '../standard/frame';
 import { withBase } from '../basePath';
@@ -21,7 +21,7 @@ import { describeBackup, type StandardSession } from '../standard/session';
 import type { Session } from './session';
 import { Shards } from './Shards';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
-import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
+import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, undoRadioHeld, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
 import { CheckDetails, reportAvailability } from '../report/CheckDetails';
 import type { StartupScreen } from './diagnosis';
@@ -1276,12 +1276,21 @@ export function UndoRemove({ s, session, frame }: P) {
   const words = frame.undo.giveBack;
   const the = frame.the ?? `the ${frame.short}`;
   const wipes = depth === 'factory' && !!frame.wayBack?.wipe;
+  const held = undoRadioHeld(u);
   const canSkip = undoCanSkipRemove(u, frame);
-  const canFactory = undoCanFactoryReset(frame);
+  const canFactory = undoCanFactoryReset(frame) && !held;
+  // the ways on come back by themselves when the time is up
+  const [, lapsed] = useReducer((n: number) => n + 1, 0);
+  const until = u.radioHold?.until;
+  useEffect(() => {
+    if (!until || until <= Date.now()) return undefined;
+    const timer = setTimeout(lapsed, until - Date.now() + 50);
+    return () => { clearTimeout(timer); };
+  }, [until]);
   const giving = u.note?.kind === 'busy';
   const canGoOn = undoGivenBack(u, frame);
   const stopped = !giving && !canGoOn && u.note?.kind === 'err';
-  const interruptedHint = Boolean(u.interruptedHint && !canGoOn && !u.firmwareMismatch && (!stopped || !u.giveBackStarted));
+  const interruptedHint = Boolean(u.interruptedHint && !held && !canGoOn && !u.firmwareMismatch && (!stopped || !u.giveBackStarted));
   const [fwAnywayOpen, setFwAnywayOpen] = useState(false);
   useEffect(() => { if (!u.firmwareMismatch) setFwAnywayOpen(false); }, [u.firmwareMismatch]);
   // Named by its date in the page's language, which the session's text can't know.

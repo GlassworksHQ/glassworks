@@ -162,6 +162,11 @@ export interface UndoState {
   appsBack: boolean;
   /** The controller step finished on this panel, even if app removal stopped afterward. */
   controllerRestored?: boolean;
+  /**
+   * The radio may be written until `until` (ms since 1970), as far as Kiln knows: see RADIO_HOLD_MS. `wait`: the page says to
+   * leave the panel on, so nothing on it may lead to recovery mode.
+   */
+  radioHold?: { until: number; wait: boolean };
   /** Verified outcome of the app step when `appsBack` is true (`'removed'` or `'disabled'`); undefined if skipped or failed. */
   appOutcome?: 'removed' | 'disabled';
   /** True once an Undo restore started writing boot after removal; survives retries until restored, install starts, or LOADER_PUT_BACK proves boot is whole. */
@@ -679,9 +684,18 @@ export const undoDepth = (u: Pick<UndoState, 'depth'>, frame: Pick<KilnFrame, 'w
 export const undoCanFactoryReset = (frame: Pick<KilnFrame, 'wayBack'>): boolean =>
   !!frame.wayBack?.wipe && undoDepths(frame).includes('factory');
 
-/** Whether the Remove Glassworks step offers a skip/rescue path straight to recovery mode. */
-export const undoCanSkipRemove = (u: Pick<UndoState, 'depth'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
-  undoDepth(u, frame) === 'factory' || !frame.wayBack?.wipe;
+/**
+ * How long a radio stop counts. The frame agent writes the radio's firmware by itself, and recovery mode starts with the
+ * panel unplugged, so after a stop that says it may be writing, or a restart that makes it try again, nothing leads there and
+ * a lost connection is no sign of a dead panel. A radio that was read and is fine ends it; so does this time, as an agent can
+ * repeat a harmless error forever and nobody may be locked in.
+ */
+export const RADIO_HOLD_MS = 5 * 60_000;
+export const undoRadioHeld = (u: Pick<UndoState, 'radioHold'>): boolean => !!u.radioHold && Date.now() < u.radioHold.until;
+
+/** Whether the Remove Glassworks step offers a skip/rescue path straight to recovery mode. A panel that may not start keeps it. */
+export const undoCanSkipRemove = (u: Pick<UndoState, 'depth' | 'radioHold'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
+  (undoDepth(u, frame) === 'factory' || !frame.wayBack?.wipe) && !(undoRadioHeld(u) && u.radioHold?.wait);
 
 export function removalNote(r: GiveBackResult, frame: KilnFrame): NonNullable<UndoState['note']> {
   const launcher = frame.undoLauncher;
@@ -719,5 +733,5 @@ export function undoDone(u: UndoState, frame: KilnFrame): DoneState {
 }
 
 /** Whether Undo's Continue goes on to recovery mode: the give-back is behind it, as far as this depth needs. */
-export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried' | 'skipped' | 'resetWaiting'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
-  Boolean(u.resetWaiting) || u.appsBack || !!u.skipped || (undoDepth(u, frame) === 'factory' && !!u.tried);
+export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried' | 'skipped' | 'resetWaiting' | 'radioHold'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
+  Boolean(u.resetWaiting) || u.appsBack || (!undoRadioHeld(u) && (!!u.skipped || (undoDepth(u, frame) === 'factory' && !!u.tried)));

@@ -281,7 +281,8 @@ describe('a panel without the switch', () => {
 describe('a radio that is not back on its original firmware', () => {
   const normal: Setup = { saved: [{ day: '2026-12-01', build: A, firmware: '4.5' }], runs: A, version: '4.5' };
   const TEXTS = {
-    restart: ['Your panel needs a restart', 'Restart your panel, then try Undo again. Glassworks is still installed and will try to put the original radio firmware back.'],
+    restart: ['Your panel needs a restart', 'Restart your panel, then try Undo again. Glassworks is still installed, and Undo checks the radio again first.'],
+    flash: ['The radio needs its original firmware first', 'In Home Assistant, choose the original image under “Radio firmware image” and press “Flash radio firmware”. Then try Undo again.'],
     booting: ['Your panel is still starting', 'Leave your panel on and plugged in until it has finished starting, then try Undo again.'],
     wait: ['Leave your panel on', 'Leave your panel on and plugged in, then try Undo again in a few minutes. Glassworks may still be putting the original radio firmware back.'],
     reinstall: ["Glassworks isn't running on your panel", 'Install Glassworks again, then try Undo again. Kiln needs it running to put the original radio firmware back.'],

@@ -204,7 +204,7 @@ describe('Gen 2 provision & unprovision', () => {
   });
 
   it("the reasons are the NSPanel Pro 120's, whose radio script this panel runs", () => {
-    const list = (file: string) => /RADIO_STOPPED: readonly string\[\] = (\[[^;]+\]);/.exec(readFileSync(new URL(file, import.meta.url), 'utf8'))?.[1];
+    const list = (file: string) => /RADIO_STOPPED: readonly string\[\] = (\[[\s\S]+?\n\]);/.exec(readFileSync(new URL(file, import.meta.url), 'utf8'))?.[1];
     expect(list('../src/provision.ts')).toBeDefined();
     expect(list('../src/provision.ts')).toBe(list('../../../sonoff-nspanel-pro-120/installer/src/provision.ts'));
   });

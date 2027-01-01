@@ -6,7 +6,7 @@ import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
   APP_STORAGE, STORAGE_COPY, StorageNotErased,
   BackupIntegrityError, BackupRefused, BootMismatchError, BootUnreadableError, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, LoaderNotStarted, StaleInterruptedRecordError, WipeFailed, WipeRefused, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
-  backupId, compareBackupsNewestFirst, isBackupIdTaken, isInterruptedRestore, namedBackupZip, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, readKernelLine, restoreFromBackup, sameKernelLine,
+  backupId, compareBackupsNewestFirst, isBackupIdTaken, isInterruptedRestore, namedBackupZip, Refused, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, readKernelLine, restoreFromBackup, sameKernelLine,
   type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InstallStop, type InterruptedRestoreRecord, type KernelLine, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
@@ -21,7 +21,7 @@ import { appFailure, connectStep, failureFacts, InstallMeasurement, type WizardB
 import { tieStop } from '../report/tries';
 import { backupReason } from './backupReason';
 import type { FailureStop } from './explain';
-import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, undoRadio, type Flow, type UndoBackupOption, type WizardState } from './state';
+import { firstStart, initial, removalNote, RADIO_HOLD_MS, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, undoRadio, undoRadioHeld, type Flow, type UndoBackupOption, type WizardState } from './state';
 
 export { Store } from '../standard/session';
 
@@ -811,6 +811,7 @@ export class Session extends StandardSession {
           patch: {
             appsBack: false,
             controllerRestored: undefined,
+            radioHold: undefined,
             inRecovery: false,
             bootWriteStarted: false,
             resumingInterrupted: false,
@@ -2140,7 +2141,7 @@ export class Session extends StandardSession {
     const mine = ++this.choice;
     if (!(await this.checkUndoBackup(confirmed.files)) || mine !== this.choice) return;
     this.confirmedUndo ??= confirmed;
-    this.dispatch({ type: 'undo', patch: { tried: true, skipped: true, resumingInterrupted: false, note: undefined } });
+    this.dispatch({ type: 'undo', patch: { tried: true, skipped: true, resumingInterrupted: false, note: undefined, radioHold: undefined } });
     this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
   }
 
@@ -2148,7 +2149,7 @@ export class Session extends StandardSession {
   async undoContinueInterrupted(): Promise<void> {
     if (this.s.undo.checking || this.s.undo.checkingId) return;
     const confirmed = this.confirmedUndo ?? this.activeUndoConfirmed();
-    if (!confirmed || !this.s.undo.interruptedHint) return;
+    if (!confirmed || !this.s.undo.interruptedHint || undoRadioHeld(this.s.undo)) return;
     const mine = ++this.choice;
     if (!(await this.checkUndoBackup(confirmed.files)) || mine !== this.choice) return;
     this.confirmedUndo ??= confirmed;
@@ -2160,7 +2161,7 @@ export class Session extends StandardSession {
   async undoSwitchToFactory(): Promise<void> {
     if (this.s.undo.checking || this.s.undo.checkingId) return;
     const confirmed = this.confirmedUndo ?? this.activeUndoConfirmed();
-    if (!confirmed || !undoCanFactoryReset(this.d.frame)) return;
+    if (!confirmed || !undoCanFactoryReset(this.d.frame) || undoRadioHeld(this.s.undo)) return;
     const mine = ++this.choice;
     if (!(await this.checkUndoBackup(confirmed.files)) || mine !== this.choice) return;
     this.confirmedUndo ??= confirmed;
@@ -2245,6 +2246,18 @@ export class Session extends StandardSession {
   }
 
   /**
+   * Remembers what a radio stop says about the next minutes (RADIO_HOLD_MS), and forgets it once the agent is known not to
+   * write. Being told to wait again doesn't start the time again: an error that repeats would never let anyone on.
+   */
+  private holdRadio(e: RadioStop, depth: UndoDepth): void {
+    const fresh = Date.now() + RADIO_HOLD_MS;
+    const { radioHold } = this.s.undo;
+    const hold = e.advice === 'wait' ? { until: radioHold && undoRadioHeld(this.s.undo) ? radioHold.until : fresh, wait: true }
+      : e.advice === 'booting' || (e.advice === 'restart' && depth !== 'factory') ? { until: fresh, wait: false } : undefined;
+    this.dispatch({ type: 'undo', patch: { radioHold: hold } });
+  }
+
+  /**
    * Giving the panel back to its own apps removes or disables Glassworks, so it only happens for a
    * backup undo can restore (kiln-core's checkRestorable, the check the restore itself runs). A backup
    * that can't be restored stops here, with nothing on the panel changed, at either depth.
@@ -2266,9 +2279,10 @@ export class Session extends StandardSession {
       started = true;
       this.dispatch({ type: 'undo', patch: { giveBackStarted: true, controllerRestored: undefined } });
       const r = await this.d.frame.giveBack(panel, (s, d, completed) => {
-        if (completed === 'controller-restored') this.dispatch({ type: 'undo', patch: { controllerRestored: true } });
+        if (completed === 'controller-restored') this.dispatch({ type: 'undo', patch: { controllerRestored: true, radioHold: undefined } });
         busy(s || d || '');
       });
+      if (this.s.undo.radioHold) this.dispatch({ type: 'undo', patch: { radioHold: undefined } }); // every give-back does the radio first
       const note = removalNote(r, this.d.frame);
       if (r.app === 'running') {
         this.undoStats.fail(r.note, this.undoContext());
@@ -2293,9 +2307,16 @@ export class Session extends StandardSession {
         this.dispatch({ type: 'undo', patch: { note: { ...note, sub: t('undo.result.retry', { status: note.sub }, ['status']) } } });
         return;
       }
+      if (e instanceof RadioStop) this.holdRadio(e, depth);
       // While the radio may be written, neither depth goes on: recovery mode starts with the panel unplugged.
       if (e instanceof RadioStop && (depth !== 'factory' || e.mayWrite)) {
-        this.dispatch({ type: 'undo', patch: { ...(e.mayWrite ? { tried: false } : {}), note: radioNote(e) } });
+        this.dispatch({ type: 'undo', patch: { ...(e.mayWrite ? { tried: false, skipped: false } : {}), note: radioNote(e.advice) } });
+        return;
+      }
+      // Nor does a panel that just didn't answer, or wasn't in the list: that says nothing new about its radio.
+      const hold = this.s.undo.radioHold;
+      if (hold && undoRadioHeld(this.s.undo) && !(e instanceof Refused)) {
+        this.dispatch({ type: 'undo', patch: { tried: false, skipped: false, radioHold: { ...hold, wait: true }, note: radioNote('wait') } });
         return;
       }
       // the reason is ours when nothing was picked, else the engine's (which stays English)
@@ -2320,11 +2341,12 @@ export class Session extends StandardSession {
 }
 
 /** What to do about a radio that isn't back on its original firmware. */
-function radioNote({ advice }: RadioStop): NonNullable<WizardState['undo']['note']> {
+function radioNote(advice: RadioStop['advice']): NonNullable<WizardState['undo']['note']> {
   switch (advice) {
     case 'restart': return { kind: 'err', title: t('undo.radioRestart.title'), sub: t('undo.radioRestart.body') };
     case 'booting': return { kind: 'err', title: t('undo.radioBooting.title'), sub: t('undo.radioBooting.body') };
     case 'reinstall': return { kind: 'err', title: t('undo.radioReinstall.title'), sub: t('undo.radioReinstall.body') };
+    case 'flash': return { kind: 'err', title: t('undo.radioFlash.title'), sub: t('undo.radioFlash.body') };
     case 'wait': return { kind: 'err', title: t('undo.radioWait.title'), sub: t('undo.radioWait.body') };
   }
 }

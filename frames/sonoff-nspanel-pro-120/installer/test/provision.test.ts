@@ -443,7 +443,7 @@ describe('Glassworks is the home screen already, and the update stops', () => {
     p.run = async (cmd) => (cmd === 'am start -W -a android.intent.action.MAIN -c android.intent.category.HOME' ? { out: '', code: 1 } : run(cmd)); // starting it fails
     p.cableGoesAtHold = true;
     p.keepsHome = taken ? 0 : 1;
-    await expect(install(p)).rejects.toThrow(/^Reconnect and try again/);
+    await expect(install(p)).rejects.toThrow(/^Leave the panel on and plugged in, then try again/);
     expect(p.home).toBe(taken ? STOCK_HOME : app.home);
     expect(hold in p.files).toBe(taken); // never left behind with Glassworks as the home screen
   });
@@ -454,7 +454,7 @@ describe('Glassworks is the home screen already, and the update stops', () => {
     let failed = false;
     p.run = async (cmd) => { if (cmd.startsWith('am start -W -a ') && !failed) { failed = true; return { out: '', code: 1 }; } return run(cmd); };
     p.keepsHome = times;
-    await expect(install(p)).rejects.toThrow(end ? /eWeLink is back/ : /^Reconnect and try again/);
+    await expect(install(p)).rejects.toThrow(end ? /eWeLink is back/ : /^Leave the panel on and plugged in, then try again/);
     expect(p.home).toBe(end ?? app.home);
     expect(hold in p.files).toBe(!!end);
   });
@@ -465,7 +465,7 @@ describe('Glassworks is the home screen already, and the update stops', () => {
     let failed = false;
     p.run = async (cmd) => { if (cmd.startsWith('am start -W -a ') && !failed) { failed = true; return { out: '', code: 1 }; } return run(cmd); };
     p.chooser = true;
-    await expect(install(p)).rejects.toThrow(/^Reconnect and try again/);
+    await expect(install(p)).rejects.toThrow(/^Leave the panel on and plugged in, then try again/);
     expect(p.files[hold]).toBeUndefined();
   });
 
@@ -518,7 +518,7 @@ it('refuses before writing when Glassworks is there but its version can\'t be re
   const run = p.run.bind(p);
   p.run = async (cmd) => cmd === `dumpsys package ${app.package}` ? { out: '', code: 0 } : run(cmd);
   const push = vi.spyOn(p, 'push');
-  await expect(install(p)).rejects.toThrow(/^Reconnect the panel, then try again\..*which Glassworks/s);
+  await expect(install(p)).rejects.toThrow(/^Leave the panel on and plugged in, then try again in a few minutes\..*which Glassworks/s);
   expect(push).not.toHaveBeenCalled();
   expect(p.files).not.toHaveProperty(hold);
 });

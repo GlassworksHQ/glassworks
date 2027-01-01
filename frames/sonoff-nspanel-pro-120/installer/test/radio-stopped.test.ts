@@ -8,9 +8,12 @@ import { RADIO_STOPPED, unprovision } from '../src/provision';
 import { SimPanel } from './fakes';
 
 const modes = readFileSync(new URL('../../tools/root/glassworks_modes.sh', import.meta.url), 'utf8');
+const radio = readFileSync(new URL('../../tools/root/glassworks_radio.sh', import.meta.url), 'utf8');
+/** What zr_off ends with: reached with the mode off only when SONOFF's firmware is on the radio (radio-cases.sh proves it). */
+const fromOff = [...(/^zr_off\(\) \{\n([\s\S]*?)^\}/m.exec(radio)?.[1] ?? '').matchAll(/zr_say error off "([^"]+)"/g)].map((m) => m[1]);
 const body = /^zr_switch\(\) \{\n([\s\S]*?)^\}/m.exec(modes)?.[1] ?? '';
 
-it('every reason zr_switch stops with is either one that asks for a restart, or one that needs none', () => {
+it('every reason the scripts stop with is either one that asks for a restart, or one that needs none', () => {
   const none = [
     'missing or incorrect $1 image', 'interrupted switch, recovery failed', 'interrupted switch, SONOFF restored', // not on the way to stock
     'mode changed before writing', // the new mode tries by itself
@@ -18,7 +21,8 @@ it('every reason zr_switch stops with is either one that asks for a restart, or 
   ];
   const said = [...body.matchAll(/WHY="([^"]+)"/g)].map((m) => m[1]);
   const fromRecover = /WHY="(switch failed, previous radio firmware running)"/.exec(modes)?.[1];
-  expect([...RADIO_STOPPED, ...none].sort()).toEqual([...new Set([...said, fromRecover])].sort());
+  expect([...RADIO_STOPPED, ...none].sort()).toEqual([...new Set([...said, fromRecover, ...fromOff])].sort());
+  expect(fromOff).toHaveLength(1);
   expect(modes).toContain('*) ZR_FAILED=$WHY; zr_say error "$ZR_LAST_MODE" "$WHY"; return ;;');
 });
 

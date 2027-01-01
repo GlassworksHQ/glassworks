@@ -138,7 +138,7 @@ export async function scanWifi(p: PanelShell, sleep: (ms: number) => Promise<voi
 
 export async function provision(p: PanelShell, opts: ProvisionOptions, onStep: StepFn = () => {},
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<Provisioned> {
-  const r = new Steps(p, onStep);
+  const r = new Steps(p, onStep, true);
   r.step('Device');
   const { model, sdk } = await deviceInfo(p);
   r.detail(`model=${model} sdk=${sdk}`);
@@ -361,9 +361,23 @@ async function keyLimitBack(p: PanelShell): Promise<boolean> {
 }
 
 /** What the agent says before it sleeps for good (tools/radio/glassworks_agent.sh): only a restart of the panel helps then. */
-export const AGENT_GAVE_UP = 'giving up after repeated failures';
-/** tools/root/glassworks_bootwriter.sh: it writes the boot partition, restarts by itself, or stopped with "do not restart". */
-export const BOOT_WRITER = { prop: 'sys.s1kiosk.bootwriter.status', states: ['checking', 'restarting', 'error'] };
+export const AGENT_GAVE_UP: readonly string[] = ['giving up after repeated failures', 'unknown mode'];
+
+/** tools/root/glassworks_bootwriter.sh's words when it has ended, and boot is as it was or checked. It may still write after any other. */
+export const BOOT_WRITER_DONE: readonly string[] = ['', 'waiting', 'refused', 'restored', 'installed', 'ok'];
+/**
+ * Whether the boot writer lets the panel restart. Of its errors, one says never to: boot and its backup both read back
+ * wrong. Its record names each by a code on the second line. Anything Kiln can't read or doesn't know counts as that one.
+ */
+export async function bootWriterAllowsRestart(run: (cmd: string) => Promise<{ out: string; code: number }>): Promise<boolean> {
+  const said = (await run('getprop sys.s1kiosk.bootwriter.status')).out.trim();
+  if (BOOT_WRITER_DONE.includes(said)) return true;
+  if (said !== 'error') return false;
+  const record = await run('cat /data/glassworks-pub/boot-writer');
+  const [first = '', second = ''] = record.out.split(/\r?\n/);
+  const code = /^(GW_BW_[A-Z_]+)(?: |$)/.exec(second)?.[1];
+  return record.code === 0 && first.startsWith('error ') && code !== undefined && code !== 'GW_BW_RECOVER';
+}
 
 /**
  * install.sh --undo: Aqara's apps, launcher, DND, keyboard and radio/cloud services back, and Glassworks
@@ -386,7 +400,7 @@ export async function unprovision(
   await restoreRadioOff(p, r, sleep, {
     restartAgent: true,
     stockFirmware: { appPackage: PKG, fwTimeoutMs: radioFwMs, gaveUp: AGENT_GAVE_UP },
-    noRestartWhile: BOOT_WRITER,
+    mayRestart: bootWriterAllowsRestart,
     app: PKG,
     timeoutMs: radioMs,
     pollMs: radioPollMs,

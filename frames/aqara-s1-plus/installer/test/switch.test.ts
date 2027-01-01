@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
 import { FakeKeySocket } from '@glassworks/app-adb/fakes';
 import { IMPROV_SOCKET, PacketReader, PacketType, Rpc, frame, parseResult, strings, type ByteStream } from '../src/improv';
-import { AGENT_GAVE_UP, BOOT_WRITER, KeyMismatchError, provision, unprovision } from '../src/provision';
+import { AGENT_GAVE_UP, BOOT_WRITER_DONE, KeyMismatchError, bootWriterAllowsRestart, provision, unprovision } from '../src/provision';
 import {
   SWITCH_SCRIPT, describeSwitch, describeSwitched, isKeyMismatch, parseWifiList, parseWifiOwner, xmlUnescape, type SwitchPlan,
 } from '../src/switch';
@@ -907,27 +907,58 @@ describe('undo keeps the panel on its Wi-Fi', () => {
     expect(p.cmds).not.toContain('setprop ctl.restart glassworks_agent');
   });
 
-  it('says to restart the panel when the agent gave up, which takes no request then', async () => {
-    const agent = readFileSync(new URL('../../tools/radio/glassworks_agent.sh', import.meta.url), 'utf8');
-    expect(agent).toContain(`status error "${AGENT_GAVE_UP}"; exec sleep 2147483647`);
+  const gaveUpPanel = (why: string, more: Record<string, string> = {}) => {
     const p = new UndoWifiPanel();
     const props: Record<string, string> = {
       'init.svc.glassworks_agent': 'running', 'persist.glassworks.radio_mode': 'thread',
-      'sys.glassworks.radio.status': `error thread: ${AGENT_GAVE_UP}`, 'sys.glassworks.radio.fw': 'ok silabs-rcp-4.5: APP 4.5.0',
-      'sys.glassworks.radio.fw_targets': 'stock:abcdef123456:0024',
+      'sys.glassworks.radio.status': `error thread: ${why}`, 'sys.glassworks.radio.fw': 'ok silabs-rcp-4.5: APP 4.5.0',
+      'sys.glassworks.radio.fw_targets': 'stock:abcdef123456:0024', ...more,
     };
     const baseRun = p.run.bind(p);
     p.run = async (cmd, signal) => (cmd.startsWith('getprop ') ? { out: `${props[cmd.slice(8)] ?? ''}\n`, code: 0 } : baseRun(cmd, signal));
-    await expect(unprovision(p, () => {}, noSleep, 5_000, 10, 5_000)).rejects.toThrow('Restart your panel, then try Undo again.');
-    expect(p.cmds.some((c) => c.includes('fw-request') || c.startsWith('pm uninstall'))).toBe(false);
-    // the boot writer's "do not restart" counts for more, and so does a write of boot that still runs
-    const writer = readFileSync(new URL('../../tools/root/glassworks_bootwriter.sh', import.meta.url), 'utf8');
-    expect(writer).toContain(`setprop ${BOOT_WRITER.prop} "$1"`);
-    for (const state of BOOT_WRITER.states) {
-      expect(writer).toMatch(new RegExp(`pub ${state} "`));
-      props[BOOT_WRITER.prop] = state;
-      await expect(unprovision(p, () => {}, noSleep, 5_000, 10, 5_000)).rejects.toThrow('Leave your panel on and plugged in');
+    return p;
+  };
+
+  it('says to restart the panel when the agent gave up, which takes no request then', async () => {
+    const agent = readFileSync(new URL('../../tools/radio/glassworks_agent.sh', import.meta.url), 'utf8');
+    // every way the agent goes to sleep for good, and no other
+    expect([...agent.matchAll(/status error "([^"]+)"; exec sleep 2147483647/g)].map((m) => m[1]).sort()).toEqual([...AGENT_GAVE_UP].sort());
+    expect(agent.match(/exec sleep/g)).toHaveLength(AGENT_GAVE_UP.length);
+    for (const why of AGENT_GAVE_UP) {
+      const p = gaveUpPanel(why);
+      await expect(unprovision(p, () => {}, noSleep, 5_000, 10, 5_000)).rejects.toThrow('Restart your panel, then try Undo again.');
+      expect(p.cmds.some((c) => c.includes('fw-request') || c.startsWith('pm uninstall'))).toBe(false);
     }
+  });
+
+  describe('the boot writer and a restart', () => {
+    const writer = readFileSync(new URL('../../tools/root/glassworks_bootwriter.sh', import.meta.url), 'utf8');
+    const states = [...new Set([...writer.matchAll(/\b(?:pub|wait_) ([a-z-]+) "/g)].map((m) => m[1]!))];
+    const ask = (state: string, record?: string, code = 0) => bootWriterAllowsRestart(async (cmd) => (cmd.startsWith('getprop ') ? { out: `${state}\n`, code: 0 } : { out: record ?? '', code }));
+
+    it('knows every word of the script: it may still write after these', () => {
+      expect(states.filter((x) => !BOOT_WRITER_DONE.includes(x)).sort()).toEqual(['checking', 'error', 'need-magisk', 'restarting']);
+    });
+
+    it.each(['checking', 'need-magisk', 'restarting', 'something-new'])('holds while it may write: %s', async (state) => {
+      expect(await ask(state)).toBe(false);
+    });
+
+    it('holds for the one error that says never to restart, and for a record it cannot read', async () => {
+      const codes = [...new Set([...writer.matchAll(/"(GW_BW_[A-Z_]+)/g)].map((m) => m[1]!))];
+      expect(codes).toContain('GW_BW_RECOVER');
+      expect(writer).toMatch(/do not restart; recover with FEL" "GW_BW_RECOVER"/);
+      for (const code of codes) expect(await ask('error', `error 1767225600 something in English\n${code}\n`), code).toBe(code !== 'GW_BW_RECOVER');
+      expect(await ask('error', 'error 1767225600 x\nGW_BW_NOT_BOOTED s1 2\n')).toBe(true);
+      for (const [record, exit] of [['', 1], ['', 0], ['error 1767225600 an older writer without a code\n', 0], ['ok 1767225600 x\nGW_BW_LOADER_OK off\n', 0], ['error 1 x\nnonsense\n', 0], ['error 1 x\nGW_BW_PATCH\n', 1]] as const) {
+        expect(await ask('error', record, exit), record).toBe(false);
+      }
+    });
+
+    it('a second Undo then says to leave the panel on', async () => {
+      const p = gaveUpPanel(AGENT_GAVE_UP[0]!, { 'sys.s1kiosk.bootwriter.status': 'checking' });
+      await expect(unprovision(p, () => {}, noSleep, 5_000, 10, 5_000)).rejects.toThrow('Leave your panel on and plugged in');
+    });
   });
 
   it.each([['turned off for its Wi-Fi by the first Undo', '', 'disabled'], ['still on, as the first Undo skipped that step', 'package:sh.edm.s1kiosk\n', 'reinstall']])(

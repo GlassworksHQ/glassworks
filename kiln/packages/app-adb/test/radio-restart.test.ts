@@ -9,10 +9,10 @@ const GAVE_UP = 'giving up after repeated failures';
 const STOPPED = ['no answer from the radio', 'recovery failed, keep power connected and check Gecko'];
 const GECKO = 'error off: recovery failed, keep power connected and check Gecko';
 const APP = 'dev.example.app';
-const STOCK = { appPackage: APP, gaveUp: GAVE_UP };
+const STOCK = { appPackage: APP, gaveUp: [GAVE_UP, 'unknown mode'] };
 
 interface Says {
-  mode?: string; status?: string; fw?: string; booted?: string; agent?: string; writer?: string;
+  mode?: string; status?: string; fw?: string; targets?: string; booted?: string; agent?: string; writer?: string;
   /** What the boot image's loader set: empty on the original boot image. */
   frame?: string;
   /** `pm list packages -e`: Glassworks there and on, unless this says otherwise. */
@@ -37,7 +37,7 @@ async function undo(timeline: Record<number, Says>, opts: RestoreRadioOptions = 
     }
     const out = ({
       'getprop persist.glassworks.radio_mode': set ?? x.mode, 'getprop sys.glassworks.radio.status': x.status, 'getprop sys.glassworks.radio.fw': x.fw,
-      'getprop sys.glassworks.radio.fw_targets': 'stock:abcdef123456:0024', 'getprop init.svc.glassworks_agent': x.agent,
+      'getprop sys.glassworks.radio.fw_targets': x.targets ?? 'stock:abcdef123456:0024', 'getprop init.svc.glassworks_agent': x.agent,
       'getprop sys.boot_completed': x.booted, 'getprop sys.writer': x.writer, 'getprop ro.glassworks.frame.id': x.frame,
     } as Record<string, string | undefined>)[cmd] ?? '';
     return { out: `${out}\n`, code: 0 };
@@ -179,12 +179,12 @@ describe('the boot software is the original again', () => {
 });
 
 describe('an agent that flashes on request', () => {
-  const opts: RestoreRadioOptions = { restartAgent: true, stockFirmware: STOCK, noRestartWhile: { prop: 'sys.writer', states: ['checking'] } };
+  const opts: RestoreRadioOptions = { restartAgent: true, stockFirmware: STOCK, mayRestart: async (run) => (await run('getprop sys.writer')).out.trim() !== 'checking' };
   const quit: Says = { mode: 'thread', status: `error thread: ${GAVE_UP}`, fw: 'ok other-rcp: APP 4.5.0' };
   const requested = (w: string[]) => w.some((c) => c.includes('fw-request'));
 
   it('that gave up takes no request, in any mode, so Kiln sends none', async () => {
-    expect(await undo({ 0: quit }, opts)).toMatchObject({ advice: 'restart', seconds: 5, writes: [] });
+    expect(await undo({ 0: quit }, opts)).toMatchObject({ advice: 'restart', seconds: 5, writes: [OFF] }); // the next start reads the mode
   });
 
   it('that gave up before it was started again is asked', async () => {
@@ -203,6 +203,22 @@ describe('an agent that flashes on request', () => {
     expect(r.advice).toBe('wait');
   });
 
+  it('that does not know the mode sleeps before it says anything about the firmware: off first, then the restart', async () => {
+    expect(await undo({ 0: { mode: 'zigbee_new', status: 'error zigbee_new: unknown mode', fw: '' } }, opts)).toMatchObject({ advice: 'restart', seconds: 5, writes: [OFF] });
+  });
+
+  it('names its images a moment after the firmware: waited for, then asked', async () => {
+    const r = await undo({ 0: { mode: 'off', status: '', fw: '', targets: '' }, 1: { status: 'applying off', fw: 'ok other-rcp: APP 4.5.0' }, 3: { targets: 'stock:abcdef123456:0024' }, 40: { fw: 'ok stock: APP 0024', status: 'ok off' } }, opts);
+    expect(r.error).toBeUndefined();
+    expect(requested(r.writes)).toBe(true);
+  });
+
+  it('with no original image on the panel after all: by hand in Home Assistant, and nothing is being written', async () => {
+    const r = await undo({ 0: { mode: 'off', status: 'ok off', fw: 'ok other-rcp: APP 4.5.0', targets: 'other-rcp:112233445566:4.5.0' } }, opts);
+    expect(r).toMatchObject({ advice: 'flash', mayWrite: false, seconds: 15, writes: [] });
+    expect(r.error?.message).toMatch(/In Home Assistant, choose the original image.*Then try Undo again\.$/);
+  });
+
   it("that hasn't said which firmware the radio has is not taken for one with the original", async () => {
     const r = await undo({ 0: { mode: 'off', status: '', fw: '', booted: '', agent: '' }, 20: { booted: '1', agent: 'running', status: 'applying off' }, 22: { fw: 'ok other-rcp: APP 4.5.0' }, 60: { fw: 'ok stock: APP 0024', status: 'ok off' } }, opts);
     expect(r.error).toBeUndefined();
@@ -214,5 +230,35 @@ describe('an agent that flashes on request', () => {
     const r = await undo({ 0: { mode: 'off', status: '', fw: '', agent: 'running' }, 1: { status: 'applying off', fw: 'flashing stock: the flash was interrupted' }, 50: { fw: 'error other-rcp: the flash was interrupted; restored stock (APP 0024)', status: 'ok off' } }, opts);
     expect(r).toMatchObject({ error: undefined, seconds: 50, writes: [] });
     expect(await undo({ 0: { mode: 'off', status: 'applying off', fw: 'flashing stock: 10%' } }, opts)).toMatchObject({ advice: 'wait', writes: [] });
+  });
+});
+
+describe('an install on a device whose agent writes its radio', () => {
+  const app = { package: APP, activity: `${APP}/.Main` };
+  const put = async (radioAgent: boolean, says: Record<string, string>, lost?: string) => {
+    const p = { run: async (cmd: string) => {
+      if (lost && cmd.startsWith('pm ')) throw new Error(lost);
+      return { out: says[cmd] ?? '', code: 0 };
+    } } as unknown as PanelShell;
+    return new Steps(p, () => {}, radioAgent).ensureOn(app).then(() => '', (e: Error) => e.message);
+  };
+  const SVC = 'getprop init.svc.glassworks_agent', ID = 'getprop ro.glassworks.frame.id';
+
+  it.each([['runs', { [SVC]: 'running', [ID]: 'a-frame' }], ['is started again', { [SVC]: 'restarting', [ID]: 'a-frame' }], ['has not started yet', { [SVC]: '', [ID]: 'a-frame' }]] as [string, Record<string, string>][],
+  )('Android keeps Glassworks off while the agent %s: no restart', async (_, says) => {
+    const m = await put(true, says);
+    expect(m).toMatch(/^Leave the panel on and plugged in, then try again in a few minutes\. Android keeps Glassworks turned off/);
+    expect(m).not.toMatch(/[Rr]estart|cable|[Rr]econnect/);
+  });
+
+  it.each([['stopped', { [SVC]: 'stopped', [ID]: 'a-frame' }], ['not in the boot software', { [SVC]: '', [ID]: '' }]] as [string, Record<string, string>][],
+  )('with the agent %s, a restart is safe', async (_, says) => {
+    expect(await put(true, says)).toMatch(/^Restart the panel, then try again\. Android keeps Glassworks turned off/);
+  });
+
+  it('a lost connection says nothing of the cable; other devices read as before', async () => {
+    expect(await put(true, {}, 'gone')).toMatch(/^Leave the panel on and plugged in/);
+    expect(await put(false, {}, 'gone')).toMatch(/^Check the cable, then try again\./);
+    expect(await put(false, { [SVC]: 'running' })).toMatch(/^Restart the panel/);
   });
 });

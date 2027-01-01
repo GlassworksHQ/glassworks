@@ -551,6 +551,26 @@ done
 # shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
 ZR_NCP_PIN=""
 
+echo "--- stock 3.x: SONOFF's own service doesn't come back, with its firmware on the radio (Kiln says restart)"
+(
+  T_gone="error off: SONOFF's Zigbee stack did not come back; restart the panel"
+  zr_find() { :; } # no zgateway and no guard, however long
+  # shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
+  ZR_RESTORE_WAIT=0
+  touch "$ZR_HOST_BIN"; : > "$ZR_RUN/vendor-stopped"; : > "$T_flash"
+  mode off; zr_check; zr_check
+  check "the error that says restart" status_is "$T_gone"
+  check "...comes without the nonstock marker" test ! -e "$ZR_MARK"
+  zr_check; zr_check
+  check "...and nothing is asked of the radio, then or later" test ! -s "$T_flash"
+  # With the marker, Off goes through the rollback first: this error can't hide one that is still to come.
+  : > "$ZR_MARK"; T_restart; : > "$ZR_RUN/vendor-stopped"
+  zr_check; zr_check
+  check "a rollback that is due doesn't end in it" eval '! status_is "$T_gone"'
+  check "...and keeps its marker" test -e "$ZR_MARK"
+) || exit 1
+rm -f "$ZR_MARK" "$ZR_HOST_BIN"; T_restart; : > "$T_flash"
+
 echo "--- Thread router waits for handoff, Leave forgets only router settings"
 # shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
 ZR_TUN=/dev/null
