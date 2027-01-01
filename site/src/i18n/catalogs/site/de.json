@@ -53,7 +53,7 @@
   "gallery.designCredit": "Die Inspiration für {title} stammt von {source}.",
   "gallery.styles": "Postmark-Stile",
   "gallery.still": "YAML ohne Animation",
-  "gallery.item.panel.searchTitle": "{title}, ein Home Assistant-Dashboard für Wandpanels",
+  "gallery.item.panel.searchTitle": "{title}, ein Home-Assistant-Dashboard für Wandpanels",
   "gallery.item.panel.screen": "Smartphones, Tablets und breite Panels",
   "gallery.item.panel.cards": "Integrierte Karten · Home Assistant 2026.10 oder neuer",
   "gallery.detail.manual.step3Panel": "Im {guide} findest du die benötigten Messwerte, Aktionen und Einheiten.",
