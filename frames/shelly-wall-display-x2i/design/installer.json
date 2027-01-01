@@ -95,6 +95,7 @@
     ],
     "felPick": "Rockchip Loader (2207:330d)",
     "drivers": {
+      "winUsb": { "id": "2207 330D", "why": "RockUSB Loader opens on Windows only through WinUSB, put on with Zadig once (README.md, One-time setup for your computer)" },
       "win": "If Rockchip Loader (2207:330d) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and put it back in recovery mode.",
       "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver). Then unplug your panel and put it back in recovery mode.",
       "linux": "If Rockchip Loader (2207:330d) doesn't show up or won't open, add a one-time udev rule for 2207:330d, then unplug your panel and put it back in recovery mode."

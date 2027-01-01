@@ -3,7 +3,7 @@
 // (../../design/installer.json `device`); the steps only code can say are this package's own (recipe.ts over adb,
 // flash.ts and image.ts over fastboot). Kiln reads it through the frames registry (packages/frames). The simulated
 // Mirror for ?demo=… and tests is separate: sim.ts.
-import { deviceWords, type DeviceFrame, type RecoveryData } from '@glassworks/kiln-core';
+import { deviceWords, winUsb, type DeviceFrame, type RecoveryData } from '@glassworks/kiln-core';
 import design from '../../design/frame.json';
 import installer from '../../design/installer.json';
 import recovery from '../../design/recovery.json';
@@ -30,7 +30,7 @@ export const kilnFrame: DeviceFrame = {
   app: GLASSWORKS,
   connect: { ...d.connect, pick: d.listed.as },
   listed: d.listed.as,
-  drivers: { win: d.drivers.win, linux: d.drivers.linux, guide: d.drivers.guide },
+  drivers: { win: d.drivers.win, linux: d.drivers.linux, guide: d.drivers.guide, winUsb: winUsb(d.drivers.winUsb, 'device.drivers.winUsb') },
   // the image's copy in /system/priv-app holds INSTALL_PACKAGES, or Android asks before each update (updates.ts)
   updates: async (p, signal) => { const u = await readMirrorUpdates(p, GLASSWORKS, signal); return { state: u.state, log: describeMirrorUpdates(u) }; },
   board: d.board,

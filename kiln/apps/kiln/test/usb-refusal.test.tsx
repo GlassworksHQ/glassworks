@@ -11,6 +11,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
+import { kilnFrame as dahuaFrame } from '@glassworks/dahua-vth5341g-installer/kiln';
+import { kilnSim as dahuaSim } from '@glassworks/dahua-vth5341g-installer/sim';
 import { kilnFrame as mirror11Frame } from '@glassworks/lululemon-mirror-1.1-installer/kiln';
 import { kilnSim as mirror11Sim } from '@glassworks/lululemon-mirror-1.1-installer/sim';
 import { kilnFrame as x1iFrame } from '@glassworks/shelly-wall-display-x1i-installer/kiln';
@@ -24,7 +26,6 @@ import { ImageFlow } from '../src/device/DevicePage';
 import { AppSession } from '../src/device/appSession';
 import { imageDemo } from '../src/device/imageDemo';
 import { mirrorEntry, mirrorFrame } from './mirror-frame';
-import { demoFrame as s1Demo, frame as s1Frame } from './s1-frame';
 
 const DENIED = () => new DOMException('Failed to execute \'open\' on \'USBDevice\': Access denied.', 'SecurityError');
 const CLAIMED = () => new DOMException('Failed to execute \'claimInterface\' on \'USBDevice\': Unable to claim interface.', 'NetworkError');
@@ -64,21 +65,15 @@ function fastbootFails(e: unknown) {
 const app = () => new AppSession({ frame: mirrorFrame, connect: async () => { throw new Error('off'); } }, true);
 
 describe('the Mirror\'s fastboot screen', () => {
-  it('shows the one-time USB setup near the top for Windows and Linux, with its guide, and none on a Mac', () => {
-    const guide = mirrorFrame.drivers!.guide!;
-    for (const [ua, title, line] of [
-      ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0', 'One-time USB setup on Windows', mirrorFrame.drivers!.win],
-      ['Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0', 'One-time USB setup on Linux', mirrorFrame.drivers!.linux],
-    ] as const) {
-      as(ua);
-      render(<ImageFlow image={fastbootFails(DENIED())} app={app()} />);
-      const heading = screen.getByText(title);
-      const steps = screen.getByRole('list', { name: 'Fastboot steps' });
-      expect(heading.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(screen.getByText(line)).toBeTruthy();
-      expect(screen.getByRole('link', { name: 'Setup guide' }).getAttribute('href')).toBe(guide);
-      cleanup();
-    }
+  it('shows the one-time USB setup near the top for Linux, with its guide, and none on a Mac (Windows: windows-usb.test.tsx)', () => {
+    as('Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0');
+    render(<ImageFlow image={fastbootFails(DENIED())} app={app()} />);
+    const heading = screen.getByText('One-time USB setup on Linux');
+    const steps = screen.getByRole('list', { name: 'Fastboot steps' });
+    expect(heading.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText(mirrorFrame.drivers!.linux)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Setup guide' }).getAttribute('href')).toBe(mirrorFrame.drivers!.guide!);
+    cleanup();
     as('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0');
     render(<ImageFlow image={fastbootFails(DENIED())} app={app()} />);
     expect(screen.queryByRole('link', { name: 'Setup guide' })).toBeNull();
@@ -119,7 +114,7 @@ describe('Connect failure help on wizard frames (#4666)', () => {
     const connect = demoSession(xlDemo, 'connect');
     render(<Wizard session={connect} frame={xlFrame} base="/shelly-wall-display-xl" />);
     await act(() => enterDemo(connect, xlDemo, 'connect'));
-    // only its folded title on Windows, below
+    // Windows' one-time setup is a step there instead (windows-usb.test.tsx)
     expect(screen.queryByText(xlFrame.drivers.win)).toBeNull();
     expect(screen.queryByText(xlFrame.drivers.winHelp!)).toBeNull();
     expect(screen.queryByText(xlFrame.recoveryHelp!.title)).toBeNull();
@@ -131,9 +126,16 @@ describe('Connect failure help on wizard frames (#4666)', () => {
     await act(() => enterDemo(failed, xlDemo, 'error-no-recovery'));
     expect(screen.getByText(xlFrame.recoveryHelp!.title)).toBeTruthy();
     expect(screen.getByText(xlFrame.recoveryHelp!.body)).toBeTruthy();
-    expect(screen.getByText(xlFrame.drivers.winHelp!)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Setup guide' }).getAttribute('href')).toBe(xlFrame.help.drivers);
     failed.close();
+    cleanup();
+
+    // listed, but another driver has it: the same setup in one paragraph
+    const denied = demoSession(xlDemo, 'error-denied');
+    render(<Wizard session={denied} frame={xlFrame} base="/shelly-wall-display-xl" />);
+    await act(() => enterDemo(denied, xlDemo, 'error-denied'));
+    expect(screen.getByText(xlFrame.drivers.winHelp!)).toBeTruthy();
+    denied.close();
     cleanup();
 
     const disconnect = demoSession(xlDemo, 'error');
@@ -153,12 +155,12 @@ describe('Connect failure help on wizard frames (#4666)', () => {
     return s;
   };
 
-  it.each([
-    ['the XL', xlFrame, xlSim, xlFrame.drivers.winHelp!],
-    ['the S1 Plus, which has the short text only', s1Frame, s1Demo.sim, s1Frame.drivers.win],
-  ])('on Windows, Connect names the one-time setup in one folded line: %s', async (_name, frame, sim, line) => {
+  it('on Windows, a device whose docs don\'t say it always needs the setup names it in one folded line', async () => {
     as(WINDOWS);
-    const s = await onConnect({ frame, sim: sim });
+    const frame = dahuaFrame;
+    const line = frame.drivers.win;
+    expect(frame.drivers.winUsb).toBeUndefined();
+    const s = await onConnect({ frame, sim: dahuaSim });
     const fold = screen.getByRole('button', { name: title });
     expect(fold.getAttribute('aria-expanded')).toBe('false');
     expect(document.body.textContent).not.toContain(line);
@@ -178,7 +180,7 @@ describe('Connect failure help on wizard frames (#4666)', () => {
     as(ua);
     const s = await onConnect({ frame: xlFrame, sim: xlSim });
     expect(screen.getByRole('button', { name: 'Connect' })).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/One-time USB setup|Zadig|WinUSB/);
+    expect(document.body.textContent).not.toMatch(/One-time USB setup|set up USB|Zadig|WinUSB/);
     expect(screen.queryByRole('link', { name: 'Setup guide' })).toBeNull();
     s.close();
   });

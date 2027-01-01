@@ -53,7 +53,7 @@
       "**Puść po 2 sekundach.** Ciemny ekran jest normalny."
     ],
     "drivers": {
-      "win": "Jeśli USB Device (1f3a:efe8) nie pojawia się albo nie chce się otworzyć, użyj programu Zadig, żeby raz przypisać mu sterownik WinUSB, a potem odłącz panel i uruchom go ponownie w trybie odzyskiwania.",
+      "win": "Windows wymaga tego raz, zanim klikniesz Połącz: gdy panel jest w trybie odzyskiwania, otwórz program Zadig (zadig.akeo.ie), włącz Options → List All Devices, wybierz tylko USB ID 1F3A EFE8, wybierz WinUSB i kliknij Install Driver (lub Replace Driver). Potem odłącz panel i uruchom go ponownie w trybie odzyskiwania.",
       "linux": "Jeśli USB Device (1f3a:efe8) nie pojawia się albo nie chce się otworzyć, dodaj jednorazową regułę udev dla 1f3a:efe8 / 1f3a:1010, a potem odłącz panel i uruchom go ponownie w trybie odzyskiwania."
     },
     "undo": {

@@ -67,7 +67,8 @@
     ],
     "felPick": "USB Device (1f3a:efe8)",
     "drivers": {
-      "win": "If USB Device (1f3a:efe8) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and put it back in recovery mode.",
+      "winUsb": { "id": "1F3A EFE8", "why": "The A133's boot ROM has no Microsoft OS descriptors, so Windows gives it no driver and Chrome leaves it out of its list (docs/install.md, One-time setup for your computer; research/web-installer.md, 11)" },
+      "win": "Windows needs this once, before you click Connect: with your panel in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick only USB ID 1F3A EFE8, choose WinUSB, and click Install Driver (or Replace Driver), then unplug your panel and put it back in recovery mode.",
       "linux": "If USB Device (1f3a:efe8) doesn't show up or won't open, add a one-time udev rule for 1f3a:efe8 and 1f3a:1010, then unplug your panel and put it back in recovery mode."
     },
     "help": {

@@ -46,7 +46,7 @@
       "**Solte após 2 segundos.** Uma tela escura é normal."
     ],
     "drivers": {
-      "win": "Se USB Device (1f3a:efe8) não aparecer ou não abrir, use o Zadig para colocar o driver WinUSB uma vez, depois desconecte o painel e coloque-o de volta no modo de recuperação.",
+      "win": "O Windows precisa disto uma única vez, antes de você clicar em Conectar: com o painel no modo de recuperação, abra o Zadig (zadig.akeo.ie), marque Options → List All Devices, escolha só o USB ID 1F3A EFE8, escolha WinUSB e clique em Install Driver (ou Replace Driver). Depois, desconecte o painel e coloque-o de volta no modo de recuperação.",
       "linux": "Se USB Device (1f3a:efe8) não aparecer ou não abrir, adicione uma regra udev uma vez para 1f3a:efe8 / 1f3a:1010, depois desconecte o painel e coloque-o de volta no modo de recuperação."
     },
     "undo": {
