@@ -650,7 +650,6 @@ function TechLog({ s, lines = false }: { s: WizardState; lines?: boolean }) {
   );
 }
 
-/** 4 · Install: the firing (plus the transient Checking / Found handoff right after Connect). */
 /** What the page says for what Kiln hears: the one thing to do now, in big words, and what of the device has arrived. */
 export function switchOnWords(t: T, heard: Heard, frame: Pick<KilnFrame, 'the' | 'short' | 'recovery'>) {
   const the = frame.the ?? `the ${frame.short}`;
@@ -723,6 +722,7 @@ function SwitchOn({ s, heard, session, frame }: P & { heard: Heard }) {
   );
 }
 
+/** 4 · Install: the firing (plus the transient Checking / Found handoff right after Connect). */
 export function Firing({ s, session, frame }: P) {
   const t = useKilnT();
   const tx = useText();

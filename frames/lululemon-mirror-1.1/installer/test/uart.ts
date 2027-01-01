@@ -16,6 +16,12 @@ export class FakePort extends EventTarget {
   atPrompt = false;
   /** Enters that came in since U-Boot started: it takes one from before its countdown too. */
   keys = 0;
+  /**
+   * At the prompt an Enter runs the last command again. Here that's a long `md`, for so many ms each time: what comes in
+   * while it prints is lost (U-Boot's ctrlc() takes it), but for one Enter at its end, which starts the next of these.
+   */
+  repeats: number[] = [];
+  private printing = false;
   busy = false;
   private out?: ReadableStreamDefaultController<Uint8Array>;
   private starting = 0;
@@ -33,7 +39,18 @@ export class FakePort extends EventTarget {
   private take(text: string) {
     this.sent += text;
     if (!this.hearsKiln) return;
+    if (this.printing) return;
+    if (this.atPrompt && text === '\r' && this.repeats.length) { void this.dump(); return; }
     if (this.atPrompt) { for (const c of text) if (c === '\r') this.say('\r\nu-boot=> '); } else this.keys += text.length;
+  }
+
+  private async dump() {
+    this.printing = true;
+    for (const ms of this.repeats.splice(0)) {
+      for (let t = 0; t < ms; t += 16) { this.say('45002000: 00 00 00 00\r\n'); await new Promise((r) => setTimeout(r, 16)); }
+      this.say('u-boot=> ');
+    }
+    this.printing = false;
   }
 
   say(what: string | Uint8Array) { this.out?.enqueue(typeof what === 'string' ? enc.encode(what) : what); }

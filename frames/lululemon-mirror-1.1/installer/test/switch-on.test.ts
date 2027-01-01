@@ -111,6 +111,29 @@ describe('catches the Mirror', () => {
     clean(w);
   });
 
+  it('switched on just before the 10 minutes are over', async () => {
+    const w = await waiting();
+    await pass(10 * MINUTE - 1000, 500);
+    await pass(960);
+    void w.port.switchOn();
+    await pass(1500);
+    expect(w.end).toEqual({ caught: true });
+    clean(w);
+  });
+
+  // "Try again" after a read that failed: 4 KB take 1.8 s at 115200, more when U-Boot is slow to print them
+  it('at the prompt where an Enter prints the last dump again: no command goes out before it ends', async () => {
+    const port = new FakePort();
+    port.atPrompt = true;
+    port.repeats = [2100, 2100];
+    const w = await waiting(port);
+    await pass(4200, 8);
+    expect(port.atPrompt && w.end).toEqual({}); // 2 s after the first prompt
+    await pass(600, 8);
+    expect(w.end).toEqual({ caught: true });
+    clean(w);
+  });
+
   it('and sends no command before every prompt of an earlier Enter is in', async () => {
     const port = new FakePort();
     const w = await waiting(port);

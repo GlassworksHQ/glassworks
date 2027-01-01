@@ -131,6 +131,64 @@ describe('what is counted', () => {
   });
 });
 
+describe('Undo, which waits the same way', () => {
+  const undo = async (b: ReturnType<typeof bench>) => {
+    await act(async () => { b.session.store.dispatch({ type: 'go', screen: 'connect', flow: 'undo' }); });
+    await act(async () => { void b.session.click('connect', () => b.session.connectFel()); });
+    await pass(1000);
+    expect(heading()).toBe('Turn the mirror on now');
+  };
+  const back = async () => { fireEvent.click(screen.getByRole('button', { name: 'Back to steps' })); await pass(100); };
+  const leave = async () => { window.dispatchEvent(new Event('pagehide')); await pass(100); };
+  const STUCK = { flow: 'undo', result: 'failure', reason: 'usbSilent', step: 'recovery' };
+
+  it('closing the page after a minute of nothing counts as that, once', async () => {
+    await undo(bench());
+    await pass(60_000, 500);
+    await leave();
+    expect(counted).toMatchObject([STUCK]);
+    expect(counted[0]!.detail).toContain('nothing was received');
+  });
+
+  it('"Back to steps" goes on with the same try, and leaving then still says why', async () => {
+    const b = bench();
+    await undo(b);
+    await pass(60_000, 500);
+    await back();
+    expect(counted).toEqual([]);
+    expect(b.session.store.state).toMatchObject({ screen: 'connect', flow: 'undo' });
+    await leave();
+    expect(counted).toMatchObject([STUCK]);
+  });
+
+  it('a new Connect forgets it: leaving soon is only that', async () => {
+    const b = bench();
+    await undo(b);
+    await pass(60_000, 500);
+    await back();
+    await undo(b);
+    await leave();
+    expect(counted).toMatchObject([{ flow: 'undo', result: 'abandoned', reason: 'tabClosed' }]);
+  });
+});
+
+it('the adapter pulled out in a later command, after an earlier try wrote: says both, and offers the retry and Undo', async () => {
+  const port = new FakePort();
+  port.atPrompt = true;
+  const { session } = bench(port);
+  await act(async () => { session.store.dispatch({ type: 'changed', by: 'written' }); });
+  await act(async () => { void session.click('connect', () => session.connectFel()); });
+  for (let i = 0; i < 200 && !port.sent.includes('mmc dev 2\rmmc p'); i++) await pass(10, 10);
+  expect(port.sent).toContain('mmc dev 2\rmmc p');
+  port.unplug();
+  await pass(200);
+  expect(heading()).toBe('Plug the serial adapter back in');
+  expect(text()).toContain('This try wrote nothing, though an earlier try did write to your panel.');
+  expect(text()).not.toContain('nothing was written to your panel');
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  expect(counted).toMatchObject([{ result: 'failure', reason: 'usbLost', last: 'connected' }]);
+});
+
 describe('the stop page starts with the way on', () => {
   it('10 minutes of nothing', async () => {
     const { connect } = bench();

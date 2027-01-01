@@ -388,18 +388,22 @@ export class Session extends StandardSession {
       clearTimeout(this.listening.timer);
       this.listening = undefined;
       this.measurement.stuck();
+      this.undoStats.stuck();
       return;
     }
     this.listening ??= { timer: setTimeout(() => { if (this.listening) { this.listening.long = true; this.listen(); } }, LISTENED_MS) };
-    if (!this.listening.long || flow === 'undo') return;
+    if (!this.listening.long) return;
     const why = new SerialStopped(stopWhy(heard));
-    this.measurement.stuck(classifyError(why), why);
+    if (flow === 'undo') this.undoStats.stuck(why);
+    else this.measurement.stuck(classifyError(why), why);
   }
 
   /** The person ends the wait for the device to be switched on. Nothing was read or written: back to the steps, and the port is let go of. */
   stopWaiting(): void {
     const { loader } = this;
-    if (!loader || this.s.heard === undefined) return;
+    const { heard, flow } = this.s;
+    if (!loader || heard === undefined) return;
+    const long = this.listening?.long;
     this.leftLoader = loader;
     this.loader = undefined;
     const prev = this.closingLink;
@@ -408,6 +412,8 @@ export class Session extends StandardSession {
     this.measurement.abandonCurrent('leftFlow');
     this.dispatch({ type: 'busy', busy: undefined });
     this.dispatch({ type: 'go', screen: 'connect' });
+    // an Undo isn't over with that: leaving it there still counts as what stood in its way, until the next Connect
+    if (long && flow === 'undo') this.undoStats.stuck(new SerialStopped(stopWhy(heard)));
   }
 
   /**
@@ -497,7 +503,10 @@ export class Session extends StandardSession {
       return;
     }
     this.loader = fel;
-    if (flowKind === 'undo') this.undoConnection = fel;
+    if (flowKind === 'undo') {
+      this.undoConnection = fel;
+      this.undoStats.stuck();
+    }
     this.began = true;
     if (flowKind === 'install') {
       this.confirmedUndo = undefined;

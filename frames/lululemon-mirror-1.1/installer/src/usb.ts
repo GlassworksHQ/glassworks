@@ -77,6 +77,8 @@ const ENTER_EVERY_MS = 150;
 const ENTER_GAP_MS = 50;
 /** Every Enter U-Boot took after the one that stopped it answers with a prompt of its own: they end before the first command. */
 const SETTLE_MS = 200;
+/** An Enter at a prompt that was there already runs the last command again, and a dump of 4 KB prints for about 2 s. */
+const SETTLE_MAX_MS = 5000;
 
 const nextTask = () => new Promise<void>((resolve) => {
   const { port1, port2 } = new MessageChannel();
@@ -234,7 +236,8 @@ export class WebSerialUbootLoader implements Mirror11Loader {
       while (!this.rxBuf.includes('u-boot=>')) {
         const now = Date.now();
         ear.tick(now);
-        if (now - from >= CATCH_MS) throw new SerialStopped(stopWhy(ear.heard));
+        // not in the middle of a start: that is over, or went past (`tick`), within seconds
+        if (now - from >= CATCH_MS && ear.heard !== 'talking') throw new SerialStopped(stopWhy(ear.heard));
         if (now - from >= PROBE_MS && ear.heard !== said) {
           said = ear.heard;
           this.log(`Waiting for u-boot=> (switch the Mirror on). Serial console: ${HEARS[said]} (${ear.bytes} bytes, ${ear.starts} starts)`);
@@ -248,7 +251,7 @@ export class WebSerialUbootLoader implements Mirror11Loader {
         }
         await this.more(seen, ENTER_EVERY_MS);
       }
-      const settled = Date.now() + 10 * SETTLE_MS;
+      const settled = Date.now() + SETTLE_MAX_MS;
       for (let seen = -1; seen !== this.arrived && Date.now() < settled;) {
         seen = this.arrived;
         await this.more(seen, SETTLE_MS);
