@@ -31,6 +31,8 @@ data class VideoItem(
     val headers: Map<String, String> = emptyMap(),
     /** The stream's MIME type as a sender gave it (FCast); null from Home Assistant. */
     val mimeType: String? = null,
+    /** Show video controls automatically. A tap can always bring them back. */
+    val controls: Boolean = true,
 ) {
     /**
      * The link looks like audio (its MIME type is audio, or its path ends in an audio file's extension): the player
@@ -76,7 +78,8 @@ object VideoRequest {
             if (!s.isFinite() || s < 0) throw IllegalArgumentException("start is a number of seconds from 0.")
             (s * 1000).toLong()
         } else 0L
-        return VideoItem(target, title.trim(), subtitle, artwork, start)
+        // optBoolean also accepts the string "false". Only the JSON boolean opts out.
+        return VideoItem(target, title.trim(), subtitle, artwork, start, controls = o.opt("controls") != false)
     }
 
     /** [ref] as an absolute http(s) URL; a path goes on [haBase]'s origin. */

@@ -409,7 +409,8 @@ internal class ReplySpeaker(
 
     /** Whether [what] can be picked for the speaker that is picked now: it is known what that is, and it fits. */
     fun takes(what: AfterQuestion) =
-        what == AfterQuestion.TAP || asksAfter && asksFor == prefs.replySpeaker && (what != AfterQuestion.DONE || showsEnd)
+        what == AfterQuestion.TAP || asksAfter && asksFor == prefs.replySpeaker && (what != AfterQuestion.DONE || showsEnd) &&
+            (what == after || known?.any { it.entityId == asksFor } == true)
 
     /** What the speaker [entityId] is called, or its ID before Home Assistant has told. */
     fun name(entityId: String): String =

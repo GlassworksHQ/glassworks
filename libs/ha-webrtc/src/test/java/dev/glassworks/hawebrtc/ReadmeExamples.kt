@@ -28,6 +28,13 @@ internal object ReadmeExamples {
         return player
     }
 
+    fun passive(context: Context, channel: HaCommandChannel): HaWebRtcPlayer {
+        val options = HaWebRtcPlayer.Options(HaWebRtcStream.Options(), VideoScaling.FIT, VideoViewKind.TEXTURE_VIEW, passiveCamera = true)
+        options.prewarm(context)
+        val player = HaWebRtcPlayer(context, channel, "camera.garden", options)
+        return player
+    }
+
     /** A client with callbacks, as many HA WebSocket clients have. */
     interface MyHaClient {
         fun send(command: JSONObject, onAnswer: (JSONObject) -> Unit)

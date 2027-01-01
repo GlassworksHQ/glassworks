@@ -7,7 +7,10 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.os.Looper
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
@@ -15,6 +18,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
+import dev.glassworks.engine.vitro.cards.BubbleSliderFrame
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -38,6 +42,7 @@ import dev.glassworks.engine.vitro.ui.tileVerticalGeometry
 import java.time.Duration
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -409,7 +414,8 @@ class PopUpHostTest {
             new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"icon": {"mdi:fan": null}}]},""") to false,
             new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"group": [{"name": {"bad": 1}}]}]},""") to false,
             new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"group": [{"icon": {"bad": 1}}]}]},""") to false,
-            new(tile("Inside"), options = """"button_type": "slider", "entity": "light.desk",""") to false,
+            new(tile("Inside"), options = """"button_type": "slider", "entity": "light.desk",""") to true,
+            new(tile("Inside"), options = """"button_type": "slider", "entity": "light.desk", "slider_fill_orientation": "diagonal",""") to false,
             new("""{"type": "map", "entities": []}""") to false,
             new(List(20) { island }.joinToString()) to false,
         )
@@ -1908,6 +1914,276 @@ class PopUpHostTest {
             }
         } finally {
             metrics.density = saved
+            activity.setContentView(vv)
+        }
+    }
+
+    /** Pop-up header with `button_type: slider` delegates to `handleButton` (cards/pop-up/create.js:186-210), steps sub-button contrast from the slider fill (sub-button/utils.js:244), and separates horizontal drags from slide-to-close. */
+    @Test
+    fun popUpHeaderSliderDrawsDragsAndStepsSubButtonsAtEveryPanelDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        val sent = ArrayList<String>()
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                sent.clear()
+                val localStore = EntityStore().apply {
+                    putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen", "brightness" to 128, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness")))
+                    putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
+                }
+                val popJson = """{
+                    "type":"custom:bubble-card","card_type":"pop-up","hash":"#kitchen","name":"Kitchen",
+                    "entity":"light.kitchen","button_type":"slider","use_accent_color":true,
+                    "tap_to_slide":true,"slider_value_position":"right","allow_light_slider_to_0":true,
+                    "sub_button":[{"entity":"switch.fan","icon":"mdi:fan","show_background":true}],
+                    "cards":[{"type":"tile","entity":"light.kitchen"}]
+                }"""
+                val parsed = LovelaceParser.parseCard(JSONObject(popJson))
+                assertTrue("dp=$dp pop-up slider header should be native: ${parsed.unsupportedOptions}", parsed.unsupportedOptions.isEmpty())
+                val bad = LovelaceParser.parseCard(JSONObject(popJson).put("slider_fill_orientation", "diagonal"))
+                assertTrue("dp=$dp invalid slider option on slider pop-up must fall back", bad.unsupportedOptions.isNotEmpty())
+                val host = VitroView(activity, localStore, Color.BLACK).also { v ->
+                    v.holdFirstBuildForStatesMs = 0
+                    v.useTestSession(
+                        haBase = FakeHaServer.BASE,
+                        accessToken = { FakeHaServer.TOKEN },
+                        callService = { d, s, data, _ -> sent += "$d.$s:${data?.optString("entity_id")}:${data?.opt("brightness")}" },
+                        haConfig = { JSONObject().put("version", version) },
+                    )
+                    v.resourcesList = LovelaceResourceList(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), bubbleModules = false)
+                    v.onViewLink = { view -> v.popUps.ask(view, url); false }
+                    v.popUps.onAddress = { url = it }
+                    activity.setContentView(v)
+                }
+                val wPx = Math.round(450 * dp); val hPx = Math.round(700 * dp)
+                fun settle() {
+                    repeat(4) {
+                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150))
+                        host.measure(MeasureSpec.makeMeasureSpec(wPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(hPx, MeasureSpec.EXACTLY))
+                        host.layout(0, 0, wPx, hPx)
+                    }
+                }
+                url = url.substringBefore('#')
+                host.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"path":"a","type":"masonry","cards":[$popJson]}]}""")), "a")
+                settle()
+                url = url.substringBefore('#') + "#kitchen"
+                host.popUps.follow(host.dashboard!!.views[host.currentViewIndex], url)
+                settle()
+                val sheet = requireNotNull(host.popUps.sheet) { "dp=$dp pop-up sheet opened" }
+                val header = requireNotNull(sheet.header) { "dp=$dp pop-up header built" }
+                val slider = ParityViews.all(header).filterIsInstance<BubbleSliderFrame>().single()
+                assertEquals("dp=$dp header height 50 dp", Math.round(50 * dp), header.measuredHeight)
+                assertEquals("dp=$dp slider at 50%", 50.2, slider.percentage, 0.5)
+                // Sub-button on pop-up slider header gets exact behindOnSlider contrast color (sub-button/utils.js:244) and steps away from it.
+                val expectedFill = header.palette.behindOnSlider(localStore["light.kitchen"], header.raw)
+                assertEquals("dp=$dp subLayer cardColor equals pop-up slider fill", expectedFill, header.subLayer!!.cardColor)
+                val fanBtn = header.subLayer!!.atEnd.single()
+                val fanBg = (fanBtn.background as GradientDrawable).color!!.defaultColor
+                assertTrue("dp=$dp fan sub-button stepped away from slider fill ($fanBg vs $expectedFill)", fanBg != expectedFill)
+                val expectedFanBg = header.palette.subButton(localStore["switch.fan"], header.raw.getJSONArray("sub_button").getJSONObject(0), header.raw, false, expectedFill).background
+                assertEquals("dp=$dp fan sub-button got exact stepped color", expectedFanBg, fanBg)
+
+                fun sheetRect(v: View): Rect = Rect(0, 0, v.width, v.height).also { sheet.offsetDescendantRectToMyCoords(v, it) }
+                fun dragSheet(x0: Float, y0: Float, x1: Float, y1: Float, steps: Int = 6, stepMs: Long = 15L) {
+                    val t0 = SystemClock.uptimeMillis()
+                    fun emit(action: Int, x: Float, y: Float, dt: Long) {
+                        val ev = MotionEvent.obtain(t0, t0 + dt, action, x, y, 0)
+                        try { sheet.dispatchTouchEvent(ev) } finally { ev.recycle() }
+                    }
+                    emit(MotionEvent.ACTION_DOWN, x0, y0, 0)
+                    for (i in 1..steps) {
+                        val f = i.toFloat() / steps
+                        emit(MotionEvent.ACTION_MOVE, x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, stepMs * i)
+                    }
+                    emit(MotionEvent.ACTION_UP, x1, y1, stepMs * (steps + 1))
+                }
+
+                // 1. Horizontal drag through the sheet slides the header slider without closing pop-up.
+                val sr = sheetRect(slider)
+                dragSheet(sr.left + sr.width() * 0.25f, sr.exactCenterY(), sr.left + sr.width() * 0.72f, sr.exactCenterY())
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+                assertNotNull("dp=$dp pop-up stays open after horizontal slider drag", host.popUps.sheet)
+                assertEquals("dp=$dp slider sent brightness", 1, sent.size)
+                assertTrue("dp=$dp sent light.turn_on", sent[0].startsWith("light.turn_on:light.kitchen:"))
+
+                // 2. Finding 6: downward drag on tap_to_slide slider body is blocked from slide-to-close (`slide-to-close.js:229-233`).
+                dragSheet(sr.exactCenterX(), sr.exactCenterY(), sr.exactCenterX(), sr.exactCenterY() + 300f * dp)
+                settle()
+                assertNotNull("dp=$dp tap_to_slide header must block downward slide-to-close", host.popUps.sheet)
+
+                // 3. Finding 6: downward drag starting on the header's icon STILL closes the pop-up (`slider/create.js:954`).
+                val ir = sheetRect(requireNotNull(header.iconTarget) { "dp=$dp header iconTarget" })
+                dragSheet(ir.exactCenterX(), ir.exactCenterY(), ir.exactCenterX(), ir.exactCenterY() + 300f * dp)
+                settle()
+                assertNull("dp=$dp downward drag from icon closes pop-up", host.popUps.sheet)
+            }
+        } finally {
+            metrics.density = saved
+            activity.setContentView(vv)
+        }
+    }
+
+    /** Finding 5: pop-up styles receive the `:not(...)` confinement guard (`tools/style-processor.js:174-195`), so `.bubble-range-fill` opacity (on/off) and background (off) win without `!important`, while background when on still needs `!important`. */
+    @Test
+    fun popUpSliderHeaderRangeFillStylesApplyWithoutImportantWhenConfined() {
+        val localStore = EntityStore().apply {
+            putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen", "brightness" to 180, "rgb_color" to listOf(255, 160, 60), "supported_color_modes" to listOf("rgb"), "color_mode" to "rgb")))
+        }
+        val host = VitroView(activity, localStore, Color.BLACK).also { v ->
+            v.holdFirstBuildForStatesMs = 0
+            v.useTestSession(
+                haBase = FakeHaServer.BASE,
+                accessToken = { FakeHaServer.TOKEN },
+                callService = { _, _, _, _ -> },
+                haConfig = { JSONObject().put("version", version) },
+            )
+            v.resourcesList = LovelaceResourceList(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), bubbleModules = false)
+            v.onViewLink = { view -> v.popUps.ask(view, url); false }
+            v.popUps.onAddress = { url = it }
+            activity.setContentView(v)
+        }
+        fun openSliderColor(popStyles: String): Int {
+            val popJson = JSONObject("""{"type":"custom:bubble-card","card_type":"pop-up","hash":"#k","name":"Kitchen","entity":"light.kitchen","button_type":"slider","cards":[]}""")
+                .put("styles", popStyles)
+            val dash = JSONObject().put("views", org.json.JSONArray().put(JSONObject().put("path", "a").put("type", "masonry").put("cards", org.json.JSONArray().put(popJson))))
+            url = url.substringBefore('#')
+            host.setDashboard(LovelaceParser.parseDashboard(dash), "a")
+            repeat(3) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150))
+                host.measure(MeasureSpec.makeMeasureSpec(450, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(700, MeasureSpec.EXACTLY))
+                host.layout(0, 0, 450, 700)
+            }
+            url = url.substringBefore('#') + "#k"
+            host.popUps.follow(host.dashboard!!.views[host.currentViewIndex], url)
+            repeat(3) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150))
+                host.measure(MeasureSpec.makeMeasureSpec(450, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(700, MeasureSpec.EXACTLY))
+                host.layout(0, 0, 450, 700)
+            }
+            val color = ParityViews.all(host.popUps.sheet!!.header!!).filterIsInstance<BubbleSliderFrame>().single().track.paintedColor
+            host.popUps.close()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+            return color
+        }
+        try {
+            // 1. Light ON without !important: opacity wins (0.4 -> alpha 102), background does NOT override `.slider-use-light-color !important`.
+            val onNoImp = openSliderColor(".bubble-range-fill { opacity: 0.4; background-color: #112233; }")
+            assertEquals("light ON: opacity without !important applies", Math.round(0.4f * 255), Color.alpha(onNoImp))
+            assertTrue("light ON: background without !important stays light color", Color.rgb(Color.red(onNoImp), Color.green(onNoImp), Color.blue(onNoImp)) != Color.rgb(0x11, 0x22, 0x33))
+
+            // 2. Light ON with !important: background DOES override.
+            val onImp = openSliderColor(".bubble-range-fill { opacity: 0.4; background-color: #112233 !important; }")
+            assertEquals("light ON: background with !important applies", Color.argb(Math.round(0.4f * 255), 0x11, 0x22, 0x33), onImp)
+
+            // 3. Light OFF without !important: BOTH opacity and background win by order over `.is-light .bubble-range-fill`.
+            localStore.putLocal(EntityState("light.kitchen", "off", mapOf("friendly_name" to "Kitchen", "supported_color_modes" to listOf("rgb"))))
+            val offNoImp = openSliderColor(".bubble-range-fill { opacity: 0.4; background-color: #112233; }")
+            assertEquals("light OFF: both background and opacity apply without !important", Color.argb(Math.round(0.4f * 255), 0x11, 0x22, 0x33), offNoImp)
+
+            // 4. Colored light header contrast color (use_accent_color: false) matches stepped light RGB, not accent.
+            localStore.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen", "brightness" to 180, "rgb_color" to listOf(255, 80, 40), "supported_color_modes" to listOf("rgb"), "color_mode" to "rgb")))
+            val popJson = JSONObject("""{"type":"custom:bubble-card","card_type":"pop-up","hash":"#k","name":"Kitchen","entity":"light.kitchen","button_type":"slider","sub_button":[{"entity":"light.kitchen","icon":"mdi:lamp","show_background":true}],"cards":[]}""")
+            val dash = JSONObject().put("views", org.json.JSONArray().put(JSONObject().put("path", "a").put("type", "masonry").put("cards", org.json.JSONArray().put(popJson))))
+            url = url.substringBefore('#')
+            host.setDashboard(LovelaceParser.parseDashboard(dash), "a")
+            repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150)); host.measure(MeasureSpec.makeMeasureSpec(450, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(700, MeasureSpec.EXACTLY)); host.layout(0, 0, 450, 700) }
+            url = url.substringBefore('#') + "#k"
+            host.popUps.follow(host.dashboard!!.views[host.currentViewIndex], url)
+            repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150)); host.measure(MeasureSpec.makeMeasureSpec(450, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(700, MeasureSpec.EXACTLY)); host.layout(0, 0, 450, 700) }
+            val hdr = host.popUps.sheet!!.header!!
+            val expectedLightFill = hdr.palette.behindOnSlider(localStore["light.kitchen"], hdr.raw)
+            assertEquals("colored light pop-up slider cardColor matches stepped light RGB", expectedLightFill, hdr.subLayer!!.cardColor)
+            val subBg = (hdr.subLayer!!.atEnd.single().background as GradientDrawable).color!!.defaultColor
+            assertTrue("same-light sub-button steps away from colored light slider fill", subBg != expectedLightFill)
+            host.popUps.close()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        } finally {
+            activity.setContentView(vv)
+        }
+    }
+
+    /** Defect A: on a pop-up, `.bubble-sub-button-slider .bubble-range-fill.slider-use-light-color` has 3 classes (`sub-button/styles.css:550`), beating the pop-up's 2-class confined `.bubble-range-fill:not(...)` for opacity while on; background while on also needs `!important`, while off takes both without `!important`. */
+    @Test
+    fun popUpSubButtonLightSlidersKeepOpacityThreeClassRuleAndBackgroundSpecificity() {
+        val localStore = EntityStore().apply {
+            putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen", "brightness" to 180, "rgb_color" to listOf(255, 160, 60), "supported_color_modes" to listOf("rgb"), "color_mode" to "rgb")))
+            putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "brightness" to 160, "rgb_color" to listOf(255, 80, 40), "supported_color_modes" to listOf("rgb"), "color_mode" to "rgb")))
+        }
+        val host = VitroView(activity, localStore, Color.BLACK).also { v ->
+            v.holdFirstBuildForStatesMs = 0
+            v.useTestSession(
+                haBase = FakeHaServer.BASE,
+                accessToken = { FakeHaServer.TOKEN },
+                callService = { _, _, _, _ -> },
+                haConfig = { JSONObject().put("version", version) },
+            )
+            v.resourcesList = LovelaceResourceList(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), bubbleModules = false)
+            v.onViewLink = { view -> v.popUps.ask(view, url); false }
+            v.popUps.onAddress = { url = it }
+            activity.setContentView(v)
+        }
+        fun openWith(popStyles: String): Triple<Int, Int, Int> {
+            val popJson = JSONObject("""{
+                "type":"custom:bubble-card","card_type":"pop-up","hash":"#k","name":"Kitchen",
+                "entity":"light.kitchen","button_type":"slider",
+                "sub_button":[
+                    {"sub_button_type":"slider","entity":"light.desk","always_visible":true},
+                    {"sub_button_type":"slider","entity":"light.desk","always_visible":false}
+                ],
+                "cards":[]
+            }""").put("styles", popStyles)
+            val dash = JSONObject().put("views", org.json.JSONArray().put(JSONObject().put("path", "a").put("type", "masonry").put("cards", org.json.JSONArray().put(popJson))))
+            url = url.substringBefore('#')
+            host.setDashboard(LovelaceParser.parseDashboard(dash), "a")
+            repeat(3) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150))
+                host.measure(MeasureSpec.makeMeasureSpec(450, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(700, MeasureSpec.EXACTLY))
+                host.layout(0, 0, 450, 700)
+            }
+            url = url.substringBefore('#') + "#k"
+            host.popUps.follow(host.dashboard!!.views[host.currentViewIndex], url)
+            repeat(3) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150))
+                host.measure(MeasureSpec.makeMeasureSpec(450, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(700, MeasureSpec.EXACTLY))
+                host.layout(0, 0, 450, 700)
+            }
+            val header = host.popUps.sheet!!.header!!
+            val layer = header.subLayer!!
+            val headerSlider = ParityViews.all(header).filterIsInstance<BubbleSliderFrame>().first { it.parent !== layer.atEnd[0] }
+            val inlineSlider = ParityViews.all(layer.atEnd[0]).filterIsInstance<BubbleSliderFrame>().single()
+            assertTrue(layer.atEnd[1].performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            val win = requireNotNull(shadowOf(activity.application).latestPopupWindow)
+            val openedSlider = ParityViews.all(win.contentView).filterIsInstance<BubbleSliderFrame>().single()
+            val result = Triple(headerSlider.track.paintedColor, inlineSlider.track.paintedColor, openedSlider.track.paintedColor)
+            win.dismiss()
+            host.popUps.close()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+            return result
+        }
+        try {
+            // 1. Light ON without !important: header takes opacity 0.4, inline & opened light sub-sliders keep opacity 1.0 (3-class rule), none take background.
+            val (hdrOn, inlineOn, openedOn) = openWith(".bubble-range-fill { opacity: 0.4; background-color: #112233; }")
+            assertEquals("header light slider takes opacity 0.4 without !important", Math.round(0.4f * 255), Color.alpha(hdrOn))
+            assertEquals("inline light sub-slider keeps opacity 1.0 without !important", 255, Color.alpha(inlineOn))
+            assertEquals("opened light sub-slider keeps opacity 1.0 without !important", 255, Color.alpha(openedOn))
+            for ((name, c) in listOf("header" to hdrOn, "inline" to inlineOn, "opened" to openedOn)) {
+                assertTrue("$name light slider ON ignores background without !important", Color.rgb(Color.red(c), Color.green(c), Color.blue(c)) != Color.rgb(0x11, 0x22, 0x33))
+            }
+
+            // 2. Light ON with !important: inline & opened sub-sliders take both opacity and background.
+            val (_, inlineImp, openedImp) = openWith(".bubble-range-fill { opacity: 0.4 !important; background-color: #112233 !important; }")
+            val expectedImp = Color.argb(Math.round(0.4f * 255), 0x11, 0x22, 0x33)
+            assertEquals("inline light sub-slider ON takes !important opacity + background", expectedImp, inlineImp)
+            assertEquals("opened light sub-slider ON takes !important opacity + background", expectedImp, openedImp)
+
+            // 3. Light OFF without !important: inline & opened sub-sliders take both opacity and background (confined 2-class beats .is-light .bubble-range-fill).
+            localStore.putLocal(EntityState("light.desk", "off", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("rgb"))))
+            val (_, inlineOff, openedOff) = openWith(".bubble-range-fill { opacity: 0.4; background-color: #112233; }")
+            assertEquals("inline light sub-slider OFF takes opacity + background without !important", expectedImp, inlineOff)
+            assertEquals("opened light sub-slider OFF takes opacity + background without !important", expectedImp, openedOff)
+        } finally {
             activity.setContentView(vv)
         }
     }

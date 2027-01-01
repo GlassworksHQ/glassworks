@@ -112,7 +112,7 @@
   "assist.replies.find": "Luidsprekers zoeken",
   "assist.replies.findDetail": "Zoekt je mediaspelers in Home Assistant. Het moet dit paneel eerst toestaan om acties uit te voeren, en dat geldt voor alle acties, niet alleen voor luidsprekers.",
   "assist.replies.none": "Home Assistant heeft nog geen mediaspeler die antwoorden kan afspelen.",
-  "assist.replies.notAllowed": "Home Assistant laat dit paneel nog niet afspelen op andere luidsprekers. Open Instellingen → Apparaten & diensten → ESPHome, kies de opties van dit paneel en zet “Allow the device to perform Home Assistant actions” aan.",
+  "assist.replies.notAllowed": "Home Assistant laat dit paneel nog niet afspelen op andere luidsprekers. Open Instellingen → Apparaten en diensten → ESPHome, kies de opties van dit paneel en zet “Allow the device to perform Home Assistant actions” aan.",
   "assist.replies.notConnected": "Home Assistant is niet verbonden, dus antwoorden blijven op dit paneel.",
   "assist.replies.notFound": "Home Assistant heeft geen “{id}”, dus antwoorden blijven op dit paneel.",
   "assist.replies.notListed": "Home Assistant kon zijn luidsprekers niet tonen, dus antwoorden blijven op dit paneel. Controleer of de Recorder-integratie aanstaat.",

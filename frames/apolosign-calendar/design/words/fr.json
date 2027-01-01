@@ -35,6 +35,9 @@
         "name": "Éteindre l’écran",
         "without": "Glassworks ne peut pas éteindre l’écran automatiquement"
       }
+    },
+    "screenLock": {
+      "line": "Ce calendrier a un code PIN, un schéma ou un mot de passe : il faudrait le déverrouiller chaque fois que l’écran s’éteint. Glassworks garde l’écran allumé jusqu’à ce que tu choisisses un délai d’inactivité dans les paramètres Écran. Avant de l’activer, règle Paramètres → Sécurité → Verrouillage de l’écran sur « Aucun » ou « Balayage »."
     }
   },
   "picker": {

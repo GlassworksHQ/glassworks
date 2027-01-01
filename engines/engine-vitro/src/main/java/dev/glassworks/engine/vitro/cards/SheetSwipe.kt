@@ -97,7 +97,7 @@ internal fun isSheetSwipeLocked(root: View, x: Float, y: Float): Boolean {
     var px = x
     var py = y
     while (true) {
-        if (view !== root && view.locksSheetSwipe()) return true
+        if (view !== root && (view.locksSheetSwipe() || (view as? BubbleSliderFrame)?.locksSheetAt(px, py) == true)) return true
         val group = view as? ViewGroup ?: return false
         // The topmost child under the point, as a touch picks it: the last drawn first.
         val cx = px + group.scrollX

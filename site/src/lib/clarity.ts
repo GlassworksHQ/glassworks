@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { gradeSummary, type Grade, type Rubric, type Summary, type UpdateRun } from "../../../tools/perf/grade";
+import { failedRun, gradeSummary, type DialogRun, type Grade, type Rubric, type Summary, type UpdateRun } from "../../../tools/perf/grade";
 import rubricJson from "../../../tools/perf/page/rubric.json";
 import { enginePublished, type FrameDesign } from "@glassworks/frame-card";
 
@@ -33,7 +33,7 @@ export type Page = {
   scroll?: { fps?: number | null; p95_ms?: number | null; runs?: FrameRun[] };
   updates?: { latency_p95_ms?: number | null; runs?: UpdateRun[] };
   /** the more-info dialogs: each run's slowest one, from the tap to settled (rubric dialog_levels); null when one never settled */
-  dialog?: { settled_ms?: number | null; runs?: { n?: number; failed?: number; settled_ms?: number | null }[] };
+  dialog?: { settled_ms?: number | null; runs?: DialogRun[] };
   /** how many runs measured each task; a lost run counts, as it failed every task */
   runs?: Record<string, number>;
   /** runs in which the panel closed this page's browser page (killed or crashed): every task failed in them */
@@ -347,6 +347,24 @@ function steadyGoal(runs: FrameRun[]): { want: string; now: string } {
 }
 
 /**
+ * What the more-info dialogs need for a level (rubric.json dialog_levels): each run's slowest one settled in time and,
+ * for premium, their open animations at 60 fps. The middle run decides, as in grade.ts, one that didn't settle as the slowest.
+ */
+function dialogGoal(level: string, page: Page): { want: string; now: string } | null {
+  const lv = rubric.grade.dialog_levels.find((l) => l.level === level);
+  if (!lv) return null;
+  const want = `every dialog settled within ${ms(lv.settled_max_ms)}`;
+  const runs = (page.dialog?.runs ?? []).filter((r) => failedRun(r) || r.n);
+  const settled = runs.map((r) => (failedRun(r) || r.failed ? Infinity : (r.settled_ms ?? Infinity)));
+  const mid = runs.length ? median(settled) : (page.dialog?.settled_ms ?? null);
+  if (mid == null) return { want, now: "not measured" };
+  if (mid === Infinity) return { want, now: `didn't settle in ${settled.filter((v) => v === Infinity).length} of ${runs.length} runs` };
+  if (mid > lv.settled_max_ms || !lv.frames_band) return { want, now: msAt(mid, [lv.settled_max_ms]) };
+  const s = steadyGoal(runs.map((r) => r.frames).filter((f): f is FrameRun => !!f));
+  return { want: `dialogs opened at ${s.want}`, now: s.now };
+}
+
+/**
  * What a task that holds the grade back has to do, in plain words, and where it is now. From
  * rubric.json: the task's lowest accepted value at the page level the next letter needs, and that
  * value's thresholds. Values are the median of the runs, as grade.ts judges each run and takes the
@@ -380,7 +398,13 @@ export function goal(task: string, need: string, page: Page | undefined): { want
     const want = [`a camera's first frame within ${ms(lv.first_frame_max_ms)}`, `${lv.shown_min_pct}% of its frames shown`];
     if (lv.max_gap_max_ms != null) want.push(`no gap over ${ms(lv.max_gap_max_ms)}`);
     if (lv.stall_total_max_ms != null) want.push(`stalls under ${ms(lv.stall_total_max_ms)} in all`);
-    return { want: want.join(", "), now: cameraNow(page) ?? "not measured" };
+    const now = [cameraNow(page) ?? "not measured"];
+    // The first frame and the share shown can pass while a gap or the stalls don't: say where those are too
+    const gap = medianOf((page.camera?.runs ?? []).map((r) => r.max_gap_ms));
+    const stalls = medianOf((page.camera?.runs ?? []).map((r) => r.stall_total_ms));
+    if (gap != null && gap > (lv.max_gap_max_ms ?? Infinity)) now.push(`a gap of ${msAt(gap, [lv.max_gap_max_ms])}`);
+    if (stalls != null && stalls >= (lv.stall_total_max_ms ?? Infinity)) now.push(`stalls of ${ms(stalls)}`);
+    return { want: want.join(", "), now: now.join(", ") };
   }
   if (task === "scroll") {
     const lv = R.scroll_levels.find((l) => l.level === min);
@@ -399,6 +423,7 @@ export function goal(task: string, need: string, page: Page | undefined): { want
     // the middle run can pass while the middle level doesn't (runs either side of a line): say both
     return want.length ? { want: want.join(", "), now: now.join(", ") } : { want: `${fpsWant}, ${p95Want}, in most runs`, now: `${fps(f)}, ${Math.round(p95)} ms` };
   }
+  if (task === "dialog") return dialogGoal(min, page);
   if (task !== "updates") return null;
   const lv = R.update_levels.find((l) => l.level === min);
   if (!lv) return null;

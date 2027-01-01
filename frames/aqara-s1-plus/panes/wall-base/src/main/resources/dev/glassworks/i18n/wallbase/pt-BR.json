@@ -3,7 +3,7 @@
   "wallbase.via.service": "por meio do serviço Aqara",
   "wallbase.status.none": "Nenhuma base conectada",
   "wallbase.tile.firmware.detail": "Da base",
-  "wallbase.protection.no_overload": "Nenhuma sobrecarga",
+  "wallbase.protection.no_overload": "Sem sobrecarga",
   "wallbase.protection.cut": "Energia interrompida por segurança",
   "wallbase.protection.restart": "Precisa de uma reinicialização",
   "wallbase.protection.recovered": "Recuperado",
@@ -38,5 +38,11 @@
   "wallbase.title": "Base de parede",
   "wallbase.detail": "O que está ligado atrás",
   "wallbase.off_note": "A base de parede está desativada. O painel fecha a porta de comunicação, e os relés e botões da base ficam indisponíveis no Home Assistant até você reativá-la.",
-  "wallbase.none.native": "O que uma base de parede adiciona"
+  "wallbase.none.native": "O que uma base de parede adiciona",
+  "wallbase.cloud.running": "em execução",
+  "wallbase.cloud.stopped": "parado",
+  "wallbase.cloud.blocked": "bloqueado",
+  "wallbase.cloud.needed": "em execução (a base de parede precisa dele, backend LocalService)",
+  "wallbase.cloud.port_taken": "parado (o backend UART da base de parede usa {port})",
+  "wallbase.cloud.error": "erro ({state})"
 }

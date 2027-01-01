@@ -10,9 +10,14 @@ import android.view.MotionEvent
 import org.json.JSONObject
 
 /**
- * One touch per overflow screen. Both Gecko and Android use the input source to decide whether to draw a focus ring.
+ * Touches the overflow trigger on an overflow screen. Both Gecko and Android use the input source to decide whether to
+ * draw a focus ring.
  *
  * Holds the finger down briefly ([holdMs]), instead of delivering `ACTION_UP` immediately with a future timestamp (#5270).
+ *
+ * If the menu stays closed for [retapAfterMs] after a tap (a lost tap, a replaced header, or a menu that closed again:
+ * #5681), sends up to [maxRetaps] more taps while the trigger is reported closed, each reported via [onRetap]. Never taps
+ * while the menu is open.
  *
  * Gecko can press the button again by itself once the menu is open (#5681). A tap reaches the page at input priority. The
  * notice that the touch ended, which also sets `:active`, comes at normal priority (Gecko 159's PBrowser and PAPZ, and
@@ -27,26 +32,47 @@ internal class HeaderOverflowTap(
     private val now: () -> Long = SystemClock::elapsedRealtime,
     private val holdMs: Long = HOLD_MS,
     private val recoverAfterMs: Long = RECOVER_AFTER_MS,
+    private val retapAfterMs: Long = RETAP_AFTER_MS,
+    private val maxRetaps: Int = MAX_RETAPS,
     private val onRecover: (String) -> Unit = {},
+    private val onRetap: (Int) -> Unit = {},
 ) {
     private var sent = false
+    private var retaps = 0
     private var recovered = false
     private var lastX = 0f
     private var lastY = 0f
+    private var closedSince = -1L
     private var stuckSince = 0L
 
     fun web(dump: JSONObject) {
+        val reason = dump.optString("overflowReason")
         val trigger = dump.optJSONObject("overflowTap")
-        if (trigger != null) {
+        if (trigger != null && (reason.isEmpty() || reason == MENU_CLOSED)) {
             stuckSince = 0L
             val dpr = dump.getDouble("dpr")
-            tap(
-                (dump.getInt("viewX") + trigger.getDouble("x") * dpr).toFloat(),
-                (dump.getInt("viewY") + trigger.getDouble("y") * dpr).toFloat(),
-            )
+            val x = (dump.getInt("viewX") + trigger.getDouble("x") * dpr).toFloat()
+            val y = (dump.getInt("viewY") + trigger.getDouble("y") * dpr).toFloat()
+            if (!sent) {
+                tap(x, y)
+                return
+            }
+            if (retaps >= maxRetaps) return
+            val t = now()
+            if (closedSince < 0L) {
+                closedSince = t
+                return
+            }
+            if (t - closedSince < retapAfterMs) return
+            retaps++
+            closedSince = t
+            lastX = x
+            lastY = y
+            onRetap(retaps)
+            dispatchPair(x, y, MotionEvent.ACTION_UP)
             return
         }
-        val reason = dump.optString("overflowReason")
+        if (reason != MENU_CLOSED) closedSince = -1L
         if (!sent || recovered || !isStuckPress(reason)) {
             stuckSince = 0L
             return
@@ -80,6 +106,7 @@ internal class HeaderOverflowTap(
     fun tap(x: Float, y: Float) {
         if (sent) return // Another poll can see the trigger before the popup opens.
         sent = true
+        closedSince = now()
         lastX = x
         lastY = y
         dispatchPair(x, y, MotionEvent.ACTION_UP)
@@ -109,8 +136,11 @@ internal class HeaderOverflowTap(
     companion object {
         const val HOLD_MS = 60L
         const val RECOVER_AFTER_MS = 1_500L
+        const val RETAP_AFTER_MS = 3_000L
+        const val MAX_RETAPS = 2
 
         private const val ACTIVE = "still :active"
+        private const val MENU_CLOSED = "menu closed"
 
         internal fun isStuckPress(reason: String): Boolean =
             reason == ACTIVE || reason.startsWith("fill not clear")

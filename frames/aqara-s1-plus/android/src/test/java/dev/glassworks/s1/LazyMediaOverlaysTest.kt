@@ -26,7 +26,9 @@ import dev.glassworks.video.Phase
 import dev.glassworks.video.VideoControls
 import dev.glassworks.video.VideoItem
 import dev.glassworks.video.VideoOverlay
+import dev.glassworks.video.VideoPrefs
 import dev.glassworks.video.VideoState
+import dev.glassworks.video.VideoTexture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -279,6 +281,66 @@ class LazyMediaOverlaysTest {
         } finally {
             p.music.detach(src)
             sendspinPrefs.card = false
+        }
+    }
+
+    @Test
+    fun musicStaysAvailableUntilAQuietPicturePillOrErrorActuallyCoversIt() = harness().use { h ->
+        val p = panes(h)
+        val prefs = SendspinPrefs(PanePrefs(h.app).paneFile("sendspin"))
+        prefs.card = true
+        val src = { playingMusic }
+        val quiet = playingVideo.copy(item = item.copy(controls = false), phase = Phase.LOADING)
+        try {
+            p.music.attach(src)
+            h.idle()
+            val music = musicOrNull(h)!!
+            music.halo.motion = { true }
+            p.video.publish(quiet)
+            assertPill(h, music, music.halo, "Track")
+            val texture = p.video.surface as VideoTexture
+            texture.rendered()
+            assertEquals("no fade over the first picture", View.GONE, music.visibility)
+            texture.lost()
+            assertPill(h, music, music.halo, "Track")
+            // Check the same frame, before the activity processes any more UI work.
+            videoOrNull(h)!!.update(quiet.copy(phase = Phase.ERROR, error = "No picture"))
+            assertEquals("errors keep the usual fade", View.VISIBLE, music.visibility)
+            h.advance(AudioHalo.CLOSE_MS)
+            assertEquals(View.GONE, music.visibility)
+            p.video.publish(quiet.copy(generation = 2))
+            h.idle()
+            assertEquals(View.VISIBLE, music.visibility)
+            p.video.publish(quiet.copy(generation = 2, phase = Phase.PLAYING, hasVideo = false))
+            h.advance(AudioHalo.CLOSE_MS)
+            assertEquals(View.GONE, music.visibility)
+        } finally {
+            p.video.publish(VideoState())
+            p.music.detach(src)
+            prefs.card = false
+        }
+    }
+
+    @Test
+    fun changingShapeRelaysOutAQuietPictureWithoutAPlayerEvent() = harness().use { h ->
+        val p = panes(h)
+        val prefs = VideoPrefs(PanePrefs(h.app).paneFile("video"))
+        val was = prefs.fit
+        try {
+            prefs.fit = VideoPrefs.FIT
+            p.video.publish(playingVideo.copy(item = item.copy(controls = false), videoWidth = 480, videoHeight = 720))
+            h.advance(400)
+            val texture = p.video.surface as VideoTexture
+            texture.rendered()
+            val video = videoOrNull(h)!!
+            assertTrue(texture.width in 1 until video.width)
+            prefs.fit = VideoPrefs.FILL
+            h.advance(100)
+            assertEquals(video.width, texture.width)
+            assertTrue(texture.height > video.height)
+        } finally {
+            p.video.publish(VideoState())
+            prefs.fit = was
         }
     }
 

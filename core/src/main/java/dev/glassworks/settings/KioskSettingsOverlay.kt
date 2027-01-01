@@ -1574,7 +1574,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     private fun texts(name: String, value: String, color: Int) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        addView(g.text(16.5f, color).apply { text = name }, LinearLayout.LayoutParams(-1, -2))
+        addView(g.name(16.5f, color).apply { text = name }, LinearLayout.LayoutParams(-1, -2))
         // Always there, gone while empty: a row that follows a change ([follow]) can fill it later.
         addView(g.text(15f, MU).apply { text = value; tag = VALUE; setLineSpacing(0f, 1.15f); visibility = if (value.isEmpty()) View.GONE else View.VISIBLE },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })

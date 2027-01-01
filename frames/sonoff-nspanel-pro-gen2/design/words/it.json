@@ -47,7 +47,7 @@
         "restored": "Il pannello si sta riavviando con il software originale di SONOFF ed eWeLink come schermata Home. Il Wi-Fi e le impostazioni sono stati conservati."
       },
       "giveBack": {
-        "lede": "Tieni il pannello acceso e collegato per consentire a Kiln di ripristinare la radio Zigbee e restituire la schermata iniziale a eWeLink. Se salti questo passaggio, Kiln ripristina solo il software di avvio. Kiln non apporta altre modifiche a Glassworks o alla radio. Un tentativo precedente potrebbe aver già rimosso l’app o ripristinato la radio.",
+        "lede": "Tieni il pannello acceso e collegato per consentire a Kiln di ripristinare la radio Zigbee e restituire la schermata Home a eWeLink. Se salti questo passaggio, Kiln ripristina solo il software di avvio. Kiln non apporta altre modifiche a Glassworks o alla radio. Un tentativo precedente potrebbe aver già rimosso l’app o ripristinato la radio.",
         "giving": "Rimozione di Glassworks",
         "back": "Glassworks è stato disinstallato o disattivato",
         "stillOn": "Glassworks è ancora attivo"

@@ -1,0 +1,16 @@
+[
+  {
+    "namespace": "glassworksCapture",
+    "functions": [
+      {
+        "name": "stop",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          { "name": "tabId", "type": "integer" },
+          { "name": "request", "type": "integer" }
+        ]
+      }
+    ]
+  }
+]

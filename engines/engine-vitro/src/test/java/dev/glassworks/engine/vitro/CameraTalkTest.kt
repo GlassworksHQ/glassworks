@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.camera.CameraMicrophone.State
 import dev.glassworks.engine.vitro.camera.CameraTalk
@@ -150,6 +151,53 @@ class CameraTalkTest {
     }
 
     private val cover by lazy { VitroView(Robolectric.buildActivity(android.app.Activity::class.java).setup().get(), EntityStore(), 0).cover }
+
+    @Test fun webCardCanAskOnFingerDownWhileNativeTalkWaitsForFingerUp() {
+        val talk = CameraTalkPage(host, cover)
+        val changes = mutableListOf<Boolean>()
+        val inner = RecordingPage(Robolectric.buildActivity(android.app.Activity::class.java).setup().get())
+        val card = talk.watch(object : Page by inner {
+            override fun setCovered(covered: Boolean) { changes += covered }
+        })
+        cover.setDark(true)
+        cover.set(true)
+        assertTrue(changes.last())
+        cover.set(false)
+        assertFalse(changes.last())
+        assertTrue(talk.quiet)
+        cover.setDark(false)
+        assertFalse(talk.quiet)
+        card.close()
+    }
+
+    @Test fun webCardsFollowOverlappingCoversIncludingWhenOpenedDuringSleep() {
+        val talk = CameraTalkPage(host, cover)
+        val changes = mutableListOf<Boolean>()
+        val inner = RecordingPage(Robolectric.buildActivity(android.app.Activity::class.java).setup().get())
+        cover.set(true)
+        val card = talk.watch(object : Page by inner {
+            override fun setCovered(covered: Boolean) { changes += covered }
+        })
+        assertEquals(listOf(true), changes)
+        cover.assistCovering = true
+        cover.set(false)
+        talk.setScreenOn(false)
+        cover.assistCovering = false
+        talk.setActive(false)
+        talk.setScreenOn(true)
+        assertTrue(changes.all { it })
+        talk.setActive(true)
+        assertFalse(changes.last())
+        val count = changes.size
+        talk.setResumed(false) // Android's permission prompt
+        talk.setResumed(true)
+        card.close()
+        cover.setDark(true)
+        assertEquals(count, changes.size)
+        assertTrue(inner.closed)
+        assertTrue(inner.actives.isEmpty())
+        assertEquals(0, inner.reloads)
+    }
 
     @Test fun assistStopsTalkAndOnlyAnotherTapStartsItAgain() {
         val page = CameraTalkPage(host, cover)

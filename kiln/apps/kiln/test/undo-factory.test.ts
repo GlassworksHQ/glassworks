@@ -2,22 +2,28 @@
 // doesn't run still leaves the panel on its own apps. It only tries: a panel whose Android won't start, or that Android
 // won't fully clean up, goes on to the restore and the reset anyway. A backup undo can't restore still stops it.
 import { describe, expect, it, vi } from 'vitest';
-import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
+import { s1Plus, unprovision } from '@glassworks/aqara-s1-plus-installer';
 import { backupFile, backupZip, type BackupMeta } from '@glassworks/kiln-core';
 import { frame as s1PlusUi } from './s1-frame';
 import { demoBootImage } from '../src/wizard/demo';
 import { Session } from '../src/wizard/session';
 import { initial, undoDone } from '../src/wizard/state';
 
+/** A panel that has started, whatever else a test has it say. */
+const up = <P extends { run: (cmd: string) => Promise<{ out: string; code: number }> }>(panel: P): P =>
+  ({ ...panel, run: async (cmd: string) => (cmd === 'getprop sys.boot_completed' ? { out: '1\n', code: 0 } : panel.run(cmd)) });
+/** The real give-back, without its waits. */
+const frameNow = { ...s1PlusUi, giveBack: (p: Parameters<typeof unprovision>[0], on: Parameters<typeof unprovision>[1]) => unprovision(p, on, async () => {}) };
+
 const restorable = () => ({ boot: demoBootImage(), vbmeta: new Uint8Array(4096), bootloader: new Uint8Array(4096) });
 
 async function setup(parts: Record<string, Uint8Array> = restorable(), pick?: () => Promise<never>) {
   const files = await Promise.all(Object.entries(parts).map(([p, d]) => backupFile(p, d)));
-  const meta: BackupMeta = { id: 's1-backup-20261202-090000', created: '', bootWasPatched: false, files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
+  const meta: BackupMeta = { id: 's1-backup-20261202-090000', created: '', bootWasPatched: false, firmware: '4.5.80', files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
   const panel = { run: vi.fn(async (_cmd: string) => ({ out: '', code: 0 })), push: vi.fn(async () => {}), close: vi.fn(async () => {}) };
-  const requestAdb = vi.fn(pick ?? (async () => panel));
+  const requestAdb = vi.fn(pick ?? (async () => up(panel)));
   const session = new Session({
-    recipe: s1Plus, frame: s1PlusUi, requestFel: () => new Promise(() => {}),
+    recipe: s1Plus, frame: frameNow, requestFel: () => new Promise(() => {}),
     asset: async () => new Uint8Array(0), hasAsset: async () => false,
     backups: { save: async () => {}, original: async () => meta, files: async () => files },
     loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
@@ -87,7 +93,8 @@ describe('Undo, as it came from Aqara', () => {
     session.store.dispatch({ type: 'undo', patch: { depth } });
     await session.undoContinue();
     await session.undoRemove();
-    expect(session.store.state.undo.note?.sub).toContain('agent is not running');
+    // no agent in this boot, so nothing writes the radio: a factory reset may go on
+    expect(session.store.state.undo.note?.sub).toContain(depth === 'keep' ? 'Install Glassworks again' : "isn't in the panel's boot software");
     if (depth === 'keep') await session.undoSwitchToFactory();
     else await session.undoContinue();
     expect(session.store.state.screen).toBe('connect');
@@ -217,10 +224,10 @@ describe('switching between the two choices', () => {
 describe('non-wiping single-depth undo (boot-only rescue skip)', () => {
   async function setupNoWipe() {
     const files = await Promise.all(Object.entries(restorable()).map(([p, d]) => backupFile(p, d)));
-    const meta: BackupMeta = { id: 'xl-backup-20261214-090000', created: '', bootWasPatched: false, files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
+    const meta: BackupMeta = { id: 'xl-backup-20261214-090000', created: '', bootWasPatched: false, firmware: '4.5.80', files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
     const panel = { run: vi.fn(async (_cmd: string) => ({ out: '', code: 0 })), push: vi.fn(async () => {}), close: vi.fn(async () => {}) };
-    const requestAdb = vi.fn(async () => panel);
-    const frame = { ...s1PlusUi, wayBack: { depths: ['keep'] as const } };
+    const requestAdb = vi.fn(async () => up(panel));
+    const frame = { ...frameNow, wayBack: { depths: ['keep'] as const } };
     const session = new Session({
       recipe: s1Plus, frame, requestFel: () => new Promise(() => {}),
       asset: async () => new Uint8Array(0), hasAsset: async () => false,

@@ -24,8 +24,10 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -256,12 +258,12 @@ class BubbleCardTest {
                 "button_action": {"double_tap_action": {"action": "more-info"}}}""",
             """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "sub_button": [{"entity": "alarm_control_panel.home", "select_attribute": "alarm_modes"}]}""",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "slider_live_update": true}""",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{"entity": "switch.fan", "sub_button_type": "slider"}]}""",
         )) assertEquals(json, CardRoute.NATIVE, route(json).route)
 
         for ((json, why) in listOf(
             """{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "light.desk", "max_value": "{{ 80 }}"}""" to "max_value",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "tap_to_slide": true}""" to "tap_to_slide",
-            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{"entity": "switch.fan", "sub_button_type": "slider"}]}""" to "always_visible",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { margin: 0; }"}""" to "styles",
             """{"type": "custom:bubble-card", "card_type": "separator", "entity": "light.desk", "styles": ".bubble-name { display: none }"}""" to "styles",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "card_layout": "large-3-rows"}""" to "card_layout",
@@ -1158,6 +1160,53 @@ class BubbleCardTest {
                 val mSubs = m.subLayer!!.views.values.toList()
                 assertEquals("dp=$dp masonry 2 rows", 2, mSubs.map { it.top }.distinct().size)
                 assertEquals("dp=$dp masonry 2 cols", 2, mSubs.map { it.left }.distinct().size)
+            }
+        } finally {
+            metrics.density = saved
+        }
+    }
+
+    /** Standalone `sub-buttons` cards support `scrolling_effect` and `card_layout: large-2-rows` (20 px height, start-aligned), and Bubble buttons accept `plant` entities (`mdi:flower`, off in `ok`/`problem`). */
+    @Test
+    fun standaloneSubButtonsTwoRowsScrollingEffectAndPlantEntityAtEveryPanelDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        val st = store(
+            entity("light.desk", "on", "friendly_name" to "Desk"),
+            entity("plant.fern", "problem", "friendly_name" to "Fern"),
+        )
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                val subJson = """{
+                    "type":"custom:bubble-card","card_type":"sub-buttons","card_layout":"large-2-rows",
+                    "scrolling_effect":false,
+                    "sub_button":{"bottom":[{"entity":"light.desk","show_name":true,"custom_height":44}]}
+                }"""
+                val subCard = card(subJson)
+                assertTrue("dp=$dp sub-buttons large-2-rows + scrolling_effect should be native: ${subCard.unsupportedOptions}", subCard.unsupportedOptions.isEmpty())
+                val subView = BubbleCardView(context(st), subCard)
+                ShadowLooper.idleMainLooper()
+                subView.measure(View.MeasureSpec.makeMeasureSpec(Math.round(324 * dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                subView.layout(0, 0, subView.measuredWidth, subView.measuredHeight)
+                val btn = subView.subLayer!!.views.values.single()
+                // .rows-2 .bubble-sub-button { height: 20px; justify-content: start } overrides custom_height (--bubble-sub-button-height).
+                assertEquals("dp=$dp standalone large-2-rows sub-button height 20 dp", 20f * dp, btn.height.toFloat(), 1f)
+                val icon = ParityViews.all(btn).filterIsInstance<MdiIconView>().single()
+                // Start-aligned: icon starts at padding (8 dp), not centered (~140 dp).
+                assertEquals("dp=$dp standalone large-2-rows icon starts at 8 dp", Math.round(8 * dp).toFloat(), icon.left.toFloat(), 1.5f)
+
+                val plantJson = """{"type":"custom:bubble-card","card_type":"button","entity":"plant.fern","show_state":true}"""
+                val plantCard = card(plantJson)
+                assertTrue("dp=$dp plant button should be native: ${plantCard.unsupportedOptions}", plantCard.unsupportedOptions.isEmpty())
+                val plantView = BubbleCardView(context(st), plantCard)
+                ShadowLooper.idleMainLooper()
+                plantView.measure(View.MeasureSpec.makeMeasureSpec(Math.round(324 * dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                plantView.layout(0, 0, plantView.measuredWidth, plantView.measuredHeight)
+                val plantIcon = ParityViews.all(plantView).filterIsInstance<MdiIconView>().single()
+                assertEquals("dp=$dp plant icon is mdi:flower", "mdi:flower", plantIcon.icon)
+                // Bubble 3.4.3 tools/utils.js:471-517: neither "problem" nor "ok" is in activeStringStates, so icon alpha is 0.6 (.is-off).
+                assertEquals("dp=$dp plant problem is off in Bubble", 0.6f, plantIcon.alpha, 0.01f)
             }
         } finally {
             metrics.density = saved

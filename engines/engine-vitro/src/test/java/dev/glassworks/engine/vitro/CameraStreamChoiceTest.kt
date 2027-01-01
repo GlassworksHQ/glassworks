@@ -12,6 +12,8 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
 import dev.glassworks.engine.vitro.camera.PlannedStream
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The stream choice, held to HA frontend 20261028.8's `ha-camera-stream` `_streams` for every combination. */
@@ -91,6 +93,15 @@ class CameraStreamChoiceTest {
         assertEquals(listOf(WEB_RTC), CameraStreamChoice.kindsOf(JSONObject("""{"frontend_stream_types": ["web_rtc", "web_rtc", "rtsp"]}""")))
         assertEquals(emptyList<CameraStreamKind>(), CameraStreamChoice.kindsOf(JSONObject("{}")))
         assertEquals(emptyList<CameraStreamKind>(), CameraStreamChoice.kindsOf(null))
+    }
+
+    @Test
+    fun onlyALiteralFalseSaysHomeAssistantOffersNoTalk() {
+        fun says(json: String) = CameraStreamChoice.offersNoTalk(JSONObject(json))
+        assertTrue(says("""{"two_way_audio": false}"""))
+        for (other in listOf("null", "\"false\"", "0", "true")) assertFalse(other, says("""{"two_way_audio": $other}"""))
+        assertFalse(says("{}"))
+        assertFalse(CameraStreamChoice.offersNoTalk(null))
     }
 
     @Test

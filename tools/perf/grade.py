@@ -123,8 +123,8 @@ def failed_run(run):
 def scroll_level(stats):
     """One run's scroll level: the first of rubric.json's scroll_levels whose rule holds, or "slow"
     (measured, below fluid); None when it wasn't measured."""
-    if failed_run(stats):
-        return BELOW                    # the view didn't finish, or its page was lost: measured, failed
+    if failed_run(stats) or (stats and stats.get("stationary_swipes")):
+        return BELOW                    # measured failure, even if the swipes that moved were smooth
     if not stats or not stats.get("n"):
         return None
     for lv in SCROLL_LEVELS:

@@ -1,0 +1,14 @@
+{
+  "legacy.why": "De browserengine van dit paneel krijgt geen updates meer. Daarom laadt hij alleen jouw Home Assistant, en alleen als de vergrendeling aan is.",
+  "legacy.failed": "Home Assistant kan niet laden: de vergrendeling is niet gestart.\n\n{why}\n\nStart de app opnieuw. Blijft dit zo, meld het dan.",
+  "legacy.no_dashboard": "Home Assistant kan niet laden: het paneel is gestart zonder dashboardadres.\n\n{why}\n\nStel het in en start de app daarna opnieuw.",
+  "legacy.elsewhere": "{host} is niet het Home Assistant-adres waarmee het paneel is gestart, dus het is niet geopend.\n\n{why}\n\nIs het adres van het dashboard veranderd, start de app dan opnieuw.",
+  "legacy.this_address": "Dit adres",
+  "legacy.slow": "Home Assistant kan nog niet laden: de vergrendeling is nog niet gestart.\n\n{why}\n\nEven wachten…",
+  "legacy.note.download": "Downloads staan uit op dit paneel.",
+  "legacy.note.page": "{host} is niet het adres van jouw Home Assistant, dus het is niet geopend.",
+  "legacy.note.page_unknown": "Dat is niet het adres van jouw Home Assistant, dus het is niet geopend.",
+  "legacy.note.blocked": "Inhoud van {host} geblokkeerd.",
+  "legacy.note.blocked_unknown": "Inhoud geblokkeerd.",
+  "legacy.note.why": "De browserengine van dit paneel krijgt geen updates meer. Daarom laadt hij alleen jouw Home Assistant."
+}

@@ -4,9 +4,11 @@
 
 package dev.glassworks.manage
 
+import dev.glassworks.i18n.Language
 import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.ui.Mockup
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
 import java.io.File
@@ -33,6 +35,9 @@ class ManageFixture(
     /** Where the panel keeps its files: another fixture's, for the panel after an app restart. */
     val dir: File = Files.createTempDirectory("manage").toFile(),
 ) {
+    /** The pictures' language (-Ps1MockupLang): the pages a test saves are in it, like the panel's own screens. */
+    init { Mockup.lang?.let { Language.setProfile(it) } }
+
     var now = 1_763_000_000_000L
     /** The panel's own addresses and names. */
     var hosts = setOf("192.0.2.40", "glassworks-panel.local", "fd00::40", "127.0.0.1")

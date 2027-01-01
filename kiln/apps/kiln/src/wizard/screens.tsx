@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { BuiltOn, stepCredits } from '../components/Credit';
 import { StarOnGitHub } from '../components/StarOnGitHub';
 import { LastRun } from '../components/LastRun';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { AppPhase, AskCopy, AskKind, BackupMeta, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import type { StandardFrame } from '../standard/frame';
 import { withBase } from '../basePath';
@@ -21,7 +21,7 @@ import { describeBackup, type StandardSession } from '../standard/session';
 import type { Session } from './session';
 import { Shards } from './Shards';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
-import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
+import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, undoRadioHeld, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
 import { CheckDetails, reportAvailability } from '../report/CheckDetails';
 import type { StartupScreen } from './diagnosis';
@@ -1279,19 +1279,32 @@ export function Undo({ s, session, frame }: P) {
 export function UndoRemove({ s, session, frame }: P) {
   const t = useKilnT();
   const tx = useText();
+  const { lang } = useLanguage();
   const u = s.undo;
   const depth = undoDepth(u, frame);
   const words = frame.undo.giveBack;
   const the = frame.the ?? `the ${frame.short}`;
   const wipes = depth === 'factory' && !!frame.wayBack?.wipe;
+  const held = undoRadioHeld(u);
   const canSkip = undoCanSkipRemove(u, frame);
-  const canFactory = undoCanFactoryReset(frame);
+  const canFactory = undoCanFactoryReset(frame) && !held;
+  // the ways on come back by themselves when the time is up
+  const [, lapsed] = useReducer((n: number) => n + 1, 0);
+  const until = u.radioHold?.until;
+  useEffect(() => {
+    if (!until || until <= Date.now()) return undefined;
+    const timer = setTimeout(lapsed, until - Date.now() + 50);
+    return () => { clearTimeout(timer); };
+  }, [until]);
   const giving = u.note?.kind === 'busy';
   const canGoOn = undoGivenBack(u, frame);
   const stopped = !giving && !canGoOn && u.note?.kind === 'err';
-  const interruptedHint = Boolean(u.interruptedHint && !canGoOn && !u.firmwareMismatch && (!stopped || !u.giveBackStarted));
+  const interruptedHint = Boolean(u.interruptedHint && !held && !canGoOn && !u.firmwareMismatch && (!stopped || !u.giveBackStarted));
   const [fwAnywayOpen, setFwAnywayOpen] = useState(false);
   useEffect(() => { if (!u.firmwareMismatch) setFwAnywayOpen(false); }, [u.firmwareMismatch]);
+  // Named by its date in the page's language, which the session's text can't know.
+  const fits = u.note?.fits ? u.browserBackups?.find((b) => b.id === u.note?.fits) : undefined;
+  const fitsFrom = fits && formatBackupDate(fits, lang);
   if (giving) {
     return (
       <section className="card" aria-labelledby="h">
@@ -1323,11 +1336,11 @@ export function UndoRemove({ s, session, frame }: P) {
       )}
       {u.note && (
         <Note tone={canGoOn ? 'turn' : u.note.kind === 'err' ? 'bad' : 'info'} title={tx(u.note.title)}>
-          {tx(u.note.sub)}
+          {fitsFrom ? t('undo.fwMismatch.kernelMatchBody', { date: fitsFrom }) : tx(u.note.sub)}
           {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{tx(u.note.link.text)}</a></>}
         </Note>
       )}
-      {!canGoOn && !interruptedHint && !(stopped && u.tried) && (!u.firmwareMismatch || fwAnywayOpen) && (
+      {!canGoOn && !interruptedHint && !(stopped && u.tried) && (!u.firmwareMismatch || u.firmwareMismatch.unknown || fwAnywayOpen) && (
         <div className={x.waitingAsk}>
           <BrowserAsk listed={frame.asks.connect.pick} short={frame.short} the={the}>
             {rich(t, 'undo.remove.ask', { pick: <code>{frame.asks.connect.pick}</code> }, { the })}
@@ -1340,7 +1353,16 @@ export function UndoRemove({ s, session, frame }: P) {
           : t('undo.remove.skip', { the, app: frame.app })}</p>
       )}
       <div className={x.undoActs}>
-        {u.firmwareMismatch ? (
+        {u.firmwareMismatch?.unknown ? (
+          <>
+            <button type="button" className="btn ember" disabled={busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove({ ignoreFirmwareMismatch: true })); }}>
+              {t('common.continue')}
+            </button>
+            <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.openUndo(); }}>
+              {t('failure.chooseAnotherBackup')}
+            </button>
+          </>
+        ) : u.firmwareMismatch ? (
           <>
             {(() => {
               const matchingId = u.firmwareMismatch.matchingId;
@@ -1405,7 +1427,7 @@ export function UndoRemove({ s, session, frame }: P) {
           </>
         )}
       </div>
-      {u.firmwareMismatch && (
+      {u.firmwareMismatch && !u.firmwareMismatch.unknown && (
         <Collapsible.Root open={fwAnywayOpen} onOpenChange={setFwAnywayOpen} className={x.restoreAnyway}>
           <Collapsible.Trigger className={x.quietLink} disabled={busy}>{t('undo.fwMismatch.anywayToggle')}</Collapsible.Trigger>
           <Collapsible.Content className={x.restoreAnywayBox}>

@@ -21,6 +21,9 @@ import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("vitro")
 
 /** Mushroom's color names (`utils/colors.ts` COLORS) and their `--default-<name>` (`--rgb-<name>` unless a theme sets `--mush-rgb-<name>`). */
 private val MUSHROOM_RGB_DEFAULTS = mapOf(
@@ -105,7 +108,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true
-        contentDescription = "Choose option"
+        contentDescription = T("vitro.select.choose")
         setPadding(ctx.px(VALUE_INSET_DP), 0, ctx.px(10f), 0)
     }
 

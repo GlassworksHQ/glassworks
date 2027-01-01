@@ -283,6 +283,13 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         tick()
     }
 
+    /** Finish a pending fade synchronously when another layer needs the space this frame. */
+    fun finishExitNow() {
+        if (!exiting) return
+        removeCallbacks(finishExit)
+        finishExit.run()
+    }
+
     private fun exit() {
         // Retain the drawing geometry until the fade finishes, but retire all hit targets now.
         exiting = true

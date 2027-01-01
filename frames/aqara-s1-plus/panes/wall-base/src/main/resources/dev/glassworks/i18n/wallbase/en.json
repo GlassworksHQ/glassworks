@@ -38,5 +38,11 @@
   "wallbase.title": "Wall base",
   "wallbase.detail": "What's wired behind it",
   "wallbase.off_note": "The wall base is off. The panel closes its port, and the base's relays and buttons are unavailable in Home Assistant until you turn it on.",
-  "wallbase.none.native": "What a wall base adds"
+  "wallbase.none.native": "What a wall base adds",
+  "wallbase.cloud.running": "running",
+  "wallbase.cloud.stopped": "stopped",
+  "wallbase.cloud.blocked": "blocked",
+  "wallbase.cloud.needed": "running (needed by the wall base, LocalService backend)",
+  "wallbase.cloud.port_taken": "stopped (UART wall base backend owns {port})",
+  "wallbase.cloud.error": "error ({state})"
 }

@@ -29,6 +29,8 @@ internal class BubbleSubLayout(
     class Box(val x: Float, val y: Float, val w: Float, val h: Float)
 
     val boxes = LinkedHashMap<BubbleSubButtons.Button, Box>()
+    /** Exact CSS bounds of each placed bottom group (`put`), for group-scoped tap-to-open sliders. */
+    val groupBoxes = LinkedHashMap<BubbleSubButtons.Group, Box>()
 
     private fun shown(g: BubbleSubButtons.Group) = g.buttons.filter { natural(it) != null }
     private fun shown(groups: List<BubbleSubButtons.Group>) = groups.filter { shown(it).isNotEmpty() }
@@ -56,6 +58,7 @@ internal class BubbleSubLayout(
     /** Places everything on a card [width] by [height]. [top]: where `main` starts, centered when null. [from]: the least it may start at. [after]: what a card has after it, its own buttons. */
     fun place(width: Float, height: Float, top: Float?, from: Float, after: Float = 0f) {
         boxes.clear()
+        groupBoxes.clear()
         placeMain(maxOf(from, width - EDGE - after - mainWidth), height, top)
         placeBottom(width - 2 * EDGE, height - EDGE)
     }
@@ -165,6 +168,7 @@ internal class BubbleSubLayout(
 
     /** Bottom sliders always take percentages. Other bottom buttons use pixels in aligned groups. */
     private fun put(g: BubbleSubButtons.Group, x: Float, y: Float, w: Float, h: Float, bottom: Boolean) {
+        if (bottom) groupBoxes[g] = Box(x, y, w, h)
         val of = shown(g)
         val share = if (g.column) 0 else g.buttons.count { it.width != null }
         val own = { b: BubbleSubButtons.Button ->

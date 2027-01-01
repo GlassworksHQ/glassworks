@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.os.Handler
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.CoreRules
 import dev.glassworks.engine.vitro.model.DashboardConfig
@@ -148,7 +149,7 @@ internal class DashboardEntities(
         if (!drawn) return
         main.removeCallbacks(dismissTimeout)
         reconnect = Reconnect.OFFLINE
-        connectionBanner("Connection lost. Reconnecting…")
+        connectionBanner(HaText.ui("ui.notification_toast.connection_lost"))
     }
 
     private fun followsNoEntities() = !selectedFollowsAll && selectedRefs.isEmpty() && selectedRuntime.isEmpty()

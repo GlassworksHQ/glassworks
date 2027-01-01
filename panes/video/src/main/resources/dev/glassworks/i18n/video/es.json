@@ -13,7 +13,7 @@
   "video.fit": "Imagen completa",
   "video.format": "El enlace no lleva a un archivo de vídeo o audio que el panel pueda reproducir.",
   "video.ha": "En Home Assistant",
-  "video.how": "Envía un enlace a un archivo de vídeo o audio o a una transmisión HLS desde cualquier script o automatización. Usa los campos url, title y data con subtitle, artwork y start. Al pulsar Cerrar en el panel, se detiene la reproducción y el sensor de vídeo pasa a estar inactivo.",
+  "video.how": "Envía un enlace a un archivo de vídeo o audio o a una transmisión HLS desde cualquier script o automatización. Usa los campos url, title y data con subtitle, artwork, start y controls. Al pulsar Cerrar en el panel, se detiene la reproducción y el sensor de vídeo pasa a estar inactivo.",
   "video.https": "El panel solo reproduce esto a través de https.",
   "video.idle": "Listo · nada en reproducción",
   "video.live": "En directo",

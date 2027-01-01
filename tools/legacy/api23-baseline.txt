@@ -17,8 +17,6 @@
 #   Android 7 every rounded card keeps its clip, as before.
 # CardSurface.kt: GradientDrawable.getColors and getColor behind Platform.hasGradientDrawableGetters (surfaceFill, the
 #   card's one fill an island paints under its own card; below Android 7 it reads none).
-# JsSort.kt: android.icu.text.RuleBasedCollator (ICU's numeric collation, as HA's Intl.Collator) behind
-#   Platform.hasIcuCollator; below it, HaStringCompare's approximation.
 # GeckoUnderline.kt: Paint.getUnderlinePosition and getUnderlineThickness behind Platform.hasPaintUnderlineMetrics (a
 #   link's underline at the font's own offset); below Android 10, Roboto's.
 # ClarityFrames.kt: Window's FrameMetrics listener behind Platform.hasFrameMetrics (Clarity's frame split, only while
@@ -132,14 +130,6 @@ dev/glassworks/ui/Inter.kt|android.graphics.fonts.Font.Builder()
 dev/glassworks/ui/Inter.kt|android.graphics.fonts.FontFamily.Builder#build
 dev/glassworks/ui/Inter.kt|android.graphics.fonts.FontFamily.Builder()
 dev/glassworks/ui/Inter.kt|android.graphics.fonts.FontStyle()
-dev/glassworks/update/UpdateManager.kt|android.content.pm.PackageInfo#getLongVersionCode
-dev/glassworks/update/UpdateManager.kt|android.content.pm.PackageInfo#signingInfo
 dev/glassworks/update/UpdateManager.kt|android.content.pm.PackageInstaller.SessionParams#setRequireUserAction
-dev/glassworks/update/UpdateManager.kt|android.content.pm.SigningInfo#getApkContentsSigners
 dev/glassworks/engine/vitro/cards/HaSwitchView.kt|android.graphics.Canvas#drawDoubleRoundRect
 dev/glassworks/engine/vitro/ui/HaCardDrawable.kt|android.graphics.Canvas#drawDoubleRoundRect
-dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.Collator#getInstance
-dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.RuleBasedCollator
-dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.RuleBasedCollator#setNumericCollation
-dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.RuleBasedCollator#setStrength
-dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.util.ULocale#forLocale

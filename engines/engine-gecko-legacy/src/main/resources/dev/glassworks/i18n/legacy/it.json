@@ -1,0 +1,14 @@
+{
+  "legacy.why": "Il motore browser di questo pannello non riceve più aggiornamenti, quindi carica solo il tuo Home Assistant, e solo con il suo blocco attivo.",
+  "legacy.failed": "Home Assistant non può caricarsi: il blocco non si è avviato.\n\n{why}\n\nRiavvia l’app. Se continua, segnalalo.",
+  "legacy.no_dashboard": "Home Assistant non può caricarsi: il pannello si è avviato senza l’indirizzo di una plancia.\n\n{why}\n\nImpostalo, poi riavvia l’app.",
+  "legacy.elsewhere": "{host} non è l’indirizzo di Home Assistant con cui si è avviato il pannello, quindi non si è aperto.\n\n{why}\n\nSe l’indirizzo della plancia è cambiato, riavvia l’app.",
+  "legacy.this_address": "Questo indirizzo",
+  "legacy.slow": "Home Assistant non può ancora caricarsi: il blocco non si è ancora avviato.\n\n{why}\n\nIn attesa…",
+  "legacy.note.download": "I download sono disattivati su questo pannello.",
+  "legacy.note.page": "{host} non è l’indirizzo del tuo Home Assistant, quindi non si è aperto.",
+  "legacy.note.page_unknown": "Quello non è l’indirizzo del tuo Home Assistant, quindi non si è aperto.",
+  "legacy.note.blocked": "Contenuti di {host} bloccati.",
+  "legacy.note.blocked_unknown": "Contenuti bloccati.",
+  "legacy.note.why": "Il motore browser di questo pannello non riceve più aggiornamenti, quindi carica solo il tuo Home Assistant."
+}

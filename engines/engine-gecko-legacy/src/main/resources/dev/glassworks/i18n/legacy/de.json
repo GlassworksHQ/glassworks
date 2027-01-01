@@ -1,0 +1,14 @@
+{
+  "legacy.why": "Die Browser-Engine dieses Panels bekommt keine Updates mehr. Deshalb lädt sie nur dein Home Assistant, und nur mit aktiver Sperre.",
+  "legacy.failed": "Home Assistant kann nicht laden: Die Sperre ist nicht gestartet.\n\n{why}\n\nStarte die App neu. Wenn das bleibt, melde es uns.",
+  "legacy.no_dashboard": "Home Assistant kann nicht laden: Das Panel ist ohne Dashboard-Adresse gestartet.\n\n{why}\n\nLeg sie fest und starte dann die App neu.",
+  "legacy.elsewhere": "{host} ist nicht die Home-Assistant-Adresse, mit der das Panel gestartet ist, und wurde deshalb nicht geöffnet.\n\n{why}\n\nWenn sich die Adresse des Dashboards geändert hat, starte die App neu.",
+  "legacy.this_address": "Diese Adresse",
+  "legacy.slow": "Home Assistant kann noch nicht laden: Die Sperre ist noch nicht gestartet.\n\n{why}\n\nWarten …",
+  "legacy.note.download": "Downloads sind auf diesem Panel aus.",
+  "legacy.note.page": "{host} ist nicht die Adresse deines Home Assistant und wurde deshalb nicht geöffnet.",
+  "legacy.note.page_unknown": "Das ist nicht die Adresse deines Home Assistant, deshalb wurde die Seite nicht geöffnet.",
+  "legacy.note.blocked": "Inhalte von {host} blockiert.",
+  "legacy.note.blocked_unknown": "Inhalte blockiert.",
+  "legacy.note.why": "Die Browser-Engine dieses Panels bekommt keine Updates mehr. Deshalb lädt sie nur dein Home Assistant."
+}

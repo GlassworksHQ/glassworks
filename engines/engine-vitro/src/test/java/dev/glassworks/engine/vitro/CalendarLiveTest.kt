@@ -59,6 +59,7 @@ class CalendarLiveTest {
 
     @After
     fun back() {
+        ShadowDialog.getShownDialogs().forEach { runCatching { it.dismiss() } }
         TimeZone.setDefault(tz)
         HaLocale.deviceZoneChanged(null)
         HaLocale.reset()

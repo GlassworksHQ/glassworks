@@ -150,8 +150,8 @@ class GenericAppTest {
         val updates = UpdateManager(app, runtime) {}
         try {
             assertEquals("Glassworks", updates.model.title)
-            val open = UpdateManager::class.java.getDeclaredMethod("open", String::class.java).apply { isAccessible = true }
-            val c = open.invoke(updates, "https://192.0.2.10/") as java.net.HttpURLConnection
+            val http = UpdateManager::class.java.getDeclaredField("http").apply { isAccessible = true }.get(updates)
+            val c = http.javaClass.getMethod("open", String::class.java).invoke(http, "https://192.0.2.10/") as java.net.HttpURLConnection
             assertEquals("glassworks-generic-android/1.0.0 (+https://github.com/GlassworksHQ/glassworks)", c.getRequestProperty("User-Agent"))
         } finally {
             updates.stop()
@@ -170,8 +170,8 @@ class GenericAppTest {
         val updates = UpdateManager(app, runtime) {}
         try {
             assertEquals(UpdateManager.PLAY_NOTE, updates.model.installNote)
-            val open = UpdateManager::class.java.getDeclaredMethod("open", String::class.java).apply { isAccessible = true }
-            val c = open.invoke(updates, "https://192.0.2.10/") as java.net.HttpURLConnection
+            val http = UpdateManager::class.java.getDeclaredField("http").apply { isAccessible = true }.get(updates)
+            val c = http.javaClass.getMethod("open", String::class.java).invoke(http, "https://192.0.2.10/") as java.net.HttpURLConnection
             assertEquals("glassworks-generic-android-play/1.0.0 (+https://github.com/GlassworksHQ/glassworks)", c.getRequestProperty("User-Agent"))
         } finally {
             updates.stop()

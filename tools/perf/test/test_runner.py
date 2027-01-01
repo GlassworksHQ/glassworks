@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shlex
+import signal
 import shutil
 import socket
 import subprocess
@@ -35,6 +36,7 @@ def port(n):
 
 
 sys.path.insert(0, os.path.dirname(HERE))
+import dashboards  # noqa: E402
 import fakeha  # noqa: E402
 import perfrun  # noqa: E402
 import opensplit as S  # noqa: E402
@@ -137,6 +139,7 @@ class Runner(unittest.TestCase):
         self.assertEqual(r["schema"], "glassworks.perf/4")
         self.assertEqual(r["frame"]["device"]["head"], "standard")
         self.assertEqual(r["frame"]["device"]["model"], "Test Panel")
+        self.assertEqual(r["test_home"], dashboards.TEST_HOME)
         self.assertEqual(r["frame"]["app"]["geckoview"], "159.0")
         g = r["grade"]
         self.assertEqual(g["grade"], "A+")                          # the fake panel holds 60 fps everywhere
@@ -264,7 +267,7 @@ class Runner(unittest.TestCase):
         shell = [c[len("shell "):] for c in self.commands if c.startswith("shell ")]
         inputs = sorted({c for c in shell if c.startswith("input ")})
         # Taps on the toggle and swipes where the page asked, with its coordinates: nothing else.
-        self.assertEqual(inputs, ["input keyevent KEYCODE_WAKEUP", "input swipe 720 612 720 108 300", "input tap 720 360"])
+        self.assertEqual(inputs, ["input keyevent KEYCODE_WAKEUP", "input swipe 482 612 482 108 300", "input tap 720 360"])
         self.assertEqual(sum(1 for c in shell if c == "input tap 720 360"), 12)    # 2 on each page and HLS copy (#202)
         self.assertEqual(sum(1 for c in shell if c.startswith("input swipe ")), 8)            # 2 on each page; none on a copy
         forbidden = re.compile(r"(^|[;&|]\s*)(settings|svc|cmd|setprop|am broadcast|pm (?!path\b))|--ez (?!test_hold )")   # no pane is switched without --pane-ram
@@ -611,7 +614,7 @@ class Profile(unittest.TestCase):
 
     def test_it_succeeds_with_one_screen(self):
         self.assertEqual(self.proc.returncode, 0, self.proc.stderr[-3000:])
-        self.assertIn("Clarity profile: heavy on web (Test Panel, Android 10, app 0.4.3)", self.proc.stdout)
+        self.assertIn("Clarity profile: heavy on web (Test Panel, Android 10, app 1.3.0)", self.proc.stdout)
         self.assertIn("Compiled: speed-profile (bg-dexopt), arm, armeabi-v7a; as installed", self.proc.stdout)
         self.assertIn("main thread between frames 420 ms", self.proc.stdout)
         self.assertLessEqual(len(self.proc.stdout.splitlines()), 40)
@@ -688,6 +691,15 @@ class ProfileCompile(unittest.TestCase):
     """profile.sh on an app a test install left uncompiled: compiled as an update does (ProfileInstaller's broadcast,
     then cmd package compile), before the restart the view opens from, with the state before and after recorded.
     --no-compile measures it as installed, and says so."""
+
+    def test_compact_profile_serves_the_layout_recorded_in_device_json(self):
+        tmp = tempfile.mkdtemp()
+        p, out, _ = profile_sh(tmp, "--no-compile", FAKE_SQUARE="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        with open(os.path.join(out, "device.json")) as f:
+            self.assertEqual(json.load(f)["head"], "compact")
+        with open(os.path.join(tmp, "state", "served_head.json")) as f:
+            self.assertEqual(json.load(f)["sensorTiles"], 0)
 
     def test_compiled_before_the_view(self):
         p, out, commands = profile_sh(tempfile.mkdtemp(), FAKE_UNCOMPILED="1")
@@ -868,6 +880,24 @@ class HomeRelaunch(unittest.TestCase):
         dev.sh.side_effect = ["dev.kiosk/.Launcher", "", "", "no resumed activity"]
         with mock.patch.object(perfrun.C, "now", side_effect=[0, 6]), self.assertRaisesRegex(SystemExit, "isn't in front"):
             perfrun.prepare_home(dev)
+
+    def test_refused_home_leaves_a_regradable_failed_round(self):
+        import test_report
+        b = test_report.Build()
+        b.setUp()
+        self.addCleanup(shutil.rmtree, b.dir)
+        b.write("plan.json", {"runs": 3, "checked_swipes": True})
+        os.remove(os.path.join(b.dir, "refstart-2.json"))
+        proc, record = refstart(b.dir, run=2, FAKE_HOME_ABSENT="1")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(record["run"], 2)
+        self.assertIn("isn't in front after Home", record["error"])
+        with open(os.path.join(b.dir, "state", "commands.log")) as f:
+            self.assertNotIn("force-stop", f.read())
+        again = subprocess.run([sys.executable, os.path.join(HERE, "..", "regrade.py"), b.dir, "--dry-run"],
+                               capture_output=True, text=True, timeout=30)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertIn("2 of 3 required rounds", again.stdout)
 
     def test_normal_task_excludes_only_the_cold_start(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1483,6 +1513,34 @@ class SurfaceFlingerCheckInRunSh(unittest.TestCase):
         self.assertIn("SurfaceFlinger check failed", p.stderr)
         self.assert_dashboard_restored(state)
 
+    @unittest.skipUnless(hasattr(os, "killpg"), "Ctrl-C to a POSIX process group")
+    def test_interrupted_display_check_restores_the_dashboard_in_a_full_run(self):
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp, FAKE_SF_BLANK="1", FAKE_HA_URL=f"http://127.0.0.1:{port(76)}")
+        cmd = [RUN, "--frame", "test-frame", "--out", os.path.join(tmp, "out"), "--port", port(76)]
+        with subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                              text=True, start_new_session=True) as proc:
+            try:
+                # The check page has opened and the fake has begun answering display reads.
+                deadline = time.monotonic() + 60
+                log = os.path.join(state, "commands.log")
+                while time.monotonic() < deadline and proc.poll() is None:
+                    if os.path.exists(log):
+                        with open(log) as f:
+                            _, opened, remaining = f.read().partition("/sfcheck.html")
+                        if opened and "dumpsys SurfaceFlinger" in remaining:
+                            break
+                    time.sleep(0.05)
+                else:
+                    self.fail("the display check did not start")
+                os.killpg(proc.pid, signal.SIGINT)
+                _, err = proc.communicate(timeout=45)
+                self.assertNotEqual(proc.returncode, 0, err[-1200:])
+            finally:
+                if proc.poll() is None:
+                    os.killpg(proc.pid, signal.SIGKILL)
+        self.assert_dashboard_restored(state)
+
     def test_documented_vitro_check_uses_the_fallback(self):
         with open(os.path.join(HERE, "../../../docs/perf.md")) as f:
             example = next((line for line in f if line.startswith("tools/perf/run.sh ") and
@@ -1517,6 +1575,7 @@ class SurfaceFlingerCheckInRunSh(unittest.TestCase):
         p, out, state = self.run_sh(FAKE_SF_HISTORY="3", GW_PERF_TIME_SCALE="1")
         self.assertEqual(p.returncode, 2, p.stderr[-2000:])
         self.assertIn("the SurfaceFlinger check failed, before the run", p.stderr)
+        self.assert_dashboard_restored(state)
         self.assertEqual([f for f in os.listdir(out) if f.startswith(("synthetic-", "refstart-"))], [])
 
     def test_a_set_way(self):
@@ -1679,6 +1738,12 @@ class LongLines(unittest.TestCase):
 class NonceGate(unittest.TestCase):
     """Only the current page's nonce may make the runner tap or swipe."""
 
+    def test_input_ends_the_tap_batch_but_not_the_swipes(self):
+        p, c = refstart(tempfile.mkdtemp(), taps=5, FAKE_EARLY_INPUT="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        for tier in c["order"]:
+            self.assertEqual([g[2] for g in c["gestures_sent"] if g[0] == tier], ["tap", "swipe", "swipe"])
+
     def test_a_stale_request_from_the_last_page_is_ignored(self):
         tmp = tempfile.mkdtemp()
         p, c = refstart(tmp, FAKE_STALE_READY="1")
@@ -1695,8 +1760,13 @@ class Gestures(unittest.TestCase):
 
     def test_good_requests(self):
         self.assertEqual(perfrun.gesture({"t": "input-ready", "x": 720, "y": 360, "taps": 10}, self.SIZE), ("input tap 720 360", 10))
-        self.assertEqual(perfrun.gesture({"t": "swipe-ready", "x": 720, "y1": 612, "y2": 108, "ms": 300}, self.SIZE),
+        self.assertEqual(perfrun.gesture({"t": "swipe-ready", "checked": True, "x": 720, "y1": 612, "y2": 108, "ms": 300}, self.SIZE),
                          ("input swipe 720 612 720 108 300", 1))
+
+    def test_old_harness_without_a_checked_start_cannot_request_a_swipe(self):
+        for checked in (None, False, "true"):
+            request = {"t": "swipe-ready", "x": 720, "y1": 612, "y2": 108, "ms": 300, "checked": checked}
+            self.assertIsNone(perfrun.gesture(request, self.SIZE)[0])
 
     def test_bad_requests_are_refused_not_raised(self):
         bad = [{"t": "swipe-ready", "x": 720, "y1": 612, "y2": 108},                     # no ms (a KeyError before)
@@ -1714,6 +1784,15 @@ class Gestures(unittest.TestCase):
             self.assertIsNone(cmd, pl)
             self.assertIsInstance(why, str)
         self.assertEqual(perfrun.gesture({"t": "input-ready", "x": 1, "y": 1, "taps": 1}, None), (None, "the screen size is unknown"))
+
+    def test_unchecked_swipe_stops_the_round_before_injection(self):
+        tmp = tempfile.mkdtemp()
+        legacy = {"t": "swipe-ready", "n": 0, "x": 720, "y1": 612, "y2": 108, "ms": 300}
+        proc, run = refstart(tmp, FAKE_BAD_SWIPE=json.dumps(legacy))
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("invalid swipe", run["error"])
+        with open(os.path.join(tmp, "state", "commands.log")) as f:
+            self.assertNotIn("input swipe", f.read())
 
     def test_a_bad_swipe_line_is_an_error_on_that_page_and_nothing_is_sent(self):
         tmp = tempfile.mkdtemp()
@@ -1789,6 +1868,24 @@ class Restart(unittest.TestCase):
         self.assertIsNotNone(c.get("restart_page"))
         self.assertEqual(c["own_page_state"], "reference")
         self.assertIsNone(self.build(tmp)["graded"]["reference"]["per_run"][0]["start_error"])
+
+    def test_lost_force_stop_keeps_the_views_without_timing_the_restart(self):
+        for lost in ("stop", "and-proc"):
+            with self.subTest(lost=lost):
+                # The slow dashboard comes after the check for a process that survived the stop.
+                p, c = refstart(tempfile.mkdtemp(), taps=2, FAKE_LOST_STOP=lost, FAKE_RESTART_SLOW="8")
+                self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+                self.assertNotIn("force_stop_ignored", c)
+                self.assertIsNone(c["stop_mono"])
+                self.assertIsNone(c["proc_mono"])
+                self.assertEqual(c["restart_page"]["tier"], "start")
+                self.assertFalse(c.get("restart_done_missing"))
+                run = report.reference_run(c)
+                self.assertIsNone(run["start_ms"])
+                self.assertEqual(run["start_error"], "no force-stop marker in logcat")
+                self.assertEqual(sorted(run["tiers"]), ["heavy", "light", "typical", "typical-nocam"])
+                for entry in run["tiers"].values():
+                    self.assertEqual(entry["inp_ms"], 48)
 
     def test_a_lost_restart_done_line_doesnt_stall_the_run(self):
         """F8: only the restart page's `done` line is lost. The usable line is there, so the views
@@ -2668,17 +2765,33 @@ class SignInStays(unittest.TestCase):
         self.assertEqual(r["graded"]["reference"]["errors"], [])
         self.assertEqual(r["real_use"]["errors"], [])                   # its own dashboard after
 
-    def test_a_kiosk_without_the_test_dashboard_is_refused_before_the_graded_part(self):
+    def refused_dashboard(self, *extra):
         tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
         env, state = fake_env(tmp, FAKE_NO_TEST_DASHBOARD="1", FAKE_HA_URL=f"http://127.0.0.1:{port(79)}")
         p = subprocess.run([RUN, "--frame", "test-frame", "--runs", "1", "--out", os.path.join(tmp, "out"), "--port", port(79),
-                            "--skip-synthetic", "--skip-real-use"], env=env, capture_output=True, text=True, timeout=120)
+                            "--skip-synthetic", "--skip-real-use", *extra], env=env, capture_output=True, text=True, timeout=120)
         self.assertEqual(p.returncode, 2, p.stderr[-2000:])
         self.assertIn("didn't take Clarity's test dashboard", p.stderr)
         with open(os.path.join(state, "commands.log")) as f:
             commands = f.read().splitlines()
-        self.assertEqual([c for c in commands if c.startswith(("view ", "shell am force-stop"))], [])
+        self.assertEqual([c for c in commands if c.startswith("view ")], [])
         self.assertEqual([c for c in commands if "--es url" in c], [])
+        return commands
+
+    def test_a_kiosk_without_the_test_dashboard_is_refused_before_the_graded_part(self):
+        commands = self.refused_dashboard("--sf-poll", "0")
+        self.assertEqual([c for c in commands if c.startswith("shell am force-stop")], [])
+
+    def test_refusal_after_the_display_check_restores_the_dashboard_once(self):
+        commands = self.refused_dashboard()
+        check = next(i for i, cmd in enumerate(commands) if "/sfcheck.html" in cmd)
+        stops = [i for i, cmd in enumerate(commands) if cmd.startswith("shell am force-stop")]
+        self.assertEqual(len(stops), 1)
+        self.assertGreater(stops[0], check)
+        self.assertEqual(commands[stops[0]], "shell am force-stop sh.edm.s1kiosk")
+        after = [cmd for cmd in commands[stops[0] + 1:] if cmd.startswith("shell am ")]
+        self.assertEqual(after[0], "shell am start -n sh.edm.s1kiosk/.MainActivity")
 
 
 def lan_address():
@@ -3224,6 +3337,72 @@ def vitro_run(tmp, *extra, **env_extra):
         with open(os.path.join(out, "report.json")) as f:
             rep = json.load(f)
     return proc, state, out, commands, rep
+
+
+class SwipePolicy(unittest.TestCase):
+    def run_engine(self, engine, **extra):
+        return vitro_run(tempfile.mkdtemp(), "--engine", engine, "--skip-synthetic", "--skip-real-use",
+                         FAKE_VITRO="true" if engine == "vitro" else "false", FAKE_VITRO_CAMERAS="web_rtc", **extra)
+
+    def test_pre_beta_two_is_rejected_before_holding_or_restarting_either_engine(self):
+        for engine in ("web", "vitro"):
+            with self.subTest(engine=engine):
+                proc, _, _, commands, _ = self.run_engine(engine, FAKE_VERSION_CODE="10251")
+                self.assertEqual(proc.returncode, 2)
+                self.assertEqual(proc.stderr.strip(), "Update Glassworks to 1.3.0 or newer, then run Clarity again. This version is too old for it.")
+                self.assertFalse(any("am start" in c or "force-stop" in c or "compile" in c for c in commands))
+
+    def test_missing_version_gives_a_recovery_step(self):
+        proc, _, _, commands, _ = self.run_engine("web", FAKE_VERSION_CODE="unknown")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("Check that Glassworks is installed and the panel is connected", proc.stderr)
+        self.assertFalse(any("am start" in c for c in commands))
+
+    def test_unchecked_vitro_stops_at_the_first_swipe_and_restores_everything(self):
+        legacy = {"t": "swipe-ready", "n": 0, "x": 720, "y1": 612, "y2": 108, "ms": 300}
+        proc, state, out, commands, _ = vitro_run(
+            tempfile.mkdtemp(), "--engine", "vitro", "--runs", "3", "--skip-synthetic", "--skip-real-use",
+            "--sf-poll", "0", FAKE_VITRO="false", FAKE_VERSION_CODE="10252", FAKE_BAD_SWIPE=json.dumps(legacy))
+        self.assertEqual(proc.returncode, 2, proc.stderr[-1200:])
+        self.assertEqual(proc.stderr.count("Update Glassworks to 1.3.0 or newer, then run Clarity again. This version is too old for it."), 1)
+        # A new fake logcat reader can observe the same pending nonce again. Count
+        # actual /clarity/open commands at the fixture, independent of how often it was read.
+        with open(os.path.join(out, "fakeha.jsonl")) as f:
+            opens = [r["open"]["view"] for r in map(json.loads, f) if "open" in r]
+        self.assertEqual(opens, ["light"])
+        self.assertFalse(any("input swipe" in c for c in commands))
+        self.assertTrue(os.path.isfile(os.path.join(out, "refstart-1.json")))
+        self.assertFalse(os.path.exists(os.path.join(out, "refstart-2.json")))
+        with open(os.path.join(state, "test_dashes_set.json")) as f:
+            self.assertEqual(json.load(f)[-1], "")
+        with open(os.path.join(state, "settings.json")) as f:
+            self.assertEqual(json.load(f)["vitro"], "false")
+        self.assertTrue(any("--ez test_hold false" in c for c in commands))
+
+    def test_mixed_swipes_cost_the_view_without_a_retry(self):
+        self.check_policy("mixed", 1, 1)
+
+    def test_a_clean_replacement_completes_the_sample(self):
+        self.check_policy("first", 2, 1)
+
+    def test_a_second_invalid_attempt_never_gets_a_letter(self):
+        self.check_policy("always", 2, 0)
+
+    def check_policy(self, mode, attempted, valid):
+        for engine in ("web", "vitro"):
+            with self.subTest(engine=engine):
+                proc, _, out, _, rep = self.run_engine(engine, FAKE_SWIPE_FAILURE=mode, FAKE_VERSION_CODE="10252")
+                self.assertEqual(proc.returncode, 0, proc.stderr[-1200:])
+                ref = rep["graded"]["reference"]
+                self.assertEqual((rep["runs_attempted"], ref["graded_runs"]), (attempted, valid))
+                self.assertEqual(len([f for f in os.listdir(out) if f.startswith("refstart-")]), attempted)
+                self.assertEqual(len(ref["errors"]), attempted - valid)
+                self.assertEqual(bool(rep["grade"]["grade"]), bool(valid))
+                if mode == "mixed":
+                    self.assertEqual(ref["tiers"]["light"]["scroll_level"], grade.BELOW)
+                else:
+                    self.assertEqual(ref["per_run"][0]["order"], ref["per_run"][1]["order"])
+                    self.assertIn("no movement", ref["errors"][0])
 
 
 class Vitro(unittest.TestCase):

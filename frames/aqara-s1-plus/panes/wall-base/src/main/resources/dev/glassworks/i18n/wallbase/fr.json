@@ -38,5 +38,11 @@
   "wallbase.title": "Base murale",
   "wallbase.detail": "Ce qui est câblé derrière",
   "wallbase.off_note": "Le volet Base murale est désactivé. Le panneau ferme son port. Les relais et boutons de la base restent indisponibles dans Home Assistant jusqu’à ce que tu réactives le volet.",
-  "wallbase.none.native": "Ce qu’ajoute une base murale"
+  "wallbase.none.native": "Ce qu’ajoute une base murale",
+  "wallbase.cloud.running": "en marche",
+  "wallbase.cloud.stopped": "arrêté",
+  "wallbase.cloud.blocked": "bloqué",
+  "wallbase.cloud.needed": "en marche (la base murale en a besoin, backend LocalService)",
+  "wallbase.cloud.port_taken": "arrêté (le backend UART de la base murale utilise {port})",
+  "wallbase.cloud.error": "erreur ({state})"
 }

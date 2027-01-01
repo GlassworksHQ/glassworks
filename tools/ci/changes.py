@@ -179,12 +179,13 @@ RULES = {
         '!**/*.md', '!libs/esphome-api/src/{test,androidTest}/**')),
     # The non-site npm workspaces read across the repo (frames, docs' JSON and images, tools, the panes' pane.json
     # and icons, core's setup page and font, RepoFiles.kt), so this rule is the other way round: what can't reach
-    # them is site/ (which runs its own tests in the site job), Markdown (their tests and sources only name it),
+    # them is site/ (which runs its own tests in the site job), Markdown (their tests and sources only name it, but for
+    # the restore guides, whose addresses restore-guide.test.ts checks against the recipes),
     # tools/ci's own tests (the scripts job runs them), and the modules' Kotlin, Java, resources and tests.
     'web': Rule('web', unless_only=(
         'site', '**/*.md', 'tools/ci/test', '.github/workflows', f'{MODULES}/**/{{*.kt,*.java}}', f'{MODULES}/**/src/{{test,androidTest}}/**',
         f'{MODULES}/**/src/*/res/**', 'engines/engine-vitro/src/main/resources/**',
-        '!testing/kotlin/dev/glassworks/testing/RepoFiles.kt', '!core/src/main/res/font/**')),
+        '!docs/restore-*.md', '!testing/kotlin/dev/glassworks/testing/RepoFiles.kt', '!core/src/main/res/font/**')),
     'refract': Rule('refract', when=('kiln/workers',)),
     # Gather's Worker and room, the bench it embeds (which runs Kiln's transports), the rules Kiln shares progress by,
     # and the frames its catalog reads.

@@ -376,7 +376,7 @@ class VitroDrawingTest {
     }
 
     @Test fun debugPlanRunsOnlyWhenEnabledAndOnlyOncePerConfigAndResourceChange() {
-        val bubble = """{"cards":[{"type":"custom:bubble-card","entity":"switch.fan","sub_button":[{"entity":"switch.fan","sub_button_type":"slider"}]}]}"""
+        val bubble = """{"cards":[{"type":"custom:bubble-card","card_type":"climate","entity":"climate.hall"}]}"""
         server.dashboardConfig = views(living, bubble)
         ShadowLog.setLoggable(VitroView.TAG, Log.INFO)
         val engine = engine()

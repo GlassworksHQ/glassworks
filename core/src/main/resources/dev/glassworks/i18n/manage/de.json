@@ -532,7 +532,7 @@
   "manage.security.clientCodeLabel": "Code",
   "manage.security.clientDenied": "Anfrage des API-Clients abgelehnt.",
   "manage.security.clientDeny": "Ablehnen",
-  "manage.security.clientExpires": "Gültigkeit: {date}",
+  "manage.security.clientExpires": "Gültig bis {date}",
   "manage.security.clientExpiresIn": "Anfrage läuft in {min} Min. ab",
   "manage.security.clientExpiresSoon": "Anfrage läuft in weniger als 1 Min. ab",
   "manage.security.clientHint": "Lass es nur zu, wenn du das gerade angefordert hast und der Code dort derselbe ist.",
