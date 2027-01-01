@@ -469,6 +469,16 @@ class AfterQuestionTest {
 
     // ---- after the reply's length
 
+    @Test fun theMicrophoneStaysClosedWhileTheSpeakerIsStillBuffering() {
+        ready(AfterQuestion.LENGTH)
+        ask()
+        accept()
+        state("buffering")
+        work.pass(6_000)
+        assertEquals(1, asked)
+        assertTrue(controller.answerQuestion())
+    }
+
     @Test fun afterTheLengthTheClockStartsAtTheAnswerOrAtPlaying() {
         prefs.replyWait = 0f
         ready(AfterQuestion.LENGTH)

@@ -652,7 +652,7 @@ internal class ReplySpeaker(
      */
     fun asked(): Boolean {
         val d = due.getAndSet(null) ?: return false
-        if (rounds >= MAX_ROUNDS || doubt || ringing() || after != d.rule) return false
+        if (rounds >= MAX_ROUNDS || doubt || ringing() || busy() || after != d.rule) return false
         wait = work.after((prefs.replyWait * 1000).toLong()) { waited(d) }
         return true
     }
