@@ -268,6 +268,9 @@ enum class HaChange(val year: Int, val month: Int) {
      */
     CAMERA_STREAM_STATE(2026, 12),
 
+    /** The timer list card and its domain. Before, Home Assistant shows its error card. */
+    TIMER_LIST(2026, 12),
+
     /** A distribution card starts with its whole legend where `expand_legend` says so. Before, it has no such option. */
     DISTRIBUTION_EXPAND_LEGEND(2026, 12),
 

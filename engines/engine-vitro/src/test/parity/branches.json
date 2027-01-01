@@ -28132,6 +28132,107 @@
     ]
    }
   },
+  "card:timer-list": {
+   "source": "frontend",
+   "type": "TimerListCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/hui-timer-list-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "entity": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/hui-timer-list-card.ts:76",
+      "src/panels/lovelace/cards/hui-timer-list-card.ts:113"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:76 read",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:76 truthiness",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:113 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:76 read",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:76 truthiness",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:113 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:76 read",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:76 truthiness",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:113 read"
+       ]
+      }
+     ]
+    },
+    "hide_create": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/hui-timer-list-card.ts:114"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:114 default"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:114 default",
+        "src/panels/lovelace/editor/config-elements/hui-timer-list-card-editor.ts:25 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:114 default",
+        "src/panels/lovelace/editor/config-elements/hui-timer-list-card-editor.ts:25 editor-option"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/hui-timer-list-card.ts:72",
+      "src/panels/lovelace/cards/hui-timer-list-card.ts:111"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:72 truthiness",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:111 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:72 truthiness",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:111 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:72 truthiness",
+        "src/panels/lovelace/cards/hui-timer-list-card.ts:111 read"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "card:todo-list": {
    "source": "frontend",
    "type": "TodoListCardConfig",

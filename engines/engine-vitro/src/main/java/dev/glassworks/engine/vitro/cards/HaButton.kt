@@ -204,6 +204,7 @@ internal class HaButton(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        centerContent()
         if (focusRingHost != null || wantsFocusRing) updateFocusRing()
     }
 
@@ -404,6 +405,18 @@ internal class HaButton(
      * a laid-out view does again only on setLayoutParams. Changed in place, the Talk pill kept the icon's 28 px after
      * turning to the 16 px spinner (#2880).
      */
+    /** For a button wider than what's in it (`width: 100%`): its icon and its label stand in the middle together. */
+    internal var centersContent = false
+
+    private fun centerContent() {
+        val icon = startIcon?.takeIf { centersContent && it.visibility == VISIBLE } ?: return
+        val spare = width - paddingLeft - paddingRight - icon.width - ctx.px(START_GAP) - label.width
+        if (spare <= 1) return
+        val by = if (pageRtl(this)) -spare / 2 else spare / 2
+        icon.offsetLeftAndRight(by)
+        label.offsetLeftAndRight(by)
+    }
+
     private fun labelAfterSlot(slotCss: Float) {
         label.layoutParams = (label.layoutParams as LayoutParams).apply {
             marginStart = ctx.px(slotCss + START_GAP)

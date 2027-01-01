@@ -128,6 +128,7 @@ internal object CardSpecs {
         SwipeCardSpec,
         ThermostatCardSpec,
         TileCardSpec,
+        TimerListCardSpec,
         TodoListCardSpec,
         ToggleGroupCardSpec,
         UpdatesCardSpec,

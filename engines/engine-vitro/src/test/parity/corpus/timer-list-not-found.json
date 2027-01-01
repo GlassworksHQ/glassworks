@@ -1,0 +1,13 @@
+{
+ "title": "A timer list card whose entity does not exist (#5712)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "timer-list",
+  "entity": "timer_list.missing"
+ },
+ "fixture": {
+  "states": {}
+ }
+}
