@@ -417,7 +417,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     }
 
     /**
-     * The rows' sizes for the [flow] items' heights ([height], margins included), device px: fixed tracks through [px],
+     * The rows' sizes for the [flow] items' heights ([height], margins included), device px: fixed tracks,
      * content rows, then `fr` rows from [definiteH], or as large as their items need with an open height.
      */
     private fun rowSizes(
@@ -429,7 +429,8 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         rTracks.forEachIndexed { i, t ->
             val f = t.fixed ?: return@forEachIndexed
             if (f.unit == "%" && hCss == null) return@forEachIndexed
-            rs[i] = px(f.px(hCss ?: 0f))
+            // Keep fixed and percentage tracks fractional until snapped(), just like fr tracks.
+            rs[i] = f.px(hCss ?: 0f) * dp
         }
         fun isContent(i: Int) = rTracks[i].content != null || (rTracks[i].fixed?.unit == "%" && hCss == null)
         val least = FloatArray(nRows)
