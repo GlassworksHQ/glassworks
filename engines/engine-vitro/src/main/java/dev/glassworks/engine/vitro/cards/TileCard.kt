@@ -57,6 +57,7 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.StateDraws
+import dev.glassworks.engine.vitro.ui.tileRowHeightCss
 
 /**
  * Native HA `tile` card + Tier 2 HACS fast-path for `custom:mushroom-entity-card`, `custom:mushroom-light-card`,
@@ -563,7 +564,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                     (if (app.secondaryInfo == "none") 0f else ctx.scaledSp(mush.secondary.line))
                 ctx.px(maxOf(iconH, infoH) + 2f * mush.spacingDp)
             } else if (mush == null) {
-                ctx.px(56f)
+                ctx.px(ctx.tileRowHeightCss())
             } else {
                 0
             }

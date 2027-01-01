@@ -4,6 +4,23 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import dev.glassworks.engine.vitro.theme.CssVarCalls
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+
+/**
+ * HA `ha-tile-container` `.content` `min-height: var(--row-height, 56px)` (`ha-tile-container.ts:139`), in CSS px.
+ * Inside a `hui-grid-section` (`inGridSection`), `--row-height` comes from `var(--ha-section-grid-row-height, 56px)`
+ * (`hui-grid-section.ts:229`); standalone Bubble pop-up grids (`pop-up/cards/styles.css:11`), view headers/footers,
+ * and card-mod supply it via `cardVars["row-height"]`. Outside those, only an explicit theme `--row-height` applies.
+ */
+internal fun VitroCardContext.tileRowHeightCss(): Float {
+    val raw = cardVars["row-height"]
+        ?: if (scope.inGridSection) theme.vars["ha-section-grid-row-height"] else theme.vars["row-height"]
+    if (raw == null) return 56f
+    val resolved = if (CssVarCalls.contains(raw)) ThemeResolver.resolveValue(raw, styleVars(), 0).trim() else raw.trim()
+    return ThemeResolver.parseDimensionDp(resolved, 56f)
+}
+
 /** One text line inside `ha-tile-info` (or `mushroom-state-info`), exact device px. */
 internal data class TileLineSpec(
     /** Line box height in device px (`0.0` when `GONE`). */
@@ -26,17 +43,17 @@ internal data class TileRowMetrics(
     val padTopPx: Double,
     /** Bottom padding inside `.content` (`10 * dp` vertical, `0.0` horizontal). */
     val padBottomPx: Double,
-    /** `.content` CSS `min-height` (`56 * dp`). */
+    /** `.content` CSS `min-height` (`var(--row-height, 56px)` * `dp`). */
     val minRowHeightPx: Double,
 ) {
     companion object {
-        fun ha(dp: Float, vertical: Boolean, fixedInfo: Boolean): TileRowMetrics = TileRowMetrics(
+        fun ha(dp: Float, vertical: Boolean, fixedInfo: Boolean, minRowHeightDp: Float = 56f): TileRowMetrics = TileRowMetrics(
             shapeSizePx = 36.0 * dp,
             iconBoxInsetPx = 6.0 * dp,
             gapPx = (if (fixedInfo) 2.0 else 10.0) * dp,
             padTopPx = if (vertical) 10.0 * dp else 0.0,
             padBottomPx = if (vertical) 10.0 * dp else 0.0,
-            minRowHeightPx = 56.0 * dp,
+            minRowHeightPx = minRowHeightDp * dp.toDouble(),
         )
     }
 }
@@ -108,7 +125,7 @@ internal fun tileVerticalGeometry(input: TileVerticalInput): TileVerticalLayout 
     val secondaryTop: Double
 
     if (!input.vertical) {
-        val naturalRow = maxOf(m.minRowHeightPx, m.padTopPx + linesSum + m.padBottomPx)
+        val naturalRow = maxOf(m.minRowHeightPx, m.padTopPx + maxOf(m.shapeSizePx, linesSum) + m.padBottomPx)
         val rowHeight = if (input.allocatedRowHeightPx.isNaN()) naturalRow else maxOf(input.allocatedRowHeightPx, naturalRow)
         shapeTop = input.contentTopPx + (rowHeight - m.shapeSizePx) / 2.0
         infoHeight = linesSum
@@ -130,7 +147,7 @@ internal fun tileVerticalGeometry(input: TileVerticalInput): TileVerticalLayout 
         val inner = m.shapeSizePx + m.gapPx + infoHeight
         val natural = m.padTopPx + inner + m.padBottomPx
         val allocated = input.allocatedRowHeightPx
-        val room = if (allocated.isNaN()) natural else allocated
+        val room = if (allocated.isNaN()) maxOf(natural, m.minRowHeightPx) else allocated
         val height = if (input.keepNaturalHeight) maxOf(room, natural, m.minRowHeightPx) else room
         shapeTop = input.contentTopPx + m.padTopPx + (height - natural) / 2.0
         infoTop = shapeTop + m.shapeSizePx + m.gapPx

@@ -63,6 +63,7 @@ class BubbleCardView internal constructor(
     ctx: VitroCardContext,
     private val config: CardConfig,
     private val look: BubbleLook,
+    private val popUpRowSize: Float? = null,
     private val showWebCard: (() -> Unit)? = null,
 ) : CardSurface(ctx), ExactHeight {
     constructor(ctx: VitroCardContext, config: CardConfig) : this(ctx, config, BubbleLook.of(ctx, config))
@@ -136,16 +137,16 @@ class BubbleCardView internal constructor(
     private val rowGap: Float = bubbleRowGap(ctx)
 
     /**
-     * `applyRowSize`: `grid_options.rows`, which takes the place of the card's own `rows` (`setConfig`), as `--row-size` (a number; `auto` leaves it). The compat
-     * rule allows a shorter separator because its contents can extend above and below it.
-     * On a pop-up header, `cards/button/index.js:25` skips `changeStyle` and `cards/pop-up/changes.js:116` calls
-     * `setLayout(context, context.popUp)`, where `applyRowSize` (`tools/utils.js:1141`) checks
-     * `targetElement === context.content`, so `--row-size` stays at its default.
+     * `--row-size`: `grid_options.rows` or `rows` (`applyRowSize`, `tools/utils.js:1141`), else `layout_options.grid_rows`
+     * inherited from `hui-grid-section` (`hui-grid-section.ts:122`). On a pop-up header, `applyRowSize` skips
+     * `context.popUp`, so the header inherits [popUpRowSize] from its sections wrapper (defaulting to 1 outside sections).
      */
     private fun rowSize(default: Float): Float {
-        if (inPopUp) return default
-        val v = raw.optJSONObject("grid_options")?.takeIf { it.has("rows") }?.opt("rows") ?: raw.opt("rows")
-        val n = (v as? Number)?.toFloat() ?: (v as? String)?.toFloatOrNull() ?: return default
+        if (inPopUp) return popUpRowSize?.takeIf { it.isFinite() && it > 0f }?.let { minOf(it, BUBBLE_MAX_ROWS) } ?: default
+        val g = raw.optJSONObject("grid_options")
+        val v = g?.takeIf { it.has("rows") }?.opt("rows") ?: raw.opt("rows")
+        val legacy = if (ctx.cardLayout == "grid" && raw.opt("card_type") != "separator" && g == null && raw.isNull("rows")) raw.optJSONObject("layout_options")?.opt("grid_rows") else null
+        val n = (v as? Number)?.toFloat() ?: (v as? String)?.toFloatOrNull() ?: (legacy as? Number)?.toFloat() ?: return default
         val minimum = if (raw.opt("card_type") == "separator") 0.5f else BUBBLE_MIN_ROWS
         return if (n.isFinite() && n >= minimum) minOf(n, BUBBLE_MAX_ROWS) else default
     }

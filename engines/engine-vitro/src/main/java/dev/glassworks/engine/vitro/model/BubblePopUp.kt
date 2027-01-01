@@ -20,6 +20,8 @@ internal class BubblePopUp(
     val card: CardConfig, val hash: String, val content: List<CardConfig>, val old: Boolean,
     /** Where the host was declared, including a pop-up nested in a stack. */
     val inGridSection: Boolean = false,
+    /** The sections grid card whose `--row-size` reaches a pop-up inside its shadow root, or null outside a grid section. */
+    val gridRowOwner: CardConfig? = null,
 )
 
 internal object BubblePopUps {
@@ -110,13 +112,13 @@ internal object BubblePopUps {
     fun of(view: ViewConfig): Map<String, BubblePopUp> = view.popUps
 
     /** The pop-ups in [card], itself or anywhere among the cards it builds, in the config's order. */
-    fun of(card: CardConfig, inGridSection: Boolean = false): List<BubblePopUp> {
+    fun of(card: CardConfig, inGridSection: Boolean = false, gridRowOwner: CardConfig? = if (inGridSection) card else null): List<BubblePopUp> {
         fun made(p: CardConfig, content: List<CardConfig>, old: Boolean): BubblePopUp? =
-            (p.raw.opt("hash") as? String)?.takeIf { it.length > 1 && it.startsWith('#') }?.let { BubblePopUp(p, it, content, old, inGridSection) }
+            (p.raw.opt("hash") as? String)?.takeIf { it.length > 1 && it.startsWith('#') }?.let { BubblePopUp(p, it, content, old, inGridSection, gridRowOwner) }
         return when {
             isPopUp(card) -> listOfNotNull(if (isOld(card)) null else made(card, ownCards(card), old = false))
             isOldStack(card) -> card.childCards.filter(::isOld).mapNotNull { made(it, card.childCards.filterNot(::isPopUp), old = true) }
-            else -> CardRouter.producedCards(card, perEntity = false).flatMap { of(it.value, inGridSection) }
+            else -> CardRouter.producedCards(card, perEntity = false).flatMap { of(it.value, inGridSection, gridRowOwner) }
         }
     }
 

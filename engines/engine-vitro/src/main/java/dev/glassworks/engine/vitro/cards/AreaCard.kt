@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.tileRowHeightCss
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import java.util.Locale
@@ -265,7 +266,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                 else -> pad
             }
             if (vertical) setPadding(sidePad, pad, sidePad, pad) else setPadding(pad, 0, pad, 0)
-            minimumHeight = ctx.px(56f)
+            minimumHeight = ctx.px(ctx.tileRowHeightCss())
             clipChildren = false
             clipToPadding = false
         }
