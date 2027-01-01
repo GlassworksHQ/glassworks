@@ -75,7 +75,7 @@ const classOf = (n: Element) => (Array.isArray(n.properties.className) ? (n.prop
 /** In characters: from CELL_TEXT on a cell keeps room to be read in, CELL_LONG more of it; code over CODE_LONG wraps (prose.css). */
 const CELL_TEXT = 40;
 const CELL_LONG = 160;
-const CODE_LONG = 60;
+const CODE_LONG = 28;
 
 /** Marks a table's cells by how much they say: beside code on one line, a column of text was squeezed to a word a line. */
 function sizeCells(table: Element) {
@@ -177,7 +177,8 @@ function themed(pic: Element, image: Resolver["image"]): Element | undefined {
   const light = image(String(img.properties.src));
   const both = (src: Image, cls: string) => el("img", { ...img.properties, src: src.src, width: img.properties.width ?? src.width, height: img.properties.height ?? src.height, className: [cls] });
   if (!dark) return both(light, "md-img");
-  return el("span", { className: ["md-themed"] }, [both(light, "md-on-light"), both(image(dark), "md-on-dark")]);
+  const classes = /catalog-on-(?:light|dark)\.svg/.test(light.src) ? ["md-themed", "md-wide-img"] : ["md-themed"];
+  return el("span", { className: classes }, [both(light, "md-on-light"), both(image(dark), "md-on-dark")]);
 }
 
 function transform(r: Resolver, out: { toc: Toc[]; ids: Set<string> }) {
