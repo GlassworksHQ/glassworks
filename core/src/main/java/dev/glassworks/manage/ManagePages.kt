@@ -58,6 +58,11 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
     /** [host]: the panel's address this browser uses, with its port. */
     class Viewer(val who: String, val csrf: String, val homeAssistant: Boolean = true, val host: String = "")
 
+    /** What an action did, over the page it came back to. [again]: with a link to the Overview as it is then, without this. */
+    class Notice(val text: String, val tone: Tone = Tone.OK, val again: Boolean = false) {
+        enum class Tone(val dot: String) { OK("ok"), WORKING("work"), FAILED("bad") }
+    }
+
     // ------------------------------------------------------------------ sign in
 
     /**
@@ -147,9 +152,12 @@ ${foot(viewer)}"""
     }
 
     /** The page: the nav, the phone's header, [main], and [overlay] over it all (a dialog). */
-    private fun frame(s: PanelStatus, current: String, title: String, viewer: Viewer, main: String, notice: String? = null, overlay: String = "", head: String = "", css: String = ""): String {
+    private fun frame(s: PanelStatus, current: String, title: String, viewer: Viewer, main: String, notice: Notice? = null, overlay: String = "", head: String = "", css: String = ""): String {
         val n = nav(s, current, viewer)
-        val note = notice?.let { """<div class="notice" role="status"><i class="dot ok"></i>${esc(it)}</div>""" }.orEmpty()
+        val note = notice?.let {
+            SHEET.fill("notice", "role" to if (it.tone == Notice.Tone.FAILED) "alert" else "status", "tone" to it.tone.dot, "text" to it.text,
+                "again_html" to if (it.again) SHEET.fill("again", "label" to manageText("manage.change.again")) else "")
+        }.orEmpty()
         // Under a dialog the page is inert: Tab stays in the dialog, as in the panel's sheet.
         val inert = if (overlay.isEmpty()) "" else " inert"
         val body = """<aside class="side"$inert>$n</aside>
@@ -174,7 +182,7 @@ ${foot(viewer)}"""
     // ------------------------------------------------------------------ pages
 
     /** The Overview ([ManageOverview]). [update]: what the update service knows, or null. [screen]: whether [v] may see the panel's. */
-    internal fun overview(s: PanelStatus, v: Viewer, actions: PanelActions, notice: String?, update: PanelUpdate? = null,
+    internal fun overview(s: PanelStatus, v: Viewer, actions: PanelActions, notice: Notice?, update: PanelUpdate? = null,
                           screen: ManageOverview.Screen = ManageOverview.Screen.DRAWN, problem: String? = null): String {
         val (more, first) = OverviewAction.entries.partition { it == OverviewAction.UPDATE }
         val err = problem?.let { SHEET.fill("problem", "text" to it) }.orEmpty()
@@ -198,7 +206,7 @@ ${foot(viewer)}"""
      */
     fun section(s: PanelStatus, v: Viewer, path: String, title: String, state: PaneState?, sec: SettingsSection?,
                 links: List<Pair<String, String>> = emptyList(), dialog: Dialog? = null, problem: String? = null, restart: Boolean = false,
-                notice: String? = null, problemSee: String? = null, paused: Boolean = false, lead: String = "", cards: String = ""): String {
+                notice: Notice? = null, problemSee: String? = null, paused: Boolean = false, lead: String = "", cards: String = ""): String {
         val heading = sec?.heading ?: title
         val why = sec?.let { runCatching { it.unavailable() }.getOrNull() }
         val master = sec?.master?.takeIf { why == null }?.let { m -> toggle(v, sec.id, SettingsChange.MASTER, m, heading) }.orEmpty()
@@ -637,7 +645,7 @@ ${foot(viewer)}"""
      * a settings page ([section]).
      */
     fun security(
-        s: PanelStatus, v: Viewer, sessions: List<Session>, mine: String, notice: String?, more: String = "",
+        s: PanelStatus, v: Viewer, sessions: List<Session>, mine: String, notice: Notice?, more: String = "",
         dialog: Dialog? = null, problem: String? = null,
         clients: List<ManageClient> = emptyList(),
         pendingClients: List<PendingEnrollments.PublicRequest> = emptyList(),
@@ -921,7 +929,8 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         val body = when {
             !v.homeAssistant -> REMOTE.fill("why", "text" to manageText("manage.remote.admin"))
             !shown -> REMOTE.fill("why", "text" to manageText("manage.screen.none"))
-            else -> REMOTE.fill("screen", "csrf" to v.csrf, "allowed" to if (allowed) "1" else "", "words" to remoteWords().toString(), "script" to manageText("manage.remote.script")) +
+            else -> REMOTE.fill("screen", "csrf" to v.csrf, "allowed" to if (allowed) "1" else "", "words" to remoteWords().toString(), "script" to manageText("manage.remote.script"),
+                "path" to ManageRemote.PATH, "loading" to manageText("manage.remote.loading"), "reload" to manageText("manage.panels.reload")) +
                 if (allowed) "" else REMOTE.fill("allow", "title" to manageText("manage.remote.off"), "text" to manageText("manage.remote.offText"),
                     "href" to "/$SECURITY", "label" to manageText("manage.nav.security"))
         }

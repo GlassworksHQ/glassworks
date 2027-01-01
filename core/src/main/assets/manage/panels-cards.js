@@ -6,12 +6,12 @@
 // can be done to it, alone or to every picked one at once. The logic is panels-fleet.js'; panels.js keeps the list and the sign-in.
 
 import { fill, usable, words } from './panels-core.js';
-import { ASKS, backupOf, can, drawn, fileName, headline, identify, level, looksFirst, needs, picture, run, tally, verdict, zip } from './panels-fleet.js';
+import { ASKS, backupOf, can, doneAfter, drawn, fileName, headline, identify, isOver, level, looksFirst, needs, picture, run, tally, verdict, versionOf, zip } from './panels-fleet.js';
 import { countText, dot, h, note, pressing, redraw, save } from './panels-bits.js';
 
 /**
  * [ctx]: `card` (the section to draw in), `panels()` (the list now), `access()` (a token, or null once it has said why
- * there's none), `head(title, ...line)` (the page's headline and the line under it), `again(p)` (asks one panel anew), `open(p)` (its own Manage page), `signOut`, `stale()` (makes a check for
+ * there's none), `head(title, ...line)` (the page's headline and the line under it), `again(p)` (asks one panel anew), `find()` (looks for panels anew), `open(p)` (its own Manage page), `signOut`, `stale()` (makes a check for
  * "signed out since"): what a panel answers after a sign-out is neither drawn nor saved, and no token goes out again.
  */
 export function cards(ctx) {
@@ -26,35 +26,63 @@ export function cards(ctx) {
   let user = '';
   /** The open menu, by whose it is: a redraw leaves it open. */
   let opened = null;
+  /** What's been asked of a panel and not answered yet, or only just, as `action address`: a second press sends nothing more. */
+  const sent = new Set();
+  const isSent = (action, list) => list.length > 0 && list.every((p) => sent.has(action + ' ' + p.origin));
   const held = pressing(ctx.card, () => draw());
   const of = (p) => more.get(p.origin) ?? more.set(p.origin, {}).get(p.origin);
   const picked = () => ctx.panels().filter((p) => usable(p) && !out.has(p.origin));
 
   const ACTIONS = [['reload', 'reloadIt'], ['update', 'findUpdate'], ['install', 'install'], ['install-frame', 'installFrame'], ['restart', 'restartApp'], ['reboot', 'rebootPanel']];
   const DID = { reload: 'didReload', update: 'didUpdate', install: 'didInstall', 'install-frame': 'didInstallFrame', restart: 'didRestart', reboot: 'didReboot' };
+  const TWICE_MS = 1_000;
   /** When to ask a panel again after an action, in ms: once it has had the time to do it. */
   const AGAIN = { update: [6_000], install: [20_000, 60_000], 'install-frame': [45_000, 90_000], restart: [15_000, 40_000], reboot: [45_000, 90_000] };
 
-  /** Runs [what] on [list], each on its own, and says on each card how it went. */
-  async function each(list, what) {
+  /**
+   * Runs [go] on those of [panels] that aren't at [action] already. Each is from this press until [go] is done with it, and for
+   * [TWICE_MS] at least: a panel nearby answers faster than a double click.
+   */
+  async function once(action, panels, go) {
+    const stale = ctx.stale();
+    const list = panels.filter((p) => !sent.has(action + ' ' + p.origin));
+    if (!list.length) return;
+    const until = Date.now() + TWICE_MS;
+    const left = new Set(list);
+    const done = (p) => {
+      if (left.delete(p)) setTimeout(() => { if (!stale()) { sent.delete(action + ' ' + p.origin); draw(); } }, Math.max(0, until - Date.now()));
+    };
+    for (const p of list) sent.add(action + ' ' + p.origin);
+    draw();
+    try {
+      await go(list, done);
+    } finally {
+      list.forEach(done);
+    }
+  }
+
+  /** Runs [what], called [action], on [panels], each on its own, and says on each card how it went. */
+  const each = (action, panels, what) => once(action, panels, async (list, done) => {
     const stale = ctx.stale();
     const access = await ctx.access();
     if (!access || stale()) return;
     await Promise.all(list.map(async (p) => {
+      const at = Date.now();
       const r = await what(p, access, stale);
       if (stale()) return;
-      of(p).said = r.ok ? { tone: 'ok', text: r.text } : { tone: 'bad', text: r.why };
+      of(p).said = r.ok ? { tone: 'ok', text: r.text, after: doneAfter(action, at) } : { tone: 'bad', text: r.why };
+      done(p);
       draw();
     }));
-  }
+  });
 
-  const act = (list, action) => each(list, async (p, access, stale) => {
+  const act = (list, action) => each(action, list, async (p, access, stale) => {
     const r = await run(p, access, action, undefined, undefined, undefined, stale);
     if (r.ok) for (const ms of AGAIN[action] || []) setTimeout(() => ctx.again(p), ms);
     return r.ok ? { ok: true, text: r.pending ? words.pending : words[action === 'install' && p.health.update?.tap ? 'didInstallTap' : DID[action]] } : r;
   });
 
-  const show = (list) => each(list, async (p, access, stale) => ({ text: words.didIdentify, ...(await identify(p, access, undefined, undefined, undefined, stale)) }));
+  const show = (list) => each('identify', list, async (p, access, stale) => ({ text: words.didIdentify, ...(await identify(p, access, undefined, undefined, undefined, stale)) }));
 
   async function look(list, size = 'small') {
     const stale = ctx.stale();
@@ -76,7 +104,7 @@ export function cards(ctx) {
     }));
   }
 
-  async function backUp(list) {
+  const backUp = (panels) => once('backup', panels, async (list) => {
     const stale = ctx.stale();
     const access = await ctx.access();
     if (!access || stale()) return;
@@ -97,7 +125,7 @@ export function cards(ctx) {
     const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('');
     if (list.length === 1) save(files[0][0], files[0][1], 'application/json');
     else save('glassworks-backups-' + day + '.zip', zip(files.sort(([a], [b]) => (a < b ? -1 : 1)), d), 'application/zip');
-  }
+  });
 
   // ------------------------------------------------------------------ one panel's screen, large
 
@@ -126,7 +154,9 @@ export function cards(ctx) {
     // Another panel picked, gone or back since: what was asked isn't what a click would do now.
     if (asking?.f === f && asking.on !== on) asking = null;
     const sure = asking?.f === f;
-    return h('button', { class: cls + (sure ? ' danger' : ''), type: 'button', 'data-f': f, disabled: !list.length, onclick: () => {
+    // Not `disabled` while it's sent: that would take the keyboard's focus off it.
+    return h('button', { class: cls + (sure ? ' danger' : ''), type: 'button', 'data-f': f, disabled: !list.length, 'aria-disabled': isSent(action, list) && 'true', onclick: () => {
+      if (isSent(action, list)) return;
       if (ASKS.has(action) && !sure) {
         const mine = asking = { f, on };
         draw();
@@ -171,7 +201,7 @@ export function cards(ctx) {
     const m = of(p);
     const up = p.reach.state === 'up';
     const [tone, word] = up ? [v.tone, needs(p) ? words.look2 : words.online] : ctx.tone[p.reach.state];
-    const where = [p.area || words.noArea, up ? p.settings.frame : p.host, p.reach.version, p.health && fill(words.upFor, { time: p.health.up })].filter(Boolean).join(' · ');
+    const where = [p.area || words.noArea, up ? p.settings.frame : p.host, versionOf(p), p.health && fill(words.upFor, { time: p.health.up })].filter(Boolean).join(' · ');
     return h('article', { class: 'fcard', 'data-panel': p.origin, 'aria-label': p.name },
       usable(p) ? h('input', { type: 'checkbox', checked: !out.has(p.origin), 'data-f': p.origin + ':pick', 'aria-label': fill(words.pick, { name: p.name }), onchange: (e) => {
         if (e.target.checked) out.delete(p.origin); else out.add(p.origin);
@@ -199,8 +229,8 @@ export function cards(ctx) {
     } });
     box.indeterminate = on.length > 0 && on.length < all.length;
     return h('div', { class: 'fbar' }, h('label', {}, box, countText(words.picked, on.length)),
-      h('div', { class: 'acts' }, h('button', { class: 'pill' + (main ? ' primary' : ''), type: 'button', 'data-f': 'all:update', disabled: !looks.length, onclick: () => act(looks, 'update') }, words.findUpdate),
-        h('button', { class: 'pill', type: 'button', 'data-f': 'all:backup', disabled: !saved.length, onclick: () => backUp(saved) }, words.backUp),
+      h('div', { class: 'acts' }, h('button', { class: 'pill' + (main ? ' primary' : ''), type: 'button', 'data-f': 'all:update', disabled: !looks.length, 'aria-disabled': isSent('update', looks) && 'true', onclick: () => act(looks, 'update') }, words.findUpdate),
+        h('button', { class: 'pill', type: 'button', 'data-f': 'all:backup', disabled: !saved.length, 'aria-disabled': isSent('backup', saved) && 'true', onclick: () => backUp(saved) }, words.backUp),
         h('button', { class: 'pill', type: 'button', 'data-f': 'all:screen', disabled: !seen.length, onclick: () => look(seen) }, words.lookAll),
         menu(on, 'all')));
   }
@@ -219,6 +249,8 @@ export function cards(ctx) {
     user = name;
     if (held()) return;
     const list = looksFirst(ctx.panels());
+    // "Restarting…" goes once the panel answers again.
+    for (const p of list) if (isOver(of(p).said, p)) of(p).said = null;
     const t = tally(list);
     ctx.head(said(list, t), fill(words.user, { user }) + ' · ', h('button', { class: 'lk', type: 'button', 'data-f': 'signout', onclick: ctx.signOut }, words.signOut),
       t.asking ? ' · ' + countText(words.stillAsking, t.asking) : '');
@@ -228,7 +260,7 @@ export function cards(ctx) {
     const none = list.length > 0 && t.look.length === list.length;
     redraw(ctx.card,
       list.length ? h('div', { class: 'home' + (list.length > 6 ? ' many' : '') }, h('div', { class: 'lamp' + (none ? ' off' : ''), style: `--h:${level(list).toFixed(2)}` }), ...ctx.panels().map(hung)) : null,
-      ...(list.length ? list.map((p) => card(p, p === main)) : [note(words.empty)]), toolbar(list, !main));
+      ...(list.length ? list.map((p) => card(p, p === main)) : [note(words.empty, h('button', { class: 'pill', type: 'button', 'data-f': 'find', onclick: ctx.find }, words.checkAgain))]), toolbar(list, !main));
   }
 
   /** The list is gone (signed out): the pictures go with it. */
@@ -238,10 +270,17 @@ export function cards(ctx) {
     for (const m of more.values()) if (m.shot) URL.revokeObjectURL(m.shot.url);
     more.clear();
     asking = opened = null;
+    sent.clear();
     held.drop();
+  }
+
+  /** Closes the open menu: nobody has it under their hand on another part of the page. */
+  function fold() {
+    opened = null;
+    for (const d of ctx.card.querySelectorAll('details[open]')) d.open = false;
   }
 
   /** Whether a redraw now would take something from under the person's hand: an open menu. */
   const busy = () => !!ctx.card.querySelector('details[open]');
-  return { draw, clear, busy };
+  return { draw, clear, fold, busy };
 }

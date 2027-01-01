@@ -110,6 +110,24 @@ export function can(p, what) {
   return (p.health.actions || []).includes(what);
 }
 
+/** [p]'s version: as it last said how it's doing, which is asked every minute, else as its settings said it. */
+export const versionOf = (p) => p.health?.version || p.reach?.version;
+
+/**
+ * How long after an action a panel that answers has done it, in ms: it takes a moment to go, and by then it's back. What's
+ * still under way then says so itself ([verdict]'s notes while it installs).
+ */
+const DONE_IN = { reload: 5_000, update: 5_000, restart: 10_000, install: 15_000, 'install-frame': 30_000, reboot: 30_000 };
+
+/** When [action], asked for at [at], counts as done once the panel answers. */
+export const doneAfter = (action, at) => (DONE_IN[action] == null ? null : at + DONE_IN[action]);
+
+/**
+ * Whether what the last action said ("Restarting…", [said]) is over: [p] answered a question of after that time ([p]'s
+ * `asked`) about how it is, and installs nothing. What went wrong, or is a receipt (a backup), stays.
+ */
+export const isOver = (said, p) => !!said && said.after != null && !!p.health && p.asked >= said.after && !p.health.update?.installing && !p.health.frameUpdate?.installing;
+
 /** One POST to [p] as `{ ok: true }`, `{ ok: true, pending: true }` or `{ why }`. */
 async function send(p, access, path, form, fetchFn, ms, sleep, stop) {
   if (!usable(p)) return { why: fill(words.untrusted, { name: p.name }) };

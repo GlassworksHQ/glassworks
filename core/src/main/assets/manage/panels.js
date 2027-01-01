@@ -8,7 +8,7 @@
 // signed in, and copies settings from one panel to another. No panel sees another's requests. The token goes
 // only to a device Home Assistant lists as a Glassworks panel that answers as one first (readPanel).
 
-import { words, fill, panelKeep, authorizeUrl, base64url, copyRows, current, panelAccess, panelForget, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, storedFor, tokenRequest, usable } from './panels-core.js';
+import { words, fill, panelKeep, authorizeUrl, base64url, copyRows, current, panelAccess, panelForget, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, signedOutBy, storedFor, tokenRequest, usable } from './panels-core.js';
 import { readHealth } from './panels-fleet.js';
 import { countText, h, head, pressing, redraw } from './panels-bits.js';
 import { cards } from './panels-cards.js';
@@ -66,7 +66,7 @@ function drawTabs() {
   const on = has.some(([id]) => id === want) ? want : 'panels';
   root.dataset.tab = on;
   tabs.hidden = has.length < 2;
-  redraw(tabs, ...has.map(([id, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === on), 'data-f': 'tab:' + id, onclick: () => { keep('gw-tab', id); drawTabs(); if (id === 'settings') check(); } }, label)));
+  redraw(tabs, ...has.map(([id, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === on), 'data-f': 'tab:' + id, onclick: () => { if (id !== 'panels') view.fold(); keep('gw-tab', id); drawTabs(); if (id === 'settings') check(); } }, label)));
 }
 
 /** Every panel found, with what it answered: { ...panel, reach, settings }. */
@@ -347,6 +347,24 @@ async function askToken() {
   return t;
 }
 
+/** A token for a check nobody clicked for, or null. A sign-in that's over says so at once; an outage stays quiet. */
+async function quietToken(stale) {
+  const had = !!stored();
+  let t = null;
+  let problem = null;
+  try {
+    t = await token();
+  } catch (e) {
+    problem = e;
+  }
+  if (stale()) return null;
+  if (t) return t;
+  if (problem?.panel && signedOutBy(problem)) panelProblem(problem);
+  // Home Assistant ended the tab's own, or the panel keeps none for this browser any more and the tab has dropped its copy ([fromPanel]).
+  else if (signedOutBy(problem) || had && !problem && !stored()) start();
+  return null;
+}
+
 /** How often each panel was asked anew, by address: a slower answer from before a newer question is dropped. */
 const asks = new Map();
 
@@ -356,10 +374,7 @@ async function again(p) {
   const ask = (asks.get(p.origin) || 0) + 1;
   asks.set(p.origin, ask);
   const stale = () => mine !== generation;
-  let t = null;
-  try {
-    t = await token();
-  } catch { /* the next thing a person does says what's wrong */ }
+  const t = await quietToken(stale);
   if (!t || stale()) return;
   const got = await readAll(p, t, stale);
   if (stale() || asks.get(p.origin) !== ask) return;
@@ -377,10 +392,16 @@ const otherSettings = (before, now) => !applying && copying.includes(now.origin)
 /** [p] with its settings and its health; one that doesn't answer as a panel gets no token for either ([usable]). */
 async function readAll(p, t, stale) {
   const got = await readPanel(p, t, undefined, undefined, undefined, undefined, stale);
-  return { ...got, health: undefined, old: undefined, silent: undefined, ...(await readHealth(got, t, undefined, undefined, undefined, stale)) };
+  return { ...got, health: undefined, old: undefined, silent: undefined, ...(await healthOf(got, t, stale)) };
 }
 
-const ctx = { panels: () => panels, access: askToken, again, open, signOut, tone: TONE, head: top, stale: () => { const mine = generation; return () => mine !== generation; } };
+/** How [p] is doing ([readHealth]), and when it was `asked`. */
+async function healthOf(p, t, stale) {
+  const asked = Date.now();
+  return { ...(await readHealth(p, t, undefined, undefined, undefined, stale)), asked };
+}
+
+const ctx = { panels: () => panels, access: askToken, again, find: () => start(), open, signOut, tone: TONE, head: top, stale: () => { const mine = generation; return () => mine !== generation; } };
 const view = cards({ ...ctx, card: listCard });
 const several = settings({ ...ctx, card: settingsCard });
 const many = { ...several, draw: () => { several.draw(); drawTabs(); } };
@@ -406,22 +427,21 @@ document.addEventListener('visibilitychange', () => {
 });
 
 async function checkAll() {
-  if (document.hidden || applying || view.busy() || many.busy() || !panels.length || !stored()) return;
+  // Only what shows can be under someone's hand: a question left open on another part holds nothing up.
+  const busy = root.dataset.tab === 'settings' ? many.busy() : root.dataset.tab === 'panels' && view.busy();
+  if (document.hidden || applying || busy || !panels.length || !stored()) return;
   // The first round is still coming in.
   if (panels.some((p) => p.reach.state === 'asking')) return;
   const mine = generation;
   const asked = panels;
   const stale = () => mine !== generation;
-  let t = null;
-  try {
-    t = await token();
-  } catch { /* an outage shows when a person asks for something */ }
+  const t = await quietToken(stale);
   if (!t || stale()) return;
   // One that's up only says how it is; one that doesn't, or wasn't up, is asked from the start: it may be gone, or back.
   // While the settings show, each is asked for them too: someone may have changed one at the panel.
   const whole = root.dataset.tab === 'settings';
   const now = await Promise.all(asked.map(async (p) => {
-    const h = usable(p) && !whole ? await readHealth(p, t, undefined, undefined, undefined, stale) : {};
+    const h = usable(p) && !whole ? await healthOf(p, t, stale) : {};
     return h.health || h.old ? { ...p, ...h } : readAll(p, t, stale);
   }));
   if (stale()) return;
@@ -684,7 +704,7 @@ async function start() {
     if (stale()) return;
     panels[i] = got;
     drawList(me.name);
-    const health = await readHealth(got, access, undefined, undefined, undefined, stale);
+    const health = await healthOf(got, access, stale);
     if (stale()) return;
     panels[i] = { ...panels[i], ...health };
     drawList(me.name);

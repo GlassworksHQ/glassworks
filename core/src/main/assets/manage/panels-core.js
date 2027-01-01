@@ -423,9 +423,16 @@ export async function tokenRequest(ha, form, fetchFn = fetch, ms = TOKEN_MS) {
     throw Object.assign(new Error(e && e.name === 'AbortError' ? words.timeout : words.unavailable), { transient: true });
   }
   if (r.status >= 500) throw Object.assign(new Error(words.noResponse), { transient: true });
-  if (r.status < 200 || r.status >= 300 || !r.body) throw new Error(words.denied);
+  // `ended`: Home Assistant itself said this sign-in is no good (400 for a refresh token it doesn't know).
+  if (r.status < 200 || r.status >= 300 || !r.body) throw Object.assign(new Error(words.denied), { ended: [400, 401, 403].includes(r.status) });
   return r.body;
 }
+
+/**
+ * Whether [problem], from asking for a token nobody clicked for, says the sign-in is over, rather than that something didn't
+ * answer: then the page says so at once. An outage stays quiet; the next thing a person does says what's wrong.
+ */
+export const signedOutBy = (problem) => !!(problem && (problem.manageEnded || problem.stale || problem.ended));
 
 /** How long a token exchange or refresh may take. */
 export const TOKEN_MS = 15_000;

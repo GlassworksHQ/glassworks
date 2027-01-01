@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { words, fill, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, pair, panelsFrom, picks, pkceChallenge, plan, reachability, readPanel, retrying, sha256 } from '../../main/assets/manage/panels-core.js';
+import { words, fill, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, pair, panelsFrom, picks, pkceChallenge, plan, reachability, readPanel, retrying, sha256, signedOutBy } from '../../main/assets/manage/panels-core.js';
 
 const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
 for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
@@ -647,6 +647,16 @@ test("a tab's own sign-in goes to its own panel to keep, with the form token (20
   for (const [status, body] of [[403, { problem: 'x' }], [404, null], [503, { problem: 'busy' }], [200, null]]) {
     assert.equal(await panelKeep('CSRF', 'R', answer(status, body), 1_000), false, String(status));
   }
+});
+
+test('a sign-in that is over is told apart from an answer that did not come', async () => {
+  const problem = async (status) => tokenRequest('http://192.0.2.10:8123', {}, async () => ({ status, headers: new Map(), json: async () => ({ error: 'x' }) })).then(() => null, (e) => e);
+  for (const status of [400, 401, 403]) assert.ok(signedOutBy(await problem(status)), String(status));
+  for (const status of [302, 404, 429, 500, 503]) assert.ok(!signedOutBy(await problem(status)), status + ' says nothing about the sign-in');
+  assert.ok(!signedOutBy(await tokenRequest('http://192.0.2.10:8123', {}, async () => { throw new TypeError('offline'); }).catch((e) => e)));
+  assert.ok(signedOutBy({ panel: true, manageEnded: true }) && signedOutBy({ panel: true, stale: true }));
+  assert.ok(!signedOutBy({ panel: true }), "the panel's outage");
+  assert.ok(!signedOutBy(null));
 });
 
 test('copy matches English wire keys and displays the localized path', () => {

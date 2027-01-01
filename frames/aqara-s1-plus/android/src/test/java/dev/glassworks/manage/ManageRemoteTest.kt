@@ -66,6 +66,13 @@ class ManageRemoteTest {
         assertTrue(r.text().contains("data-allowed=\"1\""))
     }
 
+    /** The script or what it loads may not arrive: the page says so itself, with a way to try again. The script takes that away. */
+    @Test fun thePageSaysWhatToDoWhenItsScriptDoesntLoad() {
+        val html = b.get(ManageRemote.PATH).text().substringAfter("id=\"gw-remote\"").substringBefore("</section>")
+        assertTrue(html, html.contains("<p class=\"rmn rmw\">Loading. If nothing shows up in a few seconds, reload the page. <a href=\"/remote\">Reload</a></p>"))
+        assertTrue("without JavaScript, only that it needs it", html.contains("<noscript><style>.rmw{display:none}</style>"))
+    }
+
     // ------------------------------------------------------------------ in control
 
     @Test fun controlShowsOnThePanelAndTouchesLand() {
