@@ -611,7 +611,7 @@ class Profile(unittest.TestCase):
 
     def test_it_succeeds_with_one_screen(self):
         self.assertEqual(self.proc.returncode, 0, self.proc.stderr[-3000:])
-        self.assertIn("Clarity profile: heavy on web (Test Panel, Android 10, app 0.4.3)", self.proc.stdout)
+        self.assertIn("Clarity profile: heavy on web (Test Panel, Android 10, app 1.3.0)", self.proc.stdout)
         self.assertIn("Compiled: speed-profile (bg-dexopt), arm, armeabi-v7a; as installed", self.proc.stdout)
         self.assertIn("main thread between frames 420 ms", self.proc.stdout)
         self.assertLessEqual(len(self.proc.stdout.splitlines()), 40)
@@ -3238,6 +3238,45 @@ def vitro_run(tmp, *extra, **env_extra):
         with open(os.path.join(out, "report.json")) as f:
             rep = json.load(f)
     return proc, state, out, commands, rep
+
+
+class SwipePolicy(unittest.TestCase):
+    def run_engine(self, engine, **extra):
+        return vitro_run(tempfile.mkdtemp(), "--engine", engine, "--skip-synthetic", "--skip-real-use",
+                         FAKE_VITRO="true" if engine == "vitro" else "false", FAKE_VITRO_CAMERAS="web_rtc", **extra)
+
+    def test_beta_is_rejected_before_holding_or_restarting_either_engine(self):
+        for engine in ("web", "vitro"):
+            with self.subTest(engine=engine):
+                proc, _, _, commands, _ = self.run_engine(engine, FAKE_VERSION_CODE="10252")
+                self.assertEqual(proc.returncode, 2)
+                self.assertEqual(proc.stderr.strip(), "This app is too old for this Clarity version, update Glassworks to 1.3.0 or newer")
+                self.assertFalse(any("am start" in c or "force-stop" in c or "compile" in c for c in commands))
+
+    def test_mixed_swipes_cost_the_view_without_a_retry(self):
+        self.check_policy("mixed", 1, 1)
+
+    def test_a_clean_replacement_completes_the_sample(self):
+        self.check_policy("first", 2, 1)
+
+    def test_a_second_invalid_attempt_never_gets_a_letter(self):
+        self.check_policy("always", 2, 0)
+
+    def check_policy(self, mode, attempted, valid):
+        for engine in ("web", "vitro"):
+            with self.subTest(engine=engine):
+                proc, _, out, _, rep = self.run_engine(engine, FAKE_SWIPE_FAILURE=mode)
+                self.assertEqual(proc.returncode, 0, proc.stderr[-1200:])
+                ref = rep["graded"]["reference"]
+                self.assertEqual((rep["runs_attempted"], ref["graded_runs"]), (attempted, valid))
+                self.assertEqual(len([f for f in os.listdir(out) if f.startswith("refstart-")]), attempted)
+                self.assertEqual(len(ref["errors"]), attempted - valid)
+                self.assertEqual(bool(rep["grade"]["grade"]), bool(valid))
+                if mode == "mixed":
+                    self.assertEqual(ref["tiers"]["light"]["scroll_level"], grade.BELOW)
+                else:
+                    self.assertEqual(ref["per_run"][0]["order"], ref["per_run"][1]["order"])
+                    self.assertIn("no movement", ref["errors"][0])
 
 
 class Vitro(unittest.TestCase):

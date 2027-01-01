@@ -465,7 +465,9 @@ def shell(cmd):
                 "      arm: [status=verify] [reason=install]\n"
                 f"  [{PKG}]\n    path: /data/app/{PKG}-1/base.apk\n      arm: [status={status}] [reason={reason}]\n")
     if cmd.startswith("dumpsys package"):
-        return "    versionCode=403 minSdk=26 targetSdk=34\n    versionName=0.4.3\n    primaryCpuAbi=armeabi-v7a\n"
+        code = os.environ.get("FAKE_VERSION_CODE", "10300")
+        version = "1.3.0-beta.2" if code == "10252" else "1.3.0"
+        return f"    versionCode={code} minSdk=26 targetSdk=34\n    versionName={version}\n    primaryCpuAbi=armeabi-v7a\n"
     if cmd.startswith("pm path"):
         # Only the fake's own app is installed (run.sh tries the frame's app first, then the S1's).
         return f"package:/data/app/{PKG}-1/base.apk\n" if cmd.split()[-1] == PKG else ""
@@ -891,6 +893,10 @@ def refdash(nonce, url):
         while state("swipes.json", 0) == before and now() < end:
             C.sleep(0.05)
         moved = state("swipes.json", 0) > before
+        if tier == "light":
+            mode = os.environ.get("FAKE_SWIPE_FAILURE")
+            if mode == "mixed" and i == 0 or mode == "always" or mode == "first" and "run=1" in url:
+                moved = False
         if not moved:
             gw({"t": "step", "stage": "scroll", "n": i, "window_ms": 0, "scrolled_px": 0, "raf": {"n": 0}})
             continue

@@ -51,6 +51,8 @@ def fixture(variant):
             run["tiers"]["typical"]["swipes"] = [T.swipe(40.0, i, T.late(60, 45, 66.67)) for i in range(3)]
             run["tiers"]["typical-nocam"]["swipes"] = [T.swipe(70.0, i, T.late(60, 45, 66.67)) for i in range(3)]
             run["tiers"]["light"]["page"]["usable"]["first_screen_cards"] = 5     # light's open not measured
+        elif variant == "mixed-scroll":
+            run["tiers"]["light"]["swipes"][0]["scrolled_px"] = 0
         elif variant == "capped":
             run["proc_mono"], run["engine_mono"] = 20.0, 26.0
         elif variant == "zoom":
@@ -87,7 +89,7 @@ def fixture(variant):
 
 
 VARIANTS = ["B", "A", "premium", "E", "capped", "zoom", "raf-only", "even", "missing-run", "pre-v10", "no-touch", "no-swipes",
-            "lost-one", "lost-all"]
+            "lost-one", "lost-all", "mixed-scroll"]
 
 
 def ts_grades(summaries):
@@ -270,6 +272,8 @@ class Parity(unittest.TestCase):
         self.assertEqual(letters["premium"], "A")        # heavy good, not premium
         self.assertEqual(letters["B"], "B")
         self.assertEqual(letters["E"], "E")
+        self.assertEqual(self.ts["mixed-scroll"]["bands"]["light"]["scroll"], G.BELOW)
+        self.assertEqual(self.sums["mixed-scroll"]["runs"]["graded"], 3)
         self.assertEqual(letters["capped"], "C")
         self.assertIsNone(letters["zoom"])
         self.assertTrue(self.reps["raf-only"]["grade"]["provisional"])

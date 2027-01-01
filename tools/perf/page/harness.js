@@ -842,7 +842,7 @@
     removeEventListener("scroll", onScroll);
     if (first === null) {
       log({ t: "step", stage: "scroll", n: i, window_ms: 0, scrolled_px: 0, raf: { n: 0 } });
-      throw new Error("invalid swipe: no movement");
+      return;  // Finish the other swipes. The report scores mixed movement as slow.
     }
     const windowMs = Math.min(cap, last - first + V.vsync);
     const stamps = frames.list.filter((t) => t <= first + windowMs);

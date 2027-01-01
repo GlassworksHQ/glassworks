@@ -491,6 +491,7 @@ def scroll_frames(swipes):
     (evicted) gives rAF only, the others still give both. If no swipe has SurfaceFlinger's data, the
     run rests on rAF only (`raf_only`), which misses frames the compositor drops; the grade is then
     provisional."""
+    stationary = sum(sw.get("scrolled_px") == 0 for sw in swipes)
     moved_all = [sw for sw in swipes if sw.get("scrolled_px")]
     if not moved_all:
         return {"error": "the page didn't scroll" if swipes else "no swipes"}
@@ -498,7 +499,7 @@ def scroll_frames(swipes):
     # slow start (smoke6 and s1v4, protocol 1: light's 380 px of scrolling ended every swipe at about
     # 380 ms). It isn't the same flick as the others: left out, and counted.
     moved = [sw for sw in moved_all if not sw.get("hit_edge")]
-    if not moved:
+    if not moved and not stationary:
         return {"error": "every swipe reached the end of the page"}
     raf, sf, sf_swipes, period = [], [], 0, None
     for sw in moved:
@@ -526,6 +527,9 @@ def scroll_frames(swipes):
         chosen, source, limited = raf_st, "raf", "main-thread"
     else:
         chosen, source, limited = sf_st, "surfaceflinger", "equal"
+    # Keep real frame timings for the gestures that moved, separately from the failed gestures.
+    if stationary:
+        chosen = dict(chosen, stationary_swipes=stationary)
     firsts = [sw["first_scroll_ms"] for sw in moved if sw.get("first_scroll_ms") is not None]
     return {"frames": chosen, "source": source, "limited_by": limited, "sf_valid": sf_swipes == len(moved),
             "sf_swipes": sf_swipes, "raf_only": not sf_swipes, "swipes_at_edge": len(moved_all) - len(moved),
@@ -808,10 +812,10 @@ def invalid_swipe(c, service_times):
     """Only the graded views. From the first swipe through dialog cleanup there are no
     intentional service calls. The preceding toggle taps and later HLS copies are separate."""
     for tier, entry in (c.get("tiers") or {}).items():
-        if any(s.get("scrolled_px") == 0 for s in entry.get("swipes") or []):
-            return f"{tier}: invalid swipe (no movement)"
-        if "invalid swipe:" in (entry.get("error") or ""):
-            return f"{tier}: invalid swipe (unsafe start or unexpected dialog)"
+        error = entry.get("error") or ""
+        if "invalid swipe:" in error:
+            why = "unexpected dialog" if "unexpected dialog" in error else "unsafe start"
+            return f"{tier}: invalid swipe ({why})"
         swipes = [(at, at + duration) for view, at, kind, duration in c.get("gestures_sent", [])
                   if view == tier and kind == "swipe"]
         if swipes and service_times:
@@ -820,7 +824,28 @@ def invalid_swipe(c, service_times):
             end = entry.get("swipe_audit_end") or entry.get("done_at") or max(t for _, t in swipes)
             if any(start <= t <= end for t in service_times):
                 return f"{tier}: invalid swipe (unexpected service call)"
+        steps = entry.get("swipes") or []
+        if steps and all(s.get("scrolled_px") == 0 for s in steps):
+            return f"{tier}: invalid swipe (no movement on all {len(steps)} swipes)"
     return None
+
+
+def swipe_replacement(run_dir, requested):
+    """After the planned rounds, repeat only a single swipe-invalid round, in its original order.
+    Never retry a slow score, a lost page, an interrupted test or a replacement."""
+    paths = glob.glob(os.path.join(run_dir, "refstart-*.json"))
+    if len(paths) != requested:
+        return None
+    service_times = []
+    fake_ha_log(os.path.join(run_dir, "fakeha.jsonl"), service_times)
+    invalid = []
+    for path in paths:
+        raw = read_json(path)
+        if raw.get("error") or not 1 <= raw["run"] <= requested:
+            return None
+        if invalid_swipe(raw, service_times):
+            invalid.append(raw["run"])
+    return invalid[0] if len(invalid) == 1 else None
 
 
 def reference_run(c, service_times=()):
@@ -893,6 +918,7 @@ median_band = G.median_band
 def frame_facts(st):
     """The frame stats a band reads (and their count); a timed-out view's run says so (#202)."""
     return dict({k: st.get(k) for k in ("p95_ms", "jank_pct", "frozen_pct", "fps", "n")},
+                **({"stationary_swipes": st["stationary_swipes"]} if st.get("stationary_swipes") else {}),
                 **({"timed_out": True} if st.get("timed_out") else {}), **({"lost": True} if st.get("lost") else {}))
 
 
@@ -1104,6 +1130,8 @@ def task_phrase(task, s_):
     if task == "tap":
         return f"taps take {med('inp_ms'):.0f} ms to show" if med("inp_ms") is not None else "taps weren't measured"
     if task == "scroll":
+        if any(f.get("stationary_swipes") for f in (s_ or {}).get("scroll_runs", [])):
+            return "some swipes didn't move the page"
         sc = (s_ or {}).get("scroll") or {}
         if not sc.get("fps") or sc["fps"]["median"] is None:
             return "scrolling wasn't measured"
@@ -1787,7 +1815,7 @@ def coverage_reasons(ref, attempted, touch=True, settled=(), unmeasured=None):
     return out
 
 
-def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
+def grade_part(device, refs, requested, fake_log, transport_of, net_of):
     """The graded part of a report from its graded runs (reference_run's records) and the run's device: the reference
     summary, the grade with its provisional reasons and headline, and the camera video's path and the test network
     (transport_of(ref), net_of(ref, transport): from the run's files, or from a stored report). build() and
@@ -1810,7 +1838,7 @@ def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
         reasons.append("the kiosk's own page never finished loading in a graded run (Home Assistant down?)")
     unmeasured = []
     settled = grade["missing"] if "missing_settled_by" in grade else ()
-    reasons += coverage_reasons(ref, attempted, touch, settled, unmeasured)
+    reasons += coverage_reasons(ref, requested, touch, settled, unmeasured)
     if device.get("engine") == "vitro" and ref:
         # A Vitro build whose cameras don't report to Clarity (before ClarityCameras) logs no camera line: it played a
         # camera over MJPEG only, and the reference views' cameras are WebRTC, so the task is missing, under the rules for
@@ -1873,6 +1901,9 @@ def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
         # No reference dashboard was measured (--skip-reference, or no graded run left a file): there is
         # nothing to grade, so no letter, not an E.
         grade.update(grade=None, meaning=None, refused="the reference dashboards weren't measured")
+    if ref and ref["graded_runs"] != requested:
+        grade.update(grade=None, meaning=None,
+                     refused=f"not graded, {ref['graded_runs']} of {requested} required rounds were valid")
     if reasons:
         grade["provisional"] = True
         grade["provisional_reasons"] = reasons
@@ -1895,7 +1926,8 @@ def build(run_dir, apks=(), budgets=None):
     fake_log = fake_ha_log(os.path.join(run_dir, "fakeha.jsonl"), service_times)
     refs = [reference_run(c, service_times) for c in raw_refs]
     plan = read_json(os.path.join(run_dir, "plan.json")) if os.path.exists(os.path.join(run_dir, "plan.json")) else {}
-    attempted = max(len(refs), plan.get("runs") or 0) if refs or plan.get("runs") else 0
+    requested = plan.get("runs") or len(refs)
+    attempted = max(len(refs), requested, plan.get("attempted", 0))
     cold = [coldstart_run(read_json(p)) for p in files("coldstart-*.json")]
     idles, ref_idles = {}, {}
     for p in files("idle-*.json"):
@@ -1905,7 +1937,7 @@ def build(run_dir, apks=(), budgets=None):
         # A path (--budgets) or nothing: the frame's own file over the default.
         budgets = load_budgets(device["frame"], budgets)
 
-    graded, grade, transport, net = grade_part(device, refs, attempted, fake_log,
+    graded, grade, transport, net = grade_part(device, refs, requested, fake_log,
                                                lambda ref: webrtc_transport(run_dir, ref),
                                                lambda ref, t: test_network(run_dir, ref, t))
     ref = graded["reference"]
@@ -1939,6 +1971,7 @@ def build(run_dir, apks=(), budgets=None):
         "clarity": recorded_clarity(ref),
         "measured_on": device.get("measured_on"),
         "runs_attempted": attempted,
+        **({"runs_requested": requested} if requested != attempted else {}),
         "frame": {"id": device["frame"], "name": name,
                   "device": {k: v for k, v in device.items() if k not in ("frame", "frame_name", "app", "measured_on")},
                   "app": dict(device["app"], geckoview=gv)},
@@ -1986,7 +2019,8 @@ def regrade_report(rep):
     frame = out["frame"]
     device = dict(frame.get("device") or {}, frame=frame["id"], frame_name=frame.get("name"), app=frame.get("app") or {},
                   measured_on=out.get("measured_on"))
-    graded, grade, _, _ = grade_part(device, refs, out.get("runs_attempted") or len(refs), out.get("fake_ha"),
+    requested = out.get("runs_requested") or out.get("runs_attempted") or len(refs)
+    graded, grade, _, _ = grade_part(device, refs, requested, out.get("fake_ha"),
                                      lambda ref: out.get("webrtc_transport"), lambda ref, t: out.get("test_network"))
     ref = graded["reference"]
     band = censoring_band(refs)
@@ -2593,13 +2627,23 @@ def markdown(rep):
                 errs = s_[f"{what}_errors"]
                 if errs:
                     out.append(f"{t}: {what} not measured in {len(errs)} run(s) ({'; '.join(sorted(set(errs)))}).")
+        required = rep.get("runs_requested", rep.get("runs_attempted", ref["graded_runs"]))
+        if ref["graded_runs"] < required:
+            out.append(f"{required - ref['graded_runs']} of {required} graded runs failed or are missing.")
         if ref["errors"]:
             out.append(f"Failed runs, not graded: {len(ref['errors'])} ({'; '.join(sorted(set(ref['errors'])))}).")
+        if "runs_requested" in rep:
+            out.append(f"One replacement round attempted. {ref['graded_runs']} valid rounds out of "
+                       f"{rep['runs_attempted']} attempts for {rep['runs_requested']} required.")
         if "never-finished" in ref["own_page_states"]:
             out.append("Some runs opened the reference dashboards before the kiosk's own page finished loading.")
         for t, s_ in ref["tiers"].items():
             if "scroll" in na:
                 break                        # rubric 2: no scroll graded, so no word on its swipes (CodeRabbit on #776)
+            stationary = sum(r.get("stationary_swipes", 0) for r in s_.get("scroll_runs", []))
+            if stationary:
+                out.append(f"{t}: {stationary} stationary swipe(s). Each affected round scores slow for scrolling "
+                           "on this view. Frame timings cover the swipes that moved.")
             k = sum(s_["scroll_raf_only"])
             if k:
                 out.append(f"{t}: scrolling from rAF only in {k} run(s): SurfaceFlinger's history didn't cover any of "
@@ -2766,12 +2810,16 @@ def ram_markdown(ram):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run_dir")
+    ap.add_argument("--replacement", type=int, help="print the one round to replace after this many rounds, if any")
     ap.add_argument("--apk", action="append", default=[])
     ap.add_argument("--budgets", default=None, help="a frame's budgets file; default frames/<id>/budgets.json, else tools/perf/budgets.json")
     ap.add_argument("--keep-apk", action="store_true", help="keep the apk sizes of the existing report.json (run.sh --idle-only)")
     ap.add_argument("--out", default=None, help="write report.json and report.md here (default: the run directory)")
     ap.add_argument("--app-version", default=None, help="show this label as the app's version (never graded)")
     a = ap.parse_args()
+    if a.replacement is not None:
+        print(swipe_replacement(a.run_dir, a.replacement) or "")
+        return
     rep = build(a.run_dir, a.apk, a.budgets)
     old = os.path.join(a.run_dir, "report.json")
     if a.keep_apk and not a.apk and os.path.exists(old):

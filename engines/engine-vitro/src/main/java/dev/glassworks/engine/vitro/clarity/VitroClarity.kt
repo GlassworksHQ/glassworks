@@ -957,7 +957,7 @@ class VitroClarity internal constructor(
         if (f0 == null) {
             line(JSONObject().put("t", "step").put("stage", "scroll").put("n", i).put("window_ms", 0).put("scrolled_px", 0)
                 .put("raf", JSONObject().put("n", 0)))
-            error("invalid swipe: no movement")
+            return  // Finish the other swipes. The report scores mixed movement as slow.
         }
         val windowMs = minOf(cap, l0!! - f0 + v.vsync)
         val stamps = framesIn(f0, f0 + windowMs)

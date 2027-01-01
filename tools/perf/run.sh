@@ -49,6 +49,7 @@
 #   on this computer's LAN address (the one the camera video uses, webrtc.media_address), on that address only and
 #   only for the run, and the panel reaches it over the network.
 #
+# Graded runs need Glassworks 1.3.0 or newer. At most one replacement round for an invalid swipe.
 # Usage: tools/perf/run.sh --frame aqara-s1-plus [--name "Aqara S1 Plus"] [--serial S] [--runs 3] [--out DIR]
 #          [--package P] [--activity A]   # the app (default: the frame's, from its frame data; else sh.edm.s1kiosk);
 #                                         # its activity is read from the device unless given
@@ -190,6 +191,19 @@ fi
 # GW_PERF_TIME_SCALE (clock.py) is for the off-device tests: refused on a real device here, before
 # anything else on it is touched. Without it, this asks the device nothing.
 python3 "$HERE/clock.py" --check || exit 2
+# The first release with checked swipes is 1.3.0 (AppVersionCode.kt). Refuse before
+# launching the app, taking the hold, changing engines or preparing any fixtures.
+if [ "$REF" = 1 ] && [ -z "$IDLE_ONLY" ]; then
+  code=$(sh_dev dumpsys package "$PACKAGE" | awk '/^[[:space:]]*versionCode=[0-9]+/ && !seen++ { sub(/.*versionCode=/,""); print $1 }')
+  if ! [[ "$code" =~ ^[0-9]+$ ]]; then
+    echo "Clarity could not read the installed Glassworks version." >&2
+    exit 2
+  fi
+  if [ "$code" -lt 10300 ]; then
+    echo "This app is too old for this Clarity version, update Glassworks to 1.3.0 or newer" >&2
+    exit 2
+  fi
+fi
 # The activity that takes the kiosk's extras (perfrun.py Device.resolve_activity): read once from the
 # device, unless --activity names it. The S1's is .MainActivity, the generic app's dev.glassworks.MainActivity.
 if [ -z "$ACTIVITY" ]; then
@@ -544,7 +558,7 @@ fi
 
 if [ "$REF" = 1 ]; then
   FALLBACK=$(python3 -c 'import json,sys; print(",".join(json.load(open(sys.argv[1])).get("FALLBACK", {})))' "$HERE/page/tiers.json")
-  # How many graded runs were attempted, so a run that left no file still counts against the grade.
+  # Keep the required sample size even when an attempt leaves no file or one round is replaced.
   printf '{"runs": %d}\n' "$RUNS" > "$OUT/plan.json"
   # The graded part. The kiosk shows the reference dashboard's start view as its test dashboard; each
   # run force-stops it, times the restart to that view being usable, then opens the four reference
@@ -557,7 +571,20 @@ if [ "$REF" = 1 ]; then
   }
   DASHBOARD_OK=0
   sleep "$SWITCH_SETTLE"
-  for k in $(seq 1 "$RUNS"); do
+  for k in $(seq 1 "$((RUNS + 1))"); do
+    order_run=$k
+    if [ "$k" -gt "$RUNS" ]; then
+      # Include service calls still queued for the log before deciding on the single replacement.
+      if ! curl -fsS --max-time 150 "$HA_URL/clarity/flush?timeout=120" |
+          python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("ok") else 1)'; then
+        log "could not flush the fixture log to check swipes; skipping the replacement"
+        break
+      fi
+      order_run=$(python3 "$HERE/report.py" "$OUT" --replacement "$RUNS")
+      [ -n "$order_run" ] || break
+      log "replacing swipe-invalid round $order_run once, in the same view order"
+      printf '{"runs": %d, "attempted": %d}\n' "$RUNS" "$k" > "$OUT/plan.json"
+    fi
     # The hold and the test dashboard again before every later run (#1609): an app that crashed since can come back
     # without them, on its own dashboard, and every run after that would fail. One that still has them says "already"
     # and changes nothing. testdash.jsonl is for the report: a crash in between isn't a clean run.
@@ -574,14 +601,14 @@ if [ "$REF" = 1 ]; then
         sleep "$SWITCH_SETTLE"
       fi
     fi
-    log "graded run $k/$RUNS: restart to the reference dashboard, then the four reference dashboards"
+    log "graded run $order_run/$RUNS: restart to the reference dashboard, then the four reference dashboards"
     thermal "refstart-$k"
     # Protocol 6: then the camera pages' HLS copies, the fallback (detail, not graded).
-    if run refstart --run "$k" --settle "$COLD_SETTLE" --url "$HA_URL" \
+    if run refstart --run "$k" --order-run "$order_run" --settle "$COLD_SETTLE" --url "$HA_URL" \
       --vsync "$VSYNC" --taps "$TAPS" --between-quiet "$BETWEEN_QUIET" --fallback "$FALLBACK"; then
       # RAM at idle on the typical reference dashboard, opened with no nonce: nothing is timed and
       # the live updates stay off (docs/perf.md, "RAM").
-      log "idle on the typical reference dashboard $k/$RUNS"
+      log "idle on the typical reference dashboard $order_run/$RUNS"
       run idle --label ref-idle --run "$k" --url "$HA_URL/clarity-ref/typical" \
         --settle "$IDLE_SETTLE" --window "$IDLE_WINDOW"
     else

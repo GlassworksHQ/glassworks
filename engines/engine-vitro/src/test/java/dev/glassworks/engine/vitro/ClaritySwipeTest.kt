@@ -45,7 +45,8 @@ class ClaritySwipeTest {
             holdFirstBuildForStatesMs = 0
             useTestSession(accessToken = { FakeHaServer.TOKEN })
         }
-        val harness = VitroClarity("http://homeassistant.local", view, store, "light")
+        val lines = mutableListOf<String>()
+        val harness = VitroClarity("http://homeassistant.local", view, store, "light", log = { lines.add(it) })
         view.attachClarity(harness)
         activity.setContentView(view)
         val cards = JSONArray()
@@ -58,6 +59,12 @@ class ClaritySwipeTest {
         val y = loc[1] + view.height * 85 / 100
         assertEquals(1024, view.width)
         harness.checkSwipeStart(loc[0] + VitroClarity.swipeX(view.width, 1.0), y)
+        // A stationary gesture on a checked start still leaves the next swipe measurable.
+        ReflectionHelpers.setField(harness, "c", JSONObject("""{"PHASES":{"repositionStillMs":0,"swipeWaitMs":0,"swipeMs":300}}"""))
+        repeat(2) { i ->
+            ReflectionHelpers.callInstanceMethod<Unit>(harness, "swipe", ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType!!, i))
+        }
+        assertEquals(2, lines.count { it.contains("\"scrolled_px\":0") })
         // Use the center of a rendered tile. A fixed y can also fall in a horizontal gap.
         val rendered = ReflectionHelpers.callInstanceMethod<Map<Int, Pair<*, View>>>(harness, "currentCards")
         val tile = rendered.values.first { it.second.isShown && it.second.height > 0 }.second

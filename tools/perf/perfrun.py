@@ -1177,7 +1177,7 @@ def cmd_coldstart(dev, a):
         # The frontend keeps a view it has shown (hui-root's _viewCache): the graded open of that view
         # would skip building it.
         sys.exit(f"--warmup-tier {a.warmup_tier} is also graded; a view shown twice is cached the second time")
-    turn = (a.run - 1) % len(base) if base else 0
+    turn = ((a.order_run or a.run) - 1) % len(base) if base else 0
     # A frame without touch (its design/installer.json says so): nobody scrolls it, so its graded views get no swipes,
     # and the scroll isn't graded (rubric.json no_touch). The taps still go: injected taps reach the page there.
     touch = P.frame_touch(FRAMES, a.frame)
@@ -2329,6 +2329,7 @@ def main():
     ap.add_argument("--name", default=None, help="device: the frame's display name for the report")
     ap.add_argument("--out", required=True)
     ap.add_argument("--run", type=int, default=0)
+    ap.add_argument("--order-run", type=int, help="reuse the replaced round's view order")
     ap.add_argument("--url")
     ap.add_argument("--nonce")
     ap.add_argument("--taps", type=int, default=0)

@@ -86,8 +86,12 @@ def regrade(run_dir):
         # testdash.jsonl is there, but not all of it: the new report would leave out what the stored one says.
         if (old or {}).get("test_dashboard") and dashboard and dashboard != old["test_dashboard"]:
             lost.append("some of testdash.jsonl (report.json has other runs in test_dashboard)")
-        # Without plan.json the runs attempted are the files there: only fewer than the report counted is a loss.
-        if ((old or {}).get("runs_attempted") or 0) > len(refstarts) and not os.path.exists(os.path.join(run_dir, "plan.json")):
+        # The file count alone cannot distinguish a replacement from an extra required round.
+        plan_path = os.path.join(run_dir, "plan.json")
+        requested = (old or {}).get("runs_requested")
+        if requested and (not os.path.exists(plan_path) or R.read_json(plan_path).get("runs") != requested):
+            lost.append(f"plan.json (report.json has runs_requested {requested})")
+        elif ((old or {}).get("runs_attempted") or 0) > len(refstarts) and not os.path.exists(plan_path):
             lost.append(f"plan.json (report.json has runs_attempted {old['runs_attempted']})")
         if lost:
             sys.exit(f"{run_dir}: raw files the report.json was built from are gone: {', '.join(lost)}. Nothing written. "

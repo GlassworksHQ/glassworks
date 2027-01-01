@@ -864,3 +864,19 @@ test("swipes start in the same masonry gap as Vitro and reject cards and overlay
   target = column;
   assert.equal(S.swipeGutter({ elementFromPoint: () => ({}) }, layout, 343, 510), false);
 });
+
+test("a stationary swipe records zero and leaves the next swipe measurable", async () => {
+  const src = readFileSync(new URL("../page/harness.js", import.meta.url), "utf8");
+  const lines = [];
+  const noop = () => {};
+  const env = {
+    S: { ...S, swipeGutter: () => true }, C: { PHASES: { swipeWaitMs: 0 } }, V: { vsync: 16.67 },
+    scrollTo: noop, scrollY: 0, document: { documentElement: { scrollHeight: 1800 } }, performance,
+    innerHeight: 600, innerWidth: 1024, devicePixelRatio: 1, frames: {}, log: (o) => lines.push(o),
+    addEventListener: noop, removeEventListener: noop, currentView: noop, openDialog: noop, sleep: noop,
+  };
+  runInNewContext(src.match(/^  async function swipe\(i\) [^]*?^  }/m)[0], env);
+  await env.swipe(0);
+  await env.swipe(1);
+  assert.deepEqual(lines.filter((l) => l.t === "step").map((l) => l.scrolled_px), [0, 0]);
+});
