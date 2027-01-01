@@ -103,7 +103,7 @@ test("each reference dashboard has at least everything the one below it has", ()
 
 // Execute the harness's view driver and positioning code with synthetic card rectangles.
 // Only the tasks themselves are stubs. The trace pins the order on main before the viewport fix.
-async function viewTrace(width, height, view, { touch = true, disappear = false } = {}) {
+async function viewTrace(width, height, view, { touch = true, disappear = false, accidentalDialog = false } = {}) {
   const source = readFileSync(new URL("../page/harness.js", import.meta.url), "utf8");
   const tasks = [];
   let y = 0;
@@ -145,7 +145,7 @@ async function viewTrace(width, height, view, { touch = true, disappear = false 
       assert.ok(group.includes(toggle) && group.every(env.inView));
       tasks.push("updates");
     },
-    input: () => tasks.push("tap"), swipe: () => tasks.push("swipe"), dialogs: (entities) => { if (entities.length) tasks.push("dialogs"); },
+    input: () => tasks.push("tap"), openDialog: () => accidentalDialog, swipe: () => tasks.push("swipe"), dialogs: (entities) => { if (entities.length) tasks.push("dialogs"); },
     camerasStart: () => { if (count) tasks.push("camera start"); }, camerasEnd: () => tasks.push("camera end"),
   };
   const functions = [
@@ -160,6 +160,10 @@ async function viewTrace(width, height, view, { touch = true, disappear = false 
   await env.openView({ view, taps: 10, ...(T.FALLBACK[view] ? { swipes: 0, dialogs: 0 } : touch ? {} : { swipes: 0 }) });
   return { tasks, hidden: videos.filter((v) => v.occluded).length };
 }
+
+test("an unintended dialog stops the view before timed More Info", async () => {
+  await assert.rejects(viewTrace(1024, 600, "light", { accidentalDialog: true }), /invalid swipe: unexpected dialog/);
+});
 
 test("protocol 1 keeps camera playback concurrent on the published layouts", async () => {
   for (const [frame, width, height] of [["S1", 960, 480], ["Shelly XL", 1280, 800], ["Mirror", 720, 1280], ["Pixel Tablet", 1280, 800]]) {
@@ -844,4 +848,19 @@ test("settleLoop: closes one open at the limit before it stops, and counts dialo
   // A show HA holds to the limit: not clean, its entity said.
   r = await run([{ pending: ["climate.clarity_0"], open: false, history: true }], 200);
   assert.deepEqual([r.clean, r.pending, r.closed], [false, ["climate.clarity_0"], 0]);
+});
+
+test("swipes start in the same masonry gap as Vitro and reject cards and overlays", () => {
+  for (const [width, dpr, expected] of [[360, 1, 4], [720, 1, 360], [960, 1.5, 482], [1024, 1, 343], [1280, 1, 640]]) {
+    assert.equal(S.swipeX(width, dpr), expected);
+  }
+  const columns = {}, column = { parentElement: columns, classList: { contains: (c) => c === "column" } };
+  let target = column;
+  const layout = { shadowRoot: { getElementById: () => columns, elementFromPoint: () => target } };
+  const doc = { elementFromPoint: () => layout };
+  assert.ok(S.swipeGutter(doc, layout, 343, 510));
+  target = { parentElement: column, localName: "hui-card" };
+  assert.equal(S.swipeGutter(doc, layout, 343, 510), false);
+  target = column;
+  assert.equal(S.swipeGutter({ elementFromPoint: () => ({}) }, layout, 343, 510), false);
 });

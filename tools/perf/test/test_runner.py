@@ -264,7 +264,7 @@ class Runner(unittest.TestCase):
         shell = [c[len("shell "):] for c in self.commands if c.startswith("shell ")]
         inputs = sorted({c for c in shell if c.startswith("input ")})
         # Taps on the toggle and swipes where the page asked, with its coordinates: nothing else.
-        self.assertEqual(inputs, ["input keyevent KEYCODE_WAKEUP", "input swipe 720 612 720 108 300", "input tap 720 360"])
+        self.assertEqual(inputs, ["input keyevent KEYCODE_WAKEUP", "input swipe 482 612 482 108 300", "input tap 720 360"])
         self.assertEqual(sum(1 for c in shell if c == "input tap 720 360"), 12)    # 2 on each page and HLS copy (#202)
         self.assertEqual(sum(1 for c in shell if c.startswith("input swipe ")), 8)            # 2 on each page; none on a copy
         forbidden = re.compile(r"(^|[;&|]\s*)(settings|svc|cmd|setprop|am broadcast|pm (?!path\b))|--ez (?!test_hold )")   # no pane is switched without --pane-ram
@@ -1695,8 +1695,13 @@ class Gestures(unittest.TestCase):
 
     def test_good_requests(self):
         self.assertEqual(perfrun.gesture({"t": "input-ready", "x": 720, "y": 360, "taps": 10}, self.SIZE), ("input tap 720 360", 10))
-        self.assertEqual(perfrun.gesture({"t": "swipe-ready", "x": 720, "y1": 612, "y2": 108, "ms": 300}, self.SIZE),
+        self.assertEqual(perfrun.gesture({"t": "swipe-ready", "checked": True, "x": 720, "y1": 612, "y2": 108, "ms": 300}, self.SIZE),
                          ("input swipe 720 612 720 108 300", 1))
+
+    def test_old_harness_without_a_checked_start_cannot_request_a_swipe(self):
+        for checked in (None, False, "true"):
+            request = {"t": "swipe-ready", "x": 720, "y1": 612, "y2": 108, "ms": 300, "checked": checked}
+            self.assertIsNone(perfrun.gesture(request, self.SIZE)[0])
 
     def test_bad_requests_are_refused_not_raised(self):
         bad = [{"t": "swipe-ready", "x": 720, "y1": 612, "y2": 108},                     # no ms (a KeyError before)
@@ -1714,6 +1719,15 @@ class Gestures(unittest.TestCase):
             self.assertIsNone(cmd, pl)
             self.assertIsInstance(why, str)
         self.assertEqual(perfrun.gesture({"t": "input-ready", "x": 1, "y": 1, "taps": 1}, None), (None, "the screen size is unknown"))
+
+    def test_unchecked_swipe_stops_the_round_before_injection(self):
+        tmp = tempfile.mkdtemp()
+        legacy = {"t": "swipe-ready", "n": 0, "x": 720, "y1": 612, "y2": 108, "ms": 300}
+        proc, run = refstart(tmp, FAKE_BAD_SWIPE=json.dumps(legacy))
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("invalid swipe", run["error"])
+        with open(os.path.join(tmp, "state", "commands.log")) as f:
+            self.assertNotIn("input swipe", f.read())
 
     def test_a_bad_swipe_line_is_an_error_on_that_page_and_nothing_is_sent(self):
         tmp = tempfile.mkdtemp()

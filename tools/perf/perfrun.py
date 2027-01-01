@@ -939,6 +939,8 @@ def gesture(pl, size, max_taps=MAX_TAPS):
         return None, f"a swipe at {x!r}, {y1!r} to {y2!r} is not whole pixels on the {w}x{h} screen"
     if not _whole(ms, *GESTURE_MS):
         return None, f"a swipe of {ms!r} ms is not {GESTURE_MS[0]} to {GESTURE_MS[1]} ms"
+    if pl.get("checked") is not True:
+        return None, "invalid swipe: this harness did not check the start point"
     return f"input swipe {x} {y1} {x} {y2} {ms}", 1
 
 
@@ -1675,6 +1677,10 @@ def cmd_coldstart(dev, a):
             if cmd and t == "swipe-ready":
                 entry["swipes_asked"] = entry.get("swipes_asked", 0) + 1
             if cmd is None:
+                # Stop an older harness before it keeps requesting unchecked gestures.
+                if t == "swipe-ready" and n.startswith("invalid swipe:"):
+                    res["error"] = n
+                    return True
                 # Not sent: the page asked for something off the screen or malformed. That page isn't graded.
                 entry["error"] = f"bad {t} line: {n}"
                 print(f"  {tier}: {entry['error']}", file=sys.stderr)
@@ -1696,6 +1702,9 @@ def cmd_coldstart(dev, a):
         elif t in ("done", "error"):
             st["live"] = st["view_open"] = False
             entry["done_at"] = round(C.now(), 3)
+            if entry.get("swipes_asked"):
+                # The same unscaled clock as gestures_sent and the fake's service calls.
+                entry["swipe_audit_end"] = time.time()
             if st["sf_reads"]:
                 st["sf_reads"].stop()              # a window that never got its step line
                 st["sf_reads"] = None

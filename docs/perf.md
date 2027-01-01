@@ -775,7 +775,13 @@ Each view runs in phases, one log line per event:
    change back, as HA does.
 5. **Scroll.** 6 swipes while the updates still run. Before each, the view jumps back to its top and
    waits 0.5 s still; each swipe is then the same flick down the view, from 85% to 15% of the
-   screen's height in 300 ms. The fling is included.
+   screen's height in 300 ms. The fling is included. Both engines start in the same gap in
+   the reference dashboard. For two or four columns this is the center, for three the gap after
+   the first column, and for one the left margin. Each harness checks the start before every
+   swipe. The runner refuses unchecked swipes, so Vitro needs an app with this check.
+   An obstructed start, a swipe with zero movement, an unexpected dialog, or a service call
+   from the first swipe through the end of the view invalidates the entire round. The report
+   keeps the reason and excludes that round from every median. The earlier toggle taps still count.
 6. **More-info dialogs** (#211). Back at the view's top, while the updates still run, HA's
    more-info dialog of a light, a thermostat and a sensor with its history graph, one after the
    other: each opened as a tile's tap opens it, timed until it has settled, read for 1 s, closed again
@@ -2590,7 +2596,7 @@ load) and `t`:
 | `measure` | `stage`, `n`. A window starts. For `updates`, the live check: `moving`, `offscreen`, `targets`, `update_every_ms` |
 | `step` | `stage` (`updates`, `scroll`, or a ladder family), `n`, `window_ms` (the window's length on the page's clock), `raf` (frame stats). For `updates`: `t0` (the window's start on the page's clock), `pacing_ms` (the stretch `raf_times` covers), `from` (`sent`: the changes start when the fake sent them), `stream_at_ms` (when the harness asked for the stream), `raf_times` and `changes` (`[sent, arrived, transition ms, kind, tick]`: every change the fake sent up to the window's end, from its schedule; `arrived` and `tick` are `null` for one that hadn't reached the page when the window was logged; kind 0 a sensor value, 2 an on/off change (1, the clock, was protocol 3's); tick, the animation frame it was drawn in), all ms after `t0`. For `scroll`: `scrolled_px`, `hit_edge`, `changes_during`, `first_scroll_ms`, `raf_intervals`. The runner reads SurfaceFlinger |
 | `input-ready` | `x`, `y` (device pixels), `taps`. The runner taps |
-| `swipe-ready` | `n`, `x`, `y1`, `y2` (device pixels), `ms`. The runner swipes once |
+| `swipe-ready` | `n`, `x`, `y1`, `y2` (device pixels), `ms`, `checked: true`. The runner swipes once only after the harness confirms the gap is clear |
 | `input` | `stage`, `method`, `taps`, `values`, `inp_ms` |
 | `camera` | Views with streams (#174), logged before the swipes: `stage`, `path` (`web_rtc` or `hls`, protocol 6), `window_ms`, `t0_ms` and `nav_ms` (the window's start and the navigation, page clock; protocol 8), `fps`, `expected`, `found`, and per stream `w`, `h`, `first_frame_ms` (after the navigation), `shown_pct`, `max_gap_ms`, `stall_total_ms`, `frames` (presented, from the decoder), `callbacks` (`requestVideoFrameCallback`), `decoded`, `dropped`, `waiting`, `source`, `stall_presented` (frames presented inside the stalls, from rVFC's `presentedFrames`; `null` without rVFC), `gaps_source` (`webrtc`, `webrtc (bound)`, `webrtc (no freeze counts: n/a)`, `rvfc` or `timeupdate`: where `max_gap_ms` and `stall_total_ms` come from), `stalls_at` (where the stalls were, page clock), `callback_gaps` (WebRTC, protocol 8: the frame callbacks' `max_gap_ms`, `stall_total_ms`, `presented`, `callbacks`, `stalls_at`; detail), `span_ms` (WebRTC: the receiver samples' span, which shown is over), `path`, `others` (the camera's other players: `path`, `first_frame_ms`, `connected`), `webrtc` (WebRTC only: `stats.js` `webrtcStats`); then `fetches` (`segment` and `playlist`: `n`, `queued_ms`, `wait_ms`, `total_ms`, each `median`, `p95`, `max`; `segment.kb`, `segment.arrival_gap_max_ms`; `streams`) |
 | `dialog` | Clarity v3 (#211), one per more-info dialog, after the swipes (and after a restart with `stage` `warmup`, not graded): `stage` (the view), `n`, `of`, `entity`, `kind` (`light`, `climate`, `sensor`), `graph` (whether it has a history graph), `mode` (`bottom-sheet` or `dialog`, as HA showed it), `show_duration_ms` (its show animation, as the page computed it), `reduced_motion`, `opened`, `open_ms`, `shown_ms`, `graph_ms`, `settled_ms` (all after the tile's event; `null` when it didn't happen; `settled_ms`, graded, unrounded), `anim` (the open animation's frame stats), `anim_intervals`, `dropped` (refreshes missed), `longest_frame_ms`, `close_ms`, `close_longest_ms`, `error` and `close_error` (`null`, or why it didn't open, settle or close in time) |

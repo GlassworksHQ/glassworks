@@ -804,7 +804,26 @@ APP_RESTART_NOTE = ("app-restart: Android ignored the force-stop (the app is pro
                     "is timed from that new process's start, as with a force-stop.")
 
 
-def reference_run(c):
+def invalid_swipe(c, service_times):
+    """Only the graded views. From the first swipe through dialog cleanup there are no
+    intentional service calls. The preceding toggle taps and later HLS copies are separate."""
+    for tier, entry in (c.get("tiers") or {}).items():
+        if any(s.get("scrolled_px") == 0 for s in entry.get("swipes") or []):
+            return f"{tier}: invalid swipe (no movement)"
+        if "invalid swipe:" in (entry.get("error") or ""):
+            return f"{tier}: invalid swipe (unsafe start or unexpected dialog)"
+        swipes = [(at, at + duration) for view, at, kind, duration in c.get("gestures_sent", [])
+                  if view == tier and kind == "swipe"]
+        if swipes and service_times:
+            start = min(at for at, _ in swipes)
+            # Even a timed-out view without a done line may have sent a service call during input.
+            end = entry.get("swipe_audit_end") or entry.get("done_at") or max(t for _, t in swipes)
+            if any(start <= t <= end for t in service_times):
+                return f"{tier}: invalid swipe (unexpected service call)"
+    return None
+
+
+def reference_run(c, service_times=()):
     """One graded run: restart (protocol 4: process start to the reference dashboard the kiosk comes
     back to being usable; before it, to engine ready), then each reference dashboard."""
     base = {"run": c.get("run"), "ttid_ms": c.get("ttid_ms"), "launch": c.get("launch"), "own_page_state": c.get("own_page_state"),
@@ -865,7 +884,7 @@ def reference_run(c):
     warm = c.get("warmup")
     return dict(base, start_ms=start, start_error=start_error, tiers=tiers, order=order,
                 warmup=None if warm is None else {"tier": warm.get("tier"), "finished": "done" in warm},
-                between=c.get("between") or [], error=c.get("error"))
+                between=c.get("between") or [], error=c.get("error") or invalid_swipe(c, service_times))
 
 
 median_band = G.median_band
@@ -1569,7 +1588,7 @@ CLOCK_RTT_MS = 40
 STREAM_LATE_MS = 200
 
 
-def fake_ha_log(path):
+def fake_ha_log(path, service_times=None):
     """What fakeha.jsonl (run.sh --log) says about the fake Home Assistant: the commands the frontend
     sent, any it didn't know or that failed (the frontend then got an error HA wouldn't send), and how
     late the fake itself sent the stream's changes. None without the file (runs before 2026-11-13).
@@ -1604,6 +1623,8 @@ def fake_ha_log(path):
                 if e["seq"] == 1 or not runs:
                     runs.append(set())
                 runs[-1].add(e["seq"])
+            if service_times is not None and e.get("type") == "call_service" and isinstance(e.get("t"), (float, int)):
+                service_times.append(e["t"])
             if "type" in e and "msg" in e:
                 commands += 1
             if "unknown" in e:
@@ -1870,7 +1891,9 @@ def build(run_dir, apks=(), budgets=None):
     files = lambda pat: sorted(glob.glob(os.path.join(run_dir, pat)))  # noqa: E731
     syn = [synthetic_run(read_jsonl(p)) for p in files("synthetic-*.jsonl")]
     raw_refs = [read_json(p) for p in files("refstart-*.json")]
-    refs = [reference_run(c) for c in raw_refs]
+    service_times = []
+    fake_log = fake_ha_log(os.path.join(run_dir, "fakeha.jsonl"), service_times)
+    refs = [reference_run(c, service_times) for c in raw_refs]
     plan = read_json(os.path.join(run_dir, "plan.json")) if os.path.exists(os.path.join(run_dir, "plan.json")) else {}
     attempted = max(len(refs), plan.get("runs") or 0) if refs or plan.get("runs") else 0
     cold = [coldstart_run(read_json(p)) for p in files("coldstart-*.json")]
@@ -1882,7 +1905,6 @@ def build(run_dir, apks=(), budgets=None):
         # A path (--budgets) or nothing: the frame's own file over the default.
         budgets = load_budgets(device["frame"], budgets)
 
-    fake_log = fake_ha_log(os.path.join(run_dir, "fakeha.jsonl"))
     graded, grade, transport, net = grade_part(device, refs, attempted, fake_log,
                                                lambda ref: webrtc_transport(run_dir, ref),
                                                lambda ref, t: test_network(run_dir, ref, t))

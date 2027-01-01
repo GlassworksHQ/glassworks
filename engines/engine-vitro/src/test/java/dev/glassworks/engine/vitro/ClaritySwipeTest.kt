@@ -1,0 +1,75 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import dev.glassworks.engine.vitro.clarity.VitroClarity
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.util.ReflectionHelpers
+import java.util.concurrent.TimeUnit
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1024dp-h600dp-land-mdpi")
+class ClaritySwipeTest {
+    @get:Rule val noFrontendFetch = NoHaFrontendFetch()
+
+    @Test fun sameGapAsWeb() {
+        assertEquals(4, VitroClarity.swipeX(360, 1.0))
+        assertEquals(360, VitroClarity.swipeX(720, 1.0))
+        assertEquals(482, VitroClarity.swipeX(960, 1.5))
+        assertEquals(343, VitroClarity.swipeX(1024, 1.0))
+        assertEquals(640, VitroClarity.swipeX(1280, 1.0))
+    }
+
+    @Test fun allowsTheGutterAndRefusesCardsAndOverlays() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        val view = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(accessToken = { FakeHaServer.TOKEN })
+        }
+        val harness = VitroClarity("http://homeassistant.local", view, store, "light")
+        view.attachClarity(harness)
+        activity.setContentView(view)
+        val cards = JSONArray()
+        repeat(40) { cards.put(JSONObject().put("type", "tile").put("entity", "switch.clarity_$it")) }
+        val page = JSONObject().put("path", "light").put("cards", cards)
+        view.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(page))), null)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        val loc = IntArray(2)
+        view.getLocationOnScreen(loc)
+        val y = loc[1] + view.height * 85 / 100
+        assertEquals(1024, view.width)
+        harness.checkSwipeStart(loc[0] + VitroClarity.swipeX(view.width, 1.0), y)
+        // Use the center of a rendered tile. A fixed y can also fall in a horizontal gap.
+        val rendered = ReflectionHelpers.callInstanceMethod<Map<Int, Pair<*, View>>>(harness, "currentCards")
+        val tile = rendered.values.first { it.second.isShown && it.second.height > 0 }.second
+        val point = IntArray(2)
+        tile.getLocationOnScreen(point)
+        assertThrows(IllegalStateException::class.java) {
+            harness.checkSwipeStart(point[0] + tile.width / 2, point[1] + tile.height / 2)
+        }
+        val button = View(activity).apply { isClickable = true }
+        view.overlayLayer.visibility = View.VISIBLE
+        view.overlayLayer.addView(button)
+        button.layout(330, 0, 360, view.height)
+        assertThrows(IllegalStateException::class.java) { harness.checkSwipeStart(loc[0] + 343, y) }
+    }
+}

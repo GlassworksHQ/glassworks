@@ -861,6 +861,23 @@ class VitroClarity internal constructor(
 
     private var scrollWatch: ViewTreeObserver.OnScrollChangedListener? = null
 
+    /** Screen coordinates. Only the empty space between cards is a swipe target, even on a card
+     * that handles touches itself without setting isClickable. Never hunt for a different point. */
+    internal fun checkSwipeStart(x: Int, y: Int) {
+        val scroll = view.currentScroll()
+        val cards = currentCards().values
+        fun tappableAt(v: View): Boolean {
+            if (!v.isShown || !rectOf(v).contains(x, y)) return false
+            if (v.isClickable || v.isLongClickable) return true
+            return v is android.view.ViewGroup && (0 until v.childCount).any { tappableAt(v.getChildAt(it)) }
+        }
+        check(!view.moreInfoOpen && !view.sidebar.open && scroll != null && scroll.isShown &&
+            rectOf(scroll).contains(x, y) && !tappableAt(view) && cards.any { rendered(it.second) } &&
+            cards.none { (_, card) -> card.isShown && rectOf(card).contains(x, y) }) {
+            "invalid swipe: start outside the dashboard gutter"
+        }
+    }
+
     private fun swipe(i: Int) {
         val ph = c.getJSONObject("PHASES")
         onMain { view.currentScroll()?.scrollTo(0, 0) }
@@ -868,7 +885,10 @@ class VitroClarity internal constructor(
         val g = onMain {
             val vp = viewport()
             val s = view.currentScroll()
-            Geo(vp.centerX(), (vp.top + vp.height() * 0.85).roundToInt(), (vp.top + vp.height() * 0.15).roundToInt(),
+            val x = vp.left + swipeX((vp.width() / density()).roundToInt(), density())
+            val lo = (vp.top + vp.height() * 0.85).roundToInt()
+            checkSwipeStart(x, lo)
+            Geo(x, lo, (vp.top + vp.height() * 0.15).roundToInt(),
                 s?.let { (it.getChildAt(0)?.height ?: 0) - it.height } ?: 0, s?.scrollY ?: 0)
         }
         var first: Double? = null
@@ -920,7 +940,7 @@ class VitroClarity internal constructor(
         i: Int, g: Geo, ph: JSONObject, first: () -> Double?, last: () -> Double?, appliedAt: () -> Int, down: () -> Double?,
     ) {
         line(JSONObject().put("t", "swipe-ready").put("n", i).put("x", g.x).put("y1", g.lo).put("y2", g.hi)
-            .put("ms", ph.getInt("swipeMs")))
+            .put("ms", ph.getInt("swipeMs")).put("checked", true))
         val cap = ClarityStats.measureMs(v.vsync)
         val end = now() + ph.getDouble("swipeWaitMs")
         while (now() < end) {
@@ -937,7 +957,7 @@ class VitroClarity internal constructor(
         if (f0 == null) {
             line(JSONObject().put("t", "step").put("stage", "scroll").put("n", i).put("window_ms", 0).put("scrolled_px", 0)
                 .put("raf", JSONObject().put("n", 0)))
-            return
+            error("invalid swipe: no movement")
         }
         val windowMs = minOf(cap, l0!! - f0 + v.vsync)
         val stamps = framesIn(f0, f0 + windowMs)
@@ -1098,7 +1118,10 @@ class VitroClarity internal constructor(
             if (v.taps > 0) input(head)
         }
         if (cam == null) interact() else cameraWindow(cam, liveScrollAt, ::interact)
-        for (i in 0 until v.swipes) swipe(i)
+        for (i in 0 until v.swipes) {
+            swipe(i)
+            check(!onMain { view.moreInfoOpen }) { "invalid swipe: unexpected dialog" }
+        }
         stopTicks() // Dialogs request their own frames through awaitFrames.
         val fired = dialogs(v.dialogs, v.tier)
         try {
@@ -1283,6 +1306,16 @@ class VitroClarity internal constructor(
     }
 
     companion object {
+        /** stats.js swipeX: the same masonry gap in both engines, in physical pixels. */
+        internal fun swipeX(width: Int, density: Double): Int {
+            val x = when (width) {
+                in 0..599 -> 4.0
+                in 900..1199 -> 4.0 + (width - 8) / 3.0
+                else -> width / 2.0
+            }
+            return (x * density).roundToInt()
+        }
+
         private const val TAG = "Glassworks.Clarity"
 
         /** The engine the lines say measured them (report.py's `engine`). */

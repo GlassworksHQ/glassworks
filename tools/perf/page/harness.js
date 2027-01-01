@@ -809,8 +809,12 @@
     scrollTo({ top: 0, behavior: "instant" });
     await sleep(C.PHASES.repositionStillMs);
     const max = document.documentElement.scrollHeight - innerHeight;
-    const x = Math.round((innerWidth / 2) * devicePixelRatio);
+    const x = S.swipeX(innerWidth, devicePixelRatio);
     const lo = Math.round(innerHeight * 0.85 * devicePixelRatio), hi = Math.round(innerHeight * 0.15 * devicePixelRatio);
+    const view = currentView(), layout = view && view.firstElementChild;
+    if (openDialog() || !S.swipeGutter(document, layout, x / devicePixelRatio, lo / devicePixelRatio)) {
+      throw new Error("invalid swipe: start outside the dashboard gutter");
+    }
     const y0 = scrollY;
     let downAt = null, first = null, last = null, appliedAt = null;
     const onDown = (ev) => { if (downAt === null) downAt = ev.timeStamp; };
@@ -826,7 +830,7 @@
     };
     addEventListener("pointerdown", onDown, true);
     addEventListener("scroll", onScroll, { passive: true });
-    log({ t: "swipe-ready", n: i, x, y1: lo, y2: hi, ms: C.PHASES.swipeMs });
+    log({ t: "swipe-ready", checked: true, n: i, x, y1: lo, y2: hi, ms: C.PHASES.swipeMs });
     const cap = S.measureMs(V.vsync);
     const end = performance.now() + C.PHASES.swipeWaitMs;
     while (performance.now() < end) {
@@ -838,7 +842,7 @@
     removeEventListener("scroll", onScroll);
     if (first === null) {
       log({ t: "step", stage: "scroll", n: i, window_ms: 0, scrolled_px: 0, raf: { n: 0 } });
-      return;
+      throw new Error("invalid swipe: no movement");
     }
     const windowMs = Math.min(cap, last - first + V.vsync);
     const stamps = frames.list.filter((t) => t <= first + windowMs);
@@ -1080,7 +1084,10 @@
       await updatesWindow(head, watched);
       if (V.taps) await input(head);
     });
-    for (let i = 0; i < V.swipes; i++) await swipe(i);
+    for (let i = 0; i < V.swipes; i++) {
+      await swipe(i);
+      if (openDialog()) throw new Error("invalid swipe: unexpected dialog");
+    }
     const fired = await dialogs(C.DIALOG.entities.slice(0, V.dialogs), V.tier);
     lastFired = fired;
     // The fake stops the stream when told; the runner tells it too once the view is done.

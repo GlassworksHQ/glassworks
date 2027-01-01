@@ -1783,6 +1783,36 @@ class Build(unittest.TestCase):
         self.assertEqual(g["viewport"]["state"], "unknown")
         self.assertTrue(g["provisional"])
 
+    def test_one_stationary_swipe_or_a_dialog_invalidates_the_whole_round(self):
+        for kind in ("stationary", "dialog"):
+            run = refstart(1, 100)
+            entry = run["tiers"]["light"]
+            if kind == "stationary":
+                entry["swipes"][1]["scrolled_px"] = 0
+            else:
+                entry["error"] = "Error: invalid swipe: unexpected dialog"
+            self.write("refstart-1.json", run)
+            ref = R.build(self.dir)["graded"]["reference"]
+            self.assertEqual(ref["graded_runs"], 2)
+            self.assertIn("swipe", ref["errors"][0])
+            self.assertEqual(ref["tiers"]["heavy"]["inp_ms"]["n"], 2)
+
+    def test_a_swipe_service_call_invalidates_only_its_round(self):
+        run = refstart(2, 180)
+        run["gestures_sent"] = [["light", 10, "tap", 1], ["light", 20, "swipe", 2]]
+        run["tiers"]["light"]["done_at"] = 40
+        self.write("refstart-2.json", run)
+        with open(os.path.join(self.dir, "fakeha.jsonl"), "a") as log:
+            for t in (11, 45):
+                log.write("\n" + json.dumps({"type": "call_service", "t": t, "msg": {}}))
+        self.assertEqual(R.build(self.dir)["graded"]["reference"]["graded_runs"], 3)
+        with open(os.path.join(self.dir, "fakeha.jsonl"), "a") as log:
+            log.write("\n" + json.dumps({"type": "call_service", "t": 23, "msg": {}}))
+        ref = R.build(self.dir)["graded"]["reference"]
+        self.assertEqual(ref["graded_runs"], 2)
+        self.assertIn("service", ref["per_run"][1]["error"])
+        self.assertIsNone(ref["per_run"][2]["error"])
+
     def test_a_page_that_did_not_scroll_is_not_measured(self):
         run = refstart(1, 100)
         run["tiers"]["typical"]["swipes"] = [swipe(40.0, i, late(60, 0), moved=False) for i in range(3)]
@@ -1853,7 +1883,7 @@ class Build(unittest.TestCase):
 
     def test_a_task_measured_in_fewer_runs_is_provisional(self):
         run = refstart(2, 100)
-        run["tiers"]["typical"]["swipes"] = [swipe(40.0, i, late(60, 0), moved=False) for i in range(3)]
+        run["tiers"]["typical"]["swipes"] = []  # missing measurement, distinct from a recorded stationary swipe
         self.write("refstart-2.json", run)
         g = R.build(self.dir)["grade"]
         self.assertIn("typical: measured in fewer runs than attempted (scroll 2 of 3)", g["provisional_reasons"])

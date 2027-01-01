@@ -883,7 +883,7 @@ def refdash(nonce, url):
     for i in range(swipes):
         before = state("swipes.json", 0)
         save("asked.json", {"swipe": 1})
-        ready = {"t": "swipe-ready", "n": i, "x": 720, "y1": 612, "y2": 108, "ms": 300}
+        ready = {"t": "swipe-ready", "checked": True, "n": i, "x": 482, "y1": 612, "y2": 108, "ms": 300}
         if os.environ.get("FAKE_BAD_SWIPE"):
             ready = json.loads(os.environ["FAKE_BAD_SWIPE"])
         gw(ready)
