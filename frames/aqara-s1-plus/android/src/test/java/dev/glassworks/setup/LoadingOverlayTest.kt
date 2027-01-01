@@ -246,6 +246,59 @@ class LoadingOverlayTest {
         assertTrue("button to ${button.bottom}, line ${line.top}..${line.bottom} of ${o.height}", button.bottom < line.top && line.bottom < o.height)
     }
 
+    /** The NSPanel Pro 120, upright: the last step was cut off, with half the screen free above it. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w500dp-h889dp-port-hdpi")
+    @Test fun theWholeWayOutShowsUpright() = wholeWayOut(Triple(750, 1334, 1.5f), Triple(720, 1440, 0f))
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun theWholeWayOutShowsOnTheS1() = wholeWayOut(Triple(1440, 720, 0f))
+
+    /** 480 wide, square and upright, with and without a frame's own scale, and the mdpi tablets. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h480dp-notlong-mdpi")
+    @Test fun theWholeWayOutShowsAt160Dpi() = wholeWayOut(Triple(480, 480, 1.1f), Triple(480, 480, 0f), Triple(480, 800, 0f), Triple(800, 1280, 0f), Triple(1280, 800, 0f))
+
+    /** The Shelly X1i: 720x720 at 240 dpi. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h480dp-hdpi")
+    @Test fun theWholeWayOutShowsOnASquareAt240Dpi() = wholeWayOut(Triple(720, 720, 1.1f))
+
+    /** What's left without Bluetooth, to its last word, in every language and with large text, clear of everything else. */
+    private fun wholeWayOut(vararg screens: Triple<Int, Int, Float>) {
+        Mockup.interFromSources()
+        val wrong = ArrayList<String>()
+        try {
+            for (size in listOf(1f, 1.3f)) for (language in dev.glassworks.i18n.Languages.tags) {
+                org.robolectric.RuntimeEnvironment.setFontScale(size)
+                dev.glassworks.i18n.Language.setProfile(language)
+                val why = dev.glassworks.i18n.Catalog("provisioning")("provisioning.improv.bluetooth_off")
+                val help = OfflineText.noBluetooth(why, dev.glassworks.settings.SettingsMenu.deviceSettingsTitle(AqaraS1Plus()))
+                for ((w, h, floor) in screens) {
+                    val at = "$language ${w}x$h floor $floor text $size"
+                    val o = LoadingOverlay(Mockup.activity(), scaleFloor = floor)
+                    o.show(LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, help, OfflineText.SETUP_ACTION))
+                    o.previewBoot(LoadingOverlay.BOOT_END_MS)
+                    Mockup.layout(o, w, h)
+                    if (Mockup.dir != null) Mockup.save("offline-help-${w}x$h-$floor-$language-$size", o, w, h)
+                    val line = Mockup.label(o, o.lineText)
+                    val text = line.layout
+                    val last = text.lineCount - 1
+                    if (text.getLineEnd(last) != o.lineText.length || (0..last).any { text.getEllipsisCount(it) > 0 }) wrong += "$at: cut after ${last + 1} lines"
+                    if (text.height > line.height) wrong += "$at: ${text.height} px of text in ${line.height}"
+                    val stack = (0 until o.childCount).map { o.getChildAt(it) }.single { it is dev.glassworks.ui.StackView }
+                    val shown = listOf(stack, Mockup.label(o, LoadingOverlay.WORDMARK), Mockup.label(o, OfflineText.SETUP_ACTION), line).filter { it.height > 0 }
+                    for (v in shown) if (v.left < 0 || v.top < 0 || v.right > w || v.bottom > h) wrong += "$at: ${v.javaClass.simpleName} off the screen at ${v.top}..${v.bottom}"
+                    for ((a, b) in shown.zipWithNext()) if (a.bottom > b.top) wrong += "$at: ${a.javaClass.simpleName} to ${a.bottom} over ${b.javaClass.simpleName} from ${b.top}"
+                }
+            }
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
     @Test
     fun aFlickeringStateDuringBootShowsOnce() {
         // "Connecting to Wi-Fi…" came and went several times before HA (the maintainer's power-on).

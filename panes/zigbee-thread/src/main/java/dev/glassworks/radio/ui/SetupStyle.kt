@@ -136,8 +136,8 @@ class SetupStyle(val context: Context) {
         val AMBER = Color.parseColor("#fbbf24")
         val GREEN = Color.parseColor("#34d399")
         val ROSE = Color.parseColor("#fb7185")
-        /** The dialog's surface (neutral, opaque). */
-        val SHEET = Color.parseColor("#17181e")
+        /** The dialog's surface: the settings sheet's own. */
+        val SHEET = Color.rgb(17, 19, 25)
         val LIGHT = Inter.LIGHT
         val REGULAR = Inter.REGULAR
         val MEDIUM = Inter.MEDIUM
