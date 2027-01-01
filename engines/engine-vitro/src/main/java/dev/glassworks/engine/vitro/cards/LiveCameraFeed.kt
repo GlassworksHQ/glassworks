@@ -715,7 +715,8 @@ internal class LiveCameraFeed(
         // On MJPEG because the camera's video failed (not for want of a slot): video is tried again after a while.
         val videoFailed = !capped && video.isEmpty() && supported.any { it != CameraStreamKind.MJPEG }
         val videoDraws = plan.any { it.visible && it.kind != CameraStreamKind.MJPEG && slots[it.kind]?.hasFrame == true }
-        stillKind.choose(plan, waitsForSlot = capped && video.isNotEmpty(), video = if (videoDraws) true else if (videoFailed) false else null)
+        val videoComes = capped && video.isNotEmpty() || capabilitiesFailed || preparation.waiting && CameraStreamKind.WEB_RTC in offered
+        stillKind.choose(plan, videoComes, video = if (videoDraws) true else if (videoFailed) false else null)
         val wanted = plan.associateBy { it.kind }
         // Cards keep their last MJPEG picture while a video slot warms up. More Info follows
         // ha-camera-stream's keyed repeat: only the selected streams remain, with the poster behind them. Not for a

@@ -89,15 +89,23 @@ class LiveStillFitTest {
 
     private fun idle() = ShadowLooper.idleMainLooper()
 
-    private val hls = JSONObject().put("frontend_stream_types", JSONArray().put("hls"))
+    private lateinit var store: EntityStore
+
+    /** What the panel's WebRTC tells once it's ready; null: it is. */
+    private var preparing: ArrayList<() -> Unit>? = null
+    private var hls = JSONObject().put("frontend_stream_types", JSONArray().put("hls"))
 
     /** [extra]'s camera card, 210 by 184 CSS px as a section's three rows make it, with a [w] x [h] still. */
     private fun card(video: Boolean, extra: String = "", w: Int = 480, h: Int = 270, players: Boolean = true, type: String = "picture-entity",
         size: Pair<Int, Int> = px(210) to px(184)): PictureCardView {
-        val store = EntityStore()
+        store = EntityStore()
         store.putLocal(EntityState("camera.porch", "streaming", mapOf("supported_features" to if (video) 2 else 0)))
         val factory = object : CameraStreamFactory {
             override fun create(entityId: String, kind: CameraStreamKind): CameraStream = FakeStream(kind, activity).also { made += it }
+            override fun whenPreparing(ready: () -> Unit): (() -> Unit)? = preparing?.let { all ->
+                all += ready
+                { all.remove(ready) }
+            }
         }
         val session = testSession(
             store = store, cameraPlayers = if (players) CameraPlayers(CameraStreamKind.entries.associateWith { factory }) else null,
@@ -292,6 +300,85 @@ class LiveStillFitTest {
             assertRect("waits for a slot: $taken", want, player(card, playing(CameraStreamKind.MJPEG)))
             assertRect("waits for a slot: $taken, the still", want, still(card))
         }
+    }
+
+    /** A tile lower than its picture: MJPEG after a failure is cut off at the bottom, as in Home Assistant, not squeezed. */
+    private fun checkALowTileAfterTheVideoFailed() {
+        val card = card(video = true, size = px(210) to px(76))
+        playing(CameraStreamKind.HLS).listener!!.onError("test")
+        lay()
+        playing(CameraStreamKind.MJPEG).frame(1280, 720)
+        lay()
+        assertRect("MJPEG", placed(card, "top"), player(card, playing(CameraStreamKind.MJPEG)))
+        assertRect("the still", placed(card, "top"), still(card))
+    }
+
+    @Test @Config(qualifiers = "w860dp-h900dp-mdpi") fun mjpegInALowTileKeepsItsShape() = checkALowTileAfterTheVideoFailed()
+
+    @Test @Config(qualifiers = "w860dp-h900dp-213dpi") fun mjpegInALowTileKeepsItsShapeAt1_33() = checkALowTileAfterTheVideoFailed()
+
+    @Test @Config(qualifiers = "w860dp-h900dp-hdpi") fun mjpegInALowTileKeepsItsShapeAt1_5() = checkALowTileAfterTheVideoFailed()
+
+    @Test @Config(qualifiers = "w860dp-h900dp-xhdpi") fun mjpegInALowTileKeepsItsShapeAt2() = checkALowTileAfterTheVideoFailed()
+
+    @Test @Config(qualifiers = "w860dp-h900dp-420dpi") fun mjpegInALowTileKeepsItsShapeAt2_625() = checkALowTileAfterTheVideoFailed()
+
+    /** WebRTC is the camera's only stream and the panel's WebRTC is slow to get ready: nothing failed, and nothing moves. */
+    @Test
+    fun mjpegWhileWebRtcGetsReadyIsWhereTheVideoWillBe() {
+        val waits = ArrayList<() -> Unit>().also { preparing = it }
+        hls = JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc"))
+        val card = card(video = true)
+        val want = placed(card, "contain")
+        later(600)
+        val mjpeg = playing(CameraStreamKind.MJPEG)
+        mjpeg.frame(1280, 720)
+        lay()
+        assertRect("MJPEG", want, player(card, mjpeg))
+        assertRect("the still", want, still(card))
+        preparing = null
+        waits.toList().forEach { it() }
+        lay()
+        playing(CameraStreamKind.WEB_RTC).frame(1280, 720)
+        lay()
+        assertRect("the video", want, player(card, playing(CameraStreamKind.WEB_RTC)))
+    }
+
+    private fun refuse() {
+        waiting.toList().also { waiting.clear() }.forEach { it(false, null, null) }
+        lay()
+    }
+
+    /** Home Assistant didn't say which streams the camera has: it's asked again, and nothing moves meanwhile. */
+    @Test
+    fun mjpegAfterAFailedCapabilitiesRequestIsWhereTheVideoWillBe() {
+        answers = false
+        val card = card(video = true)
+        val want = placed(card, "contain")
+        refuse()
+        val mjpeg = playing(CameraStreamKind.MJPEG)
+        mjpeg.frame(1280, 720)
+        lay()
+        assertRect("MJPEG", want, player(card, mjpeg))
+        answers = true
+        later(LiveCameraFeed.CAPABILITIES_RETRY_MS)
+        playing(CameraStreamKind.HLS).frame(1280, 720)
+        lay()
+        assertRect("the video", want, player(card, playing(CameraStreamKind.HLS)))
+    }
+
+    /** The camera's video failed before: MJPEG keeps its own shape, whatever a later request says. */
+    @Test
+    fun aVideoThatFailedOutweighsAFailedCapabilitiesRequest() {
+        val card = card(video = true)
+        playing(CameraStreamKind.HLS).listener!!.onError("test")
+        lay()
+        playing(CameraStreamKind.MJPEG).frame(1280, 720)
+        lay()
+        answers = false
+        LiveCameraFeed.connectionRestored(store)
+        refuse()
+        assertRect("MJPEG", placed(card, "top"), player(card, playing(CameraStreamKind.MJPEG)))
     }
 
     /** Neither plays, and stills show: a try of the video doesn't move them either. */
