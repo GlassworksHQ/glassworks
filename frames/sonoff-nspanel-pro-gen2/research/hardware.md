@@ -78,6 +78,21 @@ Kiln now replaces `logo.bmp` alone when `logo_kernel.bmp` is missing. Offline, t
 480 × 480 splash and patches with stand-in Magisk binaries. Still owed: a real 4.10.0 install, including whether the
 kernel keeps U-Boot's logo up without `logo_kernel.bmp`.
 
+### What the Loader calls its chip (read, 2027-01-01; no new probe)
+
+Question: could a real Gen 2 name another chip than the `3326` Kiln asks for?
+
+- **The name comes from the bootloader's build, not from the silicon** (`read`).
+  [Rockchip's U-Boot](https://github.com/rockchip-linux/u-boot/blob/next-dev/arch/arm/mach-rockchip/chip_info.c) fills
+  it in at compile time: `3326` for a build with `CONFIG_ROCKCHIP_RK3326`, `PX30` for one with only
+  `CONFIG_ROCKCHIP_PX30`. The same SoC can name either, so `PX30-S` on this board says nothing about the answer.
+- **A Gen 2 on 4.10.0 names `3326`** (`read`, from Kiln's order of work): the two Kiln runs above read that owner's
+  `boot`, and Kiln reads no partition before the chip check passes. The reply itself wasn't logged, on 4.10.0 or 4.7.0.
+- **The first NSPanel Pro (86) is listed as a PX30 board** ([recon](../../../docs/research/sonoff-nspanel-pro-86-bringup.md),
+  `read`). Its front is the same size and shape, and its Loader's answer is `untested`.
+- **Not ruled out** (`untested`): a Gen 2 batch or firmware whose U-Boot is a PX30 build. Don't add `PX30` to this
+  frame's `chips` without that panel's model name, `ro.product.version` and partition table.
+
 ## Silicon verification of the EFR32MG24 radio & `CONTRACT=3` dead end
 
 Direct visual inspection and live UART probes on `/dev/ttyS5` confirm an **EFR32MG24** (not EFR32MG21):

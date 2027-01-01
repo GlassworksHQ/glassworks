@@ -95,6 +95,7 @@
     "usbConnectStep": "**Branche un câble de données micro-USB** depuis cet ordinateur sur la prise interne au bas de la carte (laisse le boîtier d’alimentation arrière débranché) et **attends que le panneau démarre**."
   },
   "picker": {
+    "tell": "Tout en hauteur, et le nom du modèle commence par NSPanel120.",
     "needs": [
       "Un câble de données micro-USB vers USB-A (le seul port USB est à l’intérieur du boîtier)",
       "Un petit tournevis cruciforme et une spatule en plastique pour le capot arrière",
