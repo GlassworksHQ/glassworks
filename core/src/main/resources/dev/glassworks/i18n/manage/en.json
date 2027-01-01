@@ -317,6 +317,7 @@
   "manage.overview.drawing": "A drawing of your panel.",
   "manage.overview.fine": "Everything's working",
   "manage.overview.add": "Add it to Home Assistant",
+  "manage.overview.addHow": "Show me how",
   "manage.overview.allow": "A drawing of your panel. Allow Remote control to see its real screen here.",
   "manage.overview.allowLink": "Allow it in Security",
   "manage.overview.live": "Show it live",

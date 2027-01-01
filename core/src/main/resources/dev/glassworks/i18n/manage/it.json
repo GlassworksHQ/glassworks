@@ -317,6 +317,7 @@
   "manage.overview.drawing": "Un’illustrazione del tuo pannello.",
   "manage.overview.fine": "Funziona tutto",
   "manage.overview.add": "Aggiungilo a Home Assistant",
+  "manage.overview.addHow": "Mostrami come",
   "manage.overview.allow": "Questa è un’illustrazione del pannello. Consenti il controllo remoto per vedere qui lo schermo reale.",
   "manage.overview.allowLink": "Consenti in Sicurezza",
   "manage.overview.live": "Vedi in diretta",

@@ -70,6 +70,10 @@ class OverviewPage(context: Context, lights: UplightStore? = null) : FrameLayout
     /** A pane's switch was turned: its section, what it's to be, and the switch itself, to put back if it's refused. */
     var onSwitch: ((String, Boolean, Glass.Toggle) -> Unit)? = null
 
+    /** Shows how to add the panel to Home Assistant: setup's own step. Null where there is none. */
+    var onAdd: (() -> Unit)? = null
+        set(v) { field = v; drawn = null }
+
     /** What the page ends with: what only the Manage page can do ([ManageOnlyCard]). */
     var foot: View? = null
 
@@ -101,7 +105,7 @@ class OverviewPage(context: Context, lights: UplightStore? = null) : FrameLayout
         page.level = health.level
         // Drawn anew only when what it's made of changes: a rebuild would cancel a tap in progress. The
         // uptime and the facts' readings change in place.
-        val now = listOf(settingsText.language(), page.colors, health.headline, health.troubles.map { listOf(it.title, it.detail, it.href) }, s.tiles.map { it.label to it.tone },
+        val now = listOf(settingsText.language(), page.colors, health.headline, (health.troubles + listOfNotNull(health.toAdd)).map { listOf(it.title, it.detail, it.href) }, s.tiles.map { it.label to it.tone },
             s.panes.map { listOf(it.id, it.title, it.state, PanelHealth.switchOf(s, it)?.value()) }, answer, more, shape)
         if (now == drawn) {
             val m = meta(s)
@@ -119,12 +123,14 @@ class OverviewPage(context: Context, lights: UplightStore? = null) : FrameLayout
         answer?.let { column.addView(g.text(15f, Glass.MU).apply { text = it; setLineSpacing(0f, 1.2f) }, gap(10f)) }
         // One white button a page: the first problem's that has a page here.
         val main = health.main
-        hasPrimary = main != null
+        hasPrimary = main != null || health.toAdd != null && onAdd != null
         health.troubles.forEachIndexed { i, t -> column.addView(trouble(t, health.section(t), main = t === main), gap(if (i == 0) 14f else 8f)) }
+        // The button shows where, step by step: said here too, it crowds a phone.
+        health.toAdd?.let { t -> column.addView(card(t, Glass.AMBER, detail = if (onAdd == null) t.detail else "", button = onAdd?.let { how -> pill(manageText("manage.overview.addHow")) { how() }.apply { g.quiet(this, false) } }), gap(14f)) }
         val stage = stage(s, health)
         // The facts beside the lamp grow with the text size, and the stage with them.
         stage.minimumHeight = g.px(shape.stage)
-        column.addView(stage, LinearLayout.LayoutParams(-1, -2).apply { topMargin = g.px(if (health.fine) 0f else 6f) })
+        column.addView(stage, LinearLayout.LayoutParams(-1, -2).apply { topMargin = g.px(if (health.allFine) 0f else 6f) })
         if (!shape.beside) column.addView(facts(s, 2), gap(if (shape.stage > 300f) 14f else 8f))
         page.stage = stage
         page.centre = if (shape.beside) 0.5f * (1 - FACTS_DP / (stageWidth()).coerceAtLeast(1f)) else 0.5f
@@ -206,21 +212,23 @@ class OverviewPage(context: Context, lights: UplightStore? = null) : FrameLayout
     fun release() = page.release()
 
     /** What needs a look, on a card with the way to it: [section], its page. */
-    private fun trouble(t: PanelHealth.Trouble, section: String?, main: Boolean) = LinearLayout(context).apply {
+    private fun trouble(t: PanelHealth.Trouble, section: String?, main: Boolean) = card(t, Glass.ROSE, t.detail, section?.let { id ->
+        pill(manageText("manage.overview.openSettings")) { onPane?.invoke(id) }.apply { if (main) g.quiet(this, false) }
+    })
+
+    private fun card(t: PanelHealth.Trouble, dot: Int, detail: String, button: View?) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = g.surface(CARD_R)
         setPadding(g.px(16f), g.px(10f), g.px(10f), g.px(10f))
         minimumHeight = g.px(56f)
-        addView(g.dot(Glass.ROSE), LinearLayout.LayoutParams(g.px(8f), g.px(8f)).apply { marginEnd = g.px(13f) })
+        addView(g.dot(dot), LinearLayout.LayoutParams(g.px(8f), g.px(8f)).apply { marginEnd = g.px(13f) })
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(g.text(16f, Glass.TX, Inter.MEDIUM).apply { text = t.title })
-            if (t.detail.isNotEmpty()) addView(g.text(14f, Glass.MU).apply { text = t.detail; setLineSpacing(0f, 1.15f) }, gap(3f))
+            if (detail.isNotEmpty()) addView(g.text(14f, Glass.MU).apply { text = detail; setLineSpacing(0f, 1.15f) }, gap(3f))
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = g.px(12f) })
-        section?.let { id ->
-            addView(pill(manageText("manage.overview.openSettings")) { onPane?.invoke(id) }.apply { if (main) g.quiet(this, false) })
-        }
+        button?.let(::addView)
     }
 
     /** The stack over the lamp, and the facts beside it where the page is wide. */

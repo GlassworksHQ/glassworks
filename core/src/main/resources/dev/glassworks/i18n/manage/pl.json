@@ -317,6 +317,7 @@
   "manage.overview.drawing": "Rysunek twojego panelu.",
   "manage.overview.fine": "Wszystko działa",
   "manage.overview.add": "Dodaj go do Home Assistant",
+  "manage.overview.addHow": "Pokaż, jak",
   "manage.overview.allow": "To rysunek twojego panelu. Zezwól na zdalne sterowanie, aby zobaczyć tu obraz z ekranu.",
   "manage.overview.allowLink": "Zezwól w sekcji Bezpieczeństwo",
   "manage.overview.live": "Pokaż na żywo",

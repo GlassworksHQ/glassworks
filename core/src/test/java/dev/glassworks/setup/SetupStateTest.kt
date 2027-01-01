@@ -52,6 +52,21 @@ class SetupStateTest {
         assertFalse(SetupState.decide(afterRestart).show)
     }
 
+    /** "Show me how" in the menu: the step comes up at once, whatever was answered before, and not over what has to come first. */
+    @Test
+    fun askedHowToAddItTheStepShowsAtOnce() {
+        val panel = fresh.copy(haKnown = true, signedIn = true, paneSteps = emptyList(), uptimeMs = 5_000)
+        assertFalse(SetupState.decide(panel).show)
+        for (p in listOf(panel, panel.copy(haSeen = true), panel.copy(haSkipped = true), panel.copy(haHelloThisProcess = true))) {
+            val d = SetupState.decide(p.copy(addRequested = true))
+            assertTrue(d.show)
+            assertEquals(SetupFlow.HA, d.step)
+            assertFalse("it says how, not that it checks", d.haChecking)
+        }
+        assertEquals(SetupFlow.SIGNIN, SetupState.decide(panel.copy(addRequested = true, signedIn = false, onAuthPage = true)).step)
+        assertFalse("added meanwhile", SetupState.decide(panel.copy(haSeen = true)).show)
+    }
+
     @Test
     fun theSignInCheckEndsWhenThePageAnswersOrAfterAWhile() {
         val up = afterRestart.copy(showing = true, addressIsNew = true)

@@ -458,7 +458,7 @@ open class AppManage(
 
     private fun haTile(): Tile {
         val base = prefs.haBase
-        return haTile(base, connected = runtime.homeAssistantConnected(), seen = prefs.haSeen, signInMissing = !HaAuth.signedIn && base != null)
+        return haTile(base, connected = runtime.homeAssistantConnected(), seen = prefs.haHasIt, signInMissing = !HaAuth.signedIn && base != null, skipped = prefs.haSetupSkipped)
     }
 
     private fun wifiTile(): Tile {
@@ -630,9 +630,10 @@ open class AppManage(
 
         /**
          * Home Assistant at [base]: a connection that was there and is lost is a problem, whether or not the dashboard has its sign-in
-         * ([signInMissing]). One that never was isn't. [seen]: Home Assistant has added the panel before.
+         * ([signInMissing]). One that never was isn't. [seen]: Home Assistant has added the panel, and hasn't removed it. [skipped]: the
+         * person chose not to add it in setup, so only this line says so.
          */
-        fun haTile(base: String?, connected: Boolean, seen: Boolean, signInMissing: Boolean): Tile {
+        fun haTile(base: String?, connected: Boolean, seen: Boolean, signInMissing: Boolean, skipped: Boolean = false): Tile {
             val host = base?.let(TypedAddress::shown) ?: manageText("manage.ha.noAddress")
             val value = when {
                 connected -> manageText("manage.connected")
@@ -642,7 +643,7 @@ open class AppManage(
             val tone = when {
                 connected -> if (signInMissing) Tile.Tone.WORKING else Tile.Tone.OK
                 seen -> Tile.Tone.PROBLEM
-                else -> Tile.Tone.OFF
+                else -> if (skipped) null else Tile.Tone.OFF
             }
             val trouble = manageText("manage.overview.reconnecting")
             if (!signInMissing) return Tile("Home Assistant", value, host, tone, trouble = trouble)

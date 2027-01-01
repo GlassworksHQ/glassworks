@@ -317,6 +317,7 @@
   "manage.overview.drawing": "En illustration av din panel.",
   "manage.overview.fine": "Allt fungerar",
   "manage.overview.add": "Lägg till den i Home Assistant",
+  "manage.overview.addHow": "Visa hur",
   "manage.overview.allow": "En illustration av din panel. Tillåt fjärrstyrning för att se vad som visas på skärmen.",
   "manage.overview.allowLink": "Tillåt under Säkerhet",
   "manage.overview.live": "Visa live",

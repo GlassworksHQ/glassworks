@@ -1041,7 +1041,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             }
         }
 
+    /** Someone asked in the menu how to add the panel to Home Assistant: setup shows that step until it's added, or they skip it. */
+    private var addRequested = false
+
     private fun setupInputs(): SetupInputs {
+        if (prefs.haHasIt) addRequested = false
         val w = wifiStatus.snapshot()
         val now = SystemClock.elapsedRealtime()
         if (w.online) offlineSince = 0L else if (offlineSince == 0L) offlineSince = now
@@ -1070,6 +1074,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             haSeen = prefs.haSeen || SetupSignals.haSubscribed,
             apiKeySet = prefs.apiEncryption,
             haSkipped = prefs.haSetupSkipped,
+            addRequested = addRequested,
             haHelloThisProcess = SetupSignals.haHello,
             uptimeMs = now - maxOf(Platform.processStartElapsedMs() ?: createdAt, movedAt),
             signedIn = signedInNow,
@@ -1769,6 +1774,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (setupPreview) { closeSetupPreview(); return }
         Log.i(TAG, "Setup: adding to Home Assistant skipped")
         prefs.haSetupSkipped = true
+        addRequested = false
         refreshSetup()
     }
 

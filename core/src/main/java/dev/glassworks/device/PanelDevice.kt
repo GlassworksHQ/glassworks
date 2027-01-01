@@ -583,7 +583,7 @@ class PanelDevice(
         // HA subscribes only after it has added the panel: remember that (setup screen, step 2).
         s.onStatesSubscribed = { info, addr, authenticated ->
             if (ApiServer.isHomeAssistant(info)) {
-                if (!prefs.haSeen) { prefs.haSeen = true; EspHomeLog.i("Home Assistant has added the panel") }
+                if (prefs.haAdded()) EspHomeLog.i("Home Assistant has added the panel")
                 SetupSignals.onHaSubscribed()
                 emit(PanelEvent.HomeAssistantSubscribed(addr, authenticated))
             }

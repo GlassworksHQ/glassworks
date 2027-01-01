@@ -149,7 +149,7 @@ object S1Settings {
         // Include running shards before settingsOrder prunes links to missing sections.
         val shardSections = runtime.extensions?.let { SaverRow.with(it.settings(), it.screensavers(), prefs.screensaver) }.orEmpty()
         val ordered = settingsOrder(core.sections() + listOfNotNull(shards?.let { SettingsPlace.SHARDS to it }), sections + shardSections)
-        val ha = withHaLink(ordered) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haSeen) }
+        val ha = withHaLink(ordered) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haHasIt) }
         return KioskSettingsOverlay.Model(ha, version, sections.map { it.id }.toSet(), frameName(runtime), mapOf(CoreSettings.SCREEN to core.apiRows()))
     }
 

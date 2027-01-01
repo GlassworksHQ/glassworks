@@ -317,6 +317,7 @@
   "manage.overview.drawing": "Uma ilustração do seu painel.",
   "manage.overview.fine": "Tudo funcionando",
   "manage.overview.add": "Adicione-o ao Home Assistant",
+  "manage.overview.addHow": "Ver como",
   "manage.overview.allow": "Esta é uma ilustração do painel. Permita o controle remoto para ver a tela real aqui.",
   "manage.overview.allowLink": "Permitir em Segurança",
   "manage.overview.live": "Ver ao vivo",

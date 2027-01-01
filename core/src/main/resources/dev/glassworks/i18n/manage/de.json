@@ -317,6 +317,7 @@
   "manage.overview.drawing": "Eine Zeichnung deines Panels.",
   "manage.overview.fine": "Alles funktioniert",
   "manage.overview.add": "Füge es zu Home Assistant hinzu",
+  "manage.overview.addHow": "Zeig mir, wie",
   "manage.overview.allow": "Eine Zeichnung deines Panels. Erlaube die Fernsteuerung, um hier den tatsächlichen Bildschirminhalt zu sehen.",
   "manage.overview.allowLink": "Unter „Sicherheit“ erlauben",
   "manage.overview.live": "Live anzeigen",

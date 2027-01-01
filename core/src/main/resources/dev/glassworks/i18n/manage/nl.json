@@ -317,6 +317,7 @@
   "manage.overview.drawing": "Een tekening van je paneel.",
   "manage.overview.fine": "Alles werkt",
   "manage.overview.add": "Voeg het toe aan Home Assistant",
+  "manage.overview.addHow": "Laat zien hoe",
   "manage.overview.allow": "Een tekening van je paneel. Sta bediening op afstand toe om hier het echte scherm te zien.",
   "manage.overview.allowLink": "Toestaan bij Beveiliging",
   "manage.overview.live": "Live meekijken",
