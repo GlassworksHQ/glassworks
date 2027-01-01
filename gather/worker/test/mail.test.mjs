@@ -200,24 +200,22 @@ test('a name, no promise of a mail, or no contact gets none', async () => {
 });
 
 test('someone who saw our message gets no mail, and a later one gets its own even if nobody came back', async () => {
-  const { browser, team, reply, got, mails } = main,
-    before = mails.length,
-    me = browser();
-  const facts = { ...example, check: 'resourceTail', during: 'bootPrepare', copy: 'verified', frame: 'sonoff-nspanel-pro-gen2' };
-  const { id } = await me.create({ ...facts, contact: 'kim@example.com' });
-  const ask = (kind) => ok(team(id, { op: 'ask', kind }));
-  let r = await ask('blocks');
-  r = await ok(me.owner({ op: 'seen', at: r.request.at }));
-  await delay(400);
-  assert.equal(mails.length, before);
+  const { asking, reply, mails, later } = await setup({ own: true });
+  const r = await asking('kim@example.com');
+  const { request } = await r.ask('blocks');
+  await ok(r.owner({ op: 'seen', at: request.at }));
+  await later(5 * minute);
+  assert.equal(mails.length, 0);
   // Only looking counts: a tab left open that asks for news isn't someone who read them.
-  await me.owner({ op: 'decline', request: r.request.id });
-  r = await ask('logo');
-  await ok(me.owner());
-  assert.equal(saidIn(await got(before + 1)), asks('en', 'logo'));
-  await reply(id);
-  assert.equal(saidIn(await got(before + 2)), 'Try the cable of your phone.');
-  assert.equal((await ok(me.owner({ op: 'seen', at: Date.now() }))).mail, 'sent');
+  await r.decline({ request });
+  await r.ask('logo');
+  await ok(r.owner());
+  await later(5 * minute);
+  assert.deepEqual(mails.map(saidIn), [asks('en', 'logo')]);
+  await reply(r.id);
+  await later(5 * minute);
+  assert.deepEqual(mails.map(saidIn), [asks('en', 'logo'), 'Try the cable of your phone.']);
+  assert.equal((await ok(r.owner({ op: 'seen', at: Date.now() + day }))).mail, 'sent');
 });
 
 test('the link opens the reply as often as needed, in any browser, and shows no more than that', async () => {
