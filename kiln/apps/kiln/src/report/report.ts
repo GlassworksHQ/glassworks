@@ -81,13 +81,27 @@ export const cleanContact = (s: string): string => line(visible(s)).replace(/`/g
  * robin @ example.com, with a short ending so "Discord @ robin.smith" stays a name; robin at example dot com. Names
  * pass: @name, a name with # and a number, Discord @robin.smith, https://example.com/@robin.smith, "robin at github.com".
  */
-const EMAILS = [
-  /[\p{L}\p{N}_.+!#$%&=?^{|}~-]@[\p{L}\p{N}_-]+(?:(?:\.|\s*[([{]\s*(?:dot|\.)\s*[)\]}]\s*|\s+dot\s+)[\p{L}\p{N}_-]+)+/iu,
-  /[\p{L}\p{N}_.+!#$%&=?^{|}~-](?:\s*[([{]\s*(?:at|@)\s*[)\]}]\s*|\s*@\s+)[\p{L}\p{N}_-]+(?:(?:\.|\s*[([{]\s*(?:dot|\.)\s*[)\]}]\s*|\s+dot\s+)[\p{L}\p{N}_-]+)*(?:\.|\s*[([{]\s*(?:dot|\.)\s*[)\]}]\s*|\s+dot\s+)\p{L}{2,4}(?![\p{L}\p{N}_-])/iu,
-  /[\p{L}\p{N}_.+!#$%&=?^{|}~-]\s+at\s+[\p{L}\p{N}_-]+(?:\s+dot\s+[\p{L}\p{N}_-]+)+/iu,
-];
-/** Whether a public contact holds an email address. NFKC: full-width letters and signs count as the plain ones. */
-export const hasEmail = (contact: string): boolean => { const s = line(visible(contact).normalize('NFKC')); return EMAILS.some((re) => re.test(s)); };
+export function hasEmail(contact: string): boolean {
+  // line collapses whitespace. Keep the spelling of "at" because it decides which endings count.
+  const text = line(visible(contact).normalize('NFKC'));
+  // Look ahead so a second address can start inside the first match, as in "robin at at example dot com".
+  const start = /(?=([\p{L}\p{N}_.+!#$%&=?^{|}~-]( ?@ |@| at | ?[([{] ?(?:at|@) ?[)\]}] ?)[\p{L}\p{N}_-]+))/giu;
+  const nextLabel = /(\.| dot | ?[([{] ?(?:dot|\.) ?[)\]}] ?)([\p{L}\p{N}_-]+)/iuy;
+  for (const match of text.matchAll(start)) {
+    // Read one complete label at a time, without trying shorter splits of the same domain.
+    nextLabel.lastIndex = match.index + match[1]!.length;
+    const spelling = match[2]!.toLowerCase();
+    for (let part = nextLabel.exec(text); part; part = nextLabel.exec(text)) {
+      if (spelling === '@') return true;
+      if (spelling === ' at ') {
+        if (part[1]!.toLowerCase() === ' dot ') return true;
+        break;
+      }
+      if (/^\p{L}{2,4}$/u.test(part[2]!)) return true;
+    }
+  }
+  return false;
+}
 
 /** Where a reply by email is always possible. */
 export const MAIL = 'hi@glassworks.dev';

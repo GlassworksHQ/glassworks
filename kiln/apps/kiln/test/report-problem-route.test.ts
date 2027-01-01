@@ -164,10 +164,13 @@ describe('an email address in a public contact', () => {
   const ADDRESSES = [
     'robin@example.com', '  Robin <robin.b+kiln@mail.example.co.uk>', 'mailto:robin@example.com', 'mail: robin@example.com, or @robin', 'robin\u200b@example.com',
     'robin＠example．com', 'jörg@exämple.de', 'robin @ example.com', 'robin@ example.com', 'robin(at)example.com', 'robin [at] example [dot] com', 'robin (@) example.com',
+    'robin at at example dot com', 'robin {at}@example.com', 'robin at (at) example.com',
+    'robin@example.technology', 'robin ( @ ) mail [.] example DOT info', 'robin @ example.co.uk', 'robin AT example DOT 123',
     'robin@example dot com', 'robin@example(dot)com', 'Robin at example dot com', 'robin at mail dot example dot com',
   ];
   const NAMES = [
     '', 'octocat', '@name', 'user#1234', 'Discord: octo#1234', '@robin.smith', 'Discord @robin.smith', 'Discord:@robin.smith', 'Discord @ robin.smith', 'octo.cat', 'octocat on GitHub, @octo.cat on Discord',
+    'robin at example (dot) com', 'robin @ example.com2', 'robin [at] example.company', 'robin @ example.c', 'robin @example.com',
     'robin at github.com', 'find me at github.com/octocat', 'https://github.com/octocat', 'https://example.com/@robin.smith', '@robin:example.org', 'Robin @ GitHub', 'robin@home', 'at dot', 'Jörg (Discord)',
   ];
 
