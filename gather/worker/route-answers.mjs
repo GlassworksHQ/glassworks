@@ -133,6 +133,15 @@ export async function route({ call, zone, domain, worker, go, undo, saved = [], 
   const isZoneKey = (r) => r.type === 'TXT' && ownKey.test(nameOf(r)) && nameOf(r).replace(ownKey, '') === zone;
   const ownMailChange = (saved, now) => difference(saved.filter(ownMail), now.filter(ownMail));
 
+  /**
+   * Mail records somebody put where `r` was. Both together would break it, so then `r` isn't put back. But the zone's own MX
+   * always is.
+   */
+  function inPlaceOf(saved, now) {
+    const strange = difference(saved, now).added.filter((r) => isMail(r) && !isCloudflares(r));
+    return (r) => (isMail(r) && !(r.type === 'MX' && nameOf(r) === zone) ? strange.filter((s) => nameOf(s) === nameOf(r) && s.type === r.type) : []);
+  }
+
   /** One step back. It tells what it did, and a failure doesn't keep the others from happening. */
   async function step(what, act) {
     try {
@@ -159,9 +168,8 @@ export async function route({ call, zone, domain, worker, go, undo, saved = [], 
       let now;
       if (!(await step('', async () => (now = await records())))) continue;
       const { added, gone } = difference(saved, now);
-      const strange = added.filter((r) => isMail(r) && !isCloudflares(r));
-      const free = (r) => mine(r) && (!isMail(r) || (r.type === 'MX' && nameOf(r) === zone) || !strange.some((s) => nameOf(s) === nameOf(r) && s.type === r.type));
-      const missing = gone.filter(free),
+      const others = inPlaceOf(saved, now);
+      const missing = gone.filter((r) => mine(r) && !others(r).length),
         extra = added.filter((r) => mine(r) && isCloudflares(r));
       if (!missing.length && !extra.length) return;
       let good = true;
@@ -175,24 +183,34 @@ export async function route({ call, zone, domain, worker, go, undo, saved = [], 
       if (!good) await step('', () => call('PATCH', at + '/dns', lock));
     }
   }
-  /** The last and loudest words of a run: what somebody has to add by hand. The zone's own mail comes first. */
-  function byHand(missing, sure = true) {
-    const first = missing.filter(ownMail),
-      list = [...first, ...missing.filter((r) => within(r))];
+  /**
+   * The last and loudest words of a run: what somebody has to add by hand. The zone's own mail comes first. Not what has
+   * `others` in its place: to add it beside them would break both.
+   */
+  function byHand(missing, sure = true, others = () => []) {
+    for (const r of missing.filter((r) => (ownMail(r) || within(r)) && others(r).length))
+      say(`! Don't just add ${shown(r)}. Somebody put this there instead, and only one of the two can stay: ${others(r).map(shown).join(', ')}`);
+    const free = missing.filter((r) => !others(r).length);
+    const first = free.filter(ownMail),
+      list = [...first, ...free.filter((r) => within(r))];
     if (!list.length) return;
     say(`!!! ${sure ? 'THESE ARE STILL MISSING. ADD THEM BY HAND NOW' : 'LOOK NOW WHETHER THESE ARE THERE, AND ADD WHAT IS MISSING BY HAND'}, at Cloudflare under DNS > Records${first.length ? `. Until then, mail to ${zone} may not arrive` : ''}:`);
     for (const r of list) say(`!!!   ${shown(r)}`);
   }
-  /** Rules that weren't there, and plus addresses. */
+  /** Rules that weren't there, and plus addresses. Those are for the whole zone, so they stay while a newer rule may need them. */
   async function settingsBack({ rules, subaddress }) {
     for (let round = 0; round < 3; round++) {
       if (round) await pause(1000 * 2 ** round);
+      let newer;
       let good = await step('', async () => {
-        for (const rule of await allRules())
+        const all = await allRules();
+        newer = all.filter((rule) => !rules.includes(ruleId(rule)) && rule.enabled !== false && !addresses.some((a) => goesTo(rule, a)) && rule.matchers?.some((m) => m.value));
+        for (const rule of all)
           if (isOurs(rule) && addresses.some((a) => goesTo(rule, a)) && !rules.includes(ruleId(rule)))
             await call('DELETE', at + '/rules/' + ruleId(rule)).then(() => say('Took away: the rule for ' + rule.matchers[0].value));
       });
-      if (!subaddress)
+      if (!subaddress && newer?.length) say('! Plus addresses stay on for the zone. This rule may need them: ' + newer.map((rule) => rule.matchers.find((m) => m.value).value).join(', '));
+      else if (!subaddress && newer)
         good = (await step('', async () => {
           if (!(await call('GET', at)).result?.support_subaddress) return;
           await call('PATCH', at, { support_subaddress: false });
@@ -260,7 +278,7 @@ export async function route({ call, zone, domain, worker, go, undo, saved = [], 
       for (const line of [...wrong, repair]) say('! ' + line);
       say(onPurpose + 'they can stay.');
     }
-    byHand(difference(first.records, after).gone.filter(mine));
+    byHand(difference(first.records, after).gone.filter(mine), true, inPlaceOf(first.records, after));
     return done && same;
   }
 
@@ -395,8 +413,12 @@ export async function route({ call, zone, domain, worker, go, undo, saved = [], 
       await back();
       set = await settingsBack(now);
     }
-    let left;
-    await step('', async () => (left = difference(before, await records())));
+    let left, others;
+    await step('', async () => {
+      const after = await records();
+      left = difference(before, after);
+      others = inPlaceOf(before, after);
+    });
     const all = left && [...left.gone.map((r) => ['missing', r]), ...left.added.map((r) => ['new', r])];
     for (const [what, r] of all ?? []) say(`! still different, ${what}: ` + shown(r));
     const done = !!all && set && !all.some(([what, r]) => what === 'missing' || ownMail(r) || isCloudflares(r) || (atDomain(r) && isMail(r)));
@@ -405,7 +427,7 @@ export async function route({ call, zone, domain, worker, go, undo, saved = [], 
     else say('NOT everything could be put back. ' + (first ? placeOf(first) : place) + ' has every record. Compare it with DNS > Records at Cloudflare now.');
     if (unsure) say(again);
     if (done && !unsure && /\b2008\b/.test(error.message)) say(`Cloudflare won't take the mail of ${domain} while another server takes that of ${zone}. Nothing has to be repaired.`);
-    if (left) byHand(left.gone);
+    if (left) byHand(left.gone, true, others);
     else byHand(before.filter((r) => ownMail(r) || (within(r) && isMail(r))), false);
     return false;
   }

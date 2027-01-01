@@ -624,6 +624,46 @@ test('when an old MX can’t be put back, Cloudflare’s goes all the same, and 
   assert.ok(!fine.said.some((line) => line.startsWith('!!!')));
 });
 
+test('going back leaves plus addresses on while a newer rule may need them', async () => {
+  const rule = (id, more) => ({ id, enabled: true, matchers: [{ type: 'literal', field: 'to', value: 'reply@b.' + zone }], actions: [{ type: 'worker', value: ['other'] }], ...more });
+  for (const [name, newer, stays] of [
+    ['another subdomain', rule('b'), true],
+    ['one that is turned off', rule('b', { enabled: false }), false],
+    ['the rule for all others', rule('b', { matchers: [{ type: 'all' }] }), false],
+  ]) {
+    const a = cloudflare({ rules: [rule('old')] });
+    const before = a.state();
+    await a.run({ go: true });
+    a.rules.push(newer);
+    assert.equal(await a.run({ undo: true, go: true }), true, a.said.join('\n'));
+    assert.deepEqual([a.rules.map((r) => r.id), a.subaddress], [['old', 'b'], stays], name);
+    assert.deepEqual(a.state().filter((r) => !r.startsWith('TXT cf2024-1.')), before, name);
+    assert.equal(a.said.includes('! Plus addresses stay on for the zone. This rule may need them: reply@b.example.com'), stays, name);
+  }
+});
+
+test('what somebody put in the place of an old record isn’t joined by it, and nobody is told to add it', async () => {
+  const mx = (a) => a.state().filter((r) => r.startsWith('MX'));
+  const own = 'MX example.com mail.provider.example 10',
+    sub = 'MX help.example.com receive.third.example 10';
+  const a = cloudflare();
+  await a.run({ go: true });
+  const swap = (a) => {
+    drop((r) => r.name === domain && r.type === 'MX')(a);
+    a.add(['MX', domain, 'receive.third.example', 10]);
+  };
+  swap(a);
+  assert.equal(await a.run({ undo: true, go: true }), false);
+  // The same when it happens during a run that fails.
+  const late = cloudflare({ quirk: (a, method, path) => enabling(method, path) && swap(a) });
+  assert.equal(await late.run({ go: true }), false);
+  for (const { said, state } of [a, late]) {
+    assert.deepEqual(mx({ state }), [own, sub]);
+    assert.ok(!said.some((line) => line.startsWith('!!!')), said.join('\n'));
+    assert.ok(said.includes("! Don't just add MX help.example.com 10 receive.sender.example. Somebody put this there instead, and only one of the two can stay: MX help.example.com 10 receive.third.example"), said.join('\n'));
+  }
+});
+
 test('when the records can’t be read at the end, the last lines say what has to be there', async () => {
   const long = '"v=spf1 ' + 'include:_spf.provider.example '.repeat(5) + '~all"';
   const records = start.map((r) => (r[0] === 'TXT' && r[1] === zone ? [...r.slice(0, 2), long] : r));

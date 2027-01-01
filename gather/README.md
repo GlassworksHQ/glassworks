@@ -604,7 +604,8 @@ dropped would never know. Everything below is dropped without a word to the send
 [`mail-answer.mjs`](worker/src/mail-answer.mjs) decides and knows no mail service.
 [`mail-in.mjs`](worker/src/mail-in.mjs) reads what Cloudflare hands over: the first megabyte, and after that it only counts
 files. What is kept is plain text, up to 1,200 characters, without the quoted mail, the signature and what `redact()` takes
-out. Files are counted, not kept. The answer is in the report's `messages`, the report shows as updated, and we can write
+out. Somebody who answers between our lines keeps the last few of each quoted part, so that the answers make sense. Files are
+counted, not kept. The answer is in the report's `messages`, the report shows as updated, and we can write
 again. Our next mail goes on in the same conversation, with the first one's subject. An answer never starts emails again
 that someone stopped.
 
@@ -612,7 +613,15 @@ Nothing of a mail goes into a log, and Worker logs stay off (`observability` in 
 log keeps the sender, our address, the subject and the Message-ID for 31 days, so a subject of ours never says anything
 about a report.
 
-`node route-answers.mjs` sets up the incoming mail of a subdomain and says first what it would do. Cloudflare bounces mail to
+`route-answers.mjs` sets up the incoming mail of a subdomain. Without `--go` it only says what it would do. Start it in a
+private folder outside the repo, always the same one, with the API token in a file:
+
+```sh
+node /path/to/glassworks/gather/worker/route-answers.mjs --zone example.com --domain help.example.com < token-file
+# the same with --go does it, with --undo says what going back would change, and with --undo --go goes back
+```
+
+Cloudflare bounces mail to
 an address without a rule, so besides `reply@` the address our mails come from, `hi@`, goes to the Worker too, which drops it
 without a word. If turning it on changes the domain's own MX or SPF, the script puts those back at once, before anything else.
 Unless Cloudflare clearly refused, it keeps checking for a minute, because a change may still come. Every later run stops if the
@@ -621,7 +630,8 @@ doesn't know. `--undo` puts the subdomain back as it was before the first run. T
 purpose since, so it only says what is different there, and then doesn't end as done.
 
 Before it changes anything, it saves every DNS record as one more line of `dns-records.jsonl`, in the folder it is started in.
-Start it in a private folder outside the repo, and always the same one. It stops at a line it can't read.
+It stops at a line it can't read. Plus addresses are one setting for the whole domain, so `--undo` leaves them on while a
+newer rule for another address may need them.
 
 Kiln says so when we can't email an address, also when its owner asked us never to. Someone who types another person's
 address can learn that. We accept it, because whoever waits for a reply needs an honest answer.
