@@ -27,6 +27,7 @@ import { CheckDetails, reportAvailability } from '../report/CheckDetails';
 import type { StartupScreen } from './diagnosis';
 import { BackButton, Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
+import { WindowsUsb } from '../components/WindowsUsb';
 import { rich as frameRich } from '../device/rich';
 import { useLanguage, useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
@@ -112,6 +113,15 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
   const the = frame.the ?? `the ${frame.short}`;
   const [os, setOs] = useState<ClientOs>('other');
   useEffect(() => { setOs(detectClientOs()); }, []);
+  // Windows leaves a device without a driver out of the browser's list, so on a frame that always needs one the setup is
+  // the last step before Connect. Not where a serial port is picked first: WinUSB would take it away. Nor while the list
+  // asks for the device still in Android, or it restarts from there: Zadig has nothing to show yet.
+  const restartBusy = s.loaderRestart?.phase === 'busy';
+  const winUsb = os === 'win' && !uart && !restartBusy ? frame.drivers.winUsb : undefined;
+  const listedSteps = [
+    ...(steps ?? []).map((step) => frameRich(step)),
+    ...(winUsb ? [<WindowsUsb key="win-usb" setup={winUsb} the={the} guide={frame.help.drivers} />] : []),
+  ];
   const adbLoader = method?.action === 'adb-loader';
   const restarted = s.loaderRestart?.phase === 'ok';
   const autoRecovery = Boolean(undo && s.undo.appsBack && s.undo.inRecovery && !s.undo.resetWaiting);
@@ -121,7 +131,6 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
   }, [autoRecovery]);
   const effectiveShowRecovery = autoRecovery && !manualOpen ? false : showRecovery;
   const needsAdbRestart = adbLoader && !(undo && s.undo.inRecovery) && !restarted;
-  const restartBusy = s.loaderRestart?.phase === 'busy';
   const waitingForBrowser = s.busy === 'connect' || restartBusy;
 
   useEffect(() => {
@@ -187,12 +196,12 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
             {pickGuidance}
           </BrowserAsk>
         </div>
-        {!hideManualInWaiting && steps?.length ? (
+        {!hideManualInWaiting && listedSteps.length ? (
           <ol className={x.waitingSteps} aria-label={t('connect.steps')}>
-            {steps.map((step, idx) => (
+            {listedSteps.map((step, idx) => (
               <li key={idx}>
                 <span className={x.waitingStepNum} aria-hidden="true">{idx + 1}</span>
-                <span>{frameRich(step)}</span>
+                <div>{step}</div>
               </li>
             ))}
           </ol>
@@ -240,9 +249,9 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
           {note.link && <>{' '}<a className="link" href={note.link.href} target="_blank" rel="noopener">{note.link.text}</a></>}
         </Note>
       )}
-      {steps?.length ? (
+      {listedSteps.length ? (
         <div className={x.ticksWrap}>
-          <Instructions key={`${frame.id}:${method?.id ?? ''}`} steps={steps.map((step) => frameRich(step))} label={t('connect.steps')} />
+          <Instructions key={`${frame.id}:${method?.id ?? ''}:${winUsb?.id ?? ''}`} steps={listedSteps} label={t('connect.steps')} />
         </div>
       ) : null}
       {s.loaderRestart?.phase === 'ok' && (
@@ -309,9 +318,9 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
       </div>
 
       {/* Chrome on Windows leaves a device without a driver out of its list, so this can't wait until Connect found nothing.
-          Below the button, which has no room to spare on a laptop. Not where a serial port is picked first: WinUSB would
-          take it away. */}
-      {os === 'win' && !uart && <DriverNote os={os} line={frame.drivers.winHelp ?? frame.drivers.win} guide={frame.help.drivers} folded />}
+          Below the button, which has no room to spare on a laptop, unless it's a step on the screen: above, or in the
+          steps by hand below once they are open. Not where a serial port is picked first: WinUSB would take it away. */}
+      {os === 'win' && !uart && (!winUsb || (autoRecovery && !manualOpen)) && <DriverNote os={os} line={frame.drivers.winHelp ?? frame.drivers.win} guide={frame.help.drivers} folded />}
 
       {autoRecovery && (
         <Collapsible.Root open={manualOpen} onOpenChange={setManualOpen} className={x.manualFallback}>
@@ -1493,6 +1502,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
     else session.retryConnection();
   };
   const driverGuide = frame?.help?.drivers ?? help?.drivers;
+  const notFoundUsb = advice.notFoundSteps.winUsb;
   // the frame's own guide clears a waiting reset or recovery request, nothing else
   const guided = f.pendingReset && f.pendingReset.kind !== 'ask-first';
   const pendingResetHelp = (guided ? help?.pendingReset : undefined) ?? help?.recovery;
@@ -1521,19 +1531,25 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
           <div className={x.notPickedSteps} role="group" aria-labelledby="fix-h">
             <b id="fix-h">{t('failure.whatToDo')}</b>
             <ol className={x.stepList}>
+              {notFoundUsb && (
+                <li>
+                  <span className={x.stepNum} aria-hidden="true">1</span>
+                  <div><WindowsUsb afterEmpty setup={notFoundUsb} the={frame?.the ?? `the ${frame?.short ?? ''}`} guide={driverGuide} /></div>
+                </li>
+              )}
               <li>
-                <span className={x.stepNum} aria-hidden="true">1</span>
+                <span className={x.stepNum} aria-hidden="true">{notFoundUsb ? 2 : 1}</span>
                 <span>{advice.notFoundSteps.step1}</span>
               </li>
               <li>
-                <span className={x.stepNum} aria-hidden="true">2</span>
+                <span className={x.stepNum} aria-hidden="true">{notFoundUsb ? 3 : 2}</span>
                 <span>{advice.notFoundSteps.step2}</span>
               </li>
               <li>
-                <span className={x.stepNum} aria-hidden="true">3</span>
+                <span className={x.stepNum} aria-hidden="true">{notFoundUsb ? 4 : 3}</span>
                 <span>
                   {advice.notFoundSteps.step3}
-                  {advice.notFoundSteps.showGuide && driverGuide && (
+                  {advice.notFoundSteps.showGuide && !notFoundUsb && driverGuide && (
                     <>
                       {' '}
                       <a className="link" href={driverGuide} target="_blank" rel="noopener">

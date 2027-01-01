@@ -51,7 +51,7 @@
       "**Lass nach etwa 2 Sekunden los.** Der Bildschirm bleibt schwarz."
     ],
     "drivers": {
-      "win": "Wenn USB Device (1f3a:efe8) nicht auftaucht oder sich nicht öffnen lässt, weise ihm mit Zadig einmalig den WinUSB-Treiber zu, zieh dann dein Panel ab und starte es wieder im Wiederherstellungsmodus.",
+      "win": "Windows braucht das einmalig, bevor du auf „Verbinden“ klickst: Öffne Zadig (zadig.akeo.ie), während dein Panel im Wiederherstellungsmodus ist, aktiviere Options → List All Devices, wähle nur das Gerät, bei dem in den Feldern USB ID 1F3A EFE8 steht, wähle WinUSB und klicke auf Install Driver (oder Replace Driver). Zieh dann dein Panel ab und starte es wieder im Wiederherstellungsmodus.",
       "linux": "Wenn USB Device (1f3a:efe8) nicht auftaucht oder sich nicht öffnen lässt, füge einmalig eine udev-Regel für 1f3a:efe8 / 1f3a:1010 hinzu, zieh dann dein Panel ab und starte es wieder im Wiederherstellungsmodus."
     },
     "undo": {

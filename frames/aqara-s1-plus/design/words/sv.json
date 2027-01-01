@@ -46,7 +46,7 @@
       "**Släpp efter 2 sekunder.** En mörk skärm är normalt."
     ],
     "drivers": {
-      "win": "Om USB Device (1f3a:efe8) inte dyker upp eller inte går att öppna, använd Zadig för att ge den WinUSB-drivrutinen en gång, koppla sedan ur panelen och starta den i återställningsläget igen.",
+      "win": "Windows behöver detta en gång, innan du klickar på Anslut: öppna Zadig (zadig.akeo.ie) medan panelen är i återställningsläget, aktivera Options → List All Devices, välj bara enheten där det står 1F3A EFE8 i rutorna USB ID, välj WinUSB och klicka på Install Driver (eller Replace Driver). Koppla sedan ur panelen och starta den i återställningsläget igen.",
       "linux": "Om USB Device (1f3a:efe8) inte dyker upp eller inte går att öppna, lägg till en udev-regel en gång för 1f3a:efe8 / 1f3a:1010, koppla sedan ur panelen och starta den i återställningsläget igen."
     },
     "undo": {

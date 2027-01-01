@@ -603,7 +603,8 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
 
                   // Rule: screen fix text === announced fix text
                   if (enFirst.connectNotFound) {
-                    const expectedAnnounce = `${enFirst.happened} ${enFirst.notFoundSteps.step1} ${enFirst.notFoundSteps.step2} ${enFirst.notFoundSteps.step3}`.trim();
+                    const usb = os === 'win' && frame?.drivers.winUsb ? 'Set up USB once for Windows. ' : '';
+                    const expectedAnnounce = `${enFirst.happened} ${usb}${enFirst.notFoundSteps.step1} ${enFirst.notFoundSteps.step2} ${enFirst.notFoundSteps.step3}`.trim();
                     if (enFirst.announceBody !== expectedAnnounce) {
                       violations.push(`[en-announce-notfound] ${ctx}`);
                     }

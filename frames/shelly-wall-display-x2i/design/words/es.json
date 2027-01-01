@@ -40,7 +40,7 @@
           "**Separa la pantalla de la base de alimentación** y conecta un **cable de datos USB-C a USB-A** de este ordenador al puerto del borde derecho (los cables USB-C a USB-C no funcionan).",
           "**Desbloquea «Developer options»** (sáltate este paso en la versión 2.7.4 original si la depuración USB ya está activada): en los ajustes de Shelly, abre **General → About device** y pulsa **Firmware version (F)** y **Hardware revision (H)** con menos de 2 s entre pulsaciones — **antes de 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
           "**Activa la depuración USB:** abre el menú **Developer options** de Android que acabas de desbloquear y activa **USB debugging** (acepta lo que pregunte el panel). Los nombres de menú aparecen aquí en inglés; puede que tu panel los muestre en tu idioma.",
-          "**Pulsa «Reiniciar en Loader»** y elige `Jenna (2207:0006)`. Espera unos 2 segundos a que la pantalla se apague en Rockchip Loader (`2207:330d`) y pulsa **«Conectar»**."
+          "**Pulsa «Reiniciar en Loader»** y elige `Jenna (2207:0006)`. Espera unos 2 segundos a que la pantalla se apague en Rockchip Loader (`2207:330d`)."
         ]
       },
       {

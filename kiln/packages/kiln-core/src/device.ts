@@ -4,7 +4,7 @@
 import type { PanelShell } from '@glassworks/adb';
 import type { AppId } from '@glassworks/app-adb';
 import type { ImageFile, ImageRecipe } from './images';
-import type { AskCopy, FrameSim, KilnFrame } from './frame';
+import type { AskCopy, FrameSim, KilnFrame, WinUsb } from './frame';
 import type { StepCredits } from './recipe';
 import type { RecoveryData } from './recovery';
 import type { ChangedByInstall, FileOrigins, RestoredFile } from './restore';
@@ -294,8 +294,9 @@ export interface DeviceFrame {
    * The one-time USB setup its fastboot mode needs on this computer, one line each (installer.json `device.drivers`):
    * `win`, the driver WebUSB can open it with; `linux`, the udev rule; `guide`, the page with the steps. The fastboot
    * screens show the line for this computer's system, and a refused connection points to it. None: they say nothing.
+   * `winUsb`: Windows always needs the driver, so its exact clicks are a numbered step instead (frame.ts).
    */
-  drivers?: { win: string; linux: string; guide?: string };
+  drivers?: { win: string; linux: string; guide?: string; winUsb?: WinUsb };
   /** Whether updates install with nobody at the device, read back: one of `silent`'s states, and a line for the log. */
   updates(p: PanelShell, signal?: AbortSignal): Promise<{ state: string; log: string }>;
   /** The board `getprop ro.board.platform` gives: anything else isn't this device. */
