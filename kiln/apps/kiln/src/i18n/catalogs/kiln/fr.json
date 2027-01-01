@@ -174,7 +174,7 @@
   "explain.keyBlocked.title": "Ce navigateur empêche Kiln d’enregistrer sa clé USB",
   "explain.keyBlocked.message": "{fix} {title}.",
   "explain.keyBlocked.fix": "Autorise ce site à enregistrer des données ou libère de l’espace, puis recharge cette page.",
-  "standard.noAnswer": "Réessaie: {the} n’a pas répondu à temps.",
+  "standard.noAnswer": "Réessaie : {the} n’a pas répondu à temps.",
   "samePanel.other.title": "C’est un autre panneau",
   "samePanel.other.body": "Débranche-le, branche celui avec lequel tu as commencé, puis réessaie. Kiln n’a rien écrit sur celui-ci.",
   "samePanel.unsure.title": "Est-ce le panneau avec lequel tu as commencé ?",

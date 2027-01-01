@@ -9,12 +9,27 @@ import { madeFrom } from '../src/i18n/made';
 import { panelSaid } from '../src/lan/panelSaid';
 
 const kotlin = readFileSync(join(process.cwd(), '../../../core/src/main/java/dev/glassworks/setup/LanSetup.kt'), 'utf8');
+const channel = readFileSync(join(process.cwd(), '../../../core/src/main/java/dev/glassworks/setup/SetupChannel.kt'), 'utf8');
 const german = JSON.parse(readFileSync(join(process.cwd(), 'src/i18n/catalogs/setup/de.json'), 'utf8')) as Record<string, string>;
 const { t } = translator('de', german, en);
 const inGerman = (answer: string) => {
   const made = madeFrom(panelSaid(answer));
   return made && t(made.key, made.args);
 };
+
+describe('what the panel answers when it refuses a network or an address', () => {
+  it.each([
+    ['A network name is 1 to 32 bytes long (an accented letter takes 2).', 'lan.said.networkName'],
+    ['A Wi-Fi password is at most 63 bytes long (an accented letter takes 2), or a 64-digit hex key.', 'lan.said.password'],
+    ["The panel's Wi-Fi is turned off, and it can't turn it on itself. Turn on Wi-Fi on the panel first.", 'lan.said.wifiOff'],
+    ["The panel is on a network already. Change its Wi-Fi on the panel's screen.", 'lan.said.online'],
+    ["That doesn't look like a web address (http://… or https://…).", 'ha.error.notAnAddress'],
+  ])('%s', (answer, key) => {
+    expect(channel).toContain(answer);
+    expect(panelSaid(answer)).toBe(answer);
+    expect(inGerman(answer)).toBe(german[key]);
+  });
+});
 
 describe('what the panel answers while pairing', () => {
   it.each([

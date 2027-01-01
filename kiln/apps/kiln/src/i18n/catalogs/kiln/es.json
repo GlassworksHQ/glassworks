@@ -781,7 +781,7 @@
   "image.undo.file.picked": "El punto de restauración que elegiste",
   "image.undo.file.helped": "Este ZIP es de una instalación posterior. Kiln lo usa para reconocer los archivos en {the} y restaura el sistema de antes.",
   "image.undo.changed.title": "Esto no recuperará el sistema original",
-  "image.undo.changed.body": "Este punto de restauración se creó cuando Glassworks ya estaba en {the}. Vuelve a poner esos archivos del sistema para que {the} pueda arrancar de nuevo. Después, la app de Glassworks y sus ajustes ya no estarán, y la red wifi de configuración del fabricante seguirá apagada. Vuelve a instalar Glassworks y usa Bluetooth en el paso de copia. Para el sistema original necesitas el ZIP de cuando {the} aún lo tenía.",
+  "image.undo.changed.body": "Este punto de restauración se creó cuando Glassworks ya estaba en {the}. Vuelve a poner esos archivos del sistema para que {the} pueda arrancar de nuevo. Después, la app de Glassworks y sus ajustes ya no estarán, y la red Wi-Fi de configuración del fabricante seguirá apagada. Vuelve a instalar Glassworks y usa Bluetooth en el paso de copia. Para el sistema original necesitas el ZIP de cuando {the} aún lo tenía.",
   "image.undo.changed.byHand": "Es para cuando {the} ya no arranca, así que solo funciona desde el modo fastboot: usa sus botones.",
   "image.undo.changed.understand": "Entiendo que este no es el sistema original.",
   "image.undo.changed.unreadable": "Tras la restauración, Kiln no puede volver a leer los datos en {the}. Si aparece cualquier pantalla de inicio, ha funcionado. No será la que tenías con Glassworks.",
