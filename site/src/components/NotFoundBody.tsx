@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { linkIn, splitPath } from "@/i18n/langs";
+import { linkIn } from "@/i18n/langs";
+import { useAddressLang } from "@/i18n/useAddressLang";
 import s from "../app/not-found.module.css";
 
 export type NotFoundCopy = {
@@ -15,19 +14,14 @@ export type NotFoundCopy = {
   docs: string;
 };
 
-/** Renders English during SSR/hydration (matching `/_not-found`), then switches to the URL's language on mount. */
+const ID = "not-found-body";
+
+/** What the 404 says, in the address's language. */
 export function NotFoundBody({ copy }: { copy: Record<string, NotFoundCopy> }) {
-  const pathname = usePathname();
-  const [lang, setLang] = useState("en");
-
-  useEffect(() => {
-    const [detected] = splitPath(pathname);
-    setLang(detected);
-  }, [pathname]);
-
+  const lang = useAddressLang(ID);
   const text = copy[lang] ?? copy.en;
   return (
-    <div className={s.page}>
+    <div id={ID} className={s.page} lang={lang}>
       <header className={s.head}>
         <span className="label">404</span>
         <h1 className={s.h1}>{text.title}</h1>

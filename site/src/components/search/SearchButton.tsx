@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import s from "./Search.module.css";
 
 /** Opens the search dialog (SearchDialog listens for this event, and for ⌘K / Ctrl+K). */
 export const openSearch = () => window.dispatchEvent(new Event("gw:search"));
+
+const never = () => () => {};
+const shortcutHere = () => (/Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl K");
 
 const Glass = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -14,13 +17,8 @@ const Glass = () => (
 );
 
 export function SearchButton({ variant = "side" }: { variant?: "side" | "big" | "icon" }) {
-  // Match SSR HTML on initial render, then show Ctrl K on non-macOS systems.
-  const [shortcut, setShortcut] = useState("⌘K");
-
-  useEffect(() => {
-    const plat = navigator.platform || navigator.userAgent;
-    if (!/Mac|iPhone|iPad|iPod/i.test(plat)) setShortcut("Ctrl K");
-  }, []);
+  // the page is built with ⌘K; Ctrl K where there's no ⌘
+  const shortcut = useSyncExternalStore(never, shortcutHere, () => "⌘K");
 
   if (variant === "icon") {
     return (
