@@ -132,6 +132,21 @@ class ButtonCardFlexAndLayoutTest {
     }
 
     @Test
+    fun fractionalRowsKeepBothEndsOfTheGridAligned() = atPanelDensities { host, dp ->
+        for (align in listOf("start", "center", "end")) {
+            val options = """"name":"Desk","section_mode":true,"show_icon":false,"custom_fields":{"f":"Field"},
+                "styles":{"card":[{"height":"244px","border":"none","padding":"0"}],
+                "grid":[{"grid-template-areas":"'n' '.' '.' '.' '.' '.' '.' 'f'","grid-template-columns":"1fr",
+                    "grid-template-rows":"repeat(8, 1fr)","align-content":"$align"}],
+                "name":[{"align-self":"start"}],"custom_fields":{"f":[{"align-self":"end"}]}}"""
+            val card = buildCard(host, options, (320 * dp).roundToInt())
+            val field = text(card, "Field")
+            assertEquals("$align first row at $dp", 0, posIn(text(card, "Desk"), card).second)
+            assertEquals("$align last row at $dp", card.height, posIn(field, card).second + field.height)
+        }
+    }
+
+    @Test
     fun gridAlignmentAppliesAfterAutomaticAndFractionalRowsAreSized() = atPanelDensities { host, dp ->
         fun check(section: Boolean, align: String, tall: Int, short: Int, rows: String? = null) {
             val grid = JSONObject().put("align-content", align).put("grid-template-rows", rows)
@@ -431,6 +446,7 @@ class ButtonCardFlexAndLayoutTest {
         check("its shape's width", 40 / shape, 40f, 40f, """{"width": "auto"}, {"height": "40px"}""")
         check("no width, so the card's 40%", 80f, 40f, 40f, """{"height": "40px"}""")
         check("its shape's width under a max-height", 25 / shape, 25f, 25f, """{"width": "auto"}""", lines("icon", """"max-height": "25px""""))
+        check("auto width follows the capped height", 25 / shape, 25f, 25f, """{"width": "auto"}, {"height": "80px"}""", lines("icon", """"max-height": "25px""""))
         check("the file's own size", 64f, 64f, 64f, """{"width": "auto"}""", file = solidBitmap(64, 64, Color.RED))
         check("auto, % of a cell with a height", 45 / shape, 45f, 90f, """{"width": "auto"}, {"height": "50%"}""", lines("img_cell", """"height": "90px""""))
         check("the icon's max-height", 80f, 25f, 25f, """{"width": "80px"}""", lines("icon", """"max-height": "25px""""))

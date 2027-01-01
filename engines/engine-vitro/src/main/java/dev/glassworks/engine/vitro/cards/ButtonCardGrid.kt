@@ -206,7 +206,6 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     private var colSizes = IntArray(0)
     private var rowSizes = IntArray(0)
     private var contentTop = 0
-    private var rowsShare = false
     private var paddingCorrection = 0f
 
     /** Each text's height at its width, whole px, before its row stretched it: as [contentHeight] measured it. */
@@ -324,9 +323,9 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         }
 
         // Rows.
-        rowsShare = false
         val rs = rowSizes(rTracks, flow, definiteH?.toFloat(), rg.toFloat(), { px(it).toFloat() }) { heights.getValue(it).toFloat() }
-        rowSizes = if (rowsShare) snapped(rs) else IntArray(nRows) { rs[it].roundToInt() }
+        // Align the whole grid. Rounding each fractional row separately can move both ends.
+        rowSizes = snapped(rs)
         val total = rowSizes.sum() + rg * (nRows - 1).coerceAtLeast(0)
         val h = definiteH ?: total
         // Center and end also align overflowing tracks. With an open height h == total.
@@ -462,7 +461,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         val frSum = rTracks.sumOf { it.fr.toDouble() }.toFloat()
         if (definiteH != null) {
             val room = definiteH - rg * (nRows - 1)
-            rowsShare = share(rs, rTracks, room, least)
+            share(rs, rTracks, room, least)
             // Fractional tracks grow before alignment. Only stretch gives spare height to auto tracks.
             val stretch = alignContent == ButtonCardCss.RowAlignment.STRETCH
             if (frSum > 0f || stretch) distribute(rs, rTracks, room - rs.sum(), least, stretch)
@@ -485,12 +484,11 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     /**
      * `auto` tracks that don't fit in [room] together: each starts at its [least] size, and they take the same share of
      * what's left until one is as large as its content. The other tracks don't give, and an fr one keeps its [least].
-     * False when they all fit.
      */
-    private fun share(sizes: FloatArray, tracks: List<CssGridSpec.Track>, room: Float, least: FloatArray): Boolean {
+    private fun share(sizes: FloatArray, tracks: List<CssGridSpec.Track>, room: Float, least: FloatArray) {
         val auto = tracks.indices.filter { tracks[it].content == "auto" }
         var free = room - tracks.indices.sumOf { (if (tracks[it].fr > 0f) least[it] else sizes[it]).toDouble() }.toFloat()
-        if (free >= 0f || auto.isEmpty()) return false
+        if (free >= 0f || auto.isEmpty()) return
         val most = sizes.copyOf()
         for (i in auto) { free += sizes[i] - least[i]; sizes[i] = least[i] }
         var growing = auto.filter { sizes[it] < most[it] }
@@ -500,7 +498,6 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             free -= each * growing.size
             growing = growing.filter { most[it] - sizes[it] > 0.01f }
         }
-        return true
     }
 
     /**
