@@ -254,7 +254,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
 
     /** Showing: its rows are asked for. The minute goes by this too, not by `isShown`: it's still counted when the card is back soon. */
-    private val rows = WhileShown(ctx.main, ::open, ::stop)
+    private val rows = WhileShown(ctx.main, ::open, ::stop, ctx.scope.gate)
 
     private fun open() {
         if (failure != null) return

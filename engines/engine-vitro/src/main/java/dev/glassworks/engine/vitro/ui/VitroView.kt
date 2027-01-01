@@ -716,7 +716,7 @@ class VitroView(
         }
     }
 
-    fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
+    internal fun resetDashboardHeader(config: DashboardConfig) {
         moreInfoRequest++
         drawnConfig = session?.haConfig?.invoke()
         drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version)
@@ -731,6 +731,10 @@ class VitroView(
         viewCache.keepSureDrafts()
         themeBackdropOnly = false
         viewBackStack.clear()
+    }
+
+    fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
+        resetDashboardHeader(config)
         // An island whose card is in the new config the same as before keeps its page.
         rebuildDashboard(resolveViewIndex(config, initialViewPath))
     }

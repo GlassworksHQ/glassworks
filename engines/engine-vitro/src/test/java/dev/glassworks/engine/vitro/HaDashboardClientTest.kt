@@ -4500,6 +4500,30 @@ class HaDashboardClientTest {
         assertTrue("never the Home panel's", listener.configs.none { it.first == "home" })
     }
 
+    /** The same with a saved dashboard the page still has: it's shown again without a fetch, and nothing may be generated behind it. */
+    @Test
+    fun aHomeAnswerAfterASavedDashboardIsBackGeneratesNothing() {
+        val c = connected(dashboardPath = "wall-test")
+        awaitCondition("the saved dashboard") { listener.configs.any { it.first == "wall-test" } }
+        val gen = generatedOf(c)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        gen.beforeStart = { entered.countDown(); resume.await(10, TimeUnit.SECONDS) }
+        try {
+            c.fetchDashboard("home")
+            assertTrue("the Home answer reached its start", entered.await(10, TimeUnit.SECONDS))
+            c.claimDashboard("wall-test")
+        } finally {
+            resume.countDown()
+        }
+        Thread.sleep(300)
+        val live = gen.javaClass.getDeclaredField("liveRun").apply { isAccessible = true }
+        assertNull("no dashboard is generated", live.get(gen))
+        gen.beforeStart = null
+        c.claimDashboard("home")
+        awaitCondition("back on Home, it's asked for again and comes") { listener.configs.any { it.first == "home" } }
+    }
+
     /**
      * On the Home panel's starting card, the page asks for another dashboard and comes back from its cache before that
      * answers. Home Assistant started meanwhile (`core_config_updated`): the Home panel's running dashboard, made while
@@ -6867,9 +6891,11 @@ class HaDashboardClientTest {
 
         // Verify delivered is NOT set when stillShown() returns false, so a subsequent run delivers the same config.
         val delivered = CopyOnWriteArrayList<DashboardConfig>()
+        // Shown as its answer comes, and left while it's made: one left before that isn't made at all.
+        val asked = AtomicInteger()
         var shown = false
         gen.own(50)
-        gen.start(50, "home", homeRaw, server.haVersion, { shown }, { delivered += it }, {})
+        gen.start(50, "home", homeRaw, server.haVersion, { shown || asked.getAndIncrement() == 0 }, { delivered += it }, {})
         val droppedField = gen.javaClass.getDeclaredField("dropped").apply { isAccessible = true }
         val deliveredField = gen.javaClass.getDeclaredField("delivered").apply { isAccessible = true }
         awaitCondition("first run dropped because not shown") { droppedField.getBoolean(gen) }

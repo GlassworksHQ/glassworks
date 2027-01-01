@@ -284,7 +284,7 @@ class CalendarCardView internal constructor(
     }
 
     /** Follows its events while it shows. */
-    private val events = WhileShown(ctx.main, ::subscribe, ::stop)
+    private val events = WhileShown(ctx.main, ::subscribe, ::stop, ctx.scope.gate)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()

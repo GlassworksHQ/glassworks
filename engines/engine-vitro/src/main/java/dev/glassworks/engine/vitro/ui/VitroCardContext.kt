@@ -219,9 +219,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit get() = session.fetchStateHistory
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit get() = session.subscribeTemplate
     val islandServer: VitroIslandServer? get() = session.islandServer
-    /** Every card that opens a browser page gets it here, before it takes a slot. None while its view is only being prepared. */
+    /** Every card that opens a browser page gets it here, before it takes a slot. None while its view is only being prepared, or on the shelf ([CardGate.outdated]). */
     val openIslandPage: ((url: String) -> Page?)? get() {
-        val refused = scope.build.onPageRefused ?: return session.openIslandPage
+        val refused = scope.build.onPageRefused ?: return if (scope.gate?.outdated() == true) null else session.openIslandPage
         refused()
         return null
     }

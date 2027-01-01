@@ -51,7 +51,7 @@ internal class PreparedViewMemory(private val owner: VitroView, private val cloc
     fun fits(next: Int, budget: IdleViewPreparer.Budget, leaving: List<Int>): Boolean {
         val cache = owner.viewCache
         val stay = cache.preparedViews.filter { it != next && it !in leaving }
-        val used = stay.sumOf { cache.preparedBytes[it] ?: IdleViewPreparer.MIN_VIEW_BYTES }
+        val used = stay.sumOf { cache.preparedBytes[it] ?: IdleViewPreparer.MIN_VIEW_BYTES } + owner.shelf.totalBytes
         return stay.size < budget.maxViews && used + minimum(next) <= budget.maxBytes
     }
 
@@ -63,7 +63,7 @@ internal class PreparedViewMemory(private val owner: VitroView, private val cloc
         cache.preparedBytes[index] = size
         val now = clock()
         if (again) before[index]?.at = now
-        val used = cache.preparedViews.sumOf { cache.preparedBytes[it] ?: IdleViewPreparer.MIN_VIEW_BYTES }
+        val used = cache.preparedViews.sumOf { cache.preparedBytes[it] ?: IdleViewPreparer.MIN_VIEW_BYTES } + owner.shelf.totalBytes
         if (used <= budget.maxBytes && cache.preparedViews.size <= budget.maxViews) {
             rejected -= index
             return true
@@ -81,7 +81,7 @@ internal class PreparedViewMemory(private val owner: VitroView, private val cloc
     }
 
     /** Rough memory estimate of built view [index] from its view count, cards, layers, and bitmaps. */
-    fun estimateTreeBytes(index: Int): Long {
+    fun estimateTreeBytes(index: Int, includeLayers: Boolean = true): Long {
         var views = 0
         var cards = 0
         var bitmapBytes = 0L
@@ -90,7 +90,7 @@ internal class PreparedViewMemory(private val owner: VitroView, private val cloc
             if (v == null) return
             views++
             if (v is CardSurface) cards++
-            if (v.layerType == View.LAYER_TYPE_HARDWARE && v.width > 0 && v.height > 0) {
+            if (includeLayers && v.layerType == View.LAYER_TYPE_HARDWARE && v.width > 0 && v.height > 0) {
                 layerBytes += v.width.toLong() * v.height.toLong() * 4L
             }
             bitmapBytes += drawableBytes(v.background)

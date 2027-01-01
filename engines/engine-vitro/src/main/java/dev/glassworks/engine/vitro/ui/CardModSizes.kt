@@ -65,7 +65,7 @@ internal class CardModSizes {
             // A view over the screensaver is built each time it opens.
             if (view < 0 || around.scope.beside != null) return
             val names = (vars.keys + sizes.keys).filterTo(HashSet(), ::isSize)
-            if (names.isEmpty() || drawn(within(vars), names) == drawn(now, names)) changed[view]?.remove(this) else {
+            if (names.isEmpty() || drawn(within(vars), names) == drawn(now, names)) changed[view]?.remove(this) else if (around.scope.gate?.outdated() != true) {
                 if (dashboard !== page?.dashboard) forget()
                 changed.getOrPut(view) { HashSet() }.add(this)
                 lookIn(SETTLE_MS)

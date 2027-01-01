@@ -103,9 +103,10 @@ internal class GeneratedDashboards(
      * The page shows [urlPath] again from its cache (`claimDashboard`), without fetching it. [Reclaim.Refetch] when it
      * must be fetched all the same: it was generated, and its generation has stopped for another's since. A live one
      * whose result the page missed while away returns [Reclaim.Rerun] so the caller invokes it after releasing its locks.
+     * For a saved dashboard, what generates the one the page leaves stops, as that one's fetched config would stop it.
      */
     fun reclaim(urlPath: String?): Reclaim = lock.locked {
-        if (urlPath !in generatedPaths) return Reclaim.None
+        if (urlPath !in generatedPaths) return if (liveRun == null) Reclaim.None else owner.let { left -> Reclaim.Rerun { stop(left) } }
         if (livePath != urlPath || liveRun == null) return Reclaim.Refetch
         if (!dropped) return Reclaim.None
         dropped = false
@@ -314,6 +315,11 @@ internal class GeneratedDashboards(
         // land between them and be cancelled by this one.
         val mine = lock.locked {
             if (fetch != owner) return
+            // Nor for a dashboard the page has left without a fetch, for one it still had: back on it, it's asked for again ([reclaim]).
+            if (!stillShown()) {
+                generatedPaths += urlPath
+                return
+            }
             epoch++
             energy?.cancel()
             energy = null
