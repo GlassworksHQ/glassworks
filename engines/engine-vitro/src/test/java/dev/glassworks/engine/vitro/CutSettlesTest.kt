@@ -395,17 +395,22 @@ class CutSettlesTest {
     }
 
     /**
-     * A name with letter spacing is there after one pass, too: asked again for the sizes it had, it asks for no layout and shows the same.
+     * A name with letter spacing shows what it will after one pass, and settles as one without: the first time it's asked again for the sizes
+     * it had, it may ask for one more layout, as it learns what they come to ([CutRounds]), and never after that.
      * Android 15 leaves the outer half spaces out of a line's width, so there's more room near its box where Gecko decides ([NativeCut.nearFit]).
      */
     @Test
     @Config(sdk = [34, 35])
-    fun aSpacedNameSettlesInOnePass() {
+    fun aSpacedNameSettlesAsOneWithoutSpacing() {
         val wrong = sortedSetOf<String>()
         var cuts = 0
-        for (dp in listOf(1f, 4 / 3f, 1.5f, 2f, 2.625f)) for (rtl in listOf(false, true)) for (name in names) for (spacing in listOf(0.6f, 0.03f, -0.05f)) {
+        for (dp in listOf(1f, 4 / 3f, 1.5f, 2f, 2.625f)) for (rtl in listOf(false, true)) for (name in names) for (spacing in listOf(0f, 0.6f, 0.03f, -0.05f)) {
             activity.resources.displayMetrics.density = dp
-            fun made(t: GeckoCutText) = t.named(name, rtl).apply { setTextSize(TypedValue.COMPLEX_UNIT_PX, 14f * dp); letterSpacing = spacing }
+            fun made(t: GeckoCutText) = t.named(name, rtl).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 14f * dp)
+                letterSpacing = spacing
+                if (spacing == 0f) cutAlways()
+            }
             val own = made(GeckoCutText(activity)).run { measure(0, 0); measuredWidth }
             // Well under its width, and on either side of it by less than a space.
             for (box in listOf((60 * dp).toInt(), own - (9 * dp).toInt(), own - (4 * dp).toInt(), own - 1, own, own + (4 * dp).toInt())) {
@@ -415,11 +420,16 @@ class CutSettlesTest {
                 fun pass(t: GeckoCutText) {
                     for (w in listOf(0, spec('=', box / 2), spec('=', box))) t.measure(w, spec('<', high))
                 }
-                pass(text)
-                text.layout(0, 0, text.measuredWidth, text.measuredHeight)
-                row.layout(0, 0, box, high)
+                fun layOut() {
+                    pass(text)
+                    text.layout(0, 0, text.measuredWidth, text.measuredHeight)
+                    row.layout(0, 0, box, high)
+                }
+                layOut()
                 val first = listOf(text.measuredWidth, text.measuredHeight, text.baseline, text.layout.text.toString(), drawn(text))
                 if (text.showsCut) cuts++
+                layOut()
+                assertFalse("laid out", text.isLayoutRequested || row.isLayoutRequested)
                 repeat(2) { pass(text) }
                 val again = listOf(text.measuredWidth, text.measuredHeight, text.baseline, text.layout.text.toString(), drawn(text))
                 val fresh = made(Forgetful(activity)).run {
