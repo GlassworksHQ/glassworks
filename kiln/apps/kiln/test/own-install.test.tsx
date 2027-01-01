@@ -6,15 +6,16 @@ import type { PanelShell } from '@glassworks/adb';
 import { KILN } from '@glassworks/frames/kiln';
 import type { KilnFrame } from '@glassworks/kiln-core';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { usbStandard } from '../src/device/UsbPage';
 import { standardOfDevice, type StandardFrame } from '../src/standard/frame';
 import { ownInstallRan } from '../src/standard/ownInstall';
 import { StandardSession } from '../src/standard/session';
+import { registry } from '../src/wizard/registry';
 import { onNavigate, status } from '../src/wizard/routes';
 import { NeedsInstallScreen } from '../src/wizard/screens';
 import { Session } from '../src/wizard/session';
-import { waitingForPick } from '../src/wizard/state';
+import { waitingForPick, type WizardState } from '../src/wizard/state';
 import { wizardNav } from '../src/wizard/Wizard';
 import { android } from './android-frame';
 import { mirrorFrame } from './mirror-frame';
@@ -54,16 +55,25 @@ function panelOf(f: KilnFrame, props: Props, o: { app?: boolean } = {}) {
 }
 const stock = (f: KilnFrame, o?: { app?: boolean }) => panelOf(f, { ...UP, ...STOCK[f.id] }, o);
 
-function sessionOn(f: KilnFrame, p: PanelShell) {
+/** `list`: what the person picks in the browser's list, one after the other. A device allowed before is always `p`. */
+function sessionOn(f: KilnFrame, p: PanelShell, list: PanelShell[] = [p]) {
   const s = new Session({
     recipe: f.recipe, frame: f, requestFel: () => new Promise(() => {}), asset: async () => new Uint8Array(), hasAsset: async () => false,
     backups: { save: async () => {}, original: async () => undefined, files: async () => [] },
     loadKey: async () => ({ publicKey: 'QAAA kiln@test' }) as never, sleep: async () => {},
-    devices: { knownFastboot: async () => undefined, requestFastboot: () => new Promise(() => {}), knownAdb: async () => p, requestAdb: async () => p },
+    devices: { knownFastboot: async () => undefined, requestFastboot: () => new Promise(() => {}), knownAdb: async () => p, requestAdb: async () => list.shift()! },
   });
+  s.asks.open = (_, action) => action();
   return s;
 }
 const stoppedAt = (s: StandardSession) => s.store.state.needsInstall;
+const installed = (f: KilnFrame) => Object.assign(panelOf(f, { ...UP, ...STOCK[f.id], 'ro.glassworks.frame.id': f.id }), { serial: 'two' });
+const held = (s: Session) => (s as unknown as { panel?: PanelShell }).panel;
+/** The first start after an install, with the panel the person picks in the list. */
+const afterInstall = (s: Session) => {
+  const x = s as unknown as { waitForPanel(flow: unknown): Promise<void>; pickedAfterInstall(key: unknown): Promise<PanelShell> };
+  return x.waitForPanel({ connectAdb: () => x.pickedAfterInstall({}) });
+};
 
 it('covers every frame the wizard installs', () => {
   expect(wizards.map((f) => f.id).sort()).toEqual(['aqara-s1-plus', 'dahua-vth5341g', 'lululemon-mirror-1.1', 'shelly-wall-display-x1i', 'shelly-wall-display-x2i',
@@ -127,7 +137,53 @@ describe.each(wizards.map((f) => [f.id, f] as const))('%s', (_, f) => {
     expect(s.store.state.setup).toMatchObject({ phase: 'settings', update: app });
   });
 
-  it('our install, without a frame id or an agent that says anything: the service init started is enough', async () => {
+  it('two of them, and the browser only finds the one without the install: another one can be picked, and gets its set-up', async () => {
+    const without = stock(f), mine = installed(f);
+    const s = sessionOn(f, without, [mine]);
+    await s.route('resume');
+    expect(stoppedAt(s)).toEqual({ app: false });
+    await s.anotherDevice();
+    expect(stoppedAt(s)).toBeUndefined();
+    expect(s.store.state.setup).toMatchObject({ phase: 'settings', update: false });
+    expect(held(s)).toBe(mine);
+    expect(without.sent).toEqual([]);
+  });
+
+  it('the wrong one picked after an install: the right one can be picked next, and gets its set-up', async () => {
+    const without = stock(f), mine = installed(f);
+    const s = sessionOn(f, without, [without, mine]);
+    await afterInstall(s);
+    expect(stoppedAt(s)).toEqual({ app: false });
+    const next = s.anotherDevice();
+    await vi.waitFor(() => { expect(s.store.state.samePanel).toBe('unsure'); });
+    s.answerSamePanel('same');
+    await next;
+    expect(s.store.state.setup.phase).toBe('settings');
+    expect(held(s)).toBe(mine);
+    expect(without.sent).toEqual([]);
+  });
+
+  it.each(['resume', 'wifi', 'home-assistant', 'panes', 'radio'])('one that didn\'t answer right after the install is looked at before %s too, and the right one isn\'t taken for another', async (route) => {
+    const without = stock(f), mine = installed(f);
+    const s = sessionOn(f, without, [without, mine]);
+    const run = without.run;
+    without.run = async () => { throw new Error('adbd restarted'); };
+    await afterInstall(s);
+    expect(s.store.state.setup.phase).toBe('settings');
+    without.run = run;
+    await s.route(route);
+    expect(stoppedAt(s)).toEqual({ app: false });
+    expect(held(s)).toBeUndefined();
+    expect(without.sent).toEqual([]);
+    const next = s.anotherDevice();
+    await vi.waitFor(() => { expect(s.store.state.samePanel).toBe('unsure'); });
+    s.answerSamePanel('same');
+    await next;
+    expect(held(s)).toBe(mine);
+  });
+
+  // these two start the agent only with the frame id set
+  it.runIf(!['sonoff-nspanel-pro-120', 'dahua-vth5341g'].includes(f.id))('our install, without a frame id or an agent that says anything: the service init started is enough', async () => {
     const s = sessionOn(f, panelOf(f, { ...UP, ...STOCK[f.id], 'init.svc.glassworks_agent': 'stopped' }));
     await s.route('resume');
     expect(s.store.state.setup.phase).toBe('settings');
@@ -203,20 +259,54 @@ describe('the page', () => {
     expect(steps.map((x) => x.mark)).toEqual(['done', 'now', 'todo', 'todo', 'todo']); // nothing says that the new software is on it
     expect(steps.some((x) => x.lock || x.sub)).toBe(false);
     expect(waitingForPick({ ...st, wrote: true, setup: { phase: 'waiting', note: '', appNext: true } })).toBe(false);
-    render(<NeedsInstallScreen app={false} wrote={false} session={s} />);
+    render(<NeedsInstallScreen s={s.store.state} session={s} />);
     expect(screen.getByRole('heading').textContent).toBe('Start with the install');
     expect(screen.getByRole('alert').textContent).toContain('backup of the original software');
-    expect(screen.getAllByRole('button')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button'));
+    expect(screen.getAllByRole('button').map((b) => b.className)).toEqual(['btn ember', 'btn ghost']);
+    fireEvent.click(screen.getByRole('button', { name: 'Go to the install' }));
     expect(s.store.state).toMatchObject({ screen: 'connect', flow: 'install' });
     expect(stoppedAt(s)).toBeUndefined();
     expect(p.sent).toEqual([]);
   });
 
-  it('says it when only the app is there, and never "nothing was changed" after a write', () => {
-    const s = sessionOn(frameOf('shelly-wall-display-xl'), stock(frameOf('shelly-wall-display-xl')));
-    render(<NeedsInstallScreen app wrote session={s} />);
+  it('leads to another device as well', async () => {
+    const f = frameOf('shelly-wall-display-xl'), mine = installed(f);
+    const s = sessionOn(f, stock(f), [mine]);
+    await s.click('route', () => s.route('resume'));
+    render(<NeedsInstallScreen s={s.store.state} session={s} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Try another device' }));
+    await vi.waitFor(() => { expect(s.store.state.setup.phase).toBe('settings'); });
+    expect(held(s)).toBe(mine);
+  });
+
+  it('says it when only the app is there', async () => {
+    const f = frameOf('shelly-wall-display-xl');
+    const s = sessionOn(f, stock(f, { app: true }));
+    await s.route('resume');
+    render(<NeedsInstallScreen s={s.store.state} session={s} />);
     expect(screen.getByRole('alert').textContent).toMatch(/app is on this panel/);
+  });
+
+  it.each<[string, Partial<WizardState>, boolean]>([
+    ['nothing written', {}, true], ['this attempt wrote', { wrote: true }, false], ['a write may have begun', { touched: true }, false],
+    ['written before a reload', { changed: 'written' }, false], ['the apps changed before a reload', { changed: 'apps' }, false], ['nobody knows', { changed: 'unknown' }, false],
+  ])('"Nothing was changed." only where nothing says otherwise: %s', async (_what, more, says) => {
+    const f = frameOf('shelly-wall-display-xl');
+    const s = sessionOn(f, stock(f));
+    await s.route('resume');
+    render(<NeedsInstallScreen s={{ ...s.store.state, ...more }} session={s} />);
+    expect(!!screen.queryByText('Nothing was changed.')).toBe(says);
+  });
+
+  it('a reload after an interrupted install: the tab still knows that something was written', async () => {
+    const f = frameOf('shelly-wall-display-xl'), base = '/shelly-wall-display-xl';
+    sessionStorage.setItem(`kiln:changed:${base}`, 'written');
+    const s = sessionOn(f, stock(f));
+    registry.set({ base, name: f.name, session: s });
+    await s.route('resume');
+    expect(s.store.state).toMatchObject({ wrote: false, changed: 'written', needsInstall: { app: false } });
+    render(<NeedsInstallScreen s={s.store.state} session={s} />);
     expect(screen.queryByText('Nothing was changed.')).toBeNull();
+    registry.clear();
   });
 });

@@ -289,7 +289,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
           />
         )
         : s.samePanel ? <SamePanelScreen ask={s.samePanel} session={session} base={base} />
-        : s.needsInstall ? <NeedsInstallScreen app={s.needsInstall.app} wrote={s.wrote} session={session} />
+        : s.needsInstall ? <NeedsInstallScreen s={s} session={session} />
         : s.screen === 'connect' ? <Connect {...p} base={base} onShowRecovery={setConnectShowsRecovery} />
         : s.screen === 'firing' ? <Firing {...p} />
         : s.screen === 'setup' ? <SetUp {...sp} base={base} power={frame.power?.before} radio={!!frame.restoresControllerFirmwareOnRemoval} />

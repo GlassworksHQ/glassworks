@@ -8,7 +8,10 @@ import type { PanelShell } from '@glassworks/adb';
 import { kilnText as t } from '../i18n/kiln';
 
 export const FRAME_ID_PROP = 'ro.glassworks.frame.id';
-/** Init has a state for a service only once it started it: the frame agent's, also when its loader couldn't say the frame id. */
+/**
+ * Init has a state for a service only once it started it: the frame agent's, also when its loader couldn't say the frame id.
+ * On a frame whose glassworks.rc starts the agent only with the frame id set, it adds nothing to that.
+ */
 const AGENT_PROP = 'init.svc.glassworks_agent';
 
 /** One read. */
