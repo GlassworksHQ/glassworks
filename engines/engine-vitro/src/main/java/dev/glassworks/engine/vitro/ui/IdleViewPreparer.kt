@@ -347,8 +347,6 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         return if (maxBytes < MIN_VIEW_BYTES) Budget(0, 0L) else Budget(maxViews, maxBytes)
     }
 
-    internal fun estimateTreeBytes(index: Int) = memory.estimateTreeBytes(index)
-
     private fun cancelTick() {
         owner.mainHandler.removeCallbacks(tick)
         scheduled = false
