@@ -10,6 +10,7 @@ import {
   knownKeys,
   lifetime,
   longest,
+  longestNote,
   longestText,
   mailAddress,
   maxBoot,
@@ -19,12 +20,13 @@ import {
   optionsFor,
   pieceSize,
   readable,
+  shortTexts,
   validAnswer,
   validReport,
   week,
 } from '../public/kiln-report.mjs';
 import { idleMs } from './idle.mjs';
-import { reportFiles, reportQuestions, reportWords } from './local-catalog.mjs';
+import { frames, reportFiles, reportQuestions, reportWords } from './local-catalog.mjs';
 import { kilnOrigin } from './kiln.mjs';
 import {
   answerHash,
@@ -56,6 +58,8 @@ const staleUpload = 30 * 60_000;
 const gain = 60 * 60_000;
 /** Browsers that can read with one link at a time. One more takes the place of the first. */
 const maxReaders = 50;
+/** The devices we have tested that Kiln installs with a frame of another kind, such as a tablet with Generic Android. */
+const tested = new Map(frames.filter((f) => f.kind === 'tested').map((f) => [f.id, f.base]));
 const problem = (status, data) => (data === undefined ? { status } : { status, data });
 const clean = (s, length, multiline = true) => cleanReportText(s, length, multiline, redact);
 
@@ -68,21 +72,28 @@ function snapshot(r, owner) {
 
 function prepare(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return { error: problem(400) };
-  if (input.note !== undefined && !clean(input.note, 600, true)) {
+  if (input.note !== undefined && !clean(input.note, longestNote, true)) {
     return { error: problem(400, { field: 'note' }) };
   }
   if (input.contact !== undefined && !clean(input.contact, 120, false)) {
     return { error: problem(400, { field: 'contact' }) };
   }
+  // Short texts are checked like the long ones, and validReport() also knows which characters they can have.
+  const short = { ...input.device, where: input.where, browser: input.browser };
+  const refused = Object.keys(shortTexts).find((name) => short[name] !== undefined && !clean(short[name], shortTexts[name][0], false));
+  if (refused) return { error: problem(400, { field: refused }) };
   const contact = typeof input.contact === 'string' ? normalizeContact(input.contact) : input.contact;
   const normalized = contact === input.contact ? input : { ...input, contact };
-  if (!validReport(normalized, reportFiles)) return { error: problem(400) };
+  const devices = [...tested].filter(([, base]) => base === normalized.frame).map(([id]) => id);
+  if (!validReport(normalized, reportFiles, devices)) return { error: problem(400) };
   if (normalized.excerpt !== undefined && !reviewedLog(normalized.excerpt)) {
     return { error: problem(400, { field: 'excerpt' }) };
   }
-  const { frame, check, copy, note, excerpt } = normalized;
+  const { frame, check, copy, note, excerpt, device } = normalized;
+  // Generic Android is for any device. Which one it is says only what its owner typed, and a maintainer has to look.
+  const unlisted = (check === 'works' && [...tested.values()].includes(frame) && !device?.id) || undefined;
   return {
-    report: { frame, check, copy, ...describeReport(normalized, reportWords), note, contact, excerpt: excerpt?.text },
+    report: { frame, check, copy, ...describeReport(normalized, reportWords), note, contact, excerpt: excerpt?.text, unlisted },
   };
 }
 
@@ -115,6 +126,8 @@ export class KilnInbox extends DurableObject {
     // At most one row, while Resend refuses the key that reads answers: since when, how many answers were given up because of
     // it, and when the last one was. Nothing about a mail.
     this.sql.exec('CREATE TABLE IF NOT EXISTS unread (since INTEGER, lost INTEGER NOT NULL, last INTEGER)');
+    // The short names of the reports that are here.
+    this.sql.exec('CREATE TABLE IF NOT EXISTS named (reference TEXT PRIMARY KEY, report TEXT NOT NULL)');
     // Who never wants another mail, as the same keyed hash.
     this.sql.exec('CREATE TABLE IF NOT EXISTS never (who TEXT PRIMARY KEY, until INTEGER NOT NULL)');
   }
@@ -175,6 +188,16 @@ export class KilnInbox extends DurableObject {
     this.sql.exec('UPDATE reports SET data = NULL, expires = MIN(expires, ?) WHERE id = ?', Date.now() + day, r.id);
     this.#cancelMail(r.id);
     this.#forgetMail();
+    this.#forgetNames();
+  }
+
+  #forgetNames() {
+    this.sql.exec('DELETE FROM named WHERE report NOT IN (SELECT id FROM reports WHERE data IS NOT NULL)');
+  }
+
+  /** The id of the report with this short name. */
+  find(reference) {
+    return this.sql.exec('SELECT report FROM named WHERE reference = ?', reference).toArray()[0]?.report;
   }
 
   // A boot image is the most private part, so it never lives longer than a day, whatever the report does.
@@ -619,19 +642,19 @@ export class KilnInbox extends DurableObject {
     const summaries = [];
     // One after the other: all the texts together could be too much.
     for (const row of this.sql.exec('SELECT data FROM reports WHERE expires > ? AND data IS NOT NULL', Date.now())) {
-      const { id, frame, body, opened, request, created, expires, reply, items, messages = [] } = JSON.parse(row.data);
+      const { id, frame, reference, unlisted, check, body, opened, request, created, expires, reply, items, messages = [] } = JSON.parse(row.data);
       // Whatever the owner sent after our last message, in Kiln or by email.
       const ours = (request ?? reply)?.at ?? 0;
       const news = [...items, ...messages.filter((m) => m.from === 'owner')].some((m) => m.at > ours);
       const status = news ? 'updated' : request ? 'waiting' : reply ? 'replied' : opened ? 'opened' : 'new';
-      summaries.push({ id, frame, subject: body.split('\n')[0], created, expires, status });
+      summaries.push({ id, reference, frame, subject: body.split('\n')[0], works: check === 'works' || undefined, unlisted, created, expires, status });
     }
     // The newest first. Their ends say nothing about that now.
     summaries.sort((a, b) => b.created - a.created);
     return { status: 200, data: summaries, unread: this.#unread() };
   }
 
-  async submit(id, data, keep, language) {
+  async submit(id, reference, data, keep, language) {
     const { report, error } = prepare(data);
     if (error) return error;
     const mail = await this.#wanted(report.contact, language);
@@ -643,10 +666,13 @@ export class KilnInbox extends DurableObject {
       return this.#shown(r, true);
     }
     if (this.sql.exec('SELECT COUNT(*) AS n FROM reports').one().n >= maxReports) return problem(429);
+    // Two in 190 million have the same. Kiln makes a new key then.
+    if (this.find(reference)) return problem(409, { field: 'reference' });
     const now = Date.now();
     const expires = now + ({ week, month: idleMs }[keep] ?? lifetime);
-    const r = { id, ...report, mail: mail && { ...mail, count: 0 }, keep, created: now, expires, items: [] };
+    const r = { id, reference, ...report, mail: mail && { ...mail, count: 0 }, keep, created: now, expires, items: [] };
     this.#save(r, true);
+    this.sql.exec('INSERT INTO named VALUES (?, ?)', reference, id);
     await this.#schedule(expires);
     // It is stored. Looking up the domain takes two seconds at most, and only the answer waits for that.
     if (mail?.who && !mail.no && (await noMail(mailAddress(report.contact)))) this.#refuse({ report: id, who: mail.who }, 'refused');

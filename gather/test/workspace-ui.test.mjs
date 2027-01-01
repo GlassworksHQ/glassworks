@@ -826,6 +826,32 @@ test('maintainers get three tabs and a count of the reports that wait for them, 
   assert.deepEqual([open(), path(), state.calls.length], [['start'], '/', before]);
 });
 
+test('a report that stays for a month is still on screen, and a long list can be searched by its short names', async (t) => {
+  const state = server();
+  const month = 30 * 86400000;
+  const row = (n, more) => ({ ...state.rows[0], id: String(n).repeat(32), title: 'Panel ' + n, created: Date.now(), expires: Date.now() + month, reference: 'K-23456' + n, ...more });
+  state.rows = [3, 4, 5, 6, 7, 8].map((n) => row(n, { frame: 'Panel ' + n, ...(n === 4 && { unlisted: true }) }));
+  const { el } = visit(t, 'inbox', state);
+  await delay(20);
+  const rows = () => [...el('kilnList').querySelectorAll('.row')].filter((r) => !r.parentElement.hidden).map((r) => r.querySelector('small:last-child').textContent);
+  assert.deepEqual(rows().slice(0, 2), ['K-234563', 'K-234564 · New device']);
+  const asked = state.calls.length;
+  el('kilnList').querySelector('.row').click();
+  await delay(50);
+  // A browser runs a timer that is too long at once, and then it would say that the report is gone.
+  assert.equal(el('kilnView').querySelector('h1').textContent, 'Panel 3');
+  assert.match(el('kilnView').textContent, /· K-234563/);
+  assert.match(el('kilnView').textContent, /a month after the last activity\. Reading it here doesn’t count\./);
+  assert.ok(state.calls.length - asked <= 2, 'no list after list');
+  const find = el('kilnList').querySelector('input');
+  find.value = ' k-234567 ';
+  find.oninput();
+  assert.deepEqual(rows(), ['K-234567']);
+  el('kilnRefresh').click();
+  await delay(20);
+  assert.deepEqual(rows(), ['K-234567'], 'a refresh keeps the search');
+});
+
 test('what an owner answered by email is in its report, and we can write again', async (t) => {
   const state = server();
   const row = state.rows[0];

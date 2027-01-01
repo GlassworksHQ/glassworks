@@ -29,9 +29,20 @@ export function atTime(time, then) {
   wait();
   return () => clearTimeout(timer);
 }
+/** The longest note with a report. */
+export const longestNote = 4000;
 /** The longest message of ours, and the most that is kept of an answer by email. */
 export const longestText = 1200;
 export const digest = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+// Without vowels, so it spells nothing, and without letters that look like a digit or like each other.
+const letters = '23456789CDFHJKMNPQRTVWXY';
+/** A report's short name, such as K-7F3R9Q. It opens nothing: only the inbox can look it up. */
+export const isReference = (value) => typeof value === 'string' && /^K-[2-9CDFHJKMNPQRTVWXY]{6}$/.test(value);
+/** It comes from the report's secret key, so Kiln knows it before the report is sent. Nothing leads back from it to the key or the id. */
+export async function referenceOf(key) {
+  const sha = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('reference:' + key)));
+  return 'K-' + Array.from(sha.subarray(0, 6), (n) => letters[n % letters.length]).join('');
+}
 export const reportId = (value) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 // Ordinary writing needs tabs/newlines (multi-line), joiners (ZWNJ/ZWJ for scripts and joined emoji),
 // and weak direction marks (ALM/LRM/RLM). Bidi overrides/isolates and all other control/format chars stay refused.
@@ -89,9 +100,14 @@ const steps = [
   'verify',
   'restart',
 ];
+/** What a report without a failure of ours is about: somebody tells us of a problem, or that it works. */
+export const told = ['problem', 'works'];
+/** The `frame` of a problem from before a device was chosen. */
+export const noFrame = 'kiln';
 const checks = [
   ...steps,
   ...bootCheck,
+  ...told,
   'assetDownload',
   'assetMismatch',
   'noRelease',
@@ -140,8 +156,68 @@ function describeStop({ reason, step, try: nth, kiln, system }) {
   ].filter(Boolean);
 }
 
-// Reject unrelated fields instead of storing an opaque blob.
-export function validReport(data, files) {
+// What Kiln read of a device, or its owner typed. English, as everything in a report but the person's own words.
+export const flows = {
+  usb: 'Kiln over USB from a computer',
+  browser: 'Kiln in the device’s own browser',
+  sideload: 'Sideloaded the APK',
+  other: 'Other',
+};
+export const systemKinds = { stock: 'stock', custom: 'custom' };
+export const stages = {
+  done: 'The install finished',
+  stopped: 'The install stopped',
+  device: 'Kiln named the device',
+  get: 'Getting the app in the device’s browser',
+  setup: 'Opening Glassworks in the device’s browser',
+  kiln: 'Finishing with Kiln in the device’s browser',
+};
+export const grades = ['A+', 'A', 'B', 'C', 'D', 'E'];
+/** How far Kiln got, as its "diagnostic summary" says it: the ids of `problem.diagnostic.…` in Kiln's catalog. */
+export const summaries = [
+  'download', 'mismatch', 'downloading', 'verified', 'imageWrite', 'firstBoot', 'restore', 'restoreRestart', 'connection', 'release', 'apkReady',
+  'apkCopy', 'apkInstall', 'grants', 'launch', 'backup', 'patch', 'flash', 'verify', 'wifi', 'setup', 'done',
+];
+/** The short texts a report can have: how long each is at most, and what it can't hold. */
+export const shortTexts = {
+  where: [120, /[^\p{L}\p{N} ()+.,'’&/_·-]/gu],
+  browser: [80, /[^\p{L}\p{N} ().,/_-]/gu],
+  model: [100, /[^\p{L}\p{N} ()+.,'’&/_-]/gu],
+  rom: [100, /[^\p{L}\p{N} ()+.,'’&/_-]/gu],
+  android: [40, /[^\p{L}\p{N} ().]/gu],
+  abi: [80, /[^A-Za-z0-9_, -]/g],
+};
+const validShort = (name, value) =>
+  value === undefined || (validReportText(value, shortTexts[name][0], false) && value.trim() === value && value.replace(shortTexts[name][1], '') === value);
+function validDevice(device, devices) {
+  if (!knownKeys(device, ['id', 'model', 'android', 'abi', 'rom', 'app', 'clarity', 'flow', 'stage', 'os'])) return false;
+  const { id, app, clarity, flow, stage, os } = device;
+  return (
+    ['model', 'android', 'abi', 'rom'].every((name) => validShort(name, device[name])) &&
+    (id === undefined || devices.includes(id)) &&
+    (app === undefined || (typeof app === 'string' && app.length <= 40 && /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(app))) &&
+    (clarity === undefined || grades.includes(clarity)) &&
+    listed(flows, flow) &&
+    listed(stages, stage) &&
+    listed(systemKinds, os)
+  );
+}
+function describeDevice({ model, android, os, rom, abi, app, flow, stage, clarity }) {
+  const system = [android && 'Android ' + android, os, rom].filter(Boolean).join(', ');
+  return [
+    model && 'Device · ' + model,
+    system && 'System · ' + system,
+    abi && 'ABI · ' + abi,
+    app && 'Glassworks · ' + app,
+    flow && 'Installed with · ' + flows[flow],
+    stage && 'Got to · ' + stages[stage],
+    clarity && 'Clarity · ' + clarity,
+  ].filter(Boolean);
+}
+
+// Reject unrelated fields instead of storing an opaque blob. `devices`: the ids of devices we have tested, which a
+// report may name.
+export function validReport(data, files, devices = []) {
   if (
     !knownKeys(data, [
       'frame',
@@ -157,6 +233,10 @@ export function validReport(data, files) {
       'contact',
       'excerpt',
       'stop',
+      'where',
+      'browser',
+      'summary',
+      'device',
     ])
   )
     return false;
@@ -171,7 +251,13 @@ export function validReport(data, files) {
       excerpt.text.length > 1600)
   )
     return false;
-  if (typeof frame !== 'string' || !Object.hasOwn(files, frame) || !checks.includes(check)) return false;
+  if (typeof frame !== 'string' || !checks.includes(check)) return false;
+  if (!Object.hasOwn(files, frame) && !(frame === noFrame && check === 'problem')) return false;
+  if (!validShort('where', data.where) || !validShort('browser', data.browser)) return false;
+  if (data.summary !== undefined && !summaries.includes(data.summary)) return false;
+  if (data.device !== undefined && !validDevice(data.device, devices)) return false;
+  // Without a failure of ours, somebody has to say what the problem is.
+  if (check === 'problem' && data.note === undefined) return false;
   if (during !== undefined && !steps.includes(during)) return false;
   if (loader !== undefined && !['restored', 'kept', 'unconfirmed'].includes(loader)) return false;
   if (data.stop !== undefined && !validStop(data.stop)) return false;
@@ -192,7 +278,7 @@ export function validReport(data, files) {
     if (status !== undefined && (!Number.isInteger(status) || status < 400 || status > 599)) return false;
   }
   return (
-    (data.note === undefined || validReportText(data.note, 600, true)) &&
+    (data.note === undefined || validReportText(data.note, longestNote, true)) &&
     (data.contact === undefined ||
       (typeof data.contact === 'string' && validReportText(normalizeContact(data.contact), 120, false)))
   );
@@ -202,7 +288,7 @@ export function validReport(data, files) {
 export function describeReport(data, words) {
   const { frame, check, during, loader, header, asset, status, screen, copy } = data;
   const t = (id, args = {}) => words['diagnosis.' + id].replace(/\{(\w+)\}/g, (_, key) => String(args[key]));
-  const lines = [t('check.' + check)];
+  const lines = [check === 'works' ? 'The owner says it works.' : check === 'problem' ? 'A problem in the owner’s own words.' : t('check.' + check)];
   if (asset) lines.push(t('asset', { asset }));
   if (status) lines.push(t('http', { status }));
   if (bootCheck.includes(check) && ['bootInspect', 'bootPrepare'].includes(during)) {
@@ -213,8 +299,12 @@ export function describeReport(data, words) {
   if (loader) lines.push(t(loader));
   if (screen) lines.push(t('observed.' + screen));
   if (copy !== 'none') lines.push(t('copy.' + copy));
+  if (data.summary) lines.push(words['problem.diagnostic.' + data.summary]);
+  if (data.device) lines.push(...describeDevice(data.device));
+  if (data.where) lines.push('In Kiln · ' + data.where);
+  if (data.browser) lines.push('Browser · ' + data.browser);
   if (data.stop) lines.push(...describeStop(data.stop));
-  return { title: t('frame', { frame }), body: lines.join('\n') };
+  return { title: frame === noFrame ? 'Kiln' : t('frame', { frame }), body: lines.join('\n') };
 }
 
 /** Whether we can write again: there is no reply yet, or the owner answered it by email. */

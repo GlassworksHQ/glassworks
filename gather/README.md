@@ -146,6 +146,12 @@ private report. Room credentials, observers and public issue forms have no acces
    filters up to 12 recent lines locally. The owner can remove individual lines, then explicitly include
    the remaining text. This defaults to off. The Worker rechecks the approved excerpt and shows it only
    inside the private report, including to authorized agents. No file is sent with the report.
+   A report can also come from any step without a failure of ours: a problem in the owner's own words, or that it works, with
+   what Kiln read of the device. The inbox marks one that works on a device we don't list as **New device**. Its name is what
+   somebody typed, so check it.
+
+   Each report has a short name such as `K-7F3R9Q`. It comes from the report's secret key, so Kiln can show it before the report
+   is sent, and it opens nothing. Find a report by it in the inbox, or with `read` and `reference` in `gather_inbox`.
 2. Open the report and reply, or ask one question. A temporary copy can answer a boot layout
    question locally while the tab remains open. A verified original from this attempt can also be compared
    with a reference, identified by its boot checksum, or requested as a file. The owner can decline.

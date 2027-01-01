@@ -6,7 +6,7 @@ import english from '../../kiln/apps/kiln/src/i18n/catalogs/kiln/en.json' with {
 const root = new URL('../../frames/', import.meta.url);
 // The inbox only accepts names from the frame's published recipe. Build the same English
 // diagnostic vocabulary as Kiln so the service never needs to trust a client-supplied log.
-const reportWords = Object.fromEntries(Object.entries(english).filter(([key]) => key.startsWith('diagnosis.')));
+const reportWords = Object.fromEntries(Object.entries(english).filter(([key]) => /^(?:diagnosis|problem\.diagnostic)\./.test(key)));
 const kiln = new URL('../../kiln/apps/kiln/src/i18n/catalogs/kiln/', import.meta.url);
 // What we can ask and why, in the language of the mail that carries it, in the words Kiln shows it with.
 const question = 'handoff.question.';

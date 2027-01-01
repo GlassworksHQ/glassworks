@@ -372,7 +372,8 @@ function display(r) {
     drawList();
     box.querySelector('[data-id="' + id + '"]')?.focus();
   };
-  view.replaceChildren(back, part('h1', r.title), part('p', 'Received ' + date(r.created)), columns);
+  const received = ['Received ' + date(r.created), r.reference, r.unlisted && 'New device: it isn’t in our list yet'];
+  view.replaceChildren(back, part('h1', r.title), part('p', received.filter(Boolean).join(' · ')), columns);
   mark();
 }
 
@@ -388,7 +389,17 @@ function intro() {
 const mark = () => {
   for (const row of box.querySelectorAll('.row')) row.setAttribute('aria-current', String(row.dataset.id === current));
 };
+// For a long list, or a reference somebody mentions. It stays the same field, so a refresh doesn't take what's in it.
+const find = part('input', '', 'find');
+find.type = 'search';
+find.placeholder = 'Find a reference or device';
+find.setAttribute('aria-label', find.placeholder);
+find.oninput = () => {
+  const words = find.value.trim().toLowerCase();
+  for (const row of box.querySelectorAll('.row')) row.parentElement.hidden = !row.textContent.toLowerCase().includes(words);
+};
 function drawList() {
+  const finding = document.activeElement === find;
   const focused = box.contains(document.activeElement) && document.activeElement.dataset.id;
   box.replaceChildren(
     ...rows.map((row) => {
@@ -397,7 +408,8 @@ function drawList() {
       b.dataset.id = row.id;
       b.onclick = () => void read(row.id);
       const summary = part('span', '', 'summary');
-      summary.append(part('b', row.frame), part('small', row.subject));
+      const about = [row.reference, row.unlisted && 'New device'].filter(Boolean).join(' · ');
+      summary.append(part('b', row.frame), part('small', row.subject), ...(about ? [part('small', about)] : []));
       b.append(part('span', flags[row.status], 'flag ' + row.status), part('time', date(row.created)), summary);
       const item = part('div');
       item.role = 'listitem';
@@ -405,8 +417,13 @@ function drawList() {
       return item;
     }),
   );
+  if (rows.length > 5 || find.value) {
+    box.prepend(find);
+    find.oninput();
+    if (finding) find.focus();
+  }
   if (!rows.length)
-    box.append(part('p', 'No active reports. An owner can send one from a stopped install in Kiln.'));
+    box.append(part('p', 'No active reports. An owner can send one from any step in Kiln.'));
   if (rows.length > maxReports * 0.75)
     box.prepend(part('p', `The inbox holds ${rows.length.toLocaleString()} of ${maxReports.toLocaleString()} reports. Once it’s full, it takes no new ones.`, 'unread'));
   if (unread) box.prepend(unreadNotice(unread));
@@ -519,6 +536,7 @@ export function clear() {
   shown = '';
   news = false;
   drafts.clear();
+  find.value = '';
   for (const part of [box, view, status]) part.replaceChildren();
 }
 document.getElementById('kilnRefresh').onclick = () =>

@@ -18,6 +18,7 @@ import {
   reportId,
   validReport,
   week,
+  type About,
   type Receipt,
   type Offers,
   type ReportFacts,
@@ -25,7 +26,7 @@ import {
 } from '../../../../../gather/worker/public/kiln-report.mjs';
 import en from '../i18n/catalogs/kiln/en.json';
 import { kilnText as t } from '../i18n/kiln';
-import type { Diagnosis, StartupScreen } from '../wizard/diagnosis';
+import type { StartupScreen } from '../wizard/diagnosis';
 import { sha256, type BootEvidence, type BootRef } from './bootEvidence';
 
 export { hasAllowedReportMark, mailAddress, normalizeContact };
@@ -42,7 +43,7 @@ export function reportFieldProblems(note = '', contact = ''): { note?: boolean; 
 
 export function previewFacts(
   frame: string,
-  d: Diagnosis,
+  d: About,
   screen: StartupScreen | undefined,
   source: BootEvidence | undefined,
   note = '',

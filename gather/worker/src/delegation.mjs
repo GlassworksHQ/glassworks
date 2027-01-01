@@ -98,7 +98,7 @@ function permitted(path, method) {
       ['/workspace', '/seat', '/revisions', '/integrations', '/kiln-beta', '/kiln-stats', '/kiln-reports'].includes(
         path,
       ) ||
-      /^\/kiln-reports\/[0-9a-f]{32}(?:\/boot)?$/.test(path) ||
+      /^\/kiln-reports\/(?:[0-9a-f]{32}(?:\/boot)?|K-[0-9A-Z]{6})$/.test(path) ||
       /^\/artifacts\/[a-f0-9-]{36}$/.test(path)
     );
   if (method === 'POST')

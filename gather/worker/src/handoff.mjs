@@ -1,7 +1,7 @@
 /* global HTMLRewriter */
 // An owner has a random browser credential, a maintainer has a Gather login. These routes never
 // accept a room seat, ask for a device action or expose an R2 key to either browser.
-import { digest, knownKeys, pieceSize, reportId } from '../public/kiln-report.mjs';
+import { digest, isReference, knownKeys, pieceSize, referenceOf, reportId } from '../public/kiln-report.mjs';
 import { principal } from './auth.mjs';
 import { kilnOrigin } from './kiln.mjs';
 import { mailLanguage, mailReady, replyReady, signedEvent } from './mail.mjs';
@@ -49,8 +49,8 @@ export async function readJson(req, limit = 8192) {
   }
 }
 
-async function action(req) {
-  const input = await readJson(req);
+async function action(req, limit) {
+  const input = await readJson(req, limit);
   if (typeof input?.op === 'string') return input;
 }
 
@@ -257,7 +257,8 @@ async function owner(req, env, path, cors, isLocal) {
   if (path === '/kiln-reports/mine/boot' && req.method === 'PUT') return upload(req, id, box, env.FILES, cors);
   if (path !== '/kiln-reports/mine') return json(404, undefined, cors);
   if (req.method === 'GET') return receipt(await box.view(id, true), cors);
-  const input = req.method === 'POST' && (await action(req));
+  // A long note, in any script, and an excerpt.
+  const input = req.method === 'POST' && (await action(req, 24 * 1024));
   if (!input) return json(400, undefined, cors);
   if (input.op === 'create') {
     const known =
@@ -266,7 +267,7 @@ async function owner(req, env, path, cors, isLocal) {
       (input.mail === undefined || mailLanguage(input.mail));
     if (!known) return json(400, undefined, cors);
     if (await tooOften(req, env, isLocal)) return json(429, undefined, cors);
-    return receipt(await box.submit(id, input.facts, input.keep, input.mail), cors);
+    return receipt(await box.submit(id, await referenceOf(key), input.facts, input.keep, input.mail), cors);
   }
   if (input.op === 'contact') {
     if (input.mail !== undefined && !mailLanguage(input.mail)) return json(400, undefined, cors);
@@ -283,7 +284,7 @@ export async function handoff(req, env, url, isLocal) {
   try {
     // What Kiln may promise before anything is sent. A Gather from before this doesn't answer it.
     if (url.pathname === '/kiln-reports/offers' && req.method === 'GET')
-      return fromKiln ? json(200, { week: true, month: true, mail: mailReady(env), ...(replyReady(env) && { answers: true }) }, cors) : json(403);
+      return fromKiln ? json(200, { week: true, month: true, every: true, mail: mailReady(env), ...(replyReady(env) && { answers: true }) }, cors) : json(403);
     if (url.pathname.startsWith('/kiln-reports/link')) {
       if (!fromKiln) return json(403);
       return await linked(req, env, url.pathname, cors, isLocal);
@@ -305,6 +306,11 @@ export async function handoff(req, env, url, isLocal) {
       const { unread, ...list } = await box.list();
       // Beside the list, which is only the reports for everyone who reads it.
       return receipt(list, unread && { 'X-Unread-Answers': JSON.stringify(unread) });
+    }
+    const name = url.pathname.slice('/kiln-reports/'.length);
+    if (isReference(name)) {
+      const id = req.method === 'GET' && (await box.find(name));
+      return id ? receipt(await box.view(id, false)) : json(404);
     }
     const match = /^\/kiln-reports\/([a-f0-9]{32})(\/boot)?$/.exec(url.pathname);
     if (!match) return json(404);

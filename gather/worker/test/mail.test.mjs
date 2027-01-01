@@ -727,7 +727,7 @@ test('without the secrets reports work as before, and the receipt says there is 
     const { browser, team, reply, mails, origin } = await setup({ bindings: { [missing]: '' } });
     const { id, mail } = await browser().create({ contact: 'sam@example.com' });
     assert.equal(mail, 'off');
-    assert.deepEqual(await ok(fetch(origin + '/kiln-reports/offers', { headers: { origin: kiln } })), { week: true, month: true, mail: false });
+    assert.deepEqual(await ok(fetch(origin + '/kiln-reports/offers', { headers: { origin: kiln } })), { week: true, month: true, every: true, mail: false });
     await reply(id);
     await delay(300);
     assert.equal(mails.length, 0);
@@ -763,7 +763,7 @@ test('only Resend’s own signed events count, and only in time', async () => {
 
 test('Kiln can ask what it may promise, and only Kiln', async () => {
   const at = main.origin + '/kiln-reports/offers';
-  assert.deepEqual(await ok(fetch(at, { headers: { origin: kiln } })), { week: true, month: true, mail: true });
+  assert.deepEqual(await ok(fetch(at, { headers: { origin: kiln } })), { week: true, month: true, every: true, mail: true });
   assert.equal((await fetch(at)).status, 403);
   assert.equal((await fetch(at, { headers: { origin: 'https://example.com' } })).status, 403);
 });

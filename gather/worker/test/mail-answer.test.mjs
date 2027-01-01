@@ -930,7 +930,7 @@ test('with only a part of the settings, mails say nobody reads replies, and noth
     assert.equal((await s.send('reply+' + 'a'.repeat(40) + '@' + domain)).status, 200, name);
     assert.deepEqual(s.gets, [], name);
     const offers = (w) => ok(w.post('/kiln-reports/offers', { origin: kiln }));
-    assert.deepEqual([await offers(s), await offers(main)], [{ week: true, month: true, mail: true }, { week: true, month: true, mail: true, answers: true }]);
+    assert.deepEqual([await offers(s), await offers(main)], [{ week: true, month: true, every: true, mail: true }, { week: true, month: true, every: true, mail: true, answers: true }]);
     // The inbox hears it with the report, also in the answer to a reply. The owner's own view doesn't need it.
     const other = await main.report();
     assert.deepEqual([(await r.see()).answers, (await ok(r.reply())).answers], [undefined, undefined]);
