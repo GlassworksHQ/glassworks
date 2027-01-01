@@ -352,7 +352,8 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
   );
   let copyDeleted = false;
   const deps: SessionDeps = {
-    recipe: sim.recipe,
+    // its made-up boot images hold no kernel to compare
+    recipe: { ...sim.recipe, backup: { ...sim.recipe.backup, kernelLine: undefined } },
     frame,
     simulated: true,
     ...((which === 'error-loader-put-back' || which === 'error-splash-logo') ? {

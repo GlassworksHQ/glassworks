@@ -112,6 +112,16 @@ describe('the install', async () => {
     await expect(plan.readUndoBackup!(backupZip(meta, files.map(f => f.part === bad.part ? bad : f)))).rejects.toThrow(/disagree/);
   });
 
+  it('reads the kernel\'s own line out of a backup ZIP, which Undo compares with the panel\'s', async () => {
+    const { files, meta } = run.r.saved[0]!;
+    const plan = testRecipe(x).backup;
+    const boot = stockBoot.slice();
+    boot.set(new TextEncoder().encode('Linux version 4.4.194 (builder@maker) (gcc 6.3) #7 SMP PREEMPT Mon Jan 5 10:11:12 CST 2026\n\0'), new DataView(boot.buffer).getUint32(36, true) + 64);
+    const named = await backupFile('boot', boot);
+    const back = await plan.readUndoBackup!(backupZip(meta, files.map((f) => (f.part === 'boot' ? named : f))));
+    expect(plan.kernelLine?.(back.files.get('boot')!)).toEqual({ release: '4.4.194', build: '#7 SMP PREEMPT Mon Jan 5 10:11:12 CST 2026' });
+  });
+
   it('reads boot twice before the backup, and reads every boot sector it wrote back', () => {
     expect(run.r.logs.some((l) => l.includes('boot read twice, hashes match'))).toBe(true);
     const bootWrites = writes.filter(inBoot).reduce((n, e) => n + e.sectors, 0);

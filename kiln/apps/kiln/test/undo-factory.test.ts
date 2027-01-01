@@ -19,7 +19,7 @@ const restorable = () => ({ boot: demoBootImage(), vbmeta: new Uint8Array(4096),
 
 async function setup(parts: Record<string, Uint8Array> = restorable(), pick?: () => Promise<never>) {
   const files = await Promise.all(Object.entries(parts).map(([p, d]) => backupFile(p, d)));
-  const meta: BackupMeta = { id: 's1-backup-20261202-090000', created: '', bootWasPatched: false, files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
+  const meta: BackupMeta = { id: 's1-backup-20261202-090000', created: '', bootWasPatched: false, firmware: '4.5.80', files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
   const panel = { run: vi.fn(async (_cmd: string) => ({ out: '', code: 0 })), push: vi.fn(async () => {}), close: vi.fn(async () => {}) };
   const requestAdb = vi.fn(pick ?? (async () => up(panel)));
   const session = new Session({
@@ -224,7 +224,7 @@ describe('switching between the two choices', () => {
 describe('non-wiping single-depth undo (boot-only rescue skip)', () => {
   async function setupNoWipe() {
     const files = await Promise.all(Object.entries(restorable()).map(([p, d]) => backupFile(p, d)));
-    const meta: BackupMeta = { id: 'xl-backup-20261214-090000', created: '', bootWasPatched: false, files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
+    const meta: BackupMeta = { id: 'xl-backup-20261214-090000', created: '', bootWasPatched: false, firmware: '4.5.80', files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
     const panel = { run: vi.fn(async (_cmd: string) => ({ out: '', code: 0 })), push: vi.fn(async () => {}), close: vi.fn(async () => {}) };
     const requestAdb = vi.fn(async () => up(panel));
     const frame = { ...frameNow, wayBack: { depths: ['keep'] as const } };

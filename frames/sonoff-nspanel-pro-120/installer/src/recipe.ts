@@ -14,7 +14,7 @@
 //    with Copy B, and a reset into Android. `vbmeta` is never written: stock 3.7.0 has no vbmeta partition and no
 //    dm-verity/AVB request (research/hardware.md, "the whole eMMC, read offline").
 // 4. Provisioning over adb (provision.ts), after the image's baked adb key authenticates this browser.
-import { compareBootImages, isMagiskPatched, isWholeBootImage, magiskBusybox, patchBoot, replaceBootRsceEntries, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
+import { bootKernelLine, compareBootImages, isMagiskPatched, isWholeBootImage, magiskBusybox, patchBoot, replaceBootRsceEntries, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
 import {
   BackupRefused, copyAName, type AppResult, type InstallerLink, type LoaderDevice, type MakeLoader, type PatchContext, type Recipe,
 } from '@glassworks/kiln-core';
@@ -116,6 +116,7 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
       db: 'nspanel-pro-120-backups',
       isPatched,
       compareBoot: compareBootImages,
+      kernelLine: bootKernelLine,
       // Known limit: stock NSPanel Pro 120 boots do not carry a full standard header `id`. If a first Install stops
       // after the temporary loader went in and a later try stops early, the temporary loader stays and the screen
       // stays dark until an install or restore finishes (safe side; never use "matches a saved backup" as extra proof,

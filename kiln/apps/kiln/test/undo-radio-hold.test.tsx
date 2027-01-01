@@ -32,7 +32,7 @@ const ONLY_KEEP = { depths: ['keep'] as const };
 async function open(tries: Try[], o: { keepOnly?: boolean; depth?: 'keep' | 'factory' } = {}) {
   const parts = { boot: demoBootImage(), vbmeta: new Uint8Array(4096), bootloader: new Uint8Array(4096) };
   const files = await Promise.all(Object.entries(parts).map(([p, d]) => backupFile(p, d)));
-  const meta: BackupMeta = { id: 's1-backup-20261202-090000', created: '', bootWasPatched: false, files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
+  const meta: BackupMeta = { id: 's1-backup-20261202-090000', created: '', bootWasPatched: false, firmware: '4.5.80', files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
   const panel = { run: async () => ({ out: '', code: 0 }), push: async () => {}, close: async () => {} };
   const giveBack = vi.fn(async () => {
     const t = tries.shift();
