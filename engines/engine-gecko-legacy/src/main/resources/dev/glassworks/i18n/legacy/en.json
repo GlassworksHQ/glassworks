@@ -1,0 +1,14 @@
+{
+  "legacy.why": "This panel's browser engine is frozen, so it only loads your Home Assistant, and only with its lockdown on.",
+  "legacy.failed": "Home Assistant can't load: the lockdown didn't start.\n\n{why}\n\nRestart the app. If this stays, report it.",
+  "legacy.no_dashboard": "Home Assistant can't load: the panel started without a dashboard address.\n\n{why}\n\nRestart the app after setting it.",
+  "legacy.elsewhere": "{host} isn't the Home Assistant address the panel started with, so it didn't open.\n\n{why}\n\nIf the dashboard's address changed, restart the app.",
+  "legacy.this_address": "This address",
+  "legacy.slow": "Home Assistant can't load yet: the lockdown hasn't started.\n\n{why}\n\nWaiting for it…",
+  "legacy.note.download": "Downloads are off on this panel.",
+  "legacy.note.page": "{host} isn't your Home Assistant's address, so it didn't open.",
+  "legacy.note.page_unknown": "That isn't your Home Assistant's address, so it didn't open.",
+  "legacy.note.blocked": "Blocked content from {host}.",
+  "legacy.note.blocked_unknown": "Blocked content.",
+  "legacy.note.why": "This panel's browser engine is frozen, so it only loads your Home Assistant."
+}

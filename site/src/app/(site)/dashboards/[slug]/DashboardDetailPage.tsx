@@ -109,6 +109,7 @@ export function DashboardDetailPage({ lang, slug }: { lang: string; slug: string
         ]}
       />
       <PageHead
+        crumbsLabel={t("nav.breadcrumb")}
         crumbs={<Link href={at("/dashboards")}>{t("gallery.title")}</Link>}
         title={d.title}
         lede={t(`gallery.item.${d.slug}.description`)}

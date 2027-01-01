@@ -4,6 +4,7 @@
 import { DEFAULT_DASHBOARD, type DashboardEngine, kilnSignInUrl, NoAnswer, NOT_PAIRED, NotSent, openSignInWindow, Refused, validHaUrl, type SetupChannel, type SetupState, type WifiNetwork } from '@glassworks/setup-channel';
 import type { Setup, SetupOffers } from '../wizard/state';
 import { setupText as t } from '../i18n/setup';
+import { panelSaid } from '../lan/panelSaid';
 import { radioPlan, type PanelApp } from './radioPlan';
 
 export interface ChannelSetupDeps {
@@ -114,7 +115,7 @@ const radioWorks = (r: SetupState['radio']) => !radioFailed(r) && ((r.mode === '
   (/^\s*ok (?!.*\(wanted)/.test(r.status) && r.options.some(o => o.id === r.mode && r.status.includes(o.label))));
 
 /** Why something failed, for the screen: the panel's own words, or that it didn't answer. */
-export const why = (e: unknown) => e instanceof NoAnswer || e instanceof NotSent ? t('setup.noAnswer') : (e as Error).message;
+export const why = (e: unknown) => e instanceof NoAnswer || e instanceof NotSent ? t('setup.noAnswer') : panelSaid((e as Error).message);
 
 export class ChannelSetup {
   private typed?: string;
@@ -369,7 +370,7 @@ export class ChannelSetup {
     try {
       await this.channel!.joinWifi(ssid, psk);
     } catch (e) {
-      if (e instanceof Refused) { this.d.show({ ...s, joining: { ssid, step: 'err', error: e.message } }); return; }
+      if (e instanceof Refused) { this.d.show({ ...s, joining: { ssid, step: 'err', error: panelSaid(e.message) } }); return; }
       // Never written: the panel has nothing, so this is an error to try again from, not a join under way.
       if (e instanceof NotSent) { this.d.show({ ...s, joining: { ssid, step: 'err', error: t('wifi.error.notSent') } }); return; }
       // Written, but no answer: the panel may have closed its hotspot as it joined

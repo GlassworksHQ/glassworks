@@ -267,7 +267,7 @@
   "radio.setup.title": "¿Tienes luces o sensores inteligentes?",
   "radio.setup.off": "Ahora no",
   "radio.setup.off.detail": "Está en Ajustes para cuando lo quieras.",
-  "radio.setup.body": "Este panel tiene una radio para los que no usan wifi.",
+  "radio.setup.body": "Este panel tiene una radio para los que no usan Wi-Fi.",
   "radio.setup.join": "Unirse a la red que ya tienes",
   "radio.setup.join.detail": "Los dispositivos cerca del panel tendrán mejor señal.",
   "radio.setup.new": "Conectar aquí dispositivos nuevos",

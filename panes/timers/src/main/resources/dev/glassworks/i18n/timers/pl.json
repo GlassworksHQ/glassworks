@@ -7,7 +7,7 @@
   "timers.done.count": "{count, plural, one {# minutnik} few {# minutniki} many {# minutników} other {# minutnika}}",
   "timers.done.length": "Minutnik na {length}",
   "timers.done.lengths": "Minutniki na {lengths}",
-  "timers.done.ended": "Koniec: {time} temu",
+  "timers.done.ended": "Zakończony {time} temu",
   "timers.done.ago": "{time} temu",
   "timers.done.now": "Przed chwilą",
   "timers.done.still_running": "Wciąż trwa",

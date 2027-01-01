@@ -25,10 +25,10 @@ class MushroomLockCardView(ctx: VitroCardContext, config: CardConfig) : Mushroom
 
     // controls/lock-buttons-control.ts:22-50 LOCK_BUTTONS, in their order, each titled with Mushroom's English
     // `editor.card.lock.*` (its other languages aren't bundled). The pending button has no title (`""`).
-    private val lockButton = mushroomButton("mdi:lock", "Lock") { call("lock", "lock") }
-    private val unlockButton = mushroomButton("mdi:lock-open", "Unlock") { call("lock", "unlock") }
+    private val lockButton = mushroomButton("mdi:lock", haUi("ui.card.lock.lock", "Lock")) { call("lock", "lock") }
+    private val unlockButton = mushroomButton("mdi:lock-open", haUi("ui.card.lock.unlock", "Unlock")) { call("lock", "unlock") }
     private val pendingButton = mushroomButton("mdi:lock-clock", "") {}
-    private val openButton = mushroomButton("mdi:door-open", "Open") { call("lock", "open") }
+    private val openButton = mushroomButton("mdi:door-open", haUi("ui.card.lock.open", "Open")) { call("lock", "open") }
 
     /** The buttons, in LOCK_BUTTONS' order. */
     internal val buttons: List<FrameLayout> = listOf(lockButton, unlockButton, pendingButton, openButton)

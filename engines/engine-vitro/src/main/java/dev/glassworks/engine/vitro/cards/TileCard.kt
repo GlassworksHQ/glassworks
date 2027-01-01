@@ -996,7 +996,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         titleView.setTextIfChanged(entityId)
         titleView.visibility = VISIBLE
         stateView.visibility = VISIBLE
-        ctx.showRelativeOr(stateView, null, "Entity not found") { _, _ -> null }
+        ctx.showRelativeOr(stateView, null, haUi("ui.card.common.entity_not_found", "Entity not found")) { _, _ -> null }
         if (mushroomSizes == null) {
             val inset = ctx.px(6f)
             iconWrap.setPadding(inset, inset, inset, inset)

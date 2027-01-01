@@ -9,6 +9,9 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("vitro")
 
 /**
  * Native `custom:mushroom-vacuum-card` (Mushroom 5.3.0): the state under the name, and the buttons of `commands:` the
@@ -23,7 +26,7 @@ class MushroomVacuumCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         val command: String,
         val icon: String,
         val service: String,
-        val label: String,
+        val label: () -> String,
         val needs: Int,
         val without: Int = 0,
         val shown: (EntityState) -> Boolean = { true },
@@ -33,7 +36,7 @@ class MushroomVacuumCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     private val iconAnimation = config.raw.optBoolean("icon_animation", false)
 
     private val buttons: List<Pair<Command, FrameLayout>> = stringList(config.raw, "commands").let { commands ->
-        BUTTONS.filter { it.command in commands }.map { c -> c to mushroomButton(c.icon, c.label) { call("vacuum", c.service) } }
+        BUTTONS.filter { it.command in commands }.map { c -> c to mushroomButton(c.icon, c.label()) { call("vacuum", c.service) } }
     }
 
     init {
@@ -80,20 +83,20 @@ class MushroomVacuumCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
 
         fun cleaning(s: EntityState) = s.state == "cleaning" || s.state == "on"
 
-        const val POWER = "Power"
-        const val PLAY = "Start"
+        private val power = { T("vitro.power") }
+        private val play = { haUi("ui.dialogs.more_info_control.vacuum.start", "Start") }
 
         val BUTTONS = listOf(
-            Command("on_off", "mdi:power", "turn_on", POWER, TURN_ON, shown = { !mushroomActive(it) }),
-            Command("on_off", "mdi:power", "turn_off", POWER, TURN_OFF, shown = { mushroomActive(it) }),
-            Command("start_pause", "mdi:play", "start", PLAY, START, shown = { !cleaning(it) }),
-            Command("start_pause", "mdi:pause", "pause", "Pause", START or PAUSE, shown = { cleaning(it) }),
+            Command("on_off", "mdi:power", "turn_on", power, TURN_ON, shown = { !mushroomActive(it) }),
+            Command("on_off", "mdi:power", "turn_off", power, TURN_OFF, shown = { mushroomActive(it) }),
+            Command("start_pause", "mdi:play", "start", play, START, shown = { !cleaning(it) }),
+            Command("start_pause", "mdi:pause", "pause", { haUi("ui.dialogs.more_info_control.vacuum.pause", "Pause") }, START or PAUSE, shown = { cleaning(it) }),
             // A vacuum that can't start has one button for both.
-            Command("start_pause", "mdi:play-pause", "start_pause", PLAY, PAUSE, without = START),
-            Command("stop", "mdi:stop", "stop", "Stop", STOP, dead = { it.state in setOf("docked", "off", "idle", "returning") }),
-            Command("clean_spot", "mdi:target-variant", "clean_spot", "Clean spot", CLEAN_SPOT),
-            Command("locate", "mdi:map-marker", "locate", "Locate", LOCATE, dead = { it.state == "returning" }),
-            Command("return_home", "mdi:home-map-marker", "return_to_base", "Return home", RETURN_HOME),
+            Command("start_pause", "mdi:play-pause", "start_pause", play, PAUSE, without = START),
+            Command("stop", "mdi:stop", "stop", { haUi("ui.dialogs.more_info_control.vacuum.stop", "Stop") }, STOP, dead = { it.state in setOf("docked", "off", "idle", "returning") }),
+            Command("clean_spot", "mdi:target-variant", "clean_spot", { haUi("ui.dialogs.more_info_control.vacuum.clean_spot", "Clean spot") }, CLEAN_SPOT),
+            Command("locate", "mdi:map-marker", "locate", { haUi("ui.dialogs.more_info_control.vacuum.locate", "Locate") }, LOCATE, dead = { it.state == "returning" }),
+            Command("return_home", "mdi:home-map-marker", "return_to_base", { haUi("ui.dialogs.more_info_control.vacuum.return_home", "Return home") }, RETURN_HOME),
         )
     }
 }

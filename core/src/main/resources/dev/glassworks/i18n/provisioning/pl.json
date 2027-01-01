@@ -33,5 +33,6 @@
   "provisioning.hotspot.not_tethered": "Sieć Wi-Fi do konfiguracji wystartowała, ale Android nie nadał jej adresu, więc telefon nie dotrze do panelu.",
   "provisioning.hotspot.wifi_off": "Wi-Fi jest wyłączone, a Glassworks nie może go włączyć sam. Najpierw włącz Wi-Fi.",
   "provisioning.hotspot.failed": "Nie udało się uruchomić sieci Wi-Fi do konfiguracji.",
-  "provisioning.improv.didnt_start": "Bluetooth się nie uruchomił"
+  "provisioning.improv.didnt_start": "Bluetooth się nie uruchomił",
+  "provisioning.improv.bluetooth_off": "Bluetooth jest wyłączony i nie udało się go włączyć"
 }

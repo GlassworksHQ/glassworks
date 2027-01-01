@@ -35,7 +35,9 @@ class TimersLanguageTest {
         Language.setProfile("de")
         assertEquals("Timer · 4", TimerTexts.boardTitle(4))
         assertEquals("2 Timer abgelaufen", TimerTexts.done(listOf(TimerBoard.Done("Eier", 420, now), TimerBoard.Done("Nudeln", 600, now)), emptyList(), now).label)
-        assertEquals("7-Minuten-Timer", TimerTexts.done(listOf(TimerBoard.Done("Eier", 420, now)), emptyList(), now).sub)
+        assertEquals("Timer für 7 Minuten", TimerTexts.done(listOf(TimerBoard.Done("Eier", 420, now)), emptyList(), now).sub)
+        assertEquals("Timer für 1 h 15 min", TimerTexts.done(listOf(TimerBoard.Done("Brot", 4500, now)), emptyList(), now).sub)
+        assertEquals("Timer für 7 Minuten und 1 h 15 min", TimerTexts.done(listOf(TimerBoard.Done("Eier", 420, now), TimerBoard.Done("Brot", 4500, now)), emptyList(), now).sub)
         assertEquals("Eier, Nudeln und Reis", TimerTexts.join(listOf("Eier", "Nudeln", "Reis")))
         assertEquals("Nudeln · pausiert", TimerTexts.tag(running("Nudeln", 30, active = false)))
         // Not in de.json: English's.

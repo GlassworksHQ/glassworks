@@ -16,10 +16,12 @@ import dev.glassworks.pane.keyed
 import dev.glassworks.update.SilentUpdates
 import dev.glassworks.update.UpdateChannelRow
 import dev.glassworks.s1.PanePrefs
+import dev.glassworks.s1.base.CloudStatus
 import dev.glassworks.s1.frame.BootWriter.Loader
 import dev.glassworks.radio.RadioMode
 import dev.glassworks.radio.ShellProps
 import dev.glassworks.radio.SysProps
+import dev.glassworks.radio.ui.RadioStep
 import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.ConcurrentHashMap
@@ -101,8 +103,9 @@ class S1Device(
 
     /** What the wall base pane says of the daemon (`aqara_cloud`), else init's word for it. */
     private fun daemon(running: (String) -> Pane?): String =
-        running("wall-base")?.entities()?.firstOrNull { it.objectId == "aqara_cloud" }?.shownState()?.takeIf { it.isNotBlank() && it != "unknown" }
-            ?: cached("daemon", cloud::daemonState)?.ifBlank { null } ?: T("s1.device.unknown")
+        running("wall-base")?.entities()?.firstOrNull { it.objectId == "aqara_cloud" }?.shownState()?.takeIf { it.isNotBlank() && it != CloudStatus.UNKNOWN }
+            ?.let(CloudStatus::inWords)
+            ?: cached("daemon", cloud::daemonState)?.ifBlank { null }?.let(CloudStatus::inWords) ?: T("s1.device.unknown")
 
     /** The frame agent's block of Aqara's internet access, in a few words ([AqaraCloud.BLOCK_STATUS]). */
     private fun network(): String = cached("network", cloud::networkBlock)?.let(::networkText) ?: T("s1.device.checking")
@@ -110,7 +113,9 @@ class S1Device(
     /** The radio pane's `Radio mode`, else the mode the root helper was asked for. */
     private fun radioMode(running: (String) -> Pane?): String =
         running("radio")?.entities()?.firstOrNull { it.objectId == "radio_mode" }?.shownState()?.takeIf { it.isNotBlank() }
-            ?: cached("radio") { S1Agent(props).radio.setting(RadioSetting.MODE) }?.let { RadioMode.fromId(it)?.label ?: RadioMode.OFF.label } ?: T("s1.device.unknown")
+            // The entity keeps its English for Home Assistant; this row is in the panel's language.
+            ?.let { shown -> RadioMode.fromLabel(shown)?.let(RadioStep::modeLabel) ?: shown }
+            ?: cached("radio") { S1Agent(props).radio.setting(RadioSetting.MODE) }?.let { RadioStep.modeLabel(RadioMode.fromId(it) ?: RadioMode.OFF) } ?: T("s1.device.unknown")
 
     /** The app can see Aqara's apps (Android 10 lets it); on another firmware none is there and the row is left out. */
     private fun appsReadable(context: Context): Boolean = AQARA_APPS.keys.any { state(context, it) != null }

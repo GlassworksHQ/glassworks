@@ -33,6 +33,9 @@ import org.json.JSONObject
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("vitro")
 
 /**
  * Native HA `thermostat` (`hui-thermostat-card`), and through [HumidifierCardView] `humidifier`
@@ -392,8 +395,8 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     private fun styleSteppers() {
         val (minus, plus) = stepButtons ?: return
         if (humid) {
-            minus.contentDescription = "Lower target humidity"
-            plus.contentDescription = "Raise target humidity"
+            minus.contentDescription = T("vitro.climate.humidity_down")
+            plus.contentDescription = T("vitro.climate.humidity_up")
         }
         val handle = dial.selected.takeIf { dial.isRange }
         val outline = if (handle != null && dial.isActive) dial.handleColor(handle) else stepOutline()
@@ -413,14 +416,14 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     } else ctx.secondaryInk
 
     companion object {
-        /** HA's names for the − and + (`ui.components.climate-control.*`): the target, or one end of a range. */
-        internal fun stepperLabel(sign: Int, handle: ClimateHandle?): String {
-            val verb = if (sign > 0) "Increase" else "Decrease"
-            return when (handle) {
-                null -> "$verb temperature"
-                ClimateHandle.LOW -> "$verb lower target temperature"
-                ClimateHandle.HIGH -> "$verb upper target temperature"
-            }
+        /**
+         * The names of the − and +: the target, or one end of a range. Vitro's own words rather than HA's
+         * (`ui.components.climate-control.*`), which are still English in French and Polish.
+         */
+        internal fun stepperLabel(sign: Int, handle: ClimateHandle?): String = when (handle) {
+            null -> if (sign > 0) T("vitro.climate.temperature_up") else T("vitro.climate.temperature_down")
+            ClimateHandle.LOW -> if (sign > 0) T("vitro.climate.increase_low") else T("vitro.climate.decrease_low")
+            ClimateHandle.HIGH -> if (sign > 0) T("vitro.climate.increase_high") else T("vitro.climate.decrease_high")
         }
 
         /** `hass.config.unit_system.temperature`, else °C. */

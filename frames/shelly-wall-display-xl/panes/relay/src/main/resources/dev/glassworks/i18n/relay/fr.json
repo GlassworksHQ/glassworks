@@ -10,7 +10,7 @@
   "relay.buttons.none": "Home Assistant reçoit chaque appui sous forme d’événement",
   "relay.detail": "Relais d’alimentation, interrupteur mural, boutons et LED",
   "relay.detail.no_buttons": "Relais d’alimentation et interrupteur mural filaire",
-  "relay.base": "Socle mural",
+  "relay.base": "Base murale",
   "relay.base.one": "1 sortie",
   "relay.base.two": "2 sorties",
   "relay.base.live": "Le relais 2 est activé. Désactive-le avant de choisir « 1 sortie ».",

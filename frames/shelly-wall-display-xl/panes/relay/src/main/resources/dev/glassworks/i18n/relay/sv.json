@@ -10,7 +10,7 @@
   "relay.buttons.none": "Home Assistant får varje tryck som en händelse",
   "relay.detail": "Nätrelä, väggbrytare, knappar och lysdioder",
   "relay.detail.no_buttons": "Nätrelä och kabelansluten väggbrytare",
-  "relay.base": "Väggfäste",
+  "relay.base": "Väggbas",
   "relay.base.one": "1 utgång",
   "relay.base.two": "2 utgångar",
   "relay.base.live": "Relä 2 är på. Stäng av det innan du väljer ”1 utgång”.",

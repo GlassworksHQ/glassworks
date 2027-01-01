@@ -145,7 +145,7 @@
   "pocket.setup.leave.address": "Un panel de pared tiene su propia configuración. La dirección de aquí no se conserva.",
   "pocket.setup.leave.stay": "Seguir con Glassworks Pocket",
   "pocket.setup.lost.sub": "No hay ningún Home Assistant en esta red. Comprueba que esté encendido y en la misma red que este dispositivo. Si estás fuera, usa la dirección que funciona desde cualquier lugar.",
-  "pocket.setup.lost.away": "No tienes wifi. Conéctate a la de tu casa y busca otra vez, o usa la dirección que funciona desde cualquier lugar.",
+  "pocket.setup.lost.away": "No tienes Wi-Fi. Conéctate a la de tu casa y busca otra vez, o usa la dirección que funciona desde cualquier lugar.",
   "pocket.setup.lost.known": "Ya tienes el Home Assistant de esta red Wi-Fi. Para otro hogar, escribe su dirección.",
   "pocket.setup.address.label": "Dirección de Home Assistant",
   "pocket.setup.address.wrong": "Eso no parece una dirección. Prueba algo como {example}.",
