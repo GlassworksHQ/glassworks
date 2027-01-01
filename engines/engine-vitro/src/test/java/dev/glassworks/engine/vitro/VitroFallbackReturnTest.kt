@@ -15,6 +15,7 @@ import android.widget.TextView
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.cards.ShortcutCardView
 import dev.glassworks.engine.vitro.data.HaDashboardClient
@@ -529,6 +530,82 @@ class VitroFallbackReturnTest {
         page.goBack()
         idle()
         assertEquals(0, vitroView(page).currentViewIndex)
+    }
+
+    /** Pocket opens the dashboard again after a link that failed. Back from there only failed at the link again, each time. */
+    @Test fun aLinkThatFailedIsNoStepBack() {
+        val fb = RecordingEngine(paints = false)
+        val page = readyPage(fb)
+        page.load(wall)
+        idle()
+        val link = "https://missing.example.com/help"
+        page.load(link)
+        idle()
+        val fp = fb.fallbackPage()
+        fb.fallbackOpen().host.run { onPageStart(link); onPageStop(false) }
+        assertEquals(false, host.pageStops.last())
+
+        page.loadInstead("$wall?external_auth=1")
+        idle()
+        assertNative(page, fp)
+        assertEquals(1, vitroView(page).currentViewIndex)
+        page.goBack()
+        idle()
+        assertEquals("the view before it", 0, vitroView(page).currentViewIndex)
+        assertEquals("the link isn't asked for again", listOf(link), fp.loads.toList())
+        assertFalse("and then there's nothing left", page.canGoBack)
+    }
+
+    @Test fun aFileInsteadOfAPageIsSaidAndTheDashboardComesBack() {
+        val told = mutableListOf<PageHost.Unavailable>()
+        host.unavailable = told
+        val fb = RecordingEngine(paints = false)
+        val page = readyPage(fb)
+        val file = "https://files.example.com/manual.pdf"
+        page.load(file)
+        idle()
+        fb.fallbackOpen().host.run { onPageStart(file); onUnavailable!!(PageHost.Unavailable.DOWNLOAD); onPageStop(true) }
+        idle()
+        assertEquals(listOf(PageHost.Unavailable.DOWNLOAD), told)
+        assertNative(page, fb.fallbackPage())
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun whatAShownPageAsksForReachesTheAppAndThePageStays() {
+        val told = mutableListOf<PageHost.Unavailable>()
+        host.unavailable = told
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        page.load("$base/todo")
+        idle()
+        val fp = fb.fallbackPage()
+        val ask = fb.fallbackOpen().host
+        PageHost.Unavailable.values().forEach { ask.onUnavailable!!(it) }
+        assertEquals(PageHost.Unavailable.values().toList(), told)
+        assertFallback(page, fp)
+
+        var left = 0
+        ask.onFullScreen { left++ }
+        host.leaveFullScreen!!()
+        assertEquals(1, left)
+        page.goBack()
+        idle()
+        assertNative(page, fp)
+        ask.onFullScreen(null)
+        assertNull("over, also once the page is gone", host.leaveFullScreen)
+        ask.onFullScreen { left++ }
+        ask.onUnavailable!!(PageHost.Unavailable.UPLOAD)
+        assertNull("nobody sees that page", host.leaveFullScreen)
+        assertEquals(2, told.size)
+    }
+
+    /** With no delegate of its own the browser does what it did. */
+    @Test fun aPanelHearsOfNoFiles() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        page.load("$base/todo")
+        idle()
+        assertNull(fb.fallbackOpen().host.onUnavailable)
     }
 
     @Test fun backFromAFallbackPageThePanelStartedOnGoesToTheDashboard() {

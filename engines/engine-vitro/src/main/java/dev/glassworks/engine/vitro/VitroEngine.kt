@@ -345,8 +345,7 @@ class VitroEngine(
          * frontend to a dashboard Vitro draws (a sidebar tap, a link) hands the page back to the native view. Loads,
          * permissions and ports always go through; a crashed content process only while the page is in front.
          */
-        private val fallbackHost = object : PageHost {
-            override fun onTyped() = host.onTyped()
+        private val fallbackHost = object : FallbackHost(host, ::fallbackInFront, { if (!trip.painted) main.post { if (!disposed && fallbackInFront()) goBack() } }) {
             override fun onPageStart(url: String) {
                 if (fallbackInFront()) {
                     handBack.loading = true
@@ -397,8 +396,6 @@ class VitroEngine(
                 host.onLocationChange(url)
             }
             override fun onBlocked(reason: String) { if (fallbackInFront()) { trip.blocked(); host.onBlocked(reason) } }
-            override fun redirect(url: String): String? = host.redirect(url)
-            override fun opensWindow(url: String): Boolean = host.opensWindow(url)
             override fun onContentGone(killed: Boolean) {
                 recorder.disconnect()
                 // In front, it's the page the user sees: the activity starts it over, as for any engine's page.
@@ -422,10 +419,6 @@ class VitroEngine(
                     fallbackFresh = true
                 }
             }
-            // Home Assistant's own frontend: the activity's host decides, as without Vitro (#847).
-            override fun trusts(url: String): Boolean = host.trusts(url)
-            override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) =
-                host.onAndroidPermissions(permissions, answer)
             override fun onConnect(port: PagePort) {
                 val origin = currentOrigin
                 if (fallbackInFront()) {
@@ -1144,6 +1137,12 @@ class VitroEngine(
             if (disposed) return
             history.clear()
             currentUrl = null
+            load(url)
+        }
+
+        override fun loadInstead(url: String) {
+            currentUrl = null
+            if (history.lastOrNull()?.let { sameDisplayedView(url, it) } == true) history.removeLast()
             load(url)
         }
 

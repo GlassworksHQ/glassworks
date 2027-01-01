@@ -3735,6 +3735,59 @@ class PocketModeTest {
         assertTrue(texts(a).toString(), "Can't reach 192.0.2.10" in texts(a))
     }
 
+    @Test fun aLinkThatFailsWhileNobodyLooksOpensNothingUntilSomeoneDoes() {
+        val a = pocket()
+        drawn()
+        session.navigationDelegate!!.onLocationChange(session, "$base/lovelace/kitchen", mutableListOf(), true)
+        org.robolectric.shadows.ShadowToast.reset()
+        val before = loads().size
+        starts(elsewhere)
+        opened!!.pause().stop()
+        fails()
+        pass(1_000)
+        assertEquals("nothing loads behind another app", before, loads().size)
+        assertNull("nor is anything said over it", toast())
+        opened!!.restart().resume()
+        idle()
+        assertEquals(listOf("$base/lovelace/kitchen?external_auth=1"), loads().drop(before))
+        drawn()
+        assertFalse(covered(a))
+    }
+
+    /** The page's sign-in is for the address it's at: another address gets a page of its own, as everywhere. */
+    @Test fun aLinkThatFailsAsTheHomeMovesOpensAPageAtItsNewAddress() = withBothAddresses {
+        atHome()
+        drawn()
+        session.navigationDelegate!!.onLocationChange(session, "$local/lovelace/kitchen", mutableListOf(), true)
+        val page = session
+        starts(elsewhere)
+        on(null)
+        fails()
+        pass(1_000)
+        assertEquals("$remote/lovelace/kitchen?external_auth=1", loads().last())
+        assertTrue("a page of its own", page !== session)
+    }
+
+    @Test fun thePageAfterAFailedLinkTakesItsPlace() {
+        val a = pocket()
+        drawn()
+        val field = PocketActivity::class.java.getDeclaredField("page").apply { isAccessible = true }
+        val real = field.get(a) as dev.glassworks.engine.Page
+        val asked = mutableListOf<String>()
+        field.set(a, object : dev.glassworks.engine.Page by real {
+            override fun load(url: String) { asked += "load"; real.load(url) }
+            override fun loadInstead(url: String) { asked += "instead"; real.loadInstead(url) }
+        })
+        starts(elsewhere)
+        fails()
+        pass(1_000)
+        assertEquals(listOf("instead"), asked)
+        starts(loads().last())
+        fails()
+        pass(12_000)
+        assertEquals("only once", listOf("instead", "load"), asked.take(2))
+    }
+
     @Test fun aSecondTapOnALinkIsNoFailure() {
         val a = pocket()
         drawn()

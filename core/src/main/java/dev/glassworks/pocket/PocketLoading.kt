@@ -27,11 +27,13 @@ import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.animation.AnimationUtils
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.AppWindow
+import dev.glassworks.platform.Platform
 import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
@@ -451,11 +453,23 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         val buttons = pairH + if (hasSecond && other.text.isNotEmpty()) between + other.measuredHeight else 0
         private val more = if (mine.visibility == GONE) 0 else between + mine.measuredHeight
         val words = word.measuredHeight + lines + maxOf(wait.measuredHeight, wait.lineHeight) + buttons + more + (LINE_GAP_DP + BUTTON_GAP_DP) * dp
-        val whole = words + 2 * EDGE_DP * dp
+        val whole = words + head + foot
     }
 
     /** What [words] need to show all of it, edges too, or 0 while nothing is said: then the picture is what there is to see. */
     private fun fullHeight(w: Int) = if (clock.says) Room(w).whole.toInt() else 0
+
+    /** Where the words may start and end: this is drawn under Android's bars, and a button there couldn't be tapped. */
+    private var head = EDGE_DP * dp
+    private var foot = EDGE_DP * dp
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        val (_, top, _, bottom) = Platform.safeAreaInsets(insets, rootView)
+        head = maxOf(EDGE_DP * dp, top.toFloat())
+        foot = maxOf(EDGE_DP * dp, bottom.toFloat())
+        words.measureAgain()
+        return super.onApplyWindowInsets(insets)
+    }
 
     /** The words fill the window by themselves, and scroll. There's no place for the picture. */
     private var low = false
@@ -475,10 +489,10 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         low = clock.says && room.whole > h
         val box = minOf(BOX_DP * dp, h - room.words - (WORD_GAP_DP + 2 * EDGE_DP) * dp).coerceAtLeast(MIN_BOX_DP * dp)
         // With large text on a low screen it's the picture that goes over the edge, never the words or a button.
-        val top = minOf(MIDDLE * h - box / 2, h - EDGE_DP * dp - room.words - WORD_GAP_DP * dp - box)
+        val top = minOf(MIDDLE * h - box / 2, h - foot - room.words - WORD_GAP_DP * dp - box)
         standAt = Place((w - box) / 2, top, box / 120f)
         fun put(v: View, y: Float) = ((w - v.measuredWidth) / 2).let { x -> v.layout(x, y.toInt(), x + v.measuredWidth, y.toInt() + v.measuredHeight) }
-        val under = if (low) EDGE_DP * dp else top + box + WORD_GAP_DP * dp
+        val under = if (low) head else top + box + WORD_GAP_DP * dp
         put(word, under)
         put(line, under + word.measuredHeight + LINE_GAP_DP * dp)
         put(wait, (line.top + lines).toFloat())

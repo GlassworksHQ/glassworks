@@ -130,6 +130,13 @@ interface Page {
     fun loadHome(url: String) = load(url)
 
     /**
+     * Loads [url] in place of a link that failed: that link is no step back, or Back would only fail at it again. An
+     * engine whose Back goes through its own history (Vitro's) leaves it out; GeckoView's has no failed page, and loads
+     * it as [load].
+     */
+    fun loadInstead(url: String) = load(url)
+
+    /**
      * Where [url], the dashboard the panel is set to, starts by now: the address on screen if that's it, else the one it
      * leads to. Home Assistant's `/` opens the user's default dashboard, which can change while a page is open. Null when
      * the engine doesn't know: then it's the page that opened.

@@ -306,6 +306,7 @@ class PocketActivity : Activity() {
     private fun newPage() {
         notDrawnAfterAll()
         closePage()
+        deadLink = false
         loaded = false
         auth.pageOpened()
         page = runtime.engine.open(this, PageOfItsHome(pageHost).also { thisPage = it }, BACKGROUND).also { root.addView(it.view, 0, FrameLayout.LayoutParams(-1, -1)) }
@@ -524,7 +525,8 @@ class PocketActivity : Activity() {
             return
         }
         auth.redirectGuard.onDashboardLoad()
-        p.load(auth.externalize(url))
+        if (deadLink) p.loadInstead(auth.externalize(url)) else p.load(auth.externalize(url))
+        deadLink = false
     }
 
     // ---- at which of its addresses the home is reached ([HomeReach])
@@ -1667,15 +1669,25 @@ class PocketActivity : Activity() {
     }
 
     private var thisPage: PageOfItsHome? = null
-    private val outings = PageOutings(::toast) {
-        left = shownPage() ?: left // the page the link was on, at the address it has
+    private val outings = PageOutings({ if (visible) toast(it) }, ::reopenPage)
+
+    /** What was asked for last is a link that failed: what opens next takes its place ([Page.loadInstead]). */
+    private var deadLink = false
+
+    /** The page a failed link was on, again: at the address it has, unless the home is reached at another one by now. */
+    private fun reopenPage() {
+        if (HaAuth.homeRefused) return // someone is asked where this is
+        deadLink = true
+        if (withHome { homes, home -> HomeReach.stale(this, homes, home) } == true && visible) return openThere()
+        left = shownPage() ?: left
+        stopChecks()
         showConnecting(prefs.url)
-        openSelected()
+        if (visible) openSelected() else failed = true // nobody is looking: as it comes back ([onStart])
     }
 
     /** [url] is no address of the open home's, and no part of a sign-in: a link someone followed. */
     private fun leadsOut(url: String) = url.startsWith("http") && HaAuth.signedIn && !signsInElsewhere && !auth.switchingAccount &&
-        !HaAuth.homeRefused && HaAuth.accessDenied == null && !FrontendUrls.sameOrigin(url, openedAt) && withHome { homes, home -> !HomeReach.isAt(homes, home, url) } == true
+        !HaAuth.homeRefused && HaAuth.accessDenied == null && !FrontendUrls.sameOrigin(url, openedAt) && withHome { homes, home -> !homes.owns(home, url) } == true
 
     private fun canOpenDirections(): Boolean {
         if (!resumed || handedOver || isFinishing) return false

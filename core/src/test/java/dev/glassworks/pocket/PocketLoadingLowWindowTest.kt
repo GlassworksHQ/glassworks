@@ -126,6 +126,20 @@ class PocketLoadingLowWindowTest {
         assertEquals(View.GONE, loading.visibility)
     }
 
+    /** From Android 15 it's drawn under Android's bars: three buttons at the bottom are 48 dp high, and would be over the last one. */
+    @Test @Config(qualifiers = "w360dp-h330dp-xhdpi") fun itsFirstWordAndItsLastButtonAreClearOfAndroidsBars() {
+        val shown = asksWhereThisIs()
+        val dp = loading.resources.displayMetrics.density
+        loading.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+            .setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, (40 * dp).toInt(), 0, (48 * dp).toInt())).build())
+        pass(64)
+        allOfItIsThere(shown)
+        assertTrue("under the status bar: ${shown[0].top}", shown[0].top >= 40 * dp)
+        scroll.scrollTo(0, 100_000)
+        val last = shown.maxOf { it.bottom } - scroll.scrollY
+        assertTrue("under the buttons: $last of ${loading.height}", last <= loading.height - 48 * dp)
+    }
+
     @Test @Config(qualifiers = "w360dp-h330dp-xhdpi") fun aRefusalTooLongForTheWindowScrollsInGerman() {
         try {
             Language.setProfile("de")
