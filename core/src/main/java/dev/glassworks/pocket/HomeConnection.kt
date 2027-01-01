@@ -5,12 +5,12 @@
 package dev.glassworks.pocket
 
 import android.content.Context
-import android.os.Build
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaThreadClient
 import dev.glassworks.net.HappyEyeballs
 import dev.glassworks.net.SocketConnector
 import dev.glassworks.platform.HttpsTrust
+import dev.glassworks.platform.Platform
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
@@ -103,9 +103,7 @@ class HomeConnection internal constructor(
                 if (secure) {
                     val factory = HttpsTrust.sockets ?: SSLSocketFactory.getDefault() as SSLSocketFactory
                     ssl = factory.createSocket(plain, host, port, true) as SSLSocket
-                    if (Build.VERSION.SDK_INT >= 24) {
-                        ssl.sslParameters = ssl.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
-                    }
+                    Platform.checkHostInHandshake(ssl)
                     ssl.soTimeout = PRECONNECT_TIMEOUT_MS
                     ssl.startHandshake()
                     if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, ssl.session)) {
