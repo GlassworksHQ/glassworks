@@ -327,7 +327,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         val gap = rowGap?.takeIf { definiteH == null && it.unit == "%" }?.let { geckoPaddingPx(it, height / dp, dp) } ?: rg
         val rowEdges = Tracks(rs, gap)
         val total = rowEdges.span(0, nRows)
-        val h = height.roundToInt()
+        val h = CssLineBoxSpan.toPx(height)
         val contentTop = when (alignContent) {
             ButtonCardCss.RowAlignment.CENTER -> (h - total) / 2
             ButtonCardCss.RowAlignment.END -> h - total
@@ -356,7 +356,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
                 p.cssHeight != null -> px(p.cssHeight!!.px(areaH / dp, p.fontPx)) + padH
                 !p.isText && !p.isField && p.area == "i" -> areaH - m[0] - m[2] + padH // `height: 100%`
                 (align == "stretch" || align == "normal") && !p.fitContentHeight && !p.auto(0) && !p.auto(2) -> max(padH, areaH - m[0] - m[2])
-                else -> heights.getValue(v).roundToInt() - m[0] - m[2]
+                else -> CssLineBoxSpan.toPx(heights.getValue(v)) - m[0] - m[2]
             }
             val maxH = p.maxHeight?.let { px(it.px(areaH / dp, p.fontPx)) + padH } ?: Int.MAX_VALUE
             val minH = p.minHeight?.let { px(it.px(areaH / dp, p.fontPx)) + padH } ?: 0
@@ -530,8 +530,8 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     private class Tracks(sizes: FloatArray, private val gap: Float) {
         private val sums = FloatArray(sizes.size + 1).also { a -> sizes.indices.forEach { i -> a[i + 1] = a[i] + sizes[i] } }
 
-        fun start(i: Int) = (sums[i] + i * gap).roundToInt()
-        fun span(from: Int, to: Int) = if (from == to) 0 else (sums[to] + (to - 1) * gap).roundToInt() - start(from)
+        fun start(i: Int) = CssLineBoxSpan.toPx(sums[i] + i * gap)
+        fun span(from: Int, to: Int) = if (from == to) 0 else CssLineBoxSpan.toPx(sums[to] + (to - 1) * gap) - start(from)
     }
 
     private fun Params.auto(side: Int) = margins.getOrNull(side)?.isAuto == true

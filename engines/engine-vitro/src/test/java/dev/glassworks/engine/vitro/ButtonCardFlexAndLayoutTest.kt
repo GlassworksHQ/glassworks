@@ -305,7 +305,13 @@ class ButtonCardFlexAndLayoutTest {
             card.layout(0, 0, width, card.measuredHeight)
             assertEquals((35 * dp).roundToInt(), name.height)
             assertTrue(name.background != null)
-            if (state == "on") assertTrue(field.height < name.height) else assertEquals((50 * dp).roundToInt(), field.height)
+            if (state == "on") {
+                assertTrue(field.height < name.height)
+            } else {
+                // Chromium places the field from 35 to 85 CSS px. At 213 dpi those edges are 66 device px apart.
+                assertEquals(name.bottom, field.top)
+                assertEquals((85 * dp).roundToInt(), field.bottom - name.top)
+            }
         }
     }
 
