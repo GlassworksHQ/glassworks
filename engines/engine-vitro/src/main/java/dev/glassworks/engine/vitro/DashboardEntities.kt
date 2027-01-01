@@ -140,6 +140,27 @@ internal class DashboardEntities(
     }
     private val dismissTimeout: Runnable = Runnable { dismiss() }
 
+    /**
+     * The states there are came to a client that's gone, as when Home Assistant refused its sign-in and the page tries again.
+     * Null when there are none, or this client's are in; else what this client has answered for, until a view is on screen.
+     */
+    private var answeredSince: MutableSet<String>? = null
+
+    /** The view on screen was made with the states of a client that's gone: shown as after a lost connection, until its own come. */
+    private fun sayKept() {
+        val answered = answeredSince ?: return
+        answeredSince = null
+        if (followsNoEntities() || selectedRefs.any { it in answered }) return
+        onDisconnected()
+        if (client()?.connection != null) awaitSnapshot()
+    }
+
+    /** The connection is back; its states aren't yet. */
+    private fun awaitSnapshot() {
+        reconnect = Reconnect.WAITING
+        if (followsNoEntities()) dismiss() else main.postDelayed(dismissTimeout, 3_000L)
+    }
+
     /** The connection went before the page had [drawn] anything, and isn't back. */
     private var lostEarly = false
 
@@ -157,6 +178,7 @@ internal class DashboardEntities(
     private fun followsNoEntities() = !selectedFollowsAll && selectedRefs.isEmpty() && selectedRuntime.isEmpty()
 
     fun onSnapshot(ids: Set<String>) {
+        if (ids.isEmpty()) answeredSince = null else answeredSince?.addAll(ids)
         if (reconnect != Reconnect.WAITING) return
         if (ids.isEmpty() || selectedFollowsAll || ids.any { it in selectedRefs || it in selectedRuntime }) dismiss()
     }
@@ -165,10 +187,7 @@ internal class DashboardEntities(
     fun onConnected(currentViewIndex: Int, currentViewBuilt: Boolean) {
         lostEarly = false
         if (disposed()) return
-        if (reconnect == Reconnect.OFFLINE) {
-            reconnect = Reconnect.WAITING
-            if (followsNoEntities()) dismiss() else main.postDelayed(dismissTimeout, 3_000L)
-        }
+        if (reconnect == Reconnect.OFFLINE) awaitSnapshot()
         val deferred = deferredFor ?: return syncAwaitingFromClient()
         armHardLimitIfAuthenticated()
         if (builtBeforeAuth || (dashboardEntitiesFor === deferred && currentViewIndex == deferredViewIndex && currentViewBuilt)) {
@@ -241,6 +260,7 @@ internal class DashboardEntities(
         selectedFollowsAll = CardRouter.followsAllEntities(view) || view.index in walkedViews
         selectedRefs = if (selectedFollowsAll) emptySet() else CardRouter.referencedEntities(view)
         if (reconnect == Reconnect.WAITING && followsNoEntities()) dismiss()
+        sayKept()
         if (dashboard !== dashboardEntitiesFor) {
             val prevDeferred = deferredFor
             dashboardEntitiesFor = dashboard
@@ -462,9 +482,13 @@ internal class DashboardEntities(
         setAwaitingOtherViews(false, false)
     }
 
-    /** New client or server: cancel pending work and drop the previous server's dashboard scope. */
-    fun reset() {
+    /**
+     * New client or server: cancel pending work and drop the previous server's dashboard scope. [keptStates]: the page still has
+     * the states of the client before.
+     */
+    fun reset(keptStates: Boolean = false) {
         cancel()
+        answeredSince = if (keptStates) mutableSetOf() else null
         lostEarly = false
         selectedIndex = -1
         selectedRefs = emptySet()

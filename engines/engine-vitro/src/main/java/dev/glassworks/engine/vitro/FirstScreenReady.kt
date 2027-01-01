@@ -77,7 +77,7 @@ internal class FirstScreenReady(
         val index = view.currentViewIndex
         // The address asks for a pop-up, which opens over the finished view: a tap meant for the page would land on it.
         if (view.popUps.hashOn(index).isNotEmpty()) return false
-        return view.firstScreenDrawn(index) && (!hasClient() || view.firstStatesIn(index))
+        return view.firstScreenDrawn(index) && hasClient() && view.firstStatesIn(index)
     }
 
     private fun reveal() {

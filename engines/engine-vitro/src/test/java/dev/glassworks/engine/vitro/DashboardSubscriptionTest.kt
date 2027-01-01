@@ -193,6 +193,37 @@ class DashboardSubscriptionTest {
         entities.cancel()
     }
 
+    /** After a refused sign-in another client starts, with the states of the one before still there. */
+    @Test
+    fun statesOfAClientThatsGoneAreShownAsAfterALostConnection() {
+        var banner: String? = null
+        val entities = DashboardEntities(
+            main = android.os.Handler(Looper.getMainLooper()), client = { null }, disposed = { false },
+            sidebarEntities = { emptySet() }, isAttached = { false }, postOnAnimation = {},
+            setAwaitingOtherViews = { _, _ -> }, connectionBanner = { banner = it },
+        )
+        val view = dev.glassworks.engine.vitro.model.LovelaceParser.parseDashboard(JSONObject(dashboard)).views.first()
+        entities.reset(keptStates = true)
+        assertEquals("no view with them yet", null, banner)
+        entities.onConnected(0, false)
+        entities.onSnapshot(setOf("zone.work"))
+        entities.onViewSelected(view, null, emptySet())
+        assertEquals("another entity's came", lost, banner)
+        entities.onConnected(0, false)
+        entities.onSnapshot(setOf("sensor.kitchen_temp", "light.lounge_lamp"))
+        assertEquals("the view's own are in", null, banner)
+        for (came in listOf(setOf("sensor.kitchen_temp", "light.lounge_lamp"), emptySet())) {
+            entities.reset(keptStates = true)
+            entities.onSnapshot(came)
+            entities.onViewSelected(view, null, emptySet())
+            assertEquals("in before the view: $came", null, banner)
+        }
+        entities.reset()
+        entities.onViewSelected(view, null, emptySet())
+        assertEquals("none were there", null, banner)
+        entities.cancel()
+    }
+
     @Test
     fun aViewWithoutEntitiesDoesNotWaitForOtherViewsOnReconnect() {
         server.dashboardConfig = JSONObject(dashboard).apply {

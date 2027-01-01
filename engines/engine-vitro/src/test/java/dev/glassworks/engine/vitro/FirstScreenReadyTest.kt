@@ -99,6 +99,7 @@ class FirstScreenReadyTest {
             snap.put(id, JSONObject().put("s", "${20 + i}").put("a", JSONObject().put("friendly_name", "Sensor $i")))
         }
         store.applyCompressedEvent(JSONObject().put("a", snap), ids)
+        store.markSnapshot(ids)
     }
 
     @Test
@@ -328,6 +329,69 @@ class FirstScreenReadyTest {
                 while (vv.buildInProgress && queue.isNotEmpty()) runNextChunk()
                 assertEquals("the whole view is there", 1, host.readyMessages().size)
                 assertEquals("told once", 1, host.firstPaints.get())
+            } finally {
+                page.close()
+            }
+        } finally {
+            engine.islandServer.stop()
+            server.shutdown()
+        }
+    }
+
+    /**
+     * Home Assistant refuses the token for a while, and the page tries again with the same sign-in. The states it had are still
+     * there: a lock can have been opened since, so they neither lift the cover nor pass for what's true now.
+     */
+    @Test
+    fun theStatesFromBeforeARefusedSignInDontLiftTheCover() {
+        val server = FakeHaServer()
+        server.dashboardConfig = heavyTileDashboard(60)
+        server.initialEntities = JSONObject().apply { for (i in 0 until 60) put("sensor.t_$i", JSONObject().put("s", "$i").put("a", JSONObject())) }
+        val url = "${FakeHaServer.BASE}/lovelace/0"
+        val lost = dev.glassworks.engine.vitro.data.HaText.ui("ui.notification_toast.connection_lost")
+        val host = RecordingHost()
+        val engine = VitroEngine(
+            fallback = RecordingEngine(), enabled = { true },
+            settings = { dev.glassworks.engine.EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = url) },
+            tokenProvider = { _, done -> done(dev.glassworks.engine.vitro.data.HaToken.Ok(FakeHaServer.TOKEN)) },
+            socketFactory = server::connect,
+        ).also { it.warmStart = false }
+        fun later(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+        try {
+            val page = engine.open(activity, host, Color.BLACK)
+            try {
+                activity.setContentView(page.view)
+                val vv = page.javaClass.getDeclaredField("vitroView").apply { isAccessible = true }.get(page) as VitroView
+                var now = 0L
+                vv.scheduler.sliceClock = { now += 25L; now }
+                vv.scheduler.postSlice = { task, _ -> queue.addLast(task); ({ queue.remove(task) }) }
+                fun buildAll() { while (vv.buildInProgress && queue.isNotEmpty()) runNextChunk() }
+                page.load(url)
+                awaitCondition("built", tick = { idle(); buildAll() }) { host.readyMessages().size == 1 && !vv.buildInProgress }
+
+                server.acceptedTokens = emptySet()
+                server.dropConnection()
+                awaitCondition("refused", tick = { idle() }) { host.locations.any { it?.endsWith("/auth/authorize") == true } }
+                later(1_000)
+                assertTrue("nobody updates what's on screen: ${vv.toastMessages}", lost in vv.toastMessages)
+
+                // Let in again; the states take longer.
+                server.acceptedTokens = setOf(FakeHaServer.TOKEN)
+                server.holdEntitySnapshot = true
+                later(VitroSignIn.FIRST_RETRY_MS)
+                awaitCondition("built again, with the old states there", tick = { idle() }) { vv.buildInProgress }
+                runNextChunk()
+                assertEquals("the old states don't lift it", 1, host.readyMessages().size)
+                later(1_000)
+                assertTrue("nor pass for current: ${vv.toastMessages}", lost in vv.toastMessages)
+
+                val follow = server.commands("subscribe_entities").last()
+                server.pushEvent(follow.getInt("id"), JSONObject().put("a", server.initialEntities))
+                awaitCondition("the new ones do", tick = { idle() }) { host.readyMessages().size == 2 }
+                assertTrue("with cards still to come", vv.buildInProgress)
+                assertFalse("they're current: ${vv.toastMessages}", lost in vv.toastMessages)
+                buildAll()
+                assertEquals("once", 2, host.readyMessages().size)
             } finally {
                 page.close()
             }

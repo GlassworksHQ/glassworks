@@ -63,6 +63,7 @@ class FirstScreenReadyReleasesTest(private val release: String) {
         val states = JSONObject()
         for (id in ids - missing) states.put(id, JSONObject().put("s", "21").put("a", JSONObject()))
         store.applyCompressedEvent(JSONObject().put("a", states), ids.toSet())
+        store.markSnapshot(ids.toSet())
         idle()
     }
 

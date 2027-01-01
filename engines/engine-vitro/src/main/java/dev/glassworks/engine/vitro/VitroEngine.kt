@@ -1039,8 +1039,9 @@ class VitroEngine(
             firstPaintReported = false
             reportedConnection = null
             vitroView.showStatus(T("vitro.connecting"))
-            entities.reset()
+            entities.reset(keptStates = store.all().isNotEmpty())
             client?.close()
+            store.resetSnapshot() // what the last client was told is no answer to this one
             val generation = retireClient()
             pageSignIn = nextSignIn
             // Said once per client: the client asks for its token again every 30 s.
@@ -1597,6 +1598,7 @@ class VitroEngine(
                     vitroView.clearHomeViews()
                     displayedDashboard = null
                     if (test) return@post
+                    entities.onDisconnected(drawn = firstPaintReported) // the view stays, with states nobody updates
                     host.onLocationChange("$base/auth/authorize")
                     if (panelHome.tokenAllowed(base)) signIn.afterHandoff(tokenProvider) {
                         if (!disposed && nativeActive && client == null && currentOrigin == base) currentUrl?.let { signInRetry = true; try { loadPage(it, PageVisit.LOAD, keepPending = true) } finally { signInRetry = false } }
