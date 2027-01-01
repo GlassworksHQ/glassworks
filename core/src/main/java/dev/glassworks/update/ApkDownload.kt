@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import dev.glassworks.platform.PackageFacts
 import dev.glassworks.platform.Platform
 import java.io.File
 import java.security.MessageDigest
@@ -170,13 +171,8 @@ internal class ApkDownload(private val context: Context, private val http: Updat
 
     @Suppress("DEPRECATION")
     private fun facts(p: PackageInfo): ApkFacts {
-        val modern = if (Platform.hasSigningInfo) p.signingInfo?.apkContentsSigners else null
-        val signers = ApkCheck.pickSigners(
-            modern?.map { it.toByteArray() },
-            p.signatures?.map { it.toByteArray() },
-        )
-        val code = if (Platform.hasLongVersionCode) p.longVersionCode else p.versionCode.toLong()
-        return ApkFacts(p.packageName.orEmpty(), p.versionName, code, signers)
+        val signers = ApkCheck.pickSigners(PackageFacts.signers(p), p.signatures?.map { it.toByteArray() })
+        return ApkFacts(p.packageName.orEmpty(), p.versionName, PackageFacts.versionCode(p), signers)
     }
 
     companion object {
