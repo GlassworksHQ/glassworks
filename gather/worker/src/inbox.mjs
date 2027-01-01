@@ -620,8 +620,11 @@ export class KilnInbox extends DurableObject {
     const { report, kind } = this.#row(id) ?? {};
     if (!report) return;
     const got = kind === 'got';
-    /** A confirmation that can't go out now never does. Then the receipt says only that we'll write. */
-    const drop = () => this.sql.exec("DELETE FROM mails WHERE id = ? AND state = 'waiting'", id);
+    /** A confirmation that can't go out now never does. Then the receipt says only that we'll write. One that may have arrived keeps its links. */
+    const drop = () => {
+      this.sql.exec("DELETE FROM mails WHERE id = ? AND state = 'waiting' AND first IS NULL", id);
+      this.sql.exec("UPDATE mails SET state = 'failed', said = NULL WHERE id = ? AND state = 'waiting'", id);
+    };
     const later = (until) => this.sql.exec("UPDATE mails SET at = ? WHERE id = ? AND state = 'waiting'", until, id);
     if (!mailReady(env)) return got ? drop() : later(tomorrow(Date.now()));
     // Only who can prove that an answer is theirs is asked for one. A retry is the same mail, so it isn't looked up again.
