@@ -9,6 +9,7 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.permissionsToAsk
+import dev.glassworks.platform.Platform
 
 /**
  * Android's runtime permissions for the panel's activity: what the panes that are on need and the app declares (#461), at
@@ -52,13 +53,14 @@ class StartupPermissions(
         permission in allowed || (activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED).also { if (it) { allowed += permission; asks.forget(listOf(permission)) } }
 
     private fun missing(): List<String> {
-        val all = panes()
-        val mine = own()
-        for (p in all) if (p.switch?.on == false) forget(p, all, mine)
-        return all.permissionsToAsk(touch = touch(), declared = declared, app = mine, granted = ::granted) - answered - asks.refused - asks.waiting
+        return panes().permissionsToAsk(touch = touch(), declared = declared, app = own(), granted = ::granted) - answered - asks.refused - asks.waiting
     }
 
-    /** What was said about [pane]'s permissions is over, but for what something else still wants them for. */
+    /**
+     * What was said about [pane]'s permissions is over, but for what something else still wants them for. Only as its switch is
+     * set ([switched]), not for every pane that's off: as the app starts its shards don't run yet, and the no to the camera of
+     * one of them would go with the Camera pane that was never on.
+     */
     private fun forget(pane: PaneDefinition, all: List<PaneDefinition>, mine: List<String>) {
         val needed = all.filter { it !== pane && it.switch?.on ?: true }.flatMap { it.permissions } + mine
         asks.forget(pane.permissions - needed.toSet())
@@ -98,15 +100,18 @@ class StartupPermissions(
     /**
      * Android's answer. A newer Android's question also closes with Back or a tap beside it, and that comes back as a denial
      * too (GrantPermissionsActivity's CANCELED, in Android 12 and 14), with nothing recorded: only a real no makes Android say
-     * that a reason would help, after the first one, or before the second, which it takes for good. On Android 6 to 9 Back is a
-     * no to Android as well.
+     * that a reason would help, after the first one. The second it takes for good and says so no more; where it still does, the
+     * question was closed ([dev.glassworks.platform.PlatformApi.secondNoIsForGood]). On Android 6 to 9 Back is a no to Android as well.
      */
     fun result(permissions: Array<out String>, results: IntArray) {
         asking = false
         val said = permissions.zip(results.toList())
         answered += said.map { it.first }
         val denied = said.filter { it.second != PackageManager.PERMISSION_GRANTED }.map { it.first }
-        val (no, closed) = denied.partition { it in noBefore || activity.shouldShowRequestPermissionRationale(it) }
+        val (no, closed) = denied.partition {
+            val reasonHelps = activity.shouldShowRequestPermissionRationale(it)
+            if (it in noBefore) !reasonHelps || !Platform.secondNoIsForGood else reasonHelps
+        }
         asks.refuse(no)
         if (explained) asks.later(closed, now())
     }

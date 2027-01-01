@@ -38,8 +38,9 @@ class DashboardNotes(
         }
     }
 
-    /** One is on the dashboard. */
-    val up: Boolean get() = (permissionNote.isInitialized() && permissionNote.value.isShowing) || (shardsNote.isInitialized() && shardsNote.value.isShowing)
+    /** One is on the dashboard, or was and only steps aside: its place isn't free for the corner hint meanwhile. */
+    var up = false
+        private set
 
     /**
      * Shows what there is, once nothing has the dashboard or is over it ([covered]). [drawn]: Home Assistant's own page is there,
@@ -56,6 +57,7 @@ class DashboardNotes(
             if (isShowing != (says != null)) Log.i(TAG, "Shards note: ${if (isShowing) "hidden" else "shown"}")
             show(says)
         }
+        if (!covered) up = asks.isNotEmpty() || says != null
     }
 
     private companion object { const val TAG = "Glassworks" }
