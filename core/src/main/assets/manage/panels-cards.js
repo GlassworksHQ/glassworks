@@ -154,7 +154,8 @@ export function cards(ctx) {
     const on = list.map((p) => p.origin).sort().join(' ');
     // Another panel picked, gone or back since: what was asked isn't what a click would do now.
     if (asking?.f === f && asking.on !== on) asking = null;
-    const sure = asking?.f === f;
+    const asked = asking?.f === f ? asking : null;
+    const sure = !!asked;
     // Not `disabled` while it's sent: that would take the keyboard's focus off it.
     return h('button', { class: cls + (sure ? ' danger' : ''), type: 'button', 'data-f': f, disabled: !list.length, 'aria-disabled': isSent(action, list) && 'true', onclick: () => {
       if (isSent(action, list)) return;
@@ -165,7 +166,7 @@ export function cards(ctx) {
         return setTimeout(() => { if (asking === mine) { asking = null; draw(); } }, 6_000);
       }
       // The second half of a double click isn't an answer: nobody has read the question yet.
-      if (sure && performance.now() - asking.at < READ_MS) return;
+      if (asked && performance.now() - asked.at < READ_MS) return;
       asking = null;
       act(list, action);
     } }, sure ? words.sure : label);

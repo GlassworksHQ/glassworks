@@ -931,6 +931,18 @@ async function exact(part) {
     assert.equal(await js(restart + '.textContent'), 'Tap again to do it');
   });
 
+  // Pressed while the question stands, let go once its time is up: what was under the finger is what's done.
+  await check('exact', 'a press that outlasts its question still counts', async () => {
+    await fresh('panels');
+    const restart = "document.querySelector('[data-f=\"all:restart\"]')";
+    await js(restart + '.click()');
+    await js(restart + ".dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
+    await sleep(6_200);
+    await js(restart + ".click(); dispatchEvent(new PointerEvent('pointerup'))");
+    await until("document.querySelectorAll('.fsaid').length === 2", 'both restarts');
+    assert.deepEqual(did.splice(0).sort(), ['bedroom action restart', 'kitchen action restart']);
+  });
+
   // A double click sends one request to each, also when the panels have answered before its second press.
   await check('exact', 'a double click asks each panel once', async () => {
     await fresh('panels');
