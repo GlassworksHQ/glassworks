@@ -174,7 +174,9 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
                 if (changed && s != null && e.showGraph && lastReadAt != 0L) {
                     changedSeries[i] = true
                     if (stateReadAt == Long.MAX_VALUE) {
-                        stateReadAt = maxOf(ctx.now() + STATE_READ_DELAY_MS, stateReadAllowedAt)
+                        // It hears this only as it's back from the shelf: on screen it would have read by now.
+                        val late = ctx.whileShown.isShelved && !left
+                        stateReadAt = if (late) ctx.now() else maxOf(ctx.now() + STATE_READ_DELAY_MS, stateReadAllowedAt)
                         scheduleHistory()
                     }
                 }

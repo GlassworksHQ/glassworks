@@ -128,12 +128,12 @@ internal fun VitroCardContext.subscribeCardModTemplate(template: String, config:
         if ("user" in names) watchToken(again) else null,
         if ("hash" in names || "panel" in names) session.watchPage(again) else null,
         if ("panel" in names) session.viewport?.watch(again) else null, // `panel.viewNarrow`
-        if ("hash" in names || "panel" in names) whileShown.onUnshelved {
+        whileShown.onUnshelved {
             if (live && dirtyWhileShelved) {
                 dirtyWhileShelved = false
                 subscribe()
             }
-        } else null,
+        },
     )
     subscribe()
     return {

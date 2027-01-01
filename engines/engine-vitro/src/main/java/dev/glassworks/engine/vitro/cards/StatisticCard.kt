@@ -145,6 +145,14 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         if (energy == null || external) renewing { ctx.whileShown.eachTime { if (metadata == null) fetchMetadata() } }
         // Read again each time it's back on the page too (a layout that moved the card), as HA does on reconnect.
         if (energy == null) renewing { ctx.whileShown.eachTime(::fetch) }
+        // Back from the shelf as well, as a card built now would: the day may be another by then. The value stays until it's here.
+        if (energy == null) renewing {
+            ctx.whileShown.onUnshelved {
+                if (!ctx.whileShown.now) return@onUnshelved
+                fetch()
+                scheduleRefetch()
+            }
+        }
         renewing { { back.cancel() } }
         if (firstRead) renewing { room.follow { firstRead } }
     }
@@ -286,13 +294,15 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
-        refetch.setPaused(paused && !ctx.whileShown.shelvedLive)
+        // Due on the shelf or not, it's read once as it's back.
+        if (!paused && ctx.whileShown.isShelved) refetch.cancel()
+        refetch.setPaused(paused)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         running = true
-        refetch.setPaused(paused && !ctx.whileShown.shelvedLive)
+        refetch.setPaused(paused)
         scheduleRefetch()
         followEnergy()
     }
@@ -309,7 +319,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     private fun followEnergy() {
         if (energy == null) return
-        if (running && failure == null && (isShown || ctx.whileShown.shelvedLive)) energy.start() else {
+        if (running && failure == null && isShown) energy.start() else {
             energy.stop()
             energyPeriod = null
         }

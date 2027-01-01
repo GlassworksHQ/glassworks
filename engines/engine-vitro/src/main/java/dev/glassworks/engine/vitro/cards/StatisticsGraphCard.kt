@@ -143,7 +143,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     /** Asks Home Assistant while the card shows, and a little longer: what goes on by itself asks this whether to, not `isShown`. */
-    private val statistics = WhileShown(ctx.main, ::begin, ::end, ctx.scope.gate)
+    private val statistics = WhileShown(ctx.main, ::begin, ::end)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()

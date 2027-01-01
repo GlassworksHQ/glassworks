@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 
 /** [KeptViews] holds it, as what else is kept of views nobody looks at. */
@@ -47,6 +48,8 @@ internal class DashboardShelf(private val owner: VitroView) {
         val locale: Triple<FrontendLocale, String, Long>, val userId: String?, val isAdmin: Boolean,
         val unitSystem: String?, val resources: List<LovelaceResource>, val bubbleModules: Boolean,
         val viewportWidthPx: Int, val dark: Boolean, val userTheme: String?,
+        /** Written on cards as they're built: the home's currency and its name. */
+        val home: Pair<String?, String?>,
     )
 
     internal class Entry(
@@ -150,7 +153,8 @@ internal class DashboardShelf(private val owner: VitroView) {
             vc.viewGates.remove(idx), vc.layerBudgets.remove(idx), vc.builtScripts.remove(idx),
             vc.builtIconWeb.remove(idx).orEmpty(), vc.builtReports.remove(idx), owner.themeCatalog, bytes,
         )
-        // Mark gate shelved before GONE so WhileShown / Energy / Statistic keep live feeds open.
+        // Before GONE: what Home Assistant pushes (a calendar, a logbook, templates) goes on. What's asked for by the clock
+        // (energy, statistics) rests, and is asked for once as the dashboard is back.
         meta.viewGate?.setShelved(true)
         val entry = Entry(
             key, config, idx, walkGen, followsAll, walkedView, allEntities, runtimeEntities,
@@ -257,7 +261,7 @@ internal class DashboardShelf(private val owner: VitroView) {
         val e = held ?: return
         held = null
         owner.mainHandler.removeCallbacks(expireTask)
-        // Close gate before clearing shelved so WhileShown / Energy feeds stop without re-opening.
+        // Close gate before clearing shelved so WhileShown feeds stop without re-opening.
         e.meta.viewGate?.hide()
         e.meta.viewGate?.setShelved(false)
         for (root in e.roots) {
@@ -273,6 +277,7 @@ internal class DashboardShelf(private val owner: VitroView) {
         owner.session?.haConfig?.invoke()?.optJSONObject("unit_system")?.toString(), owner.resourcesList,
         (owner.resourcesList as? LovelaceResourceList)?.bubbleModules == true, owner.viewport.widthPx,
         owner.darkMode, owner.userThemeName,
+        owner.session?.haConfig?.invoke().let { it?.text("currency") to it?.text("location_name") },
     )
 
     private fun fallbackStillClear(viewCfg: ViewConfig): Boolean =

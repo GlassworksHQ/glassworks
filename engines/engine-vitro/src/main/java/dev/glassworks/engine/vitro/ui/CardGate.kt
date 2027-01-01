@@ -217,7 +217,6 @@ internal class CardAsks(private val session: VitroSession, private val gate: Car
     /** Whether the card asks now: false while it's hidden. For one that asks as it shows, or on a timer. */
     val now: Boolean get() = gate?.isOpen != false
     val isShelved: Boolean get() = gate?.isShelved == true
-    val shelvedLive: Boolean get() = gate != null && gate.isOpen && gate.isShelved
     internal fun onUnshelved(action: () -> Unit): () -> Unit = gate?.onUnshelved(action) ?: {}
 
     internal fun hold(start: () -> (() -> Unit)): () -> Unit = gate?.hold(start) ?: start()
@@ -289,8 +288,19 @@ internal class WhileShown(private val main: Handler, private val start: () -> Un
     /** It's hidden, and [rest] waits. */
     private var resting = false
 
+    /** On the shelf it goes on for as long as its gate is open: nothing else tells it when a condition hides it there. */
+    private var onShelf: (() -> Unit)? = null
+
+    private fun leaveShelf() {
+        val hold = onShelf ?: return
+        onShelf = null
+        hold()
+    }
+
     fun follow(shown: Boolean) {
-        val live = shown || (gate != null && gate.isOpen && gate.isShelved)
+        val shelved = !shown && gate != null && gate.isOpen && gate.isShelved
+        val live = shown || shelved
+        if (!shelved) leaveShelf() else if (onShelf == null) onShelf = gate?.hold { { if (onShelf != null) end() } }
         if (!live) {
             // Told again while it waits: the time goes on, or a hidden card that's told often would never stop.
             if (running && !resting) main.postDelayed(rest, CardGate.KEEP_MS)
@@ -306,6 +316,7 @@ internal class WhileShown(private val main: Handler, private val start: () -> Un
 
     /** Stops now: the card left the page or failed. */
     fun end() {
+        leaveShelf()
         main.removeCallbacks(rest)
         resting = false
         if (!running) return
