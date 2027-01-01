@@ -1,12 +1,13 @@
 'use client';
 // Kiln's own file picker control: hides the browser's native "Choose File" chrome behind Kiln's button while keeping
 // the real <input type="file"> labeled, keyboard-focusable, and reachable by screen readers and tests.
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useKilnT } from '../i18n/kiln';
 import s from './FilePick.module.css';
 
-export function FilePick({ label, accept, fileName, onFile, disabled }: {
+export function FilePick({ label, hint, accept, fileName, onFile, disabled }: {
   label: string;
+  hint?: ReactNode;
   accept: string;
   fileName?: string;
   onFile: (file: File) => void;
@@ -40,6 +41,7 @@ export function FilePick({ label, accept, fileName, onFile, disabled }: {
         </label>
         {shown && <span className={s.name}>{shown}</span>}
       </div>
+      {hint && <span className={s.hint}>{hint}</span>}
     </div>
   );
 }

@@ -2096,5 +2096,10 @@
   "undo.reason.missing": "Den här säkerhetskopian saknar {parts}",
   "undo.reason.and": "{first} och {last}",
   "undo.reason.later": "Den här säkerhetskopian togs efter en tidigare installation. Välj den som gjordes innan Glassworks installerades på panelens nuvarande fasta programvara",
-  "undo.reason.changed": "I den här säkerhetskopian är ”{part}” redan ändrad. Välj den som gjordes innan Glassworks installerades på panelens nuvarande fasta programvara"
+  "undo.reason.changed": "I den här säkerhetskopian är ”{part}” redan ändrad. Välj den som gjordes innan Glassworks installerades på panelens nuvarande fasta programvara",
+  "undo.reason.wrongModel": "Den här säkerhetskopian är för {device}. Välj den som Kiln sparade för den här enheten. Namnet börjar med **{prefix}**, om du inte har bytt namn på den",
+  "undo.reason.notKiln": "Den här .zip-filen är ingen säkerhetskopia från Kiln. Välj den som Kiln sparade för den här enheten. Namnet börjar med **{prefix}**, om du inte har bytt namn på den",
+  "undo.reason.wrongPrefix": "Välj .zip-filen som Kiln sparade för den här enheten. Namnet börjar med **{prefix}**, om du inte har bytt namn på den",
+  "undo.reason.sentence": "{reason}.",
+  "undo.backup.fileHint": "Leta efter .zip-filen som Kiln sparade. Namnet börjar med **{prefix}**, om du inte har bytt namn på den."
 }

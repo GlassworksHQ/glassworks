@@ -11,6 +11,7 @@ import {
 } from '@glassworks/kiln-core';
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import { RadioStop } from '@glassworks/app-adb';
+import { BACKUP_PREFIXES } from '@glassworks/frames/catalog';
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { identifyFrame } from '../standard/detectFrame';
@@ -21,7 +22,7 @@ import { nothingPicked as notPicked } from '../device/adbAsk';
 import { FinishLater } from './flowUi';
 import { appFailure, connectStep, failureFacts, InstallMeasurement, type WizardBootStage } from '../report/installs';
 import { tieStop } from '../report/tries';
-import { backupReason } from './backupReason';
+import { backupError, backupReason } from './backupReason';
 import type { FailureStop } from './explain';
 import { firstStart, initial, removalNote, RADIO_HOLD_MS, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, undoRadio, undoRadioHeld, type Flow, type UndoBackupOption, type WizardState } from './state';
 
@@ -1997,7 +1998,7 @@ export class Session extends StandardSession {
     });
     try {
       const plan = this.d.recipe.backup;
-      const b = await (plan.readUndoBackup ? plan.readUndoBackup(f) : readBackupZip(f, plan.idPrefix));
+      const b = await (plan.readUndoBackup ? plan.readUndoBackup(f, BACKUP_PREFIXES) : readBackupZip(f, plan.idPrefix, BACKUP_PREFIXES));
       if (plan.readUndoBackup || stepStarted) await checkRestorable(plan, b.files);
       if (mine !== this.choice) return;
       const verified = t('undo.file.verified', { id: b.id, count: b.files.size });
@@ -2037,7 +2038,7 @@ export class Session extends StandardSession {
         });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { ready: false, checking: false, checkingId: undefined, file: msg } });
+      this.dispatch({ type: 'undo', patch: { ready: false, checking: false, checkingId: undefined, file: backupError(msg) } });
     }
   }
 
