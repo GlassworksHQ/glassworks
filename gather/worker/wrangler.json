@@ -5,6 +5,7 @@
   "vars": { "BENCH_MODE": "full" },
   "main": "src/index.mjs",
   "compatibility_date": "2026-07-15",
+  "observability": { "enabled": false },
   "workers_dev": false,
   "preview_urls": false,
   "assets": {

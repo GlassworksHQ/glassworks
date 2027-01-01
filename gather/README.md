@@ -564,7 +564,9 @@ Each mail is one row, waiting or sent, with a keyed hash of its address. It is w
 restart neither forgets it nor sends another one. What we wrote is read when a mail really goes out.
 A retry has to be the same mail, so the row keeps that text until it is sent or given up. Each reply or
 question gets its own mail, five minutes after it, also when nobody opened the one before. Two within that time get one
-mail, with the newer one. There are at most 5 mails about a report, 5 to an address and 50 in all per UTC day. When someone sees our last message, answers, stops the emails or changes the address, a waiting mail is
+mail, with the newer one. There are at most 5 mails about a report, 5 to an address and 50 in all per UTC day.
+An answer by email starts the count for its report again, never the ones for the day. A message that had no mail left is
+`unmailed`, and the inbox says so. It still goes out once an answer makes room, unless they saw it in Kiln first. When someone sees our last message, answers, stops the emails or changes the address, a waiting mail is
 canceled. A row goes with its report, or when the UTC day of its last attempt is over if that's later. Each mail
 carries its row's random id as a Resend tag, and the webhook's events bring it back. So a bounce counts even if Resend's
 answer never reached us.
@@ -578,10 +580,49 @@ Changing the address ends them all, and so does deleting the report. Whoever has
 install stopped, our last message and what we asked. Never the note, contact, log lines, answers or files, and it changes
 nothing.
 
+#### Answers by email
+
+With one more setting, the owner can answer a mail from their mail app. `MAIL_REPLY_DOMAIN` is the domain whose incoming
+mail Cloudflare Email Routing hands to this Worker. Set it with `npx wrangler secret put MAIL_REPLY_DOMAIN`, so a
+deployment keeps it. Without it, mails say that nobody reads replies, and nothing that comes in is read.
+
+Each mail has a `Reply-To` of its own, `reply+<random>@…`. Only its hash is stored. It works as long as the report is there
+and still has the address the mail went to. That can be longer than the button's week, because somebody whose answer is
+dropped would never know. Everything below is dropped without a word to the sender:
+
+- a sender other than that address, or one Cloudflare can't vouch for. `From` has to hold exactly one address, and
+  Cloudflare's result has to be about its domain (`header.from`). DMARC has to pass. For a domain without DMARC, a good DKIM
+  signature of that domain does. SPF alone never counts;
+- a mail whose first `Authentication-Results` may not be Cloudflare's: another server's name in it, anything above it that
+  Cloudflare doesn't put there, or a different result in Cloudflare's ARC field;
+- a mail whose headers two servers could read in two ways, such as with a bare CR in them;
+- automatic answers, mailing lists, bounces and our own mails;
+- a mail with nothing new in it, one that was taken before, and more than 20 for a report. After 200 in all on a UTC day,
+  the sender's server is told to try again later.
+
+[`mail-answer.mjs`](worker/src/mail-answer.mjs) decides and knows no mail service.
+[`mail-in.mjs`](worker/src/mail-in.mjs) reads what Cloudflare hands over: the first megabyte, and after that it only counts
+files. What is kept is plain text, up to 1,200 characters, without the quoted mail, the signature and what `redact()` takes
+out. Files are counted, not kept. The answer is in the report's `messages`, the report shows as updated, and we can write
+again. Our next mail goes on in the same conversation, with the first one's subject. An answer never starts emails again
+that someone stopped.
+
+Nothing of a mail goes into a log, and Worker logs stay off (`observability` in `wrangler.json`). Cloudflare's own activity
+log keeps the sender, our address, the subject and the Message-ID for 31 days, so a subject of ours never says anything
+about a report.
+
+`node route-answers.mjs` sets up the incoming mail of a subdomain and says first what it would do. Cloudflare bounces mail to
+an address without a rule, so besides `reply@` the address our mails come from, `hi@`, goes to the Worker too, which drops it
+without a word. If turning it on changes the domain's own MX or SPF, the script puts those back at once, before anything else.
+Unless Cloudflare clearly refused, it keeps checking for a minute, because a change may still come. Every later run stops if the
+domain's own mail is at Cloudflare, has two SPF records, or isn't as the first run saved it. It never deletes a record it doesn't know. `--undo` is only about the subdomain: the domain's own mail may have changed on
+purpose since, so it only says what is different there, and then doesn't end as done.
+
 Kiln says so when we can't email an address, also when its owner asked us never to. Someone who types another person's
 address can learn that. We accept it, because whoever waits for a reply needs an honest answer.
 
-Kiln asks a Gather what it offers first, so the two can be deployed in any order. Until both are there, reports live 24
+Kiln asks a Gather what it offers first, so the two can be deployed in any order. What people are told about emails is in
+Kiln and on the site, so those go first. Until both are there, reports live 24
 hours and there is no email.
 
 ## Not there yet

@@ -211,6 +211,7 @@ async function request(ticket: Ticket, signal: AbortSignal, data?: object, chunk
   if (
     r.id !== ticket.id ||
     r.frame !== ticket.frame ||
+    (r.messages !== undefined && !Array.isArray(r.messages)) ||
     !Array.isArray(r.items) || r.items.some(item => !known(item.kind)) ||
     (r.request && (!known(r.request.kind) || !/^[a-f0-9-]{36}$/.test(r.request.id))) ||
     !Number.isSafeInteger(r.expires) ||
@@ -234,8 +235,9 @@ export const nothing: Offers = { week: false, mail: false };
  */
 export async function readOffers(signal: AbortSignal): Promise<Offers> {
   try {
-    const { week: lives, mail } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
-    return { week: lives === true, mail: lives === true && mail === true };
+    const { week: lives, mail, answers } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
+    const mails = lives === true && mail === true;
+    return { week: lives === true, mail: mails, ...(mails && answers === true ? { answers } : {}) };
   } catch {
     return nothing;
   }

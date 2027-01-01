@@ -218,13 +218,21 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>Emails about a reply.</b> Optional. If you leave an email address with a private Kiln report, Gather emails you
-            each reply or question from us, at most five about a report. Maintainers and coding agents they authorize can see the address. Anyone who can read the
+            when we reply or ask something, at most five times until you answer one by email. A message you&rsquo;ve already seen in
+            Kiln isn&rsquo;t emailed, and messages close together share one email. Maintainers and coding agents they authorize can see the address. Anyone who can read the
             mailbox can read what we wrote, and your phone may show its first words in a notification. Nothing else from your
             report is in the email. Its button works for up to a week, on any device. It also shows the panel model, where
             the install stopped and what we asked, but never your note, contact, log lines, answers or files. We don&rsquo;t track whether you open or click it.
             We delete the address with the report. A fingerprint of it, from which it can&rsquo;t be read, stays with the
             record of each email until the report is deleted and that day is over. You can stop the emails from the receipt or from any
             email. If you ask us never to email you again, we keep such a fingerprint for a year.
+          </li>
+          <li>
+            <b>Answering those emails.</b> If an email says you can reply to it, your answer goes into your report. Maintainers
+            and coding agents they authorize can read it, and it&rsquo;s deleted with the report. We keep only the new text, up
+            to 1,200 characters, and take out private details we recognize. We don&rsquo;t keep attachments. Cloudflare
+            receives these emails for us. It doesn&rsquo;t store their text, but its activity log keeps your address, our
+            address, the subject and the message&rsquo;s ID for 31 days.
           </li>
           <li>
             <b>Live Gather rooms.</b> A room stores messages, files and results you share. Check the audience before
