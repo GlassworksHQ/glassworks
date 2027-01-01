@@ -64,7 +64,7 @@ export function look(kind, language, { open, stop, privacy }, { text, reason: wh
           ? { ...all, title: all.got, body: all.gotBody, button: all.see, once: [all.opens, got.idle && all.idle].filter(Boolean).join(' '), why: all.notYou }
         : asked
           ? { ...all, title: all.question, body: all.asks, button: all.answer, once: all.where + ' ' + all.once }
-          : { ...all, body: all.wrote, button: all.see, once: all.rest + ' ' + all.once };
+          : { ...all, body: all.wrote, button: all.see, once: all.opens };
   const said = got ? got.device : text;
   const reason = got ? got.reference && w.reference + ' ' + got.reference : why;
   // Whether somebody reads a reply to this mail.
