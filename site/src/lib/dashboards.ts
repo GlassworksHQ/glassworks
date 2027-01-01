@@ -1,7 +1,7 @@
 import { links, SITE } from "./links";
 
 // Source of the snapshots in public/dashboards (see site/README.md).
-const revision = "005d1b7535c39491bce83a64d619ed55f5c20c57";
+const revision = "203afd3b00676ecd718995ec5c1833dce5faa3f2";
 export const themeRepo = `${links.org}/glassworks-theme/tree/${revision}`;
 const raw = `https://raw.githubusercontent.com/GlassworksHQ/glassworks-theme/${revision}`;
 
@@ -30,10 +30,7 @@ export const designCredits = {
     { author: "u/rodyon009", url: "https://www.reddit.com/r/homeassistant/comments/1yq7o31/i_finally_got_my_home_assistant_dashboard_the_way/" },
     { author: "Origami by hazymorning", url: "https://github.com/hazymorning/origami" },
   ],
-  forma: [
-    { author: "u/Anxious-Inevitable97", url: "https://www.reddit.com/r/homeassistant/comments/1yvyh4i/my_attempt_at_building_my_own_set_of_cards_and/" },
-    { author: "Glass Cards by Martin Argalaš", url: "https://github.com/martinargalas/glass-cards" },
-  ],
+  forma: [{ author: "Glass Cards by Martin Argalaš", url: "https://github.com/martinargalas/glass-cards" }],
   nightshift: [],
 } as const;
 
