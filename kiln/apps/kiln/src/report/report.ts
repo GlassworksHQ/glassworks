@@ -76,19 +76,16 @@ const visible = (s: string) => s.replace(/\p{Cf}/gu, '');
  */
 export const cleanContact = (s: string): string => line(visible(s)).replace(/`/g, '\'');
 
-const NAME = '[\\p{L}\\p{N}_.+!#$%&=?^{|}~-]';
-const WORD = '[\\p{L}\\p{N}_-]+';
-const DOT = '(?:\\.|\\s*[([{]\\s*(?:dot|\\.)\\s*[)\\]}]\\s*|\\s+dot\\s+)';
 /**
  * An email address, in the forms people type: robin@example.com, robin@example dot com; robin (at) example.com and
  * robin @ example.com, with a short ending so "Discord @ robin.smith" stays a name; robin at example dot com. Names
  * pass: @name, a name with # and a number, Discord @robin.smith, https://example.com/@robin.smith, "robin at github.com".
  */
 const EMAILS = [
-  `${NAME}@${WORD}(?:${DOT}${WORD})+`,
-  `${NAME}(?:\\s*[([{]\\s*(?:at|@)\\s*[)\\]}]\\s*|\\s*@\\s+)${WORD}(?:${DOT}${WORD})*${DOT}\\p{L}{2,4}(?![\\p{L}\\p{N}_-])`,
-  `${NAME}\\s+at\\s+${WORD}(?:\\s+dot\\s+${WORD})+`,
-].map((p) => new RegExp(p, 'iu'));
+  /[\p{L}\p{N}_.+!#$%&=?^{|}~-]@[\p{L}\p{N}_-]+(?:(?:\.|\s*[([{]\s*(?:dot|\.)\s*[)\]}]\s*|\s+dot\s+)[\p{L}\p{N}_-]+)+/iu,
+  /[\p{L}\p{N}_.+!#$%&=?^{|}~-](?:\s*[([{]\s*(?:at|@)\s*[)\]}]\s*|\s*@\s+)[\p{L}\p{N}_-]+(?:(?:\.|\s*[([{]\s*(?:dot|\.)\s*[)\]}]\s*|\s+dot\s+)[\p{L}\p{N}_-]+)*(?:\.|\s*[([{]\s*(?:dot|\.)\s*[)\]}]\s*|\s+dot\s+)\p{L}{2,4}(?![\p{L}\p{N}_-])/iu,
+  /[\p{L}\p{N}_.+!#$%&=?^{|}~-]\s+at\s+[\p{L}\p{N}_-]+(?:\s+dot\s+[\p{L}\p{N}_-]+)+/iu,
+];
 /** Whether a public contact holds an email address. NFKC: full-width letters and signs count as the plain ones. */
 export const hasEmail = (contact: string): boolean => { const s = line(visible(contact).normalize('NFKC')); return EMAILS.some((re) => re.test(s)); };
 
