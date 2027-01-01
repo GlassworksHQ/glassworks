@@ -31,7 +31,8 @@
 ---
 
 Photos is a screensaver shard for Glassworks on Android 8 and later. It shows photos from **Home Assistant's My media**
-or an **Immich** album, with an optional clock, or just a large clock on a black screen. It has no native libraries and opens no browser.
+or an **Immich** album, with an optional clock, or just a large clock on a black screen. Your own dashboard cards can sit
+[on top of the photos](#your-dashboard-over-the-photos). It has no native libraries and opens no browser.
 
 ## Set it up
 
@@ -40,7 +41,17 @@ or an **Immich** album, with an optional clock, or just a large clock on a black
 3. Choose the time between pictures (10 seconds to 10 minutes) and whether to show the clock. Without photos there's neither to set.
 4. Under **Screen**, select **Photos** as the screensaver. The default is **None**. The screensaver starts after one minute unless you change the delay. If the screen turns off when idle, it turns off on time even with the screensaver up, so make that time longer than the delay (Settings says when it isn't). If the screen wakes when someone's near, **When someone walks up** decides what they find: the dashboard, or the screensaver until they touch it. The screensaver never keeps the screen awake.
 
-To show weather, a calendar or other cards over the photos, choose a [dashboard view for the screensaver](../../docs/vitro.md#show-a-dashboard-view-over-the-screensaver). Glassworks draws it, so Photos never sees what's on it.
+### Your dashboard over the photos
+
+![The weather, a family calendar and the music over a photo, with the clock at the bottom left](https://github.com/user-attachments/assets/41fa7162-32af-4d7f-9f5d-69e9f470f98e)
+
+Show the weather, the family calendar, what's playing or a few buttons over your photos, from any source below. You pick a view of your own Home Assistant dashboard, and a button on it works with one tap while the photos stay up.
+
+1. In Home Assistant, make a view with the two or three cards you want to see.
+2. On the panel or in Manage, open **Screen** and choose it under **Dashboard over the screensaver**.
+3. Choose where it sits and how wide it is.
+
+It needs Glassworks 1.3 or later with Vitro on, and Vitro has to be able to draw every card in the view. Glassworks draws it, so Photos never sees what's on it. [More about the view](../../docs/vitro.md#show-a-dashboard-view-over-the-screensaver), such as which buttons work from here.
 
 ### Home Assistant (My media)
 
