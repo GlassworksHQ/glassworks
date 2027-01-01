@@ -24,8 +24,8 @@ enum {
 // Where states come from. Both may be called during [engine_call], on its thread.
 typedef struct {
     void *opaque;
-    // The state called `id` as JSON, from malloc, its length in `len`; NULL when there is none.
-    char *(*state)(void *opaque, const char *id, size_t *len);
+    // The state called `id`, `id_len` bytes and a \0, as JSON, from malloc, its length in `len`; NULL when there is none.
+    char *(*state)(void *opaque, const char *id, size_t id_len, size_t *len);
     // Gives every state there is through [engine_put], in the home's order. 0, or -1 when it can't.
     int (*all)(void *opaque, Engine *engine);
 } EngineHome;
@@ -34,6 +34,7 @@ typedef struct {
     int status;
     int spent;         // this engine has to be replaced: it ran out of memory and nothing runs in it any more, or the script's own work (`.then`) would go on in the next call
     const char *what;  // ENGINE_LEFT: what the script asked for
+    size_t what_len;
     char *text;        // ENGINE_OK: the answer, UTF-8, from malloc
     size_t text_len;
     char *reads;       // ids this reader hadn't read before, each followed by \n, from malloc; NULL for none. `*`: it went through all of them

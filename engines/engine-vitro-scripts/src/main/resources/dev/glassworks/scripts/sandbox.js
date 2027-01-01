@@ -40,7 +40,7 @@
 
   // How an error's stack is made: no script of a card's needs it, and it hands out the engine's own functions.
   for (const name of ['captureStackTrace', 'prepareStackTrace', 'stackTraceLimit']) {
-    Object.defineProperty(Error, name, { get: () => leave('stack'), set: () => leave('stack'), configurable: true });
+    Object.defineProperty(Error, name, { get: () => leave('stack'), set: () => { leave('stack'); }, configurable: true });
   }
 
   // Every script shares these objects, and the spaces' own code uses them. So nothing that can be reached from here changes
@@ -69,8 +69,8 @@
 
   // What only syntax reaches, and then everything else, from the global object on.
   const queue = [
-    all, function* () {}, async function () {}, async function* () {}, (function* () {})(), (async function* () {})(), [][Symbol.iterator](),
-    new Map()[Symbol.iterator](), new Set()[Symbol.iterator](), ''[Symbol.iterator](), ''.matchAll(/a/g), Iterator.from({ next() {} }), [].values().map((x) => x),
+    all, function* () {}, async function () {}, async function* () {}, (function* () {})(), (async function* () {})(), [].values(),
+    new Map().entries(), new Set().values(), Reflect.apply(String.prototype[Symbol.iterator], '', []), ''.matchAll(/a/g), Iterator.from({ next() {} }), [].values().map((x) => x),
   ];
   const seen = new Set([Object.getPrototypeOf(all)]);
   Object.preventExtensions(Object.getPrototypeOf(all));

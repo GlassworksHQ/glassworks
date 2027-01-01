@@ -27,6 +27,16 @@
 #define READS_MAX (64 << 10)
 #define ID_MAX 255 // Home Assistant's own limit
 #define DEPTH 64   // of lists and objects in a state
+#define CALLS 2    // into the engine at once: one, and the home's as it gives its states in the middle of it
+
+// What a script asked for that isn't here, in our words.
+typedef struct { const char *text; size_t len; } Label;
+#define LABEL(name, said) static const Label name = { said, sizeof said - 1 }
+LABEL(MORE, "more");
+LABEL(SIZE, "size");
+LABEL(STATE, "state");
+LABEL(STATES, "states");
+LABEL(WITHHELD, "withheld");
 
 struct Engine {
     JSRuntime *rt;
@@ -34,7 +44,8 @@ struct Engine {
     EngineHome home;
     size_t limit, used;
     long fail;            // tests: allocations left before they fail
-    jmp_buf *out;         // where the call under way ends when there is no memory
+    jmp_buf out[CALLS];   // where each call under way ends when there is no memory
+    int calls;            // how many are
     int dead;             // it happened: nothing of QuickJS may be touched any more
     JSClassID states_class, guard_class;
     JSValue held;         // id -> state, of those there are
@@ -52,8 +63,8 @@ struct Engine {
     int ms;               // of the call under way; 0: none
     double began;         // on this thread's processor clock
     int timed_out;
-    const char *left;     // one of labels
-    char *labels[LABELS];
+    const Label *left;    // one of ours, or of labels
+    Label labels[LABELS];
     char *reads;
     size_t reads_len, reads_cap;
     // For [engine_busy], on another thread.
@@ -69,23 +80,36 @@ static double cpu_ms(void) {
 
 // ---- Memory ----
 
+// `n` bytes to `to`, which has room for `room`. 0: they don't fit, and nothing was copied.
+static int put(char *to, size_t room, const char *from, size_t n) {
+    if (n > room) return 0;
+    memmove(to, from, n);
+    return 1;
+}
+
+// `n` bytes and a \0 after them, from malloc.
+static char *copy_of(const char *s, size_t n) {
+    char *made = malloc(n + 1);
+    if (made && put(made, n, s, n)) made[n] = 0;
+    return made;
+}
+
 // Counted here. An allocation that can't be had ends the call on the spot, and the engine with it: QuickJS never goes down the paths it
 // has for that, where a script that fills the memory first and then picks what fails has found bug after bug (quickjs-ng #1917). What the
 // engine held stays behind; its process ends.
 static void *no_memory(Engine *e) {
     e->dead = 1;
     atomic_store(&e->since, 0);
-    if (e->out) _longjmp(*e->out, 1);
+    if (e->calls) _longjmp(e->out[e->calls - 1], 1);
     return NULL;
 }
 
 // Before anything that gets into QuickJS. In the middle of a run it's the home that gives its states: then only that part ends here.
 #define OR_WHEN_IT_DIES(e, ...) \
-    jmp_buf here_, *const was_ = (e)->out; \
-    if ((e)->dead) { __VA_ARGS__; } \
-    (e)->out = &here_; \
-    if (_setjmp(here_)) { (e)->out = was_; __VA_ARGS__; }
-#define DONE(e) ((e)->out = was_)
+    if ((e)->dead || (e)->calls == CALLS) { __VA_ARGS__; } \
+    (e)->calls++; \
+    if (_setjmp((e)->out[(e)->calls - 1])) { (e)->calls--; __VA_ARGS__; }
+#define DONE(e) ((e)->calls--)
 
 static void room_for(Engine *e, size_t more) {
     if (e->fail > 0 && --e->fail == 0) e->fail = -1;
@@ -139,7 +163,7 @@ static int over_time(JSContext *c, void *o) {
     return e->timed_out || e->left; // one that left goes no further either, whatever it caught
 }
 
-static JSValue leave(JSContext *c, const char *label) {
+static JSValue leave(JSContext *c, const Label *label) {
     Engine *e = of(c);
     if (!e->left) e->left = label;
     JS_ThrowInternalError(c, "left");
@@ -149,27 +173,29 @@ static JSValue leave(JSContext *c, const char *label) {
 }
 
 // Only the sandbox and the spaces make labels, a handful each. Kept for good: a guard points at its own.
-static const char *label_of(Engine *e, JSValueConst v) {
-    const char *s = JS_ToCString(e->c, v);
+static const Label *label_of(Engine *e, JSValueConst v) {
+    size_t n;
+    const char *s = JS_ToCStringLen(e->c, &n, v);
     if (!s) return NULL;
-    const char *found = "more";
+    const Label *found = &MORE;
     for (int i = 0; i < LABELS; i++) {
-        if (!e->labels[i]) e->labels[i] = strdup(s);
-        if (!e->labels[i]) break;
-        if (!strcmp(e->labels[i], s)) { found = e->labels[i]; break; }
+        Label *l = &e->labels[i];
+        if (!l->text && (l->text = copy_of(s, n))) l->len = n;
+        if (!l->text) break;
+        if (l->len == n && !memcmp(l->text, s, n)) { found = l; break; }
     }
     JS_FreeCString(e->c, s);
     return found;
 }
 
 static JSValue host_leave(JSContext *c, JSValueConst this_val, int argc, JSValueConst *argv) {
-    const char *label = label_of(of(c), argv[0]);
+    const Label *label = label_of(of(c), argv[0]);
     return label ? leave(c, label) : JS_EXCEPTION;
 }
 
 // ---- Guards: an object that has what was put on it, and leaves when asked for anything else ----
 
-static const char *guard_label(Engine *e, JSValueConst o) { const char *l = JS_GetOpaque(o, e->guard_class); return l ? l : "more"; }
+static const Label *guard_label(Engine *e, JSValueConst o) { const Label *l = JS_GetOpaque(o, e->guard_class); return l ? l : &MORE; }
 
 static int is_symbol(JSContext *c, JSAtom p) {
     JSValue v = JS_AtomToValue(c, p);
@@ -199,7 +225,7 @@ static const JSClassDef guard_def = { "Object", .exotic = &guard_methods };
 
 static JSValue host_guard(JSContext *c, JSValueConst this_val, int argc, JSValueConst *argv) {
     Engine *e = of(c);
-    const char *label = label_of(e, argv[0]);
+    const Label *label = label_of(e, argv[0]);
     if (!label) return JS_EXCEPTION;
     JSValue o = JS_NewObjectClass(c, e->guard_class);
     if (!JS_IsException(o)) JS_SetOpaque(o, (void *)label);
@@ -208,12 +234,11 @@ static JSValue host_guard(JSContext *c, JSValueConst this_val, int argc, JSValue
 
 // ---- States ----
 
-static void note_read(Engine *e, JSAtom p, const char *id) {
+static void note_read(Engine *e, JSAtom p, const char *id, size_t n) {
     if (JS_IsUndefined(e->reading) || e->reads_all) return; // after "*" each id says nothing new
     int had = JS_HasProperty(e->c, e->reading, p);
     if (had) { if (had < 0) JS_FreeValue(e->c, JS_GetException(e->c)); return; }
-    size_t n = strlen(id);
-    if (e->reads_len + n + 1 > READS_MAX) { if (!e->left) e->left = "size"; return; } // the interrupt handler ends it
+    if (e->reads_len + n + 1 > READS_MAX) { if (!e->left) e->left = &SIZE; return; } // the interrupt handler ends it
     if (JS_SetProperty(e->c, e->reading, p, JS_TRUE) < 0) JS_FreeValue(e->c, JS_GetException(e->c));
     if (e->reads_len + n + 1 > e->reads_cap) {
         size_t cap = (e->reads_len + n + 1) * 2;
@@ -221,15 +246,15 @@ static void note_read(Engine *e, JSAtom p, const char *id) {
         if (!more) { no_memory(e); return; }
         e->reads = more; e->reads_cap = cap;
     }
-    memcpy(e->reads + e->reads_len, id, n);
+    if (!put(e->reads + e->reads_len, e->reads_cap - e->reads_len - 1, id, n)) return;
     e->reads[e->reads_len + n] = '\n';
     e->reads_len += n + 1;
-    if (!strcmp(id, "*")) e->reads_all = 1;
+    if (n == 1 && *id == '*') e->reads_all = 1;
 }
 
 // What the home withholds from a state ({"withheld":{"state":[…],"attributes":[…]}}) is there, and leaves when it's read:
 // a script that gets `undefined` for it would answer wrongly.
-static JSValue withheld_get(JSContext *c, JSValueConst this_val) { return leave(c, "withheld"); }
+static JSValue withheld_get(JSContext *c, JSValueConst this_val) { return leave(c, &WITHHELD); }
 
 // Whether `list` of `lists` has `p`: -1 with an exception.
 static int withholds(JSContext *c, JSValueConst lists, const char *list, JSAtom p) {
@@ -295,7 +320,7 @@ static JSValue lasting(JSContext *c, JSValue v, int depth, JSValueConst lists) {
     JSPropertyEnum *names = NULL;
     uint32_t n = 0;
     int list = JS_IsArray(v), bad = depth > DEPTH;
-    if (bad) leave(c, "state");
+    if (bad) leave(c, &STATE);
     JSValue o = bad ? JS_EXCEPTION : list ? JS_NewArray(c) : JS_NewObject(c);
     bad = JS_IsException(o) || JS_GetOwnPropertyNames(c, &names, &n, v, JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY) < 0;
     for (uint32_t i = 0; i < n && !bad; i++) {
@@ -338,7 +363,7 @@ static int hold(Engine *e, JSAtom p, const char *json, size_t len) {
 }
 
 // One that can't be held, as too deep a one: every part of it is withheld, so a script that reads it leaves.
-#define UNREADABLE "{\"attributes\":{},\"withheld\":{\"state\":[\"entity_id\",\"state\",\"attributes\",\"last_changed\",\"last_updated\",\"context\"]}}"
+static const char UNREADABLE[] = "{\"attributes\":{},\"withheld\":{\"state\":[\"entity_id\",\"state\",\"attributes\",\"last_changed\",\"last_updated\",\"context\"]}}";
 
 int engine_put(Engine *e, const char *id, const char *json, size_t len) {
     OR_WHEN_IT_DIES(e, return ENGINE_MEMORY)
@@ -348,7 +373,7 @@ int engine_put(Engine *e, const char *id, const char *json, size_t len) {
     if (hold(e, p, json, len) < 0) {
         JS_FreeValue(e->c, JS_GetException(e->c));
         if (e->running) e->unread = 1;
-        else if (hold(e, p, UNREADABLE, strlen(UNREADABLE)) < 0) JS_FreeValue(e->c, JS_GetException(e->c));
+        else if (hold(e, p, UNREADABLE, sizeof UNREADABLE - 1) < 0) JS_FreeValue(e->c, JS_GetException(e->c));
     }
     JS_FreeAtom(e->c, p);
     DONE(e);
@@ -370,17 +395,17 @@ static JSValue state_of(JSContext *c, JSAtom p, int note) {
     const char *id = JS_AtomToCStringLen(c, &n, p);
     if (!id) return JS_EXCEPTION;
     JSValue s = JS_NULL;
-    if (n <= ID_MAX && memchr(id, '.', n) && strlen(id) == n && !memchr(id, '\n', n)) { // every entity's id has a dot
-        if (note) note_read(e, p, id);
+    if (n <= ID_MAX && memchr(id, '.', n) && !memchr(id, 0, n) && !memchr(id, '\n', n)) { // every entity's id has a dot
+        if (note) note_read(e, p, id, n);
         s = JS_GetProperty(c, e->held, p);
         if (JS_IsUndefined(s)) {
             s = JS_NULL;
-            int asked = e->all_held || JS_HasProperty(c, e->missing, p);
+            int asked = e->all_held ? 1 : JS_HasProperty(c, e->missing, p); // -1 with an exception
             if (asked < 0) s = JS_EXCEPTION;
             if (!asked) {
                 double spent = pause_clock(e);
                 size_t len = 0;
-                char *json = e->home.state(e->home.opaque, id, &len);
+                char *json = e->home.state(e->home.opaque, id, n, &len);
                 int is = hold(e, p, json, len);
                 free(json);
                 if (!is && JS_SetProperty(c, e->missing, p, JS_TRUE) < 0) is = -1;
@@ -427,12 +452,12 @@ static int states_names(JSContext *c, JSPropertyEnum **names, uint32_t *n, JSVal
         if (e->dead) no_memory(e); // it died while it took them: so does the run
         JS_FreeValue(c, was);
         resume_clock(e, spent);
-        if (bad) { leave(c, "states"); return -1; }
+        if (bad) { leave(c, &STATES); return -1; }
         e->all_held = 1;
     }
     JSAtom every = JS_NewAtom(c, "*");
     if (every == JS_ATOM_NULL) return -1;
-    note_read(e, every, "*");
+    note_read(e, every, "*", 1);
     JS_FreeAtom(c, every);
     if (JS_GetOwnPropertyNames(c, names, n, e->held, JS_GPN_STRING_MASK) < 0) return -1;
     return 0;
@@ -544,7 +569,7 @@ static void close_runtime(Engine *e) {
 
 void engine_close(Engine *e) {
     close_runtime(e);
-    for (int i = 0; i < LABELS; i++) free(e->labels[i]);
+    for (int i = 0; i < LABELS; i++) free((char *)e->labels[i].text);
     free(e->reads);
     free(e);
 }
@@ -592,6 +617,8 @@ done:
     return r;
 }
 
+static void left_for(EngineAnswer *out, const Label *label) { out->what = label->text; out->what_len = label->len; }
+
 static void call_in(Engine *e, const char *space, const char *method, int reader, const char *args, size_t len, int ms, EngineAnswer *out) {
     JSContext *c = e->c;
     begin(e, ms);
@@ -600,8 +627,8 @@ static void call_in(Engine *e, const char *space, const char *method, int reader
     JSValue r = call(e, space, method, reader, args, len);
     if (JS_IsString(r)) {
         const char *s = JS_ToCStringLen(c, &out->text_len, r);
-        if (s && out->text_len <= TEXT_MAX && (out->text = malloc(out->text_len + 1))) { memcpy(out->text, s, out->text_len + 1); out->status = ENGINE_OK; }
-        else { out->status = ENGINE_LEFT; out->what = "size"; }
+        if (s && out->text_len <= TEXT_MAX && (out->text = copy_of(s, out->text_len))) out->status = ENGINE_OK;
+        else { out->status = ENGINE_LEFT; left_for(out, &SIZE); }
         if (s) JS_FreeCString(c, s);
     }
     JS_FreeValue(c, r);
@@ -625,10 +652,10 @@ void engine_call(Engine *e, const char *space, const char *method, int reader, c
     call_in(e, space, method, reader, args, len, ms, out);
     DONE(e);
     // Whatever it answered: it saw something it shouldn't rest on.
-    if (out->status != ENGINE_MEMORY && e->left) { no_answer(out, ENGINE_LEFT); out->what = e->left; }
+    if (out->status != ENGINE_MEMORY && e->left) { no_answer(out, ENGINE_LEFT); left_for(out, e->left); }
     if (e->timed_out) no_answer(out, ENGINE_TIME);
     if (out->status != ENGINE_OK) no_answer(out, out->status);
-    if (e->reads_len && (out->reads = malloc(e->reads_len))) { memcpy(out->reads, e->reads, e->reads_len); out->reads_len = e->reads_len; }
+    if (e->reads_len && (out->reads = copy_of(e->reads, e->reads_len))) out->reads_len = e->reads_len;
 }
 
 void engine_answer_free(EngineAnswer *a) { free(a->text); free(a->reads); memset(a, 0, sizeof *a); }

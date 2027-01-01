@@ -10,6 +10,8 @@ import android.os.Parcel
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SystemClock
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,8 +27,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.FileInputStream
 import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.Socket
+import java.net.InetSocketAddress
 import java.util.Calendar
 import java.util.TimeZone
 import java.util.concurrent.CountDownLatch
@@ -57,9 +58,13 @@ class IsolatedProcessTest {
     @Test fun theProcessHasNoFilesOfTheAppsAndNoNetwork() {
         val mine = File(app.filesDir, "secret").apply { writeText("x") }
         val external = File(app.getExternalFilesDir(null), "secret").apply { writeText("x") }
-        // The server answers here, so a refusal there is the process's own.
-        ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).use { server ->
-            Socket("127.0.0.1", server.localPort).close()
+        // Somebody listens, and the app itself gets there, so a refusal is the process's own.
+        val here = Os.socket(OsConstants.AF_INET, OsConstants.SOCK_STREAM, 0)
+        try {
+            Os.bind(here, InetAddress.getByName("127.0.0.1"), 0)
+            Os.listen(here, 5)
+            val port = (Os.getsockname(here) as InetSocketAddress).port
+            assertEquals("the app's own", ReachService.DONE, ReachService.connected(port))
             FileInputStream(mine).close()
             val process = link.open()!!
             val (uid, pid) = process.ask(ReachService.WHO) { readInt() to readInt() }
@@ -70,11 +75,13 @@ class IsolatedProcessTest {
                 "the app's storage" to process.ask(ReachService.READ, { writeString(external.path) }) { readString() },
                 "a new file" to process.ask(ReachService.WRITE, { writeString(File(app.filesDir, "new").path) }) { readString() },
                 "a file of its own" to process.ask(ReachService.WRITE, { writeString("/data/local/tmp/scripts-test") }) { readString() },
-                "a socket" to process.ask(ReachService.CONNECT, { writeInt(server.localPort) }) { readString() },
+                "a socket" to process.ask(ReachService.CONNECT, { writeInt(port) }) { readString() },
             )
             Log.i(TAG, "reach $got")
             for ((what, outcome) in got) assertNotEquals(what, ReachService.DONE, outcome)
-        }
+            // Android's own refusal: this process has no right to a socket of the internet's. Nothing was sent to be refused.
+            assertTrue("a socket: ${got["a socket"]}", got["a socket"] in listOf("socket: EACCES", "socket: EPERM", "connect: EACCES", "connect: EPERM"))
+        } finally { Os.close(here) }
     }
 
     @Test fun scriptsRunThereAndAgainWhenAStateChanges() {

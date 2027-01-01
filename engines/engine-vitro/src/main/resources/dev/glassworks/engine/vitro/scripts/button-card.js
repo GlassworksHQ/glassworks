@@ -40,10 +40,11 @@
     return made;
   };
 
-  const html = Object.freeze(() => leave('html'));
+  // `html`, which makes a page's elements: a script that uses it needs a browser.
+  const litTag = Object.freeze(() => leave('html'));
   const helpers = fixed('helpers', {});
 
-  const evaluate = (card, state, func) => compile(func).call(page, states, state, hass.user, hass, card.variables, html, helpers);
+  const evaluate = (card, state, func) => compile(func).call(page, states, state, hass.user, hass, card.variables, litTag, helpers);
 
   // _getTemplateOrValue: an object's values in place.
   const templateOrValue = (card, state, value) => {

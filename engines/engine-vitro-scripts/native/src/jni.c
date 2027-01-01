@@ -6,7 +6,6 @@
 #include <jni.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include <string.h>
 
 #include "engine.h"
 
@@ -29,10 +28,10 @@ static jbyteArray bytes_of(JNIEnv *env, const char *s, size_t len) {
     return b;
 }
 
-static char *home_state(void *o, const char *id, size_t *len) {
+static char *home_state(void *o, const char *id, size_t id_len, size_t *len) {
     Held *h = o;
     JNIEnv *env = h->env;
-    jbyteArray name = bytes_of(env, id, strlen(id));
+    jbyteArray name = bytes_of(env, id, id_len);
     jbyteArray json = name ? (*env)->CallObjectMethod(env, h->home, h->state, name) : NULL;
     if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); json = NULL; }
     char *s = json ? text_of(env, json, len) : NULL;
@@ -105,7 +104,7 @@ JNIEXPORT jint JNICALL Java_dev_glassworks_scripts_NativeEngine_nativeCall(JNIEn
     EngineAnswer a = { ENGINE_MEMORY, 1 };
     if (where && what && s) engine_call(h->engine, where, what, reader, s, len, ms, &a);
     free(where); free(what); free(s);
-    jbyteArray text = a.text ? bytes_of(env, a.text, a.text_len) : a.what ? bytes_of(env, a.what, strlen(a.what)) : NULL;
+    jbyteArray text = a.text ? bytes_of(env, a.text, a.text_len) : a.what ? bytes_of(env, a.what, a.what_len) : NULL;
     jbyteArray reads = bytes_of(env, a.reads, a.reads_len);
     if (text) (*env)->SetObjectArrayElement(env, out, 0, text);
     if (reads) (*env)->SetObjectArrayElement(env, out, 1, reads);
