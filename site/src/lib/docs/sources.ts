@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import shardCatalog from "../../../../shards/catalog.json";
 
 /*
  * Which Markdown files in the repo the site publishes, at which URL, under which audience track.
@@ -102,8 +103,9 @@ function load(): Source[] {
     add({ file: `docs/${slug}.md`, url: `/docs/${slug}`, section: "user", label });
   }
 
+  const officialShards = new Set(shardCatalog.shards.map((s) => s.id));
   for (const id of dirs("shards")) {
-    add({ file: `shards/${id}/README.md`, url: `/docs/shards/${id}`, section: "user" });
+    add({ file: `shards/${id}/README.md`, url: `/docs/shards/${id}`, section: officialShards.has(id) ? "user" : "developers" });
   }
 
   /* 2. Developers & Hardware Makers: Principles, Frames, Panes, Libraries, Kiln, Security, Ops */
