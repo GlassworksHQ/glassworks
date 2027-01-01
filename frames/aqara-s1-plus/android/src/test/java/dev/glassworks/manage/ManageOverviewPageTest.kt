@@ -165,6 +165,36 @@ class ManageOverviewPageTest {
         assertTrue(page().contains("Glassworks 1.3.1 is ready"))
     }
 
+    /** The offer stays while it installs: then it's no longer "ready". */
+    @Test fun anUpdateBeingInstalledSaysSo() {
+        for (version in listOf("1.3.1", null)) {
+            f.update = PanelUpdate(version, installing = true)
+            val html = page()
+            assertFalse(html.contains("is ready"))
+            assertTrue(html, html.contains("""<b><i class="dot work"></i>Installing an update</b>"""))
+        }
+    }
+
+    private fun notice(done: String) = b.get("/?done=$done").text().substringAfter("<div class=\"notice\"").substringBefore("</div>")
+
+    @Test fun whatWentWrongDoesntLookLikeASuccess() {
+        for (bad in listOf("failed", "nocode")) assertTrue(notice(bad), notice(bad).startsWith(" role=\"alert\"><i class=\"dot bad\"></i>"))
+        assertTrue(notice("update"), notice("update").startsWith(" role=\"status\"><i class=\"dot ok\"></i>"))
+        assertFalse("nothing to come back to", notice("update").contains("<a "))
+        // Nothing was saved either: the setting went away meanwhile.
+        assertTrue(b.get("/screen?done=gone").text().contains("<div class=\"notice\" role=\"alert\"><i class=\"dot bad\"></i>"))
+    }
+
+    /** The page can't tell when the panel is back, and the same address says it again: a link leads to the page without it. */
+    @Test fun afterARestartTheresAWayToThePageWithoutTheNotice() {
+        for (going in listOf("reboot", "restart")) {
+            assertTrue(notice(going), notice(going).startsWith(" role=\"status\"><i class=\"dot work\"></i>"))
+            assertTrue(notice(going), notice(going).endsWith(" <a href=\"/\">Reload the Overview</a></span>"))
+        }
+        assertFalse(notice("reboot").contains("come back"))
+        assertFalse("the plain page has none", page().contains("class=\"notice\""))
+    }
+
     @Test fun theDrawingHasThePanelsShape() {
         f.status = f.status.copy(aspect = 1f)
         assertTrue(page().contains("""style="--w:210;--ht:210""""))

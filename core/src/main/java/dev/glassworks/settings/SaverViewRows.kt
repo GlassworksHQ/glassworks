@@ -25,14 +25,18 @@ internal class SaverViewRows(
 ) {
     /** One card of their own, under a name that says what the rows are about: "Position" alone wouldn't, between the screen's other rows. */
     fun items(): List<SettingsItem> =
-        if (drawing() == null) emptyList() else listOf(SettingsItem.Group(settingsText("settings.saverView.title"), rows()).keyed("screensaver_view"))
+        if (drawing() == null) emptyList() else listOf(group(if (prefs.saverDashboard.isEmpty()) listOf(dashboard()) else rows(prefs.saverViewAt != SaverView.At.FULL)))
 
-    private fun rows(): List<SettingsItem> {
-        if (prefs.saverDashboard.isEmpty()) return listOf(dashboard())
+    /** All of them, whatever is picked now, for a backup and a copy ([CoreSettings.apiRows]). */
+    fun all(): SettingsItem = group(rows(width = true))
+
+    private fun group(rows: List<SettingsItem>) = SettingsItem.Group(settingsText("settings.saverView.title"), rows).keyed("screensaver_view")
+
+    private fun rows(width: Boolean): List<SettingsItem> {
         return listOfNotNull(
             dashboard(), problem(), view(),
             choice("at", settingsText("settings.saverView.at"), { prefs.saverViewAt.id }, SaverView.At.entries.map { it.id to at(it) }) { prefs.saverViewAt = SaverView.At.of(it) },
-            if (prefs.saverViewAt == SaverView.At.FULL) null
+            if (!width) null
             else choice("width", settingsText("settings.saverView.width"), { prefs.saverViewWidth.id }, SaverView.Width.entries.map { it.id to width(it) }) { prefs.saverViewWidth = SaverView.Width.of(it) },
             SettingsItem.Switch(settingsText("settings.saverView.clear"), settingsText("settings.saverView.clearHint"), { prefs.saverViewClear }) { on, done ->
                 prefs.saverViewClear = on

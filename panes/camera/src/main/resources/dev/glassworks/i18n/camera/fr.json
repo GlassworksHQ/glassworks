@@ -91,6 +91,8 @@
   "camera.use.presence": "Présence uniquement",
   "camera.use.presenceDetail": "Réveille l’écran quand quelqu’un s’approche. Aucune image ne quitte le panneau.",
   "camera.use.title": "Utilisation de la caméra",
+  "camera.sensitivity": "Sensibilité",
+  "camera.sensitivityDetail": "Augmente-la si le panneau ne remarque pas les gens. Baisse-la s’il se réveille alors qu’il n’y a personne.",
   "camera.setup.use.presence": "Remarquer les personnes",
   "camera.setup.use.presenceDetail": "Allume l'écran quand tu approches. Aucune image ne quitte le panneau.",
   "camera.setup.use.camera": "Remarquer les personnes et prendre des photos",

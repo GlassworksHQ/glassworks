@@ -8,6 +8,7 @@ import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.settings.CoreSettings
+import dev.glassworks.settings.copyKeys
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -28,16 +29,19 @@ import kotlin.math.roundToInt
  */
 class SettingsBackup(val name: String, val version: String, val savedMs: Long?, val entries: List<Entry>) {
 
-    /** One setting: its section and copy key ([ManageApi.copyItems]), its kind and value as [ManageApi.item] says them. [left]: its value was left out. */
-    class Entry(val section: String, val key: String, val kind: String, val value: String, val label: String, val left: Boolean = false)
+    /** One setting: its section and copy key ([ManageApi.copyItems]), its kind and value as [ManageApi.item] says them. [left]: its value was left out. [own]: it belongs to the panel it was on.
+     * [shown]: [value] in words, where they differ: for a list on a panel that has no control for it yet. */
+    class Entry(val section: String, val key: String, val kind: String, val value: String, val label: String, val left: Boolean = false, val own: Boolean = false, val shown: String? = null)
 
     enum class State {
         /** Another value than now, which this panel takes. */
         CHANGE,
         /** The same, for a setting that belongs to one panel (its dashboard, its rotation): offered, never picked for the person. */
         OWN,
-        /** Its pane is off here and on in the file: it can be restored once the pane is on. */
+        /** Its pane is off here and on in the file: picked along, it's restored once the pane is on. */
         LATER,
+        /** This panel doesn't show it now, and another change to the same section may bring it up (a shard's rows for the source it uses): picked along, as [LATER]. */
+        WITH,
         /** This panel's version or hardware doesn't have it. */
         MISSING,
         /** This panel has it, without that value. */
@@ -54,8 +58,8 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         val now: String = "", val then: String = "", val item: SettingsItem? = null, val ask: SettingsItem.Confirm? = null,
     )
 
-    /** [rows]: what differs. [same]: how many match already. */
-    class Plan(val rows: List<Row>, val same: Int)
+    /** [rows]: what differs. [same]: the places in the file of what matches already. */
+    class Plan(val rows: List<Row>, val same: Set<Int>)
 
     /** What restoring this file on the panel at [status] would do, in the file's order. */
     fun plan(status: PanelStatus): Plan {
@@ -64,7 +68,7 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         val masters = sections.associate { it.id to it.master }
         val turnsOn = entries.filter { it.key == SettingsChange.MASTER && it.value == ON }.map { it.section }.toSet()
         val rows = ArrayList<Row>()
-        var same = 0
+        val same = HashSet<Int>()
         val sleep = sleepMode().takeIf { CoreSettings.SCREEN to CoreSettings.SLEEP_KEY in here }
         val old = if (sleep == null || screen(CoreSettings.SLEEP_KEY) != null) emptyList() else
             listOf(Entry(CoreSettings.SCREEN, CoreSettings.SLEEP_KEY, "choice", sleep, CoreSettings.SLEEP_KEY))
@@ -74,16 +78,16 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
             val item = found?.item
             if (section == null || item == null) {
                 val off = masters[e.section]?.let { m -> runCatching { !m.value() }.getOrDefault(false) } ?: false
-                rows += Row(id, e, if (off && e.section in turnsOn) State.LATER else State.MISSING, e.label)
+                rows += Row(id, e, absent(e, if (off && e.section in turnsOn) State.LATER else State.MISSING), e.label, then = plain(e))
                 return@forEachIndexed
             }
             val label = label(section, found)
             val now = ManageApi.item(e.key, item)
             when {
                 now == null || now.getString(KIND) != e.kind || !carried(item) -> rows += Row(id, e, State.MISSING, label)
-                item is SettingsItem.SignIn -> if (runCatching { item.isSet() }.getOrDefault(false)) same++ else rows += Row(id, e, State.SIGN_IN, label)
-                e.left -> if (keepsToItself(item, now.getString(VALUE))) same++ else rows += Row(id, e, State.ADDRESS, label)
-                now.getString(VALUE) == e.value -> same++
+                item is SettingsItem.SignIn -> if (runCatching { item.isSet() }.getOrDefault(false)) same += id else rows += Row(id, e, State.SIGN_IN, label)
+                e.left -> if (keepsToItself(item, now.getString(VALUE))) same += id else rows += Row(id, e, State.ADDRESS, label)
+                now.getString(VALUE) == e.value -> same += id
                 !accepts(item, e.value) -> rows += Row(id, e, State.CANT, label)
                 else -> rows += Row(
                     id, e, if (perPanel(item)) State.OWN else State.CHANGE, label,
@@ -91,8 +95,29 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                 )
             }
         }
-        return Plan(rows, same)
+        val changes = rows.filter { it.state == State.CHANGE || it.state == State.OWN }.map { it.entry }
+        return Plan(rows.map { r ->
+            if (r.state != State.MISSING || !mayCome(r.entry, changes)) r
+            else Row(r.id, r.entry, absent(r.entry, State.WITH), r.label, then = r.then)
+        }, same)
     }
+
+    /** [state] for what this panel doesn't show now, unless the file has no value to bring back. */
+    private fun absent(e: Entry, state: State) = when {
+        state == State.MISSING -> state
+        e.kind == SIGN_IN -> State.SIGN_IN
+        e.left -> State.ADDRESS
+        else -> state
+    }
+
+    /** [e]'s value in the file's words: this panel has no control for it now that could say it. A restore holds the file to them ([ManageBackup]). */
+    private fun plain(e: Entry) = when {
+        e.kind == "switch" -> if (e.value == ON) manageText("manage.on") else manageText("manage.off")
+        else -> e.shown ?: e.value.ifBlank { manageText("manage.panels.none") }
+    }
+
+    /** Whether [row], now that this panel has it, is what the list said in the file's words while it hadn't. */
+    fun asListed(row: Row) = row.label == row.entry.label && (row.entry.shown == null || row.then == plain(row.entry))
 
     private fun screen(key: String) = entries.firstOrNull { it.section == CoreSettings.SCREEN && it.key == key }?.value
 
@@ -114,7 +139,8 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         .put("panel", JSONObject().put("name", name).put("version", version))
         .put(SETTINGS, JSONArray(entries.map { e ->
             JSONObject().put("section", e.section).put("key", e.key).put(KIND, e.kind).put("label", e.label)
-                .also { if (e.left) it.put(LEFT, true) else if (e.kind != SIGN_IN) it.put(VALUE, e.value) }
+                .also { if (e.own) it.put(OWN, true) }
+                .also { if (e.left) it.put(LEFT, true) else if (e.kind != SIGN_IN) it.put(VALUE, e.value).put(SHOWN, e.shown) }
         }))
 
     fun write(): String = json().toString(2)
@@ -142,6 +168,8 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         private const val KIND = "kind"
         private const val VALUE = "value"
         private const val LEFT = "left"
+        private const val OWN = "own"
+        private const val SHOWN = "shown"
         private const val SIGN_IN = "sign-in"
         private const val ON = "on"
 
@@ -154,7 +182,8 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                     if (row.item is SettingsItem.SignIn && !o.optBoolean("set")) return@mapNotNull null
                     val value = o.optString(VALUE)
                     val left = keepsToItself(row.item, value)
-                    Entry(s.id, row.key, o.getString(KIND), if (left) "" else value, label(s, row), left)
+                    Entry(s.id, row.key, o.getString(KIND), if (left) "" else value, label(s, row), left, perPanel(row.item),
+                        if (left || row.item is SettingsItem.SignIn) null else shown(row.item, value).takeIf { it != value })
                 }
             })
 
@@ -174,14 +203,33 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                 val key = ManageApi.copyKey(section, text("key") ?: return@mapNotNull null)
                 val left = e.opt(LEFT) == true
                 val value = if (kind == SIGN_IN || left) "" else text(VALUE) ?: return@mapNotNull null
-                Entry(section, key, kind, value, text("label")?.ifBlank { null } ?: key, left)
+                Entry(section, key, kind, value, text("label")?.ifBlank { null } ?: key, left, e.opt(OWN) == true, if (kind == SIGN_IN || left) null else text(SHOWN)?.ifBlank { null })
             }.distinctBy { it.section to it.key }
+                .groupBy { it.section }.values.flatMap { s -> s.sortedBy { ManageApi.setLast(it.section, it.key) } }
             val panel = o.optJSONObject("panel")
             return Read.Ok(SettingsBackup(
                 panel?.optString("name").orEmpty().take(100), panel?.optString("version").orEmpty().take(100),
                 runCatching { utc().parse(o.optString("saved"))?.time }.getOrNull(), entries,
             ))
         }
+
+        /**
+         * Whether one of [changes] can bring up [e], which this panel doesn't show. The app's own sections always list all they
+         * have ([CoreSettings.apiRows]), but for the brightness set by hand, which comes as Auto brightness goes off.
+         */
+        private fun mayCome(e: Entry, changes: List<Entry>): Boolean {
+            if (startsLater(e)) return changes.any { it.section == e.section }
+            val keys = copyKeys(CoreSettings.SCREEN)
+            return e.section == CoreSettings.SCREEN && e.key == keys[CoreSettings.BRIGHTNESS_TITLE] &&
+                changes.any { it.section == e.section && it.key == keys[CoreSettings.AUTO_BRIGHTNESS_TITLE] && it.value == "off" }
+        }
+
+        /** Whether [e] is a pane's or a shard's, which shows its settings a moment after the change that brings them up. */
+        internal fun startsLater(e: Entry) = e.section !in OWN_SECTIONS
+        private val OWN_SECTIONS = setOf(
+            "dashboard", "labs", CoreSettings.SCREEN, CoreSettings.SOUND, CoreSettings.APPEARANCE, CoreSettings.NETWORK, CoreSettings.SECURITY,
+            dev.glassworks.frame.GenericAndroid.DEVICE,
+        )
 
         /** An address field can still show an incomplete or rejected URL, including its credentials. */
         private fun keepsToItself(item: SettingsItem, value: String) =
@@ -212,13 +260,13 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         private fun accepts(i: SettingsItem, v: String): Boolean = when (i) {
             is SettingsItem.Switch -> v == ON || v == "off"
             is SettingsItem.Choice -> runCatching { i.options().any { it.first == v } }.getOrDefault(false)
-            is SettingsItem.Duration -> v.toIntOrNull()?.let { it in i.choices } ?: false
+            is SettingsItem.Duration -> v.toIntOrNull()?.let { SettingsChange.takes(i, it) } ?: false
             is SettingsItem.TimeRange -> v.isEmpty() || SettingsChange.parseRange(v) != null
             is SettingsItem.Slider -> v.toFloatOrNull()?.takeIf { it.isFinite() }?.let { f ->
                 val steps = (f - i.min) / i.step
                 f >= i.min - EPS && f <= i.max + EPS && (i.step <= 0f || abs(steps - steps.roundToInt()) < STEP_EPS)
             } ?: false
-            is SettingsItem.Text -> true
+            is SettingsItem.Text -> i.problem(v) == null
             else -> false
         }
 
@@ -230,7 +278,7 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                 is SettingsItem.Duration -> i.shown(v.toInt())
                 is SettingsItem.TimeRange -> i.shown(v)
                 is SettingsItem.Slider -> i.shown(v.toFloat())
-                is SettingsItem.Text -> if (v.isBlank()) i.shown(v).ifBlank { i.hint } else i.shown(v)
+                is SettingsItem.Text -> i.shown(v).ifBlank { manageText("manage.panels.none") }
                 else -> v
             }
         }.getOrDefault(v)

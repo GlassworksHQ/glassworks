@@ -93,6 +93,8 @@ class CoreSettings(
         val presenceRange: () -> String? = { null },
         /** Brightness follows the light sensor, or stops. */
         val brightness: () -> Unit = {},
+        /** Auto brightness may go as high as [KioskPrefs.maxBrightness] now: one that follows the room does at once. */
+        val maxBrightness: () -> Unit = {},
         /** Manual screen brightness set to [level] (0.01..1). */
         val manualBrightness: (level: Float) -> Unit = {},
         /** How dark Dim gets changed ([KioskPrefs.dimBrightness]): a dimmed screen follows at once. */
@@ -140,10 +142,11 @@ class CoreSettings(
                 prefs.hideSidebar = it
                 live.fullScreen()
             },
-            text(
+            SettingsItem.Text(
                 settingsText("settings.dashboard.zoom"), settingsText("settings.dashboard.auto"), TextKind.DECIMAL, value = { if (prefs.zoom > 0f) number(prefs.zoom) else "" },
                 shown = { v -> v.toFloatOrNull()?.let { "${number(it)}×" } ?: settingsText("settings.dashboard.auto") }, restartsApp = true,
-            ) { prefs.zoom = it.toFloatOrNull() ?: 0f },
+                problem = { v -> if (KioskPrefs.zoomFits(v.toFloatOrNull() ?: 0f)) null else SettingsChange.outOfRange(KioskPrefs.ZOOM.start, KioskPrefs.ZOOM.endInclusive) },
+            ) { v, done -> prefs.zoom = v.toFloatOrNull() ?: 0f; done(null) },
             text(
                 settingsText("settings.dashboard.hosts"), settingsText("settings.dashboard.hostsHint"), TextKind.ADDRESS,
                 value = { prefs.extraSecureHosts }, restartsApp = true,
@@ -228,6 +231,7 @@ class CoreSettings(
             lock(),
         ) + idleScreens() + listOfNotNull(
             if (hardware.light) autoBrightness() else null,
+            if (hardware.light) maxAutoBrightness() else null,
             level.takeIf { byHand() },
             rotation(),
             SettingsItem.Info(title = { settingsText("settings.screen.now") }, detail = status),
@@ -317,11 +321,18 @@ class CoreSettings(
         done(null)
     }.keyed("dim_brightness")
 
+    private fun saverChoices() = listOf("" to settingsText("settings.screen.none")) + screensavers?.invoke().orEmpty()
+
+    /** The screensaver in use, or empty for none. */
+    private fun saverPicked() = prefs.screensaver.takeIf { id -> saverChoices().any { it.first == id } }.orEmpty()
+
+    /** There's a screensaver to pick, or one was. */
+    private fun hasSavers() = screensavers != null && (screensavers.invoke().isNotEmpty() || prefs.screensaver.isNotEmpty())
+
     private fun idleScreens(): List<SettingsItem> {
-        if (screensavers == null) return emptyList()
-        if (screensavers().isEmpty() && prefs.screensaver.isEmpty()) return emptyList()
-        fun choices() = listOf("" to settingsText("settings.screen.none")) + screensavers()
-        fun selected() = prefs.screensaver.takeIf { id -> choices().any { it.first == id } }.orEmpty()
+        if (!hasSavers()) return emptyList()
+        fun choices() = saverChoices()
+        fun selected() = saverPicked()
         return listOfNotNull(
             SettingsItem.Choice(
                 settingsText("settings.screen.saver"),
@@ -332,15 +343,7 @@ class CoreSettings(
                 prefs.screensaver = id
                 done(null)
             }.keyed("screensaver"),
-            if (selected().isEmpty()) null else SettingsItem.Duration(
-                settingsText("settings.screen.saverAfter"), value = { prefs.screensaverSec },
-                choices = IDLE_CHOICES.filter { it > 0 }, shown = ::afterIdle,
-            ) { v, done ->
-                if (selected().isEmpty()) return@Duration done(SettingsChange.CANT_NOW)
-                if (v <= 0 || v !in IDLE_CHOICES) return@Duration done(SettingsChange.PICK)
-                prefs.screensaverSec = v
-                done(null)
-            }.keyed("screensaver_after"),
+            if (selected().isEmpty()) null else saverAfter(),
             if (selected().isEmpty() || !sensesApproach()) null else approach(),
             if (selected().isEmpty() || !offBeforeSaver()) null else SettingsItem.Info(
                 title = { settingsText("settings.screen.saverHidden") },
@@ -350,13 +353,22 @@ class CoreSettings(
         ) + if (selected().isEmpty()) emptyList() else SaverViewRows(prefs, dashboards, drawing).items()
     }
 
+    private fun saverAfter() = SettingsItem.Duration(
+        settingsText("settings.screen.saverAfter"), value = { prefs.screensaverSec },
+        choices = IDLE_CHOICES.filter { it > 0 }, shown = ::afterIdle,
+    ) { v, done ->
+        if (v <= 0 || v !in IDLE_CHOICES) return@Duration done(SettingsChange.PICK)
+        prefs.screensaverSec = v
+        done(null)
+    }.keyed("screensaver_after")
+
     /** Whether someone walking up does anything to the screen here: what senses them is on, and the screen follows it. */
     private fun sensesApproach() = prefs.approachWakes && hardware.sensesPresence
 
     private fun approach(): SettingsItem {
         val options = listOf("dashboard" to settingsText("settings.screen.approachDashboard"), "saver" to settingsText("settings.screen.approachSaver"))
         return SettingsItem.Choice(
-            settingsText("settings.screen.approach"), value = { if (prefs.approachKeepsSaver) "saver" else "dashboard" }, options = { options },
+            settingsText("settings.screen.approach"), value = { if (prefs.approachPicked) "saver" else "dashboard" }, options = { options },
         ) { id, done ->
             if (options.none { it.first == id }) return@Choice done(SettingsChange.PICK)
             prefs.approachKeepsSaver = id == "saver"
@@ -372,7 +384,7 @@ class CoreSettings(
     private fun offBeforeSaver() = (prefs.screenMode == "presence" || prefs.screenMode == "dim" && dimsToBlack()) && prefs.idleOffSec in 1..prefs.screensaverSec
 
     private fun rangeSlider() = SettingsItem.Slider(
-        settingsText("settings.screen.range"), value = { prefs.presenceRangeM }, min = 0f, max = RANGE_MAX_M, step = 0.1f,
+        settingsText("settings.screen.range"), value = { prefs.presenceRangeM }, min = 0f, max = RANGE_MAX_M, step = RANGE_STEP,
         // 0 leaves the sensor's threshold as it is (Vi5300Presence.setRange): no distance to promise.
         shown = { v -> if (v <= 0f) settingsText("settings.screen.sensorDefault") else settingsText("settings.screen.upTo", "distance" to distance(v)) },
     ) { v, done ->
@@ -410,14 +422,15 @@ class CoreSettings(
     }.keyed(RETURN_KEY)
 
     /**
-     * The two rows [sleep] replaced and the ones the page hides by mode, for the Manage API, backups and panels on an older
-     * version. Always there: a copy or a restore plans its changes once, before it sets the mode. The old ones have the keys and
+     * The two rows [sleep] replaced and the ones the page hides while another is as it is, for the Manage API, backups and panels
+     * on an older version. Always there: a copy or a restore shows its changes before it makes any. The old ones have the keys and
      * the values they had: Never and off still mean None, and a time or on takes the screen out of it; a screen that dims goes on
-     * dimming.
+     * dimming. Brightness isn't among them: set, it takes the screen off Auto brightness, so a panel that follows the room has none.
      */
     fun apiRows(): List<SettingsItem> = listOfNotNull(
         SettingsItem.Duration(
             settingsText("settings.screen.timeout"), value = { if (prefs.screenMode == "always") 0 else prefs.idleOffSec }, choices = IDLE_CHOICES, shown = ::afterIdle,
+            takes = IDLE_TAKES, // Home Assistant's Idle timeout, and the Panel night mode blueprint's 20 s
         ) { v, done ->
             prefs.idleOffSec = v
             // Never leaves the mode as it is, so an "always" screen stays on.
@@ -429,6 +442,9 @@ class CoreSettings(
         }.keyed(WAKE_KEY),
         returnToDashboard(),
         dimTo(),
+        if (hasSavers()) saverAfter() else null,
+        if (hasSavers() && hardware.sensesPresence) approach() else null,
+        if (hasSavers()) SaverViewRows(prefs, dashboards, drawing).all() else null,
     )
 
     private fun follow() { if (prefs.screenMode != "dim") prefs.screenMode = "presence" }
@@ -438,6 +454,17 @@ class CoreSettings(
         prefs.autoBrightness = it
         live.brightness()
     }
+
+    /** The most Auto brightness makes of it: Home Assistant's *Max auto brightness*, on the same scale. */
+    private fun maxAutoBrightness() = SettingsItem.Slider(
+        MAX_AUTO_TITLE, value = { (prefs.maxBrightness * 100f).roundToInt().toFloat() },
+        min = MAX_AUTO_MIN, max = 100f, step = MAX_AUTO_STEP, shown = { "${it.roundToInt()} %" },
+        detail = settingsText("settings.screen.maxAutoHint"), visible = { prefs.autoBrightness },
+    ) { v, done ->
+        prefs.maxBrightness = v / 100f
+        live.maxBrightness()
+        done(null)
+    }.keyed("max_brightness")
 
     /** Nothing but a person sets the brightness: there's no light sensor, or it isn't followed. */
     private fun byHand() = !hardware.light || !prefs.autoBrightness
@@ -815,6 +842,7 @@ class CoreSettings(
         val CUSTOM_GROUND: String get() = settingsText("settings.appearance.background")
         val WAKE_TITLE: String get() = settingsText("settings.screen.wake")
         val AUTO_BRIGHTNESS_TITLE: String get() = settingsText("settings.screen.auto")
+        val MAX_AUTO_TITLE: String get() = settingsText("settings.screen.maxAuto")
         val BRIGHTNESS_TITLE: String get() = settingsText("settings.screen.brightness")
         val ROTATION_TITLE: String get() = settingsText("settings.screen.rotation")
         val SETUP_OVER_NETWORK: String get() = settingsText("settings.security.allowSetup")
@@ -857,6 +885,7 @@ class CoreSettings(
 
         /** The presence sensor's furthest (Home Assistant's `Presence range` number goes as far). */
         const val RANGE_MAX_M = 2.5f
+        const val RANGE_STEP = 0.1f
         /** The [sleep] choice's ids. */
         internal const val SLEEP_KEY = "sleep_mode"
         internal const val OFF = "off"
@@ -870,6 +899,14 @@ class CoreSettings(
         internal const val RETURN_KEY = "Return to dashboard when idle"
 
         val IDLE_CHOICES = listOf(30, 60, 120, 300, 600, 1800, 0)
+        /** What Home Assistant's *Idle timeout* can be. */
+        val IDLE_TAKES = 0..3600
+        /** *Max auto brightness*, in percent, here and in Home Assistant. */
+        const val MAX_AUTO_MIN = 5f
+        const val MAX_AUTO_STEP = 5f
+
+        /** The theme's copy key. Saving one of the custom colors picks the Custom theme, so what sets both sets it last. */
+        internal const val THEME_KEY = "Theme/Theme"
 
         /** "After 2 minutes", "After 45 s", "Never" (0). */
         fun afterIdle(sec: Int): String = when {

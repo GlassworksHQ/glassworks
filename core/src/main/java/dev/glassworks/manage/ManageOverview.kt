@@ -77,9 +77,14 @@ internal class ManageOverview(private val s: PanelStatus, private val update: Pa
         else OVERVIEW.fill("factlink", "href" to t.href, "label" to t.label, "dot_html" to dot, "value" to t.value, "detail" to t.detail)
     }
 
-    /** A newer version, when the panel knows of one: that it's up to date it can't know for sure, so nothing says so. */
-    private fun updateReady(): String? = update?.version?.let {
-        OVERVIEW.fill("fact", "label" to manageText("manage.overview.updateLabel"), "dot_html" to "", "value" to manageText("manage.panels.updateReady", "version" to it), "detail" to "")
+    /** An update on its way in, or a newer version the panel knows of: that it's up to date it can't know for sure, so nothing says so. */
+    private fun updateReady(): String? {
+        val value = when {
+            update == null -> return null
+            update.installing -> manageText("manage.panels.updating")
+            else -> manageText("manage.panels.updateReady", "version" to (update.version ?: return null))
+        }
+        return OVERVIEW.fill("fact", "label" to manageText("manage.overview.updateLabel"), "dot_html" to if (update.installing) dot("work") else "", "value" to value, "detail" to "")
     }
 
     private fun panes(switch: (PaneRow, SettingsItem.Switch) -> String): String {

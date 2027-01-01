@@ -6,6 +6,9 @@ package dev.glassworks.camera
 
 import android.app.Application
 import android.content.Context
+import dev.glassworks.esphome.ProtoMessage
+import dev.glassworks.esphome.ProtoWriter
+import dev.glassworks.manage.ManageBackup
 import dev.glassworks.manage.ManageFixture
 import dev.glassworks.manage.ManagePages
 import dev.glassworks.manage.paneRow
@@ -80,6 +83,22 @@ class CameraManageTest {
         assertEquals("/camera", pick(f, b, CameraUse.PRESENCE_AND_SNAPSHOTS).headers["Location"])
         assertEquals(CameraUse.PRESENCE_AND_SNAPSHOTS, def.prefs.use)
         assertTrue(f.events.toString(), f.events.contains("Code sign-in set Camera › Camera use to Presence + camera"))
+    }
+
+    /** Home Assistant's *Camera sensitivity* has a row: one number, whoever sets it. Under privacy it's hidden, and a backup still has it. */
+    @Test fun theSensitivityIsHomeAssistantsNumber() {
+        val (def, f) = manage(touch = false)
+        val b = admin(f)
+        val entity = sensitivityEntity({ def.prefs.sensitivity }, { def.prefs.sensitivity = it })
+        fun row() = b.get("/camera").text().substringAfter("id=\"i-sensitivity\"", "").substringBefore("</form>")
+        assertTrue(row(), "min=\"1\" max=\"10\" step=\"1\" value=\"5\"" in row() && "Lower it if it wakes when nobody" in row())
+        entity.command(ProtoMessage(ProtoWriter().fixed32(1, entity.key, true).float(2, 8f).toByteArray()))
+        assertTrue(row(), "value=\"8\"" in row())
+        b.post("/settings", mapOf("csrf" to b.csrf(), "section" to CameraPane.ID, "key" to "sensitivity", "value" to "3"))
+        assertEquals(3f, ProtoMessage(entity.state()!!.toByteArray()).float(2), 0f)
+        def.prefs.privacy = true
+        assertEquals("", row())
+        assertTrue("\"sensitivity\"" in b.get(ManageBackup.DOWNLOAD).text())
     }
 
     @Test fun underPrivacyTheUseIsRefusedAsThePanelsCardsAreDimmed() {
