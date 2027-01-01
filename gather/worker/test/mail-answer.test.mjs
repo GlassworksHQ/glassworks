@@ -422,7 +422,8 @@ test('only who can prove an answer is asked for one, and only the domain is look
     assert.deepEqual([!!mail.reply_to, mail.text.includes(w.answerMail), mail.text.includes(w.noReply)], [invited, invited, !invited], address);
     assert.ok(mail.text.includes('#open='), 'the way to answer in Kiln is always there');
     assert.deepEqual(s.lookups, asked);
-    const [row] = await s.peek(`SELECT answer FROM mails WHERE report = '${r.id}'`);
+    const rows = await s.peek('SELECT report, answer FROM mails');
+    const row = rows.find((mail) => mail.report === r.id);
     assert.equal(!!row.answer, invited, 'without an invitation no address leads here');
   }
   assert.equal(log, '');
