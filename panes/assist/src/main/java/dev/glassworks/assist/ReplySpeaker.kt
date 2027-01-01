@@ -416,9 +416,7 @@ internal class ReplySpeaker(
         speakers.firstOrNull { it.first == entityId }?.second ?: known?.firstOrNull { it.entityId == entityId }?.name ?: entityId
 
     /** A reply would replace the music of a player that can't announce, and the music doesn't come back. */
-    private fun takesIt() = !busy() || features and ANNOUNCES != 0L
-
-    private fun busy() = state == SpeakerReply.PLAYING || state == SpeakerReply.BUFFERING
+    private fun takesIt() = !SpeakerReply.busy(state) || features and ANNOUNCES != 0L
 
     // ---------------------------------------------------------------- the replies
 
@@ -455,7 +453,7 @@ internal class ReplySpeaker(
         private var file: LoadedReply? = null
         private val length get() = file?.millis ?: 0
         private var course: SpeakerReply? = null
-        private var quietBefore = false
+        private var followPlayback = false
 
         private var after = AfterQuestion.TAP
         private var sentAt = 0L
@@ -495,11 +493,11 @@ internal class ReplySpeaker(
             file = r
             // Asked again, as things can have changed while it loaded. The speaker wasn't asked: a normal reply on the panel.
             if (r == null || !away || entity != to) return onPanel()
-            quietBefore = state in SpeakerReply.AT_REST
             val name = url.substringBefore('?').trimEnd('/').substringAfterLast('/')
             after = this@ReplySpeaker.after
             sentAt = work.now
-            val c = SpeakerReply(r.millis, sentAt, quietBefore, prefs.answersFirst == to, after, answeredEarly == to) { it.contains(name) }
+            val c = SpeakerReply(r.millis, sentAt, state, prefs.answersFirst == to, after, answeredEarly == to) { it.contains(name) }
+            followPlayback = c.followPlayback
             course = c
             val sent = link.call(say()) { answer ->
                 work.post {
@@ -573,7 +571,7 @@ internal class ReplySpeaker(
                 }
                 SpeakerReply.End.OVER -> {
                     failures = 0
-                    hadItsTime = quietBefore && connected
+                    hadItsTime = followPlayback && connected
                     last = LastReply(length, noEnd = after == AfterQuestion.DONE && hadItsTime)
                     finish(ReplyEnd.UNSURE)
                 }
@@ -599,7 +597,7 @@ internal class ReplySpeaker(
         private fun late() {
             if (!open) return
             lateUntil = work.now + LATE_MS
-            lateShows = quietBefore && mayListen()
+            lateShows = followPlayback && mayListen()
             lateIsOver = hadItsTime
         }
 
@@ -615,7 +613,7 @@ internal class ReplySpeaker(
 
         /** Not with music before: this would stop somebody's music. */
         private fun silence() {
-            if (quietBefore) link.call(HomeAssistantAction("media_player.media_stop", mapOf("entity_id" to to))) {}
+            if (followPlayback) link.call(HomeAssistantAction("media_player.media_stop", mapOf("entity_id" to to))) {}
         }
 
         private fun finish(end: ReplyEnd) {

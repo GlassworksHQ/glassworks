@@ -525,6 +525,25 @@ class AfterQuestionTest {
     @Test fun unknownIsNotEvidenceOfRest() = needsKnownRest("unknown")
     @Test fun noStateYetIsNotEvidenceOfRest() = needsKnownRest(null)
 
+    @Test fun latePlaybackFromAnUnknownStatePreventsADuplicateButDoesNotOpenTheMicrophone() {
+        ready(AfterQuestion.LENGTH, state = "unknown")
+        ask()
+        assertEquals(1, link.count(PLAY))
+        // No service answer yet. The reply is still playing at the nine-second fallback deadline.
+        work.pass(5_500)
+        state("playing")
+        work.pass(3_500)
+        assertTrue(panel.played.isEmpty())
+        assertEquals(0, link.count(STOP))
+        work.pass(500)
+        state("idle")
+        work.pass(4_000)
+        assertTrue(panel.played.isEmpty())
+        assertEquals(1, asked)
+        assertFalse(soon)
+        assertTrue(controller.answerQuestion())
+    }
+
     @Test fun bufferingJustBeforeTheControllerOpensStillWins() {
         ready(AfterQuestion.LENGTH)
         beforeOpening = { link.listener!!.state(HomeAssistantState(HomeAssistantStateId(KITCHEN, null), "buffering")) }
