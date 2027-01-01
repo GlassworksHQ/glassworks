@@ -42,7 +42,7 @@
       "body": "Undvik USB-C-till-USB-C-kablar. Om panelen startar om när skärmen tänds, använd en USB-hubb med egen strömförsörjning (5 V / 3 A) eller den strömsatta väggbasen med USB-C anslutet."
     },
     "recoveryHelp": {
-      "title": "Visade skärmen Shelly-logotypen eller en Android-robot (\"No command\")?",
+      "title": "Visade skärmen Shelly-logotypen eller en Android-robot (”No command”)?",
       "body": "Knappen fungerade, men panelen kände inte av någon USB-dataanslutning från den här datorn. Koppla ur den, ta loss den från väggbasen och prova en annan USB-C-till-USB-A-datakabel eller datorport."
     },
     "recoverySteps": [
