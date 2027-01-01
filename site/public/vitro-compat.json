@@ -38,6 +38,7 @@
     "statistic",
     "date",
     "plant-status",
+    "distribution",
     "toggle-group",
     "shortcut",
     "alert",
@@ -98,7 +99,6 @@
     ]
   },
   "haOnlyCoreTypes": [
-    "distribution",
     "error",
     "map",
     "recovery-mode",
@@ -2574,6 +2574,29 @@
           }
         ],
         "why": "a row's or glance entity's icon takes HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default"
+      },
+      "distributionEntity": {
+        "anyOf": [
+          {
+            "entity": [
+              "*"
+            ]
+          },
+          {
+            "keys": {
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "name": "@name",
+              "color": "@cssColor"
+            },
+            "required": [
+              "entity"
+            ]
+          }
+        ]
       },
       "glanceEntity": {
         "anyOf": [
@@ -11050,6 +11073,21 @@
           "name": "@name"
         }
       },
+      "distribution": {
+        "keys": {
+          "title": "text",
+          "entities": {
+            "list": "@distributionEntity"
+          },
+          "expand_legend": {
+            "values": [
+              true,
+              false
+            ],
+            "note": "Read from 2026.12 on (HaChange.DISTRIBUTION_EXPAND_LEGEND); before, neither HA's card nor Vitro's has the option"
+          }
+        }
+      },
       "toggle-group": {
         "keys": {
           "title": "text",
@@ -15710,6 +15748,23 @@
         "style",
         "theme",
         "time_zone",
+        "title",
+        "type",
+        "view_index",
+        "view_layout",
+        "visibility"
+      ],
+      "distribution": [
+        "card_mod",
+        "disabled",
+        "entities",
+        "entity_id",
+        "expand_legend",
+        "grid_options",
+        "index",
+        "layout_options",
+        "style",
+        "theme",
         "title",
         "type",
         "view_index",
