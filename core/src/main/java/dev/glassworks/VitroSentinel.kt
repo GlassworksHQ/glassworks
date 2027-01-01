@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.util.Log
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.PlatformApi
+import dev.glassworks.shards.ShardSentinel
 
 /**
  * The way back from Vitro (Settings → Labs) when it keeps the app from starting. Vitro is read once per process, so a
@@ -452,19 +453,22 @@ class VitroSentinel(
 
         /**
          * The app came back to the front, or is about to restart itself: a start that has been up through the window
-         * (on the elapsed clock, deep sleep included) clears its strikes now ([onStable]). Nothing without Vitro.
+         * (on the elapsed clock, deep sleep included) clears its strikes now ([onStable]). The shard watch runs on either engine.
          */
         fun checkStable() {
+            runCatching { ShardSentinel.events.checkStable() }
             runCatching { current?.onStable() }
         }
 
-        /** The first page is drawn: Vitro's dashboard, or one it handed to the web engine ([onPageDrawn]). */
+        /** The first page is drawn, by either engine ([onPageDrawn]). */
         fun pageDrawn() {
+            runCatching { ShardSentinel.events.pageDrawn() }
             runCatching { current?.onPageDrawn() }
         }
 
         /** The setup or sign-in screen is up instead of a dashboard ([onSetupShown]). */
         fun setupShown() {
+            runCatching { ShardSentinel.events.setupOrRestart() }
             runCatching { current?.onSetupShown() }
         }
 
@@ -479,6 +483,7 @@ class VitroSentinel(
 
         /** The app is about to restart itself ([beforeRestart]). */
         fun restarting() {
+            runCatching { ShardSentinel.events.setupOrRestart() }
             runCatching { current?.beforeRestart() }
         }
 

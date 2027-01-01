@@ -77,7 +77,8 @@ A shard can crash the panel app. Glassworks already guards Vitro this way ([`Vit
 - **Two failed starts in a row with shards on:** the next start leaves every shard off. The Shards page, on the panel and on Manage, says the shards were paused and why (the app crashed, crashed in native code, stopped responding, or ended while it started), and each shard's row says it was turned off. Its On switch turns it back on.
 - **A Java or Kotlin crash in a shard:** Glassworks' uncaught-exception handler records which shard's class loader the crashing stack runs in, before the app dies. That works on every Android version. On the next start, only that shard turns off, and the others keep running.
 - **A native crash:** on Android 12 and later, `ApplicationExitInfo` gives the next start the crash's tombstone. If the crashing frame is in one shard's `.so`, only that shard turns off.
-- **When no shard can be named** (a native crash on Android 8–11, a crash with no shard frame, or a missing record): the crash counts against every enabled shard, so the two-failed-starts rule above applies.
+- **When no shard can be named**, a crash in the first minute or an unexplained exit before the first page draws counts against every enabled shard. On older Android versions, Glassworks can't distinguish a force-stop from a native crash. After the page draws it takes five consecutive unexplained exits in the first minute to pause the shards.
+- **Setup and deliberate app restarts** break the streak, as do updates, reboots and known system stops. Runs under a test hold don't count. On the first upgrade with this fix, Glassworks retries shards paused for unexplained exits once. Shards turned off by hand or because of a reported crash or hang stay off.
 - **A shard that throws in a callback** is logged and skipped, like a pane ([`forEachPane`](../../../pane-api/src/main/java/dev/glassworks/pane/Pane.kt)). It never stops the others.
 
 ## The SDK

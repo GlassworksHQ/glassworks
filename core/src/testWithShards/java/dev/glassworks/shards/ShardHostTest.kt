@@ -58,6 +58,29 @@ class ShardHostTest {
         assertEquals("one preferences file, the store's, and not the sentinel's", listOf(ShardHost.STATE), opened)
     }
 
+    @Test fun onlyShardsPausedForAnUnknownEndComeBackOnceEvenWhenAllAreOff() {
+        val ids = setOf("unknown", "manual", "java", "native", "anr")
+        app.getSharedPreferences(ShardHost.STATE, 0).edit().putStringSet("installed", ids).commit()
+        val reasons = app.getSharedPreferences(ShardHost.SENTINEL, 0)
+        reasons.edit().putString("paused", "start").putString("off.unknown", "start")
+            .putString("off.java", "crash").putString("off.native", "native_crash").putString("off.anr", "anr").commit()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        try {
+            fun start(): ShardHost = ShardHost(app, AppBuild("1.3.0", 10300, debug = false)).also { it.panes(services) }
+            val host = start()
+            assertEquals(setOf("unknown"), host.store.enabledIds())
+            assertEquals(null, host.offBecause("unknown"))
+            assertEquals("crash", host.offBecause("java"))
+            assertEquals(null, host.paused)
+            // If the shard really did crash twice, the next pause must stick.
+            host.turnOff("unknown")
+            reasons.edit().putString("off.unknown", "start").commit()
+            assertEquals(emptySet<String>(), start().store.enabledIds())
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(previous)
+        }
+    }
+
     @Test fun `removal clears settings and secrets and only deselects the removed screensaver`() {
         val host = ShardHost(app, AppBuild("1.2.0", 10200, debug = false))
         val prefs = dev.glassworks.KioskPrefs(app)

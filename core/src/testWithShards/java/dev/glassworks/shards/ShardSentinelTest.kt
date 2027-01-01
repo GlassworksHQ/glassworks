@@ -7,9 +7,16 @@ package dev.glassworks.shards
 import android.app.Application
 import android.app.ApplicationExitInfo
 import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import dev.glassworks.VitroSentinel
 import dev.glassworks.esphome.ProtoWriter
 import dev.glassworks.platform.PlatformApi
+import dev.glassworks.screen.ScreenPolicy
+import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -41,9 +48,188 @@ class ShardSentinelTest {
     /** The next process: a new pid, a little later. */
     private fun nextProcess(exit: Int? = null) {
         exit?.let { exits[pid] = PlatformApi.ProcessExit(it, null, wall + 1_000) }
+        ShardSentinel.events = ShardSentinel.Events()
         pid++
         now += 10_000
         wall += 10_000
+    }
+
+    private val previous = Thread.getDefaultUncaughtExceptionHandler()
+
+    @Before fun firstProcess() {
+        ShardSentinel.events = ShardSentinel.Events()
+    }
+
+    @After fun restoreHandler() {
+        Thread.setDefaultUncaughtExceptionHandler(previous)
+    }
+
+    /** As in both hosts, with the browser engine (no Vitro sentinel). */
+    private fun launch(ids: Set<String> = setOf("a")) {
+        val s = sentinel()
+        assertEquals(ids, s.start(ids))
+        s.install(Handler(Looper.getMainLooper()))
+    }
+
+    private fun end(reason: Int) = nextProcess(reason.takeIf { RuntimeEnvironment.getApiLevel() >= 30 })
+
+    @Test @Config(sdk = [27, 29, 30, 34])
+    fun twoOwnRestartsWithinAMinute() {
+        for (reason in listOf(ApplicationExitInfo.REASON_EXIT_SELF, ApplicationExitInfo.REASON_SIGNALED)) {
+            repeat(2) {
+                launch()
+                VitroSentinel.restarting()
+                end(reason)
+            }
+            launch()
+            assertEquals(0, prefs.getInt("strikes", 0))
+            prefs.edit().clear().commit()
+        }
+    }
+
+    @Test @Config(sdk = [27, 29, 30, 34])
+    fun turningOnTwoShardsOneAfterTheOther() {
+        val enabled = mutableSetOf("a")
+        for (id in listOf("b", "c")) {
+            launch(enabled.toSet())
+            enabled.add(id)
+            VitroSentinel.restarting()
+            end(ApplicationExitInfo.REASON_SIGNALED)
+        }
+        launch(enabled)
+        assertTrue(turnedOff.isEmpty())
+    }
+
+    @Test @Config(sdk = [27, 29, 30, 34])
+    fun appUpdateThenOurOwnRestartLeavesNoStrike() {
+        launch()
+        end(ApplicationExitInfo.REASON_PACKAGE_UPDATED)
+        updated = wall
+        launch()
+        VitroSentinel.restarting()
+        end(ApplicationExitInfo.REASON_SIGNALED)
+        launch()
+        assertEquals(0, prefs.getInt("strikes", 0))
+    }
+
+    @Test @Config(sdk = [27, 29, 30, 34])
+    fun setupCanRestartRepeatedlyBeforeDrawingADashboard() {
+        repeat(3) {
+            launch()
+            VitroSentinel.setupShown()
+            end(ApplicationExitInfo.REASON_SIGNALED)
+        }
+        launch()
+    }
+
+    @Test @Config(sdk = [27, 29, 30, 34])
+    fun twoForceStopsAfterDrawingThePage() {
+        repeat(2) {
+            launch()
+            VitroSentinel.pageDrawn()
+            end(ApplicationExitInfo.REASON_USER_REQUESTED)
+        }
+        launch()
+    }
+
+    @Test fun unknownEndsAfterDrawingHaveTheirOwnLongerLimit() {
+        launch()
+        nextProcess() // one early strike
+        repeat(5) {
+            launch()
+            VitroSentinel.pageDrawn()
+            nextProcess()
+        }
+        assertEquals(emptySet<String>(), sentinel().start(setOf("a")))
+        assertEquals(ShardSentinel.PAUSE_START, sentinel().paused)
+    }
+
+    @Test fun twoUnknownEndsBeforeDrawingStillPauseTheShards() {
+        repeat(2) { launch(); nextProcess() }
+        assertEquals(emptySet<String>(), sentinel().start(setOf("a")))
+        assertEquals(ShardSentinel.PAUSE_START, sentinel().paused)
+    }
+
+    @Test fun aBoundedTestHoldEvenWithoutADashboardDoesNotCount() {
+        val app = RuntimeEnvironment.getApplication()
+        Settings.Global.putString(app.contentResolver, "boot_count", "7")
+        fun screen() = ScreenPolicy(null, null, Application::class.java, { error("unused") }, "test", "test")
+        launch()
+        screen().applyTestHoldExtra(app, Intent().putExtra("test_hold", true).putExtra("test_hold_s", 30))
+        repeat(6) {
+            nextProcess()
+            // A new screen policy resumes the same bounded hold, before the service loads the shards.
+            val next = screen()
+            next.applyTestHoldExtra(app, Intent().putExtra("test_dashboard", ""))
+            assertTrue(next.testHeld)
+            launch()
+        }
+        screen().testHold(app, 0)
+        nextProcess()
+        launch()
+        assertEquals(0, prefs.getInt("strikes", 0))
+        nextProcess()
+        launch()
+        nextProcess()
+        assertEquals(emptySet<String>(), sentinel().start(setOf("a")))
+    }
+
+    @Test fun setupCanArriveBeforeTheServiceLoadsShards() {
+        repeat(2) {
+            VitroSentinel.setupShown()
+            launch()
+            nextProcess()
+        }
+        launch()
+    }
+
+    @Test fun evenAfterSetupACrashTracedToAShardTurnsItOff() {
+        VitroSentinel.setupShown()
+        launch(setOf("a", "b"))
+        tombstones[pid] = tombstone(1, mapOf(1 to listOf(shardLib("a"))))
+        nextProcess(ApplicationExitInfo.REASON_CRASH_NATIVE)
+        assertEquals(setOf("b"), sentinel().start(setOf("a", "b")))
+        assertEquals(listOf("a"), turnedOff)
+    }
+
+    @Test fun aKnownLateExitBreaksAStreakEvenIfTheStabilityCallbackWasDelayed() {
+        repeat(2) {
+            launch()
+            exits[pid] = PlatformApi.ProcessExit(ApplicationExitInfo.REASON_CRASH_NATIVE, null, wall + VitroSentinel.WINDOW_MS + 1)
+            now += VitroSentinel.WINDOW_MS
+            wall += VitroSentinel.WINDOW_MS
+            nextProcess()
+        }
+        launch()
+    }
+
+    @Test fun aFrameRebootCanResetUptimeBeforeAndroidReportsTheBootCount() {
+        boot = null
+        now = 90_000
+        launch()
+        nextProcess()
+        now = 5_000
+        launch()
+        nextProcess()
+        launch()
+    }
+
+    @Test fun packageReplacementAndExitZeroAreStopsButAnUnexplainedSignalStillCounts() {
+        for (reason in listOf(ApplicationExitInfo.REASON_PACKAGE_UPDATED, ApplicationExitInfo.REASON_EXIT_SELF)) {
+            launch()
+            nextProcess(reason)
+        }
+        repeat(2) {
+            launch()
+            nextProcess(ApplicationExitInfo.REASON_SIGNALED)
+        }
+        assertEquals(emptySet<String>(), sentinel().start(setOf("a")))
+    }
+
+    @Test fun aWrongWallClockAtBootDoesNotHideARealCrashLoop() {
+        updated = wall + 86_400_000
+        repeat(2) { launch(); nextProcess() }
+        assertEquals(emptySet<String>(), sentinel().start(setOf("a")))
     }
 
     @Test fun `a Java crash in one shard's code turns only that shard off`() {
