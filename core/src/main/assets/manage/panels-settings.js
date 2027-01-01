@@ -6,7 +6,7 @@
 // change is saved at once on all of them, a value they don't share shows as mixed, and the last change can be undone. The
 // logic is panels-fleet.js'; each change goes to each panel as its own page sends it, checked there like any other.
 
-import { WRITE_MS, copyKey, fill, usable, words, writeSetting } from './panels-core.js';
+import { THEME, WRITE_MS, backToTheme, copyKey, fill, themeOf, usable, words, writeSetting } from './panels-core.js';
 import { can, matrix, options, run, search, spread, takers } from './panels-fleet.js';
 import { countText, grouped, h, listed, note, pressing, redraw } from './panels-bits.js';
 import { scope } from './panels-scope.js';
@@ -233,6 +233,8 @@ export function settings(ctx) {
     const t = takers({ ...r, on }, value);
     if (!t.change.length && !t.cant.length) return soon();
     const o = { section: r.section, key: r.key, value, was: new Map(on.map((x) => [x.panel.origin, x.item.value])), names: new Map(on.map((x) => [x.panel.origin, x.panel.name])), cant: t.cant.map((p) => p.name), result: new Map() };
+    // A custom color picks the Custom theme: Undo takes that back too.
+    if (r.section === THEME.section && r.kind === 'text') o.theme = new Map(on.map((x) => [x.panel.origin, themeOf(x.panel.settings)]));
     did.set(r.id, o);
     return t.change.length ? send(r, t.change.map((p) => [p.origin, value]), o) : soon();
   }
@@ -261,7 +263,12 @@ export function settings(ctx) {
         o.result.set(origin, { ...x, value });
         // Read back rather than assumed: a panel may round a value, and one change can bring other settings along. In turn
         // too: a slower answer from before the next change would show that one's old value.
-        if (!stale() && ['done', 'pending'].includes(x.state)) await ctx.again(p);
+        if (stale() || !['done', 'pending'].includes(x.state)) return;
+        await ctx.again(p);
+        if (!o.theme) return;
+        const now = () => ctx.panels().find((y) => y.origin === origin);
+        if (!o.undo) o.themed = new Map([...(o.themed ?? []), [origin, themeOf(now()?.settings)]]);
+        else if (await backToTheme(now(), access, o.theme.get(origin), o.themed?.get(origin), stale)) await ctx.again(p);
       })));
       if (stale()) return;
       o.left = new Map([...o.result.keys()].map((origin) => [origin, valueOn(origin, o)]));

@@ -8,7 +8,7 @@
 // signed in, and copies settings from one panel to another. No panel sees another's requests. The token goes
 // only to a device Home Assistant lists as a Glassworks panel that answers as one first (readPanel).
 
-import { words, fill, panelKeep, authorizeUrl, base64url, copyRows, current, panelAccess, panelForget, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, signedOutBy, storedFor, tokenRequest, usable } from './panels-core.js';
+import { words, fill, panelKeep, authorizeUrl, base64url, copyOver, current, panelAccess, panelForget, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, signedOutBy, storedFor, tokenRequest, usable } from './panels-core.js';
 import { readHealth } from './panels-fleet.js';
 import { countText, h, head, pressing, redraw } from './panels-bits.js';
 import { cards } from './panels-cards.js';
@@ -503,15 +503,16 @@ function drawCopy(fromP, toP, result) {
     const p = panels.find((x) => x.origin === e.target.value);
     drawCopy(name === 'from' ? p : fromP, name === 'to' ? p : toP);
   } }, options(now, skip));
-  const { rows, same } = plan(fromP.settings, toP.settings);
-  const send = rows.filter((r) => r.state === 'send');
+  const { rows, same, kept } = plan(fromP.settings, toP.settings);
+  // A copy's result only lists what was there to send: what didn't come up after all is said as it is.
+  const send = rows.filter((r) => r.state === 'send' || r.state === 'with' && !result);
   const checks = result ? null : picks(picked.get(both), send);
   if (checks) picked.set(both, checks);
-  const grey = { missing: fill(words.unsupported, { name: toP.name }), cant: fill(words.cant, { name: toP.name }), skip: words.skip, own: words.own };
+  const grey = { missing: fill(words.unsupported, { name: toP.name }), with: fill(words.unsupported, { name: toP.name }), cant: fill(words.cant, { name: toP.name }), skip: words.skip, own: words.own };
   const lines = rows.map((r) => {
     const done = result && result.get(r.section + '\n' + r.key);
-    if (r.state !== 'send') return h('div', { class: 'row static quiet cp' }, h('div', {}, h('b', {}, r.label), h('span', {}, grey[r.state])));
-    const now = done ? (done.state === 'done' ? words.copied : done.state === 'pending' ? words.pending : done.state === 'ask' ? words.asks : done.why) : r.to + ' → ' + r.from;
+    if (!send.includes(r)) return h('div', { class: 'row static quiet cp' }, h('div', {}, h('b', {}, r.label), h('span', {}, grey[r.state])));
+    const now = done ? (done.state === 'done' ? words.copied : done.state === 'pending' ? words.pending : done.state === 'ask' ? words.asks : done.why) : r.state === 'with' ? fill(words.withOthers, { then: r.from }) : r.to + ' → ' + r.from;
     return h('label', { class: 'row cp' + (done && done.state === 'failed' ? ' bad' : '') },
       h('input', { type: 'checkbox', name: 'c', value: r.section + '\n' + r.key, checked: !!checks?.get(r.section + '\n' + r.key).on, disabled: !!result, onchange: (e) => { checks.get(e.target.value).on = e.target.checked; } }),
       h('div', {}, h('b', {}, r.label), h('span', {}, now)));
@@ -530,7 +531,7 @@ function drawCopy(fromP, toP, result) {
     const at = (name) => panels.find((p) => p.origin === copyCard.querySelector('select[name=' + name + ']').value);
     if (at('from')?.origin !== fromP.origin || at('to')?.origin !== toP.origin) return drawCopy(at('from'), at('to'));
     const now = new Set(new FormData(e.target).getAll('c'));
-    apply(fromP, toP, send.filter((r) => now.has(r.section + '\n' + r.key)), null);
+    apply(fromP, toP, send.filter((r) => now.has(r.section + '\n' + r.key)), null, kept);
   } }, ...lines, asks, foot);
   copyCard.replaceChildren(
     copyHead(h('span', {}, words.copyHint)),
@@ -552,10 +553,10 @@ function copied(result, toP) {
 }
 
 /**
- * Sends [rows] to [toP], one at a time, then reads its settings again. [asked]: the last run's answers, when the
+ * Sends [rows] to [toP], one at a time, and what they bring up ([copyOver]; [kept]: what matched). [asked]: the last run's answers, when the
  * person agreed to its questions: each row goes again with its question's one-shot id.
  */
-async function apply(fromP, toP, rows, asked) {
+async function apply(fromP, toP, rows, asked, kept) {
   if (applying) return;
   // Signed out (or started again) during the copy: stop sending, and draw nothing from it (CodeRabbit on #488).
   const mine = generation;
@@ -579,11 +580,12 @@ async function apply(fromP, toP, rows, asked) {
     if (stale()) return;
     if (!access) return problem && (problem.panel || problem.transient) ? panelProblem(problem) : start();
     const answers = asked ? new Map(rows.map((r) => [r.section + '\n' + r.key, asked.get(r.section + '\n' + r.key).ask.id])) : null;
-    const fresh = await copyRows(toP, access, rows, answers, undefined, undefined, undefined, stale);
+    const over = await copyOver(fromP.settings, toP, access, rows, { kept, answers, read: (p) => readAll(p, access, stale), stop: stale });
+    const fresh = over.result;
     // Change them too: the first run's other rows (a restart it asked for, what it copied) stay in the result (CodeRabbit on #488).
     const result = asked ? new Map([...asked, ...fresh]) : fresh;
     if (stale()) return;
-    const now = await readAll(toP, access, stale);
+    const now = over.p === toP ? await readAll(toP, access, stale) : over.p;
     if (stale()) return;
     panels = panels.map((p) => (p.origin === toP.origin ? now : p));
     drawList(stored()?.user || '');

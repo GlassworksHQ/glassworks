@@ -155,9 +155,32 @@ class PanelDeviceScreenNumbersTest {
         assertEquals(0.05f, prefs.maxBrightness, 1e-6f)
     }
 
+    private fun slider(key: String) = S1Settings.model(runtime, prefs, emptyList(), deviceSettings = false, fullScreen = {}, context = app)
+        .sections.single { it.id == "screen" }.items.filterIsInstance<SettingsItem.Slider>().singleOrNull { it.copyKey == key }
+
+    /** The Screen page's *Max auto brightness*: Home Assistant's number, on its scale, whoever sets it, and at once. */
+    @Test fun maxAutoBrightnessIsThePanelsOwnBothWays() = withDevice { set, state ->
+        val sensors = app.getSystemService(SensorManager::class.java)
+        val light = ShadowSensor.newInstance(Sensor.TYPE_LIGHT)
+        shadowOf(sensors).addSensor(light)
+        runtime.screen.start(app)
+        shadowOf(sensors).sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(light).setValues(floatArrayOf(1000f)).setTimestamp(0).build())
+        shadowOf(Looper.getMainLooper()).idle()
+        val row = checkNotNull(slider("max_brightness"))
+        assertEquals(listOf(5f, 100f, 5f, 100f), listOf(row.min, row.max, row.step, row.value()))
+        set("max_brightness", 20f)
+        assertEquals("20 %", row.shown(row.value()))
+        row.save(35f) {}
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(35f, state("max_brightness"), 0f)
+        assertEquals("on the screen at once, as from Home Assistant", 0.35f, runtime.screen.brightness, 1e-4f)
+        assertTrue(row.visible())
+        prefs.autoBrightness = false
+        assertFalse("nothing for it to limit", row.visible())
+    }
+
     /** The Screen page's *Dim to*, whose changes the panel and Manage save. */
-    private fun dimRow() = S1Settings.model(runtime, prefs, emptyList(), deviceSettings = false, fullScreen = {}, context = app)
-        .sections.single { it.id == "screen" }.items.filterIsInstance<SettingsItem.Slider>().single { it.copyKey == "dim_brightness" }
+    private fun dimRow() = checkNotNull(slider("dim_brightness"))
 
     /** #5399: one level, whoever sets it, and only that: a panel that isn't on Dim stays as it is. */
     @Test fun dimToIsThePanelsOwnBothWaysAndLastsBeyondARestart() {

@@ -91,6 +91,8 @@
   "camera.use.presence": "Nur Anwesenheit",
   "camera.use.presenceDetail": "Schaltet den Bildschirm ein, wenn sich jemand nähert. Kein Bild verlässt das Panel.",
   "camera.use.title": "Kameranutzung",
+  "camera.sensitivity": "Empfindlichkeit",
+  "camera.sensitivityDetail": "Erhöhe sie, wenn das Panel Personen übersieht. Verringere sie, wenn es aufwacht, obwohl niemand da ist.",
   "camera.setup.use.presence": "Personen bemerken",
   "camera.setup.use.presenceDetail": "Schaltet den Bildschirm ein, wenn du kommst. Kein Bild verlässt das Panel.",
   "camera.setup.use.camera": "Personen bemerken und Bilder machen",

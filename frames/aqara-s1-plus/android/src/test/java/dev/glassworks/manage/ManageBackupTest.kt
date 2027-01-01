@@ -187,17 +187,15 @@ class ManageBackupTest {
         assertEquals("zigbee", role)
     }
 
-    @Test fun aPaneThatIsOffComesBackFirstThenItsSettings() {
+    @Test fun aPaneThatIsOffComesBackWithItsSettings() {
         val file = download()
         voiceOn = false; word = "jarvis"
         upload(file)
         val html = page()
-        assertNull(box(html, "Voice › Wake word"))
-        assertTrue("Its pane is off." in html)
+        assertTrue("listed, and picked along", box(html, "Voice › Wake word")!!.second)
+        assertTrue("nabu, once its pane is on" in html)
         b.post(ManageBackup.RESTORE, form(html))
         assertTrue(voiceOn)
-        assertEquals("jarvis", word)
-        b.post(ManageBackup.RESTORE, form(page()))
         assertEquals("nabu", word)
     }
 

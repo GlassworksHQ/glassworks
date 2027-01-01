@@ -148,7 +148,9 @@ export function label(section, key) {
 export function accepts(item, value) {
   switch (item.kind) {
     case 'choice': return (item.options || []).some((o) => o[0] === value);
-    case 'duration': return (item.choices || []).includes(Number(value));
+    // One of its choices, or what it takes from elsewhere (`min` to `max`: Home Assistant's number for it).
+    case 'duration': return (item.choices || []).includes(Number(value)) ||
+      item.max != null && /^\d+$/.test(value) && Number(value) >= Number(item.min) && Number(value) <= Number(item.max);
     case 'slider': {
       const n = Number(value);
       const [min, max, step] = [Number(item.min), Number(item.max), Number(item.step)];
@@ -188,35 +190,57 @@ export function copyKey(section, key) {
   return section === 'assist' && key === 'sounds/wake-sound' ? 'On screen/Wake sound' : key;
 }
 
+/** A setting's place, the same whichever spelling of its key a panel has. */
+const idOf = (r) => r.section + '\n' + copyKey(r.section, r.key);
+
+/** The theme: saving one of the custom colors picks the Custom one, so what sets both sets it last (ManageApi.setLast). */
+export const THEME = { section: 'appearance', key: 'Theme/Theme' };
+const isTheme = (r) => idOf(r) === idOf(THEME);
+export const themeOf = (settings) => settings?.sections.find((s) => s.id === THEME.section)?.items.find((i) => i.key === THEME.key)?.value;
+
+/** The app's own sections: they list all they have, but for a few rows an older version, or Auto brightness, leaves out. */
+const OWN_SECTIONS = new Set(['dashboard', 'labs', 'screen', 'sound', 'appearance', 'network', 'security', 'device']);
+const comesUp = (section, key) => !OWN_SECTIONS.has(section) || section === 'screen' && (key === 'Brightness' || key.startsWith('screensaver_'));
+
 /**
  * What copying [from]'s settings to [to] would do, both as `/manage/api/settings` answers. Each of [from]'s
  * settings is one of:
  * - `send`: [to] has it, with another value it can take;
+ * - `with`: [to] doesn't show it now, and another change to the same section may bring it up (a pane that's off, a shard's
+ *   rows for the source it uses): picked along, [copyOver] sends it once it's there;
  * - `missing`: [to]'s version or hardware doesn't have it, so it is never sent;
  * - `cant`: [to] has it, but not that value (an option its version lacks), so it is never sent;
  * - `skip`: a sign-in, whose password never leaves a panel;
  * - `own`: the panel's own connection (its Home Assistant address, `copy: false`), never copied.
- * [same] counts the ones that already match. Nothing on [to] that [from] lacks is touched, apart from [asleep]'s.
+ * [same] counts the ones that already match, and [kept] says which. The theme comes last in its section. Nothing on [to] that [from] lacks is touched, apart from [asleep]'s.
  */
 export function plan(from, to) {
   const theirs = new Map();
   for (const s of to.sections) for (const i of s.items) theirs.set(s.id + '\n' + copyKey(s.id, i.key), i);
   const rows = [];
-  let same = 0;
+  const kept = new Set();
   for (const s of from.sections) {
     for (const i of s.id === 'screen' ? asleep(s.items, theirs.get('screen\nsleep_mode')) : s.items) {
       const t = theirs.get(s.id + '\n' + copyKey(s.id, i.key));
-      const row = { section: s.id, key: t?.key ?? i.key, label: label(s, i.path ?? i.key), from: i.shown ?? '' };
+      const row = { section: s.id, key: t?.key ?? i.key, kind: i.kind, label: label(s, i.path ?? i.key), from: i.shown ?? '' };
       // The panel's own connection (its Home Assistant address): never copied (the 2026-11-18 panel run signed a dashboard out).
       if (i.copy === false || (t && t.copy === false)) rows.push({ ...row, state: 'own' });
+      else if (i.kind === 'sign-in' && (!t ? comesUp(s.id, i.key) : t.kind === i.kind)) rows.push({ ...row, state: 'skip' });
       else if (!t || t.kind !== i.kind) rows.push({ ...row, state: 'missing' });
-      else if (i.kind === 'sign-in') rows.push({ ...row, state: 'skip' });
-      else if (t.value === i.value) same++;
+      else if (t.value === i.value) kept.add(idOf(row));
       else if (!accepts(t, i.value)) rows.push({ ...row, state: 'cant', to: t.shown ?? '' });
       else rows.push({ ...row, state: 'send', value: i.value, to: t.shown ?? '' });
     }
   }
-  return { rows, same };
+  const changing = new Set(rows.filter((r) => r.state === 'send').map((r) => r.section));
+  for (const r of rows) if (r.state === 'missing' && changing.has(r.section) && comesUp(r.section, r.key)) r.state = 'with';
+  // What it would set, once it's there: the page remembers what a person saw by it ([picks]).
+  const has = new Map(from.sections.flatMap((s) => s.items.map((i) => [idOf({ section: s.id, key: i.key }), i.value])));
+  for (const r of rows) if (r.state === 'with') r.value = has.get(idOf(r));
+  const theme = rows.findIndex(isTheme);
+  const end = rows.findLastIndex((r) => r.section === THEME.section);
+  if (theme >= 0) rows.splice(end, 0, ...rows.splice(theme, 1));
+  return { rows, same: kept.size, kept };
 }
 
 /**
@@ -227,7 +251,7 @@ export function plan(from, to) {
 export function picks(was, rows) {
   return new Map(rows.map((r) => {
     const id = r.section + '\n' + r.key;
-    const value = r.value ?? r.from;
+    const { value } = r;
     const old = was?.get(id);
     return [id, old && old.value === value ? old : { value, on: !was }];
   }));
@@ -389,6 +413,65 @@ export async function copyRows(p, access, rows, answers = null, fetchFn = fetch,
     }
   }
   return result;
+}
+
+/** How often, and how long apart, a copy reads a panel again for what a change brings up: a pane starts a moment after its switch. */
+const WAITS = 8;
+const WAIT_MS = 400;
+
+/**
+ * [rows], the ones a person picked from [plan], from [from]'s settings to [p]: sent, and [p] read again ([read]), since a
+ * change can bring up others that were picked along (`with`), or set one that matched ([kept]) to something else. Nothing
+ * else is sent. It ends: a setting is sent once, and one [p] refused once more, after another went through. One that was
+ * listed without its question isn't asked about here: it shows with its question next time. As a restore (ManageBackup.kt).
+ * Gives [copyRows]' result for the picked ones, and [p] as it was last read.
+ */
+export async function copyOver(from, p, access, rows, { kept = new Set(), answers = null, read, stop = () => false, write = copyRows, pause = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
+  const picked = new Map(rows.map((r) => [idOf(r), r.state]));
+  const sent = new Set();
+  const refused = new Map();
+  const result = new Map();
+  const theme = themeOf(p.settings);
+  let colors = false;
+  const due = (r) => r.state === 'send' && !sent.has(idOf(r)) && (picked.has(idOf(r)) || kept.has(idOf(r))) &&
+    (!refused.has(idOf(r)) || refused.get(idOf(r)) >= 0 && refused.get(idOf(r)) < sent.size);
+  let todo = rows.filter(due);
+  for (let waits = WAITS; ;) {
+    let gone = false;
+    if (todo.length) {
+      const now = await write(p, access, todo, answers, undefined, undefined, undefined, stop);
+      for (const r of todo) {
+        const o = now.get(r.section + '\n' + r.key);
+        if (!o) { gone = true; continue; }
+        const id = idOf(r);
+        if (o.state === 'done' || o.state === 'pending') {
+          sent.add(id);
+          refused.delete(id);
+          colors ||= r.section === THEME.section && r.kind === 'text';
+        } else refused.set(id, refused.has(id) || o.state === 'ask' ? -1 : sent.size);
+        gone ||= !!o.unreachable;
+        if (picked.has(id) && !(o.state === 'ask' && picked.get(id) === 'with')) result.set(r.section + '\n' + r.key, o);
+      }
+    }
+    if (gone || stop()) return { result, p };
+    p = await read(p);
+    if (stop() || !usable(p)) return { result, p };
+    const left = plan(from, p.settings).rows;
+    todo = left.filter(due);
+    if (todo.length) continue;
+    const coming = sent.size && left.some((r) => picked.has(idOf(r)) && !sent.has(idOf(r)) && (r.state === 'with' || r.state === 'missing'));
+    if (!coming || !waits--) break;
+    await pause(WAIT_MS);
+  }
+  if (colors && !sent.has(idOf(THEME)) && await backToTheme(p, access, theme, undefined, stop)) p = await read(p);
+  return { result, p };
+}
+
+/** Puts [p]'s theme back to [theme] where a custom color changed it: to [by], when that's given, and nothing later. True when it did. */
+export async function backToTheme(p, access, theme, by, stop = () => false, write = writeSetting) {
+  const now = themeOf(p?.settings);
+  if (theme == null || now == null || now === theme || by != null && now !== by) return false;
+  return (await write(p, access, { ...THEME, value: theme }, undefined, WRITE_MS, undefined, stop)).state === 'done';
 }
 
 /**

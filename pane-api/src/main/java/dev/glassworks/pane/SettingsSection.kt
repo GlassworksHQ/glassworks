@@ -297,15 +297,21 @@ sealed interface SettingsItem {
         val shown: (Float) -> String,
         /** A line under the title: when to move it, for a number that doesn't say so itself. Empty for none. */
         val detail: String = "",
+        /** Whether this row is shown in the UI now, as [Switch.shown]: still kept in backups and All panels while it isn't. */
+        val visible: () -> Boolean = { true },
         val save: (Float, done: (String?) -> Unit) -> Unit,
     ) : SettingsItem
 
-    /** A length of time picked from [choices] in seconds, never typed (#63 round 2). 0 can mean never. */
+    /**
+     * A length of time picked from [choices] in seconds, never typed (#63 round 2). 0 can mean never. [takes]: what else it
+     * can be, set elsewhere (Home Assistant's number for it): a backup, a copy and the API bring back any of these.
+     */
     class Duration(
         val title: String,
         val value: () -> Int,
         val choices: List<Int>,
         val shown: (Int) -> String,
+        val takes: IntRange? = null,
         val save: (Int, done: (String?) -> Unit) -> Unit,
     ) : SettingsItem
 

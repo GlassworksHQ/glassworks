@@ -91,6 +91,8 @@
   "camera.use.presence": "Tylko obecność",
   "camera.use.presenceDetail": "Budzi ekran, gdy ktoś podejdzie. Żaden obraz nie opuszcza panelu.",
   "camera.use.title": "Zastosowanie kamery",
+  "camera.sensitivity": "Czułość",
+  "camera.sensitivityDetail": "Zwiększ ją, jeśli panel nie zauważa ludzi. Zmniejsz ją, jeśli budzi się, gdy nikogo nie ma.",
   "camera.setup.use.presence": "Zauważać ludzi",
   "camera.setup.use.presenceDetail": "Włącza ekran, gdy podchodzisz. Żaden obraz nie opuszcza panelu.",
   "camera.setup.use.camera": "Zauważać ludzi i robić zdjęcia",

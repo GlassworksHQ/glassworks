@@ -1554,12 +1554,19 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 }
             }
         }
+        val row = LinearLayout(context)
+        fun bindVisible() {
+            val v = if (i.visible()) View.VISIBLE else View.GONE
+            if (row.visibility != v) row.visibility = v
+        }
+        bindVisible()
         // A value changed elsewhere (Home Assistant set the volume) moves the slider too, unless it is held.
         live += {
+            bindVisible()
             val v = i.value()
             if (!slider.dragging && v != slider.value) { slider.value = v; shown.text = i.shown(v) }
         }
-        return LinearLayout(context).apply {
+        return row.apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, px(14f), 0, px(8f))
             val steps = if (i.step > 0f) ((i.max - i.min) / i.step).roundToInt().coerceIn(1, 100) else 1

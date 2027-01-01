@@ -60,6 +60,13 @@ class SettingsChangeTest {
         assertEquals(listOf(60, 45), saved)
     }
 
+    @Test fun aDurationTakesWhatItCanBeSetToElsewhere() {
+        val d = SettingsItem.Duration("Turn off when idle", { 120 }, listOf(30, 60, 0), { "After $it s" }, takes = 0..3600) { v, done -> saved += v; done(null) }
+        for (v in listOf("20", "3600")) assertNull(v, change(d, v))
+        for (v in listOf("3601", "-1", "20.5")) assertEquals(v, SettingsChange.PICK, change(d, v))
+        assertEquals(listOf(20, 3600), saved)
+    }
+
     @Test fun aChoiceTakesAnOptionsId() {
         val c = SettingsItem.Choice("Wake word", { "okay_nabu" }, { listOf("okay_nabu" to "Okay Nabu", "" to "None") }) { v, d -> saved += v; d(null) }
         assertEquals(SettingsChange.PICK, change(c, "Okay Nabu"))
