@@ -176,6 +176,18 @@ class SettingsHuntTest {
     /** After a key press Android laid its 6 % white focus color over the whole menu, and black was gray until something else had the focus. */
     @Test fun theFocusedMenuStaysBlack() = assertFalse(menu().defaultFocusHighlightEnabled)
 
+    /** The Log page is for people: how long a lamp's picture took is for a developer's logcat. */
+    @Test fun aLampsPictureIsntNewsForTheLogPage() {
+        val o = menu()
+        o.previewSection("screen"); Mockup.idle(); Mockup.layout(o)
+        org.robolectric.shadows.ShadowLog.clear()
+        o.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(Mockup.W, Mockup.H, android.graphics.Bitmap.Config.ARGB_8888)))
+        settle()
+        val baked = org.robolectric.shadows.ShadowLog.getLogs().filter { "baked a light" in it.msg }
+        assertTrue("one was made", baked.isNotEmpty())
+        assertEquals(listOf(android.util.Log.DEBUG), baked.map { it.type }.distinct())
+    }
+
     private class Actions : PanelActions {
         var answer: ((String) -> Unit)? = null
         override fun reloadDashboard(): String? = null

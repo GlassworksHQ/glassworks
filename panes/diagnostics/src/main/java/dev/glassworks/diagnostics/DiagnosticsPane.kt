@@ -216,7 +216,7 @@ class DiagnosticsPane(
         costMs += cost
         ticks++
         // The pane's own cost, for the perf work (#105). Logged for the first three samples, then once an hour.
-        if (ticks <= 3 || ticks % 60 == 0) EspHomeLog.i("diagnostics: sample $ticks took $cost ms CPU, $costMs ms in all")
+        if (ticks <= 3 || ticks % 60 == 0) EspHomeLog.d("diagnostics: sample $ticks took $cost ms CPU, $costMs ms in all")
     }
 
     companion object {
