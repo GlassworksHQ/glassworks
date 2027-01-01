@@ -621,7 +621,8 @@ class KioskPrefs(
     // commit(), not apply(), for the three settings the app restarts for (#185): an async write can be
     // lost with the process, as for urlSetting.
     var zoom: Float
-        get() = sp.getFloat(KEY_ZOOM, 0f)
+        // One saved before it had limits ([ZOOM]) is its nearest end, so a dashboard too large or small to use comes back.
+        get() = sp.getFloat(KEY_ZOOM, 0f).let { if (zoomFits(it)) it else if (it > 0f) it.coerceIn(ZOOM) else 0f }
         set(v) { sp.edit().putFloat(KEY_ZOOM, v).commit() }
 
     /** Extra hosts (comma separated) to treat as secure contexts, besides the dashboard host. */
@@ -1029,6 +1030,10 @@ class KioskPrefs(
         internal const val SCREENSAVER_SEC = "screensaver_sec"
         private const val SETUP_UP_AT_RESTART = "setup_up_at_restart"
         const val AUTO = "auto"
+
+        /** What [zoom] can be besides 0, automatic. Home Assistant's number ends there too. */
+        val ZOOM = 0.5f..3f
+        fun zoomFits(zoom: Float) = zoom == 0f || zoom in ZOOM
 
         /**
          * What a factory reset keeps in `kiosk.xml` ([resetSettings]): the panel's identity in Home Assistant (its ESPHome

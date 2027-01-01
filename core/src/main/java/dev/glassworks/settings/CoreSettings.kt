@@ -142,10 +142,11 @@ class CoreSettings(
                 prefs.hideSidebar = it
                 live.fullScreen()
             },
-            text(
+            SettingsItem.Text(
                 settingsText("settings.dashboard.zoom"), settingsText("settings.dashboard.auto"), TextKind.DECIMAL, value = { if (prefs.zoom > 0f) number(prefs.zoom) else "" },
                 shown = { v -> v.toFloatOrNull()?.let { "${number(it)}×" } ?: settingsText("settings.dashboard.auto") }, restartsApp = true,
-            ) { prefs.zoom = it.toFloatOrNull() ?: 0f },
+                problem = { v -> if (KioskPrefs.zoomFits(v.toFloatOrNull() ?: 0f)) null else SettingsChange.outOfRange(KioskPrefs.ZOOM.start, KioskPrefs.ZOOM.endInclusive) },
+            ) { v, done -> prefs.zoom = v.toFloatOrNull() ?: 0f; done(null) },
             text(
                 settingsText("settings.dashboard.hosts"), settingsText("settings.dashboard.hostsHint"), TextKind.ADDRESS,
                 value = { prefs.extraSecureHosts }, restartsApp = true,

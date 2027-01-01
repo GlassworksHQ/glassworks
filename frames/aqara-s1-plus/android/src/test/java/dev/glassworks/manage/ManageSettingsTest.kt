@@ -142,6 +142,25 @@ class ManageSettingsTest {
         assertTrue(page.contains("action=\"/action/restart\""))
     }
 
+    /** A shard's port: typed, where a slider had 64,512 places. One with fewer steps stays a slider. */
+    @Test fun aNumberWithTooManyStepsIsTyped() {
+        var port = 8100f
+        val page = SettingsSection("mcp", "MCP Server", listOf(
+            SettingsItem.Slider("Port", { port }, 1024f, 65535f, 1f, { it.toInt().toString() }) { v, d -> port = v; d(null) },
+            SettingsItem.Slider("Level", { 40f }, 0f, 100f, 1f, { "$it" }) { _, d -> d(null) }))
+        f.statusFn = { f.status.copy(sections = listOf(page)) }
+        val b = signedIn()
+        val html = b.get("/mcp").text().also { Mockup.page("port", it) }
+        assertTrue("type=\"number\" inputmode=\"numeric\" required name=\"value\" min=\"1024\" max=\"65535\" step=\"1\" value=\"8100\"" in html)
+        assertEquals(1, html.split("type=\"range\"").size - 1)
+        assertEquals(303, b.post("/settings", form(b, "mcp", "Port", "value" to "8101")).status)
+        assertEquals(8101f, port)
+        val r = b.post("/settings", form(b, "mcp", "Port", "value" to "80"))
+        assertEquals(422, r.status)
+        assertTrue("Pick from 1024 to 65535." in r.text())
+        assertEquals(8101f, port)
+    }
+
     @Test fun aFailedTextKeepsWhatWasTypedAndThePageBehindIsInert() {
         val zoom = SettingsSection("dashboard", "Dashboard", listOf(
             SettingsItem.Text("Zoom", "Auto", SettingsItem.TextKind.DECIMAL, { "1.5" }) { _, d -> d(null) }))

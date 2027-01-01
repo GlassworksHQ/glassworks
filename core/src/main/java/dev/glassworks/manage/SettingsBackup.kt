@@ -252,7 +252,7 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                 val steps = (f - i.min) / i.step
                 f >= i.min - EPS && f <= i.max + EPS && (i.step <= 0f || abs(steps - steps.roundToInt()) < STEP_EPS)
             } ?: false
-            is SettingsItem.Text -> true
+            is SettingsItem.Text -> i.problem(v) == null
             else -> false
         }
 

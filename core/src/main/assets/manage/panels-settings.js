@@ -144,7 +144,8 @@ export function settings(ctx) {
         mixed || choices.some(([v]) => v === value) ? null : h('option', { value, selected: true, disabled: true }, on[0].item.value === value && on[0].item.shown || value || words.none),
         ...choices.map(([v, n]) => h('option', { value: v, selected: v === value }, n)));
     }
-    if (r.kind === 'slider') {
+    // Too many steps to hit one by sliding, such as a port: typed, as on the panel's own page (SettingsItem.Slider.typed).
+    if (r.kind === 'slider' && !on.some((x) => (x.item.max - x.item.min) / x.item.step > 200)) {
       const i = on[0].item;
       // What any of them can take; one that can't says so and keeps its own.
       const most = (pick, key) => pick(...on.map((x) => Number(x.item[key])));

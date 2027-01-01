@@ -1919,7 +1919,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     //   --es open <url>         navigate once, without persisting
     //   --ez test_hold true [--ei test_hold_s 1800] [--es test_dashboard http://127.0.0.1:<port>/… or a LAN IP]
     //                           a test's hold (ScreenPolicy.testHold), and its own dashboard while it lasts
-    //   --ef zoom 1.25          CSS px ratio (0 = auto); restarts the process
+    //   --ef zoom 1.25          CSS px ratio, 0.5 to 3 (0 = auto); restarts the process
     //   --es secure_hosts a,b   extra secure-context hosts; restarts the process
     //   --ez remote_debug true  Gecko remote debugging; restarts the process (ignored on the legacy engine, #29)
     //   --ez vitro true         Vitro, the native dashboard renderer (Home Assistant & dashboard); restarts the process, also on a
@@ -2001,8 +2001,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         if (fromNewIntent) applySetupPreview(intent)
         if (intent.hasExtra("zoom")) {
-            prefs.zoom = intent.getFloatExtra("zoom", 0f)
-            needsRestart = true
+            val zoom = intent.getFloatExtra("zoom", 0f)
+            if (KioskPrefs.zoomFits(zoom)) {
+                prefs.zoom = zoom
+                needsRestart = true
+            } else {
+                Log.w(TAG, "zoom not taken: $zoom isn't 0 or from ${KioskPrefs.ZOOM.start} to ${KioskPrefs.ZOOM.endInclusive}")
+            }
         }
         // The app picks its engine when its runtime is made, before this runs even on a cold start: a change to Vitro
         // restarts then too, so the extra takes effect at once, as it did when Vitro read it at the first page.

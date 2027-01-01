@@ -781,11 +781,12 @@ class PanelDevice(
             },
         ),
         // On by default, with Max auto brightness: Home Assistant's night mode (the Panel night mode blueprint, #473) sets both.
-        // A timeout above 0 takes the screen out of "always", where it would do nothing. A screen that dims goes on dimming.
+        // A timeout above 0 takes the screen out of "always", where it would do nothing. A screen that dims goes on dimming. 0 is a
+        // screen that stays on, whichever of the two keeps it on, as on the Screen page: night mode then leaves it alone.
         NumberEntity(
             "idle_timeout", "Idle timeout", "mdi:timer-outline", min = 0f, max = 3600f, step = 5f,
             unit = "s", mode = 1, deviceClass = "duration",
-            get = { prefs.idleOffSec.toFloat() },
+            get = { if (prefs.screenMode == "always") 0f else prefs.idleOffSec.toFloat() },
             set = { prefs.idleOffSec = it.toInt(); if (prefs.idleOffSec > 0 && prefs.screenMode != "dim") prefs.screenMode = "presence" },
         ),
         // *Dim to* on the Screen page, 0 as black there too. Off by default: it does something only on a panel that dims (#5399).
@@ -805,7 +806,7 @@ class PanelDevice(
         NumberEntity(
             "presence_range", "Presence range", "mdi:signal-distance-variant", disabledByDefault = true, min = 0f, max = 2.5f, step = 0.1f,
             unit = "m", mode = 2, deviceClass = "distance",
-            get = { prefs.presenceRangeM }, set = { prefs.presenceRangeM = it; ui { screen.applyPresenceRange() } },
+            get = { prefs.presenceRangeM }, set = ::setPresenceRange,
         ),
         SelectEntity(
             "screen_rotation", "Screen rotation", "mdi:screen-rotation",
@@ -829,7 +830,10 @@ class PanelDevice(
         NumberEntity(
             "zoom", "Zoom", "mdi:magnify-plus-outline", disabledByDefault = true, min = 0f, max = 3f, step = 0.05f, mode = 1,
             get = { prefs.zoom },
-            set = { z -> if (kotlin.math.abs(z - prefs.zoom) > 0.001f) toActivity { putExtra("zoom", z) } },
+            set = { z ->
+                if (!KioskPrefs.zoomFits(z)) EspHomeLog.w("Zoom from Home Assistant not taken: $z isn't 0 or from ${KioskPrefs.ZOOM.start} to ${KioskPrefs.ZOOM.endInclusive}")
+                else if (kotlin.math.abs(z - prefs.zoom) > 0.001f) toActivity { putExtra("zoom", z) }
+            },
         ),
         ButtonEntity("reload_dashboard", "Reload dashboard", "mdi:refresh", press = { toActivity { putExtra("reload", true) } }),
         ButtonEntity("open_settings", "Open device settings", "mdi:cog", EntityCategory.CONFIG,
@@ -918,6 +922,17 @@ class PanelDevice(
             },
         ).apply { authOnly = true },
     )
+
+    /** As the Screen page's slider: a range the sensor didn't take isn't kept, so Home Assistant shows the one in use. */
+    private fun setPresenceRange(metres: Float) {
+        val old = prefs.presenceRangeM
+        prefs.presenceRangeM = metres
+        ui {
+            val why = screen.applyPresenceRange() ?: return@ui
+            if (prefs.presenceRangeM == metres) prefs.presenceRangeM = old
+            EspHomeLog.w("Presence range from Home Assistant not taken: $why")
+        }
+    }
 
     private fun onMediaCommand(c: MediaPlayerCommandData) {
         c.volume?.let { volume.set(it) }
