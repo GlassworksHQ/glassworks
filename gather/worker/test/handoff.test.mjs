@@ -431,12 +431,13 @@ test('only a Kiln that says a week gets a week, and a receipt never says how it 
   assert.equal(first.expires - first.created, week);
   assert.equal('keep' in first, false);
   assert.equal('keep' in (await ok(c.team(first.id))), false);
-  // A message early in the week changes nothing.
-  assert.equal((await ok(c.team(first.id, { op: 'reply', text: 'Try another cable.' }))).expires, first.expires);
+  // From our message on, there is a week again.
+  const replied = await ok(c.team(first.id, { op: 'reply', text: 'Try another cable.' }));
+  assert.ok(replied.expires >= replied.reply.at + week && replied.expires > first.expires);
   for (const keep of ['forever', 7, true, null]) assert.equal((await client().create(example, keep)).status, 400);
 });
 
-test('our last message stays readable for three days, within two weeks', async (t) => {
+test('our last message stays readable for a week, within two weeks', async (t) => {
   // A day is 400 ms here, so a week is 2.8 seconds.
   const s = await start({ '../public/kiln-report.mjs': [['const day = 24 * 60 * 60 * 1000', 'const day = 400']] });
   t.after(() => s.mf.dispose());

@@ -126,7 +126,8 @@ and one SHA-256 updated to match, is the entire patch: 36 bytes, in Copy A only.
    A person installing with Kiln hit the same restarts before the first boot finished (reported 2026-12-22), so Kiln's
    Connect step now names two ways out: a powered 5 V / 3 A USB hub, or the powered wall base with USB-C still connected.
    The USB-C port is meant for charging while the panel sits on its wall base (the maintainer's knowledge of the panel).
-   Curing the restarts that way is **untested**.
+   All three Shelly Wall Displays (XL, X1i and X2i) work on their powered base with USB-C connected (the maintainer, who owns
+   them, 2027-01-01), so Kiln names the base first. Curing the restarts that way is still **untested**.
 
 3. **Exposed `/sys` and `/dev` nodes over adb** (2026-11-30, verified)
    ```

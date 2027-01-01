@@ -12,7 +12,8 @@ import { kilnText as t } from '../i18n/kiln';
 import { appFailure, InstallMeasurement } from '../report/installs';
 import type { Stop } from '../report/tries';
 import { cap as capText } from '../i18n/made';
-import { askAdb } from './adbAsk';
+import { askAdb, nothingPicked } from './adbAsk';
+import { pickedNothing } from './say';
 import type { DeviceProgress } from './imageSession';
 import { NoRelease, apkMode, installable, releaseApk, type ApkFrom, type ReleaseApk, type ReleaseFetch, type ReleaseLine } from '../release/apk';
 
@@ -217,7 +218,7 @@ export class AppSession {
       await this.check(); // Connect stays off until the check settles: a second device can't slip in under this report
       this.set({ connecting: false });
     } catch (e) {
-      this.set({ connecting: false, connectError: (e as Error).message });
+      this.set({ connecting: false, connectError: nothingPicked(e) ? pickedNothing(this.d.frame) : (e as Error).message });
     }
   }
 

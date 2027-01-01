@@ -9,7 +9,6 @@
         "body": "Je paneel is klaar voor de volgende stap in het tijdelijke installatieprogramma van Kiln."
       },
       "adb": {
-        "title": "Nog één laatste klik",
         "body": "Je paneel start zijn nieuwe software op. Laat het scherm even met rust tot het klaar is met opstarten."
       },
       "connect": {
@@ -20,9 +19,14 @@
     "time": {
       "total": "ongeveer 10 minuten"
     },
+    "power": {
+      "title": "Te weinig stroom?",
+      "body": "Zet het paneel op zijn wandhouder met stroom en laat USB-C aangesloten.",
+      "before": "Herstart het paneel of wordt het scherm donker, zet het dan op zijn wandhouder met stroom en laat USB-C aangesloten."
+    },
     "recoveryNote": {
       "title": "Gebruik een USB-C-naar-USB-A-datakabel",
-      "body": "USB-C-naar-USB-C-kabels geven dit paneel geen stroom en maken geen verbinding. Gebruik een USB-C-naar-USB-A-datakabel."
+      "body": "USB-C-naar-USB-C-kabels geven dit paneel geen stroom en maken geen verbinding. Gebruik een USB-C-naar-USB-A-datakabel. Herstart het paneel zodra het scherm aangaat, zet het dan op zijn wandhouder met stroom en laat USB-C aangesloten."
     },
     "recoveryHelp": {
       "title": "Zag je het Shelly-logo of een Android-robot (“No command”)?",

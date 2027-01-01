@@ -1313,6 +1313,29 @@ class LiveCameraFeedTest {
         assertEquals(listOf(WEB_RTC), running())
     }
 
+    /** As on another tab, or a dashboard kept on the shelf: nothing plays there, and it isn't told of the doorbell. */
+    @Test fun aCameraFoundToBeADoorbellWhileHiddenComesBackWithTheNormalPlayer() {
+        registry()
+        capabilities = webRtcOnly()
+        closesWhenHiddenFor += WEB_RTC
+        val ctx = context(store())
+        val f = feed(ctx)
+        f.start()
+        idle()
+        assertEquals(listOf("warm", "open", "watch"), passiveEvents)
+        f.setActive(false)
+        passiveEvents.clear()
+        registry("chime")
+        ctx.store.renotifyAll()
+        idle()
+        assertTrue("nothing opens while hidden", running().isEmpty())
+        f.setActive(true)
+        idle()
+        assertEquals(listOf(WEB_RTC), running())
+        assertTrue("the normal player", passiveEvents.isEmpty())
+        f.stop()
+    }
+
     @Test fun aDoorbellThatSaysItCantTalkGetsTheNormalPlayer() {
         registry("chime", "motion")
         capabilities = webRtcOnly()

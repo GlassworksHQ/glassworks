@@ -18,6 +18,7 @@ import type { Step } from '../../src/wizard/routes';
 import {
   Clicks, REFUSED, STALL_MS, UNPLUGGED, body, fastSleep, never, stagedManifest, tick, type Driver, type Knobs, type Look, type Page, type World, type Write,
 } from './harness';
+import { noPanel } from '../closed-list';
 
 const BASE = '/aqara-s1-plus';
 const BLOBS: Partial<Record<AssetName, Uint8Array>> = {
@@ -160,7 +161,7 @@ function world(k: Knobs): World {
         knownFastboot: async () => (mode === 'fastboot' ? fb : undefined),
         requestFastboot: async () => { if (mode !== 'fastboot') throw new DOMException('No device selected.', 'NotFoundError'); return fb; },
         knownAdb: adb,
-        requestAdb: async () => { const p = await adb(); if (!p) throw new DOMException('No device selected.', 'NotFoundError'); return p; },
+        requestAdb: async () => { const p = await adb(); if (!p) throw noPanel(); return p; },
       },
       // the recovery button and the cable: a physical step the frame declares, so the person does it when asked
       requestFel: async () => { mode = 'fel'; return { log: () => {} } as unknown as FelDevice; },

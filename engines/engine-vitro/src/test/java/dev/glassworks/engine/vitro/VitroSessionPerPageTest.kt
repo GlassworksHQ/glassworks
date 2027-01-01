@@ -214,7 +214,7 @@ class VitroSessionPerPageTest {
         islandCtx.watchAllEntities()
         themedCtx.watchAllEntities()
         idle()
-        assertEquals("the walk is view 0's", setOf(0), field<Set<Int>>(page, "walkedViews"))
+        assertEquals("the walk is view 0's", setOf(0), field<VitroShelfHost>(page, "shelf").walkedViews)
         assertFalse("view 1, on screen, doesn't follow every entity for it", field<DashboardEntities>(page, "entities").selectedFollowsAll)
 
         // The dashboard's resources change: a report from view 0's island is about the scripts it was built with.
@@ -238,10 +238,10 @@ class VitroSessionPerPageTest {
         }
         server.pushEvent(server.eventSubscriptionId("lovelace_updated")!!, JSONObject().put("event_type", "lovelace_updated"))
         awaitMain("the new config") { field<Int>(page, "walkGeneration") > gen }
-        assertTrue(field<Set<Int>>(page, "walkedViews").isEmpty())
+        assertTrue(field<VitroShelfHost>(page, "shelf").walkedViews.isEmpty())
         islandCtx.watchAllEntities()
         idle()
-        assertTrue("a stale walk follows nothing", field<Set<Int>>(page, "walkedViews").isEmpty())
+        assertTrue("a stale walk follows nothing", field<VitroShelfHost>(page, "shelf").walkedViews.isEmpty())
 
         // Another Home Assistant: a new session, and a size view 0's island reports late is the old server's.
         settings = settings.copy(dashboard = "http://192.0.2.20:8123/wall-test/living")

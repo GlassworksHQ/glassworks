@@ -154,7 +154,7 @@ If you sideload the APK directly on your tablet without using Kiln over USB, fir
 
 If you tap **Not now**, both options stay available anytime on the **Device** settings page. When Kiln configures both over adb, setup skips this step automatically.
 
-**Uninstalling later:** If you made Glassworks the [device owner](#device-owner), release that role first. In Android Settings, search for **Device admin apps** and turn off Glassworks if it’s active. Then uninstall the app. Kiln’s **Undo** tries to deactivate device admin and remove the standard and legacy APKs. Uninstall the Play version separately in Android.
+**Uninstalling later:** If you made Glassworks the [device owner](#device-owner), release that role first. In Android Settings, search for **Device admin apps** and turn off Glassworks if it’s active. Then uninstall the app. Kiln’s **Undo** does both for the standard and legacy APKs, and shows you what to tap if the app can’t give up its device admin itself. Uninstall the Play version separately in Android.
 
 ## Choosing a wall mount
 
@@ -266,6 +266,7 @@ App-specific unit tests live in `GenericAppTest` (`:generic-android`). Across th
 
 ## Research notes
 
+- [device-admin-undo.md](research/device-admin-undo.md): Why Undo needs the app or someone in Settings to turn its device admin off
 - [kiln-install.md](research/kiln-install.md): ADB command compatibility across Android versions and pre-debugging USB brand detection
 - [screen-lock.md](research/screen-lock.md): Detecting PIN, pattern, or password locks over adb without root
 

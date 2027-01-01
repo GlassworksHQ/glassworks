@@ -16,7 +16,6 @@
         "body": "Twój panel jest gotowy na kolejny krok w tymczasowym instalatorze Kiln."
       },
       "adb": {
-        "title": "Ostatnie kliknięcie i gotowe",
         "body": "Twój panel uruchamia nowe oprogramowanie. Zostaw ekran w spokoju, aż zakończy uruchamianie."
       },
       "connect": {
@@ -27,9 +26,14 @@
     "time": {
       "total": "około 10 minut"
     },
+    "power": {
+      "title": "Za mało prądu?",
+      "body": "Załóż panel na jego zasilany uchwyt ścienny i zostaw podłączony kabel USB-C.",
+      "before": "Jeśli panel uruchamia się ponownie albo ekran gaśnie, załóż go na jego zasilany uchwyt ścienny i zostaw podłączony kabel USB-C."
+    },
     "recoveryNote": {
       "title": "Użyj kabla USB-C do USB-A z przesyłem danych (i nie używaj otworu G)",
-      "body": "Kable USB-C do USB-C nie nawiązują połączenia z tym panelem, a w dolnym otworze jest tylko przycisk resetowania. Podczas cofania Kiln automatycznie uruchamia panel w trybie odzyskiwania."
+      "body": "Kable USB-C do USB-C nie nawiązują połączenia z tym panelem, a w dolnym otworze jest tylko przycisk resetowania. Podczas cofania Kiln automatycznie uruchamia panel w trybie odzyskiwania. Jeśli panel uruchamia się ponownie po włączeniu ekranu, załóż go na jego zasilany uchwyt ścienny i zostaw podłączony kabel USB-C."
     },
     "recoveryHelp": {
       "title": "Ekran pokazał logo Shelly lub robota Android („No command”)?",

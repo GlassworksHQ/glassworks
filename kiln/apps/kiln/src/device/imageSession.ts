@@ -674,6 +674,7 @@ export class ImageSession {
   private connectWords(e: unknown, fastboot = false): string {
     const r = usbRefusal(e);
     const raw = e instanceof Error ? e.message : String(e);
+    if (nothingPicked(e)) return t('ask.notPicked');
     if (!r) return raw;
     this.log('', `USB: ${raw}`);
     // the setup line is on screen only on a system that needs one (UsbSetup): otherwise the words don't point to it
@@ -2556,7 +2557,7 @@ export class ImageSession {
 
   /**
    * A device already flashed with Glassworks whose first start didn't finish (an error, or the page was reloaded):
-   * "One last click." again; set-up follows it, as after any first start.
+   * its pick again; set-up follows it, as after any first start.
    */
   finishFirstStart() {
     if (this.recipe.community || this.state.screen === 'working') return;

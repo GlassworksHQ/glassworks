@@ -2060,7 +2060,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             // Clarity reads which engine draws the page and the display setting it puts back after a Vitro run (perfrun.py).
             Log.i(TAG, "test hold engine: ${runtime.engine.name.ifEmpty { "unknown" }}; vitro setting ${if (prefs.vitroEnabled) "on" else "off"}")
         }
-        if (intent.getBooleanExtra("remove_admin", false)) glassworks.screen.removeAdmin()
+        if (intent.getBooleanExtra("remove_admin", false)) {
+            intent.removeExtra("remove_admin") // not again when the activity is recreated: the admin may be back by then
+            glassworks.screen.removeAdmin(this)
+        }
         // The kiosk settings menu: the notification, or `--ez kiosk_settings true` (also from a cold start).
         if (SettingsMenu.requested { k -> if (intent.hasExtra(k)) intent.getBooleanExtra(k, false) else null }) {
             intent.removeExtra(SettingsMenu.EXTRA)

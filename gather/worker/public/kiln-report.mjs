@@ -8,9 +8,11 @@ const day = 24 * 60 * 60 * 1000;
 export const lifetime = day;
 /** How long one from a Kiln that says a week lives, when it asks for that. */
 export const week = 7 * day;
-/** Our last message stays readable this long, but no report lives longer than `longest`. */
-export const readable = 3 * day;
+/** Our last message stays readable this long, like the link in its mail, but no report lives longer than `longest`. */
+export const readable = 7 * day;
 export const longest = 14 * day;
+/** The longest message of ours, and the most that is kept of an answer by email. */
+export const longestText = 1200;
 export const digest = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 export const reportId = (value) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 // Ordinary writing needs tabs/newlines (multi-line), joiners (ZWNJ/ZWJ for scripts and joined emoji),
@@ -197,11 +199,15 @@ export function describeReport(data, words) {
   return { title: t('frame', { frame }), body: lines.join('\n') };
 }
 
+/** Whether we can write again: there is no reply yet, or the owner answered it by email. */
+export const open = (report) =>
+  !report.reply || !!report.messages?.some((m) => m.from === 'owner' && m.at > report.reply.at);
+
 // A single, outstanding, non-repeatable request. A decline cannot be undone by the other side.
 export function optionsFor(report) {
   if (
     report.request ||
-    report.reply ||
+    !open(report) ||
     report.copy === 'none' ||
     report.items.some((i) => i.kind === 'boot' && !i.declined)
   )

@@ -2160,6 +2160,20 @@ class ScreenPolicyTest {
     /** Robolectric's lockNow() locks the keyguard; nothing else here does. */
     private fun lockedNow() = context.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
 
+    /** adb's `remove_admin` opens an app that isn't running, and its activity reads it before the policy has started. */
+    @Test fun theAdminGoesAlsoBeforeTheStart() {
+        activeAdmin()
+        val admins = context.getSystemService(DevicePolicyManager::class.java)
+        val screen = policy()
+        screen.removeAdmin(context)
+        assertFalse(admins.isAdminActive(ComponentName(context, Application::class.java)))
+        screen.removeAdmin(context) // nothing left to drop
+        activeAdmin()
+        screen.start(context)
+        screen.removeAdmin(context)
+        assertFalse(admins.isAdminActive(ComponentName(context, Application::class.java)))
+    }
+
     @Test fun idleFiresOnceBeforeLockEvenWhileWaitingForTheScreenOffBroadcast() {
         activeAdmin()
         val screen = policy(settings = Settings().apply { idleOffSec = 10 })

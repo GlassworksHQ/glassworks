@@ -9,6 +9,7 @@ import type { StandardFrame } from '../../src/standard/frame';
 import { StandardSession } from '../../src/standard/session';
 import { registry } from '../../src/wizard/registry';
 import { check } from './recorder';
+import { noPanel } from '../closed-list';
 
 /**
  * `cable`: this step and everything after it on this connection fails. `lost`: it happens, and nothing answers.
@@ -74,7 +75,7 @@ export class SetupRun {
           if (this.replugged) await new Promise((r) => { setTimeout(r, SLOW_MS); });
           return this.plugged ? this.connection() : undefined;
         },
-        requestAdb: async () => { if (!this.plugged) throw new DOMException('No device selected.', 'NotFoundError'); return this.connection(); },
+        requestAdb: async () => { if (!this.plugged) throw noPanel(); return this.connection(); },
       },
       loadKey: async () => ({ publicKey: 'QAAA kiln@test' }) as never,
       openTab: () => ({ location: { href: '' }, closed: false, close() {} }) as unknown as Window,

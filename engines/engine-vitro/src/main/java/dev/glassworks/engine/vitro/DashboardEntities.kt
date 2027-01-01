@@ -44,6 +44,8 @@ internal class DashboardEntities(
     private val usableSettleMs: Long = USABLE_SETTLE_MS,
     private val hardLimitMs: Long = HARD_LIMIT_MS,
     private val connectionBanner: (String?) -> Unit = {},
+    private val shelvedEntities: () -> Set<String> = { emptySet() },
+    private val shelvedFollowsAll: () -> Boolean = { false },
 ) {
     /** The selected view's own entities, and whether it follows every entity. */
     private var selectedRefs: Set<String> = emptySet()
@@ -205,6 +207,34 @@ internal class DashboardEntities(
         }
     }
 
+    fun runtimeEntitiesFor(viewIndex: Int): Set<String> = runtimeByView[viewIndex]?.toSet().orEmpty()
+
+    fun onDashboardRestored(
+        dashboard: DashboardConfig,
+        view: ViewConfig,
+        walked: Boolean,
+        restoredRuntime: Set<String>,
+    ) {
+        reset()
+        deferNextConfig = false
+        dashboardEntitiesFor = dashboard
+        dashboardEntities = CardRouter.dashboardEntities(dashboard, MAX_DASHBOARD_ENTITIES)
+        if (restoredRuntime.isNotEmpty()) {
+            // As [watchRuntime]: what the config names takes none of the places.
+            restoredRuntime.filterTo(runtimeEntities) { dashboardEntities?.contains(it) != true }
+            runtimeByView[view.index] = restoredRuntime.toMutableSet()
+        }
+        selectedIndex = view.index
+        selectedFollowsAll = walked || CardRouter.followsAllEntities(view)
+        selectedRefs = if (selectedFollowsAll) emptySet() else CardRouter.referencedEntities(view)
+        subscribeSelected(additive = true)
+        syncAwaitingFromClient()
+    }
+
+    fun onShelvedEntitiesChanged() {
+        if (!disposed() && dashboardEntitiesFor != null) subscribeSelected(replace = true)
+    }
+
     /** Called from `vitroView.onViewSelected` whenever a view is selected (or rebuilt). */
     fun onViewSelected(view: ViewConfig, dashboard: DashboardConfig?, walkedViews: Set<Int>) {
         selectedIndex = view.index
@@ -223,7 +253,7 @@ internal class DashboardEntities(
             // already fired during a resource hold, return after an HA edit, or a dashboard sharing those entities):
             // deferring there would shrink a live subscription set and trigger an unnecessary resubscribe.
             val alreadyLive = rest.isNotEmpty() && client()?.coversAny(rest) == true
-            val shouldDefer = !selectedFollowsAll && rest.isNotEmpty() && !alreadyLive && (deferNextConfig || prevDeferred === dashboard)
+            val shouldDefer = !selectedFollowsAll && !shelvedFollowsAll() && rest.isNotEmpty() && !alreadyLive && (deferNextConfig || prevDeferred === dashboard)
             deferNextConfig = false
             if (shouldDefer && dashboard != null) {
                 if (prevDeferred !== dashboard) {
@@ -339,7 +369,17 @@ internal class DashboardEntities(
         val covered = !restDeferred && dashboardEntities?.contains(id) == true
         if (!covered && id !in runtimeEntities && runtimeEntities.size >= MAX_RUNTIME_ENTITIES) return
         runtimeByView.getOrPut(viewIndex) { mutableSetOf() }.add(id)
-        if (covered || !runtimeEntities.add(id) || runtimeResubscribe) return
+        if (!covered && runtimeEntities.add(id)) resubscribeSoon()
+    }
+
+    /** A card on the shelf asked for one more of [shelvedEntities]. */
+    fun onShelvedEntityAdded() {
+        if (!disposed()) resubscribeSoon()
+    }
+
+    /** Once for all that are asked for meanwhile. */
+    private fun resubscribeSoon() {
+        if (runtimeResubscribe) return
         runtimeResubscribe = true
         main.postDelayed(runtimeResubscribeTask, RUNTIME_RESUBSCRIBE_MS)
     }
@@ -394,7 +434,7 @@ internal class DashboardEntities(
         val base = if (dashboardEntitiesFor == null && selectedRefs.isEmpty()) deferredFallbackFirst else selectedRefs
         val first = if (extra.isEmpty()) base else base + extra
         when {
-            selectedFollowsAll -> c.followEntities(null)
+            selectedFollowsAll || shelvedFollowsAll() -> c.followEntities(null)
             all != null && !restDeferred -> c.followEntities(all + extra, first = first, additive = !replace)
             else -> c.followEntities(first, first = first, additive = if (replace) false else (additive || all != null))
         }
@@ -477,10 +517,15 @@ internal class DashboardEntities(
 
     private fun extraEntities(): Set<String> {
         val sidebar = sidebarEntities()
+        val shelved = shelvedEntities()
         return when {
-            runtimeEntities.isEmpty() -> sidebar
-            sidebar.isEmpty() -> runtimeEntities
-            else -> runtimeEntities + sidebar
+            runtimeEntities.isEmpty() && shelved.isEmpty() -> sidebar
+            sidebar.isEmpty() && shelved.isEmpty() -> runtimeEntities
+            else -> LinkedHashSet<String>(runtimeEntities.size + sidebar.size + shelved.size).apply {
+                addAll(sidebar)
+                addAll(runtimeEntities)
+                addAll(shelved)
+            }
         }
     }
 

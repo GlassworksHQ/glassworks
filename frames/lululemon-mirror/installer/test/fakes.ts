@@ -120,6 +120,8 @@ export interface FakeMirrorOptions {
   installFails?: string;
   /** the app keeps its device admin when asked to drop it */
   keepsAdmin?: boolean;
+  /** the app isn't running: up to 1.3.0-beta.2, the `remove_admin` that starts it does nothing */
+  notRunning?: boolean;
   /** `pm hide` answers false: the other home app stays, so HOME opens Android's chooser */
   hideFails?: boolean;
   /** the community kiosk: `admin` (as Glass Panes' userdata has it, its device admin on, the default), `app` (admin off),
@@ -179,6 +181,7 @@ export class FakeMirror implements PanelShell {
   accelerometer = 1;
   installed?: number;
   admins = new Set<string>();
+  private started = false;
   /** the Device Owner, once `dpm set-device-owner` made one (the in-place install): stock has none */
   owner?: string;
   /** `Settings.Global.WIFI_ON` */
@@ -284,7 +287,7 @@ export class FakeMirror implements PanelShell {
       return ok(`\tpkg: ${m[2]}\nSuccess\n`);
     }
     if (this.app.admin && cmd === `dpm set-active-admin ${this.app.admin}`) { this.admins.add(this.app.admin); return ok(`Success: Active admin set to component {${this.app.admin}}\n`); }
-    if (cmd === `am start -n ${this.app.activity} --ez remove_admin true`) { if (!o.keepsAdmin && this.app.admin) this.admins.delete(this.app.admin); return ok(`Starting: Intent { cmp=${this.app.activity} (has extras) }\n`); }
+    if (cmd === `am start -n ${this.app.activity} --ez remove_admin true`) { if (o.notRunning && !this.started) this.started = true; else if (!o.keepsAdmin && this.app.admin) this.admins.delete(this.app.admin); return ok(`Starting: Intent { cmp=${this.app.activity} (has extras) }\n`); }
     if ((m = /^dpm set-device-owner (\S+)$/.exec(cmd))) {
       if (!this.installed || this.owner) return { out: 'java.lang.IllegalStateException: Trying to set device owner but device owner is already set.\n', code: 255 };
       this.owner = m[1]!;

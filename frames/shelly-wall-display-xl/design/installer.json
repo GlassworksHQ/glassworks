@@ -36,7 +36,6 @@
         "pick": "Rockchip Loader (2207:350a)"
       },
       "adb": {
-        "title": "One last click and we're in",
         "body": "Your panel is starting its new software. Leave its screen alone while it finishes starting up.",
         "pick": "Blake (2207:0006)"
       },
@@ -50,9 +49,14 @@
       "total": "about 10 minutes",
       "why": "total: the same steps as the S1's install (back up, patch, write, first start, the app), with a 40 MiB boot and a 128 MiB recovery read over USB 2. No timed run from Kiln yet, so no step shows a time"
     },
+    "power": {
+      "title": "Not enough power?",
+      "body": "Put the panel on its powered wall base and leave USB-C connected. A powered 5 V / 3 A USB hub works too.",
+      "before": "If the panel restarts or its screen goes dark, put it on its powered wall base with USB-C still connected."
+    },
     "recoveryNote": {
       "title": "Use a USB-C to USB-A data cable",
-      "body": "Avoid USB-C to USB-C cables. If the panel restarts once the screen turns on, use a powered 5 V / 3 A USB hub or its powered wall base with USB-C connected.",
+      "body": "Avoid USB-C to USB-C cables. If the panel restarts once the screen turns on, put it on its powered wall base and leave USB-C connected. A powered 5 V / 3 A USB hub works too.",
       "scope": "cable"
     },
     "recoveryHelp": {
@@ -118,7 +122,7 @@
   "picker": {
     "label": "XL",
     "needs": [
-      "A USB-C to USB-A data cable (USB-C to USB-C cables can cut power to the panel), ideally through a powered 5 V / 3 A USB hub",
+      "A USB-C to USB-A data cable (USB-C to USB-C cables can cut power to the panel), and its powered wall base or a powered 5 V / 3 A USB hub for the first start",
       "Nothing to open: the top bezel button starts the installer"
     ],
     "wayBack": "Kiln saves a backup of your panel before writing anything, and Undo restores its original software.",

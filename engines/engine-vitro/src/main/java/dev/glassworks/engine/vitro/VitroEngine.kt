@@ -58,6 +58,7 @@ import dev.glassworks.engine.vitro.panels.RecorderStorage
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.camera.pageCameraPlayers
 import dev.glassworks.engine.vitro.camera.CameraTalkPage
+import dev.glassworks.engine.vitro.ui.shelf
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.StrategyPanels
@@ -330,6 +331,7 @@ class VitroEngine(
         @Synchronized
         private fun retireClient(): Int {
             val next = ++clientGeneration
+            shelf.reset() // what it follows was this client's
             if (connectedGeneration != -1) {
                 connectedGeneration = -1
                 connectionWatchers.forEach { runCatching { it(false) } }
@@ -619,43 +621,26 @@ class VitroEngine(
         )
 
         private val entities = DashboardEntities(
-            main = main,
-            client = { client },
-            disposed = { disposed },
-            sidebarEntities = { vitroView.sidebar.entityIds },
-            connectionBanner = vitroView::setConnectionBanner,
-            isAttached = { vitroView.isAttachedToWindow },
-            postOnAnimation = { vitroView.postOnAnimation(it) },
+            main = main, client = { client }, disposed = { disposed },
+            sidebarEntities = { vitroView.sidebar.entityIds }, connectionBanner = vitroView::setConnectionBanner,
+            isAttached = { vitroView.isAttachedToWindow }, postOnAnimation = { vitroView.postOnAnimation(it) },
             setAwaitingOtherViews = { awaiting, notify -> vitroView.scheduler.setAwaitingOtherViewsStates(awaiting, notify) },
+            shelvedEntities = { vitroView.shelf.shelvedEntities() },
+            shelvedFollowsAll = { vitroView.shelf.shelvedFollowsAll() },
         )
-
-        /**
-         * Views of the shown dashboard (by index) where a web island walked `hass.states`: they follow every entity,
-         * as HA's frontend hands a card every state, also when shown again from the cache (the island asks only once).
-         * Cleared with the dashboard.
-         */
-        private val walkedViews: MutableSet<Int> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
 
         /** Bumped with every dashboard config: a walk an island of the previous one reported late is dropped. */
         private var walkGeneration = 0
-
-        /**
-         * A web island on view [viewIndex] of dashboard config [generation] walked `hass.states`: that view follows
-         * every entity. On the main thread.
-         */
-        private fun followAllForIsland(viewIndex: Int, generation: Int = walkGeneration) {
-            // -1: an island outside any view (More Info's), which no view's subscription follows for.
-            if (disposed || viewIndex < 0 || generation != walkGeneration || !walkedViews.add(viewIndex)) return
-            if (client?.everyEntityTooLarge == true) return vitroView.leaveForFrontend()
-            if (viewIndex != vitroView.currentViewIndex) return
-            entities.followAllOnActiveView()
-        }
-
         /** What the page's dialogs follow while they're open, on the current client. */
         private val follows = EntityFollows(main)
-
         /** The islands' registry feed, on the current client ([IslandRegistryFeed]). */
         private val registryFeed = IslandRegistryFeed(main, { disposed }, { client })
+        private val shelf = VitroShelfHost(
+            vitroView, entities, { client }, { disposed },
+            { displayedDashboard }, { displayedDashboard = it }, { lastNativeUrl = it }, ::currentUserId,
+            { walkGeneration }, { walkGeneration = it }, labs::publish, { if (nativeActive) readyWhenBuilt("vitro") },
+        )
+        private fun followAllForIsland(viewIndex: Int, generation: Int = walkGeneration) = shelf.followAllForIsland(viewIndex, generation)
 
         private fun watchRuntimeEntity(id: String) = entities.watchRuntime(id)
 
@@ -751,7 +736,7 @@ class VitroEngine(
                 haUser = { clientFor(sessionSignIn)?.currentUser ?: JSONObject() }, knownUserId = { clientFor(sessionSignIn)?.knownUserId },
                 callService = { d, s, data, target -> reqs.callService(d, s, data, target) { _, _ -> } },
                 watchEntity = { id -> main.post { if (sameSignIn(sessionSignIn)) watchRuntimeEntity(id) } },
-                watchViewEntity = { view, id -> main.post { if (sameSignIn(sessionSignIn) && view.walkGen == walkGeneration) entities.watchRuntime(id, view.viewIndex) } },
+                watchViewEntity = { view, id -> main.post { if (sameSignIn(sessionSignIn)) shelf.watchEntity(view, id) } },
                 loadDisplay = { ids -> clientFor(sessionSignIn)?.loadDisplayFor(ids) ?: false },
                 watchAllEntities = { view -> main.post { if (sameSignIn(sessionSignIn)) followAllForIsland(view.viewIndex, view.walkGen) } },
                 watchRegistries = { onChange -> registryFeed.watch(onChange) },
@@ -862,7 +847,7 @@ class VitroEngine(
             // one answer per server, so only a cold start (or another HA) waits, and only when they land after the config.
             vitroView.holdFirstBuildForResourcesMs = FIRST_RESOURCES_WAIT_MS
             vitroView.onViewSelected = selected@{ v ->
-                entities.onViewSelected(v, vitroView.dashboard, walkedViews)
+                if (!shelf.restoring) entities.onViewSelected(v, vitroView.dashboard, shelf.walkedViews)
                 if (!ownsRoute()) return@selected
                 // A reload comes back to this view, even when it was selected after the initial load.
                 val selectedPath = v.path ?: v.index.toString()
@@ -928,7 +913,7 @@ class VitroEngine(
             vitroView.currentUserId = { currentUserId() }
             vitroView.haOrigin = { currentOrigin }
             vitroView.entityReason = { v -> VitroDrawing.EVERY_ENTITY.takeIf {
-                client?.everyEntityTooLarge == true && (CardRouter.followsAllEntities(v) || v.index in walkedViews) } }
+                client?.everyEntityTooLarge == true && (CardRouter.followsAllEntities(v) || v.index in shelf.walkedViews) } }
             vitroView.walkGen = { walkGeneration }
             main.post { host.onConnect(port) }
         }
@@ -1008,6 +993,7 @@ class VitroEngine(
             if (origin == currentOrigin) client?.refreshToken(force = false) {}
             // Edited while HA's page was up: from what HA answered then, never the views from before it.
             edited.newer(url)?.takeIf { origin == currentOrigin && client != null }?.let { newer ->
+                shelf.evict(origin, dashPath)
                 frontendDashboards.edited(origin to dashPath)
                 currentDashboardPath = dashPath
                 client?.claimDashboard(dashPath)
@@ -1030,7 +1016,7 @@ class VitroEngine(
 
             currentDashboardPath = dashPath
             if (origin == currentOrigin && client != null) {
-                // Keep the current view visible. The host shows its delayed loading bar until signalReady.
+                if (shelf.tryRestore(origin, dashPath, viewPath, pageUrl, rereading != null || rebuildNextConfig)) return
                 client?.fetchDashboard(dashPath)
                 return
             }
@@ -1113,6 +1099,7 @@ class VitroEngine(
          */
         override fun reload() {
             assist.close()
+            shelf.reset()
             // Dashboards that failed to read and islands given up after crashes are tried again (#1549), each island once (#1826).
             frontendDashboards.reload(currentOrigin, ::panelListed)
             vitroView.retryIslandGiveUps()
@@ -1370,11 +1357,18 @@ class VitroEngine(
          * instead of switching to them. A view-level handoff ([VitroView.onWebView]) keeps them: the config is current.
          */
         private fun forgetDisplayed(urlPath: String?) {
+            shelf.evict(currentOrigin, urlPath, invalidateDisplayed = true)
             if (displayedDashboard == (currentOrigin to urlPath)) displayedDashboard = null
         }
 
         /** The dashboard at [urlPath] was edited: a load reads it again, and its header still knows whose it is. */
-        private fun readAgain(urlPath: String?) = (currentOrigin to urlPath).let { if (it == (displayedDashboard ?: rereading)) { displayedDashboard = null; rereading = it } }
+        private fun readAgain(urlPath: String?) = (currentOrigin to urlPath).let {
+            shelf.evict(currentOrigin, urlPath, invalidateDisplayed = true)
+            if (it == (displayedDashboard ?: rereading)) {
+                displayedDashboard = null
+                rereading = it
+            }
+        }
 
         private fun showVitroLayer() {
             val left = fallbackInFront()
@@ -1536,7 +1530,9 @@ class VitroEngine(
                         forgetDisplayed(path)
                         if (nativeActive && path == currentDashboardPath) failed(path, VitroDrawing.ADMIN_ONLY, permanent = true)
                     }
-                    dropStaleHome(); vitroView.refreshHeader()
+                    shelf.evictInaccessible()
+                    dropStaleHome()
+                    vitroView.refreshHeader()
                     vitroView.nativePanel?.let { it.accessChanged(panelListed(it.sidebarPath)) }
                     if (fallbackInFront()) {
                         linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit)
@@ -1720,6 +1716,7 @@ class VitroEngine(
                 if (!forced && displayedDashboard == (currentOrigin to urlPath) && shown != null &&
                     config.source != null && config.source == shown.source
                 ) {
+                    if (!kept) shelf.configConfirmed = true
                     client?.dashboardShown()
                     entities.onUnchangedConfigShown(vitroView.currentViewIndex, vitroView.currentViewBuilt)
                     // Only while the native view owns the page (a view HA's frontend draws signalled ready itself).
@@ -1727,6 +1724,7 @@ class VitroEngine(
                     return
                 }
                 val anotherDashboard = displayedDashboard != (currentOrigin to urlPath)
+                shelf.beforeConfigSwap(displayedDashboard, config, pendingViewPath, anotherDashboard, rereading != null || forced, kept)
                 displayedDashboard = currentOrigin to urlPath
                 // It has a config now (made in HA since it failed): Vitro's to draw again.
                 frontendDashboards -= currentOrigin to urlPath
@@ -1736,8 +1734,6 @@ class VitroEngine(
                 currentUrl?.let { lastNativeUrl = it }
                 // A new config builds new islands; they ask again for what they read.
                 entities.onDashboardConfig(anotherDashboard)
-                walkedViews.clear()
-                walkGeneration++
                 // Another dashboard: the view last built was the old one's, until this one's first is. A new config of the
                 // same one keeps it until the view is built again, so Labs doesn't blink "Nothing on screen yet".
                 if (anotherDashboard) {
@@ -1757,7 +1753,7 @@ class VitroEngine(
                 if (nativeActive) readyWhenBuilt("vitro") else lastNativeUrl = previousNative
             }
 
-            override fun onDashboardEdited(urlPath: String?) = answer { edited.updated(urlPath) }
+            override fun onDashboardEdited(urlPath: String?) = answer { shelf.evict(currentOrigin, urlPath, invalidateDisplayed = true).also { edited.updated(urlPath) } }
             override fun onHomeSettings(settings: JSONObject, version: HomeWelcomeRead.Answer?) = answer { warm.homeWelcome(vitroView.header.welcome.homeSettings(settings, version)) }
             override fun homeVersionWanted() = !warm.homeVersionKept && vitroView.header.welcome.versionWanted
             override fun onEnergyPrefs(prefs: EnergyPrefs) = answer { if (currentDashboardPath == EnergyPanel.PANEL) vitroView.session?.updateEnergyPrefs(prefs, entities::retainRuntime) }
@@ -1794,6 +1790,7 @@ class VitroEngine(
             }
 
             private fun failed(path: String?, why: String, permanent: Boolean) {
+                shelf.evict(currentOrigin, path, invalidateDisplayed = true)
                 warm.forgetDashboard(path) // again: an answer that waited may just have kept it
                 val pageStays = edited.failedAgain(path)
                 if (!pageStays) {
@@ -1812,6 +1809,7 @@ class VitroEngine(
             // As HA's frontend: Overview's route replaced with the Home panel's, which Vitro draws, and Back and Reload go to (#1855).
             override fun onSentToHomePanel(urlPath: String?) = warm.forgetDashboard(urlPath).also {
                 answer {
+                    shelf.evict(currentOrigin, urlPath)
                     warm.forgetDashboard(urlPath)
                     if (urlPath != currentDashboardPath) return@answer edited.unread(urlPath)
                     start.overviewHome = currentOrigin
@@ -1826,6 +1824,7 @@ class VitroEngine(
                 Log.w(logTag, "HA WebSocket disconnected: ${forLog(reason)}")
                 connectionIs(false, generation)
                 post {
+                    shelf.reset()
                     root.cancelRemoval()
                     pendingHome = null
                     entities.onDisconnected(drawn = firstPaintReported)
@@ -1841,7 +1840,7 @@ class VitroEngine(
 
             override fun onEveryEntityTooLarge() {
                 Log.w(logTag, "Home Assistant's states are too large to follow at once: views that need every entity open in its frontend")
-                post { vitroView.leaveForFrontend() }
+                post { shelf.evictFollowsAll().also { vitroView.leaveForFrontend() } }
             }
 
             /** HA's toast for a failed service call, over the dashboard and any sheet, as HA's page shows it. */

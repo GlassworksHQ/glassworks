@@ -75,8 +75,8 @@ What works today:
   provisioning intact). If Android won't start, **Panel won't start? Skip this** on the Remove Glassworks step goes
   straight to recovery mode. Details in [hardware.md](research/hardware.md).
   Use a USB-C to USB-A cable and a USB port with power to spare. Many computer ports are too weak once Android turns
-  the 10.1" screen on, and the panel then keeps restarting. Connect it through a
-  powered USB hub that supplies 5 V / 3 A, or put it on its powered wall base and leave USB-C connected.
+  the 10.1" screen on, and the panel then keeps restarting. Put it on its powered
+  wall base and leave USB-C connected. A powered USB hub that supplies 5 V / 3 A works too.
 - **Hardened USB ADB.** Stock firmware exposes unauthenticated network ADB on TCP port 5555 (`ro.adb.secure=0`).
   Glassworks closes port 5555, enforces `ro.adb.secure=1`, bakes Kiln's installer key into the boot image, and lets
   you approve or revoke USB computers in Manage → Security.
@@ -146,7 +146,7 @@ seeing the panel until you roll the driver back in Device Manager.
 |---|---|
 | **The screen shows the Shelly logo and then an Android robot ("No command") instead of staying dark** | Holding the top bezel button worked, so the bootloader saw your button press—but when the panel does not detect a USB **data** connection from your computer, it boots Android Recovery ("No command") instead of RockUSB Loader. Unplug USB-C and detach the panel from its wall base, switch to a **USB-C to USB-A data cable** plugged into a data USB-A port on your computer (not a charge-only cable, a USB-C to USB-C cable, or a charging-only port), then hold the top end of the upper bezel button while plugging the cable in and let go after about 2 seconds. While the "No command" screen is showing, Kiln and Zadig will not list `2207:350a`. |
 | **`Rockchip Loader (2207:350a)` does not appear in Chrome/Edge, or won't open** | Confirm the panel's screen stayed dark (not normal Android or "No command"). On Windows, complete the [Zadig WinUSB steps](#windows-winusb-driver-with-zadig) for USB ID `2207` `350A`, then unplug and reconnect. On Linux, add the [udev rules](#one-time-setup-for-your-computer) and reconnect. Close any other Kiln tab or `adb` (`adb kill-server`). |
-| **The panel keeps restarting once Android turns the screen on** | Many computer USB ports cannot supply enough current for the 10.1-inch backlight. Connect the USB-C to USB-A cable through a powered **5 V / 3 A** USB hub, or mount the panel on its powered wall base with USB-C still connected once it leaves recovery mode. |
+| **The panel keeps restarting once Android turns the screen on** | Many computer USB ports cannot supply enough current for the 10.1-inch backlight. Once it leaves recovery mode, put the panel on its powered wall base with USB-C still connected. A powered **5 V / 3 A** USB hub between the computer and the USB-C to USB-A cable works too. |
 
 ## Hardware
 

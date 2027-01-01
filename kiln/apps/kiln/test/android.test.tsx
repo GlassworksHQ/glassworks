@@ -16,6 +16,7 @@ import { Screens } from '../src/device/UsbPage';
 import { UsbSession } from '../src/device/usbSession';
 import { kilnFrame as amazonFireTablet } from '@glassworks/amazon-fire-tablet-installer/kiln';
 import { kilnFrame as apolosign } from '@glassworks/apolosign-calendar-installer/kiln';
+import { noPanel } from './closed-list';
 
 it.each([android, apolosign, amazonFireTablet])('$id Undo checks the frame before removing a shared home app', async (frame) => {
   const tablet = new FakeAndroid({ installed: 700 });
@@ -247,6 +248,23 @@ describe('the screens', () => {
     expect(rail().map((r) => r.split(':')[0])).toEqual(['Device', 'Connect', 'Undo', 'Done']);
   });
 
+  it('undo, an app that keeps its device admin: says what to tap on the tablet, then why, and goes on by itself', async () => {
+    const s = await show('undo-admin', 'Deactivate Glassworks on the tablet');
+    expect(document.querySelector('.lede')!.textContent).toBe('In the list on its screen, tap Glassworks, then Deactivate. Kiln goes on by itself after that.');
+    expect(document.querySelector('.lede')!.getAttribute('role')).toBe('status');
+    expect(document.body.textContent).toContain('Android doesn’t remove an app that may turn the screen off until someone deactivates it there.');
+    expect(rail()[2]).toBe('Undo:turn');
+    expect(embers()).toEqual([]); // nothing to click in Kiln
+    expect(s.state.log.join('\n')).toContain('waiting for someone to turn Glassworks (legacy build) off');
+  });
+
+  it('undo, nobody turns the device admin off: stops with what to do first', async () => {
+    const s = await show('undo-admin-kept', 'Undo didn\'t finish');
+    expect(document.body.textContent).toContain('Deactivate Glassworks under “Device admin apps” in Android’s Settings on the tablet, then click Try again. Android doesn’t remove it before that.');
+    expect(s.state.hand).toBeUndefined();
+    expect(embers()).toEqual(['Try again']);
+  });
+
   it('an S1 with debugging on: refused before anything is written, and sent to its own page', async () => {
     const s = await show('own-frame', 'This is an Aqara S1 Plus');
     expect(screen.getByText('Switch to Aqara S1 Plus').getAttribute('href')).toBe('/aqara-s1-plus');
@@ -340,14 +358,14 @@ describe('the session', () => {
     expect(reopen).toHaveBeenCalledTimes(2);
     expect(asked.state.log.filter((l) => /didn't let this browser in yet/.test(l))).toHaveLength(2);
     expect(asked.state.connectError).toBeUndefined();
-    const closed = new AndroidSession({ ...deps(), connect: vi.fn(() => Promise.reject(new DOMException('No device selected.', 'NotFoundError'))), reopen, picked: () => false }, true);
+    const closed = new AndroidSession({ ...deps(), connect: vi.fn(() => Promise.reject(noPanel())), reopen, picked: () => false }, true);
     await closed.connect();
     expect(reopen).toHaveBeenCalledTimes(2);
     expect(closed.state.connectError).toBe('Nothing was picked. Pick the tablet in the browser\'s list, then tap Allow on it.');
   });
 
   it('every screen before the install has a way back: named to Find, the steps to where they came from, Allow to the steps once the ask stopped', async () => {
-    const s = new AndroidSession({ ...deps(), connect: vi.fn(() => Promise.reject(new DOMException('No device selected.', 'NotFoundError'))), picked: () => false }, true);
+    const s = new AndroidSession({ ...deps(), connect: vi.fn(() => Promise.reject(noPanel())), picked: () => false }, true);
     await s.pickApk('a.apk', fakeGenericApk());
     await s.find();
     expect(s.state.screen).toBe('named');

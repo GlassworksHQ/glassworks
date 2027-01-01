@@ -44,12 +44,13 @@ describe('while Kiln waits for the pick', () => {
     await pass(25_000);
     expect(t.s.store.state.ask?.kind).toBe('adb');
     page(t);
-    expect(screen.getByRole('dialog').textContent).toContain('The new software is already on your panel. Take your time: Kiln waits until you pick the panel.');
+    expect(screen.getByRole('dialog').textContent).toContain('Glassworks itself still has to be installed. Take your time: Kiln waits until you pick the panel.');
     expect(screen.getByRole('dialog').textContent).toContain('Does its screen still say it’s starting? That’s fine. Pick the panel, and Kiln goes on.');
-    // a screen reader reads all of it when the sheet opens
-    const read = document.getElementById(screen.getByRole('dialog').getAttribute('aria-describedby')!)!.textContent;
-    expect(read).toContain('Kiln waits until you pick the panel.');
-    expect(read).toContain('That’s fine.');
+    // a screen reader reads all of it when the sheet opens: the sheet's text, then the button, which has the focus, with its line
+    const said = (e: Element) => document.getElementById(e.getAttribute('aria-describedby')!)!.textContent;
+    expect(said(screen.getByRole('dialog'))).toContain('Kiln waits until you pick the panel.');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Pick the panel' }));
+    expect(said(document.activeElement!)).toContain('That’s fine.');
     expect(screen.getByRole('dialog').textContent).not.toContain('Not in the list yet?');
     t.usb.pick = undefined; // the list closed with nothing picked
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Pick the panel' })); await pass(100); });

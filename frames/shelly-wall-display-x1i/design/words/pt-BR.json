@@ -15,7 +15,6 @@
         "body": "Seu painel está pronto para a próxima etapa no instalador temporário do Kiln."
       },
       "adb": {
-        "title": "Um último clique e entramos",
         "body": "Seu painel está iniciando o software novo. Deixe a tela quieta enquanto ele termina de ligar."
       },
       "connect": {
@@ -26,9 +25,14 @@
     "time": {
       "total": "cerca de 10 minutos"
     },
+    "power": {
+      "title": "Falta energia?",
+      "body": "Coloque o painel na base de parede energizada e deixe o USB-C conectado.",
+      "before": "Se o painel reiniciar ou a tela ficar escura, coloque-o na base de parede energizada e deixe o USB-C conectado."
+    },
     "recoveryNote": {
       "title": "Use um cabo de dados USB-C para USB-A",
-      "body": "Cabos USB-C para USB-C não alimentam este painel nem fazem conexão. Use um cabo de dados USB-C para USB-A."
+      "body": "Cabos USB-C para USB-C não alimentam este painel nem fazem conexão. Use um cabo de dados USB-C para USB-A. Se o painel reiniciar quando a tela ligar, coloque-o na base de parede energizada e deixe o USB-C conectado."
     },
     "recoveryHelp": {
       "title": "A tela mostrou o logotipo da Shelly ou um robô do Android (\"No command\")?",

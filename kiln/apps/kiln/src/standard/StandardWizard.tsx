@@ -81,11 +81,11 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
           />
         )
         : s.samePanel ? <SamePanelScreen ask={s.samePanel} session={session} base={base} />
-        : s.screen === 'setup' ? <SetUp {...sp} />
+        : s.screen === 'setup' ? <SetUp {...sp} base={base} />
         : s.screen === 'done' ? <Done {...sp}>{outcome}</Done>
         : s.screen === 'error' ? <Failure s={s} session={session} />
         : <Waiting setup={{ phase: 'waiting', note: '' }} />}
-      <YourTurn s={s} session={session} asks={{ connect: f.connect }} the={f.the} />
+      <YourTurn s={s} session={session} asks={{ connect: f.connect }} the={f.the} named={!!f.listed} />
       <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, f.connect, undefined, f.silent, undefined, session.canUndo)}</p>
     </Shell>
   );

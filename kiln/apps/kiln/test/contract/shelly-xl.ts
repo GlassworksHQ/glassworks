@@ -20,6 +20,7 @@ import type { Step } from '../../src/wizard/routes';
 import {
   Clicks, REFUSED, STALL_MS, UNPLUGGED, body, fastSleep, never, stagedManifest, tick, type Driver, type Knobs, type Look, type Page, type World, type Write,
 } from './harness';
+import { noPanel } from '../closed-list';
 
 const BASE = '/shelly-wall-display-xl';
 const enc = new TextEncoder();
@@ -184,7 +185,7 @@ function world(k: Knobs): World {
         knownFastboot: async () => (mode === 'loader' && x.device.unlocked ? installer() : undefined),
         requestFastboot: async () => { if (mode !== 'loader' || !x.device.unlocked) throw new DOMException('No device selected.', 'NotFoundError'); return installer(); },
         knownAdb: adb,
-        requestAdb: async () => { const p = await adb(); if (!p) throw new DOMException('No device selected.', 'NotFoundError'); return p; },
+        requestAdb: async () => { const p = await adb(); if (!p) throw noPanel(); return p; },
       },
       // the top bezel button held while plugging in USB-C: a cold start, into the Loader
       requestFel: async () => {

@@ -31,6 +31,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -88,73 +89,164 @@ class RelayPaneTest {
     }
     private fun key(ms: Long, code: Int, value: Int) = InputEvent(ms * 1000, InputEvent.EV_KEY, code, value)
 
-    @Test fun wallBaseChangesEveryRelayListAndKeepsNamesAndLoadsAcrossRestarts() {
-        val file = RuntimeEnvironment.getApplication().getSharedPreferences("wall-base", Context.MODE_PRIVATE)
-        val first = CountingRelay(node("0"))
-        val second = CountingRelay(node("1"))
-        val def = RelayDefinition(file, first, hasButtons = false, relay2 = second)
-        fun pane() = RelayPane(ctx, first, null, null, null, config = RelayPrefs(file), buttonCount = 0, relay2 = second)
-        val p = pane()
-        p.start()
-        p.names[2] = "Porch"
-        val stale = p.localRelays.last()
-        val both = p.entities().map { it.objectId }
-        val choice = def.settings(p).single().items.filterIsInstance<SettingsItem.Choice>().single()
-        assertTrue(choice.perPanel)
-        assertTrue(SettingsChange.find(def.settings(p).single(), "wall-base") is SettingsItem.Choice)
-        assertEquals("Wall base", choice.title)
-        assertEquals(listOf("1" to "1 output", "2" to "2 outputs"), choice.options())
-        assertEquals("2", choice.value())
-        choice.save("invalid") { assertFalse(it.isNullOrBlank()) }
-        assertNull(def.prefs.wallBase)
-        choice.save("1") { assertNull(it) }
-        assertEquals(1, relisted)
-        assertEquals("1", choice.value())
-        val single = listOf("relay_1", "switch_input_1", "wall_switch_link", "relay_1_name")
-        for (current in listOf(p, pane())) {
-            current.refresh()
-            assertEquals(single, current.entities().map { it.objectId })
-            assertEquals("Relay 1", current.relayEntity.name)
-            assertEquals(listOf(1), current.localRelays.map { it.number })
-            assertNull(current.relay2On)
-            val page = def.settings(current).single()
-            assertEquals(single.toSet(), page.covers)
-            assertEquals(1, page.items.filterIsInstance<SettingsItem.Switch>().count { it.perPanel })
-            assertEquals(1, page.items.filterIsInstance<SettingsItem.Group>().single().items.size)
-        }
-        stale.set(true)
-        p.setRelay2(true)
-        choice.save("1") { assertNull(it) }
-        assertEquals(1, relisted)
-        choice.save("2") { assertNull(it) }
-        assertEquals(2, relisted)
-        assertEquals(both, p.entities().map { it.objectId })
-        assertEquals(both, pane().entities().map { it.objectId })
-        assertEquals("Porch", p.localRelays.last().name())
-        assertEquals(false, p.relay2On)
-        assertEquals(0, first.writes + second.writes)
-        p.localRelays.last().set(true)
-        assertEquals(1, second.writes)
-        p.stop()
+    private val one = listOf("relay_1", "switch_input_1", "wall_switch_link", "relay_1_name")
+    private val both = listOf("relay_1", "relay_2", "switch_input_1", "wall_switch_link", "relay_1_name", "relay_2_name")
+
+    /** A Shelly i-series pane: two active-low test nodes, no bezel buttons, and a base that says [report]. */
+    private inner class BaseRig(first: String = "1", second: String = "1", var report: String?) {
+        val relay1 = CountingRelay(node(first))
+        val relay2 = CountingRelay(node(second))
+        val input = FakeInput()
+        var asked = 0
+        private val file = RuntimeEnvironment.getApplication().getSharedPreferences("wall-base", Context.MODE_PRIVATE)
+        val def = RelayDefinition(file, relay1, hasButtons = false, relay2 = relay2)
+        val pane = RelayPane(ctx, relay1, input, null, null, config = def.prefs, buttonCount = 0, relay2 = relay2, baseReport = { asked++; report })
+
+        val ids get() = pane.entities().map { it.objectId }
+        val numbers get() = pane.localRelays.map { it.number }
+        private val items get() = def.settings(pane).single().items
+        val row get() = items.filterIsInstance<SettingsItem.Info>().single { it.title() == "Wall base" }.detail()
+        val note get() = items.filterIsInstance<SettingsItem.Note>().singleOrNull()?.text()
+        val titles get() = items.map(SettingsChange::titleOf)
+        val covers get() = def.settings(pane).single().covers
+        val writes get() = relay1.writes + relay2.writes
     }
 
-    @Test fun neverHideASecondOutputThatIsLiveOrCannotBeChecked() {
-        val file = RuntimeEnvironment.getApplication().getSharedPreferences("live-base", Context.MODE_PRIVATE)
-        val first = CountingRelay(node("1"))
-        val second = CountingRelay(node("1"))
-        val def = RelayDefinition(file, first, hasButtons = false, relay2 = second)
-        val p = RelayPane(ctx, first, null, null, null, config = def.prefs, buttonCount = 0, relay2 = second)
-        p.refresh()
-        val choice = def.settings(p).single().items.filterIsInstance<SettingsItem.Choice>().single()
-        for (state in listOf("0", "?")) {
-            second.file.writeText(state)
-            choice.save("1") { assertFalse(it.isNullOrBlank()) }
-            assertEquals("2", choice.value())
-            assertEquals(2, p.localRelays.size)
-            assertEquals(second.read(), p.relay2On)
+    @Test fun eachBaseListsOnlyTheRelaysItHas() {
+        val unplugged = "If you change the wall base, restart the panel."
+        for ((report, ids, name, note) in listOf(
+            listOf("166", one, "One output", null),
+            listOf("300", both, "Two outputs", null),
+            listOf("400", listOf("switch_input_1"), "Dimmer", "Glassworks can't control the dimmer yet."),
+            listOf("3300", listOf("switch_input_1"), "None", unplugged),
+            listOf("", both, "Not detected", "Both relays stay available. $unplugged"),
+            listOf("garbage", both, "Not detected", "Both relays stay available. $unplugged"),
+        )) {
+            val rig = BaseRig(report = report as String)
+            assertEquals("$report: before it starts", ids, rig.ids)
+            rig.pane.start()
+            assertEquals("$report: entities", ids, rig.ids)
+            assertEquals("$report: lamps", rig.ids.mapNotNull { Regex("relay_(\\d)").matchEntire(it)?.groupValues?.get(1)?.toInt() }, rig.numbers)
+            assertEquals("$report: the row", name, rig.row)
+            assertEquals("$report: under it", note, rig.note)
+            assertEquals("$report: the page covers them", rig.ids.toSet(), rig.covers)
+            assertEquals("$report: one switch each", rig.numbers.map { "Relay $it" }, rig.titles.filter { Regex("Relay \\d").matches(it) })
+            assertEquals("$report: linked only to a relay", "relay_1" in rig.ids, "Link wall switch to relay" in rig.titles)
+            rig.pane.stop()
+            assertEquals("$report: nothing switched", 0, rig.writes)
         }
-        assertEquals(0, relisted)
-        assertEquals(0, first.writes + second.writes)
+        assertEquals("known from the start, so never listed again", 0, relisted)
+    }
+
+    @Test fun theBaseIsReadNotChosen() {
+        val rig = BaseRig(report = "166")
+        val page = rig.def.settings(rig.pane).single()
+        assertTrue(page.items.none { it is SettingsItem.Choice || it is SettingsItem.Action })
+        assertNull("nothing to post", SettingsChange.find(page, "wall-base"))
+        // What a build from before this had saved.
+        RuntimeEnvironment.getApplication().getSharedPreferences("wall-base", Context.MODE_PRIVATE).edit().putString("wall_base", "2").commit()
+        assertEquals(one, BaseRig(report = "166").ids)
+    }
+
+    @Test fun aRelayTheBaseLacksIgnoresEveryCommand() {
+        for (report in listOf("166", "400", "3300")) {
+            val rig = BaseRig(report = report)
+            rig.pane.start()
+            rig.pane.setRelay2(true)
+            if (report != "166") {
+                rig.pane.setRelay(true)
+                rig.pane.toggleRelay()
+                val before = published
+                rig.input.push(key(1_000, KEY_F11, DOWN))
+                assertNotNull("the wall switch still reports", rig.pane.switchClosed)
+                assertEquals(before + 1, published)
+                assertNull(rig.pane.relayOn)
+            }
+            assertEquals(report, 0, rig.writes)
+            assertNull(rig.pane.relay2On)
+            rig.pane.stop()
+        }
+    }
+
+    @Test fun aRelayThatIsOnKeepsItsControlUntilItIsOff() {
+        // "0" is on for these test nodes, "?" can't be read.
+        for (live in listOf("0", "?")) {
+            relisted = 0
+            val rig = BaseRig(second = live, report = "166")
+            rig.pane.start()
+            rig.pane.refresh()
+            assertEquals(both, rig.ids)
+            assertEquals("One output", rig.row)
+            assertEquals("A relay that's on or can't be read keeps its control until it's off.", rig.note)
+            assertEquals(0, relisted)
+            assertEquals("nothing switches it off by itself", 0, rig.writes)
+            if (live == "0") rig.pane.setRelay2(false) else rig.relay2.file.writeText("1")
+            rig.pane.refresh()
+            assertEquals(one, rig.ids)
+            assertNull(rig.note)
+            assertEquals("Home Assistant hears it once", 1, relisted)
+            // Whatever the node says now, a control that went doesn't come back while the panel runs.
+            rig.relay2.file.writeText("0")
+            rig.pane.refresh()
+            assertEquals(one, rig.ids)
+            assertEquals(1, relisted)
+            rig.pane.stop()
+        }
+        val none = BaseRig(first = "0", report = "3300")
+        assertEquals("only the one that is on", listOf(1), none.numbers)
+        none.pane.setRelay(false)
+        none.pane.refresh()
+        assertEquals(listOf("switch_input_1"), none.ids)
+    }
+
+    @Test fun aLateAnswerFromTheFrameAgentIsTakenAndThenNoLongerAskedFor() {
+        val rig = BaseRig(report = null)
+        rig.pane.start()
+        assertEquals("both until it's known", both, rig.ids)
+        rig.report = "166"
+        rig.pane.refresh()
+        assertEquals(one, rig.ids)
+        assertEquals(1, relisted)
+        val asked = rig.asked
+        repeat(5) { rig.pane.refresh() }
+        assertEquals(asked, rig.asked)
+
+        val silent = BaseRig(report = null)
+        silent.pane.start()
+        repeat(200) { silent.pane.refresh() }
+        assertEquals("it stops asking", 25, silent.asked)
+        assertEquals(both, silent.ids)
+        assertEquals("Not detected", silent.row)
+    }
+
+    @Test fun aLateAnswerLeavesARelayThatIsOnItsControl() {
+        // "0" is on for these test nodes, "?" can't be read.
+        for (live in listOf("0", "?")) {
+            relisted = 0
+            val rig = BaseRig(second = live, report = null)
+            rig.pane.start()
+            rig.report = "166"
+            rig.pane.refresh()
+            assertEquals("One output", rig.row)
+            assertEquals("A relay that's on or can't be read keeps its control until it's off.", rig.note)
+            assertEquals(both, rig.ids)
+            assertEquals(listOf(1, 2), rig.numbers)
+            assertEquals("the same list as before", 0, relisted)
+            assertEquals(0, rig.writes)
+            rig.relay2.file.writeText("1")
+            rig.pane.refresh()
+            assertEquals(one, rig.ids)
+            assertEquals(listOf(1), rig.numbers)
+            assertEquals(1, relisted)
+            assertEquals(0, rig.writes)
+            rig.pane.stop()
+        }
+    }
+
+    @Test fun namesStayWithTheirRelay() {
+        BaseRig(report = "300").pane.names[2] = "Porch"
+        assertEquals(one, BaseRig(report = "166").ids)
+        assertEquals("Porch", BaseRig(report = "300").pane.localRelays.last().name())
     }
 
     @Test fun startingAndStoppingNeverWritesTheRelayOrLeds() {
@@ -484,7 +576,7 @@ class RelayPaneTest {
         val section = def.settings(p).single()
         val infos = section.items.filterIsInstance<SettingsItem.Info>()
         assertEquals(
-            listOf("Wall switch" to "Not changed since the pane started"),
+            listOf("Wall base" to "Not detected", "Wall switch" to "Not changed since the pane started"),
             infos.map { it.title() to it.detail() },
         )
         val rows = section.items.filterIsInstance<SettingsItem.Switch>().take(2)

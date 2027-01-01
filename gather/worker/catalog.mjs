@@ -7,6 +7,20 @@ const root = new URL('../../frames/', import.meta.url);
 // The inbox only accepts names from the frame's published recipe. Build the same English
 // diagnostic vocabulary as Kiln so the service never needs to trust a client-supplied log.
 const reportWords = Object.fromEntries(Object.entries(english).filter(([key]) => key.startsWith('diagnosis.')));
+const kiln = new URL('../../kiln/apps/kiln/src/i18n/catalogs/kiln/', import.meta.url);
+// What we can ask and why, in the language of the mail that carries it, in the words Kiln shows it with.
+const question = 'handoff.question.';
+const reportQuestions = Object.fromEntries(
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Kiln's own catalogs, a fixed folder inside this repo
+  readdirSync(kiln)
+    .filter((file) => file.endsWith('.json'))
+    .map((file) => {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- a file just listed there
+      const words = { ...english, ...JSON.parse(readFileSync(new URL(file, kiln))) };
+      const kinds = Object.keys(words).filter((key) => key.startsWith(question)).map((key) => key.slice(question.length));
+      return [file.slice(0, -5), Object.fromEntries(kinds.map((kind) => [kind, { text: words[question + kind], reason: words['handoff.reason.' + kind] }]))];
+    }),
+);
 const reportFiles = {};
 const assets = new URL('public/frames/', import.meta.url);
 // eslint-disable-next-line security/detect-non-literal-fs-filename -- build output folder at a fixed path inside this repo
@@ -66,7 +80,8 @@ writeFileSync(
   new URL('src/local-catalog.mjs', import.meta.url),
   'export const frames = ' + JSON.stringify(frames) + ';\n'
     + 'export const reportFiles = ' + JSON.stringify(reportFiles) + ';\n'
-    + 'export const reportWords = ' + JSON.stringify(reportWords) + ';\n',
+    + 'export const reportWords = ' + JSON.stringify(reportWords) + ';\n'
+    + 'export const reportQuestions = ' + JSON.stringify(reportQuestions) + ';\n',
 );
 
 // Keep React and the shared Kiln renderer out of the private check and room clients.

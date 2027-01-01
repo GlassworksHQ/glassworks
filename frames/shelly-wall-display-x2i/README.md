@@ -51,12 +51,21 @@ Loader entry, full Kiln WebUSB install with 4-orientation `RSCE` splashes, app p
 persistence, overlays, dual active-high relays, sensors, and full end-to-end Undo (back to stock Shelly
 Stargate with `shellyCloudDeviceKey` intact) are all verified on a real X2i (`vJenna.7e9d5e6`).
 
-On the panel or in Manage, open **Relay → Wall base** and choose **1 output** for the included base.
-The default is **2 outputs** so existing installations keep both controls. Choosing one hides relay 2
-and its name on the panel, in Manage and in Home Assistant. When you choose **1 output**, the app
-checks relay 2. If it's on or the app can't read its state, the app keeps both controls.
-Changing the setting never switches a load. Choose **2 outputs** to bring back the second control
-and its saved name.
+The panel finds its wall base by itself, so there's nothing to set. **Relay**, on the panel or in Manage, shows it as
+**Wall base**, and Home Assistant gets a switch for each relay the base has:
+
+| Wall base | Relay controls |
+|---|---|
+| One output (the included base) | Relay 1 |
+| Two outputs | Relay 1 and relay 2 |
+| Dimmer | None. Glassworks can't control the dimmer yet |
+| None (the panel runs on USB) | None |
+| Not detected | Relay 1 and relay 2, so a working control never disappears |
+
+Shelly's firmware measures the base once, when the panel starts, so restart the panel if you change the base while it
+runs on USB. A relay that is on, or can't be read, keeps its control until it's off. Glassworks never switches a relay
+because of the base it found. We've checked the one-output base on a real X2i; the other three come from Shelly's own app
+([how it works](../shelly-wall-display-x1i/research/wall-base.md)).
 
 ### Entering RockUSB Loader (no disassembly)
 
@@ -121,6 +130,7 @@ seeing the panel until you roll the driver back in Device Manager.
 |---|---|
 | **The screen shows the Shelly logo and then an Android robot ("No command") instead of staying dark** | U-Boot saw the recovery trigger, but did not detect a USB **data** connection from your computer, so it booted Android Recovery ("No command") instead of RockUSB Loader. Unplug USB-C and detach the panel from its power base, switch to a **USB-C to USB-A data cable** plugged into a data USB-A port on your computer (USB-C to USB-C and charge-only cables will not work), and try again. While the "No command" screen is showing, Kiln and Zadig will not list `2207:330d`. |
 | **`Rockchip Loader (2207:330d)` does not appear in Chrome/Edge, or won't open** | Confirm the panel's screen stayed dark and that you are using a USB-C to USB-A data cable. On Windows, complete the [Zadig WinUSB steps](#windows-winusb-driver-with-zadig) for USB ID `2207` `330D`, then unplug and reconnect. On Linux, add the [udev rules](#one-time-setup-for-your-computer) and reconnect. Close any other Kiln tab or `adb` (`adb kill-server`). |
+| **The panel keeps restarting once Android turns the screen on** | The computer's USB port may not supply enough power. Once it leaves recovery mode, put the panel on its powered wall base with USB-C still connected. |
 
 ### Hardware support
 

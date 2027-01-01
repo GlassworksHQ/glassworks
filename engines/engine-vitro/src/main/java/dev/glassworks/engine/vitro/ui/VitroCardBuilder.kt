@@ -342,7 +342,8 @@ internal fun VitroView.makeCard(
         // Filters can replace their inner card after the view's last visibility update.
         if (buildFrames.get() == null) {
             val root = viewCache[insideCard.scope.build.viewIndex]
-            if (root != null && viewCache.cardsHidden[root] == true) setWaiting(view, true)
+            // On the shelf, that index is a view of the dashboard on screen.
+            if (insideCard.scope.gate?.isAway == true || root != null && viewCache.cardsHidden[root] == true) setWaiting(view, true)
         }
         view
     }

@@ -66,8 +66,9 @@ object HaCssGrid {
      * contributions are both their height (a block's are). Items one row tall size their row (its base size and growth
      * limit). Then, by span, the items that span several rows add what they lack: to the base sizes first, equally among
      * the rows still under their growth limit (a row nothing sizes has none), then past those limits, equally; then to
-     * the growth limits, equally among the rows that have none yet. A row nothing sized is its base size; every row ends
-     * at its growth limit, since the grid's height is its content.
+     * the growth limits, equally among the rows that have none yet. Every row such an item spans has a limit from then
+     * on, its base size where nothing was lacking: a taller item beside it grows the rows still without one. A row
+     * nothing sized is its base size; every row ends at its growth limit, since the grid's height is its content.
      */
     fun rows(count: Int, items: List<Item>, gap: Int): IntArray = rows(count, items, gap.toDouble())
 
@@ -76,12 +77,17 @@ object HaCssGrid {
     /** [rows] before rounding, from the items' [Item.exact] heights ([exact]) or their whole ones. */
     fun rowsExact(count: Int, items: List<Item>, gap: Int, exact: Boolean = true): DoubleArray = rowsExact(count, items, gap.toDouble(), exact)
 
-    /** [rows] before rounding, with fractional [gap] px kept unrounded until edges are placed (#4767). */
-    fun rowsExact(count: Int, items: List<Item>, gap: Double, exact: Boolean = true): DoubleArray {
+    /**
+     * [rows] before rounding, with fractional [gap] px kept unrounded until edges are placed (#4767). [fixed] gives the rows
+     * with a height of their own (`40px`), NaN for an `auto` one; null is `auto` for all. Such a row never grows: what a card
+     * across it lacks goes to the `auto` rows it spans.
+     */
+    fun rowsExact(count: Int, items: List<Item>, gap: Double, exact: Boolean = true, fixed: DoubleArray? = null): DoubleArray {
         val inf = Double.POSITIVE_INFINITY
-        val base = DoubleArray(count)
-        val limit = DoubleArray(count) { inf }
-        for (item in items) if (item.span == 1 && item.row < count) {
+        fun auto(row: Int) = fixed == null || fixed[row].isNaN()
+        val base = DoubleArray(count) { r -> fixed?.get(r)?.takeUnless(Double::isNaN) ?: 0.0 }
+        val limit = DoubleArray(count) { r -> if (auto(r)) inf else base[r] }
+        for (item in items) if (item.span == 1 && item.row < count && auto(item.row)) {
             val h = if (exact) item.exact else item.height.toDouble()
             base[item.row] = max(base[item.row], h)
             limit[item.row] = if (limit[item.row] == inf) h else max(limit[item.row], h)
@@ -94,10 +100,11 @@ object HaCssGrid {
             for (item in group) {
                 val tracks = item.row until item.row + item.span
                 var space = (if (exact) item.exact else item.height.toDouble()) - tracks.sumOf { t -> base[t] } - gap * (item.span - 1)
-                if (space <= 0) continue
+                val growing = tracks.filter(::auto)
+                if (space <= 0 || growing.isEmpty()) continue
                 val inc = DoubleArray(count)
                 while (space > 1e-9) {
-                    val open = tracks.filter { t -> base[t] + inc[t] < limit[t] - 1e-9 }
+                    val open = growing.filter { t -> base[t] + inc[t] < limit[t] - 1e-9 }
                     if (open.isEmpty()) break
                     val share = space / open.size
                     for (t in open) {
@@ -106,26 +113,29 @@ object HaCssGrid {
                         space -= add
                     }
                 }
-                if (space > 1e-9) for (t in tracks) inc[t] += space / item.span
-                for (t in tracks) planned[t] = max(planned[t], inc[t])
+                if (space > 1e-9) for (t in growing) inc[t] += space / growing.size
+                for (t in growing) planned[t] = max(planned[t], inc[t])
             }
             for (r in 0 until count) {
                 base[r] += planned[r]
                 if (limit[r] < base[r]) limit[r] = base[r]
             }
-            // The growth limits: a row with none yet takes the share; past that, every row spanned.
+            // The growth limits: a row with none yet takes the share; past that, every `auto` row spanned.
             val plannedLimit = DoubleArray(count)
+            val spanned = BooleanArray(count)
             for (item in group) {
                 val tracks = item.row until item.row + item.span
+                for (t in tracks) spanned[t] = true
                 fun affected(t: Int) = if (limit[t] == inf) base[t] else limit[t]
                 val space = (if (exact) item.exact else item.height.toDouble()) - tracks.sumOf { t -> affected(t) } - gap * (item.span - 1)
                 if (space <= 0) continue
-                val open = tracks.filter { t -> limit[t] == inf }.ifEmpty { tracks.toList() }
+                val open = tracks.filter { t -> limit[t] == inf }.ifEmpty { tracks.filter(::auto) }
                 for (t in open) plannedLimit[t] = max(plannedLimit[t], space / open.size)
             }
             for (r in 0 until count) {
                 if (limit[r] == inf) {
-                    if (plannedLimit[r] > 0) limit[r] = base[r] + plannedLimit[r]
+                    // §11.5.1, step 3: with nothing planned too, the limit is the base size.
+                    if (spanned[r]) limit[r] = base[r] + plannedLimit[r]
                 } else {
                     limit[r] += plannedLimit[r]
                 }

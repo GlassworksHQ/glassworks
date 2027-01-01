@@ -1,6 +1,6 @@
 // Emails about a reply to a private report: who gets one, its links, and the one call to Resend.
-// Nothing here logs an address, a link or a mail. The text is fixed (mail-look.mjs, mail-words.mjs): it never holds
-// anything from a report. Without all three secrets there is no email, and everything else works as before.
+// Nothing here logs an address, a link or a mail. Its words are fixed (mail-look.mjs, mail-words.mjs), but for our own reply
+// or question: never anything else from a report. Without all three secrets there is no email, and everything else works as before.
 import { languages } from './mail-words.mjs';
 import { look } from './mail-look.mjs';
 
@@ -8,9 +8,12 @@ const sender = { name: 'Glassworks', address: 'hi@help.glassworks.dev' };
 const minute = 60_000;
 /** Sent this long after our message, so someone who is looking at their receipt gets none. */
 export const wait = 5 * minute;
-/** How long the link in a mail opens the report. */
-export const linkLife = 3 * 24 * 60 * minute;
+/** How long the link in a mail opens the report, as often as needed and in any browser. */
+export const linkLife = 7 * 24 * 60 * minute;
+/** `report`: mails about one report until its owner answers by email, which shows that the address is theirs. */
 export const limits = { report: 5, address: 5, day: 50 };
+/** Answers by email: in a report, and in all of them on a UTC day. */
+export const answerLimits = { report: 20, day: 200 };
 /** Resend forgets an idempotency key after a day, so no mail is tried for longer. */
 export const tryFor = 23 * 60 * minute;
 /** A new link can be asked for with a report's id alone, so it comes at most this often. */
@@ -19,6 +22,12 @@ const pauses = [1, 5, 30, 120, 360].map((n) => n * minute);
 
 /** Without the webhook we'd never hear of a bounce or a complaint, so then nothing is sent either. */
 export const mailReady = (env) => !!env.RESEND_API_KEY && !!env.MAIL_KEY && !!env.RESEND_WEBHOOK_SECRET;
+/** The domain whose mail comes to this Worker (mail-in.mjs). Without one, nobody can answer by email and no mail says so. */
+export const replyDomain = (env) => (env.MAIL_REPLY_DOMAIN ?? '').toLowerCase();
+export function replyReady(env) {
+  const labels = replyDomain(env).split('.');
+  return mailReady(env) && labels.length > 1 && labels.every((label) => /^[a-z0-9-]+$/.test(label));
+}
 export const mailLanguage = (value) => typeof value === 'string' && languages.includes(value);
 
 const hex = (bytes) => Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, '0')).join('');
@@ -32,17 +41,22 @@ async function keyed(env, text) {
   );
   return hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text)));
 }
+/** For addresses: only A to Z. `toLowerCase` also turns look-alikes of other scripts into our letters. */
+export const lowerAscii = (text) => text.replace(/[A-Z]/g, (c) => c.toLowerCase());
 /** An address in the counts of a day and on the "never again" list. Only our key could tell whose it is. */
-export const who = (env, address) => keyed(env, 'who:' + address.toLowerCase());
-// Both links of a mail are worked out from the key and the mail's own random id, so a retry has the same ones, and no
+export const who = (env, address) => keyed(env, 'who:' + lowerAscii(address));
+// Both links of a mail and its address for an answer are worked out from the key and the mail's own random id, so a
+// retry has the same ones, and no
 // other mail ever does. Only their hashes are stored. The report's id in front lets Kiln find a receipt it has.
 export async function mailTokens(env, id, report) {
-  const [open, stop] = await Promise.all([keyed(env, 'open:' + id), keyed(env, 'stop:' + id)]);
-  return { open: report + open.slice(0, 48), stop: report + stop.slice(0, 48) };
+  const parts = ['open:' + id, 'stop:' + id, 'answer:' + id, 'thread:' + report];
+  const [open, stop, answer, thread] = await Promise.all(parts.map((part) => keyed(env, part)));
+  return { open: report + open.slice(0, 48), stop: report + stop.slice(0, 48), answer: answer.slice(0, 40), thread: thread.slice(0, 40) };
 }
+export const answerHash = async (token) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
 export async function tokenHash(token) {
   if (typeof token !== 'string' || !/^[a-f0-9]{80}$/.test(token)) return;
-  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
+  return answerHash(token);
 }
 function same(a, b) {
   const left = new TextEncoder().encode(a),
@@ -75,8 +89,8 @@ export const tomorrow = (now) => days(now, 1) + 5 * minute;
  * Sends one mail: { sent: true }, or { again: 'soon' | 'tomorrow' }, or {} when trying again can't help. With `none`,
  * Resend turned this request away because of its limits. Otherwise a mail that is tried again may have gone out already.
  */
-export async function sendMail(env, { address, language, key, ...links }) {
-  const { subject, html, text, pictures } = look('report', language, links);
+export async function sendMail(env, { address, language, key, said, ...links }) {
+  const { subject, html, text, pictures } = look('report', language, links, said);
   try {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -88,13 +102,16 @@ export async function sendMail(env, { address, language, key, ...links }) {
       body: JSON.stringify({
         from: `${sender.name} <${sender.address}>`,
         to: [address],
-        subject,
+        ...(said.answer && { reply_to: [said.answer] }),
+        subject: said.subject ?? subject,
         html,
         text,
         headers: {
           'List-Unsubscribe': '<' + links.stop + '>',
           'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
           'Auto-Submitted': 'auto-generated',
+          // One conversation in the mail app: a first message that never existed, then what the owner sent.
+          ...(said.thread && { 'In-Reply-To': said.thread.at(-1), References: said.thread.join(' ') }),
         },
         attachments: pictures,
         // Our own id of this mail. Resend's events bring it back.
