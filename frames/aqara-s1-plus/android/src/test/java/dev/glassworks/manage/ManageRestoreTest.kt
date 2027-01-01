@@ -50,6 +50,8 @@ class ManageRestoreTest {
     private var privacy = false
     private var refuses = false
     private val tries = ArrayList<String>()
+    /** What the screen did with nobody there while the photos' source was set. */
+    private var modeMeanwhile = ""
     private val f = ManageFixture()
     private val b = f.Browser().also { it.signInWithHa() }
 
@@ -62,7 +64,7 @@ class ManageRestoreTest {
             f.status.copy(
                 sections = listOf(SettingsPlace.DASHBOARD, SettingsPlace.SCREEN, SettingsPlace.APPEARANCE).map(s::getValue) + listOf(
                     SettingsSection("shard_photos", "Photos", listOfNotNull(
-                        choice("Source", { source }, listOf("ha", "immich")) { source = it; null },
+                        choice("Source", { source }, listOf("ha", "immich")) { source = it; modeMeanwhile = prefs.screenMode; null },
                         if (source == "immich") switch("Videos", { videos }) { videos = it; null } else null,
                     )),
                     SettingsSection("assist", "Voice", if (!voice) emptyList() else listOf(
@@ -89,8 +91,7 @@ class ManageRestoreTest {
     private fun page() = b.get(ManageBackup.PATH).text()
     private fun boxes(html: String) = Regex("name=\"(r\\d+)\" value=\"1\"( checked)?><div><b>([^<]*)</b>").findAll(html).associate { it.groupValues[3] to (it.groupValues[1] to it.groupValues[2].isNotEmpty()) }
     /** Presses Restore with what the page checked, without [unchecked] and with [also]. */
-    private fun restore(vararg unchecked: String, also: List<String> = emptyList()): String {
-        val html = page()
+    private fun restore(vararg unchecked: String, also: List<String> = emptyList(), html: String = page()): String {
         val hidden = Regex("<input type=\"hidden\" name=\"([^\"]+)\" value=\"([^\"]*)\">").findAll(html.substringAfter("class=\"bkr\"")).associate { it.groupValues[1] to it.groupValues[2] }
         tries.clear()
         assertEquals(303, b.post(ManageBackup.RESTORE, hidden + boxes(html).filter { (label, box) -> box.second && label !in unchecked || label in also }.values.associate { it.first to "1" }).status)
@@ -188,13 +189,44 @@ class ManageRestoreTest {
         assertEquals(true to "jarvis", voice to word)
     }
 
+    /** The pane came on between the page and the press: the person still saw only the file's words for its settings. */
+    @Test fun whatThePageSaidCountsNotWhatThePanelHasByThen() {
+        word = "jarvis"; speaker = "bedroom"
+        // 1.3's betas didn't say what's one panel's own.
+        val file = download().replace("\"Voice › Wake word\"", "\"Voice › Volume\"").lines().filterNot { "\"own\": true" in it }.joinToString("\n")
+        word = "nabu"; speaker = "kitchen"; voice = false
+        upload(file)
+        val seen = page()
+        assertEquals(listOf(true, true), listOf("Voice › Volume", "Voice › Play replies on").map { boxes(seen).getValue(it).second })
+        voice = true
+        val after = restore(html = seen)
+        assertEquals("nabu" to "kitchen", word to speaker)
+        assertEquals("offered as what they are", listOf(true, false), listOf("Voice › Wake word", "Voice › Play replies on").map { boxes(after).getValue(it).second })
+    }
+
+    /** Only Auto brightness going off brings up the brightness set by hand: nothing else is worth promising, or waiting for. */
+    @Test fun brightnessIsOnlyPromisedWithAutoBrightnessGoingOff() {
+        prefs.autoBrightness = false; prefs.manualBrightness = 0.4f; prefs.screenMode = "presence"
+        val file = download()
+        prefs.autoBrightness = true; prefs.screenMode = "always"
+        upload(file)
+        assertTrue("Screen › Brightness" in boxes(page()))
+        // From a panel without a light sensor: it has no such switch.
+        upload(file.replace("\"key\": \"Auto brightness\"", "\"key\": \"Another\""))
+        val review = page()
+        assertTrue("Screen › Sleep mode" in boxes(review))
+        assertFalse("Screen › Brightness" in boxes(review))
+        assertTrue("Screen › Brightness" in review)
+    }
+
     /** A time to turn off after is what takes a screen out of None: not when the person left Sleep mode out. */
     @Test fun anIdleTimeWithoutItsSleepModeLeavesAScreenThatStaysOn() {
-        prefs.screenMode = "presence"; prefs.idleOffSec = 300
+        prefs.screenMode = "presence"; prefs.idleOffSec = 300; source = "immich"
         val file = download()
-        prefs.screenMode = "always"; prefs.idleOffSec = 120
+        prefs.screenMode = "always"; prefs.idleOffSec = 120; source = "ha"
         upload(file)
         restore("Screen › Sleep mode")
+        assertEquals("not even while the rest is set: a screen nobody touched would go off at once", "always", modeMeanwhile)
         assertEquals("always" to 300, prefs.screenMode to prefs.idleOffSec)
         restore()
         assertEquals("checked, it's as in the file", "presence" to 300, prefs.screenMode to prefs.idleOffSec)

@@ -95,9 +95,9 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                 )
             }
         }
-        val changing = rows.filter { it.state == State.CHANGE || it.state == State.OWN }.map { it.entry.section }.toSet()
+        val changes = rows.filter { it.state == State.CHANGE || it.state == State.OWN }.map { it.entry }
         return Plan(rows.map { r ->
-            if (r.state != State.MISSING || r.entry.section !in changing || !mayCome(r.entry)) r
+            if (r.state != State.MISSING || !mayCome(r.entry, changes)) r
             else Row(r.id, r.entry, absent(r.entry, State.WITH), r.label, then = r.then)
         }, same)
     }
@@ -115,6 +115,9 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         e.kind == "switch" -> if (e.value == ON) manageText("manage.on") else manageText("manage.off")
         else -> e.shown ?: e.value.ifBlank { manageText("manage.panels.none") }
     }
+
+    /** Whether [row], now that this panel has it, is what the list said in the file's words while it hadn't. */
+    fun asListed(row: Row) = row.label == row.entry.label && (row.entry.shown == null || row.then == plain(row.entry))
 
     private fun screen(key: String) = entries.firstOrNull { it.section == CoreSettings.SCREEN && it.key == key }?.value
 
@@ -211,10 +214,18 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         }
 
         /**
-         * Whether another change can bring up [e], which this panel doesn't show. The app's own sections always list all they
-         * have ([CoreSettings.apiRows]), but for the brightness set by hand.
+         * Whether one of [changes] can bring up [e], which this panel doesn't show. The app's own sections always list all they
+         * have ([CoreSettings.apiRows]), but for the brightness set by hand, which comes as Auto brightness goes off.
          */
-        private fun mayCome(e: Entry) = e.section !in OWN_SECTIONS || e.section == CoreSettings.SCREEN && e.key == copyKeys(e.section)[CoreSettings.BRIGHTNESS_TITLE]
+        private fun mayCome(e: Entry, changes: List<Entry>): Boolean {
+            if (startsLater(e)) return changes.any { it.section == e.section }
+            val keys = copyKeys(CoreSettings.SCREEN)
+            return e.section == CoreSettings.SCREEN && e.key == keys[CoreSettings.BRIGHTNESS_TITLE] &&
+                changes.any { it.section == e.section && it.key == keys[CoreSettings.AUTO_BRIGHTNESS_TITLE] && it.value == "off" }
+        }
+
+        /** Whether [e] is a pane's or a shard's, which shows its settings a moment after the change that brings them up. */
+        internal fun startsLater(e: Entry) = e.section !in OWN_SECTIONS
         private val OWN_SECTIONS = setOf(
             "dashboard", "labs", CoreSettings.SCREEN, CoreSettings.SOUND, CoreSettings.APPEARANCE, CoreSettings.NETWORK, CoreSettings.SECURITY,
             dev.glassworks.frame.GenericAndroid.DEVICE,

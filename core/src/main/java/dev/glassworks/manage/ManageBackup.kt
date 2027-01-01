@@ -136,14 +136,16 @@ class ManageBackup(
      * One press of Restore. What the form picked is set, then the panel is read again: a change can bring up others that were
      * picked along ([SettingsBackup.State.LATER], [SettingsBackup.State.WITH]), or set one that was right back to something
      * else. Nothing is set that the review didn't list, or that turns out to be something else than it said there: for what the
-     * panel didn't show yet, those were the file's own words. It ends: a change is made once, and one the panel refused is tried
-     * once more, after another went through.
+     * panel didn't show yet, those were the file's own words, and the form says which ones were ([FILES]): the panel may have
+     * changed since the page was made. It ends: a change is made once, and one the panel refused is tried once more, after
+     * another went through.
      */
     private inner class Restoring(val backup: SettingsBackup, val form: Map<String, String>, val session: String, val who: String, var restart: Boolean) {
         private val first = backup.plan(host.status())
-        private val said = first.rows.filter { form["r${it.id}"] == "1" }.associateBy { it.id }
-        private val listed = said.mapValues { it.value.state }
+        private val listed = first.rows.filter { form["r${it.id}"] == "1" }.map { it.id }.toSet()
         private val done = HashSet<Int>()
+        /** The sections something was set in: only those can bring up more. */
+        private val changed = HashSet<String>()
         private val refused = HashMap<Int, Refusal>()
         private val theme = theme()
         private val sleep = sleep()
@@ -158,31 +160,31 @@ class ManageBackup(
                 val next = plan.rows.filter(::due)
                 next.forEach(::set)
                 // A pane starts and a shard draws its rows a moment after the change that does it.
-                if (next.isEmpty() && (done.isEmpty() || waits-- == 0 || plan.rows.none { it.id in listed && it.id !in done && it.state in COMING })) break
+                if (next.isEmpty() && (waits-- == 0 || plan.rows.none(::coming))) break
                 if (next.isEmpty()) pause(WAIT_MS)
                 plan = backup.plan(host.status())
             }
             keepTheme()
-            keepSleep()
             // Checked, and still not set: it never came up, or it's for the person to look at first.
             val left = plan.rows.filter { it.id in listed && it.id !in done && it.id !in refused }
                 .map { it.label to if (it.item == null) manageText("manage.backup.missing") else manageText("manage.backup.again") }
             return Result(count, refused.values.map { it.label to it.why } + left, restart)
         }
 
-        /** [row] is what the review said it was, now that the panel has it. */
-        private fun asSaid(row: SettingsBackup.Row) = said[row.id].let { it != null && it.label == row.label && (row.entry.shown == null || it.then == row.then) }
+        /** Checked, and it may still show up. The app's own sections have all they'll have the moment they're read again. */
+        private fun coming(row: SettingsBackup.Row) =
+            row.id in listed && row.id !in done && row.state in COMING && row.entry.section in changed && SettingsBackup.startsLater(row.entry)
 
         private fun due(row: SettingsBackup.Row): Boolean {
             if (row.item == null || row.id in done) return false
             refused[row.id]?.let { if (!it.again || it.after == done.size) return false }
-            return when (listed[row.id]) {
-                SettingsBackup.State.CHANGE, SettingsBackup.State.OWN -> true
+            val words = form["w${row.id}"]
+            return when {
+                // "The same already" stays what it was, unless the page still listed it and the person left it out.
+                row.id !in listed -> row.id in first.same && row.ask == null && words == null
+                words == PANELS -> true
                 // It was listed without its question, and in an older file without saying it's one panel's own: then it's for the person to pick now.
-                SettingsBackup.State.LATER, SettingsBackup.State.WITH -> row.ask == null && (row.state == SettingsBackup.State.CHANGE || row.entry.own) && asSaid(row)
-                // "The same already": it stays what it was.
-                null -> row.id in first.same && row.ask == null
-                else -> false
+                else -> row.ask == null && (row.state == SettingsBackup.State.CHANGE || row.entry.own) && backup.asListed(row)
             }
         }
 
@@ -200,7 +202,9 @@ class ManageBackup(
                 return
             }
             done += row.id
+            changed += e.section
             refused.remove(row.id)
+            if (e.section == CoreSettings.SCREEN && e.key == CoreSettings.IDLE_KEY) keepSleep()
             if (why == pending) refused[row.id] = Refusal(row.label, manageText("manage.panels.pending"), done.size, again = false)
             else if (row.id in listed) { count++; restart = restart || SettingsChange.restarts(item) }
             log("$who changed ${row.label} from a backup" + if (why == pending) " (still applying)" else "")
@@ -215,7 +219,10 @@ class ManageBackup(
         private fun choice(section: String, key: String) = ManageApi.copySections(host.status()).firstOrNull { it.id == section }
             ?.let { ManageApi.find(it, key) as? SettingsItem.Choice }?.let { it to it.value() }
 
-        /** A time to turn off after takes the screen out of None as it's set: not here, where a person left Sleep mode out. The time stays for later. */
+        /**
+         * A time to turn off after takes the screen out of None as it's set: not here, where a person left Sleep mode out. The
+         * time stays for later. Right after it, or a screen nobody touched for that long would go off until the rest is set.
+         */
         private fun keepSleep() {
             val was = sleep?.second ?: return
             if (first.rows.none { it.id !in listed && it.entry.section == CoreSettings.SCREEN && it.entry.key == CoreSettings.SLEEP_KEY }) return
@@ -270,7 +277,7 @@ class ManageBackup(
         fun pick(r: SettingsBackup.Row): String {
             val q = r.ask
             return HTML.fill(
-                "pick", "id" to r.id.toString(), "label" to r.label, "change" to when (r.state) {
+                "pick", "id" to r.id.toString(), "words" to if (r.item == null) FILES else PANELS, "label" to r.label, "change" to when (r.state) {
                     SettingsBackup.State.LATER -> manageText("manage.backup.withPane", "then" to r.then)
                     SettingsBackup.State.WITH -> manageText("manage.backup.withOthers", "then" to r.then)
                     else -> manageText("manage.backup.change", "now" to r.now, "then" to r.then)
@@ -319,6 +326,10 @@ class ManageBackup(
         /** The upload form's file. */
         const val FIELD = "backup"
         private const val GONE = "gone"
+
+        /** Whose words the review had for a row (`w<id>` in its form): this panel's, or the file's while the panel didn't show it. */
+        private const val PANELS = "panel"
+        private const val FILES = "file"
 
         /** What a restore waits for after a change, and how long in all: 3 s. */
         private val COMING = setOf(SettingsBackup.State.LATER, SettingsBackup.State.WITH, SettingsBackup.State.MISSING)
