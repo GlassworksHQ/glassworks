@@ -115,6 +115,7 @@ internal class PictureImageElement(
             stream = stream,
             host = streamHost,
             fitMode = null,
+            mjpegOwnShape = { aspectRatio == null },
             onVideoSize = { w, h -> takeNaturalSize(w, h) },
             cardType = "picture-elements",
             still = imageView,

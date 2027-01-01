@@ -16,7 +16,8 @@ import dev.glassworks.platform.Platform
 
 /**
  * Holds one stream's view and fits it in its own bounds as CSS `object-fit` fits HA's `<video>` or `<img>`:
- * `contain` (letterboxed, the video's default), `cover` (cropped) or `fill` (stretched, the image's default). Until
+ * `contain` (letterboxed, the video's default), `cover` (cropped) or `fill` (stretched, the image's default), or at its
+ * own shape from the top ([NATURAL]), as an `<img>` with no height of its own. Until
  * the picture's size is known ([setVideoSize]) the view fills the frame. The frame clips what `cover` puts outside.
  *
  * Its player draws into a TextureView, so the video fades, clips and filters with its card as HA's `<video>` does.
@@ -81,7 +82,7 @@ class CameraFitFrame(context: Context, fit: String) : ViewGroup(context) {
         for (i in 0 until childCount) {
             val c: View = getChildAt(i)
             val left = (w - c.measuredWidth) / 2
-            val top = (h - c.measuredHeight) / 2
+            val top = if (fit == NATURAL) 0 else (h - c.measuredHeight) / 2
             c.layout(left, top, left + c.measuredWidth, top + c.measuredHeight)
         }
     }
@@ -97,7 +98,11 @@ class CameraFitFrame(context: Context, fit: String) : ViewGroup(context) {
         if (videoW <= 0 || videoH <= 0 || w <= 0 || h <= 0 || fit == FILL) return w to h
         val scaleW = w.toFloat() / videoW
         val scaleH = h.toFloat() / videoH
-        val scale = if (fit == COVER) maxOf(scaleW, scaleH) else minOf(scaleW, scaleH)
+        val scale = when (fit) {
+            NATURAL -> scaleW
+            COVER -> maxOf(scaleW, scaleH)
+            else -> minOf(scaleW, scaleH)
+        }
         val cw = Math.round(videoW * scale).coerceAtLeast(1)
         val ch = Math.round(videoH * scale).coerceAtLeast(1)
         return (if (Math.abs(cw - w) <= SNAP_PX) w else cw) to (if (Math.abs(ch - h) <= SNAP_PX) h else ch)
@@ -108,11 +113,21 @@ class CameraFitFrame(context: Context, fit: String) : ViewGroup(context) {
         const val COVER = "cover"
         const val FILL = "fill"
 
+        /**
+         * Not a CSS value: the frame's full width, the picture's own shape, from the top. `ha-camera-stream`'s MJPEG is an
+         * `<img>` with `width: 100%` and no height (frontend 20261028.8 and 20261125.7), so a tile taller than its picture
+         * shows the card below it. Only the card's `aspect_ratio` gives the `<img>` another shape, which [FILL] then fills.
+         */
+        const val NATURAL = "natural"
+
         /** How close, in pixels, a fitted axis may come to the frame before it takes the frame's size ([fitted]). */
         internal const val SNAP_PX = 2
 
-        /** A card's `fit_mode` (`cover`, `contain`, `fill`), else what CSS gives a [kind]'s element by default. */
-        fun fitFor(fitMode: String?, kind: CameraStreamKind): String = when (fitMode) {
+        /**
+         * A card's `fit_mode` (`cover`, `contain`, `fill`), else what CSS gives a [kind]'s element by default. With
+         * [ownShape], MJPEG's `<img>` has its picture's shape, in which no `fit_mode` changes anything.
+         */
+        fun fitFor(fitMode: String?, kind: CameraStreamKind, ownShape: Boolean = false): String = if (ownShape && kind == CameraStreamKind.MJPEG) NATURAL else when (fitMode) {
             CONTAIN, COVER, FILL -> fitMode
             else -> if (kind == CameraStreamKind.MJPEG) FILL else CONTAIN
         }

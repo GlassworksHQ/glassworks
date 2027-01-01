@@ -1174,6 +1174,27 @@ class LiveCameraFeedTest {
         assertEquals(400 to 400, frame.fitted(400, 400))
     }
 
+    /** Chromium on frontend 20261125.7: a 640 x 360 MJPEG in a 103 x 73 tile is drawn 103 x 58 from the top, 103 x 103 with `aspect_ratio: 1:1`. */
+    @Test
+    fun mjpegKeepsItsShapeInATallerTileUnlessTheCardHasAnAspectRatio() {
+        capabilities = JSONObject().put("frontend_stream_types", JSONArray())
+        for ((extra, drawn) in listOf("" to (400 to 225), ", \"fit_mode\": \"cover\"" to (400 to 225), ", \"aspect_ratio\": \"1:1\"" to (400 to 400))) {
+            val c = card(context(store(), kinds = setOf(MJPEG)), extra)
+            val row = FrameLayout(activity)
+            row.addView(c, FrameLayout.LayoutParams(400 + c.paddingLeft + c.paddingRight, 400 + c.paddingTop + c.paddingBottom))
+            activity.setContentView(row)
+            showWindow(activity.window.decorView)
+            idle()
+            val mjpeg = live(MJPEG)
+            mjpeg.frame(640, 360)
+            idle()
+            activity.window.decorView.run { measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY)); layout(0, 0, 1280, 800) }
+            assertEquals("the tile$extra", 400, (mjpeg.view.parent as View).height)
+            assertEquals("the picture$extra", drawn, mjpeg.view.width to mjpeg.view.height)
+            assertEquals("from the top$extra", 0, mjpeg.view.top)
+        }
+    }
+
     @Test
     fun aVideoInACardOfItsOwnShapeFillsItToTheEdge() {
         // A 641 px wide card sized to a 16:9 video rounds its height to 360. Contain alone gives 640 x 360, centred at

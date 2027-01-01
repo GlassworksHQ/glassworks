@@ -85,6 +85,8 @@ internal class LiveCameraFeed(
     private val host: ViewGroup? = null,
     /** The card's `fit_mode` (null: CSS's default for the element). */
     private val fitMode: String? = null,
+    /** A hui-image without an `aspect_ratio`: MJPEG keeps its own shape in it ([CameraFitFrame.NATURAL]). Read as it opens. */
+    private val mjpegOwnShape: () -> Boolean = { false },
     /** The live picture's size once a player knows it: HA's card takes the video's shape without `aspect_ratio`. */
     private val onVideoSize: ((width: Int, height: Int) -> Unit)? = null,
     /** The card's type, for the log when a player throws. */
@@ -783,7 +785,7 @@ internal class LiveCameraFeed(
             failed(kind)
             return null
         }
-        val frame = CameraFitFrame(requireNotNull(target).context, CameraFitFrame.fitFor(fitMode, kind))
+        val frame = CameraFitFrame(requireNotNull(target).context, CameraFitFrame.fitFor(fitMode, kind, mjpegOwnShape()))
         val slot = CameraSlot(created, frame, passive)
         slots[kind] = slot
         val ok = guard(kind) {

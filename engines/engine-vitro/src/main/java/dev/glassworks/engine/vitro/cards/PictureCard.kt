@@ -115,6 +115,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             stream = stream,
             host = streamHost,
             fitMode = fitMode,
+            mjpegOwnShape = { slotAspect == null },
             onVideoSize = { w, h -> takeAspect(w.toFloat() / h) },
             cardType = config.type,
             still = img,
