@@ -143,14 +143,15 @@ class CoreSettings(
                 live.fullScreen()
             },
             SettingsItem.Text(
-                settingsText("settings.dashboard.zoom"), settingsText("settings.dashboard.auto"), TextKind.DECIMAL, value = { if (prefs.zoom > 0f) number(prefs.zoom) else "" },
+                settingsText("settings.dashboard.zoom"), settingsText("settings.dashboard.zoomHint"), TextKind.DECIMAL, value = { if (prefs.zoom > 0f) number(prefs.zoom) else "" },
                 shown = { v -> v.toFloatOrNull()?.let { "${number(it)}×" } ?: settingsText("settings.dashboard.auto") }, restartsApp = true,
                 problem = { v -> if (KioskPrefs.zoomFits(v.toFloatOrNull() ?: 0f)) null else SettingsChange.outOfRange(KioskPrefs.ZOOM.start, KioskPrefs.ZOOM.endInclusive) },
             ) { v, done -> prefs.zoom = v.toFloatOrNull() ?: 0f; done(null) },
             text(
                 settingsText("settings.dashboard.hosts"), settingsText("settings.dashboard.hostsHint"), TextKind.ADDRESS,
                 value = { prefs.extraSecureHosts }, restartsApp = true,
-            ) { prefs.extraSecureHosts = it },
+                problem = { v -> if (TrustedHosts.parse(v) == null) settingsText("settings.dashboard.hostsInvalid") else null },
+            ) { v, done -> prefs.extraSecureHosts = TrustedHosts.parse(v).orEmpty().joinToString(", "); done(null) },
         )),
         SettingsPlace.SCREEN to SettingsSection(SCREEN, settingsText("settings.screen.title"), screen()),
         SettingsPlace.SOUND to SettingsSection(SOUND, SOUND_TITLE, volume?.let(::sound).orEmpty()),
@@ -716,11 +717,6 @@ class CoreSettings(
 
     private fun distance(metres: Float) = number(metres).replace('.',
         java.text.DecimalFormatSymbols.getInstance(Locale.forLanguageTag(settingsText.language())).decimalSeparator)
-
-    private fun text(
-        title: String, hint: String, kind: TextKind, value: () -> String,
-        shown: (String) -> String = { it }, restartsApp: Boolean = false, perPanel: Boolean = false, save: (String) -> Unit,
-    ) = SettingsItem.Text(title, hint, kind, value, shown = shown, restartsApp = restartsApp, perPanel = perPanel, save = { v, done -> save(v.trim()); done(null) })
 
     /**
      * The theme picker (#691): on the panel and on the Manage page a lamp per theme ([LampThemes]). Home Assistant is the default when nothing is saved.

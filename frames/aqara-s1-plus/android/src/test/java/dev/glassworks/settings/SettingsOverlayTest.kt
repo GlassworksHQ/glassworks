@@ -385,7 +385,8 @@ class SettingsOverlayTest {
     fun aRestartIsStillOfferedWhenTheEditorClosedBeforeItSaved() {
         // CodeRabbit on #163: the save's answer came after Cancel, and the restart it needs was dropped.
         var finish: ((String?) -> Unit)? = null
-        val o = one(listOf(SettingsItem.Text("Zoom", "Auto", SettingsItem.TextKind.DECIMAL, { "" }, restartsApp = true) { _, done -> finish = done }))
+        var zoom = ""
+        val o = one(listOf(SettingsItem.Text("Zoom", "Auto", SettingsItem.TextKind.DECIMAL, { zoom }, restartsApp = true) { v, done -> zoom = v; finish = done }))
         row(o, "Zoom").performClick()
         Mockup.idle()
         editor(o)!!.setText("1.5")

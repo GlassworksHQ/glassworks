@@ -1004,7 +1004,7 @@ class KioskPrefs(
     private fun secureHosts(page: String?): List<String> {
         val hosts = mutableListOf<String>()
         page?.let(Uri::parse)?.host?.let { hosts += it }
-        extraSecureHosts.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { hosts += it }
+        hosts += dev.glassworks.settings.TrustedHosts.saved(extraSecureHosts)
         return hosts.distinct()
     }
 
