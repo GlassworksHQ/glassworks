@@ -165,6 +165,14 @@ class SettingsHuntTest {
         assertEquals("only the page's own title", 1, says(o).count { it == "A" })
     }
 
+    @Test fun equalNamesInAnEntityListShowTheirIds() {
+        val o = one { listOf(SettingsItem.Choice("Lamp", { "" }, { listOf("" to "None", "light.a" to "Ceiling", "light.b" to "Ceiling", "light.c" to "Desk") }, group = { it.substringBefore('.') }) { _, d -> d(null) }) }
+        o.previewSection("test"); Mockup.idle()
+        o.previewEdit("Lamp"); Mockup.idle()
+        val list = says(o.previewSheet()!!)
+        assertTrue("$list", list.containsAll(listOf("None", "Ceiling\nlight.a", "Ceiling\nlight.b", "Desk")))
+    }
+
     /** After a key press Android laid its 6 % white focus color over the whole menu, and black was gray until something else had the focus. */
     @Test fun theFocusedMenuStaysBlack() = assertFalse(menu().defaultFocusHighlightEnabled)
 

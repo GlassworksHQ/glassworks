@@ -1059,6 +1059,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      */
     private fun layOut(items: List<SettingsItem>) {
         if (items is ShardCatalogRows) {
+            items.urgent?.let { addBlock(between(it)) }
             addBlock(g.text(15f, MU).apply { text = items.intro.text() })
             addBlock(shardGrid(g, items.cards, live) { action, prefix ->
                 actionButton(action) { now(prefix + action.title) as? SettingsItem.Action ?: action }
@@ -1974,8 +1975,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         }
 
         /** [options] in a list with [now] marked; Save hands over another one, and closes the sheet when it's still the same. */
-        private fun list(title: String, options: List<Pair<String, String>>, now: String, pick: (String) -> Unit) {
-            val list = OptionList(context, g, options, now)
+        private fun list(title: String, options: List<Pair<String, String>>, now: String, ids: Boolean = false, pick: (String) -> Unit) {
+            val list = OptionList(context, g, options, now, ids)
             open(title, "", list, settingsText("settings.edit.save"))
             onSave = { list.picked.let { if (it == now) close() else pick(it) } }
         }
@@ -2027,7 +2028,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         }
 
         /** The options as a list. */
-        fun choice(i: SettingsItem.Choice, after: () -> Unit) = list(i.title, i.options(), i.value()) { id ->
+        fun choice(i: SettingsItem.Choice, after: () -> Unit) = list(i.title, i.options(), i.value(), ids = i.group != null) { id ->
             // One that asks first (the radio's role, #269): the question replaces the list, then it applies.
             val ask = i.confirm(id)
             if (ask == null) commit(null, after) { done -> i.save(id, done) }
